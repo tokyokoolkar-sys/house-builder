@@ -126,4 +126,20 @@ describe('top-down toggle', () => {
     await run(1)
     expect(state().camera.position.distanceTo(start)).toBeLessThan(0.01)
   })
+
+  it.each([
+    ['on the way back up', 1, 0.2],
+    ['early on the way down', 0, 0.45],
+  ])('turns around without a jump when T is pressed %s', async (_name, secondsAtTop, secondsMoving) => {
+    if (secondsAtTop) {
+      await pressT()
+      await run(secondsAtTop)
+    }
+    await pressT()
+    await run(secondsMoving)
+    const before = polarDegrees()
+    await pressT()
+    await run(1 / 60)
+    expect(Math.abs(polarDegrees() - before)).toBeLessThan(5)
+  })
 })

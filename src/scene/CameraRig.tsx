@@ -44,8 +44,9 @@ export function CameraRig() {
     const { topDown } = useUI.getState()
     const toggled = topDown !== topDownState.current.topDown
     if (!toggled && !topDownState.current.move) return
-    if (toggled) {
+    if (toggled && !topDownState.current.move) {
       // Spend leftover damping momentum so it cannot nudge the view afterwards.
+      // Not mid-move: update() would clamp to the limits of the view left behind.
       controls.enableDamping = false
       controls.update()
       controls.enableDamping = true
