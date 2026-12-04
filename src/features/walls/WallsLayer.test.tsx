@@ -342,7 +342,8 @@ describe('wall meshes', () => {
   })
 
   it('has the right walls cut the moment the cutaway is switched on', async () => {
-    setUp('select', docWith({ south: [-2, 2, 2, 2] }))
+    // South first, so that its mesh is the first one.
+    setUp('select', docWith({ south: [-2, 2, 2, 2], north: [-2, -2, 2, -2] }))
     await mount()
     // The camera moves while the walls are up; no frame follows the switch.
     store.getState().camera.position.set(0, 8, 10)
