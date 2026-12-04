@@ -1,0 +1,194 @@
+# House Builder v1: spec
+
+Source of truth for every builder. Agreed with the user in a grill on 2026-12-05. If something here is unclear or contradicts the code, stop and report; do not invent.
+
+An original house-building game in the genre of build modes in life-sim games. Use our own name, art and models only. Do not copy any existing game's assets, names or UI.
+
+## Stack (pinned, checked 2026-12-05)
+
+Vite 8, React 19.3, TypeScript, three 0.187, @react-three/fiber 9.8, @react-three/drei 10.7, @react-three/postprocessing 3.2 (+ postprocessing 6.39), zustand 5, vitest 5. No other runtime dependencies without asking the orchestrator. Look up any library API in context7 before using it.
+
+Scripts in `package.json`: `dev` (port 5190, strictPort), `build` (`tsc -b && vite build`), `typecheck` (`tsc -b --noEmit` or equivalent), `lint`, `test` (`vitest run`).
+
+## World
+
+- Units are metres. Ground plane is x/z, y is up. `Vec2 = { x: number; z: number }`.
+- The lot is 24 × 24 m, x and z in [-12, 12]. Nothing may be placed outside it.
+- Walls are 3.0 m tall (`WALL_HEIGHT`) and 0.15 m thick (`WALL_THICKNESS`), centred on their segment.
+- All constants live in `src/core/constants.ts`.
+
+## Document (saved state)
+
+```ts
+type Id = string                       // crypto.randomUUID()
+type Side = 'left' | 'right'           // left = left of the direction a→b, seen from above
+type WallColor = 'chalk' | 'sand' | 'sage' | 'clay' | 'slate' | 'ink'          // 6
+type FloorMaterial = 'oak' | 'tile' | 'stone' | 'concrete'                      // 4
+type OpeningKind = 'door' | 'doubleDoor' | 'windowSmall' | 'windowTall'
+
+interface Wall { id: Id; a: Vec2; b: Vec2; bulge: number /* always 0 in v1; v2 curves */; paint: Record<Side, WallColor> }
+interface Opening { id: Id; wallId: Id; kind: OpeningKind; offset: number /* metres from wall.a to the opening centre */; flip: boolean }
+interface FloorShape { id: Id; nodes: Vec2[]; material: FloorMaterial }
+interface RoofShape { id: Id; nodes: Vec2[]; style: 'flat' | 'gable'; pitchDeg: number; ridgeAlongFirstEdge: boolean }
+
+interface HouseDoc {
+  version: 1
+  walls: Record<Id, Wall>
+  openings: Record<Id, Opening>
+  floors: Record<Id, FloorShape>
+  roofs: Record<Id, RoofShape>
+}
+```
+
+Rooms are **derived** from walls (never stored). New walls are painted `chalk` both sides.
+
+## Opening sizes
+
+| kind | width | height | sill (bottom above floor) |
+|---|---|---|---|
+| door | 0.9 | 2.1 | 0 |
+| doubleDoor | 1.6 | 2.1 | 0 |
+| windowSmall | 0.8 | 0.8 | 1.2 |
+| windowTall | 0.8 | 1.6 | 0.6 |
+
+## Architecture and file ownership
+
+Each feature lives in its own folder and owns only that folder. The foundation creates every folder with a stub so parallel builders never edit the same file.
+
+```
+src/core/        constants, types, store (doc + history), ui store, save, geometry, snap   ← foundation
+src/scene/       Canvas, diorama, lights, camera, grid, effects, ground pointer            ← foundation
+src/hud/         toolbar, options card, toasts, file menu                                  ← foundation
+src/features/walls/     wall + room tools, wall meshes with holes, graph.ts, rooms.ts, cutaway ← walls builder
+src/features/openings/  door/window tool + models                                          ← openings builder
+src/features/floors/    floor node tool, auto room floors, floor meshes, node editing       ← floors builder
+src/features/roofs/     roof node tool, roof meshes, node editing                           ← roofs builder
+src/features/paint/     paint tool                                                          ← paint builder
+src/features/registry.ts imports the five FeatureDefs; written once by the foundation, never edited by builders
+```
+
+Every feature folder exports from `index.ts` a `FeatureDef`:
+
+```ts
+interface ToolDef { id: ToolId; label: string; hotkey: string /* '1'..'7' */; Options?: React.FC /* rendered in the options card */ }
+interface FeatureDef {
+  tools: ToolDef[]
+  Layer: React.FC      // always mounted inside <Canvas>: renders this feature's doc objects, previews and handles
+}
+```
+
+`ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint'`, hotkeys 1..7 in that order. `select` belongs to the foundation.
+
+### Stores (foundation)
+
+- `useHouse` (zustand): `doc`, `commit(label, mutate: (draft: HouseDoc) => void)` which snapshots the doc into history (cap 200), `undo()`, `redo()`, `canUndo`, `canRedo`, `load(doc)` (clears history). Every doc change goes through `commit`, exactly one commit per user action (a drag is one action, committed on release).
+- Generic operations in the store: `deleteWall(id)` (also deletes its openings), `deleteShapeNode(kind: 'floor'|'roof', id, index)` (refuses below 3 nodes, returns false), `deleteSelection()`.
+- `useUI` (zustand, not saved, not in history): `tool`, `cutaway: 'up'|'cutaway'|'down'`, `focusBlur: boolean`, `selection: { kind: 'wall'|'opening'|'floor'|'roof'; id } | null`, `hoveredNode: { kind: 'floor'|'roof'; id; index } | null`, `pointerWorld: Vec3 | null` (for depth of field), toolbar options per tool (current opening kind, floor material, roof style, pitch, paint colour), `toast(message)`.
+
+### Input (foundation)
+
+- Click priority: openings and node handles call `stopPropagation()` on their pointer events so the wall or ground behind them does not also react. A select-tool click on empty ground clears the selection.
+- `pointerWorld` is updated transiently (a mutated `Vector3` read in `useFrame`, or `useUI.setState` without subscribers re-rendering), never in a way that re-renders React on every mouse move.
+- `useGroundPointer(height = 0)` gives tools the pointer's world point on the plane `y = height`, plus down/move/up/click with the left button only, as R3F events on an invisible catch plane over the lot. Feature meshes (walls, shapes) can also take their own R3F pointer events; tools decide.
+- Keyboard: `1..7` tools, `R` rotate (tool-defined), `Del`/`Backspace` delete (see below), `Esc` cancel the tool's in-progress action (tools subscribe via `useToolKey`), `Enter` confirm (tools subscribe), `Ctrl+Z` undo, `Ctrl+Y` and `Ctrl+Shift+Z` redo, `T` toggle top-down, `C` cycle cutaway, `B` toggle focus blur. Ignore keys while an input element has focus.
+- Delete: when the floor or roof tool has an in-progress shape, `Backspace` removes its last node (tool handles it). Otherwise `Del`/`Backspace`: if `hoveredNode` is set, delete that node; else delete the selection.
+
+### Snapping (`src/core/snap.ts`, pure, tested)
+
+- `snapToGrid(p, step)`: round x and z to the step.
+- `snapToPoints(p, points, radius = 0.3)`: nearest point within radius, else null.
+- `clampToLot(p)`.
+
+## Scene and look (foundation)
+
+Miniature diorama, warm and toy-like.
+- The lot is a thick block (1.2 m deep) with a grass-green top and a layered soil side (two or three bands), floating on a soft warm background (no horizon).
+- Warm low sun (directional, soft shadows with a shadow map covering the lot), a hemisphere fill.
+- Grid: 1 m lines over the lot, faint; 0.5 m sub-lines appear only while the floor or roof tool is active. Grid lines sit just above the grass.
+- Effects (EffectComposer): `DepthOfField` with `target` set to `pointerWorld` (fallback: lot centre) so the area under the cursor is sharp and the rest falls off; a subtle `Noise` grain; `B` turns the blur off. Check props in context7 first.
+- Palette, two calm + one pop: cream/sand and sage are calm, terracotta `#d2693c` is the pop, used for the active tool, selection highlight and primary button only. Invalid placement is red `#e5484d` at 50% opacity.
+
+Camera: perspective, orbit around the lot centre. Right-drag orbit, middle-drag pan, wheel zoom (distance 6–60 m), polar angle 10°–80°, left button never moves the camera. `T` toggles a top-down view (polar 0, smooth transition, toggles back to the previous view).
+
+## HUD (foundation)
+
+- Bottom-centre frosted pill toolbar (blur + saturate + subtle noise + light rim): one button per tool with its hotkey, active tool in the pop colour. Buttons at least 44 px.
+- Bottom-left floating options card (no outline, soft drop shadow) showing the active tool's `Options`.
+- Top-right small cluster: undo, redo, cutaway mode, blur toggle, export, import.
+- Toasts bottom-centre above the toolbar, 2.5 s.
+- Grotesk UI font (system stack is fine: `Inter, system-ui`).
+
+## Save (foundation)
+
+- Autosave the doc to `localStorage['house-builder:doc']` 300 ms after any change; load it on start.
+- Export downloads `house.json`; import reads a file chosen by the user.
+- `parseDoc(json): HouseDoc | Error` validates shape and `version === 1`; a bad file or bad storage shows a toast and leaves the current doc unchanged (bad storage → start empty).
+
+## Walls (walls builder)
+
+Wall tool:
+- Press, drag, release. Both ends snap to 1 m grid points inside the lot. The drag locks to the dominant axis (v1 walls are axis-aligned). A live length label follows the drag.
+- Zero length → nothing. Release outside the lot → clamped to the lot.
+- The new wall is split where it crosses or touches existing walls, and existing walls are split where the new wall's ends or crossings land on them, so every junction is an endpoint (`src/features/walls/graph.ts`, pure, tested).
+- Parts that overlap an existing collinear wall are not duplicated.
+- Openings on a wall that gets split move to the piece that contains them, with the offset recomputed. If a split point falls inside an opening's span, the whole placement is invalid: the preview turns red and release does nothing.
+- One commit per drawn wall (all splits included).
+
+Room tool: drag a rectangle (grid-snapped corners) → its four sides go through the same insertion as the wall tool, as one commit. A rectangle with zero width or depth → nothing.
+
+Rooms (`src/features/walls/rooms.ts`, pure, tested, exported from the walls `index.ts`; the floors builder imports it): faces of the planar wall graph, the outer face dropped, faces under 0.5 m² dropped. Returns `{ id: string /* stable: sorted wall ids joined */; polygon: Vec2[]; wallIds: Id[] }[]`.
+
+Wall meshes: each wall is built from boxes around its openings' holes (left, right, below sill, above head). Each long side uses its own paint colour; ends and top use chalk. Selected wall gets a pop-colour outline or tint.
+
+Cutaway (`C`): `up` = 3.0 m; `down` = all walls 0.3 m; `cutaway` = with `c` = centre of the walls' bounding box, cam = camera xz, for each wall with midpoint `m` and unit normal `n` pointing away from `c`, the wall drops to 0.3 m when `dot(m - c, cam - c) > 0` and `dot(n, normalize(cam - m)) > 0.2`. Walls export `useWallCutHeight(wallId): number` (3.0 or 0.3) from `index.ts`; the openings feature uses it to hide any opening whose top is above the cut height. Roofs are hidden when cutaway is `cutaway` or `down`, unless the roof tool is active (the roofs feature reads `useUI().cutaway`).
+
+Select tool on walls: click a wall selects it; `Del` deletes it (with its openings).
+
+## Openings (openings builder)
+
+- Choose a kind in the options card. Hovering a wall shows a ghost of the opening, snapped along the wall in 0.25 m steps, centred under the cursor.
+- Valid only when its span `[offset - w/2, offset + w/2]` lies within `[0.15, length - 0.15]` and does not overlap another opening on that wall. Invalid → red ghost, click does nothing.
+- Click places it (one commit). `R` toggles `flip` (which side a door leaf and frame face).
+- Models: simple, original, low-poly: frame + door leaf with a handle; windows with frame, sill and glass (slightly transparent, light tint).
+- The wall builder already cuts the hole; openings only render the frame, leaf and glass.
+- Select tool: click selects an opening; `Del` deletes it; dragging a selected opening along its wall moves it (same validity, committed on release).
+
+## Floors (floors builder)
+
+- Auto floors: every room from `src/features/walls/rooms.ts` gets an `oak` floor at y = 0.01, derived, not stored.
+- Floor tool: click places nodes on the ground. Snap to wall endpoints within 0.3 m first, else the 0.5 m grid, clamped to the lot. A preview line follows the cursor.
+- Clicking the first node (within 0.3 m) or `Enter` closes the shape when it has ≥ 3 nodes. A click on the same spot as the last node is ignored. `Backspace` removes the last node; `Esc` cancels.
+- A shape that crosses itself, or has zero area, shows red and cannot close.
+- Closed → one commit creating a `FloorShape` with the current material. Rendered at y = 0.02 (above auto floors), triangulated with `THREE.ShapeUtils`.
+- Select tool: click a floor selects it and shows node handles. Drag a handle (same snapping) to reshape, committed on release; invalid result → red, release reverts. Hovering a handle sets `hoveredNode`.
+- Four materials, each with a simple procedural canvas texture (planks, tiles, flagstones, concrete) so they read at a glance.
+
+## Roofs (roofs builder)
+
+- Roof tool: like the floor tool, but nodes sit on the plane y = 3.0 (`WALL_HEIGHT`): snap to wall endpoints within 0.3 m first, else the 0.5 m grid. Show a faint vertical guide from each node to the ground.
+- Options: style `flat` | `gable`, pitch 15–60° (default 35), `R` toggles `ridgeAlongFirstEdge`.
+- `gable` is allowed only when the shape has exactly 4 nodes forming a rectangle (each corner 90° ± 1°). Otherwise gable is greyed out in the options card and a gable shape cannot close (red).
+- Every roof gets a 0.3 m overhang: the outline is offset outward (miter joins, miter length capped at 2× the overhang).
+- Flat: a 0.2 m slab on top of the walls, edges with a slightly darker trim.
+- Gable: two slopes meeting at a ridge over the rectangle's centre line, parallel to the first edge when `ridgeAlongFirstEdge`, otherwise to the second edge; the triangular gable ends are filled with chalk wall material. Roof surface in a warm terracotta-brown with a simple procedural shingle texture.
+- Same select, node drag, node delete and validity rules as floors.
+
+## Paint (paint builder)
+
+- Choose one of the 6 colours in the options card.
+- Hovering a wall highlights the side under the cursor (the side the hit point is on). Click sets `wall.paint[side]` (one commit). Painting a side that already has that colour does nothing (no commit).
+
+## Rules for every builder
+
+- Work only in the files your brief owns. Need a change elsewhere? Stop and report it.
+- Run `npm install` in your worktree first. Do not run the dev server (parallel worktrees would collide on port 5190); the orchestrator checks the browser.
+- Your checks: `npm run typecheck`, `npm run lint`, `npm test`. Paste their real output in your report.
+- Commit your work on your branch with a clear message when the checks pass.
+
+## Done for v1
+
+In the browser: build a closed house with the room tool and extra walls, place a door and windows, see the auto floor, add a custom patio floor, add a gable roof, paint walls, undo and redo every one of these, reload and see it all again, export and re-import it. No console errors. Typecheck, lint and tests pass.
+
+## Out of scope (v2+)
+
+Diagonal and curved walls, inserting nodes on an edge, automatic roofs, hip roofs, furniture, characters, money, a second storey.
