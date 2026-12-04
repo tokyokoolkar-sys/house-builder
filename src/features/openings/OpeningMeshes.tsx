@@ -1,15 +1,16 @@
-// Every opening in the house, with its select-tool pointer handling and its drag.
+// Every opening in the house, with its pointer handling and its drag.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { MeshStandardMaterial } from 'three'
 import { COLOR_POP, OPENING_SIZES } from '../../core/constants'
 import { useHouse } from '../../core/store'
-import type { Id, Opening, Wall } from '../../core/types'
+import type { Id, Opening, ToolId, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useWallCutHeight } from '../walls'
-import { isValidPlacement, OPENING_LABELS, offsetUnderRay, rotationOf } from './placement'
 import { openingParts, type PartMaterial } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
+import { alongOf, isValidPlacement, OPENING_LABELS, offsetUnderRay, rotationOf } from './placement'
+import { hoverOpeningAt, placeOpeningAt } from './placeOpening'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -64,42 +65,57 @@ function finishMove(id: Id): void {
   })
 }
 
+/** Where the pointer is along the wall, from its event point on the opening. */
+const alongEvent = (wall: Wall, event: ThreeEvent<PointerEvent | MouseEvent>) =>
+  alongOf(wall, { x: event.point.x, z: event.point.z })
+
 interface OpeningMeshProps {
   opening: Opening
   wall: Wall
+  tool: ToolId
   selected: boolean
-  selecting: boolean
 }
 
-function OpeningMesh({ opening, wall, selected, selecting }: OpeningMeshProps) {
+function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const { id, wallId, kind, flip, offset } = opening
   const { height, sill } = OPENING_SIZES[kind]
   const cutHeight = useWallCutHeight(wallId)
   const parts = useMemo(() => openingParts(kind, flip), [kind, flip])
-  const moving = useOpeningGhost((s) => s.ghost?.movingId === id)
+  // Only once the press has moved does the opening give way to its ghost.
+  const dragging = useOpeningGhost((s) => s.ghost?.movingId === id && s.ghost.offset !== offset)
+  // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
+  const hidden = dragging || sill + height > cutHeight
 
-  // Hidden while its ghost is dragged, and when the cutaway drops the wall below its top.
-  if (moving || sill + height > cutHeight) return null
-
-  const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+  // Openings take every pointer event that reaches them, so the wall or ground behind does not also react.
+  const onMove = (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation()
-    useUI.getState().setSelection({ kind: 'opening', id })
+    if (useOpeningGhost.getState().ghost?.movingId === id) {
+      const next = offsetUnderRay(wall, event.ray)
+      if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
+      return
+    }
+    // Under the placement tool, hovering an opening is hovering its own wall at that spot.
+    if (tool === 'opening') hoverOpeningAt(wallId, alongEvent(wall, event))
   }
 
-  // Pressing a selected opening starts a drag; the capture keeps moves coming when the pointer leaves the mesh.
+  const onClick = (event: ThreeEvent<MouseEvent>) => {
+    event.stopPropagation()
+    if (tool === 'select') {
+      if (event.delta > CLICK_SLOP_PX) return
+      useUI.getState().setSelection({ kind: 'opening', id })
+    } else if (tool === 'opening') {
+      placeOpeningAt(wallId, alongEvent(wall, event))
+    }
+  }
+
+  // Pressing a selected opening starts a drag. The capture keeps moves and the release coming, even off the canvas.
   const pressDrag = (event: ThreeEvent<PointerEvent>) => {
-    if (!selected || event.button !== 0) return
+    if (tool !== 'select' || !selected || event.button !== 0) return
     event.stopPropagation()
     ;(event.target as Element).setPointerCapture(event.pointerId)
     useOpeningGhost.getState().show({ wallId, offset, movingId: id })
   }
-  const moveDrag = (event: ThreeEvent<PointerEvent>) => {
-    if (useOpeningGhost.getState().ghost?.movingId !== id) return
-    event.stopPropagation()
-    const next = offsetUnderRay(wall, event.ray)
-    if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
-  }
+
   const releaseDrag = (event: ThreeEvent<PointerEvent>) => {
     if (useOpeningGhost.getState().ghost?.movingId !== id) return
     event.stopPropagation()
@@ -110,11 +126,12 @@ function OpeningMesh({ opening, wall, selected, selecting }: OpeningMeshProps) {
   return (
     <group position={[wall.a.x, 0, wall.a.z]} rotation-y={rotationOf(wall)}>
       <group
+        visible={!hidden}
         position={[offset, sill + height / 2, 0]}
-        onClick={selecting ? select : undefined}
-        onPointerDown={selecting && selected ? pressDrag : undefined}
-        onPointerMove={selecting && selected ? moveDrag : undefined}
-        onPointerUp={selecting && selected ? releaseDrag : undefined}
+        onClick={onClick}
+        onPointerMove={onMove}
+        onPointerDown={pressDrag}
+        onPointerUp={releaseDrag}
       >
         {parts.map((part, i) => (
           <mesh
@@ -136,7 +153,7 @@ export function OpeningMeshes() {
   const openings = useHouse((s) => s.doc.openings)
   const walls = useHouse((s) => s.doc.walls)
   const selection = useUI((s) => s.selection)
-  const selecting = useUI((s) => s.tool === 'select')
+  const tool = useUI((s) => s.tool)
 
   return Object.values(openings).map((opening) => {
     const wall = walls[opening.wallId]
@@ -146,8 +163,8 @@ export function OpeningMeshes() {
         key={opening.id}
         opening={opening}
         wall={wall}
+        tool={tool}
         selected={selection?.kind === 'opening' && selection.id === opening.id}
-        selecting={selecting}
       />
     )
   })
