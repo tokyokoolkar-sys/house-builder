@@ -1,0 +1,77 @@
+import type { BufferGeometry } from 'three'
+import { describe, expect, it } from 'vitest'
+import { ROOF_OVERHANG, WALL_HEIGHT } from '../../core/constants'
+import type { Vec2 } from '../../core/types'
+import { gableFrame } from './geometry'
+import { flatRoofGeometry, FLAT_THICKNESS, gableRoofGeometry } from './roofGeometry'
+
+const at = (x: number, z: number): Vec2 => ({ x, z })
+const rectangle = [at(0, 0), at(4, 0), at(4, 3), at(0, 3)]
+
+// Vertices are Float32, so compare to 1e-5 m rather than the 1e-9 the maths reaches.
+function extent(geometry: BufferGeometry, axis: 'x' | 'y' | 'z') {
+  geometry.computeBoundingBox()
+  const box = geometry.boundingBox!
+  return { min: box.min[axis], max: box.max[axis] }
+}
+
+describe('flatRoofGeometry', () => {
+  it('sits on the wall tops and is one slab thick', () => {
+    const y = extent(flatRoofGeometry(rectangle), 'y')
+    expect(y.min).toBeCloseTo(WALL_HEIGHT, 5)
+    expect(y.max).toBeCloseTo(WALL_HEIGHT + FLAT_THICKNESS, 5)
+  })
+
+  it('reaches the overhang beyond every wall', () => {
+    const geometry = flatRoofGeometry(rectangle)
+    const x = extent(geometry, 'x')
+    const z = extent(geometry, 'z')
+    expect(x.min).toBeCloseTo(-ROOF_OVERHANG, 5)
+    expect(x.max).toBeCloseTo(4 + ROOF_OVERHANG, 5)
+    expect(z.min).toBeCloseTo(-ROOF_OVERHANG, 5)
+    expect(z.max).toBeCloseTo(3 + ROOF_OVERHANG, 5)
+  })
+
+  it('splits the top and bottom from the trim into two groups', () => {
+    expect(flatRoofGeometry(rectangle).groups).toHaveLength(2)
+  })
+})
+
+describe('gableRoofGeometry', () => {
+  const pitch = 35
+  const frame = gableFrame(rectangle, pitch, true)
+
+  it('peaks at the ridge height and dips below the wall tops at the eaves', () => {
+    const y = extent(gableRoofGeometry(rectangle, pitch, true), 'y')
+    expect(y.max).toBeCloseTo(frame.ridgeHeight, 5)
+    expect(y.min).toBeLessThan(WALL_HEIGHT)
+    expect(y.min).toBeGreaterThan(WALL_HEIGHT - 0.5)
+  })
+
+  it('runs the ridge past both gable ends by the overhang', () => {
+    const x = extent(gableRoofGeometry(rectangle, pitch, true), 'x')
+    expect(x.min).toBeCloseTo(-ROOF_OVERHANG, 5)
+    expect(x.max).toBeCloseTo(4 + ROOF_OVERHANG, 5)
+  })
+
+  it('has slope faces and chalk gable ends as separate groups', () => {
+    expect(gableRoofGeometry(rectangle, pitch, true).groups.map((g) => g.materialIndex)).toEqual([0, 1])
+  })
+
+  it('turns the slope tops up and the slope undersides down', () => {
+    const geometry = gableRoofGeometry(rectangle, pitch, true)
+    const normals = geometry.getAttribute('normal')
+    const slopes = geometry.groups.find((g) => g.materialIndex === 0)!
+    let up = 0
+    let down = 0
+    for (let i = slopes.start; i < slopes.start + slopes.count; i += 3) {
+      // Flat shading: one normal per triangle, so its first corner speaks for it.
+      // A 35 degree slope's top has y = cos 35 (about 0.82); its ridge and eave faces reach at most sin 35 (about 0.57).
+      if (normals.getY(i) > 0.8) up++
+      if (normals.getY(i) < -0.8) down++
+    }
+    // Two slopes, each with a top of two triangles, and the same again for undersides.
+    expect(up).toBe(4)
+    expect(down).toBe(4)
+  })
+})
