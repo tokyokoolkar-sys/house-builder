@@ -1,7 +1,9 @@
-// Stub: the openings builder replaces this and keeps the export name.
+// The door and window feature's public face.
 import type { FeatureDef } from '../../core/types'
+import { OpeningOptions } from './OpeningOptions'
+import { OpeningsLayer } from './OpeningsLayer'
 
 export const openingsFeature: FeatureDef = {
-  tools: [{ id: 'opening', label: 'Door & window', hotkey: '4' }],
-  Layer: () => null,
+  tools: [{ id: 'opening', label: 'Door & window', hotkey: '4', Options: OpeningOptions }],
+  Layer: OpeningsLayer,
 }
