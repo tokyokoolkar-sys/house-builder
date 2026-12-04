@@ -47,6 +47,9 @@ function onPointerMove(event: ThreeEvent<PointerEvent>): void {
 }
 
 function onPointerUp(event: ThreeEvent<PointerEvent>): void {
+  // Release now, not on the browser's own schedule: while R3F still holds the
+  // capture, the click that follows ignores stopPropagation() on nearer meshes.
+  ;(event.target as Element).releasePointerCapture(event.pointerId)
   if (event.button !== 0) return
   dispatch(event.ray, ({ handlers }, point) => handlers.current.onUp?.(point, event))
 }

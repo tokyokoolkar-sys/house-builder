@@ -193,7 +193,8 @@ export function exportDoc(): void {
   link.href = url
   link.download = 'house.json'
   link.click()
-  URL.revokeObjectURL(url)
+  // Revoking in the same task can cancel the download.
+  setTimeout(() => URL.revokeObjectURL(url))
 }
 
 export async function importFile(file: Blob): Promise<void> {
