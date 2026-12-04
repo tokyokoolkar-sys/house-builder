@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dragEnd, ghostLabel, roomSegments, snapPoint, wallSegments } from './drawing'
-import { at } from './testDocs'
+import { at, wall } from './testDocs'
+import { wallLeftNormal } from './wallMath'
 
 describe('snapPoint', () => {
   it('rounds to the 1 m grid', () => {
@@ -50,6 +51,14 @@ describe('segments', () => {
     expect(roomSegments(at(0, 0), at(4, 3))).toEqual(sides)
     expect(roomSegments(at(4, 3), at(0, 0))).toEqual(sides)
     expect(roomSegments(at(0, 3), at(4, 0))).toEqual(sides)
+  })
+
+  it('winds a room so that the left side of every wall faces outside', () => {
+    for (const [i, [a, b]] of roomSegments(at(-2, -2), at(2, 2)).entries()) {
+      const left = wallLeftNormal(wall(String(i), [a.x, a.z, b.x, b.z]))
+      // The room is centred on the origin, so outward is away from it.
+      expect(left.x * (a.x + b.x) + left.z * (a.z + b.z)).toBeGreaterThan(0)
+    }
   })
 
   it('makes nothing from a rectangle with no width or no depth', () => {

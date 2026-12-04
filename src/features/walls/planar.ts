@@ -54,7 +54,8 @@ export function meetingPoints(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec2[] {
 /** `points` (all on a–b) in order from a to b, each only once. */
 export function orderAlong(a: Vec2, b: Vec2, points: readonly Vec2[]): Vec2[] {
   const sorted = [...points].sort((p, q) => distanceAlong(a, b, p) - distanceAlong(a, b, q))
-  return sorted.filter((p, i) => i === 0 || !samePoint(p, sorted[i - 1]))
+  // By distance, not by key: two keys can differ for points a hair apart.
+  return sorted.filter((p, i) => i === 0 || distanceAlong(a, b, p) - distanceAlong(a, b, sorted[i - 1]) > TOLERANCE)
 }
 
 /** True when the collinear segments among `others` together cover all of a–b. */

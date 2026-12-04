@@ -145,6 +145,18 @@ describe('insertWalls', () => {
     })
   })
 
+  // Only an imported file can be off the grid by less than the tolerance.
+  it.each<[string, Ends, Ends]>([
+    ['an existing run', [0, 8e-7, 10, 8e-7], [5, -3, 5, 0]],
+    ['an existing stem', [5, 8e-7, 5, 3], [0, 0, 10, 0]],
+  ])('makes no sliver or gap where %s is a hair off the grid', (_name, existing, drawn) => {
+    const walls = Object.values(insert(docWith({ w: existing }), drawn).walls)
+    for (const { a, b } of walls) expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeGreaterThan(1)
+    const run = walls.filter(({ a, b }) => Math.abs(a.z - b.z) < 1e-3).sort((p, q) => p.a.x - q.a.x)
+    expect(run).toHaveLength(2)
+    expect(run[0].b).toEqual(run[1].a)
+  })
+
   describe('rectangles', () => {
     const room = (x1: number, z1: number, x2: number, z2: number): Ends[] => [
       [x1, z1, x2, z1],
