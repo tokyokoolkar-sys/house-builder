@@ -341,6 +341,17 @@ describe('wall meshes', () => {
     expect([...useCutStore.getState().cut]).toEqual(['south'])
   })
 
+  it('has the right walls cut the moment the cutaway is switched on', async () => {
+    setUp('select', docWith({ south: [-2, 2, 2, 2] }))
+    await mount()
+    // The camera moves while the walls are up; no frame follows the switch.
+    store.getState().camera.position.set(0, 8, 10)
+    await act(async () => store.getState().advance(1))
+    expect(meshes()[0].geometry.parameters.height).toBe(WALL_HEIGHT)
+    await act(async () => useUI.getState().setCutaway('cutaway'))
+    expect(meshes()[0].geometry.parameters.height).toBe(WALL_CUT_HEIGHT)
+  })
+
   it('re-renders a useWallCutHeight caller only when its own wall changes', async () => {
     const seen: number[] = []
     function Probe() {
