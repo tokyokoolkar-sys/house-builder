@@ -1,0 +1,82 @@
+import { MIN_SHAPE_NODES } from './constants'
+import type { Vec2 } from './types'
+
+const EPSILON = 1e-9
+
+export function distance(a: Vec2, b: Vec2): number {
+  return Math.hypot(b.x - a.x, b.z - a.z)
+}
+
+/** The point `metres` from a towards b. */
+export function pointAlong(a: Vec2, b: Vec2, metres: number): Vec2 {
+  const length = distance(a, b)
+  const t = length === 0 ? 0 : metres / length
+  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
+}
+
+/** Shoelace area on the x/z plane; the sign follows the winding. */
+export function signedArea(nodes: readonly Vec2[]): number {
+  let twice = 0
+  for (let i = 0; i < nodes.length; i++) {
+    const a = nodes[i]
+    const b = nodes[(i + 1) % nodes.length]
+    twice += a.x * b.z - b.x * a.z
+  }
+  return twice / 2
+}
+
+/** > 0 when c is on one side of a→b, < 0 on the other, 0 when collinear. */
+function side(a: Vec2, b: Vec2, c: Vec2): number {
+  const cross = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)
+  return Math.abs(cross) < EPSILON ? 0 : Math.sign(cross)
+}
+
+/** For a point already known to be collinear with a–b. */
+function withinBounds(a: Vec2, b: Vec2, p: Vec2): boolean {
+  return (
+    p.x >= Math.min(a.x, b.x) - EPSILON &&
+    p.x <= Math.max(a.x, b.x) + EPSILON &&
+    p.z >= Math.min(a.z, b.z) - EPSILON &&
+    p.z <= Math.max(a.z, b.z) + EPSILON
+  )
+}
+
+/** True when the closed segments share at least one point. */
+export function segmentsIntersect(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const d1 = side(a, b, c)
+  const d2 = side(a, b, d)
+  const d3 = side(c, d, a)
+  const d4 = side(c, d, b)
+  if (d1 * d2 < 0 && d3 * d4 < 0) return true
+  return (
+    (d1 === 0 && withinBounds(a, b, c)) ||
+    (d2 === 0 && withinBounds(a, b, d)) ||
+    (d3 === 0 && withinBounds(c, d, a)) ||
+    (d4 === 0 && withinBounds(c, d, b))
+  )
+}
+
+/**
+ * The shared validity rule for floor and roof outlines: at least 3 nodes,
+ * non-zero area, and no edge crossing, touching or doubling back over another.
+ */
+export function isSimplePolygon(nodes: readonly Vec2[]): boolean {
+  const count = nodes.length
+  if (count < MIN_SHAPE_NODES || Math.abs(signedArea(nodes)) < EPSILON) return false
+
+  for (let i = 0; i < count; i++) {
+    const a = nodes[i]
+    const b = nodes[(i + 1) % count]
+    const next = nodes[(i + 2) % count]
+    if (distance(a, b) < EPSILON) return false
+    // Neighbouring edges share node b; they overlap only if the path turns straight back.
+    const dot = (a.x - b.x) * (next.x - b.x) + (a.z - b.z) * (next.z - b.z)
+    if (side(a, b, next) === 0 && dot > 0) return false
+    // Edges that are not neighbours must not meet at all.
+    for (let j = i + 2; j < count; j++) {
+      if ((j + 1) % count === i) continue
+      if (segmentsIntersect(a, b, nodes[j], nodes[(j + 1) % count])) return false
+    }
+  }
+  return true
+}

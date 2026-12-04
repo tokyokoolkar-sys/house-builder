@@ -1,0 +1,370 @@
+:root {
+  --cream: #fbf4e6;
+  --sand: #ecdfc3;
+  --sage: #c2d0ae;
+  --ink: #241b13;
+  --ink-soft: #5c4d3e;
+  --glass: rgb(251 244 230 / 0.66);
+  --rim: rgb(255 255 255 / 0.7);
+  --shadow: 0 12px 32px rgb(82 54 30 / 0.22), 0 2px 6px rgb(82 54 30 / 0.12);
+  /* --pop is set from COLOR_POP in main.tsx */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  --edge: 16px;
+  /* the toolbar's height plus a gap */
+  --above-toolbar: 100px;
+
+  font-family: Inter, system-ui, sans-serif;
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root,
+.app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: clip;
+  background: #f1e3c9;
+}
+
+.app {
+  position: relative;
+  user-select: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The overlay lets the pointer through; only its panels take it. */
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud > * {
+  pointer-events: auto;
+}
+
+.hud button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hud :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.hud button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* Frosted glass: blur and saturate, fine noise, a light rim. */
+.glass {
+  isolation: isolate;
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    var(--shadow);
+}
+
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-image: var(--grain);
+  opacity: 0.14;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.toolbar {
+  position: absolute;
+  bottom: var(--edge);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 999px;
+}
+
+.tool-button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 60px;
+  height: 60px;
+  padding: 0 8px;
+  border-radius: 999px;
+}
+
+.tool-button kbd {
+  position: absolute;
+  top: 5px;
+  right: 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.tool-label {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hud .tool-button[aria-pressed='true'] {
+  background: var(--pop);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 3px 0 rgb(122 55 25 / 0.5);
+}
+
+.tool-button[aria-pressed='true'] kbd {
+  color: var(--ink);
+}
+
+.cluster {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+}
+
+.cluster-group {
+  display: flex;
+  gap: 2px;
+}
+
+.cluster-group + .cluster-group {
+  padding-left: 4px;
+  border-left: 1px solid rgb(36 27 19 / 0.14);
+}
+
+.icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+
+.hud .cutaway-button {
+  min-width: 78px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hud .icon-button[aria-pressed='true'] {
+  background: var(--sage);
+}
+
+@media (hover: hover) {
+  .hud .tool-button:hover:not([aria-pressed='true']),
+  .hud .icon-button:hover:not(:disabled, [aria-pressed='true']),
+  .hud .option-button:hover:not(:disabled, [aria-pressed='true']) {
+    background: rgb(255 255 255 / 0.65);
+  }
+}
+
+.options-card {
+  position: absolute;
+  left: var(--edge);
+  bottom: var(--edge);
+  width: min(264px, calc(100% - 2 * var(--edge)));
+  max-height: calc(100% - 2 * var(--above-toolbar));
+  overflow: auto;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+}
+
+.options-card h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.options-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.option-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.option-group + * {
+  margin-top: 12px;
+}
+
+.option-group legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.option-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hud .option-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 52px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--sand);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hud .option-button[aria-pressed='true'] {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.option-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+.options-card input[type='range'] {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--ink);
+}
+
+.options-card input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}
+
+.toasts {
+  position: absolute;
+  bottom: var(--above-toolbar);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--edge));
+  /* never in the way of a click on the scene */
+  pointer-events: none;
+}
+
+.toast {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  animation: toast-in 180ms ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+
+/* The card would run into the centred toolbar: lift it above. */
+@media (max-width: 1100px) {
+  .options-card {
+    bottom: var(--above-toolbar);
+    max-height: 40%;
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --edge: 8px;
+    --above-toolbar: 76px;
+  }
+
+  .toolbar {
+    gap: 0;
+    padding: 6px;
+  }
+
+  .tool-button {
+    min-width: 44px;
+    height: 48px;
+    padding: 0;
+  }
+
+  .tool-button kbd,
+  .tool-label,
+  .cutaway-button span {
+    display: none;
+  }
+
+  .hud .cutaway-button {
+    min-width: 44px;
+  }
+}
