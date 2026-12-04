@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import { SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
+import type { Vec2 } from '../../core/types'
+import { addNode, canClose, closesShape, refusal, snapFloorPoint } from './shape'
+
+const at = (x: number, z: number): Vec2 => ({ x, z })
+
+const square = [at(0, 0), at(2, 0), at(2, 2), at(0, 2)]
+
+describe('snapFloorPoint', () => {
+  it('prefers a wall endpoint within the radius over the grid', () => {
+    // The grid would give (1, 0); the wall end is 0.28 m away, inside the 0.3 m radius.
+    const endpoint = at(1.4, 0.4)
+    expect(snapFloorPoint(at(1.2, 0.2), [endpoint])).toEqual(endpoint)
+  })
+
+  it('falls back to the grid when the nearest wall end is outside the radius', () => {
+    const farEnd = at(1.4, 0.4 + SNAP_RADIUS + 0.05)
+    expect(snapFloorPoint(at(1.2, 0.2), [farEnd])).toEqual(at(1, 0))
+  })
+
+  it('rounds to the shape grid', () => {
+    expect(SHAPE_GRID_STEP).toBe(0.5)
+    expect(snapFloorPoint(at(0.74, -0.26), [])).toEqual(at(0.5, -0.5))
+    expect(snapFloorPoint(at(0.76, 1.24), [])).toEqual(at(1, 1.0))
+  })
+
+  it('clamps to the lot', () => {
+    expect(snapFloorPoint(at(15, -20), [])).toEqual(at(12, -12))
+  })
+})
+
+describe('closesShape', () => {
+  it('closes when the point is within the radius of the first node and there are three or more nodes', () => {
+    expect(closesShape(square.slice(0, 3), at(0.2, 0.1))).toBe(true)
+  })
+
+  it('does not close with fewer than three nodes', () => {
+    expect(closesShape(square.slice(0, 2), at(0, 0))).toBe(false)
+  })
+
+  it('does not close when the point is away from the first node', () => {
+    expect(closesShape(square, at(0.5, 0.5))).toBe(false)
+  })
+})
+
+describe('canClose', () => {
+  it('accepts a simple polygon', () => {
+    expect(canClose(square)).toBe(true)
+  })
+
+  it('refuses a bow-tie that crosses itself', () => {
+    // The first and third edges cross at (4/3, 4/3).
+    expect(canClose([at(0, 0), at(4, 4), at(4, 0), at(0, 2)])).toBe(false)
+  })
+
+  it('refuses a shape with no area', () => {
+    expect(canClose([at(0, 0), at(1, 1), at(2, 2)])).toBe(false)
+  })
+})
+
+describe('refusal', () => {
+  it('says why a bow-tie is refused', () => {
+    expect(refusal([at(0, 0), at(4, 4), at(4, 0), at(0, 2)])).toBe("A floor can't cross itself")
+  })
+
+  it('says a shape with no area is refused for that reason', () => {
+    expect(refusal([at(0, 0), at(1, 1), at(2, 2)])).toBe('A floor needs some area')
+  })
+})
+
+describe('addNode', () => {
+  it('appends a point', () => {
+    expect(addNode([at(0, 0)], at(1, 0))).toEqual([at(0, 0), at(1, 0)])
+  })
+
+  it('ignores a click on the same spot as the last node', () => {
+    const nodes = [at(0, 0), at(1, 0)]
+    expect(addNode(nodes, at(1, 0))).toBe(nodes)
+  })
+
+  it('does not mutate its input', () => {
+    const nodes = [at(0, 0)]
+    addNode(nodes, at(1, 0))
+    expect(nodes).toEqual([at(0, 0)])
+  })
+})
