@@ -105,6 +105,11 @@ async function drag([x1, z1]: [number, number], [x2, z2]: [number, number]) {
   await send('Up', [x2, 0, z2])
 }
 
+/** The browser bubbles a release to the window after the canvas has handled it. */
+async function releaseOnWindow() {
+  await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
+}
+
 const doc = () => useHouse.getState().doc
 const walls = () => Object.values(doc().walls)
 const meshes = () => {
@@ -125,6 +130,7 @@ function setUp(tool: ToolId, initial = emptyDoc()) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('window', new EventTarget())
   vi.clearAllMocks()
   useUI.setState({ tool: 'select', selection: null, cutaway: 'up', toasts: [] })
   useCutStore.setState({ cut: new Set() })
@@ -132,6 +138,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   groundSubscribers.clear()
+  vi.unstubAllGlobals()
 })
 
 describe('drawing tools', () => {
@@ -178,6 +185,29 @@ describe('drawing tools', () => {
     await drag([0, -2], [0, 2])
     expect(useHouse.getState().canUndo).toBe(false)
     expect(useUI.getState().toasts.map((t) => t.message)).toEqual(["Walls can't cross a door or window"])
+  })
+
+  it('commits a release that points above the horizon, where the ground hears nothing', async () => {
+    setUp('wall')
+    await mount()
+    // A low camera, so that part of the view is sky.
+    store.getState().camera.position.set(0, 3.5, 19.7)
+    store.getState().camera.up.set(0, 1, 0)
+    store.getState().camera.lookAt(0, 0, 0)
+    store.getState().camera.updateMatrixWorld()
+    await send('Down', [0, 0, 0], 1)
+    await send('Move', [0, 0, -8], 1)
+    await send('Up', [0, 10, -20])
+    await releaseOnWindow()
+    expect(walls().map((w) => [w.a, w.b])).toEqual([[{ x: 0, z: 0 }, { x: 0, z: -8 }]])
+  })
+
+  it('commits once when both the ground and the window hear the release', async () => {
+    setUp('wall')
+    await mount()
+    await drag([0, 0], [3, 0])
+    await releaseOnWindow()
+    expect(useHouse.getState().past).toHaveLength(1)
   })
 
   it('marks the grid point under the cursor', async () => {
