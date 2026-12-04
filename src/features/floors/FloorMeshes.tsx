@@ -8,7 +8,7 @@ import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useFloorGeometry } from './floorGeometry'
 import { floorMaterial, previewMaterial } from './materials'
-import { useNodeDrag } from './useNodeDrag'
+import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -27,10 +27,10 @@ interface HandleProps {
   floorId: string
   index: number
   at: Vec2
-  onGrab: (index: number, event: ThreeEvent<PointerEvent>) => void
+  handlers: NodeHandlers
 }
 
-function Handle({ floorId, index, at, onGrab }: HandleProps) {
+function Handle({ floorId, index, at, handlers }: HandleProps) {
   const hovered = useUI((s) => isHovering(s.hoveredNode, floorId, index))
 
   // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover behind.
@@ -47,7 +47,10 @@ function Handle({ floorId, index, at, onGrab }: HandleProps) {
       position={[at.x, HANDLE_Y, at.z]}
       rotation-x={-Math.PI / 2}
       scale={hovered ? HANDLE_HOVER_SCALE : 1}
-      onPointerDown={(event) => onGrab(index, event)}
+      onPointerDown={handlers.onPointerDown}
+      onPointerMove={handlers.onPointerMove}
+      onPointerUp={handlers.onPointerUp}
+      onLostPointerCapture={handlers.onLostPointerCapture}
       onPointerOver={(event) => {
         event.stopPropagation()
         useUI.getState().setHoveredNode({ kind: 'floor', id: floorId, index })
@@ -69,7 +72,7 @@ function Handle({ floorId, index, at, onGrab }: HandleProps) {
 function FloorView({ floor }: { floor: FloorShape }) {
   const selected = useUI((s) => s.selection?.kind === 'floor' && s.selection.id === floor.id)
   const selecting = useUI((s) => s.tool === 'select')
-  const { drag, grab } = useNodeDrag(floor)
+  const { drag, handlersFor } = useNodeDrag(floor)
   const nodes = drag ? drag.nodes : floor.nodes
   const geometry = useFloorGeometry(nodes, FLOOR_Y)
   const outline = useMemo(() => [...nodes, nodes[0]].map(({ x, z }) => [x, OUTLINE_Y, z] as [number, number, number]), [nodes])
@@ -96,7 +99,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
         <>
           <Line points={outline} color={COLOR_POP} lineWidth={3} raycast={noRaycast} />
           {nodes.map((node, index) => (
-            <Handle key={index} floorId={floor.id} index={index} at={node} onGrab={grab} />
+            <Handle key={index} floorId={floor.id} index={index} at={node} handlers={handlersFor(index)} />
           ))}
         </>
       ) : null}

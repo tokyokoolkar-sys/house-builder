@@ -1,7 +1,8 @@
 // The floor tool: click to place nodes, close on the first node or Enter.
 // Mounted only while the tool is active, so leaving the tool drops a half-drawn shape.
 import { Line } from '@react-three/drei'
-import { useState } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -39,8 +40,9 @@ function Fill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) 
 export function FloorTool() {
   const material = useUI((s) => s.floorMaterial)
   const [nodes, setNodes] = useState<readonly Vec2[]>([])
-  // Snapped cursor point; null until the pointer has been over the lot.
+  // The snapped cursor, drawn only while the pointer is over the lot.
   const [cursor, setCursor] = useState<Vec2 | null>(null)
+  const shown = useRef<Vec2 | null>(null)
 
   const snap = (point: Vec2) => snapFloorPoint(point, wallEndpoints(useHouse.getState().doc))
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
@@ -59,17 +61,26 @@ export function FloorTool() {
     setNodes([])
   }
 
-  useGroundPointer(0, {
-    onMove: (point) => {
-      const snapped = snap(point)
-      setCursor((previous) => (previous && sameSpot(previous, snapped) ? previous : snapped))
-    },
+  const pointer = useGroundPointer(0, {
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
+      // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
       const snapped = snap(point)
-      if (closesShape(nodes, snapped)) close()
+      if (closesShape(nodes, point) || closesShape(nodes, snapped)) close()
       else setNodes(addNode(nodes, snapped))
     },
+  })
+
+  // Read per frame rather than from a move handler: moves stop at the HUD and off the lot,
+  // and a handler would leave the dot where the pointer was last seen.
+  useFrame(() => {
+    const point = pointer.current
+    const inCanvas = useUI.getState().pointerWorld !== null
+    const next = inCanvas && point ? snap(point) : null
+    const last = shown.current
+    if (next === null ? last === null : last !== null && sameSpot(last, next)) return
+    shown.current = next
+    setCursor(next)
   })
 
   // A key the tool has nothing to do with falls through: the handler returns false.
