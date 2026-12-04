@@ -1,0 +1,18 @@
+// Renders the roofs and whichever controller the active tool needs.
+import { useUI } from '../../core/ui'
+import { RoofHandles } from './RoofHandles'
+import { RoofMeshes } from './RoofMeshes'
+import { RoofTool } from './RoofTool'
+
+export function RoofsLayer() {
+  const tool = useUI((s) => s.tool)
+  // Roofs hide under the cutaway and down modes, except while the roof tool is at work on them.
+  const hidden = useUI((s) => s.cutaway !== 'up' && s.tool !== 'roof')
+  return (
+    <>
+      {hidden ? null : <RoofMeshes />}
+      {tool === 'roof' ? <RoofTool /> : null}
+      {tool === 'select' && !hidden ? <RoofHandles /> : null}
+    </>
+  )
+}
