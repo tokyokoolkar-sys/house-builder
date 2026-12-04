@@ -1,21 +1,18 @@
 import { OrbitControls } from '@react-three/drei'
-import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useRef, type ComponentRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useLayoutEffect, useRef, type ComponentRef } from 'react'
 import { MOUSE, TOUCH, Vector3 } from 'three'
 import { useUI } from '../core/ui'
 import {
-  easeInOut,
+  initialTopDown,
   MAX_DISTANCE,
   MAX_POLAR,
   MIN_DISTANCE,
   MIN_POLAR,
-  mixViews,
   readView,
+  stepTopDown,
   TOP_POLAR,
-  type CameraView,
 } from './cameraView'
-
-const TRANSITION_SECONDS = 0.55
 
 // No LEFT entry and no one-finger touch: those draw and select, never move the camera.
 const MOUSE_BUTTONS = { MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE }
@@ -23,12 +20,6 @@ const TOUCHES = { TWO: TOUCH.DOLLY_PAN }
 const LOT_CENTRE = new Vector3()
 
 type Controls = ComponentRef<typeof OrbitControls>
-
-interface Transition {
-  from: CameraView
-  to: CameraView
-  progress: number
-}
 
 function setPolarLimits(controls: Controls, topDown: boolean): void {
   controls.minPolarAngle = topDown ? TOP_POLAR : MIN_POLAR
@@ -38,52 +29,39 @@ function setPolarLimits(controls: Controls, topDown: boolean): void {
 /** Orbit camera around the lot centre, plus the animated top-down toggle (T). */
 export function CameraRig() {
   const controlsRef = useRef<Controls>(null)
-  const get = useThree((s) => s.get)
-  const topDown = useUI((s) => s.topDown)
-  const savedView = useRef<CameraView | null>(null)
-  const transition = useRef<Transition | null>(null)
+  const topDownState = useRef(initialTopDown)
 
-  useEffect(() => {
+  // Follows the store, so a remount while looking down is not clamped upwards.
+  useLayoutEffect(() => {
+    if (controlsRef.current) setPolarLimits(controlsRef.current, useUI.getState().topDown)
+  }, [])
+
+  // The toggle is read here, not in an effect, so a frame can never finish one
+  // move while a newer key press is still waiting for React.
+  useFrame(({ camera }, delta) => {
     const controls = controlsRef.current
     if (!controls) return
-    // Nothing to leave on first mount.
-    if (!topDown && !savedView.current) {
-      setPolarLimits(controls, false)
-      return
+    const { topDown } = useUI.getState()
+    const toggled = topDown !== topDownState.current.topDown
+    if (!toggled && !topDownState.current.move) return
+    if (toggled) {
+      // Spend leftover damping momentum so it cannot nudge the view afterwards.
+      controls.enableDamping = false
+      controls.update()
+      controls.enableDamping = true
+      controls.enabled = false
     }
-    // Spend any leftover damping momentum so it cannot nudge the view afterwards.
-    controls.enableDamping = false
-    controls.update()
-    controls.enableDamping = true
 
-    const from = readView(get().camera.position, controls.target)
-    let to: CameraView
-    if (topDown) {
-      // Pressing T again mid-way back keeps the view saved the first time.
-      savedView.current ??= from
-      to = { ...from, polar: TOP_POLAR }
-    } else {
-      to = savedView.current!
-    }
-    controls.enabled = false
-    transition.current = { from, to, progress: 0 }
-  }, [topDown, get])
-
-  useFrame((state, delta) => {
-    const move = transition.current
-    const controls = controlsRef.current
-    if (!move || !controls) return
-    move.progress = Math.min(1, move.progress + delta / TRANSITION_SECONDS)
-    const view = mixViews(move.from, move.to, easeInOut(move.progress))
-    state.camera.position.setFromSphericalCoords(view.radius, view.polar, view.azimuth).add(view.target)
-    state.camera.lookAt(view.target)
+    const current = readView(camera.position, controls.target)
+    const { state, view, settled } = stepTopDown(topDownState.current, topDown, current, delta)
+    topDownState.current = state
+    if (!view) return
+    camera.position.setFromSphericalCoords(view.radius, view.polar, view.azimuth).add(view.target)
+    camera.lookAt(view.target)
     controls.target.copy(view.target)
-    if (move.progress < 1) return
+    if (!settled) return
 
-    transition.current = null
-    const isTop = useUI.getState().topDown
-    if (!isTop) savedView.current = null
-    setPolarLimits(controls, isTop)
+    setPolarLimits(controls, topDown)
     controls.enabled = true
     controls.update()
   })
