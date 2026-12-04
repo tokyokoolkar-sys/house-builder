@@ -1,0 +1,49 @@
+import { Canvas } from '@react-three/fiber'
+import { useMemo, useRef } from 'react'
+import type { Group } from 'three'
+import { allFeatures } from '../hud/tools'
+import { CameraRig } from './CameraRig'
+import { START_POSITION } from './cameraView'
+import { Diorama, FloatShadow } from './Diorama'
+import { Effects } from './Effects'
+import { Grid } from './Grid'
+import { GroundCatcher } from './GroundCatcher'
+import { Lights } from './Lights'
+import { PointerTracker } from './PointerTracker'
+import { radialTexture } from './textures'
+
+/** A warm studio backdrop with no horizon line. */
+function Backdrop() {
+  const texture = useMemo(() => radialTexture('#fbf3e4', '#e3cdac'), [])
+  return <primitive attach="background" object={texture} />
+}
+
+export function Scene() {
+  const content = useRef<Group>(null)
+  return (
+    <Canvas
+      // 'percentage' is PCFShadowMap, which three softens with shadow.radius.
+      shadows="percentage"
+      dpr={[1, 1.75]}
+      camera={{ position: START_POSITION, fov: 35, near: 0.5, far: 250 }}
+      gl={{ antialias: false }}
+      role="region"
+      aria-label="3D view of the building lot"
+    >
+      <Backdrop />
+      <Lights />
+      <CameraRig />
+      <GroundCatcher />
+      <FloatShadow />
+      <group ref={content}>
+        <Diorama />
+        {allFeatures.map(({ tools, Layer }) => (
+          <Layer key={tools[0].id} />
+        ))}
+      </group>
+      <Grid />
+      <PointerTracker content={content} />
+      <Effects />
+    </Canvas>
+  )
+}

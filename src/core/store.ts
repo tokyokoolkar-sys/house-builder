@@ -1,0 +1,116 @@
+import { create } from 'zustand'
+import { HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
+import { emptyDoc } from './doc'
+import type { HouseDoc, Id, Selection, ShapeKind } from './types'
+import { useUI } from './ui'
+
+interface HistoryEntry {
+  /** what the commit did, e.g. "Delete wall" */
+  label: string
+  doc: HouseDoc
+}
+
+interface HouseState {
+  /** Read-only. Change it through commit(). */
+  doc: HouseDoc
+  past: HistoryEntry[]
+  future: HistoryEntry[]
+  canUndo: boolean
+  canRedo: boolean
+  /** The only way to change the doc. Call exactly once per user action. */
+  commit: (label: string, mutate: (draft: HouseDoc) => void) => void
+  undo: () => void
+  redo: () => void
+  /** Replaces the doc and clears history. */
+  load: (doc: HouseDoc) => void
+  /** Also deletes the wall's openings, in one commit. */
+  deleteWall: (id: Id) => void
+  /** False (and nothing changes) if the shape would drop below 3 nodes. */
+  deleteShapeNode: (kind: ShapeKind, id: Id, index: number) => boolean
+  deleteSelection: () => void
+}
+
+const stacks = (past: HistoryEntry[], future: HistoryEntry[]) => ({
+  past,
+  future,
+  canUndo: past.length > 0,
+  canRedo: future.length > 0,
+})
+
+const exists = (doc: HouseDoc, { kind, id }: Selection) => Object.hasOwn(doc[`${kind}s`], id)
+
+export const useHouse = create<HouseState>()((set, get) => ({
+  doc: emptyDoc(),
+  ...stacks([], []),
+
+  commit: (label, mutate) => {
+    const { doc, past } = get()
+    // Published docs are never mutated: the change happens on a copy.
+    const draft = structuredClone(doc)
+    mutate(draft)
+    const entry = { label, doc: structuredClone(doc) }
+    set({ doc: draft, ...stacks([...past, entry].slice(-HISTORY_LIMIT), []) })
+  },
+
+  undo: () => {
+    const { doc, past, future } = get()
+    const entry = past.at(-1)
+    if (!entry) return
+    useUI.getState().setHoveredNode(null)
+    set({ doc: entry.doc, ...stacks(past.slice(0, -1), [...future, { label: entry.label, doc }]) })
+  },
+
+  redo: () => {
+    const { doc, past, future } = get()
+    const entry = future.at(-1)
+    if (!entry) return
+    useUI.getState().setHoveredNode(null)
+    set({ doc: entry.doc, ...stacks([...past, { label: entry.label, doc }], future.slice(0, -1)) })
+  },
+
+  load: (doc) => {
+    useUI.setState({ selection: null, hoveredNode: null })
+    set({ doc: structuredClone(doc), ...stacks([], []) })
+  },
+
+  deleteWall: (id) => {
+    if (!Object.hasOwn(get().doc.walls, id)) return
+    get().commit('Delete wall', (draft) => {
+      delete draft.walls[id]
+      for (const opening of Object.values(draft.openings)) {
+        if (opening.wallId === id) delete draft.openings[opening.id]
+      }
+    })
+  },
+
+  deleteShapeNode: (kind, id, index) => {
+    const collection = `${kind}s` as const
+    const shapes = get().doc[collection]
+    if (!Object.hasOwn(shapes, id) || index < 0 || index >= shapes[id].nodes.length) return false
+    if (shapes[id].nodes.length <= MIN_SHAPE_NODES) {
+      useUI.getState().toast('A shape needs at least 3 points')
+      return false
+    }
+    get().commit(`Delete ${kind} point`, (draft) => void draft[collection][id].nodes.splice(index, 1))
+    // The indices after this one have shifted, so the old hover is wrong.
+    useUI.getState().setHoveredNode(null)
+    return true
+  },
+
+  deleteSelection: () => {
+    const { selection, setSelection } = useUI.getState()
+    if (!selection) return
+    const { kind, id } = selection
+    if (exists(get().doc, selection)) {
+      if (kind === 'wall') get().deleteWall(id)
+      else get().commit(`Delete ${kind}`, (draft) => void delete draft[`${kind}s`][id])
+    }
+    setSelection(null)
+  },
+}))
+
+// Whatever removed it (delete, undo, a feature's commit), a missing object cannot stay selected.
+useHouse.subscribe((state) => {
+  const { selection, setSelection } = useUI.getState()
+  if (selection && !exists(state.doc, selection)) setSelection(null)
+})

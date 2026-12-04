@@ -1,0 +1,15 @@
+import type { FeatureDef } from '../core/types'
+import { floorsFeature } from './floors'
+import { openingsFeature } from './openings'
+import { paintFeature } from './paint'
+import { roofsFeature } from './roofs'
+import { wallsFeature } from './walls'
+
+// Written once by the foundation. Builders change their own folder, never this list.
+export const features: readonly FeatureDef[] = [
+  wallsFeature,
+  openingsFeature,
+  floorsFeature,
+  roofsFeature,
+  paintFeature,
+]

@@ -1,0 +1,40 @@
+import { Spherical, Vector3 } from 'three'
+
+const DEG = Math.PI / 180
+
+export const MIN_DISTANCE = 6
+export const MAX_DISTANCE = 60
+export const MIN_POLAR = 10 * DEG
+export const MAX_POLAR = 80 * DEG
+/** "0" for the top-down view; exactly 0 would lose the azimuth. */
+export const TOP_POLAR = 1e-4
+
+export const START_POSITION = new Vector3().setFromSpherical(new Spherical(34, 52 * DEG, 32 * DEG))
+
+/** Where the camera is, relative to the point it orbits. */
+export interface CameraView {
+  radius: number
+  polar: number
+  azimuth: number
+  target: Vector3
+}
+
+export function readView(position: Vector3, target: Vector3): CameraView {
+  const s = new Spherical().setFromVector3(position.clone().sub(target))
+  return { radius: s.radius, polar: s.phi, azimuth: s.theta, target: target.clone() }
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+/** t in [0, 1]; the azimuth turns the short way round. */
+export function mixViews(from: CameraView, to: CameraView, t: number): CameraView {
+  const turn = Math.atan2(Math.sin(to.azimuth - from.azimuth), Math.cos(to.azimuth - from.azimuth))
+  return {
+    radius: lerp(from.radius, to.radius, t),
+    polar: lerp(from.polar, to.polar, t),
+    azimuth: from.azimuth + turn * t,
+    target: from.target.clone().lerp(to.target, t),
+  }
+}
+
+export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
