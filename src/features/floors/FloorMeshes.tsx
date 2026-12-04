@@ -49,8 +49,6 @@ function Handle({ floorId, index, at, handlers }: HandleProps) {
       scale={hovered ? HANDLE_HOVER_SCALE : 1}
       onPointerDown={handlers.onPointerDown}
       onPointerMove={handlers.onPointerMove}
-      onPointerUp={handlers.onPointerUp}
-      onLostPointerCapture={handlers.onLostPointerCapture}
       onPointerOver={(event) => {
         event.stopPropagation()
         useUI.getState().setHoveredNode({ kind: 'floor', id: floorId, index })

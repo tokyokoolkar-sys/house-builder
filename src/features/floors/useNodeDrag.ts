@@ -1,6 +1,7 @@
-// Dragging one node of a selected floor. The handle captures the pointer, so
-// it keeps receiving moves wherever the cursor goes, and the ray is cut
-// against the ground plane here. Same pattern as GroundCatcher.
+// Dragging one node of a selected floor. The handle captures the pointer so it
+// keeps receiving moves wherever the cursor goes; the ray is cut against the
+// ground plane here. The release is a window-level pointerup, so a drag ends
+// wherever the button is let go, including above the horizon.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
@@ -22,8 +23,11 @@ export interface NodeDrag {
 export interface NodeHandlers {
   onPointerDown: (event: ThreeEvent<PointerEvent>) => void
   onPointerMove: (event: ThreeEvent<PointerEvent>) => void
-  onPointerUp: (event: ThreeEvent<PointerEvent>) => void
-  onLostPointerCapture: () => void
+}
+
+interface Session {
+  /** commit: true when the button was released, false when the drag is abandoned */
+  end: (commit: boolean) => void
 }
 
 const GROUND = new Plane(new Vector3(0, 1, 0), 0)
@@ -33,12 +37,9 @@ export function useNodeDrag(floor: FloorShape) {
   const [drag, setDrag] = useState<NodeDrag | null>(null)
   // Events can outrun renders, so the handlers read this; the state is what is drawn.
   const active = useRef<NodeDrag | null>(null)
-  useEffect(
-    () => () => {
-      active.current = null
-    },
-    [],
-  )
+  const session = useRef<Session | null>(null)
+  // Unmounting mid-drag abandons it: nothing commits, the listener goes.
+  useEffect(() => () => session.current?.end(false), [])
 
   const show = (next: NodeDrag | null) => {
     active.current = next
@@ -63,16 +64,31 @@ export function useNodeDrag(floor: FloorShape) {
       if (event.button !== 0) return
       // The ground would otherwise treat this press as a click on empty lot.
       event.stopPropagation()
-      ;(event.target as Element).setPointerCapture(event.pointerId)
+      session.current?.end(false)
+
+      const target = event.target as Element
+      target.setPointerCapture(event.pointerId)
       active.current = { index, point: floor.nodes[index], nodes: floor.nodes, valid: true }
+
+      const end = (commit: boolean) => {
+        window.removeEventListener('pointerup', onUp)
+        session.current = null
+        const finished = active.current
+        show(null)
+        target.releasePointerCapture(event.pointerId)
+        if (commit && finished) settle(finished)
+      }
+      const onUp = () => end(true)
+      window.addEventListener('pointerup', onUp)
+      session.current = { end }
     },
     onPointerMove: (event) => {
       const held = active.current
       if (!held || held.index !== index) return
       event.stopPropagation()
-      // The button came up where we could not see it: the drag is over, and nothing commits.
+      // The button is no longer down, so the release went unseen: abandon, commit nothing.
       if (!(event.buttons & 1)) {
-        show(null)
+        session.current?.end(false)
         return
       }
       if (!event.ray.intersectPlane(GROUND, hit)) return
@@ -80,19 +96,6 @@ export function useNodeDrag(floor: FloorShape) {
       if (sameSpot(point, held.point)) return
       const nodes = floor.nodes.map((node, i) => (i === index ? point : node))
       show({ index, point, nodes, valid: isSimplePolygon(nodes) })
-    },
-    onPointerUp: (event) => {
-      const held = active.current
-      if (!held || held.index !== index) return
-      event.stopPropagation()
-      show(null)
-      settle(held)
-      // After show(null): the lost-capture this causes finds nothing to cancel.
-      ;(event.target as Element).releasePointerCapture(event.pointerId)
-    },
-    onLostPointerCapture: () => {
-      // Capture lost without a release (cancelled): revert, commit nothing.
-      if (active.current?.index === index) show(null)
     },
   })
 

@@ -40,9 +40,14 @@ export function canClose(nodes: readonly Vec2[]): boolean {
   return isSimplePolygon(nodes)
 }
 
-/** Returns the same array when the point repeats the last node, so callers can tell nothing changed. */
+/**
+ * Returns the same array when the click adds nothing, so callers can tell nothing changed:
+ * a repeat of the last node, or, before the shape can close, a click on its first node
+ * (closing needs MIN_SHAPE_NODES, so that click would only add a duplicate).
+ */
 export function addNode(nodes: readonly Vec2[], p: Vec2): readonly Vec2[] {
   const last = nodes.at(-1)
   if (last && sameSpot(last, p)) return nodes
+  if (nodes.length < MIN_SHAPE_NODES && nodes.length > 0 && sameSpot(nodes[0], p)) return nodes
   return [...nodes, { x: p.x, z: p.z }]
 }

@@ -79,6 +79,17 @@ describe('addNode', () => {
     expect(addNode(nodes, at(1, 0))).toBe(nodes)
   })
 
+  it('ignores a click on the first node while there are fewer than three nodes', () => {
+    const nodes = [at(0, 0), at(2, 0)]
+    expect(addNode(nodes, at(0, 0))).toBe(nodes)
+  })
+
+  it('still adds a point equal to the first node once there are three nodes', () => {
+    // With three nodes that click closes the shape in the tool; addNode itself is not the closer.
+    const nodes = [at(0, 0), at(2, 0), at(2, 2)]
+    expect(addNode(nodes, at(0, 0))).toEqual([...nodes, at(0, 0)])
+  })
+
   it('does not mutate its input', () => {
     const nodes = [at(0, 0)]
     addNode(nodes, at(1, 0))
