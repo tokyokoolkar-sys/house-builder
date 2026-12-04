@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
 import { emptyDoc } from './doc'
+import { isSimplePolygon } from './geometry'
 import type { HouseDoc, Id, Selection, ShapeKind } from './types'
 import { useUI } from './ui'
 
@@ -89,6 +90,16 @@ export const useHouse = create<HouseState>()((set, get) => ({
     if (!Object.hasOwn(shapes, id) || index < 0 || index >= shapes[id].nodes.length) return false
     if (shapes[id].nodes.length <= MIN_SHAPE_NODES) {
       useUI.getState().toast('A shape needs at least 3 points')
+      return false
+    }
+    // A gable is defined only on its 4-point rectangle; any deletion breaks it.
+    if (kind === 'roof' && get().doc.roofs[id].style === 'gable') {
+      useUI.getState().toast('Gable roofs need exactly 4 points')
+      return false
+    }
+    // Removing a point can fold the outline onto itself or flatten it.
+    if (!isSimplePolygon(shapes[id].nodes.filter((_, i) => i !== index))) {
+      useUI.getState().toast("Removing that point would make the shape cross itself")
       return false
     }
     get().commit(`Delete ${kind} point`, (draft) => void draft[collection][id].nodes.splice(index, 1))

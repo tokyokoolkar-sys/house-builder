@@ -131,6 +131,37 @@ describe('deleteShapeNode', () => {
   it('ignores an unknown shape or an index out of range', () => {
     expect(house().deleteShapeNode('floor', 'nope', 0)).toBe(false)
     expect(house().deleteShapeNode('floor', 'f4', 4)).toBe(false)
+  })
+
+  it('refuses any point of a gable roof, which only exists as a rectangle', () => {
+    house().commit('Make gable', (draft) => void (draft.roofs.r1.style = 'gable'))
+    expect(house().deleteShapeNode('roof', 'r1', 0)).toBe(false)
+    expect(house().doc.roofs.r1.nodes).toHaveLength(4)
+    expect(useUI.getState().toasts.map((t) => t.message)).toContain('Gable roofs need exactly 4 points')
+  })
+
+  it('refuses a deletion that would leave a flat (zero-area) outline', () => {
+    house().commit('Add line-ish floor', (draft) => {
+      draft.floors.fl = {
+        id: 'fl',
+        material: 'oak',
+        nodes: [
+          { x: 0, z: 0 },
+          { x: 2, z: 0 },
+          { x: 4, z: 0 },
+          { x: 4, z: 4 },
+        ],
+      }
+    })
+    const before = house().past.length
+    expect(house().deleteShapeNode('floor', 'fl', 3)).toBe(false)
+    expect(house().doc.floors.fl.nodes).toHaveLength(4)
+    expect(house().past.length).toBe(before)
+  })
+
+  it('still rejects unknown shapes and bad indices', () => {
+    expect(house().deleteShapeNode('floor', 'nope', 0)).toBe(false)
+    expect(house().deleteShapeNode('floor', 'f4', 4)).toBe(false)
     expect(house().deleteShapeNode('floor', 'f4', -1)).toBe(false)
     expect(house().canUndo).toBe(false)
   })
