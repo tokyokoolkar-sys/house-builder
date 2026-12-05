@@ -8,14 +8,15 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { SelectLayer } from '../../hud/SelectLayer'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { wallsFeature } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { OpeningsLayer } from './OpeningsLayer'
 import { useResizePreview } from './resizeStore'
 
-// Drives R3F's real event system, with a renderer that draws nothing. The walls are
-// there too, so a drag is tested with everything a ray would hit in the app.
+// Drives R3F's real event system, with a renderer that draws nothing. The walls and the
+// select tool are there too, so a drag meets everything it would in the app.
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
 extend(THREE as unknown as Parameters<typeof extend>[0])
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
@@ -59,6 +60,7 @@ async function mount(camera: World = [3, 1.5, 8], lookAt: World = [3, 1.5, 0]) {
     store = root.render(
       <>
         <GroundCatcher />
+        <SelectLayer />
         <Walls />
         <OpeningsLayer />
       </>,
@@ -282,6 +284,18 @@ describe('resize handles', () => {
     await act(async () => useUI.getState().setCutaway('down'))
     await frame()
     expect(object('resize-end')).toBeUndefined()
+  })
+
+  it('do not let a shaky click on a resized opening move it off its spot', async () => {
+    await setUp()
+    await mount()
+    // The centre lands at 3.3, off the 0.25 m grid a move snaps to.
+    await dragHandle('end', [4.03, 1.6, 0.095])
+    await send('Down', [3, 1.8, 0.095], 1)
+    await send('Move', [3.02, 1.8, 0.095], 1)
+    await release([3.02, 1.8, 0.095])
+    expect(labels()).toEqual(['Resize window'])
+    expect(opening().offset).toBe(3.3)
   })
 
   it('leave dragging the opening itself to move it', async () => {

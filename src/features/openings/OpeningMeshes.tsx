@@ -1,6 +1,6 @@
 // Every opening in the house, with its pointer handling and its drag.
 import type { ThreeEvent } from '@react-three/fiber'
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { MeshStandardMaterial } from 'three'
 import { COLOR_POP } from '../../core/constants'
 import { useHouse } from '../../core/store'
@@ -100,9 +100,16 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   // Under select, opening and paint an opening takes the pointer, so the wall or ground behind does not also react.
   // Under the other tools it lets the event through, so the wall or ground behind gets it.
   const blocks = openingBlocksPointer(tool)
+  // Where the drag's press started; null once the pointer has travelled far enough to mean it.
+  const pressedAt = useRef<{ x: number; y: number } | null>(null)
+
   const onMove = (event: ThreeEvent<PointerEvent>) => {
     if (blocks) event.stopPropagation()
     if (useOpeningGhost.getState().ghost?.movingId === id) {
+      // A resized opening can sit off the move grid, so a shaky click must not snap it.
+      const from = pressedAt.current
+      if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= CLICK_SLOP_PX) return
+      pressedAt.current = null
       const next = offsetUnderRay(wall, event.ray, centreHeight(opening))
       if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
       return
@@ -127,6 +134,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
     if (tool !== 'select' || !selected || event.button !== 0) return
     event.stopPropagation()
     ;(event.target as Element).setPointerCapture(event.pointerId)
+    pressedAt.current = { x: event.clientX, y: event.clientY }
     useOpeningGhost.getState().show({ wallId, offset, movingId: id })
   }
 
