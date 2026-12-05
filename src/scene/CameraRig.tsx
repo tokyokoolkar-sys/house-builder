@@ -76,6 +76,8 @@ export function CameraRig() {
       touches={TOUCHES}
       minDistance={MIN_DISTANCE}
       maxDistance={MAX_DISTANCE}
+      // Default 1 is 5% a notch; 2.5 gives 0.95^2.5 = 0.880, about 12%.
+      zoomSpeed={2.5}
       // Pan slides along the ground, so the orbit centre stays on it.
       screenSpacePanning={false}
     />
