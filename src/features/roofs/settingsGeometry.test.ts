@@ -29,8 +29,9 @@ describe('roof settings', () => {
     const { min, max } = box(roofGeometry(roof({ baseOffset: -0.5, slabThickness: 0.4, overhang: 1 })))
     expect(min.y).toBeCloseTo(WALL_HEIGHT - 0.5, 5)
     expect(max.y).toBeCloseTo(WALL_HEIGHT - 0.1, 5)
-    expect(min.x).toBeCloseTo(-1, 5)
-    expect(max.z).toBeCloseTo(4, 5)
+    // The overhang is measured from the outer wall face: an overhang of 1 reaches 1.075 from the outline.
+    expect(min.x).toBeCloseTo(-1.075, 5)
+    expect(max.z).toBeCloseTo(4.075, 5)
   })
 
   it('lifts a whole gable by the base offset and reaches out by the overhang', () => {
@@ -38,7 +39,7 @@ describe('roof settings', () => {
     const raised = box(roofGeometry(roof({ style: 'gable', overhang: 0.6, baseOffset: 0.8 })))
     expect(raised.max.y - plain.max.y).toBeCloseTo(0.8, 5)
     expect(raised.min.y - plain.min.y).toBeCloseTo(0.8, 5)
-    expect(plain.min.x).toBeCloseTo(-0.6, 5)
+    expect(plain.min.x).toBeCloseTo(-(0.6 + 0.075), 5)
     expect(plain.max.y).toBeCloseTo(WALL_HEIGHT + 1.5 * Math.tan((35 * Math.PI) / 180) + gableLift(35), 5)
   })
 
@@ -57,17 +58,18 @@ describe('round roofs', () => {
       farthest = Math.max(farthest, radius)
       radii.add(radius.toFixed(1))
     }
-    expect([...radii]).toEqual(['2.5'])
-    expect(farthest).toBeCloseTo(2.5, 2)
+    // A 2 m radius plus the 0.5 overhang and the 0.075 m from the outline to the outer wall face.
+    expect([...radii]).toEqual(['2.6'])
+    expect(farthest).toBeCloseTo(2.575, 2)
   })
 
   it('draws a cone from the overhung circle at the base to the apex over the centre', () => {
     const geometry = roofGeometry(tower({ pitchDeg: 45, overhang: 0.5 }))
     const { min, max } = box(geometry)
     expect(min.y).toBeCloseTo(WALL_HEIGHT, 5)
-    expect(max.y).toBeCloseTo(WALL_HEIGHT + 2.5, 5)
-    expect(max.x).toBeCloseTo(2.5, 5)
-    expect(min.z).toBeCloseTo(-2.5, 2)
+    expect(max.y).toBeCloseTo(WALL_HEIGHT + 2.575, 5)
+    expect(max.x).toBeCloseTo(2.575, 5)
+    expect(min.z).toBeCloseTo(-2.575, 2)
   })
 
   it('turns the cone surface up and its underside down', () => {

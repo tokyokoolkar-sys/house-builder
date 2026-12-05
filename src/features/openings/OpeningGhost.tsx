@@ -3,6 +3,7 @@
 // the spec its look (a door's leaf and handle, a window's frame and bars) are drawn
 // stronger, so R shows which face and hand a door takes.
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
+import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -63,7 +64,7 @@ export function OpeningGhost() {
 
   const { center, rotationY } = openingPlacement(wall, offset, spec.width)
   return (
-    <group name="opening-ghost" position={[center.x, 0, center.z]} rotation-y={rotationY}>
+    <group name="opening-ghost" position={[center.x, levelBase(doc, wall.levelId), center.z]} rotation-y={rotationY}>
       <group position={[0, centreHeight(spec), 0]}>
         <mesh raycast={noRaycast}>
           <boxGeometry args={[spec.width, spec.height, ghostDepth(wall, offset, spec.width)]} />

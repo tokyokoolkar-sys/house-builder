@@ -3,6 +3,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { Group, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { COLOR_POP } from '../../core/constants'
+import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Opening, Wall } from '../../core/types'
@@ -50,6 +51,8 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   const preview = useResizePreview((s) => (s.preview?.id === opening.id ? s.preview.placed : null))
   const { spec, offset } = preview ?? placedOf(opening)
   const { center, rotationY } = openingPlacement(wall, offset, spec.width)
+  // The handles sit on the wall's level, the same base the opening itself is drawn at.
+  const base = useHouse((s) => levelBase(s.doc, wall.levelId))
   // Events can outrun renders, so the handlers read the ref.
   const session = useRef<Session | null>(null)
   const face = useRef<Group>(null)
@@ -127,7 +130,8 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     if (Math.abs(event.ray.direction.dot(held.plane.normal)) < EDGE_ON) return
     if (!event.ray.intersectPlane(held.plane, hit)) return
     const alongWall = held.edge === 'start' || held.edge === 'end'
-    const at = alongWall ? wallClosestAlong(wall, { x: hit.x, z: hit.z }) : hit.y
+    // A height is measured from the level's floor, not the lot's.
+    const at = alongWall ? wallClosestAlong(wall, { x: hit.x, z: hit.z }) : hit.y - base
     // Always from the committed opening, so each move stands on its own.
     useResizePreview.setState({ preview: { id: opening.id, placed: resized(placedOf(opening), held.edge, at) } })
   }
@@ -140,7 +144,7 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   }
 
   return (
-    <group position={[center.x, centreHeight(spec), center.z]} rotation-y={rotationY}>
+    <group position={[center.x, base + centreHeight(spec), center.z]} rotation-y={rotationY}>
       <group ref={face}>
         {resizeEdges(spec.fill).map((edge) => (
           <mesh

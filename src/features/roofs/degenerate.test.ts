@@ -35,6 +35,6 @@ describe('shapes seen only during a drag', () => {
     expect([...geometry.getAttribute('position').array].every(Number.isFinite)).toBe(true)
     // The selected roof is outlined while it is dragged.
     expect(() => new EdgesGeometry(geometry)).not.toThrow()
-    expect(() => [eaveLine(shape), ridgeHandle(shape)]).not.toThrow()
+    expect(() => [eaveLine(shape, 3), ridgeHandle(shape, 3)]).not.toThrow()
   })
 })

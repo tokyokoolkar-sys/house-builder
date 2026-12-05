@@ -10,10 +10,14 @@ import { ghostRoofMaterials } from './roofMaterials'
 const FILL_OPACITY = 0.22
 const noRaycast = () => null
 
-export function RoofPreview({ roof, invalid }: { roof: RoofShape; invalid: boolean }) {
-  const fill = useMemo(() => outlineFillGeometry(roof.nodes, roof.bulges, roof.baseOffset), [roof])
+/** `top` is the level top the roof is drawn on. */
+export function RoofPreview({ roof, invalid, top }: { roof: RoofShape; invalid: boolean; top: number }) {
+  const fill = useMemo(() => outlineFillGeometry(roof.nodes, roof.bulges, roof.baseOffset, top), [roof, top])
   useEffect(() => () => fill.dispose(), [fill])
-  const ghost = useMemo(() => (!invalid && drawnStyle(roof) !== 'flat' ? roofGeometry(roof) : null), [roof, invalid])
+  const ghost = useMemo(
+    () => (!invalid && drawnStyle(roof) !== 'flat' ? roofGeometry(roof, top) : null),
+    [roof, invalid, top],
+  )
   useEffect(() => () => ghost?.dispose(), [ghost])
   const material = useMemo(
     () =>

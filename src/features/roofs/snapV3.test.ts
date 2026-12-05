@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Vec2 } from '../../core/types'
-import { closingError, snapInHouse, TWO_POINT_MESSAGE } from './draft'
+import { closingError, roofSnapPoints, snapInHouse, TWO_POINT_MESSAGE } from './draft'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -15,23 +15,23 @@ function house(): HouseDoc {
 
 describe('snapping in a house', () => {
   it('takes a column centre within 0.3 m before the grid', () => {
-    expect(snapInHouse(at(5.05, 5.1), house())).toEqual(at(5.2, 5.2))
+    expect(snapInHouse(at(5.05, 5.1), house(), 'ground')).toEqual(at(5.2, 5.2))
   })
 
   it("takes a curved wall's midpoint before the closest point of the curve", () => {
-    const point = snapInHouse(at(0.2, -2), house())
+    const point = snapInHouse(at(0.2, -2), house(), 'ground')
     expect(point.x).toBeCloseTo(0, 9)
     expect(point.z).toBeCloseTo(-2, 9)
   })
 
   it('takes the closest point of a curved wall before the grid', () => {
-    const point = snapInHouse(at(1.5, -1.5), house())
+    const point = snapInHouse(at(1.5, -1.5), house(), 'ground')
     expect(Math.hypot(point.x, point.z)).toBeCloseTo(2, 9)
     expect(point.x).toBeCloseTo(Math.SQRT2, 9)
   })
 
   it('falls back to the grid away from everything', () => {
-    expect(snapInHouse(at(7.3, 7.3), house())).toEqual(at(7.5, 7.5))
+    expect(snapInHouse(at(7.3, 7.3), house(), 'ground')).toEqual(at(7.5, 7.5))
   })
 })
 
@@ -43,5 +43,17 @@ describe('closingError on round outlines', () => {
 
   it('refuses two points with a straight edge', () => {
     expect(closingError([at(-2, 0), at(2, 0)], 'flat', [2, 0])).toBe(TWO_POINT_MESSAGE)
+  })
+})
+
+describe('roof snapping on one level', () => {
+  it('ignores walls and columns on other levels', () => {
+    const doc = house()
+    doc.levels.push({ id: 'upper', height: 3 })
+    doc.walls.w.levelId = 'upper'
+    doc.columns.c.levelId = 'upper'
+    expect(roofSnapPoints(doc, 'ground')).toEqual([])
+    expect(snapInHouse(at(5.05, 5.1), doc, 'ground')).toEqual(at(5, 5))
+    expect(snapInHouse(at(5.05, 5.1), doc, 'upper')).toEqual(at(5.2, 5.2))
   })
 })

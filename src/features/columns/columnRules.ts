@@ -8,7 +8,7 @@ import {
   WALL_CUT_HEIGHT,
 } from '../../core/constants'
 import { snapToGrid, snapToPoints, clampToLot } from '../../core/snap'
-import type { CutawayMode, HouseDoc, Vec2 } from '../../core/types'
+import type { CutawayMode, HouseDoc, Id, Vec2 } from '../../core/types'
 
 const COLUMN_WIDTH_STEP = 0.05
 const COLUMN_HEIGHT_STEP = 0.1
@@ -36,11 +36,13 @@ export function stepColumnHeight(height: number, direction: 1 | -1): number {
 }
 
 /**
- * A column's ground spot: the nearest wall end within the snap radius, else the
- * shape grid. Walls are the only things a column snaps to; it never splits them.
+ * A column's spot on its level: the nearest end of a wall on that level within the snap
+ * radius, else the shape grid. Walls are the only things a column snaps to; it never splits them.
  */
-export function snapColumnPoint(point: Vec2, doc: HouseDoc): Vec2 {
-  const ends = Object.values(doc.walls).flatMap((wall) => [wall.a, wall.b])
+export function snapColumnPoint(point: Vec2, doc: HouseDoc, levelId: Id): Vec2 {
+  const ends = Object.values(doc.walls)
+    .filter((wall) => wall.levelId === levelId)
+    .flatMap((wall) => [wall.a, wall.b])
   const onWallEnd = snapToPoints(point, ends)
   return clampToLot(onWallEnd ?? snapToGrid(point, SHAPE_GRID_STEP))
 }
@@ -52,9 +54,10 @@ export const heightFromDrag = (y: number): number => clampColumnHeight(roundTo(y
 export const widthFromDrag = (distance: number): number => clampColumnWidth(roundTo(2 * distance, COLUMN_WIDTH_STEP))
 
 /**
- * How tall a column is drawn. Under the down cutaway it is cut like a wall,
- * but never grown: a column shorter than the cut stays its own height.
+ * How tall a column is drawn. Under the down cutaway the active level's columns are cut
+ * like its walls, but never grown: a column shorter than the cut stays its own height.
+ * Columns on other levels stay whole.
  */
-export function visibleHeight(height: number, cutaway: CutawayMode): number {
-  return cutaway === 'down' ? Math.min(height, WALL_CUT_HEIGHT) : height
+export function visibleHeight(height: number, cutaway: CutawayMode, isActive: boolean): number {
+  return cutaway === 'down' && isActive ? Math.min(height, WALL_CUT_HEIGHT) : height
 }

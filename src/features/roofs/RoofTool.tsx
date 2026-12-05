@@ -3,8 +3,8 @@
 import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
-import { COLOR_INVALID, COLOR_POP, WALL_HEIGHT } from '../../core/constants'
-import { useActiveLevel } from '../../core/levels'
+import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
+import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { RoofShape, Vec2 } from '../../core/types'
@@ -50,12 +50,14 @@ function PointsTool() {
   const nodes = useRoofDraft((s) => s.nodes)
   const cursor = useRoofDraft((s) => s.cursor)
   const choices = useToolChoices()
-  const height = WALL_HEIGHT + choices.baseOffset
+  const active = useActiveLevel()
+  const top = active.base + active.height
+  const height = top + choices.baseOffset
 
   useGroundPointer(height, {
     onMove: (point) => {
       // Only a change of snapped spot is worth a render; the pointer moves far more often than that.
-      const next = snapInHouse(point, useHouse.getState().doc)
+      const next = snapInHouse(point, useHouse.getState().doc, currentLevel().id)
       const { cursor: current, setCursor } = useRoofDraft.getState()
       if (!current || !sameSpot(current, next)) setCursor(next)
     },
@@ -63,7 +65,7 @@ function PointsTool() {
       if (event.delta > CLICK_SLOP_PX) return
       const draft = useRoofDraft.getState()
       // Judged after snapping, so a click near the first node closes it the way the grid would place it.
-      const snapped = snapInHouse(point, useHouse.getState().doc)
+      const snapped = snapInHouse(point, useHouse.getState().doc, currentLevel().id)
       if (closesShape(draft.nodes, snapped)) return closeDraft()
       if (onFirstNode(draft.nodes, snapped)) return
       draft.setNodes(addNode(draft.nodes, snapped))
@@ -114,7 +116,7 @@ function PointsTool() {
   )
   return (
     <group>
-      {preview ? <RoofPreview roof={preview} invalid={invalid} /> : null}
+      {preview ? <RoofPreview roof={preview} invalid={invalid} top={top} /> : null}
       {path.length > 1 ? <Line points={path} color={colour} lineWidth={2} raycast={noRaycast} /> : null}
       {guides.map((guide, i) => (
         <Line key={i} points={guide} color={GUIDE_COLOR} lineWidth={1} transparent opacity={0.35} raycast={noRaycast} />
@@ -135,30 +137,32 @@ function PointsTool() {
   )
 }
 
-/** The room's outline as the roof tool would roof it. */
-function RoomPreview({ room }: { room: Room }) {
+/** The room's outline as the roof tool would roof it, on the active level's top at `top`. */
+function RoomPreview({ room, top }: { room: Room; top: number }) {
   const choices = useToolChoices()
   const roof: RoofShape = useMemo(() => newRoof('preview', roofOutlineOfRoom(room.outline), choices), [room, choices])
   const invalid = closingError(roof.nodes, roof.style, roof.bulges) !== null
   const path = useMemo(() => {
     const ring = sampleOutline(roof.nodes, roof.bulges)
     // Lifted like the fill, so the line does not flicker along the wall tops.
-    return [...ring, ring[0]].map((p): [number, number, number] => [p.x, WALL_HEIGHT + roof.baseOffset + FILL_LIFT, p.z])
-  }, [roof])
+    return [...ring, ring[0]].map((p): [number, number, number] => [p.x, top + roof.baseOffset + FILL_LIFT, p.z])
+  }, [roof, top])
   return (
     <group>
-      <RoofPreview roof={roof} invalid={invalid} />
+      <RoofPreview roof={roof} invalid={invalid} top={top} />
       <Line points={path} color={invalid ? COLOR_INVALID : COLOR_POP} lineWidth={2} raycast={noRaycast} />
     </group>
   )
 }
 
 function RoomTool() {
-  const rooms = useRooms(useActiveLevel().id)
+  const active = useActiveLevel()
+  const top = active.base + active.height
+  const rooms = useRooms(active.id)
   const [hovered, setHovered] = useState<string | null>(null)
 
-  // Rooms are picked on the plane of the wall tops, whatever the roof's base offset.
-  const pointer = useGroundPointer(WALL_HEIGHT, {
+  // Rooms are picked on the plane of the active level's top, whatever the roof's base offset.
+  const pointer = useGroundPointer(top, {
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
       const room = roomAt(point, rooms)
@@ -174,7 +178,7 @@ function RoomTool() {
   })
 
   const room = rooms.find((r) => r.id === hovered)
-  return room ? <RoomPreview room={room} /> : null
+  return room ? <RoomPreview room={room} top={top} /> : null
 }
 
 /** Mounted only while the roof tool is active, so a tool change drops the draft. */

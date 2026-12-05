@@ -23,24 +23,39 @@ export const GABLE_SLOPES = 0
 export const GABLE_ENDS = 1
 
 /** What a roof is built from besides its nodes; left out, it is the v1 roof. */
-export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhang' | 'baseOffset' | 'slabThickness'>>
+export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhang' | 'baseOffset' | 'slabThickness'>> & {
+  /** the level top the roof sits on, in the house; a roof on the ground floor sits on the wall top */
+  top?: number
+}
+
+/**
+ * How far the roof's edge sits from its outline. The overhang is measured from the outer
+ * wall face, so 0 is flush with it: half a wall thickness out from the outline.
+ */
+export const reachFromOutline = (overhang: number): number => overhang + WALL_THICKNESS / 2
 
 /**
  * A flat slab: the outline pushed out by the overhang, extruded upward from the
  * roof's base. Its trim (the sides) is group 1, its top and bottom group 0.
  */
 export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}): BufferGeometry {
-  const { bulges = nodes.map(() => 0), overhang = ROOF_OVERHANG, baseOffset = 0, slabThickness = FLAT_THICKNESS } = build
+  const {
+    bulges = nodes.map(() => 0),
+    overhang = ROOF_OVERHANG,
+    baseOffset = 0,
+    slabThickness = FLAT_THICKNESS,
+    top = WALL_HEIGHT,
+  } = build
   // A shape point (x, y) becomes world (x, 0, -y) once the extrusion is turned
   // flat below, so the outline is passed in as (x, -z).
-  const outline = offsetOutline(nodes, bulges, overhang).map((p) => new Vector2(p.x, -p.z))
+  const outline = offsetOutline(nodes, bulges, reachFromOutline(overhang)).map((p) => new Vector2(p.x, -p.z))
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
   // It still has a position attribute: the selection outline and raycasting read it.
   if (outline.length < 3) return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
   const geometry = new ExtrudeGeometry(new Shape(outline), { depth: slabThickness, bevelEnabled: false })
   // Rotating by -90° about x maps the extrusion's depth onto world height.
   geometry.rotateX(-Math.PI / 2)
-  geometry.translate(0, WALL_HEIGHT + baseOffset, 0)
+  geometry.translate(0, top + baseOffset, 0)
   return geometry
 }
 
@@ -49,11 +64,12 @@ export function outlineFillGeometry(
   nodes: readonly Vec2[],
   bulges: readonly number[] = nodes.map(() => 0),
   baseOffset = 0,
+  top = WALL_HEIGHT,
 ): BufferGeometry {
   // Same shape-to-world mapping as the slab, so the fill matches the roof's footprint.
   const geometry = new ShapeGeometry(new Shape(sampleOutline(nodes, bulges).map((p) => new Vector2(p.x, -p.z))))
   geometry.rotateX(-Math.PI / 2)
-  geometry.translate(0, WALL_HEIGHT + baseOffset + FILL_LIFT, 0)
+  geometry.translate(0, top + baseOffset + FILL_LIFT, 0)
   return geometry
 }
 
@@ -85,9 +101,9 @@ export function gableRoofGeometry(
   nodes: readonly Vec2[],
   pitchDeg: number,
   ridgeAlongFirstEdge: boolean,
-  { overhang = ROOF_OVERHANG, baseOffset = 0 }: RoofBuild = {},
+  { overhang = ROOF_OVERHANG, baseOffset = 0, top = WALL_HEIGHT }: RoofBuild = {},
 ): BufferGeometry {
-  const base = WALL_HEIGHT + baseOffset
+  const base = top + baseOffset
   const frame = gableFrame(nodes, pitchDeg, ridgeAlongFirstEdge, base)
   const { centre, axis, across, halfAlong, halfAcross } = frame
   const pitch = (pitchDeg * Math.PI) / 180
@@ -99,8 +115,8 @@ export function gableRoofGeometry(
   const ridgeHeight = frame.ridgeHeight + gableLift(pitchDeg)
 
   // The overhang runs past the walls along the ridge and across the eaves.
-  const reachAlong = halfAlong + overhang
-  const reachAcross = halfAcross + overhang
+  const reachAlong = halfAlong + reachFromOutline(overhang)
+  const reachAcross = halfAcross + reachFromOutline(overhang)
   // Same pitch as the roof, so the eave dips below the wall top by the overhang.
   const point = (across_: number, along: number, height: number) =>
     new Vector3(
@@ -173,11 +189,11 @@ export function gableRoofGeometry(
 export function coneRoofGeometry(
   circle: { center: Vec2; radius: number },
   pitchDeg: number,
-  { overhang = ROOF_OVERHANG, baseOffset = 0 }: RoofBuild = {},
+  { overhang = ROOF_OVERHANG, baseOffset = 0, top = WALL_HEIGHT }: RoofBuild = {},
 ): BufferGeometry {
   const { center } = circle
-  const radius = circle.radius + overhang
-  const base = WALL_HEIGHT + baseOffset
+  const radius = circle.radius + reachFromOutline(overhang)
+  const base = top + baseOffset
   const height = radius * Math.tan((pitchDeg * Math.PI) / 180)
   // Two half circles, sampled as a wall of that size would be.
   const ring = sampleOutline(
@@ -227,11 +243,13 @@ export function drawnStyle(roof: RoofShape): RoofStyle {
   return 'flat'
 }
 
-export function roofGeometry(roof: RoofShape): BufferGeometry {
+/** A roof's geometry on the level whose top is `top`; left out, the ground floor's wall top. */
+export function roofGeometry(roof: RoofShape, top = WALL_HEIGHT): BufferGeometry {
   const style = drawnStyle(roof)
-  if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, roof)
-  if (style === 'cone') return coneRoofGeometry(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, roof)
-  return flatRoofGeometry(roof.nodes, roof)
+  const build = { ...roof, top }
+  if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
+  if (style === 'cone') return coneRoofGeometry(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, build)
+  return flatRoofGeometry(roof.nodes, build)
 }
 
 /** True when a style can be chosen for this outline at all. */

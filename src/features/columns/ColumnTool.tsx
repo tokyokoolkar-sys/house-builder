@@ -3,7 +3,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { COLOR_POP } from '../../core/constants'
-import { currentLevel } from '../../core/levels'
+import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -22,15 +22,18 @@ export function ColumnTool() {
   // The snapped spot the ghost is drawn at; null while the pointer is off the lot.
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const shown = useRef<Vec2 | null>(null)
+  // Columns stand on the active level: its floor is the plane the tool works on.
+  const active = useActiveLevel()
 
-  const pointer = useGroundPointer(0, {
+  const pointer = useGroundPointer(active.base, {
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
       const { section, width, height } = useUI.getState().columnSettings
       const id = crypto.randomUUID()
-      const at = snapColumnPoint(point, useHouse.getState().doc)
+      const levelId = currentLevel().id
+      const at = snapColumnPoint(point, useHouse.getState().doc, levelId)
       useHouse.getState().commit('Place column', (draft) => {
-        draft.columns[id] = { id, levelId: currentLevel().id, at, section, width, height }
+        draft.columns[id] = { id, levelId, at, section, width, height }
       })
     },
   })
@@ -40,7 +43,7 @@ export function ColumnTool() {
   useFrame(() => {
     const point = pointer.current
     const inCanvas = useUI.getState().pointerWorld !== null
-    const next = inCanvas && point ? snapColumnPoint(point, useHouse.getState().doc) : null
+    const next = inCanvas && point ? snapColumnPoint(point, useHouse.getState().doc, currentLevel().id) : null
     const last = shown.current
     if (next === null ? last === null : last !== null && last.x === next.x && last.z === next.z) return
     shown.current = next
@@ -48,9 +51,9 @@ export function ColumnTool() {
   })
 
   if (!cursor) return null
-  const height = visibleHeight(settings.height, cutaway)
+  const height = visibleHeight(settings.height, cutaway, true)
   return (
-    <mesh position={[cursor.x, height / 2, cursor.z]} raycast={noRaycast}>
+    <mesh position={[cursor.x, active.base + height / 2, cursor.z]} raycast={noRaycast}>
       <ColumnGeometry section={settings.section} width={settings.width} height={height} />
       <meshStandardMaterial color={COLOR_POP} transparent opacity={GHOST_OPACITY} depthWrite={false} />
     </mesh>

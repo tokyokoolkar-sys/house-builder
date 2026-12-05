@@ -26,10 +26,10 @@ describe('flatRoofGeometry', () => {
     const geometry = flatRoofGeometry(rectangle)
     const x = extent(geometry, 'x')
     const z = extent(geometry, 'z')
-    expect(x.min).toBeCloseTo(-ROOF_OVERHANG, 5)
-    expect(x.max).toBeCloseTo(4 + ROOF_OVERHANG, 5)
-    expect(z.min).toBeCloseTo(-ROOF_OVERHANG, 5)
-    expect(z.max).toBeCloseTo(3 + ROOF_OVERHANG, 5)
+    expect(x.min).toBeCloseTo(-(ROOF_OVERHANG + WALL_THICKNESS / 2), 5)
+    expect(x.max).toBeCloseTo(4 + ROOF_OVERHANG + WALL_THICKNESS / 2, 5)
+    expect(z.min).toBeCloseTo(-(ROOF_OVERHANG + WALL_THICKNESS / 2), 5)
+    expect(z.max).toBeCloseTo(3 + ROOF_OVERHANG + WALL_THICKNESS / 2, 5)
   })
 
   it('splits the top and bottom from the trim into two groups', () => {
@@ -39,7 +39,7 @@ describe('flatRoofGeometry', () => {
 
 describe('gableRoofGeometry', () => {
   const pitch = 35
-  const frame = gableFrame(rectangle, pitch, true)
+  const frame = gableFrame(rectangle, pitch, true, 3)
 
   it('peaks at the ridge height and dips below the wall tops at the eaves', () => {
     const y = extent(gableRoofGeometry(rectangle, pitch, true), 'y')
@@ -50,8 +50,8 @@ describe('gableRoofGeometry', () => {
 
   it('runs the ridge past both gable ends by the overhang', () => {
     const x = extent(gableRoofGeometry(rectangle, pitch, true), 'x')
-    expect(x.min).toBeCloseTo(-ROOF_OVERHANG, 5)
-    expect(x.max).toBeCloseTo(4 + ROOF_OVERHANG, 5)
+    expect(x.min).toBeCloseTo(-(ROOF_OVERHANG + WALL_THICKNESS / 2), 5)
+    expect(x.max).toBeCloseTo(4 + ROOF_OVERHANG + WALL_THICKNESS / 2, 5)
   })
 
   it('has slope faces and chalk gable ends as separate groups', () => {
@@ -96,5 +96,13 @@ describe('gableRoofGeometry', () => {
     // Two slopes, each with a top of two triangles, and the same again for undersides.
     expect(up).toBe(4)
     expect(down).toBe(4)
+  })
+})
+
+describe('overhang from the outer wall face', () => {
+  it('an overhang of 0 is flush: the roof edge sits half a wall thickness out from the outline', () => {
+    const x = extent(flatRoofGeometry(rectangle, { overhang: 0 }), 'x')
+    expect(x.min).toBeCloseTo(-WALL_THICKNESS / 2, 5)
+    expect(x.max).toBeCloseTo(4 + WALL_THICKNESS / 2, 5)
   })
 })

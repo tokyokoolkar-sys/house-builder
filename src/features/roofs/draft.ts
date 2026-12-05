@@ -3,7 +3,7 @@
 import { SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { clampToLot, snapToGrid, snapToPoints } from '../../core/snap'
-import type { HouseDoc, RoofStyle, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, RoofStyle, Vec2, Wall } from '../../core/types'
 import { curveClosestAlong, curvePointAt, wallMidpoint, type Curve } from '../walls'
 import { circleOf, isSimpleOutline, isStraightRectangle } from './outline'
 
@@ -54,9 +54,14 @@ export function wallSnapPoints(wall: Wall): Vec2[] {
   return [wall.a, wall.b, wallMidpoint(wall)]
 }
 
-/** The points that roof points snap to first: wall ends, curved-wall midpoints and column centres. */
-export function roofSnapPoints(doc: HouseDoc): Vec2[] {
-  return [...Object.values(doc.walls).flatMap(wallSnapPoints), ...Object.values(doc.columns).map((column) => column.at)]
+/** The points that roof points snap to first: wall ends, curved-wall midpoints and column centres, on one level. */
+export function roofSnapPoints(doc: HouseDoc, levelId: Id): Vec2[] {
+  return [
+    ...Object.values(doc.walls).filter((wall) => wall.levelId === levelId).flatMap(wallSnapPoints),
+    ...Object.values(doc.columns)
+      .filter((column) => column.levelId === levelId)
+      .map((column) => column.at),
+  ]
 }
 
 /** The nearest point of any of these curves within the snap radius, or null. */
@@ -73,10 +78,10 @@ export function snapRoofPoint(point: Vec2, targets: readonly Vec2[], curves: rea
   return clampToLot(snapped)
 }
 
-/** Where a roof point placed at `point` goes in this house. */
-export const snapInHouse = (point: Vec2, doc: HouseDoc): Vec2 =>
+/** Where a roof point placed at `point` goes on this level of the house. */
+export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id): Vec2 =>
   snapRoofPoint(
     point,
-    roofSnapPoints(doc),
-    Object.values(doc.walls).filter((wall) => wall.bulge !== 0),
+    roofSnapPoints(doc, levelId),
+    Object.values(doc.walls).filter((wall) => wall.bulge !== 0 && wall.levelId === levelId),
   )
