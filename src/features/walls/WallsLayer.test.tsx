@@ -367,6 +367,41 @@ describe('wall meshes', () => {
     expect(meshes()[0].geometry.parameters.height).toBe(WALL_CUT_HEIGHT)
   })
 
+  /** wall meshes built from prisms: not boxes, one per wall */
+  const solids = () => meshes().filter((m) => !(m.geometry instanceof THREE.BoxGeometry))
+
+  it('builds a curved wall as one band, painted per side, and picks it along the arc', async () => {
+    const initial = docWith({ w: [-2, 0, 2, 0] })
+    initial.walls.w.bulge = 2
+    initial.walls.w.paint = { left: 'sage', right: 'ink' }
+    const onClick = vi.fn<(hit: WallHit) => void>()
+    function Listener() {
+      useWallPointer(true, { onClick })
+      return null
+    }
+    setUp('paint', initial)
+    await mount(<Listener />)
+    expect(meshes()).toHaveLength(1)
+    const colours = (meshes()[0].material as THREE.MeshStandardMaterial[]).map((m) => `#${m.color.getHexString()}`)
+    expect(colours).toEqual(['#f3efe6', '#9db08c', '#363a45'])
+    // The top of the band, at the head of the circle, just outside its centre line.
+    await click([0, WALL_HEIGHT, -2.04])
+    const [hit] = onClick.mock.lastCall!
+    expect(hit.side).toBe('left')
+    expect(hit.along).toBeCloseTo(Math.PI, 1)
+    await act(async () => useUI.getState().setCutaway('down'))
+    solids()[0].geometry.computeBoundingBox()
+    expect(solids()[0].geometry.boundingBox!.max.y).toBeCloseTo(WALL_CUT_HEIGHT)
+  })
+
+  it('mitres a slanted corner and keeps the axis wall selectable', async () => {
+    setUp('select', docWith({ x: [-3, 0, 0, 0], d: [0, 0, 3, 3] }))
+    await mount()
+    expect(solids()).toHaveLength(2)
+    await click([-1.5, WALL_HEIGHT, 0])
+    expect(useUI.getState().selection).toEqual({ kind: 'wall', id: 'x' })
+  })
+
   it('re-renders a useWallCutHeight caller only when its own wall changes', async () => {
     const seen: number[] = []
     function Probe() {

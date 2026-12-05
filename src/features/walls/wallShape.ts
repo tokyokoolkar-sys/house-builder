@@ -1,6 +1,7 @@
 // A wall as boxes: around its openings' holes, and joined cleanly to its neighbours.
 import { OPENING_SIZES, WALL_THICKNESS } from '../../core/constants'
 import type { Id, Opening, Side, Wall, WallColor } from '../../core/types'
+import { arcOf } from './arc'
 import { pointKey, TOLERANCE } from './planar'
 import { wallLength } from './wallMath'
 
@@ -10,6 +11,8 @@ export interface WallBox {
   to: number
   bottom: number
   top: number
+  /** below a sill or above a head: a flat piece, even on a curved wall */
+  overOpening?: boolean
 }
 
 /** How far a wall's mesh runs past its a and b ends; negative stops short. */
@@ -22,8 +25,9 @@ export function wallBoxes(
   [atA, atB]: EndExtensions,
 ): WallBox[] {
   const boxes: WallBox[] = []
-  const add = (from: number, to: number, bottom: number, top: number) => {
-    const box = { from, to, bottom: Math.min(bottom, cutHeight), top: Math.min(top, cutHeight) }
+  const add = (from: number, to: number, bottom: number, top: number, overOpening = false) => {
+    const box: WallBox = { from, to, bottom: Math.min(bottom, cutHeight), top: Math.min(top, cutHeight) }
+    if (overOpening) box.overOpening = true
     if (box.to - box.from > TOLERANCE && box.top - box.bottom > TOLERANCE) boxes.push(box)
   }
 
@@ -36,40 +40,56 @@ export function wallBoxes(
     const holeStart = Math.min(end, Math.max(cursor, offset - width / 2))
     const holeEnd = Math.min(end, Math.max(holeStart, offset + width / 2))
     add(cursor, holeStart, 0, cutHeight)
-    add(holeStart, holeEnd, 0, sill)
-    add(holeStart, holeEnd, sill + height, cutHeight)
+    add(holeStart, holeEnd, 0, sill, true)
+    add(holeStart, holeEnd, sill + height, cutHeight, true)
     cursor = holeEnd
   }
   add(cursor, end, 0, cutHeight)
   return boxes
 }
 
-/**
- * Walls are centred on their segment, so a corner would leave a notch and two
- * overlapping walls would flicker. At each junction one direction runs through
- * (reaching over the corner if it ends there) and the other butts against it.
- */
-export function wallEnds(walls: readonly Wall[]): Map<Id, EndExtensions> {
-  const result = new Map<Id, EndExtensions>()
-  const junctions = new Map<string, { ends: EndExtensions; end: 0 | 1; alongX: boolean }[]>()
+/** One wall end at a junction. */
+export interface Member {
+  wall: Wall
+  /** 0 at a, 1 at b */
+  end: 0 | 1
+}
+
+/** The wall ends that share each point. */
+export function junctionsOf(walls: readonly Wall[]): Member[][] {
+  const junctions = new Map<string, Member[]>()
   for (const wall of walls) {
-    const ends: EndExtensions = [0, 0]
-    result.set(wall.id, ends)
-    const alongX = Math.abs(wall.b.z - wall.a.z) < TOLERANCE
     ;[wall.a, wall.b].forEach((point, end) => {
       const key = pointKey(point)
-      junctions.set(key, [...(junctions.get(key) ?? []), { ends, end: end as 0 | 1, alongX }])
+      junctions.set(key, [...(junctions.get(key) ?? []), { wall, end: end as 0 | 1 }])
     })
   }
+  return [...junctions.values()]
+}
 
+const alongX = ({ a, b }: Wall) => Math.abs(b.z - a.z) < TOLERANCE
+
+/** A v1 wall: straight and axis-aligned. */
+export const isSquare = (wall: Wall) => !arcOf(wall) && (alongX(wall) || Math.abs(wall.b.x - wall.a.x) < TOLERANCE)
+
+/**
+ * Walls are centred on their segment, so a corner would leave a notch and two
+ * overlapping walls would flicker. Where only axis-aligned walls meet, one
+ * direction runs through (reaching over the corner if it ends there) and the
+ * other butts against it. Junctions with a slanted or curved wall are joins.ts's
+ * business and are left flush here.
+ */
+export function wallEnds(walls: readonly Wall[]): Map<Id, EndExtensions> {
+  const result = new Map<Id, EndExtensions>(walls.map((wall) => [wall.id, [0, 0]]))
   const half = WALL_THICKNESS / 2
-  for (const meeting of junctions.values()) {
-    const x = meeting.filter((m) => m.alongX)
-    const z = meeting.filter((m) => !m.alongX)
+  for (const meeting of junctionsOf(walls)) {
+    if (!meeting.every((m) => isSquare(m.wall))) continue
+    const x = meeting.filter((m) => alongX(m.wall))
+    const z = meeting.filter((m) => !alongX(m.wall))
     if (!x.length || !z.length) continue
     const [through, butting] = z.length > x.length ? [z, x] : [x, z]
-    if (through.length === 1) through[0].ends[through[0].end] = half
-    for (const m of butting) m.ends[m.end] = -half
+    if (through.length === 1) result.get(through[0].wall.id)![through[0].end] = half
+    for (const m of butting) result.get(m.wall.id)![m.end] = -half
   }
   return result
 }

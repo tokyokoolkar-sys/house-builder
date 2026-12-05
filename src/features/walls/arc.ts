@@ -152,8 +152,10 @@ function sameCircle(p: Curve, q: Curve): boolean {
 /** Rounds away the float noise of an intersection, so grid crossings stay on the grid. */
 const clean = (v: number) => Math.round(v * 1e9) / 1e9 + 0
 
+export type Circle = Pick<Arc, 'center' | 'radius'>
+
 /** Where the endless line through a and b meets the circle. */
-function lineCircle(a: Vec2, b: Vec2, { center, radius }: Arc): Vec2[] {
+export function lineCircle(a: Vec2, b: Vec2, { center, radius }: Circle): Vec2[] {
   const length = distance(a, b)
   const ux = (b.x - a.x) / length
   const uz = (b.z - a.z) / length
@@ -167,7 +169,7 @@ function lineCircle(a: Vec2, b: Vec2, { center, radius }: Arc): Vec2[] {
   return [-half, half].map((t) => ({ x: foot.x + ux * t, z: foot.z + uz * t }))
 }
 
-function circleCircle(first: Arc, second: Arc): Vec2[] {
+export function circleCircle(first: Circle, second: Circle): Vec2[] {
   const apart = distance(first.center, second.center)
   const outer = first.radius + second.radius
   const inner = Math.abs(first.radius - second.radius)
