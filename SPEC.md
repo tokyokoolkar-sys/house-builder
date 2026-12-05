@@ -189,6 +189,69 @@ Select tool on walls: click a wall selects it; `Del` deletes it (with its openin
 
 In the browser: build a closed house with the room tool and extra walls, place a door and windows, see the auto floor, add a custom patio floor, add a gable roof, paint walls, undo and redo every one of these, reload and see it all again, export and re-import it. No console errors. Typecheck, lint and tests pass.
 
-## Out of scope (v2+)
+# v2: diagonal and curved walls
 
-Diagonal and curved walls, inserting nodes on an edge, automatic roofs, hip roofs, furniture, characters, money, a second storey.
+Settled with the user in a grill on 2026-12-05 (Q1–Q16). Everything above still holds unless a rule here replaces it. Docs stay `version: 1`: `bulge` already exists, so v1 saves load unchanged.
+
+## The curve model (walls builder)
+
+- A wall is a circular arc from `a` to `b`. `bulge` is its signed sagitta in metres: the arc's midpoint is `chordMidpoint + wallLeftNormal(wall) * bulge` (positive bows toward the chord's left side). `bulge = 0` is a straight wall. `|bulge| ≤ chord / 2` (a half circle at most).
+- `wallLength(wall)` is the arc length. Every `along`/`offset` in the app is measured along the arc from `a`. `wallDirection` and `wallLeftNormal` stay chord-based.
+- Sampling (meshes, rooms, polylines): `n = max(1, ceil(arcLength / 0.25), ceil(sweepDegrees / 7.5))` equal segments; a straight wall is 1 segment.
+- Exports added to `src/features/walls/index.ts` (pure, tested): `wallPointAt(wall, along): Vec2`, `wallTangentAt(wall, along): Vec2` (unit, a→b sense), `wallLeftNormalAt(wall, along): Vec2`, `wallMidpoint(wall): Vec2` (on the arc), `wallPolyline(wall): Vec2[]` (a..b, sampled as above), `flatOpeningFits(wall, offset, width): boolean`, `openingPlacement(wall, offset, width): { center: Vec2; rotationY: number }`.
+- A flat opening on a curve sits on the chord between the arc points at `offset ± width/2`; `openingPlacement` gives that chord's centre and the `rotationY` that lays local +x along it (same convention as `wallRotationY`). It fits when the arc bows at most 0.05 m from that chord: `r·(1 − cos(width / 2r)) ≤ 0.05`. Straight walls always fit.
+- `WallHit.along` is the arc length to the closest arc point; `side` is `left` when the hit lies on the `wallLeftNormalAt(along)` side.
+
+## Drawing (walls builder)
+
+- Wall tool: the drag direction snaps to the nearest multiple of 45°. The end is the grid point on that ray nearest the pointer's projection onto it (diagonal steps are (1, 1) m). Holding Shift: the end is simply the nearest grid point (any angle). Clamped to the lot along the ray: the last grid point on the ray inside the lot.
+- Label: axis walls `"4 m"`; others `"4.24 m · 45°"` (length to 2 decimals, trailing zeros trimmed; angle of a→b from +x, rounded, 0–179°).
+- Room tool: unchanged (axis-aligned rectangles).
+- Walls are never drawn curved; they are bent afterwards.
+
+## Bending (walls builder)
+
+- Select tool, wall selected: a pop-colour handle (sphere, ~0.18 m radius, drawn over everything) at the arc's midpoint, at the wall's current top (cut height). Only the selected wall has one.
+- Drag the handle: the pointer ray meets the ground plane; `bulge` = signed distance of that point from the chord's midpoint along `wallLeftNormal`, snapped to 0.25 m, clamped to ±chord/2; within ±0.125 m it is 0. While dragging, the wall shows bent (red if invalid) with a label `"6.1 m · bow 1 m"` (arc length; |bulge|).
+- Release: one commit `"Bend wall"` if the result is valid and changed; otherwise revert (a toast says why when invalid). Double-click the handle: straighten (`bulge = 0`), same validity, one commit.
+- Valid when: every opening on the wall stays valid at its same `offset` (end margins on the new arc length, no overlaps, `flatOpeningFits`), and no crossing created by the bend falls inside an opening's span on any wall.
+- A bend that makes the wall cross or touch other walls splits them, exactly like drawing does (below). Junctions at the wall's own ends are unchanged.
+- Esc during a drag reverts. A drag ended by a tool switch or deselection reverts.
+
+## Junctions and rooms (walls builder)
+
+- `insertWalls` and a new pure `bendWall(doc, wallId, bulge): InsertResult` work with arcs: segment–arc and arc–arc crossings and touches are split points; a split arc becomes arcs on the same circle (each piece's bulge recomputed from its sub-sweep: `r(1 − cos(Δθ/2))`, signed). Openings move to the piece that holds them, offsets recomputed along the arc. A split inside an opening's span → `{ error }`, nothing changes.
+- A new arc that runs along an existing arc of the same circle is not duplicated (the covered stretch is skipped), as for straight overlaps.
+- Two walls may join the same two points (two half circles make a round room). Rooms (`computeRooms`) must allow that: edges at a vertex are ordered by their outgoing tangent angle; equal tangents are ordered by curvature. A room's polygon is the sampled arcs (`wallPolyline`, in walk order, no repeated points). Room ids stay the sorted wall ids.
+- `useRooms` recomputes only when wall geometry changes (ids, `a`, `b`, `bulge`), not on every commit.
+
+## Wall meshes (walls builder)
+
+- Straight and diagonal walls: boxes as v1. Curved walls: a band of the sampled arc, 0.15 m thick and centred, with each long side in its paint colour (`left` = the `wallLeftNormalAt` side) and chalk top and ends. Over an opening's span the band is replaced by a flat chord piece holding the hole (below sill, above head), so the frame sits flush.
+- Joins: where exactly two walls meet, both are mitred along the bisector of their end tangents; a mitre may reach at most 2 × wall thickness past the junction, beyond that the corner is cut flat. Where three or more meet, the two closest to opposite tangents run through and the others butt against them without poking through their far face. No gaps seen from above, no z-fighting overlaps. Axis-aligned houses must look exactly as in v1.
+- Cutaway: a curved wall is one piece; its test uses `wallMidpoint` and `wallLeftNormalAt(length/2)`.
+
+## Openings on diagonal and curved walls (openings builder)
+
+- Placement and drag work on any wall. `offset` is along the arc. Valid when v1's rules hold on the arc length and `flatOpeningFits`. The frame, leaf and glass use `openingPlacement`.
+- Dragging along a curved wall: intersect the pointer ray with the wall's vertical cylinder (the arc's circle), take the nearest hit within the arc's sweep, `along` = arc length to it, snapped as v1.
+
+## Floors, roofs and paint (shapes builder)
+
+- Floor and roof nodes snap (within 0.3 m) to wall ends and to the arc midpoint of every curved wall, before the grid.
+- Auto floors follow curves automatically through the sampled room polygons.
+- Paint: hover and click use `WallHit.side`; the preview patch on a curved wall follows the arc (a thin band, not a flat box).
+
+## v1 fixes in v2 (fixes builder)
+
+- Wheel zoom: one ordinary notch (`deltaY` 100) changes the camera distance by about 12% (v1: about 5%). Distance limits unchanged.
+- Doors and windows stop and use pointer events only under the select, opening and paint tools; under wall, room, floor and roof they neither react nor block what is behind them.
+- Auto floor geometry is rebuilt only when that room's polygon changes.
+
+## Done for v2
+
+In the browser, blur on and blur off: an L-shaped house with one 45° corner; a window on that diagonal wall; a round tower from two half-circle walls, with a door; a curved wall crossing a room and splitting it into two rooms; auto floors following the curves; a gable roof on a 45° rectangle. It looks right from every side; undo, redo and reload restore it exactly. The three fixes are confirmed in the browser. Typecheck, lint, tests and build pass.
+
+## Out of scope (v3+)
+
+Curved edges on drawn floors and roofs, flat roofs over curved rooms, bent doors and windows, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, automatic roofs, hip roofs, furniture, characters, money, a second storey.
