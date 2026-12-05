@@ -1,5 +1,6 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
+import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, Wall, WallColor } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -14,6 +15,7 @@ import { emitWallClick, emitWallMove } from './wallPointer'
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
 const NO_OPENINGS: Opening[] = []
+const noRaycast = () => null
 
 interface WallMeshProps {
   wall: Wall
@@ -23,11 +25,14 @@ interface WallMeshProps {
 
 function WallMesh({ wall, openings, ends }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
+  const { base, relation } = useLevelPlace(wall.levelId)
+  // A wall below the active level is only a picture: no events, no ray hits, no highlight.
+  const active = relation === 'active'
   const bending = useBendStore((s) => s.bending === wall.id)
-  const selected = useUI((s) => s.selection?.kind === 'wall' && s.selection.id === wall.id)
-  const selecting = useUI((s) => s.tool === 'select')
+  const selected = useUI((s) => active && s.selection?.kind === 'wall' && s.selection.id === wall.id)
+  const selecting = useUI((s) => active && s.tool === 'select')
   // Under any other tool the walls stay silent, so that drawing passes through to the ground.
-  const pointing = useUI((s) => s.tool === 'opening' || s.tool === 'paint')
+  const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'paint'))
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -44,8 +49,10 @@ function WallMesh({ wall, openings, ends }: WallMeshProps) {
     emitWallClick(wallHit(wall, event.point), event)
   }
 
+  if (relation === 'above') return null
   return (
     <group
+      position-y={base}
       // Hidden, never unmounted, while its bent preview stands in for it.
       visible={!bending}
       onClick={selecting ? select : pointing ? pick : undefined}
@@ -59,6 +66,7 @@ function WallMesh({ wall, openings, ends }: WallMeshProps) {
         ends={ends}
         materialFor={(color: WallColor) => wallMaterial(color, selected)}
         shadows
+        raycast={active ? undefined : noRaycast}
       />
     </group>
   )

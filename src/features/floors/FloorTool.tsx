@@ -1,10 +1,10 @@
 // The floor tool: click to place nodes, close on the first node or Enter.
-// Mounted only while the tool is active, so leaving the tool drops a half-drawn shape.
+// Mounted only while the tool is active, and per level, so leaving either drops a half-drawn shape.
 import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
-import { currentLevel } from '../../core/levels'
+import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
@@ -45,7 +45,8 @@ export function FloorTool() {
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const shown = useRef<Vec2 | null>(null)
 
-  const snap = (point: Vec2) => snapFloorPoint(point, wallSnapTargets(useHouse.getState().doc))
+  const { base } = useActiveLevel()
+  const snap = (point: Vec2) => snapFloorPoint(point, wallSnapTargets(useHouse.getState().doc, currentLevel().id))
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
   const invalid = nodes.length >= MIN_SHAPE_NODES && !canClose(nodes)
 
@@ -62,7 +63,7 @@ export function FloorTool() {
     setNodes([])
   }
 
-  const pointer = useGroundPointer(0, {
+  const pointer = useGroundPointer(base, {
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
       // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
@@ -105,7 +106,7 @@ export function FloorTool() {
   const outline = cursor ? [...nodes, cursor] : nodes
 
   return (
-    <group>
+    <group position-y={base}>
       {nodes.length >= MIN_SHAPE_NODES ? <Fill nodes={nodes} invalid={invalid} /> : null}
       {outline.length >= 2 ? (
         <Line

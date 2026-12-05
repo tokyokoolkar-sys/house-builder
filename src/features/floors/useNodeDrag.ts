@@ -1,11 +1,12 @@
 // Dragging one node of a selected floor. The handle captures the pointer so it
 // keeps receiving moves wherever the cursor goes; the ray is cut against the
-// ground plane here. The release is a window-level pointerup, so a drag ends
+// plane of the floor's level here. The release is a window-level pointerup, so a drag ends
 // wherever the button is let go, including above the horizon.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
 import { isSimplePolygon } from '../../core/geometry'
+import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -30,16 +31,22 @@ interface Session {
   end: (commit: boolean) => void
 }
 
-const GROUND = new Plane(new Vector3(0, 1, 0), 0)
+/** moved to the dragged floor's level before each use */
+const level = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
-export function useNodeDrag(floor: FloorShape) {
+/** `enabled` is false once the floor's level stops being the active one, which abandons a drag. */
+export function useNodeDrag(floor: FloorShape, enabled: boolean) {
   const [drag, setDrag] = useState<NodeDrag | null>(null)
   // Events can outrun renders, so the handlers read this; the state is what is drawn.
   const active = useRef<NodeDrag | null>(null)
   const session = useRef<Session | null>(null)
   // Unmounting mid-drag abandons it: nothing commits, the listener goes.
   useEffect(() => () => session.current?.end(false), [])
+  // So does leaving its level (PageUp), which hides the handles without unmounting the floor.
+  useEffect(() => {
+    if (!enabled) session.current?.end(false)
+  }, [enabled])
 
   const show = (next: NodeDrag | null) => {
     active.current = next
@@ -91,8 +98,10 @@ export function useNodeDrag(floor: FloorShape) {
         session.current?.end(false)
         return
       }
-      if (!event.ray.intersectPlane(GROUND, hit)) return
-      const point = snapFloorPoint({ x: hit.x, z: hit.z }, wallSnapTargets(useHouse.getState().doc))
+      const { doc } = useHouse.getState()
+      level.constant = -levelBase(doc, floor.levelId)
+      if (!event.ray.intersectPlane(level, hit)) return
+      const point = snapFloorPoint({ x: hit.x, z: hit.z }, wallSnapTargets(doc, floor.levelId))
       if (sameSpot(point, held.point)) return
       const nodes = floor.nodes.map((node, i) => (i === index ? point : node))
       show({ index, point, nodes, valid: isSimplePolygon(nodes) })

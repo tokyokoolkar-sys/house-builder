@@ -29,6 +29,9 @@ const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.wall
 const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
   Object.values(doc.openings).filter((o) => o.wallId === wallId)
 
+/** The walls an edit on this level can meet: splits, covering and junctions never cross levels. */
+const wallsOn = (doc: HouseDoc, levelId: Id): Wall[] => Object.values(doc.walls).filter((w) => w.levelId === levelId)
+
 /**
  * Splits one wall of `doc` (a working copy) at those of `points` that lie
  * strictly inside it, moving its openings onto the pieces, and gives the pieces'
@@ -69,12 +72,12 @@ function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | n
 }
 
 /**
- * Splits every wall of `doc` where `curve` crosses or touches it. Gives the
+ * Splits every wall of that level where `curve` crosses or touches it. Gives the
  * points where `curve` itself has to be split, or null when an opening is in the way.
  */
-function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>): Vec2[] | null {
+function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>, levelId: Id): Vec2[] | null {
   const splits: Vec2[] = []
-  for (const wall of Object.values(doc.walls)) {
+  for (const wall of wallsOn(doc, levelId)) {
     if (samePoint(wall.a, wall.b)) continue
     const shared = meetingPoints(curve, wall)
     splits.push(...shared)
@@ -109,8 +112,8 @@ const edited = (before: HouseDoc, after: HouseDoc): InsertResult =>
   meetsSharply(before, after) ? { error: SHARP } : { doc: after }
 
 /**
- * Inserts the segments in order, splitting new and existing walls wherever they
- * meet and never duplicating a stretch of wall. The given doc is not touched.
+ * Inserts the segments on one level, in order, splitting new and existing walls of that
+ * level wherever they meet and never duplicating a stretch of wall. The given doc is not touched.
  */
 export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GROUND_LEVEL_ID): InsertResult {
   const next = workingCopy(doc)
@@ -119,12 +122,12 @@ export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GR
   for (const [from, to, bulge = 0] of segments) {
     const drawn = { a: from, b: to, bulge }
     // A segment that adds nothing must not split anything either.
-    if (samePoint(from, to) || isCovered(drawn, Object.values(next.walls))) continue
+    if (samePoint(from, to) || isCovered(drawn, wallsOn(next, levelId))) continue
 
-    const splits = splitWallsAlong(next, drawn)
+    const splits = splitWallsAlong(next, drawn, levelId)
     if (!splits) return { error: BLOCKED }
 
-    const existing = Object.values(next.walls)
+    const existing = wallsOn(next, levelId)
     const points = orderAlong(drawn, [from, to, ...splits])
     for (let i = 0; i + 1 < points.length; i++) {
       const [a, b] = [points[i], points[i + 1]]
@@ -174,9 +177,9 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
 
   const next = workingCopy(doc)
   delete next.walls[wallId]
-  const splits = splitWallsAlong(next, bent)
+  const splits = splitWallsAlong(next, bent, wall.levelId)
   if (!splits) return { error: BLOCKED }
-  const others = Object.values(next.walls)
+  const others = wallsOn(next, wall.levelId)
   next.walls[wallId] = bent
   const pieces = splitWall(next, bent, splits)
   if (!pieces) return { error: BLOCKED }

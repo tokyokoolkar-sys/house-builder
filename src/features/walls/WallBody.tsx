@@ -1,6 +1,6 @@
 // The solid of one wall: v1's boxes where they will do, else prisms.
 import { useEffect, useMemo } from 'react'
-import { BufferGeometry, Float32BufferAttribute, type Material } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Mesh, type Material } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
 import type { Opening, Wall, WallColor } from '../../core/types'
 import { arcOf } from './arc'
@@ -17,9 +17,14 @@ export interface WallBodyProps {
   /** the material for each paint colour the wall shows */
   materialFor: (color: WallColor) => Material
   shadows?: boolean
+  /** replaced for a wall no ray may hit */
+  raycast?: Mesh['raycast']
 }
 
-function Prisms({ wall, openings, cutHeight, ends, materialFor, shadows }: WallBodyProps) {
+// Always passed to the meshes, never left undefined, so that an inert wall can become pickable again.
+const meshRaycast = Mesh.prototype.raycast
+
+function Prisms({ wall, openings, cutHeight, ends, materialFor, shadows, raycast = meshRaycast }: WallBodyProps) {
   const geometry = useMemo(() => {
     const groups = prismTriangles(wallPrisms(wall, openings, cutHeight, ends))
     const built = new BufferGeometry()
@@ -36,11 +41,13 @@ function Prisms({ wall, openings, cutHeight, ends, materialFor, shadows }: WallB
 
   // In the order of PRISM_FACES.
   const materials = (['chalk', wall.paint.left, wall.paint.right] as const).map(materialFor)
-  return <mesh geometry={geometry} material={materials} castShadow={shadows} receiveShadow={shadows} />
+  return (
+    <mesh geometry={geometry} material={materials} castShadow={shadows} receiveShadow={shadows} raycast={raycast} />
+  )
 }
 
 export function WallBody(props: WallBodyProps) {
-  const { wall, openings, cutHeight, ends, materialFor, shadows } = props
+  const { wall, openings, cutHeight, ends, materialFor, shadows, raycast = meshRaycast } = props
   const [atA, atB] = ends
   if (arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
@@ -54,6 +61,7 @@ export function WallBody(props: WallBodyProps) {
           material={materials}
           castShadow={shadows}
           receiveShadow={shadows}
+          raycast={raycast}
         >
           <boxGeometry args={[to - from, top - bottom, WALL_THICKNESS]} />
         </mesh>
