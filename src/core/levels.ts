@@ -216,6 +216,7 @@ export function addLevel(copyWalls: boolean): boolean {
 /**
  * Removes a level and everything on it (and its walls' openings) in one commit; the levels above drop down.
  * The ground cannot be deleted. A level that had anything on it leaves a toast that offers to undo.
+ * Refused (false, and a toast) when a tall wall coming down would leave an opening past its top.
  */
 export function deleteLevel(id: Id): boolean {
   const { doc, commit } = useHouse.getState()
@@ -224,6 +225,17 @@ export function deleteLevel(id: Id): boolean {
   const name = levelName(doc, id)
   const hadContents = levelContents(doc, id) > 0
   const after: HouseDoc = { ...doc, levels: doc.levels.filter((level) => level.id !== id) }
+  // A tall wall from below that comes down must still hold its openings.
+  for (const opening of Object.values(doc.openings)) {
+    const wall = doc.walls[opening.wallId]
+    if (!wall || wall.levelId === id || (wall.height === undefined && wall.heightTo === undefined)) continue
+    const { height, heightTo } = tallAfterDelete(doc, after, wall, id)
+    const top = tidy(opening.sill + opening.height)
+    if (top > wallTop(after, { ...wall, height, heightTo }) + 1e-9) {
+      useUI.getState().toast(`An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`)
+      return false
+    }
+  }
   commit(`Delete ${name}`, (draft) => {
     draft.levels.splice(index, 1)
     for (const wall of Object.values(draft.walls)) {

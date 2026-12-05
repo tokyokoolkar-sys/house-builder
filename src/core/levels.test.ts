@@ -213,6 +213,22 @@ describe('tall walls', () => {
     expect(house().doc).toEqual(doc)
   })
 
+  it('refuse the delete, with a toast, when coming down would leave an opening past their top', () => {
+    const doc = stack()
+    doc.walls.t = { ...wall('t', 'ground'), heightTo: 'l2' } // 9.2 m
+    doc.openings.o = { id: 'o', wallId: 't', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowTall) }
+    doc.openings.o.sill = 1
+    doc.openings.o.height = 5 // top 6 m: over l1's top (5.7 m), where deleting l2 would bring the wall
+    house().load(doc)
+    expect(deleteLevel('l2')).toBe(false)
+    expect(house().doc.levels).toHaveLength(3)
+    expect(house().canUndo).toBe(false)
+    expect(ui().toasts[0].message).toMatch(/Ground.*6\.0 m/)
+    doc.openings.o.height = 4.7
+    house().load(doc)
+    expect(deleteLevel('l2')).toBe(true)
+  })
+
   it('keep their reach when a level above their top is deleted', () => {
     const doc = stack()
     doc.walls.to1 = { ...wall('to1', 'ground'), heightTo: 'l1' }
