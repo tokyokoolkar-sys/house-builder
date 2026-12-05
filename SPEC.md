@@ -339,8 +339,18 @@ Phase A (orchestrator, on `main`) settled the shared ground below; builders work
 
 In the browser: a two-storey house with a 2.7 m upper level copied from the ground walls, a straight stair up through a hole in the upper slab, a balcony slab past the walls, a flush flat roof and a 0.3 m gable on the top level, a porch roof on the ground, a window upstairs; the C cycle shows Up, Roof off, Cut and Down acting on the active level; changing the ground height lifts everything above; deleting a level is one undo; a save from v3 of the game loads looking unchanged. Undo, redo and reload restore every one. Typecheck, lint, tests and build pass.
 
-## Out of scope (v5+)
+## v5: platforms, voids, tall walls, flush openings (grilled 2026-12-06, Q1–Q13 all yes)
 
-Asked for v5 (user, 2026-12-06; to be grilled): voids, double-height spaces and high ceilings.
+Words: a level's height is its **wall height**; a **floor height** is a platform's height.
 
-Hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.
+- **Q1 Wall height.** The level card's "Height" is labelled "Wall height" (2.4–4.0 m, step 0.1, as v4).
+- **Q2, Q9, Q13 Platforms.** `FloorShape` gains `height` 0..1.2 m (step 0.05, default 0) and `sidePaint` (wall palette, default chalk). Height > 0 draws a solid block from the level floor up: top in the floor material, sides in `sidePaint`. The Floor tool's card sets both for new floors; a selected floor's card edits them, one commit per change. Walls, columns and stairs still start at the level floor and pass through platforms. Platforms may overlap (the taller shows) and hide the room floor they cover. Never into the level above.
+- **Q3, Q11, Q12 Voids.** `Void { id, levelId, nodes, railing: boolean }` in `doc.voids`, drawn with the Floor tool's new mode `Floor | Void` (same point clicks, closing and snapping as floors). A void cuts its level's slab (union with stair holes and other voids) and removes the automatic room floor it overlaps. Refused on the ground with the toast "Voids cut the floor of an upper level". Upstairs walls over a void are allowed. Selectable (select tool), node drag as floors, Del deletes; its card has the railing switch.
+- **Q6 Railings.** With `railing` on (default), every void edge not along a wall of that level gets a railing: 1.0 m tall, slim steel top rail and posts (column steel) with glass panels.
+- **Q4, Q8, Q10 Tall walls.** `Wall` gains optional `height` (metres) or `heightTo` (a level id whose top it reaches). Absent = its level's wall height. The selected wall's card: Height in 0.1 m steps from its level's height up to the top of the stack, with snap stops at each level top ("Level 1 top"); a snap stores `heightTo`, so the wall follows that level's height. A plain number stays. Always clamped to the top of the stack; deleting the levels it reached lowers it in the same commit. A tall wall belongs to its own level (selected and edited there; inert on levels above), counts as a wall in the graph and rooms of every level it rises through, is cut like other walls when its level is active in Cut/Down, and shows full height in Up. An upper-level wall on exactly the same line is refused: "A tall wall already stands here".
+- **Q5 Openings meet the ceiling.** Per opening: if an upper level's slab covers the wall at the opening's middle, the top limit stays height − 0.3 m (0.1 m visible under the slab). Otherwise (top level, under a void, outside the upper rooms) the opening may reach the underside of what is on top: the wall top under a gable, flat roof or nothing; a terrace's underside (`levelTop + HUNG_ROOF_LIFT − slabThickness`). A tall wall's limits use its own top. An opening already past its limit after a later change is not refused afterwards; it shows red while selected until lowered.
+- **Not in v5 (Q7):** steps onto platforms; walls standing on platforms.
+
+## Out of scope (v6+)
+
+Steps onto platforms, walls on platforms, hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.
