@@ -6,7 +6,7 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import type { Vec2 } from '../../core/types'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { closingError, snapRoofPoint, wallCorners } from './draft'
+import { closingError, snapRoofPoint, wallSnapTargets } from './draft'
 import { useRoofDraft } from './roofDraft'
 
 const HANDLE_RADIUS = 0.13
@@ -89,7 +89,7 @@ export function RoofHandles() {
       if (!current) return
       // Released where the ground never heard it: give the drag up.
       if (!(event.buttons & 1)) return finishDrag(false)
-      const snapped = snapRoofPoint(point, wallCorners(useHouse.getState().doc))
+      const snapped = snapRoofPoint(point, wallSnapTargets(useHouse.getState().doc))
       const before = current.nodes[current.index]
       if (before.x === snapped.x && before.z === snapped.z) return
       const nodes = current.nodes.map((p, i) => (i === current.index ? snapped : p))

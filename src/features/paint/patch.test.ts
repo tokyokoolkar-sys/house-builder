@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { WALL_THICKNESS } from '../../core/constants'
 import type { Wall } from '../../core/types'
 import { wallRotationY } from '../walls/wallMath'
-import { PATCH_DEPTH, PATCH_LIFT, paintPatch } from './patch'
+import { curvedPatchGeometry, PATCH_DEPTH, PATCH_LIFT, paintPatch } from './patch'
 
 const wall = (ax: number, az: number, bx: number, bz: number): Wall => ({
   id: 'w',
@@ -53,5 +53,47 @@ describe('paint patch', () => {
 
   it('has a depth small enough to read as a film of paint', () => {
     expect(PATCH_DEPTH).toBeLessThan(WALL_THICKNESS / 10)
+  })
+})
+
+describe('curved paint strip', () => {
+  // A 4 m chord bowed 1 m toward -z: radius 2.5, centre (2, 1.5). See arc.ts.
+  const centre = { x: 2, z: 1.5 }
+  const radius = 2.5
+  const curved: Wall = { ...wall(0, 0, 4, 0), bulge: 1 }
+
+  // Each vertex is a pair of points at the bottom and top of the strip.
+  const vertices = (side: 'left' | 'right', height: number) => {
+    const { position } = curvedPatchGeometry(curved, side, height).attributes
+    const out: { x: number; y: number; z: number }[] = []
+    for (let i = 0; i < position.count; i++) out.push({ x: position.getX(i), y: position.getY(i), z: position.getZ(i) })
+    return out
+  }
+  const fromCentre = (p: { x: number; z: number }) => Math.hypot(p.x - centre.x, p.z - centre.z)
+
+  it('puts the left strip on the arc, pushed off the face by the wall offset', () => {
+    const offset = WALL_THICKNESS / 2 + PATCH_LIFT
+    const distances = vertices('left', 3).map(fromCentre)
+    for (const d of distances) expect(d).toBeCloseTo(radius + offset, 6)
+  })
+
+  it('puts the right strip on the other side of the arc', () => {
+    const offset = WALL_THICKNESS / 2 + PATCH_LIFT
+    const distances = vertices('right', 3).map(fromCentre)
+    for (const d of distances) expect(d).toBeCloseTo(radius - offset, 6)
+  })
+
+  it('raises every vertex to the given height, from the floor', () => {
+    // Positions are stored as float32, so the top is 2.4 only to about 1e-7.
+    const ys = new Set(vertices('left', 2.4).map((v) => v.y))
+    expect([...ys]).toHaveLength(2)
+    expect(Math.min(...ys)).toBe(0)
+    expect(Math.max(...ys)).toBeCloseTo(2.4, 6)
+  })
+
+  it('builds two triangles per sampled segment', () => {
+    const geometry = curvedPatchGeometry(curved, 'left', 3)
+    const segments = geometry.attributes.position.count / 2 - 1
+    expect(geometry.index?.count).toBe(segments * 6)
   })
 })

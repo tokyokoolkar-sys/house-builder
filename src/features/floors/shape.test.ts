@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
 import type { Vec2 } from '../../core/types'
-import { addNode, canClose, closesShape, refusal, snapFloorPoint } from './shape'
+import type { Wall } from '../../core/types'
+import { addNode, canClose, closesShape, refusal, snapFloorPoint, wallSnapPoints } from './shape'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -94,5 +95,29 @@ describe('addNode', () => {
     const nodes = [at(0, 0)]
     addNode(nodes, at(1, 0))
     expect(nodes).toEqual([at(0, 0)])
+  })
+})
+
+describe('wallSnapPoints', () => {
+  const wall = (bulge: number): Wall => ({
+    id: 'w',
+    a: at(0, 0),
+    b: at(4, 0),
+    bulge,
+    paint: { left: 'chalk', right: 'chalk' },
+  })
+
+  it('adds only the ends of a straight wall', () => {
+    expect(wallSnapPoints(wall(0))).toEqual([at(0, 0), at(4, 0)])
+  })
+
+  it('adds the ends and the arc midpoint of a curved wall', () => {
+    const points = wallSnapPoints(wall(1))
+    expect(points).toHaveLength(3)
+    expect(points.slice(0, 2)).toEqual([at(0, 0), at(4, 0)])
+    // A sagitta of 1 m on a 4 m chord: the arc's midpoint sits 1 m off the chord, at x = 2.
+    const [, , mid] = points
+    expect(mid.x).toBeCloseTo(2)
+    expect(Math.abs(mid.z)).toBeCloseTo(1)
   })
 })

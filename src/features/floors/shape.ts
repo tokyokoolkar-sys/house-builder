@@ -2,7 +2,8 @@
 import { MIN_SHAPE_NODES, SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
 import { distance, isSimplePolygon, signedArea } from '../../core/geometry'
 import { clampToLot, snapToGrid, snapToPoints } from '../../core/snap'
-import type { HouseDoc, Vec2 } from '../../core/types'
+import type { HouseDoc, Vec2, Wall } from '../../core/types'
+import { wallMidpoint } from '../walls'
 
 /** Closer than this, two points are the same spot. */
 const SAME_SPOT = 1e-6
@@ -11,9 +12,15 @@ const NO_AREA = 1e-9
 
 export const sameSpot = (a: Vec2, b: Vec2): boolean => distance(a, b) < SAME_SPOT
 
-/** Where a floor edge may snap: the ends of every wall. */
-export function wallEndpoints(doc: HouseDoc): Vec2[] {
-  return Object.values(doc.walls).flatMap((wall) => [wall.a, wall.b])
+/** Where one wall offers snap points: its two ends, plus the arc midpoint when it curves. */
+export function wallSnapPoints(wall: Wall): Vec2[] {
+  if (wall.bulge === 0) return [wall.a, wall.b]
+  return [wall.a, wall.b, wallMidpoint(wall)]
+}
+
+/** Where a floor edge may snap: the ends of every wall, and the midpoint of every curved wall. */
+export function wallSnapTargets(doc: HouseDoc): Vec2[] {
+  return Object.values(doc.walls).flatMap(wallSnapPoints)
 }
 
 /**
