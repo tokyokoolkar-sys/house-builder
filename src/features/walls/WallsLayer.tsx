@@ -8,8 +8,8 @@ import { WallMeshes } from './WallMeshes'
 
 /** Follows the camera; walls re-render only when their own cut state flips. */
 function CutawayTracker() {
+  // In every mode, so the set is already right when the cutaway is switched on.
   useFrame(({ camera }) => {
-    if (useUI.getState().cutaway !== 'cutaway') return
     setCutWalls(cutWallIds(Object.values(useHouse.getState().doc.walls), camera.position))
   })
   return null

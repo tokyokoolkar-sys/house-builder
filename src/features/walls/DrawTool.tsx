@@ -1,7 +1,7 @@
 // The wall and room tools: press, drag, release.
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Mesh } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import { useHouse } from '../../core/store'
@@ -125,6 +125,19 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
     },
   })
   useToolKey('Escape', () => show(null))
+  // A release that points above the horizon misses the ground, so onUp never
+  // runs; the window hears it, after the canvas has had its turn.
+  useEffect(() => {
+    const release = (event: PointerEvent) => {
+      const held = current.current
+      if (event.button !== 0 || !held) return
+      current.current = null
+      setDrag(null)
+      placeWalls(kind, held)
+    }
+    window.addEventListener('pointerup', release)
+    return () => window.removeEventListener('pointerup', release)
+  }, [kind])
 
   useFrame(() => {
     const dot = marker.current

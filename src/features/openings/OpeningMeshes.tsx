@@ -1,0 +1,171 @@
+// Every opening in the house, with its pointer handling and its drag.
+import type { ThreeEvent } from '@react-three/fiber'
+import { useMemo } from 'react'
+import { MeshStandardMaterial } from 'three'
+import { COLOR_POP, OPENING_SIZES } from '../../core/constants'
+import { useHouse } from '../../core/store'
+import type { Id, Opening, ToolId, Wall } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { useWallCutHeight } from '../walls'
+import { openingParts, type PartMaterial } from './openingModel'
+import { useOpeningGhost } from './ghostStore'
+import { isDragging, releaseOffset } from './drag'
+import { alongOf, OPENING_LABELS, offsetUnderRay, rotationOf } from './placement'
+import { hoverOpeningAt, openingClickAction, openingMoveAction, placeOpeningAt } from './placeOpening'
+
+/** A left press that travelled further than this was a drag, not a click. */
+const CLICK_SLOP_PX = 4
+const SELECTED_GLOW = 0.45
+const GLASS_OPACITY = 0.35
+
+const COLORS: Record<PartMaterial, string> = {
+  frame: '#f6f1e7',
+  wood: '#b98a5e',
+  brass: '#c9a54a',
+  glass: '#cfe6ef',
+}
+
+// One material per part kind and selection state, shared by every opening.
+const cache = new Map<string, MeshStandardMaterial>()
+function materialFor(part: PartMaterial, selected: boolean): MeshStandardMaterial {
+  const key = `${part}:${selected}`
+  let material = cache.get(key)
+  if (!material) {
+    const glass = part === 'glass'
+    material = new MeshStandardMaterial({
+      color: COLORS[part],
+      roughness: part === 'brass' ? 0.4 : 0.85,
+      metalness: part === 'brass' ? 0.6 : 0,
+      emissive: selected ? COLOR_POP : '#000000',
+      emissiveIntensity: selected ? SELECTED_GLOW : 0,
+      transparent: glass,
+      opacity: glass ? GLASS_OPACITY : 1,
+      // Glass must not hide what lies behind it from the transparent sort.
+      depthWrite: !glass,
+    })
+    cache.set(key, material)
+  }
+  return material
+}
+
+/**
+ * Lands the drag: one commit if the new spot is valid and different, else the
+ * opening stays where it was. Either way the ghost goes.
+ */
+function finishMove(id: Id): void {
+  const { ghost, hide } = useOpeningGhost.getState()
+  const offset = releaseOffset(useHouse.getState().doc, ghost, id)
+  hide()
+  if (offset === null) return
+  const { doc, commit } = useHouse.getState()
+  const kind = doc.openings[id].kind
+  commit(`Move ${OPENING_LABELS[kind].toLowerCase()}`, (draft) => {
+    draft.openings[id].offset = offset
+  })
+}
+
+/** Where the pointer is along the wall, from its event point on the opening. */
+const alongEvent = (wall: Wall, event: ThreeEvent<PointerEvent | MouseEvent>) =>
+  alongOf(wall, { x: event.point.x, z: event.point.z })
+
+interface OpeningMeshProps {
+  opening: Opening
+  wall: Wall
+  tool: ToolId
+  selected: boolean
+}
+
+function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
+  const { id, wallId, kind, flip, offset } = opening
+  const { height, sill } = OPENING_SIZES[kind]
+  const cutHeight = useWallCutHeight(wallId)
+  const parts = useMemo(() => openingParts(kind, flip), [kind, flip])
+  // Only once the press has moved does the opening give way to its ghost.
+  const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
+  // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
+  const hidden = dragging || sill + height > cutHeight
+
+  // Openings take every pointer event that reaches them, so the wall or ground behind does not also react.
+  const onMove = (event: ThreeEvent<PointerEvent>) => {
+    event.stopPropagation()
+    if (useOpeningGhost.getState().ghost?.movingId === id) {
+      const next = offsetUnderRay(wall, event.ray)
+      if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
+      return
+    }
+    // Under the placement tool, hovering an opening is hovering its own wall at that spot.
+    if (openingMoveAction(tool) === 'hover') hoverOpeningAt(wallId, alongEvent(wall, event))
+  }
+
+  const onClick = (event: ThreeEvent<MouseEvent>) => {
+    event.stopPropagation()
+    const action = openingClickAction(tool)
+    if (action === 'select') {
+      if (event.delta > CLICK_SLOP_PX) return
+      useUI.getState().setSelection({ kind: 'opening', id })
+    } else if (action === 'place') {
+      placeOpeningAt(wallId, alongEvent(wall, event))
+    }
+  }
+
+  // Pressing a selected opening starts a drag. The capture keeps moves and the release coming, even off the canvas.
+  const pressDrag = (event: ThreeEvent<PointerEvent>) => {
+    if (tool !== 'select' || !selected || event.button !== 0) return
+    event.stopPropagation()
+    ;(event.target as Element).setPointerCapture(event.pointerId)
+    useOpeningGhost.getState().show({ wallId, offset, movingId: id })
+  }
+
+  const releaseDrag = (event: ThreeEvent<PointerEvent>) => {
+    if (useOpeningGhost.getState().ghost?.movingId !== id) return
+    event.stopPropagation()
+    ;(event.target as Element).releasePointerCapture(event.pointerId)
+    finishMove(id)
+  }
+
+  return (
+    <group position={[wall.a.x, 0, wall.a.z]} rotation-y={rotationOf(wall)}>
+      <group
+        visible={!hidden}
+        position={[offset, sill + height / 2, 0]}
+        onClick={onClick}
+        onPointerMove={onMove}
+        onPointerDown={pressDrag}
+        onPointerUp={releaseDrag}
+      >
+        {parts.map((part, i) => (
+          <mesh
+            key={i}
+            position={part.position}
+            material={materialFor(part.material, selected)}
+            castShadow={part.castShadow}
+            receiveShadow
+          >
+            <boxGeometry args={part.size} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+export function OpeningMeshes() {
+  const openings = useHouse((s) => s.doc.openings)
+  const walls = useHouse((s) => s.doc.walls)
+  const selection = useUI((s) => s.selection)
+  const tool = useUI((s) => s.tool)
+
+  return Object.values(openings).map((opening) => {
+    const wall = walls[opening.wallId]
+    if (!wall) return null
+    return (
+      <OpeningMesh
+        key={opening.id}
+        opening={opening}
+        wall={wall}
+        tool={tool}
+        selected={selection?.kind === 'opening' && selection.id === opening.id}
+      />
+    )
+  })
+}
