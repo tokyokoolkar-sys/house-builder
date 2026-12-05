@@ -12,7 +12,9 @@ import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateCol
 import { snapColumnPoint, visibleHeight } from './columnRules'
 
 const ROUND_SIDES = 24
-const STEEL = '#2b2e33'
+// Lighter and less metallic than true steel: the scene has no environment map to reflect,
+// so a fully metallic dark grey renders as a flat black silhouette.
+const STEEL = '#6e757d'
 const noRaycast = () => null
 
 /** Re-levelled to the press's height on every move, so the grip stays where it was taken. */
@@ -75,8 +77,9 @@ function ColumnMesh({ column }: { column: Column }) {
       onPointerMove={selecting ? move : undefined}
     >
       <ColumnGeometry section={drawn.section} width={drawn.width} height={height} />
-      <meshStandardMaterial color={STEEL} metalness={0.7} roughness={0.35} />
-      {selected ? <Edges color={COLOR_POP} lineWidth={2} raycast={noRaycast} /> : null}
+      <meshStandardMaterial color={STEEL} metalness={0.1} roughness={0.45} />
+      {/* Above the 15° between a round column's 24 sides, so only its rims are outlined. */}
+      {selected ? <Edges color={COLOR_POP} lineWidth={2} threshold={20} raycast={noRaycast} /> : null}
     </mesh>
   )
 }

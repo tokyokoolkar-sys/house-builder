@@ -291,7 +291,7 @@ Storeys and floor height are v4 (own grill). Phase A (orchestrator, on `main`) s
 ### Columns (columns builder)
 
 - **Column tool** (hotkey 8): a ghost column follows the ground pointer, snapped to wall ends within 0.3 m, else the 0.5 m grid, on the lot. Click places one with `columnSettings`, commit `"Place column"`. The card: section `Square | Round`, width (0.1..0.6, step 0.05), height (0.5..6, step 0.1).
-- **Look.** Dark steel (`#2b2e33`, metalness ~0.7, roughness ~0.35), casts and receives shadows, standing on the ground. Square = box; round = cylinder (24 sides). Under cutaway `down` a column is drawn at most 0.3 m tall, like walls.
+- **Look.** Dark steel (`#6e757d`, metalness 0.1, roughness 0.45: the scene has no environment map, so a darker or more metallic grey reads as flat black), casts and receives shadows, standing on the ground. Square = box; round = cylinder (24 sides). Under cutaway `down` a column is drawn at most 0.3 m tall, like walls.
 - **Select tool.** Click a column to select it (pop-colour highlight as other features). Drag its body to move it (same snapping; one commit `"Move column"` on release). A handle on top sets height (vertical drag, snapped 0.1, 0.5..6); a handle on one side sets width (snapped 0.05, 0.1..0.6). Esc reverts a drag. Del deletes. The selected column's card edits section, width and height, one commit per change.
 - Columns take pointer events only under the select tool; under other tools they neither react nor block. They never split walls or rooms and do not change auto floors. Placement is free: inside a room, outside, or overlapping a wall.
 
