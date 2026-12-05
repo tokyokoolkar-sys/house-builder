@@ -35,7 +35,8 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
   // flat below, so the outline is passed in as (x, -z).
   const outline = offsetOutline(nodes, bulges, overhang).map((p) => new Vector2(p.x, -p.z))
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
-  if (outline.length < 3) return new BufferGeometry()
+  // It still has a position attribute: the selection outline and raycasting read it.
+  if (outline.length < 3) return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
   const geometry = new ExtrudeGeometry(new Shape(outline), { depth: slabThickness, bevelEnabled: false })
   // Rotating by -90° about x maps the extrusion's depth onto world height.
   geometry.rotateX(-Math.PI / 2)

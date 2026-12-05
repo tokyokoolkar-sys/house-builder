@@ -12,6 +12,7 @@ import { useGroundPointer } from '../../scene/groundPointer'
 import { useRooms, type Room } from '../walls'
 import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapInHouse, straight } from './draft'
 import { sampleOutline } from './outline'
+import { FILL_LIFT } from './roofGeometry'
 import { newRoof, roomAt, roofOutlineOfRoom } from './room'
 import { useRoofDraft } from './roofDraft'
 import { RoofPreview } from './RoofPreview'
@@ -140,7 +141,8 @@ function RoomPreview({ room }: { room: Room }) {
   const invalid = closingError(roof.nodes, roof.style, roof.bulges) !== null
   const path = useMemo(() => {
     const ring = sampleOutline(roof.nodes, roof.bulges)
-    return [...ring, ring[0]].map((p): [number, number, number] => [p.x, WALL_HEIGHT + roof.baseOffset, p.z])
+    // Lifted like the fill, so the line does not flicker along the wall tops.
+    return [...ring, ring[0]].map((p): [number, number, number] => [p.x, WALL_HEIGHT + roof.baseOffset + FILL_LIFT, p.z])
   }, [roof])
   return (
     <group>

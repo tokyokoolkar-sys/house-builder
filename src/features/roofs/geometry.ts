@@ -30,9 +30,10 @@ export function isRectangle(nodes: readonly Vec2[]): boolean {
 
 /**
  * The outline pushed outward by d, with miter joins. At a convex corner a miter
- * reaching beyond 2·d is bevelled into two points instead. A concave corner
- * always takes its plain miter point (where the offset edges cross), since a
- * bevel there would fold the outline over itself. Works for either winding.
+ * reaching beyond 2·d is bevelled into two points instead. A concave corner takes
+ * its miter point, where the two offset sides cross. When a side is too short to
+ * reach that far (a sharp corner between sampled curves), both offsets and the
+ * corner itself are kept, a small fold that outerBoundary removes. Either winding.
  */
 export function offsetPolygon(nodes: readonly Vec2[], d: number): Vec2[] {
   const count = nodes.length
@@ -58,7 +59,11 @@ export function offsetPolygon(nodes: readonly Vec2[], d: number): Vec2[] {
     const outgoing = sub(nodes[(i + 1) % count], corner)
     const concave = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation < 0
     const miter = scale(add(before, after), d / facing)
-    if (concave || length(miter) <= 2 * d) {
+    // how much of each side the miter uses up at a concave corner
+    const setback = Math.abs(dot(miter, unit(outgoing)))
+    if (concave && setback > Math.min(length(incoming), length(outgoing)) / 2) {
+      result.push(add(corner, scale(before, d)), corner, add(corner, scale(after, d)))
+    } else if (concave || length(miter) <= 2 * d) {
       result.push(add(corner, miter))
     } else {
       result.push(add(corner, scale(before, d)), add(corner, scale(after, d)))
@@ -67,47 +72,77 @@ export function offsetPolygon(nodes: readonly Vec2[], d: number): Vec2[] {
   return result
 }
 
-/** Where two segments meet (a crossing or a touch), or null. Parallel ones never count. */
-function meeting(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec2 | null {
-  const r = sub(b, a)
-  const s = sub(d, c)
-  const denominator = r.x * s.z - r.z * s.x
-  if (Math.abs(denominator) < EPSILON) return null
-  const from = sub(c, a)
-  const t = (from.x * s.z - from.z * s.x) / denominator
-  const u = (from.x * r.z - from.z * r.x) / denominator
-  const within = (v: number) => v >= -EPSILON && v <= 1 + EPSILON
-  return within(t) && within(u) ? add(a, scale(r, t)) : null
+/** closer than this, in metres, is touching */
+const NEAR = 1e-7
+const TURN = 2 * Math.PI
+
+const cross = (a: Vec2, b: Vec2): number => a.x * b.z - a.z * b.x
+
+type Side = [Vec2, Vec2]
+
+function touches([a, b]: Side, p: Vec2): boolean {
+  const side = sub(b, a)
+  const t = Math.max(0, Math.min(1, dot(sub(p, a), side) / dot(side, side)))
+  return length(sub(p, add(a, scale(side, t)))) <= NEAR
 }
 
-const withoutRepeats = (ring: readonly Vec2[]) =>
-  ring.filter((p, i) => length(sub(p, ring[(i + ring.length - 1) % ring.length])) > EPSILON)
-
-/** The first place two sides that are not neighbours meet, split into the two rings joined there. */
-function splitAtMeeting(ring: readonly Vec2[]): [Vec2[], Vec2[]] | null {
-  const count = ring.length
-  for (let i = 0; i < count; i++) {
-    for (let j = i + 2; j < count; j++) {
-      if ((j + 1) % count === i) continue
-      const at = meeting(ring[i], ring[i + 1], ring[j], ring[(j + 1) % count])
-      // Both parts have fewer corners than the ring, so splitting always comes to an end.
-      if (at) return [[at, ...ring.slice(i + 1, j + 1)], [...ring.slice(0, i + 1), at, ...ring.slice(j + 1)]]
-    }
+/** How far along `direction` (unit) from `from` the next corner or crossing is, `reach` at most. */
+function firstStop(from: Vec2, direction: Vec2, reach: number, sides: readonly Side[]): number {
+  let stop = reach
+  const offer = (t: number) => {
+    if (t > NEAR && t < stop) stop = t
   }
-  return null
+  for (const [a, b] of sides) {
+    for (const corner of [a, b]) {
+      const to = sub(corner, from)
+      if (Math.abs(cross(to, direction)) <= NEAR) offer(dot(to, direction))
+    }
+    const side = sub(b, a)
+    const denominator = cross(direction, side)
+    if (Math.abs(denominator) < EPSILON) continue
+    const along = cross(sub(a, from), direction) / denominator
+    if (along >= 0 && along <= 1) offer(cross(sub(a, from), side) / denominator)
+  }
+  return stop
 }
 
 /**
- * The ring without the loops it ties in itself: wherever it meets itself, the part
- * that covers more ground the right way round (`winding`, the sign of its signed area) stays.
+ * The outside edge of a ring that folds over itself: walked from its leftmost
+ * point, taking at every meeting the way furthest out. Loops inside are left
+ * behind, and so are holes the ring closes in.
  */
-export function removeLoops(ring: readonly Vec2[], winding: number): Vec2[] {
-  let kept = [...ring]
-  for (let split = splitAtMeeting(kept); split; split = splitAtMeeting(kept)) {
-    const [first, second] = split.map(withoutRepeats)
-    kept = signedArea(first) * winding > signedArea(second) * winding ? first : second
+export function outerBoundary(ring: readonly Vec2[]): Vec2[] {
+  const sides = ring
+    .map((a, i): Side => [a, ring[(i + 1) % ring.length]])
+    .filter(([a, b]) => length(sub(b, a)) > NEAR)
+  const start = ring.reduce((low, p) => (p.x < low.x || (p.x === low.x && p.z < low.z) ? p : low))
+  const boundary: Vec2[] = []
+  let at = start
+  // the angle back to where the walk came from; at the start, as if from the west
+  let back = Math.PI
+  // Every side is walked once at most in each direction, in a few pieces.
+  for (let step = 0; step < sides.length * 4; step++) {
+    let next: { turn: number; direction: Vec2; reach: number } | null = null
+    for (const side of sides) {
+      if (!touches(side, at)) continue
+      for (const end of side) {
+        const reach = length(sub(end, at))
+        if (reach <= NEAR) continue
+        const direction = unit(sub(end, at))
+        let turn = (((Math.atan2(direction.z, direction.x) - back) % TURN) + TURN) % TURN
+        // Straight back is the last resort.
+        if (turn < EPSILON || turn > TURN - EPSILON) turn = TURN
+        if (!next || turn < next.turn) next = { turn, direction, reach }
+      }
+    }
+    if (!next) break
+    boundary.push(at)
+    at = add(at, scale(next.direction, firstStop(at, next.direction, next.reach, sides)))
+    if (length(sub(at, start)) <= NEAR) return boundary
+    back = Math.atan2(-next.direction.z, -next.direction.x)
   }
-  return kept
+  // The walk did not come home: better the folded ring than a broken one.
+  return [...ring]
 }
 
 export interface GableFrame {

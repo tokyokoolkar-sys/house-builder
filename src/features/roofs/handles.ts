@@ -50,10 +50,12 @@ export function edgeBulgeUnder(a: Vec2, b: Vec2, point: Vec2, walls: readonly Cu
   return Math.sign(away) * Math.min(snapped, chord / 2)
 }
 
-/** The roof with one node moved; each edge keeps its bulge, up to the half circle of its new chord. */
+/** The roof with one node moved; its two edges keep their bulges, up to the half circle of the new chord. */
 export function moveNode(roof: RoofShape, index: number, to: Vec2): RoofShape {
   const nodes = roof.nodes.map((p, i) => (i === index ? { x: to.x, z: to.z } : p))
+  const before = (index + nodes.length - 1) % nodes.length
   const bulges = roof.bulges.map((bulge, i) => {
+    if (i !== index && i !== before) return bulge
     const half = distance(nodes[i], nodes[(i + 1) % nodes.length]) / 2
     return Math.abs(bulge) <= half ? bulge : Math.sign(bulge) * half
   })

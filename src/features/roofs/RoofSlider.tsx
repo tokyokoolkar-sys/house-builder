@@ -33,7 +33,8 @@ export function RoofSlider({ label, min, max, step, format, value, onChange, onR
           aria-label={label}
           aria-valuetext={format(value)}
           onChange={(event) => onChange(Number(event.target.value))}
-          onPointerUp={onRelease}
+          // On the window: a drag let go off the track must still end the slide.
+          onPointerDown={() => onRelease && window.addEventListener('pointerup', onRelease, { once: true })}
           onKeyUp={onRelease}
           onBlur={onRelease}
           onPointerCancel={onCancel}

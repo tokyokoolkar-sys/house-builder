@@ -1,3 +1,4 @@
+import { EdgesGeometry } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { moveNode, eaveLine, ridgeHandle } from './handles'
@@ -30,8 +31,10 @@ const dragged: [string, RoofShape][] = [
 
 describe('shapes seen only during a drag', () => {
   it.each(dragged)('draws %s without bad numbers', (_name, shape) => {
-    const position = roofGeometry(shape).getAttribute('position')
-    if (position) expect([...position.array].every(Number.isFinite)).toBe(true)
+    const geometry = roofGeometry(shape)
+    expect([...geometry.getAttribute('position').array].every(Number.isFinite)).toBe(true)
+    // The selected roof is outlined while it is dragged.
+    expect(() => new EdgesGeometry(geometry)).not.toThrow()
     expect(() => [eaveLine(shape), ridgeHandle(shape)]).not.toThrow()
   })
 })

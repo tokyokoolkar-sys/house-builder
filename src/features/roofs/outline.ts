@@ -3,10 +3,10 @@
 // the arc maths from the walls' own module: the walls' index would bring its React
 // layers, which import the store back.
 import { MIN_SHAPE_NODES } from '../../core/constants'
-import { distance, isSimplePolygon, signedArea } from '../../core/geometry'
+import { distance, isSimplePolygon } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 import { arcOf, polyline, type Circle } from '../walls/arc'
-import { isRectangle, offsetPolygon, removeLoops } from './geometry'
+import { isRectangle, offsetPolygon, outerBoundary } from './geometry'
 
 const SAME_POINT = 1e-6
 /** how far two arcs' centres and radii may differ and still be one circle */
@@ -74,11 +74,11 @@ export function joinBulges(bulges: readonly number[], index: number): number[] {
 /** The outline pushed out by the overhang. Arcs are sampled first, so they stay round. */
 export function offsetOutline(nodes: readonly Vec2[], bulges: readonly number[], overhang: number): Vec2[] {
   const ring = sampleOutline(nodes, bulges)
-  if (overhang <= 0) return ring
+  // An outline that is already invalid is drawn as it is, so its red preview shows what is wrong.
+  if (overhang <= 0 || !isSimplePolygon(ring)) return ring
   const grown = offsetPolygon(ring, overhang)
-  // A narrow notch or a tight inward curve folds the offset over itself. An outline that
-  // is already invalid is left as it is, so its red preview still shows what is wrong.
-  return isSimplePolygon(ring) ? removeLoops(grown, Math.sign(signedArea(ring))) : grown
+  // A narrow notch or a tight inward curve folds the offset over itself.
+  return isSimplePolygon(grown) ? grown : outerBoundary(grown)
 }
 
 /** Even-odd rule: a ray towards +x crosses the boundary an odd number of times from inside. */

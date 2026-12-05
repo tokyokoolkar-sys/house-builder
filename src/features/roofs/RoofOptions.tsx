@@ -9,6 +9,8 @@ import { useToolChoices } from './toolChoices'
 import './roofs.css'
 
 function chooseMode(mode: RoofMode): void {
+  // Pressing the mode already on keeps the half-drawn outline.
+  if (useRoofDraft.getState().mode === mode) return
   useRoofDraft.getState().setMode(mode)
   // A drawn outline has straight edges only, so it can never be a cone.
   if (mode === 'points' && useUI.getState().roofStyle === 'cone') useUI.getState().setRoofStyle('flat')

@@ -79,6 +79,12 @@ describe('moveNode', () => {
     expect(moved.bulges[0]).toBeCloseTo(0.5, 9)
     expect(moved.bulges[3]).toBeCloseTo(-1.5, 9)
   })
+
+  it('leaves the edges that do not touch the node alone', () => {
+    // A bulge taken from a wall can pass the half circle of its edge by a few millimetres.
+    const moved = moveNode(roof({ bulges: [2.004, 0, 0, 0] }), 2, at(5, 3))
+    expect(moved.bulges[0]).toBe(2.004)
+  })
 })
 
 describe('paramOnLine', () => {
