@@ -3,6 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { MeshStandardMaterial } from 'three'
 import { COLOR_POP } from '../../core/constants'
+import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, ToolId, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -24,6 +25,8 @@ import {
 const CLICK_SLOP_PX = 4
 const SELECTED_GLOW = 0.45
 const GLASS_OPACITY = 0.35
+// Drawn only, never picked: an opening on a level below the active one takes no pointer events.
+const noRaycast = () => null
 
 const COLORS: Record<PartMaterial, string> = {
   frame: '#f6f1e7',
@@ -90,6 +93,9 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
   const cutHeight = useWallCutHeight(wallId)
+  // An opening stands on its wall's level. Below the active level it is drawn but inert.
+  const place = useLevelPlace(wall.levelId)
+  const inert = place.relation === 'below'
   const parts = useMemo(() => openingParts(opening, flip), [opening, flip])
   // Only once the press has moved does the opening give way to its ghost.
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
@@ -110,7 +116,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
       const from = pressedAt.current
       if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= CLICK_SLOP_PX) return
       pressedAt.current = null
-      const next = offsetUnderRay(wall, event.ray, centreHeight(opening))
+      const next = offsetUnderRay(wall, event.ray, place.base + centreHeight(opening))
       if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
       return
     }
@@ -145,8 +151,9 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
     finishMove(id)
   }
 
+  if (place.relation === 'above') return null
   return (
-    <group position={[center.x, 0, center.z]} rotation-y={rotationY}>
+    <group position={[center.x, place.base, center.z]} rotation-y={rotationY}>
       <group
         visible={!hidden}
         position={[0, sill + height / 2, 0]}
@@ -159,9 +166,10 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
           <mesh
             key={i}
             position={part.position}
-            material={materialFor(part.material, selected)}
+            material={materialFor(part.material, selected && !inert)}
             castShadow={part.castShadow}
             receiveShadow
+            raycast={inert ? noRaycast : undefined}
           >
             <boxGeometry args={part.size} />
           </mesh>

@@ -71,7 +71,7 @@ describe('gableFrame', () => {
   const tan = Math.tan((pitch * Math.PI) / 180)
 
   it('runs the ridge along the first edge when asked, at the height for half the depth', () => {
-    const { ridge, ridgeHeight } = gableFrame(rectangle(4, 3), pitch, true)
+    const { ridge, ridgeHeight } = gableFrame(rectangle(4, 3), pitch, true, 3)
     expect(ridgeHeight).toBeCloseTo(WALL_HEIGHT + 1.5 * tan, 9)
     expect(ridge[0].z).toBeCloseTo(1.5, 9)
     expect(ridge[1].z).toBeCloseTo(1.5, 9)
@@ -79,7 +79,7 @@ describe('gableFrame', () => {
   })
 
   it('runs the ridge along the second edge otherwise, at the height for half the width', () => {
-    const { ridge, ridgeHeight } = gableFrame(rectangle(4, 3), pitch, false)
+    const { ridge, ridgeHeight } = gableFrame(rectangle(4, 3), pitch, false, 3)
     expect(ridgeHeight).toBeCloseTo(WALL_HEIGHT + 2 * tan, 9)
     expect(ridge[0].x).toBeCloseTo(2, 9)
     expect(ridge[1].x).toBeCloseTo(2, 9)
@@ -87,7 +87,7 @@ describe('gableFrame', () => {
   })
 
   it('puts the eaves on the two long edges parallel to the ridge', () => {
-    const { eaves } = gableFrame(rectangle(4, 3), pitch, true)
+    const { eaves } = gableFrame(rectangle(4, 3), pitch, true, 3)
     expect(eaves).toHaveLength(2)
     expect(eaves.map(([a]) => a.z).sort((p, q) => p - q)).toEqual([0, 3])
     for (const [a, b] of eaves) expect(a.z).toBeCloseTo(b.z, 9)

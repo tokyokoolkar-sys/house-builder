@@ -41,7 +41,8 @@ describe('roofing a round tower', () => {
     const geometry = roofGeometry(roof)
     geometry.computeBoundingBox()
     const { min, max } = geometry.boundingBox!
-    const run = 2.4
+    // A 2 m radius plus the 0.4 overhang, and the 0.075 m from the outline to the outer wall face.
+    const run = 2 + 0.4 + 0.075
     expect(min.y).toBeCloseTo(WALL_HEIGHT + 0.1, 5)
     expect(max.y).toBeCloseTo(WALL_HEIGHT + 0.1 + run * Math.tan((40 * Math.PI) / 180), 5)
     expect(max.x).toBeCloseTo(run, 1)

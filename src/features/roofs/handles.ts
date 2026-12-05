@@ -1,12 +1,13 @@
 // What dragging each handle of a selected roof means. Pure: the components turn the
 // pointer into a ray or a point, and these say what the roof becomes.
-import { ROOF_OVERHANG_MAX, ROOF_PITCH_MAX, ROOF_PITCH_MIN, WALL_HEIGHT } from '../../core/constants'
+import { ROOF_OVERHANG_MAX, ROOF_PITCH_MAX, ROOF_PITCH_MIN, WALL_THICKNESS } from '../../core/constants'
 import { distance, signedArea } from '../../core/geometry'
-import type { RoofShape, Vec2 } from '../../core/types'
+import { levelTop } from '../../core/levels'
+import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { curveLength, curvePointAt, type Curve } from '../walls'
 import { gableFrame } from './geometry'
 import { circleOf, edgeOf, isStraightRectangle, sampleOutline } from './outline'
-import { gableLift } from './roofGeometry'
+import { gableLift, reachFromOutline } from './roofGeometry'
 
 const BEND_STEP = 0.25
 /** how close a wall's ends must be to an edge's for the edge to follow its curve */
@@ -21,7 +22,8 @@ export interface Point3 {
   z: number
 }
 
-export const baseOf = (roof: RoofShape): number => WALL_HEIGHT + roof.baseOffset
+/** A roof's base in the house: its level's top, raised by its base offset. */
+export const baseOf = (roof: RoofShape, doc: HouseDoc): number => levelTop(doc, roof.levelId) + roof.baseOffset
 
 /**
  * The bulge a drag asks for with the pointer over `point`, seen from above: like a
@@ -83,16 +85,15 @@ export function paramOnLine(rayOrigin: Point3, rayDirection: Point3, point: Poin
   return (b * dot3(rayDirection, offset) - c * dot3(direction, offset)) / denominator
 }
 
-/** The ridge's middle (gable) or the apex (cone) of a roof, at a given pitch. */
-export function ridgeHandle(roof: RoofShape): Point3 | null {
-  const base = baseOf(roof)
+/** The ridge's middle (gable) or the apex (cone) of a roof, at a given pitch. `base` is the roof's base in the house. */
+export function ridgeHandle(roof: RoofShape, base: number): Point3 | null {
   if (roof.style === 'gable' && isStraightRectangle(roof.nodes, roof.bulges)) {
     const { centre, ridgeHeight } = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
     return { x: centre.x, y: ridgeHeight + gableLift(roof.pitchDeg), z: centre.z }
   }
   const circle = roof.style === 'cone' ? circleOf(roof.nodes, roof.bulges) : null
   if (!circle) return null
-  const run = circle.radius + roof.overhang
+  const run = reachFromOutline(roof.overhang) + circle.radius
   return { x: circle.center.x, y: base + run * Math.tan((roof.pitchDeg * Math.PI) / 180), z: circle.center.z }
 }
 
@@ -100,11 +101,11 @@ export function ridgeHandle(roof: RoofShape): Point3 | null {
  * The whole-degree pitch whose ridge or apex comes nearest `height`. Tried one by
  * one, since the gable's lift also changes with the pitch.
  */
-export function pitchForHeight(roof: RoofShape, height: number): number {
+export function pitchForHeight(roof: RoofShape, height: number, base: number): number {
   let best = roof.pitchDeg
   let bestMiss = Infinity
   for (let pitchDeg = ROOF_PITCH_MIN; pitchDeg <= ROOF_PITCH_MAX; pitchDeg++) {
-    const ridge = ridgeHandle({ ...roof, pitchDeg })
+    const ridge = ridgeHandle({ ...roof, pitchDeg }, base)
     const miss = ridge ? Math.abs(ridge.y - height) : Infinity
     if (miss < bestMiss) {
       best = pitchDeg
@@ -118,7 +119,7 @@ export function pitchForHeight(roof: RoofShape, height: number): number {
  * The line the eave handle travels: it sits at `origin + overhang·direction`, outside
  * the middle of the first edge. Null for an outline that has no sides to be outside of.
  */
-export function eaveLine(roof: RoofShape): { origin: Point3; direction: Point3 } | null {
+export function eaveLine(roof: RoofShape, base: number): { origin: Point3; direction: Point3 } | null {
   const edge = edgeOf(roof.nodes, roof.bulges, 0)
   const chord = distance(edge.a, edge.b)
   if (chord === 0) return null
@@ -127,7 +128,6 @@ export function eaveLine(roof: RoofShape): { origin: Point3; direction: Point3 }
   const winding = signedArea(sampleOutline(roof.nodes, roof.bulges)) > 0 ? 1 : -1
   const out = { x: (winding * (edge.b.z - edge.a.z)) / chord, z: (-winding * (edge.b.x - edge.a.x)) / chord }
 
-  const base = baseOf(roof)
   let height = roof.style === 'flat' ? base + roof.slabThickness : base
   let slope = 0
   if (roof.style === 'gable' && isStraightRectangle(roof.nodes, roof.bulges)) {
@@ -147,3 +147,6 @@ export function eaveLine(roof: RoofShape): { origin: Point3; direction: Point3 }
 
 export const snapOverhang = (metres: number): number =>
   Math.min(ROOF_OVERHANG_MAX, Math.max(0, Math.round(metres * OVERHANG_STEPS) / OVERHANG_STEPS)) + 0
+
+/** The overhang a drag that reaches `reach` metres out from the outline asks for, measured from the outer wall face. */
+export const overhangFromReach = (reach: number): number => snapOverhang(reach - WALL_THICKNESS / 2)

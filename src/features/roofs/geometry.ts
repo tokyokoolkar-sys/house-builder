@@ -1,5 +1,4 @@
 // Pure roof geometry on the x/z plane: the outline's shape, its overhang, and a gable's frame.
-import { WALL_HEIGHT } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 
@@ -171,7 +170,7 @@ export function gableFrame(
   nodes: readonly Vec2[],
   pitchDeg: number,
   ridgeAlongFirstEdge: boolean,
-  base = WALL_HEIGHT,
+  base: number,
 ): GableFrame {
   const centre = scale(
     nodes.reduce((sum, p) => add(sum, p), { x: 0, z: 0 }),

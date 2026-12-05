@@ -4,11 +4,12 @@ import { Plane, Vector3 } from 'three'
 import {
   DOOR_MAX_HEIGHT,
   DOOR_MIN_HEIGHT,
+  GROUND_LEVEL_ID,
   OPENING_END_MARGIN,
-  OPENING_MAX_TOP,
   OPENING_MIN_SIZE,
   OPENING_SNAP_STEP,
 } from '../../core/constants'
+import { levelHeight, openingTopLimit } from '../../core/levels'
 import type { HouseDoc, Id, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
@@ -53,8 +54,8 @@ export function spanOf(width: number, offset: number): Span {
   return { start: offset - half, end: offset + half }
 }
 
-/** Why a hole of this size cannot be cut in any wall, or null when it can. */
-export function sizeProblem({ width, height, sill, fill }: OpeningSpec): string | null {
+/** Why a hole of this size cannot be cut in any wall, or null when it can. `topLimit` is the highest the hole's top may reach. */
+export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit: number): string | null {
   if (width < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm wide`
   if (height < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm tall`
   if (fill === 'door' || fill === 'doubleDoor') {
@@ -67,7 +68,7 @@ export function sizeProblem({ width, height, sill, fill }: OpeningSpec): string 
     }
   }
   if (sill < -EPSILON) return "Can't go below the floor"
-  if (sill + height > OPENING_MAX_TOP + EPSILON) return 'Too tall: keep 10 cm of wall on top'
+  if (sill + height > topLimit + EPSILON) return 'Too tall: keep 10 cm of wall on top'
   return null
 }
 
@@ -103,7 +104,10 @@ export function specProblem(
   offset: number,
   ignoreId?: Id,
 ): string | null {
-  return sizeProblem(spec) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
+  // The top limit is the wall's own level's, so a wall on a 2.7 m level tops out at 2.6 m.
+  const wall = doc.walls[wallId]
+  const topLimit = openingTopLimit(levelHeight(doc, wall?.levelId ?? GROUND_LEVEL_ID))
+  return sizeProblem(spec, topLimit) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
 }
 
 /**

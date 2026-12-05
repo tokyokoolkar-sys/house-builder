@@ -16,13 +16,14 @@ import {
   eaveLine,
   edgeBulgeUnder,
   moveNode,
+  overhangFromReach,
   paramOnLine,
   pitchForHeight,
   ridgeHandle,
-  snapOverhang,
   withBulge,
 } from './handles'
 import { edgeOf } from './outline'
+import { reachFromOutline } from './roofGeometry'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandle } from './RoofHandle'
 
@@ -37,13 +38,13 @@ const level = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
 function onBase(event: ThreeEvent<PointerEvent>, roof: RoofShape): Vec2 | null {
-  level.constant = -baseOf(roof)
+  level.constant = -baseOf(roof, useHouse.getState().doc)
   return event.ray.intersectPlane(level, hit) ? { x: hit.x, z: hit.z } : null
 }
 
 const dragNode = (index: number) => (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
   const point = onBase(event, from)
-  return point && moveNode(from, index, snapInHouse(point, useHouse.getState().doc))
+  return point && moveNode(from, index, snapInHouse(point, useHouse.getState().doc, from.levelId))
 }
 
 const dragEdge = (index: number) => (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
@@ -54,18 +55,19 @@ const dragEdge = (index: number) => (event: ThreeEvent<PointerEvent>, from: Roof
 }
 
 const dragRidge = (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
-  const ridge = ridgeHandle(from)
+  const base = baseOf(from, useHouse.getState().doc)
+  const ridge = ridgeHandle(from, base)
   if (!ridge) return null
   // The height at which the pointer passes the upright line through the handle.
   const height = paramOnLine(event.ray.origin, event.ray.direction, { x: ridge.x, y: 0, z: ridge.z }, UP)
-  return height === null ? null : { ...from, pitchDeg: pitchForHeight(from, height) }
+  return height === null ? null : { ...from, pitchDeg: pitchForHeight(from, height, base) }
 }
 
 const dragEave = (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
-  const line = eaveLine(from)
+  const line = eaveLine(from, baseOf(from, useHouse.getState().doc))
   if (!line) return null
   const reach = paramOnLine(event.ray.origin, event.ray.direction, line.origin, line.direction)
-  return reach === null ? null : { ...from, overhang: snapOverhang(reach) }
+  return reach === null ? null : { ...from, overhang: overhangFromReach(reach) }
 }
 
 /** Clears the hover only if it is still this handle's: another may have taken it already. */
@@ -74,7 +76,7 @@ function clearHover(id: string, index: number): void {
   if (hoveredNode?.kind === 'roof' && hoveredNode.id === id && hoveredNode.index === index) setHoveredNode(null)
 }
 
-function NodeHandle({ roof, shown, index }: { roof: RoofShape; shown: RoofShape; index: number }) {
+function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: RoofShape; base: number; index: number }) {
   const { id } = roof
   const hovered = useUI((s) => s.hoveredNode?.kind === 'roof' && s.hoveredNode.id === id && s.hoveredNode.index === index)
   const dragged = useRoofDraft((s) => s.edit?.handle === `node:${index}`)
@@ -85,7 +87,7 @@ function NodeHandle({ roof, shown, index }: { roof: RoofShape; shown: RoofShape;
     <RoofHandle
       roof={roof}
       name={`node:${index}`}
-      position={{ x: p.x, y: baseOf(shown), z: p.z }}
+      position={{ x: p.x, y: base, z: p.z }}
       radius={NODE_RADIUS}
       color={hovered || dragged ? COLOR_POP : CREAM}
       label="Move roof point"
@@ -97,12 +99,14 @@ function NodeHandle({ roof, shown, index }: { roof: RoofShape; shown: RoofShape;
 
 function Handles({ roof }: { roof: RoofShape }) {
   const shown = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : roof))
-  const ridge = ridgeHandle(shown)
-  const eave = eaveLine(shown)
+  // Read from the store, not the draft: a level's height can change while the roof is selected.
+  const base = useHouse((s) => baseOf(shown, s.doc))
+  const ridge = ridgeHandle(shown, base)
+  const eave = eaveLine(shown, base)
   return (
     <>
       {shown.nodes.map((_, index) => (
-        <NodeHandle key={index} roof={roof} shown={shown} index={index} />
+        <NodeHandle key={index} roof={roof} shown={shown} base={base} index={index} />
       ))}
       {/* A gable's edges stay straight. */}
       {shown.style === 'gable'
@@ -115,7 +119,7 @@ function Handles({ roof }: { roof: RoofShape }) {
                 key={index}
                 roof={roof}
                 name={`edge:${index}`}
-                position={{ x: middle.x, y: baseOf(shown), z: middle.z }}
+                position={{ x: middle.x, y: base, z: middle.z }}
                 radius={EDGE_RADIUS}
                 color={COLOR_POP}
                 label="Bend roof edge"
@@ -140,9 +144,9 @@ function Handles({ roof }: { roof: RoofShape }) {
           roof={roof}
           name="eave"
           position={{
-            x: eave.origin.x + eave.direction.x * shown.overhang,
-            y: eave.origin.y + eave.direction.y * shown.overhang,
-            z: eave.origin.z + eave.direction.z * shown.overhang,
+            x: eave.origin.x + eave.direction.x * reachFromOutline(shown.overhang),
+            y: eave.origin.y + eave.direction.y * reachFromOutline(shown.overhang),
+            z: eave.origin.z + eave.direction.z * reachFromOutline(shown.overhang),
           }}
           radius={SHAPE_RADIUS}
           color={CREAM}

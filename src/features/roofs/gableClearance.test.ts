@@ -13,7 +13,7 @@ const rectangle: Vec2[] = [
 
 /** The slope's underside, `w` metres horizontally from the ridge, for a gable built on `pitchDeg`. */
 function undersideAt(pitchDeg: number, w: number): number {
-  const frame = gableFrame(rectangle, pitchDeg, true)
+  const frame = gableFrame(rectangle, pitchDeg, true, 3)
   const top = frame.ridgeHeight + gableLift(pitchDeg)
   const tan = Math.tan((pitchDeg * Math.PI) / 180)
   const cos = Math.cos((pitchDeg * Math.PI) / 180)
@@ -33,6 +33,6 @@ describe('gable clearance over the walls', () => {
   it('lifts the mesh so its peak is the lifted ridge', () => {
     const geometry = gableRoofGeometry(rectangle, 60, true)
     geometry.computeBoundingBox()
-    expect(geometry.boundingBox!.max.y).toBeCloseTo(gableFrame(rectangle, 60, true).ridgeHeight + gableLift(60), 5)
+    expect(geometry.boundingBox!.max.y).toBeCloseTo(gableFrame(rectangle, 60, true, 3).ridgeHeight + gableLift(60), 5)
   })
 })

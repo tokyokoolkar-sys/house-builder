@@ -3,6 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { Edges } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
 import { COLOR_POP } from '../../core/constants'
+import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -15,7 +16,8 @@ import { useRoofDraft } from './roofDraft'
 const CLICK_SLOP_PX = 4
 const noRaycast = () => null
 
-function RoofMesh({ roof }: { roof: RoofShape }) {
+/** `top` is the roof's level top; `inert` roofs (on a level below the active one) show but take no pointer events. */
+function RoofMesh({ roof, top, inert }: { roof: RoofShape; top: number; inert: boolean }) {
   // While a handle or slider changes it, the roof shows the change.
   const edited = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : null))
   const selected = useUI((s) => s.selection?.kind === 'roof' && s.selection.id === roof.id)
@@ -24,7 +26,7 @@ function RoofMesh({ roof }: { roof: RoofShape }) {
   const shown = edited ?? roof
   const invalid = edited !== null && closingError(edited.nodes, edited.style, edited.bulges) !== null
   const materials = roofMaterials(invalid)
-  const geometry = useMemo(() => roofGeometry(shown), [shown])
+  const geometry = useMemo(() => roofGeometry(shown, top), [shown, top])
   useEffect(() => () => geometry.dispose(), [geometry])
 
   const select = (event: ThreeEvent<MouseEvent>) => {
@@ -40,17 +42,31 @@ function RoofMesh({ roof }: { roof: RoofShape }) {
       castShadow
       receiveShadow
       // Only the select tool takes clicks here; under the roof tool they fall through to the ground.
-      onClick={selecting ? select : undefined}
+      raycast={inert ? noRaycast : undefined}
+      onClick={selecting && !inert ? select : undefined}
     >
-      {selected ? <Edges color={COLOR_POP} lineWidth={2} raycast={noRaycast} /> : null}
+      {selected && !inert ? <Edges color={COLOR_POP} lineWidth={2} raycast={noRaycast} /> : null}
     </mesh>
   )
 }
 
 // Compared by value: every commit clones the whole doc, so identities always change.
-const MemoRoofMesh = memo(RoofMesh, (before, after) => JSON.stringify(before.roof) === JSON.stringify(after.roof))
+const MemoRoofMesh = memo(
+  RoofMesh,
+  (before, after) =>
+    JSON.stringify(before.roof) === JSON.stringify(after.roof) &&
+    before.top === after.top &&
+    before.inert === after.inert,
+)
+
+/** A roof on a level above the active one is not drawn at all. */
+function LevelRoof({ roof }: { roof: RoofShape }) {
+  const place = useLevelPlace(roof.levelId)
+  if (place.relation === 'above') return null
+  return <MemoRoofMesh roof={roof} top={place.base + place.height} inert={place.relation === 'below'} />
+}
 
 export function RoofMeshes() {
   const roofs = useHouse((s) => s.doc.roofs)
-  return Object.values(roofs).map((roof) => <MemoRoofMesh key={roof.id} roof={roof} />)
+  return Object.values(roofs).map((roof) => <LevelRoof key={roof.id} roof={roof} />)
 }

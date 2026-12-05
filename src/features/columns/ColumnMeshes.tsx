@@ -5,6 +5,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { memo } from 'react'
 import { Mesh, Plane, Vector3 } from 'three'
 import { COLOR_POP } from '../../core/constants'
+import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Column, ColumnSection } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -35,8 +36,10 @@ function ColumnMesh({ column }: { column: Column }) {
   const drawn = useColumnDrag((s) => (s.drag?.id === column.id ? s.drag.column : column))
   const cutaway = useUI((s) => s.cutaway)
   const selected = useUI((s) => s.selection?.kind === 'column' && s.selection.id === column.id)
-  const selecting = useUI((s) => s.tool === 'select')
-  const height = visibleHeight(drawn.height, cutaway)
+  // A column stands on its level's floor. Only the active level's columns take the pointer, and only they are cut.
+  const place = useLevelPlace(column.levelId)
+  const selecting = useUI((s) => s.tool === 'select') && place.relation === 'active'
+  const height = visibleHeight(drawn.height, cutaway, place.relation === 'active')
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -60,14 +63,19 @@ function ColumnMesh({ column }: { column: Column }) {
     // The ground point under the pointer, on the press's height: a column pressed high does not jump to the ground behind it.
     gripPlane.constant = -drag.grip.y
     if (!event.ray.intersectPlane(gripPlane, hit)) return
-    const at = snapColumnPoint({ x: hit.x + drag.grip.offset.x, z: hit.z + drag.grip.offset.z }, useHouse.getState().doc)
+    const at = snapColumnPoint(
+      { x: hit.x + drag.grip.offset.x, z: hit.z + drag.grip.offset.z },
+      useHouse.getState().doc,
+      drag.column.levelId,
+    )
     if (at.x === drag.column.at.x && at.z === drag.column.at.z) return
     updateColumnDrag({ ...drag.column, at })
   }
 
+  if (place.relation === 'above') return null
   return (
     <mesh
-      position={[drawn.at.x, height / 2, drawn.at.z]}
+      position={[drawn.at.x, place.base + height / 2, drawn.at.z]}
       castShadow
       receiveShadow
       // Mesh.prototype.raycast is the default; the no-op keeps the column out of other tools' picks.

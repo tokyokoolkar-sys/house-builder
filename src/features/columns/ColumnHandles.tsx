@@ -4,6 +4,8 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useRef } from 'react'
 import { Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { COLOR_POP } from '../../core/constants'
+import { levelBase } from '../../core/levels'
+import { useHouse } from '../../core/store'
 import type { Column } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { beginColumnDrag, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag, type ColumnDragKind } from './columnDrag'
@@ -74,9 +76,12 @@ export function ColumnHandles({ column }: { column: Column }) {
   // While a handle is dragged, the handles sit where the dragged column is.
   const drawn = useColumnDrag((s) => (s.drag?.id === column.id ? s.drag.column : column))
   const cutaway = useUI((s) => s.cutaway)
+  // The handles follow the column's level floor; the heights they read are measured from it.
+  const base = useHouse((s) => levelBase(s.doc, column.levelId))
+  const isActive = useUI((s) => s.activeLevelId === column.levelId)
   const { at, width, height } = drawn
   // Under the down cutaway the column is a stub, so its width handle sits on the stub, not the true height.
-  const widthY = visibleHeight(height, cutaway) / 2
+  const widthY = base + visibleHeight(height, cutaway, isActive) / 2
 
   const pressFor = (kind: ColumnDragKind) => (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0) return
@@ -92,11 +97,12 @@ export function ColumnHandles({ column }: { column: Column }) {
     if (!(event.buttons & 1)) return endColumnDrag(false)
     if (!pastClickSlop(drag, event)) return
     const centre = drag.column.at
+    const floor = levelBase(useHouse.getState().doc, drag.column.levelId)
     const toCamera = new Vector3(event.camera.position.x - centre.x, 0, event.camera.position.z - centre.z)
     if (toCamera.lengthSq() === 0) toCamera.set(0, 0, 1)
-    vertical.setFromNormalAndCoplanarPoint(toCamera.normalize(), new Vector3(centre.x, 0, centre.z))
+    vertical.setFromNormalAndCoplanarPoint(toCamera.normalize(), new Vector3(centre.x, floor, centre.z))
     if (!event.ray.intersectPlane(vertical, hit)) return
-    updateColumnDrag({ ...drag.column, height: heightFromDrag(hit.y) })
+    updateColumnDrag({ ...drag.column, height: heightFromDrag(hit.y - floor) })
   }
 
   // A horizontal plane at the width handle's height: the handle stays under the cursor.
@@ -106,7 +112,10 @@ export function ColumnHandles({ column }: { column: Column }) {
     event.stopPropagation()
     if (!(event.buttons & 1)) return endColumnDrag(false)
     if (!pastClickSlop(drag, event)) return
-    level.constant = -visibleHeight(drag.column.height, useUI.getState().cutaway) / 2
+    const { doc } = useHouse.getState()
+    const { activeLevelId, cutaway: current } = useUI.getState()
+    const widthPlane = levelBase(doc, drag.column.levelId) + visibleHeight(drag.column.height, current, activeLevelId === drag.column.levelId) / 2
+    level.constant = -widthPlane
     if (!event.ray.intersectPlane(level, hit)) return
     const distance = Math.hypot(hit.x - drag.column.at.x, hit.z - drag.column.at.z)
     updateColumnDrag({ ...drag.column, width: widthFromDrag(distance) })
@@ -114,7 +123,7 @@ export function ColumnHandles({ column }: { column: Column }) {
 
   return (
     <>
-      <Knob position={[at.x, height, at.z]} onPointerDown={pressFor('height')} onPointerMove={dragHeight} />
+      <Knob position={[at.x, base + height, at.z]} onPointerDown={pressFor('height')} onPointerMove={dragHeight} />
       <Knob position={[at.x + width / 2, widthY, at.z]} onPointerDown={pressFor('width')} onPointerMove={dragWidth} />
     </>
   )
