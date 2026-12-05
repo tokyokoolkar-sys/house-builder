@@ -1,0 +1,297 @@
+import { createRoot, events, extend, type ReconcilerRoot } from '@react-three/fiber'
+import { act } from 'react'
+import * as THREE from 'three'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { COLOR_INVALID, COLOR_POP, OPENING_PRESETS } from '../../core/constants'
+import { emptyDoc } from '../../core/doc'
+import { useHouse } from '../../core/store'
+import { emitToolKey } from '../../core/toolKeys'
+import type { OpeningSpec } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { GroundCatcher } from '../../scene/GroundCatcher'
+import { wallsFeature } from '../walls'
+import { useOpeningGhost } from './ghostStore'
+import { OpeningsLayer } from './OpeningsLayer'
+import { useResizePreview } from './resizeStore'
+
+// Drives R3F's real event system, with a renderer that draws nothing. The walls are
+// there too, so a drag is tested with everything a ray would hit in the app.
+vi.mock('@react-three/drei', () => ({ Html: () => null }))
+extend(THREE as unknown as Parameters<typeof extend>[0])
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
+
+const SIZE = 800
+const canvas = {
+  width: SIZE,
+  height: SIZE,
+  style: {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+} as unknown as HTMLCanvasElement
+
+const renderer = () => ({
+  domElement: canvas,
+  render: () => {},
+  setSize: () => {},
+  setPixelRatio: () => {},
+  shadowMap: {},
+  xr: { addEventListener: () => {}, removeEventListener: () => {}, setAnimationLoop: () => {} },
+  renderLists: { dispose: () => {} },
+  forceContextLoss: () => {},
+})
+
+type World = [x: number, y: number, z: number]
+
+let root: ReconcilerRoot<HTMLCanvasElement>
+let store: ReturnType<ReconcilerRoot<HTMLCanvasElement>['render']>
+
+async function mount(camera: World = [3, 1.5, 8], lookAt: World = [3, 1.5, 0]) {
+  root = createRoot(canvas)
+  await root.configure({
+    gl: renderer as never,
+    events,
+    frameloop: 'never',
+    size: { width: SIZE, height: SIZE, top: 0, left: 0 },
+    camera: { position: camera, up: camera[1] > 7 ? [0, 0, -1] : [0, 1, 0] },
+  })
+  const Walls = wallsFeature.Layer
+  await act(async () => {
+    store = root.render(
+      <>
+        <GroundCatcher />
+        <Walls />
+        <OpeningsLayer />
+      </>,
+    )
+  })
+  store.getState().camera.lookAt(...lookAt)
+  store.getState().camera.updateMatrixWorld()
+  await frame()
+}
+
+let clock = 0
+const frame = () => act(async () => store.getState().advance((clock += 1 / 60)))
+
+const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
+
+async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, buttons = 0) {
+  const { camera, scene, events: manager } = store.getState()
+  scene.updateMatrixWorld(true)
+  const ndc = new THREE.Vector3(x, y, z).project(camera)
+  const offsetX = ((ndc.x + 1) / 2) * SIZE
+  const offsetY = ((1 - ndc.y) / 2) * SIZE
+  const name = type === 'Click' ? ('onClick' as const) : (`onPointer${type}` as const)
+  await act(async () => {
+    manager.handlers![name]({
+      type: type.toLowerCase(),
+      pointerId: 1,
+      button: 0,
+      buttons,
+      offsetX,
+      offsetY,
+      clientX: offsetX,
+      clientY: offsetY,
+      target,
+      stopPropagation: () => {},
+      preventDefault: () => {},
+    } as unknown as PointerEvent)
+  })
+  await frame()
+}
+
+/** The browser bubbles the release to the window after the canvas has handled it, then sends the click. */
+async function release(at: World) {
+  await send('Up', at)
+  await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
+  await send('Click', at)
+}
+
+const object = (name: string) => store.getState().scene.getObjectByName(name)
+function handleAt(name: string): World {
+  const found = object(name)
+  if (!found) throw new Error(`no ${name}`)
+  store.getState().scene.updateMatrixWorld(true)
+  return found.getWorldPosition(new THREE.Vector3()).toArray()
+}
+
+/** Presses a handle, moves to a point, and holds there. */
+async function pull(edge: string, to: World) {
+  await send('Down', handleAt(`resize-${edge}`), 1)
+  await send('Move', to, 1)
+}
+
+async function dragHandle(edge: string, to: World) {
+  await pull(edge, to)
+  await release(to)
+}
+
+const opening = () => useHouse.getState().doc.openings.x
+const labels = () => useHouse.getState().past.map((entry) => entry.label)
+const ghostColor = () => {
+  const box = object('opening-ghost')?.children[0].children[0] as THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>
+  return box && `#${box.material.color.getHexString()}`
+}
+
+// A 6 m wall along +x with one selected opening at 3: by default a small window spanning x 2.6..3.4, y 1.2..2.
+async function setUp(spec: Partial<OpeningSpec> = {}, bulge = 0) {
+  const doc = emptyDoc()
+  doc.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge, paint: { left: 'chalk', right: 'chalk' } }
+  doc.openings.x = { id: 'x', wallId: 'w', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), ...spec }
+  useHouse.getState().load(doc)
+  useUI.getState().setTool('select')
+  useUI.getState().setSelection({ kind: 'opening', id: 'x' })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('window', new EventTarget())
+  useUI.setState({ tool: 'select', selection: null, cutaway: 'up', toasts: [] })
+  useResizePreview.setState({ preview: null })
+  useOpeningGhost.getState().hide()
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  vi.unstubAllGlobals()
+})
+
+describe('resize handles', () => {
+  it('sit on the edges, on the wall face the camera looks at', async () => {
+    await setUp()
+    await mount()
+    expect(handleAt('resize-start')).toEqual([expect.closeTo(2.6), expect.closeTo(1.6), expect.closeTo(0.095)])
+    expect(handleAt('resize-end')[0]).toBeCloseTo(3.4)
+    expect(handleAt('resize-top')[1]).toBeCloseTo(2)
+    expect(handleAt('resize-bottom')[1]).toBeCloseTo(1.2)
+  })
+
+  it('move to the other face when the camera is behind the wall', async () => {
+    await setUp()
+    await mount([3, 1.5, -8])
+    expect(handleAt('resize-top')[2]).toBeCloseTo(-0.095)
+  })
+
+  it('resize the width in one commit, holding the far edge, and undo restores it', async () => {
+    await setUp()
+    await mount()
+    await dragHandle('end', [4.03, 1.6, 0.095])
+    expect(opening()).toMatchObject({ width: 1.4, offset: 3.3, height: 0.8, sill: 1.2 })
+    expect(labels()).toEqual(['Resize window'])
+    expect(useUI.getState().selection).toEqual({ kind: 'opening', id: 'x' })
+    await act(async () => useHouse.getState().undo())
+    expect(opening()).toMatchObject({ width: 0.8, offset: 3 })
+    await act(async () => useHouse.getState().redo())
+    expect(opening()).toMatchObject({ width: 1.4, offset: 3.3 })
+  })
+
+  it('show the new size as a ghost and commit nothing until the release', async () => {
+    await setUp()
+    await mount()
+    await pull('start', [1.98, 1.6, 0.095])
+    expect(useResizePreview.getState().preview?.placed).toMatchObject({ offset: 2.7, spec: { width: 1.4 } })
+    expect(ghostColor()).toBe(COLOR_POP)
+    expect(labels()).toEqual([])
+    await release([1.98, 1.6, 0.095])
+    expect(opening()).toMatchObject({ width: 1.4, offset: 2.7 })
+    expect(object('opening-ghost')).toBeUndefined()
+  })
+
+  it('move the top and the bottom edge', async () => {
+    await setUp()
+    await mount()
+    await dragHandle('top', [3, 2.52, 0.095])
+    expect(opening()).toMatchObject({ sill: 1.2, height: 1.3 })
+    await frame()
+    await dragHandle('bottom', [3, 0.41, 0.095])
+    expect(opening()).toMatchObject({ sill: 0.4, height: 2.1 })
+    expect(labels()).toEqual(['Resize window', 'Resize window'])
+  })
+
+  it('give a door no bottom handle, and make it taller', async () => {
+    await setUp(structuredClone(OPENING_PRESETS.door))
+    await mount()
+    expect(object('resize-bottom')).toBeUndefined()
+    await dragHandle('top', [3, 2.51, 0.095])
+    expect(opening()).toMatchObject({ height: 2.5, sill: 0 })
+    expect(labels()).toEqual(['Resize door'])
+  })
+
+  it('show red for an illegal size, then revert on release and say why', async () => {
+    await setUp()
+    await mount()
+    await pull('top', [3, 3.3, 0.095])
+    expect(ghostColor()).toBe(COLOR_INVALID)
+    await release([3, 3.3, 0.095])
+    expect(opening().height).toBe(0.8)
+    expect(labels()).toEqual([])
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['Too tall: keep 10 cm of wall on top'])
+    expect(useUI.getState().selection).toEqual({ kind: 'opening', id: 'x' })
+  })
+
+  it('treat a press that does not travel as a click: nothing committed, still selected', async () => {
+    await setUp()
+    await mount()
+    const at = handleAt('resize-end')
+    await send('Down', at, 1)
+    await release(at)
+    expect(labels()).toEqual([])
+    expect(useUI.getState().selection).toEqual({ kind: 'opening', id: 'x' })
+    expect(useResizePreview.getState().preview).toBeNull()
+  })
+
+  it('revert on Escape and on a tool switch', async () => {
+    await setUp()
+    await mount()
+    await pull('end', [4, 1.6, 0.095])
+    await act(async () => void emitToolKey('Escape'))
+    await release([4, 1.6, 0.095])
+    expect(useResizePreview.getState().preview).toBeNull()
+
+    await act(async () => useUI.getState().setSelection({ kind: 'opening', id: 'x' }))
+    await frame()
+    await pull('end', [4, 1.6, 0.095])
+    await act(async () => useUI.getState().setTool('wall'))
+    await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
+    expect(useResizePreview.getState().preview).toBeNull()
+    expect(opening().width).toBe(0.8)
+    expect(labels()).toEqual([])
+  })
+
+  it('are read on the level plane from above, where the wall plane is edge-on', async () => {
+    await setUp()
+    await mount([3, 9, 0], [3, 0, 0])
+    const [, y, z] = handleAt('resize-end')
+    await dragHandle('end', [4.02, y, z])
+    expect(opening()).toMatchObject({ width: 1.4, offset: 3.3 })
+  })
+
+  it('resize an opening on a curved wall', async () => {
+    // A gentle bow toward -z.
+    await setUp({}, 0.5)
+    const camera: World = [3, 1.5, 8]
+    await mount(camera)
+    const [x, y, z] = handleAt('resize-end')
+    await dragHandle('end', [x + 0.4, y, z])
+    expect(opening().width).toBeGreaterThan(1.1)
+    // The far edge stays where it was, in metres along the arc.
+    expect(opening().offset - opening().width / 2).toBeCloseTo(2.6, 6)
+    expect(labels()).toEqual(['Resize window'])
+  })
+
+  it('are hidden while the cutaway hides the opening', async () => {
+    await setUp()
+    await mount()
+    await act(async () => useUI.getState().setCutaway('down'))
+    await frame()
+    expect(object('resize-end')).toBeUndefined()
+  })
+
+  it('leave dragging the opening itself to move it', async () => {
+    await setUp()
+    await mount()
+    const at: World = [2.8, 1.8, 0.095]
+    await send('Down', at, 1)
+    await send('Move', [1.8, 1.8, 0.095], 1)
+    expect(object('resize-end')).toBeUndefined()
+    await release([1.8, 1.8, 0.095])
+    expect(labels()).toEqual(['Move window'])
+  })
+})

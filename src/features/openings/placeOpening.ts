@@ -5,7 +5,7 @@ import type { Id, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { wallLength } from '../walls'
 import { useOpeningGhost } from './ghostStore'
-import { FILL_LABELS, isValidPlacement, snapOffset } from './placement'
+import { FILL_LABELS, snapOffset, specProblem } from './placement'
 
 /** Shows the ghost at the snapped spot under along (metres from the wall's a end). */
 export function hoverOpeningAt(wallId: Id, along: number): void {
@@ -14,7 +14,7 @@ export function hoverOpeningAt(wallId: Id, along: number): void {
   useOpeningGhost.getState().show({ wallId, offset: snapOffset(along, wallLength(wall)), movingId: null })
 }
 
-/** Places the chosen kind at the snapped spot, if valid. One commit. */
+/** Places the chosen spec at the snapped spot, if valid. One commit. */
 export function placeOpeningAt(wallId: Id, along: number): void {
   const { doc, commit } = useHouse.getState()
   const wall = doc.walls[wallId]
@@ -22,7 +22,7 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   const { openingSpec, openingFlip } = useUI.getState()
   const offset = snapOffset(along, wallLength(wall))
   // Invalid spots show red as the ghost, and a click there does nothing.
-  if (!isValidPlacement(doc, wallId, openingSpec.width, offset)) return
+  if (specProblem(doc, wallId, openingSpec, offset)) return
   const id = crypto.randomUUID()
   commit(`Place ${FILL_LABELS[openingSpec.fill].toLowerCase()}`, (draft) => {
     draft.openings[id] = { id, wallId, offset, flip: openingFlip, ...structuredClone(openingSpec) }

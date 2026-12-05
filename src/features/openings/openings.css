@@ -1,17 +1,33 @@
-/* The kind buttons use the HUD's option-button look, but the chosen one takes the pop colour. */
-.opening-kinds {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+/* The opening cards. Compact: they hold preset, fill, three sizes, style and panes. */
+.opening-spec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.hud .option-button.opening-kind {
+.options-card .opening-spec > * {
+  margin-top: 0;
+}
+
+.opening-four {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.hud .opening-four .option-button {
   min-width: 0;
-  min-height: 44px;
-  padding: 6px 4px;
-  font-size: 11px;
+  padding: 6px 2px;
   line-height: 1.2;
   text-align: center;
+}
+
+/* The preset buttons use the HUD's option-button look, but the chosen one takes the pop colour. */
+
+.hud .option-button.opening-kind {
+  min-height: 44px;
+  font-size: 11px;
   text-wrap: balance;
 }
 
@@ -23,6 +39,32 @@
     0 3px 0 rgb(122 55 25 / 0.5);
 }
 
-.opening-hint {
+.opening-stepper {
+  display: grid;
+  grid-template-columns: 1fr 44px 56px 44px;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.opening-stepper + .opening-stepper {
+  margin-top: 4px;
+}
+
+.hud .opening-stepper .option-button {
+  min-width: 44px;
+  padding: 0;
+  font-size: 18px;
+}
+
+.opening-stepper output {
+  text-align: center;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.options-card .opening-hint {
   margin-top: 12px;
 }

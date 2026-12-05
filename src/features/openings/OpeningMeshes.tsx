@@ -9,6 +9,7 @@ import { useUI } from '../../core/ui'
 import { openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
 import { openingParts, type PartMaterial } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
+import { useResizePreview } from './resizeStore'
 import { isDragging, releaseOffset } from './drag'
 import { centreHeight, FILL_LABELS, offsetUnderRay } from './placement'
 import {
@@ -29,7 +30,11 @@ const COLORS: Record<PartMaterial, string> = {
   wood: '#b98a5e',
   brass: '#c9a54a',
   glass: '#cfe6ef',
+  steel: '#1f2226',
 }
+
+/** roughness and metalness; the rest are matte */
+const FINISH: Partial<Record<PartMaterial, [number, number]>> = { brass: [0.4, 0.6], steel: [0.4, 0.6] }
 
 // One material per part kind and selection state, shared by every opening.
 const cache = new Map<string, MeshStandardMaterial>()
@@ -40,8 +45,8 @@ function materialFor(part: PartMaterial, selected: boolean): MeshStandardMateria
     const glass = part === 'glass'
     material = new MeshStandardMaterial({
       color: COLORS[part],
-      roughness: part === 'brass' ? 0.4 : 0.85,
-      metalness: part === 'brass' ? 0.6 : 0,
+      roughness: FINISH[part]?.[0] ?? 0.85,
+      metalness: FINISH[part]?.[1] ?? 0,
       emissive: selected ? COLOR_POP : '#000000',
       emissiveIntensity: selected ? SELECTED_GLOW : 0,
       transparent: glass,
@@ -88,8 +93,9 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const parts = useMemo(() => openingParts(opening, flip), [opening, flip])
   // Only once the press has moved does the opening give way to its ghost.
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
+  const resizing = useResizePreview((s) => s.preview?.id === id)
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
-  const hidden = dragging || sill + height > cutHeight
+  const hidden = dragging || resizing || sill + height > cutHeight
 
   // Under select, opening and paint an opening takes the pointer, so the wall or ground behind does not also react.
   // Under the other tools it lets the event through, so the wall or ground behind gets it.

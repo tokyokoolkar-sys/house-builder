@@ -3,7 +3,7 @@
 import { WALL_THICKNESS } from '../../core/constants'
 import type { OpeningSpec } from '../../core/types'
 
-export type PartMaterial = 'frame' | 'wood' | 'brass' | 'glass'
+export type PartMaterial = 'frame' | 'wood' | 'brass' | 'glass' | 'steel'
 export type Vec3Tuple = [number, number, number]
 
 export interface OpeningPart {
@@ -35,6 +35,9 @@ const LEDGE_OVERHANG = 0.05
 const GLASS_THICKNESS = 0.01
 const MULLION_HEIGHT = 0.04
 const MULLION_DEPTH = 0.03
+/** a modern window's thin steel frame and glazing bars */
+const STEEL_FRAME_WIDTH = 0.03
+const STEEL_BAR_WIDTH = 0.02
 
 /**
  * The parts of an opening, centred on its middle. flip moves the door leaves
@@ -42,17 +45,20 @@ const MULLION_DEPTH = 0.03
  * hand). Frames are symmetric, so flip does not change them.
  */
 export function openingParts(spec: OpeningSpec, flip: boolean): OpeningPart[] {
-  const { width: w, height: h, fill, panes } = spec
+  const { width: w, height: h, fill, style, panes } = spec
   const parts: OpeningPart[] = []
   // A bare hole: the wall's cut faces are all there is.
   if (fill === 'none') return parts
+  // Style is a matter of glass: a door keeps its own frame whatever the spec says.
+  const modern = fill === 'glass' && style === 'modern'
+  const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
   const frame = (size: Vec3Tuple, position: Vec3Tuple) =>
-    parts.push({ material: 'frame', size, position, castShadow: true })
+    parts.push({ material: modern ? 'steel' : 'frame', size, position, castShadow: true })
 
   // Jambs and head sit inside the hole the wall builder cut.
-  frame([FRAME_WIDTH, h, FRAME_DEPTH], [-(w / 2 - FRAME_WIDTH / 2), 0, 0])
-  frame([FRAME_WIDTH, h, FRAME_DEPTH], [w / 2 - FRAME_WIDTH / 2, 0, 0])
-  frame([w - 2 * FRAME_WIDTH, FRAME_WIDTH, FRAME_DEPTH], [0, h / 2 - FRAME_WIDTH / 2, 0])
+  frame([frameWidth, h, FRAME_DEPTH], [-(w / 2 - frameWidth / 2), 0, 0])
+  frame([frameWidth, h, FRAME_DEPTH], [w / 2 - frameWidth / 2, 0, 0])
+  frame([w - 2 * frameWidth, frameWidth, FRAME_DEPTH], [0, h / 2 - frameWidth / 2, 0])
 
   // Face side of the leaves and handles: -1 is the wall's left face, +1 its right.
   const face = flip ? 1 : -1
@@ -80,28 +86,31 @@ export function openingParts(spec: OpeningSpec, flip: boolean): OpeningPart[] {
       parts.push({ material: 'brass', size: HANDLE_SIZE, position: [handleX, handleY, handleZ], castShadow: true })
     }
   } else {
-    // Windows: a bottom rail and a sill ledge that overhangs both faces.
-    frame([w - 2 * FRAME_WIDTH, FRAME_WIDTH, FRAME_DEPTH], [0, -h / 2 + FRAME_WIDTH / 2, 0])
-    parts.push({
-      material: 'frame',
-      size: [w + 2 * LEDGE_OVERHANG, LEDGE_HEIGHT, WALL_THICKNESS + 2 * LEDGE_OVERHANG],
-      position: [0, -h / 2 - LEDGE_HEIGHT / 2, 0],
-      castShadow: true,
-    })
+    // Windows: a bottom rail and, on a classic one, a sill ledge that overhangs both faces.
+    frame([w - 2 * frameWidth, frameWidth, FRAME_DEPTH], [0, -h / 2 + frameWidth / 2, 0])
+    if (!modern) {
+      parts.push({
+        material: 'frame',
+        size: [w + 2 * LEDGE_OVERHANG, LEDGE_HEIGHT, WALL_THICKNESS + 2 * LEDGE_OVERHANG],
+        position: [0, -h / 2 - LEDGE_HEIGHT / 2, 0],
+        castShadow: true,
+      })
+    }
     parts.push({
       material: 'glass',
-      size: [w - 2 * FRAME_WIDTH, h - 2 * FRAME_WIDTH, GLASS_THICKNESS],
+      size: [w - 2 * frameWidth, h - 2 * frameWidth, GLASS_THICKNESS],
       position: [0, 0, 0],
       castShadow: false,
     })
     // Bars between panes, evenly spaced inside the frame.
-    const innerW = w - 2 * FRAME_WIDTH
-    const innerH = h - 2 * FRAME_WIDTH
+    const innerW = w - 2 * frameWidth
+    const innerH = h - 2 * frameWidth
+    const barWidth = modern ? STEEL_BAR_WIDTH : MULLION_HEIGHT
     for (let i = 1; i < panes.down; i++) {
-      frame([innerW, MULLION_HEIGHT, MULLION_DEPTH], [0, -innerH / 2 + (innerH * i) / panes.down, 0])
+      frame([innerW, barWidth, MULLION_DEPTH], [0, -innerH / 2 + (innerH * i) / panes.down, 0])
     }
     for (let i = 1; i < panes.across; i++) {
-      frame([MULLION_HEIGHT, innerH, MULLION_DEPTH], [-innerW / 2 + (innerW * i) / panes.across, 0, 0])
+      frame([barWidth, innerH, MULLION_DEPTH], [-innerW / 2 + (innerW * i) / panes.across, 0, 0])
     }
   }
   return parts
