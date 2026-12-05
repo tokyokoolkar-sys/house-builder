@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { Edges } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
 import { COLOR_POP } from '../../core/constants'
-import { useLevelPlace } from '../../core/levels'
+import { hasLevelAbove, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -16,8 +16,11 @@ import { useRoofDraft } from './roofDraft'
 const CLICK_SLOP_PX = 4
 const noRaycast = () => null
 
-/** `top` is the roof's level top; `inert` roofs (on a level below the active one) show but take no pointer events. */
-function RoofMesh({ roof, top, inert }: { roof: RoofShape; top: number; inert: boolean }) {
+/**
+ * `top` is the roof's level top; `underLevel`, another level stands on it (a flat roof then hangs);
+ * `inert` roofs (on a level below the active one) show but take no pointer events.
+ */
+function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: number; underLevel: boolean; inert: boolean }) {
   // While a handle or slider changes it, the roof shows the change.
   const edited = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : null))
   const selected = useUI((s) => s.selection?.kind === 'roof' && s.selection.id === roof.id)
@@ -26,7 +29,7 @@ function RoofMesh({ roof, top, inert }: { roof: RoofShape; top: number; inert: b
   const shown = edited ?? roof
   const invalid = edited !== null && closingError(edited.nodes, edited.style, edited.bulges) !== null
   const materials = roofMaterials(invalid)
-  const geometry = useMemo(() => roofGeometry(shown, top), [shown, top])
+  const geometry = useMemo(() => roofGeometry(shown, top, underLevel), [shown, top, underLevel])
   useEffect(() => () => geometry.dispose(), [geometry])
 
   const select = (event: ThreeEvent<MouseEvent>) => {
@@ -56,14 +59,18 @@ const MemoRoofMesh = memo(
   (before, after) =>
     JSON.stringify(before.roof) === JSON.stringify(after.roof) &&
     before.top === after.top &&
+    before.underLevel === after.underLevel &&
     before.inert === after.inert,
 )
 
 /** A roof on a level above the active one is not drawn at all. */
 function LevelRoof({ roof }: { roof: RoofShape }) {
   const place = useLevelPlace(roof.levelId)
+  const underLevel = useHouse((s) => hasLevelAbove(s.doc, roof.levelId))
   if (place.relation === 'above') return null
-  return <MemoRoofMesh roof={roof} top={place.base + place.height} inert={place.relation === 'below'} />
+  return (
+    <MemoRoofMesh roof={roof} top={place.base + place.height} underLevel={underLevel} inert={place.relation === 'below'} />
+  )
 }
 
 export function RoofMeshes() {

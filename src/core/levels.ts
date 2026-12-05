@@ -51,9 +51,13 @@ export const openingTopLimit = (height: number): number => tidy(height - OPENING
  * when a level stands above, also clear of its slab (which hangs SLAB_THICKNESS into this level).
  */
 export function openingTopLimitOn(doc: HouseDoc, id: Id, height = levelHeight(doc, id)): number {
+  return tidy(openingTopLimit(height) - (hasLevelAbove(doc, id) ? SLAB_THICKNESS : 0))
+}
+
+/** True when another level stands on this one, so its slab hangs into this level's top. */
+export function hasLevelAbove(doc: HouseDoc, id: Id): boolean {
   const index = levelIndex(doc, id)
-  const underSlab = index >= 0 && index < doc.levels.length - 1
-  return tidy(openingTopLimit(height) - (underSlab ? SLAB_THICKNESS : 0))
+  return index >= 0 && index < doc.levels.length - 1
 }
 
 /** How many walls, floors, roofs, columns and stairs stand on this level. */

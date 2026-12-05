@@ -26,6 +26,8 @@ export const GABLE_ENDS = 1
 export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhang' | 'baseOffset' | 'slabThickness'>> & {
   /** the level top the roof sits on, in the house; a roof on the ground floor sits on the wall top */
   top?: number
+  /** flat only: metres the edge reaches past the overhang, to keep it out of a wall face's plane */
+  proud?: number
 }
 
 /**
@@ -45,10 +47,11 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
     baseOffset = 0,
     slabThickness = FLAT_THICKNESS,
     top = WALL_HEIGHT,
+    proud = 0,
   } = build
   // A shape point (x, y) becomes world (x, 0, -y) once the extrusion is turned
   // flat below, so the outline is passed in as (x, -z).
-  const outline = offsetOutline(nodes, bulges, reachFromOutline(overhang)).map((p) => new Vector2(p.x, -p.z))
+  const outline = offsetOutline(nodes, bulges, reachFromOutline(overhang) + proud).map((p) => new Vector2(p.x, -p.z))
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
   // It still has a position attribute: the selection outline and raycasting read it.
   if (outline.length < 3) return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
@@ -243,10 +246,31 @@ export function drawnStyle(roof: RoofShape): RoofStyle {
   return 'flat'
 }
 
-/** A roof's geometry on the level whose top is `top`; left out, the ground floor's wall top. */
-export function roofGeometry(roof: RoofShape, top = WALL_HEIGHT): BufferGeometry {
+/**
+ * A flat roof on a level with another level above is that level's terrace: it hangs
+ * like the upper slab, its top this far above the level top. That covers the walls'
+ * tops below and stays under the upper level's floor (AUTO_FLOOR_Y), so neither flickers.
+ */
+export const HUNG_ROOF_LIFT = 0.005
+/**
+ * And its edge reaches this far past the outer wall face. Flush, it would lie in the
+ * plane of the wall below; at the upper slab's SLAB_PROUD it would lie in the slab's.
+ */
+export const HUNG_ROOF_PROUD = 0.004
+
+/** How far a roof's base sits below its level top: a hung flat roof's thickness less its lift, else 0. */
+export function roofSink(roof: RoofShape, underLevel: boolean): number {
+  return underLevel && drawnStyle(roof) === 'flat' ? roof.slabThickness - HUNG_ROOF_LIFT : 0
+}
+
+/**
+ * A roof's geometry on the level whose top is `top`; left out, the ground floor's wall top.
+ * `underLevel`: another level stands on the roof's level, so a flat roof hangs (`roofSink`).
+ */
+export function roofGeometry(roof: RoofShape, top = WALL_HEIGHT, underLevel = false): BufferGeometry {
   const style = drawnStyle(roof)
-  const build = { ...roof, top }
+  const hung = underLevel && style === 'flat'
+  const build = { ...roof, top: top - roofSink(roof, underLevel), proud: hung ? HUNG_ROOF_PROUD : 0 }
   if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
   if (style === 'cone') return coneRoofGeometry(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, build)
   return flatRoofGeometry(roof.nodes, build)
