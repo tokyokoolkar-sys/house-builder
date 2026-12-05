@@ -5,8 +5,8 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { openingPlacement } from '../walls'
 import { useOpeningGhost } from './ghostStore'
-import { FRAME_DEPTH, openingParts } from './openingModel'
-import { isValidPlacement } from './placement'
+import { openingParts } from './openingModel'
+import { ghostDepth, isValidPlacement } from './placement'
 
 const VALID_OPACITY = 0.4
 const LEAF_OPACITY = 0.75
@@ -38,7 +38,7 @@ export function OpeningGhost() {
     <group position={[center.x, 0, center.z]} rotation-y={rotationY}>
       <group position={[0, sill + height / 2, 0]}>
         <mesh raycast={noRaycast}>
-          <boxGeometry args={[width, height, FRAME_DEPTH]} />
+          <boxGeometry args={[width, height, ghostDepth(wall, ghost.offset, width)]} />
           <meshBasicMaterial
             color={tint}
             transparent

@@ -3,7 +3,9 @@ import type { Ray } from 'three'
 import { Plane, Vector3 } from 'three'
 import { OPENING_END_MARGIN, OPENING_SIZES, OPENING_SNAP_STEP } from '../../core/constants'
 import type { HouseDoc, Id, OpeningKind, Vec2, Wall } from '../../core/types'
-import { flatOpeningFits, wallClosestAlong, wallLength } from '../walls'
+import { distance } from '../../core/geometry'
+import { flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
+import { FRAME_DEPTH } from './openingModel'
 
 /** Float noise allowed at the edges, so a span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
@@ -58,6 +60,17 @@ export function isValidPlacement(
     if (span.start < taken.end - EPSILON && taken.start < span.end - EPSILON) return false
   }
   return true
+}
+
+/**
+ * How deep the ghost box is drawn. On a curve the box sits on the opening's chord,
+ * while the wall bows away from it by up to the bow at the middle; deepening the
+ * box by twice that bow keeps both wall faces inside it, so a ghost that does not
+ * fit still shows on both sides instead of hiding in the wall.
+ */
+export function ghostDepth(wall: Wall, offset: number, width: number): number {
+  const bow = distance(openingPlacement(wall, offset, width).center, wallPointAt(wall, offset))
+  return FRAME_DEPTH + 2 * bow
 }
 
 /** Height of an opening's centre: where a drag reads the pointer. */
