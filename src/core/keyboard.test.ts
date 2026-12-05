@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from './doc'
-import { handleKeyDown } from './keyboard'
+import { handleKeyDown, handleRightClick } from './keyboard'
 import { useHouse } from './store'
 import { subscribeToolKey } from './toolKeys'
 import { useUI } from './ui'
@@ -127,5 +127,28 @@ describe('shortcuts', () => {
     unsubscribe = subscribeToolKey('Enter', handler)
     press('Enter', element('BUTTON'))
     expect(handler).not.toHaveBeenCalled()
+  })
+})
+
+describe('right click', () => {
+  it('lets a tool with an in-progress shape take back its last point', () => {
+    useUI.setState({ hoveredNode: { kind: 'floor', id: 'f', index: 0 } })
+    const handler = vi.fn(() => true)
+    unsubscribe = subscribeToolKey('Backspace', handler)
+    handleRightClick()
+    expect(handler).toHaveBeenCalledOnce()
+    expect(floors().f.nodes).toHaveLength(4)
+  })
+
+  it('removes the hovered point when no tool takes it', () => {
+    useUI.setState({ hoveredNode: { kind: 'floor', id: 'f', index: 0 } })
+    handleRightClick()
+    expect(floors().f.nodes).toHaveLength(3)
+  })
+
+  it('never deletes the selection', () => {
+    handleRightClick()
+    expect(floors().g).toBeDefined()
+    expect(useHouse.getState().canUndo).toBe(false)
   })
 })
