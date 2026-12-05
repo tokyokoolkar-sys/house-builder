@@ -1,40 +1,57 @@
-// Adding walls so that every junction is an endpoint.
-import { OPENING_SIZES } from '../../core/constants'
+// Adding and bending walls so that every junction is an endpoint.
+import { LOT_HALF, OPENING_END_MARGIN, OPENING_SIZES } from '../../core/constants'
 import { distance } from '../../core/geometry'
-import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
-import { distanceAlong, isCovered, meetingPoints, orderAlong, samePoint, TOLERANCE } from './planar'
+import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
+import { arcLength, closestAlong, curveBounds, isCovered, meetingPoints, orderAlong, subBulge } from './arc'
+import { samePoint, TOLERANCE } from './planar'
+import { flatOpeningFits } from './wallMath'
 
-export type Segment = [Vec2, Vec2]
+/** a, b and the bulge of the arc between them (0, straight, when left out) */
+export type Segment = [a: Vec2, b: Vec2, bulge?: number]
 export type InsertResult = { doc: HouseDoc } | { error: string } | { unchanged: true }
 
 const BLOCKED = "Walls can't cross a door or window"
+const TOO_FAR = 'A wall can bow into a half circle at most'
+const NO_ROOM = 'A door or window would no longer fit on the wall'
+const TOO_TIGHT = 'That curve is too tight for a flat door or window'
+const OFF_LOT = 'Walls must stay on the lot'
+const SWALLOWED = "A door or window can't be merged into another wall"
+
+/** Walls and openings are replaced, never edited, so shallow copies leave the given doc alone. */
+const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings } })
+
+const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
+  Object.values(doc.openings).filter((o) => o.wallId === wallId)
 
 /**
  * Splits one wall of `doc` (a working copy) at those of `points` that lie
- * strictly inside it, moving its openings onto the pieces. False, with nothing
- * changed, if a split would fall inside an opening.
+ * strictly inside it, moving its openings onto the pieces, and gives the pieces'
+ * ids from a to b. Null, with nothing changed, if a split would fall inside an
+ * opening.
  */
-function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): boolean {
-  const length = distance(wall.a, wall.b)
+function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | null {
+  const length = arcLength(wall)
   const inside = points.filter((p) => {
-    const along = distanceAlong(wall.a, wall.b, p)
+    const along = closestAlong(wall, p)
     return along > TOLERANCE && along < length - TOLERANCE
   })
-  const cuts = orderAlong(wall.a, wall.b, inside)
-  if (cuts.length === 0) return true
+  const cuts = orderAlong(wall, inside)
+  if (cuts.length === 0) return [wall.id]
 
-  const starts = [0, ...cuts.map((p) => distanceAlong(wall.a, wall.b, p))]
-  const openings = Object.values(doc.openings).filter((o) => o.wallId === wall.id)
+  const starts = [0, ...cuts.map((p) => closestAlong(wall, p))]
+  const openings = openingsOn(doc, wall.id)
   for (const { kind, offset } of openings) {
     const half = OPENING_SIZES[kind].width / 2
-    if (starts.some((cut) => cut > offset - half + TOLERANCE && cut < offset + half - TOLERANCE)) return false
+    if (starts.some((cut) => cut > offset - half + TOLERANCE && cut < offset + half - TOLERANCE)) return null
   }
 
   const ends = [wall.a, ...cuts, wall.b]
+  const stops = [...starts, length]
   // The piece at the original a keeps the id.
   const ids: Id[] = [wall.id, ...cuts.map(() => crypto.randomUUID())]
   ids.forEach((id, i) => {
-    doc.walls[id] = { ...wall, id, a: { ...ends[i] }, b: { ...ends[i + 1] }, paint: { ...wall.paint } }
+    const bulge = subBulge(wall, stops[i], stops[i + 1])
+    doc.walls[id] = { ...wall, id, a: { ...ends[i] }, b: { ...ends[i + 1] }, bulge, paint: { ...wall.paint } }
   })
   for (const opening of openings) {
     const piece = starts.findLastIndex((start) => start <= opening.offset)
@@ -42,7 +59,22 @@ function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): boolean 
     const i = Math.max(0, piece)
     doc.openings[opening.id] = { ...opening, wallId: ids[i], offset: opening.offset - starts[i] }
   }
-  return true
+  return ids
+}
+
+/**
+ * Splits every wall of `doc` where `curve` crosses or touches it. Gives the
+ * points where `curve` itself has to be split, or null when an opening is in the way.
+ */
+function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>): Vec2[] | null {
+  const splits: Vec2[] = []
+  for (const wall of Object.values(doc.walls)) {
+    if (samePoint(wall.a, wall.b)) continue
+    const shared = meetingPoints(curve, wall)
+    splits.push(...shared)
+    if (!splitWall(doc, wall, shared)) return null
+  }
+  return splits
 }
 
 /**
@@ -50,32 +82,84 @@ function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): boolean 
  * meet and never duplicating a stretch of wall. The given doc is not touched.
  */
 export function insertWalls(doc: HouseDoc, segments: Segment[]): InsertResult {
-  // Shallow copies: walls and openings are replaced, never edited, below.
-  const next: HouseDoc = { ...doc, walls: { ...doc.walls }, openings: { ...doc.openings } }
+  const next = workingCopy(doc)
   let added = false
 
-  for (const [from, to] of segments) {
+  for (const [from, to, bulge = 0] of segments) {
+    const drawn = { a: from, b: to, bulge }
     // A segment that adds nothing must not split anything either.
-    if (samePoint(from, to) || isCovered(from, to, Object.values(next.walls))) continue
+    if (samePoint(from, to) || isCovered(drawn, Object.values(next.walls))) continue
 
-    const splits = [from, to]
-    for (const wall of Object.values(next.walls)) {
-      if (samePoint(wall.a, wall.b)) continue
-      const shared = meetingPoints(from, to, wall.a, wall.b)
-      splits.push(...shared)
-      if (!splitWall(next, wall, shared)) return { error: BLOCKED }
-    }
+    const splits = splitWallsAlong(next, drawn)
+    if (!splits) return { error: BLOCKED }
 
     const existing = Object.values(next.walls)
-    const points = orderAlong(from, to, splits)
+    const points = orderAlong(drawn, [from, to, ...splits])
     for (let i = 0; i + 1 < points.length; i++) {
       const [a, b] = [points[i], points[i + 1]]
-      if (isCovered(a, b, existing)) continue
+      const piece = { a, b, bulge: subBulge(drawn, closestAlong(drawn, a), closestAlong(drawn, b)) }
+      if (isCovered(piece, existing)) continue
       const id = crypto.randomUUID()
-      next.walls[id] = { id, a: { ...a }, b: { ...b }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+      next.walls[id] = { id, a: { ...a }, b: { ...b }, bulge: piece.bulge, paint: { left: 'chalk', right: 'chalk' } }
       added = true
     }
   }
 
   return added ? { doc: next } : { unchanged: true }
+}
+
+/** Why the wall's own openings cannot stay at their offsets on the bent wall, if they cannot. */
+function openingTrouble(bent: Wall, openings: readonly Opening[]): string | null {
+  const length = arcLength(bent)
+  // Offsets stay put, so openings that were clear of each other still are.
+  for (const { kind, offset } of openings) {
+    const { width } = OPENING_SIZES[kind]
+    const start = offset - width / 2
+    const end = offset + width / 2
+    if (start < OPENING_END_MARGIN - TOLERANCE || end > length - OPENING_END_MARGIN + TOLERANCE) return NO_ROOM
+    if (!flatOpeningFits(bent, offset, width)) return TOO_TIGHT
+  }
+  return null
+}
+
+function onLot(curve: Wall): boolean {
+  const { minX, maxX, minZ, maxZ } = curveBounds(curve)
+  return Math.max(-minX, maxX, -minZ, maxZ) <= LOT_HALF + TOLERANCE
+}
+
+/**
+ * Gives the wall a new bulge, splitting it and any wall it now crosses or
+ * touches. Stretches another wall already draws are dropped, and the first piece
+ * left keeps the id. The given doc is not touched.
+ */
+export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult {
+  const wall = doc.walls[wallId]
+  if (!wall || samePoint(wall.a, wall.b) || Math.abs(bulge - wall.bulge) <= TOLERANCE) return { unchanged: true }
+  if (Math.abs(bulge) > distance(wall.a, wall.b) / 2 + TOLERANCE) return { error: TOO_FAR }
+
+  const bent = { ...wall, bulge }
+  const trouble = openingTrouble(bent, openingsOn(doc, wallId))
+  if (trouble) return { error: trouble }
+  if (!onLot(bent)) return { error: OFF_LOT }
+
+  const next = workingCopy(doc)
+  delete next.walls[wallId]
+  const splits = splitWallsAlong(next, bent)
+  if (!splits) return { error: BLOCKED }
+  const others = Object.values(next.walls)
+  next.walls[wallId] = bent
+  const pieces = splitWall(next, bent, splits)
+  if (!pieces) return { error: BLOCKED }
+
+  const covered = new Set(pieces.filter((id) => isCovered(next.walls[id], others)))
+  if (covered.size === 0) return { doc: next }
+  if (Object.values(next.openings).some((o) => covered.has(o.wallId))) return { error: SWALLOWED }
+  for (const id of covered) delete next.walls[id]
+  const heir = pieces.find((id) => !covered.has(id))
+  if (heir && covered.has(wallId)) {
+    next.walls[wallId] = { ...next.walls[heir], id: wallId }
+    delete next.walls[heir]
+    for (const opening of openingsOn(next, heir)) next.openings[opening.id] = { ...opening, wallId }
+  }
+  return { doc: next }
 }

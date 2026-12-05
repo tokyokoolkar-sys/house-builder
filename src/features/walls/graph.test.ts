@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { HouseDoc } from '../../core/types'
-import { insertWalls, type Segment } from './graph'
+import { arcOf } from './arc'
+import { bendWall, insertWalls, type InsertResult, type Segment } from './graph'
 import { addOpening, at, docWith, type Ends } from './testDocs'
+import { wallLength } from './wallMath'
 
 const segment = ([x1, z1, x2, z2]: Ends): Segment => [at(x1, z1), at(x2, z2)]
 
@@ -179,5 +181,216 @@ describe('insertWalls', () => {
       const doc = insert(docWith({}), ...room(0, 0, 4, 3))
       expect(insertWalls(doc, room(0, 0, 4, 3).map(segment))).toEqual({ unchanged: true })
     })
+  })
+})
+
+/** Walls as "x1,z1 x2,z2 bulge", rounded, sorted. */
+const curves = (doc: HouseDoc) => {
+  const round = (v: number) => Math.round(v * 1000) / 1000 + 0
+  return Object.values(doc.walls)
+    .map(({ a, b, bulge }) => `${round(a.x)},${round(a.z)} ${round(b.x)},${round(b.z)} ${round(bulge)}`)
+    .sort()
+}
+
+const bulged = (walls: Record<string, Ends>, bulges: Record<string, number>) => {
+  const doc = docWith(walls)
+  for (const [id, bulge] of Object.entries(bulges)) doc.walls[id].bulge = bulge
+  return doc
+}
+
+const docOf = (result: InsertResult): HouseDoc => {
+  if (!('doc' in result)) throw new Error(`expected a new doc, got ${JSON.stringify(result)}`)
+  return result.doc
+}
+
+const total = (doc: HouseDoc, ids: string[]) => ids.reduce((sum, id) => sum + wallLength(doc.walls[id]), 0)
+
+const circles = (doc: HouseDoc) =>
+  Object.values(doc.walls).flatMap((w) => {
+    const arc = arcOf(w)
+    return arc ? [[arc.center.x, arc.center.z, arc.radius].map((v) => Math.round(v * 1e6) / 1e6 + 0).join()] : []
+  })
+
+// (0,0)→(4,0) bowing 1 m to -z: radius 2.5 around (2, 1.5).
+const arch = () => bulged({ w: [0, 0, 4, 0] }, { w: 1 })
+/** the bulge of either half of the arch: 2.5 (1 - 2/√5) */
+const HALF_ARCH = Math.round(2.5 * (1 - 2 / Math.sqrt(5)) * 1000) / 1000
+// A half circle of radius 5 around the origin, bowing to -z; 5π long.
+const dome = () => bulged({ w: [-5, 0, 5, 0] }, { w: 5 })
+
+describe('insertWalls with arcs', () => {
+  it('splits a straight wall and an arc where they cross, keeping the circle and the length', () => {
+    const before = arch()
+    const doc = insert(before, [2, -3, 2, 3])
+    expect(curves(doc)).toEqual(
+      [`0,0 2,-1 ${HALF_ARCH}`, '2,-1 2,3 0', `2,-1 4,0 ${HALF_ARCH}`, '2,-3 2,-1 0'].sort(),
+    )
+    expect(circles(doc)).toEqual(['2,1.5,2.5', '2,1.5,2.5'])
+    const pieces = Object.values(doc.walls).filter((w) => w.bulge !== 0)
+    expect(total(doc, pieces.map((w) => w.id))).toBeCloseTo(wallLength(before.walls.w), 6)
+  })
+
+  it('draws an arc segment, split where it crosses a straight wall', () => {
+    const doc = docOf(insertWalls(docWith({ w: [2, -3, 2, 3] }), [[at(0, 0), at(4, 0), 1]]))
+    expect(curves(doc)).toEqual(
+      [`0,0 2,-1 ${HALF_ARCH}`, '2,-1 2,3 0', `2,-1 4,0 ${HALF_ARCH}`, '2,-3 2,-1 0'].sort(),
+    )
+  })
+
+  it('splits two arcs where they cross', () => {
+    // Radius 5 around (0,0) bowing east, and around (8,0) bowing west: they cross at (4,±3).
+    const before = bulged({ w: [0, -5, 0, 5] }, { w: 5 })
+    const doc = docOf(insertWalls(before, [[at(8, -5), at(8, 5), -5]]))
+    const ends = Object.values(doc.walls)
+      .map(({ a, b }) => `${a.x},${a.z} ${b.x},${b.z}`)
+      .sort()
+    expect(ends).toEqual(['0,-5 4,-3', '4,-3 4,3', '4,-3 4,3', '4,3 0,5', '4,3 8,5', '8,-5 4,-3'])
+    expect(new Set(circles(doc))).toEqual(new Set(['0,0,5', '8,0,5']))
+    const first = Object.values(doc.walls).filter((w) => arcOf(w)!.center.x < 4)
+    expect(total(doc, first.map((w) => w.id))).toBeCloseTo(wallLength(before.walls.w), 6)
+  })
+
+  it.each<[string, Segment]>([
+    ['the same arc', [at(-5, 0), at(5, 0), 5]],
+    ['the same arc backwards', [at(5, 0), at(-5, 0), -5]],
+  ])('reports %s as unchanged', (_name, drawn) => {
+    expect(insertWalls(dome(), [drawn])).toEqual({ unchanged: true })
+  })
+
+  it('adds only the stretch of a circle that no wall covers', () => {
+    // The quarter from (-5,0) to (0,-5).
+    const quarter = 5 * (1 - Math.cos(Math.PI / 4))
+    const doc = docOf(insertWalls(bulged({ q: [-5, 0, 0, -5] }, { q: quarter }), [[at(-5, 0), at(5, 0), 5]]))
+    const q = Math.round(quarter * 1000) / 1000
+    expect(curves(doc)).toEqual([`-5,0 0,-5 ${q}`, `0,-5 5,0 ${q}`])
+  })
+
+  it('lets two half circles join the same two points', () => {
+    const doc = docOf(insertWalls(dome(), [[at(-5, 0), at(5, 0), -5]]))
+    expect(curves(doc)).toEqual(['-5,0 5,0 -5', '-5,0 5,0 5'])
+  })
+
+  it('moves openings to the piece of the arc that holds them, measured along the arc', () => {
+    const before = addOpening(addOpening(dome(), 'near', 'w', 3), 'far', 'w', 12)
+    const doc = insert(before, [0, -7, 0, -3])
+    expect(doc.openings.near).toMatchObject({ wallId: 'w', offset: 3 })
+    expect(doc.walls[doc.openings.far.wallId].a).toEqual(at(0, -5))
+    expect(doc.openings.far.offset).toBeCloseTo(12 - 2.5 * Math.PI)
+  })
+
+  it('refuses to split an arc inside an opening', () => {
+    const before = addOpening(dome(), 'door', 'w', 2.5 * Math.PI)
+    expect(insertWalls(before, [segment([0, -7, 0, -3])])).toEqual({ error: "Walls can't cross a door or window" })
+  })
+})
+
+describe('bendWall', () => {
+  const flat = () => docWith({ w: [0, 0, 4, 0] })
+
+  it('bows a wall without touching the doc it was given', () => {
+    const before = addOpening(flat(), 'door', 'w', 2)
+    before.walls.w.paint = { left: 'sage', right: 'ink' }
+    const copy = structuredClone(before)
+    const doc = docOf(bendWall(before, 'w', 0.5))
+    expect(before).toEqual(copy)
+    expect(doc.walls).toEqual({ w: { ...copy.walls.w, bulge: 0.5 } })
+    expect(doc.openings.door).toEqual(copy.openings.door)
+  })
+
+  it('straightens a curved wall', () => {
+    expect(docOf(bendWall(arch(), 'w', 0)).walls.w.bulge).toBe(0)
+  })
+
+  it('reports unchanged for the same bulge or a missing wall', () => {
+    expect(bendWall(arch(), 'w', 1)).toEqual({ unchanged: true })
+    expect(bendWall(arch(), 'nope', 0)).toEqual({ unchanged: true })
+  })
+
+  it('refuses more than a half circle', () => {
+    expect(bendWall(flat(), 'w', 2.25)).toHaveProperty('error')
+    expect(bendWall(flat(), 'w', -2)).toHaveProperty('doc')
+  })
+
+  it('keeps the other walls of a room as they are', () => {
+    const room = docWith({ n: [0, 0, 4, 0], e: [4, 0, 4, 4], s: [4, 4, 0, 4], w: [0, 4, 0, 0] })
+    const doc = docOf(bendWall(room, 'n', 1))
+    expect(Object.keys(doc.walls).sort()).toEqual(['e', 'n', 's', 'w'])
+    expect(doc.walls.e).toBe(room.walls.e)
+    expect(doc.walls.n.bulge).toBe(1)
+  })
+
+  it('splits both walls where the bend crosses another', () => {
+    const before = docWith({ w: [0, 0, 4, 0], v: [2, -3, 2, -1] })
+    before.walls.w.paint = { left: 'sage', right: 'ink' }
+    const doc = docOf(bendWall(before, 'w', 2))
+    const quarter = Math.round(2 * (1 - Math.cos(Math.PI / 4)) * 1000) / 1000
+    expect(curves(doc)).toEqual(
+      [`0,0 2,-2 ${quarter}`, `2,-2 4,0 ${quarter}`, '2,-2 2,-1 0', '2,-3 2,-2 0'].sort(),
+    )
+    expect(doc.walls.w).toMatchObject({ a: at(0, 0), paint: { left: 'sage', right: 'ink' } })
+    expect(total(doc, Object.values(doc.walls).filter((x) => x.bulge).map((x) => x.id))).toBeCloseTo(2 * Math.PI, 6)
+  })
+
+  it('splits where the bend only touches another wall', () => {
+    const doc = docOf(bendWall(docWith({ w: [0, 0, 4, 0], t: [0, -1, 4, -1] }), 'w', 1))
+    expect(Object.keys(doc.walls)).toHaveLength(4)
+  })
+
+  it('refuses a bend that would cross another wall through its door, changing nothing', () => {
+    const before = addOpening(docWith({ w: [0, 0, 4, 0], v: [2, -3, 2, -1] }), 'door', 'v', 1)
+    const copy = structuredClone(before)
+    expect(bendWall(before, 'w', 2)).toEqual({ error: "Walls can't cross a door or window" })
+    expect(before).toEqual(copy)
+  })
+
+  it('refuses a bend that would split the wall inside its own opening', () => {
+    // The new crossing is at the top of the arc, where the window ends up.
+    const before = addOpening(docWith({ w: [0, 0, 4, 0], v: [2, -3, 2, -1] }), 'o', 'w', 3, 'windowSmall')
+    expect(bendWall(before, 'w', 2)).toEqual({ error: "Walls can't cross a door or window" })
+  })
+
+  it('moves openings onto the new pieces', () => {
+    const before = addOpening(docWith({ w: [0, 0, 4, 0], v: [2, -3, 2, -1] }), 'o', 'w', 5, 'windowSmall')
+    const doc = docOf(bendWall(before, 'w', 2))
+    expect(doc.openings.o.wallId).not.toBe('w')
+    expect(doc.openings.o.offset).toBeCloseTo(5 - Math.PI)
+  })
+
+  it('refuses when an opening would end up past the new end margin', () => {
+    // 2π long as a half circle, 4 m straight.
+    const before = addOpening(bulged({ w: [0, 0, 4, 0] }, { w: 2 }), 'o', 'w', 5, 'windowSmall')
+    expect(bendWall(before, 'w', 0)).toEqual({ error: 'A door or window would no longer fit on the wall' })
+  })
+
+  it('refuses a curve too tight for a flat opening, but not for a narrower one', () => {
+    const door = addOpening(flat(), 'o', 'w', 2)
+    expect(bendWall(door, 'w', 2)).toEqual({ error: 'That curve is too tight for a flat door or window' })
+    expect(bendWall(addOpening(flat(), 'o', 'w', 2, 'windowSmall'), 'w', 2)).toHaveProperty('doc')
+  })
+
+  it('refuses to bow a wall off the lot', () => {
+    const edge = docWith({ w: [0, -12, 4, -12] })
+    expect(bendWall(edge, 'w', 0.5)).toEqual({ error: 'Walls must stay on the lot' })
+    expect(bendWall(edge, 'w', -0.5)).toHaveProperty('doc')
+  })
+
+  it('does not duplicate a wall bent onto another of the same circle', () => {
+    const before = bulged({ keep: [0, 0, 4, 0], w: [0, 0, 4, 0] }, { keep: 1 })
+    const doc = docOf(bendWall(before, 'w', 1))
+    expect(Object.keys(doc.walls)).toEqual(['keep'])
+  })
+
+  it('drops only the covered stretch, and keeps the id on what is left', () => {
+    // A quarter of the half circle already stands.
+    const quarter = 2 * (1 - Math.cos(Math.PI / 4))
+    const before = bulged({ q: [0, 0, 2, -2], w: [0, 0, 4, 0] }, { q: quarter })
+    const doc = docOf(bendWall(before, 'w', 2))
+    expect(Object.keys(doc.walls).sort()).toEqual(['q', 'w'])
+    expect(doc.walls.w).toMatchObject({ a: at(2, -2), b: at(4, 0) })
+  })
+
+  it('refuses to swallow an opening into another wall', () => {
+    const before = addOpening(bulged({ keep: [0, 0, 4, 0], w: [0, 0, 4, 0] }, { w: 1 }), 'o', 'w', 2, 'windowSmall')
+    expect(bendWall(before, 'w', 0)).toEqual({ error: "A door or window can't be merged into another wall" })
   })
 })
