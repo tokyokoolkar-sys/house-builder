@@ -73,7 +73,7 @@ type World = [x: number, y: number, z: number]
 const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
 
 /** Sends one DOM pointer event aimed at a world point. */
-async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, buttons = 0) {
+async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, buttons = 0, shiftKey = false) {
   const { camera, scene, events: manager } = store.getState()
   scene.updateMatrixWorld(true)
   const ndc = new THREE.Vector3(x, y, z).project(camera)
@@ -84,6 +84,7 @@ async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, bu
       pointerId: 1,
       button: 0,
       buttons,
+      shiftKey,
       offsetX: ((ndc.x + 1) / 2) * SIZE,
       offsetY: ((1 - ndc.y) / 2) * SIZE,
       target,
@@ -160,6 +161,19 @@ describe('drawing tools', () => {
     await drag([0, 0], [0.3, 3])
     expect(walls()).toHaveLength(3)
     expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Draw wall'])
+  })
+
+  it('draws on a 45° ray, and to any grid point with Shift', async () => {
+    setUp('wall')
+    await mount()
+    await drag([0, 0], [2.9, 2.2])
+    await send('Down', [-1, 0, 0], 1)
+    await send('Move', [-3.9, 0, 1.2], 1, true)
+    await send('Up', [-3.9, 0, 1.2], 0, true)
+    expect(walls().map((w) => w.b)).toEqual([
+      { x: 3, z: 3 },
+      { x: -4, z: 1 },
+    ])
   })
 
   it('commits nothing for a press and release on one grid point', async () => {

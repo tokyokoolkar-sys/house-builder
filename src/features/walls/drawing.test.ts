@@ -14,13 +14,31 @@ describe('snapPoint', () => {
 })
 
 describe('dragEnd', () => {
-  it('locks a wall to the axis the pointer has moved furthest along', () => {
-    expect(dragEnd('wall', at(0, 0), at(3.2, 1.8))).toEqual(at(3, 0))
-    expect(dragEnd('wall', at(0, 0), at(-1.8, -3.2))).toEqual(at(0, -3))
+  it.each<[string, [number, number], [number, number]]>([
+    ['0°', [3.2, 0.9], [3, 0]],
+    ['45°', [3.2, 1.8], [3, 3]],
+    ['90°', [0.9, 3.2], [0, 3]],
+    ['135°', [-2.8, 3.1], [-3, 3]],
+    ['180°', [-3.1, -0.4], [-3, 0]],
+    ['225°', [-1.8, -3.2], [-3, -3]],
+    ['270°', [0.4, -3.2], [0, -3]],
+    ['315°', [2.2, -1.9], [2, -2]],
+  ])('snaps a wall drag to the %s ray', (_angle, [px, pz], [x, z]) => {
+    expect(dragEnd('wall', at(0, 0), at(px, pz))).toEqual(at(x, z))
   })
 
-  it('judges the axis before snapping', () => {
-    expect(dragEnd('wall', at(0, 0), at(1.4, 1.45))).toEqual(at(0, 1))
+  it('judges the direction on the raw pointer, before snapping', () => {
+    expect(dragEnd('wall', at(0, 0), at(1.4, 1.45))).toEqual(at(1, 1))
+  })
+
+  it("takes the ray's grid point nearest the pointer's projection", () => {
+    // (4, 1.9) projects to 2.95 diagonal steps.
+    expect(dragEnd('wall', at(1, 1), at(5, 2.9))).toEqual(at(4, 4))
+  })
+
+  it('ends on the nearest grid point, at any angle, with Shift', () => {
+    expect(dragEnd('wall', at(0, 0), at(3.2, 1.8), true)).toEqual(at(3, 2))
+    expect(dragEnd('wall', at(0, 0), at(30, 2.2), true)).toEqual(at(12, 2))
   })
 
   it('lets a room corner move on both axes', () => {
@@ -29,6 +47,20 @@ describe('dragEnd', () => {
 
   it('clamps a release outside the lot', () => {
     expect(dragEnd('wall', at(0, 0), at(30, 2))).toEqual(at(12, 0))
+  })
+
+  it('stops a ray that leaves the lot at its last grid point inside, still on the ray', () => {
+    expect(dragEnd('wall', at(9, 4), at(20, 15))).toEqual(at(12, 7))
+    expect(dragEnd('wall', at(-3, -10), at(-9, -16))).toEqual(at(-5, -12))
+  })
+
+  it('goes nowhere for a pointer back at the start', () => {
+    expect(dragEnd('wall', at(2, 2), at(2.2, 2.1))).toEqual(at(2, 2))
+    expect(dragEnd('wall', at(2, 2), at(2, 2))).toEqual(at(2, 2))
+  })
+
+  it('cannot leave the lot from its corner', () => {
+    expect(dragEnd('wall', at(12, 12), at(15, 15))).toEqual(at(12, 12))
   })
 })
 
@@ -68,8 +100,22 @@ describe('segments', () => {
 })
 
 describe('ghostLabel', () => {
-  it('gives a wall its length', () => {
+  it('gives an axis wall its length alone', () => {
     expect(ghostLabel('wall', at(0, 0), at(0, -4))).toBe('4 m')
+    expect(ghostLabel('wall', at(3, 1), at(-1, 1))).toBe('4 m')
+  })
+
+  it.each<[[number, number], string]>([
+    // Counter-clockwise from +x seen from above, where -z is up the screen.
+    [[3, -3], '4.24 m · 45°'],
+    [[-3, 3], '4.24 m · 45°'],
+    [[3, 3], '4.24 m · 135°'],
+    [[3, -4], '5 m · 53°'],
+    [[2, -1], '2.24 m · 27°'],
+    // 179.6° rounds to the same line as 0°.
+    [[-150, 1], '150 m · 0°'],
+  ])('adds the angle to a slanted wall ending at %j', ([x, z], label) => {
+    expect(ghostLabel('wall', at(0, 0), at(x, z))).toBe(label)
   })
 
   it('gives a room its width and depth', () => {
