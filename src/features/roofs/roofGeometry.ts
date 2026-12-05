@@ -2,7 +2,7 @@
 // Both builders work on the x/z plane and lift the result into place; the
 // shape-to-world mapping is explained where the slab is turned flat.
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
-import { ROOF_OVERHANG, WALL_HEIGHT } from '../../core/constants'
+import { ROOF_OVERHANG, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { Vec2 } from '../../core/types'
 import { gableFrame, offsetPolygon } from './geometry'
 
@@ -55,17 +55,30 @@ interface Triangle {
 }
 
 /**
+ * How far the gable is raised above the frame's ridge. The walls are centred on
+ * the node line, so their outer top edge sits WALL_THICKNESS/2 further out, where
+ * a slope would be lower; the slope's underside (SLOPE_THICKNESS below its top,
+ * measured across the slope) must clear that edge at WALL_HEIGHT.
+ */
+export function gableLift(pitchDeg: number): number {
+  const pitch = (pitchDeg * Math.PI) / 180
+  return (WALL_THICKNESS / 2) * Math.tan(pitch) + SLOPE_THICKNESS / Math.cos(pitch)
+}
+
+/**
  * Two thin slopes meeting at the ridge, each overhanging the walls, and the two
- * chalk gable ends that fill the triangles over the wall rectangle.
+ * chalk gable ends that fill the space under the slope tops over the wall rectangle.
  */
 export function gableRoofGeometry(nodes: readonly Vec2[], pitchDeg: number, ridgeAlongFirstEdge: boolean): BufferGeometry {
   const frame = gableFrame(nodes, pitchDeg, ridgeAlongFirstEdge)
-  const { centre, axis, across, halfAlong, halfAcross, ridgeHeight } = frame
+  const { centre, axis, across, halfAlong, halfAcross } = frame
   const pitch = (pitchDeg * Math.PI) / 180
   const sin = Math.sin(pitch)
   const cos = Math.cos(pitch)
   const tan = Math.tan(pitch)
   const up = new Vector3(0, 1, 0)
+  // The ridge as built: the frame's ridge, raised so the slopes clear the walls.
+  const ridgeHeight = frame.ridgeHeight + gableLift(pitchDeg)
 
   // The overhang runs past the walls along the ridge and across the eaves.
   const reachAlong = halfAlong + ROOF_OVERHANG
@@ -111,13 +124,20 @@ export function gableRoofGeometry(nodes: readonly Vec2[], pitchDeg: number, ridg
     quad(r1, e1, e1.clone().add(thick), r1.clone().add(thick), axisV.clone(), GABLE_SLOPES, uv)
   }
 
-  // The gable ends: triangles over the wall rectangle, not the overhung one.
+  // The gable ends: over the wall rectangle (not the overhung one), from the wall tops
+  // up to the slope tops, so each end's sloped edges meet the slopes.
   for (const s of [-1, 1]) {
     const along = s * halfAlong
+    const outward = axisV.clone().multiplyScalar(s)
     const low0 = point(-halfAcross, along, WALL_HEIGHT)
     const low1 = point(halfAcross, along, WALL_HEIGHT)
+    const top1 = point(halfAcross, along, ridgeHeight - halfAcross * tan)
+    const top0 = point(-halfAcross, along, ridgeHeight - halfAcross * tan)
     const apex = point(0, along, ridgeHeight)
-    triangles.push({ corners: [low0, low1, apex], outward: axisV.clone().multiplyScalar(s), group: GABLE_ENDS, uv: () => [0, 0] })
+    const end = (corners: [Vector3, Vector3, Vector3]) => triangles.push({ corners, outward, group: GABLE_ENDS, uv: () => [0, 0] })
+    end([low0, low1, top1])
+    end([low0, top1, apex])
+    end([low0, apex, top0])
   }
 
   return buildGeometry(triangles)

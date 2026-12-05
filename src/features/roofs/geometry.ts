@@ -29,8 +29,10 @@ export function isRectangle(nodes: readonly Vec2[]): boolean {
 }
 
 /**
- * The outline pushed outward by d, with miter joins. A corner whose miter would
- * reach beyond 2·d is bevelled into two points instead. Works for either winding.
+ * The outline pushed outward by d, with miter joins. At a convex corner a miter
+ * reaching beyond 2·d is bevelled into two points instead. A concave corner
+ * always takes its plain miter point (where the offset edges cross), since a
+ * bevel there would fold the outline over itself. Works for either winding.
  */
 export function offsetPolygon(nodes: readonly Vec2[], d: number): Vec2[] {
   const count = nodes.length
@@ -51,8 +53,12 @@ export function offsetPolygon(nodes: readonly Vec2[], d: number): Vec2[] {
       result.push(add(corner, scale(before, d)), add(corner, scale(after, d)))
       continue
     }
+    // The turn's sign against the winding: negative at a reflex (concave) corner.
+    const incoming = sub(corner, nodes[(i - 1 + count) % count])
+    const outgoing = sub(nodes[(i + 1) % count], corner)
+    const concave = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation < 0
     const miter = scale(add(before, after), d / facing)
-    if (length(miter) <= 2 * d) {
+    if (concave || length(miter) <= 2 * d) {
       result.push(add(corner, miter))
     } else {
       result.push(add(corner, scale(before, d)), add(corner, scale(after, d)))
