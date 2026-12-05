@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Opening, OpeningPreset, Wall } from '../../core/types'
 import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
-import { centreHeight, ghostDepth, isValidPlacement, offsetAtPoint, offsetUnderRay, snapOffset, spanOf } from './placement'
+import { centreHeight, ghostDepth, offsetAtPoint, offsetUnderRay, snapOffset, spanOf, specProblem } from './placement'
 
 // Hand-built documents: this folder's tests do not reach into the walls folder's test helpers.
 const eastWall = (length: number): Wall => ({
@@ -33,7 +33,7 @@ function docWith(length: number, openings: [id: string, kind: OpeningPreset, off
 }
 
 const valid = (doc: HouseDoc, kind: OpeningPreset, offset: number, ignoreId?: string) =>
-  isValidPlacement(doc, 'w', OPENING_PRESETS[kind].width, offset, ignoreId)
+  specProblem(doc, 'w', OPENING_PRESETS[kind], offset, ignoreId) === null
 
 describe('snapOffset', () => {
   it('rounds to the 0.25 m step', () => {
@@ -54,7 +54,7 @@ describe('spanOf', () => {
   })
 })
 
-describe('isValidPlacement', () => {
+describe('where a preset may sit', () => {
   it('accepts a centred door on a 4 m wall', () => {
     expect(valid(docWith(4), 'door', 2)).toBe(true)
   })
@@ -94,7 +94,7 @@ describe('isValidPlacement', () => {
   })
 
   it('rejects a wall that is not in the document', () => {
-    expect(isValidPlacement(docWith(4), 'missing', OPENING_PRESETS.door.width, 2)).toBe(false)
+    expect(specProblem(docWith(4), 'missing', OPENING_PRESETS.door, 2)).not.toBeNull()
   })
 
   it('accepts a door on a gentle arc, where the curve bows less than 5 cm across the opening', () => {

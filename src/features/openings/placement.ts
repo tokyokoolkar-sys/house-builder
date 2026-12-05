@@ -1,14 +1,24 @@
 // Where an opening may sit on a wall. Pure, so the placement tool, the drag and the tests agree.
 import type { Ray } from 'three'
 import { Plane, Vector3 } from 'three'
-import { OPENING_END_MARGIN, OPENING_SNAP_STEP } from '../../core/constants'
+import {
+  DOOR_MAX_HEIGHT,
+  DOOR_MIN_HEIGHT,
+  OPENING_END_MARGIN,
+  OPENING_MAX_TOP,
+  OPENING_MIN_SIZE,
+  OPENING_SNAP_STEP,
+} from '../../core/constants'
 import type { HouseDoc, Id, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
 import { FRAME_DEPTH } from './openingModel'
 
-/** Float noise allowed at the edges, so a span that lands exactly on a limit counts as inside. */
+/** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
+
+/** the narrowest each door fill may be, metres */
+export const DOOR_MIN_WIDTH = { door: 0.6, doubleDoor: 1 }
 
 export const OPENING_LABELS: Record<OpeningPreset, string> = {
   door: 'Door',
@@ -43,31 +53,57 @@ export function spanOf(width: number, offset: number): Span {
   return { start: offset - half, end: offset + half }
 }
 
-/**
- * Inside the wall's end margins, clear of every other opening on the wall, and
- * flat enough across the arc. Touching spans are fine. ignoreId is the opening
- * being moved, which must not block itself.
- */
-export function isValidPlacement(
-  doc: HouseDoc,
-  wallId: Id,
-  width: number,
-  offset: number,
-  ignoreId?: Id,
-): boolean {
+/** Why a hole of this size cannot be cut in any wall, or null when it can. */
+export function sizeProblem({ width, height, sill, fill }: OpeningSpec): string | null {
+  if (width < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm wide`
+  if (height < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm tall`
+  if (fill === 'door' || fill === 'doubleDoor') {
+    if (Math.abs(sill) > EPSILON) return 'Doors stand on the floor'
+    if (height < DOOR_MIN_HEIGHT - EPSILON || height > DOOR_MAX_HEIGHT + EPSILON) {
+      return `Doors are ${DOOR_MIN_HEIGHT} to ${DOOR_MAX_HEIGHT} m tall`
+    }
+    if (width < DOOR_MIN_WIDTH[fill] - EPSILON) {
+      return fill === 'door' ? 'A door is at least 60 cm wide' : 'A double door is at least 1 m wide'
+    }
+  }
+  if (sill < -EPSILON) return "Can't go below the floor"
+  if (sill + height > OPENING_MAX_TOP + EPSILON) return 'Too tall: keep 10 cm of wall on top'
+  return null
+}
+
+/** Why this wall cannot take a hole this wide at this offset, or null when it can. */
+function spanProblem(doc: HouseDoc, wallId: Id, width: number, offset: number, ignoreId?: Id): string | null {
   const wall = doc.walls[wallId]
-  if (!wall) return false
+  if (!wall) return 'No wall there'
   const span = spanOf(width, offset)
   const length = wallLength(wall)
-  if (span.start < OPENING_END_MARGIN - EPSILON || span.end > length - OPENING_END_MARGIN + EPSILON) return false
-  if (!flatOpeningFits(wall, offset, width)) return false
+  if (span.start < OPENING_END_MARGIN - EPSILON || span.end > length - OPENING_END_MARGIN + EPSILON) {
+    return 'Too close to the wall end'
+  }
+  if (!flatOpeningFits(wall, offset, width)) return 'Too wide for this curve'
 
+  // Touching spans are fine.
   for (const other of Object.values(doc.openings)) {
     if (other.wallId !== wallId || other.id === ignoreId) continue
     const taken = spanOf(other.width, other.offset)
-    if (span.start < taken.end - EPSILON && taken.start < span.end - EPSILON) return false
+    if (span.start < taken.end - EPSILON && taken.start < span.end - EPSILON) return 'Overlaps another opening'
   }
-  return true
+  return null
+}
+
+/**
+ * The one rule for placing, resizing, dragging and card edits: the toast text
+ * saying why this opening may not stand here, or null when it may. ignoreId is
+ * the opening being changed, which must not block itself.
+ */
+export function specProblem(
+  doc: HouseDoc,
+  wallId: Id,
+  spec: OpeningSpec,
+  offset: number,
+  ignoreId?: Id,
+): string | null {
+  return sizeProblem(spec) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
 }
 
 /**
