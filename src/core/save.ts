@@ -1,14 +1,22 @@
 import {
   AUTOSAVE_DELAY_MS,
+  COLUMN_SECTIONS,
   FLOOR_MATERIALS,
   MIN_SHAPE_NODES,
-  OPENING_KINDS,
+  OPENING_FILLS,
+  OPENING_PRESETS,
+  OPENING_PRESETS_LIST,
+  PANES_ACROSS_MAX,
+  PANES_DOWN_MAX,
+  ROOF_OVERHANG,
+  ROOF_SLAB_DEFAULT,
   ROOF_STYLES,
   STORAGE_KEY,
   WALL_COLORS,
+  WINDOW_STYLES,
 } from './constants'
 import { useHouse } from './store'
-import type { FloorShape, HouseDoc, Opening, RoofShape, Vec2, Wall } from './types'
+import type { Column, FloorShape, HouseDoc, Opening, OpeningSpec, Panes, RoofShape, Vec2, Wall } from './types'
 import { useUI } from './ui'
 
 // Parsing. Every reader takes an unknown value and the path used in error messages.
@@ -32,6 +40,13 @@ function number(value: unknown, path: string): number {
 function boolean(value: unknown, path: string): boolean {
   if (typeof value !== 'boolean') fail(path, 'true or false')
   return value
+}
+
+function integer(value: unknown, min: number, max: number, path: string): number {
+  if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
+    fail(path, `a whole number from ${min} to ${max}`)
+  }
+  return value as number
 }
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[], path: string): T {
@@ -86,19 +101,78 @@ function floor(f: Fields, id: string, path: string): FloorShape {
   }
 }
 
-function roof(f: Fields, id: string, path: string): RoofShape {
+/** A roof outline: at least 3 points, or 2 points joined by two curved edges (a round outline). */
+function roof(f: Fields, id: string, path: string, version: number): RoofShape {
+  const nodes = version === 1 ? outline(f.nodes, `${path}.nodes`) : roofNodes(f.nodes, `${path}.nodes`)
+  if (version === 1) {
+    // v1 roofs: straight edges, the fixed 0.3 m overhang, on the wall tops, a 0.2 m slab.
+    return {
+      id,
+      nodes,
+      bulges: nodes.map(() => 0),
+      style: oneOf(f.style, ['flat', 'gable'] as const, `${path}.style`),
+      pitchDeg: number(f.pitchDeg, `${path}.pitchDeg`),
+      ridgeAlongFirstEdge: boolean(f.ridgeAlongFirstEdge, `${path}.ridgeAlongFirstEdge`),
+      overhang: ROOF_OVERHANG,
+      baseOffset: 0,
+      slabThickness: ROOF_SLAB_DEFAULT,
+    }
+  }
+  const bulgesPath = `${path}.bulges`
+  if (!Array.isArray(f.bulges) || f.bulges.length !== nodes.length) fail(bulgesPath, 'a list with one number per point')
+  const bulges = f.bulges.map((b, i) => number(b, `${bulgesPath}.${i}`))
+  if (nodes.length === 2 && bulges.some((b) => b === 0)) fail(bulgesPath, 'two curved edges when there are only 2 points')
   return {
     id,
-    nodes: outline(f.nodes, `${path}.nodes`),
+    nodes,
+    bulges,
     style: oneOf(f.style, ROOF_STYLES, `${path}.style`),
     pitchDeg: number(f.pitchDeg, `${path}.pitchDeg`),
     ridgeAlongFirstEdge: boolean(f.ridgeAlongFirstEdge, `${path}.ridgeAlongFirstEdge`),
+    overhang: number(f.overhang, `${path}.overhang`),
+    baseOffset: number(f.baseOffset, `${path}.baseOffset`),
+    slabThickness: number(f.slabThickness, `${path}.slabThickness`),
   }
 }
 
+function roofNodes(value: unknown, path: string): Vec2[] {
+  if (!Array.isArray(value) || value.length < 2) fail(path, 'a list of at least 2 points')
+  return value.map((item, i) => point(item, `${path}.${i}`))
+}
+
+function panes(value: unknown, path: string): Panes {
+  const p = object(value, path)
+  return { across: integer(p.across, 1, PANES_ACROSS_MAX, `${path}.across`), down: integer(p.down, 1, PANES_DOWN_MAX, `${path}.down`) }
+}
+
+/** v1 stored a fixed kind; v2 stores the size and fill that kind had. */
+function openingSpec(f: Fields, path: string, version: number): OpeningSpec {
+  if (version === 1) return structuredClone(OPENING_PRESETS[oneOf(f.kind, OPENING_PRESETS_LIST, `${path}.kind`)])
+  return {
+    width: number(f.width, `${path}.width`),
+    height: number(f.height, `${path}.height`),
+    sill: number(f.sill, `${path}.sill`),
+    fill: oneOf(f.fill, OPENING_FILLS, `${path}.fill`),
+    style: oneOf(f.style, WINDOW_STYLES, `${path}.style`),
+    panes: panes(f.panes, `${path}.panes`),
+  }
+}
+
+function column(f: Fields, id: string, path: string): Column {
+  return {
+    id,
+    at: point(f.at, `${path}.at`),
+    section: oneOf(f.section, COLUMN_SECTIONS, `${path}.section`),
+    width: number(f.width, `${path}.width`),
+    height: number(f.height, `${path}.height`),
+  }
+}
+
+/** Reads a version 1 or 2 document; a version 1 document comes back as version 2, looking the same. */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
-  if (doc.version !== 1) fail('version', '1')
+  const version = doc.version
+  if (version !== 1 && version !== 2) fail('version', '1 or 2')
   const walls = collection(doc, 'walls', wall)
   const openings = collection(doc, 'openings', (f, id, path): Opening => {
     const { wallId } = f
@@ -106,17 +180,18 @@ function readDoc(value: unknown): HouseDoc {
     return {
       id,
       wallId,
-      kind: oneOf(f.kind, OPENING_KINDS, `${path}.kind`),
       offset: number(f.offset, `${path}.offset`),
       flip: boolean(f.flip, `${path}.flip`),
+      ...openingSpec(f, path, version),
     }
   })
   return {
-    version: 1,
+    version: 2,
     walls,
     openings,
     floors: collection(doc, 'floors', floor),
-    roofs: collection(doc, 'roofs', roof),
+    roofs: collection(doc, 'roofs', (f, id, path) => roof(f, id, path, version)),
+    columns: version === 1 ? {} : collection(doc, 'columns', column),
   }
 }
 

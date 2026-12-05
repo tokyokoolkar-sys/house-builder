@@ -102,7 +102,15 @@ export const useHouse = create<HouseState>()((set, get) => ({
       useUI.getState().toast("Removing that point would make the shape cross itself")
       return false
     }
-    get().commit(`Delete ${kind} point`, (draft) => void draft[collection][id].nodes.splice(index, 1))
+    get().commit(`Delete ${kind} point`, (draft) => {
+      draft[collection][id].nodes.splice(index, 1)
+      if (kind === 'roof') {
+        // The two edges that met at the point become one straight edge, at the earlier edge's index.
+        const { bulges } = draft.roofs[id]
+        bulges.splice(index, 1)
+        bulges[(index - 1 + bulges.length) % bulges.length] = 0
+      }
+    })
     // The indices after this one have shifted, so the old hover is wrong.
     useUI.getState().setHoveredNode(null)
     return true

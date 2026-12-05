@@ -1,9 +1,9 @@
 import { Ray, Vector3 } from 'three'
-import { WALL_THICKNESS } from '../../core/constants'
+import { OPENING_PRESETS, WALL_THICKNESS } from '../../core/constants'
 import { FRAME_DEPTH } from './openingModel'
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
-import type { HouseDoc, Opening, OpeningKind, Wall } from '../../core/types'
+import type { HouseDoc, Opening, OpeningPreset, Wall } from '../../core/types'
 import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
 import { centreHeight, ghostDepth, isValidPlacement, offsetAtPoint, offsetUnderRay, snapOffset, spanOf } from './placement'
 
@@ -22,18 +22,18 @@ const arcWall = (chord: number, radius: number): Wall => ({
   bulge: radius - Math.sqrt(radius * radius - (chord / 2) * (chord / 2)),
 })
 
-function docWith(length: number, openings: [id: string, kind: OpeningKind, offset: number][] = []): HouseDoc {
+function docWith(length: number, openings: [id: string, kind: OpeningPreset, offset: number][] = []): HouseDoc {
   const doc = emptyDoc()
   doc.walls.w = eastWall(length)
   for (const [id, kind, offset] of openings) {
-    const opening: Opening = { id, wallId: 'w', kind, offset, flip: false }
+    const opening: Opening = { id, wallId: 'w', offset, flip: false, ...structuredClone(OPENING_PRESETS[kind]) }
     doc.openings[id] = opening
   }
   return doc
 }
 
-const valid = (doc: HouseDoc, kind: OpeningKind, offset: number, ignoreId?: string) =>
-  isValidPlacement(doc, 'w', kind, offset, ignoreId)
+const valid = (doc: HouseDoc, kind: OpeningPreset, offset: number, ignoreId?: string) =>
+  isValidPlacement(doc, 'w', OPENING_PRESETS[kind].width, offset, ignoreId)
 
 describe('snapOffset', () => {
   it('rounds to the 0.25 m step', () => {
@@ -50,7 +50,7 @@ describe('snapOffset', () => {
 
 describe('spanOf', () => {
   it('is the opening width centred on the offset', () => {
-    expect(spanOf('door', 2)).toEqual({ start: 1.55, end: 2.45 })
+    expect(spanOf(OPENING_PRESETS.door.width, 2)).toEqual({ start: 1.55, end: 2.45 })
   })
 })
 
@@ -65,8 +65,13 @@ describe('isValidPlacement', () => {
   })
 
   it('rejects a span that comes within 0.1 m of the wall end', () => {
+    // centre at 0.5: the span starts at 0.05.
+    expect(valid(docWith(4), 'door', 0.5)).toBe(false)
+  })
+
+  it('accepts a span exactly 0.1 m from the wall end', () => {
     // centre at 0.55: the span starts at 0.1.
-    expect(valid(docWith(4), 'door', 0.55)).toBe(false)
+    expect(valid(docWith(4), 'door', 0.55)).toBe(true)
   })
 
   it('rejects a span that overlaps another opening', () => {
@@ -78,8 +83,8 @@ describe('isValidPlacement', () => {
     expect(valid(docWith(4, [['d', 'door', 2]]), 'windowSmall', 2.85)).toBe(true)
   })
 
-  it('rejects a double door on a 1.8 m wall', () => {
-    expect(valid(docWith(1.8), 'doubleDoor', 0.9)).toBe(false)
+  it('rejects a double door on a 1.7 m wall', () => {
+    expect(valid(docWith(1.7), 'doubleDoor', 0.85)).toBe(false)
   })
 
   it('ignores the opening being moved', () => {
@@ -89,7 +94,7 @@ describe('isValidPlacement', () => {
   })
 
   it('rejects a wall that is not in the document', () => {
-    expect(isValidPlacement(docWith(4), 'missing', 'door', 2)).toBe(false)
+    expect(isValidPlacement(docWith(4), 'missing', OPENING_PRESETS.door.width, 2)).toBe(false)
   })
 
   it('accepts a door on a gentle arc, where the curve bows less than 5 cm across the opening', () => {
@@ -175,8 +180,8 @@ describe('offsetUnderRay', () => {
 
 describe('centreHeight', () => {
   it('is the sill plus half the height', () => {
-    expect(centreHeight('door')).toBeCloseTo(1.05)
-    expect(centreHeight('windowSmall')).toBeCloseTo(1.6)
+    expect(centreHeight(OPENING_PRESETS.door)).toBeCloseTo(1.05)
+    expect(centreHeight(OPENING_PRESETS.windowSmall)).toBeCloseTo(1.6)
   })
 })
 

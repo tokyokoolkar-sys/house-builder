@@ -1,5 +1,5 @@
 // Adding and bending walls so that every junction is an endpoint.
-import { LOT_HALF, OPENING_END_MARGIN, OPENING_SIZES } from '../../core/constants'
+import { LOT_HALF, OPENING_END_MARGIN } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { arcLength, closestAlong, curveBounds, isCovered, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
@@ -46,8 +46,8 @@ function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | n
 
   const starts = [0, ...cuts.map((p) => closestAlong(wall, p))]
   const openings = openingsOn(doc, wall.id)
-  for (const { kind, offset } of openings) {
-    const half = OPENING_SIZES[kind].width / 2
+  for (const { width, offset } of openings) {
+    const half = width / 2
     if (starts.some((cut) => cut > offset - half + TOLERANCE && cut < offset + half - TOLERANCE)) return null
   }
 
@@ -143,8 +143,7 @@ export function insertWalls(doc: HouseDoc, segments: Segment[]): InsertResult {
 function openingTrouble(bent: Wall, openings: readonly Opening[]): string | null {
   const length = arcLength(bent)
   // Offsets stay put, so openings that were clear of each other still are.
-  for (const { kind, offset } of openings) {
-    const { width } = OPENING_SIZES[kind]
+  for (const { width, offset } of openings) {
     const start = offset - width / 2
     const end = offset + width / 2
     if (start < OPENING_END_MARGIN - TOLERANCE || end > length - OPENING_END_MARGIN + TOLERANCE) return NO_ROOM

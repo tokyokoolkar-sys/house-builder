@@ -1,5 +1,5 @@
 // A wall as boxes: around its openings' holes, and joined cleanly to its neighbours.
-import { OPENING_SIZES, WALL_THICKNESS } from '../../core/constants'
+import { WALL_THICKNESS } from '../../core/constants'
 import type { Id, Opening, Side, Wall, WallColor } from '../../core/types'
 import { arcOf } from './arc'
 import { pointKey, TOLERANCE } from './planar'
@@ -34,8 +34,7 @@ export function wallBoxes(
   const end = length + atB
   // Not "-atA", which would be -0 for a flush end.
   let cursor = 0 - atA
-  for (const { kind, offset } of [...openings].sort((p, q) => p.offset - q.offset)) {
-    const { width, height, sill } = OPENING_SIZES[kind]
+  for (const { width, height, sill, offset } of [...openings].sort((p, q) => p.offset - q.offset)) {
     // Held inside what is left of the wall, in case a hand-edited file overlaps.
     const holeStart = Math.min(end, Math.max(cursor, offset - width / 2))
     const holeEnd = Math.min(end, Math.max(holeStart, offset + width / 2))

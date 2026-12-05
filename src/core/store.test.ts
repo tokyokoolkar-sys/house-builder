@@ -1,3 +1,4 @@
+import { OPENING_PRESETS } from './constants'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from './doc'
 import { useHouse } from './store'
@@ -20,12 +21,22 @@ function fixture(): HouseDoc {
   const doc = emptyDoc()
   doc.walls.w1 = wall('w1')
   doc.walls.w2 = wall('w2')
-  doc.openings.o1 = { id: 'o1', wallId: 'w1', kind: 'door', offset: 1, flip: false }
-  doc.openings.o2 = { id: 'o2', wallId: 'w1', kind: 'windowSmall', offset: 3, flip: false }
-  doc.openings.o3 = { id: 'o3', wallId: 'w2', kind: 'door', offset: 1, flip: false }
+  doc.openings.o1 = { id: 'o1', wallId: 'w1', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+  doc.openings.o2 = { id: 'o2', wallId: 'w1', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
+  doc.openings.o3 = { id: 'o3', wallId: 'w2', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.door) }
   doc.floors.f4 = { id: 'f4', nodes: square, material: 'oak' }
   doc.floors.f3 = { id: 'f3', nodes: square.slice(0, 3), material: 'oak' }
-  doc.roofs.r1 = { id: 'r1', nodes: square, style: 'flat', pitchDeg: 35, ridgeAlongFirstEdge: true }
+  doc.roofs.r1 = {
+    id: 'r1',
+    nodes: square,
+    bulges: [0, 0, 0, 0],
+    style: 'flat',
+    pitchDeg: 35,
+    ridgeAlongFirstEdge: true,
+    overhang: 0.3,
+    baseOffset: 0,
+    slabThickness: 0.2,
+  }
   return doc
 }
 
@@ -117,6 +128,16 @@ describe('deleteShapeNode', () => {
     expect(house().doc.floors.f3.nodes).toHaveLength(3)
     expect(house().canUndo).toBe(false)
     expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['A shape needs at least 3 points'])
+  })
+
+  it.each([
+    [1, [0, 0.3, 0.4]],
+    [0, [0.2, 0.3, 0]],
+    [3, [0.1, 0.2, 0]],
+  ])('joins the two roof edges at removed node %i into one straight edge', (index, bulges) => {
+    house().commit('Bend', (draft) => void (draft.roofs.r1.bulges = [0.1, 0.2, 0.3, 0.4]))
+    house().deleteShapeNode('roof', 'r1', index)
+    expect(house().doc.roofs.r1.bulges).toEqual(bulges)
   })
 
   it('removes one node of a 4-node shape in one commit', () => {

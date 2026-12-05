@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { WALL_CUT_HEIGHT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
-import type { Opening, OpeningKind } from '../../core/types'
+import { OPENING_PRESETS, WALL_CUT_HEIGHT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
+import type { Opening, OpeningPreset } from '../../core/types'
 import { faceColors, wallBoxes, wallEnds, type WallBox } from './wallShape'
 import { wall, type Ends } from './testDocs'
 
-const opening = (kind: OpeningKind, offset: number): Opening => ({ id: kind, wallId: 'w', kind, offset, flip: false })
+const opening = (preset: OpeningPreset, offset: number): Opening => ({
+  id: preset,
+  wallId: 'w',
+  offset,
+  flip: false,
+  ...structuredClone(OPENING_PRESETS[preset]),
+})
 
 /** Boxes as [from, to, bottom, top], rounded. */
 const rounded = (boxes: WallBox[]) =>

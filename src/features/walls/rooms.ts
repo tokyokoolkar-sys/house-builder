@@ -9,6 +9,12 @@ export interface Room {
   id: string
   /** wound so that signedArea is positive; the first point is not repeated */
   polygon: Vec2[]
+  /**
+   * The same boundary as corners joined by edges, wound the same way: edge i runs
+   * from nodes[i] to nodes[(i + 1) % n] and bends by bulges[i] (as Wall.bulge).
+   * Straight edges in one line are merged, so a plain rectangle has 4 nodes.
+   */
+  outline: { nodes: Vec2[]; bulges: number[] }
   wallIds: Id[]
 }
 
@@ -22,6 +28,9 @@ interface HalfEdge {
   /** vertex keys */
   from: string
   to: string
+  /** where it starts, and how it bends on the way (as Wall.bulge) */
+  start: Vec2
+  bulge: number
   /** the sampled stretch, without the point at `to` */
   points: Vec2[]
   /** the direction it sets off in */
@@ -81,8 +90,24 @@ function buildGraph(walls: readonly Wall[]): Graph {
       // Sampled once, so the rooms on both sides of a wall share their points exactly.
       const points = polyline(piece)
       const back = { a: piece.b, b: piece.a, bulge: -bulge }
-      const there = { wallId: wall.id, from, to, points: points.slice(0, -1), ...setOff(piece) } as HalfEdge
-      const here = { wallId: wall.id, from: to, to: from, points: points.slice(1).reverse(), ...setOff(back) } as HalfEdge
+      const there = {
+        wallId: wall.id,
+        from,
+        to,
+        start: piece.a,
+        bulge,
+        points: points.slice(0, -1),
+        ...setOff(piece),
+      } as HalfEdge
+      const here = {
+        wallId: wall.id,
+        from: to,
+        to: from,
+        start: piece.b,
+        bulge: -bulge,
+        points: points.slice(1).reverse(),
+        ...setOff(back),
+      } as HalfEdge
       there.twin = here
       here.twin = there
       graph.get(from)!.push(there)
@@ -142,6 +167,27 @@ function fromLowest(polygon: Vec2[]): Vec2[] {
   return [...polygon.slice(first), ...polygon.slice(0, first)]
 }
 
+/** Corners and bends of a boundary, with a straight run through a junction merged into one edge. */
+function outlineOf(boundary: readonly HalfEdge[]): Room['outline'] {
+  const nodes: Vec2[] = []
+  const bulges: number[] = []
+  boundary.forEach((edge, i) => {
+    const before = boundary[(i + boundary.length - 1) % boundary.length]
+    const passesStraight =
+      boundary.length > 3 && edge.bulge === 0 && before.bulge === 0 && Math.abs(turn(before, edge)) <= SAME_HEADING
+    if (passesStraight) return
+    nodes.push({ ...edge.start })
+    bulges.push(edge.bulge)
+  })
+  return { nodes, bulges }
+}
+
+/** The heading change from one straight edge into the next, in radians. */
+function turn(before: HalfEdge, edge: HalfEdge): number {
+  const delta = edge.heading - before.heading
+  return Math.atan2(Math.sin(delta), Math.cos(delta))
+}
+
 export function computeRooms(doc: HouseDoc): Room[] {
   const rooms: Room[] = []
   for (const face of traceFaces(buildGraph(Object.values(doc.walls)))) {
@@ -150,7 +196,7 @@ export function computeRooms(doc: HouseDoc): Room[] {
     // The outer face of each group of walls is wound the other way, so it is negative.
     if (signedArea(polygon) < MIN_ROOM_AREA) continue
     const wallIds = [...new Set(boundary.map((edge) => edge.wallId))].sort()
-    rooms.push({ id: wallIds.join('|'), polygon: fromLowest(polygon), wallIds })
+    rooms.push({ id: wallIds.join('|'), polygon: fromLowest(polygon), outline: outlineOf(boundary), wallIds })
   }
   return rooms.sort((p, q) => (p.id < q.id ? -1 : 1))
 }

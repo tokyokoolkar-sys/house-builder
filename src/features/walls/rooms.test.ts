@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
-import { signedArea } from '../../core/geometry'
+import { distance, signedArea } from '../../core/geometry'
 import type { HouseDoc } from '../../core/types'
 import { insertWalls, type Segment } from './graph'
 import { roomSegments, wallSegments } from './drawing'
-import { computeRooms } from './rooms'
+import { computeRooms, type Room } from './rooms'
 import { roomsFor } from './useRooms'
-import { at, docWith, type Ends } from './testDocs'
+import { at, docWith, wall, type Ends } from './testDocs'
+import { wallMidpoint } from './wallMath'
 
 type Draw = ['room' | 'wall', ...Ends]
 
@@ -284,5 +285,51 @@ describe('roomsFor', () => {
     const moved = structuredClone(doc)
     Object.values(moved.walls)[0][end].x += 1
     expect(roomsFor(moved)).not.toBe(rooms)
+  })
+})
+
+describe('a room outline', () => {
+  const outlineOf = (doc: HouseDoc, i = 0) => computeRooms(doc)[i].outline
+
+  it('gives a drawn rectangle its 4 corners and straight edges, wound like the polygon', () => {
+    const { nodes, bulges } = outlineOf(draw(['room', 0, 0, 4, 3]))
+    expect(nodes).toHaveLength(4)
+    expect(bulges).toEqual([0, 0, 0, 0])
+    expect(signedArea(nodes)).toBeCloseTo(12)
+  })
+
+  it('merges a straight side that a T-junction splits', () => {
+    // The stub on the north side splits it at (2, 0) without making a room.
+    const doc = draw(['room', 0, 0, 4, 3], ['wall', 2, 0, 2, -2])
+    const { nodes } = outlineOf(doc)
+    expect(nodes.map(({ x, z }) => `${x},${z}`).sort()).toEqual(['0,0', '0,3', '4,0', '4,3'])
+  })
+
+  /** Each arc's midpoint, from its nodes and bulge, lies on the room's sampled boundary. */
+  const expectArcsOnBoundary = (room: Room) => {
+    const { nodes, bulges } = room.outline
+    bulges.forEach((bulge, i) => {
+      if (bulge === 0) return
+      const middle = wallMidpoint({ ...wall('x', [0, 0, 1, 0]), a: nodes[i], b: nodes[(i + 1) % nodes.length], bulge })
+      const nearest = Math.min(...room.polygon.map((p) => distance(p, middle)))
+      expect(nearest).toBeLessThan(0.15)
+    })
+  }
+
+  it('gives a round room 2 points joined by two arcs bowing out to opposite sides', () => {
+    const [room] = computeRooms(build(emptyDoc(), ...circle(0, 0, 3)))
+    expect(room.outline.nodes).toHaveLength(2)
+    expect(room.outline.bulges.map((b) => Math.abs(b))).toEqual([expect.closeTo(3, 9), expect.closeTo(3, 9)])
+    expectArcsOnBoundary(room)
+  })
+
+  it('keeps the curve of a curved wall that splits a rectangle, bowing the way the room does', () => {
+    const rooms = computeRooms(build(draw(['room', 0, 0, 4, 4]), [at(0, 2), at(4, 2), 1]))
+    expect(rooms).toHaveLength(2)
+    for (const room of rooms) {
+      expect(room.outline.nodes).toHaveLength(4)
+      expect(room.outline.bulges.filter((b) => b !== 0).map((b) => Math.abs(b))).toEqual([expect.closeTo(1, 9)])
+      expectArcsOnBoundary(room)
+    }
   })
 })

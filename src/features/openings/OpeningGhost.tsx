@@ -1,6 +1,6 @@
 // The translucent preview of an opening: under the cursor while placing, or where a dragged opening would land.
 // The door leaf and handle are drawn solid, so R shows which face and hand the door takes.
-import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, OPENING_SIZES } from '../../core/constants'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { openingPlacement } from '../walls'
@@ -16,7 +16,7 @@ const noRaycast = () => null
 export function OpeningGhost() {
   const ghost = useOpeningGhost((s) => s.ghost)
   const doc = useHouse((s) => s.doc)
-  const placingKind = useUI((s) => s.openingKind)
+  const placingSpec = useUI((s) => s.openingSpec)
   const placingFlip = useUI((s) => s.openingFlip)
   if (!ghost) return null
 
@@ -26,12 +26,12 @@ export function OpeningGhost() {
   // A press that has not moved yet is a click: no ghost, the opening stays put.
   if (moving && moving.offset === ghost.offset) return null
 
-  const kind = moving?.kind ?? placingKind
+  const spec = moving ?? placingSpec
   const flip = moving?.flip ?? placingFlip
-  const valid = isValidPlacement(doc, wall.id, kind, ghost.offset, ghost.movingId ?? undefined)
-  const { width, height, sill } = OPENING_SIZES[kind]
+  const valid = isValidPlacement(doc, wall.id, spec.width, ghost.offset, ghost.movingId ?? undefined)
+  const { width, height, sill } = spec
   const tint = valid ? COLOR_POP : COLOR_INVALID
-  const leaves = openingParts(kind, flip).filter((part) => part.material === 'wood' || part.material === 'brass')
+  const leaves = openingParts(spec, flip).filter((part) => part.material === 'wood' || part.material === 'brass')
 
   const { center, rotationY } = openingPlacement(wall, ghost.offset, width)
   return (

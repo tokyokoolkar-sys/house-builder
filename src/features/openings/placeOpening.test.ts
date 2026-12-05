@@ -43,7 +43,8 @@ describe('placing from a pointer on an opening', () => {
       draft.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
     })
     useHouse.getState().load(useHouse.getState().doc)
-    useUI.setState({ openingKind: 'door', openingFlip: true })
+    useUI.getState().setOpeningPreset('door')
+    useUI.setState({ openingFlip: true })
     useOpeningGhost.getState().hide()
   })
 
@@ -55,7 +56,7 @@ describe('placing from a pointer on an opening', () => {
   it('a valid click commits one placement with the current flip', () => {
     placeOpeningAt('w', 2)
     const { doc, past } = useHouse.getState()
-    expect(Object.values(doc.openings)).toEqual([expect.objectContaining({ wallId: 'w', kind: 'door', offset: 2, flip: true })])
+    expect(Object.values(doc.openings)).toEqual([expect.objectContaining({ wallId: 'w', fill: 'door', width: 0.9, height: 2.1, sill: 0, offset: 2, flip: true })])
     expect(past.map((entry) => entry.label)).toEqual(['Place door'])
   })
 

@@ -1,4 +1,5 @@
 import type { FeatureDef } from '../core/types'
+import { columnsFeature } from './columns'
 import { floorsFeature } from './floors'
 import { openingsFeature } from './openings'
 import { paintFeature } from './paint'
@@ -12,4 +13,5 @@ export const features: readonly FeatureDef[] = [
   floorsFeature,
   roofsFeature,
   paintFeature,
+  columnsFeature,
 ]

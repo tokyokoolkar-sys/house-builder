@@ -20,6 +20,16 @@ export {
   type WallHit,
 } from './wallMath'
 export { useWallPointer } from './wallPointer'
+// Circular-arc math on any { a, b, bulge }, for roof edges that bend like walls.
+export {
+  arcOf,
+  closestAlong as curveClosestAlong,
+  arcLength as curveLength,
+  pointAt as curvePointAt,
+  polyline as curvePolyline,
+  type Arc,
+  type Curve,
+} from './arc'
 
 export const wallsFeature: FeatureDef = {
   tools: [

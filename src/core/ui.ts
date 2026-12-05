@@ -1,10 +1,24 @@
 import { create } from 'zustand'
-import { CUTAWAY_MODES, ROOF_PITCH_DEFAULT, ROOF_PITCH_MAX, ROOF_PITCH_MIN, TOAST_MS } from './constants'
+import {
+  COLUMN_WIDTH_DEFAULT,
+  CUTAWAY_MODES,
+  OPENING_PRESETS,
+  ROOF_OVERHANG,
+  ROOF_PITCH_DEFAULT,
+  ROOF_PITCH_MAX,
+  ROOF_PITCH_MIN,
+  ROOF_SLAB_DEFAULT,
+  TOAST_MS,
+  WALL_HEIGHT,
+} from './constants'
 import type {
   CutawayMode,
   FloorMaterial,
+  Column,
   HoveredNode,
-  OpeningKind,
+  OpeningPreset,
+  OpeningSpec,
+  RoofShape,
   RoofStyle,
   Selection,
   ToolId,
@@ -16,6 +30,9 @@ export interface Toast {
   id: number
   message: string
 }
+
+export type RoofSettings = Pick<RoofShape, 'overhang' | 'baseOffset' | 'slabThickness'>
+export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height'>
 
 interface UIState {
   tool: ToolId
@@ -31,13 +48,20 @@ interface UIState {
    */
   pointerWorld: Vec3 | null
 
-  openingKind: OpeningKind
+  /** the preset last chosen in the opening tool's card */
+  openingPreset: OpeningPreset
+  /** what the opening tool places next: the preset's spec, as changed in the card */
+  openingSpec: OpeningSpec
   openingFlip: boolean
   floorMaterial: FloorMaterial
   roofStyle: RoofStyle
   roofPitchDeg: number
   roofRidgeAlongFirstEdge: boolean
+  /** what the roof tool gives a new roof */
+  roofSettings: RoofSettings
   paintColor: WallColor
+  /** what the column tool places next */
+  columnSettings: ColumnSettings
 
   toasts: Toast[]
 
@@ -48,13 +72,17 @@ interface UIState {
   toggleTopDown: () => void
   setSelection: (selection: Selection | null) => void
   setHoveredNode: (hoveredNode: HoveredNode | null) => void
-  setOpeningKind: (kind: OpeningKind) => void
+  /** Also resets openingSpec to the preset's. */
+  setOpeningPreset: (preset: OpeningPreset) => void
+  setOpeningSpec: (patch: Partial<OpeningSpec>) => void
   toggleOpeningFlip: () => void
   setFloorMaterial: (material: FloorMaterial) => void
   setRoofStyle: (style: RoofStyle) => void
   setRoofPitchDeg: (deg: number) => void
   toggleRoofRidge: () => void
+  setRoofSettings: (patch: Partial<RoofSettings>) => void
   setPaintColor: (color: WallColor) => void
+  setColumnSettings: (patch: Partial<ColumnSettings>) => void
   toast: (message: string) => void
 }
 
@@ -71,13 +99,16 @@ export const useUI = create<UIState>()((set) => ({
   hoveredNode: null,
   pointerWorld: null,
 
-  openingKind: 'door',
+  openingPreset: 'door',
+  openingSpec: structuredClone(OPENING_PRESETS.door),
   openingFlip: false,
   floorMaterial: 'oak',
   roofStyle: 'flat',
   roofPitchDeg: ROOF_PITCH_DEFAULT,
   roofRidgeAlongFirstEdge: true,
+  roofSettings: { overhang: ROOF_OVERHANG, baseOffset: 0, slabThickness: ROOF_SLAB_DEFAULT },
   paintColor: 'sage',
+  columnSettings: { section: 'square', width: COLUMN_WIDTH_DEFAULT, height: WALL_HEIGHT },
 
   toasts: [],
 
@@ -91,13 +122,16 @@ export const useUI = create<UIState>()((set) => ({
   toggleTopDown: () => set((s) => ({ topDown: !s.topDown })),
   setSelection: (selection) => set({ selection }),
   setHoveredNode: (hoveredNode) => set({ hoveredNode }),
-  setOpeningKind: (openingKind) => set({ openingKind }),
+  setOpeningPreset: (openingPreset) => set({ openingPreset, openingSpec: structuredClone(OPENING_PRESETS[openingPreset]) }),
+  setOpeningSpec: (patch) => set((s) => ({ openingSpec: { ...s.openingSpec, ...patch } })),
   toggleOpeningFlip: () => set((s) => ({ openingFlip: !s.openingFlip })),
   setFloorMaterial: (floorMaterial) => set({ floorMaterial }),
   setRoofStyle: (roofStyle) => set({ roofStyle }),
   setRoofPitchDeg: (deg) => set({ roofPitchDeg: Math.min(ROOF_PITCH_MAX, Math.max(ROOF_PITCH_MIN, deg)) }),
   toggleRoofRidge: () => set((s) => ({ roofRidgeAlongFirstEdge: !s.roofRidgeAlongFirstEdge })),
+  setRoofSettings: (patch) => set((s) => ({ roofSettings: { ...s.roofSettings, ...patch } })),
   setPaintColor: (paintColor) => set({ paintColor }),
+  setColumnSettings: (patch) => set((s) => ({ columnSettings: { ...s.columnSettings, ...patch } })),
 
   toast: (message) => {
     const id = nextToastId++

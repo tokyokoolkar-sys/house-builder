@@ -16,6 +16,6 @@ export function releaseOffset(doc: HouseDoc, ghost: OpeningGhost | null, id: Id)
   if (!ghost || ghost.movingId !== id) return null
   const opening = doc.openings[id]
   if (!opening || opening.offset === ghost.offset) return null
-  if (!isValidPlacement(doc, opening.wallId, opening.kind, ghost.offset, id)) return null
+  if (!isValidPlacement(doc, opening.wallId, opening.width, ghost.offset, id)) return null
   return ghost.offset
 }

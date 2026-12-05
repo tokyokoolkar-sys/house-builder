@@ -253,6 +253,52 @@ Settled with the user in a grill on 2026-12-05 (Q1–Q16). Everything above stil
 
 In the browser, blur on and blur off: an L-shaped house with one 45° corner; a window on that diagonal wall; a round tower from two half-circle walls, with a door; a curved wall crossing a room and splitting it into two rooms; auto floors following the curves; a gable roof on a 45° rectangle. It looks right from every side; undo, redo and reload restore it exactly. The three fixes are confirmed in the browser. Typecheck, lint, tests and build pass.
 
-## Out of scope (v3+)
+## v3: curved roofs, holes and windows, columns (grilled 2026-12-05)
 
-Curved edges on drawn floors and roofs, flat roofs over curved rooms, bent doors and windows, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, automatic roofs, hip roofs, furniture, characters, money, a second storey.
+Storeys and floor height are v4 (own grill). Phase A (orchestrator, on `main`) settled the shared ground below; builders work only in their own folder.
+
+### Phase A (done, on main)
+
+- Save format `version: 2`. `parseDoc` reads v1 and v2; a v1 house migrates on load and looks unchanged: each opening `kind` becomes `OPENING_PRESETS[kind]` (size, sill, fill, `classic`, panes; the tall window is 1 × 2 panes); each roof gets `bulges` all 0, `overhang` 0.3, `baseOffset` 0, `slabThickness` 0.2; `columns` is `{}`.
+- `Opening` = place (`wallId`, `offset`, `flip`) + `OpeningSpec` (`width`, `height`, `sill`, `fill: 'none'|'door'|'doubleDoor'|'glass'`, `style: 'classic'|'modern'`, `panes: { across 1..4, down 1..3 }`). `style` and `panes` matter only for glass.
+- `RoofShape` gains `bulges` (one per edge, edge i = nodes[i] → nodes[i+1 mod n], same meaning and sign as `Wall.bulge`), `overhang` (0..1), `baseOffset` (−1..1, metres from `WALL_HEIGHT`), `slabThickness` (0.1..0.5, flat only); `RoofStyle` adds `'cone'`. A roof outline is ≥ 3 nodes, or exactly 2 nodes joined by two curved edges.
+- `Column { id, at, section: 'square'|'round', width 0.1..0.6, height 0.5..6 }` in `doc.columns`; `ToolId` `'column'` on hotkey 8; `SelectionKind` `'column'`. Generic delete works for columns.
+- `useUI`: `openingPreset` + `openingSpec` (`setOpeningPreset` resets the spec, `setOpeningSpec(patch)`), `roofSettings` (`overhang`, `baseOffset`, `slabThickness`; `setRoofSettings`), `columnSettings` (`section`, `width`, `height`; `setColumnSettings`).
+- `FeatureDef.selectionOptions`: a feature may give a card (`{ label, Options }`) per selection kind; under the select tool, a selected object's card replaces the hint.
+- `Room.outline: { nodes, bulges }`: the room boundary as corners and edges, wound like `polygon`, straight runs through a junction merged. Walls export `arcOf`, `curvePointAt`, `curveClosestAlong`, `curveLength`, `curvePolyline` for any `{ a, b, bulge }`.
+- `store.deleteShapeNode` on a roof joins the two edges at the removed node into one straight edge.
+- `OPENING_END_MARGIN` is 0.1 m.
+
+### Roofs (roofs builder)
+
+- **Curved edges.** Select tool, roof selected (not gable): a handle at each edge's middle. Dragging it sets that edge's bulge like a wall bend (horizontal plane at the roof's base height, signed distance from the chord midpoint along the chord's left normal, snapped 0.25 m, clamped ±chord/2, 0 within ±0.125 m). If a wall joins the same two points (ends within 1 cm) and the dragged bulge is within 0.3 m of that wall's bulge (sign matched to the edge's direction), it snaps exactly to it. One commit `"Bend roof edge"` on release; invalid (outline crosses itself) shows red and reverts. Double-click straightens. Esc reverts.
+- **Node snapping** (draw and drag): wall ends, curved-wall arc midpoints and column centres within 0.3 m, then the closest point on any curved wall within 0.3 m, then the 0.5 m grid; on the lot. Dragging a node keeps its edges' bulges, each clamped to ±(new chord)/2.
+- **Roof this room.** Roof tool options: mode `Points | Room`. In Room mode, hovering a closed room (pointer on the plane at `WALL_HEIGHT`, inside the room polygon) fills it with the preview; click creates a roof from `room.outline` with the current style and settings, one commit `"Roof room"`. Style rules: gable needs the outline to be a 4-point rectangle with straight edges; cone needs a circle. If the chosen style does not fit, the preview is red, the click does nothing and a toast says why. The roof is a one-time copy; moving walls later does not move it.
+- **Cone.** Allowed only when the outline is one full circle: every edge curved, all on the same circle (centres and radii within 1 cm). Surface from the overhung circle up to an apex over the centre, slope = pitch; shingled like the gable slopes, a thin underside. Bending an edge or moving a node so it stops being a circle: red, release reverts.
+- **Overhang** follows arcs: an arc edge offsets as an arc. Flat and cone roofs with curved edges must look round (sample arcs as walls do), not faceted into a few chords.
+- **Settings.** Every roof: `overhang` 0..1 (step 0.05), `baseOffset` −1..1 (step 0.05); gable and cone: pitch 15..60°; flat: `slabThickness` 0.1..0.5 (step 0.05). The roof tool's card sets them for new roofs (`roofSettings`); a selected roof's card (select tool) edits that roof, one commit per change (a slider commits once when released). Gable is greyed out unless the outline is a straight 4-point rectangle; cone unless a circle.
+- **3D handles** on the selected roof: a ridge handle (gable: middle of the ridge; cone: apex) dragged up or down sets the pitch (snapped to 1°, 15..60); an eave handle at the middle of the first edge's outer edge, dragged outward or inward, sets the overhang (snapped 0.05, 0..1). One commit on release, Esc reverts.
+- Node delete: ≥ 3 nodes stay, or 2 with both edges curved; gable refuses as v1; a cone refuses any delete. Undo, redo and reload restore everything.
+
+### Openings (openings builder)
+
+- **Hole rules.** Span ≥ 0.1 m from both wall ends; no overlap with other openings on the wall; width and height ≥ 0.3; `sill + height ≤ 2.9`; doors and double doors: `sill` 0, height 1.9..2.6, width ≥ 0.6 (door) or ≥ 1.0 (double door); glass and holes: `sill ≥ 0`. On curves `flatOpeningFits` as v2. Anything that breaks a rule is red and is not committed.
+- **Resize handles.** Select tool, opening selected: a handle on the left edge, right edge and top edge, and (not for doors) the bottom edge, at the wall's faces, drawn over the wall. Dragging moves that edge along the wall (left/right; the opposite edge stays put, so the offset moves by half the change) or up/down (top changes height; bottom changes sill and height together, the top stays). Edge positions snap to 0.1 m. Red while invalid; release commits `"Resize <fill label>"` or reverts; Esc reverts.
+- **Options card** (opening tool, and the selected opening's card under select): preset row (door, double door, small window, tall window: sets the whole spec), fill (`Hole | Door | Double door | Glass`), width / height / sill steppers (±0.1), and for glass: style `Classic | Modern`, panes across 1..4 and down 1..3. Choosing a door fill sets sill 0 and clamps height and width into the door limits. On a selected opening each change is one commit; a change that would break a rule is refused with a toast saying why.
+- **Looks.** Hole: nothing in it; the cut faces show the wall. Classic glass: v1's wooden frame and ledge, with bars between panes. Modern glass: a 0.03 m dark steel frame (`#1f2226`, slightly metallic), no ledge, 0.02 m bars between panes, the same glass. Doors as v1, at their new size (leaf and handle placement scale with the hole).
+- The ghost shows the spec being placed, at its size. Undo, redo and reload restore every change.
+
+### Columns (columns builder)
+
+- **Column tool** (hotkey 8): a ghost column follows the ground pointer, snapped to wall ends within 0.3 m, else the 0.5 m grid, on the lot. Click places one with `columnSettings`, commit `"Place column"`. The card: section `Square | Round`, width (0.1..0.6, step 0.05), height (0.5..6, step 0.1).
+- **Look.** Dark steel (`#2b2e33`, metalness ~0.7, roughness ~0.35), casts and receives shadows, standing on the ground. Square = box; round = cylinder (24 sides). Under cutaway `down` a column is drawn at most 0.3 m tall, like walls.
+- **Select tool.** Click a column to select it (pop-colour highlight as other features). Drag its body to move it (same snapping; one commit `"Move column"` on release). A handle on top sets height (vertical drag, snapped 0.1, 0.5..6); a handle on one side sets width (snapped 0.05, 0.1..0.6). Esc reverts a drag. Del deletes. The selected column's card edits section, width and height, one commit per change.
+- Columns take pointer events only under the select tool; under other tools they neither react nor block. They never split walls or rooms and do not change auto floors. Placement is free: inside a room, outside, or overlapping a wall.
+
+### Done for v3
+
+In the browser, blur on and off: a round tower roofed with one click in Room mode as a cone; a flat roof with one curved edge along a curved wall; a gable with 0.6 m overhang whose pitch is changed by dragging the ridge; a bare hole and a modern 4 × 2-pane window resized by handles on one wall; a door made taller; a four-column carport with a flat roof snapped to the column centres; an old v2 save that loads looking unchanged. Undo, redo and reload restore every one. Typecheck, lint, tests and build pass.
+
+## Out of scope (v4+)
+
+Storeys and per-storey floor height (v4), hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.

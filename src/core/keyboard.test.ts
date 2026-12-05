@@ -60,12 +60,14 @@ describe('Delete key precedence', () => {
 })
 
 describe('shortcuts', () => {
-  it('switches tools with 1 to 7', () => {
+  it('switches tools with 1 to 8', () => {
     press('7')
     expect(useUI.getState().tool).toBe('paint')
+    press('8')
+    expect(useUI.getState().tool).toBe('column')
     press('2')
     expect(useUI.getState().tool).toBe('wall')
-    press('8')
+    press('9')
     expect(useUI.getState().tool).toBe('wall')
   })
 

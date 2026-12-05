@@ -5,7 +5,7 @@ import type { Id, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { wallLength } from '../walls'
 import { useOpeningGhost } from './ghostStore'
-import { isValidPlacement, OPENING_LABELS, snapOffset } from './placement'
+import { FILL_LABELS, isValidPlacement, snapOffset } from './placement'
 
 /** Shows the ghost at the snapped spot under along (metres from the wall's a end). */
 export function hoverOpeningAt(wallId: Id, along: number): void {
@@ -19,13 +19,13 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   const { doc, commit } = useHouse.getState()
   const wall = doc.walls[wallId]
   if (!wall) return
-  const { openingKind, openingFlip } = useUI.getState()
+  const { openingSpec, openingFlip } = useUI.getState()
   const offset = snapOffset(along, wallLength(wall))
   // Invalid spots show red as the ghost, and a click there does nothing.
-  if (!isValidPlacement(doc, wallId, openingKind, offset)) return
+  if (!isValidPlacement(doc, wallId, openingSpec.width, offset)) return
   const id = crypto.randomUUID()
-  commit(`Place ${OPENING_LABELS[openingKind].toLowerCase()}`, (draft) => {
-    draft.openings[id] = { id, wallId, kind: openingKind, offset, flip: openingFlip }
+  commit(`Place ${FILL_LABELS[openingSpec.fill].toLowerCase()}`, (draft) => {
+    draft.openings[id] = { id, wallId, offset, flip: openingFlip, ...structuredClone(openingSpec) }
   })
 }
 

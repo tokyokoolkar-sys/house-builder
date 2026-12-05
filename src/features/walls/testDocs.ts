@@ -1,6 +1,7 @@
 // Hand-built documents for this folder's tests.
+import { OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
-import type { HouseDoc, Id, OpeningKind, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, OpeningPreset, Vec2, Wall } from '../../core/types'
 
 export const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -21,7 +22,7 @@ export function docWith(walls: Record<Id, Ends>): HouseDoc {
   return doc
 }
 
-export function addOpening(doc: HouseDoc, id: Id, wallId: Id, offset: number, kind: OpeningKind = 'door'): HouseDoc {
-  doc.openings[id] = { id, wallId, kind, offset, flip: false }
+export function addOpening(doc: HouseDoc, id: Id, wallId: Id, offset: number, preset: OpeningPreset = 'door'): HouseDoc {
+  doc.openings[id] = { id, wallId, offset, flip: false, ...structuredClone(OPENING_PRESETS[preset]) }
   return doc
 }

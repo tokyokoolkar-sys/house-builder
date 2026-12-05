@@ -1,4 +1,15 @@
-import type { CutawayMode, FloorMaterial, OpeningKind, RoofStyle, ToolId, WallColor } from './types'
+import type {
+  ColumnSection,
+  CutawayMode,
+  FloorMaterial,
+  OpeningFill,
+  OpeningPreset,
+  OpeningSpec,
+  RoofStyle,
+  ToolId,
+  WallColor,
+  WindowStyle,
+} from './types'
 
 // World, in metres. The lot spans x and z in [-LOT_HALF, LOT_HALF].
 export const LOT_SIZE = 24
@@ -20,15 +31,29 @@ export const SHAPE_GRID_STEP = 0.5
 export const SNAP_RADIUS = 0.3
 export const OPENING_SNAP_STEP = 0.25
 /** an opening's span stays this far from both wall ends */
-export const OPENING_END_MARGIN = 0.15
+export const OPENING_END_MARGIN = 0.1
 
-export const OPENING_KINDS: readonly OpeningKind[] = ['door', 'doubleDoor', 'windowSmall', 'windowTall']
-export const OPENING_SIZES: Record<OpeningKind, { width: number; height: number; sill: number }> = {
-  door: { width: 0.9, height: 2.1, sill: 0 },
-  doubleDoor: { width: 1.6, height: 2.1, sill: 0 },
-  windowSmall: { width: 0.8, height: 0.8, sill: 1.2 },
-  windowTall: { width: 0.8, height: 1.6, sill: 0.6 },
+export const OPENING_PRESETS_LIST: readonly OpeningPreset[] = ['door', 'doubleDoor', 'windowSmall', 'windowTall']
+const ONE_PANE = { across: 1, down: 1 }
+/** What each preset places. v1's fixed kinds, so a v1 save migrates to exactly these. */
+export const OPENING_PRESETS: Record<OpeningPreset, OpeningSpec> = {
+  door: { width: 0.9, height: 2.1, sill: 0, fill: 'door', style: 'classic', panes: ONE_PANE },
+  doubleDoor: { width: 1.6, height: 2.1, sill: 0, fill: 'doubleDoor', style: 'classic', panes: ONE_PANE },
+  windowSmall: { width: 0.8, height: 0.8, sill: 1.2, fill: 'glass', style: 'classic', panes: ONE_PANE },
+  // v1's tall window had one cross bar at half height: two panes down.
+  windowTall: { width: 0.8, height: 1.6, sill: 0.6, fill: 'glass', style: 'classic', panes: { across: 1, down: 2 } },
 }
+export const OPENING_FILLS: readonly OpeningFill[] = ['none', 'door', 'doubleDoor', 'glass']
+export const WINDOW_STYLES: readonly WindowStyle[] = ['classic', 'modern']
+/** sizes snap to this while resizing */
+export const OPENING_SIZE_STEP = 0.1
+export const OPENING_MIN_SIZE = 0.3
+/** sill + height stays at or below this, so a strip of wall always remains on top */
+export const OPENING_MAX_TOP = 2.9
+export const DOOR_MIN_HEIGHT = 1.9
+export const DOOR_MAX_HEIGHT = 2.6
+export const PANES_ACROSS_MAX = 4
+export const PANES_DOWN_MAX = 3
 
 export const WALL_COLORS: readonly WallColor[] = ['chalk', 'sand', 'sage', 'clay', 'slate', 'ink']
 export const WALL_COLOR_HEX: Record<WallColor, string> = {
@@ -42,14 +67,28 @@ export const WALL_COLOR_HEX: Record<WallColor, string> = {
 
 export const FLOOR_MATERIALS: readonly FloorMaterial[] = ['oak', 'tile', 'stone', 'concrete']
 
-export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable']
+export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable', 'cone']
 export const ROOF_PITCH_MIN = 15
 export const ROOF_PITCH_MAX = 60
 export const ROOF_PITCH_DEFAULT = 35
+/** the overhang a new roof gets, and every v1 roof had */
 export const ROOF_OVERHANG = 0.3
+export const ROOF_OVERHANG_MAX = 1
+/** baseOffset limits, metres either side of the wall tops */
+export const ROOF_BASE_OFFSET_MAX = 1
+export const ROOF_SLAB_DEFAULT = 0.2
+export const ROOF_SLAB_MIN = 0.1
+export const ROOF_SLAB_MAX = 0.5
+
+export const COLUMN_SECTIONS: readonly ColumnSection[] = ['square', 'round']
+export const COLUMN_WIDTH_DEFAULT = 0.2
+export const COLUMN_WIDTH_MIN = 0.1
+export const COLUMN_WIDTH_MAX = 0.6
+export const COLUMN_HEIGHT_MIN = 0.5
+export const COLUMN_HEIGHT_MAX = 6
 
 /** hotkeys are the 1-based position in this list */
-export const TOOL_IDS: readonly ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint']
+export const TOOL_IDS: readonly ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint', 'column']
 export const CUTAWAY_MODES: readonly CutawayMode[] = ['up', 'cutaway', 'down']
 
 /** the one accent: active tool, selection highlight, primary button */

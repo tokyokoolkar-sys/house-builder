@@ -2,7 +2,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { MeshStandardMaterial } from 'three'
-import { COLOR_POP, OPENING_SIZES } from '../../core/constants'
+import { COLOR_POP } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, ToolId, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -10,7 +10,7 @@ import { openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
 import { openingParts, type PartMaterial } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
 import { isDragging, releaseOffset } from './drag'
-import { centreHeight, OPENING_LABELS, offsetUnderRay } from './placement'
+import { centreHeight, FILL_LABELS, offsetUnderRay } from './placement'
 import {
   hoverOpeningAt,
   openingBlocksPointer,
@@ -64,8 +64,8 @@ function finishMove(id: Id): void {
   hide()
   if (offset === null) return
   const { doc, commit } = useHouse.getState()
-  const kind = doc.openings[id].kind
-  commit(`Move ${OPENING_LABELS[kind].toLowerCase()}`, (draft) => {
+  const { fill } = doc.openings[id]
+  commit(`Move ${FILL_LABELS[fill].toLowerCase()}`, (draft) => {
     draft.openings[id].offset = offset
   })
 }
@@ -82,11 +82,10 @@ interface OpeningMeshProps {
 }
 
 function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
-  const { id, wallId, kind, flip, offset } = opening
-  const { width, height, sill } = OPENING_SIZES[kind]
+  const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
   const cutHeight = useWallCutHeight(wallId)
-  const parts = useMemo(() => openingParts(kind, flip), [kind, flip])
+  const parts = useMemo(() => openingParts(opening, flip), [opening, flip])
   // Only once the press has moved does the opening give way to its ghost.
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
@@ -98,7 +97,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const onMove = (event: ThreeEvent<PointerEvent>) => {
     if (blocks) event.stopPropagation()
     if (useOpeningGhost.getState().ghost?.movingId === id) {
-      const next = offsetUnderRay(wall, event.ray, centreHeight(kind))
+      const next = offsetUnderRay(wall, event.ray, centreHeight(opening))
       if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
       return
     }

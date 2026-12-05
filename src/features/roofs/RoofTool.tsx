@@ -25,7 +25,7 @@ const up = (p: Vec2, y = WALL_HEIGHT): [number, number, number] => [p.x, y, p.z]
 /** Closes the drafted outline into a roof, or says why it cannot. Returns whether it closed. */
 function closeRoof(): boolean {
   const draft = useRoofDraft.getState()
-  const { roofStyle, roofPitchDeg, roofRidgeAlongFirstEdge, toast } = useUI.getState()
+  const { roofStyle, roofPitchDeg, roofRidgeAlongFirstEdge, roofSettings, toast } = useUI.getState()
   const problem = closingError(draft.nodes, roofStyle)
   if (problem) {
     toast(problem)
@@ -34,7 +34,15 @@ function closeRoof(): boolean {
   const id = crypto.randomUUID()
   const nodes = draft.nodes.map((p) => ({ x: p.x, z: p.z }))
   useHouse.getState().commit('Add roof', (house) => {
-    house.roofs[id] = { id, nodes, style: roofStyle, pitchDeg: roofPitchDeg, ridgeAlongFirstEdge: roofRidgeAlongFirstEdge }
+    house.roofs[id] = {
+      id,
+      nodes,
+      bulges: nodes.map(() => 0),
+      style: roofStyle,
+      pitchDeg: roofPitchDeg,
+      ridgeAlongFirstEdge: roofRidgeAlongFirstEdge,
+      ...roofSettings,
+    }
   })
   draft.setNodes([])
   return true

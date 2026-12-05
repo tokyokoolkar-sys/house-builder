@@ -1,7 +1,7 @@
 // The parts that make up each opening, as boxes. Pure data, so the layout is testable;
 // OpeningMeshes turns each part into a mesh.
-import { OPENING_SIZES, WALL_THICKNESS } from '../../core/constants'
-import type { OpeningKind } from '../../core/types'
+import { WALL_THICKNESS } from '../../core/constants'
+import type { OpeningSpec } from '../../core/types'
 
 export type PartMaterial = 'frame' | 'wood' | 'brass' | 'glass'
 export type Vec3Tuple = [number, number, number]
@@ -41,9 +41,11 @@ const MULLION_DEPTH = 0.03
  * and handles to the other face of the wall (and, for a single door, the other
  * hand). Frames are symmetric, so flip does not change them.
  */
-export function openingParts(kind: OpeningKind, flip: boolean): OpeningPart[] {
-  const { width: w, height: h } = OPENING_SIZES[kind]
+export function openingParts(spec: OpeningSpec, flip: boolean): OpeningPart[] {
+  const { width: w, height: h, fill, panes } = spec
   const parts: OpeningPart[] = []
+  // A bare hole: the wall's cut faces are all there is.
+  if (fill === 'none') return parts
   const frame = (size: Vec3Tuple, position: Vec3Tuple) =>
     parts.push({ material: 'frame', size, position, castShadow: true })
 
@@ -62,14 +64,14 @@ export function openingParts(kind: OpeningKind, flip: boolean): OpeningPart[] {
   const leafY = (leafTop + leafBottom) / 2
   const handleY = -h / 2 + HANDLE_HEIGHT
 
-  if (kind === 'door') {
+  if (fill === 'door') {
     const leafWidth = w - 2 * FRAME_WIDTH - 2 * LEAF_GAP
     parts.push({ material: 'wood', size: [leafWidth, leafHeight, LEAF_THICKNESS], position: [0, leafY, leafZ], castShadow: true })
     // flip mirrors the hand too: the handle moves to the other free edge.
     const hand = flip ? -1 : 1
     const handleX = hand * (leafWidth / 2 - HANDLE_EDGE_INSET)
     parts.push({ material: 'brass', size: HANDLE_SIZE, position: [handleX, handleY, handleZ], castShadow: true })
-  } else if (kind === 'doubleDoor') {
+  } else if (fill === 'doubleDoor') {
     const leafWidth = (w - 2 * FRAME_WIDTH - 2 * LEAF_GAP - LEAF_GAP) / 2
     for (const side of [-1, 1]) {
       const x = side * (leafWidth / 2 + LEAF_GAP / 2)
@@ -92,8 +94,14 @@ export function openingParts(kind: OpeningKind, flip: boolean): OpeningPart[] {
       position: [0, 0, 0],
       castShadow: false,
     })
-    if (kind === 'windowTall') {
-      frame([w - 2 * FRAME_WIDTH, MULLION_HEIGHT, MULLION_DEPTH], [0, 0, 0])
+    // Bars between panes, evenly spaced inside the frame.
+    const innerW = w - 2 * FRAME_WIDTH
+    const innerH = h - 2 * FRAME_WIDTH
+    for (let i = 1; i < panes.down; i++) {
+      frame([innerW, MULLION_HEIGHT, MULLION_DEPTH], [0, -innerH / 2 + (innerH * i) / panes.down, 0])
+    }
+    for (let i = 1; i < panes.across; i++) {
+      frame([MULLION_HEIGHT, innerH, MULLION_DEPTH], [-innerW / 2 + (innerW * i) / panes.across, 0, 0])
     }
   }
   return parts

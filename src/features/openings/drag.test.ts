@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Opening } from '../../core/types'
 import type { OpeningGhost } from './ghostStore'
@@ -8,8 +9,8 @@ import { isDragging, releaseOffset } from './drag'
 function house(): HouseDoc {
   const doc = emptyDoc()
   doc.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
-  const door: Opening = { id: 'd', wallId: 'w', kind: 'door', offset: 2, flip: false }
-  const window: Opening = { id: 'x', wallId: 'w', kind: 'windowSmall', offset: 3.5, flip: false }
+  const door: Opening = { id: 'd', wallId: 'w', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+  const window: Opening = { id: 'x', wallId: 'w', offset: 3.5, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
   doc.openings.d = door
   doc.openings.x = window
   return doc

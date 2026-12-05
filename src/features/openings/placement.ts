@@ -1,8 +1,8 @@
 // Where an opening may sit on a wall. Pure, so the placement tool, the drag and the tests agree.
 import type { Ray } from 'three'
 import { Plane, Vector3 } from 'three'
-import { OPENING_END_MARGIN, OPENING_SIZES, OPENING_SNAP_STEP } from '../../core/constants'
-import type { HouseDoc, Id, OpeningKind, Vec2, Wall } from '../../core/types'
+import { OPENING_END_MARGIN, OPENING_SNAP_STEP } from '../../core/constants'
+import type { HouseDoc, Id, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
 import { FRAME_DEPTH } from './openingModel'
@@ -10,11 +10,19 @@ import { FRAME_DEPTH } from './openingModel'
 /** Float noise allowed at the edges, so a span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
 
-export const OPENING_LABELS: Record<OpeningKind, string> = {
+export const OPENING_LABELS: Record<OpeningPreset, string> = {
   door: 'Door',
   doubleDoor: 'Double door',
   windowSmall: 'Small window',
   windowTall: 'Tall window',
+}
+
+/** Names an opening by what fills it, for undo labels. */
+export const FILL_LABELS: Record<OpeningFill, string> = {
+  none: 'Hole',
+  door: 'Door',
+  doubleDoor: 'Double door',
+  glass: 'Window',
 }
 
 /** Rounds to the snap step and keeps the centre on the wall. */
@@ -29,9 +37,9 @@ export interface Span {
   end: number
 }
 
-/** The metres of wall an opening of this kind takes, centred on offset. */
-export function spanOf(kind: OpeningKind, offset: number): Span {
-  const half = OPENING_SIZES[kind].width / 2
+/** The metres of wall an opening this wide takes, centred on offset. */
+export function spanOf(width: number, offset: number): Span {
+  const half = width / 2
   return { start: offset - half, end: offset + half }
 }
 
@@ -43,20 +51,20 @@ export function spanOf(kind: OpeningKind, offset: number): Span {
 export function isValidPlacement(
   doc: HouseDoc,
   wallId: Id,
-  kind: OpeningKind,
+  width: number,
   offset: number,
   ignoreId?: Id,
 ): boolean {
   const wall = doc.walls[wallId]
   if (!wall) return false
-  const span = spanOf(kind, offset)
+  const span = spanOf(width, offset)
   const length = wallLength(wall)
   if (span.start < OPENING_END_MARGIN - EPSILON || span.end > length - OPENING_END_MARGIN + EPSILON) return false
-  if (!flatOpeningFits(wall, offset, OPENING_SIZES[kind].width)) return false
+  if (!flatOpeningFits(wall, offset, width)) return false
 
   for (const other of Object.values(doc.openings)) {
     if (other.wallId !== wallId || other.id === ignoreId) continue
-    const taken = spanOf(other.kind, other.offset)
+    const taken = spanOf(other.width, other.offset)
     if (span.start < taken.end - EPSILON && taken.start < span.end - EPSILON) return false
   }
   return true
@@ -74,8 +82,7 @@ export function ghostDepth(wall: Wall, offset: number, width: number): number {
 }
 
 /** Height of an opening's centre: where a drag reads the pointer. */
-export function centreHeight(kind: OpeningKind): number {
-  const { height, sill } = OPENING_SIZES[kind]
+export function centreHeight({ height, sill }: Pick<OpeningSpec, 'height' | 'sill'>): number {
   return sill + height / 2
 }
 
