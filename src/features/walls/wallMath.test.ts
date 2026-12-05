@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   flatOpeningFits,
   openingPlacement,
+  wallClosestAlong,
   wallDirection,
   wallHit,
   wallLeftNormal,
@@ -99,6 +100,21 @@ describe('curved walls', () => {
     expect(wallLeftNormalAt(tight, 0).x).toBeCloseTo(-1)
     expect(wallPolyline(east)).toEqual([east.a, east.b])
     expect(wallPolyline(tight)).toHaveLength(27)
+  })
+
+  it('finds how far along a straight wall is closest to a point, held within its ends', () => {
+    // From (1,1) east to (5,1).
+    expect(wallClosestAlong(east, { x: 3.5, z: 4 })).toBeCloseTo(2.5)
+    expect(wallClosestAlong(east, { x: -2, z: 1 })).toBe(0)
+    expect(wallClosestAlong(east, { x: 9, z: 0 })).toBe(4)
+  })
+
+  it('finds it by arc length on a curved wall', () => {
+    // A half circle of radius 2 around (2, 0), from (0,0) over (2,-2) to (4,0).
+    expect(wallClosestAlong(tight, { x: 2, z: -5 })).toBeCloseTo(Math.PI)
+    expect(wallClosestAlong(tight, { x: 2 - 3, z: -3 })).toBeCloseTo(Math.PI / 2)
+    expect(wallClosestAlong(tight, { x: 0, z: 1 })).toBe(0)
+    expect(wallClosestAlong(tight, { x: 4, z: 1 })).toBeCloseTo(2 * Math.PI)
   })
 
   it('reports a hit by arc length and by the side of the arc it is on', () => {

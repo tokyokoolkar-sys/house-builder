@@ -8,6 +8,7 @@ export { useRooms } from './useRooms'
 export {
   flatOpeningFits,
   openingPlacement,
+  wallClosestAlong,
   wallDirection,
   wallLeftNormal,
   wallLeftNormalAt,

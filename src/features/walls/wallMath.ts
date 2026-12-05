@@ -41,6 +41,9 @@ export function wallRotationY(wall: Wall): number {
   return Math.atan2(-z, x)
 }
 
+/** Metres along the wall to its point closest to p, within [0, length]. */
+export const wallClosestAlong = (wall: Wall, p: Vec2): number => closestAlong(wall, p)
+
 /** The point on the wall's centre line `along` metres from a. */
 export const wallPointAt = (wall: Wall, along: number): Vec2 => pointAt(wall, along)
 
