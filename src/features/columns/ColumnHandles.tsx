@@ -5,14 +5,15 @@ import { useRef } from 'react'
 import { Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { COLOR_POP } from '../../core/constants'
 import type { Column } from '../../core/types'
-import { beginColumnDrag, endColumnDrag, updateColumnDrag, useColumnDrag } from './columnDrag'
-import { heightFromDrag, widthFromDrag } from './columnRules'
+import { useUI } from '../../core/ui'
+import { beginColumnDrag, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag, type ColumnDragKind } from './columnDrag'
+import { heightFromDrag, visibleHeight, widthFromDrag } from './columnRules'
 
 const HANDLE_RADIUS = 0.09
 /** from far away the handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 14
 
-// Drag planes, both built per move from the column's own centre; module-level to avoid per-event allocation.
+// Drag planes, rebuilt per move from the column's own centre; module-level to avoid per-event allocation.
 const vertical = new Plane()
 const level = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
@@ -60,23 +61,36 @@ function Knob({ position, onPointerDown, onPointerMove }: KnobProps) {
   )
 }
 
+/**
+ * Only the drag this handle started moves the column. The check comes before stopPropagation, so
+ * the body or the other handle, which the pointer may pass over, still receives the event.
+ */
+function activeDrag(kind: ColumnDragKind, id: string) {
+  const { drag } = useColumnDrag.getState()
+  return drag && drag.kind === kind && drag.id === id ? drag : null
+}
+
 export function ColumnHandles({ column }: { column: Column }) {
   // While a handle is dragged, the handles sit where the dragged column is.
   const drawn = useColumnDrag((s) => (s.drag?.id === column.id ? s.drag.column : column))
+  const cutaway = useUI((s) => s.cutaway)
   const { at, width, height } = drawn
+  // Under the down cutaway the column is a stub, so its width handle sits on the stub, not the true height.
+  const widthY = visibleHeight(height, cutaway) / 2
 
-  const press = (event: ThreeEvent<PointerEvent>) => {
+  const pressFor = (kind: ColumnDragKind) => (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0) return
     event.stopPropagation()
-    beginColumnDrag(column, 'Resize column', event.target as Element, event.pointerId)
+    beginColumnDrag(column, kind, event)
   }
 
   // A vertical plane through the column's axis, facing the camera: the height under the pointer is the height.
   const dragHeight = (event: ThreeEvent<PointerEvent>) => {
-    const { drag } = useColumnDrag.getState()
-    if (!drag || drag.id !== column.id) return
+    const drag = activeDrag('height', column.id)
+    if (!drag) return
     event.stopPropagation()
     if (!(event.buttons & 1)) return endColumnDrag(false)
+    if (!pastClickSlop(drag, event)) return
     const centre = drag.column.at
     const toCamera = new Vector3(event.camera.position.x - centre.x, 0, event.camera.position.z - centre.z)
     if (toCamera.lengthSq() === 0) toCamera.set(0, 0, 1)
@@ -87,11 +101,12 @@ export function ColumnHandles({ column }: { column: Column }) {
 
   // A horizontal plane at the width handle's height: the handle stays under the cursor.
   const dragWidth = (event: ThreeEvent<PointerEvent>) => {
-    const { drag } = useColumnDrag.getState()
-    if (!drag || drag.id !== column.id) return
+    const drag = activeDrag('width', column.id)
+    if (!drag) return
     event.stopPropagation()
     if (!(event.buttons & 1)) return endColumnDrag(false)
-    level.constant = -drag.column.height / 2
+    if (!pastClickSlop(drag, event)) return
+    level.constant = -visibleHeight(drag.column.height, useUI.getState().cutaway) / 2
     if (!event.ray.intersectPlane(level, hit)) return
     const distance = Math.hypot(hit.x - drag.column.at.x, hit.z - drag.column.at.z)
     updateColumnDrag({ ...drag.column, width: widthFromDrag(distance) })
@@ -99,8 +114,8 @@ export function ColumnHandles({ column }: { column: Column }) {
 
   return (
     <>
-      <Knob position={[at.x, height, at.z]} onPointerDown={press} onPointerMove={dragHeight} />
-      <Knob position={[at.x + width / 2, height / 2, at.z]} onPointerDown={press} onPointerMove={dragWidth} />
+      <Knob position={[at.x, height, at.z]} onPointerDown={pressFor('height')} onPointerMove={dragHeight} />
+      <Knob position={[at.x + width / 2, widthY, at.z]} onPointerDown={pressFor('width')} onPointerMove={dragWidth} />
     </>
   )
 }

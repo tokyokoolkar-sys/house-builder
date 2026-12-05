@@ -10,7 +10,7 @@ import { endColumnDrag, useColumnDrag } from './columnDrag'
 
 /** Mounted only under the select tool. Leaving the tool, or deselecting, drops a drag in progress. */
 function SelectedColumn() {
-  // Esc takes back a drag in progress; with none, it falls through to clear the selection.
+  // Esc takes back a drag in progress. The select tool's own Escape also clears the selection, as the wall bend handle's Escape does.
   useToolKey('Escape', () => {
     if (!useColumnDrag.getState().drag) return false
     endColumnDrag(false)

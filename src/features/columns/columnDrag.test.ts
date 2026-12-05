@@ -1,11 +1,17 @@
+import type { ThreeEvent } from '@react-three/fiber'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { useHouse } from '../../core/store'
 import { emptyDoc } from '../../core/doc'
+import { useHouse } from '../../core/store'
 import type { Column } from '../../core/types'
-import { beginColumnDrag, endColumnDrag, updateColumnDrag, useColumnDrag } from './columnDrag'
+import { beginColumnDrag, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag, type ColumnDragKind } from './columnDrag'
 
 // The tests run in node: the drag listens on the window and captures the pointer on its element, so both are stubbed.
-const element = { setPointerCapture: () => {}, releasePointerCapture: () => {} } as unknown as Element
+const element = { setPointerCapture: () => {}, releasePointerCapture: () => {} }
+
+/** The parts of a press the drag reads: where it landed, and which element took it. */
+function press(clientX = 0, clientY = 0, point = { x: 1, y: 0, z: 1 }) {
+  return { target: element, pointerId: 1, clientX, clientY, point } as unknown as ThreeEvent<PointerEvent>
+}
 
 const column: Column = { id: 'c1', at: { x: 1, z: 1 }, section: 'square', width: 0.2, height: 3 }
 
@@ -22,9 +28,13 @@ beforeEach(() => {
 
 const columnNow = () => useHouse.getState().doc.columns.c1
 
+function begin(kind: ColumnDragKind) {
+  beginColumnDrag(column, kind, press())
+}
+
 describe('a column drag', () => {
   it('commits a moved column as one undo step, under its label', () => {
-    beginColumnDrag(column, 'Move column', element, 1)
+    begin('move')
     updateColumnDrag({ ...column, at: { x: 2, z: 2 } })
     updateColumnDrag({ ...column, at: { x: 3, z: 3 } })
     endColumnDrag(true)
@@ -36,7 +46,7 @@ describe('a column drag', () => {
   })
 
   it('reverts when abandoned, so nothing is committed', () => {
-    beginColumnDrag(column, 'Resize column', element, 1)
+    begin('height')
     updateColumnDrag({ ...column, height: 5 })
     endColumnDrag(false)
 
@@ -46,18 +56,52 @@ describe('a column drag', () => {
   })
 
   it('commits nothing when the column ends where it started (a click)', () => {
-    beginColumnDrag(column, 'Move column', element, 1)
+    begin('move')
     endColumnDrag(true)
 
     expect(useHouse.getState().past).toHaveLength(0)
   })
 
-  it('commits a resize with its new width and height', () => {
-    beginColumnDrag(column, 'Resize column', element, 1)
-    updateColumnDrag({ ...column, width: 0.4, height: 2.5 })
+  it('commits a width resize under the resize label', () => {
+    begin('width')
+    updateColumnDrag({ ...column, width: 0.4, height: 3 })
     endColumnDrag(true)
 
     expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Resize column'])
-    expect(columnNow()).toMatchObject({ width: 0.4, height: 2.5 })
+    expect(columnNow()).toMatchObject({ width: 0.4, height: 3 })
+  })
+
+  it('commits a height resize with its new height', () => {
+    begin('height')
+    updateColumnDrag({ ...column, height: 2.5 })
+    endColumnDrag(true)
+
+    expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Resize column'])
+    expect(columnNow().height).toBe(2.5)
+  })
+})
+
+describe('a move grip', () => {
+  it('remembers the press height and the column centre relative to the press', () => {
+    // Pressed 2 m up the column, where the ground point under the ray is (0, 0), so the centre sits at (1, 1) from it.
+    beginColumnDrag(column, 'move', press(0, 0, { x: 0, y: 2, z: 0 }))
+    expect(useColumnDrag.getState().drag?.grip).toEqual({ y: 2, offset: { x: 1, z: 1 } })
+    endColumnDrag(false)
+  })
+
+  it('has no grip for a resize', () => {
+    begin('width')
+    expect(useColumnDrag.getState().drag?.grip).toBeNull()
+    endColumnDrag(false)
+  })
+})
+
+describe('pastClickSlop', () => {
+  it('is false until the pointer has travelled more than 4 px from the press', () => {
+    beginColumnDrag(column, 'height', press(100, 100))
+    const drag = useColumnDrag.getState().drag!
+    expect(pastClickSlop(drag, { clientX: 103, clientY: 102 })).toBe(false)
+    expect(pastClickSlop(drag, { clientX: 104, clientY: 104 })).toBe(true)
+    endColumnDrag(false)
   })
 })

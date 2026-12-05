@@ -8,16 +8,15 @@ import { COLOR_POP } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { Column, ColumnSection } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { beginColumnDrag, endColumnDrag, updateColumnDrag, useColumnDrag } from './columnDrag'
+import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const ROUND_SIDES = 24
 const STEEL = '#2b2e33'
 const noRaycast = () => null
 
-const GROUND = new Plane(new Vector3(0, 1, 0), 0)
+/** Re-levelled to the press's height on every move, so the grip stays where it was taken. */
+const gripPlane = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
 /** The column's solid, standing on y = 0. Shared with the placement ghost. */
@@ -46,16 +45,20 @@ function ColumnMesh({ column }: { column: Column }) {
   const press = (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0 || !selected) return
     event.stopPropagation()
-    beginColumnDrag(column, 'Move column', event.target as Element, event.pointerId)
+    beginColumnDrag(column, 'move', event)
   }
   const move = (event: ThreeEvent<PointerEvent>) => {
     const { drag } = useColumnDrag.getState()
-    if (!drag || drag.id !== column.id) return
+    // Checked before stopPropagation: a handle's drag passing over the body must reach the handle.
+    if (!drag || drag.kind !== 'move' || drag.id !== column.id || !drag.grip) return
     event.stopPropagation()
     // The button is no longer down, so the release went unseen: give the drag up, commit nothing.
     if (!(event.buttons & 1)) return endColumnDrag(false)
-    if (!event.ray.intersectPlane(GROUND, hit)) return
-    const at = snapColumnPoint({ x: hit.x, z: hit.z }, useHouse.getState().doc)
+    if (!pastClickSlop(drag, event)) return
+    // The ground point under the pointer, on the press's height: a column pressed high does not jump to the ground behind it.
+    gripPlane.constant = -drag.grip.y
+    if (!event.ray.intersectPlane(gripPlane, hit)) return
+    const at = snapColumnPoint({ x: hit.x + drag.grip.offset.x, z: hit.z + drag.grip.offset.z }, useHouse.getState().doc)
     if (at.x === drag.column.at.x && at.z === drag.column.at.z) return
     updateColumnDrag({ ...drag.column, at })
   }
