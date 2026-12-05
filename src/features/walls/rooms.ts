@@ -1,7 +1,8 @@
 // Rooms are the bounded faces of the planar graph the walls draw. Never stored.
-import { signedArea } from '../../core/geometry'
+import { distance, signedArea } from '../../core/geometry'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
-import { meetingPoints, orderAlong, pointKey, samePoint } from './planar'
+import { arcLength, arcOf, closestAlong, meetingPoints, orderAlong, pointAt, polyline, subBulge, tangentAt, type Curve } from './arc'
+import { pointKey, samePoint, TOLERANCE } from './planar'
 
 export interface Room {
   /** stable: the sorted wall ids, joined */
@@ -12,70 +13,100 @@ export interface Room {
 }
 
 const MIN_ROOM_AREA = 0.5
-
-interface Graph {
-  points: Map<string, Vec2>
-  /** vertex → neighbouring vertex → the wall that joins them */
-  edges: Map<string, Map<string, Id>>
-}
+/** radians; walls leaving a point closer than this are told apart by how they curve */
+const SAME_HEADING = 1e-6
 
 /** A wall stretch walked in one direction. */
 interface HalfEdge {
+  wallId: Id
+  /** vertex keys */
   from: string
   to: string
-  wallId: Id
+  /** the sampled stretch, without the point at `to` */
+  points: Vec2[]
+  /** the direction it sets off in */
+  heading: number
+  /** how fast the heading grows as it goes: 0 straight */
+  curvature: number
+  twin: HalfEdge
 }
 
+/** vertex → the half-edges leaving it, in the order they leave */
+type Graph = Map<string, HalfEdge[]>
+
+function setOff(curve: Curve): Pick<HalfEdge, 'heading' | 'curvature'> {
+  const { x, z } = tangentAt(curve, 0)
+  let heading = Math.atan2(z, x)
+  // Due west must not sort first or last depending on the sign of a zero.
+  if (heading <= SAME_HEADING - Math.PI) heading += 2 * Math.PI
+  const arc = arcOf(curve)
+  return { heading, curvature: arc ? Math.sign(arc.sweep) / arc.radius : 0 }
+}
+
+// Where two set off the same way, the one curving to the smaller angle comes first.
+const leavingOrder = (p: HalfEdge, q: HalfEdge) =>
+  Math.abs(p.heading - q.heading) > SAME_HEADING ? p.heading - q.heading : p.curvature - q.curvature
+
 function buildGraph(walls: readonly Wall[]): Graph {
-  const graph: Graph = { points: new Map(), edges: new Map() }
+  const vertices = new Map<string, Vec2>()
+  const graph: Graph = new Map()
   const vertex = (p: Vec2) => {
     const key = pointKey(p)
-    if (!graph.points.has(key)) {
-      graph.points.set(key, { x: p.x, z: p.z })
-      graph.edges.set(key, new Map())
+    if (!vertices.has(key)) {
+      vertices.set(key, { x: p.x, z: p.z })
+      graph.set(key, [])
     }
     return key
   }
+  /** the middle of each stretch kept: two walls can join the same two points */
+  const middles = new Map<string, Vec2[]>()
   // By id, so that where walls overlap the same one is named every time.
   const usable = walls.filter((w) => !samePoint(w.a, w.b)).sort((p, q) => (p.id < q.id ? -1 : 1))
   for (const wall of usable) {
     // The tools leave junctions at wall ends; a hand-built doc may not.
-    const meetings = usable.flatMap((o) => (o === wall ? [] : meetingPoints(wall.a, wall.b, o.a, o.b)))
-    const points = orderAlong(wall.a, wall.b, [wall.a, wall.b, ...meetings])
-    for (let i = 0; i + 1 < points.length; i++) {
-      const [u, v] = [vertex(points[i]), vertex(points[i + 1])]
-      if (graph.edges.get(u)!.has(v)) continue
-      graph.edges.get(u)!.set(v, wall.id)
-      graph.edges.get(v)!.set(u, wall.id)
+    const meetings = usable.flatMap((o) => (o === wall ? [] : meetingPoints(wall, o)))
+    const cuts = orderAlong(wall, [wall.a, wall.b, ...meetings])
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const [a, b] = [cuts[i], cuts[i + 1]]
+      const [from, to] = [vertex(a), vertex(b)]
+      const bulge = subBulge(wall, closestAlong(wall, a), closestAlong(wall, b))
+      const piece = { a: vertices.get(from)!, b: vertices.get(to)!, bulge }
+
+      const pair = [from, to].sort().join('>')
+      const middle = pointAt(piece, arcLength(piece) / 2)
+      const taken = middles.get(pair) ?? []
+      if (taken.some((other) => distance(other, middle) <= TOLERANCE)) continue
+      middles.set(pair, [...taken, middle])
+
+      // Sampled once, so the rooms on both sides of a wall share their points exactly.
+      const points = polyline(piece)
+      const back = { a: piece.b, b: piece.a, bulge: -bulge }
+      const there = { wallId: wall.id, from, to, points: points.slice(0, -1), ...setOff(piece) } as HalfEdge
+      const here = { wallId: wall.id, from: to, to: from, points: points.slice(1).reverse(), ...setOff(back) } as HalfEdge
+      there.twin = here
+      here.twin = there
+      graph.get(from)!.push(there)
+      graph.get(to)!.push(here)
     }
   }
+  for (const leaving of graph.values()) leaving.sort(leavingOrder)
   return graph
 }
 
 /** Every face boundary, each half-edge used by exactly one of them. */
-function traceFaces({ points, edges }: Graph): HalfEdge[][] {
-  const around = new Map<string, string[]>()
-  for (const [key, neighbours] of edges) {
-    const centre = points.get(key)!
-    const angle = (other: string) => Math.atan2(points.get(other)!.z - centre.z, points.get(other)!.x - centre.x)
-    around.set(
-      key,
-      [...neighbours.keys()].sort((p, q) => angle(p) - angle(q)),
-    )
-  }
-
-  const visited = new Set<string>()
+function traceFaces(graph: Graph): HalfEdge[][] {
+  const visited = new Set<HalfEdge>()
   const faces: HalfEdge[][] = []
-  for (const [start, neighbours] of around) {
-    for (const first of neighbours) {
-      let [u, v] = [start, first]
+  for (const leaving of graph.values()) {
+    for (const first of leaving) {
+      let edge = first
       const face: HalfEdge[] = []
-      while (!visited.has(`${u}>${v}`)) {
-        visited.add(`${u}>${v}`)
-        face.push({ from: u, to: v, wallId: edges.get(u)!.get(v)! })
-        const next = around.get(v)!
-        // Turn to the neighbour just before the way back, in angle order.
-        ;[u, v] = [v, next[(next.indexOf(u) + next.length - 1) % next.length]]
+      while (!visited.has(edge)) {
+        visited.add(edge)
+        face.push(edge)
+        const next = graph.get(edge.to)!
+        // Turn to the one just before the way back, in leaving order.
+        edge = next[(next.indexOf(edge.twin) + next.length - 1) % next.length]
       }
       if (face.length) faces.push(face)
     }
@@ -83,7 +114,7 @@ function traceFaces({ points, edges }: Graph): HalfEdge[][] {
   return faces
 }
 
-const reverses = (p: HalfEdge, q: HalfEdge) => p.from === q.to && p.to === q.from
+const reverses = (p: HalfEdge, q: HalfEdge) => p.twin === q
 
 /** The boundary without the dead-end walls it walks into and straight back out of. */
 function withoutSpurs(face: readonly HalfEdge[]): HalfEdge[] {
@@ -112,11 +143,10 @@ function fromLowest(polygon: Vec2[]): Vec2[] {
 }
 
 export function computeRooms(doc: HouseDoc): Room[] {
-  const graph = buildGraph(Object.values(doc.walls))
   const rooms: Room[] = []
-  for (const face of traceFaces(graph)) {
+  for (const face of traceFaces(buildGraph(Object.values(doc.walls)))) {
     const boundary = withoutSpurs(face)
-    const polygon = boundary.map((edge) => ({ ...graph.points.get(edge.from)! }))
+    const polygon = boundary.flatMap((edge) => edge.points.map((p) => ({ ...p })))
     // The outer face of each group of walls is wound the other way, so it is negative.
     if (signedArea(polygon) < MIN_ROOM_AREA) continue
     const wallIds = [...new Set(boundary.map((edge) => edge.wallId))].sort()

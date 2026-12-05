@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { signedArea } from '../../core/geometry'
 import type { HouseDoc } from '../../core/types'
-import { insertWalls } from './graph'
+import { insertWalls, type Segment } from './graph'
 import { roomSegments, wallSegments } from './drawing'
 import { computeRooms } from './rooms'
+import { roomsFor } from './useRooms'
 import { at, docWith, type Ends } from './testDocs'
 
 type Draw = ['room' | 'wall', ...Ends]
@@ -147,5 +148,121 @@ describe('computeRooms', () => {
     expect(rooms.map((room) => room.id)).toEqual(['d|e|n2|s2', 'd|n|s|w'])
     expect(computeRooms(docWith(reversed))).toEqual(rooms)
     expect(computeRooms(docWith(walls))).toEqual(rooms)
+  })
+})
+
+/** Inserts curved or slanted segments the way a draw or a bend leaves them. */
+function build(doc: HouseDoc, ...segments: Segment[]): HouseDoc {
+  const result = insertWalls(doc, segments)
+  if (!('doc' in result)) throw new Error(JSON.stringify(result))
+  return result.doc
+}
+
+/** A full circle of radius r around (x, z) as its two halves, west to east. */
+const circle = (x: number, z: number, r: number): Segment[] => [
+  [at(x - r, z), at(x + r, z), r],
+  [at(x - r, z), at(x + r, z), -r],
+]
+
+/** Sampled arcs run a little inside the true circle. */
+const expectAreas = (doc: HouseDoc, ...expected: number[]) => {
+  const found = areas(doc)
+  expect(found).toHaveLength(expected.length)
+  expected.forEach((area, i) => expect(Math.abs(found[i] - area) / area).toBeLessThan(0.01))
+}
+
+describe('computeRooms with diagonal and curved walls', () => {
+  it('finds one round room in two half circles', () => {
+    const doc = build(emptyDoc(), ...circle(0, 0, 3))
+    expectAreas(doc, 9 * Math.PI)
+    const [room] = computeRooms(doc)
+    expect(room.wallIds).toEqual(Object.keys(doc.walls).sort())
+    // 180° in 7.5° steps would be 24 per half; 3π m in 0.25 m steps is 38.
+    expect(room.polygon).toHaveLength(76)
+  })
+
+  it('finds both halves of a round room with a wall across the middle', () => {
+    expectAreas(build(emptyDoc(), ...circle(0, 0, 3), [at(-3, 0), at(3, 0)]), 4.5 * Math.PI, 4.5 * Math.PI)
+  })
+
+  it('splits a rectangle with a curved wall into two rooms that add up to it', () => {
+    const doc = build(draw(['room', 0, 0, 4, 4]), [at(0, 2), at(4, 2), 1])
+    const [small, large] = areas(doc)
+    expect(computeRooms(doc)).toHaveLength(2)
+    expect(small + large).toBeCloseTo(16, 9)
+    // The arch is a segment of a circle of radius 2.5: r²θ/2 − chord × (r − h) / 2.
+    const cap = 6.25 * 2 * Math.atan(0.5) - 4 * 0.75
+    expect(small).toBeCloseTo(8 - cap, 1)
+  })
+
+  it('finds a 45° diamond room', () => {
+    const doc = build(
+      emptyDoc(),
+      [at(0, -2), at(2, 0)],
+      [at(2, 0), at(0, 2)],
+      [at(0, 2), at(-2, 0)],
+      [at(-2, 0), at(0, -2)],
+    )
+    expect(areas(doc)).toEqual([8])
+  })
+
+  it('leaves a curved spur out of the room', () => {
+    const doc = build(draw(['room', 0, 0, 4, 4]), [at(0, 0), at(2, 2), 0.5])
+    expect(areas(doc)).toEqual([16])
+    expect(computeRooms(doc)[0].polygon).toHaveLength(4)
+  })
+
+  it('tells apart walls that leave a point the same way: a round room touching a side', () => {
+    // Radius 2 around (4, 2) touches z = 0 at (4, 0), tangent to that wall.
+    const doc = build(draw(['room', 0, 0, 8, 8]), ...circle(4, 2, 2))
+    expectAreas(doc, 4 * Math.PI, 64 - 4 * Math.PI)
+  })
+
+  it('tells apart circles that touch from inside', () => {
+    const doc = build(emptyDoc(), ...circle(0, 0, 3), [at(-3, 0), at(-1, 0), 1], [at(-3, 0), at(-1, 0), -1])
+    expectAreas(doc, Math.PI, 9 * Math.PI - Math.PI)
+  })
+
+  it('finds both circles that touch from outside', () => {
+    expectAreas(build(emptyDoc(), ...circle(-2, 0, 2), ...circle(1, 0, 1)), Math.PI, 4 * Math.PI)
+  })
+
+  it('splits an arc another wall only crosses in a hand-built doc', () => {
+    const doc = docWith({ a: [-3, 0, 3, 0], b: [-3, 0, 3, 0], d: [0, -5, 0, 5] })
+    doc.walls.a.bulge = 3
+    doc.walls.b.bulge = -3
+    expectAreas(doc, 4.5 * Math.PI, 4.5 * Math.PI)
+  })
+
+  it('does not double a room when arcs repeat in a hand-built doc', () => {
+    const doc = docWith({ a: [-3, 0, 3, 0], b: [-3, 0, 3, 0], again: [3, 0, -3, 0] })
+    doc.walls.a.bulge = 3
+    doc.walls.b.bulge = -3
+    doc.walls.again.bulge = -3
+    expectAreas(doc, 9 * Math.PI)
+  })
+})
+
+describe('roomsFor', () => {
+  const round = () => build(emptyDoc(), ...circle(0, 0, 3))
+
+  it('hands back the same rooms until the wall geometry changes', () => {
+    const doc = round()
+    const rooms = roomsFor(doc)
+    const painted = structuredClone(doc)
+    Object.values(painted.walls)[0].paint.left = 'ink'
+    expect(roomsFor(painted)).toBe(rooms)
+    const bent = structuredClone(doc)
+    Object.values(bent.walls)[0].bulge /= 2
+    expect(roomsFor(bent)).not.toBe(rooms)
+    expect(roomsFor(bent)).toEqual(computeRooms(bent))
+  })
+
+  it.each(['a', 'b'] as const)("notices a wall's %s end moving", (end) => {
+    const doc = draw(['room', 0, 0, 4, 4])
+    const rooms = roomsFor(doc)
+    const moved = structuredClone(doc)
+    Object.values(moved.walls)[0][end].x += 1
+    expect(roomsFor(moved)).not.toBe(rooms)
   })
 })
