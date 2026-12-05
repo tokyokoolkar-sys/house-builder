@@ -204,13 +204,6 @@ function buttAgainst(join: Join, end: End, other: End): Region[] {
   return [[beyond(normal, end.point, HALF)]]
 }
 
-/** Whether `out` lies within the narrower angle between the headings p and q. */
-function between(out: Vec2, p: Vec2, q: Vec2): boolean {
-  const turn = cross(p, q)
-  if (Math.abs(turn) <= SAME_HEADING) return false
-  return cross(p, out) * turn >= 0 && cross(out, q) * turn >= 0
-}
-
 /**
  * Three or more walls: the two closest to straight on run through, mitred to
  * each other, and the rest butt against them, and against any other on the same
@@ -239,23 +232,16 @@ function crowd(ends: End[]): [End, Join][] {
     const join = flush()
     const side = sideOf(first, end)
     const stopAt = (other: End) => keep(join, buttAgainst(join, end, other))
-    if (between(end.out, first.out, second.out)) {
-      // Inside the corner: clear of both.
-      through.forEach(stopAt)
-    } else if (Math.abs(cross(first.out, second.out)) > SAME_HEADING) {
-      // Outside it: each face only counts on its own side of their mitre line.
-      const split = unit(minus(first.out, second.out))
-      const sides: [End, HalfPlane][] = [
-        [first, beyond(split, end.point, 0)],
-        [second, beyond({ x: -split.x, z: -split.z }, end.point, 0)],
-      ]
-      keep(
-        join,
-        sides.flatMap(([other, side]) => buttAgainst(join, end, other).map((region) => [side, ...region])),
-      )
-    } else {
-      stopAt(dot(end.out, first.out) >= dot(end.out, second.out) ? first : second)
-    }
+    // Each through wall's face only counts on its own side of their mitre line.
+    const split = unit(minus(first.out, second.out))
+    const sides: [End, HalfPlane][] = [
+      [first, beyond(split, end.point, 0)],
+      [second, beyond({ x: -split.x, z: -split.z }, end.point, 0)],
+    ]
+    keep(
+      join,
+      sides.flatMap(([other, own]) => buttAgainst(join, end, other).map((region) => [own, ...region])),
+    )
     for (const other of placed) {
       if (sideOf(first, other) === side) stopAt(other)
     }

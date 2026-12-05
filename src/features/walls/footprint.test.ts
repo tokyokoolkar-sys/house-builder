@@ -160,6 +160,7 @@ describe('wallPrisms at junctions', () => {
       q: [4, 0, 6, 2, 0.5857864376],
     },
     'two arcs at a corner': { a: [0, 0, 4, 0, 1], b: [4, 0, 4, 4, 1] },
+    'stem inside a nearly straight curved run': { p: [0, 0, 2, -1], q: [0, 0, 1, -3], r: [0, 0, -1, -1, 0.5] },
     // Stubs shorter than the cut: the second is what a bend near a free end leaves.
     'shallow stem past a short stub': { run: [0, 0, 0, 2], stub: [0, 0, 0, -0.2], stem: [0, 0, -0.6, -2] },
     'arc past a stub of a few centimetres': stubbed(5, 1, 1, [4, 0]),
