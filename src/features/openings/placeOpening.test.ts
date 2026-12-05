@@ -1,0 +1,54 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { emptyDoc } from '../../core/doc'
+import { useHouse } from '../../core/store'
+import type { ToolId } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { useOpeningGhost } from './ghostStore'
+import { hoverOpeningAt, openingClickAction, openingMoveAction, placeOpeningAt } from './placeOpening'
+
+const TOOLS: ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint']
+
+describe('pass-through decision', () => {
+  it('places only under the opening tool and selects only under select', () => {
+    for (const tool of TOOLS) {
+      const expected = tool === 'select' ? 'select' : tool === 'opening' ? 'place' : 'none'
+      expect([tool, openingClickAction(tool)]).toEqual([tool, expected])
+    }
+  })
+
+  it('shows a ghost on move only under the opening tool', () => {
+    for (const tool of TOOLS) {
+      expect([tool, openingMoveAction(tool)]).toEqual([tool, tool === 'opening' ? 'hover' : 'none'])
+    }
+  })
+})
+
+describe('placing from a pointer on an opening', () => {
+  beforeEach(() => {
+    useHouse.getState().load(emptyDoc())
+    useHouse.getState().commit('Draw wall', (draft) => {
+      draft.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+    })
+    useHouse.getState().load(useHouse.getState().doc)
+    useUI.setState({ openingKind: 'door', openingFlip: true })
+    useOpeningGhost.getState().hide()
+  })
+
+  it('hover shows the ghost on the wall it is over, snapped', () => {
+    hoverOpeningAt('w', 1.13)
+    expect(useOpeningGhost.getState().ghost).toEqual({ wallId: 'w', offset: 1.25, movingId: null })
+  })
+
+  it('a valid click commits one placement with the current flip', () => {
+    placeOpeningAt('w', 2)
+    const { doc, past } = useHouse.getState()
+    expect(Object.values(doc.openings)).toEqual([expect.objectContaining({ wallId: 'w', kind: 'door', offset: 2, flip: true })])
+    expect(past.map((entry) => entry.label)).toEqual(['Place door'])
+  })
+
+  it('an invalid click commits nothing', () => {
+    placeOpeningAt('w', 0.2)
+    expect(useHouse.getState().past).toHaveLength(0)
+    expect(Object.keys(useHouse.getState().doc.openings)).toHaveLength(0)
+  })
+})
