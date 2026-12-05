@@ -77,6 +77,41 @@ export function handleKeyDown(event: KeyPress): void {
   }
 }
 
+/**
+ * A right click takes back a point: the last one of a shape being drawn, else the
+ * hovered one. Unlike Backspace it never deletes the selection.
+ */
+export function handleRightClick(): void {
+  if (emitToolKey('Backspace')) return
+  const { hoveredNode } = useUI.getState()
+  if (hoveredNode) useHouse.getState().deleteShapeNode(hoveredNode.kind, hoveredNode.id, hoveredNode.index)
+}
+
+/** A right press that travelled further than this was a camera orbit, not a click. */
+const RIGHT_CLICK_SLOP_PX = 4
+
+/** Right clicks on the 3D view. Captured on the window, so the camera controls cannot swallow them. */
+export function useRightClick(): void {
+  useEffect(() => {
+    let start: { x: number; y: number } | null = null
+    const down = (event: PointerEvent) => {
+      start = event.button === 2 && event.target instanceof HTMLCanvasElement ? { x: event.clientX, y: event.clientY } : null
+    }
+    const up = (event: PointerEvent) => {
+      if (event.button !== 2 || !start) return
+      const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y)
+      start = null
+      if (moved <= RIGHT_CLICK_SLOP_PX) handleRightClick()
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+    }
+  }, [])
+}
+
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown)
