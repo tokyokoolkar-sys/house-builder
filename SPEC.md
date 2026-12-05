@@ -341,4 +341,6 @@ In the browser: a two-storey house with a 2.7 m upper level copied from the grou
 
 ## Out of scope (v5+)
 
+Asked for v5 (user, 2026-12-06; to be grilled): voids, double-height spaces and high ceilings.
+
 Hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.
