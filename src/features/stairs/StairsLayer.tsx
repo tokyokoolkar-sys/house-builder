@@ -1,0 +1,37 @@
+// Renders the stairs and whichever controller the active tool needs.
+import { useEffect } from 'react'
+import { useActiveLevel } from '../../core/levels'
+import { useHouse } from '../../core/store'
+import { useToolKey } from '../../core/toolKeys'
+import { useUI } from '../../core/ui'
+import { StairHandle } from './StairHandle'
+import { StairMeshes } from './StairMeshes'
+import { StairTool } from './StairTool'
+import { endStairDrag, useStairDrag } from './stairDrag'
+
+/** Mounted only under the select tool. Leaving the tool, or deselecting, drops a drag in progress. */
+function SelectedStair() {
+  // Esc takes back a drag in progress. The select tool's own Escape also clears the selection.
+  useToolKey('Escape', () => {
+    if (!useStairDrag.getState().drag) return false
+    endStairDrag(false)
+    return true
+  })
+  useEffect(() => () => endStairDrag(false), [])
+
+  const id = useUI((s) => (s.selection?.kind === 'stair' ? s.selection.id : undefined))
+  const stair = useHouse((s) => (id ? s.doc.stairs[id] : undefined))
+  return stair ? <StairHandle stair={stair} /> : null
+}
+
+export function StairsLayer() {
+  const tool = useUI((s) => s.tool)
+  const levelId = useActiveLevel().id
+  return (
+    <>
+      <StairMeshes />
+      {tool === 'stair' ? <StairTool key={levelId} /> : null}
+      {tool === 'select' ? <SelectedStair /> : null}
+    </>
+  )
+}
