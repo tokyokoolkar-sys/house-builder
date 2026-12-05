@@ -474,6 +474,43 @@ describe('bend handle', () => {
     expect(handles()).toHaveLength(0)
   })
 
+  /** The game's lens, `height` metres straight above the origin, and one frame. */
+  async function viewFrom(height: number) {
+    const camera = store.getState().camera as THREE.PerspectiveCamera
+    camera.position.set(0, height, 0)
+    camera.fov = 35
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    await act(async () => store.getState().advance(1))
+  }
+  /** the drawn radius in metres */
+  const drawnRadius = () => {
+    const [handle] = handles() as THREE.Mesh<THREE.SphereGeometry>[]
+    return handle.geometry.parameters.radius * handle.scale.x
+  }
+
+  it('is at least 14 px across from far away, and its own size close up', async () => {
+    await select()
+    await viewFrom(54)
+    const { camera } = store.getState()
+    const centre = handles()[0].position
+    const edge = centre.clone().add(new THREE.Vector3(drawnRadius(), 0, 0))
+    const across = (edge.project(camera).x - centre.clone().project(camera).x) * SIZE
+    expect(across).toBeGreaterThanOrEqual(14)
+    await viewFrom(5)
+    expect(drawnRadius()).toBeCloseTo(0.18)
+  })
+
+  it('is picked anywhere on what is drawn', async () => {
+    await select()
+    await viewFrom(54)
+    // Well outside the wall and the unscaled sphere, just inside the drawn rim.
+    await send('Down', [0, WALL_HEIGHT, drawnRadius() * 0.9], 1)
+    await send('Move', [0, WALL_HEIGHT, -2], 1)
+    await letGo()
+    expect(doc().walls.w.bulge).toBe(2)
+  })
+
   it('previews the bent wall while dragging and commits it once on release', async () => {
     await select()
     await pull([0, -2])

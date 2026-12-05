@@ -1,6 +1,6 @@
 // The handle that bows the selected wall: drag it, or double-click to straighten.
 import { Html } from '@react-three/drei'
-import type { ThreeEvent } from '@react-three/fiber'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Mesh, MeshBasicMaterial, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
@@ -18,6 +18,8 @@ import { WallBody } from './WallBody'
 import { wallMidpoint } from './wallMath'
 
 const HANDLE_RADIUS = 0.18
+/** from far away the handle grows, to stay this many pixels across */
+const HANDLE_MIN_PX = 16
 const PREVIEW_OPACITY = 0.4
 /** a press that travelled no further than this is a click, not a drag */
 const CLICK_SLOP_PX = 4
@@ -25,6 +27,7 @@ const CLICK_SLOP_PX = 4
 // The drag plane: level with the handle, so the handle stays under the cursor.
 const level = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
+const seen = new Vector3()
 
 const validLook = new MeshBasicMaterial({ color: COLOR_POP, transparent: true, opacity: PREVIEW_OPACITY, depthWrite: false })
 const invalidLook = new MeshBasicMaterial({
@@ -93,6 +96,17 @@ export function BendHandle({ wall }: { wall: Wall }) {
   const [bulge, setBulge] = useState<number | null>(null)
   const bent = useMemo(() => (bulge === null || bulge === wall.bulge ? null : { ...wall, bulge }), [wall, bulge])
   const middle = wallMidpoint(bent ?? wall)
+  const handle = useRef<Mesh>(null)
+
+  // The scale is the mesh's own, so what can be picked grows with what is drawn.
+  useFrame(({ camera, size }) => {
+    const mesh = handle.current
+    if (!mesh) return
+    // How far in front of the camera, and what a metre there covers on screen.
+    const depth = -seen.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse).z
+    const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / depth
+    mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / HANDLE_RADIUS / pixelsPerMetre))
+  })
 
   useLayoutEffect(() => {
     useBendStore.setState({ bending: bent ? wall.id : null })
@@ -148,6 +162,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
     <>
       {bent ? <Preview wall={bent} cutHeight={cutHeight} /> : null}
       <mesh
+        ref={handle}
         name="bend-handle"
         position={[middle.x, cutHeight, middle.z]}
         renderOrder={10}
