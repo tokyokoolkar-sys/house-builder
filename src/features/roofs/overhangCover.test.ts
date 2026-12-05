@@ -24,12 +24,21 @@ function uncovered(nodes: Vec2[], bulges: number[], overhang: number): Vec2[] {
   return sampleOutline(nodes, bulges).filter((p) => !pointInPolygon(p, grown) && distanceToRing(p, grown) > 0.01)
 }
 
+/** The same outline seen in a mirror: wound the other way round, curves still bowing out or in. */
+const mirrored = (nodes: readonly Vec2[], bulges: readonly number[]) =>
+  [nodes.map((p) => at(-p.x, p.z)), bulges.map((b) => -b + 0)] as const
+
 describe('overhang over sharp inward corners', () => {
   // Two outward half circles meeting in a cusp on the bottom edge.
   const nodes = [at(0, 0), at(2, 0), at(4, 0), at(4, 4), at(0, 4)]
   const bulges = [1, 1, 0, 0, 0]
 
-  it.each([0.3, 1])('keeps %f m clear of a cusp between two half circles', (overhang) => {
+  it.each([
+    [0.3, 'one way', nodes, bulges],
+    [1, 'one way', nodes, bulges],
+    [0.3, 'the other way', ...mirrored(nodes, bulges)],
+    [1, 'the other way', ...mirrored(nodes, bulges)],
+  ])('keeps %f m clear of a cusp between two half circles, wound %s', (overhang, _winding, nodes, bulges) => {
     const grown = offsetOutline(nodes, bulges, overhang)
     expect(isSimplePolygon(grown)).toBe(true)
     expect(uncovered(nodes, bulges, overhang)).toEqual([])
@@ -65,9 +74,31 @@ describe('overhang over sharp inward corners', () => {
       if (!isSimpleOutline(corners, bends)) continue
       tried++
       const overhang = [0.05, 0.3, 0.6, 1][Math.floor(random() * 4)]
-      const grown = offsetOutline(corners, bends, overhang)
-      if (!isSimplePolygon(grown) || uncovered(corners, bends, overhang).length) failures.push({ corners, bends, overhang })
+      for (const [ring, curves] of [[corners, bends] as const, mirrored(corners, bends)]) {
+        const grown = offsetOutline([...ring], [...curves], overhang)
+        if (!isSimplePolygon(grown) || uncovered([...ring], [...curves], overhang).length) {
+          failures.push({ ring, curves, overhang })
+        }
+      }
     }
     expect(failures).toEqual([])
+  })
+})
+
+describe('overhang on a straight outline with a step shorter than twice the overhang', () => {
+  // A 0.5 m step in a wall line: the inward corner's sides are too short for the plain miter.
+  const step = [at(0, 0), at(4, 0), at(4, 3), at(2, 3), at(2, 3.5), at(0, 3.5)]
+  // Worked by hand: every side moved 0.3 m out, as v1 drew it.
+  const expected = [at(-0.3, -0.3), at(4.3, -0.3), at(4.3, 3.3), at(2.3, 3.3), at(2.3, 3.8), at(-0.3, 3.8)]
+
+  it.each([
+    ['one way', step, expected],
+    ['the other way', [...step].reverse(), expected],
+  ])('keeps the v1 corners, wound %s', (_winding, nodes, corners) => {
+    const grown = offsetOutline(nodes, nodes.map(() => 0), 0.3)
+    expect(grown).toHaveLength(corners.length)
+    for (const corner of corners) {
+      expect(Math.min(...grown.map((p) => Math.hypot(p.x - corner.x, p.z - corner.z)))).toBeLessThan(1e-6)
+    }
   })
 })
