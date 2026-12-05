@@ -11,7 +11,13 @@ import { openingParts, type PartMaterial } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
 import { isDragging, releaseOffset } from './drag'
 import { alongOf, OPENING_LABELS, offsetUnderRay, rotationOf } from './placement'
-import { hoverOpeningAt, openingClickAction, openingMoveAction, placeOpeningAt } from './placeOpening'
+import {
+  hoverOpeningAt,
+  openingBlocksPointer,
+  openingClickAction,
+  openingMoveAction,
+  placeOpeningAt,
+} from './placeOpening'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -85,9 +91,11 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
   const hidden = dragging || sill + height > cutHeight
 
-  // Openings take every pointer event that reaches them, so the wall or ground behind does not also react.
+  // Under select, opening and paint an opening takes the pointer, so the wall or ground behind does not also react.
+  // Under the other tools it lets the event through, so the wall or ground behind gets it.
+  const blocks = openingBlocksPointer(tool)
   const onMove = (event: ThreeEvent<PointerEvent>) => {
-    event.stopPropagation()
+    if (blocks) event.stopPropagation()
     if (useOpeningGhost.getState().ghost?.movingId === id) {
       const next = offsetUnderRay(wall, event.ray)
       if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
@@ -98,7 +106,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   }
 
   const onClick = (event: ThreeEvent<MouseEvent>) => {
-    event.stopPropagation()
+    if (blocks) event.stopPropagation()
     const action = openingClickAction(tool)
     if (action === 'select') {
       if (event.delta > CLICK_SLOP_PX) return

@@ -4,11 +4,24 @@ import { useHouse } from '../../core/store'
 import type { ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useOpeningGhost } from './ghostStore'
-import { hoverOpeningAt, openingClickAction, openingMoveAction, placeOpeningAt } from './placeOpening'
+import {
+  hoverOpeningAt,
+  openingBlocksPointer,
+  openingClickAction,
+  openingMoveAction,
+  placeOpeningAt,
+} from './placeOpening'
 
 const TOOLS: ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint']
 
 describe('pass-through decision', () => {
+  it('blocks the pointer under select, opening and paint, and lets it through under the rest', () => {
+    for (const tool of TOOLS) {
+      const expected = tool === 'select' || tool === 'opening' || tool === 'paint'
+      expect([tool, openingBlocksPointer(tool)]).toEqual([tool, expected])
+    }
+  })
+
   it('places only under the opening tool and selects only under select', () => {
     for (const tool of TOOLS) {
       const expected = tool === 'select' ? 'select' : tool === 'opening' ? 'place' : 'none'

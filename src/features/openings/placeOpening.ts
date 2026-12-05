@@ -30,8 +30,17 @@ export function placeOpeningAt(wallId: Id, along: number): void {
 }
 
 /**
- * What an opening does with a click, by tool. Openings always stop the event, so
- * the wall or ground behind never reacts through one.
+ * Whether an opening takes pointer events under this tool. Under the tools that
+ * act on openings it stops them; under the others the wall or ground behind
+ * must still get the click and move.
+ */
+export function openingBlocksPointer(tool: ToolId): boolean {
+  return tool === 'select' || tool === 'opening' || tool === 'paint'
+}
+
+/**
+ * What an opening does with a click, by tool. Openings only act on a click
+ * under select and opening; openingBlocksPointer decides whether they also stop it.
  */
 export function openingClickAction(tool: ToolId): 'select' | 'place' | 'none' {
   if (tool === 'select') return 'select'
