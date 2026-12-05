@@ -3,9 +3,10 @@
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, OPENING_SIZES } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { openingPlacement } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { FRAME_DEPTH, openingParts } from './openingModel'
-import { isValidPlacement, rotationOf } from './placement'
+import { isValidPlacement } from './placement'
 
 const VALID_OPACITY = 0.4
 const LEAF_OPACITY = 0.75
@@ -32,9 +33,10 @@ export function OpeningGhost() {
   const tint = valid ? COLOR_POP : COLOR_INVALID
   const leaves = openingParts(kind, flip).filter((part) => part.material === 'wood' || part.material === 'brass')
 
+  const { center, rotationY } = openingPlacement(wall, ghost.offset, width)
   return (
-    <group position={[wall.a.x, 0, wall.a.z]} rotation-y={rotationOf(wall)}>
-      <group position={[ghost.offset, sill + height / 2, 0]}>
+    <group position={[center.x, 0, center.z]} rotation-y={rotationY}>
+      <group position={[0, sill + height / 2, 0]}>
         <mesh raycast={noRaycast}>
           <boxGeometry args={[width, height, FRAME_DEPTH]} />
           <meshBasicMaterial

@@ -3,7 +3,7 @@ import type { Ray } from 'three'
 import { Plane, Vector3 } from 'three'
 import { OPENING_END_MARGIN, OPENING_SIZES, OPENING_SNAP_STEP } from '../../core/constants'
 import type { HouseDoc, Id, OpeningKind, Vec2, Wall } from '../../core/types'
-import { wallDirection, wallLeftNormal, wallLength } from '../walls'
+import { flatOpeningFits, wallClosestAlong, wallLength } from '../walls'
 
 /** Float noise allowed at the edges, so a span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
@@ -34,9 +34,9 @@ export function spanOf(kind: OpeningKind, offset: number): Span {
 }
 
 /**
- * Inside the wall's end margins and clear of every other opening on the wall.
- * Touching spans are fine. ignoreId is the opening being moved, which must not
- * block itself.
+ * Inside the wall's end margins, clear of every other opening on the wall, and
+ * flat enough across the arc. Touching spans are fine. ignoreId is the opening
+ * being moved, which must not block itself.
  */
 export function isValidPlacement(
   doc: HouseDoc,
@@ -50,6 +50,7 @@ export function isValidPlacement(
   const span = spanOf(kind, offset)
   const length = wallLength(wall)
   if (span.start < OPENING_END_MARGIN - EPSILON || span.end > length - OPENING_END_MARGIN + EPSILON) return false
+  if (!flatOpeningFits(wall, offset, OPENING_SIZES[kind].width)) return false
 
   for (const other of Object.values(doc.openings)) {
     if (other.wallId !== wallId || other.id === ignoreId) continue
@@ -59,32 +60,28 @@ export function isValidPlacement(
   return true
 }
 
-/** rotation.y that lays a mesh's local +x along the wall. Same as the walls folder's wallRotationY, which is not exported. */
-export function rotationOf(wall: Wall): number {
-  const { x, z } = wallDirection(wall)
-  return Math.atan2(-z, x)
+/** Height of an opening's centre: where a drag reads the pointer. */
+export function centreHeight(kind: OpeningKind): number {
+  const { height, sill } = OPENING_SIZES[kind]
+  return sill + height / 2
 }
 
-/** Metres from wall.a to the point's projection on the wall's axis. Not clamped. */
-export function alongOf(wall: Wall, point: Vec2): number {
-  const direction = wallDirection(wall)
-  return (point.x - wall.a.x) * direction.x + (point.z - wall.a.z) * direction.z
+/** The snapped offset nearest a point, measured along the arc. Takes the point, not the ray, so a curved wall is testable. */
+export function offsetAtPoint(wall: Wall, point: Vec2): number {
+  return snapOffset(wallClosestAlong(wall, point), wallLength(wall))
 }
 
+const UP = new Vector3(0, 1, 0)
 const plane = new Plane()
 const hit = new Vector3()
-const normal = new Vector3()
-const origin = new Vector3()
 
 /**
- * The offset under a pointer ray, on the wall's vertical plane (the face the
- * wall is drawn on, through wall.a). Null when the ray runs parallel to it.
+ * The offset under a pointer ray, read where the ray crosses the horizontal
+ * plane at the opening's centre height. Null when the ray misses that plane.
  */
-export function offsetUnderRay(wall: Wall, ray: Ray): number | null {
-  const left = wallLeftNormal(wall)
-  normal.set(left.x, 0, left.z)
-  origin.set(wall.a.x, 0, wall.a.z)
-  plane.setFromNormalAndCoplanarPoint(normal, origin)
+export function offsetUnderRay(wall: Wall, ray: Ray, height: number): number | null {
+  // A plane's constant is minus its height along the normal.
+  plane.set(UP, -height)
   if (!ray.intersectPlane(plane, hit)) return null
-  return snapOffset(alongOf(wall, { x: hit.x, z: hit.z }), wallLength(wall))
+  return offsetAtPoint(wall, { x: hit.x, z: hit.z })
 }

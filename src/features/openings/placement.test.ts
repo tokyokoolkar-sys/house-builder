@@ -2,7 +2,8 @@ import { Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Opening, OpeningKind, Wall } from '../../core/types'
-import { alongOf, isValidPlacement, offsetUnderRay, rotationOf, snapOffset, spanOf } from './placement'
+import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
+import { centreHeight, isValidPlacement, offsetAtPoint, offsetUnderRay, snapOffset, spanOf } from './placement'
 
 // Hand-built documents: this folder's tests do not reach into the walls folder's test helpers.
 const eastWall = (length: number): Wall => ({
@@ -11,6 +12,12 @@ const eastWall = (length: number): Wall => ({
   b: { x: length, z: 0 },
   bulge: 0,
   paint: { left: 'chalk', right: 'chalk' },
+})
+
+// A circular arc of the given radius over a chord of the given length, bowing to the chord's left (toward -z for a wall along +x).
+const arcWall = (chord: number, radius: number): Wall => ({
+  ...eastWall(chord),
+  bulge: radius - Math.sqrt(radius * radius - (chord / 2) * (chord / 2)),
 })
 
 function docWith(length: number, openings: [id: string, kind: OpeningKind, offset: number][] = []): HouseDoc {
@@ -82,33 +89,91 @@ describe('isValidPlacement', () => {
   it('rejects a wall that is not in the document', () => {
     expect(isValidPlacement(docWith(4), 'missing', 'door', 2)).toBe(false)
   })
+
+  it('accepts a door on a gentle arc, where the curve bows less than 5 cm across the opening', () => {
+    // Radius 10 m: a 0.9 m door bows about 1 cm from its chord.
+    const doc = docWith(4)
+    doc.walls.w = arcWall(4, 10)
+    expect(valid(doc, 'door', wallLength(doc.walls.w) / 2)).toBe(true)
+  })
+
+  it('rejects a double door on a tight arc, where the curve bows more than 5 cm across the opening', () => {
+    // Radius 2 m: a 1.6 m double door bows about 16 cm from its chord.
+    const doc = docWith(3)
+    doc.walls.w = arcWall(3, 2)
+    expect(valid(doc, 'doubleDoor', wallLength(doc.walls.w) / 2)).toBe(false)
+  })
+
+  it('measures the end margin along the arc, not the chord', () => {
+    // Half circle of radius 3 m: arc length 3π ≈ 9.42 m, chord 6 m. At 7 m along the arc the door
+    // is 2.4 m short of the far end: fine on the arc, but past the chord's 5.85 m limit.
+    const doc = docWith(6)
+    doc.walls.w = arcWall(6, 3)
+    expect(valid(doc, 'door', 7)).toBe(true)
+    expect(valid(doc, 'door', 9.2)).toBe(false)
+  })
 })
 
-describe('alongOf', () => {
-  it('measures from wall.a along the wall, unclamped', () => {
-    expect(alongOf(eastWall(4), { x: 2.5, z: 3 })).toBe(2.5)
-    expect(alongOf(eastWall(4), { x: -1, z: 0 })).toBe(-1)
+describe('arc offsets', () => {
+  it('measure from wall.a along the arc: a door at the midpoint of a half circle sits at πr/2', () => {
+    const radius = 3
+    const doc = docWith(2 * radius)
+    doc.walls.w = arcWall(2 * radius, radius)
+    expect(wallLength(doc.walls.w)).toBeCloseTo(Math.PI * radius)
+    expect(valid(doc, 'door', (Math.PI * radius) / 2)).toBe(true)
+  })
+
+  it('places the opening centre at the chord midpoint of its arc span', () => {
+    const doc = docWith(6)
+    const wall = arcWall(6, 3)
+    doc.walls.w = wall
+    const { center, rotationY } = openingPlacement(wall, Math.PI * 1.5, 0.9)
+    const from = wallPointAt(wall, Math.PI * 1.5 - 0.45)
+    const to = wallPointAt(wall, Math.PI * 1.5 + 0.45)
+    expect(center.x).toBeCloseTo((from.x + to.x) / 2)
+    expect(center.z).toBeCloseTo((from.z + to.z) / 2)
+    // local +x lies along the chord from `from` to `to`.
+    expect(Math.cos(rotationY)).toBeCloseTo((to.x - from.x) / Math.hypot(to.x - from.x, to.z - from.z))
+    expect(-Math.sin(rotationY)).toBeCloseTo((to.z - from.z) / Math.hypot(to.x - from.x, to.z - from.z))
+  })
+})
+
+describe('offsetAtPoint', () => {
+  it('snaps the closest point on the wall, measured along the arc', () => {
+    // Half circle of radius 3, bulging toward -z: its apex is at (3, -3), arc length 3π/2 from a.
+    const wall = arcWall(6, 3)
+    expect(wallClosestAlong(wall, { x: 3, z: -3 })).toBeCloseTo((3 * Math.PI) / 2)
+    expect(offsetAtPoint(wall, { x: 3, z: -3 })).toBe(4.75)
+  })
+
+  it('clamps a point beyond the end of the wall', () => {
+    expect(offsetAtPoint(eastWall(4), { x: 9, z: 0 })).toBe(4)
   })
 })
 
 describe('offsetUnderRay', () => {
-  it('reads the snapped offset where a ray crosses the wall plane', () => {
-    // The wall lies on z = 0; a ray from z = -2 travelling +z crosses it at x = 1.1.
-    const ray = new Ray(new Vector3(1.1, 1.5, -2), new Vector3(0, 0, 1))
-    expect(offsetUnderRay(eastWall(4), ray)).toBe(1.0)
+  it('reads the snapped offset where a ray crosses the centre-height plane', () => {
+    // Dropped from above at x = 1.1 onto the plane at height 1.5: the point lands at z = -2, the offset snaps from 1.1 to 1.0.
+    const ray = new Ray(new Vector3(1.1, 5, -2), new Vector3(0, -1, 0))
+    expect(offsetUnderRay(eastWall(4), ray, 1.5)).toBe(1.0)
   })
 
-  it('is null for a ray parallel to the wall plane', () => {
+  it('reads the offset on a curved wall from the point where the ray lands', () => {
+    // The apex of a half circle of radius 3 is at (3, -3): the snapped arc offset is 4.75.
+    const wall = arcWall(6, 3)
+    const ray = new Ray(new Vector3(3, 5, -3), new Vector3(0, -1, 0))
+    expect(offsetUnderRay(wall, ray, 1.5)).toBe(4.75)
+  })
+
+  it('is null for a ray parallel to the centre-height plane', () => {
     const ray = new Ray(new Vector3(1, 1, -2), new Vector3(1, 0, 0))
-    expect(offsetUnderRay(eastWall(4), ray)).toBeNull()
+    expect(offsetUnderRay(eastWall(4), ray, 1.5)).toBeNull()
   })
 })
 
-describe('rotationOf', () => {
-  it('turns local +x along the wall, for a wall running along +z', () => {
-    const south: Wall = { ...eastWall(3), a: { x: 0, z: 0 }, b: { x: 0, z: 3 } }
-    const along = new Vector3(1, 0, 0).applyAxisAngle(new Vector3(0, 1, 0), rotationOf(south))
-    expect(along.x).toBeCloseTo(0)
-    expect(along.z).toBeCloseTo(1)
+describe('centreHeight', () => {
+  it('is the sill plus half the height', () => {
+    expect(centreHeight('door')).toBeCloseTo(1.05)
+    expect(centreHeight('windowSmall')).toBeCloseTo(1.6)
   })
 })
