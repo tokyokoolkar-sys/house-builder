@@ -30,7 +30,9 @@ export function Effects() {
   })
 
   return (
-    <EffectComposer multisampling={4}>
+    // Keyed so the toggle builds a fresh composer. Removing DepthOfField from a live one
+    // also deletes the depth texture the render pass still draws into, and the view freezes.
+    <EffectComposer key={focusBlur ? 'blur' : 'sharp'} multisampling={4}>
       {focusBlur ? (
         <DepthOfField ref={depthOfField} target={INITIAL_TARGET} bokehScale={3.5} resolutionScale={0.5} />
       ) : (

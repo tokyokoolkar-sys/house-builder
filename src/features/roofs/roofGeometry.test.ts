@@ -1,9 +1,9 @@
 import type { BufferGeometry } from 'three'
 import { describe, expect, it } from 'vitest'
-import { ROOF_OVERHANG, WALL_HEIGHT } from '../../core/constants'
+import { ROOF_OVERHANG, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { Vec2 } from '../../core/types'
 import { gableFrame } from './geometry'
-import { flatRoofGeometry, FLAT_THICKNESS, gableLift, gableRoofGeometry } from './roofGeometry'
+import { flatRoofGeometry, FLAT_THICKNESS, gableLift, gableRoofGeometry, SLOPE_THICKNESS } from './roofGeometry'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const rectangle = [at(0, 0), at(4, 0), at(4, 3), at(0, 3)]
@@ -56,6 +56,29 @@ describe('gableRoofGeometry', () => {
 
   it('has slope faces and chalk gable ends as separate groups', () => {
     expect(gableRoofGeometry(rectangle, pitch, true).groups.map((g) => g.materialIndex)).toEqual([0, 1])
+  })
+
+  it('builds each gable end as a wall-thick block flush with the walls below it', () => {
+    const geometry = gableRoofGeometry(rectangle, pitch, true)
+    const positions = geometry.getAttribute('position')
+    const ends = geometry.groups.find((g) => g.materialIndex === 1)!
+    const xs: number[] = []
+    const ys: number[] = []
+    const zs: number[] = []
+    for (let i = ends.start; i < ends.start + ends.count; i++) {
+      xs.push(positions.getX(i))
+      ys.push(positions.getY(i))
+      zs.push(positions.getZ(i))
+    }
+    const half = WALL_THICKNESS / 2
+    // The ridge runs along x, so the ends stand at x = 0 and x = 4, each a wall thick.
+    expect(new Set(xs.map((x) => x.toFixed(4)))).toEqual(new Set([-half, half, 4 - half, 4 + half].map((x) => x.toFixed(4))))
+    expect(Math.min(...zs)).toBeCloseTo(-half, 5)
+    expect(Math.max(...zs)).toBeCloseTo(3 + half, 5)
+    expect(Math.min(...ys)).toBeCloseTo(WALL_HEIGHT, 5)
+    // The top meets the slope's underside at the ridge, leaving no gap and no overlap.
+    const cos = Math.cos((pitch * Math.PI) / 180)
+    expect(Math.max(...ys)).toBeCloseTo(frame.ridgeHeight + gableLift(pitch) - SLOPE_THICKNESS / cos, 5)
   })
 
   it('turns the slope tops up and the slope undersides down', () => {

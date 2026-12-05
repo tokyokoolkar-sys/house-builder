@@ -124,20 +124,25 @@ export function gableRoofGeometry(nodes: readonly Vec2[], pitchDeg: number, ridg
     quad(r1, e1, e1.clone().add(thick), r1.clone().add(thick), axisV.clone(), GABLE_SLOPES, uv)
   }
 
-  // The gable ends: over the wall rectangle (not the overhung one), from the wall tops
-  // up to the slope tops, so each end's sloped edges meet the slopes.
+  // The gable ends continue the end walls: as thick as a wall and flush with both its
+  // faces, from the wall tops up to the slopes' underside. The lift puts that underside
+  // exactly at WALL_HEIGHT over the walls' outer corners, so each end is a triangle.
+  const halfWall = WALL_THICKNESS / 2
+  const wide = halfAcross + halfWall
+  const apexHeight = ridgeHeight - SLOPE_THICKNESS / cos
   for (const s of [-1, 1]) {
-    const along = s * halfAlong
     const outward = axisV.clone().multiplyScalar(s)
-    const low0 = point(-halfAcross, along, WALL_HEIGHT)
-    const low1 = point(halfAcross, along, WALL_HEIGHT)
-    const top1 = point(halfAcross, along, ridgeHeight - halfAcross * tan)
-    const top0 = point(-halfAcross, along, ridgeHeight - halfAcross * tan)
-    const apex = point(0, along, ridgeHeight)
-    const end = (corners: [Vector3, Vector3, Vector3]) => triangles.push({ corners, outward, group: GABLE_ENDS, uv: () => [0, 0] })
-    end([low0, low1, top1])
-    end([low0, top1, apex])
-    end([low0, apex, top0])
+    for (const [along, facing] of [
+      [s * (halfAlong + halfWall), outward],
+      [s * (halfAlong - halfWall), outward.clone().negate()],
+    ] as const) {
+      const corners: [Vector3, Vector3, Vector3] = [
+        point(-wide, along, WALL_HEIGHT),
+        point(wide, along, WALL_HEIGHT),
+        point(0, along, apexHeight),
+      ]
+      triangles.push({ corners, outward: facing, group: GABLE_ENDS, uv: () => [0, 0] })
+    }
   }
 
   return buildGeometry(triangles)
