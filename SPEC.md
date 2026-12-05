@@ -333,7 +333,7 @@ Phase A (orchestrator, on `main`) settled the shared ground below; builders work
 
 - **Roofs** sit on their level: base = `levelTop + baseOffset`. Overhang from the outer wall face (offset = overhang + 0.075), so 0 is flush; gable ends are flush with the walls' outer face plus the overhang (no extra). Roof tool and Room mode work on the active level's top plane and rooms. Roofs above the active level are hidden; roofs of lower levels show (porch roofs) but are inert. Roof off and the Cut/Down modes hide roofs as in v3.
 - **Openings** draw and place at their wall's level base; the top limit is the level's height − 0.1 m (replaces 2.9); doors allowed on any level. Ghosts and resize handles at that level.
-- **Columns** stand on their level's base, tool and drag on that plane; visibility as walls; Down cuts only the active level's columns.
+- **Columns** stand on their level's base, tool and drag on that plane; visibility as walls; Down cuts only the active level's columns. The column tool's height follows the active level's height (reset on switching levels or changing that level's height; phase A, `core/levels.ts`); the card can still set another height for the next columns.
 
 ### Done for v4
 

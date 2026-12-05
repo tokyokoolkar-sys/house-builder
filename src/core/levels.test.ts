@@ -241,3 +241,37 @@ describe('the active level after the doc changes', () => {
     expect(ui().activeLevelId).toBe('ground')
   })
 })
+
+describe('the column tool height', () => {
+  const columnHeight = () => ui().columnSettings.height
+
+  it('follows the active level when switching levels', () => {
+    house().load(stack())
+    stepActiveLevel(1)
+    expect(columnHeight()).toBe(2.7)
+    stepActiveLevel(1)
+    expect(columnHeight()).toBe(3.5)
+    stepActiveLevel(-1)
+    stepActiveLevel(-1)
+    expect(columnHeight()).toBe(3)
+  })
+
+  it("follows a change to the active level's height, not to another level's", () => {
+    house().load(stack())
+    stepActiveLevel(1)
+    setLevelHeight('l1', 3.2)
+    expect(columnHeight()).toBe(3.2)
+    setLevelHeight('l2', 2.5)
+    expect(columnHeight()).toBe(3.2)
+  })
+
+  it('keeps a height set in the card until the level or its height changes', () => {
+    house().load(stack())
+    stepActiveLevel(1)
+    ui().setColumnSettings({ height: 1.2 })
+    house().commit('Unrelated', (draft) => void (draft.walls.x = { id: 'x', levelId: 'l1', a: { x: 0, z: 0 }, b: { x: 1, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }))
+    expect(columnHeight()).toBe(1.2)
+    stepActiveLevel(1)
+    expect(columnHeight()).toBe(3.5)
+  })
+})

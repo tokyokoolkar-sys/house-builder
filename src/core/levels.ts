@@ -207,3 +207,15 @@ useHouse.subscribe((state) => {
   const { activeLevelId, setActiveLevel } = useUI.getState()
   if (levelIndex(state.doc, activeLevelId) < 0) setActiveLevel(GROUND_LEVEL_ID)
 })
+
+// The column tool's height follows the active level: switching levels, or changing the active
+// level's height, resets it to that height. The card can still set another height for the next columns.
+let followed = { id: GROUND_LEVEL_ID, height: WALL_HEIGHT }
+function followActiveLevel(): void {
+  const { id, height } = activeLevel(useHouse.getState().doc, useUI.getState().activeLevelId)
+  if (id === followed.id && height === followed.height) return
+  followed = { id, height }
+  useUI.getState().setColumnSettings({ height })
+}
+useHouse.subscribe(followActiveLevel)
+useUI.subscribe(followActiveLevel)
