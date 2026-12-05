@@ -1,16 +1,17 @@
-// Roof meshes as geometry, built from the pure outline and frame in geometry.ts.
-// Both builders work on the x/z plane and lift the result into place; the
+// Roof meshes as geometry, built from the pure outline and frame.
+// The builders work on the x/z plane and lift the result into place; the
 // shape-to-world mapping is explained where the slab is turned flat.
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
-import { ROOF_OVERHANG, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
-import type { Vec2 } from '../../core/types'
-import { gableFrame, offsetPolygon } from './geometry'
+import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
+import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
+import { gableFrame } from './geometry'
+import { circleOf, isStraightRectangle, offsetOutline, sampleOutline } from './outline'
 
-/** the flat slab's thickness, sitting on the wall tops */
-export const FLAT_THICKNESS = 0.2
+/** the flat slab's thickness unless a roof says otherwise */
+export const FLAT_THICKNESS = ROOF_SLAB_DEFAULT
 /** the gable slopes' thickness, measured across the slope */
 export const SLOPE_THICKNESS = 0.08
-/** how far above the wall tops the preview fill sits, so it does not z-fight the slab */
+/** how far above the roof's base the preview fill sits, so it does not z-fight the slab */
 export const FILL_LIFT = 0.005
 /** metres covered by one repeat of the shingle texture */
 export const SHINGLE_TILE = 0.5
@@ -21,27 +22,38 @@ export const SLAB_TRIM = 1
 export const GABLE_SLOPES = 0
 export const GABLE_ENDS = 1
 
+/** What a roof is built from besides its nodes; left out, it is the v1 roof. */
+export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhang' | 'baseOffset' | 'slabThickness'>>
+
 /**
  * A flat slab: the outline pushed out by the overhang, extruded upward from the
- * wall tops. Its trim (the sides) is group 1, its top and bottom group 0.
+ * roof's base. Its trim (the sides) is group 1, its top and bottom group 0.
  */
-export function flatRoofGeometry(nodes: readonly Vec2[]): BufferGeometry {
+export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}): BufferGeometry {
+  const { bulges = nodes.map(() => 0), overhang = ROOF_OVERHANG, baseOffset = 0, slabThickness = FLAT_THICKNESS } = build
   // A shape point (x, y) becomes world (x, 0, -y) once the extrusion is turned
   // flat below, so the outline is passed in as (x, -z).
-  const outline = offsetPolygon(nodes, ROOF_OVERHANG).map((p) => new Vector2(p.x, -p.z))
-  const geometry = new ExtrudeGeometry(new Shape(outline), { depth: FLAT_THICKNESS, bevelEnabled: false })
+  const outline = offsetOutline(nodes, bulges, overhang).map((p) => new Vector2(p.x, -p.z))
+  // A drag can fold the whole outline onto one point; there is then nothing to draw.
+  // It still has a position attribute: the selection outline and raycasting read it.
+  if (outline.length < 3) return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
+  const geometry = new ExtrudeGeometry(new Shape(outline), { depth: slabThickness, bevelEnabled: false })
   // Rotating by -90° about x maps the extrusion's depth onto world height.
   geometry.rotateX(-Math.PI / 2)
-  geometry.translate(0, WALL_HEIGHT, 0)
+  geometry.translate(0, WALL_HEIGHT + baseOffset, 0)
   return geometry
 }
 
-/** A flat, translucent fill of an outline, lifted just above the wall tops. */
-export function outlineFillGeometry(nodes: readonly Vec2[]): BufferGeometry {
+/** A flat, translucent fill of an outline, lifted just above the roof's base. */
+export function outlineFillGeometry(
+  nodes: readonly Vec2[],
+  bulges: readonly number[] = nodes.map(() => 0),
+  baseOffset = 0,
+): BufferGeometry {
   // Same shape-to-world mapping as the slab, so the fill matches the roof's footprint.
-  const geometry = new ShapeGeometry(new Shape(nodes.map((p) => new Vector2(p.x, -p.z))))
+  const geometry = new ShapeGeometry(new Shape(sampleOutline(nodes, bulges).map((p) => new Vector2(p.x, -p.z))))
   geometry.rotateX(-Math.PI / 2)
-  geometry.translate(0, WALL_HEIGHT + FILL_LIFT, 0)
+  geometry.translate(0, WALL_HEIGHT + baseOffset + FILL_LIFT, 0)
   return geometry
 }
 
@@ -69,8 +81,14 @@ export function gableLift(pitchDeg: number): number {
  * Two thin slopes meeting at the ridge, each overhanging the walls, and the two
  * chalk gable ends that fill the space under the slope tops over the wall rectangle.
  */
-export function gableRoofGeometry(nodes: readonly Vec2[], pitchDeg: number, ridgeAlongFirstEdge: boolean): BufferGeometry {
-  const frame = gableFrame(nodes, pitchDeg, ridgeAlongFirstEdge)
+export function gableRoofGeometry(
+  nodes: readonly Vec2[],
+  pitchDeg: number,
+  ridgeAlongFirstEdge: boolean,
+  { overhang = ROOF_OVERHANG, baseOffset = 0 }: RoofBuild = {},
+): BufferGeometry {
+  const base = WALL_HEIGHT + baseOffset
+  const frame = gableFrame(nodes, pitchDeg, ridgeAlongFirstEdge, base)
   const { centre, axis, across, halfAlong, halfAcross } = frame
   const pitch = (pitchDeg * Math.PI) / 180
   const sin = Math.sin(pitch)
@@ -81,8 +99,8 @@ export function gableRoofGeometry(nodes: readonly Vec2[], pitchDeg: number, ridg
   const ridgeHeight = frame.ridgeHeight + gableLift(pitchDeg)
 
   // The overhang runs past the walls along the ridge and across the eaves.
-  const reachAlong = halfAlong + ROOF_OVERHANG
-  const reachAcross = halfAcross + ROOF_OVERHANG
+  const reachAlong = halfAlong + overhang
+  const reachAcross = halfAcross + overhang
   // Same pitch as the roof, so the eave dips below the wall top by the overhang.
   const point = (across_: number, along: number, height: number) =>
     new Vector3(
@@ -125,8 +143,8 @@ export function gableRoofGeometry(nodes: readonly Vec2[], pitchDeg: number, ridg
   }
 
   // The gable ends continue the end walls: as thick as a wall and flush with both its
-  // faces, from the wall tops up to the slopes' underside. The lift puts that underside
-  // exactly at WALL_HEIGHT over the walls' outer corners, so each end is a triangle.
+  // faces, from the roof's base up to the slopes' underside. The lift puts that underside
+  // exactly at the base over the walls' outer corners, so each end is a triangle.
   const halfWall = WALL_THICKNESS / 2
   const wide = halfAcross + halfWall
   const apexHeight = ridgeHeight - SLOPE_THICKNESS / cos
@@ -137,8 +155,8 @@ export function gableRoofGeometry(nodes: readonly Vec2[], pitchDeg: number, ridg
       [s * (halfAlong - halfWall), outward.clone().negate()],
     ] as const) {
       const corners: [Vector3, Vector3, Vector3] = [
-        point(-wide, along, WALL_HEIGHT),
-        point(wide, along, WALL_HEIGHT),
+        point(-wide, along, base),
+        point(wide, along, base),
         point(0, along, apexHeight),
       ]
       triangles.push({ corners, outward: facing, group: GABLE_ENDS, uv: () => [0, 0] })
@@ -147,6 +165,78 @@ export function gableRoofGeometry(nodes: readonly Vec2[], pitchDeg: number, ridg
 
   return buildGeometry(triangles)
 }
+
+/**
+ * A cone from the outline's circle, pushed out by the overhang, up to an apex over
+ * its centre, closed underneath by a flat disc at the roof's base.
+ */
+export function coneRoofGeometry(
+  circle: { center: Vec2; radius: number },
+  pitchDeg: number,
+  { overhang = ROOF_OVERHANG, baseOffset = 0 }: RoofBuild = {},
+): BufferGeometry {
+  const { center } = circle
+  const radius = circle.radius + overhang
+  const base = WALL_HEIGHT + baseOffset
+  const height = radius * Math.tan((pitchDeg * Math.PI) / 180)
+  // Two half circles, sampled as a wall of that size would be.
+  const ring = sampleOutline(
+    [
+      { x: center.x - radius, z: center.z },
+      { x: center.x + radius, z: center.z },
+    ],
+    [radius, radius],
+  )
+  const apex = new Vector3(center.x, base + height, center.z)
+  const middle = new Vector3(center.x, base, center.z)
+  // A whole number of tiles around, so the texture meets itself without a seam.
+  const around = Math.max(1, Math.round((2 * Math.PI * radius) / SHINGLE_TILE))
+  const down = Math.hypot(radius, height) / SHINGLE_TILE
+
+  const triangles: Triangle[] = []
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length]
+    const a = new Vector3(p.x, base, p.z)
+    const b = new Vector3(q.x, base, q.z)
+    const u = (step: number) => (step / ring.length) * around
+    const uv = (corner: Vector3): [number, number] =>
+      corner === a ? [u(i), down] : corner === b ? [u(i + 1), down] : [u(i + 0.5), 0]
+    // The surface is nowhere vertical, so its outside is the side that faces up.
+    triangles.push({ corners: [a, b, apex], outward: new Vector3(0, 1, 0), group: GABLE_SLOPES, uv })
+  })
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]
+    const q = ring[(i + 1) % ring.length]
+    const corners: Triangle['corners'] = [new Vector3(p.x, base, p.z), new Vector3(q.x, base, q.z), middle]
+    triangles.push({ corners, outward: new Vector3(0, -1, 0), group: GABLE_SLOPES, uv: () => [0, 0] })
+  }
+  return buildGeometry(triangles)
+}
+
+/**
+ * What shape a roof is drawn as. While a drag has broken a cone's circle or left
+ * a gable without 4 points, its outline is drawn as a slab instead.
+ */
+export function drawnStyle(roof: RoofShape): RoofStyle {
+  if (roof.style === 'cone') return circleOf(roof.nodes, roof.bulges) ? 'cone' : 'flat'
+  // A gable off its rectangle (a node mid-drag) still draws as a gable, as it did in v1,
+  // unless two neighbouring points are together: then it has no ridge direction.
+  if (roof.style === 'gable' && roof.nodes.length === 4) {
+    return sampleOutline(roof.nodes, [0, 0, 0, 0]).length === 4 ? 'gable' : 'flat'
+  }
+  return 'flat'
+}
+
+export function roofGeometry(roof: RoofShape): BufferGeometry {
+  const style = drawnStyle(roof)
+  if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, roof)
+  if (style === 'cone') return coneRoofGeometry(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, roof)
+  return flatRoofGeometry(roof.nodes, roof)
+}
+
+/** True when a style can be chosen for this outline at all. */
+export const styleFits = (style: RoofStyle, nodes: readonly Vec2[], bulges: readonly number[]): boolean =>
+  style === 'flat' || (style === 'gable' ? isStraightRectangle(nodes, bulges) : circleOf(nodes, bulges) !== null)
 
 /** Flat-shaded, with each face's winding fixed so its normal points where the face should. */
 function buildGeometry(triangles: readonly Triangle[]): BufferGeometry {

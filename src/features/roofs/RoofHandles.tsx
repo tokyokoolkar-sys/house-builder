@@ -1,33 +1,71 @@
-// The selected roof's node handles: hover to mark a point, drag to move it.
+// The selected roof's handles: its points (hover to mark one, drag to move it), the
+// middle of each edge (drag to bend, double-click to straighten), the ridge or apex
+// (drag for the pitch) and the eave (drag for the overhang).
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect } from 'react'
-import { WALL_HEIGHT, COLOR_POP } from '../../core/constants'
+import { Plane, Vector3 } from 'three'
+import { COLOR_POP } from '../../core/constants'
 import { useHouse } from '../../core/store'
+import type { RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import type { Vec2 } from '../../core/types'
-import { useGroundPointer } from '../../scene/groundPointer'
-import { closingError, snapRoofPoint, wallSnapTargets } from './draft'
+import { curveLength, curvePointAt } from '../walls'
+import { snapInHouse } from './draft'
+import { commitRoof } from './edit'
+import {
+  baseOf,
+  eaveLine,
+  edgeBulgeUnder,
+  moveNode,
+  paramOnLine,
+  pitchForHeight,
+  ridgeHandle,
+  snapOverhang,
+  withBulge,
+} from './handles'
+import { edgeOf } from './outline'
 import { useRoofDraft } from './roofDraft'
+import { RoofHandle } from './RoofHandle'
 
-const HANDLE_RADIUS = 0.13
+const NODE_RADIUS = 0.13
+const EDGE_RADIUS = 0.11
+const SHAPE_RADIUS = 0.15
 const CREAM = '#fbf4e6'
+const UP = { x: 0, y: 1, z: 0 }
 
-const samePoints = (a: readonly Vec2[], b: readonly Vec2[]) =>
-  a.length === b.length && a.every((p, i) => p.x === b[i].x && p.z === b[i].z)
+// The drag plane for points and edges: level with them, so they stay under the cursor.
+const level = new Plane(new Vector3(0, 1, 0), 0)
+const hit = new Vector3()
 
-/** Ends a drag. Applies the new outline only when `apply` and it is valid; otherwise the roof snaps back. */
-function finishDrag(apply: boolean): void {
-  const { drag, setDrag } = useRoofDraft.getState()
-  setDrag(null)
-  if (!drag || !apply) return
-  const house = useHouse.getState()
-  const roof = house.doc.roofs[drag.id]
-  if (!roof || samePoints(roof.nodes, drag.nodes)) return
-  const problem = closingError(drag.nodes, roof.style)
-  if (problem) return useUI.getState().toast(problem)
-  house.commit('Move roof point', (draft) => {
-    draft.roofs[drag.id].nodes = drag.nodes.map((p) => ({ x: p.x, z: p.z }))
-  })
+function onBase(event: ThreeEvent<PointerEvent>, roof: RoofShape): Vec2 | null {
+  level.constant = -baseOf(roof)
+  return event.ray.intersectPlane(level, hit) ? { x: hit.x, z: hit.z } : null
+}
+
+const dragNode = (index: number) => (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
+  const point = onBase(event, from)
+  return point && moveNode(from, index, snapInHouse(point, useHouse.getState().doc))
+}
+
+const dragEdge = (index: number) => (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
+  const point = onBase(event, from)
+  if (!point) return null
+  const { a, b } = edgeOf(from.nodes, from.bulges, index)
+  return withBulge(from, index, edgeBulgeUnder(a, b, point, Object.values(useHouse.getState().doc.walls)))
+}
+
+const dragRidge = (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
+  const ridge = ridgeHandle(from)
+  if (!ridge) return null
+  // The height at which the pointer passes the upright line through the handle.
+  const height = paramOnLine(event.ray.origin, event.ray.direction, { x: ridge.x, y: 0, z: ridge.z }, UP)
+  return height === null ? null : { ...from, pitchDeg: pitchForHeight(from, height) }
+}
+
+const dragEave = (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
+  const line = eaveLine(from)
+  if (!line) return null
+  const reach = paramOnLine(event.ray.origin, event.ray.direction, line.origin, line.direction)
+  return reach === null ? null : { ...from, overhang: snapOverhang(reach) }
 }
 
 /** Clears the hover only if it is still this handle's: another may have taken it already. */
@@ -36,81 +74,89 @@ function clearHover(id: string, index: number): void {
   if (hoveredNode?.kind === 'roof' && hoveredNode.id === id && hoveredNode.index === index) setHoveredNode(null)
 }
 
-function Handle({ id, index, position, active }: { id: string; index: number; position: Vec2; active: boolean }) {
+function NodeHandle({ roof, shown, index }: { roof: RoofShape; shown: RoofShape; index: number }) {
+  const { id } = roof
   const hovered = useUI((s) => s.hoveredNode?.kind === 'roof' && s.hoveredNode.id === id && s.hoveredNode.index === index)
+  const dragged = useRoofDraft((s) => s.edit?.handle === `node:${index}`)
   // R3F sends no pointer-out for an object that is removed (hidden, deselected, deleted), so clear it here.
   useEffect(() => () => clearHover(id, index), [id, index])
-
-  const press = (event: ThreeEvent<PointerEvent>) => {
-    if (event.button !== 0) return
-    // The handle takes the press; the ground behind it must not start a placement.
-    event.stopPropagation()
-    const roof = useHouse.getState().doc.roofs[id]
-    if (roof) useRoofDraft.getState().setDrag({ id, index, nodes: roof.nodes.map((p) => ({ x: p.x, z: p.z })) })
-  }
-  const hover = (event: ThreeEvent<PointerEvent>) => {
-    event.stopPropagation()
-    useUI.getState().setHoveredNode({ kind: 'roof', id, index })
-  }
+  const p = shown.nodes[index]
   return (
-    <mesh
-      position={[position.x, WALL_HEIGHT, position.z]}
-      renderOrder={2}
-      onPointerDown={press}
-      onPointerOver={hover}
-      onPointerOut={() => clearHover(id, index)}
-    >
-      <sphereGeometry args={[HANDLE_RADIUS, 16, 12]} />
-      <meshBasicMaterial color={hovered || active ? COLOR_POP : CREAM} depthTest={false} />
-    </mesh>
+    <RoofHandle
+      roof={roof}
+      name={`node:${index}`}
+      position={{ x: p.x, y: baseOf(shown), z: p.z }}
+      radius={NODE_RADIUS}
+      color={hovered || dragged ? COLOR_POP : CREAM}
+      label="Move roof point"
+      drag={dragNode(index)}
+      onHover={(over) => (over ? useUI.getState().setHoveredNode({ kind: 'roof', id, index }) : clearHover(id, index))}
+    />
   )
 }
 
-/** Mounted only in the select tool. The drag is followed over the ground, which sees every move. */
+function Handles({ roof }: { roof: RoofShape }) {
+  const shown = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : roof))
+  const ridge = ridgeHandle(shown)
+  const eave = eaveLine(shown)
+  return (
+    <>
+      {shown.nodes.map((_, index) => (
+        <NodeHandle key={index} roof={roof} shown={shown} index={index} />
+      ))}
+      {/* A gable's edges stay straight. */}
+      {shown.style === 'gable'
+        ? null
+        : shown.nodes.map((_, index) => {
+            const edge = edgeOf(shown.nodes, shown.bulges, index)
+            const middle = curvePointAt(edge, curveLength(edge) / 2)
+            return (
+              <RoofHandle
+                key={index}
+                roof={roof}
+                name={`edge:${index}`}
+                position={{ x: middle.x, y: baseOf(shown), z: middle.z }}
+                radius={EDGE_RADIUS}
+                color={COLOR_POP}
+                label="Bend roof edge"
+                drag={dragEdge(index)}
+                onDoubleClick={() => commitRoof('Bend roof edge', roof, withBulge(roof, index, 0))}
+              />
+            )
+          })}
+      {ridge ? (
+        <RoofHandle
+          roof={roof}
+          name="ridge"
+          position={ridge}
+          radius={SHAPE_RADIUS}
+          color={COLOR_POP}
+          label="Change roof pitch"
+          drag={dragRidge}
+        />
+      ) : null}
+      {eave ? (
+        <RoofHandle
+          roof={roof}
+          name="eave"
+          position={{
+            x: eave.origin.x + eave.direction.x * shown.overhang,
+            y: eave.origin.y + eave.direction.y * shown.overhang,
+            z: eave.origin.z + eave.direction.z * shown.overhang,
+          }}
+          radius={SHAPE_RADIUS}
+          color={CREAM}
+          label="Change roof overhang"
+          drag={dragEave}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** Mounted only in the select tool. */
 export function RoofHandles() {
   const selectedId = useUI((s) => (s.selection?.kind === 'roof' ? s.selection.id : null))
   const roof = useHouse((s) => (selectedId ? s.doc.roofs[selectedId] : undefined))
-  const drag = useRoofDraft((s) => (s.drag && s.drag.id === selectedId ? s.drag : null))
-
-  // A release above the horizon never reaches the ground, so the window hears it too.
-  // A drag cut short by a tool switch or a hide is reverted, never committed.
-  useEffect(() => {
-    const release = () => finishDrag(true)
-    window.addEventListener('pointerup', release)
-    return () => {
-      window.removeEventListener('pointerup', release)
-      finishDrag(false)
-    }
-  }, [])
-
-  useGroundPointer(WALL_HEIGHT, {
-    onMove: (point, event) => {
-      const current = useRoofDraft.getState().drag
-      if (!current) return
-      // Released where the ground never heard it: give the drag up.
-      if (!(event.buttons & 1)) return finishDrag(false)
-      const snapped = snapRoofPoint(point, wallSnapTargets(useHouse.getState().doc))
-      const before = current.nodes[current.index]
-      if (before.x === snapped.x && before.z === snapped.z) return
-      const nodes = current.nodes.map((p, i) => (i === current.index ? snapped : p))
-      useRoofDraft.getState().setDrag({ ...current, nodes })
-    },
-    onUp: () => finishDrag(true),
-  })
-
-  if (!roof || !selectedId) return null
-  const nodes = drag ? drag.nodes : roof.nodes
-  return (
-    <>
-      {nodes.map((p, index) => (
-        <Handle
-          key={index}
-          id={selectedId}
-          index={index}
-          position={p}
-          active={drag?.index === index}
-        />
-      ))}
-    </>
-  )
+  return roof ? <Handles key={roof.id} roof={roof} /> : null
 }
