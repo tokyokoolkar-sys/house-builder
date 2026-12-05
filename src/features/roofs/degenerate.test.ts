@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import type { RoofShape, Vec2 } from '../../core/types'
+import { moveNode, eaveLine, ridgeHandle } from './handles'
+import { roofGeometry } from './roofGeometry'
+
+const at = (x: number, z: number): Vec2 => ({ x, z })
+const roof = (patch: Partial<RoofShape>): RoofShape => ({
+  id: 'r',
+  nodes: [at(0, 0), at(4, 0), at(4, 3), at(0, 3)],
+  bulges: [0, 0, 0, 0],
+  style: 'flat',
+  pitchDeg: 35,
+  ridgeAlongFirstEdge: true,
+  overhang: 0.3,
+  baseOffset: 0,
+  slabThickness: 0.2,
+  ...patch,
+})
+const tower = roof({ nodes: [at(-2, 0), at(2, 0)], bulges: [2, 2], style: 'cone' })
+const triangle = roof({ nodes: [at(0, 0), at(4, 0), at(0, 4)], bulges: [0, 0, 0] })
+
+/** Shapes a drag can pass through on its way: they are drawn (red), so they must not break the scene. */
+const dragged: [string, RoofShape][] = [
+  ['a 2-point roof folded onto one point', moveNode(tower, 0, at(2, 0))],
+  ['a triangle with two points together', moveNode(triangle, 1, at(0, 0))],
+  ['a triangle flattened onto a line', moveNode(triangle, 2, at(2, 0))],
+  ['a gable with two points together', moveNode(roof({ style: 'gable' }), 1, at(0, 0))],
+  ['a crossed outline', moveNode(roof({}), 1, at(1, 5))],
+]
+
+describe('shapes seen only during a drag', () => {
+  it.each(dragged)('draws %s without bad numbers', (_name, shape) => {
+    const position = roofGeometry(shape).getAttribute('position')
+    if (position) expect([...position.array].every(Number.isFinite)).toBe(true)
+    expect(() => [eaveLine(shape), ridgeHandle(shape)]).not.toThrow()
+  })
+})

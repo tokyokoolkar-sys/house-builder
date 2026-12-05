@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isSimpleOutline, joinBulges } from '../features/roofs/outline'
 import { HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
 import { emptyDoc } from './doc'
 import { isSimplePolygon } from './geometry'
@@ -92,24 +93,28 @@ export const useHouse = create<HouseState>()((set, get) => ({
       useUI.getState().toast('A shape needs at least 3 points')
       return false
     }
+    const roof = kind === 'roof' ? get().doc.roofs[id] : null
     // A gable is defined only on its 4-point rectangle; any deletion breaks it.
-    if (kind === 'roof' && get().doc.roofs[id].style === 'gable') {
+    if (roof?.style === 'gable') {
       useUI.getState().toast('Gable roofs need exactly 4 points')
       return false
     }
-    // Removing a point can fold the outline onto itself or flatten it.
-    if (!isSimplePolygon(shapes[id].nodes.filter((_, i) => i !== index))) {
+    // Any deletion leaves a straight edge, which is no part of a circle.
+    if (roof?.style === 'cone') {
+      useUI.getState().toast("A cone roof can't lose a point")
+      return false
+    }
+    // Removing a point can fold the outline onto itself or flatten it. A roof is judged
+    // with its curves; its 2-point form needs two of them, which the check above never leaves.
+    const kept = shapes[id].nodes.filter((_, i) => i !== index)
+    if (!(roof ? isSimpleOutline(kept, joinBulges(roof.bulges, index)) : isSimplePolygon(kept))) {
       useUI.getState().toast("Removing that point would make the shape cross itself")
       return false
     }
     get().commit(`Delete ${kind} point`, (draft) => {
       draft[collection][id].nodes.splice(index, 1)
-      if (kind === 'roof') {
-        // The two edges that met at the point become one straight edge, at the earlier edge's index.
-        const { bulges } = draft.roofs[id]
-        bulges.splice(index, 1)
-        bulges[(index - 1 + bulges.length) % bulges.length] = 0
-      }
+      // The two edges that met at the point become one straight edge, at the earlier edge's index.
+      if (kind === 'roof') draft.roofs[id].bulges = joinBulges(draft.roofs[id].bulges, index)
     })
     // The indices after this one have shifted, so the old hover is wrong.
     useUI.getState().setHoveredNode(null)

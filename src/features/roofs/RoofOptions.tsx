@@ -1,20 +1,45 @@
-// The roof tool's options card: style, pitch, and the ridge hint.
-import { ROOF_PITCH_MAX, ROOF_PITCH_MIN } from '../../core/constants'
+// The roof tool's options card: mode, style and the settings for new roofs.
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { isRectangle } from './geometry'
-import { useRoofDraft } from './roofDraft'
+import { useRoofDraft, type RoofMode } from './roofDraft'
+import { RoofSlider } from './RoofSlider'
+import { slidersFor, type SettingKey } from './sliders'
+import { useToolChoices } from './toolChoices'
 import './roofs.css'
 
+function chooseMode(mode: RoofMode): void {
+  useRoofDraft.getState().setMode(mode)
+  // A drawn outline has straight edges only, so it can never be a cone.
+  if (mode === 'points' && useUI.getState().roofStyle === 'cone') useUI.getState().setRoofStyle('flat')
+}
+
+function setSetting(key: SettingKey, value: number): void {
+  const ui = useUI.getState()
+  if (key === 'pitchDeg') ui.setRoofPitchDeg(value)
+  else ui.setRoofSettings({ [key]: value })
+}
+
 export function RoofOptions() {
-  const style = useUI((s) => s.roofStyle)
-  const pitch = useUI((s) => s.roofPitchDeg)
+  const choices = useToolChoices()
+  const mode = useRoofDraft((s) => s.mode)
   const nodes = useRoofDraft((s) => s.nodes)
-  // A gable needs its four points to be a rectangle: more points, or four that are not, rule it out.
-  const gableBlocked = nodes.length > 4 || (nodes.length === 4 && !isRectangle(nodes))
+  const { style } = choices
+  // A drawn gable needs its four points to be a rectangle: more points, or four that are
+  // not, rule it out. In Room mode the room under the pointer decides, with a red preview.
+  const gableBlocked = mode === 'points' && (nodes.length > 4 || (nodes.length === 4 && !isRectangle(nodes)))
+  const coneBlocked = mode === 'points'
 
   return (
     <>
+      <OptionGroup label="Mode">
+        <OptionButton selected={mode === 'points'} onClick={() => chooseMode('points')}>
+          Points
+        </OptionButton>
+        <OptionButton selected={mode === 'room'} onClick={() => chooseMode('room')}>
+          Room
+        </OptionButton>
+      </OptionGroup>
       <OptionGroup label="Style">
         <OptionButton selected={style === 'flat'} onClick={() => useUI.getState().setRoofStyle('flat')}>
           Flat
@@ -27,25 +52,22 @@ export function RoofOptions() {
         >
           Gable
         </OptionButton>
+        <OptionButton
+          selected={style === 'cone'}
+          disabled={coneBlocked}
+          title={coneBlocked ? 'needs a round room: use Room mode' : undefined}
+          onClick={() => useUI.getState().setRoofStyle('cone')}
+        >
+          Cone
+        </OptionButton>
       </OptionGroup>
-      <OptionGroup label="Pitch">
-        <div className="roof-pitch">
-          <input
-            type="range"
-            min={ROOF_PITCH_MIN}
-            max={ROOF_PITCH_MAX}
-            step={1}
-            value={pitch}
-            disabled={style !== 'gable'}
-            aria-label="Roof pitch in degrees"
-            aria-valuetext={`${pitch} degrees`}
-            onChange={(event) => useUI.getState().setRoofPitchDeg(Number(event.target.value))}
-          />
-          <output>{pitch}°</output>
-        </div>
-      </OptionGroup>
-      <p className="roof-hint">R turns the ridge</p>
-      <p>Click to set points. Enter closes the shape.</p>
+      {slidersFor(style).map(({ key, ...slider }) => (
+        <RoofSlider key={key} {...slider} value={choices[key]} onChange={(value) => setSetting(key, value)} />
+      ))}
+      {style === 'gable' ? <p className="roof-hint">R turns the ridge</p> : null}
+      <p>
+        {mode === 'room' ? 'Click inside a closed room to roof it.' : 'Click to set points. Enter closes the shape.'}
+      </p>
     </>
   )
 }

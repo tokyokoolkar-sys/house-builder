@@ -7,7 +7,7 @@ import { useHouse } from '../../core/store'
 import type { RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
-import { flatRoofGeometry, gableRoofGeometry } from './roofGeometry'
+import { drawnStyle, roofGeometry } from './roofGeometry'
 import { roofMaterials } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
 
@@ -16,21 +16,15 @@ const CLICK_SLOP_PX = 4
 const noRaycast = () => null
 
 function RoofMesh({ roof }: { roof: RoofShape }) {
-  // While a node is dragged, the roof shows the dragged outline.
-  const drag = useRoofDraft((s) => (s.drag?.id === roof.id ? s.drag.nodes : null))
+  // While a handle or slider changes it, the roof shows the change.
+  const edited = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : null))
   const selected = useUI((s) => s.selection?.kind === 'roof' && s.selection.id === roof.id)
   const selecting = useUI((s) => s.tool === 'select')
 
-  const nodes = drag ?? roof.nodes
-  const invalid = drag !== null && closingError(drag, roof.style) !== null
+  const shown = edited ?? roof
+  const invalid = edited !== null && closingError(edited.nodes, edited.style, edited.bulges) !== null
   const materials = roofMaterials(invalid)
-  const geometry = useMemo(
-    () =>
-      roof.style === 'flat'
-        ? flatRoofGeometry(nodes)
-        : gableRoofGeometry(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge),
-    [nodes, roof.style, roof.pitchDeg, roof.ridgeAlongFirstEdge],
-  )
+  const geometry = useMemo(() => roofGeometry(shown), [shown])
   useEffect(() => () => geometry.dispose(), [geometry])
 
   const select = (event: ThreeEvent<MouseEvent>) => {
@@ -42,7 +36,7 @@ function RoofMesh({ roof }: { roof: RoofShape }) {
   return (
     <mesh
       geometry={geometry}
-      material={roof.style === 'flat' ? materials.slab : [materials.slope, materials.ends]}
+      material={drawnStyle(shown) === 'flat' ? materials.slab : [materials.slope, materials.ends]}
       castShadow
       receiveShadow
       // Only the select tool takes clicks here; under the roof tool they fall through to the ground.

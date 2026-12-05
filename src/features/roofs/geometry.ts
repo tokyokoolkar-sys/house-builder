@@ -67,6 +67,49 @@ export function offsetPolygon(nodes: readonly Vec2[], d: number): Vec2[] {
   return result
 }
 
+/** Where two segments meet (a crossing or a touch), or null. Parallel ones never count. */
+function meeting(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec2 | null {
+  const r = sub(b, a)
+  const s = sub(d, c)
+  const denominator = r.x * s.z - r.z * s.x
+  if (Math.abs(denominator) < EPSILON) return null
+  const from = sub(c, a)
+  const t = (from.x * s.z - from.z * s.x) / denominator
+  const u = (from.x * r.z - from.z * r.x) / denominator
+  const within = (v: number) => v >= -EPSILON && v <= 1 + EPSILON
+  return within(t) && within(u) ? add(a, scale(r, t)) : null
+}
+
+const withoutRepeats = (ring: readonly Vec2[]) =>
+  ring.filter((p, i) => length(sub(p, ring[(i + ring.length - 1) % ring.length])) > EPSILON)
+
+/** The first place two sides that are not neighbours meet, split into the two rings joined there. */
+function splitAtMeeting(ring: readonly Vec2[]): [Vec2[], Vec2[]] | null {
+  const count = ring.length
+  for (let i = 0; i < count; i++) {
+    for (let j = i + 2; j < count; j++) {
+      if ((j + 1) % count === i) continue
+      const at = meeting(ring[i], ring[i + 1], ring[j], ring[(j + 1) % count])
+      // Both parts have fewer corners than the ring, so splitting always comes to an end.
+      if (at) return [[at, ...ring.slice(i + 1, j + 1)], [...ring.slice(0, i + 1), at, ...ring.slice(j + 1)]]
+    }
+  }
+  return null
+}
+
+/**
+ * The ring without the loops it ties in itself: wherever it meets itself, the part
+ * that covers more ground the right way round (`winding`, the sign of its signed area) stays.
+ */
+export function removeLoops(ring: readonly Vec2[], winding: number): Vec2[] {
+  let kept = [...ring]
+  for (let split = splitAtMeeting(kept); split; split = splitAtMeeting(kept)) {
+    const [first, second] = split.map(withoutRepeats)
+    kept = signedArea(first) * winding > signedArea(second) * winding ? first : second
+  }
+  return kept
+}
+
 export interface GableFrame {
   /** the middle of the rectangle, on the ground plane */
   centre: Vec2
@@ -81,15 +124,20 @@ export interface GableFrame {
   /** the ridge's ends on the x/z plane; both at ridgeHeight */
   ridge: [Vec2, Vec2]
   ridgeHeight: number
-  /** the two long eaves, both on the wall tops (y = WALL_HEIGHT) */
+  /** the two long eaves, both on the roof's base */
   eaves: [Vec2, Vec2][]
 }
 
 /**
  * The gable of a rectangle: the ridge runs along the first edge (or the second)
- * through the middle, and the roof rises at `pitchDeg` from the wall tops to it.
+ * through the middle, and the roof rises at `pitchDeg` from its base to it.
  */
-export function gableFrame(nodes: readonly Vec2[], pitchDeg: number, ridgeAlongFirstEdge: boolean): GableFrame {
+export function gableFrame(
+  nodes: readonly Vec2[],
+  pitchDeg: number,
+  ridgeAlongFirstEdge: boolean,
+  base = WALL_HEIGHT,
+): GableFrame {
   const centre = scale(
     nodes.reduce((sum, p) => add(sum, p), { x: 0, z: 0 }),
     1 / nodes.length,
@@ -103,7 +151,7 @@ export function gableFrame(nodes: readonly Vec2[], pitchDeg: number, ridgeAlongF
   const along = scale(axis, halfAlong)
   const side = (s: number) => scale(across, s * halfAcross)
 
-  const ridgeHeight = WALL_HEIGHT + halfAcross * Math.tan((pitchDeg * Math.PI) / 180)
+  const ridgeHeight = base + halfAcross * Math.tan((pitchDeg * Math.PI) / 180)
   return {
     centre,
     axis,

@@ -1,5 +1,5 @@
-/* The roof options' pitch row: one line, a touch target of 44 px. */
-.roof-pitch {
+/* A roof setting's row: slider and value on one line, a touch target of 44 px. */
+.roof-slider {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -7,12 +7,12 @@
   width: 100%;
 }
 
-.roof-pitch input[type='range'] {
+.roof-slider input[type='range'] {
   flex: 1;
 }
 
-.roof-pitch output {
-  min-width: 3.2em;
+.roof-slider output {
+  min-width: 4em;
   text-align: right;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
