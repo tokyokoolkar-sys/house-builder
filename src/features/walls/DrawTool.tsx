@@ -3,7 +3,7 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Mesh } from 'three'
-import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, WALL_THICKNESS } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -41,9 +41,10 @@ function placeWalls(kind: DrawKind, { start, end }: Drag): void {
   })
 }
 
+/** The walls to be, standing on the active level at its height. */
 function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
   const doc = useHouse((s) => s.doc)
-  const levelId = useActiveLevel().id
+  const { id: levelId, base, height } = useActiveLevel()
   const invalid = useMemo(
     () => 'error' in insertWalls(doc, segmentsFor(kind, start, end), levelId),
     [doc, kind, start, end, levelId],
@@ -55,10 +56,10 @@ function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
   const ends = wallEnds(sides)
 
   return (
-    <group>
+    <group position-y={base}>
       {sides.map((side) => (
         <group key={side.id} position={[side.a.x, 0, side.a.z]} rotation-y={wallRotationY(side)}>
-          {boxesFor(side, [], WALL_HEIGHT, ends.get(side.id)!).map(({ from, to, bottom, top }) => (
+          {boxesFor(side, [], height, ends.get(side.id)!).map(({ from, to, bottom, top }) => (
             <mesh key={from} position={[(from + to) / 2, (bottom + top) / 2, 0]} raycast={noRaycast}>
               <boxGeometry args={[to - from, top - bottom + GHOST_SWELL, WALL_THICKNESS + GHOST_SWELL]} />
               <meshBasicMaterial
@@ -73,7 +74,7 @@ function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
       ))}
       {/* zIndexRange keeps the label under the HUD. */}
       <Html
-        position={[(start.x + end.x) / 2, WALL_HEIGHT + LABEL_LIFT, (start.z + end.z) / 2]}
+        position={[(start.x + end.x) / 2, height + LABEL_LIFT, (start.z + end.z) / 2]}
         center
         zIndexRange={[0, 0]}
         style={labelStyle}
@@ -90,12 +91,13 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
   // Events can outrun renders, so the handlers read the ref; the state is what is drawn.
   const current = useRef<Drag | null>(null)
   const marker = useRef<Mesh>(null)
+  const { base } = useActiveLevel()
   const show = (next: Drag | null) => {
     current.current = next
     setDrag(next)
   }
 
-  const pointer = useGroundPointer(0, {
+  const pointer = useGroundPointer(base, {
     onDown: (point) => {
       const start = snapPoint(point)
       show({ start, end: start })
@@ -138,7 +140,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
     dot.visible = point !== null
     if (!point) return
     const { x, z } = snapPoint(point)
-    dot.position.set(x, MARKER_Y, z)
+    dot.position.set(x, base + MARKER_Y, z)
   })
 
   return (

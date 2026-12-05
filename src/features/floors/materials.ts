@@ -1,6 +1,6 @@
 // One material per floor kind, shared by every floor of that kind, plus the translucent previews.
 import { MeshBasicMaterial, MeshStandardMaterial } from 'three'
-import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, WALL_COLOR_HEX } from '../../core/constants'
 import type { FloorMaterial } from '../../core/types'
 import { floorTexture } from './textures'
 
@@ -14,6 +14,9 @@ export function floorMaterial(kind: FloorMaterial): MeshStandardMaterial {
   }
   return material
 }
+
+/** A slab's edge and ceiling: the chalk of an unpainted wall. */
+export const slabEdgeMaterial = new MeshStandardMaterial({ color: WALL_COLOR_HEX.chalk, roughness: 0.92 })
 
 const PREVIEW_OPACITY = 0.28
 

@@ -2,7 +2,8 @@ import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
 import { DoubleSide, FrontSide } from 'three'
-import { COLOR_POP, WALL_COLOR_HEX } from '../../core/constants'
+import { COLOR_POP, GROUND_LEVEL_ID, WALL_COLOR_HEX } from '../../core/constants'
+import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Side } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -44,13 +45,15 @@ function PaintOverlay({ wallId, side }: Hover) {
   const wall = useHouse((s) => s.doc.walls[wallId])
   const color = useUI((s) => s.paintColor)
   const cutHeight = useWallCutHeight(wallId)
+  const { base, relation } = useLevelPlace(wall?.levelId ?? GROUND_LEVEL_ID)
   // A curved wall gets a strip that follows the arc; a straight one keeps its box.
   const strip = useMemo(
     () => (wall && wall.bulge !== 0 ? curvedPatchGeometry(wall, side, cutHeight) : null),
     [wall, side, cutHeight],
   )
   useEffect(() => () => strip?.dispose(), [strip])
-  if (!wall) return null
+  // The level can change (PageUp) while the pointer rests on a wall of the old one.
+  if (!wall || relation !== 'active') return null
   // toneMapped off, so the swatch shows the exact hex rather than a tone-mapped shade
   const material = (
     <meshBasicMaterial
@@ -62,21 +65,26 @@ function PaintOverlay({ wallId, side }: Hover) {
       side={strip ? DoubleSide : FrontSide}
     />
   )
+  // Both shapes are measured from the wall's floor, so the group stands them on its level.
   if (strip) {
     return (
-      <mesh geometry={strip} raycast={noRaycast}>
-        {material}
-        <Edges geometry={strip} color={COLOR_POP} linewidth={1.5} />
-      </mesh>
+      <group position-y={base}>
+        <mesh geometry={strip} raycast={noRaycast}>
+          {material}
+          <Edges geometry={strip} color={COLOR_POP} linewidth={1.5} />
+        </mesh>
+      </group>
     )
   }
   const { position, rotationY, width, height } = paintPatch(wall, side, cutHeight)
   return (
-    <mesh position={position} rotation-y={rotationY} raycast={noRaycast}>
-      <boxGeometry args={[width, height, PATCH_DEPTH]} />
-      {material}
-      <Edges color={COLOR_POP} linewidth={1.5} />
-    </mesh>
+    <group position-y={base}>
+      <mesh position={position} rotation-y={rotationY} raycast={noRaycast}>
+        <boxGeometry args={[width, height, PATCH_DEPTH]} />
+        {material}
+        <Edges color={COLOR_POP} linewidth={1.5} />
+      </mesh>
+    </group>
   )
 }
 

@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber'
+import { useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { BendHandle } from './BendHandle'
@@ -11,7 +12,10 @@ import { WallMeshes } from './WallMeshes'
 function CutawayTracker() {
   // In every mode, so the set is already right when the cutaway is switched on.
   useFrame(({ camera }) => {
-    setCutWalls(cutWallIds(Object.values(useHouse.getState().doc.walls), camera.position))
+    // Only the active level is cut, and its own walls say where its centre is.
+    const { activeLevelId } = useUI.getState()
+    const walls = Object.values(useHouse.getState().doc.walls).filter((wall) => wall.levelId === activeLevelId)
+    setCutWalls(cutWallIds(walls, camera.position))
   })
   return null
 }
@@ -20,18 +24,21 @@ function CutawayTracker() {
 function SelectedWallHandle() {
   const id = useUI((s) => (s.tool === 'select' && s.selection?.kind === 'wall' ? s.selection.id : null))
   const wall = useHouse((s) => (id === null ? undefined : s.doc.walls[id]))
+  const levelId = useActiveLevel().id
   // Keyed, so a drag never carries over to another wall.
-  return wall ? <BendHandle key={wall.id} wall={wall} /> : null
+  return wall?.levelId === levelId ? <BendHandle key={wall.id} wall={wall} /> : null
 }
 
 export function WallsLayer() {
   const tool = useUI((s) => s.tool)
+  const levelId = useUI((s) => s.activeLevelId)
   return (
     <>
       <CutawayTracker />
       <WallMeshes />
       <SelectedWallHandle />
-      {tool === 'wall' || tool === 'room' ? <DrawTool key={tool} kind={tool} /> : null}
+      {/* Keyed by level too: a drag read on one level's floor must not land on another. */}
+      {tool === 'wall' || tool === 'room' ? <DrawTool key={`${tool}:${levelId}`} kind={tool} /> : null}
     </>
   )
 }

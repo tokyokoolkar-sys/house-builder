@@ -4,6 +4,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Mesh, MeshBasicMaterial, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
+import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Id, Wall } from '../../core/types'
@@ -91,6 +92,9 @@ interface Session {
 /** Mounted for one selected wall; unmounting (deselect, tool switch) abandons a drag. */
 export function BendHandle({ wall }: { wall: Wall }) {
   const cutHeight = useWallCutHeight(wall.id)
+  const { base } = useLevelPlace(wall.levelId)
+  /** the world height of the wall's current top */
+  const top = base + cutHeight
   // Events can outrun renders, so the handlers read the ref; the state is what is drawn.
   const session = useRef<Session | null>(null)
   const [bulge, setBulge] = useState<number | null>(null)
@@ -152,7 +156,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
     const travelled = Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y)
     if (held.bulge === null && travelled <= CLICK_SLOP_PX) return
     // A ray that misses the plane keeps the last bulge.
-    level.constant = -cutHeight
+    level.constant = -top
     if (!event.ray.intersectPlane(level, hit)) return
     held.bulge = bulgeUnder(wall, { x: hit.x, z: hit.z })
     setBulge(held.bulge)
@@ -160,11 +164,15 @@ export function BendHandle({ wall }: { wall: Wall }) {
 
   return (
     <>
-      {bent ? <Preview wall={bent} cutHeight={cutHeight} /> : null}
+      {bent ? (
+        <group position-y={base}>
+          <Preview wall={bent} cutHeight={cutHeight} />
+        </group>
+      ) : null}
       <mesh
         ref={handle}
         name="bend-handle"
-        position={[middle.x, cutHeight, middle.z]}
+        position={[middle.x, top, middle.z]}
         renderOrder={10}
         raycast={raycastFirst}
         onPointerDown={onPointerDown}

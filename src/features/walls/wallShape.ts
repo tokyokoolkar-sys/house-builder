@@ -54,12 +54,12 @@ export interface Member {
   end: 0 | 1
 }
 
-/** The wall ends that share each point. */
+/** The wall ends that share each point of one level: stacked walls of two levels never meet. */
 export function junctionsOf(walls: readonly Wall[]): Member[][] {
   const junctions = new Map<string, Member[]>()
   for (const wall of walls) {
     ;[wall.a, wall.b].forEach((point, end) => {
-      const key = pointKey(point)
+      const key = `${wall.levelId}@${pointKey(point)}`
       junctions.set(key, [...(junctions.get(key) ?? []), { wall, end: end as 0 | 1 }])
     })
   }

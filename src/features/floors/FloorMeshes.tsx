@@ -2,12 +2,15 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
-import { COLOR_POP, FLOOR_Y } from '../../core/constants'
+import { Mesh } from 'three'
+import { COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID } from '../../core/constants'
+import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { useFloorGeometry } from './floorGeometry'
+import { useFloorGeometry, useStairHoles } from './floorGeometry'
 import { floorMaterial, previewMaterial } from './materials'
+import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 
 /** A left press that travelled further than this was a drag, not a click. */
@@ -67,10 +70,15 @@ function Handle({ floorId, index, at, handlers }: HandleProps) {
   )
 }
 
+// Everything here is measured from the floor's level, and the group stands it there.
 function FloorView({ floor }: { floor: FloorShape }) {
+  const { base, relation } = useLevelPlace(floor.levelId)
+  // A floor below the active level is only a picture.
+  const active = relation === 'active'
   const selected = useUI((s) => s.selection?.kind === 'floor' && s.selection.id === floor.id)
-  const selecting = useUI((s) => s.tool === 'select')
-  const { drag, handlersFor } = useNodeDrag(floor)
+  const selecting = useUI((s) => active && s.tool === 'select')
+  const holes = useStairHoles(floor.levelId)
+  const { drag, handlersFor } = useNodeDrag(floor, active)
   const nodes = drag ? drag.nodes : floor.nodes
   const geometry = useFloorGeometry(nodes, FLOOR_Y)
   const outline = useMemo(() => [...nodes, nodes[0]].map(({ x, z }) => [x, OUTLINE_Y, z] as [number, number, number]), [nodes])
@@ -82,14 +90,20 @@ function FloorView({ floor }: { floor: FloorShape }) {
     useUI.getState().setSelection({ kind: 'floor', id: floor.id })
   }
 
+  if (relation === 'above') return null
+  const surface = {
+    onClick: selecting ? select : undefined,
+    // Always passed, so that an inert floor can become pickable again.
+    raycast: active ? Mesh.prototype.raycast : noRaycast,
+  }
+
   return (
-    <group>
-      <mesh
-        geometry={geometry}
-        material={floorMaterial(floor.material)}
-        receiveShadow
-        onClick={selecting ? select : undefined}
-      />
+    <group position-y={base}>
+      {floor.levelId === GROUND_LEVEL_ID ? (
+        <mesh geometry={geometry} material={floorMaterial(floor.material)} receiveShadow {...surface} />
+      ) : (
+        <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.material} {...surface} />
+      )}
       {drag ? (
         <mesh geometry={geometry} material={previewMaterial(!drag.valid)} position-y={PREVIEW_LIFT} raycast={noRaycast} />
       ) : null}

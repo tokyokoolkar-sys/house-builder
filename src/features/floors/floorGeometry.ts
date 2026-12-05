@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BufferAttribute, BufferGeometry } from 'three'
-import type { Vec2 } from '../../core/types'
+import { AUTO_FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
+import { useHouse } from '../../core/store'
+import type { Id, Vec2 } from '../../core/types'
+import { slabTriangles, stairHoles } from './slab'
 import { floorTriangles } from './triangulate'
 
 export function floorGeometry(nodes: readonly Vec2[], y: number): BufferGeometry {
@@ -27,4 +30,36 @@ export function useFloorGeometry(nodes: readonly Vec2[], y: number): BufferGeome
   const geometry = useMemo(() => floorGeometry(outline, y), [outline, y])
   useEffect(() => () => geometry.dispose(), [geometry])
   return geometry
+}
+
+/** Groups: [0] the top, [1] the edge and underside. */
+function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number): BufferGeometry {
+  const { positions, uvs, groups } = slabTriangles(outline, holes, -SLAB_THICKNESS, top)
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
+  groups.forEach(({ start, count }, materialIndex) => geometry.addGroup(start, count, materialIndex))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/**
+ * A slab measured from its level's floor: it hangs SLAB_THICKNESS below and its top stands at `top`,
+ * the same hair above the floor as on the ground (AUTO_FLOOR_Y and up), which also keeps it off the
+ * tops of the walls below. Rebuilt when the outline's or a hole's coordinates change.
+ */
+export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top = AUTO_FLOOR_Y): BufferGeometry {
+  const key = JSON.stringify([outline, holes])
+  const geometry = useMemo(() => {
+    const [ring, cut] = JSON.parse(key) as [Vec2[], Vec2[][]]
+    return slabGeometry(ring, cut, top)
+  }, [key, top])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return geometry
+}
+
+/** The stair holes in this level's slabs, re-rendering the caller only when one of them changes. */
+export function useStairHoles(levelId: Id): Vec2[][] {
+  const key = useHouse((s) => JSON.stringify(stairHoles(s.doc, levelId)))
+  return useMemo(() => JSON.parse(key) as Vec2[][], [key])
 }
