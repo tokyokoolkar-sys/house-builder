@@ -4,6 +4,7 @@ import { signedArea } from '../../core/geometry'
 import type { Vec2, Wall } from '../../core/types'
 import { arcLength, closestAlong, pointAt } from './arc'
 import { prismTriangles, wallPrisms, type Prism } from './footprint'
+import { bendWall, insertWalls } from './graph'
 import { MITRE_LIMIT, wallJoins, type WallEnd } from './joins'
 import { addOpening, at, docWith, type Ends } from './testDocs'
 import { junctionsOf } from './wallShape'
@@ -114,6 +115,21 @@ describe('wallPrisms at junctions', () => {
     expect(Math.min(...xs)).toBeCloseTo(HALF)
   })
 
+  /** What is left once a wall from the origin to x, z is bent across one drawn from the origin to `to`. */
+  function stubbed(x: number, z: number, bulge: number, to: [number, number]): Record<string, Shape> {
+    const drawn = insertWalls(docWith({}), [
+      [at(0, 0), at(x, z)],
+      [at(0, 0), at(...to)],
+    ])
+    if (!('doc' in drawn)) throw new Error('not drawn')
+    const [long] = Object.values(drawn.doc.walls)
+    const bent = bendWall(drawn.doc, long.id, bulge)
+    if (!('doc' in bent)) throw new Error('not bent')
+    return Object.fromEntries(
+      Object.values(bent.doc.walls).map((w) => [w.id, [w.a.x, w.a.z, w.b.x, w.b.z, w.bulge]]),
+    )
+  }
+
   const cases: Record<string, Record<string, Shape>> = {
     '45° corner': { x: [-4, 0, 0, 0], d: [0, 0, -3, 3] },
     '135° corner': { x: [-4, 0, 0, 0], d: [0, 0, 3, 3] },
@@ -144,34 +160,66 @@ describe('wallPrisms at junctions', () => {
       q: [4, 0, 6, 2, 0.5857864376],
     },
     'two arcs at a corner': { a: [0, 0, 4, 0, 1], b: [4, 0, 4, 4, 1] },
+    // Stubs shorter than the cut: the second is what a bend near a free end leaves.
+    'shallow stem past a short stub': { run: [0, 0, 0, 2], stub: [0, 0, 0, -0.2], stem: [0, 0, -0.6, -2] },
+    'arc past a stub of a few centimetres': stubbed(5, 1, 1, [4, 0]),
   }
 
-  it.each(Object.entries(cases))('leaves no gap and no overlap seen from above: %s', (_name, shapes) => {
-    const walls = build(shapes)
+  /** Samples every junction for points two walls both cover, and points of a wall that none covers. */
+  function flaws(walls: Wall[], { radius, step, margin }: { radius: number; step: number; margin: number }) {
     const prisms = prismsOf(walls)
     const overlaps: string[] = []
     const gaps: string[] = []
     for (const meeting of junctionsOf(walls).filter((m) => m.length > 1)) {
       const junction = meeting[0].end === 0 ? meeting[0].wall.a : meeting[0].wall.b
-      for (let dx = -0.6; dx <= 0.6; dx += 0.0173) {
-        for (let dz = -0.6; dz <= 0.6; dz += 0.0173) {
+      for (let dx = -radius; dx <= radius; dx += step) {
+        for (let dz = -radius; dz <= radius; dz += step) {
           const p = { x: junction.x + dx, z: junction.z + dz }
           const depths = walls.map((wall) => Math.max(-1, ...prisms.get(wall.id)!.map((q) => depth(q.corners, p))))
-          if (depths.filter((d) => d > 0.004).length > 1) overlaps.push(spot(p.x, p.z))
+          if (depths.filter((d) => d > margin).length > 1) overlaps.push(spot(p.x, p.z))
           // Clearly within some wall's own thickness, short of its ends.
           const belongs = walls.some((wall) => {
             const along = closestAlong(wall, p)
             const on = pointAt(wall, along)
             const within = along > 1e-3 && along < arcLength(wall) - 1e-3
-            return within && Math.hypot(on.x - p.x, on.z - p.z) < HALF - 0.008
+            return within && Math.hypot(on.x - p.x, on.z - p.z) < HALF - 2 * margin
           })
           // A point on a seam between two prisms counts as covered.
-          if (belongs && Math.max(...depths) < -0.004) gaps.push(spot(p.x, p.z))
+          if (belongs && Math.max(...depths) < -margin) gaps.push(spot(p.x, p.z))
         }
       }
     }
+    return { overlaps, gaps }
+  }
+
+  it.each(Object.entries(cases))('leaves no gap and no overlap seen from above: %s', (_name, shapes) => {
+    const { overlaps, gaps } = flaws(build(shapes), { radius: 0.6, step: 0.0173, margin: 0.004 })
     expect(overlaps.slice(0, 5), `${overlaps.length} overlapping samples`).toEqual([])
     expect(gaps.slice(0, 5), `${gaps.length} uncovered samples`).toEqual([])
+  })
+
+  const RAYS: Record<string, [number, number]> = {
+    e: [3, 0],
+    se: [3, 3],
+    s: [0, 3],
+    sw: [-3, 3],
+    w: [-3, 0],
+    nw: [-3, -3],
+    n: [0, -3],
+    ne: [3, -3],
+  }
+  const choose = (names: string[], count: number): string[][] =>
+    count === 0
+      ? [[]]
+      : names.flatMap((name, i) => choose(names.slice(i + 1), count - 1).map((rest) => [name, ...rest]))
+
+  it.each([3, 4])('leaves neither at any junction of %i walls on 45° rays', (count) => {
+    const flawed = choose(Object.keys(RAYS), count).filter((names) => {
+      const walls = build(Object.fromEntries(names.map((name) => [name, [0, 0, ...RAYS[name]]])))
+      const { overlaps, gaps } = flaws(walls, { radius: 0.2, step: 0.0047, margin: 0.001 })
+      return overlaps.length + gaps.length > 0
+    })
+    expect(flawed.map((names) => names.join(' '))).toEqual([])
   })
 })
 

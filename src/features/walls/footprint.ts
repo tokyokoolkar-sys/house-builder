@@ -3,7 +3,7 @@ import { WALL_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import type { Opening, Vec2, Wall } from '../../core/types'
 import { arcLength, arcOf, leftNormalAt, pointAt, sampleCount } from './arc'
-import type { HalfPlane, Join, WallEnd } from './joins'
+import type { HalfPlane, Join, Region, WallEnd } from './joins'
 import { TOLERANCE } from './planar'
 import { wallBoxes, type WallBox } from './wallShape'
 
@@ -40,8 +40,8 @@ function section(wall: Wall, length: number, along: number): [left: Vec2, right:
   ]
 }
 
-/** The part of the outline inside the half plane. New edges are chalk. */
-function clip(corners: Corner[], { nx, nz, min }: HalfPlane): Corner[] {
+/** The part of the outline inside the half plane. */
+function clip(corners: Corner[], { nx, nz, min }: HalfPlane, edge: FaceKind = 'chalk'): Corner[] {
   const depth = (p: Vec2) => nx * p.x + nz * p.z - min
   const kept: Corner[] = []
   corners.forEach((from, i) => {
@@ -53,8 +53,28 @@ function clip(corners: Corner[], { nx, nz, min }: HalfPlane): Corner[] {
     const t = d1 / (d1 - d2)
     const cut = { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t }
     // Leaving, the next edge runs along the cut; entering, along the rest of this one.
-    kept.push({ ...cut, face: inside ? 'chalk' : from.face })
+    kept.push({ ...cut, face: inside ? edge : from.face })
   })
+  return kept
+}
+
+/** The parts of the outline inside any of the regions, none of them overlapping. */
+function clipToAny(corners: Corner[], anyOf: Region[]): Corner[][] {
+  const kept: Corner[][] = []
+  let rest = [corners]
+  for (const region of anyOf) {
+    rest = rest.flatMap((part) => {
+      const outside: Corner[][] = []
+      let inside = part
+      for (const plane of region) {
+        // Cut off along a seam, which is not drawn; a later region may still take it.
+        outside.push(clip(inside, { nx: -plane.nx, nz: -plane.nz, min: -plane.min }, null))
+        inside = clip(inside, plane)
+      }
+      kept.push(inside)
+      return outside.filter((left) => left.length >= 3 && Math.abs(signedArea(left)) > SLIVER)
+    })
+  }
   return kept
 }
 
@@ -69,7 +89,7 @@ function asJoin(end: WallEnd, wall: Wall, atB: boolean, length: number): Join {
     const point = atB ? wall.b : wall.a
     planes.push({ nx, nz, min: nx * point.x + nz * point.z - end })
   }
-  return { reach: Math.max(0, end), past: [], planes, zone: Math.abs(end) + HALF }
+  return { reach: Math.max(0, end), past: [], planes, unions: [], zone: Math.abs(end) + HALF }
 }
 
 /** Where a piece is sampled between its two points along the wall, ends included. */
@@ -108,12 +128,21 @@ export function wallPrisms(
         { ...r0, face: i === 0 ? 'chalk' : null },
       ]
       let planes: HalfPlane[]
+      let unions: Region[][] = []
       if (s1 <= TOLERANCE) planes = atA.past
       else if (s0 >= length - TOLERANCE) planes = atB.past
-      else planes = [...(s0 < atA.zone ? atA.planes : []), ...(s1 > length - atB.zone ? atB.planes : [])]
+      else {
+        const near = [...(s0 < atA.zone ? [atA] : []), ...(s1 > length - atB.zone ? [atB] : [])]
+        planes = near.flatMap((end) => end.planes)
+        unions = near.flatMap((end) => end.unions)
+      }
       for (const plane of planes) corners = clip(corners, plane)
-      if (corners.length >= 3 && Math.abs(signedArea(corners)) > SLIVER) {
-        prisms.push({ corners, bottom: box.bottom, top: box.top })
+      let parts = [corners]
+      for (const anyOf of unions) parts = parts.flatMap((part) => clipToAny(part, anyOf))
+      for (const part of parts) {
+        if (part.length >= 3 && Math.abs(signedArea(part)) > SLIVER) {
+          prisms.push({ corners: part, bottom: box.bottom, top: box.top })
+        }
       }
     }
   }

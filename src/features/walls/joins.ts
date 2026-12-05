@@ -14,6 +14,9 @@ export interface HalfPlane {
   min: number
 }
 
+/** the points inside every one of these half planes */
+export type Region = HalfPlane[]
+
 export interface Join {
   /** how far the footprint runs past the end, straight on */
   reach: number
@@ -21,6 +24,8 @@ export interface Join {
   past: HalfPlane[]
   /** cuts for the wall itself, within `zone` metres of the end */
   planes: HalfPlane[]
+  /** more such cuts, each keeping what lies in any one of its regions */
+  unions: Region[][]
   zone: number
 }
 
@@ -40,6 +45,8 @@ interface End extends Member {
   /** how that direction turns on the way: positive towards positive cross */
   curvature: number
   length: number
+  /** the half plane beyond the wall's other end, when no wall carries on from there */
+  beyondFree: HalfPlane | null
 }
 
 const dot = (p: Vec2, q: Vec2) => p.x * q.x + p.z * q.z
@@ -52,11 +59,14 @@ const unit = ({ x, z }: Vec2) => {
 /** the unit normal on the side where cross(v, normal) has this sign */
 const normalTo = (v: Vec2, side: number) => ({ x: -v.z * side, z: v.x * side })
 
-function endOf({ wall, end }: Member): End {
+function endOf({ wall, end }: Member, isFree: boolean): End {
   const length = arcLength(wall)
   const tangent = tangentAt(wall, end === 0 ? 0 : length)
   const arc = arcOf(wall)
   const turning = arc ? Math.sign(arc.sweep) / arc.radius : 0
+  // Carrying on past the other end, away from this one.
+  const onwards = tangentAt(wall, end === 0 ? length : 0)
+  const away = end === 0 ? onwards : { x: -onwards.x, z: -onwards.z }
   return {
     wall,
     end,
@@ -65,6 +75,7 @@ function endOf({ wall, end }: Member): End {
     // Walked from b, an arc turns the other way.
     curvature: end === 0 ? turning : -turning,
     length,
+    beyondFree: isFree ? beyond(away, end === 0 ? wall.b : wall.a, 0) : null,
   }
 }
 
@@ -118,7 +129,13 @@ function planeThrough(p: Vec2, q: Vec2, inside: Vec2): HalfPlane {
   return beyond(normalTo(along, side), p, 0)
 }
 
-const flush = (): Join => ({ reach: 0, past: [], planes: [], zone: 0 })
+const flush = (): Join => ({ reach: 0, past: [], planes: [], unions: [], zone: 0 })
+
+/** Cuts the wall to what lies in any one of these regions. */
+function keep(join: Join, anyOf: Region[]): void {
+  if (anyOf.length === 1) join.planes.push(...anyOf[0])
+  else if (anyOf.length > 1) join.unions.push(anyOf)
+}
 
 /**
  * The cut for `end` where it shares a corner with `other`: past the junction
@@ -161,10 +178,13 @@ function mitre(end: End, other: End): Join {
   return join
 }
 
-/** Stops `end` at the face of `other` that looks its way, adding to `join`. */
-function buttAgainst(join: Join, end: End, other: End): void {
+/**
+ * Where `end` may stand beside `other`: off the face that looks its way, or past
+ * where a short `other` stops. Widens `join.zone` to cover the cut.
+ */
+function buttAgainst(join: Join, end: End, other: End): Region[] {
   const side = sideOf(other, end)
-  if (side === 0) return
+  if (side === 0) return []
   const near = face(other, side)
   // A face of the stem may meet it level with the junction, or a hair behind, but not far behind.
   const [p, q] = [1, -1].map((s) =>
@@ -174,13 +194,14 @@ function buttAgainst(join: Join, end: End, other: End): void {
   // The straight face itself, or the chord of a curved one across this wall's width.
   if (p && q && distance(p, q) > TOLERANCE) {
     const inside = { x: end.point.x + normal.x * 2 * HALF, z: end.point.z + normal.z * 2 * HALF }
-    join.planes.push(planeThrough(p, q, inside))
     const far = Math.max(distance(p, end.point), distance(q, end.point))
     join.zone = Math.max(join.zone, Math.min(far, end.length) + HALF)
-  } else {
-    join.planes.push(beyond(normal, end.point, HALF))
-    join.zone = Math.max(join.zone, 2 * HALF)
+    const face = planeThrough(p, q, inside)
+    // The face goes no further than its wall does.
+    return other.beyondFree && other.length < far + HALF ? [[face], [other.beyondFree]] : [[face]]
   }
+  join.zone = Math.max(join.zone, 2 * HALF)
+  return [[beyond(normal, end.point, HALF)]]
 }
 
 /** Whether `out` lies within the narrower angle between the headings p and q. */
@@ -192,8 +213,8 @@ function between(out: Vec2, p: Vec2, q: Vec2): boolean {
 
 /**
  * Three or more walls: the two closest to straight on run through, mitred to
- * each other, and the rest butt against them, and against any other that already
- * stands closer to square on the same side.
+ * each other, and the rest butt against them, and against any other on the same
+ * side that already stands closer to square.
  */
 function crowd(ends: End[]): [End, Join][] {
   const pairs = ends.flatMap((p, i) => ends.slice(i + 1).map((q): [End, End] => [p, q]))
@@ -217,10 +238,26 @@ function crowd(ends: End[]): [End, Join][] {
   for (const end of rest) {
     const join = flush()
     const side = sideOf(first, end)
-    if (between(end.out, first.out, second.out)) through.forEach((other) => buttAgainst(join, end, other))
-    else buttAgainst(join, end, dot(end.out, first.out) >= dot(end.out, second.out) ? first : second)
+    const stopAt = (other: End) => keep(join, buttAgainst(join, end, other))
+    if (between(end.out, first.out, second.out)) {
+      // Inside the corner: clear of both.
+      through.forEach(stopAt)
+    } else if (Math.abs(cross(first.out, second.out)) > SAME_HEADING) {
+      // Outside it: each face only counts on its own side of their mitre line.
+      const split = unit(minus(first.out, second.out))
+      const sides: [End, HalfPlane][] = [
+        [first, beyond(split, end.point, 0)],
+        [second, beyond({ x: -split.x, z: -split.z }, end.point, 0)],
+      ]
+      keep(
+        join,
+        sides.flatMap(([other, side]) => buttAgainst(join, end, other).map((region) => [side, ...region])),
+      )
+    } else {
+      stopAt(dot(end.out, first.out) >= dot(end.out, second.out) ? first : second)
+    }
     for (const other of placed) {
-      if (sideOf(first, other) === side && dot(end.out, other.out) > 0) buttAgainst(join, end, other)
+      if (sideOf(first, other) === side) stopAt(other)
     }
     placed.push(end)
     joins.push([end, join])
@@ -231,11 +268,15 @@ function crowd(ends: End[]): [End, Join][] {
 /** How both ends of every wall are cut. */
 export function wallJoins(walls: readonly Wall[]): Map<Id, [WallEnd, WallEnd]> {
   const result = new Map<Id, [WallEnd, WallEnd]>(wallEnds(walls))
-  for (const meeting of junctionsOf(walls)) {
+  const junctions = junctionsOf(walls)
+  const free = new Set(junctions.filter((m) => m.length === 1).map(([m]) => `${m.wall.id}:${m.end}`))
+  for (const meeting of junctions) {
     // Axis-aligned junctions keep v1's square ends.
     if (meeting.length < 2 || meeting.every((m) => isSquare(m.wall))) continue
     // By id, so a tie is settled the same way every time.
-    const ends = meeting.map(endOf).sort((p, q) => (p.wall.id < q.wall.id ? -1 : 1))
+    const ends = meeting
+      .map((m) => endOf(m, free.has(`${m.wall.id}:${1 - m.end}`)))
+      .sort((p, q) => (p.wall.id < q.wall.id ? -1 : 1))
     const joins: [End, Join][] =
       ends.length === 2
         ? [
@@ -245,7 +286,7 @@ export function wallJoins(walls: readonly Wall[]): Map<Id, [WallEnd, WallEnd]> {
         : crowd(ends)
     for (const [{ wall, end }, join] of joins) {
       const pair: [WallEnd, WallEnd] = [...result.get(wall.id)!]
-      pair[end] = join.reach === 0 && join.planes.length === 0 ? 0 : join
+      pair[end] = join.reach === 0 && join.planes.length === 0 && join.unions.length === 0 ? 0 : join
       result.set(wall.id, pair)
     }
   }
