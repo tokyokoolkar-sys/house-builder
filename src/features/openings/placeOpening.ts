@@ -1,7 +1,7 @@
 // The two things the placement tool does with a pointer on a wall: show the ghost there, or place an opening.
 // Walls and the openings themselves both call these, so the rule lives in one place.
 import { useHouse } from '../../core/store'
-import type { Id } from '../../core/types'
+import type { Id, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { wallLength } from '../walls'
 import { useOpeningGhost } from './ghostStore'
@@ -27,4 +27,18 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   commit(`Place ${OPENING_LABELS[openingKind].toLowerCase()}`, (draft) => {
     draft.openings[id] = { id, wallId, kind: openingKind, offset, flip: openingFlip }
   })
+}
+
+/**
+ * What an opening does with a click, by tool. Openings always stop the event, so
+ * the wall or ground behind never reacts through one.
+ */
+export function openingClickAction(tool: ToolId): 'select' | 'place' | 'none' {
+  if (tool === 'select') return 'select'
+  return tool === 'opening' ? 'place' : 'none'
+}
+
+/** What an opening does with a pointer move, by tool: only the placement tool shows a ghost. */
+export function openingMoveAction(tool: ToolId): 'hover' | 'none' {
+  return tool === 'opening' ? 'hover' : 'none'
 }

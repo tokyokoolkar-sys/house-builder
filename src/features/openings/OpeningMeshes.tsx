@@ -9,8 +9,9 @@ import { useUI } from '../../core/ui'
 import { useWallCutHeight } from '../walls'
 import { openingParts, type PartMaterial } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
-import { alongOf, isValidPlacement, OPENING_LABELS, offsetUnderRay, rotationOf } from './placement'
-import { hoverOpeningAt, placeOpeningAt } from './placeOpening'
+import { isDragging, releaseOffset } from './drag'
+import { alongOf, OPENING_LABELS, offsetUnderRay, rotationOf } from './placement'
+import { hoverOpeningAt, openingClickAction, openingMoveAction, placeOpeningAt } from './placeOpening'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -53,14 +54,12 @@ function materialFor(part: PartMaterial, selected: boolean): MeshStandardMateria
  */
 function finishMove(id: Id): void {
   const { ghost, hide } = useOpeningGhost.getState()
+  const offset = releaseOffset(useHouse.getState().doc, ghost, id)
   hide()
-  if (!ghost || ghost.movingId !== id) return
+  if (offset === null) return
   const { doc, commit } = useHouse.getState()
-  const opening = doc.openings[id]
-  if (!opening || opening.offset === ghost.offset) return
-  if (!isValidPlacement(doc, opening.wallId, opening.kind, ghost.offset, id)) return
-  const offset = ghost.offset
-  commit(`Move ${OPENING_LABELS[opening.kind].toLowerCase()}`, (draft) => {
+  const kind = doc.openings[id].kind
+  commit(`Move ${OPENING_LABELS[kind].toLowerCase()}`, (draft) => {
     draft.openings[id].offset = offset
   })
 }
@@ -82,7 +81,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const cutHeight = useWallCutHeight(wallId)
   const parts = useMemo(() => openingParts(kind, flip), [kind, flip])
   // Only once the press has moved does the opening give way to its ghost.
-  const dragging = useOpeningGhost((s) => s.ghost?.movingId === id && s.ghost.offset !== offset)
+  const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
   const hidden = dragging || sill + height > cutHeight
 
@@ -95,15 +94,16 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
       return
     }
     // Under the placement tool, hovering an opening is hovering its own wall at that spot.
-    if (tool === 'opening') hoverOpeningAt(wallId, alongEvent(wall, event))
+    if (openingMoveAction(tool) === 'hover') hoverOpeningAt(wallId, alongEvent(wall, event))
   }
 
   const onClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation()
-    if (tool === 'select') {
+    const action = openingClickAction(tool)
+    if (action === 'select') {
       if (event.delta > CLICK_SLOP_PX) return
       useUI.getState().setSelection({ kind: 'opening', id })
-    } else if (tool === 'opening') {
+    } else if (action === 'place') {
       placeOpeningAt(wallId, alongEvent(wall, event))
     }
   }
