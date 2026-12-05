@@ -6,10 +6,10 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
 import { isSimplePolygon } from '../../core/geometry'
-import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { handlePlaneY } from './platformGeometry'
 import { refusal, sameSpot, snapFloorPoint, wallSnapTargets } from './shape'
 
 export interface NodeDrag {
@@ -99,7 +99,8 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
         return
       }
       const { doc } = useHouse.getState()
-      level.constant = -levelBase(doc, floor.levelId)
+      // The handles sit on the platform's top, so the drag moves on that plane (the level floor when flat).
+      level.constant = -handlePlaneY(doc, floor)
       if (!event.ray.intersectPlane(level, hit)) return
       const point = snapFloorPoint({ x: hit.x, z: hit.z }, wallSnapTargets(doc, floor.levelId))
       if (sameSpot(point, held.point)) return

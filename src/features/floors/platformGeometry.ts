@@ -1,0 +1,125 @@
+// A platform is a floor raised above its level's floor. Its top is the floor's own triangles at the
+// raised height; its sides are one quad per outline edge, from the level floor up to the top.
+// Pure except the hook at the end, and tested.
+import { useEffect, useMemo } from 'react'
+import { BufferAttribute, BufferGeometry } from 'three'
+import { FLOOR_Y, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from '../../core/constants'
+import { levelBase } from '../../core/levels'
+import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+
+/** Overlapping platforms of one height are lifted this much per rank, so their tops never share a plane. */
+export const PLATFORM_LIFT_STEP = 0.0005
+/** Ranks past this share the last lift. */
+export const PLATFORM_MAX_RANKS = 10
+
+/**
+ * Where a floor's top stands above its level's floor. A flat floor (height 0) keeps its
+ * old height exactly, so nothing about it changes.
+ */
+export function platformTop(height: number, rank: number): number {
+  if (height === 0) return FLOOR_Y
+  return height + Math.min(rank, PLATFORM_MAX_RANKS) * PLATFORM_LIFT_STEP
+}
+
+/**
+ * How many platforms of the same level and height came before this one in the document.
+ * Each is lifted a rank higher, so the later one wins where they overlap.
+ */
+export function platformRank(doc: HouseDoc, id: Id): number {
+  const floor = doc.floors[id]
+  if (!floor || floor.height === 0) return 0
+  let rank = 0
+  for (const other of Object.values(doc.floors)) {
+    if (other.id === id) break
+    if (other.levelId === floor.levelId && other.height === floor.height) rank++
+  }
+  return rank
+}
+
+export interface SideMesh {
+  /** x, y, z per vertex: four per edge, so every quad has its own normal */
+  positions: Float32Array
+  normals: Float32Array
+  indices: Uint32Array
+}
+
+/**
+ * One quad per outline edge, from y = 0 (the level floor) up to `top`. Each quad's normal
+ * points out of the solid, whichever way the outline winds. The bottom is not drawn.
+ */
+export function platformSides(nodes: readonly Vec2[], top: number): SideMesh {
+  const count = nodes.length
+  const positions = new Float32Array(count * 12)
+  const normals = new Float32Array(count * 12)
+  const indices = new Uint32Array(count * 6)
+  // Shoelace: positive when the outline runs anticlockwise in x/z, which puts the interior on the left of each edge.
+  const sign = shoelace(nodes) > 0 ? -1 : 1
+
+  nodes.forEach((a, i) => {
+    const b = nodes[(i + 1) % count]
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    const length = Math.hypot(dx, dz)
+    const nx = (sign * -dz) / length
+    const nz = (sign * dx) / length
+    const v = i * 4
+    const corners = [
+      [a.x, 0, a.z],
+      [b.x, 0, b.z],
+      [b.x, top, b.z],
+      [a.x, top, a.z],
+    ]
+    corners.forEach((corner, k) => {
+      positions.set(corner, (v + k) * 3)
+      normals.set([nx, 0, nz], (v + k) * 3)
+    })
+    // The first triangle's front face points along the left of a→b; when the outward side is the right, wind it the other way.
+    const quad = sign > 0 ? [v, v + 1, v + 2, v, v + 2, v + 3] : [v, v + 2, v + 1, v, v + 3, v + 2]
+    indices.set(quad, i * 6)
+  })
+  return { positions, normals, indices }
+}
+
+function shoelace(nodes: readonly Vec2[]): number {
+  let sum = 0
+  nodes.forEach((a, i) => {
+    const b = nodes[(i + 1) % nodes.length]
+    sum += a.x * b.z - b.x * a.z
+  })
+  return sum / 2
+}
+
+/** The sides as a geometry; the caller disposes it. */
+export function platformSideGeometry(nodes: readonly Vec2[], top: number): BufferGeometry {
+  const { positions, normals, indices } = platformSides(nodes, top)
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new BufferAttribute(normals, 3))
+  geometry.setIndex(new BufferAttribute(indices, 1))
+  return geometry
+}
+
+/** The sides of a platform, rebuilt when its outline or top changes. */
+export function usePlatformSides(nodes: readonly Vec2[], top: number): BufferGeometry {
+  const geometry = useMemo(() => platformSideGeometry(nodes, top), [nodes, top])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return geometry
+}
+
+/** Steps a platform height by one 0.05 m stop, clamped to 0..1.2 m. */
+export function stepPlatformHeight(height: number, direction: 1 | -1): number {
+  const stops = Math.round(height / PLATFORM_HEIGHT_STEP) + direction
+  const top = Math.round(PLATFORM_HEIGHT_MAX / PLATFORM_HEIGHT_STEP)
+  const clamped = Math.min(Math.max(stops, 0), top)
+  return Math.round(clamped * PLATFORM_HEIGHT_STEP * 100) / 100
+}
+
+/** The height as the card shows it: `Flat` at 0, else metres. */
+export function formatPlatformHeight(height: number): string {
+  return height === 0 ? 'Flat' : `${height.toFixed(2)} m`
+}
+
+/** The plane a dragged node of this floor moves on: the top of its platform, or the level floor when flat. */
+export function handlePlaneY(doc: HouseDoc, floor: FloorShape): number {
+  return levelBase(doc, floor.levelId) + floor.height
+}
