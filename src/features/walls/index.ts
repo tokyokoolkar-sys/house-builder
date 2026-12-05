@@ -5,7 +5,20 @@ import { WallsLayer } from './WallsLayer'
 export { useWallCutHeight } from './cutStore'
 export { computeRooms, type Room } from './rooms'
 export { useRooms } from './useRooms'
-export { wallDirection, wallLeftNormal, wallLength, type WallHit } from './wallMath'
+export {
+  flatOpeningFits,
+  openingPlacement,
+  wallClosestAlong,
+  wallDirection,
+  wallLeftNormal,
+  wallLeftNormalAt,
+  wallLength,
+  wallMidpoint,
+  wallPointAt,
+  wallPolyline,
+  wallTangentAt,
+  type WallHit,
+} from './wallMath'
 export { useWallPointer } from './wallPointer'
 
 export const wallsFeature: FeatureDef = {

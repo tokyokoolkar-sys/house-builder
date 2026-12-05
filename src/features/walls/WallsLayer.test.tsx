@@ -73,19 +73,24 @@ type World = [x: number, y: number, z: number]
 const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
 
 /** Sends one DOM pointer event aimed at a world point. */
-async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, buttons = 0) {
+async function send(type: 'Down' | 'Move' | 'Up' | 'Click' | 'DoubleClick', [x, y, z]: World, buttons = 0, shiftKey = false, button = 0) {
   const { camera, scene, events: manager } = store.getState()
   scene.updateMatrixWorld(true)
   const ndc = new THREE.Vector3(x, y, z).project(camera)
-  const name = type === 'Click' ? 'onClick' : (`onPointer${type}` as const)
+  const name = type === 'Click' || type === 'DoubleClick' ? (`on${type}` as const) : (`onPointer${type}` as const)
+  const offsetX = ((ndc.x + 1) / 2) * SIZE
+  const offsetY = ((1 - ndc.y) / 2) * SIZE
   await act(async () => {
     manager.handlers![name]({
-      type: type.toLowerCase(),
+      type: type === 'DoubleClick' ? 'dblclick' : type.toLowerCase(),
       pointerId: 1,
-      button: 0,
+      button,
       buttons,
-      offsetX: ((ndc.x + 1) / 2) * SIZE,
-      offsetY: ((1 - ndc.y) / 2) * SIZE,
+      shiftKey,
+      offsetX,
+      offsetY,
+      clientX: offsetX,
+      clientY: offsetY,
       target,
       stopPropagation: () => {},
       preventDefault: () => {},
@@ -160,6 +165,19 @@ describe('drawing tools', () => {
     await drag([0, 0], [0.3, 3])
     expect(walls()).toHaveLength(3)
     expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Draw wall'])
+  })
+
+  it('draws on a 45° ray, and to any grid point with Shift', async () => {
+    setUp('wall')
+    await mount()
+    await drag([0, 0], [2.9, 2.2])
+    await send('Down', [-1, 0, 0], 1)
+    await send('Move', [-3.9, 0, 1.2], 1, true)
+    await send('Up', [-3.9, 0, 1.2], 0, true)
+    expect(walls().map((w) => w.b)).toEqual([
+      { x: 3, z: 3 },
+      { x: -4, z: 1 },
+    ])
   })
 
   it('commits nothing for a press and release on one grid point', async () => {
@@ -242,6 +260,23 @@ describe('drawing tools', () => {
     expect(ghostColors()).toEqual(['#e5484d'])
     await send('Up', [0, 0, 2])
     expect(ghostColors()).toEqual([])
+  })
+
+  it('shows red and says why for a wall that would meet another too sharply', async () => {
+    setUp('wall', docWith({ w: [-2, 0, 2, 0] }))
+    await mount()
+    await send('Down', [-2, 0, 0], 1)
+    await send('Move', [2, 0, 1], 1, true)
+    const colours: string[] = []
+    store.getState().scene.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.geometry instanceof THREE.BoxGeometry && o.material instanceof THREE.MeshBasicMaterial) {
+        colours.push(`#${o.material.color.getHexString()}`)
+      }
+    })
+    expect(colours).toEqual(['#e5484d'])
+    await send('Up', [2, 0, 1], 0, true)
+    expect(useHouse.getState().canUndo).toBe(false)
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(["Walls can't meet at less than 30°"])
   })
 })
 
@@ -353,6 +388,41 @@ describe('wall meshes', () => {
     expect(meshes()[0].geometry.parameters.height).toBe(WALL_CUT_HEIGHT)
   })
 
+  /** wall meshes built from prisms: not boxes, one per wall */
+  const solids = () => meshes().filter((m) => !(m.geometry instanceof THREE.BoxGeometry))
+
+  it('builds a curved wall as one band, painted per side, and picks it along the arc', async () => {
+    const initial = docWith({ w: [-2, 0, 2, 0] })
+    initial.walls.w.bulge = 2
+    initial.walls.w.paint = { left: 'sage', right: 'ink' }
+    const onClick = vi.fn<(hit: WallHit) => void>()
+    function Listener() {
+      useWallPointer(true, { onClick })
+      return null
+    }
+    setUp('paint', initial)
+    await mount(<Listener />)
+    expect(meshes()).toHaveLength(1)
+    const colours = (meshes()[0].material as THREE.MeshStandardMaterial[]).map((m) => `#${m.color.getHexString()}`)
+    expect(colours).toEqual(['#f3efe6', '#9db08c', '#363a45'])
+    // The top of the band, at the head of the circle, just outside its centre line.
+    await click([0, WALL_HEIGHT, -2.04])
+    const [hit] = onClick.mock.lastCall!
+    expect(hit.side).toBe('left')
+    expect(hit.along).toBeCloseTo(Math.PI, 1)
+    await act(async () => useUI.getState().setCutaway('down'))
+    solids()[0].geometry.computeBoundingBox()
+    expect(solids()[0].geometry.boundingBox!.max.y).toBeCloseTo(WALL_CUT_HEIGHT)
+  })
+
+  it('mitres a slanted corner and keeps the axis wall selectable', async () => {
+    setUp('select', docWith({ x: [-3, 0, 0, 0], d: [0, 0, 3, 3] }))
+    await mount()
+    expect(solids()).toHaveLength(2)
+    await click([-1.5, WALL_HEIGHT, 0])
+    expect(useUI.getState().selection).toEqual({ kind: 'wall', id: 'x' })
+  })
+
   it('re-renders a useWallCutHeight caller only when its own wall changes', async () => {
     const seen: number[] = []
     function Probe() {
@@ -368,5 +438,229 @@ describe('wall meshes', () => {
     await act(async () => useUI.getState().setCutaway('down'))
     await act(async () => useUI.getState().setCutaway('cutaway'))
     expect(seen).toEqual([WALL_HEIGHT, WALL_CUT_HEIGHT, WALL_HEIGHT])
+  })
+})
+
+describe('bend handle', () => {
+  // 8 m, eastward: dragging towards -z gives a positive bulge. On this canvas 1 px is about 0.3 m.
+  const one = () => docWith({ w: [-4, 0, 4, 0] })
+  const handleAt: World = [0, WALL_HEIGHT, 0]
+
+  const handles = () => {
+    const found: THREE.Mesh[] = []
+    store.getState().scene.traverse((o) => {
+      if (o.name === 'bend-handle') found.push(o as THREE.Mesh)
+    })
+    return found
+  }
+  const previewColours = () => {
+    const colours = new Set<string>()
+    store.getState().scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o.name === 'bend-handle' || !Array.isArray(o.material)) return
+      for (const m of o.material) if (m instanceof THREE.MeshBasicMaterial) colours.add(`#${m.color.getHexString()}`)
+    })
+    return [...colours]
+  }
+  const labels = () => useHouse.getState().past.map((entry) => entry.label)
+
+  async function select(initial = one(), id = 'w') {
+    setUp('select', initial)
+    await mount()
+    await act(async () => useUI.getState().setSelection({ kind: 'wall', id }))
+  }
+  /** Press the handle and drag to x, z at the height of the wall's top, without letting go. */
+  async function pull([x, z]: [number, number], height = WALL_HEIGHT) {
+    await send('Down', [0, height, 0], 1)
+    await send('Move', [x, height, z], 1)
+  }
+  async function letGo(at: World = [0, 0, -2]) {
+    await send('Up', at)
+    await releaseOnWindow()
+  }
+
+  it("sits on the selected wall's midpoint at its top, and only there", async () => {
+    setUp('select', docWith({ w: [-4, 0, 4, 0], v: [-4, 3, 4, 3] }))
+    await mount()
+    expect(handles()).toHaveLength(0)
+    await act(async () => useUI.getState().setSelection({ kind: 'wall', id: 'w' }))
+    expect(handles()).toHaveLength(1)
+    expect(handles()[0].position.toArray()).toEqual([0, WALL_HEIGHT, 0])
+    await act(async () => useUI.getState().setCutaway('down'))
+    expect(handles()[0].position.y).toBe(WALL_CUT_HEIGHT)
+    await act(async () => useUI.getState().setTool('paint'))
+    expect(handles()).toHaveLength(0)
+  })
+
+  /** The game's lens, `height` metres straight above the origin, and one frame. */
+  async function viewFrom(height: number) {
+    const camera = store.getState().camera as THREE.PerspectiveCamera
+    camera.position.set(0, height, 0)
+    camera.fov = 35
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    await act(async () => store.getState().advance(1))
+  }
+  /** the drawn radius in metres */
+  const drawnRadius = () => {
+    const [handle] = handles() as THREE.Mesh<THREE.SphereGeometry>[]
+    return handle.geometry.parameters.radius * handle.scale.x
+  }
+
+  it('is at least 14 px across from far away, and its own size close up', async () => {
+    await select()
+    await viewFrom(54)
+    const { camera } = store.getState()
+    const centre = handles()[0].position
+    const edge = centre.clone().add(new THREE.Vector3(drawnRadius(), 0, 0))
+    const across = (edge.project(camera).x - centre.clone().project(camera).x) * SIZE
+    expect(across).toBeGreaterThanOrEqual(14)
+    await viewFrom(5)
+    expect(drawnRadius()).toBeCloseTo(0.18)
+  })
+
+  it('is picked anywhere on what is drawn', async () => {
+    await select()
+    await viewFrom(54)
+    // Well outside the wall and the unscaled sphere, just inside the drawn rim.
+    await send('Down', [0, WALL_HEIGHT, drawnRadius() * 0.9], 1)
+    await send('Move', [0, WALL_HEIGHT, -2], 1)
+    await letGo()
+    expect(doc().walls.w.bulge).toBe(2)
+  })
+
+  it('previews the bent wall while dragging and commits it once on release', async () => {
+    await select()
+    await pull([0, -2])
+    expect(previewColours()).toEqual([COLOR_POP])
+    expect(handles()[0].position.z).toBeCloseTo(-2)
+    expect(doc().walls.w.bulge).toBe(0)
+    await letGo()
+    expect(doc().walls.w.bulge).toBe(2)
+    expect(labels()).toEqual(['Bend wall'])
+    expect(previewColours()).toEqual([])
+    expect(useUI.getState().selection?.id).toBe('w')
+    await releaseOnWindow()
+    expect(labels()).toHaveLength(1)
+  })
+
+  it.each([
+    ['full-height', 'up', WALL_HEIGHT],
+    ['cut', 'down', WALL_CUT_HEIGHT],
+  ] as const)('follows the cursor at the top of a %s wall, from a tilted view', async (_name, cutaway, height) => {
+    useUI.getState().setCutaway(cutaway)
+    await select()
+    store.getState().camera.position.set(0, 10, 10)
+    store.getState().camera.up.set(0, 1, 0)
+    store.getState().camera.lookAt(0, 0, 0)
+    store.getState().camera.updateMatrixWorld()
+    await pull([0, -2], height)
+    expect(handles()[0].position.z).toBeCloseTo(-2)
+    await letGo()
+    expect(doc().walls.w.bulge).toBe(2)
+  })
+
+  it('splits a wall the bend runs into', async () => {
+    await select(docWith({ w: [-4, 0, 4, 0], v: [0, -5, 0, -1] }))
+    await pull([0, -2])
+    await letGo()
+    expect(walls()).toHaveLength(4)
+    expect(labels()).toEqual(['Bend wall'])
+  })
+
+  it('commits a release above the horizon, with the last bend seen', async () => {
+    await select()
+    await pull([0, -2])
+    await releaseOnWindow()
+    expect(doc().walls.w.bulge).toBe(2)
+  })
+
+  it('shows red over a bend that cannot be, and reverts it with a reason', async () => {
+    // A half circle of radius 2 curves too much for a 0.9 m door.
+    await select(addOpening(docWith({ w: [-2, 0, 2, 0] }), 'door', 'w', 2))
+    await pull([0, -6])
+    expect(previewColours()).toEqual(['#e5484d'])
+    await letGo([0, 0, -6])
+    expect(doc().walls.w.bulge).toBe(0)
+    expect(labels()).toEqual([])
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual([
+      'That curve is too tight for a flat door or window',
+    ])
+  })
+
+  it('refuses a bend that closes a corner too far', async () => {
+    await select(docWith({ w: [-4, 0, 4, 0], v: [-4, 0, -4, -6] }))
+    await pull([0, -3])
+    expect(previewColours()).toEqual(['#e5484d'])
+    await letGo([0, 0, -3])
+    expect(labels()).toEqual([])
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(["Walls can't meet at less than 30°"])
+  })
+
+  it.each<[string, () => void]>([
+    ['Escape', () => void emitToolKey('Escape')],
+    ['a tool switch', () => useUI.getState().setTool('wall')],
+    ['deselection', () => useUI.getState().setSelection(null)],
+  ])('reverts on %s', async (_name, interrupt) => {
+    await select()
+    await pull([0, -2])
+    await act(async () => interrupt())
+    await letGo()
+    expect(doc().walls.w.bulge).toBe(0)
+    expect(labels()).toEqual([])
+    expect(previewColours()).toEqual([])
+  })
+
+  it('reverts when the release went unseen', async () => {
+    await select()
+    await pull([0, -2])
+    await send('Move', [0, 0, -3], 0)
+    await releaseOnWindow()
+    expect(labels()).toEqual([])
+    expect(previewColours()).toEqual([])
+  })
+
+  it('does nothing for a click, even one that jitters, and keeps the selection', async () => {
+    await select()
+    groundSubscribers.add(spy)
+    await send('Down', handleAt, 1)
+    await send('Move', [0.4, WALL_HEIGHT, 0], 1)
+    await letGo(handleAt)
+    await send('Click', handleAt)
+    expect(labels()).toEqual([])
+    expect(ground.onClick).not.toHaveBeenCalled()
+    expect(useUI.getState().selection?.id).toBe('w')
+  })
+
+  it('leaves the other buttons to the camera', async () => {
+    await select()
+    await send('Down', handleAt, 2, false, 2)
+    await send('Move', [0, 0, -2], 2, false, 2)
+    await releaseOnWindow()
+    expect(labels()).toEqual([])
+    expect(previewColours()).toEqual([])
+  })
+
+  it('straightens a curved wall on double-click', async () => {
+    const initial = one()
+    initial.walls.w.bulge = 2
+    await select(initial)
+    const top: World = [0, WALL_HEIGHT, -2]
+    await send('Down', top, 1)
+    await letGo(top)
+    await send('DoubleClick', top)
+    expect(doc().walls.w.bulge).toBe(0)
+    expect(labels()).toEqual(['Bend wall'])
+  })
+
+  it('is picked through a wall that stands in front of it', async () => {
+    await select(docWith({ w: [-4, 0, 4, 0], front: [-4, 5, 4, 5] }))
+    // Low enough that the near wall hides the handle.
+    store.getState().camera.position.set(0, 2, 20)
+    store.getState().camera.up.set(0, 1, 0)
+    store.getState().camera.lookAt(0, 2, 0)
+    store.getState().camera.updateMatrixWorld()
+    await send('Down', handleAt, 1)
+    await send('Click', handleAt)
+    expect(useUI.getState().selection?.id).toBe('w')
   })
 })

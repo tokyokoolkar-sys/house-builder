@@ -1,7 +1,7 @@
 // The wall and room tools: press, drag, release.
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Mesh } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import { useHouse } from '../../core/store'
@@ -11,6 +11,7 @@ import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { dragEnd, ghostLabel, segmentsFor, snapPoint, type DrawKind } from './drawing'
 import { insertWalls } from './graph'
+import { LABEL_LIFT, labelStyle } from './label'
 import { samePoint } from './planar'
 import { wallRotationY } from './wallMath'
 import { boxesFor, wallEnds } from './wallShape'
@@ -18,22 +19,8 @@ import { boxesFor, wallEnds } from './wallShape'
 const GHOST_OPACITY = 0.4
 /** keeps a ghost drawn over an existing wall from flickering against it */
 const GHOST_SWELL = 0.01
-const LABEL_LIFT = 0.35
 const MARKER_RADIUS = 0.11
 const MARKER_Y = 0.05
-
-const labelStyle: CSSProperties = {
-  pointerEvents: 'none',
-  whiteSpace: 'nowrap',
-  padding: '4px 10px',
-  borderRadius: 999,
-  background: 'var(--cream)',
-  color: 'var(--ink)',
-  boxShadow: 'var(--shadow)',
-  fontSize: 13,
-  fontWeight: 600,
-  fontVariantNumeric: 'tabular-nums',
-}
 
 /** Ghosts and the marker are only drawn, never picked. */
 const noRaycast = () => null
@@ -113,15 +100,15 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       if (!held) return
       // The release never reached us (the browser cancelled the pointer).
       if (!(event.buttons & 1)) return show(null)
-      const end = dragEnd(kind, held.start, point)
+      const end = dragEnd(kind, held.start, point, event.shiftKey)
       if (!samePoint(end, held.end)) show({ start: held.start, end })
     },
     // Also arrives with no drag in progress: after Esc, or a press that began elsewhere.
-    onUp: (point) => {
+    onUp: (point, event) => {
       const held = current.current
       if (!held) return
       show(null)
-      placeWalls(kind, { start: held.start, end: dragEnd(kind, held.start, point) })
+      placeWalls(kind, { start: held.start, end: dragEnd(kind, held.start, point, event.shiftKey) })
     },
   })
   useToolKey('Escape', () => show(null))

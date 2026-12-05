@@ -52,6 +52,23 @@ describe('cutWallIds', () => {
   })
 })
 
+describe('cutWallIds on curved walls', () => {
+  const curved = (id: string, ends: Ends, bulge: number) => ({ ...wall(id, ends), bulge })
+
+  it('drops the near half of a round room', () => {
+    // West to east: positive bows north (-z), negative south.
+    const tower = [curved('north', [-2, 0, 2, 0], 2), curved('south', [-2, 0, 2, 0], -2)]
+    expect([...cutWallIds(tower, at(0, 10))]).toEqual(['south'])
+    expect([...cutWallIds(tower, at(0, -10))]).toEqual(['north'])
+  })
+
+  it('judges a curved wall at the middle of its arc, and centres the house on the bows', () => {
+    // The chord runs through the middle of the house; only the bow is on the camera's side.
+    const bay = [curved('bay', [-2, 0, 2, 0], -2), wall('back', [-2, -2, 2, -2])]
+    expect([...cutWallIds(bay, at(0, 10))]).toEqual(['bay'])
+  })
+})
+
 describe('cutHeight', () => {
   it('follows the cutaway mode', () => {
     useCutStore.setState({ cut: new Set(['near']) })
