@@ -224,7 +224,7 @@ describe('resize handles', () => {
     await release([3, 3.3, 0.095])
     expect(opening().height).toBe(0.8)
     expect(labels()).toEqual([])
-    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['Too tall: keep 10 cm of wall on top'])
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['Too tall: the top may reach 2.9 m here'])
     expect(useUI.getState().selection).toEqual({ kind: 'opening', id: 'x' })
   })
 

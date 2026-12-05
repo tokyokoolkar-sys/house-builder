@@ -6,6 +6,7 @@ import {
   LEVEL_HEIGHT_MIN,
   MAX_LEVELS,
   OPENING_TOP_MARGIN,
+  SLAB_THICKNESS,
   WALL_HEIGHT,
 } from './constants'
 import { useHouse } from './store'
@@ -44,6 +45,16 @@ export function levelRelation(doc: HouseDoc, id: Id, activeId: Id): LevelRelatio
 
 /** The highest an opening may reach on a level this tall: a strip of wall always stays above it. */
 export const openingTopLimit = (height: number): number => tidy(height - OPENING_TOP_MARGIN)
+
+/**
+ * The highest an opening may reach on this level: 10 cm of wall below the top, and,
+ * when a level stands above, also clear of its slab (which hangs SLAB_THICKNESS into this level).
+ */
+export function openingTopLimitOn(doc: HouseDoc, id: Id, height = levelHeight(doc, id)): number {
+  const index = levelIndex(doc, id)
+  const underSlab = index >= 0 && index < doc.levels.length - 1
+  return tidy(openingTopLimit(height) - (underSlab ? SLAB_THICKNESS : 0))
+}
 
 /** How many walls, floors, roofs, columns and stairs stand on this level. */
 export function levelContents(doc: HouseDoc, id: Id): number {
@@ -113,7 +124,10 @@ export const currentLevel = (): ActiveLevel => activeLevel(useHouse.getState().d
 
 // Changes to the stack. Each is one commit, so one undo step.
 
-/** False (and a toast) when there are already MAX_LEVELS. The new level goes on top and becomes active. */
+/**
+ * The new level goes on top and becomes active. False (and a toast) when there are already MAX_LEVELS,
+ * or when an opening on the top level would reach into the new level's slab.
+ */
 export function addLevel(copyWalls: boolean): boolean {
   const { doc, commit } = useHouse.getState()
   if (doc.levels.length >= MAX_LEVELS) {
@@ -121,6 +135,11 @@ export function addLevel(copyWalls: boolean): boolean {
     return false
   }
   const below = doc.levels.at(-1) as Level
+  const top = tallestOpeningTop(doc, below.id)
+  if (top > tidy(openingTopLimit(below.height) - SLAB_THICKNESS) + 1e-9) {
+    useUI.getState().toast(`An opening on ${levelName(doc, below.id)} reaches ${top.toFixed(1)} m, into the new slab; lower it first`)
+    return false
+  }
   const id = crypto.randomUUID()
   commit(copyWalls ? 'Add level with walls' : 'Add level', (draft) => {
     draft.levels.push({ id, height: WALL_HEIGHT })
@@ -187,7 +206,7 @@ export function setLevelHeight(id: Id, height: number): boolean {
   const next = tidy(Math.min(LEVEL_HEIGHT_MAX, Math.max(LEVEL_HEIGHT_MIN, height)))
   if (next === doc.levels[index].height) return false
   const top = tallestOpeningTop(doc, id)
-  if (top > openingTopLimit(next) + 1e-9) {
+  if (top > openingTopLimitOn(doc, id, next) + 1e-9) {
     useUI.getState().toast(`An opening on ${levelName(doc, id)} reaches ${top.toFixed(1)} m; lower it first`)
     return false
   }

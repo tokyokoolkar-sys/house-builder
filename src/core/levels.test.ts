@@ -11,6 +11,7 @@ import {
   levelRelation,
   levelTop,
   openingTopLimit,
+  openingTopLimitOn,
   setLevelHeight,
   stepActiveLevel,
 } from './levels'
@@ -69,6 +70,14 @@ describe('where levels stand', () => {
     expect(openingTopLimit(3)).toBe(2.9)
     expect(openingTopLimit(2.4)).toBe(2.3)
   })
+
+  it('also keeps an opening clear of the slab of a level above', () => {
+    const doc = stack()
+    expect(openingTopLimitOn(doc, 'ground')).toBe(2.7)
+    expect(openingTopLimitOn(doc, 'l1')).toBe(2.4)
+    expect(openingTopLimitOn(doc, 'l2')).toBe(3.4)
+    expect(openingTopLimitOn(doc, 'l1', 3)).toBe(2.7)
+  })
 })
 
 describe('addLevel', () => {
@@ -109,6 +118,21 @@ describe('addLevel', () => {
     expect(house().doc.levels).toHaveLength(4)
     expect(house().canUndo).toBe(false)
     expect(ui().toasts[0].message).toMatch(/4 levels/)
+  })
+
+  it('refuses a level whose slab would cut into an opening on the top level, naming it', () => {
+    const doc = emptyDoc()
+    doc.walls.g = wall('g', 'ground')
+    doc.openings.o = { id: 'o', wallId: 'g', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+    doc.openings.o.sill = 0.6
+    doc.openings.o.height = 2.2 // top 2.8 m: fine on a 3 m top level, not under a slab
+    house().load(doc)
+    expect(addLevel(false)).toBe(false)
+    expect(house().doc.levels).toHaveLength(1)
+    expect(house().canUndo).toBe(false)
+    expect(ui().toasts[0].message).toMatch(/Ground.*2\.8 m/)
+    house().commit('Lower', (draft) => void (draft.openings.o.height = 2.1))
+    expect(addLevel(false)).toBe(true)
   })
 })
 
@@ -194,12 +218,25 @@ describe('setLevelHeight', () => {
     doc.walls.m = wall('m', 'l1')
     // a door's top is at 2.1 m
     doc.openings.o = { id: 'o', wallId: 'm', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-    doc.openings.o.height = 2.5
+    doc.openings.o.height = 2.2
     house().load(doc)
-    expect(setLevelHeight('l1', 2.5)).toBe(false)
+    // l1 sits under l2's slab, so its openings may reach height − 0.3 m
+    expect(setLevelHeight('l1', 2.4)).toBe(false)
     expect(house().doc.levels[1].height).toBe(2.7)
-    expect(ui().toasts[0].message).toMatch(/Level 1.*2\.5 m/)
-    expect(setLevelHeight('l1', 2.6)).toBe(true)
+    expect(ui().toasts[0].message).toMatch(/Level 1.*2\.2 m/)
+    expect(setLevelHeight('l1', 2.5)).toBe(true)
+  })
+
+  it('under a level above, also keeps the opening clear of its slab', () => {
+    const doc = stack()
+    doc.walls.g = wall('g', 'ground')
+    doc.openings.o = { id: 'o', wallId: 'g', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+    house().load(doc) // a 2.4 m ground under a slab takes opening tops up to 2.1 m
+    expect(setLevelHeight('ground', 2.4)).toBe(true)
+    house().undo()
+    house().commit('Taller', (draft) => void (draft.openings.o.height = 2.2))
+    expect(setLevelHeight('ground', 2.4)).toBe(false)
+    expect(setLevelHeight('ground', 2.5)).toBe(true)
   })
 
   it('ignores openings on other levels', () => {

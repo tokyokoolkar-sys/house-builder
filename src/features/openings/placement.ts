@@ -9,7 +9,7 @@ import {
   OPENING_MIN_SIZE,
   OPENING_SNAP_STEP,
 } from '../../core/constants'
-import { levelHeight, openingTopLimit } from '../../core/levels'
+import { openingTopLimitOn } from '../../core/levels'
 import type { HouseDoc, Id, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
@@ -68,7 +68,7 @@ export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit
     }
   }
   if (sill < -EPSILON) return "Can't go below the floor"
-  if (sill + height > topLimit + EPSILON) return 'Too tall: keep 10 cm of wall on top'
+  if (sill + height > topLimit + EPSILON) return `Too tall: the top may reach ${+topLimit.toFixed(2)} m here`
   return null
 }
 
@@ -104,9 +104,9 @@ export function specProblem(
   offset: number,
   ignoreId?: Id,
 ): string | null {
-  // The top limit is the wall's own level's, so a wall on a 2.7 m level tops out at 2.6 m.
+  // The top limit is the wall's own level's: 2.6 m on a 2.7 m top level, 2.4 m under a slab.
   const wall = doc.walls[wallId]
-  const topLimit = openingTopLimit(levelHeight(doc, wall?.levelId ?? GROUND_LEVEL_ID))
+  const topLimit = openingTopLimitOn(doc, wall?.levelId ?? GROUND_LEVEL_ID)
   return sizeProblem(spec, topLimit) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
 }
 

@@ -32,7 +32,7 @@ describe('sizeProblem: the rules that need no wall', () => {
 
   it('keeps 10 cm of wall on top, and allows a top of exactly 2.9 despite float noise', () => {
     expect(sizeOn3m(hole({ sill: 1.2, height: 1.7 }))).toBeNull()
-    expect(sizeOn3m(hole({ sill: 1.2, height: 1.8 }))).toBe('Too tall: keep 10 cm of wall on top')
+    expect(sizeOn3m(hole({ sill: 1.2, height: 1.8 }))).toBe('Too tall: the top may reach 2.9 m here')
   })
 
   it('does not let glass or a hole start below the floor', () => {
@@ -97,6 +97,14 @@ describe('the top limit is the wall level\'s height less 10 cm', () => {
     delete doc.openings.d
     doc.levels[0].height = 2.7
     expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.6 }), 3)).toBeNull()
-    expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.7 }), 3)).toBe('Too tall: keep 10 cm of wall on top')
+    expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.7 }), 3)).toBe('Too tall: the top may reach 2.6 m here')
+  })
+
+  it('under a level above, also keeps clear of its 20 cm slab', () => {
+    const doc = house()
+    delete doc.openings.d
+    doc.levels.push({ id: 'l1', height: 3 })
+    expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.7 }), 3)).toBeNull()
+    expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.8 }), 3)).toBe('Too tall: the top may reach 2.7 m here')
   })
 })
