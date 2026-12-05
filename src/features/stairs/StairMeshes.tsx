@@ -3,19 +3,19 @@
 import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
-import { Mesh, Plane, Shape, Vector3 } from 'three'
-import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, STAIR_TREAD } from '../../core/constants'
+import { Mesh, Plane, Shape, Vector2, Vector3 } from 'three'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
-import { stairDirection, stairLength, stairRise, stairRisers } from '../../core/stairs'
+import { stairDirection } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
+import { stringerProfile, treadSpans } from './stairGeometry'
 import { stairProblem } from './stairRules'
 
 const TREAD_THICKNESS = 0.04
 const STRINGER_WIDTH = 0.05
-const STRINGER_DEPTH = 0.25
 /** the middle of the oak floor texture's boards */
 const OAK = '#be9060'
 /** as the columns' steel */
@@ -46,20 +46,6 @@ function StairMaterial({ look, color, metalness, roughness }: { look: StairLook;
   )
 }
 
-/** A side rail's profile, in (along, up): its top runs from the foot to the head, cut off flat at the floor. */
-function stringerShape(length: number, height: number): Shape {
-  const slope = height / length
-  // The depth is measured square to the rail; this is the same depth measured straight down.
-  const drop = STRINGER_DEPTH * Math.hypot(1, slope)
-  const shape = new Shape()
-  shape.moveTo(0, 0)
-  shape.lineTo(drop / slope, 0)
-  shape.lineTo(length, height - drop)
-  shape.lineTo(length, height)
-  shape.closePath()
-  return shape
-}
-
 interface StairPartsProps {
   stair: Pick<Stair, 'at' | 'dir' | 'width'>
   /** the metres it climbs: its level's height */
@@ -78,9 +64,7 @@ interface StairPartsProps {
 /** The open-riser stair itself, shared by the saved stairs and the ghost. Local +x climbs. */
 export function StairParts({ stair, height, base, look, selected, pickable, ...handlers }: StairPartsProps) {
   const along = stairDirection(stair.dir)
-  const length = stairLength(height)
-  const rise = stairRise(height)
-  const rails = useMemo(() => stringerShape(length, height), [length, height])
+  const rails = useMemo(() => new Shape(stringerProfile(height).map((p) => new Vector2(p.along, p.up))), [height])
   // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
   const raycast = pickable ? Mesh.prototype.raycast : noRaycast
   const solid = look === 'solid'
@@ -88,16 +72,15 @@ export function StairParts({ stair, height, base, look, selected, pickable, ...h
 
   return (
     <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
-      {/* One tread fewer than risers: the last step up is onto the floor above. */}
-      {Array.from({ length: stairRisers(height) - 1 }, (_, k) => (
+      {treadSpans(height).map(({ from, to, top }) => (
         <mesh
-          key={k}
-          position={[(k + 0.5) * STAIR_TREAD, (k + 1) * rise - TREAD_THICKNESS / 2, 0]}
+          key={from}
+          position={[(from + to) / 2, top - TREAD_THICKNESS / 2, 0]}
           castShadow={solid}
           receiveShadow={solid}
           raycast={raycast}
         >
-          <boxGeometry args={[STAIR_TREAD, TREAD_THICKNESS, stair.width - 2 * STRINGER_WIDTH]} />
+          <boxGeometry args={[to - from, TREAD_THICKNESS, stair.width - 2 * STRINGER_WIDTH]} />
           <StairMaterial look={look} color={OAK} metalness={0} roughness={0.9} />
           {outline}
         </mesh>
