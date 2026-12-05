@@ -21,9 +21,9 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
   return (
     <section className="level-card" aria-label={`${name} options`}>
       <h2>{name}</h2>
-      <OptionGroup label="Height">
+      <OptionGroup label="Wall height">
         <Stepper
-          label="Height"
+          label="Wall height"
           text={`${height.toFixed(1)} m`}
           atMin={height <= LEVEL_HEIGHT_MIN}
           atMax={height >= LEVEL_HEIGHT_MAX}

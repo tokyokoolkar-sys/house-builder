@@ -14,6 +14,16 @@ export function pointAlong(a: Vec2, b: Vec2, metres: number): Vec2 {
   return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
 }
 
+/** Even-odd rule: a ray towards +x crosses the boundary an odd number of times from inside. */
+export function pointInPolygon(p: Vec2, polygon: readonly Vec2[]): boolean {
+  let inside = false
+  polygon.forEach((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]
+    if (a.z > p.z !== b.z > p.z && p.x < a.x + ((p.z - a.z) / (b.z - a.z)) * (b.x - a.x)) inside = !inside
+  })
+  return inside
+}
+
 /** Shoelace area on the x/z plane; the sign follows the winding. */
 export function signedArea(nodes: readonly Vec2[]): number {
   let twice = 0

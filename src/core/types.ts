@@ -47,6 +47,13 @@ export interface Wall {
   /** always 0 in v1; v2 curves */
   bulge: number
   paint: Record<Side, WallColor>
+  /**
+   * A tall wall rises past its level. At most one of these is set; neither = its level's wall height.
+   * `heightTo`: the id of a level above whose top it reaches (it follows that level's height).
+   * `height`: metres from its level's floor. Either way `wallTop` (core/levels) clamps it to the stack.
+   */
+  heightTo?: Id
+  height?: number
 }
 export interface Panes {
   /** 1..4 */
@@ -79,6 +86,20 @@ export interface FloorShape {
   levelId: Id
   nodes: Vec2[]
   material: FloorMaterial
+  /** a platform's height above its level's floor, 0..1.2 m; 0 = a flat floor as before v5 */
+  height: number
+  /** the paint of a platform's sides */
+  sidePaint: WallColor
+}
+/** A hole cut in an upper level's floor slab, so the level below shows through (a double-height space). */
+export interface Void {
+  id: Id
+  /** never the ground: the level whose slab it cuts */
+  levelId: Id
+  /** at least 3 points, straight edges */
+  nodes: Vec2[]
+  /** a railing along every edge that does not run along a wall of the level */
+  railing: boolean
 }
 export interface RoofShape {
   id: Id
@@ -114,7 +135,7 @@ export interface Column {
 }
 
 export interface HouseDoc {
-  version: 3
+  version: 4
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -123,13 +144,16 @@ export interface HouseDoc {
   roofs: Record<Id, RoofShape>
   columns: Record<Id, Column>
   stairs: Record<Id, Stair>
+  voids: Record<Id, Void>
 }
 
 export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair'
 /** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */
 export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
-export type ShapeKind = 'floor' | 'roof'
-export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair'
+export type ShapeKind = 'floor' | 'roof' | 'void'
+export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void'
+/** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
+export type FloorMode = 'floor' | 'void'
 export interface Selection {
   kind: SelectionKind
   id: Id

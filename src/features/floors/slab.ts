@@ -2,10 +2,11 @@
 // and the closed solid they make. Pure, tested.
 import { ShapeUtils, Vector2 } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
-import { distance, signedArea } from '../../core/geometry'
+import { distance, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelIndex } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
+import { roomsFor } from '../walls/useRooms'
 
 /**
  * An automatic slab reaches this far past the outer wall face. Flush, its chalk edge would
@@ -38,6 +39,19 @@ export function slabOutline(polygon: readonly Vec2[]): Vec2[] {
     const scale = push / Math.max(MITRE_FLOOR, 1 + before.x * after.x + before.z * after.z)
     return { x: p.x + (before.x + after.x) * scale, z: p.z + (before.z + after.z) * scale }
   })
+}
+
+/**
+ * True when this level's floor slab is solid at `p`: inside a room's slab outline (which reaches
+ * the outer wall faces, so a wall's centre line under the room counts), and in no stair hole and
+ * no void of this level. Always false on the ground, which has no slab. v5: decides whether an
+ * opening below has "a floor above" (SPEC v5 Q5).
+ */
+export function slabCovers(doc: HouseDoc, levelId: Id, p: Vec2): boolean {
+  if (levelIndex(doc, levelId) < 1) return false
+  if (stairHoles(doc, levelId).some((hole) => pointInPolygon(p, hole))) return false
+  if (Object.values(doc.voids).some((v) => v.levelId === levelId && pointInPolygon(p, v.nodes))) return false
+  return roomsFor(doc, levelId).some((room) => pointInPolygon(p, slabOutline(room.polygon)))
 }
 
 /** What the stairs of the level below cut out of this level's slabs. */

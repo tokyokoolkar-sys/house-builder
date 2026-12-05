@@ -47,6 +47,8 @@ const drawnFloor = (id: string, levelId: string, material: FloorMaterial, x1: nu
   id,
   levelId,
   material,
+  height: 0,
+  sidePaint: 'chalk' as const,
   nodes: [
     { x: x1, z: -1 },
     { x: x2, z: -1 },

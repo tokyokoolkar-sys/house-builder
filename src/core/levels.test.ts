@@ -14,6 +14,9 @@ import {
   openingTopLimitOn,
   setLevelHeight,
   stepActiveLevel,
+  wallRisesInto,
+  wallsOnLevel,
+  wallTop,
 } from './levels'
 import { useHouse } from './store'
 import type { HouseDoc, Wall } from './types'
@@ -98,7 +101,7 @@ describe('addLevel', () => {
     doc.walls.g = wall('g', 'ground')
     doc.walls.t = wall('t', 'l2')
     doc.openings.o = { id: 'o', wallId: 't', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-    doc.floors.f = { id: 'f', levelId: 'l2', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak' }
+    doc.floors.f = { id: 'f', levelId: 'l2', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak', height: 0, sidePaint: 'chalk' }
     house().load(doc)
     addLevel(true)
     const top = house().doc.levels[3].id
@@ -120,19 +123,111 @@ describe('addLevel', () => {
     expect(ui().toasts[0].message).toMatch(/4 levels/)
   })
 
-  it('refuses a level whose slab would cut into an opening on the top level, naming it', () => {
+  it('is not refused by a tall opening on the top level (v5: it shows red instead)', () => {
     const doc = emptyDoc()
     doc.walls.g = wall('g', 'ground')
     doc.openings.o = { id: 'o', wallId: 'g', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-    doc.openings.o.sill = 0.6
-    doc.openings.o.height = 2.2 // top 2.8 m: fine on a 3 m top level, not under a slab
+    doc.openings.o.sill = 0.4
+    doc.openings.o.height = 2.6 // top 3 m: flush under a roof
     house().load(doc)
-    expect(addLevel(false)).toBe(false)
-    expect(house().doc.levels).toHaveLength(1)
-    expect(house().canUndo).toBe(false)
-    expect(ui().toasts[0].message).toMatch(/Ground.*2\.8 m/)
-    house().commit('Lower', (draft) => void (draft.openings.o.height = 2.1))
     expect(addLevel(false)).toBe(true)
+  })
+
+  it('copies tall walls at the new level\'s own height', () => {
+    const doc = stack()
+    doc.walls.t = { ...wall('t', 'l2'), height: 3.4 }
+    house().load(doc)
+    addLevel(true)
+    const copy = Object.values(house().doc.walls).find((w) => w.levelId === house().doc.levels[3].id)!
+    expect(copy).not.toHaveProperty('height')
+    expect(copy).not.toHaveProperty('heightTo')
+  })
+})
+
+describe('tall walls', () => {
+  // Ground 3 m (top 3), l1 2.7 m (top 5.7), l2 3.5 m (top 9.2).
+  it('is its level\'s wall height unless tall', () => {
+    expect(wallTop(stack(), wall('w', 'l1'))).toBe(2.7)
+  })
+
+  it('reaches a level\'s top with heightTo, following that level', () => {
+    const doc = stack()
+    const tall = { ...wall('w', 'ground'), heightTo: 'l1' }
+    expect(wallTop(doc, tall)).toBe(5.7)
+    doc.levels[1].height = 3.2
+    expect(wallTop(doc, tall)).toBe(6.2)
+  })
+
+  it('ignores a heightTo that is gone or not above the wall', () => {
+    expect(wallTop(stack(), { ...wall('w', 'l1'), heightTo: 'ground' })).toBe(2.7)
+    expect(wallTop(stack(), { ...wall('w', 'l1'), heightTo: 'l1' })).toBe(2.7)
+    expect(wallTop(stack(), { ...wall('w', 'l1'), heightTo: 'gone' })).toBe(2.7)
+  })
+
+  it('takes a height in metres, never under its level nor over the stack', () => {
+    const doc = stack()
+    expect(wallTop(doc, { ...wall('w', 'ground'), height: 4.5 })).toBe(4.5)
+    expect(wallTop(doc, { ...wall('w', 'ground'), height: 2 })).toBe(3)
+    expect(wallTop(doc, { ...wall('w', 'ground'), height: 99 })).toBe(9.2)
+    expect(wallTop(doc, { ...wall('w', 'l2'), height: 5 })).toBe(3.5)
+  })
+
+  it('rises into the levels whose floor is below its top, not its own nor any below', () => {
+    const doc = stack()
+    const tall = { ...wall('w', 'ground'), height: 4.5 }
+    expect(wallRisesInto(doc, tall, 'ground')).toBe(false)
+    expect(wallRisesInto(doc, tall, 'l1')).toBe(true)
+    expect(wallRisesInto(doc, tall, 'l2')).toBe(false)
+    expect(wallRisesInto(doc, { ...wall('w', 'ground'), heightTo: 'l1' }, 'l2')).toBe(false)
+    expect(wallRisesInto(doc, { ...wall('w', 'l1'), height: 9 }, 'ground')).toBe(false)
+  })
+
+  it('counts on every level it stands on or rises into', () => {
+    const doc = stack()
+    doc.walls.g = wall('g', 'ground')
+    doc.walls.t = { ...wall('t', 'ground'), heightTo: 'l2' }
+    doc.walls.m = wall('m', 'l1')
+    expect(wallsOnLevel(doc, 'ground').map((w) => w.id).sort()).toEqual(['g', 't'])
+    expect(wallsOnLevel(doc, 'l1').map((w) => w.id).sort()).toEqual(['m', 't'])
+    expect(wallsOnLevel(doc, 'l2').map((w) => w.id)).toEqual(['t'])
+  })
+
+  it('come down with the levels deleted under their top, in the same undo step', () => {
+    const doc = stack()
+    doc.walls.to2 = { ...wall('to2', 'ground'), heightTo: 'l2' }
+    doc.walls.to1 = { ...wall('to1', 'ground'), heightTo: 'l1' }
+    doc.walls.metres = { ...wall('metres', 'ground'), height: 8 }
+    doc.walls.l1wall = { ...wall('l1wall', 'l1'), heightTo: 'l2' }
+    house().load(doc)
+    deleteLevel('l2')
+    const walls = house().doc.walls
+    // reached l2's top: now l1's, the new top
+    expect(walls.to2).toMatchObject({ heightTo: 'l1' })
+    expect(walls.to1).toMatchObject({ heightTo: 'l1' })
+    // 8 m clamped to the new stack top, 5.7 m
+    expect(walls.metres.height).toBe(5.7)
+    // nothing above l1 any more: a plain wall again
+    expect(walls.l1wall).not.toHaveProperty('heightTo')
+    expect(walls.l1wall).not.toHaveProperty('height')
+    house().undo()
+    expect(house().doc).toEqual(doc)
+  })
+
+  it('keep their reach when a level above their top is deleted', () => {
+    const doc = stack()
+    doc.walls.to1 = { ...wall('to1', 'ground'), heightTo: 'l1' }
+    house().load(doc)
+    deleteLevel('l2')
+    expect(house().doc.walls.to1).toEqual(doc.walls.to1)
+  })
+
+  it('reach the level below the deleted one, dropping to plain when that is their own', () => {
+    const doc = stack()
+    doc.walls.to1 = { ...wall('to1', 'ground'), heightTo: 'l1' }
+    house().load(doc)
+    deleteLevel('l1')
+    expect(house().doc.walls.to1).not.toHaveProperty('heightTo')
+    expect(house().doc.walls.to1).not.toHaveProperty('height')
   })
 })
 
@@ -213,30 +308,30 @@ describe('setLevelHeight', () => {
     expect(house().canUndo).toBe(false)
   })
 
-  it('refuses a height that leaves an opening less than 10 cm of wall above it, naming the level', () => {
+  it('refuses only a height that would put an opening past the top of its wall, naming the level', () => {
     const doc = stack()
     doc.walls.m = wall('m', 'l1')
-    // a door's top is at 2.1 m
     doc.openings.o = { id: 'o', wallId: 'm', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-    doc.openings.o.height = 2.2
+    doc.openings.o.sill = 0.1
+    doc.openings.o.height = 2.4 // top 2.5 m
     house().load(doc)
-    // l1 sits under l2's slab, so its openings may reach height − 0.3 m
     expect(setLevelHeight('l1', 2.4)).toBe(false)
     expect(house().doc.levels[1].height).toBe(2.7)
-    expect(ui().toasts[0].message).toMatch(/Level 1.*2\.2 m/)
+    expect(ui().toasts[0].message).toMatch(/Level 1.*2\.5 m/)
+    // v5: flush with the wall top is allowed; a slab above that now covers it only shows red
     expect(setLevelHeight('l1', 2.5)).toBe(true)
   })
 
-  it('under a level above, also keeps the opening clear of its slab', () => {
+  it('refuses a height that would sink a tall wall that follows the level under its opening', () => {
     const doc = stack()
-    doc.walls.g = wall('g', 'ground')
-    doc.openings.o = { id: 'o', wallId: 'g', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-    house().load(doc) // a 2.4 m ground under a slab takes opening tops up to 2.1 m
-    expect(setLevelHeight('ground', 2.4)).toBe(true)
-    house().undo()
-    house().commit('Taller', (draft) => void (draft.openings.o.height = 2.2))
-    expect(setLevelHeight('ground', 2.4)).toBe(false)
-    expect(setLevelHeight('ground', 2.5)).toBe(true)
+    doc.walls.t = { ...wall('t', 'ground'), heightTo: 'l1' } // top 5.7 m
+    doc.openings.o = { id: 'o', wallId: 't', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowTall) }
+    doc.openings.o.sill = 0.2
+    doc.openings.o.height = 5.4 // top 5.6 m
+    house().load(doc)
+    expect(setLevelHeight('l1', 2.5)).toBe(false)
+    expect(ui().toasts[0].message).toMatch(/Ground.*5\.6 m/)
+    expect(setLevelHeight('l1', 2.6)).toBe(true)
   })
 
   it('ignores openings on other levels', () => {

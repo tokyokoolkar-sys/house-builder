@@ -20,7 +20,21 @@ import {
   WINDOW_STYLES,
 } from './constants'
 import { useHouse } from './store'
-import type { Column, FloorShape, HouseDoc, Id, Level, Opening, OpeningSpec, Panes, RoofShape, Stair, Vec2, Wall } from './types'
+import type {
+  Column,
+  FloorShape,
+  HouseDoc,
+  Id,
+  Level,
+  Opening,
+  OpeningSpec,
+  Panes,
+  RoofShape,
+  Stair,
+  Vec2,
+  Void,
+  Wall,
+} from './types'
 import { useUI } from './ui'
 
 // Parsing. Every reader takes an unknown value and the path used in error messages.
@@ -124,7 +138,7 @@ function overhangFromFace(centreLineOverhang: number): number {
 
 function wall(f: Fields, id: string, path: string, context: Context): Wall {
   const paint = object(f.paint, `${path}.paint`)
-  return {
+  const read: Wall = {
     id,
     levelId: levelId(f, path, context),
     a: point(f.a, `${path}.a`),
@@ -135,14 +149,35 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
       right: oneOf(paint.right, WALL_COLORS, `${path}.paint.right`),
     },
   }
+  // v4: a tall wall reaches a level's top, or a height in metres; never both.
+  if (context.version >= 4 && f.heightTo !== undefined) {
+    if (typeof f.heightTo !== 'string' || !context.levelIds.has(f.heightTo)) fail(`${path}.heightTo`, 'the id of a level')
+    read.heightTo = f.heightTo
+  } else if (context.version >= 4 && f.height !== undefined) {
+    read.height = number(f.height, `${path}.height`)
+  }
+  return read
 }
 
 function floor(f: Fields, id: string, path: string, context: Context): FloorShape {
+  const platform = context.version >= 4
   return {
     id,
     levelId: levelId(f, path, context),
     nodes: outline(f.nodes, `${path}.nodes`),
     material: oneOf(f.material, FLOOR_MATERIALS, `${path}.material`),
+    // Before v4 every floor lay flat.
+    height: platform ? number(f.height, `${path}.height`) : 0,
+    sidePaint: platform ? oneOf(f.sidePaint, WALL_COLORS, `${path}.sidePaint`) : 'chalk',
+  }
+}
+
+function voidShape(f: Fields, id: string, path: string, context: Context): Void {
+  return {
+    id,
+    levelId: levelId(f, path, context),
+    nodes: outline(f.nodes, `${path}.nodes`),
+    railing: boolean(f.railing, `${path}.railing`),
   }
 }
 
@@ -228,11 +263,11 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
   }
 }
 
-/** Reads a version 1, 2 or 3 document; older ones come back as version 3, looking the same, all on the ground. */
+/** Reads a version 1 to 4 document; older ones come back as version 4, looking the same. */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
   const version = doc.version
-  if (version !== 1 && version !== 2 && version !== 3) fail('version', '1, 2 or 3')
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) fail('version', '1, 2, 3 or 4')
   const docLevels = levels(doc.levels, version)
   const context: Context = { version, levelIds: new Set(docLevels.map((level) => level.id)) }
   const read =
@@ -252,7 +287,7 @@ function readDoc(value: unknown): HouseDoc {
     }
   })
   return {
-    version: 3,
+    version: 4,
     levels: docLevels,
     walls,
     openings,
@@ -260,6 +295,7 @@ function readDoc(value: unknown): HouseDoc {
     roofs: collection(doc, 'roofs', read(roof)),
     columns: version === 1 ? {} : collection(doc, 'columns', read(column)),
     stairs: version < 3 ? {} : collection(doc, 'stairs', read(stair)),
+    voids: version < 4 ? {} : collection(doc, 'voids', read(voidShape)),
   }
 }
 

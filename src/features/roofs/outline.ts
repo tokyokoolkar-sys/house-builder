@@ -81,12 +81,4 @@ export function offsetOutline(nodes: readonly Vec2[], bulges: readonly number[],
   return isSimplePolygon(grown) ? grown : outerBoundary(grown)
 }
 
-/** Even-odd rule: a ray towards +x crosses the boundary an odd number of times from inside. */
-export function pointInPolygon(p: Vec2, polygon: readonly Vec2[]): boolean {
-  let inside = false
-  polygon.forEach((a, i) => {
-    const b = polygon[(i + 1) % polygon.length]
-    if (a.z > p.z !== b.z > p.z && p.x < a.x + ((p.z - a.z) / (b.z - a.z)) * (b.x - a.x)) inside = !inside
-  })
-  return inside
-}
+export { pointInPolygon } from '../../core/geometry'

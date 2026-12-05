@@ -25,8 +25,16 @@ export const LEVEL_HEIGHT_MAX = 4
 export const LEVEL_HEIGHT_STEP = 0.1
 /** an upper level's floor slab, hanging below its base */
 export const SLAB_THICKNESS = 0.2
-/** openings keep this much wall above them, on every level */
+/** openings keep this much wall visible under a floor slab above them (v5: elsewhere they may reach the top) */
 export const OPENING_TOP_MARGIN = 0.1
+/** a tall wall's height steps in the wall card */
+export const WALL_HEIGHT_STEP = 0.1
+
+/** v5 platforms: a floor's height above its level's floor */
+export const PLATFORM_HEIGHT_MAX = 1.2
+export const PLATFORM_HEIGHT_STEP = 0.05
+/** v5 void railings */
+export const RAILING_HEIGHT = 1
 
 export const STAIR_WIDTH_MIN = 0.9
 export const STAIR_WIDTH_MAX = 1.2

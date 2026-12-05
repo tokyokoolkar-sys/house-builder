@@ -16,6 +16,8 @@ import {
 import type {
   CutawayMode,
   FloorMaterial,
+  FloorMode,
+  FloorShape,
   Column,
   HoveredNode,
   OpeningPreset,
@@ -42,6 +44,7 @@ export interface Toast {
 
 export type RoofSettings = Pick<RoofShape, 'overhang' | 'baseOffset' | 'slabThickness'>
 export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height'>
+export type FloorSettings = Pick<FloorShape, 'height' | 'sidePaint'>
 
 interface UIState {
   tool: ToolId
@@ -68,6 +71,10 @@ interface UIState {
   openingSpec: OpeningSpec
   openingFlip: boolean
   floorMaterial: FloorMaterial
+  /** what the floor tool draws: floors (platforms) or voids */
+  floorMode: FloorMode
+  /** what the floor tool gives a new floor besides its material: a platform's height and side paint */
+  floorSettings: FloorSettings
   roofStyle: RoofStyle
   roofPitchDeg: number
   roofRidgeAlongFirstEdge: boolean
@@ -93,6 +100,8 @@ interface UIState {
   setOpeningSpec: (patch: Partial<OpeningSpec>) => void
   toggleOpeningFlip: () => void
   setFloorMaterial: (material: FloorMaterial) => void
+  setFloorMode: (mode: FloorMode) => void
+  setFloorSettings: (patch: Partial<FloorSettings>) => void
   setRoofStyle: (style: RoofStyle) => void
   setRoofPitchDeg: (deg: number) => void
   toggleRoofRidge: () => void
@@ -120,6 +129,8 @@ export const useUI = create<UIState>()((set) => ({
   openingSpec: structuredClone(OPENING_PRESETS.door),
   openingFlip: false,
   floorMaterial: 'oak',
+  floorMode: 'floor',
+  floorSettings: { height: 0, sidePaint: 'chalk' },
   roofStyle: 'flat',
   roofPitchDeg: ROOF_PITCH_DEFAULT,
   roofRidgeAlongFirstEdge: true,
@@ -145,6 +156,8 @@ export const useUI = create<UIState>()((set) => ({
   setOpeningSpec: (patch) => set((s) => ({ openingSpec: { ...s.openingSpec, ...patch } })),
   toggleOpeningFlip: () => set((s) => ({ openingFlip: !s.openingFlip })),
   setFloorMaterial: (floorMaterial) => set({ floorMaterial }),
+  setFloorMode: (floorMode) => set({ floorMode }),
+  setFloorSettings: (patch) => set((s) => ({ floorSettings: { ...s.floorSettings, ...patch } })),
   setRoofStyle: (roofStyle) => set({ roofStyle }),
   setRoofPitchDeg: (deg) => set({ roofPitchDeg: Math.min(ROOF_PITCH_MAX, Math.max(ROOF_PITCH_MIN, deg)) }),
   toggleRoofRidge: () => set((s) => ({ roofRidgeAlongFirstEdge: !s.roofRidgeAlongFirstEdge })),

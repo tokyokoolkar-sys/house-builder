@@ -5,6 +5,7 @@ import { openingsFeature } from './openings'
 import { paintFeature } from './paint'
 import { roofsFeature } from './roofs'
 import { stairsFeature } from './stairs'
+import { voidsFeature } from './voids'
 import { wallsFeature } from './walls'
 
 // Written once by the foundation. Builders change their own folder, never this list.
@@ -16,4 +17,5 @@ export const features: readonly FeatureDef[] = [
   paintFeature,
   columnsFeature,
   stairsFeature,
+  voidsFeature,
 ]

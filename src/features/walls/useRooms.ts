@@ -1,12 +1,16 @@
 import { GROUND_LEVEL_ID } from '../../core/constants'
+import { wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id } from '../../core/types'
 import { computeRooms, type Room } from './rooms'
 
-/** The doc with only this level's walls: rooms never close across levels. */
+/**
+ * The doc with only the walls that stand on this level or rise into it from below (tall walls, v5):
+ * otherwise rooms never close across levels.
+ */
 const onLevel = (doc: HouseDoc, levelId: Id): HouseDoc => ({
   ...doc,
-  walls: Object.fromEntries(Object.entries(doc.walls).filter(([, wall]) => wall.levelId === levelId)),
+  walls: Object.fromEntries(wallsOnLevel(doc, levelId).map((wall) => [wall.id, wall])),
 })
 
 /** Everything about a level's walls that its rooms depend on. */

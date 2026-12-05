@@ -3,7 +3,7 @@ import type { HouseDoc } from './types'
 
 export function emptyDoc(): HouseDoc {
   return {
-    version: 3,
+    version: 4,
     levels: [{ id: GROUND_LEVEL_ID, height: WALL_HEIGHT }],
     walls: {},
     openings: {},
@@ -11,5 +11,6 @@ export function emptyDoc(): HouseDoc {
     roofs: {},
     columns: {},
     stairs: {},
+    voids: {},
   }
 }

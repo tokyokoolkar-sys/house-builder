@@ -27,8 +27,8 @@ let unsubscribe = () => {}
 beforeEach(() => {
   const doc = emptyDoc()
   const nodes = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 1 }]
-  doc.floors.f = { id: 'f', levelId: 'ground', nodes, material: 'oak' }
-  doc.floors.g = { id: 'g', levelId: 'ground', nodes, material: 'oak' }
+  doc.floors.f = { id: 'f', levelId: 'ground', nodes, material: 'oak', height: 0, sidePaint: 'chalk' }
+  doc.floors.g = { id: 'g', levelId: 'ground', nodes, material: 'oak', height: 0, sidePaint: 'chalk' }
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', selection: { kind: 'floor', id: 'g' }, hoveredNode: null, toasts: [] })
 })

@@ -37,8 +37,9 @@ export function Scene() {
       <FloatShadow />
       <group ref={content}>
         <Diorama />
-        {allFeatures.map(({ tools, Layer }) => (
-          <Layer key={tools[0].id} />
+        {/* Keyed by place: the list is fixed, and a feature may have no tool of its own (voids). */}
+        {allFeatures.map(({ Layer }, index) => (
+          <Layer key={index} />
         ))}
       </group>
       <Grid />

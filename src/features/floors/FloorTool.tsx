@@ -57,8 +57,9 @@ export function FloorTool() {
     }
     const id = crypto.randomUUID()
     const outline = nodes.map(({ x, z }) => ({ x, z }))
+    const { floorSettings } = useUI.getState()
     useHouse.getState().commit('Add floor', (draft) => {
-      draft.floors[id] = { id, levelId: currentLevel().id, nodes: outline, material }
+      draft.floors[id] = { id, levelId: currentLevel().id, nodes: outline, material, ...floorSettings }
     })
     setNodes([])
   }

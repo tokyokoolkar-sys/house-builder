@@ -10,7 +10,7 @@ import {
   WALL_HEIGHT,
 } from './constants'
 import { useHouse } from './store'
-import type { HouseDoc, Id, Level } from './types'
+import type { HouseDoc, Id, Level, Wall } from './types'
 import { useUI } from './ui'
 
 /** Where a level is drawn relative to the active one: above is hidden, below is shown but inert. */
@@ -60,10 +60,67 @@ export function hasLevelAbove(doc: HouseDoc, id: Id): boolean {
   return index >= 0 && index < doc.levels.length - 1
 }
 
-/** How many walls, floors, roofs, columns and stairs stand on this level. */
+/** How many walls, floors, roofs, columns, stairs and voids stand on this level. */
 export function levelContents(doc: HouseDoc, id: Id): number {
   const on = (items: Record<Id, { levelId: Id }>) => Object.values(items).filter((item) => item.levelId === id).length
-  return on(doc.walls) + on(doc.floors) + on(doc.roofs) + on(doc.columns) + on(doc.stairs)
+  return on(doc.walls) + on(doc.floors) + on(doc.roofs) + on(doc.columns) + on(doc.stairs) + on(doc.voids)
+}
+
+// Tall walls (v5). A wall stands on its own level and may rise through the levels above.
+
+/** Metres from the lot to the top of the highest level. */
+export const stackTop = (doc: HouseDoc): number => levelTop(doc, doc.levels[doc.levels.length - 1].id)
+
+/**
+ * Metres from the wall's own level's floor to its top. Its level's wall height, unless it is tall:
+ * `heightTo` a level above reaches that level's top; `height` is taken as given. Either way never
+ * lower than its level's wall height nor above the top of the stack. A `heightTo` that is not a
+ * level above the wall's own (deleted, or below) counts as not set.
+ */
+export function wallTop(doc: HouseDoc, wall: Wall): number {
+  const own = levelHeight(doc, wall.levelId)
+  const base = levelBase(doc, wall.levelId)
+  let top = own
+  if (wall.heightTo !== undefined) {
+    const to = levelIndex(doc, wall.heightTo)
+    if (to > levelIndex(doc, wall.levelId)) top = levelTop(doc, wall.heightTo) - base
+  } else if (wall.height !== undefined) {
+    top = wall.height
+  }
+  return tidy(Math.min(stackTop(doc) - base, Math.max(own, top)))
+}
+
+/**
+ * True when the wall rises into this level from a level below: the level is above the wall's own
+ * and the wall's top is higher than the level's floor. Its own level is not "risen into".
+ */
+export function wallRisesInto(doc: HouseDoc, wall: Wall, levelId: Id): boolean {
+  if (levelIndex(doc, levelId) <= levelIndex(doc, wall.levelId)) return false
+  return levelBase(doc, wall.levelId) + wallTop(doc, wall) > levelBase(doc, levelId) + 1e-9
+}
+
+/** The walls that stand on this level or rise into it: what closes its rooms. */
+export function wallsOnLevel(doc: HouseDoc, levelId: Id): Wall[] {
+  return Object.values(doc.walls).filter((wall) => wall.levelId === levelId || wallRisesInto(doc, wall, levelId))
+}
+
+/**
+ * The tall-wall fields to keep once the level `deletedId` is gone from `doc` (the doc after the delete):
+ * a wall that reached the deleted level's top now reaches the level below it, when that is still above
+ * the wall's own; a height in metres is clamped to the new stack. Neither, when nothing tall is left.
+ */
+function tallAfterDelete(
+  before: HouseDoc,
+  after: HouseDoc,
+  wall: Wall,
+  deletedId: Id,
+): Pick<Wall, 'height' | 'heightTo'> {
+  let { heightTo } = wall
+  if (heightTo === deletedId) heightTo = before.levels[levelIndex(before, deletedId) - 1].id
+  const reach = { ...wall, heightTo, height: heightTo === undefined ? wall.height : undefined }
+  const top = wallTop(after, reach)
+  if (top <= levelHeight(after, wall.levelId) + 1e-9) return {}
+  return heightTo !== undefined && levelIndex(after, heightTo) > levelIndex(after, wall.levelId) ? { heightTo } : { height: top }
 }
 
 /** The highest opening top (sill + height) on this level's walls, or 0 when it has none. */
@@ -129,8 +186,8 @@ export const currentLevel = (): ActiveLevel => activeLevel(useHouse.getState().d
 // Changes to the stack. Each is one commit, so one undo step.
 
 /**
- * The new level goes on top and becomes active. False (and a toast) when there are already MAX_LEVELS,
- * or when an opening on the top level would reach into the new level's slab.
+ * The new level goes on top and becomes active. False (and a toast) when there are already MAX_LEVELS.
+ * v5: never refused for openings; one that a new floor slab now covers shows red until lowered.
  */
 export function addLevel(copyWalls: boolean): boolean {
   const { doc, commit } = useHouse.getState()
@@ -139,19 +196,16 @@ export function addLevel(copyWalls: boolean): boolean {
     return false
   }
   const below = doc.levels.at(-1) as Level
-  const top = tallestOpeningTop(doc, below.id)
-  if (top > tidy(openingTopLimit(below.height) - SLAB_THICKNESS) + 1e-9) {
-    useUI.getState().toast(`An opening on ${levelName(doc, below.id)} reaches ${top.toFixed(1)} m, into the new slab; lower it first`)
-    return false
-  }
   const id = crypto.randomUUID()
   commit(copyWalls ? 'Add level with walls' : 'Add level', (draft) => {
     draft.levels.push({ id, height: WALL_HEIGHT })
     if (!copyWalls) return
-    // Walls only: openings, floors and the rest stay on the level below.
+    // Walls only, at the new level's own height: openings, floors and the rest stay on the level below.
     for (const wall of Object.values(draft.walls)) {
       if (wall.levelId !== below.id) continue
       const copy = { ...structuredClone(wall), id: crypto.randomUUID(), levelId: id }
+      delete copy.height
+      delete copy.heightTo
       draft.walls[copy.id] = copy
     }
   })
@@ -169,15 +223,25 @@ export function deleteLevel(id: Id): boolean {
   if (index <= 0) return false
   const name = levelName(doc, id)
   const hadContents = levelContents(doc, id) > 0
+  const after: HouseDoc = { ...doc, levels: doc.levels.filter((level) => level.id !== id) }
   commit(`Delete ${name}`, (draft) => {
     draft.levels.splice(index, 1)
     for (const wall of Object.values(draft.walls)) {
-      if (wall.levelId === id) delete draft.walls[wall.id]
+      if (wall.levelId === id) {
+        delete draft.walls[wall.id]
+        continue
+      }
+      // A tall wall that reached into the stack loses what is gone, in this same commit.
+      if (wall.height === undefined && wall.heightTo === undefined) continue
+      const kept = tallAfterDelete(doc, after, doc.walls[wall.id], id)
+      delete wall.height
+      delete wall.heightTo
+      Object.assign(wall, kept)
     }
     for (const opening of Object.values(draft.openings)) {
       if (!Object.hasOwn(draft.walls, opening.wallId)) delete draft.openings[opening.id]
     }
-    for (const kind of ['floors', 'roofs', 'columns', 'stairs'] as const) {
+    for (const kind of ['floors', 'roofs', 'columns', 'stairs', 'voids'] as const) {
       const items: Record<Id, { id: Id; levelId: Id }> = draft[kind]
       for (const item of Object.values(items)) {
         if (item.levelId === id) delete items[item.id]
@@ -200,8 +264,10 @@ export function deleteLevel(id: Id): boolean {
 }
 
 /**
- * Sets a level's height, clamped to 2.4..4 m; the levels above move with it.
- * Refused (false, and a toast) when an opening on the level would keep less than 10 cm of wall above it.
+ * Sets a level's wall height, clamped to 2.4..4 m; the levels above move with it.
+ * Refused (false, and a toast) only when an opening would stick out of the top of its wall
+ * (its own level's walls, or tall walls that follow this level). v5: an opening that a floor
+ * slab above now covers is not refused; it shows red until lowered.
  */
 export function setLevelHeight(id: Id, height: number): boolean {
   const { doc, commit } = useHouse.getState()
@@ -209,10 +275,15 @@ export function setLevelHeight(id: Id, height: number): boolean {
   if (index < 0) return false
   const next = tidy(Math.min(LEVEL_HEIGHT_MAX, Math.max(LEVEL_HEIGHT_MIN, height)))
   if (next === doc.levels[index].height) return false
-  const top = tallestOpeningTop(doc, id)
-  if (top > openingTopLimitOn(doc, id, next) + 1e-9) {
-    useUI.getState().toast(`An opening on ${levelName(doc, id)} reaches ${top.toFixed(1)} m; lower it first`)
-    return false
+  const changed: HouseDoc = { ...doc, levels: doc.levels.map((level) => (level.id === id ? { ...level, height: next } : level)) }
+  for (const opening of Object.values(doc.openings)) {
+    const wall = doc.walls[opening.wallId]
+    if (!wall) continue
+    const top = tidy(opening.sill + opening.height)
+    if (top > wallTop(changed, wall) + 1e-9) {
+      useUI.getState().toast(`An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`)
+      return false
+    }
   }
   commit(`Set ${levelName(doc, id)} height`, (draft) => void (draft.levels[index].height = next))
   return true

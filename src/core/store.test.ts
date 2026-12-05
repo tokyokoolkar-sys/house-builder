@@ -25,8 +25,8 @@ function fixture(): HouseDoc {
   doc.openings.o1 = { id: 'o1', wallId: 'w1', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.door) }
   doc.openings.o2 = { id: 'o2', wallId: 'w1', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
   doc.openings.o3 = { id: 'o3', wallId: 'w2', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-  doc.floors.f4 = { id: 'f4', levelId: 'ground', nodes: square, material: 'oak' }
-  doc.floors.f3 = { id: 'f3', levelId: 'ground', nodes: square.slice(0, 3), material: 'oak' }
+  doc.floors.f4 = { id: 'f4', levelId: 'ground', nodes: square, material: 'oak', height: 0, sidePaint: 'chalk' }
+  doc.floors.f3 = { id: 'f3', levelId: 'ground', nodes: square.slice(0, 3), material: 'oak', height: 0, sidePaint: 'chalk' }
   doc.roofs.r1 = {
     id: 'r1', levelId: 'ground',
     nodes: square,
@@ -167,6 +167,8 @@ describe('deleteShapeNode', () => {
       draft.floors.fl = {
         id: 'fl', levelId: 'ground',
         material: 'oak',
+        height: 0,
+        sidePaint: 'chalk',
         nodes: [
           { x: 0, z: 0 },
           { x: 2, z: 0 },

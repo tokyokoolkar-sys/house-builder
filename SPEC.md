@@ -351,6 +351,14 @@ Words: a level's height is its **wall height**; a **floor height** is a platform
 - **Q5 Openings meet the ceiling.** Per opening: if an upper level's slab covers the wall at the opening's middle, the top limit stays height − 0.3 m (0.1 m visible under the slab). Otherwise (top level, under a void, outside the upper rooms) the opening may reach the underside of what is on top: the wall top under a gable, flat roof or nothing; a terrace's underside (`levelTop + HUNG_ROOF_LIFT − slabThickness`). A tall wall's limits use its own top. An opening already past its limit after a later change is not refused afterwards; it shows red while selected until lowered.
 - **Not in v5 (Q7):** steps onto platforms; walls standing on platforms.
 
+### Phase A (orchestrator, done before the builders)
+
+- **Types and save.** `HouseDoc.version: 4`, `voids: Record<Id, Void>`; `Wall.heightTo?` / `Wall.height?`; `FloorShape.height`, `sidePaint`; `SelectionKind` and `ShapeKind` gain `'void'` (generic delete and point delete then work for voids). `parseDoc` reads v1–v4; v1–v3 come back as v4 looking the same (flat chalk-sided floors, no voids, no tall walls).
+- **`core/levels.ts`.** `stackTop`, `wallTop(doc, wall)` (metres from the wall's level floor), `wallRisesInto(doc, wall, levelId)`, `wallsOnLevel(doc, levelId)`, `hasLevelAbove`. `deleteLevel` also deletes the level's voids and lowers tall walls in the same commit (a wall reaching the deleted level reaches the one below it; metres are clamped to the new stack; plain again when nothing tall is left). `addLevel` copies walls without their tall fields and is no longer refused for openings. `setLevelHeight` is refused only when an opening would stick out of the top of its wall (`wallTop`, including tall walls that follow that level).
+- **Rooms.** `roomsFor`/`useRooms(levelId)` close rooms with `wallsOnLevel`, so a tall wall rising from below counts.
+- **`features/floors/slab.ts`.** `slabCovers(doc, levelId, p)`: the level's slab is solid at p (inside a room's slab outline, outside its stair holes and its voids; never on the ground). `pointInPolygon` lives in `core/geometry`.
+- **UI.** `useUI.floorMode` (`'floor' | 'void'`), `floorSettings` (`{ height, sidePaint }`, used by the Floor tool for new floors). The Floor tool's card has `Mode: Floor | Void`; in Void mode the floor controller is not mounted. `features/voids` is a stub feature (no tool, empty Layer). The level card says "Wall height". Scene keys feature layers by index (a feature may have no tool).
+
 ## Out of scope (v6+)
 
 Steps onto platforms, walls on platforms, hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.
