@@ -1,0 +1,23 @@
+/* The column cards: a stepper is one row, minus | value | plus, with 44 px touch targets. */
+.column-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.column-stepper .option-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.column-stepper output {
+  min-width: 4.5em;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.column-hint {
+  color: var(--ink-soft);
+}
