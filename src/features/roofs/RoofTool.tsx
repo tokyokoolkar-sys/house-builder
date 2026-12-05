@@ -8,7 +8,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapRoofPoint, wallCorners } from './draft'
+import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapRoofPoint, wallSnapTargets } from './draft'
 import { gableRoofGeometry, outlineFillGeometry } from './roofGeometry'
 import { ghostRoofMaterials } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
@@ -51,7 +51,7 @@ export function RoofTool() {
   useGroundPointer(WALL_HEIGHT, {
     onMove: (point) => {
       // Only a change of grid spot is worth a render; the pointer moves far more often than that.
-      const next = snapRoofPoint(point, wallCorners(useHouse.getState().doc))
+      const next = snapRoofPoint(point, wallSnapTargets(useHouse.getState().doc))
       const { cursor: current, setCursor } = useRoofDraft.getState()
       if (!current || !sameSpot(current, next)) setCursor(next)
     },
@@ -59,7 +59,7 @@ export function RoofTool() {
       if (event.delta > CLICK_SLOP_PX) return
       const draft = useRoofDraft.getState()
       // Judged after snapping, so a click near the first node closes it the way the grid would place it.
-      const snapped = snapRoofPoint(point, wallCorners(useHouse.getState().doc))
+      const snapped = snapRoofPoint(point, wallSnapTargets(useHouse.getState().doc))
       if (closesShape(draft.nodes, snapped)) return void closeRoof()
       if (onFirstNode(draft.nodes, snapped)) return
       draft.setNodes(addNode(draft.nodes, snapped))

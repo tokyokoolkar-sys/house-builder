@@ -2,7 +2,8 @@
 import { SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
 import { distance, isSimplePolygon } from '../../core/geometry'
 import { clampToLot, snapToGrid, snapToPoints } from '../../core/snap'
-import type { HouseDoc, RoofStyle, Vec2 } from '../../core/types'
+import type { HouseDoc, RoofStyle, Vec2, Wall } from '../../core/types'
+import { wallMidpoint } from '../walls'
 import { isRectangle } from './geometry'
 
 const EPSILON = 1e-9
@@ -39,13 +40,19 @@ export function closingError(nodes: readonly Vec2[], style: RoofStyle): string |
   return null
 }
 
-/** The wall corners that roof points snap to first. */
-export function wallCorners(doc: HouseDoc): Vec2[] {
-  return Object.values(doc.walls).flatMap((wall) => [wall.a, wall.b])
+/** Where one wall offers snap points: its two ends, plus the arc midpoint when it curves. */
+export function wallSnapPoints(wall: Wall): Vec2[] {
+  if (wall.bulge === 0) return [wall.a, wall.b]
+  return [wall.a, wall.b, wallMidpoint(wall)]
 }
 
-/** Wall corners within 0.3 m, else the 0.5 m grid, always on the lot. */
-export function snapRoofPoint(point: Vec2, corners: readonly Vec2[]): Vec2 {
-  const snapped = snapToPoints(point, corners) ?? snapToGrid(point, SHAPE_GRID_STEP)
+/** The points that roof points snap to first: every wall end, and the midpoint of every curved wall. */
+export function wallSnapTargets(doc: HouseDoc): Vec2[] {
+  return Object.values(doc.walls).flatMap(wallSnapPoints)
+}
+
+/** Snap targets within 0.3 m, else the 0.5 m grid, always on the lot. */
+export function snapRoofPoint(point: Vec2, targets: readonly Vec2[]): Vec2 {
+  const snapped = snapToPoints(point, targets) ?? snapToGrid(point, SHAPE_GRID_STEP)
   return clampToLot(snapped)
 }

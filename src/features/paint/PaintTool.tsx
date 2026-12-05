@@ -1,12 +1,13 @@
 import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { DoubleSide, FrontSide } from 'three'
 import { COLOR_POP, WALL_COLOR_HEX } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { Id, Side } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useWallCutHeight, useWallPointer, type WallHit } from '../walls'
-import { paintPatch, PATCH_DEPTH } from './patch'
+import { curvedPatchGeometry, paintPatch, PATCH_DEPTH } from './patch'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -43,19 +44,37 @@ function PaintOverlay({ wallId, side }: Hover) {
   const wall = useHouse((s) => s.doc.walls[wallId])
   const color = useUI((s) => s.paintColor)
   const cutHeight = useWallCutHeight(wallId)
+  // A curved wall gets a strip that follows the arc; a straight one keeps its box.
+  const strip = useMemo(
+    () => (wall && wall.bulge !== 0 ? curvedPatchGeometry(wall, side, cutHeight) : null),
+    [wall, side, cutHeight],
+  )
+  useEffect(() => () => strip?.dispose(), [strip])
   if (!wall) return null
+  // toneMapped off, so the swatch shows the exact hex rather than a tone-mapped shade
+  const material = (
+    <meshBasicMaterial
+      color={WALL_COLOR_HEX[color]}
+      transparent
+      opacity={0.7}
+      depthWrite={false}
+      toneMapped={false}
+      side={strip ? DoubleSide : FrontSide}
+    />
+  )
+  if (strip) {
+    return (
+      <mesh geometry={strip} raycast={noRaycast}>
+        {material}
+        <Edges geometry={strip} color={COLOR_POP} linewidth={1.5} />
+      </mesh>
+    )
+  }
   const { position, rotationY, width, height } = paintPatch(wall, side, cutHeight)
   return (
     <mesh position={position} rotation-y={rotationY} raycast={noRaycast}>
       <boxGeometry args={[width, height, PATCH_DEPTH]} />
-      {/* toneMapped off, so the swatch shows the exact hex rather than a tone-mapped shade */}
-      <meshBasicMaterial
-        color={WALL_COLOR_HEX[color]}
-        transparent
-        opacity={0.7}
-        depthWrite={false}
-        toneMapped={false}
-      />
+      {material}
       <Edges color={COLOR_POP} linewidth={1.5} />
     </mesh>
   )

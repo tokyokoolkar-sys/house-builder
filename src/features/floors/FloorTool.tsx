@@ -11,7 +11,7 @@ import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
-import { addNode, canClose, closesShape, refusal, sameSpot, snapFloorPoint, wallEndpoints } from './shape'
+import { addNode, canClose, closesShape, refusal, sameSpot, snapFloorPoint, wallSnapTargets } from './shape'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -44,7 +44,7 @@ export function FloorTool() {
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const shown = useRef<Vec2 | null>(null)
 
-  const snap = (point: Vec2) => snapFloorPoint(point, wallEndpoints(useHouse.getState().doc))
+  const snap = (point: Vec2) => snapFloorPoint(point, wallSnapTargets(useHouse.getState().doc))
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
   const invalid = nodes.length >= MIN_SHAPE_NODES && !canClose(nodes)
 

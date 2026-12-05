@@ -9,7 +9,7 @@ import { isSimplePolygon } from '../../core/geometry'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { refusal, sameSpot, snapFloorPoint, wallEndpoints } from './shape'
+import { refusal, sameSpot, snapFloorPoint, wallSnapTargets } from './shape'
 
 export interface NodeDrag {
   index: number
@@ -92,7 +92,7 @@ export function useNodeDrag(floor: FloorShape) {
         return
       }
       if (!event.ray.intersectPlane(GROUND, hit)) return
-      const point = snapFloorPoint({ x: hit.x, z: hit.z }, wallEndpoints(useHouse.getState().doc))
+      const point = snapFloorPoint({ x: hit.x, z: hit.z }, wallSnapTargets(useHouse.getState().doc))
       if (sameSpot(point, held.point)) return
       const nodes = floor.nodes.map((node, i) => (i === index ? point : node))
       show({ index, point, nodes, valid: isSimplePolygon(nodes) })
