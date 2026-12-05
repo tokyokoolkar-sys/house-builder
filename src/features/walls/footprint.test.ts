@@ -16,6 +16,7 @@ type Shape = Ends | [...Ends, number]
 function build(shapes: Record<string, Shape>): Wall[] {
   return Object.entries(shapes).map(([id, [x1, z1, x2, z2, bulge = 0]]) => ({
     id,
+    levelId: 'ground',
     a: at(x1, z1),
     b: at(x2, z2),
     bulge,

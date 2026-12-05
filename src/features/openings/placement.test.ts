@@ -9,7 +9,7 @@ import { centreHeight, ghostDepth, offsetAtPoint, offsetUnderRay, snapOffset, sp
 
 // Hand-built documents: this folder's tests do not reach into the walls folder's test helpers.
 const eastWall = (length: number): Wall => ({
-  id: 'w',
+  id: 'w', levelId: 'ground',
   a: { x: 0, z: 0 },
   b: { x: length, z: 0 },
   bulge: 0,

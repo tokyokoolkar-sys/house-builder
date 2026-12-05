@@ -100,7 +100,7 @@ describe('addNode', () => {
 
 describe('wallSnapPoints', () => {
   const wall = (bulge: number): Wall => ({
-    id: 'w',
+    id: 'w', levelId: 'ground',
     a: at(0, 0),
     b: at(4, 0),
     bulge,

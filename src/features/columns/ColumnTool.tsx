@@ -3,6 +3,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { COLOR_POP } from '../../core/constants'
+import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -29,7 +30,7 @@ export function ColumnTool() {
       const id = crypto.randomUUID()
       const at = snapColumnPoint(point, useHouse.getState().doc)
       useHouse.getState().commit('Place column', (draft) => {
-        draft.columns[id] = { id, at, section, width, height }
+        draft.columns[id] = { id, levelId: currentLevel().id, at, section, width, height }
       })
     },
   })

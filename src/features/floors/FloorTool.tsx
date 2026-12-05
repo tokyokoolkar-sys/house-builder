@@ -4,6 +4,7 @@ import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
+import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
@@ -56,7 +57,7 @@ export function FloorTool() {
     const id = crypto.randomUUID()
     const outline = nodes.map(({ x, z }) => ({ x, z }))
     useHouse.getState().commit('Add floor', (draft) => {
-      draft.floors[id] = { id, nodes: outline, material }
+      draft.floors[id] = { id, levelId: currentLevel().id, nodes: outline, material }
     })
     setNodes([])
   }

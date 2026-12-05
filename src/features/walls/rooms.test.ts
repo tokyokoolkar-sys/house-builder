@@ -163,7 +163,7 @@ function build(doc: HouseDoc, ...segments: Segment[]): HouseDoc {
 function placed(doc: HouseDoc, ...segments: Segment[]): HouseDoc {
   const walls = { ...doc.walls }
   segments.forEach(([a, b, bulge = 0], i) => {
-    walls[`placed${i}`] = { id: `placed${i}`, a, b, bulge, paint: { left: 'chalk', right: 'chalk' } }
+    walls[`placed${i}`] = { id: `placed${i}`, levelId: 'ground', a, b, bulge, paint: { left: 'chalk', right: 'chalk' } }
   })
   return { ...doc, walls }
 }

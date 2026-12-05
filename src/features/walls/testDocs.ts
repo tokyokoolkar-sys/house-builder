@@ -10,6 +10,7 @@ export type Ends = [number, number, number, number]
 
 export const wall = (id: Id, [x1, z1, x2, z2]: Ends): Wall => ({
   id,
+  levelId: 'ground',
   a: at(x1, z1),
   b: at(x2, z2),
   bulge: 0,

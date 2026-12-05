@@ -11,7 +11,7 @@ const double = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({ ...OPENING_
 // A 6 m wall along +x with a door centred at 4: it spans [3.55, 4.45].
 function house(): HouseDoc {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+  doc.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
   doc.openings.d = { id: 'd', wallId: 'w', offset: 4, flip: false, ...structuredClone(OPENING_PRESETS.door) }
   return doc
 }

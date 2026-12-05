@@ -44,12 +44,23 @@ export const toolIcons: Record<ToolId, ReactNode> = {
       <path d="M9 5h6v14H9zM6.5 3h11M6.5 21h11" />
     </Icon>
   ),
+  stair: (
+    <Icon>
+      <path d="M3 20h5v-4h4v-4h4V8h5" />
+    </Icon>
+  ),
 }
 
 export const cutawayIcons: Record<CutawayMode, ReactNode> = {
   up: (
     <Icon>
       <path d="M5 20V5h14v15M3 20h18" />
+    </Icon>
+  ),
+  roofOff: (
+    <Icon>
+      <path d="M5 20V9M19 20V9M3 20h18" />
+      <path d="M3 7 12 2.5 21 7" strokeDasharray="2 2.5" />
     </Icon>
   ),
   cutaway: (

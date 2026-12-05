@@ -5,9 +5,10 @@ import type { CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
 import { blurIcon, cutawayIcons, exportIcon, importIcon, redoIcon, undoIcon } from './icons'
 
-const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', cutaway: 'Cut', down: 'Down' }
+const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', roofOff: 'Roof off', cutaway: 'Cut', down: 'Down' }
 const CUTAWAY_NAMES: Record<CutawayMode, string> = {
   up: 'walls up',
+  roofOff: 'roofs off',
   cutaway: 'cutaway',
   down: 'walls down',
 }

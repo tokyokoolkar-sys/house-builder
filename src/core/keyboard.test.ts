@@ -27,8 +27,8 @@ let unsubscribe = () => {}
 beforeEach(() => {
   const doc = emptyDoc()
   const nodes = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 1 }]
-  doc.floors.f = { id: 'f', nodes, material: 'oak' }
-  doc.floors.g = { id: 'g', nodes, material: 'oak' }
+  doc.floors.f = { id: 'f', levelId: 'ground', nodes, material: 'oak' }
+  doc.floors.g = { id: 'g', levelId: 'ground', nodes, material: 'oak' }
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', selection: { kind: 'floor', id: 'g' }, hoveredNode: null, toasts: [] })
 })
@@ -60,7 +60,7 @@ describe('Delete key precedence', () => {
 })
 
 describe('shortcuts', () => {
-  it('switches tools with 1 to 8', () => {
+  it('switches tools with 1 to 9', () => {
     press('7')
     expect(useUI.getState().tool).toBe('paint')
     press('8')
@@ -68,7 +68,9 @@ describe('shortcuts', () => {
     press('2')
     expect(useUI.getState().tool).toBe('wall')
     press('9')
-    expect(useUI.getState().tool).toBe('wall')
+    expect(useUI.getState().tool).toBe('stair')
+    press('0')
+    expect(useUI.getState().tool).toBe('stair')
   })
 
   it('undoes with Ctrl+Z and redoes with Ctrl+Y or Ctrl+Shift+Z', () => {
@@ -89,10 +91,26 @@ describe('shortcuts', () => {
     press('c')
     press('b')
     const { topDown, cutaway, focusBlur } = useUI.getState()
-    expect([topDown, cutaway, focusBlur]).toEqual([true, 'cutaway', false])
+    expect([topDown, cutaway, focusBlur]).toEqual([true, 'roofOff', false])
+    press('c')
+    expect(useUI.getState().cutaway).toBe('cutaway')
     press('c')
     press('c')
     expect(useUI.getState().cutaway).toBe('up')
+  })
+
+  it('switches levels with PageUp and PageDown, keeping the page from scrolling', () => {
+    const doc = structuredClone(useHouse.getState().doc)
+    doc.levels.push({ id: 'l1', height: 3 })
+    useHouse.getState().load(doc)
+    useUI.setState({ activeLevelId: 'ground' })
+    const up = press('PageUp')
+    expect(useUI.getState().activeLevelId).toBe('l1')
+    expect(up.preventDefault).toHaveBeenCalled()
+    press('PageUp')
+    expect(useUI.getState().activeLevelId).toBe('l1')
+    press('PageDown')
+    expect(useUI.getState().activeLevelId).toBe('ground')
   })
 
   it('leaves browser shortcuts such as Ctrl+C and held toggles alone', () => {

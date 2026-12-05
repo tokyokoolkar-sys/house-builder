@@ -3,25 +3,11 @@ import { COLUMN_SECTIONS } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { ColumnSection, Id } from '../../core/types'
 import { useUI, type ColumnSettings } from '../../core/ui'
-import { OptionButton, OptionGroup } from '../../hud/controls'
+import { OptionButton, OptionGroup, Stepper } from '../../hud/controls'
 import { stepColumnHeight, stepColumnWidth } from './columnRules'
 import './columns.css'
 
 const SECTION_LABELS: Record<ColumnSection, string> = { square: 'Square', round: 'Round' }
-
-function Stepper({ label, text, onStep }: { label: string; text: string; onStep: (direction: 1 | -1) => void }) {
-  return (
-    <div className="column-stepper">
-      <button type="button" className="option-button" aria-label={`Smaller ${label.toLowerCase()}`} onClick={() => onStep(-1)}>
-        −
-      </button>
-      <output aria-label={label}>{text}</output>
-      <button type="button" className="option-button" aria-label={`Larger ${label.toLowerCase()}`} onClick={() => onStep(1)}>
-        +
-      </button>
-    </div>
-  )
-}
 
 /** The fields both cards share. Only where a change goes differs between the two cards. */
 function ColumnFields({ value, onChange }: { value: ColumnSettings; onChange: (patch: Partial<ColumnSettings>) => void }) {

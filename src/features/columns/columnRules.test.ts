@@ -17,7 +17,7 @@ const at = (x: number, z: number): Vec2 => ({ x, z })
 
 function docWithWall(a: Vec2, b: Vec2): HouseDoc {
   const doc = emptyDoc()
-  doc.walls.w1 = { id: 'w1', a, b, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+  doc.walls.w1 = { id: 'w1', levelId: 'ground', a, b, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
   return doc
 }
 

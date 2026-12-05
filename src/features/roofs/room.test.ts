@@ -14,12 +14,13 @@ const at = (x: number, z: number): Vec2 => ({ x, z })
 function docWith(...walls: [Vec2, Vec2, number][]): HouseDoc {
   const doc = emptyDoc()
   walls.forEach(([a, b, bulge], i) => {
-    doc.walls[`w${i}`] = { id: `w${i}`, a, b, bulge, paint: { left: 'chalk', right: 'chalk' } }
+    doc.walls[`w${i}`] = { id: `w${i}`, levelId: 'ground', a, b, bulge, paint: { left: 'chalk', right: 'chalk' } }
   })
   return doc
 }
 
 const SETTINGS = {
+  levelId: 'ground',
   style: 'cone' as const,
   pitchDeg: 40,
   ridgeAlongFirstEdge: true,

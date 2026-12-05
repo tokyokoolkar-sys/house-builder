@@ -1,5 +1,5 @@
 // Adding and bending walls so that every junction is an endpoint.
-import { LOT_HALF, OPENING_END_MARGIN } from '../../core/constants'
+import { GROUND_LEVEL_ID, LOT_HALF, OPENING_END_MARGIN } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { arcLength, closestAlong, curveBounds, isCovered, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
@@ -112,7 +112,7 @@ const edited = (before: HouseDoc, after: HouseDoc): InsertResult =>
  * Inserts the segments in order, splitting new and existing walls wherever they
  * meet and never duplicating a stretch of wall. The given doc is not touched.
  */
-export function insertWalls(doc: HouseDoc, segments: Segment[]): InsertResult {
+export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GROUND_LEVEL_ID): InsertResult {
   const next = workingCopy(doc)
   let added = false
 
@@ -131,7 +131,7 @@ export function insertWalls(doc: HouseDoc, segments: Segment[]): InsertResult {
       const piece = { a, b, bulge: subBulge(drawn, closestAlong(drawn, a), closestAlong(drawn, b)) }
       if (isCovered(piece, existing)) continue
       const id = crypto.randomUUID()
-      next.walls[id] = { id, a: { ...a }, b: { ...b }, bulge: piece.bulge, paint: { left: 'chalk', right: 'chalk' } }
+      next.walls[id] = { id, levelId, a: { ...a }, b: { ...b }, bulge: piece.bulge, paint: { left: 'chalk', right: 'chalk' } }
       added = true
     }
   }

@@ -16,7 +16,7 @@ const toasts = () => useUI.getState().toasts.map((toast) => toast.message)
 // A 6 m wall with a small window at 1.5 (spanning [1.1, 1.9]) and a door at 4 (spanning [3.55, 4.45]).
 beforeEach(() => {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+  doc.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
   doc.openings.x = { id: 'x', wallId: 'w', offset: 1.5, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
   doc.openings.d = { id: 'd', wallId: 'w', offset: 4, flip: true, ...structuredClone(OPENING_PRESETS.door) }
   useHouse.getState().load(doc)

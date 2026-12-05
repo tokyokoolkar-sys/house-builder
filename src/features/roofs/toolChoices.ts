@@ -4,6 +4,7 @@ import { useUI } from '../../core/ui'
 import type { NewRoofChoices } from './room'
 
 const choicesOf = (s: ReturnType<typeof useUI.getState>): NewRoofChoices => ({
+  levelId: s.activeLevelId,
   style: s.roofStyle,
   pitchDeg: s.roofPitchDeg,
   ridgeAlongFirstEdge: s.roofRidgeAlongFirstEdge,

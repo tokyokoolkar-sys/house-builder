@@ -11,7 +11,7 @@ const roofNow = () => useHouse.getState().doc.roofs.r
 function load(patch: Partial<RoofShape>): void {
   const doc = emptyDoc()
   doc.roofs.r = {
-    id: 'r',
+    id: 'r', levelId: 'ground',
     nodes: [at(0, 0), at(4, 0), at(4, 4), at(0, 4)],
     bulges: [0, 0, 0, 0],
     style: 'flat',

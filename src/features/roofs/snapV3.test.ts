@@ -8,8 +8,8 @@ const at = (x: number, z: number): Vec2 => ({ x, z })
 /** A half circle of radius 2 from (-2, 0) over (0, -2) to (2, 0), and one column. */
 function house(): HouseDoc {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', a: at(-2, 0), b: at(2, 0), bulge: 2, paint: { left: 'chalk', right: 'chalk' } }
-  doc.columns.c = { id: 'c', at: at(5.2, 5.2), section: 'square', width: 0.2, height: 3 }
+  doc.walls.w = { id: 'w', levelId: 'ground', a: at(-2, 0), b: at(2, 0), bulge: 2, paint: { left: 'chalk', right: 'chalk' } }
+  doc.columns.c = { id: 'c', levelId: 'ground', at: at(5.2, 5.2), section: 'square', width: 0.2, height: 3 }
   return doc
 }
 

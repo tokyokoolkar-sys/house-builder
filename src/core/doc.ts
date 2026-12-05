@@ -1,5 +1,15 @@
+import { GROUND_LEVEL_ID, WALL_HEIGHT } from './constants'
 import type { HouseDoc } from './types'
 
 export function emptyDoc(): HouseDoc {
-  return { version: 2, walls: {}, openings: {}, floors: {}, roofs: {}, columns: {} }
+  return {
+    version: 3,
+    levels: [{ id: GROUND_LEVEL_ID, height: WALL_HEIGHT }],
+    walls: {},
+    openings: {},
+    floors: {},
+    roofs: {},
+    columns: {},
+    stairs: {},
+  }
 }

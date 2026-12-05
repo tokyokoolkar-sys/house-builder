@@ -1,6 +1,6 @@
 // Oak floors for every room the walls enclose. Derived, never stored, never picked.
 import { useMemo } from 'react'
-import { AUTO_FLOOR_Y, FLOOR_Y } from '../../core/constants'
+import { AUTO_FLOOR_Y, FLOOR_Y, GROUND_LEVEL_ID } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 import { useRooms } from '../walls'
@@ -21,7 +21,7 @@ function RoomFloor({ polygon, y }: { polygon: Vec2[]; y: number }) {
 }
 
 export function AutoFloors() {
-  const rooms = useRooms()
+  const rooms = useRooms(GROUND_LEVEL_ID)
   const heights = useMemo(() => {
     const largestFirst = [...rooms].sort((p, q) => Math.abs(signedArea(q.polygon)) - Math.abs(signedArea(p.polygon)))
     return new Map(largestFirst.map((room, rank) => [room.id, AUTO_FLOOR_Y + Math.min(rank, MAX_NEST) * NEST_STEP]))

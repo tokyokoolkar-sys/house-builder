@@ -7,9 +7,13 @@ import type { HouseDoc } from './types'
 import { useUI } from './ui'
 
 const valid = () => ({
-  version: 2,
+  version: 3,
+  levels: [
+    { id: 'ground', height: 3 },
+    { id: 'l2', height: 2.7 },
+  ],
   walls: {
-    w1: { id: 'w1', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'sage' } },
+    w1: { id: 'w1', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'sage' } },
   },
   openings: {
     o1: {
@@ -25,10 +29,11 @@ const valid = () => ({
       panes: { across: 3, down: 2 },
     },
   },
-  floors: { f1: { id: 'f1', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak' } },
+  floors: { f1: { id: 'f1', levelId: 'l2', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak' } },
   roofs: {
     r1: {
       id: 'r1',
+      levelId: 'l2',
       nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 2 }],
       bulges: [0, 0.4, 0],
       style: 'flat',
@@ -39,8 +44,18 @@ const valid = () => ({
       slabThickness: 0.3,
     },
   },
-  columns: { c1: { id: 'c1', at: { x: 5, z: 5 }, section: 'round', width: 0.25, height: 3 } },
+  columns: { c1: { id: 'c1', levelId: 'ground', at: { x: 5, z: 5 }, section: 'round', width: 0.25, height: 3 } },
+  stairs: { s1: { id: 's1', levelId: 'ground', at: { x: 1, z: 1 }, dir: 3, width: 1 } },
 })
+
+/** A house saved by v3 of the game: one storey, overhang from the wall centre line. */
+const versionTwo = () => {
+  const raw = valid()
+  for (const item of [raw, raw.walls.w1, raw.floors.f1, raw.roofs.r1, raw.columns.c1]) drop(item, 'levelId')
+  drop(raw, 'levels')
+  drop(raw, 'stairs')
+  return { ...raw, version: 2 }
+}
 
 /** A house saved by v1 or v2 of the game, before holes, curved roofs and columns. */
 const versionOne = () => ({
@@ -77,9 +92,12 @@ const drop = (target: object, key: string) => void Reflect.deleteProperty(target
 describe('parseDoc on a version 1 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionOne())) as HouseDoc
 
-  it('comes back as version 2 with no columns', () => {
-    expect(migrated().version).toBe(2)
+  it('comes back as version 3 with one ground level, no columns and no stairs', () => {
+    expect(migrated().version).toBe(3)
+    expect(migrated().levels).toEqual([{ id: 'ground', height: 3 }])
     expect(migrated().columns).toEqual({})
+    expect(migrated().stairs).toEqual({})
+    expect(migrated().walls.w1.levelId).toBe('ground')
   })
 
   it('gives each opening the size and fill its kind had, keeping where it sits', () => {
@@ -101,17 +119,18 @@ describe('parseDoc on a version 1 house', () => {
     expect(openings).not.toHaveProperty('o1.kind')
   })
 
-  it('gives each roof straight edges and the settings every v1 roof had', () => {
+  it('gives each roof straight edges and the settings every v1 roof had, overhang measured from the wall face', () => {
     expect(migrated().roofs.r1).toEqual({
       ...versionOne().roofs.r1,
+      levelId: 'ground',
       bulges: [0, 0, 0, 0],
-      overhang: 0.3,
+      overhang: 0.225,
       baseOffset: 0,
       slabThickness: 0.2,
     })
   })
 
-  it('reads back unchanged once saved as version 2', () => {
+  it('reads back unchanged once saved as version 3', () => {
     expect(parseDoc(JSON.stringify(migrated()))).toEqual(migrated())
   })
 
@@ -125,6 +144,39 @@ describe('parseDoc on a version 1 house', () => {
     const raw = versionOne()
     raw.roofs.r1.style = 'cone'
     expect(parseDoc(JSON.stringify(raw))).toBeInstanceOf(Error)
+  })
+})
+
+describe('parseDoc on a version 2 house', () => {
+  const migrated = () => parseDoc(JSON.stringify(versionTwo())) as HouseDoc
+
+  it('puts everything on one 3 m ground level, with no stairs', () => {
+    const doc = migrated()
+    expect(doc.version).toBe(3)
+    expect(doc.levels).toEqual([{ id: 'ground', height: 3 }])
+    expect(doc.stairs).toEqual({})
+    for (const item of [doc.walls.w1, doc.floors.f1, doc.roofs.r1, doc.columns.c1]) expect(item.levelId).toBe('ground')
+  })
+
+  it('moves the overhang from the wall centre line to the outer face, keeping the roof edge in place', () => {
+    expect(migrated().roofs.r1.overhang).toBe(0.525)
+  })
+
+  it.each([
+    [0.3, 0.225],
+    [0.075, 0],
+    [0, 0],
+    [1, 0.925],
+  ])('turns a centre-line overhang of %d into %d from the face', (before, after) => {
+    const raw = versionTwo()
+    raw.roofs.r1.overhang = before
+    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).roofs.r1.overhang).toBe(after)
+  })
+
+  it('ignores a levelId a v2 file happens to carry', () => {
+    const raw = versionTwo()
+    set(raw.walls.w1, 'levelId', 'l9')
+    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).walls.w1.levelId).toBe('ground')
   })
 })
 
@@ -143,7 +195,21 @@ describe('parseDoc', () => {
 
   const rejections: [string, (raw: Raw) => void, RegExp][] = [
     ['a missing version', (r) => drop(r, 'version'), /version/],
-    ['a wrong version', (r) => set(r, 'version', 3), /version/],
+    ['a wrong version', (r) => set(r, 'version', 4), /version/],
+    ['missing levels', (r) => drop(r, 'levels'), /levels/],
+    ['no levels', (r) => set(r, 'levels', []), /levels/],
+    ['five levels', (r) => set(r, 'levels', [0, 1, 2, 3, 4].map((i) => ({ id: i ? `l${i}` : 'ground', height: 3 }))), /levels/],
+    ['a first level that is not the ground', (r) => set(r.levels[0], 'id', 'base'), /levels\.0\.id/],
+    ['two levels with one id', (r) => set(r.levels[1], 'id', 'ground'), /levels\.1\.id/],
+    ['a level without a height', (r) => drop(r.levels[1], 'height'), /levels\.1\.height/],
+    ['a wall on a level that does not exist', (r) => set(r.walls.w1, 'levelId', 'l9'), /walls\.w1\.levelId/],
+    ['a floor without a level', (r) => drop(r.floors.f1, 'levelId'), /floors\.f1\.levelId/],
+    ['a roof on an inherited key', (r) => set(r.roofs.r1, 'levelId', 'toString'), /roofs\.r1\.levelId/],
+    ['a column on no level', (r) => set(r.columns.c1, 'levelId', null), /columns\.c1\.levelId/],
+    ['missing stairs', (r) => drop(r, 'stairs'), /stairs/],
+    ['a stair facing a fifth way', (r) => set(r.stairs.s1, 'dir', 4), /stairs\.s1\.dir/],
+    ['a stair without a width', (r) => drop(r.stairs.s1, 'width'), /stairs\.s1\.width/],
+    ['a stair on a level that does not exist', (r) => set(r.stairs.s1, 'levelId', 'l9'), /stairs\.s1\.levelId/],
     ['missing columns', (r) => drop(r, 'columns'), /columns/],
     ['missing walls', (r) => drop(r, 'walls'), /walls/],
     ['missing openings', (r) => drop(r, 'openings'), /openings/],
@@ -213,7 +279,7 @@ function memoryStorage(initial: string | null = null) {
 const messages = () => useUI.getState().toasts.map((t) => t.message)
 const addFloor = (id: string) =>
   useHouse.getState().commit('Add floor', (draft) => {
-    draft.floors[id] = { id, nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak' }
+    draft.floors[id] = { id, levelId: 'ground', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak' }
   })
 
 describe('persistence', () => {

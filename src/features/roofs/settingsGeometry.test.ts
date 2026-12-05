@@ -6,7 +6,7 @@ import { drawnStyle, gableLift, outlineFillGeometry, roofGeometry, styleFits } f
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
-  id: 'r',
+  id: 'r', levelId: 'ground',
   nodes: [at(0, 0), at(4, 0), at(4, 3), at(0, 3)],
   bulges: [0, 0, 0, 0],
   style: 'flat',

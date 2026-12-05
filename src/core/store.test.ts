@@ -10,6 +10,7 @@ const wallCount = () => Object.keys(house().doc.walls).length
 const square: Vec2[] = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 1 }]
 const wall = (id: string) => ({
   id,
+  levelId: 'ground',
   a: { x: 0, z: 0 },
   b: { x: 4, z: 0 },
   bulge: 0,
@@ -24,10 +25,10 @@ function fixture(): HouseDoc {
   doc.openings.o1 = { id: 'o1', wallId: 'w1', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.door) }
   doc.openings.o2 = { id: 'o2', wallId: 'w1', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
   doc.openings.o3 = { id: 'o3', wallId: 'w2', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-  doc.floors.f4 = { id: 'f4', nodes: square, material: 'oak' }
-  doc.floors.f3 = { id: 'f3', nodes: square.slice(0, 3), material: 'oak' }
+  doc.floors.f4 = { id: 'f4', levelId: 'ground', nodes: square, material: 'oak' }
+  doc.floors.f3 = { id: 'f3', levelId: 'ground', nodes: square.slice(0, 3), material: 'oak' }
   doc.roofs.r1 = {
-    id: 'r1',
+    id: 'r1', levelId: 'ground',
     nodes: square,
     bulges: [0, 0, 0, 0],
     style: 'flat',
@@ -164,7 +165,7 @@ describe('deleteShapeNode', () => {
   it('refuses a deletion that would leave a flat (zero-area) outline', () => {
     house().commit('Add line-ish floor', (draft) => {
       draft.floors.fl = {
-        id: 'fl',
+        id: 'fl', levelId: 'ground',
         material: 'oak',
         nodes: [
           { x: 0, z: 0 },

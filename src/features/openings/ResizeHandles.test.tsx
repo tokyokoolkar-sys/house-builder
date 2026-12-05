@@ -137,7 +137,7 @@ const ghostColor = () => {
 // A 6 m wall along +x with one selected opening at 3: by default a small window spanning x 2.6..3.4, y 1.2..2.
 async function setUp(spec: Partial<OpeningSpec> = {}, bulge = 0) {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge, paint: { left: 'chalk', right: 'chalk' } }
+  doc.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge, paint: { left: 'chalk', right: 'chalk' } }
   doc.openings.x = { id: 'x', wallId: 'w', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), ...spec }
   useHouse.getState().load(doc)
   useUI.getState().setTool('select')

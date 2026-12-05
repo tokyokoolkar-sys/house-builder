@@ -8,6 +8,19 @@ export function Toasts() {
       {toasts.map((toast) => (
         <p key={toast.id} className="toast">
           {toast.message}
+          {toast.action && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => {
+                toast.action?.run()
+                // Used once, it goes.
+                useUI.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== toast.id) }))
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
         </p>
       ))}
     </div>

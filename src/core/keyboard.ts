@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { TOOL_IDS } from './constants'
+import { stepActiveLevel } from './levels'
 import { useHouse } from './store'
 import { emitToolKey } from './toolKeys'
 import { useUI } from './ui'
@@ -64,6 +65,14 @@ export function handleKeyDown(event: KeyPress): void {
     case 'Delete':
       event.preventDefault()
       deleteTarget()
+      break
+    case 'PageUp':
+      event.preventDefault()
+      stepActiveLevel(1)
+      break
+    case 'PageDown':
+      event.preventDefault()
+      stepActiveLevel(-1)
       break
     case 't':
       ui.toggleTopDown()

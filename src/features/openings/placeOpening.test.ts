@@ -40,7 +40,7 @@ describe('placing from a pointer on an opening', () => {
   beforeEach(() => {
     useHouse.getState().load(emptyDoc())
     useHouse.getState().commit('Draw wall', (draft) => {
-      draft.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+      draft.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
     })
     useHouse.getState().load(useHouse.getState().doc)
     useUI.getState().setOpeningPreset('door')

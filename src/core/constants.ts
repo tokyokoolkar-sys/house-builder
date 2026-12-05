@@ -16,7 +16,24 @@ export const LOT_SIZE = 24
 export const LOT_HALF = LOT_SIZE / 2
 export const LOT_DEPTH = 1.2
 
+/** a new level's height, and every level's before v4 */
 export const WALL_HEIGHT = 3
+export const GROUND_LEVEL_ID = 'ground'
+export const MAX_LEVELS = 4
+export const LEVEL_HEIGHT_MIN = 2.4
+export const LEVEL_HEIGHT_MAX = 4
+export const LEVEL_HEIGHT_STEP = 0.1
+/** an upper level's floor slab, hanging below its base */
+export const SLAB_THICKNESS = 0.2
+/** openings keep this much wall above them, on every level */
+export const OPENING_TOP_MARGIN = 0.1
+
+export const STAIR_WIDTH_MIN = 0.9
+export const STAIR_WIDTH_MAX = 1.2
+export const STAIR_WIDTH_DEFAULT = 1
+/** the tallest one step may be; a stair has ceil(height / this) risers */
+export const STAIR_MAX_RISE = 0.18
+export const STAIR_TREAD = 0.28
 export const WALL_THICKNESS = 0.15
 /** height of a wall dropped by the cutaway */
 export const WALL_CUT_HEIGHT = 0.3
@@ -48,7 +65,7 @@ export const WINDOW_STYLES: readonly WindowStyle[] = ['classic', 'modern']
 /** sizes snap to this while resizing */
 export const OPENING_SIZE_STEP = 0.1
 export const OPENING_MIN_SIZE = 0.3
-/** sill + height stays at or below this, so a strip of wall always remains on top */
+/** sill + height stays at or below this on a 3 m level; in general, level height - OPENING_TOP_MARGIN */
 export const OPENING_MAX_TOP = 2.9
 export const DOOR_MIN_HEIGHT = 1.9
 export const DOOR_MAX_HEIGHT = 2.6
@@ -71,7 +88,7 @@ export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable', 'cone']
 export const ROOF_PITCH_MIN = 15
 export const ROOF_PITCH_MAX = 60
 export const ROOF_PITCH_DEFAULT = 35
-/** the overhang a new roof gets, and every v1 roof had */
+/** the overhang a new roof gets, from the outer wall face (v1–v3 roofs had 0.3 from the wall centre line) */
 export const ROOF_OVERHANG = 0.3
 export const ROOF_OVERHANG_MAX = 1
 /** baseOffset limits, metres either side of the wall tops */
@@ -88,8 +105,8 @@ export const COLUMN_HEIGHT_MIN = 0.5
 export const COLUMN_HEIGHT_MAX = 6
 
 /** hotkeys are the 1-based position in this list */
-export const TOOL_IDS: readonly ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint', 'column']
-export const CUTAWAY_MODES: readonly CutawayMode[] = ['up', 'cutaway', 'down']
+export const TOOL_IDS: readonly ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint', 'column', 'stair']
+export const CUTAWAY_MODES: readonly CutawayMode[] = ['up', 'roofOff', 'cutaway', 'down']
 
 /** the one accent: active tool, selection highlight, primary button */
 export const COLOR_POP = '#d2693c'
@@ -102,3 +119,5 @@ export const MIN_SHAPE_NODES = 3
 export const STORAGE_KEY = 'house-builder:doc'
 export const AUTOSAVE_DELAY_MS = 300
 export const TOAST_MS = 2500
+/** a toast with a button (e.g. Undo) stays long enough to reach it */
+export const TOAST_ACTION_MS = 8000

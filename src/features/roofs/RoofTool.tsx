@@ -4,6 +4,7 @@ import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, WALL_HEIGHT } from '../../core/constants'
+import { useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { RoofShape, Vec2 } from '../../core/types'
@@ -153,7 +154,7 @@ function RoomPreview({ room }: { room: Room }) {
 }
 
 function RoomTool() {
-  const rooms = useRooms()
+  const rooms = useRooms(useActiveLevel().id)
   const [hovered, setHovered] = useState<string | null>(null)
 
   // Rooms are picked on the plane of the wall tops, whatever the roof's base offset.

@@ -8,7 +8,9 @@ import {
   ROOF_PITCH_MAX,
   ROOF_PITCH_MIN,
   ROOF_SLAB_DEFAULT,
+  TOAST_ACTION_MS,
   TOAST_MS,
+  GROUND_LEVEL_ID,
   WALL_HEIGHT,
 } from './constants'
 import type {
@@ -21,14 +23,21 @@ import type {
   RoofShape,
   RoofStyle,
   Selection,
+  Id,
   ToolId,
   Vec3,
   WallColor,
 } from './types'
 
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
 export interface Toast {
   id: number
   message: string
+  action?: ToastAction
 }
 
 export type RoofSettings = Pick<RoofShape, 'overhang' | 'baseOffset' | 'slabThickness'>
@@ -36,6 +45,11 @@ export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height'>
 
 interface UIState {
   tool: ToolId
+  /**
+   * The level the tools work on. Can briefly name a level that no longer exists (after an undo);
+   * read it through core/levels (activeLevel, useActiveLevel), which fall back to the ground.
+   */
+  activeLevelId: Id
   cutaway: CutawayMode
   focusBlur: boolean
   topDown: boolean
@@ -66,6 +80,8 @@ interface UIState {
   toasts: Toast[]
 
   setTool: (tool: ToolId) => void
+  /** Also clears selection and hover, which belong to the level they were made on. */
+  setActiveLevel: (id: Id) => void
   setCutaway: (cutaway: CutawayMode) => void
   cycleCutaway: () => void
   toggleFocusBlur: () => void
@@ -83,7 +99,7 @@ interface UIState {
   setRoofSettings: (patch: Partial<RoofSettings>) => void
   setPaintColor: (color: WallColor) => void
   setColumnSettings: (patch: Partial<ColumnSettings>) => void
-  toast: (message: string) => void
+  toast: (message: string, action?: ToastAction) => void
 }
 
 let nextToastId = 1
@@ -92,6 +108,7 @@ let nextToastId = 1
 // useUI() call re-renders on every change.
 export const useUI = create<UIState>()((set) => ({
   tool: 'select',
+  activeLevelId: GROUND_LEVEL_ID,
   cutaway: 'up',
   focusBlur: true,
   topDown: false,
@@ -115,6 +132,8 @@ export const useUI = create<UIState>()((set) => ({
   // Selection and hover belong to the tool that made them; carrying them over
   // would let Del remove something the new tool does not highlight.
   setTool: (tool) => set((s) => (s.tool === tool ? s : { tool, selection: null, hoveredNode: null })),
+  setActiveLevel: (activeLevelId) =>
+    set((s) => (s.activeLevelId === activeLevelId ? s : { activeLevelId, selection: null, hoveredNode: null })),
   setCutaway: (cutaway) => set({ cutaway }),
   cycleCutaway: () =>
     set((s) => ({ cutaway: CUTAWAY_MODES[(CUTAWAY_MODES.indexOf(s.cutaway) + 1) % CUTAWAY_MODES.length] })),
@@ -133,10 +152,10 @@ export const useUI = create<UIState>()((set) => ({
   setPaintColor: (paintColor) => set({ paintColor }),
   setColumnSettings: (patch) => set((s) => ({ columnSettings: { ...s.columnSettings, ...patch } })),
 
-  toast: (message) => {
+  toast: (message, action) => {
     const id = nextToastId++
     // Repeating a message restarts its timer; at most three are on screen.
-    set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message), { id, message }].slice(-3) }))
-    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), TOAST_MS)
+    set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message), { id, message, action }].slice(-3) }))
+    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), action ? TOAST_ACTION_MS : TOAST_MS)
   },
 }))

@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
-import { WALL_CUT_HEIGHT, WALL_HEIGHT } from '../../core/constants'
+import { WALL_CUT_HEIGHT } from '../../core/constants'
+import { activeLevel, levelHeight } from '../../core/levels'
+import { useHouse } from '../../core/store'
 import type { Id } from '../../core/types'
 import { useUI } from '../../core/ui'
 
-/** The walls the camera is cutting away; only meaningful in the 'cutaway' mode. */
+/** The walls the camera is cutting away; only meaningful in the 'cutaway' mode (active level only). */
 export const useCutStore = create<{ cut: ReadonlySet<Id> }>()(() => ({ cut: new Set<Id>() }))
 
 /** Safe to call every frame: nothing is published unless the set differs. */
@@ -14,20 +16,29 @@ export function setCutWalls(next: ReadonlySet<Id>): void {
   useCutStore.setState({ cut: next })
 }
 
+/**
+ * How tall the wall is drawn, from its own level's floor: the level's height, or WALL_CUT_HEIGHT
+ * when cut. Only the active level's walls are ever cut ('down': all of them; 'cutaway': the camera's set).
+ * A wall that is not in the doc gets the active level's height.
+ */
 export function cutHeight(wallId: Id): number {
-  const { cutaway } = useUI.getState()
+  const { cutaway, activeLevelId } = useUI.getState()
+  const { doc } = useHouse.getState()
+  const active = activeLevel(doc, activeLevelId)
+  const wall = doc.walls[wallId]
+  if (wall && wall.levelId !== active.id) return levelHeight(doc, wall.levelId)
   const isCut = cutaway === 'down' || (cutaway === 'cutaway' && useCutStore.getState().cut.has(wallId))
-  return isCut ? WALL_CUT_HEIGHT : WALL_HEIGHT
+  return isCut ? WALL_CUT_HEIGHT : active.height
 }
 
 function subscribe(changed: () => void): () => void {
-  const unsubscribe = [useUI.subscribe(changed), useCutStore.subscribe(changed)]
+  const unsubscribe = [useUI.subscribe(changed), useCutStore.subscribe(changed), useHouse.subscribe(changed)]
   return () => unsubscribe.forEach((stop) => stop())
 }
 
 /**
- * How tall the wall is drawn right now: WALL_HEIGHT, or WALL_CUT_HEIGHT under
- * the cutaway. Re-renders only when that answer changes for this wall.
+ * How tall the wall is drawn right now, from its level's floor (see cutHeight).
+ * Re-renders only when that answer changes for this wall.
  */
 export function useWallCutHeight(wallId: Id): number {
   return useSyncExternalStore(subscribe, () => cutHeight(wallId))

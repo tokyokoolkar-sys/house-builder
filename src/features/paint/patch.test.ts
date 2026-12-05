@@ -5,7 +5,7 @@ import { wallRotationY } from '../walls/wallMath'
 import { curvedPatchGeometry, PATCH_DEPTH, PATCH_LIFT, paintPatch } from './patch'
 
 const wall = (ax: number, az: number, bx: number, bz: number): Wall => ({
-  id: 'w',
+  id: 'w', levelId: 'ground',
   a: { x: ax, z: az },
   b: { x: bx, z: bz },
   bulge: 0,

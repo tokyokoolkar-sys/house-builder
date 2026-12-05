@@ -8,7 +8,7 @@ import { isDragging, releaseOffset } from './drag'
 // A 4 m wall with a door at its centre and a small window near the east end.
 function house(): HouseDoc {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+  doc.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
   const door: Opening = { id: 'd', wallId: 'w', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
   const window: Opening = { id: 'x', wallId: 'w', offset: 3.5, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
   doc.openings.d = door

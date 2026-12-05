@@ -2,6 +2,8 @@ import {
   AUTOSAVE_DELAY_MS,
   COLUMN_SECTIONS,
   FLOOR_MATERIALS,
+  GROUND_LEVEL_ID,
+  MAX_LEVELS,
   MIN_SHAPE_NODES,
   OPENING_FILLS,
   OPENING_PRESETS,
@@ -13,10 +15,12 @@ import {
   ROOF_STYLES,
   STORAGE_KEY,
   WALL_COLORS,
+  WALL_HEIGHT,
+  WALL_THICKNESS,
   WINDOW_STYLES,
 } from './constants'
 import { useHouse } from './store'
-import type { Column, FloorShape, HouseDoc, Opening, OpeningSpec, Panes, RoofShape, Vec2, Wall } from './types'
+import type { Column, FloorShape, HouseDoc, Id, Level, Opening, OpeningSpec, Panes, RoofShape, Stair, Vec2, Wall } from './types'
 import { useUI } from './ui'
 
 // Parsing. Every reader takes an unknown value and the path used in error messages.
@@ -79,10 +83,50 @@ function collection<T>(
   return Object.fromEntries(entries)
 }
 
-function wall(f: Fields, id: string, path: string): Wall {
+/** What a reader needs to know about the document around the entry it reads. */
+interface Context {
+  version: number
+  levelIds: ReadonlySet<Id>
+}
+
+/** Before v3 there was one level, so everything stood on the ground. */
+function levelId(f: Fields, path: string, { version, levelIds }: Context): Id {
+  if (version < 3) return GROUND_LEVEL_ID
+  const id = f.levelId
+  if (typeof id !== 'string' || !levelIds.has(id)) fail(`${path}.levelId`, 'the id of a level')
+  return id
+}
+
+function levels(value: unknown, version: number): Level[] {
+  if (version < 3) return [{ id: GROUND_LEVEL_ID, height: WALL_HEIGHT }]
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_LEVELS) {
+    fail('levels', `a list of 1 to ${MAX_LEVELS} levels`)
+  }
+  const seen = new Set<string>()
+  return value.map((item, i) => {
+    const path = `levels.${i}`
+    const f = object(item, path)
+    const { id } = f
+    if (typeof id !== 'string' || seen.has(id)) fail(`${path}.id`, 'a text id used once')
+    if (i === 0 && id !== GROUND_LEVEL_ID) fail(`${path}.id`, `"${GROUND_LEVEL_ID}"`)
+    seen.add(id)
+    return { id, height: number(f.height, `${path}.height`) }
+  })
+}
+
+/**
+ * Before v3 the overhang ran from the wall centre line; since v3 it runs from the outer wall face,
+ * half a wall thickness further out. The same roof edge stays where it was, down to flush.
+ */
+function overhangFromFace(centreLineOverhang: number): number {
+  return Math.max(0, Math.round((centreLineOverhang - WALL_THICKNESS / 2) * 1e6) / 1e6)
+}
+
+function wall(f: Fields, id: string, path: string, context: Context): Wall {
   const paint = object(f.paint, `${path}.paint`)
   return {
     id,
+    levelId: levelId(f, path, context),
     a: point(f.a, `${path}.a`),
     b: point(f.b, `${path}.b`),
     bulge: number(f.bulge, `${path}.bulge`),
@@ -93,27 +137,30 @@ function wall(f: Fields, id: string, path: string): Wall {
   }
 }
 
-function floor(f: Fields, id: string, path: string): FloorShape {
+function floor(f: Fields, id: string, path: string, context: Context): FloorShape {
   return {
     id,
+    levelId: levelId(f, path, context),
     nodes: outline(f.nodes, `${path}.nodes`),
     material: oneOf(f.material, FLOOR_MATERIALS, `${path}.material`),
   }
 }
 
 /** A roof outline: at least 3 points, or 2 points joined by two curved edges (a round outline). */
-function roof(f: Fields, id: string, path: string, version: number): RoofShape {
+function roof(f: Fields, id: string, path: string, context: Context): RoofShape {
+  const { version } = context
   const nodes = version === 1 ? outline(f.nodes, `${path}.nodes`) : roofNodes(f.nodes, `${path}.nodes`)
   if (version === 1) {
     // v1 roofs: straight edges, the fixed 0.3 m overhang, on the wall tops, a 0.2 m slab.
     return {
       id,
+      levelId: GROUND_LEVEL_ID,
       nodes,
       bulges: nodes.map(() => 0),
       style: oneOf(f.style, ['flat', 'gable'] as const, `${path}.style`),
       pitchDeg: number(f.pitchDeg, `${path}.pitchDeg`),
       ridgeAlongFirstEdge: boolean(f.ridgeAlongFirstEdge, `${path}.ridgeAlongFirstEdge`),
-      overhang: ROOF_OVERHANG,
+      overhang: overhangFromFace(ROOF_OVERHANG),
       baseOffset: 0,
       slabThickness: ROOF_SLAB_DEFAULT,
     }
@@ -122,14 +169,16 @@ function roof(f: Fields, id: string, path: string, version: number): RoofShape {
   if (!Array.isArray(f.bulges) || f.bulges.length !== nodes.length) fail(bulgesPath, 'a list with one number per point')
   const bulges = f.bulges.map((b, i) => number(b, `${bulgesPath}.${i}`))
   if (nodes.length === 2 && bulges.some((b) => b === 0)) fail(bulgesPath, 'two curved edges when there are only 2 points')
+  const overhang = number(f.overhang, `${path}.overhang`)
   return {
     id,
+    levelId: levelId(f, path, context),
     nodes,
     bulges,
     style: oneOf(f.style, ROOF_STYLES, `${path}.style`),
     pitchDeg: number(f.pitchDeg, `${path}.pitchDeg`),
     ridgeAlongFirstEdge: boolean(f.ridgeAlongFirstEdge, `${path}.ridgeAlongFirstEdge`),
-    overhang: number(f.overhang, `${path}.overhang`),
+    overhang: version < 3 ? overhangFromFace(overhang) : overhang,
     baseOffset: number(f.baseOffset, `${path}.baseOffset`),
     slabThickness: number(f.slabThickness, `${path}.slabThickness`),
   }
@@ -158,9 +207,10 @@ function openingSpec(f: Fields, path: string, version: number): OpeningSpec {
   }
 }
 
-function column(f: Fields, id: string, path: string): Column {
+function column(f: Fields, id: string, path: string, context: Context): Column {
   return {
     id,
+    levelId: levelId(f, path, context),
     at: point(f.at, `${path}.at`),
     section: oneOf(f.section, COLUMN_SECTIONS, `${path}.section`),
     width: number(f.width, `${path}.width`),
@@ -168,12 +218,28 @@ function column(f: Fields, id: string, path: string): Column {
   }
 }
 
-/** Reads a version 1 or 2 document; a version 1 document comes back as version 2, looking the same. */
+function stair(f: Fields, id: string, path: string, context: Context): Stair {
+  return {
+    id,
+    levelId: levelId(f, path, context),
+    at: point(f.at, `${path}.at`),
+    dir: integer(f.dir, 0, 3, `${path}.dir`) as Stair['dir'],
+    width: number(f.width, `${path}.width`),
+  }
+}
+
+/** Reads a version 1, 2 or 3 document; older ones come back as version 3, looking the same, all on the ground. */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
   const version = doc.version
-  if (version !== 1 && version !== 2) fail('version', '1 or 2')
-  const walls = collection(doc, 'walls', wall)
+  if (version !== 1 && version !== 2 && version !== 3) fail('version', '1, 2 or 3')
+  const docLevels = levels(doc.levels, version)
+  const context: Context = { version, levelIds: new Set(docLevels.map((level) => level.id)) }
+  const read =
+    <T>(reader: (f: Fields, id: string, path: string, context: Context) => T) =>
+    (f: Fields, id: string, path: string) =>
+      reader(f, id, path, context)
+  const walls = collection(doc, 'walls', read(wall))
   const openings = collection(doc, 'openings', (f, id, path): Opening => {
     const { wallId } = f
     if (typeof wallId !== 'string' || !Object.hasOwn(walls, wallId)) fail(`${path}.wallId`, 'the id of a wall')
@@ -186,12 +252,14 @@ function readDoc(value: unknown): HouseDoc {
     }
   })
   return {
-    version: 2,
+    version: 3,
+    levels: docLevels,
     walls,
     openings,
-    floors: collection(doc, 'floors', floor),
-    roofs: collection(doc, 'roofs', (f, id, path) => roof(f, id, path, version)),
-    columns: version === 1 ? {} : collection(doc, 'columns', column),
+    floors: collection(doc, 'floors', read(floor)),
+    roofs: collection(doc, 'roofs', read(roof)),
+    columns: version === 1 ? {} : collection(doc, 'columns', read(column)),
+    stairs: version < 3 ? {} : collection(doc, 'stairs', read(stair)),
   }
 }
 

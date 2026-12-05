@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Mesh } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
+import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Wall } from '../../core/types'
@@ -31,7 +32,7 @@ interface Drag {
 }
 
 function placeWalls(kind: DrawKind, { start, end }: Drag): void {
-  const result = insertWalls(useHouse.getState().doc, segmentsFor(kind, start, end))
+  const result = insertWalls(useHouse.getState().doc, segmentsFor(kind, start, end), currentLevel().id)
   if ('error' in result) useUI.getState().toast(result.error)
   if (!('doc' in result)) return
   useHouse.getState().commit(kind === 'wall' ? 'Draw wall' : 'Draw room', (draft) => {
@@ -42,9 +43,13 @@ function placeWalls(kind: DrawKind, { start, end }: Drag): void {
 
 function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
   const doc = useHouse((s) => s.doc)
-  const invalid = useMemo(() => 'error' in insertWalls(doc, segmentsFor(kind, start, end)), [doc, kind, start, end])
+  const levelId = useActiveLevel().id
+  const invalid = useMemo(
+    () => 'error' in insertWalls(doc, segmentsFor(kind, start, end), levelId),
+    [doc, kind, start, end, levelId],
+  )
   const sides = segmentsFor(kind, start, end).map(
-    ([a, b], i): Wall => ({ id: String(i), a, b, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }),
+    ([a, b], i): Wall => ({ id: String(i), levelId, a, b, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }),
   )
   if (sides.length === 0) return null
   const ends = wallEnds(sides)

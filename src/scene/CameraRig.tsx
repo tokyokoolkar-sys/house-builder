@@ -2,6 +2,8 @@ import { OrbitControls } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useRef, type ComponentRef } from 'react'
 import { MOUSE, TOUCH, Vector3 } from 'three'
+import { activeLevel } from '../core/levels'
+import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import {
   initialTopDown,
@@ -18,6 +20,9 @@ import {
 const MOUSE_BUTTONS = { MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE }
 const TOUCHES = { TWO: TOUCH.DOLLY_PAN }
 const LOT_CENTRE = new Vector3()
+/** how fast the orbit centre follows the active level up and down, per second */
+const LEVEL_FOLLOW_RATE = 8
+const LEVEL_SETTLED = 1e-3
 
 type Controls = ComponentRef<typeof OrbitControls>
 
@@ -26,7 +31,10 @@ function setPolarLimits(controls: Controls, topDown: boolean): void {
   controls.maxPolarAngle = topDown ? TOP_POLAR : MAX_POLAR
 }
 
-/** Orbit camera around the lot centre, plus the animated top-down toggle (T). */
+/**
+ * Orbit camera around the lot centre, plus the animated top-down toggle (T).
+ * The orbit centre rises and falls with the active level's floor, carrying the camera with it.
+ */
 export function CameraRig() {
   const controlsRef = useRef<Controls>(null)
   const topDownState = useRef(initialTopDown)
@@ -41,7 +49,22 @@ export function CameraRig() {
   useFrame(({ camera }, delta) => {
     const controls = controlsRef.current
     if (!controls) return
-    const { topDown } = useUI.getState()
+    const { topDown, activeLevelId } = useUI.getState()
+
+    // Follow the active level: target and camera move up together, so the view's angle and
+    // distance stay as they are. A top-down move owns the target until it settles.
+    const gap = activeLevel(useHouse.getState().doc, activeLevelId).base - controls.target.y
+    if (!topDownState.current.move && Math.abs(gap) > LEVEL_SETTLED) {
+      const step = gap * (1 - Math.exp(-LEVEL_FOLLOW_RATE * delta))
+      controls.target.y += step
+      camera.position.y += step
+      controls.update()
+    } else if (!topDownState.current.move && gap !== 0) {
+      controls.target.y += gap
+      camera.position.y += gap
+      controls.update()
+    }
+
     const toggled = topDown !== topDownState.current.topDown
     if (!toggled && !topDownState.current.move) return
     if (toggled && !topDownState.current.move) {

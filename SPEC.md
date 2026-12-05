@@ -299,6 +299,46 @@ Storeys and floor height are v4 (own grill). Phase A (orchestrator, on `main`) s
 
 In the browser, blur on and off: a round tower roofed with one click in Room mode as a cone; a flat roof with one curved edge along a curved wall; a gable with 0.6 m overhang whose pitch is changed by dragging the ridge; a bare hole and a modern 4 × 2-pane window resized by handles on one wall; a door made taller; a four-column carport with a flat roof snapped to the column centres; an old v2 save that loads looking unchanged. Undo, redo and reload restore every one. Typecheck, lint, tests and build pass.
 
-## Out of scope (v4+)
+## v4: storeys, stairs, flush roofs, roof-off view (grilled 2026-12-06, Q1–Q19)
 
-Storeys and per-storey floor height (v4), hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.
+Phase A (orchestrator, on `main`) settled the shared ground below; builders work only in their own folders.
+
+### Phase A (done, on main)
+
+- **Levels.** `HouseDoc.version: 3` gains `levels: Level[]` (`{ id, height }`, ground first, `levels[0].id === 'ground'`, 1..4 levels) and `stairs: Record<Id, Stair>`. `Wall`, `FloorShape`, `RoofShape`, `Column` and `Stair` each carry `levelId`; openings follow their wall. A level's base is the sum of the heights below it. Height 2.4..4.0 m, step 0.1, new levels 3.0.
+- **Save.** `parseDoc` reads v1, v2 and v3. v1/v2 load as v3: one level `{ id: 'ground', height: 3 }`, everything on it, `stairs: {}`, and every roof's overhang moved from the wall centre line to the outer face: `max(0, overhang − 0.075)` (v1's 0.3 → 0.225), so the roof edge stays where it was. v3 rejects a `levelId` that names no level.
+- **`core/levels.ts`.** `levelIndex`, `levelOf` (unknown → ground), `levelBase`, `levelHeight`, `levelTop`, `levelRelation` (`below | active | above`), `levelName` ("Ground", "Level 1"…), `levelContents`, `openingTopLimit(height) = height − 0.1`, `tallestOpeningTop`. Hooks: `useActiveLevel()` → `{ id, index, base, height }`; `useLevelPlace(levelId)` → `{ base, height, relation }`; `currentLevel()` for handlers. Operations, one commit each: `addLevel(copyWalls)` (on top, becomes active; refused with a toast at 4; "Copy walls" copies the top level's walls with new ids and their paint, nothing else); `deleteLevel(id)` (not the ground; removes the level, everything on it and its walls' openings; the levels above drop; the level below becomes active; a non-empty level leaves a toast "Level N deleted" with an Undo button that undoes only while that delete is still the last change); `setLevelHeight(id, h)` (clamped; refused with a toast naming the level when an opening on it would keep less than 0.1 m of wall above); `stepActiveLevel(±1)`.
+- **`useUI.activeLevelId`** (`setActiveLevel` clears selection and hover). If the level disappears (undo, load) it falls back to the ground. Tools create on the active level: walls (`insertWalls(doc, segments, levelId)`), floors, roofs (`NewRoofChoices.levelId`), columns.
+- **`core/stairs.ts`.** `Stair { id, levelId, at (middle of the bottom step's front edge), dir 0..3 (+x, +z, −x, −z), width 0.9..1.2 }`. `stairRisers(h) = ceil(h / 0.18)` (17 for 3 m), `stairRise`, `stairLength(h) = (risers − 1) × 0.28` (4.48 m for 3 m), `stairFootprint(stair, h)` (4 corners: foot-right, head-right, head-left, foot-left). `ToolId 'stair'` on hotkey 9, `SelectionKind 'stair'`; `features/stairs` is a stub.
+- **Walls contracts.** `useRooms(levelId)` / `roomsFor(doc, levelId)`: rooms of one level's walls only. `useWallCutHeight(wallId)` / `cutHeight`: the wall's drawn height *from its level's floor*: its level's height, or 0.3 m when cut; only the active level's walls are cut.
+- **HUD.** Level stack top left (glass pill): "+" on top, then the levels top to bottom ("G" for the ground); the active one in pop. Clicking another level activates it; clicking the active one opens its card (Height stepper, "Delete level", disabled for the ground). "+" opens "Add level": `Empty | Copy walls from below`. PageUp/PageDown switch levels. Toasts may carry one action button.
+- **Camera.** The orbit centre (and the camera with it) eases to the active level's base, so the angle and distance stay.
+- **Cutaway cycle (C).** `up → roofOff → cutaway → down`; the button shows `Up | Roof off | Cut | Down`. Roof off: walls full, roofs hidden.
+- **Overhang semantics.** `RoofShape.overhang` is measured from the outer wall face (0 = flush): offset from the outline = overhang + 0.075. Roof tool default stays 0.3.
+
+### Levels and slabs (levels builder)
+
+- **Walls per level.** Drawn at their level's base; graph splitting, junctions and rooms per level only. Above the active level: not drawn. Below: drawn full height, take no pointer events (tools and select see only the active level). Cutaway and Down act on the active level's walls only. Wall and room tools draw on the active level's base plane; ghosts and labels there.
+- **Slabs.** Every room on an upper level gets an automatic floor slab: top at the level's base, 0.2 m thick, its outline the room outline pushed out to the walls' outer face (+0.075); its edge shows a 0.2 m chalk band outside the walls below. Drawn floors on upper levels are slabs too (same thickness), and may reach past the walls (balconies). A slab's underside is a plain chalk ceiling. A stair on the level below cuts its footprint out of every slab it lies under. Ground floors behave as before.
+- **Floors per level.** The floor tool draws on the active level's base; floors of other levels follow the visibility rules of walls.
+- **Paint** works on the active level's walls only.
+
+### Stairs (stairs builder)
+
+- **Stair tool (9).** Click sets the foot (snapped to the 0.5 m grid, on the lot), the pointer then picks the direction (snapped to 90°), a second click places it; Esc cancels. Ghost shows the whole stair; red when invalid: off the lot or crossing a wall of its own level (crossing walls of the level above is allowed). Commit `"Place stair"`.
+- **Look.** `stairRisers(levelHeight)` steps rising exactly the level's height; open risers; oak treads (0.04 m) on two dark steel side rails (`#6e757d` as columns); casts and receives shadows; at its level's base.
+- **Select.** Click selects (pop highlight); drag the body to move (same rules, `"Move stair"` on release; Esc reverts); a rotate handle turns it 90° about its foot (`"Rotate stair"`); the card sets width 0.9..1.2 step 0.05 (`"Edit stair"`); Del deletes. Visibility as walls (above hidden, below inert).
+
+### Roofs, openings and columns per level (roofs builder)
+
+- **Roofs** sit on their level: base = `levelTop + baseOffset`. Overhang from the outer wall face (offset = overhang + 0.075), so 0 is flush; gable ends are flush with the walls' outer face plus the overhang (no extra). Roof tool and Room mode work on the active level's top plane and rooms. Roofs above the active level are hidden; roofs of lower levels show (porch roofs) but are inert. Roof off and the Cut/Down modes hide roofs as in v3.
+- **Openings** draw and place at their wall's level base; the top limit is the level's height − 0.1 m (replaces 2.9); doors allowed on any level. Ghosts and resize handles at that level.
+- **Columns** stand on their level's base, tool and drag on that plane; visibility as walls; Down cuts only the active level's columns.
+
+### Done for v4
+
+In the browser: a two-storey house with a 2.7 m upper level copied from the ground walls, a straight stair up through a hole in the upper slab, a balcony slab past the walls, a flush flat roof and a 0.3 m gable on the top level, a porch roof on the ground, a window upstairs; the C cycle shows Up, Roof off, Cut and Down acting on the active level; changing the ground height lifts everything above; deleting a level is one undo; a save from v3 of the game loads looking unchanged. Undo, redo and reload restore every one. Typecheck, lint, tests and build pass.
+
+## Out of scope (v5+)
+
+Hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.

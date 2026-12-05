@@ -29,9 +29,10 @@ export function roofOutlineOfRoom({ nodes, bulges }: Room['outline']): Room['out
 export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges'>
 
 export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, choices: NewRoofChoices): RoofShape {
-  const { style, pitchDeg, ridgeAlongFirstEdge, overhang, baseOffset, slabThickness } = choices
+  const { levelId, style, pitchDeg, ridgeAlongFirstEdge, overhang, baseOffset, slabThickness } = choices
   return {
     id,
+    levelId,
     nodes: outline.nodes.map((p) => ({ x: p.x, z: p.z })),
     bulges: [...outline.bulges],
     style,

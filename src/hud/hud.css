@@ -201,6 +201,59 @@ body {
   }
 }
 
+/* The storey stack, top left; its card opens beside it. */
+.level-picker {
+  position: absolute;
+  top: var(--edge);
+  left: var(--edge);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.level-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 999px;
+}
+
+.hud .level-button {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud .level-button[aria-pressed='true'] {
+  background: var(--pop);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 3px 0 rgb(122 55 25 / 0.5);
+}
+
+.level-card {
+  width: 232px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+}
+
+.level-card h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.level-card .option-group + * {
+  margin-top: 12px;
+}
+
+.hud .level-delete {
+  width: 100%;
+}
+
 .options-card {
   position: absolute;
   left: var(--edge);
@@ -280,6 +333,26 @@ body {
   box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
 }
 
+/* A stepper is one row, minus | value | plus, with 44 px touch targets. */
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.hud .stepper .option-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.stepper output {
+  min-width: 4.5em;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .options-card input[type='range'] {
   width: 100%;
   min-height: 44px;
@@ -318,6 +391,25 @@ body {
   line-height: 1.4;
   overflow-wrap: anywhere;
   animation: toast-in 180ms ease-out;
+}
+
+.toast-action {
+  margin-left: 12px;
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  /* the toast stack ignores the pointer; its button must not */
+  pointer-events: auto;
+}
+
+.toast-action:hover {
+  background: var(--cream);
+  color: var(--ink);
 }
 
 @keyframes toast-in {

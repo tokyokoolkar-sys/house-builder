@@ -6,7 +6,7 @@ import { useUI } from '../../core/ui'
 import { commitRoof } from './edit'
 
 const start: RoofShape = {
-  id: 'r',
+  id: 'r', levelId: 'ground',
   nodes: [
     { x: -2, z: 0 },
     { x: 2, z: 0 },

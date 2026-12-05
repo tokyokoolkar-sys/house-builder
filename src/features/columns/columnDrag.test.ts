@@ -13,7 +13,7 @@ function press(clientX = 0, clientY = 0, point = { x: 1, y: 0, z: 1 }) {
   return { target: element, pointerId: 1, clientX, clientY, point } as unknown as ThreeEvent<PointerEvent>
 }
 
-const column: Column = { id: 'c1', at: { x: 1, z: 1 }, section: 'square', width: 0.2, height: 3 }
+const column: Column = { id: 'c1', levelId: 'ground', at: { x: 1, z: 1 }, section: 'square', width: 0.2, height: 3 }
 
 beforeAll(() => {
   Object.assign(globalThis, { window: { addEventListener: () => {}, removeEventListener: () => {} } })

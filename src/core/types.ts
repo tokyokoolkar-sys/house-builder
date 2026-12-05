@@ -21,8 +21,27 @@ export type WindowStyle = 'classic' | 'modern'
 export type RoofStyle = 'flat' | 'gable' | 'cone'
 export type ColumnSection = 'square' | 'round'
 
+/** A storey. Levels stack in doc order, ground first; each stands on the top of the one below. */
+export interface Level {
+  id: Id
+  /** metres from this level's base to its walls' tops, 2.4..4 */
+  height: number
+}
+/** A straight stair that climbs exactly its own level's height. */
+export interface Stair {
+  id: Id
+  levelId: Id
+  /** the middle of the bottom step's front edge, on the level's base */
+  at: Vec2
+  /** which way it climbs: 0 = +x, 1 = +z, 2 = -x, 3 = -z */
+  dir: 0 | 1 | 2 | 3
+  /** metres, 0.9..1.2 */
+  width: number
+}
+
 export interface Wall {
   id: Id
+  levelId: Id
   a: Vec2
   b: Vec2
   /** always 0 in v1; v2 curves */
@@ -57,11 +76,14 @@ export interface Opening extends OpeningSpec {
 }
 export interface FloorShape {
   id: Id
+  levelId: Id
   nodes: Vec2[]
   material: FloorMaterial
 }
 export interface RoofShape {
   id: Id
+  /** the level whose wall tops the roof sits on */
+  levelId: Id
   nodes: Vec2[]
   /**
    * One per edge: bulges[i] bends the edge from nodes[i] to nodes[(i + 1) % n],
@@ -72,15 +94,16 @@ export interface RoofShape {
   /** gable and cone */
   pitchDeg: number
   ridgeAlongFirstEdge: boolean
-  /** metres the roof reaches past its outline, 0..1 */
+  /** metres the roof reaches past the outer face of the walls under its outline (0 = flush), 0..1 */
   overhang: number
-  /** metres above or below the wall tops (WALL_HEIGHT) where the roof sits, -1..1 */
+  /** metres above or below its level's wall tops where the roof sits, -1..1 */
   baseOffset: number
   /** flat only: the slab's thickness, 0.1..0.5 */
   slabThickness: number
 }
 export interface Column {
   id: Id
+  levelId: Id
   /** centre on the ground */
   at: Vec2
   section: ColumnSection
@@ -91,18 +114,22 @@ export interface Column {
 }
 
 export interface HouseDoc {
-  version: 2
+  version: 3
+  /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
+  levels: Level[]
   walls: Record<Id, Wall>
   openings: Record<Id, Opening>
   floors: Record<Id, FloorShape>
   roofs: Record<Id, RoofShape>
   columns: Record<Id, Column>
+  stairs: Record<Id, Stair>
 }
 
-export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column'
-export type CutawayMode = 'up' | 'cutaway' | 'down'
+export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair'
+/** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */
+export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
 export type ShapeKind = 'floor' | 'roof'
-export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column'
+export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair'
 export interface Selection {
   kind: SelectionKind
   id: Id
@@ -116,7 +143,7 @@ export interface HoveredNode {
 export interface ToolDef {
   id: ToolId
   label: string
-  /** '1'..'8' */
+  /** '1'..'9' */
   hotkey: string
   /** rendered in the options card */
   Options?: FC
