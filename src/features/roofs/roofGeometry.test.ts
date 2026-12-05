@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOF_OVERHANG, WALL_HEIGHT } from '../../core/constants'
 import type { Vec2 } from '../../core/types'
 import { gableFrame } from './geometry'
-import { flatRoofGeometry, FLAT_THICKNESS, gableRoofGeometry } from './roofGeometry'
+import { flatRoofGeometry, FLAT_THICKNESS, gableLift, gableRoofGeometry } from './roofGeometry'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const rectangle = [at(0, 0), at(4, 0), at(4, 3), at(0, 3)]
@@ -43,7 +43,7 @@ describe('gableRoofGeometry', () => {
 
   it('peaks at the ridge height and dips below the wall tops at the eaves', () => {
     const y = extent(gableRoofGeometry(rectangle, pitch, true), 'y')
-    expect(y.max).toBeCloseTo(frame.ridgeHeight, 5)
+    expect(y.max).toBeCloseTo(frame.ridgeHeight + gableLift(pitch), 5)
     expect(y.min).toBeLessThan(WALL_HEIGHT)
     expect(y.min).toBeGreaterThan(WALL_HEIGHT - 0.5)
   })

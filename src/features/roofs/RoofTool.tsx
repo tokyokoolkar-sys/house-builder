@@ -8,7 +8,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { addNode, closesShape, closingError, snapRoofPoint, wallCorners } from './draft'
+import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapRoofPoint, wallCorners } from './draft'
 import { gableRoofGeometry, outlineFillGeometry } from './roofGeometry'
 import { ghostRoofMaterials } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
@@ -49,12 +49,20 @@ export function RoofTool() {
   const ridgeAlongFirstEdge = useUI((s) => s.roofRidgeAlongFirstEdge)
 
   useGroundPointer(WALL_HEIGHT, {
-    onMove: (point) => useRoofDraft.getState().setCursor(snapRoofPoint(point, wallCorners(useHouse.getState().doc))),
+    onMove: (point) => {
+      // Only a change of grid spot is worth a render; the pointer moves far more often than that.
+      const next = snapRoofPoint(point, wallCorners(useHouse.getState().doc))
+      const { cursor: current, setCursor } = useRoofDraft.getState()
+      if (!current || !sameSpot(current, next)) setCursor(next)
+    },
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
       const draft = useRoofDraft.getState()
-      if (closesShape(draft.nodes, point)) return void closeRoof()
-      draft.setNodes(addNode(draft.nodes, snapRoofPoint(point, wallCorners(useHouse.getState().doc))))
+      // Judged after snapping, so a click near the first node closes it the way the grid would place it.
+      const snapped = snapRoofPoint(point, wallCorners(useHouse.getState().doc))
+      if (closesShape(draft.nodes, snapped)) return void closeRoof()
+      if (onFirstNode(draft.nodes, snapped)) return
+      draft.setNodes(addNode(draft.nodes, snapped))
     },
   })
 
@@ -106,18 +114,19 @@ export function RoofTool() {
   useEffect(() => () => fillMaterial.dispose(), [fillMaterial])
 
   // The rubber band runs from the last node to the cursor; guides drop from each point to the ground.
-  const points = cursor ? [...nodes, cursor] : nodes
+  // Line points are memoised: drei rebuilds a line's geometry whenever its points array changes.
+  const points = useMemo(() => (cursor ? [...nodes, cursor] : nodes), [nodes, cursor])
+  const path = useMemo(() => points.map((p) => up(p)), [points])
+  const guides = useMemo(() => points.map((p) => [up(p, 0), up(p)] as [[number, number, number], [number, number, number]]), [points])
   return (
     <group>
       {fill ? <mesh geometry={fill} material={fillMaterial} raycast={noRaycast} /> : null}
       {ghost ? <mesh geometry={ghost} material={[ghostMaterials.slope, ghostMaterials.ends]} raycast={noRaycast} /> : null}
-      {points.length > 1 ? (
-        <Line points={points.map((p) => up(p))} color={colour} lineWidth={2} raycast={noRaycast} />
-      ) : null}
-      {points.map((p, i) => (
+      {path.length > 1 ? <Line points={path} color={colour} lineWidth={2} raycast={noRaycast} /> : null}
+      {guides.map((guide, i) => (
         <Line
           key={i}
-          points={[up(p, 0), up(p)]}
+          points={guide}
           color={GUIDE_COLOR}
           lineWidth={1}
           transparent

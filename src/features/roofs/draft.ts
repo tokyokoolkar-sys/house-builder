@@ -22,6 +22,16 @@ export function closesShape(nodes: readonly Vec2[], point: Vec2): boolean {
   return nodes.length >= 3 && distance(point, nodes[0]) <= SNAP_RADIUS
 }
 
+/** A click on the first node before the shape can close: nothing to add, so it is ignored. */
+export function onFirstNode(nodes: readonly Vec2[], point: Vec2): boolean {
+  return nodes.length > 0 && distance(point, nodes[0]) <= SNAP_RADIUS
+}
+
+/** Two points on the same grid spot, so a snapped pointer that did not move does not count as a change. */
+export function sameSpot(a: Vec2, b: Vec2): boolean {
+  return a.x === b.x && a.z === b.z
+}
+
 /** Why this outline cannot become a roof of this style, or null when it can. */
 export function closingError(nodes: readonly Vec2[], style: RoofStyle): string | null {
   if (!isSimplePolygon(nodes)) return CROSSING_MESSAGE

@@ -1,5 +1,6 @@
 // The selected roof's node handles: hover to mark a point, drag to move it.
 import type { ThreeEvent } from '@react-three/fiber'
+import { useEffect } from 'react'
 import { WALL_HEIGHT, COLOR_POP } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
@@ -29,8 +30,16 @@ function finishDrag(apply: boolean): void {
   })
 }
 
+/** Clears the hover only if it is still this handle's: another may have taken it already. */
+function clearHover(id: string, index: number): void {
+  const { hoveredNode, setHoveredNode } = useUI.getState()
+  if (hoveredNode?.kind === 'roof' && hoveredNode.id === id && hoveredNode.index === index) setHoveredNode(null)
+}
+
 function Handle({ id, index, position, active }: { id: string; index: number; position: Vec2; active: boolean }) {
   const hovered = useUI((s) => s.hoveredNode?.kind === 'roof' && s.hoveredNode.id === id && s.hoveredNode.index === index)
+  // R3F sends no pointer-out for an object that is removed (hidden, deselected, deleted), so clear it here.
+  useEffect(() => () => clearHover(id, index), [id, index])
 
   const press = (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0) return
@@ -43,19 +52,13 @@ function Handle({ id, index, position, active }: { id: string; index: number; po
     event.stopPropagation()
     useUI.getState().setHoveredNode({ kind: 'roof', id, index })
   }
-  // Only clears the hover if it is still this handle's: another may have taken it already.
-  const unhover = () => {
-    const { hoveredNode, setHoveredNode } = useUI.getState()
-    if (hoveredNode?.kind === 'roof' && hoveredNode.id === id && hoveredNode.index === index) setHoveredNode(null)
-  }
-
   return (
     <mesh
       position={[position.x, WALL_HEIGHT, position.z]}
       renderOrder={2}
       onPointerDown={press}
       onPointerOver={hover}
-      onPointerOut={unhover}
+      onPointerOut={() => clearHover(id, index)}
     >
       <sphereGeometry args={[HANDLE_RADIUS, 16, 12]} />
       <meshBasicMaterial color={hovered || active ? COLOR_POP : CREAM} depthTest={false} />
@@ -68,6 +71,17 @@ export function RoofHandles() {
   const selectedId = useUI((s) => (s.selection?.kind === 'roof' ? s.selection.id : null))
   const roof = useHouse((s) => (selectedId ? s.doc.roofs[selectedId] : undefined))
   const drag = useRoofDraft((s) => (s.drag && s.drag.id === selectedId ? s.drag : null))
+
+  // A release above the horizon never reaches the ground, so the window hears it too.
+  // A drag cut short by a tool switch or a hide is reverted, never committed.
+  useEffect(() => {
+    const release = () => finishDrag(true)
+    window.addEventListener('pointerup', release)
+    return () => {
+      window.removeEventListener('pointerup', release)
+      finishDrag(false)
+    }
+  }, [])
 
   useGroundPointer(WALL_HEIGHT, {
     onMove: (point, event) => {
