@@ -451,10 +451,10 @@ describe('bend handle', () => {
     await mount()
     await act(async () => useUI.getState().setSelection({ kind: 'wall', id }))
   }
-  /** Press the handle and drag to a point on the ground, without letting go. */
-  async function pull(to: [number, number], from: World = handleAt) {
-    await send('Down', from, 1)
-    await send('Move', [to[0], 0, to[1]], 1)
+  /** Press the handle and drag to x, z at the height of the wall's top, without letting go. */
+  async function pull([x, z]: [number, number], height = WALL_HEIGHT) {
+    await send('Down', [0, height, 0], 1)
+    await send('Move', [x, height, z], 1)
   }
   async function letGo(at: World = [0, 0, -2]) {
     await send('Up', at)
@@ -487,6 +487,22 @@ describe('bend handle', () => {
     expect(useUI.getState().selection?.id).toBe('w')
     await releaseOnWindow()
     expect(labels()).toHaveLength(1)
+  })
+
+  it.each([
+    ['full-height', 'up', WALL_HEIGHT],
+    ['cut', 'down', WALL_CUT_HEIGHT],
+  ] as const)('follows the cursor at the top of a %s wall, from a tilted view', async (_name, cutaway, height) => {
+    useUI.getState().setCutaway(cutaway)
+    await select()
+    store.getState().camera.position.set(0, 10, 10)
+    store.getState().camera.up.set(0, 1, 0)
+    store.getState().camera.lookAt(0, 0, 0)
+    store.getState().camera.updateMatrixWorld()
+    await pull([0, -2], height)
+    expect(handles()[0].position.z).toBeCloseTo(-2)
+    await letGo()
+    expect(doc().walls.w.bulge).toBe(2)
   })
 
   it('splits a wall the bend runs into', async () => {

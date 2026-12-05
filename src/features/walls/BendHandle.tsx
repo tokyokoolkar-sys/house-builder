@@ -22,8 +22,8 @@ const PREVIEW_OPACITY = 0.4
 /** a press that travelled no further than this is a click, not a drag */
 const CLICK_SLOP_PX = 4
 
-// The spec has the pointer ray meet the ground.
-const GROUND = new Plane(new Vector3(0, 1, 0), 0)
+// The drag plane: level with the handle, so the handle stays under the cursor.
+const level = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
 const validLook = new MeshBasicMaterial({ color: COLOR_POP, transparent: true, opacity: PREVIEW_OPACITY, depthWrite: false })
@@ -137,8 +137,9 @@ export function BendHandle({ wall }: { wall: Wall }) {
     if (!(event.buttons & 1)) return held.end(false)
     const travelled = Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y)
     if (held.bulge === null && travelled <= CLICK_SLOP_PX) return
-    // A ray above the horizon keeps the last bulge.
-    if (!event.ray.intersectPlane(GROUND, hit)) return
+    // A ray that misses the plane keeps the last bulge.
+    level.constant = -cutHeight
+    if (!event.ray.intersectPlane(level, hit)) return
     held.bulge = bulgeUnder(wall, { x: hit.x, z: hit.z })
     setBulge(held.bulge)
   }

@@ -6,7 +6,7 @@ import { wallLeftNormal, wallLength } from './wallMath'
 
 const BEND_STEP = 0.25
 
-/** The bulge a drag asks for with the pointer over `point` on the ground. */
+/** The bulge a drag asks for with the pointer over `point`, seen from above. */
 export function bulgeUnder(wall: Wall, point: Vec2): number {
   const normal = wallLeftNormal(wall)
   const away =
