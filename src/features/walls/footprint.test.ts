@@ -4,7 +4,6 @@ import { signedArea } from '../../core/geometry'
 import type { Vec2, Wall } from '../../core/types'
 import { arcLength, closestAlong, pointAt } from './arc'
 import { prismTriangles, wallPrisms, type Prism } from './footprint'
-import { bendWall, insertWalls } from './graph'
 import { MITRE_LIMIT, wallJoins, type WallEnd } from './joins'
 import { addOpening, at, docWith, type Ends } from './testDocs'
 import { junctionsOf } from './wallShape'
@@ -115,21 +114,6 @@ describe('wallPrisms at junctions', () => {
     expect(Math.min(...xs)).toBeCloseTo(HALF)
   })
 
-  /** What is left once a wall from the origin to x, z is bent across one drawn from the origin to `to`. */
-  function stubbed(x: number, z: number, bulge: number, to: [number, number]): Record<string, Shape> {
-    const drawn = insertWalls(docWith({}), [
-      [at(0, 0), at(x, z)],
-      [at(0, 0), at(...to)],
-    ])
-    if (!('doc' in drawn)) throw new Error('not drawn')
-    const [long] = Object.values(drawn.doc.walls)
-    const bent = bendWall(drawn.doc, long.id, bulge)
-    if (!('doc' in bent)) throw new Error('not bent')
-    return Object.fromEntries(
-      Object.values(bent.doc.walls).map((w) => [w.id, [w.a.x, w.a.z, w.b.x, w.b.z, w.bulge]]),
-    )
-  }
-
   const cases: Record<string, Record<string, Shape>> = {
     '45° corner': { x: [-4, 0, 0, 0], d: [0, 0, -3, 3] },
     '135° corner': { x: [-4, 0, 0, 0], d: [0, 0, 3, 3] },
@@ -161,9 +145,8 @@ describe('wallPrisms at junctions', () => {
     },
     'two arcs at a corner': { a: [0, 0, 4, 0, 1], b: [4, 0, 4, 4, 1] },
     'stem inside a nearly straight curved run': { p: [0, 0, 2, -1], q: [0, 0, 1, -3], r: [0, 0, -1, -1, 0.5] },
-    // Stubs shorter than the cut: the second is what a bend near a free end leaves.
-    'shallow stem past a short stub': { run: [0, 0, 0, 2], stub: [0, 0, 0, -0.2], stem: [0, 0, -0.6, -2] },
-    'arc past a stub of a few centimetres': stubbed(5, 1, 1, [4, 0]),
+    // A stub shorter than the cut beside it, as a crossing near a free end leaves.
+    'stem past a short stub': { run: [0, 0, 0, 2], stub: [0, 0, 0, -0.1], stem: [0, 0, -1.2, -2] },
   }
 
   /** Samples every junction for points two walls both cover, and points of a wall that none covers. */

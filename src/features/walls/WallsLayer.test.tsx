@@ -261,6 +261,23 @@ describe('drawing tools', () => {
     await send('Up', [0, 0, 2])
     expect(ghostColors()).toEqual([])
   })
+
+  it('shows red and says why for a wall that would meet another too sharply', async () => {
+    setUp('wall', docWith({ w: [-2, 0, 2, 0] }))
+    await mount()
+    await send('Down', [-2, 0, 0], 1)
+    await send('Move', [2, 0, 1], 1, true)
+    const colours: string[] = []
+    store.getState().scene.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.geometry instanceof THREE.BoxGeometry && o.material instanceof THREE.MeshBasicMaterial) {
+        colours.push(`#${o.material.color.getHexString()}`)
+      }
+    })
+    expect(colours).toEqual(['#e5484d'])
+    await send('Up', [2, 0, 1], 0, true)
+    expect(useHouse.getState().canUndo).toBe(false)
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(["Walls can't meet at less than 30°"])
+  })
 })
 
 describe('wall meshes', () => {
@@ -568,6 +585,15 @@ describe('bend handle', () => {
     expect(useUI.getState().toasts.map((t) => t.message)).toEqual([
       'That curve is too tight for a flat door or window',
     ])
+  })
+
+  it('refuses a bend that closes a corner too far', async () => {
+    await select(docWith({ w: [-4, 0, 4, 0], v: [-4, 0, -4, -6] }))
+    await pull([0, -3])
+    expect(previewColours()).toEqual(['#e5484d'])
+    await letGo([0, 0, -3])
+    expect(labels()).toEqual([])
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(["Walls can't meet at less than 30°"])
   })
 
   it.each<[string, () => void]>([

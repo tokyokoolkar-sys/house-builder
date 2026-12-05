@@ -211,7 +211,7 @@ Settled with the user in a grill on 2026-12-05 (Q1–Q16). Everything above stil
 
 ## Bending (walls builder)
 
-- Select tool, wall selected: a pop-colour handle (sphere, ~0.18 m radius, drawn over everything) at the arc's midpoint, at the wall's current top (cut height). Only the selected wall has one.
+- Select tool, wall selected: a pop-colour handle (sphere, ~0.18 m radius and at least 14 px across on screen, drawn over everything) at the arc's midpoint, at the wall's current top (cut height). Only the selected wall has one.
 - Drag the handle: the pointer ray meets the horizontal plane at the handle's height (the wall's current top); `bulge` = signed distance of that point from the chord's midpoint along `wallLeftNormal`, snapped to 0.25 m, clamped to ±chord/2; within ±0.125 m it is 0. While dragging, the wall shows bent (red if invalid) with a label `"6.1 m · bow 1 m"` (arc length; |bulge|).
 - Release: one commit `"Bend wall"` if the result is valid and changed; otherwise revert (a toast says why when invalid). Double-click the handle: straighten (`bulge = 0`), same validity, one commit.
 - Valid when: every opening on the wall stays valid at its same `offset` (end margins on the new arc length, no overlaps, `flatOpeningFits`), and no crossing created by the bend falls inside an opening's span on any wall.
@@ -223,6 +223,7 @@ Settled with the user in a grill on 2026-12-05 (Q1–Q16). Everything above stil
 - `insertWalls` and a new pure `bendWall(doc, wallId, bulge): InsertResult` work with arcs: segment–arc and arc–arc crossings and touches are split points; a split arc becomes arcs on the same circle (each piece's bulge recomputed from its sub-sweep: `r(1 − cos(Δθ/2))`, signed). Openings move to the piece that holds them, offsets recomputed along the arc. A split inside an opening's span → `{ error }`, nothing changes.
 - A new arc that runs along an existing arc of the same circle is not duplicated (the covered stretch is skipped), as for straight overlaps.
 - Two walls may join the same two points (two half circles make a round room). Rooms (`computeRooms`) must allow that: edges at a vertex are ordered by their outgoing tangent angle; equal tangents are ordered by curvature. A room's polygon is the sampled arcs (`wallPolyline`, in walk order, no repeated points). Room ids stay the sorted wall ids.
+- Wherever two walls share an endpoint, their end tangents must be at least 30° apart. A wall, a Room tool side or a bend that would make a sharper junction (a crossing or a tangent touch included) is invalid: the ghost or preview turns red, release does nothing, and a toast says `"Walls can't meet at less than 30°"`.
 - `useRooms` recomputes only when wall geometry changes (ids, `a`, `b`, `bulge`), not on every commit.
 
 ## Wall meshes (walls builder)

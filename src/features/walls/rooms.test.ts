@@ -158,6 +158,15 @@ function build(doc: HouseDoc, ...segments: Segment[]): HouseDoc {
   return result.doc
 }
 
+/** Adds walls exactly as given: shapes the pure room finder reads but the tools refuse to build. */
+function placed(doc: HouseDoc, ...segments: Segment[]): HouseDoc {
+  const walls = { ...doc.walls }
+  segments.forEach(([a, b, bulge = 0], i) => {
+    walls[`placed${i}`] = { id: `placed${i}`, a, b, bulge, paint: { left: 'chalk', right: 'chalk' } }
+  })
+  return { ...doc, walls }
+}
+
 /** A full circle of radius r around (x, z) as its two halves, west to east. */
 const circle = (x: number, z: number, r: number): Segment[] => [
   [at(x - r, z), at(x + r, z), r],
@@ -207,24 +216,35 @@ describe('computeRooms with diagonal and curved walls', () => {
   })
 
   it('leaves a curved spur out of the room', () => {
-    const doc = build(draw(['room', 0, 0, 4, 4]), [at(0, 0), at(2, 2), 0.5])
+    const doc = placed(draw(['room', 0, 0, 4, 4]), [at(0, 0), at(2, 2), 0.5])
     expect(areas(doc)).toEqual([16])
     expect(computeRooms(doc)[0].polygon).toHaveLength(4)
   })
 
   it('tells apart walls that leave a point the same way: a round room touching a side', () => {
     // Radius 2 around (4, 2) touches z = 0 at (4, 0), tangent to that wall.
-    const doc = build(draw(['room', 0, 0, 8, 8]), ...circle(4, 2, 2))
+    const quarter = 2 * (1 - Math.SQRT1_2)
+    const doc = placed(
+      emptyDoc(),
+      [at(0, 0), at(4, 0)],
+      [at(4, 0), at(8, 0)],
+      [at(8, 0), at(8, 8)],
+      [at(8, 8), at(0, 8)],
+      [at(0, 8), at(0, 0)],
+      [at(2, 2), at(4, 0), quarter],
+      [at(4, 0), at(6, 2), quarter],
+      [at(2, 2), at(6, 2), -2],
+    )
     expectAreas(doc, 4 * Math.PI, 64 - 4 * Math.PI)
   })
 
   it('tells apart circles that touch from inside', () => {
-    const doc = build(emptyDoc(), ...circle(0, 0, 3), [at(-3, 0), at(-1, 0), 1], [at(-3, 0), at(-1, 0), -1])
+    const doc = placed(emptyDoc(), ...circle(0, 0, 3), ...circle(-2, 0, 1))
     expectAreas(doc, Math.PI, 9 * Math.PI - Math.PI)
   })
 
   it('finds both circles that touch from outside', () => {
-    expectAreas(build(emptyDoc(), ...circle(-2, 0, 2), ...circle(1, 0, 1)), Math.PI, 4 * Math.PI)
+    expectAreas(placed(emptyDoc(), ...circle(-2, 0, 2), ...circle(1, 0, 1)), Math.PI, 4 * Math.PI)
   })
 
   it('splits an arc another wall only crosses in a hand-built doc', () => {

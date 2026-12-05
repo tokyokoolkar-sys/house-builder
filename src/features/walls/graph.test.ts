@@ -331,9 +331,9 @@ describe('bendWall', () => {
     expect(total(doc, Object.values(doc.walls).filter((x) => x.bulge).map((x) => x.id))).toBeCloseTo(2 * Math.PI, 6)
   })
 
-  it('splits where the bend only touches another wall', () => {
-    const doc = docOf(bendWall(docWith({ w: [0, 0, 4, 0], t: [0, -1, 4, -1] }), 'w', 1))
-    expect(Object.keys(doc.walls)).toHaveLength(4)
+  it('refuses a bend that would only touch another wall, where the two would meet at 0°', () => {
+    const doc = docWith({ w: [0, 0, 4, 0], t: [0, -1, 4, -1] })
+    expect(bendWall(doc, 'w', 1)).toEqual({ error: "Walls can't meet at less than 30°" })
   })
 
   it('refuses a bend that would cross another wall through its door, changing nothing', () => {
@@ -392,5 +392,77 @@ describe('bendWall', () => {
   it('refuses to swallow an opening into another wall', () => {
     const before = addOpening(bulged({ keep: [0, 0, 4, 0], w: [0, 0, 4, 0] }, { w: 1 }), 'o', 'w', 2, 'windowSmall')
     expect(bendWall(before, 'w', 0)).toEqual({ error: "A door or window can't be merged into another wall" })
+  })
+})
+
+describe('junctions sharper than 30°', () => {
+  const refused = { error: "Walls can't meet at less than 30°" }
+  const draw = (doc: HouseDoc, ...segments: Ends[]) => insertWalls(doc, segments.map(segment))
+  /** A wall from the origin, 4 m long, `degrees` from +x. */
+  const ray = (degrees: number): Segment => [
+    at(0, 0),
+    at(4 * Math.cos((degrees * Math.PI) / 180), 4 * Math.sin((degrees * Math.PI) / 180)),
+  ]
+
+  it('refuses under 30° between two walls from one point, and allows 30°', () => {
+    expect(insertWalls(one(), [ray(29.9)])).toEqual(refused)
+    expect(insertWalls(one(), [ray(30)])).toHaveProperty('doc')
+  })
+
+  it.each<[string, Ends]>([
+    ['45°', [0, 0, 3, 3]],
+    ['a right angle', [0, 0, 0, 3]],
+    ['a straight run', [4, 0, 6, 0]],
+    ['a collinear wall over the same end', [0, 0, 6, 0]],
+  ])('allows %s', (_name, drawn) => {
+    expect(draw(one(), drawn)).toHaveProperty('doc')
+  })
+
+  it.each<[string, Ends, Ends]>([
+    ['18° apart', [0, 0, 1, 2], [0, 0, 2, 2]],
+    ['9° apart', [0, 0, 6, 1], [0, 0, 4, 0]],
+  ])('refuses to draw two walls %s', (_name, first, second) => {
+    expect(draw(docWith({}), first, second)).toEqual(refused)
+  })
+
+  it('refuses a shallow crossing, which would split both walls into a sharp junction', () => {
+    expect(draw(docWith({ w: [0, 0, 8, 0] }), [0, -1, 8, 1])).toEqual(refused)
+  })
+
+  it('refuses a rectangle whose side leaves a slanted wall too sharply, as a whole', () => {
+    const slanted = docWith({ s: [0, 0, 4, 1] })
+    expect(draw(slanted, [0, 0, 4, 0], [4, 0, 4, 3], [4, 3, 0, 3], [0, 3, 0, 0])).toEqual(refused)
+  })
+
+  it('leaves alone a sharp junction that the edit does not touch', () => {
+    const doc = docWith({ p: [0, 0, 4, 0], q: [0, 0, 4, 1] })
+    expect(draw(doc, [0, 5, 4, 5])).toHaveProperty('doc')
+  })
+
+  it.each<[string, Ends, Ends, number]>([
+    ['into two pieces a few millimetres apart', [0, 0, 1, 2], [0, 0, 2, 2], -0.25],
+    ['into two pieces a few centimetres apart', [0, 0, -3, -4], [0, 0, 0, -1], -1],
+    ['to pass just beside the free end of its neighbour', [0, 0, 6, 1], [0, 0, 4, 0], 0.75],
+  ])('refuses a bend %s', (_name, bent, other, bulge) => {
+    const doc = docWith({ bent, other })
+    // The first case needs the second wall bent, the others the first.
+    const id = bulge === -0.25 ? 'other' : 'bent'
+    expect(bendWall(doc, id, bulge)).toEqual(refused)
+  })
+
+  it('refuses a bend that closes a corner past 30°, and allows one just short of it', () => {
+    // West end: w leaves east, v leaves north, which is the side a positive bulge bows to.
+    const corner = docWith({ w: [0, 0, 4, 0], v: [0, 0, 0, -4] })
+    expect(bendWall(corner, 'w', 1)).toHaveProperty('doc')
+    expect(bendWall(corner, 'w', 1.25)).toEqual(refused)
+    expect(bendWall(corner, 'w', -2)).toHaveProperty('doc')
+  })
+
+  it('allows a round tower: a half circle, its chord, then the other half', () => {
+    const half = docOf(bendWall(one(), 'w', 2))
+    const dee = insert(half, [0, 0, 4, 0])
+    const chord = Object.values(dee.walls).find((w) => w.id !== 'w')!
+    const tower = docOf(bendWall(dee, chord.id, -2))
+    expect(Object.values(tower.walls).map((w) => w.bulge).sort()).toEqual([-2, 2])
   })
 })

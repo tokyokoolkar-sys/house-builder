@@ -2,9 +2,10 @@
 import { LOT_HALF, OPENING_END_MARGIN, OPENING_SIZES } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
-import { arcLength, closestAlong, curveBounds, isCovered, meetingPoints, orderAlong, subBulge } from './arc'
+import { arcLength, closestAlong, curveBounds, isCovered, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
 import { flatOpeningFits } from './wallMath'
+import { junctionsOf, type Member } from './wallShape'
 
 /** a, b and the bulge of the arc between them (0, straight, when left out) */
 export type Segment = [a: Vec2, b: Vec2, bulge?: number]
@@ -16,6 +17,11 @@ const NO_ROOM = 'A door or window would no longer fit on the wall'
 const TOO_TIGHT = 'That curve is too tight for a flat door or window'
 const OFF_LOT = 'Walls must stay on the lot'
 const SWALLOWED = "A door or window can't be merged into another wall"
+const SHARP = "Walls can't meet at less than 30°"
+
+/** walls that share an end must leave it at least this far apart */
+const MIN_JUNCTION_ANGLE = Math.PI / 6
+const ANGLE_SLACK = 1e-9
 
 /** Walls and openings are replaced, never edited, so shallow copies leave the given doc alone. */
 const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings } })
@@ -77,6 +83,31 @@ function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>):
   return splits
 }
 
+/** The direction the wall leaves that end of it in. */
+function leaving({ wall, end }: Member): Vec2 {
+  const tangent = tangentAt(wall, end === 0 ? 0 : arcLength(wall))
+  return end === 0 ? tangent : { x: -tangent.x, z: -tangent.z }
+}
+
+/** Whether an edit leaves a wall it made or changed too close in angle to one it shares an end with. */
+function meetsSharply(before: HouseDoc, after: HouseDoc): boolean {
+  const isNew = ({ wall }: Member) => before.walls[wall.id] !== wall
+  return junctionsOf(Object.values(after.walls)).some((meeting) =>
+    meeting.some((one, i) =>
+      meeting.slice(i + 1).some((other) => {
+        if (!isNew(one) && !isNew(other)) return false
+        const [p, q] = [leaving(one), leaving(other)]
+        const angle = Math.atan2(Math.abs(p.x * q.z - p.z * q.x), p.x * q.x + p.z * q.z)
+        return angle < MIN_JUNCTION_ANGLE - ANGLE_SLACK
+      }),
+    ),
+  )
+}
+
+/** The edited doc, unless it holds a junction too sharp to build. */
+const edited = (before: HouseDoc, after: HouseDoc): InsertResult =>
+  meetsSharply(before, after) ? { error: SHARP } : { doc: after }
+
 /**
  * Inserts the segments in order, splitting new and existing walls wherever they
  * meet and never duplicating a stretch of wall. The given doc is not touched.
@@ -105,7 +136,7 @@ export function insertWalls(doc: HouseDoc, segments: Segment[]): InsertResult {
     }
   }
 
-  return added ? { doc: next } : { unchanged: true }
+  return added ? edited(doc, next) : { unchanged: true }
 }
 
 /** Why the wall's own openings cannot stay at their offsets on the bent wall, if they cannot. */
@@ -152,7 +183,7 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
   if (!pieces) return { error: BLOCKED }
 
   const covered = new Set(pieces.filter((id) => isCovered(next.walls[id], others)))
-  if (covered.size === 0) return { doc: next }
+  if (covered.size === 0) return edited(doc, next)
   if (Object.values(next.openings).some((o) => covered.has(o.wallId))) return { error: SWALLOWED }
   for (const id of covered) delete next.walls[id]
   const heir = pieces.find((id) => !covered.has(id))
@@ -161,5 +192,5 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
     delete next.walls[heir]
     for (const opening of openingsOn(next, heir)) next.openings[opening.id] = { ...opening, wallId }
   }
-  return { doc: next }
+  return edited(doc, next)
 }
