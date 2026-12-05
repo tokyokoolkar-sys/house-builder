@@ -6,11 +6,11 @@ import { COLOR_POP, OPENING_SIZES } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, ToolId, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { useWallCutHeight } from '../walls'
+import { openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
 import { openingParts, type PartMaterial } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
 import { isDragging, releaseOffset } from './drag'
-import { alongOf, OPENING_LABELS, offsetUnderRay, rotationOf } from './placement'
+import { centreHeight, OPENING_LABELS, offsetUnderRay } from './placement'
 import {
   hoverOpeningAt,
   openingBlocksPointer,
@@ -70,9 +70,9 @@ function finishMove(id: Id): void {
   })
 }
 
-/** Where the pointer is along the wall, from its event point on the opening. */
+/** Where the pointer is along the wall's arc, from its event point on the opening. */
 const alongEvent = (wall: Wall, event: ThreeEvent<PointerEvent | MouseEvent>) =>
-  alongOf(wall, { x: event.point.x, z: event.point.z })
+  wallClosestAlong(wall, { x: event.point.x, z: event.point.z })
 
 interface OpeningMeshProps {
   opening: Opening
@@ -83,7 +83,8 @@ interface OpeningMeshProps {
 
 function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const { id, wallId, kind, flip, offset } = opening
-  const { height, sill } = OPENING_SIZES[kind]
+  const { width, height, sill } = OPENING_SIZES[kind]
+  const { center, rotationY } = openingPlacement(wall, offset, width)
   const cutHeight = useWallCutHeight(wallId)
   const parts = useMemo(() => openingParts(kind, flip), [kind, flip])
   // Only once the press has moved does the opening give way to its ghost.
@@ -97,7 +98,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const onMove = (event: ThreeEvent<PointerEvent>) => {
     if (blocks) event.stopPropagation()
     if (useOpeningGhost.getState().ghost?.movingId === id) {
-      const next = offsetUnderRay(wall, event.ray)
+      const next = offsetUnderRay(wall, event.ray, centreHeight(kind))
       if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
       return
     }
@@ -132,10 +133,10 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   }
 
   return (
-    <group position={[wall.a.x, 0, wall.a.z]} rotation-y={rotationOf(wall)}>
+    <group position={[center.x, 0, center.z]} rotation-y={rotationY}>
       <group
         visible={!hidden}
-        position={[offset, sill + height / 2, 0]}
+        position={[0, sill + height / 2, 0]}
         onClick={onClick}
         onPointerMove={onMove}
         onPointerDown={pressDrag}
