@@ -3,6 +3,7 @@ import { memo, useMemo } from 'react'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, Wall, WallColor } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
 import { wallJoins, type WallEnd } from './joins'
 import { wallMaterial } from './materials'
@@ -22,6 +23,7 @@ interface WallMeshProps {
 
 function WallMesh({ wall, openings, ends }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
+  const bending = useBendStore((s) => s.bending === wall.id)
   const selected = useUI((s) => s.selection?.kind === 'wall' && s.selection.id === wall.id)
   const selecting = useUI((s) => s.tool === 'select')
   // Under any other tool the walls stay silent, so that drawing passes through to the ground.
@@ -44,6 +46,8 @@ function WallMesh({ wall, openings, ends }: WallMeshProps) {
 
   return (
     <group
+      // Hidden, never unmounted, while its bent preview stands in for it.
+      visible={!bending}
       onClick={selecting ? select : pointing ? pick : undefined}
       onPointerMove={pointing ? hover : undefined}
       onPointerOut={pointing ? () => emitWallMove(null) : undefined}

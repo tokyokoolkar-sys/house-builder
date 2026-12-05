@@ -1,0 +1,168 @@
+// The handle that bows the selected wall: drag it, or double-click to straighten.
+import { Html } from '@react-three/drei'
+import type { ThreeEvent } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Mesh, MeshBasicMaterial, Plane, Vector3, type Intersection, type Raycaster } from 'three'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
+import { useHouse } from '../../core/store'
+import { useToolKey } from '../../core/toolKeys'
+import type { Id, Wall } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { bendLabel, bulgeUnder } from './bend'
+import { useBendStore } from './bendStore'
+import { useWallCutHeight } from './cutStore'
+import { bendWall } from './graph'
+import { wallJoins } from './joins'
+import { LABEL_LIFT, labelStyle } from './label'
+import { WallBody } from './WallBody'
+import { wallMidpoint } from './wallMath'
+
+const HANDLE_RADIUS = 0.18
+const PREVIEW_OPACITY = 0.4
+/** a press that travelled no further than this is a click, not a drag */
+const CLICK_SLOP_PX = 4
+
+// The spec has the pointer ray meet the ground.
+const GROUND = new Plane(new Vector3(0, 1, 0), 0)
+const hit = new Vector3()
+
+const validLook = new MeshBasicMaterial({ color: COLOR_POP, transparent: true, opacity: PREVIEW_OPACITY, depthWrite: false })
+const invalidLook = new MeshBasicMaterial({
+  color: COLOR_INVALID,
+  transparent: true,
+  opacity: INVALID_OPACITY,
+  depthWrite: false,
+})
+
+/** The handle is drawn over everything, so it is also picked before everything. */
+function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
+  const own: Intersection[] = []
+  Mesh.prototype.raycast.call(this, raycaster, own)
+  for (const found of own) intersects.push({ ...found, distance: 0 })
+}
+
+/** Bends or straightens the wall as one undo step, or says why it cannot. */
+function applyBend(wallId: Id, bulge: number): void {
+  const result = bendWall(useHouse.getState().doc, wallId, bulge)
+  if ('error' in result) useUI.getState().toast(result.error)
+  if (!('doc' in result)) return
+  useHouse.getState().commit('Bend wall', (draft) => {
+    draft.walls = result.doc.walls
+    draft.openings = result.doc.openings
+  })
+}
+
+/** The wall as it would stand with the new bulge, red where it may not. */
+function Preview({ wall, cutHeight }: { wall: Wall; cutHeight: number }) {
+  const doc = useHouse((s) => s.doc)
+  const invalid = useMemo(() => 'error' in bendWall(doc, wall.id, wall.bulge), [doc, wall])
+  const openings = useMemo(() => Object.values(doc.openings).filter((o) => o.wallId === wall.id), [doc, wall.id])
+  const ends = useMemo(() => wallJoins(Object.values({ ...doc.walls, [wall.id]: wall })).get(wall.id)!, [doc, wall])
+  const middle = wallMidpoint(wall)
+
+  return (
+    <>
+      <WallBody
+        wall={wall}
+        openings={openings}
+        cutHeight={cutHeight}
+        ends={ends}
+        materialFor={() => (invalid ? invalidLook : validLook)}
+      />
+      {/* zIndexRange keeps the label under the HUD. */}
+      <Html position={[middle.x, cutHeight + LABEL_LIFT, middle.z]} center zIndexRange={[0, 0]} style={labelStyle}>
+        {bendLabel(wall)}
+      </Html>
+    </>
+  )
+}
+
+interface Session {
+  /** the bulge under the pointer; null until the press has travelled */
+  bulge: number | null
+  /** commit: true when the button was released, false when the drag is abandoned */
+  end: (commit: boolean) => void
+  from: { x: number; y: number }
+}
+
+/** Mounted for one selected wall; unmounting (deselect, tool switch) abandons a drag. */
+export function BendHandle({ wall }: { wall: Wall }) {
+  const cutHeight = useWallCutHeight(wall.id)
+  // Events can outrun renders, so the handlers read the ref; the state is what is drawn.
+  const session = useRef<Session | null>(null)
+  const [bulge, setBulge] = useState<number | null>(null)
+  const bent = useMemo(() => (bulge === null || bulge === wall.bulge ? null : { ...wall, bulge }), [wall, bulge])
+  const middle = wallMidpoint(bent ?? wall)
+
+  useLayoutEffect(() => {
+    useBendStore.setState({ bending: bent ? wall.id : null })
+    return () => useBendStore.setState({ bending: null })
+  }, [bent, wall.id])
+  useEffect(() => () => session.current?.end(false), [])
+  useToolKey('Escape', () => session.current?.end(false))
+
+  const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    // The other buttons belong to the camera.
+    if (event.button !== 0) return
+    event.stopPropagation()
+    session.current?.end(false)
+    const target = event.target as Element
+    target.setPointerCapture(event.pointerId)
+
+    const end = (commit: boolean) => {
+      const finished = session.current
+      if (!finished) return
+      session.current = null
+      window.removeEventListener('pointerup', released)
+      window.removeEventListener('pointercancel', cancelled)
+      setBulge(null)
+      target.releasePointerCapture(event.pointerId)
+      if (commit && finished.bulge !== null) applyBend(wall.id, finished.bulge)
+    }
+    // On the window, so a release anywhere ends the drag, even above the horizon.
+    const released = (up: PointerEvent) => {
+      if (up.button === 0) end(true)
+    }
+    const cancelled = () => end(false)
+    window.addEventListener('pointerup', released)
+    window.addEventListener('pointercancel', cancelled)
+    session.current = { bulge: null, end, from: { x: event.clientX, y: event.clientY } }
+  }
+
+  const onPointerMove = (event: ThreeEvent<PointerEvent>) => {
+    event.stopPropagation()
+    const held = session.current
+    if (!held) return
+    // The button is no longer down, so the release went unseen: abandon, commit nothing.
+    if (!(event.buttons & 1)) return held.end(false)
+    const travelled = Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y)
+    if (held.bulge === null && travelled <= CLICK_SLOP_PX) return
+    // A ray above the horizon keeps the last bulge.
+    if (!event.ray.intersectPlane(GROUND, hit)) return
+    held.bulge = bulgeUnder(wall, { x: hit.x, z: hit.z })
+    setBulge(held.bulge)
+  }
+
+  return (
+    <>
+      {bent ? <Preview wall={bent} cutHeight={cutHeight} /> : null}
+      <mesh
+        name="bend-handle"
+        position={[middle.x, cutHeight, middle.z]}
+        renderOrder={10}
+        raycast={raycastFirst}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        // Otherwise the ground behind hears the click and drops the selection.
+        onClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => {
+          event.stopPropagation()
+          applyBend(wall.id, 0)
+        }}
+      >
+        <sphereGeometry args={[HANDLE_RADIUS, 24, 16]} />
+        <meshBasicMaterial color={COLOR_POP} transparent depthTest={false} depthWrite={false} />
+      </mesh>
+    </>
+  )
+}
