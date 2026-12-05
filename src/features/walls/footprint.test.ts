@@ -48,8 +48,20 @@ describe('wallJoins', () => {
   const joins = (shapes: Record<string, Shape>) => Object.fromEntries(wallJoins(build(shapes)))
   const reach = (end: WallEnd) => (typeof end === 'number' ? end : end.reach)
 
-  it("gives two axis walls at 90° v1's square ends", () => {
-    expect(joins({ x: [0, 0, 4, 0], z: [4, 0, 4, 3] })).toEqual({ x: [0, HALF], z: [-HALF, 0] })
+  it('mitres two axis walls at 90°, so no end face shows at the corner', () => {
+    const ends = joins({ x: [0, 0, 4, 0], z: [4, 0, 4, 3] })
+    expect(ends.x[0]).toBe(0)
+    expect(ends.z[1]).toBe(0)
+    expect(reach(ends.x[1])).toBeCloseTo(HALF)
+    expect(reach(ends.z[0])).toBeCloseTo(HALF)
+  })
+
+  it("keeps v1's square ends where three or more axis walls meet", () => {
+    expect(joins({ a: [0, 0, 4, 0], b: [4, 0, 8, 0], stem: [4, 0, 4, 3] })).toEqual({
+      a: [0, 0],
+      b: [0, 0],
+      stem: [-HALF, 0],
+    })
   })
 
   it('leaves a straight run flush, slanted or curved', () => {
@@ -86,6 +98,15 @@ describe('wallPrisms at junctions', () => {
     for (const id of ['p', 'q']) {
       expect(outline(prisms.get(id)!)).toContain(spot(0, tip))
       expect(outline(prisms.get(id)!)).toContain(spot(0, -tip))
+    }
+  })
+
+  it('meets an axis right angle in one shared mitre line', () => {
+    const prisms = prismsOf(build({ x: [0, 0, 4, 0], z: [4, 0, 4, 3] }))
+    // Both walls run to the outer and the inner corner of the square join.
+    for (const id of ['x', 'z']) {
+      expect(outline(prisms.get(id)!)).toContain(spot(4 + HALF, -HALF))
+      expect(outline(prisms.get(id)!)).toContain(spot(4 - HALF, HALF))
     }
   })
 

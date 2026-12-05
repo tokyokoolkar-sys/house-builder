@@ -5,7 +5,7 @@ import { distance } from '../../core/geometry'
 import type { Id, Vec2, Wall } from '../../core/types'
 import { arcLength, arcOf, circleCircle, lineCircle, tangentAt, type Circle } from './arc'
 import { TOLERANCE } from './planar'
-import { isSquare, junctionsOf, wallEnds, type Member } from './wallShape'
+import { alongX, isSquare, junctionsOf, wallEnds, type Member } from './wallShape'
 
 /** the points p with nx·p.x + nz·p.z >= min */
 export interface HalfPlane {
@@ -257,8 +257,10 @@ export function wallJoins(walls: readonly Wall[]): Map<Id, [WallEnd, WallEnd]> {
   const junctions = junctionsOf(walls)
   const free = new Set(junctions.filter((m) => m.length === 1).map(([m]) => `${m.wall.id}:${m.end}`))
   for (const meeting of junctions) {
-    // Axis-aligned junctions keep v1's square ends.
-    if (meeting.length < 2 || meeting.every((m) => isSquare(m.wall))) continue
+    // Axis-aligned junctions keep v1's square ends, except a plain corner of two:
+    // there a square end would show its unpainted end face down the outside corner.
+    const axisCorner = meeting.length === 2 && alongX(meeting[0].wall) !== alongX(meeting[1].wall)
+    if (meeting.length < 2 || (meeting.every((m) => isSquare(m.wall)) && !axisCorner)) continue
     // By id, so a tie is settled the same way every time.
     const ends = meeting
       .map((m) => endOf(m, free.has(`${m.wall.id}:${1 - m.end}`)))

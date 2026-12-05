@@ -67,7 +67,7 @@ export function junctionsOf(walls: readonly Wall[]): Member[][] {
   return [...junctions.values()]
 }
 
-const alongX = ({ a, b }: Wall) => Math.abs(b.z - a.z) < TOLERANCE
+export const alongX = ({ a, b }: Wall) => Math.abs(b.z - a.z) < TOLERANCE
 
 /** A v1 wall: straight and axis-aligned. */
 export const isSquare = (wall: Wall) => !arcOf(wall) && (alongX(wall) || Math.abs(wall.b.x - wall.a.x) < TOLERANCE)

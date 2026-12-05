@@ -229,7 +229,7 @@ Settled with the user in a grill on 2026-12-05 (Q1–Q16). Everything above stil
 ## Wall meshes (walls builder)
 
 - Straight and diagonal walls: boxes as v1. Curved walls: a band of the sampled arc, 0.15 m thick and centred, with each long side in its paint colour (`left` = the `wallLeftNormalAt` side) and chalk top and ends. Over an opening's span the band is replaced by a flat chord piece holding the hole (below sill, above head), so the frame sits flush.
-- Joins: where exactly two walls meet, both are mitred along the bisector of their end tangents; a mitre may reach at most 2 × wall thickness past the junction, beyond that the corner is cut flat. Where three or more meet, the two closest to opposite tangents run through and the others butt against them without poking through their far face. No gaps seen from above, no z-fighting overlaps. Axis-aligned houses must look exactly as in v1.
+- Joins: where exactly two walls meet, both are mitred along the bisector of their end tangents; a mitre may reach at most 2 × wall thickness past the junction, beyond that the corner is cut flat. Where three or more meet, the two closest to opposite tangents run through and the others butt against them without poking through their far face. No gaps seen from above, no z-fighting overlaps. Axis-aligned houses look as in v1, except that a corner of exactly two axis walls is mitred too, so each face keeps its own paint up to the corner edge and no end face shows; tees and crossings keep v1's square ends.
 - Cutaway: a curved wall is one piece; its test uses `wallMidpoint` and `wallLeftNormalAt(length/2)`.
 
 ## Openings on diagonal and curved walls (openings builder)
