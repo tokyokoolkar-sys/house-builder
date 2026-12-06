@@ -3,7 +3,8 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { editStairWidth, placeStair, rotateStair } from './stairEdit'
+import { stairFootprint } from '../../core/stairs'
+import { editStairSide, editStairWidth, placeStair, rotateStair, widenSide } from './stairEdit'
 import { STAIR_REFUSED } from './stairRules'
 
 const stair: Stair = {
@@ -122,6 +123,51 @@ describe('editStairWidth', () => {
 
     expect(saved().width).toBe(1)
     expect(labels()).toEqual(['Wall'])
+    expect(toasts()).toEqual([STAIR_REFUSED])
+  })
+})
+
+describe('widenSide', () => {
+  it('pulling the right side out moves the foot by half the change toward it', () => {
+    // Climbing +x, right is +z.
+    expect(widenSide(stair, 'right', 1.2)).toEqual({ width: 1.2, at: { x: 0, z: 0.1 } })
+    expect(widenSide(stair, 'left', 1.2)).toEqual({ width: 1.2, at: { x: 0, z: -0.1 } })
+  })
+
+  it('follows the climb direction: for dir 1 right is -x', () => {
+    expect(widenSide({ ...stair, dir: 1 }, 'right', 1.1).at).toEqual({ x: -0.05, z: 0 })
+  })
+
+  it('leaves the other side exactly where it was, for every direction', () => {
+    for (const dir of [0, 1, 2, 3] as const) {
+      const before = { ...stair, dir, at: { x: 1, z: 2 } }
+      const after = { ...before, ...widenSide(before, 'right', 1.15) }
+      const [, , leftHead, leftFoot] = stairFootprint(before, 3)
+      const [, , headAfter, footAfter] = stairFootprint(after, 3)
+      expect(headAfter.x).toBeCloseTo(leftHead.x)
+      expect(headAfter.z).toBeCloseTo(leftHead.z)
+      expect(footAfter.x).toBeCloseTo(leftFoot.x)
+      expect(footAfter.z).toBeCloseTo(leftFoot.z)
+    }
+  })
+
+  it('narrows the same way', () => {
+    expect(widenSide(stair, 'left', 0.9)).toEqual({ width: 0.9, at: { x: 0, z: 0.05 } })
+  })
+})
+
+describe('editStairSide', () => {
+  it('is one commit that changes the width and the foot', () => {
+    editStairSide('s1', 'right', 1.2)
+    expect(saved()).toMatchObject({ width: 1.2, at: { x: 0, z: 0.1 } })
+    expect(labels()).toEqual(['Edit stair'])
+  })
+
+  it('is refused with the stair toast where the new footprint would cross a wall', () => {
+    addWall(0.75)
+    const before = structuredClone(saved())
+    editStairSide('s1', 'right', 1.2)
+    expect(saved()).toEqual(before)
     expect(toasts()).toEqual([STAIR_REFUSED])
   })
 })

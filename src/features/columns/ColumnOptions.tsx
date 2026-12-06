@@ -1,11 +1,13 @@
 // The column cards: the tool's card sets what the tool places; a selected column's card edits that column.
-import { COLUMN_SECTIONS } from '../../core/constants'
+import { COLUMN_HEIGHT_MAX, COLUMN_HEIGHT_MIN, COLUMN_SECTIONS, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN } from '../../core/constants'
 import { columnPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { ColumnSection, Id } from '../../core/types'
 import { useUI, type ColumnSettings } from '../../core/ui'
-import { OptionButton, OptionGroup, Stepper } from '../../hud/controls'
+import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
+import { METRE_STEPS } from '../../scene/arrowMath'
+import { shownHeight } from '../walls/wallHeight'
 import { stepColumnHeight, stepColumnWidth } from './columnRules'
 import './columns.css'
 
@@ -23,16 +25,22 @@ function ColumnFields({ value, onChange }: { value: ColumnSettings; onChange: (p
         ))}
       </OptionGroup>
       <OptionGroup label="Width">
-        <Stepper
+        <NumberField
           label="Width"
-          text={`${value.width.toFixed(2)} m`}
+          value={value.width}
+          rule={{ min: COLUMN_WIDTH_MIN, max: COLUMN_WIDTH_MAX, step: METRE_STEPS.step }}
+          format={(width) => `${width.toFixed(2)} m`}
+          onCommit={(width) => onChange({ width })}
           onStep={(direction) => onChange({ width: stepColumnWidth(value.width, direction) })}
         />
       </OptionGroup>
       <OptionGroup label="Height">
-        <Stepper
+        <NumberField
           label="Height"
-          text={`${value.height.toFixed(1)} m`}
+          value={value.height}
+          rule={{ min: COLUMN_HEIGHT_MIN, max: COLUMN_HEIGHT_MAX, step: METRE_STEPS.step }}
+          format={shownHeight}
+          onCommit={(height) => onChange({ height })}
           onStep={(direction) => onChange({ height: stepColumnHeight(value.height, direction) })}
         />
       </OptionGroup>

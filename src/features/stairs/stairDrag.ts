@@ -19,6 +19,8 @@ export interface StairDrag {
    * that grip, so the stair does not jump to the ground behind the pressed step.
    */
   grip: { y: number; offset: Vec2 }
+  /** set while a side arrow is at work: the stair is shown wider or narrower, and its body does not move */
+  widening?: boolean
 }
 
 export const useStairDrag = create<{ drag: StairDrag | null }>()(() => ({ drag: null }))
@@ -46,10 +48,16 @@ export function pastClickSlop(drag: StairDrag, event: { clientX: number; clientY
 /** Moves the dragged stair for a pointer at `point` on the grip's height. */
 export function dragStairTo(point: Vec2): void {
   const { drag } = useStairDrag.getState()
-  if (!drag) return
+  // A side arrow's preview is not a move: the pointer over the stair's body must not drag it.
+  if (!drag || drag.widening) return
   const at = snapStairFoot({ x: point.x + drag.grip.offset.x, z: point.z + drag.grip.offset.z })
   if (at.x === drag.stair.at.x && at.z === drag.stair.at.z) return
   useStairDrag.setState({ drag: { ...drag, stair: { ...drag.stair, at } } })
+}
+
+/** Shows the stair as a side arrow has it, until endStairDrag(false) drops it (the arrow commits through editStairSide). */
+export function previewStair(stair: Stair): void {
+  useStairDrag.setState({ drag: { stair, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, widening: true } })
 }
 
 /** Ends the drag in progress. With commit, a moved stair that can stand there is saved; otherwise it reverts. */

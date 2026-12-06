@@ -55,10 +55,14 @@ export function steppedHeight(doc: HouseDoc, wall: Wall, direction: 1 | -1): num
 const stopAt = (doc: HouseDoc, wall: Wall, height: number) =>
   stops(doc, wall).find((stop) => Math.abs(stop.height - height) <= SAME)
 
+/** Tenths of a metre, or hundredths where a drag left it at 0.05: "2.8 m", "2.85 m". */
+export const shownHeight = (metres: number): string =>
+  `${Math.abs(metres * 10 - Math.round(metres * 10)) < 1e-6 ? metres.toFixed(1) : metres.toFixed(2)} m`
+
 /** The height as the card shows it. */
 export function heightText(doc: HouseDoc, wall: Wall): string {
   const top = wallTop(doc, wall)
-  const metres = `${top.toFixed(1)} m`
+  const metres = shownHeight(top)
   if (top <= levelHeight(doc, wall.levelId) + SAME) return `Level · ${metres}`
   const stop = stopAt(doc, wall, top)
   return stop ? `${levelName(doc, stop.levelId)} top · ${metres}` : metres
@@ -125,28 +129,40 @@ export function wallRun(doc: HouseDoc, id: Id): Wall[] {
   return [...run.values()]
 }
 
+/** What giving the wall this height would do: the house after it, a reason it cannot, or null when nothing changes. */
+function planWallHeight(doc: HouseDoc, id: Id, height: number): { doc: HouseDoc } | { error: string } | null {
+  const wall = doc.walls[id]
+  if (!wall) return null
+  const fields = fieldsFor(doc, wall, height)
+  if (fields.height === wall.height && fields.heightTo === wall.heightTo) return null
+  let next = doc
+  for (const piece of wallRun(doc, id)) {
+    const problem = heightProblem(doc, piece, wallTop(doc, { ...piece, height: fields.height, heightTo: fields.heightTo }))
+    if (problem) return { error: problem }
+    const result = raiseWall(next, piece.id, fields)
+    if ('error' in result) return { error: result.error }
+    if ('doc' in result) next = result.doc
+  }
+  return next === doc ? null : { doc: next }
+}
+
+/** Why the wall (with its run) cannot be this tall, as a toast says it, or null when it can. For a drag's preview. */
+export function wallHeightProblem(doc: HouseDoc, id: Id, height: number): string | null {
+  const plan = planWallHeight(doc, id, height)
+  return plan && 'error' in plan ? plan.error : null
+}
+
 /**
  * Gives the wall (with the rest of its run) this height: one commit, or none when nothing changes
  * or a rule refuses it. Rising into a level splits walls there as drawing would (raiseWall).
  */
 export function setWallHeight(id: Id, height: number): void {
   const { doc, commit } = useHouse.getState()
-  const { toast } = useUI.getState()
-  const wall = doc.walls[id]
-  if (!wall) return
-  const fields = fieldsFor(doc, wall, height)
-  if (fields.height === wall.height && fields.heightTo === wall.heightTo) return
-  let next = doc
-  for (const piece of wallRun(doc, id)) {
-    const problem = heightProblem(doc, piece, wallTop(doc, { ...piece, height: fields.height, heightTo: fields.heightTo }))
-    if (problem) return toast(problem)
-    const result = raiseWall(next, piece.id, fields)
-    if ('error' in result) return toast(result.error)
-    if ('doc' in result) next = result.doc
-  }
-  if (next === doc) return
+  const plan = planWallHeight(doc, id, height)
+  if (!plan) return
+  if ('error' in plan) return useUI.getState().toast(plan.error)
   commit('Wall height', (draft) => {
-    draft.walls = next.walls
-    draft.openings = next.openings
+    draft.walls = plan.doc.walls
+    draft.openings = plan.doc.openings
   })
 }

@@ -41,17 +41,6 @@ export function OptionButton({ selected, onClick, disabled, swatch, title, child
   )
 }
 
-interface StepperProps {
-  /** names the value, e.g. "Height"; the buttons become "Smaller height" and "Larger height" */
-  label: string
-  /** the value as shown, e.g. "3.0 m" */
-  text: string
-  onStep: (direction: 1 | -1) => void
-  /** which ends are reached, so the button on that side is disabled */
-  atMin?: boolean
-  atMax?: boolean
-}
-
 interface NumberFieldProps {
   /** names the value, e.g. "Height"; the buttons become "Smaller height" and "Larger height" */
   label: string
@@ -120,22 +109,6 @@ export function NumberField({ label, value, rule, format, onCommit, onStep, text
         }}
       />
       <button type="button" className="option-button" aria-label={`Larger ${name}`} disabled={value >= rule.max} onClick={() => step(1)}>
-        +
-      </button>
-    </div>
-  )
-}
-
-/** One row: minus | value | plus, with 44 px touch targets. */
-export function Stepper({ label, text, onStep, atMin, atMax }: StepperProps) {
-  const name = label.toLowerCase()
-  return (
-    <div className="stepper">
-      <button type="button" className="option-button" aria-label={`Smaller ${name}`} disabled={atMin} onClick={() => onStep(-1)}>
-        −
-      </button>
-      <output aria-label={label}>{text}</output>
-      <button type="button" className="option-button" aria-label={`Larger ${name}`} disabled={atMax} onClick={() => onStep(1)}>
         +
       </button>
     </div>

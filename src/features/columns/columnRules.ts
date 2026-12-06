@@ -47,11 +47,11 @@ export function snapColumnPoint(point: Vec2, doc: HouseDoc, levelId: Id): Vec2 {
   return clampToLot(onWallEnd ?? snapToGrid(point, SHAPE_GRID_STEP))
 }
 
-/** The height a vertical drag reads: the height of the pointer on the drag plane. */
-export const heightFromDrag = (y: number): number => clampColumnHeight(roundTo(y, COLUMN_HEIGHT_STEP))
-
-/** The width a horizontal drag reads: twice the pointer's distance from the column's centre. */
-export const widthFromDrag = (distance: number): number => clampColumnWidth(roundTo(2 * distance, COLUMN_WIDTH_STEP))
+/**
+ * The width a width arrow asks for once pulled `along` metres out from the side face: a column is symmetric,
+ * so the centre stays and each side moves, and the width grows by twice the pull.
+ */
+export const widthAlong = (start: number, along: number): number => start + 2 * along
 
 /**
  * How tall a column is drawn. Under the down cutaway the active level's columns are cut

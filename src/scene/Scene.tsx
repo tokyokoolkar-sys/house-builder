@@ -8,6 +8,7 @@ import { Diorama, FloatShadow } from './Diorama'
 import { Effects } from './Effects'
 import { Grid } from './Grid'
 import { GroundCatcher } from './GroundCatcher'
+import { LevelArrows } from './LevelArrows'
 import { Lights } from './Lights'
 import { PointerTracker } from './PointerTracker'
 import { radialTexture } from './textures'
@@ -43,6 +44,7 @@ export function Scene() {
         ))}
       </group>
       <Grid />
+      <LevelArrows />
       <PointerTracker content={content} />
       <Effects />
     </Canvas>

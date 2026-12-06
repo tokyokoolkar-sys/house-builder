@@ -175,10 +175,13 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
         bottom: [0, -spec.height / 2, 0],
       }
 
+  // Only the sides: the head and the sill have their arrows (OpeningArrows).
+  const sides = resizeEdges(spec.fill).filter((edge) => edge === 'start' || edge === 'end')
+
   return (
     <group position={[center.x, base + centreHeight(spec), center.z]} rotation-y={rotationY}>
       <group ref={face}>
-        {resizeEdges(spec.fill).map((edge) => (
+        {sides.map((edge) => (
           <mesh
             key={edge}
             name={`resize-${edge}`}
