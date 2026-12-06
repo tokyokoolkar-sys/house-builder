@@ -18,7 +18,8 @@ export function patternCanvas(family: FinishFamily, kind: string): HTMLCanvasEle
   if (!canvas) {
     canvas = document.createElement('canvas')
     canvas.width = canvas.height = pattern.size
-    pattern.draw(canvas.getContext('2d')!, pattern.size)
+    // Read back once to normalise some floors, so ask for a canvas that is fast at that.
+    pattern.draw(canvas.getContext('2d', { willReadFrequently: true })!, pattern.size)
     canvases.set(key, canvas)
   }
   return canvas

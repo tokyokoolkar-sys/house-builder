@@ -40,13 +40,13 @@ function drawBrick(g: CanvasRenderingContext2D, size: number): void {
   const bricks = 4
   const rowH = size / courses
   const brickW = size / bricks
-  g.fillStyle = grey(196)
+  g.fillStyle = grey(172)
   g.fillRect(0, 0, size, size)
   for (let row = 0; row < courses; row++) {
     const offset = row % 2 ? brickW / 2 : 0
     for (let col = -1; col <= bricks; col++) {
       const x = col * brickW + offset
-      g.fillStyle = grey(232 + random() * 23)
+      g.fillStyle = grey(226 + random() * 29)
       g.fillRect(x + 1, row * rowH + 1, brickW - 2, rowH - 2)
     }
   }

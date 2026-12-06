@@ -21,13 +21,14 @@ export function roomLook(doc: HouseDoc, levelId: Id, room: Room): RoomLook {
 }
 
 /**
- * A point strictly inside the polygon, which need not be convex: the middle of the widest stretch of
- * a few horizontal lines through it. The centroid of a concave room can lie outside it.
+ * Points strictly inside the polygon, which need not be convex, the likeliest first: spots along a few
+ * horizontal lines through it, those on its widest stretches in front. The centroid of a concave room
+ * can lie outside it.
  */
-export function interiorPoint(polygon: readonly Vec2[]): Vec2 {
+export function interiorPoints(polygon: readonly Vec2[]): Vec2[] {
   const zs = polygon.map((p) => p.z)
   const [low, high] = [Math.min(...zs), Math.max(...zs)]
-  let best: { width: number; point: Vec2 } | null = null
+  const found: { width: number; point: Vec2 }[] = []
   // Odd fractions, so a line seldom runs through a vertex.
   for (const fraction of [0.5, 0.37, 0.63, 0.23, 0.77, 0.11, 0.89]) {
     const z = low + (high - low) * fraction
@@ -40,22 +41,30 @@ export function interiorPoint(polygon: readonly Vec2[]): Vec2 {
     crossings.sort((p, q) => p - q)
     for (let i = 0; i + 1 < crossings.length; i += 2) {
       const width = crossings[i + 1] - crossings[i]
-      if (!best || width > best.width) best = { width, point: { x: (crossings[i] + crossings[i + 1]) / 2, z } }
+      for (const along of [0.5, 0.25, 0.75]) found.push({ width: width * (along === 0.5 ? 1 : 0.5), point: { x: crossings[i] + width * along, z } })
     }
   }
-  return best?.point ?? { x: polygon[0].x, z: polygon[0].z }
+  const points = found.sort((p, q) => q.width - p.width).map(({ point }) => point)
+  return points.length ? points : [{ x: polygon[0].x, z: polygon[0].z }]
 }
 
+/** The likeliest point inside the polygon. */
+export const interiorPoint = (polygon: readonly Vec2[]): Vec2 => interiorPoints(polygon)[0]
+
 /**
- * The finish of the edge of an upper room's slab: the ceiling of the room below that contains a point
- * inside this room. Chalk when no room of the level below does (or there is no level below).
+ * The finish of the edge of an upper room's slab: the ceiling of a room of the level below that contains
+ * a point inside this room (the first of its interior points that lies in one). Chalk when no room of the
+ * level below does, or there is no level below.
  */
 export function slabEdgeFinish(doc: HouseDoc, levelId: Id, polygon: readonly Vec2[]): WallFinish {
   const below = doc.levels[levelIndex(doc, levelId) - 1]
   if (!below) return DEFAULT_FINISH.wall()
-  const point = interiorPoint(polygon)
-  const room = roomAt(roomsFor(doc, below.id), point)
-  return room ? roomLook(doc, below.id, room).ceiling : DEFAULT_FINISH.wall()
+  const rooms = roomsFor(doc, below.id)
+  for (const point of interiorPoints(polygon)) {
+    const room = roomAt(rooms, point)
+    if (room) return roomLook(doc, below.id, room).ceiling
+  }
+  return DEFAULT_FINISH.wall()
 }
 
 /** A selector's answer as text, so that it is the same string until the finish itself changes. */
