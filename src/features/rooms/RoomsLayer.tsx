@@ -7,10 +7,14 @@ import { useHouse } from '../../core/store'
 import type { RoomSelection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { roomsFor } from '../walls/useRooms'
+import { insetRing, OUTLINE_INSET } from './outline'
 import { roomAt } from './roomFinish'
 
 /** the outline floats this far over the room's floor, above the nested floors */
 const OUTLINE_LIFT = 0.035
+/** A pale band under the pop line, so it reads on oak and terracotta floors as well as on pale ones. */
+const HALO_COLOR = '#fbf8f2'
+const HALO_DROP = 0.004
 const noRaycast = () => null
 
 function RoomOutline({ selection }: { selection: RoomSelection }) {
@@ -18,7 +22,11 @@ function RoomOutline({ selection }: { selection: RoomSelection }) {
   const room = useHouse((s) => roomAt(roomsFor(s.doc, levelId), at))
   const { base, relation } = useLevelPlace(levelId)
   const points = useMemo(
-    () => (room ? [...room.polygon, room.polygon[0]].map(({ x, z }) => [x, FLOOR_Y + OUTLINE_LIFT, z] as [number, number, number]) : null),
+    () => {
+      if (!room) return null
+      const ring = insetRing(room.polygon, OUTLINE_INSET)
+      return [...ring, ring[0]].map(({ x, z }) => [x, FLOOR_Y + OUTLINE_LIFT, z] as [number, number, number])
+    },
     [room],
   )
   // Walls that moved or an undo can leave nothing around the point: the card goes with the outline.
@@ -28,6 +36,9 @@ function RoomOutline({ selection }: { selection: RoomSelection }) {
   if (!points || relation !== 'active') return null
   return (
     <group position-y={base}>
+      <group position-y={-HALO_DROP}>
+        <Line points={points} color={HALO_COLOR} lineWidth={7} raycast={noRaycast} />
+      </group>
       <Line points={points} color={COLOR_POP} lineWidth={3} raycast={noRaycast} />
     </group>
   )

@@ -7,7 +7,7 @@ import type { RoofShape, RoofStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
-import { commitRoof } from './edit'
+import { commitRoof, restyled } from './edit'
 import { useRoofDraft } from './roofDraft'
 import { styleFits } from './roofGeometry'
 import { RoofSlider } from './RoofSlider'
@@ -59,7 +59,7 @@ function Card({ roof }: { roof: RoofShape }) {
               selected={roof.style === style}
               disabled={!fits}
               title={fits ? undefined : needs}
-              onClick={() => commitRoof('Change roof style', roof, { ...roof, style })}
+              onClick={() => commitRoof('Change roof style', roof, restyled(roof, style))}
             >
               {label}
             </OptionButton>
