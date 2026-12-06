@@ -11,7 +11,7 @@ const plaster = (color: string) => ({ kind: 'plaster', color })
 const steel = () => ({ kind: 'metal', color: '#6e757d' })
 
 const valid = () => ({
-  version: 5,
+  version: 6,
   levels: [
     { id: 'ground', height: 3 },
     { id: 'l2', height: 2.7 },
@@ -92,8 +92,9 @@ const valid = () => ({
       bulges: [0, 0.4, 0],
       style: 'flat',
       pitchDeg: 35,
+      pitchDegB: 42,
       ridgeAlongFirstEdge: true,
-      overhang: 0.6,
+      overhangs: [0.6, 0.3, 0],
       baseOffset: -0.2,
       slabThickness: 0.3,
       slopes: { kind: 'metal', color: 'teal' },
@@ -332,8 +333,8 @@ const drop = (target: object, key: string) => void Reflect.deleteProperty(target
 describe('parseDoc on a version 1 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionOne())) as HouseDoc
 
-  it('comes back as version 5 with one ground level, no columns, stairs, voids, room finishes or custom colours', () => {
-    expect(migrated().version).toBe(5)
+  it('comes back as version 6 with one ground level, no columns, stairs, voids, room finishes or custom colours', () => {
+    expect(migrated().version).toBe(6)
     expect(migrated().rooms).toEqual({})
     expect(migrated().customColors).toEqual([])
     expect(migrated().voids).toEqual({})
@@ -384,7 +385,8 @@ describe('parseDoc on a version 1 house', () => {
       ...versionOne().roofs.r1,
       levelId: 'ground',
       bulges: [0, 0, 0, 0],
-      overhang: 0.225,
+      pitchDegB: versionOne().roofs.r1.pitchDeg,
+      overhangs: [0.225, 0.225, 0.225, 0.225],
       baseOffset: 0,
       slabThickness: 0.2,
       slopes: { kind: 'shingle', color: '#9c5b3e' },
@@ -400,7 +402,7 @@ describe('parseDoc on a version 1 house', () => {
     expect(migrated().walls.w1).not.toHaveProperty('paint')
   })
 
-  it('reads back unchanged once saved as version 5', () => {
+  it('reads back unchanged once saved as version 6', () => {
     expect(parseDoc(JSON.stringify(migrated()))).toEqual(migrated())
   })
 
@@ -422,14 +424,14 @@ describe('parseDoc on a version 2 house', () => {
 
   it('puts everything on one 3 m ground level, with no stairs', () => {
     const doc = migrated()
-    expect(doc.version).toBe(5)
+    expect(doc.version).toBe(6)
     expect(doc.levels).toEqual([{ id: 'ground', height: 3 }])
     expect(doc.stairs).toEqual({})
     for (const item of [doc.walls.w1, doc.floors.f1, doc.roofs.r1, doc.columns.c1]) expect(item.levelId).toBe('ground')
   })
 
   it('moves the overhang from the wall centre line to the outer face, keeping the roof edge in place', () => {
-    expect(migrated().roofs.r1.overhang).toBe(0.525)
+    expect(migrated().roofs.r1.overhangs).toEqual([0.525, 0.525, 0.525])
   })
 
   it.each([
@@ -440,7 +442,7 @@ describe('parseDoc on a version 2 house', () => {
   ])('turns a centre-line overhang of %d into %d from the face', (before, after) => {
     const raw = versionTwo()
     raw.roofs.r1.overhang = before
-    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).roofs.r1.overhang).toBe(after)
+    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).roofs.r1.overhangs).toEqual([after, after, after])
   })
 
   it('ignores a levelId a v2 file happens to carry', () => {
@@ -453,9 +455,9 @@ describe('parseDoc on a version 2 house', () => {
 describe('parseDoc on a version 3 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionThree())) as HouseDoc
 
-  it('comes back as version 5 looking the same: flat chalk-sided floors, no voids, no tall walls', () => {
+  it('comes back as version 6 looking the same: flat chalk-sided floors, no voids, no tall walls', () => {
     const doc = migrated()
-    expect(doc.version).toBe(5)
+    expect(doc.version).toBe(6)
     expect(doc.voids).toEqual({})
     expect(doc.floors.f1).toMatchObject({
       height: 0,
@@ -480,9 +482,9 @@ describe('parseDoc on a version 4 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionFour())) as HouseDoc
   const plain = (color: string) => ({ kind: 'plaster', color })
 
-  it('comes back as version 5 with no room finishes and no custom colours', () => {
+  it('comes back as version 6 with no room finishes and no custom colours', () => {
     const doc = migrated()
-    expect(doc.version).toBe(5)
+    expect(doc.version).toBe(6)
     expect(doc.rooms).toEqual({})
     expect(doc.customColors).toEqual([])
     expect(doc.levels).toEqual(versionFour().levels)
@@ -563,7 +565,7 @@ describe('parseDoc on a version 4 house', () => {
     expect(migrated().walls.w2.heightTo).toBe('l2')
   })
 
-  it('reads back unchanged once saved as version 5', () => {
+  it('reads back unchanged once saved as version 6', () => {
     expect(parseDoc(JSON.stringify(migrated()))).toEqual(migrated())
   })
 })
@@ -583,7 +585,7 @@ describe('parseDoc', () => {
 
   const rejections: [string, (raw: Raw) => void, RegExp][] = [
     ['a missing version', (r) => drop(r, 'version'), /version/],
-    ['a wrong version', (r) => set(r, 'version', 6), /version/],
+    ['a wrong version', (r) => set(r, 'version', 7), /version/],
     ['a tall wall reaching no level', (r) => set(r.walls.w2, 'heightTo', 'nope'), /walls\.w2\.heightTo/],
     ['a tall wall height that is not a number', (r) => set(r.walls.w3, 'height', '4'), /walls\.w3\.height/],
     ['a floor without a height', (r) => drop(r.floors.f1, 'height'), /floors\.f1\.height/],
@@ -702,7 +704,12 @@ describe('parseDoc', () => {
       },
       /roofs\.r1\.bulges/,
     ],
-    ['a roof without overhang', (r) => drop(r.roofs.r1, 'overhang'), /overhang/],
+    ['a roof without overhangs', (r) => drop(r.roofs.r1, 'overhangs'), /overhangs/],
+    ['a roof with one overhang too few', (r) => void r.roofs.r1.overhangs.pop(), /roofs\.r1\.overhangs/],
+    ['an overhang that is not a number', (r) => set(r.roofs.r1.overhangs, '1', 'wide'), /roofs\.r1\.overhangs\.1/],
+    ['an overhang past 1 m', (r) => set(r.roofs.r1.overhangs, '1', 1.5), /roofs\.r1\.overhangs\.1/],
+    ['a negative overhang', (r) => set(r.roofs.r1.overhangs, '0', -0.1), /roofs\.r1\.overhangs\.0/],
+    ['a roof without pitchDegB', (r) => drop(r.roofs.r1, 'pitchDegB'), /pitchDegB/],
     ['a roof without base offset', (r) => drop(r.roofs.r1, 'baseOffset'), /baseOffset/],
     ['a roof without slab thickness', (r) => drop(r.roofs.r1, 'slabThickness'), /slabThickness/],
     ['an unknown column section', (r) => set(r.columns.c1, 'section', 'hex'), /section/],
@@ -719,6 +726,7 @@ describe('parseDoc', () => {
     const result = parseWith((r) => {
       r.roofs.r1.nodes.pop()
       r.roofs.r1.bulges = [1.5, 1.5]
+      r.roofs.r1.overhangs = [0.6, 0.6]
       r.roofs.r1.style = 'cone'
     })
     expect(result).not.toBeInstanceOf(Error)
@@ -802,5 +810,39 @@ describe('persistence', () => {
   it('loads a good imported file', async () => {
     await importFile(new Blob([JSON.stringify(valid())]))
     expect(useHouse.getState().doc).toEqual(valid())
+  })
+})
+
+describe('roofs in a version 5 and a version 6 house', () => {
+  const fiveRoof = () => {
+    const raw = valid() as unknown as Raw
+    raw.version = 5
+    const r1 = raw.roofs.r1
+    drop(r1, 'overhangs')
+    drop(r1, 'pitchDegB')
+    set(r1, 'overhang', 0.6)
+    return raw
+  }
+
+  it('gives a v5 roof its one overhang on every edge, and one pitch for both slopes', () => {
+    const doc = parseDoc(JSON.stringify(fiveRoof())) as HouseDoc
+    expect(doc.version).toBe(6)
+    expect(doc.roofs.r1.overhangs).toEqual([0.6, 0.6, 0.6])
+    expect(doc.roofs.r1.pitchDegB).toBe(doc.roofs.r1.pitchDeg)
+    expect(doc.roofs.r1).not.toHaveProperty('overhang')
+  })
+
+  it('reads a v6 roof as saved: an overhang per edge and a pitch per slope', () => {
+    const doc = parseDoc(JSON.stringify(valid())) as HouseDoc
+    expect(doc.roofs.r1.overhangs).toEqual([0.6, 0.3, 0])
+    expect(doc.roofs.r1.pitchDeg).toBe(35)
+    expect(doc.roofs.r1.pitchDegB).toBe(42)
+    expect(parseDoc(JSON.stringify(doc))).toEqual(doc)
+  })
+
+  it('ignores the overhangs a v5 file happens to carry', () => {
+    const raw = fiveRoof()
+    set(raw.roofs.r1, 'overhangs', 'wide')
+    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).roofs.r1.overhangs).toEqual([0.6, 0.6, 0.6])
   })
 })

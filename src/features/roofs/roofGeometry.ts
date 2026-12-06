@@ -4,7 +4,7 @@
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
-import { gableFrame } from './geometry'
+import { gableFrame, gableOverhangs } from './geometry'
 import { circleOf, isStraightRectangle, offsetOutline, sampleOutline } from './outline'
 
 /** the flat slab's thickness unless a roof says otherwise */
@@ -23,7 +23,7 @@ export const GABLE_SLOPES = 0
 export const GABLE_ENDS = 1
 
 /** What a roof is built from besides its nodes; left out, it is the v1 roof. */
-export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhang' | 'baseOffset' | 'slabThickness'>> & {
+export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhangs' | 'pitchDegB' | 'baseOffset' | 'slabThickness'>> & {
   /** the level top the roof sits on, in the house; a roof on the ground floor sits on the wall top */
   top?: number
   /** flat only: metres the edge reaches past the overhang, to keep it out of a wall face's plane */
@@ -37,13 +37,13 @@ export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhang' | 'baseOff
 export const reachFromOutline = (overhang: number): number => overhang + WALL_THICKNESS / 2
 
 /**
- * A flat slab: the outline pushed out by the overhang, extruded upward from the
+ * A flat slab: the outline with each edge pushed out by its own overhang, extruded upward from the
  * roof's base. Its trim (the sides) is group 1, its top and bottom group 0.
  */
 export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}): BufferGeometry {
   const {
     bulges = nodes.map(() => 0),
-    overhang = ROOF_OVERHANG,
+    overhangs = nodes.map(() => ROOF_OVERHANG),
     baseOffset = 0,
     slabThickness = FLAT_THICKNESS,
     top = WALL_HEIGHT,
@@ -51,7 +51,11 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
   } = build
   // A shape point (x, y) becomes world (x, 0, -y) once the extrusion is turned
   // flat below, so the outline is passed in as (x, -z).
-  const outline = offsetOutline(nodes, bulges, reachFromOutline(overhang) + proud).map((p) => new Vector2(p.x, -p.z))
+  const outline = offsetOutline(
+    nodes,
+    bulges,
+    overhangs.map((overhang) => reachFromOutline(overhang) + proud),
+  ).map((p) => new Vector2(p.x, -p.z))
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
   // It still has a position attribute: the selection outline and raycasting read it.
   if (outline.length < 3) return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
@@ -97,30 +101,48 @@ export function gableLift(pitchDeg: number): number {
 }
 
 /**
- * Two thin slopes meeting at the ridge, each overhanging the walls, and the two
- * chalk gable ends that fill the space under the slope tops over the wall rectangle.
+ * Where the two slopes of a gable meet. `halfAcross` is each slope's horizontal run from the
+ * walls' centre line to the ridge when the pitches are equal; slope A (pitch a) rises from the
+ * `-across` eave, slope B (pitch b) from the `+across` one, each lifted by its own gableLift.
+ * `ridgeAcross` is the ridge's place across the roof (0 in the middle, negative toward A) and
+ * `ridgeHeight` its height above the roof's base. The ridge is clamped just inside the walls, so a
+ * very uneven pair on a narrow roof still leaves both slopes a run.
+ */
+export function gableProfile(halfAcross: number, pitchA: number, pitchB: number): { ridgeAcross: number; ridgeHeight: number } {
+  const tanA = Math.tan((pitchA * Math.PI) / 180)
+  const tanB = Math.tan((pitchB * Math.PI) / 180)
+  const liftA = gableLift(pitchA)
+  const meeting = (liftB: number) => (liftB - liftA + halfAcross * (tanB - tanA)) / (tanA + tanB)
+  const limit = Math.max(halfAcross - RIDGE_MARGIN, 0)
+  const ridgeAcross = Math.max(-limit, Math.min(limit, meeting(gableLift(pitchB))))
+  return { ridgeAcross, ridgeHeight: liftA + (ridgeAcross + halfAcross) * tanA }
+}
+
+/** the ridge stays this far (m) inside the walls' centre lines */
+const RIDGE_MARGIN = 0.02
+
+/**
+ * Two thin slopes meeting at the ridge, each overhanging the walls by its own side's overhang and
+ * rising at its own pitch (A on the `-across` side, B on `+across`), and the two chalk gable
+ * ends that fill the space under the slope tops over the wall rectangle.
  */
 export function gableRoofGeometry(
   nodes: readonly Vec2[],
   pitchDeg: number,
   ridgeAlongFirstEdge: boolean,
-  { overhang = ROOF_OVERHANG, baseOffset = 0, top = WALL_HEIGHT }: RoofBuild = {},
+  { overhangs = nodes.map(() => ROOF_OVERHANG), pitchDegB = pitchDeg, baseOffset = 0, top = WALL_HEIGHT }: RoofBuild = {},
 ): BufferGeometry {
   const base = top + baseOffset
   const frame = gableFrame(nodes, pitchDeg, ridgeAlongFirstEdge, base)
   const { centre, axis, across, halfAlong, halfAcross } = frame
-  const pitch = (pitchDeg * Math.PI) / 180
-  const sin = Math.sin(pitch)
-  const cos = Math.cos(pitch)
-  const tan = Math.tan(pitch)
   const up = new Vector3(0, 1, 0)
-  // The ridge as built: the frame's ridge, raised so the slopes clear the walls.
-  const ridgeHeight = frame.ridgeHeight + gableLift(pitchDeg)
+  const sides = gableOverhangs(nodes, frame, overhangs)
+  // The ridge as built: where the slopes meet, raised so each clears the walls.
+  const { ridgeAcross, ridgeHeight: ridgeAbove } = gableProfile(halfAcross, pitchDeg, pitchDegB)
+  const ridgeHeight = base + ridgeAbove
 
-  // The overhang runs past the walls along the ridge and across the eaves.
-  const reachAlong = halfAlong + reachFromOutline(overhang)
-  const reachAcross = halfAcross + reachFromOutline(overhang)
-  // Same pitch as the roof, so the eave dips below the wall top by the overhang.
+  // The overhangs run past the walls along the ridge (per end) and across the eaves (per side).
+  const reachAlong = sides.ends.map((overhang) => halfAlong + reachFromOutline(overhang))
   const point = (across_: number, along: number, height: number) =>
     new Vector3(
       centre.x + across.x * across_ + axis.x * along,
@@ -135,10 +157,17 @@ export function gableRoofGeometry(
   const quad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3, outward: Vector3, group: number, uv: Triangle['uv']) => {
     triangles.push({ corners: [a, b, c], outward, group, uv }, { corners: [a, c, d], outward, group, uv })
   }
+  const pitches = [pitchDeg, pitchDegB].map((deg) => (deg * Math.PI) / 180)
 
   for (const s of [-1, 1]) {
-    const ridgeEnd = (along: number) => point(0, along, ridgeHeight)
-    const eaveEnd = (along: number) => point(s * reachAcross, along, ridgeHeight - reachAcross * tan)
+    const side = s < 0 ? 0 : 1
+    const sin = Math.sin(pitches[side])
+    const cos = Math.cos(pitches[side])
+    const tan = Math.tan(pitches[side])
+    const reachAcross = halfAcross + reachFromOutline(sides.eaves[side])
+    const ridgeEnd = (along: number) => point(ridgeAcross, along, ridgeHeight)
+    // The eave dips below the ridge by this slope's run, from the ridge out to the eave.
+    const eaveEnd = (along: number) => point(s * reachAcross, along, ridgeHeight - (reachAcross - s * ridgeAcross) * tan)
     // Each slope's surface normal, and the direction straight down its face.
     const normal = acrossV.clone().multiplyScalar(s * sin).add(up.clone().multiplyScalar(cos))
     const downSlope = acrossV.clone().multiplyScalar(s * cos).add(up.clone().multiplyScalar(-sin))
@@ -148,10 +177,10 @@ export function gableRoofGeometry(
     }
     const thick = normal.clone().multiplyScalar(-SLOPE_THICKNESS)
 
-    const r0 = ridgeEnd(-reachAlong)
-    const r1 = ridgeEnd(reachAlong)
-    const e0 = eaveEnd(-reachAlong)
-    const e1 = eaveEnd(reachAlong)
+    const r0 = ridgeEnd(-reachAlong[0])
+    const r1 = ridgeEnd(reachAlong[1])
+    const e0 = eaveEnd(-reachAlong[0])
+    const e1 = eaveEnd(reachAlong[1])
     // Top and bottom faces, then the four edges: ridge, eave and both ends.
     quad(r0, r1, e1, e0, normal, GABLE_SLOPES, uv)
     quad(r0.clone().add(thick), e0.clone().add(thick), e1.clone().add(thick), r1.clone().add(thick), normal.clone().negate(), GABLE_SLOPES, uv)
@@ -163,22 +192,31 @@ export function gableRoofGeometry(
 
   // The gable ends continue the end walls: as thick as a wall and flush with both its
   // faces, from the roof's base up to the slopes' underside. The lift puts that underside
-  // exactly at the base over the walls' outer corners, so each end is a triangle.
+  // exactly at the base over the walls' outer corners, so each end is a triangle, or when the
+  // pitches differ a triangle with a sliver beside the apex, where the two undersides meet the ridge
+  // at different heights.
   const halfWall = WALL_THICKNESS / 2
   const wide = halfAcross + halfWall
-  const apexHeight = ridgeHeight - SLOPE_THICKNESS / cos
+  const [apexA, apexB] = pitches.map((pitch) => ridgeHeight - SLOPE_THICKNESS / Math.cos(pitch))
   for (const s of [-1, 1]) {
     const outward = axisV.clone().multiplyScalar(s)
     for (const [along, facing] of [
       [s * (halfAlong + halfWall), outward],
       [s * (halfAlong - halfWall), outward.clone().negate()],
     ] as const) {
-      const corners: [Vector3, Vector3, Vector3] = [
-        point(-wide, along, base),
-        point(wide, along, base),
-        point(0, along, apexHeight),
-      ]
-      triangles.push({ corners, outward: facing, group: GABLE_ENDS, uv: () => [0, 0] })
+      const left = point(-wide, along, base)
+      const right = point(wide, along, base)
+      const uv = () => [0, 0] as [number, number]
+      if (Math.abs(apexA - apexB) < 1e-9) {
+        triangles.push({ corners: [left, right, point(ridgeAcross, along, apexA)], outward: facing, group: GABLE_ENDS, uv })
+        continue
+      }
+      const onA = point(ridgeAcross, along, apexA)
+      const onB = point(ridgeAcross, along, apexB)
+      triangles.push(
+        { corners: [left, right, onB], outward: facing, group: GABLE_ENDS, uv },
+        { corners: [left, onB, onA], outward: facing, group: GABLE_ENDS, uv },
+      )
     }
   }
 
@@ -192,10 +230,11 @@ export function gableRoofGeometry(
 export function coneRoofGeometry(
   circle: { center: Vec2; radius: number },
   pitchDeg: number,
-  { overhang = ROOF_OVERHANG, baseOffset = 0, top = WALL_HEIGHT }: RoofBuild = {},
+  { overhangs = [ROOF_OVERHANG], baseOffset = 0, top = WALL_HEIGHT }: RoofBuild = {},
 ): BufferGeometry {
   const { center } = circle
-  const radius = circle.radius + reachFromOutline(overhang)
+  // A cone has one overhang: every edge alike, and the widest if they ever differ.
+  const radius = circle.radius + reachFromOutline(Math.max(...overhangs))
   const base = top + baseOffset
   const height = radius * Math.tan((pitchDeg * Math.PI) / 180)
   // Two half circles, sampled as a wall of that size would be.

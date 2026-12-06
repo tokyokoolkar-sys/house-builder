@@ -16,8 +16,9 @@ function load(patch: Partial<RoofShape>): void {
     bulges: [0, 0, 0, 0],
     style: 'flat',
     pitchDeg: 35,
+    pitchDegB: 35,
     ridgeAlongFirstEdge: true,
-    overhang: 0.3,
+    overhangs: [0.3, 0.3, 0.3, 0.3],
     baseOffset: 0,
     slabThickness: 0.2,
     slopes: { kind: 'membrane', color: '#b9ab97' },
@@ -37,6 +38,16 @@ describe('deleting a roof point', () => {
     expect(roofNow().nodes).toHaveLength(3)
     expect(remove(0)).toBe(false)
     expect(roofNow().nodes).toHaveLength(3)
+  })
+
+  it("joins the two edges at the point into one that keeps the earlier edge's overhang", () => {
+    load({ overhangs: [0.1, 0.2, 0.3, 0.4] })
+    expect(remove(2)).toBe(true)
+    expect(roofNow().overhangs).toEqual([0.1, 0.2, 0.4])
+    load({ overhangs: [0.1, 0.2, 0.3, 0.4] })
+    expect(remove(0)).toBe(true)
+    // The edge that came before the first point is the last, and it is the one that stays.
+    expect(roofNow().overhangs).toEqual([0.2, 0.3, 0.4])
   })
 
   it('refuses on 3 points even with curved edges: the joined edge would be straight', () => {

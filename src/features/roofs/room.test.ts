@@ -33,6 +33,7 @@ const SETTINGS = {
   levelId: 'ground',
   style: 'cone' as const,
   pitchDeg: 40,
+  pitchDegB: 40,
   ridgeAlongFirstEdge: true,
   overhang: 0.4,
   baseOffset: 0.1,

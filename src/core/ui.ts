@@ -42,7 +42,8 @@ export interface Toast {
   action?: ToastAction
 }
 
-export type RoofSettings = Pick<RoofShape, 'overhang' | 'baseOffset' | 'slabThickness'>
+/** What a new roof gets besides its style and pitch; `overhang` goes on every edge of it. */
+export type RoofSettings = { overhang: number } & Pick<RoofShape, 'baseOffset' | 'slabThickness'>
 export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height'>
 export type FloorSettings = Pick<FloorShape, 'height' | 'sideFinish'>
 
@@ -77,7 +78,10 @@ interface UIState {
   /** what the floor tool gives a new floor besides its finish: a platform's height and sides */
   floorSettings: FloorSettings
   roofStyle: RoofStyle
+  /** gable slope A, or a cone's pitch */
   roofPitchDeg: number
+  /** gable slope B */
+  roofPitchDegB: number
   roofRidgeAlongFirstEdge: boolean
   /** what the roof tool gives a new roof */
   roofSettings: RoofSettings
@@ -106,6 +110,7 @@ interface UIState {
   setFloorSettings: (patch: Partial<FloorSettings>) => void
   setRoofStyle: (style: RoofStyle) => void
   setRoofPitchDeg: (deg: number) => void
+  setRoofPitchDegB: (deg: number) => void
   toggleRoofRidge: () => void
   setRoofSettings: (patch: Partial<RoofSettings>) => void
   setPaintFinish: (finish: WallFinish) => void
@@ -135,6 +140,7 @@ export const useUI = create<UIState>()((set) => ({
   floorSettings: { height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } },
   roofStyle: 'flat',
   roofPitchDeg: ROOF_PITCH_DEFAULT,
+  roofPitchDegB: ROOF_PITCH_DEFAULT,
   roofRidgeAlongFirstEdge: true,
   roofSettings: {
     overhang: ROOF_OVERHANG,
@@ -179,7 +185,12 @@ export const useUI = create<UIState>()((set) => ({
     set({
       roofPitchDeg: Math.min(ROOF_PITCH_MAX, Math.max(ROOF_PITCH_MIN, deg)),
     }),
-  toggleRoofRidge: () => set((s) => ({ roofRidgeAlongFirstEdge: !s.roofRidgeAlongFirstEdge })),
+  setRoofPitchDegB: (deg) =>
+    set({
+      roofPitchDegB: Math.min(ROOF_PITCH_MAX, Math.max(ROOF_PITCH_MIN, deg)),
+    }),
+  // Turning the ridge swaps which sides are A and B, so the slopes start level again.
+  toggleRoofRidge: () => set((s) => ({ roofRidgeAlongFirstEdge: !s.roofRidgeAlongFirstEdge, roofPitchDegB: s.roofPitchDeg })),
   setRoofSettings: (patch) => set((s) => ({ roofSettings: { ...s.roofSettings, ...patch } })),
   setPaintFinish: (paintFinish) => set({ paintFinish }),
   setColumnSettings: (patch) => set((s) => ({ columnSettings: { ...s.columnSettings, ...patch } })),

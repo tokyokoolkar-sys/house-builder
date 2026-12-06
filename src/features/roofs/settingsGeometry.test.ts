@@ -20,8 +20,9 @@ const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
   bulges: [0, 0, 0, 0],
   style: 'flat',
   pitchDeg: 35,
+  pitchDegB: 35,
   ridgeAlongFirstEdge: true,
-  overhang: 0.3,
+  overhangs: [0.3, 0.3, 0.3, 0.3],
   baseOffset: 0,
   slabThickness: 0.2,
   slopes: { kind: 'membrane', color: '#b9ab97' },
@@ -33,6 +34,7 @@ const tower = (patch: Partial<RoofShape> = {}) =>
     nodes: [at(-2, 0), at(2, 0)],
     bulges: [2, 2],
     style: 'cone',
+    overhangs: [0.3, 0.3],
     ...patch,
   })
 
@@ -43,7 +45,7 @@ function box(geometry: BufferGeometry) {
 
 describe('a roof under a level above', () => {
   it('sits a flat roof on the wall tops like a slab: underside on the base, thickness upward, edge just past the wall face', () => {
-    const { min, max } = box(roofGeometry(roof({ overhang: 0, slabThickness: 0.3 }), WALL_HEIGHT, true))
+    const { min, max } = box(roofGeometry(roof({ overhangs: [0, 0, 0, 0], slabThickness: 0.3 }), WALL_HEIGHT, true))
     expect(min.y).toBeCloseTo(WALL_HEIGHT, 6)
     expect(max.y).toBeCloseTo(WALL_HEIGHT + 0.3, 6)
     // Out past the wall face (0.075) by more than the upper slab's 2 mm, so no two faces share a plane.
@@ -60,7 +62,7 @@ describe('a roof under a level above', () => {
   })
 
   it('keeps a flat roof on a top level sitting on the wall tops, flush', () => {
-    const { min } = box(roofGeometry(roof({ overhang: 0 }), WALL_HEIGHT))
+    const { min } = box(roofGeometry(roof({ overhangs: [0, 0, 0, 0] }), WALL_HEIGHT))
     expect(min.y).toBeCloseTo(WALL_HEIGHT, 6)
     expect(min.x).toBeCloseTo(-0.075, 6)
   })
@@ -74,7 +76,7 @@ describe('a roof under a level above', () => {
 
 describe('roof settings', () => {
   it('moves and thickens a flat slab and sets its reach', () => {
-    const { min, max } = box(roofGeometry(roof({ baseOffset: -0.5, slabThickness: 0.4, overhang: 1 })))
+    const { min, max } = box(roofGeometry(roof({ baseOffset: -0.5, slabThickness: 0.4, overhangs: [1, 1, 1, 1] })))
     expect(min.y).toBeCloseTo(WALL_HEIGHT - 0.5, 5)
     expect(max.y).toBeCloseTo(WALL_HEIGHT - 0.1, 5)
     // The overhang is measured from the outer wall face: an overhang of 1 reaches 1.075 from the outline.
@@ -83,8 +85,8 @@ describe('roof settings', () => {
   })
 
   it('lifts a whole gable by the base offset and reaches out by the overhang', () => {
-    const plain = box(roofGeometry(roof({ style: 'gable', overhang: 0.6 })))
-    const raised = box(roofGeometry(roof({ style: 'gable', overhang: 0.6, baseOffset: 0.8 })))
+    const plain = box(roofGeometry(roof({ style: 'gable', overhangs: [0.6, 0.6, 0.6, 0.6] })))
+    const raised = box(roofGeometry(roof({ style: 'gable', overhangs: [0.6, 0.6, 0.6, 0.6], baseOffset: 0.8 })))
     expect(raised.max.y - plain.max.y).toBeCloseTo(0.8, 5)
     expect(raised.min.y - plain.min.y).toBeCloseTo(0.8, 5)
     expect(plain.min.x).toBeCloseTo(-(0.6 + 0.075), 5)
@@ -98,7 +100,7 @@ describe('roof settings', () => {
 
 describe('round roofs', () => {
   it('keeps every point of a flat round slab edge on the overhung circle', () => {
-    const positions = roofGeometry(tower({ style: 'flat', overhang: 0.5 })).getAttribute('position')
+    const positions = roofGeometry(tower({ style: 'flat', overhangs: [0.5, 0.5] })).getAttribute('position')
     const radii = new Set<string>()
     let farthest = 0
     for (let i = 0; i < positions.count; i++) {
@@ -112,7 +114,7 @@ describe('round roofs', () => {
   })
 
   it('draws a cone from the overhung circle at the base to the apex over the centre', () => {
-    const geometry = roofGeometry(tower({ pitchDeg: 45, overhang: 0.5 }))
+    const geometry = roofGeometry(tower({ pitchDeg: 45, overhangs: [0.5, 0.5] }))
     const { min, max } = box(geometry)
     expect(min.y).toBeCloseTo(WALL_HEIGHT, 5)
     expect(max.y).toBeCloseTo(WALL_HEIGHT + 2.575, 5)

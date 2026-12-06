@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { signedArea } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
-import { circleOf, isSimpleOutline, isStraightRectangle, joinBulges, offsetOutline, pointInPolygon, sampleOutline } from './outline'
+import { circleOf, isSimpleOutline, isStraightRectangle, joinBulges, joinOverhangs, offsetOutline, pointInPolygon, sampleOutline } from './outline'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const rectangle = [at(0, 0), at(4, 0), at(4, 3), at(0, 3)]
@@ -107,6 +107,81 @@ describe('joinBulges', () => {
   it('makes the two edges at a removed node one straight edge', () => {
     expect(joinBulges([0.1, 0.2, 0.3, 0.4], 2)).toEqual([0.1, 0, 0.4])
     expect(joinBulges([0.1, 0.2, 0.3, 0.4], 0)).toEqual([0.2, 0.3, 0])
+  })
+})
+
+describe('joinOverhangs', () => {
+  it("joins the two edges at a removed node into one that keeps the earlier edge's overhang", () => {
+    expect(joinOverhangs([0.1, 0.2, 0.3, 0.4], 2)).toEqual([0.1, 0.2, 0.4])
+    expect(joinOverhangs([0.1, 0.2, 0.3, 0.4], 1)).toEqual([0.1, 0.3, 0.4])
+  })
+
+  it('at the first node, the last edge is the earlier one and keeps its place at the end', () => {
+    expect(joinOverhangs([0.1, 0.2, 0.3, 0.4], 0)).toEqual([0.2, 0.3, 0.4])
+  })
+
+  it("keeps the earlier edge's overhang where joinBulges puts the joined edge", () => {
+    const marked = [10, 20, 30, 40, 50]
+    for (let i = 0; i < marked.length; i++) {
+      const kept = joinOverhangs(marked, i)
+      expect(kept).toHaveLength(4)
+      expect(kept[(i - 1 + kept.length) % kept.length]).toBe(marked[(i - 1 + marked.length) % marked.length])
+    }
+  })
+})
+
+describe('offsetOutline with an overhang per edge', () => {
+  const box = (ring: Vec2[]) => ({
+    x0: Math.min(...ring.map((p) => p.x)),
+    x1: Math.max(...ring.map((p) => p.x)),
+    z0: Math.min(...ring.map((p) => p.z)),
+    z1: Math.max(...ring.map((p) => p.z)),
+  })
+
+  it('pushes out only the side whose edge has the larger distance', () => {
+    const ring = offsetOutline(rectangle, [0, 0, 0, 0], [0.8, 0.3, 0.3, 0.3])
+    expect(ring).toHaveLength(4)
+    const { x0, x1, z0, z1 } = box(ring)
+    // Edge 0 runs along z = 0, so it is the one that reaches 0.8; the others reach 0.3.
+    expect(z0).toBeCloseTo(-0.8, 9)
+    expect(z1).toBeCloseTo(3.3, 9)
+    expect(x0).toBeCloseTo(-0.3, 9)
+    expect(x1).toBeCloseTo(4.3, 9)
+  })
+
+  it('meets the two pushed-out sides where they cross, so every side keeps its own distance', () => {
+    const ring = offsetOutline(rectangle, [0, 0, 0, 0], [0.8, 0.3, 0.3, 0.3])
+    expect(ring).toContainEqual(at(-0.3, -0.8))
+    expect(ring).toContainEqual(at(4.3, -0.8))
+  })
+
+  it('takes the same distance on every edge as one distance for the whole outline', () => {
+    expect(offsetOutline(rectangle, [0, 0, 0, 0], [0.5, 0.5, 0.5, 0.5])).toEqual(offsetOutline(rectangle, [0, 0, 0, 0], 0.5))
+  })
+
+  it('makes a square step instead of a far-off meeting at a corner under 45°', () => {
+    // The corner at (4, 0) turns by about 14°: pushed by 0.8 and 0.3, the lines would meet far away.
+    const shallow = [at(0, 0), at(4, 0), at(8, 1), at(8, 5), at(0, 5)]
+    const ring = offsetOutline(shallow, shallow.map(() => 0), [0.8, 0.3, 0.3, 0.3, 0.3])
+    expect(ring).toHaveLength(6)
+    expect(ring).toContainEqual(at(4, -0.8))
+    const turn = Math.hypot(1, 4)
+    const out = { x: 1 / turn, z: -4 / turn }
+    const second = ring.find((p) => Math.abs(p.x - (4 + out.x * 0.3)) < 1e-9)
+    expect(second?.z).toBeCloseTo(0 + out.z * 0.3, 9)
+  })
+
+  it("gives every sample of a curved edge that edge's distance", () => {
+    // The first edge bows out to z = -1 and is pushed 0.8; the other three, 0.3.
+    const ring = offsetOutline(rectangle, [1, 0, 0, 0], [0.8, 0.3, 0.3, 0.3])
+    expect(Math.min(...ring.map((p) => p.z))).toBeCloseTo(-1.8, 2)
+    expect(Math.max(...ring.map((p) => p.z))).toBeCloseTo(3.3, 9)
+    expect(isSimpleOutline(ring, ring.map(() => 0))).toBe(true)
+  })
+
+  it('draws an outline that is already invalid as it is', () => {
+    const bow = [at(0, 0), at(4, 4), at(4, 0), at(0, 4)]
+    expect(offsetOutline(bow, [0, 0, 0, 0], [0.5, 0.5, 0.5, 0.5])).toEqual(bow)
   })
 })
 

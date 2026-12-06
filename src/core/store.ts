@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { isSimpleOutline, joinBulges } from '../features/roofs/outline'
+import { isSimpleOutline, joinBulges, joinOverhangs } from '../features/roofs/outline'
 import { isLotEmpty } from './bulldoze'
 import { GROUND_LEVEL_ID, HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
 import { emptyDoc } from './doc'
@@ -120,8 +120,12 @@ export const useHouse = create<HouseState>()((set, get) => ({
     }
     get().commit(`Delete ${kind} point`, (draft) => {
       draft[collection][id].nodes.splice(index, 1)
-      // The two edges that met at the point become one straight edge, at the earlier edge's index.
-      if (kind === 'roof') draft.roofs[id].bulges = joinBulges(draft.roofs[id].bulges, index)
+      // The two edges that met at the point become one straight edge, at the earlier edge's index,
+      // and it keeps that edge's overhang.
+      if (kind === 'roof') {
+        draft.roofs[id].bulges = joinBulges(draft.roofs[id].bulges, index)
+        draft.roofs[id].overhangs = joinOverhangs(draft.roofs[id].overhangs, index)
+      }
     })
     // The indices after this one have shifted, so the old hover is wrong.
     useUI.getState().setHoveredNode(null)

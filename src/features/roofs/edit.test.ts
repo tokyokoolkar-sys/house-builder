@@ -14,8 +14,9 @@ const start: RoofShape = {
   bulges: [2, 2],
   style: 'cone',
   pitchDeg: 35,
+  pitchDegB: 35,
   ridgeAlongFirstEdge: true,
-  overhang: 0.3,
+  overhangs: [0.3, 0.3],
   baseOffset: 0,
   slabThickness: 0.2,
   slopes: { kind: 'membrane', color: '#b9ab97' },
@@ -60,7 +61,7 @@ describe('commitRoof', () => {
 
   it('drops an edit made from a roof that has since changed or gone', () => {
     const before = house().doc.roofs.r
-    house().commit('Other', (draft) => void (draft.roofs.r.overhang = 0.5))
+    house().commit('Other', (draft) => void (draft.roofs.r.overhangs = [0.5, 0.5]))
     commitRoof('Change roof pitch', before, { ...before, pitchDeg: 50 })
     expect(house().doc.roofs.r.pitchDeg).toBe(35)
     house().commit('Delete roof', (draft) => void delete draft.roofs.r)
@@ -89,5 +90,19 @@ describe('restyled', () => {
     const custom = { ...flat, slopes: { kind: 'membrane', color: 'sage' } } as RoofShape
     expect(restyled(custom, 'cone').slopes).toEqual({ kind: 'shingle', color: 'sage' })
     expect(restyled(custom, 'flat').slopes).toEqual(custom.slopes)
+  })
+
+  it('gives a cone the largest overhang on every edge, and its one pitch to both slopes', () => {
+    const uneven = { ...flat, overhangs: [0.8, 0.3], pitchDeg: 40, pitchDegB: 25 }
+    const cone = restyled(uneven, 'cone')
+    expect(cone.overhangs).toEqual([0.8, 0.8])
+    expect(cone.pitchDegB).toBe(40)
+  })
+
+  it("keeps each edge's overhang and each slope's pitch for flat and gable", () => {
+    const uneven = { ...flat, overhangs: [0.8, 0.3], pitchDeg: 40, pitchDegB: 25 }
+    for (const style of ['flat', 'gable'] as const) {
+      expect(restyled(uneven, style)).toMatchObject({ overhangs: [0.8, 0.3], pitchDeg: 40, pitchDegB: 25 })
+    }
   })
 })
