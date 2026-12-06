@@ -1,4 +1,15 @@
-/** Always mounted inside the canvas. Phase A stub: draws nothing yet. */
+import { useUI } from '../../core/ui'
+import { StoredVoids } from './VoidMeshes'
+import { VoidTool } from './VoidTool'
+
+/** Always mounted; the drawing controller only while the floor tool is in Void mode, one per level. */
 export function VoidsLayer() {
-  return null
+  const drawing = useUI((s) => s.tool === 'floor' && s.floorMode === 'void')
+  const levelId = useUI((s) => s.activeLevelId)
+  return (
+    <>
+      <StoredVoids />
+      {drawing ? <VoidTool key={levelId} /> : null}
+    </>
+  )
 }

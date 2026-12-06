@@ -1,0 +1,97 @@
+// Dragging one node of a selected void, as a floor's node drags (floors/useNodeDrag): the handle
+// captures the pointer, the ray is cut against the plane of the void's level, and the release is a
+// window-level pointerup.
+import type { ThreeEvent } from '@react-three/fiber'
+import { useEffect, useRef, useState } from 'react'
+import { Plane, Vector3 } from 'three'
+import { isSimplePolygon } from '../../core/geometry'
+import { levelBase } from '../../core/levels'
+import { useHouse } from '../../core/store'
+import type { Vec2, Void } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { refusal, sameSpot, snapFloorPoint, wallSnapTargets } from '../floors/shape'
+import { moveVoidPoint } from './voidEdits'
+
+export interface VoidDrag {
+  index: number
+  /** the snapped point the node is at */
+  point: Vec2
+  /** the whole outline with the node moved */
+  nodes: Vec2[]
+  valid: boolean
+}
+
+export interface NodeHandlers {
+  onPointerDown: (event: ThreeEvent<PointerEvent>) => void
+  onPointerMove: (event: ThreeEvent<PointerEvent>) => void
+}
+
+/** moved to the dragged void's level before each use */
+const level = new Plane(new Vector3(0, 1, 0), 0)
+const hit = new Vector3()
+
+/** Unmounting the caller mid-drag abandons it, as leaving the void's level or the select tool does. */
+export function useVoidDrag(shape: Void) {
+  const [drag, setDrag] = useState<VoidDrag | null>(null)
+  // Events can outrun renders, so the handlers read this; the state is what is drawn.
+  const active = useRef<VoidDrag | null>(null)
+  /** ends the drag in progress: commit true when the button was released, false when abandoned */
+  const session = useRef<((commit: boolean) => void) | null>(null)
+  // Abandoned: nothing commits, the listener goes.
+  useEffect(() => () => session.current?.(false), [])
+
+  const show = (next: VoidDrag | null) => {
+    active.current = next
+    setDrag(next)
+  }
+
+  // A moved, valid outline is committed as one action; an invalid one is refused and reverted.
+  const settle = (held: VoidDrag) => {
+    if (!held.valid) useUI.getState().toast(refusal(held.nodes))
+    else if (!sameSpot(held.point, shape.nodes[held.index])) moveVoidPoint(shape.id, held.nodes)
+  }
+
+  const handlersFor = (index: number): NodeHandlers => ({
+    onPointerDown: (event) => {
+      if (event.button !== 0) return
+      // The ground would otherwise treat this press as a click on empty lot.
+      event.stopPropagation()
+      session.current?.(false)
+
+      const target = event.target as Element
+      target.setPointerCapture(event.pointerId)
+      active.current = { index, point: shape.nodes[index], nodes: shape.nodes, valid: true }
+
+      const end = (commit: boolean) => {
+        window.removeEventListener('pointerup', onUp)
+        session.current = null
+        const finished = active.current
+        show(null)
+        target.releasePointerCapture(event.pointerId)
+        if (commit && finished) settle(finished)
+      }
+      const onUp = () => end(true)
+      window.addEventListener('pointerup', onUp)
+      session.current = end
+    },
+    onPointerMove: (event) => {
+      const held = active.current
+      if (!held || held.index !== index) return
+      event.stopPropagation()
+      // The button is no longer down, so the release went unseen: abandon, commit nothing.
+      if (!(event.buttons & 1)) {
+        session.current?.(false)
+        return
+      }
+      const { doc } = useHouse.getState()
+      level.constant = -levelBase(doc, shape.levelId)
+      if (!event.ray.intersectPlane(level, hit)) return
+      const point = snapFloorPoint({ x: hit.x, z: hit.z }, wallSnapTargets(doc, shape.levelId))
+      if (sameSpot(point, held.point)) return
+      const nodes = shape.nodes.map((node, i) => (i === index ? point : node))
+      show({ index, point, nodes, valid: isSimplePolygon(nodes) })
+    },
+  })
+
+  return { drag, handlersFor }
+}

@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { AUTO_FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { Id, Vec2 } from '../../core/types'
-import { slabTriangles, stairHoles } from './slab'
+import { slabHoles, slabTriangles, stairHoles } from './slab'
 import { floorTriangles } from './triangulate'
 
 export function floorGeometry(nodes: readonly Vec2[], y: number): BufferGeometry {
@@ -61,5 +61,11 @@ export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[]
 /** The stair holes in this level's slabs, re-rendering the caller only when one of them changes. */
 export function useStairHoles(levelId: Id): Vec2[][] {
   const key = useHouse((s) => JSON.stringify(stairHoles(s.doc, levelId)))
+  return useMemo(() => JSON.parse(key) as Vec2[][], [key])
+}
+
+/** The same for everything cut out of this level's room slabs: stair holes and voids. */
+export function useSlabHoles(levelId: Id): Vec2[][] {
+  const key = useHouse((s) => JSON.stringify(slabHoles(s.doc, levelId)))
   return useMemo(() => JSON.parse(key) as Vec2[][], [key])
 }

@@ -1,0 +1,26 @@
+// The changes made to voids, each one commit. Deleting a void or one of its points is the store's own.
+import { useHouse } from '../../core/store'
+import type { Id, Vec2 } from '../../core/types'
+
+export const GROUND_REFUSAL = 'Voids cut the floor of an upper level'
+
+/** A new void on an upper level, railed. */
+export function addVoid(levelId: Id, nodes: readonly Vec2[]): void {
+  const id = crypto.randomUUID()
+  useHouse.getState().commit('Add void', (draft) => {
+    draft.voids[id] = { id, levelId, nodes: nodes.map(({ x, z }) => ({ x, z })), railing: true }
+  })
+}
+
+export function moveVoidPoint(id: Id, nodes: Vec2[]): void {
+  const { doc, commit } = useHouse.getState()
+  if (!Object.hasOwn(doc.voids, id)) return
+  commit('Move void point', (draft) => void (draft.voids[id].nodes = nodes))
+}
+
+/** No commit when the railing is already so. */
+export function setRailing(id: Id, railing: boolean): void {
+  const { doc, commit } = useHouse.getState()
+  if (!Object.hasOwn(doc.voids, id) || doc.voids[id].railing === railing) return
+  commit(railing ? 'Railing on' : 'Railing off', (draft) => void (draft.voids[id].railing = railing))
+}
