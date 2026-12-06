@@ -30,3 +30,48 @@
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
 }
+
+/* Side colour swatches for a platform: the wall colours, as in the paint card. */
+.floor-sides {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.hud .floor-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  background: var(--sand);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hud .floor-side[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--cream),
+    0 0 0 4px var(--pop);
+}
+
+.floor-side-chip {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+.hud .floor-side:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .hud .floor-side:hover:not([aria-pressed='true']) {
+    background: rgb(255 255 255 / 0.65);
+  }
+}

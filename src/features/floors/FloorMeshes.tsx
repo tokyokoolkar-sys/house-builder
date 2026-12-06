@@ -1,15 +1,17 @@
 // Floors the user made: meshes, and while one is selected its outline and node handles.
-import type { ThreeEvent } from '@react-three/fiber'
+import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
-import { Mesh } from 'three'
+import { BufferGeometry, Mesh } from 'three'
 import { COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { wallMaterial } from '../walls/materials'
 import { useFloorGeometry, useStairHoles } from './floorGeometry'
 import { floorMaterial, previewMaterial } from './materials'
+import { platformRank, platformTop, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 
@@ -17,11 +19,15 @@ import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 const CLICK_SLOP_PX = 4
 const HANDLE_RADIUS = 0.16
 const HANDLE_HOVER_SCALE = 1.35
-const HANDLE_Y = FLOOR_Y + 0.02
-const OUTLINE_Y = FLOOR_Y + 0.015
+/** handles and the outline sit this far above the floor's top */
+const HANDLE_LIFT = 0.02
+const OUTLINE_LIFT = 0.015
 /** lifts the drag preview a hair above the floor it covers */
 const PREVIEW_LIFT = 0.003
 const noRaycast = () => null
+
+/** The pointer handlers a floor's top and sides share: selection under the select tool, and picking. */
+type Surface = Pick<ThreeElements['mesh'], 'onClick' | 'raycast'>
 
 const isHovering = (hovered: HoveredNode | null, floorId: string, index: number) =>
   hovered?.kind === 'floor' && hovered.id === floorId && hovered.index === index
@@ -30,10 +36,12 @@ interface HandleProps {
   floorId: string
   index: number
   at: Vec2
+  /** the height the handle sits at: the top of the floor */
+  y: number
   handlers: NodeHandlers
 }
 
-function Handle({ floorId, index, at, handlers }: HandleProps) {
+function Handle({ floorId, index, at, y, handlers }: HandleProps) {
   const hovered = useUI((s) => isHovering(s.hoveredNode, floorId, index))
 
   // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover behind.
@@ -47,7 +55,7 @@ function Handle({ floorId, index, at, handlers }: HandleProps) {
 
   return (
     <mesh
-      position={[at.x, HANDLE_Y, at.z]}
+      position={[at.x, y, at.z]}
       rotation-x={-Math.PI / 2}
       scale={hovered ? HANDLE_HOVER_SCALE : 1}
       onPointerDown={handlers.onPointerDown}
@@ -70,6 +78,20 @@ function Handle({ floorId, index, at, handlers }: HandleProps) {
   )
 }
 
+/**
+ * A platform: its top in the floor's material, its sides in the wall paint, both from the level floor up.
+ * Casts and receives shadows; picked on either face.
+ */
+function PlatformBody({ nodes, top, geometry, floor, surface }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface }) {
+  const sides = usePlatformSides(nodes, top)
+  return (
+    <>
+      <mesh geometry={geometry} material={floorMaterial(floor.material)} castShadow receiveShadow {...surface} />
+      <mesh geometry={sides} material={wallMaterial(floor.sidePaint, false)} castShadow receiveShadow {...surface} />
+    </>
+  )
+}
+
 // Everything here is measured from the floor's level, and the group stands it there.
 function FloorView({ floor }: { floor: FloorShape }) {
   const { base, relation } = useLevelPlace(floor.levelId)
@@ -78,10 +100,16 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const selected = useUI((s) => s.selection?.kind === 'floor' && s.selection.id === floor.id)
   const selecting = useUI((s) => active && s.tool === 'select')
   const holes = useStairHoles(floor.levelId)
+  const rank = useHouse((s) => platformRank(s.doc, floor.id))
   const { drag, handlersFor } = useNodeDrag(floor, active)
   const nodes = drag ? drag.nodes : floor.nodes
-  const geometry = useFloorGeometry(nodes, FLOOR_Y)
-  const outline = useMemo(() => [...nodes, nodes[0]].map(({ x, z }) => [x, OUTLINE_Y, z] as [number, number, number]), [nodes])
+  // A flat floor's top is FLOOR_Y, as it always was; a platform's top is its height.
+  const top = platformTop(floor.height, rank)
+  const geometry = useFloorGeometry(nodes, top)
+  const outline = useMemo(
+    () => [...nodes, nodes[0]].map(({ x, z }) => [x, top + OUTLINE_LIFT, z] as [number, number, number]),
+    [nodes, top],
+  )
 
   // Under any other tool the floor stays silent, so the press reaches the ground.
   const select = (event: ThreeEvent<MouseEvent>) => {
@@ -91,7 +119,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   }
 
   if (relation === 'above') return null
-  const surface = {
+  const surface: Surface = {
     onClick: selecting ? select : undefined,
     // Always passed, so that an inert floor can become pickable again.
     raycast: active ? Mesh.prototype.raycast : noRaycast,
@@ -99,7 +127,9 @@ function FloorView({ floor }: { floor: FloorShape }) {
 
   return (
     <group position-y={base}>
-      {floor.levelId === GROUND_LEVEL_ID ? (
+      {floor.height > 0 ? (
+        <PlatformBody nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} />
+      ) : floor.levelId === GROUND_LEVEL_ID ? (
         <mesh geometry={geometry} material={floorMaterial(floor.material)} receiveShadow {...surface} />
       ) : (
         <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.material} {...surface} />
@@ -111,7 +141,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
         <>
           <Line points={outline} color={COLOR_POP} lineWidth={3} raycast={noRaycast} />
           {nodes.map((node, index) => (
-            <Handle key={index} floorId={floor.id} index={index} at={node} handlers={handlersFor(index)} />
+            <Handle key={index} floorId={floor.id} index={index} at={node} y={top + HANDLE_LIFT} handlers={handlersFor(index)} />
           ))}
         </>
       ) : null}

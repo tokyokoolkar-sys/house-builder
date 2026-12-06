@@ -1,18 +1,9 @@
-import { FLOOR_MATERIALS } from '../../core/constants'
-import type { FloorMaterial } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
-import { floorThumbnail } from './textures'
+import { HeightStepper, MaterialSwatches, SideSwatches } from './FloorControls'
 import './FloorOptions.css'
 
-const LABELS: Record<FloorMaterial, string> = {
-  oak: 'Oak',
-  tile: 'Tile',
-  stone: 'Stone',
-  concrete: 'Concrete',
-}
-
-/** The floor tool's card: Floor | Void first; Floor mode shows the floor's own settings. */
+/** The floor tool's card: Floor | Void first; Floor mode shows the settings for the next floor. */
 export function FloorOptions() {
   const mode = useUI((s) => s.floorMode)
   const setMode = useUI((s) => s.setFloorMode)
@@ -26,31 +17,21 @@ export function FloorOptions() {
           Void
         </OptionButton>
       </OptionGroup>
-      {mode === 'floor' ? <MaterialOptions /> : <p className="floor-hint">Click points to cut a void in this level&apos;s floor.</p>}
+      {mode === 'floor' ? <NewFloorOptions /> : <p className="floor-hint">Click points to cut a void in this level&apos;s floor.</p>}
     </>
   )
 }
 
-function MaterialOptions() {
-  const current = useUI((s) => s.floorMaterial)
+function NewFloorOptions() {
+  const material = useUI((s) => s.floorMaterial)
   const setMaterial = useUI((s) => s.setFloorMaterial)
+  const { height, sidePaint } = useUI((s) => s.floorSettings)
+  const setFloorSettings = useUI((s) => s.setFloorSettings)
   return (
-    <fieldset className="option-group floor-options">
-      <legend>Material</legend>
-      <div className="floor-swatches">
-        {FLOOR_MATERIALS.map((material) => (
-          <button
-            key={material}
-            type="button"
-            className="floor-swatch"
-            aria-pressed={current === material}
-            onClick={() => setMaterial(material)}
-          >
-            <img className="floor-swatch-image" src={floorThumbnail(material)} alt="" />
-            <span>{LABELS[material]}</span>
-          </button>
-        ))}
-      </div>
-    </fieldset>
+    <>
+      <MaterialSwatches value={material} onChange={setMaterial} />
+      <HeightStepper value={height} onChange={(next) => setFloorSettings({ height: next })} />
+      {height > 0 ? <SideSwatches value={sidePaint} onChange={(next) => setFloorSettings({ sidePaint: next })} /> : null}
+    </>
   )
 }

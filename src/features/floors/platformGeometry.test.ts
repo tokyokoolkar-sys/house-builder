@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest'
+import { emptyDoc } from '../../core/doc'
+import { FLOOR_Y, PLATFORM_HEIGHT_MAX } from '../../core/constants'
+import { pointInPolygon } from '../../core/geometry'
+import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
+import {
+  formatPlatformHeight,
+  handlePlaneY,
+  platformRank,
+  platformSides,
+  platformTop,
+  stepPlatformHeight,
+} from './platformGeometry'
+
+const square: Vec2[] = [
+  { x: 0, z: 0 },
+  { x: 2, z: 0 },
+  { x: 2, z: 2 },
+  { x: 0, z: 2 },
+]
+// An L: the inner corner at (1, 1) makes it concave.
+const L: Vec2[] = [
+  { x: 0, z: 0 },
+  { x: 2, z: 0 },
+  { x: 2, z: 1 },
+  { x: 1, z: 1 },
+  { x: 1, z: 2 },
+  { x: 0, z: 2 },
+]
+
+const floor = (id: string, levelId: string, height: number): FloorShape => ({
+  id,
+  levelId,
+  nodes: square,
+  material: 'oak',
+  height,
+  sidePaint: 'chalk',
+})
+
+function docWith(floors: FloorShape[]): HouseDoc {
+  const doc = emptyDoc()
+  doc.levels.push({ id: 'l1', height: 3 })
+  for (const f of floors) doc.floors[f.id] = f
+  return doc
+}
+
+describe('platformTop', () => {
+  it('is the flat floor height at height 0, whatever its rank', () => {
+    expect(platformTop(0, 0)).toBe(FLOOR_Y)
+    expect(platformTop(0, 5)).toBe(FLOOR_Y)
+  })
+
+  it('is the platform height at rank 0', () => {
+    expect(platformTop(0.45, 0)).toBe(0.45)
+  })
+
+  it('lifts each rank by 0.0005 m', () => {
+    expect(platformTop(0.45, 3)).toBeCloseTo(0.4515, 10)
+  })
+
+  it('stops lifting after 10 ranks', () => {
+    expect(platformTop(0.45, 10)).toBeCloseTo(0.455, 10)
+    expect(platformTop(0.45, 25)).toBeCloseTo(0.455, 10)
+  })
+})
+
+describe('platformRank', () => {
+  it('ranks same-level, same-height platforms in document order', () => {
+    const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'ground', 0.45), floor('c', 'ground', 0.3)])
+
+    expect(platformRank(doc, 'a')).toBe(0)
+    expect(platformRank(doc, 'b')).toBe(1)
+    expect(platformRank(doc, 'c')).toBe(0)
+  })
+
+  it('ignores platforms on other levels', () => {
+    const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'l1', 0.45)])
+
+    expect(platformRank(doc, 'b')).toBe(0)
+  })
+
+  it('is 0 for a flat floor', () => {
+    const doc = docWith([floor('a', 'ground', 0), floor('b', 'ground', 0)])
+
+    expect(platformRank(doc, 'b')).toBe(0)
+  })
+})
+
+/** Whether the stored normal of each side quad points out of the solid: off the outline, away from its inside. */
+function sidesFacePoint(nodes: readonly Vec2[], top: number) {
+  const { positions, normals, indices } = platformSides(nodes, top)
+  for (let i = 0; i < nodes.length; i++) {
+    const a = nodes[i]
+    const b = nodes[(i + 1) % nodes.length]
+    const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
+    const nx = normals[i * 12]
+    const nz = normals[i * 12 + 2]
+    const outside = { x: mid.x + nx * 0.01, z: mid.z + nz * 0.01 }
+    const inside = { x: mid.x - nx * 0.01, z: mid.z - nz * 0.01 }
+    if (pointInPolygon(outside, nodes) || !pointInPolygon(inside, nodes)) return false
+  }
+  // The triangles must wind the same way as the stored normals, or the faces are culled from outside.
+  for (let t = 0; t < indices.length; t += 3) {
+    const v = (k: number) => [positions[indices[k] * 3], positions[indices[k] * 3 + 1], positions[indices[k] * 3 + 2]]
+    const [p0, p1, p2] = [v(t), v(t + 1), v(t + 2)]
+    const u = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]
+    const w = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]]
+    const cross = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+    const n = normals.slice(indices[t] * 3, indices[t] * 3 + 3)
+    if (cross[0] * n[0] + cross[1] * n[1] + cross[2] * n[2] <= 0) return false
+  }
+  return true
+}
+
+describe('platformSides', () => {
+  it('has one quad per edge, from the level floor up to the top', () => {
+    const { positions, indices } = platformSides(square, 0.5)
+
+    expect(positions.length / 3).toBe(16)
+    expect(indices.length).toBe(24)
+    const ys = Array.from(positions).filter((_, i) => i % 3 === 1)
+    expect(Math.min(...ys)).toBe(0)
+    expect(Math.max(...ys)).toBe(0.5)
+  })
+
+  it('faces every side out of a square, whichever way the outline winds', () => {
+    expect(sidesFacePoint(square, 0.5)).toBe(true)
+    expect(sidesFacePoint([...square].reverse(), 0.5)).toBe(true)
+  })
+
+  it('faces every side out of a concave L, whichever way the outline winds', () => {
+    expect(sidesFacePoint(L, 0.5)).toBe(true)
+    expect(sidesFacePoint([...L].reverse(), 0.5)).toBe(true)
+  })
+})
+
+describe('stepPlatformHeight', () => {
+  it('steps by 0.05 m', () => {
+    expect(stepPlatformHeight(0.45, 1)).toBe(0.5)
+    expect(stepPlatformHeight(0.45, -1)).toBe(0.4)
+    expect(stepPlatformHeight(0.1, 1)).toBe(0.15)
+  })
+
+  it('clamps to 0 and to the maximum', () => {
+    expect(stepPlatformHeight(0, -1)).toBe(0)
+    expect(stepPlatformHeight(PLATFORM_HEIGHT_MAX, 1)).toBe(PLATFORM_HEIGHT_MAX)
+  })
+
+  it('leaves no float drift after many steps', () => {
+    let h = 0
+    for (let i = 0; i < 9; i++) h = stepPlatformHeight(h, 1)
+    expect(h).toBe(0.45)
+  })
+})
+
+describe('formatPlatformHeight', () => {
+  it('reads flat at 0 and metres above', () => {
+    expect(formatPlatformHeight(0)).toBe('Flat')
+    expect(formatPlatformHeight(0.45)).toBe('0.45 m')
+  })
+})
+
+describe('handlePlaneY', () => {
+  it('is the top of a platform on the ground, and its level base plus height above', () => {
+    const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'l1', 0.3)])
+
+    expect(handlePlaneY(doc, doc.floors.a)).toBe(0.45)
+    expect(handlePlaneY(doc, doc.floors.b)).toBeCloseTo(3 + 0.3, 10)
+  })
+
+  it('is the level base for a flat floor', () => {
+    const doc = docWith([floor('a', 'ground', 0)])
+
+    expect(handlePlaneY(doc, doc.floors.a)).toBe(0)
+  })
+})
