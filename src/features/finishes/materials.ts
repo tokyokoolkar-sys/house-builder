@@ -3,6 +3,7 @@
 import { DoubleSide, FrontSide, MeshStandardMaterial } from 'three'
 import { resolveColor, type FinishFamily } from '../../core/finishes'
 import type { Finish } from '../../core/types'
+import { patternFor } from './patterns'
 import { finishTexture } from './textures'
 
 /** roughness, metalness; kinds not listed are matte (0.9, 0) */
@@ -16,6 +17,8 @@ const SURFACE: Record<FinishFamily, Record<string, [number, number]>> = {
 }
 
 const GLOW = 0.45
+/** close enough to the sRGB curve to undo a pattern's headroom */
+const SRGB_GAMMA = 2.2
 
 /** How a surface is shown, beyond what it is made of. */
 export interface Look {
@@ -30,18 +33,20 @@ export interface Look {
   doubleSided?: boolean
   /** leaves the pattern out: a membrane on a pitched roof draws plain */
   plain?: boolean
+  /** roughness and metalness instead of the kind's own (window and door metal is shinier, as in v5) */
+  surface?: readonly [number, number]
 }
 
 const cache = new Map<string, MeshStandardMaterial>()
 
 /** The shared material for this finish. The same object comes back for the same arguments. */
 export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, look: Look = {}): MeshStandardMaterial {
-  const { unit = 1, glow, tint, opacity = 1, doubleSided = false, plain = false } = look
+  const { unit = 1, glow, tint, opacity = 1, doubleSided = false, plain = false, surface } = look
   const color = resolveColor(finish.color)
-  const key = [family, finish.kind, color, unit, glow ?? '', tint ?? '', opacity, doubleSided, plain].join(':')
+  const key = [family, finish.kind, color, unit, glow ?? '', tint ?? '', opacity, doubleSided, plain, surface ?? ''].join(':')
   let material = cache.get(key)
   if (!material) {
-    const [roughness, metalness] = SURFACE[family][finish.kind] ?? [0.9, 0]
+    const [roughness, metalness] = surface ?? SURFACE[family][finish.kind] ?? [0.9, 0]
     const fade = opacity < 1
     material = new MeshStandardMaterial({
       color: tint ?? color,
@@ -55,6 +60,9 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
       depthWrite: !fade,
       side: doubleSided ? DoubleSide : FrontSide,
     })
+    // The pattern was stored darker by its headroom (sRGB); raise the colour by as much (linear).
+    const headroom = material.map ? patternFor(family, finish.kind)?.headroom : undefined
+    if (headroom) material.color.multiplyScalar(headroom ** SRGB_GAMMA)
     cache.set(key, material)
   }
   return material

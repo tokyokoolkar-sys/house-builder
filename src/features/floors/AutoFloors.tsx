@@ -91,23 +91,24 @@ const CEILING_DROP = 0.004
  * A room's ceiling: its polygon less the holes in the slab above, facing down, just under that slab's
  * underside. Drawn only, never picked. `above` is the floor of the level over the room.
  */
-function RoomCeiling({ room, ceiling, holes, above }: { room: Room; ceiling: WallFinish; holes: Vec2[][]; above: number }) {
+function RoomCeiling({ room, ceiling, holes, above, nest }: { room: Room; ceiling: WallFinish; holes: Vec2[][]; above: number; nest: number }) {
   const geometry = useMemo(() => ceilingGeometry(room.polygon, holes), [room.polygon, holes])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh
       geometry={geometry}
       material={slabEdgeFor(ceiling)}
-      position-y={above - SLAB_THICKNESS - CEILING_DROP}
+      position-y={above - SLAB_THICKNESS - CEILING_DROP - nest}
       receiveShadow
       raycast={noRaycast}
     />
   )
 }
 
-function CeilingOf({ levelId, room, holes, above }: { levelId: Id; room: Room; holes: Vec2[][]; above: number }) {
+/** `nest` lowers an inner room's ceiling under the outer one's, as its floor sits above (NEST_STEP). */
+function CeilingOf({ levelId, room, holes, above, nest }: { levelId: Id; room: Room; holes: Vec2[][]; above: number; nest: number }) {
   const { ceiling } = useRoomLook(levelId, room)
-  return <RoomCeiling room={room} ceiling={ceiling} holes={holes} above={above} />
+  return <RoomCeiling room={room} ceiling={ceiling} holes={holes} above={above} nest={nest} />
 }
 
 /** The ceilings of one level's rooms, under the slab of the level over it, while that is shown. */
@@ -116,8 +117,18 @@ function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
   const over = useLevelPlace(aboveId)
   const rooms = useRooms(levelId)
   const holes = useSlabHoles(aboveId)
+  const heights = useNestedHeights(rooms)
   if (here.relation === 'above' || over.relation === 'above') return null
-  return rooms.map((room) => <CeilingOf key={room.id} levelId={levelId} room={room} holes={holes} above={over.base} />)
+  return rooms.map((room) => (
+    <CeilingOf
+      key={room.id}
+      levelId={levelId}
+      room={room}
+      holes={holes}
+      above={over.base}
+      nest={heights.get(room.id)! - AUTO_FLOOR_Y}
+    />
+  ))
 }
 
 function LevelSlabs({ levelId }: { levelId: Id }) {

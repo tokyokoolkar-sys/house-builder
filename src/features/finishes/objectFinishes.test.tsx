@@ -1,6 +1,6 @@
 // Every kind of object drawn in its own finish: columns, stairs, railings, openings, platforms, roofs.
 import { act } from 'react'
-import { Mesh, MeshStandardMaterial } from 'three'
+import { Color, Mesh, MeshStandardMaterial } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
@@ -13,6 +13,7 @@ import { FloorsLayer } from '../floors/FloorsLayer'
 import { OpeningsLayer } from '../openings/OpeningsLayer'
 import { RoofsLayer } from '../roofs/RoofsLayer'
 import { ghostRoofMaterials, roofMaterialsFor } from '../roofs/roofMaterials'
+import { FLOOR_HEADROOM } from './patterns'
 import { StairsLayer } from '../stairs/StairsLayer'
 import { VoidsLayer } from '../voids/VoidsLayer'
 import { addOpening, docWith, wall as plainWall } from '../walls/testDocs'
@@ -161,7 +162,8 @@ describe('openings', () => {
     await open(house({ kind: 'metal', color: '#333333' }, { kind: 'wood', color: '#222222' }, 'windowSmall', 'modern'), <OpeningsLayer />)
     const frames = standard().filter((m) => m.material.color.getHexString() === '333333')
     expect(frames.length).toBeGreaterThan(3)
-    expect(new Set(frames.map((m) => m.material.metalness))).toEqual(new Set([0.1]))
+    // v5's steel frames: shinier than a column's metal.
+    expect(new Set(frames.map((m) => [m.material.roughness, m.material.metalness].join()))).toEqual(new Set(['0.4,0.6']))
     expect(standard().some((m) => m.material.color.getHexString() === 'cfe6ef' && m.material.transparent)).toBe(true)
   })
 
@@ -192,7 +194,8 @@ describe('platforms', () => {
     }
     await open(doc, <FloorsLayer />)
     const colours = standard().map((m) => m.material.color.getHexString())
-    expect(colours).toContain('aa0000')
+    // A floor pattern is stored darker by its headroom, so the top's colour is raised by as much.
+    expect(colours).toContain(new Color('#aa0000').multiplyScalar(FLOOR_HEADROOM ** 2.2).getHexString())
     expect(colours).toContain('00aa00')
     // The sides lie along their edges, in metres.
     const sides = standard().find((m) => m.material.color.getHexString() === '00aa00')!

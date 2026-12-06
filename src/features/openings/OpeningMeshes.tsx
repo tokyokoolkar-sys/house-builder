@@ -62,11 +62,15 @@ function fixedMaterial(part: 'brass' | 'glass', look: Look): MeshStandardMateria
   return material
 }
 
+/** v5's steel window frames: shinier than the columns' and stairs' steel. */
+const OPENING_METAL = [0.4, 0.6] as const
+
 /** A frame or leaf in the opening's own finish, glowing when selected and red when invalid. */
 const trimMaterial = (finish: TrimFinish, look: Look) =>
   surfaceMaterial('trim', finish, {
     glow: look === 'plain' ? undefined : look === 'invalid' ? COLOR_INVALID : COLOR_POP,
     tint: look === 'invalid' ? COLOR_INVALID : undefined,
+    surface: finish.kind === 'metal' ? OPENING_METAL : undefined,
   })
 
 /** What an opening's part is drawn in: the opening's frame or leaf finish, else the fixed brass or glass. */

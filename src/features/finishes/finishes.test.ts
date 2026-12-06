@@ -1,10 +1,10 @@
-import { CanvasTexture, FrontSide, DoubleSide } from 'three'
+import { CanvasTexture, Color, FrontSide, DoubleSide } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID, COLOR_POP, FLOOR_FINISH_KINDS, PALETTE_COLORS, WALL_FINISH_KINDS } from '../../core/constants'
 import { NATURAL } from '../../core/finishes'
 import { stubCanvas } from './canvasStub'
 import { surfaceMaterial } from './materials'
-import { isPlain, patternFor } from './patterns'
+import { FLOOR_HEADROOM, isPlain, patternFor } from './patterns'
 import { finishTexture } from './textures'
 import { finishThumbnail } from './thumbnails'
 
@@ -132,8 +132,11 @@ describe('surfaceMaterial', () => {
     expect(surfaceMaterial('wall', finish, { doubleSided: true }).side).toBe(DoubleSide)
   })
 
-  it('keeps each kind its own colour untinted, so a default finish looks as before', () => {
+  it('keeps each kind its own colour, raised by the headroom its floor pattern was stored with', () => {
     expect(NATURAL.floor.oak).toBe('#be9060')
-    expect(surfaceMaterial('floor', { kind: 'oak', color: NATURAL.floor.oak }).color.getHexString()).toBe('be9060')
+    const oak = surfaceMaterial('floor', { kind: 'oak', color: NATURAL.floor.oak }).color
+    const expected = new Color('#be9060').multiplyScalar(FLOOR_HEADROOM ** 2.2)
+    expect([oak.r, oak.g, oak.b]).toEqual([expected.r, expected.g, expected.b])
+    expect(surfaceMaterial('floor', { kind: 'carpet', color: '#a99f91' }).color.getHexString()).toBe('a99f91')
   })
 })

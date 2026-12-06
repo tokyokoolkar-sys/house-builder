@@ -9,7 +9,15 @@ export interface Pattern {
   /** metres of surface one tile covers */
   tile: number
   draw: (g: CanvasRenderingContext2D, size: number) => void
+  /**
+   * The canvas holds the pattern divided by this, so parts lighter than the middle colour survive;
+   * the material's colour is raised to match (finishGain). 1 when absent.
+   */
+  headroom?: number
 }
+
+/** How much lighter than the middle colour a neutralised floor may get: oak's lightest boards, tile glaze. */
+export const FLOOR_HEADROOM = 1.3
 
 /** Seeded, so every load paints the same surfaces. Same generator as src/scene/textures.ts. */
 export function mulberry32(seed: number): () => number {
@@ -138,14 +146,14 @@ const FLOOR_SIZE = 512
 /**
  * Turns a painted surface into a neutral pattern: each pixel divided by the surface's old middle colour (so
  * that pattern x that colour gives back the old look), averaged to grey so another colour tints it evenly,
- * and held at white at most.
+ * and divided by FLOOR_HEADROOM so the lighter boards and glaze are kept rather than cut at white.
  */
 function neutralize(g: CanvasRenderingContext2D, size: number, middle: [number, number, number]): void {
   const image = g.getImageData(0, 0, size, size)
   const { data } = image
   for (let i = 0; i < data.length; i += 4) {
     const ratio = (data[i] / middle[0] + data[i + 1] / middle[1] + data[i + 2] / middle[2]) / 3
-    const value = Math.min(255, Math.round(ratio * 255))
+    const value = Math.min(255, Math.round((ratio / FLOOR_HEADROOM) * 255))
     data[i] = data[i + 1] = data[i + 2] = value
   }
   g.putImageData(image, 0, 0)
@@ -458,10 +466,10 @@ const WALL_PATTERNS: Record<string, Pattern | null> = {
 }
 
 const FLOOR_PATTERNS: Record<string, Pattern | null> = {
-  oak: { size: FLOOR_SIZE, tile: 1, draw: drawOak },
-  tile: { size: FLOOR_SIZE, tile: 1, draw: drawTile },
-  stone: { size: FLOOR_SIZE, tile: 1, draw: drawStoneFloor },
-  concrete: { size: FLOOR_SIZE, tile: 1, draw: drawConcreteFloor },
+  oak: { size: FLOOR_SIZE, tile: 1, draw: drawOak, headroom: FLOOR_HEADROOM },
+  tile: { size: FLOOR_SIZE, tile: 1, draw: drawTile, headroom: FLOOR_HEADROOM },
+  stone: { size: FLOOR_SIZE, tile: 1, draw: drawStoneFloor, headroom: FLOOR_HEADROOM },
+  concrete: { size: FLOOR_SIZE, tile: 1, draw: drawConcreteFloor, headroom: FLOOR_HEADROOM },
   carpet: { size: 256, tile: 1, draw: drawCarpet },
   herringbone: { size: 256, tile: 0.4, draw: drawHerringbone },
 }

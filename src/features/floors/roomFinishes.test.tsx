@@ -91,6 +91,27 @@ describe('a room with a finish', () => {
     expect(box.max.x).toBeCloseTo(4, 3)
   })
 
+  it('hangs an inner room ceiling below the outer one, so the two never share a plane', async () => {
+    const doc = twoStoreys([pinned({ x: 0, z: 0 }, 'ground')])
+    const inner: [number, number][] = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]
+    inner.forEach(([x, z], i) => {
+      const [x2, z2] = inner[(i + 1) % 4]
+      doc.walls[`in${i}`] = { ...room('ground')[0], id: `in${i}`, a: { x, z }, b: { x: x2, z: z2 } }
+    })
+    await open('l1', doc)
+    const [small, large] = ceilings()
+      .map((ceiling) => worldBox(ceiling))
+      .sort((p, q) => p.max.x - q.max.x)
+    expect(ceilings()).toHaveLength(2)
+    expect(small.max.x).toBeCloseTo(1, 3)
+    expect(small.min.y).toBeLessThan(large.min.y - 1e-4)
+  })
+
   it('is never picked, and casts no shadow', async () => {
     await open('l1', twoStoreys())
     const [ceiling] = ceilings()
