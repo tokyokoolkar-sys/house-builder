@@ -29,22 +29,22 @@ describe('openingParts', () => {
 
   it('gives a door a leaf and a handle, and no glass', () => {
     const parts = openingParts(OPENING_PRESETS.door, false)
-    expect(ofMaterial(parts, 'wood')).toHaveLength(1)
+    expect(ofMaterial(parts, 'leaf')).toHaveLength(1)
     expect(ofMaterial(parts, 'brass')).toHaveLength(1)
     expect(ofMaterial(parts, 'glass')).toHaveLength(0)
   })
 
   it('gives a double door two leaves and two handles', () => {
     const parts = openingParts(OPENING_PRESETS.doubleDoor, false)
-    expect(ofMaterial(parts, 'wood')).toHaveLength(2)
+    expect(ofMaterial(parts, 'leaf')).toHaveLength(2)
     expect(ofMaterial(parts, 'brass')).toHaveLength(2)
   })
 
   it('moves the leaf to the other face and the handle to the other hand when flipped', () => {
     const plain = openingParts(OPENING_PRESETS.door, false)
     const flipped = openingParts(OPENING_PRESETS.door, true)
-    const [leaf] = ofMaterial(plain, 'wood')
-    const [leafFlipped] = ofMaterial(flipped, 'wood')
+    const [leaf] = ofMaterial(plain, 'leaf')
+    const [leafFlipped] = ofMaterial(flipped, 'leaf')
     expect(Math.sign(leafFlipped.position[2])).toBe(-Math.sign(leaf.position[2]))
     const [handle] = ofMaterial(plain, 'brass')
     const [handleFlipped] = ofMaterial(flipped, 'brass')
@@ -53,7 +53,7 @@ describe('openingParts', () => {
   })
 
   it('puts a single door leaf above the floor', () => {
-    const [leaf] = ofMaterial(openingParts(OPENING_PRESETS.door, false), 'wood')
+    const [leaf] = ofMaterial(openingParts(OPENING_PRESETS.door, false), 'leaf')
     expect(leaf.position[1] - leaf.size[1] / 2).toBeGreaterThan(-OPENING_PRESETS.door.height / 2)
   })
 
@@ -79,30 +79,30 @@ describe('holes and modern windows', () => {
     expect(openingParts({ ...modern, fill: 'none' }, false)).toEqual([])
   })
 
-  it('frames modern glass in 3 cm steel with no sill ledge', () => {
+  it('frames modern glass 3 cm thin with no sill ledge', () => {
     const parts = openingParts(modern, false)
-    expect(ofMaterial(parts, 'frame')).toHaveLength(0)
     // Nothing reaches past the hole: no ledge.
     for (const part of parts) {
       expect(Math.abs(part.position[0]) + part.size[0] / 2).toBeLessThanOrEqual(modern.width / 2 + 1e-9)
       expect(Math.abs(part.position[1]) + part.size[1] / 2).toBeLessThanOrEqual(modern.height / 2 + 1e-9)
     }
-    const members = ofMaterial(parts, 'steel').filter((part) => part.size[2] === FRAME_DEPTH)
+    const members = ofMaterial(parts, 'frame').filter((part) => part.size[2] === FRAME_DEPTH)
     expect(members.map((part) => Math.min(part.size[0], part.size[1]))).toEqual([0.03, 0.03, 0.03, 0.03])
   })
 
   it('divides modern 4 x 2 glass with three upright and one level 2 cm bar', () => {
-    const bars = ofMaterial(openingParts(modern, false), 'steel').filter((part) => part.size[2] < FRAME_DEPTH)
+    const bars = ofMaterial(openingParts(modern, false), 'frame').filter((part) => part.size[2] < FRAME_DEPTH)
     expect(bars.filter((bar) => bar.size[0] === 0.02).map((bar) => bar.position[0])).toHaveLength(3)
     expect(bars.filter((bar) => bar.size[1] === 0.02)).toHaveLength(1)
     expect(ofMaterial(openingParts(modern, false), 'glass')).toHaveLength(1)
   })
 
-  it('leaves a classic window with its frame and ledge, and a door without steel', () => {
+  it('leaves a classic window with its 5 cm frame and ledge, and a door with its own frame whatever the style', () => {
     const classic = openingParts({ ...modern, style: 'classic' }, false)
-    expect(ofMaterial(classic, 'steel')).toHaveLength(0)
     expect(classic.some((part) => part.size[0] > modern.width)).toBe(true)
-    expect(ofMaterial(openingParts({ ...OPENING_PRESETS.door, style: 'modern' }, false), 'steel')).toHaveLength(0)
+    const jamb = (parts: OpeningPart[]) => ofMaterial(parts, 'frame')[0].size[0]
+    expect(jamb(classic)).toBe(0.05)
+    expect(jamb(openingParts({ ...OPENING_PRESETS.door, style: 'modern' }, false))).toBe(0.05)
   })
 
   it('keeps a resized door leaf and handle inside the new hole, the handle 1 m up', () => {
@@ -111,7 +111,7 @@ describe('holes and modern windows', () => {
       { ...OPENING_PRESETS.door, width: 2, height: 2.6 },
     ]) {
       const parts = openingParts(spec, false)
-      const [leaf] = ofMaterial(parts, 'wood')
+      const [leaf] = ofMaterial(parts, 'leaf')
       const [handle] = ofMaterial(parts, 'brass')
       expect(leaf.size[1]).toBeCloseTo(spec.height - 0.055)
       expect(leaf.size[0]).toBeCloseTo(spec.width - 0.11)

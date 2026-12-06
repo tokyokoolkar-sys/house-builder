@@ -8,6 +8,7 @@ import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { uprightFaceUVs } from '../finishes/uv'
 import { wallMaterial } from '../walls/materials'
 import { useFloorGeometry, useStairHoles } from './floorGeometry'
 import { floorMaterial, previewMaterial } from './materials'
@@ -83,7 +84,9 @@ function Handle({ floorId, index, at, y, handlers }: HandleProps) {
  * Casts and receives shadows; picked on either face.
  */
 function PlatformBody({ nodes, top, geometry, floor, surface }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface }) {
-  const sides = usePlatformSides(nodes, top)
+  const built = usePlatformSides(nodes, top)
+  // The sides come without texture coordinates: lay the pattern along each of them, in metres.
+  const sides = useMemo(() => uprightFaceUVs(built), [built])
   return (
     <>
       <mesh geometry={geometry} material={floorMaterial(floor.finish)} castShadow receiveShadow {...surface} />

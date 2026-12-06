@@ -1,11 +1,12 @@
 // A wall as upright prisms, for walls a box cannot draw: curved ones and mitred ends.
 import { WALL_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
-import type { Opening, Vec2, Wall } from '../../core/types'
+import type { Opening, Vec2, Wall, WallFinish } from '../../core/types'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { arcLength, arcOf, leftNormalAt, pointAt, sampleCount } from './arc'
 import type { HalfPlane, Join, Region, WallEnd } from './joins'
 import { TOLERANCE } from './planar'
-import { wallBoxes, type WallBox } from './wallShape'
+import { bandSplits, finishesAt, wallBoxes, type WallBox } from './wallShape'
 
 /** which paint an upright face takes; null for a seam inside the wall, which is not drawn */
 export type FaceKind = 'chalk' | 'left' | 'right' | null
@@ -13,6 +14,8 @@ export type FaceKind = 'chalk' | 'left' | 'right' | null
 export interface Corner extends Vec2 {
   /** the face from this corner to the next */
   face: FaceKind
+  /** metres along the wall's arc where this corner stands, for the face's texture; missing counts as 0 */
+  s?: number
 }
 
 /** A convex outline (positive signedArea) held between two heights. */
@@ -53,7 +56,8 @@ function clip(corners: Corner[], { nx, nz, min }: HalfPlane, edge: FaceKind = 'c
     const t = d1 / (d1 - d2)
     const cut = { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t }
     // Leaving, the next edge runs along the cut; entering, along the rest of this one.
-    kept.push({ ...cut, face: inside ? edge : from.face })
+    const s = from.s !== undefined && to.s !== undefined ? from.s + (to.s - from.s) * t : undefined
+    kept.push({ ...cut, face: inside ? edge : from.face, ...(s === undefined ? {} : { s }) })
   })
   return kept
 }
@@ -113,7 +117,7 @@ export function wallPrisms(
   const atB = asJoin(ends[1], wall, true, length)
   const prisms: Prism[] = []
 
-  for (const box of wallBoxes(length, openings, cutHeight, [0, 0], floor)) {
+  for (const box of wallBoxes(length, openings, cutHeight, [0, 0], floor, bandSplits(wall))) {
     const along = stations(wall, length, box)
     if (box.from <= TOLERANCE && atA.reach > 0) along.unshift(-atA.reach)
     if (box.to >= length - TOLERANCE && atB.reach > 0) along.push(length + atB.reach)
@@ -123,10 +127,10 @@ export function wallPrisms(
       const [l0, r0] = section(wall, length, s0)
       const [l1, r1] = section(wall, length, s1)
       let corners: Corner[] = [
-        { ...l0, face: 'left' },
-        { ...l1, face: i + 2 === along.length ? 'chalk' : null },
-        { ...r1, face: 'right' },
-        { ...r0, face: i === 0 ? 'chalk' : null },
+        { ...l0, face: 'left', s: s0 },
+        { ...l1, face: i + 2 === along.length ? 'chalk' : null, s: s1 },
+        { ...r1, face: 'right', s: s1 },
+        { ...r0, face: i === 0 ? 'chalk' : null, s: s0 },
       ]
       let planes: HalfPlane[]
       let unions: Region[][] = []
@@ -153,23 +157,64 @@ export function wallPrisms(
 /** material order of the mesh built from prisms */
 export const PRISM_FACES = ['chalk', 'left', 'right'] as const
 
+type Face = (typeof PRISM_FACES)[number]
+/** x, y, z, and metres along the wall */
+type Point = [x: number, y: number, z: number, s: number]
+
+/** Every triangle of the prisms, with the face it belongs to and the prism that made it. */
+function* prismFaces(prisms: readonly Prism[]): Generator<{ face: Face; prism: Prism; points: [Point, Point, Point] }> {
+  for (const prism of prisms) {
+    const { corners, bottom, top } = prism
+    const point = (i: number, y: number): Point => [corners[i].x, y, corners[i].z, corners[i].s ?? 0]
+    // Top and bottom, wound to face up and down.
+    for (let i = 1; i + 1 < corners.length; i++) {
+      yield { face: 'chalk', prism, points: [point(0, top), point(i + 1, top), point(i, top)] }
+      yield { face: 'chalk', prism, points: [point(0, bottom), point(i, bottom), point(i + 1, bottom)] }
+    }
+    for (let i = 0; i < corners.length; i++) {
+      const { face } = corners[i]
+      if (face === null) continue
+      const next = (i + 1) % corners.length
+      yield { face, prism, points: [point(i, bottom), point(next, top), point(next, bottom)] }
+      yield { face, prism, points: [point(i, bottom), point(i, top), point(next, top)] }
+    }
+  }
+}
+
 /** Triangle corners (x, y, z, ...) for each of PRISM_FACES in turn. */
 export function prismTriangles(prisms: readonly Prism[]): [chalk: number[], left: number[], right: number[]] {
   const groups: [number[], number[], number[]] = [[], [], []]
-  for (const { corners, bottom, top } of prisms) {
-    const point = (i: number, y: number) => [corners[i].x, y, corners[i].z]
-    // Top and bottom, wound to face up and down.
-    for (let i = 1; i + 1 < corners.length; i++) {
-      groups[0].push(...point(0, top), ...point(i + 1, top), ...point(i, top))
-      groups[0].push(...point(0, bottom), ...point(i, bottom), ...point(i + 1, bottom))
-    }
-    corners.forEach(({ face }, i) => {
-      if (face === null) return
-      const next = (i + 1) % corners.length
-      const group = groups[PRISM_FACES.indexOf(face)]
-      group.push(...point(i, bottom), ...point(next, top), ...point(next, bottom))
-      group.push(...point(i, bottom), ...point(i, top), ...point(next, top))
-    })
+  for (const { face, points } of prismFaces(prisms)) {
+    for (const [x, y, z] of points) groups[PRISM_FACES.indexOf(face)].push(x, y, z)
   }
   return groups
+}
+
+/** The triangles that wear one finish: x, y, z per corner, and u, v in metres (along the wall, up it). */
+export interface Surface {
+  finish: WallFinish
+  positions: number[]
+  uvs: number[]
+}
+
+/**
+ * The prisms' triangles grouped by what they wear: the chalk of the ends and top, and each side's finish,
+ * or its lower band's where the prism stands wholly within the band. Pieces are cut at the band's top
+ * (see bandSplits), so no prism spans two finishes.
+ */
+export function prismSurfaces(prisms: readonly Prism[], wall: Wall): Surface[] {
+  const surfaces = new Map<string, Surface>()
+  const end = DEFAULT_FINISH.wall()
+  for (const { face, prism, points } of prismFaces(prisms)) {
+    const finish = face === 'chalk' ? end : finishesAt(wall, prism.top)[face]
+    const key = `${finish.kind}:${finish.color}`
+    let surface = surfaces.get(key)
+    if (!surface) surfaces.set(key, (surface = { finish, positions: [], uvs: [] }))
+    // Only the faces that wear a pattern need coordinates; the chalk's are never read.
+    for (const [x, y, z, s] of points) {
+      surface.positions.push(x, y, z)
+      surface.uvs.push(s, y)
+    }
+  }
+  return [...surfaces.values()]
 }

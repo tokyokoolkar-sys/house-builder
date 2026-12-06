@@ -1,14 +1,13 @@
 // The solid of one wall: v1's boxes where they will do, else prisms.
 import { useEffect, useMemo } from 'react'
-import { BufferGeometry, Float32BufferAttribute, Mesh, type Material } from 'three'
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Mesh, type Material } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
-import { DEFAULT_FINISH } from '../../core/finishes'
-import type { Opening, Wall, WallFinish } from '../../core/types'
+import type { Opening, Side, Wall, WallFinish } from '../../core/types'
 import { arcOf } from './arc'
-import { prismTriangles, wallPrisms } from './footprint'
+import { prismSurfaces, wallPrisms } from './footprint'
 import type { Band, WallEnd } from './joins'
 import { wallRotationY } from './wallMath'
-import { boxesFor, faceFinishes } from './wallShape'
+import { boxesFor, faceFinishes, finishesAt, type WallBox } from './wallShape'
 
 export interface WallBodyProps {
   wall: Wall
@@ -24,31 +23,63 @@ export interface WallBodyProps {
   raycast?: Mesh['raycast']
 }
 
-/** a wall's ends and top */
-const END_FINISH = DEFAULT_FINISH.wall()
-
 // Always passed to the meshes, never left undefined, so that an inert wall can become pickable again.
 const meshRaycast = Mesh.prototype.raycast
 
 function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, raycast = meshRaycast }: WallBodyProps) {
-  const geometry = useMemo(() => {
-    const groups = prismTriangles(wallPrisms(wall, openings, cutHeight, ends, floor))
+  const { geometry, finishes } = useMemo(() => {
+    const surfaces = prismSurfaces(wallPrisms(wall, openings, cutHeight, ends, floor), wall)
     const built = new BufferGeometry()
-    built.setAttribute('position', new Float32BufferAttribute(groups.flat(), 3))
+    built.setAttribute('position', new Float32BufferAttribute(surfaces.flatMap((surface) => surface.positions), 3))
+    built.setAttribute('uv', new Float32BufferAttribute(surfaces.flatMap((surface) => surface.uvs), 2))
     let start = 0
-    groups.forEach((group, i) => {
-      built.addGroup(start, group.length / 3, i)
-      start += group.length / 3
+    surfaces.forEach((surface, i) => {
+      built.addGroup(start, surface.positions.length / 3, i)
+      start += surface.positions.length / 3
     })
     built.computeVertexNormals()
-    return built
+    return { geometry: built, finishes: surfaces.map((surface) => surface.finish) }
   }, [wall, openings, cutHeight, ends, floor])
   useEffect(() => () => geometry.dispose(), [geometry])
 
-  // In the order of PRISM_FACES.
-  const materials = [END_FINISH, wall.finish.left, wall.finish.right].map(materialFor)
   return (
-    <mesh geometry={geometry} material={materials} castShadow={shadows} receiveShadow={shadows} raycast={raycast} />
+    <mesh
+      geometry={geometry}
+      material={finishes.map(materialFor)}
+      castShadow={shadows}
+      receiveShadow={shadows}
+      raycast={raycast}
+    />
+  )
+}
+
+/** A box of the wall with its texture laid in metres: along the wall from its a end, and up from its floor. */
+function boxGeometry({ from, to, bottom, top }: WallBox): BoxGeometry {
+  const geometry = new BoxGeometry(to - from, top - bottom, WALL_THICKNESS)
+  const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
+  const uv = geometry.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) {
+    // Only the two faces of the wall wear a pattern; the ends and top are chalk.
+    if (Math.abs(normal.getZ(i)) < 0.5) continue
+    uv.setXY(i, (from + to) / 2 + position.getX(i), (bottom + top) / 2 + position.getY(i))
+  }
+  return geometry
+}
+
+function WallBoxMesh({ box, finish, material, shadows, raycast }: { box: WallBox; finish: Record<Side, WallFinish>; material: (finish: WallFinish) => Material; shadows?: boolean; raycast: Mesh['raycast'] }) {
+  const { from, to, bottom, top } = box
+  const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }), [from, to, bottom, top])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <mesh
+      position={[(from + to) / 2, (bottom + top) / 2, 0]}
+      geometry={geometry}
+      material={faceFinishes(finish).map(material)}
+      castShadow={shadows}
+      receiveShadow={shadows}
+      raycast={raycast}
+    />
   )
 }
 
@@ -57,20 +88,17 @@ export function WallBody(props: WallBodyProps) {
   const [atA, atB] = ends
   if (arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
-  const materials = faceFinishes(wall.finish).map(materialFor)
   return (
     <group position={[wall.a.x, 0, wall.a.z]} rotation-y={wallRotationY(wall)}>
-      {boxesFor(wall, openings, cutHeight, [atA, atB], floor).map(({ from, to, bottom, top }, i) => (
-        <mesh
+      {boxesFor(wall, openings, cutHeight, [atA, atB], floor).map((box, i) => (
+        <WallBoxMesh
           key={i}
-          position={[(from + to) / 2, (bottom + top) / 2, 0]}
-          material={materials}
-          castShadow={shadows}
-          receiveShadow={shadows}
+          box={box}
+          finish={finishesAt(wall, box.top)}
+          material={materialFor}
+          shadows={shadows}
           raycast={raycast}
-        >
-          <boxGeometry args={[to - from, top - bottom, WALL_THICKNESS]} />
-        </mesh>
+        />
       ))}
     </group>
   )

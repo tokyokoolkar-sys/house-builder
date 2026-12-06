@@ -1,14 +1,16 @@
 // Every opening in the house, with its pointer handling and its drag.
 import type { ThreeEvent } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
-import { Mesh, MeshStandardMaterial } from 'three'
+import { useEffect, useMemo, useRef } from 'react'
+import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Opening, ToolId, Wall } from '../../core/types'
+import type { Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
-import { openingParts, type PartMaterial } from './openingModel'
+import { surfaceMaterial } from '../finishes/materials'
+import { metricUVs } from '../finishes/uv'
+import { openingParts, type OpeningPart } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
 import { isDragging, releaseOffset } from './drag'
@@ -29,31 +31,25 @@ const GLASS_OPACITY = 0.35
 // Drawn only, never picked: an opening on a level below the active one takes no pointer events.
 const noRaycast = () => null
 
-const COLORS: Record<PartMaterial, string> = {
-  frame: '#f6f1e7',
-  wood: '#b98a5e',
-  brass: '#c9a54a',
-  glass: '#cfe6ef',
-  steel: '#1f2226',
+/** the handles' brass and the glass: the parts that take no finish */
+const FIXED: Record<'brass' | 'glass', { color: string; roughness: number; metalness: number }> = {
+  brass: { color: '#c9a54a', roughness: 0.4, metalness: 0.6 },
+  glass: { color: '#cfe6ef', roughness: 0.85, metalness: 0 },
 }
-
-/** roughness and metalness; the rest are matte */
-const FINISH: Partial<Record<PartMaterial, [number, number]>> = { brass: [0.4, 0.6], steel: [0.4, 0.6] }
 
 /** 'invalid' is a selected opening that stands higher than it may (limit.ts). */
 type Look = 'plain' | 'selected' | 'invalid'
 
-// One material per part kind and look, shared by every opening.
+// One material per fixed part and look, shared by every opening.
 const cache = new Map<string, MeshStandardMaterial>()
-function materialFor(part: PartMaterial, look: Look): MeshStandardMaterial {
+function fixedMaterial(part: 'brass' | 'glass', look: Look): MeshStandardMaterial {
   const key = `${part}:${look}`
   let material = cache.get(key)
   if (!material) {
     const glass = part === 'glass'
     material = new MeshStandardMaterial({
-      color: look === 'invalid' ? COLOR_INVALID : COLORS[part],
-      roughness: FINISH[part]?.[0] ?? 0.85,
-      metalness: FINISH[part]?.[1] ?? 0,
+      ...FIXED[part],
+      color: look === 'invalid' ? COLOR_INVALID : FIXED[part].color,
       emissive: look === 'plain' ? '#000000' : look === 'invalid' ? COLOR_INVALID : COLOR_POP,
       emissiveIntensity: look === 'plain' ? 0 : SELECTED_GLOW,
       transparent: glass,
@@ -64,6 +60,37 @@ function materialFor(part: PartMaterial, look: Look): MeshStandardMaterial {
     cache.set(key, material)
   }
   return material
+}
+
+/** A frame or leaf in the opening's own finish, glowing when selected and red when invalid. */
+const trimMaterial = (finish: TrimFinish, look: Look) =>
+  surfaceMaterial('trim', finish, {
+    glow: look === 'plain' ? undefined : look === 'invalid' ? COLOR_INVALID : COLOR_POP,
+    tint: look === 'invalid' ? COLOR_INVALID : undefined,
+  })
+
+/** What an opening's part is drawn in: the opening's frame or leaf finish, else the fixed brass or glass. */
+function partMaterial(part: OpeningPart, { frame, leaf }: Pick<Opening, 'frame' | 'leaf'>, look: Look) {
+  if (part.material === 'frame') return trimMaterial(frame, look)
+  if (part.material === 'leaf') return trimMaterial(leaf, look)
+  return fixedMaterial(part.material, look)
+}
+
+/** A box part, its texture laid in metres. */
+function PartMesh({ part, material, inert }: { part: OpeningPart; material: MeshStandardMaterial; inert: boolean }) {
+  const [x, y, z] = part.size
+  const geometry = useMemo(() => metricUVs(new BoxGeometry(x, y, z)), [x, y, z])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <mesh
+      position={part.position}
+      geometry={geometry}
+      material={material}
+      castShadow={part.castShadow}
+      receiveShadow
+      raycast={inert ? noRaycast : Mesh.prototype.raycast}
+    />
+  )
 }
 
 /**
@@ -170,16 +197,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
         onPointerUp={releaseDrag}
       >
         {parts.map((part, i) => (
-          <mesh
-            key={i}
-            position={part.position}
-            material={materialFor(part.material, look)}
-            castShadow={part.castShadow}
-            receiveShadow
-            raycast={inert ? noRaycast : Mesh.prototype.raycast}
-          >
-            <boxGeometry args={part.size} />
-          </mesh>
+          <PartMesh key={i} part={part} material={partMaterial(part, opening, look)} inert={inert} />
         ))}
       </group>
     </group>

@@ -1,25 +1,25 @@
-// Oak floors for every room the walls enclose: flat on the ground, slabs on the levels
-// above. Derived, never stored. Under the select tool a click selects the room (v6).
+// Floors and ceilings for every room the walls enclose: flat on the ground, slabs on the levels
+// above, a ceiling under each slab. Derived, never stored; each room wears the finishes pinned in it
+// (oak and chalk when none). Under the select tool a click selects the room (v6).
 import type { ThreeEvent } from '@react-three/fiber'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Mesh } from 'three'
 import { useShallow } from 'zustand/react/shallow'
-import { AUTO_FLOOR_Y, FLOOR_Y, GROUND_LEVEL_ID } from '../../core/constants'
-import { DEFAULT_FINISH } from '../../core/finishes'
+import { AUTO_FLOOR_Y, FLOOR_Y, GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Vec2, Wall } from '../../core/types'
+import type { Id, Vec2, Wall, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
 import { useRooms, type Room } from '../walls'
+import { ceilingGeometry } from './ceilingGeometry'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
-import { floorMaterial } from './materials'
+import { floorMaterial, slabEdgeFor } from './materials'
 import { slabOutline, tallInto } from './slab'
 import { SlabMesh } from './SlabMesh'
 
-/** until v6 room finishes are drawn */
-const ROOM_FLOOR = DEFAULT_FINISH.floor()
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
 const noRaycast = () => null
@@ -60,24 +60,64 @@ function useRoomPick(levelId: Id): RoomPick {
   return { onClick: selecting ? select : undefined, raycast: selecting ? Mesh.prototype.raycast : noRaycast }
 }
 
-function RoomFloor({ polygon, y }: { polygon: Vec2[]; y: number }) {
-  const geometry = useFloorGeometry(polygon, y)
+function RoomFloor({ room, y }: { room: Room; y: number }) {
+  const geometry = useFloorGeometry(room.polygon, y)
   const pick = useRoomPick(GROUND_LEVEL_ID)
-  return <mesh geometry={geometry} material={floorMaterial(ROOM_FLOOR)} receiveShadow {...pick} />
+  const { floor } = useRoomLook(GROUND_LEVEL_ID, room)
+  return <mesh geometry={geometry} material={floorMaterial(floor)} receiveShadow {...pick} />
 }
 
 interface RoomSlabProps {
   levelId: Id
-  polygon: Vec2[]
+  room: Room
   holes: Vec2[][]
   top: number
   tall: Wall[]
 }
 
-function RoomSlab({ levelId, polygon, holes, top, tall }: RoomSlabProps) {
-  const outline = useMemo(() => slabOutline(polygon, tall), [polygon, tall])
+function RoomSlab({ levelId, room, holes, top, tall }: RoomSlabProps) {
+  const outline = useMemo(() => slabOutline(room.polygon, tall), [room.polygon, tall])
   const pick = useRoomPick(levelId)
-  return <SlabMesh outline={outline} holes={holes} top={top} material={ROOM_FLOOR} {...pick} />
+  const { floor } = useRoomLook(levelId, room)
+  // The ceiling colour of the room below also paints this slab's edge.
+  const edge = useSlabEdge(levelId, room.polygon)
+  return <SlabMesh outline={outline} holes={holes} top={top} material={floor} edge={edge} {...pick} />
+}
+
+/** How far a ceiling hangs below the slab's underside, so the two do not fight for the same pixels. */
+const CEILING_DROP = 0.004
+
+/**
+ * A room's ceiling: its polygon less the holes in the slab above, facing down, just under that slab's
+ * underside. Drawn only, never picked. `above` is the floor of the level over the room.
+ */
+function RoomCeiling({ room, ceiling, holes, above }: { room: Room; ceiling: WallFinish; holes: Vec2[][]; above: number }) {
+  const geometry = useMemo(() => ceilingGeometry(room.polygon, holes), [room.polygon, holes])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <mesh
+      geometry={geometry}
+      material={slabEdgeFor(ceiling)}
+      position-y={above - SLAB_THICKNESS - CEILING_DROP}
+      receiveShadow
+      raycast={noRaycast}
+    />
+  )
+}
+
+function CeilingOf({ levelId, room, holes, above }: { levelId: Id; room: Room; holes: Vec2[][]; above: number }) {
+  const { ceiling } = useRoomLook(levelId, room)
+  return <RoomCeiling room={room} ceiling={ceiling} holes={holes} above={above} />
+}
+
+/** The ceilings of one level's rooms, under the slab of the level over it, while that is shown. */
+function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
+  const here = useLevelPlace(levelId)
+  const over = useLevelPlace(aboveId)
+  const rooms = useRooms(levelId)
+  const holes = useSlabHoles(aboveId)
+  if (here.relation === 'above' || over.relation === 'above') return null
+  return rooms.map((room) => <CeilingOf key={room.id} levelId={levelId} room={room} holes={holes} above={over.base} />)
 }
 
 function LevelSlabs({ levelId }: { levelId: Id }) {
@@ -93,7 +133,7 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
         <RoomSlab
           key={room.id}
           levelId={levelId}
-          polygon={room.polygon}
+          room={room}
           holes={holes}
           top={heights.get(room.id)!}
           tall={tall}
@@ -107,13 +147,17 @@ export function AutoFloors() {
   const rooms = useRooms(GROUND_LEVEL_ID)
   const heights = useNestedHeights(rooms)
   const upper = useHouse(useShallow((s) => s.doc.levels.slice(1).map((level) => level.id)))
+  const levelIds = useHouse(useShallow((s) => s.doc.levels.map((level) => level.id)))
   return (
     <>
       {rooms.map((room) => (
-        <RoomFloor key={room.id} polygon={room.polygon} y={heights.get(room.id)!} />
+        <RoomFloor key={room.id} room={room} y={heights.get(room.id)!} />
       ))}
       {upper.map((levelId) => (
         <LevelSlabs key={levelId} levelId={levelId} />
+      ))}
+      {levelIds.slice(0, -1).map((levelId, i) => (
+        <LevelCeilings key={levelId} levelId={levelId} aboveId={levelIds[i + 1]} />
       ))}
     </>
   )

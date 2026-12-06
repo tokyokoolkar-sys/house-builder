@@ -18,7 +18,6 @@ vi.mock('@react-three/drei', () => ({
   Edges: () => null,
   Line: () => null,
 }))
-vi.mock('./shingles', () => ({ shingleTexture: () => new Texture() }))
 vi.mock('../floors/textures', () => ({
   floorTexture: () => new Texture(),
   floorThumbnail: () => '',

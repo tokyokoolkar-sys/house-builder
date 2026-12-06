@@ -1,6 +1,6 @@
 // The voids feature in a scene: drawing, selecting, reshaping, its card and its railing.
 import { act, useEffect, type ReactElement } from 'react'
-import { Mesh, Texture, type Color, type MeshStandardMaterial } from 'three'
+import { Mesh, Texture, type BoxGeometry, type Color, type MeshStandardMaterial } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_POP, FLOOR_Y, RAILING_HEIGHT } from '../../core/constants'
 import { parseDoc } from '../../core/save'
@@ -366,7 +366,12 @@ describe('the selected void card', () => {
 })
 
 describe('the railing', () => {
-  const heights = () => boxes().map((m) => where(m).y + m.scale.y / 2)
+  /** a part's box: along, up, across (each part is a box of its own size, so its texture is not stretched) */
+  const sizeOf = (m: Mesh): [number, number, number] => {
+    const { width, height, depth } = (m.geometry as BoxGeometry).parameters
+    return [width, height, depth]
+  }
+  const heights = () => boxes().map((m) => where(m).y + sizeOf(m)[1] / 2)
 
   it("stands on the void's level, its rail's top at 1 m, along the open edges", async () => {
     await open()
@@ -387,7 +392,7 @@ describe('the railing', () => {
     }
     await open({ doc })
     /** along, up, across, and the height of the underside above the level floor */
-    const parts = boxes().map((m) => [...m.scale.toArray(), where(m).y - m.scale.y / 2 - BASE].map((n) => Number(n.toFixed(3))))
+    const parts = boxes().map((m) => [...sizeOf(m), where(m).y - sizeOf(m)[1] / 2 - BASE].map((n) => Number(n.toFixed(3))))
     expect(new Set(parts.map((p) => JSON.stringify(p)))).toEqual(
       new Set([
         JSON.stringify([0.04, 0.96, 0.04, 0]),
@@ -397,7 +402,7 @@ describe('the railing', () => {
     )
     const colour = (m: Mesh) => (m.material as MeshStandardMaterial).color.getHexString()
     for (const m of boxes()) {
-      const glassy = m.scale.z < 0.02
+      const glassy = sizeOf(m)[2] < 0.02
       expect(colour(m)).toBe(glassy ? 'cfe6ef' : '6e757d')
       expect((m.material as MeshStandardMaterial).transparent).toBe(glassy)
     }

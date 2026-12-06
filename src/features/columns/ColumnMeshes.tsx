@@ -2,33 +2,36 @@
 // under other tools they neither react nor block, so the wall, ground or roof behind gets the event.
 import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
-import { memo } from 'react'
-import { Mesh, Plane, Vector3 } from 'three'
+import { memo, useEffect, useMemo } from 'react'
+import { BoxGeometry, CylinderGeometry, Mesh, Plane, Vector3 } from 'three'
 import { COLOR_POP } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Column, ColumnSection } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { surfaceMaterial } from '../finishes/materials'
+import { metricUVs, roundUVs } from '../finishes/uv'
 import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
 
 const ROUND_SIDES = 24
-// Lighter and less metallic than true steel: the scene has no environment map to reflect,
-// so a fully metallic dark grey renders as a flat black silhouette.
-const STEEL = '#6e757d'
 const noRaycast = () => null
 
 /** Re-levelled to the press's height on every move, so the grip stays where it was taken. */
 const gripPlane = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
-/** The column's solid, standing on y = 0. Shared with the placement ghost. */
+/** The column's solid, standing on y = 0, its texture laid in metres. Shared with the placement ghost. */
 export function ColumnGeometry({ section, width, height }: { section: ColumnSection; width: number; height: number }) {
-  return section === 'round' ? (
-    <cylinderGeometry args={[width / 2, width / 2, height, ROUND_SIDES]} />
-  ) : (
-    <boxGeometry args={[width, height, width]} />
+  const geometry = useMemo(
+    () =>
+      section === 'round'
+        ? roundUVs(new CylinderGeometry(width / 2, width / 2, height, ROUND_SIDES), width, height)
+        : metricUVs(new BoxGeometry(width, height, width)),
+    [section, width, height],
   )
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return <primitive object={geometry} attach="geometry" />
 }
 
 function ColumnMesh({ column }: { column: Column }) {
@@ -76,6 +79,7 @@ function ColumnMesh({ column }: { column: Column }) {
   return (
     <mesh
       position={[drawn.at.x, place.base + height / 2, drawn.at.z]}
+      material={surfaceMaterial('trim', drawn.finish)}
       castShadow
       receiveShadow
       // Mesh.prototype.raycast is the default; the no-op keeps the column out of other tools' picks.
@@ -85,7 +89,6 @@ function ColumnMesh({ column }: { column: Column }) {
       onPointerMove={selecting ? move : undefined}
     >
       <ColumnGeometry section={drawn.section} width={drawn.width} height={height} />
-      <meshStandardMaterial color={STEEL} metalness={0.1} roughness={0.45} />
       {/* Above the 15° between a round column's 24 sides, so only its rims are outlined. */}
       {selected ? <Edges color={COLOR_POP} lineWidth={2} threshold={20} raycast={noRaycast} /> : null}
     </mesh>

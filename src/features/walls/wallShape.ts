@@ -26,6 +26,8 @@ export function wallBoxes(
   [atA, atB]: EndExtensions,
   /** where the stretch of height starts; a tall wall is drawn in several */
   floor = 0,
+  /** heights a lower band ends at: every box that spans one is cut there, so each piece is wholly in or out of a band */
+  splits: readonly number[] = [],
 ): WallBox[] {
   const boxes: WallBox[] = []
   const add = (from: number, to: number, bottom: number, top: number, overOpening = false) => {
@@ -47,7 +49,32 @@ export function wallBoxes(
     cursor = holeEnd
   }
   add(cursor, end, 0, cutHeight)
-  return boxes
+  return splits.length ? boxes.flatMap((box) => splitBox(box, splits)) : boxes
+}
+
+/** The box cut at every height of `splits` that falls inside it; the same box when none does. */
+function splitBox(box: WallBox, splits: readonly number[]): WallBox[] {
+  const heights = [...new Set(splits)].filter((h) => h > box.bottom + TOLERANCE && h < box.top - TOLERANCE).sort((p, q) => p - q)
+  const pieces: WallBox[] = []
+  let bottom = box.bottom
+  for (const top of [...heights, box.top]) {
+    pieces.push({ ...box, bottom, top })
+    bottom = top
+  }
+  return pieces
+}
+
+/** Where a wall's lower bands end, from its own floor: the heights its boxes are cut at. */
+export const bandSplits = (wall: Wall): number[] =>
+  [wall.band?.left?.height, wall.band?.right?.height].filter((h): h is number => h !== undefined)
+
+/** What each side of the wall shows in the stretch of height ending at `top`: its band's finish up to the band's top. */
+export function finishesAt(wall: Wall, top: number): Record<Side, WallFinish> {
+  const side = (which: Side) => {
+    const band = wall.band?.[which]
+    return band && top <= band.height + TOLERANCE ? band.finish : wall.finish[which]
+  }
+  return { left: side('left'), right: side('right') }
 }
 
 /** One wall end at a junction. */
@@ -110,4 +137,4 @@ export function faceFinishes(finish: Record<Side, WallFinish>): WallFinish[] {
 
 /** The boxes of one wall as it stands right now. */
 export const boxesFor = (wall: Wall, openings: readonly Opening[], cutHeight: number, ends: EndExtensions, floor = 0) =>
-  wallBoxes(wallLength(wall), openings, cutHeight, ends, floor)
+  wallBoxes(wallLength(wall), openings, cutHeight, ends, floor, bandSplits(wall))
