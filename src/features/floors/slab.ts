@@ -32,11 +32,18 @@ function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
     const length = distance(p, q)
     return { x: (way * (q.z - p.z)) / length, z: (-way * (q.x - p.x)) / length }
   })
-  return ring.map((p, i) => {
+  return ring.flatMap((p, i) => {
     const h = (i + ring.length - 1) % ring.length
     const [n1, n2] = [normals[h], normals[i]]
     const [d1, d2] = [push(h), push(i)]
     const c = n1.x * n2.x + n1.z * n2.z
+    // Straight on, moved by different amounts: a square step between the two.
+    if (Math.abs(d1 - d2) >= SAME && c > 0 && 1 - c * c < SAME) {
+      return [
+        { x: p.x + n1.x * d1, z: p.z + n1.z * d1 },
+        { x: p.x + n2.x * d2, z: p.z + n2.z * d2 },
+      ]
+    }
     if (Math.abs(d1 - d2) < SAME || 1 - c * c < SAME) {
       const d = (d1 + d2) / 2
       const scale = d / Math.max(MITRE_FLOOR, 1 + c)

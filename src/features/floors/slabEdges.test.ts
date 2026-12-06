@@ -19,6 +19,19 @@ describe('the slab along a tall wall', () => {
     expect(Math.abs(signedArea(outline))).toBeCloseTo((6 + 2 * SLAB_PROUD) * (4 + 2 * HALF + 2 * SLAB_PROUD))
   })
 
+  it('steps square where a tall wall and a plain one meet on one line', () => {
+    // The north side is split at x = 0: tall from -3 to 0, plain from 0 to 3.
+    const room = [at(-3, -2), at(3, -2), at(3, 2), at(0, 2), at(-3, 2)]
+    const tall = { ...house().walls['ground-2'], a: at(0, 2), b: at(-3, 2), heightTo: 'l1' }
+    const outline = slabOutline(room, [tall])
+    const inner = 2 - HALF + SLAB_PROUD
+    const outer = 2 + HALF + SLAB_PROUD
+    expect(outline).toContainEqual({ x: expect.closeTo(0), z: expect.closeTo(outer) })
+    expect(outline).toContainEqual({ x: expect.closeTo(0), z: expect.closeTo(inner) })
+    // Nothing of the slab reaches into the tall wall's stretch.
+    for (const p of outline) if (p.x < -1e-9) expect(p.z).toBeLessThanOrEqual(inner + 1e-9)
+  })
+
   it('leaves the slab off the wall centre of a tall wall, so a window on it reaches its own top', () => {
     const doc = house()
     doc.walls['ground-1'].heightTo = 'l1'
