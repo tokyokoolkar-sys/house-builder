@@ -1,3 +1,4 @@
+import { Mesh } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
 import { useLevelPlace } from '../../core/levels'
@@ -67,7 +68,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         bands={bands}
         materialFor={(color: WallColor) => wallMaterial(color, selected)}
         shadows
-        raycast={active ? undefined : noRaycast}
+        raycast={active ? Mesh.prototype.raycast : noRaycast}
       />
     </group>
   )

@@ -1,4 +1,5 @@
 // The saved roofs. A click selects one in the select tool; otherwise they stay out of the way.
+import { Mesh } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { Edges } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
@@ -45,7 +46,7 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
       castShadow
       receiveShadow
       // Only the select tool takes clicks here; under the roof tool they fall through to the ground.
-      raycast={inert ? noRaycast : undefined}
+      raycast={inert ? noRaycast : Mesh.prototype.raycast}
       onClick={selecting && !inert ? select : undefined}
     >
       {selected && !inert ? <Edges color={COLOR_POP} lineWidth={2} raycast={noRaycast} /> : null}

@@ -1,7 +1,7 @@
 // Every opening in the house, with its pointer handling and its drag.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { MeshStandardMaterial } from 'three'
+import { Mesh, MeshStandardMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -176,7 +176,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
             material={materialFor(part.material, look)}
             castShadow={part.castShadow}
             receiveShadow
-            raycast={inert ? noRaycast : undefined}
+            raycast={inert ? noRaycast : Mesh.prototype.raycast}
           >
             <boxGeometry args={part.size} />
           </mesh>
