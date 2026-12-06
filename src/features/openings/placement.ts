@@ -115,10 +115,10 @@ export function specProblem(
   /** a top that may stand even above the limit: an opening already past it may be edited without rising */
   keptTop = 0,
 ): string | null {
-  // The top limit depends on what is above the wall at this spot (limit.ts).
+  // The top limit is the wall's own top (limit.ts).
   const wall = doc.walls[wallId]
   // Without a wall only the size rules matter here; spanProblem says the wall is gone.
-  const topLimit = wall ? openingTopFor(doc, wall, offset) : levelHeight(doc, GROUND_LEVEL_ID)
+  const topLimit = wall ? openingTopFor(doc, wall) : levelHeight(doc, GROUND_LEVEL_ID)
   return sizeProblem(spec, topLimit, keptTop) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
 }
 

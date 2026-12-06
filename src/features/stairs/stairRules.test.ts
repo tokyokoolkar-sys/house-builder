@@ -5,7 +5,7 @@ import { dirToward, snapStairFoot, stairProblem, stepStairWidth } from './stairR
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
-/** On the 3 m ground: 4.48 m long, climbing +x from the origin, 1 m wide (z from -0.5 to 0.5). */
+/** On the 3 m ground: 4.76 m long (3 m of wall plus the 0.2 m slab), climbing +x from the origin, 1 m wide (z from -0.5 to 0.5). */
 const stair: Stair = {
   id: 's1',
   levelId: 'ground',
@@ -39,7 +39,7 @@ describe('stairProblem: the lot', () => {
   })
 
   it('accepts a stair whose head lies exactly on the lot edge', () => {
-    expect(stairProblem(emptyDoc(), { ...stair, at: at(12 - 4.48, 0) })).toBeNull()
+    expect(stairProblem(emptyDoc(), { ...stair, at: at(12 - 4.76, 0) })).toBeNull()
   })
 
   it('refuses a stair whose head reaches past the lot', () => {
@@ -50,9 +50,9 @@ describe('stairProblem: the lot', () => {
     expect(stairProblem(emptyDoc(), { ...stair, at: at(0, 11.8) })).not.toBeNull()
   })
 
-  it('uses the stair level height: a taller level makes a longer stair', () => {
+  it('uses the stair climb (wall height plus slab): a taller level makes a longer stair', () => {
     const doc = emptyDoc()
-    const near = { ...stair, at: at(12 - 4.48, 0) }
+    const near = { ...stair, at: at(12 - 4.76, 0) }
     doc.levels[0].height = 4
     expect(stairProblem(doc, near)).not.toBeNull()
   })
@@ -78,7 +78,7 @@ describe('stairProblem: walls', () => {
   })
 
   it('accepts a wall across the head whose face touches it', () => {
-    expect(stairProblem(docWithWall(at(4.555, -2), at(4.555, 2)), stair)).toBeNull()
+    expect(stairProblem(docWithWall(at(4.835, -2), at(4.835, 2)), stair)).toBeNull()
   })
 
   it('ignores walls of other levels', () => {

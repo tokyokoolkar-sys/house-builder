@@ -11,7 +11,9 @@ import { isMesh, mountScene, worldBox, type Rig, type World } from '../walls/tes
 import { WallsLayer } from '../walls/WallsLayer'
 import { PaintLayer } from './PaintTool'
 
-const BASE = 2.5
+const GROUND = 2.5
+/** level 1's floor: the ground's wall height plus the 0.2 m slab on its wall tops */
+const BASE = GROUND + 0.2
 const HEIGHT = 2.7
 
 /** A 2.5 m ground with wall `g`, and a 2.7 m level 'l1' with a straight wall `u` and a curved one `c`. */
@@ -22,7 +24,7 @@ function twoStoreys(): HouseDoc {
     c: [-4, 7, 4, 7],
   })
   doc.levels = [
-    { id: 'ground', height: BASE },
+    { id: 'ground', height: GROUND },
     { id: 'l1', height: HEIGHT },
   ]
   doc.walls.u.levelId = 'l1'
@@ -36,7 +38,7 @@ let rig: Rig
 const patches = () =>
   rig.find(isMesh).filter((m): m is Mesh => m.material instanceof MeshBasicMaterial && m.material.opacity === 0.7)
 
-const onGround: World = [1, BASE, -3]
+const onGround: World = [1, GROUND, -3]
 const onUpper: World = [1, BASE + HEIGHT, 3]
 
 beforeEach(async () => {

@@ -5,6 +5,7 @@ import {
   LEVEL_HEIGHT_MAX,
   LEVEL_HEIGHT_MIN,
   MAX_LEVELS,
+  SLAB_THICKNESS,
   WALL_HEIGHT,
 } from './constants'
 import { liesAlong } from '../features/walls/arc'
@@ -25,15 +26,18 @@ export function levelOf(doc: HouseDoc, id: Id): Level {
   return doc.levels[levelIndex(doc, id)] ?? doc.levels[0]
 }
 
-/** Metres from the lot to this level's floor: the heights of every level below, added up. */
+/**
+ * Metres from the lot to this level's floor: the wall height of every level below plus the slab that
+ * rests on each one's wall tops (v6), added up. The slab fills [base - SLAB_THICKNESS, base].
+ */
 export function levelBase(doc: HouseDoc, id: Id): number {
   const index = Math.max(0, levelIndex(doc, id))
-  return tidy(doc.levels.slice(0, index).reduce((sum, level) => sum + level.height, 0))
+  return tidy(doc.levels.slice(0, index).reduce((sum, level) => sum + level.height + SLAB_THICKNESS, 0))
 }
 
 export const levelHeight = (doc: HouseDoc, id: Id): number => levelOf(doc, id).height
 
-/** Metres from the lot to this level's wall tops. */
+/** Metres from the lot to this level's wall tops: where the slab of the level above starts. */
 export const levelTop = (doc: HouseDoc, id: Id): number => tidy(levelBase(doc, id) + levelHeight(doc, id))
 
 export function levelRelation(doc: HouseDoc, id: Id, activeId: Id): LevelRelation {
@@ -42,7 +46,7 @@ export function levelRelation(doc: HouseDoc, id: Id, activeId: Id): LevelRelatio
   return index === active ? 'active' : index < active ? 'below' : 'above'
 }
 
-/** True when another level stands on this one, so its slab hangs into this level's top. */
+/** True when another level stands on this one, so its slab rests on this level's wall tops. */
 export function hasLevelAbove(doc: HouseDoc, id: Id): boolean {
   const index = levelIndex(doc, id)
   return index >= 0 && index < doc.levels.length - 1
@@ -144,10 +148,11 @@ export const levelName = (doc: HouseDoc, id: Id): string => {
 }
 
 /**
- * The metres a stair on this level climbs, from its level's floor to the floor of the level above.
- * Every stair reads it here, so the stairs and their slab holes always agree.
+ * The metres a stair on this level climbs, from its level's floor to the floor of the level above:
+ * the wall height plus the slab on top of it (v6). Every stair reads it here, so the stairs and their
+ * slab holes always agree.
  */
-export const stairClimb = (doc: HouseDoc, id: Id): number => levelHeight(doc, id)
+export const stairClimb = (doc: HouseDoc, id: Id): number => tidy(levelHeight(doc, id) + SLAB_THICKNESS)
 
 // The active level.
 
@@ -203,7 +208,7 @@ export const currentLevel = (): ActiveLevel => activeLevel(useHouse.getState().d
 
 /**
  * The new level goes on top and becomes active. False (and a toast) when there are already MAX_LEVELS.
- * v5: never refused for openings; one that a new floor slab now covers shows red until lowered.
+ * Never refused for openings: the new slab sits on the wall tops, so no opening ends up under it.
  */
 export function addLevel(copyWalls: boolean): boolean {
   const { doc, commit } = useHouse.getState()

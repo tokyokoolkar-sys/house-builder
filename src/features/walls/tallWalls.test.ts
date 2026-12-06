@@ -150,20 +150,28 @@ describe('joins at every height', () => {
     const doc = house(corner)
     const [lower, upper] = wallBands(doc, 'l1').get('tall')!
     expect(lower).toEqual({ bottom: 0, top: 3, ends: plain(doc).get('tall') })
-    expect(upper).toEqual({ bottom: 3, top: 6, ends: [0, 0] })
+    expect(upper).toEqual({ bottom: 3, top: 6.2, ends: [0, 0] })
   })
 
   it('mitres a wall upstairs with the tall wall as it would on one level', () => {
     const doc = house(corner, { u: [4, 0, 4, 4] })
     const bands = wallBands(doc, 'l1')
     // The same corner above and below: one band, no seam.
-    expect(bands.get('tall')).toEqual([{ bottom: 0, top: 6, ends: plain(doc).get('tall') }])
+    expect(bands.get('tall')).toEqual([{ bottom: 0, top: 6.2, ends: plain(doc).get('tall') }])
     expect(bands.get('u')).toEqual([{ bottom: 0, top: 3, ends: plain(doc).get('g') }])
+  })
+
+  it('cuts a tall wall through the slab as it is cut just above it: no seam under the floor', () => {
+    // The ground corner runs south, the upstairs wall turns away from it: the cut changes at the slab, not twice.
+    const doc = house(corner, { u: [4, 0, 6, -3] })
+    const bands = wallBands(doc, 'l1').get('tall')!
+    expect(bands.map(({ bottom, top }) => [bottom, top])).toEqual([[0, 3], [3, 6.2]])
+    expect(bands[1].ends).not.toEqual(bands[0].ends)
   })
 
   it('cuts nothing with walls that are not drawn, above the active level', () => {
     const doc = house({}, { u: [4, 0, 4, 4] })
-    expect(wallBands(doc, 'ground').get('tall')).toEqual([{ bottom: 0, top: 6, ends: [0, 0] }])
+    expect(wallBands(doc, 'ground').get('tall')).toEqual([{ bottom: 0, top: 6.2, ends: [0, 0] }])
     expect(wallBands(doc, 'l1').get('tall')).toHaveLength(2)
   })
 })
@@ -179,7 +187,7 @@ describe('cutHeight of a tall wall', () => {
     for (const cutaway of ['up', 'roofOff'] as const) {
       for (const activeLevelId of ['ground', 'l1', 'l2']) {
         useUI.setState({ cutaway, activeLevelId })
-        expect(cutHeight('tall')).toBe(6)
+        expect(cutHeight('tall')).toBe(6.2)
       }
     }
   })
@@ -188,13 +196,13 @@ describe('cutHeight of a tall wall', () => {
     useUI.setState({ cutaway: 'down' })
     expect(cutHeight('tall')).toBe(WALL_CUT_HEIGHT)
     useUI.setState({ activeLevelId: 'l1' })
-    expect(cutHeight('tall')).toBe(6)
+    expect(cutHeight('tall')).toBe(6.2)
     expect(cutHeight('u')).toBe(WALL_CUT_HEIGHT)
   })
 
   it("follows the camera's set under Cutaway", () => {
     useUI.setState({ cutaway: 'cutaway' })
-    expect(cutHeight('tall')).toBe(6)
+    expect(cutHeight('tall')).toBe(6.2)
     useCutStore.setState({ cut: new Set(['tall']) })
     expect(cutHeight('tall')).toBe(WALL_CUT_HEIGHT)
   })

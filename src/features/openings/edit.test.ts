@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
 import type { OpeningSpec } from '../../core/types'
@@ -77,29 +78,9 @@ describe('editing the selected opening', () => {
   })
 
   it('lets an opening already past its limit come down step by step, but never rise', () => {
-    // A slab over the wall now: the limit drops to 2.7, under the window's 2.8 top.
+    // The wall is lowered under the window: the limit drops to 2.7, under the window's 2.8 top.
     const doc = structuredClone(useHouse.getState().doc)
-    doc.levels.push({ id: 'l1', height: 3 })
-    for (const [i, [ax, az, bx, bz]] of [
-      [0, 0, 6, 0],
-      [6, 0, 6, 4],
-      [6, 4, 0, 4],
-      [0, 4, 0, 0],
-    ].entries()) {
-      const id = i === 0 ? 'w' : `r${i}`
-      doc.walls[id] = {
-        id,
-        levelId: 'ground',
-        a: { x: ax, z: az },
-        b: { x: bx, z: bz },
-        bulge: 0,
-        finish: {
-          left: { kind: 'plaster', color: 'chalk' },
-          right: { kind: 'plaster', color: 'chalk' },
-        },
-      }
-      doc.walls[`u${i}`] = { ...doc.walls[id], id: `u${i}`, levelId: 'l1' }
-    }
+    doc.levels[0].height = 2.7
     doc.openings.x = { ...doc.openings.x, sill: 0.4, height: 2.4 }
     useHouse.getState().load(doc)
     editOpening('x', { ...spec(), height: 2.35 })
@@ -118,6 +99,31 @@ describe('editing the selected opening', () => {
     })
     resizeOpening('x', { spec: spec(), offset: 1.8 })
     expect(useHouse.getState().doc.openings.x.offset).toBe(1.6)
+  })
+
+  it('swaps the default frame with the style, in the same commit, and keeps a frame the user chose', () => {
+    const frame = () => useHouse.getState().doc.openings.x.frame
+    editOpening('x', { ...spec(), style: 'modern' })
+    expect(frame()).toEqual(DEFAULT_FINISH.frame('modern'))
+    expect(labels()).toEqual(['Edit window'])
+    editOpening('x', { ...spec(), style: 'classic' })
+    expect(frame()).toEqual(DEFAULT_FINISH.frame('classic'))
+    // A chosen frame stays through a style change.
+    useHouse.getState().commit('Frame colour', (draft) => void (draft.openings.x.frame = { kind: 'wood', color: 'olive' }))
+    editOpening('x', { ...spec(), style: 'modern' })
+    expect(frame()).toEqual({ kind: 'wood', color: 'olive' })
+    expect(spec().style).toBe('modern')
+    // Undo takes the style and the frame back together.
+    editOpening('x', { ...spec(), style: 'classic' })
+    useHouse.getState().undo()
+    expect(spec().style).toBe('modern')
+  })
+
+  it('leaves the frame alone when only the panes change', () => {
+    editOpening('x', { ...spec(), style: 'modern' })
+    useHouse.getState().commit('Frame colour', (draft) => void (draft.openings.x.frame = { kind: 'wood', color: 'olive' }))
+    editOpening('x', { ...spec(), panes: { across: 3, down: 1 } })
+    expect(useHouse.getState().doc.openings.x.frame).toEqual({ kind: 'wood', color: 'olive' })
   })
 
   it('refuses a change that would run into a neighbour or the wall end', () => {

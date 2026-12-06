@@ -1,16 +1,14 @@
 import type { BufferGeometry } from 'three'
 import { describe, expect, it } from 'vitest'
-import { AUTO_FLOOR_Y, WALL_HEIGHT } from '../../core/constants'
+import { WALL_HEIGHT } from '../../core/constants'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { SLAB_PROUD } from '../floors/slab'
 import {
   drawnStyle,
   gableLift,
-  HUNG_ROOF_LIFT,
   HUNG_ROOF_PROUD,
   outlineFillGeometry,
   roofGeometry,
-  roofSink,
   styleFits,
 } from './roofGeometry'
 
@@ -44,29 +42,33 @@ function box(geometry: BufferGeometry) {
 }
 
 describe('a roof under a level above', () => {
-  it('hangs a flat roof like a slab: top over the wall tops, under the floor above; edge just past the wall face', () => {
+  it('sits a flat roof on the wall tops like a slab: underside on the base, thickness upward, edge just past the wall face', () => {
     const { min, max } = box(roofGeometry(roof({ overhang: 0, slabThickness: 0.3 }), WALL_HEIGHT, true))
-    expect(max.y).toBeCloseTo(WALL_HEIGHT + HUNG_ROOF_LIFT, 6)
-    expect(min.y).toBeCloseTo(WALL_HEIGHT + HUNG_ROOF_LIFT - 0.3, 6)
-    expect(HUNG_ROOF_LIFT).toBeGreaterThan(0)
-    expect(HUNG_ROOF_LIFT).toBeLessThan(AUTO_FLOOR_Y)
+    expect(min.y).toBeCloseTo(WALL_HEIGHT, 6)
+    expect(max.y).toBeCloseTo(WALL_HEIGHT + 0.3, 6)
     // Out past the wall face (0.075) by more than the upper slab's 2 mm, so no two faces share a plane.
     expect(min.x).toBeCloseTo(-(0.075 + HUNG_ROOF_PROUD), 6)
     expect(HUNG_ROOF_PROUD).toBeGreaterThan(SLAB_PROUD)
+  })
+
+  it('thickens a terrace upward only, up to the 0.5 m maximum', () => {
+    const thin = box(roofGeometry(roof({ slabThickness: 0.1 }), WALL_HEIGHT, true))
+    const thick = box(roofGeometry(roof({ slabThickness: 0.5 }), WALL_HEIGHT, true))
+    expect(thick.min.y).toBeCloseTo(thin.min.y, 6)
+    expect(thick.max.y - thin.max.y).toBeCloseTo(0.4, 6)
+    expect(thick.max.y).toBeCloseTo(WALL_HEIGHT + 0.5, 6)
   })
 
   it('keeps a flat roof on a top level sitting on the wall tops, flush', () => {
     const { min } = box(roofGeometry(roof({ overhang: 0 }), WALL_HEIGHT))
     expect(min.y).toBeCloseTo(WALL_HEIGHT, 6)
     expect(min.x).toBeCloseTo(-0.075, 6)
-    expect(roofSink(roof(), false)).toBe(0)
   })
 
   it('leaves gables and cones where they were', () => {
     const plain = box(roofGeometry(roof({ style: 'gable' })))
     const under = box(roofGeometry(roof({ style: 'gable' }), WALL_HEIGHT, true))
     expect(under.min.y).toBe(plain.min.y)
-    expect(roofSink(tower(), true)).toBe(0)
   })
 })
 
