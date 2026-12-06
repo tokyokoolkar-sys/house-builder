@@ -1,13 +1,15 @@
 // The opening's head and sill arrows: there on the selected opening, a drag edits through the existing rules.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GROUND_LEVEL_ID } from '../../core/constants'
+import { GROUND_LEVEL_ID, WALL_THICKNESS } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { arrowCentre, dragArrow, sideView } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
+import { wallLeftNormalAt, wallPointAt } from '../walls'
 import { addOpening, docWith } from '../walls/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
 import { OpeningArrows } from './OpeningArrows'
+import { FRAME_DEPTH } from './openingModel'
 import { useResizePreview } from './resizeStore'
 import type { OpeningPreset } from '../../core/types'
 
@@ -18,8 +20,10 @@ const opening = () => useHouse.getState().doc.openings.o
 const labels = () => useHouse.getState().past.map((entry) => entry.label)
 
 /** A window (sill 0.9, height 1.2 at first) or a door in a 3 m wall along x, selected. */
-async function open(preset: OpeningPreset = 'windowSmall') {
-  useHouse.getState().load(addOpening(docWith({ w: [-3, 0, 3, 0] }), 'o', 'w', 3, preset))
+async function open(preset: OpeningPreset = 'windowSmall', bulge = 0) {
+  const doc = addOpening(docWith({ w: [-3, 0, 3, 0] }), 'o', 'w', 3, preset)
+  doc.walls.w.bulge = bulge
+  useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', activeLevelId: GROUND_LEVEL_ID, selection: { kind: 'opening', id: 'o' }, toasts: [] })
   rig = await mountScene(<OpeningArrows />)
   sideView(rig)
@@ -46,11 +50,23 @@ describe('OpeningArrows', () => {
     expect(arrowCentre(rig, 'sill')).toBeUndefined()
   })
 
-  it('stands a hair in front of the wall face, on its left', async () => {
+  it('stands in front of the wall face, on its left, clear of its thickness', async () => {
     await open()
-    const [, , z] = arrowCentre(rig, 'head')!
-    // The wall runs along +x, so its left normal is -z... whichever side, the arrow clears the wall's thickness.
-    expect(Math.abs(z)).toBeGreaterThan(0.1)
+    const [x, , z] = arrowCentre(rig, 'head')!
+    // The wall runs along +x, so its left is -z.
+    expect(x).toBeCloseTo(0)
+    expect(z).toBeLessThan(-WALL_THICKNESS / 2)
+    expect(z).toBeCloseTo(-FRAME_DEPTH / 2 - 0.03)
+  })
+
+  it('stands in front of the arc, not of the chord, on a curved wall', async () => {
+    await open('windowSmall', 0.4)
+    const wall = useHouse.getState().doc.walls.w
+    const on = wallPointAt(wall, 3)
+    const left = wallLeftNormalAt(wall, 3)
+    const [x, , z] = arrowCentre(rig, 'head')!
+    expect(Math.hypot(x - on.x, z - on.z)).toBeCloseTo(FRAME_DEPTH / 2 + 0.03)
+    expect((x - on.x) * left.x + (z - on.z) * left.z).toBeGreaterThan(0)
   })
 
   it('raises the head and keeps the sill, in one commit', async () => {

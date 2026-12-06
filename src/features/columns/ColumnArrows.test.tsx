@@ -57,10 +57,16 @@ describe('ColumnArrows', () => {
 
   it('grows the width by twice the pull, the centre fixed', async () => {
     await open()
-    await dragArrow(rig, 'width', [[0.8, 0, 0], [0.5, 0, 0]])
-    // Pulled 0.5 m out: 0.2 + 2 * 0.5, held to the largest width.
-    expect(column().width).toBe(COLUMN_WIDTH_MAX)
+    await dragArrow(rig, 'width', [[1.5, 0, 0], [0.1, 0, 0]])
+    // Pulled 0.1 m out: 0.2 + 2 * 0.1.
+    expect(column().width).toBeCloseTo(0.4)
     expect(column().at).toEqual({ x: 0, z: 0 })
+  })
+
+  it('stops at the widest column', async () => {
+    await open()
+    await dragArrow(rig, 'width', [[1.5, 0, 0], [0.5, 0, 0]])
+    expect(column().width).toBe(COLUMN_WIDTH_MAX)
   })
 
   it('shows the dragged column while held and nothing once released', async () => {

@@ -49,17 +49,19 @@ describe('StairArrows', () => {
 
   it('pulling the right side out widens it there only', async () => {
     await open()
-    await dragArrow(rig, 'right', [[0, 0, 1.5], [0, 0, 0.2]])
-    // Pulled 0.2 m: the width is 1.2, the foot's middle moved by half, so the left side is still at z -0.5.
-    expect(stair().width).toBeCloseTo(1.2)
+    await dragArrow(rig, 'right', [[0, 0, 1.5], [0, 0, 0.1]])
+    // Pulled 0.1 m: the width is 1.1, the foot's middle moved by half, so the left side is still at z -0.5.
+    expect(stair().width).toBeCloseTo(1.1)
+    expect(stair().at.z).toBeCloseTo(0.05)
     expect(stair().at.z - stair().width / 2).toBeCloseTo(-0.5)
     expect(useHouse.getState().past).toHaveLength(1)
   })
 
   it('pulling the left side out mirrors it', async () => {
     await open()
-    await dragArrow(rig, 'left', [[0, 0, -1.5], [0, 0, -0.2]])
-    expect(stair().width).toBeCloseTo(1.2)
+    await dragArrow(rig, 'left', [[0, 0, -1.5], [0, 0, -0.1]])
+    expect(stair().width).toBeCloseTo(1.1)
+    expect(stair().at.z).toBeCloseTo(-0.05)
     expect(stair().at.z + stair().width / 2).toBeCloseTo(0.5)
   })
 
