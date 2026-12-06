@@ -4,7 +4,7 @@ import { selectionPanel, tools } from './tools'
 
 /** Shown for tools that have nothing to choose. */
 const HINTS: Record<ToolId, string> = {
-  select: 'Click a wall, opening, floor, roof, column or stair to select it. Del removes it. Right-click a point to remove it.',
+  select: 'Click a wall, opening, floor, room, roof, column or stair to select it. Del removes it. Right-click a point to remove it.',
   wall: 'Drag to draw a straight wall. Ends snap to the grid.',
   room: 'Drag a rectangle to raise four walls.',
   opening: 'Hover a wall and click to place. R flips it.',

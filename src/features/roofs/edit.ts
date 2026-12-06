@@ -1,6 +1,7 @@
 // The one way a change to an existing roof reaches the document.
+import { DEFAULT_FINISH, NATURAL, withKind } from '../../core/finishes'
 import { useHouse } from '../../core/store'
-import type { RoofShape } from '../../core/types'
+import type { RoofShape, RoofStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 
@@ -19,4 +20,21 @@ export function commitRoof(label: string, from: RoofShape, to: RoofShape): void 
   useHouse.getState().commit(label, (draft) => {
     draft.roofs[from.id] = structuredClone(to)
   })
+}
+
+const sameFinish = (a: { kind: string; color: string }, b: { kind: string; color: string }) =>
+  a.kind === b.kind && a.color === b.color
+
+/**
+ * The roof in another style. Finishes still at the old style's defaults take the new style's (a flat
+ * roof's membrane and dark edge, a pitched roof's shingle and chalk ends), as v1–v5 drew them; chosen
+ * finishes stay, except that membrane, a flat roof's own kind, becomes shingle on a pitched roof.
+ */
+export function restyled(roof: RoofShape, style: RoofStyle): RoofShape {
+  const wasFlat = roof.style === 'flat'
+  const flat = style === 'flat'
+  let slopes = sameFinish(roof.slopes, DEFAULT_FINISH.slopes(wasFlat)) ? DEFAULT_FINISH.slopes(flat) : roof.slopes
+  if (!flat && slopes.kind === 'membrane') slopes = withKind(slopes, 'shingle', NATURAL.roof)
+  const ends = sameFinish(roof.ends, DEFAULT_FINISH.ends(wasFlat)) ? DEFAULT_FINISH.ends(flat) : roof.ends
+  return { ...roof, style, slopes, ends }
 }

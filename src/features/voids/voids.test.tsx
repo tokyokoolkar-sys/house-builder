@@ -320,7 +320,9 @@ describe('the selected void card', () => {
 
   /** There is no DOM here, so the card's elements are handed out of a scene component and read. */
   function Probe({ read }: { read: (card: Card) => void }) {
-    const card = VoidOptions() as Card
+    // The card is the railing switch followed by the finish picker (v6): read the switch.
+    const root = VoidOptions() as ReactElement<{ children: [Card, unknown] }> | null
+    const card = root ? root.props.children[0] : null
     useEffect(() => read(card))
     return null
   }

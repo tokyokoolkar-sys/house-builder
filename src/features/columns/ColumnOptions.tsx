@@ -1,9 +1,11 @@
 // The column cards: the tool's card sets what the tool places; a selected column's card edits that column.
 import { COLUMN_SECTIONS } from '../../core/constants'
+import { columnPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { ColumnSection, Id } from '../../core/types'
 import { useUI, type ColumnSettings } from '../../core/ui'
 import { OptionButton, OptionGroup, Stepper } from '../../hud/controls'
+import { FinishPicker } from '../../hud/FinishPicker'
 import { stepColumnHeight, stepColumnWidth } from './columnRules'
 import './columns.css'
 
@@ -69,5 +71,10 @@ export function SelectedColumnOptions() {
   const id = useUI((s) => (s.selection?.kind === 'column' ? s.selection.id : undefined))
   const column = useHouse((s) => (id ? s.doc.columns[id] : undefined))
   if (!column) return null
-  return <ColumnFields value={column} onChange={(patch) => editColumn(column.id, patch)} />
+  return (
+    <>
+      <ColumnFields value={column} onChange={(patch) => editColumn(column.id, patch)} />
+      <FinishPicker key={column.id} parts={[{ key: 'column', label: 'Column', part: columnPart(column.id) }]} />
+    </>
+  )
 }

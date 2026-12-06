@@ -1,0 +1,109 @@
+/* The finish picker: tiles for kinds, chips for colours. Same cream-and-sand family as the option buttons;
+   the current choice is ringed in the pop colour so it reads against any swatch. */
+.finish-picker > * + * {
+  margin-top: 12px;
+}
+
+.finish-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.hud .finish-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px 2px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.hud .finish-tile[aria-pressed='true'] {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* The pattern is neutral grey on white; multiplying it over the colour tints it. */
+.finish-tile-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+.finish-tile-face img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: multiply;
+}
+
+.finish-chips {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+  width: 100%;
+}
+
+.hud .finish-chip {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+.hud .finish-chip[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--cream),
+    0 0 0 4px var(--pop);
+}
+
+.finish-custom {
+  grid-column: span 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  border-radius: 999px;
+  background: var(--sand);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.finish-custom:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .hud .finish-tile:hover:not([aria-pressed='true']),
+  .finish-custom:hover {
+    background: rgb(255 255 255 / 0.65);
+  }
+}
+
+.finish-band {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Under a card's other controls. */
+.options-card > * + .finish-picker,
+.options-card .opening-spec + .finish-picker,
+.options-card .wall-height .finish-picker {
+  margin-top: 12px;
+}

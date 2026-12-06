@@ -1,0 +1,228 @@
+// One-commit finish edits. Every card edits a "part" (a wall side, a roof's slopes, a room's ceiling...)
+// through the same two functions, so each change is one undo step for one object and one part (Q15).
+import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_FINISH_KINDS, STAIR_FINISH_KINDS, TRIM_FINISH_KINDS, WALL_FINISH_KINDS } from './constants'
+import { NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
+import { useHouse } from './store'
+import type { ColorRef, Finish, HouseDoc, Id, RoofStyle, Side } from './types'
+
+/** A finish as the cards handle it: any family's kind is a string here. */
+export type AnyFinish = Finish<string>
+
+/** One editable finish of one object. `read` and `write` find it again in whatever doc is current. */
+export interface FinishPart {
+  /** names the commits: "Wall finish", "Roof slopes colour" */
+  title: string
+  family: FinishFamily
+  /** the kinds the card offers, in order */
+  kinds: readonly string[]
+  /** the finish now, or undefined when its object (or room) is gone */
+  read: (doc: HouseDoc) => AnyFinish | undefined
+  /** sets it on a draft, creating whatever holds it (a room's finish) when need be */
+  write: (draft: HouseDoc, finish: AnyFinish) => void
+}
+
+const natural = (family: FinishFamily) => NATURAL[family] as Record<string, ColorRef>
+
+/** Commits `next` as the part's finish, with `color` remembered; false (and no commit) when nothing changes. */
+function apply(part: FinishPart, label: string, next: (current: AnyFinish) => AnyFinish, color?: ColorRef): boolean {
+  const { doc, commit } = useHouse.getState()
+  const current = part.read(doc)
+  if (!current) return false
+  const finish = next(current)
+  if (finish.kind === current.kind && finish.color === current.color) return false
+  commit(label, (draft) => {
+    part.write(draft, { ...finish })
+    if (color) draft.customColors = rememberCustom(draft.customColors, color)
+  })
+  return true
+}
+
+/** Switches the part's kind; its colour follows only when it was the old kind's own. */
+export function setPartKind(part: FinishPart, kind: string): boolean {
+  return apply(part, `${part.title} finish`, (current) => withKind(current, kind, natural(part.family)))
+}
+
+/** Picks a colour for the part and keeps its kind. A custom colour goes to the front of the house's recent ones. */
+export function setPartColor(part: FinishPart, color: ColorRef): boolean {
+  return apply(part, `${part.title} colour`, (current) => ({ kind: current.kind, color }), color)
+}
+
+/** A part that lives in a field of a draft doc object. */
+function part<T>(
+  title: string,
+  family: FinishFamily,
+  kinds: readonly string[],
+  find: (doc: HouseDoc) => T | undefined,
+  get: (object: T) => AnyFinish | undefined,
+  set: (object: T, finish: AnyFinish) => void,
+): FinishPart {
+  return {
+    title,
+    family,
+    kinds,
+    read: (doc) => {
+      const object = find(doc)
+      return object && get(object)
+    },
+    write: (draft, finish) => {
+      const object = find(draft)
+      if (object) set(object, finish)
+    },
+  }
+}
+
+const own = <T>(table: Record<Id, T>, id: Id): T | undefined => (Object.hasOwn(table, id) ? table[id] : undefined)
+
+export const wallSidePart = (id: Id, side: Side): FinishPart =>
+  part(
+    'Wall',
+    'wall',
+    WALL_FINISH_KINDS,
+    (doc) => own(doc.walls, id),
+    (wall) => wall.finish[side],
+    (wall, finish) => void (wall.finish[side] = finish as never),
+  )
+
+/** A side's lower band finish; undefined (so no edit) while that side has no band. */
+export const wallBandPart = (id: Id, side: Side): FinishPart =>
+  part(
+    'Lower band',
+    'wall',
+    WALL_FINISH_KINDS,
+    (doc) => own(doc.walls, id),
+    (wall) => wall.band?.[side]?.finish,
+    (wall, finish) => {
+      const band = wall.band?.[side]
+      if (band) band.finish = finish as never
+    },
+  )
+
+export const openingFramePart = (id: Id): FinishPart =>
+  part(
+    'Frame',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.openings, id),
+    (opening) => opening.frame,
+    (opening, finish) => void (opening.frame = finish as never),
+  )
+
+/** A door's leaf (or leaves). */
+export const openingLeafPart = (id: Id): FinishPart =>
+  part(
+    'Door',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.openings, id),
+    (opening) => opening.leaf,
+    (opening, finish) => void (opening.leaf = finish as never),
+  )
+
+/** The top of a drawn floor or platform. */
+export const floorTopPart = (id: Id): FinishPart =>
+  part(
+    'Floor',
+    'floor',
+    FLOOR_FINISH_KINDS,
+    (doc) => own(doc.floors, id),
+    (floor) => floor.finish,
+    (floor, finish) => void (floor.finish = finish as never),
+  )
+
+export const floorSidesPart = (id: Id): FinishPart =>
+  part(
+    'Platform sides',
+    'wall',
+    WALL_FINISH_KINDS,
+    (doc) => own(doc.floors, id),
+    (floor) => floor.sideFinish,
+    (floor, finish) => void (floor.sideFinish = finish as never),
+  )
+
+/** Membrane is a flat roof's own kind, so only a flat roof offers it. */
+export const roofSlopeKinds = (style: RoofStyle): readonly string[] =>
+  style === 'flat' ? ROOF_FINISH_KINDS : ROOF_FINISH_KINDS.filter((kind) => kind !== 'membrane')
+
+export const roofSlopesPart = (id: Id, style: RoofStyle): FinishPart =>
+  part(
+    'Roof slopes',
+    'roof',
+    roofSlopeKinds(style),
+    (doc) => own(doc.roofs, id),
+    (roof) => roof.slopes,
+    (roof, finish) => void (roof.slopes = finish as never),
+  )
+
+export const roofEndsPart = (id: Id): FinishPart =>
+  part(
+    'Roof ends',
+    'wall',
+    WALL_FINISH_KINDS,
+    (doc) => own(doc.roofs, id),
+    (roof) => roof.ends,
+    (roof, finish) => void (roof.ends = finish as never),
+  )
+
+export const columnPart = (id: Id): FinishPart =>
+  part(
+    'Column',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.columns, id),
+    (column) => column.finish,
+    (column, finish) => void (column.finish = finish as never),
+  )
+
+export const stairPart = (id: Id): FinishPart =>
+  part(
+    'Stair',
+    'stair',
+    STAIR_FINISH_KINDS,
+    (doc) => own(doc.stairs, id),
+    (stair) => stair.finish,
+    (stair, finish) => void (stair.finish = finish as never),
+  )
+
+export const railingPart = (id: Id): FinishPart =>
+  part(
+    'Railing',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.voids, id),
+    (shape) => shape.railingFinish,
+    (shape, finish) => void (shape.railingFinish = finish as never),
+  )
+
+const roundTenth = (value: number) => Math.round(value * 10) / 10
+
+/** Turns a side's lower band on (brick, 1.0 m) or off. No commit when it already is so. */
+export function setBand(wallId: Id, side: Side, on: boolean): boolean {
+  const { doc, commit } = useHouse.getState()
+  const wall = own(doc.walls, wallId)
+  if (!wall || Boolean(wall.band?.[side]) === on) return false
+  commit(`Lower band ${on ? 'on' : 'off'}`, (draft) => {
+    const target = draft.walls[wallId]
+    if (on) {
+      target.band = { ...target.band, [side]: { height: BAND_DEFAULT, finish: { kind: 'brick', color: NATURAL.wall.brick } } }
+      return
+    }
+    delete target.band?.[side]
+    // Both sides gone: the wall has no band at all.
+    if (target.band && !target.band.left && !target.band.right) delete target.band
+  })
+  return true
+}
+
+/** One step taller or shorter, within BAND_MIN..BAND_MAX. */
+export function stepBand(wallId: Id, side: Side, direction: 1 | -1): boolean {
+  const { doc, commit } = useHouse.getState()
+  const band = own(doc.walls, wallId)?.band?.[side]
+  if (!band) return false
+  const height = roundTenth(Math.min(BAND_MAX, Math.max(BAND_MIN, band.height + direction * BAND_STEP)))
+  if (height === band.height) return false
+  commit('Lower band height', (draft) => {
+    const target = draft.walls[wallId].band?.[side]
+    if (target) target.height = height
+  })
+  return true
+}

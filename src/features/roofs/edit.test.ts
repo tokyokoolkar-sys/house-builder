@@ -3,7 +3,7 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { commitRoof } from './edit'
+import { commitRoof, restyled } from './edit'
 
 const start: RoofShape = {
   id: 'r', levelId: 'ground',
@@ -66,5 +66,28 @@ describe('commitRoof', () => {
     house().commit('Delete roof', (draft) => void delete draft.roofs.r)
     commitRoof('Change roof pitch', before, { ...before, pitchDeg: 50 })
     expect(house().doc.roofs).toEqual({})
+  })
+})
+
+describe('restyled', () => {
+  const flat: RoofShape = { ...structuredClone(start), style: 'flat' }
+
+  it('gives a roof still at its style defaults the new style defaults, both ways', () => {
+    const gable = restyled(flat, 'gable')
+    expect(gable.slopes).toEqual({ kind: 'shingle', color: '#9c5b3e' })
+    expect(gable.ends).toEqual({ kind: 'plaster', color: 'chalk' })
+    expect(restyled(gable, 'flat')).toEqual(flat)
+  })
+
+  it('keeps chosen finishes', () => {
+    const chosen = { ...flat, slopes: { kind: 'metal', color: 'teal' }, ends: { kind: 'brick', color: '#a85d42' } } as RoofShape
+    const gable = restyled(chosen, 'gable')
+    expect([gable.slopes, gable.ends]).toEqual([chosen.slopes, chosen.ends])
+  })
+
+  it('turns a membrane in a chosen colour into shingle in that colour on a pitched roof', () => {
+    const custom = { ...flat, slopes: { kind: 'membrane', color: 'sage' } } as RoofShape
+    expect(restyled(custom, 'cone').slopes).toEqual({ kind: 'shingle', color: 'sage' })
+    expect(restyled(custom, 'flat').slopes).toEqual(custom.slopes)
   })
 })
