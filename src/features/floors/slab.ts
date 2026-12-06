@@ -3,11 +3,11 @@
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
 import { ShapeUtils, Vector2 } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
-import { distance, pointInPolygon, signedArea } from '../../core/geometry'
+import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelIndex, wallsOnLevel } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
-import { arcLength, closestAlong, pointAt, tangentAt } from '../walls/arc'
+import { polyline } from '../walls/arc'
 import { roomsFor } from '../walls/useRooms'
 
 /**
@@ -21,9 +21,14 @@ const SAME = 1e-6
 /** caps the mitre of a corner that all but doubles back */
 const MITRE_FLOOR = 0.1
 
+/** above this (a cosine, 45°), edges moved by different amounts meet in a square step, not a mitre */
+const STEP_BELOW = Math.SQRT1_2
+
 /**
  * A ring with each edge moved out (away from the inside) by its own distance; a negative one moves
- * it in. Corners are where the moved edges meet, capped where an edge all but doubles back.
+ * it in. Corners are where the moved edges meet, capped where an edge all but doubles back. Where
+ * two edges at a shallow corner move by different amounts their lines meet far off (or never), so
+ * the corner becomes a square step between the two instead.
  */
 function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
   const way = Math.sign(signedArea(ring))
@@ -37,19 +42,19 @@ function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
     const [n1, n2] = [normals[h], normals[i]]
     const [d1, d2] = [push(h), push(i)]
     const c = n1.x * n2.x + n1.z * n2.z
-    // Straight on, moved by different amounts: a square step between the two.
-    if (Math.abs(d1 - d2) >= SAME && c > 0 && 1 - c * c < SAME) {
+    const differ = Math.abs(d1 - d2) >= SAME
+    if (differ && c > STEP_BELOW) {
       return [
         { x: p.x + n1.x * d1, z: p.z + n1.z * d1 },
         { x: p.x + n2.x * d2, z: p.z + n2.z * d2 },
       ]
     }
-    if (Math.abs(d1 - d2) < SAME || 1 - c * c < SAME) {
+    if (!differ || 1 - c * c < SAME) {
       const d = (d1 + d2) / 2
       const scale = d / Math.max(MITRE_FLOOR, 1 + c)
       return { x: p.x + (n1.x + n2.x) * scale, z: p.z + (n1.z + n2.z) * scale }
     }
-    // The point that lies d1 out along n1 and d2 out along n2.
+    // The point that lies d1 out along n1 and d2 out along n2 (here at least 45° apart).
     const k1 = (d1 - c * d2) / (1 - c * c)
     const k2 = (d2 - c * d1) / (1 - c * c)
     return { x: p.x + k1 * n1.x + k2 * n2.x, z: p.z + k1 * n1.z + k2 * n2.z }
@@ -59,20 +64,70 @@ function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
 /** how far, and how far off parallel (as a sine), an edge may lie from a wall and still run along it */
 const ALONG_REACH = 0.02
 const ALONG_TURN = 0.05
+/** stretches shorter than this are not worth a corner of their own */
+const ALONG_MIN = 0.01
 
-/** True when the edge p→q runs along one of these walls (curved walls by their sampled chords). */
-export function runsAlong(p: Vec2, q: Vec2, walls: readonly Wall[]): boolean {
-  const length = distance(p, q)
-  if (length <= SAME) return false
-  const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }
-  const u = { x: (q.x - p.x) / length, z: (q.z - p.z) / length }
-  return walls.some((wall) => {
-    const along = closestAlong(wall, mid)
-    if (along <= SAME || along >= arcLength(wall) - SAME) return false
-    if (distance(pointAt(wall, along), mid) > ALONG_REACH) return false
-    const t = tangentAt(wall, along)
-    return Math.abs(u.x * t.z - u.z * t.x) <= ALONG_TURN
+/** The walls as straight pieces: a curved wall by the chords it is drawn with (as the room outlines are). */
+const chordsOf = (walls: readonly Wall[]): [Vec2, Vec2][] =>
+  walls.flatMap((wall) => {
+    const points = polyline(wall)
+    return points.slice(1).map((q, i): [Vec2, Vec2] => [points[i], q])
   })
+
+/** The stretches of the edge p→q, in metres from p, that run along one of these chords, merged and in order. */
+function alongStretches(p: Vec2, q: Vec2, chords: readonly [Vec2, Vec2][]): [number, number][] {
+  const length = distance(p, q)
+  if (length <= SAME) return []
+  const u = { x: (q.x - p.x) / length, z: (q.z - p.z) / length }
+  const across = (r: Vec2) => Math.abs((r.x - p.x) * u.z - (r.z - p.z) * u.x)
+  const share = (r: Vec2) => (r.x - p.x) * u.x + (r.z - p.z) * u.z
+  const found = chords.flatMap(([a, b]): [number, number][] => {
+    const long = distance(a, b)
+    if (long <= SAME) return []
+    if (Math.abs(u.x * (b.z - a.z) - u.z * (b.x - a.x)) / long > ALONG_TURN) return []
+    if (across(a) > ALONG_REACH || across(b) > ALONG_REACH) return []
+    const from = Math.max(0, Math.min(share(a), share(b)))
+    const to = Math.min(length, Math.max(share(a), share(b)))
+    return to - from > ALONG_MIN ? [[from, to]] : []
+  })
+  found.sort((x, y) => x[0] - y[0])
+  const merged: [number, number][] = []
+  for (const [from, to] of found) {
+    const last = merged.at(-1)
+    if (last && from <= last[1] + ALONG_MIN) last[1] = Math.max(last[1], to)
+    else merged.push([from, to])
+  }
+  return merged
+}
+
+/** The ring with each edge cut where these walls start or stop running along it, and which pieces run along one. */
+function splitAlong(ring: readonly Vec2[], walls: readonly Wall[]): { ring: Vec2[]; along: boolean[] } {
+  const chords = chordsOf(walls)
+  const out: Vec2[] = []
+  const along: boolean[] = []
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length]
+    const length = distance(p, q)
+    const cuts = [0]
+    const flags: boolean[] = []
+    for (const [from, to] of alongStretches(p, q, chords)) {
+      if (from > cuts.at(-1)! + ALONG_MIN) {
+        flags.push(false)
+        cuts.push(from)
+      } else cuts[cuts.length - 1] = cuts.length === 1 ? 0 : from
+      flags.push(true)
+      cuts.push(to)
+    }
+    if (cuts.at(-1)! < length - ALONG_MIN) {
+      flags.push(false)
+      cuts.push(length)
+    } else cuts[cuts.length - 1] = length
+    flags.forEach((flag, k) => {
+      out.push(k === 0 ? p : pointAlong(p, q, cuts[k]))
+      along.push(flag)
+    })
+  })
+  return { ring: out, along }
 }
 
 /** Without its repeated points: an edge without length has no direction to push. */
@@ -81,13 +136,12 @@ const tidyRing = (polygon: readonly Vec2[]) => polygon.filter((p, i) => distance
 /**
  * A room pushed out to the outer face of the walls around it, mitred at its corners. Along a tall
  * wall rising through the level (`tall`) it stops a hair inside that wall's inner face instead, so
- * the tall wall stands whole, its windows uncut.
+ * the tall wall stands whole, its windows uncut; an edge only partly along one steps where it ends.
  */
 export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = []): Vec2[] {
-  const ring = tidyRing(polygon)
   const out = WALL_THICKNESS / 2 + SLAB_PROUD
-  const pushes = ring.map((p, i) => (tall.length && runsAlong(p, ring[(i + 1) % ring.length], tall) ? SLAB_PROUD - WALL_THICKNESS / 2 : out))
-  return grow(ring, (i) => pushes[i])
+  const { ring, along } = splitAlong(tidyRing(polygon), tall)
+  return grow(ring, (i) => (along[i] ? SLAB_PROUD - WALL_THICKNESS / 2 : out))
 }
 
 /** The walls rising into this level from below, which its slabs stop short of. */
@@ -132,9 +186,8 @@ export function slabHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
   const voids = Object.values(doc.voids)
     .filter((v) => v.levelId === levelId)
     .map(({ nodes }) => {
-      const ring = tidyRing(nodes)
-      const out = ring.map((p, i) => (runsAlong(p, ring[(i + 1) % ring.length], below) ? WALL_THICKNESS / 2 + SLAB_PROUD : 0))
-      return out.some((d) => d > 0) ? grow(ring, (i) => out[i]) : ring
+      const { ring, along } = splitAlong(tidyRing(nodes), below)
+      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? WALL_THICKNESS / 2 + SLAB_PROUD : 0)) : tidyRing(nodes)
     })
   return [...stairHoles(doc, levelId), ...voids]
 }

@@ -25,8 +25,13 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   const opening = doc.openings[id]
   if (!opening || samePlaced(placedOf(opening), next)) return
   // Red already (a later change put a slab over it): it may be brought down step by step, or
-  // edited in place without rising, rather than only in one jump under the limit.
-  const keptTop = overLimit(doc, opening) !== null && next.offset === opening.offset ? opening.sill + opening.height : 0
+  // edited in place without rising, rather than only in one jump under the limit. In place: the
+  // new span holds the old one or lies within it (a side handle moves the centre); a move does not.
+  const span = (offset: number, width: number) => [offset - width / 2, offset + width / 2]
+  const [s0, e0] = span(opening.offset, opening.width)
+  const [s1, e1] = span(next.offset, next.spec.width)
+  const inPlace = (s1 <= s0 + 1e-9 && e1 >= e0 - 1e-9) || (s1 >= s0 - 1e-9 && e1 <= e0 + 1e-9)
+  const keptTop = overLimit(doc, opening) !== null && inPlace ? opening.sill + opening.height : 0
   const problem = specProblem(doc, opening.wallId, next.spec, next.offset, id, keptTop)
   if (problem) return useUI.getState().toast(problem)
   commit(`${verb} ${FILL_LABELS[next.spec.fill].toLowerCase()}`, (draft) => {

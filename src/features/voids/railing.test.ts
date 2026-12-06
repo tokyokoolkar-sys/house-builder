@@ -110,6 +110,17 @@ describe('voidRuns', () => {
     expect(runs).toHaveLength(6)
   })
 
+  it('takes the side from the winding, so a void thinner than the look past the edge is railed right', () => {
+    const doc = house()
+    doc.voids.a = { id: 'a', levelId: 'l1', nodes: rect(-1, -1, 1, 1), railing: true }
+    const thin: Void = { id: 'b', levelId: 'l1', nodes: rect(-1, 1, 1, 1.1), railing: true }
+    doc.voids.b = thin
+    const onLine = (z: number) => (run: [{ z: number }, { z: number }]) => run[0].z === z && run[1].z === z
+    expect(edges(doc, thin).some(onLine(1))).toBe(false)
+    expect(edges(doc, thin).some(onLine(1.1))).toBe(true)
+    expect(edges(doc, doc.voids.a).some(onLine(1))).toBe(false)
+  })
+
   it('stands none for a void inside a bigger void', () => {
     const doc = house()
     doc.voids.big = { id: 'big', levelId: 'l1', nodes: rect(-2, -1.5, 2, 1.5), railing: true }

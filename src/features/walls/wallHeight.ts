@@ -1,10 +1,12 @@
 // The heights a selected wall can take (v5 tall walls): from its level's wall height up to the
 // top of the stack, in tenths of a metre, stopping exactly at every level top on the way.
 import { WALL_HEIGHT_STEP } from '../../core/constants'
-import { levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallRisesInto, wallTop } from '../../core/levels'
+import { distance } from '../../core/geometry'
+import { levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { arcOf } from './arc'
 import { raiseWall } from './graph'
 
 const SAME = 1e-6
@@ -70,38 +72,38 @@ function heightProblem(doc: HouseDoc, wall: Wall, top: number): string | null {
 
 const sameEnd = (p: Vec2, q: Vec2) => Math.abs(p.x - q.x) <= SAME && Math.abs(p.z - q.z) <= SAME
 
+/** True when two walls lie on one line, or on one circle. */
+function oneCurve(p: Wall, q: Wall): boolean {
+  const [r, s] = [arcOf(p), arcOf(q)]
+  if (!r || !s) {
+    if (r || s) return false
+    const cross = (p.b.x - p.a.x) * (q.b.z - q.a.z) - (p.b.z - p.a.z) * (q.b.x - q.a.x)
+    return Math.abs(cross) <= 1e-6 * distance(p.a, p.b) * distance(q.a, q.b)
+  }
+  return distance(r.center, s.center) <= 1e-4 && Math.abs(r.radius - s.radius) <= 1e-4
+}
+
 /**
- * The wall and the straight pieces it is one with: same level, same tall fields, end to end on one
- * line, joined where a wall of a level they rise into meets them and no other wall of their own level
- * does. Rising into a level splits a wall there (raiseWall, insertWalls); its height still goes with
- * the whole run. Walls drawn end to end, or not tall, stay apart.
+ * The wall and the pieces it is one with: same level, same tall fields, end to end on one line or
+ * circle, joined where a wall of a level above ends and no other wall of their own level does.
+ * Rising into a level splits a wall there (raiseWall, insertWalls); its height goes with the whole
+ * run, also after it was lowered again. Walls drawn end to end with nothing above the joint stay apart.
  */
 export function wallRun(doc: HouseDoc, id: Id): Wall[] {
   const start = doc.walls[id]
   if (!start) return []
+  const level = levelIndex(doc, start.levelId)
   const own = Object.values(doc.walls).filter((wall) => wall.levelId === start.levelId)
-  const ends = (p: Vec2) => own.filter((wall) => sameEnd(wall.a, p) || sameEnd(wall.b, p))
-  const line = (wall: Wall) => {
-    const length = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z) || 1
-    return { x: (wall.b.x - wall.a.x) / length, z: (wall.b.z - wall.a.z) / length }
-  }
-  const upstairsAt = (p: Vec2) =>
-    Object.values(doc.walls).some(
-      (other) => other.levelId !== start.levelId && wallRisesInto(doc, start, other.levelId) && (sameEnd(other.a, p) || sameEnd(other.b, p)),
-    )
+  const above = Object.values(doc.walls).filter((wall) => levelIndex(doc, wall.levelId) > level)
+  const ends = (walls: readonly Wall[], p: Vec2) => walls.filter((wall) => sameEnd(wall.a, p) || sameEnd(wall.b, p))
   const run = new Map([[start.id, start]])
   const queue = [start]
   for (let wall = queue.pop(); wall; wall = queue.pop()) {
-    if (wall.bulge !== 0) continue
     for (const p of [wall.a, wall.b]) {
-      const meeting = ends(p)
-      if (meeting.length !== 2) continue
+      const meeting = ends(own, p)
+      if (meeting.length !== 2 || ends(above, p).length === 0) continue
       const next = meeting.find((other) => other.id !== wall.id)!
-      const [u, v] = [line(wall), line(next)]
-      const straight = next.bulge === 0 && Math.abs(u.x * v.z - u.z * v.x) <= 1e-6
-      if (run.has(next.id) || !straight || next.height !== start.height || next.heightTo !== start.heightTo) continue
-      // Only a split made by rising: a wall it rises into ends here. Walls drawn end to end stay apart.
-      if (!upstairsAt(p)) continue
+      if (run.has(next.id) || !oneCurve(wall, next) || next.height !== start.height || next.heightTo !== start.heightTo) continue
       run.set(next.id, next)
       queue.push(next)
     }

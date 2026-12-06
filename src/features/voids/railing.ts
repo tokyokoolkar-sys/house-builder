@@ -1,10 +1,10 @@
 // A void's railing as plain numbers: which stretches of its edges are open, and the posts, rail
 // and glass along them. Pure, tested.
 import { WALL_THICKNESS } from '../../core/constants'
-import { distance, pointAlong, pointInPolygon } from '../../core/geometry'
+import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Vec2, Void, Wall } from '../../core/types'
-import { SLAB_PROUD, slabTest } from '../floors/slab'
+import { SLAB_PROUD, slabTest, stairHoles } from '../floors/slab'
 
 export const POST_SIZE = 0.04
 export const POST_GAP_MAX = 1.2
@@ -65,6 +65,8 @@ export function railingRuns(nodes: readonly Vec2[], walls: readonly Wall[]): Run
 
 /** how far past the edge the floor is looked for: past a wall the void runs along (slabHoles), and a little more */
 const BEYOND = WALL_THICKNESS / 2 + SLAB_PROUD + 0.03
+/** just past the edge, where another hole would already have begun */
+const NEAR = 0.005
 /** the step a run is walked in to find where floor starts and stops; each change is then halved down to SLACK */
 const WALK = 0.05
 
@@ -72,16 +74,23 @@ const WALK = 0.05
  * The parts of a run with floor on its far side: a railing guards a drop, so none stands where the
  * edge meets another void, a stair hole, or the open air past the rooms.
  */
-export function guarded(run: Run, inside: readonly Vec2[], floor: (p: Vec2) => boolean): Run[] {
+export function guarded(
+  run: Run,
+  inside: readonly Vec2[],
+  floor: (p: Vec2) => boolean,
+  open: (p: Vec2) => boolean = () => false,
+): Run[] {
   const [a, b] = run
   const length = distance(a, b)
   const n = { x: -(b.z - a.z) / length, z: (b.x - a.x) / length }
-  const mid = pointAlong(a, b, length / 2)
-  // Away from the void: the side of the edge its own middle does not lie on.
-  const way = pointInPolygon({ x: mid.x + n.x * BEYOND, z: mid.z + n.z * BEYOND }, inside) ? -1 : 1
+  // Away from the void, by its winding: with positive signedArea the inside lies along n.
+  const way = -Math.sign(signedArea(inside))
   const floored = (t: number) => {
     const p = pointAlong(a, b, t)
-    return floor({ x: p.x + way * n.x * BEYOND, z: p.z + way * n.z * BEYOND })
+    const at = (d: number) => ({ x: p.x + way * n.x * d, z: p.z + way * n.z * d })
+    // Right past the edge no other hole may start (a void however thin, a stair hole), and
+    // further out, past any wall the void runs along, there must be floor.
+    return !open(at(NEAR)) && floor(at(BEYOND))
   }
   const steps = Math.max(1, Math.ceil(length / WALK))
   const parts: [number, number][] = []
@@ -113,7 +122,9 @@ export function guarded(run: Run, inside: readonly Vec2[], floor: (p: Vec2) => b
 export function voidRuns(doc: HouseDoc, shape: Void): Run[] {
   if (!shape.railing) return []
   const floor = slabTest(doc, shape.levelId)
-  return railingRuns(shape.nodes, wallsOnLevel(doc, shape.levelId)).flatMap((run) => guarded(run, shape.nodes, floor))
+  const others = [...stairHoles(doc, shape.levelId), ...Object.values(doc.voids).filter((v) => v.levelId === shape.levelId && v.id !== shape.id).map((v) => v.nodes)]
+  const open = (p: Vec2) => others.some((hole) => pointInPolygon(p, hole))
+  return railingRuns(shape.nodes, wallsOnLevel(doc, shape.levelId)).flatMap((run) => guarded(run, shape.nodes, floor, open))
 }
 
 /** A box lying along a run: its middle, its length, and the turn about y that points it there. */

@@ -4,11 +4,11 @@ import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
-
-export { liesAlong }
 import { samePoint, TOLERANCE } from './planar'
 import { flatOpeningFits } from './wallMath'
 import { asOneLevel, junctionsOf, type Member } from './wallShape'
+
+export { liesAlong }
 
 /** a, b and the bulge of the arc between them (0, straight, when left out) */
 export type Segment = [a: Vec2, b: Vec2, bulge?: number]

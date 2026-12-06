@@ -66,3 +66,46 @@ describe('a void along a wall below', () => {
     expect(slabHoles(doc, 'l1')[0]).toEqual(rect(-1, -1, 1, 1))
   })
 })
+
+describe('slab corners that must not spike (review of v5 integration)', () => {
+  const far = (ring: readonly { x: number; z: number }[]) => Math.max(...ring.map((p) => Math.max(Math.abs(p.x), Math.abs(p.z))))
+
+  it('steps where a plain edge bends 1° into a tall one', () => {
+    const tall = { ...house().walls['ground-2'], a: at(0, 2), b: at(-3, 2), heightTo: 'l1' }
+    const outline = slabOutline([at(-3, -2), at(3, -2), at(3, 2.05), at(0, 2), at(-3, 2)], [tall])
+    expect(far(outline)).toBeLessThan(3.2)
+    // The step itself sits at x = 0 (a millimetre off, the bend's tilt); past it the slab keeps clear.
+    for (const p of outline) if (p.x < -0.01) expect(p.z).toBeLessThanOrEqual(2 - HALF + SLAB_PROUD + 1e-9)
+  })
+
+  it('keeps a void hole within a wall of its nodes when one edge bends off the wall below', () => {
+    const doc = house()
+    doc.voids.v = { id: 'v', levelId: 'l1', nodes: [at(0, -2), at(3, -2), at(3, 0), at(3.05, 1.9), at(0, 1.9)], railing: true }
+    const [hole] = slabHoles(doc, 'l1')
+    expect(Math.max(...hole.map((p) => p.z))).toBeLessThanOrEqual(1.9 + 1e-9)
+    expect(Math.max(...hole.map((p) => p.x))).toBeLessThan(3.2)
+  })
+
+  it("pushes a void edge along a wall below that is split at the edge's middle", () => {
+    const doc = house()
+    delete doc.walls['ground-1']
+    addWall(doc, 'e1', 'ground', at(3, -2), at(3, 0))
+    addWall(doc, 'e2', 'ground', at(3, 0), at(3, 2))
+    addWall(doc, 'in', 'ground', at(3, 0), at(0, 0))
+    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(0, -2, 3, 2), railing: true }
+    expect(Math.max(...slabHoles(doc, 'l1')[0].map((p) => p.x))).toBeCloseTo(3 + HALF + SLAB_PROUD)
+    for (const id of ['e1', 'e2']) {
+      expect([0.4, 1, 1.6].map((offset) => openingTopFor(doc, doc.walls[id], offset))).toEqual([3, 3, 3])
+    }
+  })
+
+  it('pushes only the part of a void edge that runs along a wall below', () => {
+    const doc = house()
+    // East edge from z = -2 to 3.5, past the room's wall that ends at z = 2.
+    doc.voids.v = { id: 'v', levelId: 'l1', nodes: [at(0, -2), at(3, -2), at(3, 3.5), at(0, 3.5)], railing: true }
+    const [hole] = slabHoles(doc, 'l1')
+    expect(hole).toContainEqual({ x: expect.closeTo(3 + HALF + SLAB_PROUD), z: expect.closeTo(2) })
+    expect(hole).toContainEqual({ x: expect.closeTo(3), z: expect.closeTo(2) })
+    expect(hole).toContainEqual({ x: expect.closeTo(3), z: expect.closeTo(3.5) })
+  })
+})

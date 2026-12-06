@@ -361,10 +361,11 @@ Words: a level's height is its **wall height**; a **floor height** is a platform
 
 ### Integration rules (orchestrator, after the merges, 2026-12-06)
 
-- **Railings guard a drop.** A railing stands only where floor lies beyond the void edge (`slabTest`, looked for just past the far face of a wall the void runs along): none between two voids sharing an edge, inside a bigger void, over a stair hole, or past the rooms.
+- **Railings guard a drop.** A railing stands only where no other hole (void, stair hole) starts right past the void edge and floor lies further out (`slabTest`, just past the far face of a wall the void runs along): none between two voids sharing an edge, inside a bigger void, over a stair hole, or past the rooms. The outside of an edge comes from the void's winding.
 - **Raising a wall** (`raiseWall` in `walls/graph.ts`) splits it and the walls it meets on the levels it newly rises into, as drawing would; refused for a split inside an opening or a junction under 30°. `deleteLevel` and `setLevelHeight` refuse a change that would raise a tall wall into a wall on its line ("A tall wall would rise into a wall on Level N; delete one first"); walls it only crosses are left unsplit.
-- **Slab edges.** Along a tall wall rising through a level, that level's slab stops 2 mm inside the wall's inner face (the wall and its windows stand whole). A void edge along a wall of the level below reaches that wall's far face + 2 mm, so openings along it all get the full wall top.
-- **Red openings** may be edited in place (card or resize) as long as their top does not rise; moving one is still refused until it fits. The toast names the real limit.
+- **Slab edges.** Along a tall wall rising through a level, that level's slab stops 2 mm inside the wall's inner face (the wall and its windows stand whole). A void edge along a wall of the level below reaches that wall's far face + 2 mm, so openings along it all get the full wall top. Edges are cut where wall cover starts or stops (a wall split mid-edge still counts; a part past the wall's end is not pushed). Where two edges moved by different amounts meet at under 45°, the corner is a square step, never a far mitre.
+- **Red openings** may be edited in place (card or resize: the new span holds the old one or lies within it) as long as their top does not rise; moving one is still refused until it fits. The toast names the real limit.
+- **Wall runs.** The card's height goes with the wall's run (`wallRun`): pieces of one line or circle with the same tall fields, joined where a wall of a level above ends and no other wall of their level does. Walls drawn end to end with nothing above the joint stay apart.
 - Tests: `floors/slabEdges.test.ts`, `voids/railing.test.ts`, `walls/wallHeight.test.ts`, `core/levels.test.ts`, `openings/edit.test.ts`.
 
 ## Out of scope (v6+)

@@ -7,6 +7,7 @@ import { useUI } from '../../core/ui'
 import { wallsFeature } from '.'
 import { docWith, type Ends } from './testDocs'
 import { wallTop } from '../../core/levels'
+import { arcLength, pointAt } from './arc'
 import { heightRange, heightText, setWallHeight, steppedHeight, wallRun } from './wallHeight'
 
 const doc = () => useHouse.getState().doc
@@ -147,6 +148,23 @@ describe('what refuses a height', () => {
     const tops = () => Object.values(doc().walls).filter((one) => one.levelId === 'ground').map((one) => wallTop(doc(), one))
     expect(tops()).toEqual([5.7, 5.7])
     press(-1, 30)
+    expect(tops()).toEqual([3, 3])
+    setWallHeight('w', 5.7)
+    expect(tops()).toEqual([5.7, 5.7])
+  })
+
+  it('keeps the pieces of a split curved wall together too', () => {
+    const built = house({ u: [2, 0, 2, 3] })
+    built.walls.w.bulge = 0.5
+    // The upstairs wall ends on the arc's middle and runs away from it.
+    const mid = pointAt(built.walls.w, arcLength(built.walls.w) / 2)
+    built.walls.u.a = mid
+    built.walls.u.b = { x: mid.x, z: mid.z * 6 }
+    useHouse.getState().load(built)
+    setWallHeight('w', 5.7)
+    const tops = () => Object.values(doc().walls).filter((one) => one.levelId === 'ground').map((one) => wallTop(doc(), one))
+    expect(tops()).toEqual([5.7, 5.7])
+    setWallHeight('w', 3)
     expect(tops()).toEqual([3, 3])
   })
 

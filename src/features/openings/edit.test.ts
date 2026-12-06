@@ -63,6 +63,11 @@ describe('editing the selected opening', () => {
     expect(spec().height).toBe(2.35)
     expect(toasts()).toEqual(['Too tall: the top may reach 2.7 m here'])
     expect(labels()).toEqual(['Edit window', 'Edit window'])
+    // From a side handle: wider by 0.2 m to the right, the centre moving 0.1 m. Moving it is not.
+    resizeOpening('x', { spec: { ...spec(), width: 0.9 }, offset: 1.6 })
+    expect(useHouse.getState().doc.openings.x).toMatchObject({ width: 0.9, offset: 1.6 })
+    resizeOpening('x', { spec: spec(), offset: 1.8 })
+    expect(useHouse.getState().doc.openings.x.offset).toBe(1.6)
   })
 
   it('refuses a change that would run into a neighbour or the wall end', () => {
