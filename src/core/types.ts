@@ -55,7 +55,7 @@ export interface LowerBand {
   finish: WallFinish
 }
 /** the starting sizes the opening tool offers; an opening keeps its own size, not its preset */
-export type OpeningPreset = 'door' | 'doubleDoor' | 'windowSmall' | 'windowTall'
+export type OpeningPreset = 'door' | 'doubleDoor' | 'windowSmall' | 'windowTall' | 'glassWall'
 /** what fills an opening's hole: nothing (a bare hole), a door, a double door, or glass */
 export type OpeningFill = 'none' | 'door' | 'doubleDoor' | 'glass'
 /** glass only: wooden frame and ledge, or a thin black steel frame without a ledge */

@@ -3,9 +3,10 @@ import { WALL_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import type { Opening, Vec2, Wall, WallFinish } from '../../core/types'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { arcLength, arcOf, leftNormalAt, pointAt, sampleCount } from './arc'
+import { arcLength, leftNormalAt, pointAt } from './arc'
 import type { HalfPlane, Join, Region, WallEnd } from './joins'
 import { TOLERANCE } from './planar'
+import { alongStations } from './wallMath'
 import { bandSplits, finishesAt, wallBoxes, type WallBox } from './wallShape'
 
 /** which paint an upright face takes; null for a seam inside the wall, which is not drawn */
@@ -97,12 +98,10 @@ function asJoin(end: WallEnd, wall: Wall, atB: boolean, length: number): Join {
 }
 
 /** Where a piece is sampled between its two points along the wall, ends included. */
-function stations(wall: Wall, length: number, { from, to, overOpening }: WallBox): number[] {
-  // A piece over an opening is one flat chord, so that the frame sits flush in it.
-  if (overOpening || !arcOf(wall)) return [from, to]
-  const count = sampleCount(wall)
-  const inner = Array.from({ length: count - 1 }, (_, i) => (length * (i + 1)) / count)
-  return [from, ...inner.filter((s) => s > from + TOLERANCE && s < to - TOLERANCE), to]
+function stations(wall: Wall, { from, to, overOpening, bent }: WallBox): number[] {
+  // A piece over a flat opening is one flat chord, so that the frame sits flush in it; over glass it follows the arc.
+  if (overOpening && !bent) return [from, to]
+  return alongStations(wall, from, to)
 }
 
 export function wallPrisms(
@@ -118,7 +117,7 @@ export function wallPrisms(
   const prisms: Prism[] = []
 
   for (const box of wallBoxes(length, openings, cutHeight, [0, 0], floor, bandSplits(wall))) {
-    const along = stations(wall, length, box)
+    const along = stations(wall, box)
     if (box.from <= TOLERANCE && atA.reach > 0) along.unshift(-atA.reach)
     if (box.to >= length - TOLERANCE && atB.reach > 0) along.push(length + atB.reach)
 

@@ -60,7 +60,7 @@ export const OPENING_SNAP_STEP = 0.25
 /** an opening's span stays this far from both wall ends */
 export const OPENING_END_MARGIN = 0.1
 
-export const OPENING_PRESETS_LIST: readonly OpeningPreset[] = ['door', 'doubleDoor', 'windowSmall', 'windowTall']
+export const OPENING_PRESETS_LIST: readonly OpeningPreset[] = ['door', 'doubleDoor', 'windowSmall', 'windowTall', 'glassWall']
 const ONE_PANE = { across: 1, down: 1 }
 /** What each preset places. v1's fixed kinds, so a v1 save migrates to exactly these. */
 export const OPENING_PRESETS: Record<OpeningPreset, OpeningSpec> = {
@@ -96,6 +96,15 @@ export const OPENING_PRESETS: Record<OpeningPreset, OpeningSpec> = {
     fill: 'glass',
     style: 'classic',
     panes: { across: 1, down: 2 },
+  },
+  // v7: a wall of glass. Its height is the wall's own top where it is placed (fitToWall); 2.6 is for when there is no wall.
+  glassWall: {
+    width: 3,
+    height: 2.6,
+    sill: 0,
+    fill: 'glass',
+    style: 'modern',
+    panes: { across: 3, down: 1 },
   },
 }
 export const OPENING_FILLS: readonly OpeningFill[] = ['none', 'door', 'doubleDoor', 'glass']

@@ -4,7 +4,7 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import type { Id, Opening, Side, Wall, WallFinish } from '../../core/types'
 import { arcOf } from './arc'
 import { pointKey, TOLERANCE } from './planar'
-import { wallLength } from './wallMath'
+import { bendsWithWall, wallLength } from './wallMath'
 
 /** `from`/`to` are metres along the wall from a; `bottom`/`top` are heights. */
 export interface WallBox {
@@ -14,6 +14,8 @@ export interface WallBox {
   top: number
   /** below a sill or above a head: a flat piece, even on a curved wall */
   overOpening?: boolean
+  /** over an opening that bends with the wall (glass): an arc band like the rest, not a flat chord */
+  bent?: boolean
 }
 
 /** How far a wall's mesh runs past its a and b ends; negative stops short. */
@@ -30,22 +32,24 @@ export function wallBoxes(
   splits: readonly number[] = [],
 ): WallBox[] {
   const boxes: WallBox[] = []
-  const add = (from: number, to: number, bottom: number, top: number, overOpening = false) => {
+  const add = (from: number, to: number, bottom: number, top: number, overOpening = false, bent = false) => {
     const box: WallBox = { from, to, bottom: Math.max(floor, Math.min(bottom, cutHeight)), top: Math.min(top, cutHeight) }
     if (overOpening) box.overOpening = true
+    if (bent) box.bent = true
     if (box.to - box.from > TOLERANCE && box.top - box.bottom > TOLERANCE) boxes.push(box)
   }
 
   const end = length + atB
   // Not "-atA", which would be -0 for a flush end.
   let cursor = 0 - atA
-  for (const { width, height, sill, offset } of [...openings].sort((p, q) => p.offset - q.offset)) {
+  for (const { width, height, sill, offset, fill } of [...openings].sort((p, q) => p.offset - q.offset)) {
     // Held inside what is left of the wall, in case a hand-edited file overlaps.
     const holeStart = Math.min(end, Math.max(cursor, offset - width / 2))
     const holeEnd = Math.min(end, Math.max(holeStart, offset + width / 2))
     add(cursor, holeStart, 0, cutHeight)
-    add(holeStart, holeEnd, 0, sill, true)
-    add(holeStart, holeEnd, sill + height, cutHeight, true)
+    const bent = bendsWithWall({ fill })
+    add(holeStart, holeEnd, 0, sill, true, bent)
+    add(holeStart, holeEnd, sill + height, cutHeight, true, bent)
     cursor = holeEnd
   }
   add(cursor, end, 0, cutHeight)
