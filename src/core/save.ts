@@ -8,10 +8,10 @@ import {
   MIN_SHAPE_NODES,
   OPENING_FILLS,
   OPENING_PRESETS,
-  OPENING_PRESETS_LIST,
   PANES_ACROSS_MAX,
   PANES_DOWN_MAX,
   ROOF_OVERHANG,
+  ROOF_OVERHANG_MAX,
   ROOF_SLAB_DEFAULT,
   ROOF_FINISH_KINDS,
   ROOF_STYLES,
@@ -294,15 +294,17 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
   if (version === 1) {
     // v1 roofs: straight edges, the fixed 0.3 m overhang, on the wall tops, a 0.2 m slab.
     const style = oneOf(f.style, ['flat', 'gable'] as const, `${path}.style`)
+    const pitchDeg = number(f.pitchDeg, `${path}.pitchDeg`)
     return {
       id,
       levelId: GROUND_LEVEL_ID,
       nodes,
       bulges: nodes.map(() => 0),
       style,
-      pitchDeg: number(f.pitchDeg, `${path}.pitchDeg`),
+      pitchDeg,
+      pitchDegB: pitchDeg,
       ridgeAlongFirstEdge: boolean(f.ridgeAlongFirstEdge, `${path}.ridgeAlongFirstEdge`),
-      overhang: overhangFromFace(ROOF_OVERHANG),
+      overhangs: nodes.map(() => overhangFromFace(ROOF_OVERHANG)),
       baseOffset: 0,
       slabThickness: ROOF_SLAB_DEFAULT,
       ...roofFinishes(f, path, version, style),
@@ -312,21 +314,37 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
   if (!Array.isArray(f.bulges) || f.bulges.length !== nodes.length) fail(bulgesPath, 'a list with one number per point')
   const bulges = f.bulges.map((b, i) => number(b, `${bulgesPath}.${i}`))
   if (nodes.length === 2 && bulges.some((b) => b === 0)) fail(bulgesPath, 'two curved edges when there are only 2 points')
-  const overhang = number(f.overhang, `${path}.overhang`)
   const style = oneOf(f.style, ROOF_STYLES, `${path}.style`)
+  const pitchDeg = number(f.pitchDeg, `${path}.pitchDeg`)
   return {
     id,
     levelId: levelId(f, path, context),
     nodes,
     bulges,
     style,
-    pitchDeg: number(f.pitchDeg, `${path}.pitchDeg`),
+    pitchDeg,
+    pitchDegB: version < 6 ? pitchDeg : number(f.pitchDegB, `${path}.pitchDegB`),
     ridgeAlongFirstEdge: boolean(f.ridgeAlongFirstEdge, `${path}.ridgeAlongFirstEdge`),
-    overhang: version < 3 ? overhangFromFace(overhang) : overhang,
+    overhangs: overhangs(f, path, version, nodes.length),
     baseOffset: number(f.baseOffset, `${path}.baseOffset`),
     slabThickness: number(f.slabThickness, `${path}.slabThickness`),
     ...roofFinishes(f, path, version, style),
   }
+}
+
+/** Since v6 one overhang per edge; before, the roof's one overhang on every edge. */
+function overhangs(f: Fields, path: string, version: number, edges: number): number[] {
+  if (version < 6) {
+    const overhang = number(f.overhang, `${path}.overhang`)
+    return Array.from({ length: edges }, () => (version < 3 ? overhangFromFace(overhang) : overhang))
+  }
+  const where = `${path}.overhangs`
+  if (!Array.isArray(f.overhangs) || f.overhangs.length !== edges) fail(where, 'a list with one number per point')
+  return f.overhangs.map((o, i) => {
+    const value = number(o, `${where}.${i}`)
+    if (value < 0 || value > ROOF_OVERHANG_MAX) fail(`${where}.${i}`, `a number from 0 to ${ROOF_OVERHANG_MAX}`)
+    return value
+  })
 }
 
 function roofNodes(value: unknown, path: string): Vec2[] {
@@ -339,9 +357,12 @@ function panes(value: unknown, path: string): Panes {
   return { across: integer(p.across, 1, PANES_ACROSS_MAX, `${path}.across`), down: integer(p.down, 1, PANES_DOWN_MAX, `${path}.down`) }
 }
 
+/** The kinds a v1 save could hold: the presets as they were then, before the Glass wall. */
+const V1_OPENING_KINDS = ['door', 'doubleDoor', 'windowSmall', 'windowTall'] as const
+
 /** v1 stored a fixed kind; v2 stores the size and fill that kind had. */
 function openingSpec(f: Fields, path: string, version: number): OpeningSpec {
-  if (version === 1) return structuredClone(OPENING_PRESETS[oneOf(f.kind, OPENING_PRESETS_LIST, `${path}.kind`)])
+  if (version === 1) return structuredClone(OPENING_PRESETS[oneOf(f.kind, V1_OPENING_KINDS, `${path}.kind`)])
   return {
     width: number(f.width, `${path}.width`),
     height: number(f.height, `${path}.height`),
@@ -395,14 +416,15 @@ function customColors(value: unknown): string[] {
 }
 
 /**
- * Reads a version 1 to 5 document; older ones come back as version 5, looking the same, except that
- * since v5 each upper level stands a slab higher.
+ * Reads a version 1 to 6 document; older ones come back as version 6, looking the same, except that
+ * since v5 each upper level stands a slab higher. Since v6 a roof has an overhang per edge and a
+ * pitch for each gable slope; older roofs have the one overhang on every edge and one pitch.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
   const version = doc.version
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5)
-    fail('version', '1, 2, 3, 4 or 5')
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6)
+    fail('version', '1, 2, 3, 4, 5 or 6')
   const docLevels = levels(doc.levels, version)
   const context: Context = {
     version,
@@ -429,7 +451,7 @@ function readDoc(value: unknown): HouseDoc {
     }
   })
   return {
-    version: 5,
+    version: 6,
     levels: docLevels,
     walls,
     openings,

@@ -354,8 +354,14 @@ body {
 }
 
 /* A number field's value reads like a stepper's until it is clicked; then it is a box to type in. */
+/* An input is 20 characters wide unless told otherwise: width 0 lets flex size it, so + stays on the card. */
+.number-field {
+  width: 100%;
+}
+
 .number-field input {
-  flex: 1;
+  flex: 1 1 0;
+  width: 0;
   min-width: 4.5em;
   min-height: 36px;
   padding: 0 6px;

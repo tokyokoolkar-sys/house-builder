@@ -30,11 +30,14 @@ export function roofOutlineOfRoom({ nodes, bulges }: Room['outline']): Room['out
   return copy
 }
 
-/** Finishes are not chosen in the tool: a new roof gets the default ones, set later in its card. */
-export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges' | 'slopes' | 'ends'>
+/**
+ * Finishes are not chosen in the tool: a new roof gets the default ones, set later in its card.
+ * The tool has one overhang, which every edge of the new roof starts with.
+ */
+export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges' | 'slopes' | 'ends' | 'overhangs'> & { overhang: number }
 
 export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, choices: NewRoofChoices): RoofShape {
-  const { levelId, style, pitchDeg, ridgeAlongFirstEdge, overhang, baseOffset, slabThickness } = choices
+  const { levelId, style, pitchDeg, pitchDegB, ridgeAlongFirstEdge, overhang, baseOffset, slabThickness } = choices
   return {
     id,
     levelId,
@@ -42,8 +45,10 @@ export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: reado
     bulges: [...outline.bulges],
     style,
     pitchDeg,
+    // a cone has the one pitch
+    pitchDegB: style === 'cone' ? pitchDeg : pitchDegB,
     ridgeAlongFirstEdge,
-    overhang,
+    overhangs: outline.nodes.map(() => overhang),
     baseOffset,
     slabThickness,
     slopes: DEFAULT_FINISH.slopes(style === 'flat'),

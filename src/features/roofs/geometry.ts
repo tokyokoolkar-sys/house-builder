@@ -27,17 +27,50 @@ export function isRectangle(nodes: readonly Vec2[]): boolean {
   })
 }
 
+/** two pushes closer than this are one */
+const SAME_PUSH = 1e-6
+/** above this (a cosine, 45°), edges pushed by different amounts meet in a square step, not where their lines cross */
+const STEP_BELOW = Math.SQRT1_2
+/** below this, 1 + the cosine: the corner all but doubles back, and its lines would cross far away */
+const BACK_FLOOR = 0.1
+
 /**
- * The outline pushed outward by d, with miter joins. At a convex corner a miter
+ * The corner of two edges pushed out by different distances. Their normals are before and after,
+ * the pushes d1 and d2. Where the pushed edges cross is the corner; a corner shallower than 45°
+ * (or one that doubles back) gets two points, a square step, because the crossing is far away.
+ * The same rule as the floors' slab outline.
+ */
+function unevenCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: number, incoming: Vec2, outgoing: Vec2): Vec2[] {
+  const step = [add(corner, scale(before, d1)), add(corner, scale(after, d2))]
+  const c = dot(before, after)
+  if (c > STEP_BELOW || 1 + c < BACK_FLOOR) return step
+  // The point that lies d1 out along `before` and d2 out along `after`.
+  const k1 = (d1 - c * d2) / (1 - c * c)
+  const k2 = (d2 - c * d1) / (1 - c * c)
+  const crossing = add(scale(before, k1), scale(after, k2))
+  // How much of each side the crossing uses up. Past half a side (a short chord of a sampled
+  // curve), the offsets fold over each other: keep both and the corner, for outerBoundary to undo.
+  const usedIn = -dot(crossing, unit(incoming))
+  const usedOut = dot(crossing, unit(outgoing))
+  if (usedIn > length(incoming) / 2 || usedOut > length(outgoing) / 2) return [step[0], corner, step[1]]
+  // A sharp convex corner sends the crossing far out: bevel it, as an even push does past 2·d.
+  if (usedIn < 0 && usedOut < 0 && length(crossing) > 2 * Math.max(d1, d2)) return step
+  return [add(corner, crossing)]
+}
+
+/**
+ * The outline pushed outward by d (one distance, or one per edge: edge i runs from nodes[i] to the
+ * next), with miter joins. At a convex corner a miter
  * reaching beyond 2·d is bevelled into two points instead. A concave corner takes
  * its miter point, where the two offset sides cross. When a side is too short to
  * reach that far (a sharp corner between sampled curves), both offsets and the
  * corner itself are kept, a small fold that outerBoundary removes. Either winding.
  */
-export function offsetPolygon(nodes: readonly Vec2[], d: number): Vec2[] {
+export function offsetPolygon(nodes: readonly Vec2[], distances: number | readonly number[]): Vec2[] {
   const count = nodes.length
   // Outward is the right-hand side of each edge for a counter-clockwise outline, the left for clockwise.
   const orientation = signedArea(nodes) > 0 ? 1 : -1
+  const push = (i: number) => (typeof distances === 'number' ? distances : distances[i])
   const normals = nodes.map((a, i) => {
     const edge = unit(sub(nodes[(i + 1) % count], a))
     return { x: (orientation * edge.z) + 0, z: (-orientation * edge.x) + 0 }
@@ -48,14 +81,20 @@ export function offsetPolygon(nodes: readonly Vec2[], d: number): Vec2[] {
     const corner = nodes[i]
     const before = normals[(i - 1 + count) % count]
     const after = normals[i]
+    const [d1, d2] = [push((i - 1 + count) % count), push(i)]
+    const incoming = sub(corner, nodes[(i - 1 + count) % count])
+    const outgoing = sub(nodes[(i + 1) % count], corner)
+    if (Math.abs(d1 - d2) >= SAME_PUSH) {
+      result.push(...unevenCorner(corner, before, after, d1, d2, incoming, outgoing))
+      continue
+    }
+    const d = d1
     const facing = 1 + dot(before, after)
     if (facing < EPSILON) {
       result.push(add(corner, scale(before, d)), add(corner, scale(after, d)))
       continue
     }
     // The turn's sign against the winding: negative at a reflex (concave) corner.
-    const incoming = sub(corner, nodes[(i - 1 + count) % count])
-    const outgoing = sub(nodes[(i + 1) % count], corner)
     const concave = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation < 0
     const miter = scale(add(before, after), d / facing)
     // how much of each side the miter uses up at a concave corner
@@ -199,4 +238,42 @@ export function gableFrame(
       add(add(centre, side(s)), along),
     ]) as [Vec2, Vec2][],
   }
+}
+
+/**
+ * The overhang each side of a gable takes, found from where its edges lie in the frame, not from
+ * their order: an edge whose middle is out across the ridge is an eave on that side, one out along
+ * it is an end (a rake). Eaves are [slope A's side (-across), slope B's side (+across)]; ends are
+ * [the -axis end, the +axis end]. A side no edge claims (a gable dragged off its rectangle) takes
+ * the largest overhang, so the roof still covers.
+ */
+export function gableOverhangs(
+  nodes: readonly Vec2[],
+  frame: Pick<GableFrame, 'centre' | 'axis' | 'across'>,
+  overhangs: readonly number[],
+): { eaves: [number, number]; ends: [number, number] } {
+  const widest = Math.max(0, ...overhangs)
+  const eaves: [number, number] = [widest, widest]
+  const ends: [number, number] = [widest, widest]
+  nodes.forEach((node, i) => {
+    const slot = gableEdgeSlot(frame, node, nodes[(i + 1) % nodes.length])
+    ;(slot.kind === 'eave' ? eaves : ends)[slot.side] = overhangs[i] ?? widest
+  })
+  return { eaves, ends }
+}
+
+/**
+ * Which part of a gable the edge a→b is: an eave on one side of the ridge, or an end at one end of
+ * it. `side` is 0 for the -across eave (slope A) and the -axis end, 1 for the other.
+ */
+export function gableEdgeSlot(
+  frame: Pick<GableFrame, 'centre' | 'axis' | 'across'>,
+  a: Vec2,
+  b: Vec2,
+): { kind: 'eave' | 'end'; side: 0 | 1 } {
+  const middle = sub(scale(add(a, b), 0.5), frame.centre)
+  const out = dot(middle, frame.across)
+  const along = dot(middle, frame.axis)
+  const eave = Math.abs(out) >= Math.abs(along)
+  return { kind: eave ? 'eave' : 'end', side: (eave ? out : along) < 0 ? 0 : 1 }
 }

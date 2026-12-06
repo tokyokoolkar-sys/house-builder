@@ -10,12 +10,15 @@ import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { openingPlacement } from '../walls'
+import { arcOf, bendsWithWall, openingPlacement } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
+import { bentOpeningParts, bentVolume, type BentPart } from './bentOpening'
+import { bentGeometry } from './bentGeometry'
 import { openingParts, type OpeningPart } from './openingModel'
 import { centreHeight, ghostDepth, specProblem } from './placement'
+import { fitToWall } from './spec'
 import { useResizePreview } from './resizeStore'
 
 const VALID_OPACITY = 0.4
@@ -38,6 +41,7 @@ function useShown(): Shown | null {
   const ghost = useOpeningGhost((s) => s.ghost)
   const resize = useResizePreview((s) => s.preview)
   const placingSpec = useUI((s) => s.openingSpec)
+  const placingPreset = useUI((s) => s.openingPreset)
   const placingFlip = useUI((s) => s.openingFlip)
 
   if (resize) {
@@ -47,7 +51,12 @@ function useShown(): Shown | null {
   }
   if (!ghost) return null
   const { wallId, offset, movingId } = ghost
-  if (!movingId) return { wallId, offset, spec: placingSpec, flip: placingFlip }
+  if (!movingId) {
+    // A glass wall rises to the wall's top, as it will be placed.
+    const wall = doc.walls[wallId]
+    const spec = wall ? fitToWall(doc, wall, placingPreset, placingSpec) : placingSpec
+    return { wallId, offset, spec, flip: placingFlip }
+  }
   const moving = doc.openings[movingId]
   // A press that has not moved yet is a click: no ghost, the opening stays put.
   if (!moving || moving.offset === offset) return null
@@ -75,6 +84,24 @@ function GhostPart({ part, spec, tint }: { part: OpeningPart; spec: OpeningSpec;
   return <mesh position={part.position} geometry={geometry} material={material} raycast={noRaycast} />
 }
 
+/** One part of the ghost of a bent opening: only its frame, in the tint, the way a flat window's is. */
+function BentGhostPart({ part, spec, tint }: { part: BentPart; spec: OpeningSpec; tint: string }) {
+  const geometry = useMemo(() => bentGeometry(part), [part])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const material = surfaceMaterial('trim', DEFAULT_FINISH.frame(spec.style), { tint, opacity: PART_OPACITY })
+  return <mesh geometry={geometry} material={material} raycast={noRaycast} />
+}
+
+function BentVolume({ part, tint, opacity }: { part: BentPart; tint: string; opacity: number }) {
+  const geometry = useMemo(() => bentGeometry(part), [part])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <mesh geometry={geometry} raycast={noRaycast}>
+      <meshBasicMaterial color={tint} transparent opacity={opacity} depthWrite={false} />
+    </mesh>
+  )
+}
+
 export function OpeningGhost() {
   const shown = useShown()
   const doc = useHouse((s) => s.doc)
@@ -88,9 +115,26 @@ export function OpeningGhost() {
     spec.fill === 'glass' ? part.material !== 'glass' : part.material === 'leaf' || part.material === 'brass',
   )
 
+  // Glass on a curve follows it: the ghost is bent along the arc, in world coordinates.
+  const bent = bendsWithWall(spec) && arcOf(wall) !== null
+  const base = levelBase(doc, wall.levelId)
+  if (bent) {
+    // The translucent volume is the whole opening swept along the arc; the frame and bars show over it.
+    const volume = bentVolume(wall, spec, offset)
+    const frames = bentOpeningParts(wall, spec, offset).filter((part) => part.material === 'frame')
+    return (
+      <group name="opening-ghost" position={[0, base + centreHeight(spec), 0]}>
+        <BentVolume part={volume} tint={tint} opacity={valid ? VALID_OPACITY : INVALID_OPACITY} />
+        {frames.map((part, i) => (
+          <BentGhostPart key={i} part={part} spec={spec} tint={tint} />
+        ))}
+      </group>
+    )
+  }
+
   const { center, rotationY } = openingPlacement(wall, offset, spec.width)
   return (
-    <group name="opening-ghost" position={[center.x, levelBase(doc, wall.levelId), center.z]} rotation-y={rotationY}>
+    <group name="opening-ghost" position={[center.x, base, center.z]} rotation-y={rotationY}>
       <group position={[0, centreHeight(spec), 0]}>
         <mesh raycast={noRaycast}>
           <boxGeometry args={[spec.width, spec.height, ghostDepth(wall, offset, spec.width)]} />

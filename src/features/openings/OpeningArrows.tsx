@@ -1,0 +1,94 @@
+// The selected opening's two arrows (SPEC v7 Q2): up at the middle of its head (the height; the sill stays) and,
+// for glass and bare holes, down at the middle of its sill (the sill; the head stays). They sit a hair in front
+// of the wall's left face. The side handles stay as they are. The drag shows through the resize preview.
+import { OPENING_MIN_SIZE } from '../../core/constants'
+import { levelBase } from '../../core/levels'
+import { useHouse } from '../../core/store'
+import type { Opening, OpeningSpec, Wall } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { ArrowHandle } from '../../scene/ArrowHandle'
+import { METRE_STEPS } from '../../scene/arrowMath'
+import { formatMetres } from '../walls/label'
+import { useWallCutHeight, wallLeftNormalAt, wallPointAt } from '../walls'
+import { hasSillArrow, withHead, withSill } from './arrowEdit'
+import { isDragging } from './drag'
+import { placedOf, placedProblem, resizeOpening } from './edit'
+import { useOpeningGhost } from './ghostStore'
+import { openingTopFor } from './limit'
+import { FRAME_DEPTH } from './openingModel'
+import { hiddenByCut } from './placement'
+import { useResizePreview } from './resizeStore'
+
+/** how far the arrows stand in front of the wall face */
+const FACE_GAP = 0.03
+
+function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
+  const preview = useResizePreview((s) => (s.preview?.id === opening.id ? s.preview.placed : null))
+  const placed = preview ?? placedOf(opening)
+  const { spec, offset } = placed
+  const base = useHouse((s) => levelBase(s.doc, wall.levelId))
+  const top = useHouse((s) => openingTopFor(s.doc, wall))
+  // On the wall's own line (the arc, where it bows), not on the opening's chord, which lies behind it.
+  const centre = wallPointAt(wall, offset)
+  const normal = wallLeftNormalAt(wall, offset)
+  const lift = FRAME_DEPTH / 2 + FACE_GAP
+  const at = (y: number) => ({ x: centre.x + normal.x * lift, y: base + y, z: centre.z + normal.z * lift })
+
+  /** Shows the spec as dragged, or says why not; the committed opening is the start of every move. */
+  const show = (next: OpeningSpec) => {
+    const asked = { spec: next, offset: opening.offset }
+    const problem = placedProblem(useHouse.getState().doc, opening.id, asked)
+    if (problem) return problem
+    useResizePreview.setState({ preview: { id: opening.id, placed: asked } })
+  }
+  const end = (value: number | null, edit: (value: number) => OpeningSpec) => {
+    useResizePreview.setState({ preview: null })
+    if (value !== null) resizeOpening(opening.id, { spec: edit(value), offset: opening.offset })
+  }
+  const committed = placedOf(opening).spec
+  const head = committed.sill + committed.height
+  return (
+    <>
+      <ArrowHandle
+        name="head"
+        at={at(spec.sill + spec.height)}
+        direction={{ x: 0, y: 1, z: 0 }}
+        value={head}
+        // The wall's top may already be below the head (red); the arrow then only goes down.
+        rule={{ min: committed.sill + OPENING_MIN_SIZE, max: Math.max(top, head), ...METRE_STEPS }}
+        format={formatMetres}
+        onDrag={(value) => show(withHead(committed, value))}
+        onEnd={(value) => end(value, (v) => withHead(committed, v))}
+        label="Change opening height"
+      />
+      {hasSillArrow(committed) ? (
+        <ArrowHandle
+          name="sill"
+          at={at(spec.sill)}
+          direction={{ x: 0, y: -1, z: 0 }}
+          value={committed.sill}
+          // Pointing down: pulling it down lowers the sill.
+          valueAt={(along, start) => start - along}
+          rule={{ min: 0, max: head - OPENING_MIN_SIZE, ...METRE_STEPS }}
+          format={formatMetres}
+          onDrag={(value) => show(withSill(committed, value))}
+          onEnd={(value) => end(value, (v) => withSill(committed, v))}
+          label="Change opening sill"
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** Under the select tool only; none while the cutaway hides the opening or a move drag stands in for it. */
+export function OpeningArrows() {
+  const id = useUI((s) => (s.tool === 'select' && s.selection?.kind === 'opening' ? s.selection.id : null))
+  const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
+  const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
+  const active = useUI((s) => (wall ? s.activeLevelId === wall.levelId : false))
+  const cutHeight = useWallCutHeight(opening?.wallId ?? '')
+  const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
+  if (!opening || !wall || !active || moving || hiddenByCut(opening, cutHeight)) return null
+  // Keyed, so a drag never carries over to another opening.
+  return <Arrows key={opening.id} opening={opening} wall={wall} />
+}

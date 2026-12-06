@@ -3,8 +3,7 @@ import { WALL_HEIGHT } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { curveLength, curvePointAt } from '../walls'
-import { baseOf, eaveLine, edgeBulgeUnder, moveNode, overhangFromReach, paramOnLine, pitchForHeight, ridgeHandle, snapOverhang } from './handles'
-import { gableLift, reachFromOutline } from './roofGeometry'
+import { baseOf, edgeBulgeUnder, moveNode, withConePitch, withOverhang, withSlopePitch } from './handles'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
@@ -13,8 +12,9 @@ const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
   bulges: [0, 0, 0, 0],
   style: 'flat',
   pitchDeg: 35,
+  pitchDegB: 35,
   ridgeAlongFirstEdge: true,
-  overhang: 0.3,
+  overhangs: [0.3, 0.3, 0.3, 0.3],
   baseOffset: 0,
   slabThickness: 0.2,
   slopes: { kind: 'membrane', color: '#b9ab97' },
@@ -25,8 +25,8 @@ const tower = roof({
   nodes: [at(-2, 0), at(2, 0)],
   bulges: [2, 2],
   style: 'cone',
+  overhangs: [0.3, 0.3],
 })
-const tan = (deg: number) => Math.tan((deg * Math.PI) / 180)
 
 describe('edgeBulgeUnder', () => {
   const a = at(0, 0)
@@ -94,18 +94,6 @@ describe('moveNode', () => {
   })
 })
 
-describe('paramOnLine', () => {
-  it('finds how far up a vertical line the ray passes', () => {
-    const t = paramOnLine({ x: 0, y: 5, z: 10 }, { x: 0, y: 0, z: -1 }, { x: 0, y: 3, z: 0 }, { x: 0, y: 1, z: 0 })
-    expect(t).toBeCloseTo(2, 9)
-  })
-
-  it('has no answer when the ray runs along the line', () => {
-    const t = paramOnLine({ x: 1, y: 9, z: 0 }, { x: 0, y: -1, z: 0 }, { x: 0, y: 3, z: 0 }, { x: 0, y: 1, z: 0 })
-    expect(t).toBeNull()
-  })
-})
-
 describe('base of a roof', () => {
   it("is its level's top plus the base offset", () => {
     const doc = emptyDoc()
@@ -123,88 +111,25 @@ describe('base of a roof', () => {
   })
 })
 
-describe('ridge handle', () => {
-  it('sits on the middle of a gable ridge', () => {
-    const point = ridgeHandle(roof({ style: 'gable' }), WALL_HEIGHT)!
-    expect(point.x).toBeCloseTo(2, 9)
-    expect(point.z).toBeCloseTo(1.5, 9)
-    expect(point.y).toBeCloseTo(WALL_HEIGHT + 1.5 * tan(35) + gableLift(35), 9)
+describe('withOverhang', () => {
+  it("changes one edge's overhang and no other", () => {
+    expect(withOverhang(roof(), 2, 0.7).overhangs).toEqual([0.3, 0.3, 0.7, 0.3])
+    expect(withOverhang(roof({ style: 'gable' }), 0, 0).overhangs).toEqual([0, 0.3, 0.3, 0.3])
   })
 
-  it('sits on the apex of a cone, which rises from the base it is given', () => {
-    // The cone's edge is the radius plus the overhang from the outer wall face: 2 + 0.3 + 0.075.
-    const point = ridgeHandle(tower, WALL_HEIGHT - 0.5)!
-    expect(point.x).toBeCloseTo(0, 9)
-    expect(point.y).toBeCloseTo(WALL_HEIGHT - 0.5 + (2 + 0.3 + 0.075) * tan(35), 9)
-  })
-
-  it('is not there on a flat roof, or on a cone that is no longer round', () => {
-    expect(ridgeHandle(roof(), WALL_HEIGHT)).toBeNull()
-    expect(ridgeHandle({ ...tower, bulges: [2, 1] }, WALL_HEIGHT)).toBeNull()
-  })
-
-  it('turns a dragged height back into the pitch that puts the ridge there', () => {
-    for (const style of ['gable', 'cone'] as const) {
-      const shape = style === 'gable' ? roof({ style }) : tower
-      const height = ridgeHandle({ ...shape, pitchDeg: 48 }, WALL_HEIGHT)!.y
-      expect(pitchForHeight(shape, height, WALL_HEIGHT)).toBe(48)
-    }
-  })
-
-  it('keeps the pitch within 15 and 60 degrees', () => {
-    expect(pitchForHeight(tower, 0, WALL_HEIGHT)).toBe(15)
-    expect(pitchForHeight(tower, 100, WALL_HEIGHT)).toBe(60)
+  it('gives every edge of a cone the same overhang, as the cone has one', () => {
+    expect(withOverhang(tower, 1, 0.6).overhangs).toEqual([0.6, 0.6])
   })
 })
 
-describe('eave handle', () => {
-  // The handle sits at the eave's reach from the outline: the overhang plus half a wall to the outer face.
-  const position = (shape: RoofShape) => {
-    const { origin, direction } = eaveLine(shape, WALL_HEIGHT)!
-    const t = reachFromOutline(shape.overhang)
-    return {
-      x: origin.x + direction.x * t,
-      y: origin.y + direction.y * t,
-      z: origin.z + direction.z * t,
-    }
-  }
-
-  it('sits outside the middle of the first edge, whichever way the outline winds', () => {
-    expect(position(roof()).z).toBeCloseTo(-(0.3 + 0.075), 9)
-    const reversed = roof({ nodes: [at(4, 0), at(0, 0), at(0, 3), at(4, 3)] })
-    expect(position(reversed).z).toBeCloseTo(-(0.3 + 0.075), 9)
-    expect(position(reversed).x).toBeCloseTo(2, 9)
+describe('withSlopePitch', () => {
+  it('changes slope A or slope B and leaves the other', () => {
+    const gable = roof({ style: 'gable' })
+    expect(withSlopePitch(gable, 0, 50)).toMatchObject({ pitchDeg: 50, pitchDegB: 35 })
+    expect(withSlopePitch(gable, 1, 20)).toMatchObject({ pitchDeg: 35, pitchDegB: 20 })
   })
 
-  it('sits outside the arc of a curved first edge', () => {
-    const point = position({ ...tower, overhang: 0.5 })
-    expect(Math.hypot(point.x, point.z)).toBeCloseTo(2 + 0.5 + 0.075, 9)
-    expect(point.y).toBeCloseTo(WALL_HEIGHT, 9)
-  })
-
-  it('rides down the slope of a gable eave', () => {
-    const point = position(roof({ style: 'gable', overhang: 0.6 }))
-    expect(point.y).toBeCloseTo(WALL_HEIGHT + gableLift(35) - (0.6 + 0.075) * tan(35), 9)
-  })
-
-  it('stays at ridge height when the first edge is a gable end', () => {
-    const point = position(roof({ style: 'gable', ridgeAlongFirstEdge: false }))
-    expect(point.y).toBeCloseTo(WALL_HEIGHT + 2 * tan(35) + gableLift(35), 9)
-  })
-
-  it('snaps the overhang to 0.05 m within 0 and 1', () => {
-    expect(snapOverhang(0.62)).toBe(0.6)
-    expect(snapOverhang(0.13)).toBe(0.15)
-    expect(snapOverhang(-0.4)).toBe(0)
-    expect(snapOverhang(2)).toBe(1)
-  })
-
-  it('reads a drag as an overhang from the outer wall face, so the face itself is 0', () => {
-    // Dragged to the outer face, the handle is 0.075 out from the outline: an overhang of 0.
-    expect(overhangFromReach(0.075)).toBe(0)
-    expect(overhangFromReach(0.375)).toBe(0.3)
-    expect(overhangFromReach(0.44)).toBe(0.35)
-    expect(overhangFromReach(0.02)).toBe(0)
-    expect(overhangFromReach(5)).toBe(1)
+  it("takes a cone's one pitch for both, so a restyle to gable starts level", () => {
+    expect(withConePitch(tower, 45)).toMatchObject({ pitchDeg: 45, pitchDegB: 45 })
   })
 })

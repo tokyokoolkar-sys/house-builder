@@ -82,12 +82,12 @@ describe('ArrowHandle', () => {
     expect(onEnd).toHaveBeenCalledWith(31)
   })
 
-  it('holds the last accepted value when a value is refused, and toasts once', async () => {
+  it('stops at the last value allowed when a value is refused, and toasts once', async () => {
     onDrag.mockImplementation((v) => (v > 4 ? 'Too high' : null))
     await open()
     await drag([[3, 0, 0], [3.9, 0, 0], [6, 0, 0], [7, 0, 0]])
-    // Pressed at x 0.2: x 3 asks 3.8 (accepted), the rest ask more than 4 (refused).
-    expect(onEnd).toHaveBeenCalledWith(3.8)
+    // Pressed at x 0.2: x 3 asks 3.8, x 3.9 asks 4.7 (refused), so the drag walks up to 4 and holds there.
+    expect(onEnd).toHaveBeenCalledWith(4)
     expect(useUI.getState().toasts.filter((t) => t.message === 'Too high')).toHaveLength(1)
     onDrag.mockReset()
   })

@@ -213,16 +213,22 @@ export function setBand(wallId: Id, side: Side, on: boolean): boolean {
   return true
 }
 
-/** One step taller or shorter, within BAND_MIN..BAND_MAX. */
-export function stepBand(wallId: Id, side: Side, direction: 1 | -1): boolean {
+/** Sets a band's height, held within BAND_MIN..BAND_MAX. No commit when it is already so. */
+export function setBandHeight(wallId: Id, side: Side, value: number): boolean {
   const { doc, commit } = useHouse.getState()
   const band = own(doc.walls, wallId)?.band?.[side]
   if (!band) return false
-  const height = roundTenth(Math.min(BAND_MAX, Math.max(BAND_MIN, band.height + direction * BAND_STEP)))
+  const height = roundTenth(Math.min(BAND_MAX, Math.max(BAND_MIN, value)))
   if (height === band.height) return false
   commit('Lower band height', (draft) => {
     const target = draft.walls[wallId].band?.[side]
     if (target) target.height = height
   })
   return true
+}
+
+/** One step taller or shorter, within BAND_MIN..BAND_MAX. */
+export function stepBand(wallId: Id, side: Side, direction: 1 | -1): boolean {
+  const band = own(useHouse.getState().doc.walls, wallId)?.band?.[side]
+  return band ? setBandHeight(wallId, side, band.height + direction * BAND_STEP) : false
 }

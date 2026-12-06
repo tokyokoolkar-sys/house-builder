@@ -39,32 +39,6 @@
     0 3px 0 rgb(122 55 25 / 0.5);
 }
 
-.opening-stepper {
-  display: grid;
-  grid-template-columns: 1fr 44px 56px 44px;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-soft);
-}
-
-.opening-stepper + .opening-stepper {
-  margin-top: 4px;
-}
-
-.hud .opening-stepper .option-button {
-  min-width: 44px;
-  padding: 0;
-  font-size: 18px;
-}
-
-.opening-stepper output {
-  text-align: center;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
 .options-card .opening-hint {
   margin-top: 12px;
 }

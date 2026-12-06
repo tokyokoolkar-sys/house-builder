@@ -21,6 +21,8 @@ const HEAD_LENGTH = 0.38
 const HEAD_RADIUS = 0.2
 /** the invisible box that takes the pointer: wider than the drawing, so a thin arrow is easy to grab */
 const HIT_WIDTH = 0.55
+/** at most this many steps are tried between the last value allowed and a refused one */
+const MAX_WALK = 400
 
 const UP = new Vector3(0, 1, 0)
 const seen = new Vector3()
@@ -156,13 +158,24 @@ export function ArrowHandle(props: ArrowHandleProps) {
     const next = snapValue(raw, currentRule, event.shiftKey)
     if (next === current.accepted) return setHeld(next)
     const refusal = currentOnDrag(next)
-    if (refusal) {
-      if (!current.toasted) useUI.getState().toast(refusal)
-      current.toasted = true
-      return
+    if (!refusal) {
+      current.accepted = next
+      return setHeld(next)
     }
-    current.accepted = next
-    setHeld(next)
+    if (!current.toasted) useUI.getState().toast(refusal)
+    current.toasted = true
+    // A fast pointer can jump past the limit: walk up to it a step at a time, so the drag
+    // stops at the last value allowed, not wherever the pointer last happened to be.
+    const by = (event.shiftKey ? currentRule.fineStep : currentRule.step) * Math.sign(next - current.accepted)
+    for (let i = 0; i < MAX_WALK; i++) {
+      const toward = snapValue(current.accepted + by, currentRule, event.shiftKey)
+      if (toward === current.accepted || Math.sign(next - toward) === -Math.sign(by)) break
+      if (currentOnDrag(toward)) break
+      current.accepted = toward
+    }
+    // The last call may have been refused: show the value that stands.
+    currentOnDrag(current.accepted)
+    setHeld(current.accepted)
   }
 
   const color = hovered || held !== null ? LIGHT : COLOR_POP
@@ -187,6 +200,8 @@ export function ArrowHandle(props: ArrowHandleProps) {
           setHovered(true)
         }}
         onPointerOut={() => setHovered(false)}
+        // The release is the arrow's too: the ground behind must not hear it.
+        onPointerUp={(event) => event.stopPropagation()}
         // Otherwise the ground behind hears the click and drops the selection.
         onClick={(event) => event.stopPropagation()}
         userData={{ label }}

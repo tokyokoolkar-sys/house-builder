@@ -6,7 +6,7 @@ import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
-import { flatOpeningFits } from './wallMath'
+import { bendsWithWall, flatOpeningFits } from './wallMath'
 import { asOneLevel, junctionsOf, type Member } from './wallShape'
 
 export { liesAlong }
@@ -163,11 +163,12 @@ export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GR
 function openingTrouble(bent: Wall, openings: readonly Opening[]): string | null {
   const length = arcLength(bent)
   // Offsets stay put, so openings that were clear of each other still are.
-  for (const { width, offset } of openings) {
+  for (const { width, offset, fill } of openings) {
     const start = offset - width / 2
     const end = offset + width / 2
     if (start < OPENING_END_MARGIN - TOLERANCE || end > length - OPENING_END_MARGIN + TOLERANCE) return NO_ROOM
-    if (!flatOpeningFits(bent, offset, width)) return TOO_TIGHT
+    // Glass bends with the wall, so only what stays flat has to fit the curve.
+    if (!bendsWithWall({ fill }) && !flatOpeningFits(bent, offset, width)) return TOO_TIGHT
   }
   return null
 }

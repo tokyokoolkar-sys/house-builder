@@ -30,6 +30,17 @@ export function sampleOutline(nodes: readonly Vec2[], bulges: readonly number[])
 }
 
 /**
+ * The outline as a ring of points like sampleOutline, and for each point the edge whose side starts
+ * there: ring[k] to ring[k + 1] lies on edge `edge[k]`. A point another sits on is dropped, not the
+ * one after it, so the side that goes on keeps its own edge.
+ */
+export function sampleEdges(nodes: readonly Vec2[], bulges: readonly number[]): { ring: Vec2[]; edge: number[] } {
+  const all = nodes.flatMap((_, i) => polyline(edgeOf(nodes, bulges, i)).slice(0, -1).map((p) => ({ p, edge: i })))
+  const kept = all.filter(({ p }, k) => distance(p, all[(k + 1) % all.length].p) > SAME_POINT)
+  return { ring: kept.map(({ p }) => p), edge: kept.map(({ edge }) => edge) }
+}
+
+/**
  * A usable outline: at least 3 nodes, or 2 joined by two curved edges; no edge
  * bent past a half circle; and the drawn shape neither crosses itself nor is flat.
  */
@@ -71,12 +82,23 @@ export function joinBulges(bulges: readonly number[], index: number): number[] {
   return kept
 }
 
-/** The outline pushed out by the overhang. Arcs are sampled first, so they stay round. */
-export function offsetOutline(nodes: readonly Vec2[], bulges: readonly number[], overhang: number): Vec2[] {
-  const ring = sampleOutline(nodes, bulges)
+/** The overhangs left when a node goes: the two edges that met there become one, with the earlier edge's. */
+export function joinOverhangs(overhangs: readonly number[], index: number): number[] {
+  // The earlier edge, index - 1, keeps its place; the later one, index, is the one that goes.
+  // At node 0 the earlier edge is the last, and removing the first leaves it the last still.
+  return overhangs.filter((_, i) => i !== index)
+}
+
+/**
+ * The outline with each edge pushed out by its own distance (one number: all alike). Arcs are
+ * sampled first, so they stay round, and every sample of an edge takes that edge's distance.
+ */
+export function offsetOutline(nodes: readonly Vec2[], bulges: readonly number[], distances: number | readonly number[]): Vec2[] {
+  const { ring, edge } = sampleEdges(nodes, bulges)
+  const push = edge.map((i) => (typeof distances === 'number' ? distances : (distances[i] ?? 0)))
   // An outline that is already invalid is drawn as it is, so its red preview shows what is wrong.
-  if (overhang <= 0 || !isSimplePolygon(ring)) return ring
-  const grown = offsetPolygon(ring, overhang)
+  if (push.every((d) => d <= 0) || !isSimplePolygon(ring)) return ring
+  const grown = offsetPolygon(ring, push)
   // A narrow notch or a tight inward curve folds the offset over itself.
   return isSimplePolygon(grown) ? grown : outerBoundary(grown)
 }

@@ -310,10 +310,30 @@ export function deleteLevel(id: Id): boolean {
 }
 
 /**
+ * Why a level cannot take this wall height (clamped to 2.4..4 m), as a toast says it, or null when it can.
+ * Only an opening that would stick out of the top of its wall (its own level's walls, or tall walls that
+ * follow this level) refuses it. v5: an opening that a floor slab above now covers is not refused; it
+ * shows red until lowered.
+ */
+export function levelHeightProblem(doc: HouseDoc, id: Id, height: number): string | null {
+  const index = levelIndex(doc, id)
+  if (index < 0) return null
+  const next = tidy(Math.min(LEVEL_HEIGHT_MAX, Math.max(LEVEL_HEIGHT_MIN, height)))
+  const changed: HouseDoc = { ...doc, levels: doc.levels.map((level) => (level.id === id ? { ...level, height: next } : level)) }
+  for (const opening of Object.values(doc.openings)) {
+    const wall = doc.walls[opening.wallId]
+    if (!wall) continue
+    const top = tidy(opening.sill + opening.height)
+    if (top > wallTop(changed, wall) + 1e-9) {
+      return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
+    }
+  }
+  return tallOverlap(doc, changed)
+}
+
+/**
  * Sets a level's wall height, clamped to 2.4..4 m; the levels above move with it.
- * Refused (false, and a toast) only when an opening would stick out of the top of its wall
- * (its own level's walls, or tall walls that follow this level). v5: an opening that a floor
- * slab above now covers is not refused; it shows red until lowered.
+ * Refused (false, and a toast) where levelHeightProblem says so.
  */
 export function setLevelHeight(id: Id, height: number): boolean {
   const { doc, commit } = useHouse.getState()
@@ -321,19 +341,9 @@ export function setLevelHeight(id: Id, height: number): boolean {
   if (index < 0) return false
   const next = tidy(Math.min(LEVEL_HEIGHT_MAX, Math.max(LEVEL_HEIGHT_MIN, height)))
   if (next === doc.levels[index].height) return false
-  const changed: HouseDoc = { ...doc, levels: doc.levels.map((level) => (level.id === id ? { ...level, height: next } : level)) }
-  for (const opening of Object.values(doc.openings)) {
-    const wall = doc.walls[opening.wallId]
-    if (!wall) continue
-    const top = tidy(opening.sill + opening.height)
-    if (top > wallTop(changed, wall) + 1e-9) {
-      useUI.getState().toast(`An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`)
-      return false
-    }
-  }
-  const overlap = tallOverlap(doc, changed)
-  if (overlap) {
-    useUI.getState().toast(overlap)
+  const problem = levelHeightProblem(doc, id, next)
+  if (problem) {
+    useUI.getState().toast(problem)
     return false
   }
   commit(`Set ${levelName(doc, id)} height`, (draft) => void (draft.levels[index].height = next))

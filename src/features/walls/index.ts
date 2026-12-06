@@ -7,6 +7,8 @@ export { useWallCutHeight } from './cutStore'
 export { computeRooms, type Room } from './rooms'
 export { useRooms } from './useRooms'
 export {
+  alongStations,
+  bendsWithWall,
   flatOpeningFits,
   openingPlacement,
   wallClosestAlong,

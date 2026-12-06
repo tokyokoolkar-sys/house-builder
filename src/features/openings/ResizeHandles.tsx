@@ -8,7 +8,15 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
+import {
+  arcOf,
+  bendsWithWall,
+  openingPlacement,
+  useWallCutHeight,
+  wallClosestAlong,
+  wallLeftNormalAt,
+  wallPointAt,
+} from '../walls'
 import { placedOf, resizeOpening } from './edit'
 import { isDragging } from './drag'
 import { useOpeningGhost } from './ghostStore'
@@ -50,7 +58,11 @@ interface Session {
 function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   const preview = useResizePreview((s) => (s.preview?.id === opening.id ? s.preview.placed : null))
   const { spec, offset } = preview ?? placedOf(opening)
-  const { center, rotationY } = openingPlacement(wall, offset, spec.width)
+  // Glass on a curve is bent along it: its handles sit on the arc, in world coordinates, so the group is not turned.
+  const bent = bendsWithWall(spec) && arcOf(wall) !== null
+  const { center, rotationY } = bent ? { center: { x: 0, z: 0 }, rotationY: 0 } : openingPlacement(wall, offset, spec.width)
+  /** metres along the wall where an edge's handle stands: the arc ends of the opening, and its middle for top and bottom */
+  const alongOf = (edge: Edge) => offset + (edge === 'start' ? -spec.width / 2 : edge === 'end' ? spec.width / 2 : 0)
   // The handles sit on the wall's level, the same base the opening itself is drawn at.
   const base = useHouse((s) => levelBase(s.doc, wall.levelId))
   // Events can outrun renders, so the handlers read the ref.
@@ -62,8 +74,19 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     if (!group?.parent) return
     // On whichever face of the wall the camera is looking at.
     group.parent.updateWorldMatrix(true, false)
-    const side = group.parent.worldToLocal(seen.copy(camera.position)).z < 0 ? -1 : 1
-    group.position.z = (side * FRAME_DEPTH) / 2
+    if (bent) {
+      // Each handle on whichever face of the wall the camera looks at, by the wall's own normal there.
+      for (const mesh of group.children) {
+        const at = alongOf(mesh.name.replace('resize-', '') as Edge)
+        const [p, n] = [wallPointAt(wall, at), wallLeftNormalAt(wall, at)]
+        const left = (camera.position.x - p.x) * n.x + (camera.position.z - p.z) * n.z > 0 ? 1 : -1
+        mesh.position.x = p.x + (left * n.x * FRAME_DEPTH) / 2
+        mesh.position.z = p.z + (left * n.z * FRAME_DEPTH) / 2
+      }
+    } else {
+      const side = group.parent.worldToLocal(seen.copy(camera.position)).z < 0 ? -1 : 1
+      group.position.z = (side * FRAME_DEPTH) / 2
+    }
     group.updateWorldMatrix(false, true)
     // The scale is each mesh's own, so what can be picked grows with what is drawn.
     for (const mesh of group.children) {
@@ -87,7 +110,9 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
 
     // The wall's vertical plane, through the pressed handle so that it stays under the cursor.
     // Seen nearly edge-on (top-down), the side edges are read on the level plane instead.
-    const across = new Vector3(Math.sin(rotationY), 0, Math.cos(rotationY))
+    // On a bent opening, the wall's own direction at that handle.
+    const normal = bent ? wallLeftNormalAt(wall, alongOf(edge)) : null
+    const across = normal ? new Vector3(normal.x, 0, normal.z) : new Vector3(Math.sin(rotationY), 0, Math.cos(rotationY))
     const level = (edge === 'start' || edge === 'end') && Math.abs(event.ray.direction.dot(across)) < GRAZING
     const through = event.eventObject.getWorldPosition(new Vector3())
 
@@ -136,21 +161,31 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     useResizePreview.setState({ preview: { id: opening.id, placed: resized(placedOf(opening), held.edge, at) } })
   }
 
-  const spots: Record<Edge, [x: number, y: number]> = {
-    start: [-spec.width / 2, 0],
-    end: [spec.width / 2, 0],
-    top: [0, spec.height / 2],
-    bottom: [0, -spec.height / 2],
-  }
+  const spots: Record<Edge, [x: number, y: number, z: number]> = bent
+    ? {
+        start: [wallPointAt(wall, alongOf('start')).x, 0, wallPointAt(wall, alongOf('start')).z],
+        end: [wallPointAt(wall, alongOf('end')).x, 0, wallPointAt(wall, alongOf('end')).z],
+        top: [wallPointAt(wall, offset).x, spec.height / 2, wallPointAt(wall, offset).z],
+        bottom: [wallPointAt(wall, offset).x, -spec.height / 2, wallPointAt(wall, offset).z],
+      }
+    : {
+        start: [-spec.width / 2, 0, 0],
+        end: [spec.width / 2, 0, 0],
+        top: [0, spec.height / 2, 0],
+        bottom: [0, -spec.height / 2, 0],
+      }
+
+  // Only the sides: the head and the sill have their arrows (OpeningArrows).
+  const sides = resizeEdges(spec.fill).filter((edge) => edge === 'start' || edge === 'end')
 
   return (
     <group position={[center.x, base + centreHeight(spec), center.z]} rotation-y={rotationY}>
       <group ref={face}>
-        {resizeEdges(spec.fill).map((edge) => (
+        {sides.map((edge) => (
           <mesh
             key={edge}
             name={`resize-${edge}`}
-            position={[...spots[edge], 0]}
+            position={spots[edge]}
             renderOrder={10}
             raycast={raycastFirst}
             onPointerDown={press(edge)}

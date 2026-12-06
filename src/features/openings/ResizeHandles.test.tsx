@@ -193,14 +193,15 @@ describe('resize handles', () => {
     await mount()
     expect(handleAt('resize-start')).toEqual([expect.closeTo(2.6), expect.closeTo(1.6), expect.closeTo(0.095)])
     expect(handleAt('resize-end')[0]).toBeCloseTo(3.4)
-    expect(handleAt('resize-top')[1]).toBeCloseTo(2)
-    expect(handleAt('resize-bottom')[1]).toBeCloseTo(1.2)
+    // The head and the sill are the arrows' (OpeningArrows), not handles.
+    expect(object('resize-top')).toBeUndefined()
+    expect(object('resize-bottom')).toBeUndefined()
   })
 
   it('move to the other face when the camera is behind the wall', async () => {
     await setUp()
     await mount([3, 1.5, -8])
-    expect(handleAt('resize-top')[2]).toBeCloseTo(-0.095)
+    expect(handleAt('resize-end')[2]).toBeCloseTo(-0.095)
   })
 
   it('resize the width in one commit, holding the far edge, and undo restores it', async () => {
@@ -236,35 +237,16 @@ describe('resize handles', () => {
     expect(object('opening-ghost')).toBeUndefined()
   })
 
-  it('move the top and the bottom edge', async () => {
-    await setUp()
-    await mount()
-    await dragHandle('top', [3, 2.52, 0.095])
-    expect(opening()).toMatchObject({ sill: 1.2, height: 1.3 })
-    await frame()
-    await dragHandle('bottom', [3, 0.41, 0.095])
-    expect(opening()).toMatchObject({ sill: 0.4, height: 2.1 })
-    expect(labels()).toEqual(['Resize window', 'Resize window'])
-  })
-
-  it('give a door no bottom handle, and make it taller', async () => {
-    await setUp(structuredClone(OPENING_PRESETS.door))
-    await mount()
-    expect(object('resize-bottom')).toBeUndefined()
-    await dragHandle('top', [3, 2.51, 0.095])
-    expect(opening()).toMatchObject({ height: 2.5, sill: 0 })
-    expect(labels()).toEqual(['Resize door'])
-  })
-
   it('show red for an illegal size, then revert on release and say why', async () => {
     await setUp()
     await mount()
-    await pull('top', [3, 3.3, 0.095])
+    // The start edge dragged to x = -0.5: past the wall's end.
+    await pull('start', [-0.5, 1.6, 0.095])
     expect(ghostColor()).toBe(COLOR_INVALID)
-    await release([3, 3.3, 0.095])
-    expect(opening().height).toBe(0.8)
+    await release([-0.5, 1.6, 0.095])
+    expect(opening()).toMatchObject({ width: 0.8, offset: 3 })
     expect(labels()).toEqual([])
-    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['Too tall: the top may reach 3 m here'])
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['Too close to the wall end'])
     expect(useUI.getState().selection).toEqual({ kind: 'opening', id: 'x' })
   })
 

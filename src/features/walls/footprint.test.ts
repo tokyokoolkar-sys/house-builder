@@ -299,8 +299,10 @@ describe('wallPrisms along a wall', () => {
     expect(prisms.flatMap((p) => p.corners).filter((c) => c.face === 'chalk')).toHaveLength(2)
   })
 
-  it('swaps the band over an opening for one flat chord piece with the hole in it', () => {
+  it('swaps the band over a bare hole for one flat chord piece with the hole in it', () => {
+    // Glass bends with the wall (bentOpening.test.ts); a hole keeps the flat chord.
     const doc = addOpening(docWith({ w: [0, 0, 4, 0] }), 'o', 'w', Math.PI, 'windowSmall')
+    doc.openings.o.fill = 'none'
     const wall = { ...doc.walls.w, bulge: 2 }
     const prisms = wallPrisms(wall, Object.values(doc.openings), WALL_HEIGHT, [0, 0])
     const flat = prisms.filter((p) => p.top < WALL_HEIGHT || p.bottom > 0)
