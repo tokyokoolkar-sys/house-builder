@@ -359,6 +359,14 @@ Words: a level's height is its **wall height**; a **floor height** is a platform
 - **`features/floors/slab.ts`.** `slabCovers(doc, levelId, p)`: the level's slab is solid at p (inside a room's slab outline, outside its stair holes and its voids; never on the ground). `pointInPolygon` lives in `core/geometry`.
 - **UI.** `useUI.floorMode` (`'floor' | 'void'`), `floorSettings` (`{ height, sidePaint }`, used by the Floor tool for new floors). The Floor tool's card has `Mode: Floor | Void`; in Void mode the floor controller is not mounted. `features/voids` is a stub feature (no tool, empty Layer). The level card says "Wall height". Scene keys feature layers by index (a feature may have no tool).
 
+### Integration rules (orchestrator, after the merges, 2026-12-06)
+
+- **Railings guard a drop.** A railing stands only where floor lies beyond the void edge (`slabTest`, looked for just past the far face of a wall the void runs along): none between two voids sharing an edge, inside a bigger void, over a stair hole, or past the rooms.
+- **Raising a wall** (`raiseWall` in `walls/graph.ts`) splits it and the walls it meets on the levels it newly rises into, as drawing would; refused for a split inside an opening or a junction under 30°. `deleteLevel` and `setLevelHeight` refuse a change that would raise a tall wall into a wall on its line ("A tall wall would rise into a wall on Level N; delete one first"); walls it only crosses are left unsplit.
+- **Slab edges.** Along a tall wall rising through a level, that level's slab stops 2 mm inside the wall's inner face (the wall and its windows stand whole). A void edge along a wall of the level below reaches that wall's far face + 2 mm, so openings along it all get the full wall top.
+- **Red openings** may be edited in place (card or resize) as long as their top does not rise; moving one is still refused until it fits. The toast names the real limit.
+- Tests: `floors/slabEdges.test.ts`, `voids/railing.test.ts`, `walls/wallHeight.test.ts`, `core/levels.test.ts`, `openings/edit.test.ts`.
+
 ## Out of scope (v6+)
 
 Steps onto platforms, walls on platforms, hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.
