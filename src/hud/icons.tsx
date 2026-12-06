@@ -101,3 +101,8 @@ export const importIcon = (
     <path d="M12 4v11M8 11l4 4 4-4M5 14v6h14v-6" />
   </Icon>
 )
+export const bulldozeIcon = (
+  <Icon>
+    <path d="M3 15h10V8h-3l-1.5 3H3zM13 11h5M19 7v10M2 20h14" />
+  </Icon>
+)

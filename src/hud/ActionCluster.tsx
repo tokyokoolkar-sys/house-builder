@@ -1,9 +1,10 @@
 import { useRef, type ChangeEvent } from 'react'
+import { isLotEmpty } from '../core/bulldoze'
 import { exportDoc, importFile } from '../core/save'
 import { useHouse } from '../core/store'
 import type { CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
-import { blurIcon, cutawayIcons, exportIcon, importIcon, redoIcon, undoIcon } from './icons'
+import { blurIcon, bulldozeIcon, cutawayIcons, exportIcon, importIcon, redoIcon, undoIcon } from './icons'
 
 const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', roofOff: 'Roof off', cutaway: 'Cut', down: 'Down' }
 const CUTAWAY_NAMES: Record<CutawayMode, string> = {
@@ -71,7 +72,10 @@ function ViewButtons() {
   )
 }
 
+const CLEAR_QUESTION = 'Clear the lot? Everything on every level goes. Undo brings it back.'
+
 function FileButtons() {
+  const lotEmpty = useHouse((s) => isLotEmpty(s.doc))
   const picker = useRef<HTMLInputElement>(null)
   const onPick = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -92,6 +96,18 @@ function FileButtons() {
         onClick={() => picker.current?.click()}
       >
         {importIcon}
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Clear the lot"
+        title="Clear the lot"
+        disabled={lotEmpty}
+        onClick={() => {
+          if (window.confirm(CLEAR_QUESTION)) useHouse.getState().clearLot()
+        }}
+      >
+        {bulldozeIcon}
       </button>
       <input ref={picker} type="file" accept=".json,application/json" onChange={onPick} hidden />
     </div>

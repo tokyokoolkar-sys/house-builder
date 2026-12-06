@@ -1,6 +1,6 @@
 // How wall ends are cut where walls meet at any angle, straight or curved.
 // Everything here is on the x/z plane, seen from above.
-import { WALL_THICKNESS } from '../../core/constants'
+import { SLAB_THICKNESS, WALL_THICKNESS } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { levelBase, levelIndex, wallTop } from '../../core/levels'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
@@ -309,7 +309,13 @@ export function wallBands(doc: HouseDoc, activeId: Id): Map<Id, Band[]> {
   heights.slice(1).forEach((high, i) => {
     const low = heights[i]
     const here = standing.filter(({ from, to }) => from <= low && to >= high)
-    const ends = wallJoins(asOneLevel(here.map(({ wall }) => wall)))
+    // A band between two levels' walls is the slab's thickness (v6). A wall rising through it is cut as it
+    // is just above, with the walls that start there, so it has no seam under the slab.
+    const inSlab = doc.levels.some(
+      ({ id }) => Math.abs(levelBase(doc, id) - high) < 1e-9 && Math.abs(high - SLAB_THICKNESS - low) < 1e-9,
+    )
+    const starting = inSlab ? standing.filter((w) => Math.abs(w.from - high) < 1e-9 && !here.includes(w)) : []
+    const ends = wallJoins(asOneLevel([...here, ...starting].map(({ wall }) => wall)))
     for (const { wall, from } of here) {
       const own = bands.get(wall.id)!
       const band: Band = { bottom: tidy(low - from), top: tidy(high - from), ends: ends.get(wall.id)! }

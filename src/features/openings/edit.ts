@@ -1,5 +1,6 @@
 // The commits that change an opening already on a wall, and the opening tool's own spec.
 // The cards and the resize handles go through here, so every refusal says why in the same words.
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, OpeningSpec } from '../../core/types'
@@ -34,8 +35,14 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   const keptTop = overLimit(doc, opening) !== null && inPlace ? opening.sill + opening.height : 0
   const problem = specProblem(doc, opening.wallId, next.spec, next.offset, id, keptTop)
   if (problem) return useUI.getState().toast(problem)
+  // A window whose style flips between classic and modern takes the new style's default frame, but only
+  // while its frame is still the old style's default: a frame the user chose stays.
+  const restyled = next.spec.fill === 'glass' && next.spec.style !== opening.style
+  const oldDefault = DEFAULT_FINISH.frame(opening.style)
+  const keepsDefault = opening.frame.kind === oldDefault.kind && opening.frame.color === oldDefault.color
   commit(`${verb} ${FILL_LABELS[next.spec.fill].toLowerCase()}`, (draft) => {
     Object.assign(draft.openings[id], structuredClone(next.spec), { offset: next.offset })
+    if (restyled && keepsDefault) draft.openings[id].frame = DEFAULT_FINISH.frame(next.spec.style)
   })
 }
 

@@ -38,44 +38,46 @@ describe("the wall card's heights", () => {
   })
 
   it("runs from the level's wall height to the top of the stack", () => {
-    expect(heightRange(doc(), wall())).toEqual([3, 8.7])
+    expect(heightRange(doc(), wall())).toEqual([3, 9.1])
     doc().walls.w.levelId = 'l2'
     expect(heightRange(doc(), wall())).toEqual([3, 3])
   })
 
   it('names its own height, each level top, and metres in between', () => {
     expect(text()).toBe('Level · 3.0 m')
+    // 3.1 and 3.2 would end inside the slab: the first press hops over it
     press(1)
-    expect(text()).toBe('3.1 m')
-    expect(wall()).toMatchObject({ height: 3.1 })
+    expect(text()).toBe('3.3 m')
+    expect(wall()).toMatchObject({ height: 3.3 })
     expect(wall().heightTo).toBeUndefined()
   })
 
   it('lands on a level top exactly, and stores the level it reaches', () => {
-    doc().walls.w.height = 5.65
+    doc().walls.w.height = 5.85
     press(1)
-    expect(text()).toBe('Level 1 top · 5.7 m')
+    expect(text()).toBe('Level 1 top · 5.9 m')
     expect(wall().heightTo).toBe('l1')
     expect(wall().height).toBeUndefined()
   })
 
   it('lands on a level top coming down too', () => {
-    doc().walls.w.height = 5.75
+    doc().walls.w.height = 5.95
     press(-1)
     expect(wall().heightTo).toBe('l1')
   })
 
   it('steps through a stop in tenths and ends on the top of the stack', () => {
     press(1, 27)
-    expect(text()).toBe('Level 1 top · 5.7 m')
+    expect(text()).toBe('Level 1 top · 5.9 m')
+    // 6.0 and 6.1 are inside the slab under level 2
     press(1)
-    expect(text()).toBe('5.8 m')
+    expect(text()).toBe('6.2 m')
     press(1, 29)
-    expect(text()).toBe('Level 2 top · 8.7 m')
+    expect(text()).toBe('Level 2 top · 9.1 m')
     expect(wall().heightTo).toBe('l2')
   })
 
-  it('is plain again back at its own height', () => {
+  it('hops back over the slab to its own height, and is plain again there', () => {
     press(1)
     press(-1)
     expect(wall().height).toBeUndefined()
@@ -91,11 +93,11 @@ describe("the wall card's heights", () => {
     useHouse.getState().undo()
     expect(wall().height).toBeUndefined()
     useHouse.getState().redo()
-    expect(wall().height).toBe(3.1)
+    expect(wall().height).toBe(3.3)
   })
 
   it('survives a reload', () => {
-    setWallHeight('w', 5.7)
+    setWallHeight('w', 5.9)
     expect(parseDoc(JSON.stringify(doc()))).toEqual(doc())
   })
 })
@@ -133,7 +135,7 @@ describe('what refuses a height', () => {
 
   it('but not a wall upstairs that only crosses its line: both are split where they meet', () => {
     useHouse.getState().load(house({ u: [2, -2, 2, 2] }))
-    setWallHeight('w', 5.7)
+    setWallHeight('w', 5.9)
     expect(wall().heightTo).toBe('l1')
     const ends = Object.values(doc().walls).map((one) => `${one.levelId}:${one.a.x},${one.a.z}-${one.b.x},${one.b.z}`)
     expect(ends.sort()).toEqual(['ground:0,0-2,0', 'ground:2,0-4,0', 'l1:2,-2-2,0', 'l1:2,0-2,2'])
@@ -152,7 +154,7 @@ describe('what refuses a height', () => {
       ...structuredClone(OPENING_PRESETS.windowSmall),
     }
     useHouse.getState().load(built)
-    setWallHeight('w', 5.7)
+    setWallHeight('w', 5.9)
     const pieces = Object.values(doc().walls).filter((one) => one.levelId === 'ground')
     expect(pieces).toHaveLength(2)
     expect(pieces.every((piece) => piece.heightTo === 'l1')).toBe(true)
@@ -167,11 +169,11 @@ describe('what refuses a height', () => {
       Object.values(doc().walls)
         .filter((one) => one.levelId === 'ground')
         .map((one) => wallTop(doc(), one))
-    expect(tops()).toEqual([5.7, 5.7])
+    expect(tops()).toEqual([5.9, 5.9])
     press(-1, 30)
     expect(tops()).toEqual([3, 3])
-    setWallHeight('w', 5.7)
-    expect(tops()).toEqual([5.7, 5.7])
+    setWallHeight('w', 5.9)
+    expect(tops()).toEqual([5.9, 5.9])
   })
 
   it('keeps the pieces of a split curved wall together too', () => {
@@ -182,12 +184,12 @@ describe('what refuses a height', () => {
     built.walls.u.a = mid
     built.walls.u.b = { x: mid.x, z: mid.z * 6 }
     useHouse.getState().load(built)
-    setWallHeight('w', 5.7)
+    setWallHeight('w', 5.9)
     const tops = () =>
       Object.values(doc().walls)
         .filter((one) => one.levelId === 'ground')
         .map((one) => wallTop(doc(), one))
-    expect(tops()).toEqual([5.7, 5.7])
+    expect(tops()).toEqual([5.9, 5.9])
     setWallHeight('w', 3)
     expect(tops()).toEqual([3, 3])
   })
@@ -201,7 +203,7 @@ describe('what refuses a height', () => {
       b: { x: 7, z: 0 },
     }
     useHouse.getState().load(built)
-    setWallHeight('w', 5.7)
+    setWallHeight('w', 5.9)
     expect(wall('n').heightTo).toBeUndefined()
     // Both tall alike and split by an upstairs wall ending there, they are one, unless a third wall meets them.
     built.walls.w.heightTo = built.walls.n.heightTo = 'l1'
@@ -242,14 +244,14 @@ describe('what refuses a height', () => {
       ...structuredClone(OPENING_PRESETS.windowSmall),
     }
     useHouse.getState().load(built)
-    setWallHeight('w', 5.7)
+    setWallHeight('w', 5.9)
     expect(labels()).toEqual([])
     expect(toasts()).toEqual(["Walls can't cross a door or window"])
   })
 
   it('an upstairs wall it would meet at less than 30°', () => {
     useHouse.getState().load(house({ u: [4, 0, 0, 1] }))
-    setWallHeight('w', 5.7)
+    setWallHeight('w', 5.9)
     expect(labels()).toEqual([])
     expect(toasts()).toEqual(["Walls can't meet at less than 30°"])
   })
