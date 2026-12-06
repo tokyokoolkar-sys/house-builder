@@ -15,10 +15,19 @@ const roof = (patch: Partial<RoofShape>): RoofShape => ({
   overhang: 0.3,
   baseOffset: 0,
   slabThickness: 0.2,
+  slopes: { kind: 'membrane', color: '#b9ab97' },
+  ends: { kind: 'plaster', color: '#a0927f' },
   ...patch,
 })
-const tower = roof({ nodes: [at(-2, 0), at(2, 0)], bulges: [2, 2], style: 'cone' })
-const triangle = roof({ nodes: [at(0, 0), at(4, 0), at(0, 4)], bulges: [0, 0, 0] })
+const tower = roof({
+  nodes: [at(-2, 0), at(2, 0)],
+  bulges: [2, 2],
+  style: 'cone',
+})
+const triangle = roof({
+  nodes: [at(0, 0), at(4, 0), at(0, 4)],
+  bulges: [0, 0, 0],
+})
 
 /** Shapes a drag can pass through on its way: they are drawn (red), so they must not break the scene. */
 const dragged: [string, RoofShape][] = [

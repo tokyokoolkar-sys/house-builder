@@ -15,7 +15,17 @@ export const ROOM = rect(-3, -2, 3, 2)
 export const ROOM_AREA = Math.abs(signedArea(slabOutline(ROOM)))
 
 export function addWall(doc: HouseDoc, id: Id, levelId: Id, a: Vec2, b: Vec2): HouseDoc {
-  doc.walls[id] = { id, levelId, a, b, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+  doc.walls[id] = {
+    id,
+    levelId,
+    a,
+    b,
+    bulge: 0,
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
+  }
   return doc
 }
 

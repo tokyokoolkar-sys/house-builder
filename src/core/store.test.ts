@@ -7,14 +7,22 @@ import { useUI } from './ui'
 
 const house = () => useHouse.getState()
 const wallCount = () => Object.keys(house().doc.walls).length
-const square: Vec2[] = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 1 }]
+const square: Vec2[] = [
+  { x: 0, z: 0 },
+  { x: 1, z: 0 },
+  { x: 1, z: 1 },
+  { x: 0, z: 1 },
+]
 const wall = (id: string) => ({
   id,
   levelId: 'ground',
   a: { x: 0, z: 0 },
   b: { x: 4, z: 0 },
   bulge: 0,
-  paint: { left: 'chalk', right: 'chalk' } as const,
+  finish: {
+    left: { kind: 'plaster', color: 'chalk' },
+    right: { kind: 'plaster', color: 'chalk' },
+  } as const,
 })
 const addWall = (id: string) => house().commit('Add wall', (draft) => void (draft.walls[id] = wall(id)))
 
@@ -22,13 +30,52 @@ function fixture(): HouseDoc {
   const doc = emptyDoc()
   doc.walls.w1 = wall('w1')
   doc.walls.w2 = wall('w2')
-  doc.openings.o1 = { id: 'o1', wallId: 'w1', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-  doc.openings.o2 = { id: 'o2', wallId: 'w1', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
-  doc.openings.o3 = { id: 'o3', wallId: 'w2', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-  doc.floors.f4 = { id: 'f4', levelId: 'ground', nodes: square, material: 'oak', height: 0, sidePaint: 'chalk' }
-  doc.floors.f3 = { id: 'f3', levelId: 'ground', nodes: square.slice(0, 3), material: 'oak', height: 0, sidePaint: 'chalk' }
+  doc.openings.o1 = {
+    id: 'o1',
+    wallId: 'w1',
+    offset: 1,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.door),
+  }
+  doc.openings.o2 = {
+    id: 'o2',
+    wallId: 'w1',
+    offset: 3,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.windowSmall),
+  }
+  doc.openings.o3 = {
+    id: 'o3',
+    wallId: 'w2',
+    offset: 1,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.door),
+  }
+  doc.floors.f4 = {
+    id: 'f4',
+    levelId: 'ground',
+    nodes: square,
+    finish: { kind: 'oak', color: '#be9060' },
+    height: 0,
+    sideFinish: { kind: 'plaster', color: 'chalk' },
+  }
+  doc.floors.f3 = {
+    id: 'f3',
+    levelId: 'ground',
+    nodes: square.slice(0, 3),
+    finish: { kind: 'oak', color: '#be9060' },
+    height: 0,
+    sideFinish: { kind: 'plaster', color: 'chalk' },
+  }
   doc.roofs.r1 = {
-    id: 'r1', levelId: 'ground',
+    id: 'r1',
+    levelId: 'ground',
     nodes: square,
     bulges: [0, 0, 0, 0],
     style: 'flat',
@@ -37,13 +84,20 @@ function fixture(): HouseDoc {
     overhang: 0.3,
     baseOffset: 0,
     slabThickness: 0.2,
+    slopes: { kind: 'membrane', color: '#b9ab97' },
+    ends: { kind: 'plaster', color: '#a0927f' },
   }
   return doc
 }
 
 beforeEach(() => {
   house().load(emptyDoc())
-  useUI.setState({ toasts: [], selection: null, hoveredNode: null, tool: 'select' })
+  useUI.setState({
+    toasts: [],
+    selection: null,
+    hoveredNode: null,
+    tool: 'select',
+  })
 })
 
 describe('history', () => {
@@ -165,10 +219,11 @@ describe('deleteShapeNode', () => {
   it('refuses a deletion that would leave a flat (zero-area) outline', () => {
     house().commit('Add line-ish floor', (draft) => {
       draft.floors.fl = {
-        id: 'fl', levelId: 'ground',
-        material: 'oak',
+        id: 'fl',
+        levelId: 'ground',
+        finish: { kind: 'oak', color: '#be9060' },
         height: 0,
-        sidePaint: 'chalk',
+        sideFinish: { kind: 'plaster', color: 'chalk' },
         nodes: [
           { x: 0, z: 0 },
           { x: 2, z: 0 },

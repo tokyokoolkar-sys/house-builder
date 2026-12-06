@@ -9,7 +9,10 @@ const wall = (ax: number, az: number, bx: number, bz: number): Wall => ({
   a: { x: ax, z: az },
   b: { x: bx, z: bz },
   bulge: 0,
-  paint: { left: 'chalk', right: 'chalk' },
+  finish: {
+    left: { kind: 'plaster', color: 'chalk' },
+    right: { kind: 'plaster', color: 'chalk' },
+  },
 })
 
 describe('paint patch', () => {
@@ -34,7 +37,10 @@ describe('paint patch', () => {
   })
 
   it('takes its height from the argument and stands on the floor', () => {
-    expect(paintPatch(east, 'left', 0.3)).toMatchObject({ height: 0.3, position: [2, 0.15, expect.any(Number)] })
+    expect(paintPatch(east, 'left', 0.3)).toMatchObject({
+      height: 0.3,
+      position: [2, 0.15, expect.any(Number)],
+    })
     expect(paintPatch(east, 'left', 3).height).toBe(3)
   })
 
@@ -66,7 +72,12 @@ describe('curved paint strip', () => {
   const vertices = (side: 'left' | 'right', height: number) => {
     const { position } = curvedPatchGeometry(curved, side, height).attributes
     const out: { x: number; y: number; z: number }[] = []
-    for (let i = 0; i < position.count; i++) out.push({ x: position.getX(i), y: position.getY(i), z: position.getZ(i) })
+    for (let i = 0; i < position.count; i++)
+      out.push({
+        x: position.getX(i),
+        y: position.getY(i),
+        z: position.getZ(i),
+      })
     return out
   }
   const fromCentre = (p: { x: number; z: number }) => Math.hypot(p.x - centre.x, p.z - centre.z)

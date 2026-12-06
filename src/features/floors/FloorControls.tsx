@@ -1,19 +1,23 @@
 // The floor settings shared by the Floor tool's card and a selected floor's card: material, height, sides.
-import { FLOOR_MATERIALS, WALL_COLOR_HEX, WALL_COLORS } from '../../core/constants'
-import type { FloorMaterial, WallColor } from '../../core/types'
+import { PALETTE_HEX } from '../../core/constants'
+import type { ColorRef, FloorFinishKind } from '../../core/types'
 import { OptionGroup, Stepper } from '../../hud/controls'
 import { floorThumbnail } from './textures'
 import { formatPlatformHeight, stepPlatformHeight } from './platformGeometry'
 import './FloorOptions.css'
 
-const MATERIAL_LABELS: Record<FloorMaterial, string> = {
+// v5's choices; the v6 finish cards replace these.
+const FLOOR_MATERIALS = ['oak', 'tile', 'stone', 'concrete'] as const
+const SIDE_COLORS = ['chalk', 'sand', 'sage', 'clay', 'slate', 'ink'] as const
+
+const MATERIAL_LABELS: Record<(typeof FLOOR_MATERIALS)[number], string> = {
   oak: 'Oak',
   tile: 'Tile',
   stone: 'Stone',
   concrete: 'Concrete',
 }
 
-const SIDE_LABELS: Record<WallColor, string> = {
+const SIDE_LABELS: Record<(typeof SIDE_COLORS)[number], string> = {
   chalk: 'Chalk',
   sand: 'Sand',
   sage: 'Sage',
@@ -22,7 +26,13 @@ const SIDE_LABELS: Record<WallColor, string> = {
   ink: 'Ink',
 }
 
-export function MaterialSwatches({ value, onChange }: { value: FloorMaterial; onChange: (material: FloorMaterial) => void }) {
+export function MaterialSwatches({
+  value,
+  onChange,
+}: {
+  value: FloorFinishKind
+  onChange: (material: FloorFinishKind) => void
+}) {
   return (
     <fieldset className="option-group floor-options">
       <legend>Material</legend>
@@ -60,12 +70,12 @@ export function HeightStepper({ value, onChange }: { value: number; onChange: (h
 }
 
 /** The paint of a platform's sides, drawn as the wall colours. */
-export function SideSwatches({ value, onChange }: { value: WallColor; onChange: (color: WallColor) => void }) {
+export function SideSwatches({ value, onChange }: { value: ColorRef; onChange: (color: ColorRef) => void }) {
   return (
     <fieldset className="option-group floor-options">
       <legend>Sides</legend>
       <div className="floor-sides" role="group" aria-label="Side colour">
-        {WALL_COLORS.map((color) => (
+        {SIDE_COLORS.map((color) => (
           <button
             key={color}
             type="button"
@@ -73,7 +83,7 @@ export function SideSwatches({ value, onChange }: { value: WallColor; onChange: 
             aria-pressed={color === value}
             onClick={() => onChange(color)}
           >
-            <span className="floor-side-chip" style={{ background: WALL_COLOR_HEX[color] }} aria-hidden="true" />
+            <span className="floor-side-chip" style={{ background: PALETTE_HEX[color] }} aria-hidden="true" />
             <span>{SIDE_LABELS[color]}</span>
           </button>
         ))}

@@ -3,6 +3,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { COLOR_POP } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -15,6 +16,7 @@ import { placeStair } from './stairEdit'
 import { dirToward, snapStairFoot, stairProblem } from './stairRules'
 import { useStairSettings } from './stairSettings'
 
+const GHOST_FINISH = DEFAULT_FINISH.stair()
 const MARKER_RADIUS = 0.15
 /** keeps the foot marker clear of the floor under it */
 const MARKER_LIFT = 0.03
@@ -45,7 +47,13 @@ export function StairTool() {
       }
       // From the click's own point, not the ghost, which is a frame behind.
       const dir = dirToward(foot, point, lastDir.current)
-      const placed = placeStair({ levelId: currentLevel().id, at: foot, dir, width: useStairSettings.getState().width })
+      const placed = placeStair({
+        levelId: currentLevel().id,
+        at: foot,
+        dir,
+        width: useStairSettings.getState().width,
+        finish: DEFAULT_FINISH.stair(),
+      })
       if (placed) setFoot(null)
     },
   })
@@ -84,6 +92,13 @@ export function StairTool() {
       </mesh>
     )
   }
-  const stair: Stair = { id: 'ghost', levelId, at: ghost.at, dir: ghost.dir, width }
+  const stair: Stair = {
+    id: 'ghost',
+    levelId,
+    at: ghost.at,
+    dir: ghost.dir,
+    width,
+    finish: GHOST_FINISH,
+  }
   return <StairParts stair={stair} height={height} base={base} look={stairProblem(doc, stair) ? 'invalid' : 'ghost'} />
 }

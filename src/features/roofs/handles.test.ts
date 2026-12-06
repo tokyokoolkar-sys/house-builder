@@ -17,9 +17,15 @@ const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
   overhang: 0.3,
   baseOffset: 0,
   slabThickness: 0.2,
+  slopes: { kind: 'membrane', color: '#b9ab97' },
+  ends: { kind: 'plaster', color: '#a0927f' },
   ...patch,
 })
-const tower = roof({ nodes: [at(-2, 0), at(2, 0)], bulges: [2, 2], style: 'cone' })
+const tower = roof({
+  nodes: [at(-2, 0), at(2, 0)],
+  bulges: [2, 2],
+  style: 'cone',
+})
 const tan = (deg: number) => Math.tan((deg * Math.PI) / 180)
 
 describe('edgeBulgeUnder', () => {
@@ -156,7 +162,11 @@ describe('eave handle', () => {
   const position = (shape: RoofShape) => {
     const { origin, direction } = eaveLine(shape, WALL_HEIGHT)!
     const t = reachFromOutline(shape.overhang)
-    return { x: origin.x + direction.x * t, y: origin.y + direction.y * t, z: origin.z + direction.z * t }
+    return {
+      x: origin.x + direction.x * t,
+      y: origin.y + direction.y * t,
+      z: origin.z + direction.z * t,
+    }
   }
 
   it('sits outside the middle of the first edge, whichever way the outline winds', () => {

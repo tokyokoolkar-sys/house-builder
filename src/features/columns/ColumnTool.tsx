@@ -10,6 +10,7 @@ import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { ColumnGeometry } from './ColumnMeshes'
 import { snapColumnPoint, visibleHeight } from './columnRules'
+import { DEFAULT_FINISH } from '../../core/finishes'
 
 /** A left click that travelled further than this was a camera drag, not a placement. */
 const CLICK_SLOP_PX = 4
@@ -33,7 +34,15 @@ export function ColumnTool() {
       const levelId = currentLevel().id
       const at = snapColumnPoint(point, useHouse.getState().doc, levelId)
       useHouse.getState().commit('Place column', (draft) => {
-        draft.columns[id] = { id, levelId, at, section, width, height }
+        draft.columns[id] = {
+          id,
+          levelId,
+          at,
+          section,
+          width,
+          height,
+          finish: DEFAULT_FINISH.steel(),
+        }
       })
     },
   })

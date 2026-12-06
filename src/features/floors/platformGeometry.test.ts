@@ -32,9 +32,9 @@ const floor = (id: string, levelId: string, height: number): FloorShape => ({
   id,
   levelId,
   nodes: square,
-  material: 'oak',
+  finish: { kind: 'oak', color: '#be9060' },
   height,
-  sidePaint: 'chalk',
+  sideFinish: { kind: 'plaster', color: 'chalk' },
 })
 
 function docWith(floors: FloorShape[]): HouseDoc {

@@ -2,12 +2,13 @@
 import { useEffect, useMemo } from 'react'
 import { BufferGeometry, Float32BufferAttribute, Mesh, type Material } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
-import type { Opening, Wall, WallColor } from '../../core/types'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import type { Opening, Wall, WallFinish } from '../../core/types'
 import { arcOf } from './arc'
 import { prismTriangles, wallPrisms } from './footprint'
 import type { Band, WallEnd } from './joins'
 import { wallRotationY } from './wallMath'
-import { boxesFor, faceColors } from './wallShape'
+import { boxesFor, faceFinishes } from './wallShape'
 
 export interface WallBodyProps {
   wall: Wall
@@ -16,12 +17,15 @@ export interface WallBodyProps {
   ends: readonly [WallEnd, WallEnd]
   /** where the drawn stretch of height starts, from the wall's floor; left out, the floor */
   floor?: number
-  /** the material for each paint colour the wall shows */
-  materialFor: (color: WallColor) => Material
+  /** the material for each finish the wall shows */
+  materialFor: (finish: WallFinish) => Material
   shadows?: boolean
   /** replaced for a wall no ray may hit */
   raycast?: Mesh['raycast']
 }
+
+/** a wall's ends and top */
+const END_FINISH = DEFAULT_FINISH.wall()
 
 // Always passed to the meshes, never left undefined, so that an inert wall can become pickable again.
 const meshRaycast = Mesh.prototype.raycast
@@ -42,7 +46,7 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
   useEffect(() => () => geometry.dispose(), [geometry])
 
   // In the order of PRISM_FACES.
-  const materials = (['chalk', wall.paint.left, wall.paint.right] as const).map(materialFor)
+  const materials = [END_FINISH, wall.finish.left, wall.finish.right].map(materialFor)
   return (
     <mesh geometry={geometry} material={materials} castShadow={shadows} receiveShadow={shadows} raycast={raycast} />
   )
@@ -53,7 +57,7 @@ export function WallBody(props: WallBodyProps) {
   const [atA, atB] = ends
   if (arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
-  const materials = faceColors(wall.paint).map(materialFor)
+  const materials = faceFinishes(wall.finish).map(materialFor)
   return (
     <group position={[wall.a.x, 0, wall.a.z]} rotation-y={wallRotationY(wall)}>
       {boxesFor(wall, openings, cutHeight, [atA, atB], floor).map(({ from, to, bottom, top }, i) => (

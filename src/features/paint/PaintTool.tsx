@@ -2,7 +2,8 @@ import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
 import { DoubleSide, FrontSide } from 'three'
-import { COLOR_POP, GROUND_LEVEL_ID, WALL_COLOR_HEX } from '../../core/constants'
+import { COLOR_POP, GROUND_LEVEL_ID } from '../../core/constants'
+import { resolveColor } from '../../core/finishes'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Side } from '../../core/types'
@@ -28,13 +29,14 @@ function nextHover(prev: Hover | null, hit: WallHit | null): Hover | null {
 
 function paintSide(hit: WallHit, event: ThreeEvent<MouseEvent>): void {
   if (event.delta > CLICK_SLOP_PX) return
-  const color = useUI.getState().paintColor
+  const finish = useUI.getState().paintFinish
   const { commit, doc } = useHouse.getState()
   const wall = doc.walls[hit.wallId]
-  // Painting a side that already has the colour would add an undo step that changes nothing.
-  if (!wall || wall.paint[hit.side] === color) return
+  // Painting a side that already has the finish would add an undo step that changes nothing.
+  const current = wall?.finish[hit.side]
+  if (!wall || (current.kind === finish.kind && current.color === finish.color)) return
   commit('Paint wall', (draft) => {
-    draft.walls[hit.wallId].paint[hit.side] = color
+    draft.walls[hit.wallId].finish[hit.side] = { ...finish }
   })
 }
 
@@ -43,7 +45,7 @@ const noRaycast = () => null
 
 function PaintOverlay({ wallId, side }: Hover) {
   const wall = useHouse((s) => s.doc.walls[wallId])
-  const color = useUI((s) => s.paintColor)
+  const color = useUI((s) => s.paintFinish.color)
   const cutHeight = useWallCutHeight(wallId)
   const { base, relation } = useLevelPlace(wall?.levelId ?? GROUND_LEVEL_ID)
   // A curved wall gets a strip that follows the arc; a straight one keeps its box.
@@ -57,7 +59,7 @@ function PaintOverlay({ wallId, side }: Hover) {
   // toneMapped off, so the swatch shows the exact hex rather than a tone-mapped shade
   const material = (
     <meshBasicMaterial
-      color={WALL_COLOR_HEX[color]}
+      color={resolveColor(color)}
       transparent
       opacity={0.7}
       depthWrite={false}

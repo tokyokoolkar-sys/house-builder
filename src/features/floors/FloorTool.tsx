@@ -4,6 +4,7 @@ import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -59,7 +60,13 @@ export function FloorTool() {
     const outline = nodes.map(({ x, z }) => ({ x, z }))
     const { floorSettings } = useUI.getState()
     useHouse.getState().commit('Add floor', (draft) => {
-      draft.floors[id] = { id, levelId: currentLevel().id, nodes: outline, material, ...floorSettings }
+      draft.floors[id] = {
+        id,
+        levelId: currentLevel().id,
+        nodes: outline,
+        finish: DEFAULT_FINISH.floor(material),
+        ...structuredClone(floorSettings),
+      }
     })
     setNodes([])
   }

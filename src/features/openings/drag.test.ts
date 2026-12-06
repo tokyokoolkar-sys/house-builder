@@ -8,15 +8,45 @@ import { isDragging, releaseOffset } from './drag'
 // A 4 m wall with a door at its centre and a small window near the east end.
 function house(): HouseDoc {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
-  const door: Opening = { id: 'd', wallId: 'w', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-  const window: Opening = { id: 'x', wallId: 'w', offset: 3.5, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
+  doc.walls.w = {
+    id: 'w',
+    levelId: 'ground',
+    a: { x: 0, z: 0 },
+    b: { x: 4, z: 0 },
+    bulge: 0,
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
+  }
+  const door: Opening = {
+    id: 'd',
+    wallId: 'w',
+    offset: 2,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.door),
+  }
+  const window: Opening = {
+    id: 'x',
+    wallId: 'w',
+    offset: 3.5,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.windowSmall),
+  }
   doc.openings.d = door
   doc.openings.x = window
   return doc
 }
 
-const press = (id: string, offset: number): OpeningGhost => ({ wallId: 'w', offset, movingId: id })
+const press = (id: string, offset: number): OpeningGhost => ({
+  wallId: 'w',
+  offset,
+  movingId: id,
+})
 
 describe('a drag on a selected opening', () => {
   it('a plain click, with no movement, is not a drag and commits nothing', () => {

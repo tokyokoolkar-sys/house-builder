@@ -10,8 +10,50 @@ export type Vec3 = Vector3
 export type Id = string
 /** left = left of the direction a→b, seen from above */
 export type Side = 'left' | 'right'
-export type WallColor = 'chalk' | 'sand' | 'sage' | 'clay' | 'slate' | 'ink'
-export type FloorMaterial = 'oak' | 'tile' | 'stone' | 'concrete'
+/** The 16 named colours every finish can take (v1–v5's six wall colours keep their names). */
+export type PaletteColor =
+  | 'chalk'
+  | 'linen'
+  | 'sand'
+  | 'ochre'
+  | 'terracotta'
+  | 'clay'
+  | 'rose'
+  | 'olive'
+  | 'sage'
+  | 'forest'
+  | 'teal'
+  | 'sky'
+  | 'stone'
+  | 'slate'
+  | 'charcoal'
+  | 'ink'
+/** a palette name, or any colour as '#rrggbb' (lower case); read it through resolveColor (core/finishes) */
+export type ColorRef = PaletteColor | `#${string}`
+/** What a surface is made of and its colour. Textured kinds show their pattern tinted by the colour. */
+export interface Finish<K extends string> {
+  kind: K
+  color: ColorRef
+}
+export type WallFinishKind = 'plaster' | 'brick' | 'wood' | 'stone' | 'concrete'
+export type FloorFinishKind = 'oak' | 'tile' | 'stone' | 'concrete' | 'carpet' | 'herringbone'
+/** membrane is for flat roofs only */
+export type RoofFinishKind = 'shingle' | 'metal' | 'clayTile' | 'membrane'
+/** frames, door leaves, columns, railings */
+export type TrimFinishKind = 'painted' | 'wood' | 'metal'
+export type StairFinishKind = 'wood' | 'concrete' | 'metal'
+/** wall sides, lower bands, platform sides, roof ends, ceilings */
+export type WallFinish = Finish<WallFinishKind>
+export type FloorFinish = Finish<FloorFinishKind>
+export type RoofFinish = Finish<RoofFinishKind>
+export type TrimFinish = Finish<TrimFinishKind>
+export type StairFinish = Finish<StairFinishKind>
+/** A wall side's lower band: a second finish from the wall's own floor up to `height`. */
+export interface LowerBand {
+  /** metres, 0.3..2.0, step 0.1 */
+  height: number
+  finish: WallFinish
+}
 /** the starting sizes the opening tool offers; an opening keeps its own size, not its preset */
 export type OpeningPreset = 'door' | 'doubleDoor' | 'windowSmall' | 'windowTall'
 /** what fills an opening's hole: nothing (a bare hole), a door, a double door, or glass */
@@ -37,6 +79,7 @@ export interface Stair {
   dir: 0 | 1 | 2 | 3
   /** metres, 0.9..1.2 */
   width: number
+  finish: StairFinish
 }
 
 export interface Wall {
@@ -46,7 +89,10 @@ export interface Wall {
   b: Vec2
   /** always 0 in v1; v2 curves */
   bulge: number
-  paint: Record<Side, WallColor>
+  /** each side's finish; whole objects are replaced on edit, never changed in place */
+  finish: Record<Side, WallFinish>
+  /** a side's lower band, when it has one */
+  band?: Partial<Record<Side, LowerBand>>
   /**
    * A tall wall rises past its level. At most one of these is set; neither = its level's wall height.
    * `heightTo`: the id of a level above whose top it reaches (it follows that level's height).
@@ -80,16 +126,21 @@ export interface Opening extends OpeningSpec {
   /** metres from wall.a to the opening centre, along the arc */
   offset: number
   flip: boolean
+  /** the frame (glass and doors); a bare hole shows none */
+  frame: TrimFinish
+  /** the door leaf or leaves; kept, unused, while the fill is not a door */
+  leaf: TrimFinish
 }
 export interface FloorShape {
   id: Id
   levelId: Id
   nodes: Vec2[]
-  material: FloorMaterial
+  /** the top */
+  finish: FloorFinish
   /** a platform's height above its level's floor, 0..1.2 m; 0 = a flat floor as before v5 */
   height: number
-  /** the paint of a platform's sides */
-  sidePaint: WallColor
+  /** a platform's sides */
+  sideFinish: WallFinish
 }
 /** A hole cut in an upper level's floor slab, so the level below shows through (a double-height space). */
 export interface Void {
@@ -100,6 +151,8 @@ export interface Void {
   nodes: Vec2[]
   /** a railing along every edge that does not run along a wall of the level */
   railing: boolean
+  /** the railing's posts and rail; the glass stays clear */
+  railingFinish: TrimFinish
 }
 export interface RoofShape {
   id: Id
@@ -121,6 +174,10 @@ export interface RoofShape {
   baseOffset: number
   /** flat only: the slab's thickness, 0.1..0.5 */
   slabThickness: number
+  /** gable and cone: the slopes; flat: the top and underside */
+  slopes: RoofFinish
+  /** gable: the end walls; flat: the edge (fascia); cone: unused */
+  ends: WallFinish
 }
 export interface Column {
   id: Id
@@ -132,10 +189,24 @@ export interface Column {
   width: number
   /** metres, 0.5..6 */
   height: number
+  finish: TrimFinish
+}
+/**
+ * The finish of an automatic (wall-enclosed) room. Rooms are derived, so it is pinned by a point:
+ * it applies to whichever room of its level contains `at` (the smallest, when rooms nest).
+ * When no room contains it, it is kept and ignored.
+ */
+export interface RoomFinish {
+  id: Id
+  levelId: Id
+  at: Vec2
+  floor: FloorFinish
+  /** the underside of the slab above, and that slab's edge */
+  ceiling: WallFinish
 }
 
 export interface HouseDoc {
-  version: 4
+  version: 5
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -145,19 +216,29 @@ export interface HouseDoc {
   columns: Record<Id, Column>
   stairs: Record<Id, Stair>
   voids: Record<Id, Void>
+  rooms: Record<Id, RoomFinish>
+  /** the custom colours last used, newest first, at most 8 ('#rrggbb') */
+  customColors: string[]
 }
 
 export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair'
 /** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */
 export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
 export type ShapeKind = 'floor' | 'roof' | 'void'
-export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void'
+export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room'
 /** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
 export type FloorMode = 'floor' | 'void'
-export interface Selection {
-  kind: SelectionKind
+/**
+ * A room is selected by a point, since its RoomFinish may not exist yet: `id` names the RoomFinish
+ * pinned in that room, or the id a first edit gives a new one (pinned at `at` on `levelId`).
+ */
+export interface RoomSelection {
+  kind: 'room'
   id: Id
+  levelId: Id
+  at: Vec2
 }
+export type Selection = { kind: Exclude<SelectionKind, 'room'>; id: Id } | RoomSelection
 export interface HoveredNode {
   kind: ShapeKind
   id: Id

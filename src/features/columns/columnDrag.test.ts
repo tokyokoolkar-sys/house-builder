@@ -6,17 +6,36 @@ import type { Column } from '../../core/types'
 import { beginColumnDrag, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag, type ColumnDragKind } from './columnDrag'
 
 // The tests run in node: the drag listens on the window and captures the pointer on its element, so both are stubbed.
-const element = { setPointerCapture: () => {}, releasePointerCapture: () => {} }
+const element = {
+  setPointerCapture: () => {},
+  releasePointerCapture: () => {},
+}
 
 /** The parts of a press the drag reads: where it landed, and which element took it. */
 function press(clientX = 0, clientY = 0, point = { x: 1, y: 0, z: 1 }) {
-  return { target: element, pointerId: 1, clientX, clientY, point } as unknown as ThreeEvent<PointerEvent>
+  return {
+    target: element,
+    pointerId: 1,
+    clientX,
+    clientY,
+    point,
+  } as unknown as ThreeEvent<PointerEvent>
 }
 
-const column: Column = { id: 'c1', levelId: 'ground', at: { x: 1, z: 1 }, section: 'square', width: 0.2, height: 3 }
+const column: Column = {
+  id: 'c1',
+  levelId: 'ground',
+  at: { x: 1, z: 1 },
+  section: 'square',
+  width: 0.2,
+  height: 3,
+  finish: { kind: 'metal', color: '#6e757d' },
+}
 
 beforeAll(() => {
-  Object.assign(globalThis, { window: { addEventListener: () => {}, removeEventListener: () => {} } })
+  Object.assign(globalThis, {
+    window: { addEventListener: () => {}, removeEventListener: () => {} },
+  })
 })
 
 beforeEach(() => {
@@ -85,7 +104,10 @@ describe('a move grip', () => {
   it('remembers the press height and the column centre relative to the press', () => {
     // Pressed 2 m up the column, where the ground point under the ray is (0, 0), so the centre sits at (1, 1) from it.
     beginColumnDrag(column, 'move', press(0, 0, { x: 0, y: 2, z: 0 }))
-    expect(useColumnDrag.getState().drag?.grip).toEqual({ y: 2, offset: { x: 1, z: 1 } })
+    expect(useColumnDrag.getState().drag?.grip).toEqual({
+      y: 2,
+      offset: { x: 1, z: 1 },
+    })
     endColumnDrag(false)
   })
 

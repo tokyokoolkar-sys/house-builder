@@ -37,7 +37,11 @@ const renderer = () => ({
   setSize: () => {},
   setPixelRatio: () => {},
   shadowMap: {},
-  xr: { addEventListener: () => {}, removeEventListener: () => {}, setAnimationLoop: () => {} },
+  xr: {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setAnimationLoop: () => {},
+  },
   renderLists: { dispose: () => {} },
   forceContextLoss: () => {},
 })
@@ -70,7 +74,11 @@ async function mount(extra?: React.ReactNode) {
 
 type World = [x: number, y: number, z: number]
 
-const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
+const target = {
+  setPointerCapture: () => {},
+  releasePointerCapture: () => {},
+  hasPointerCapture: () => true,
+}
 
 /** Sends one DOM pointer event aimed at a world point. */
 async function send(type: 'Down' | 'Move' | 'Up' | 'Click' | 'DoubleClick', [x, y, z]: World, buttons = 0, shiftKey = false, button = 0) {
@@ -127,7 +135,11 @@ const meshes = () => {
 
 /** The ground behind the walls, to see what gets through to it. */
 const ground = { onClick: vi.fn(), onMove: vi.fn() }
-const spy = { height: 0, handlers: { current: ground }, point: { current: null } }
+const spy = {
+  height: 0,
+  handlers: { current: ground },
+  point: { current: null },
+}
 
 function setUp(tool: ToolId, initial = emptyDoc()) {
   useHouse.getState().load(initial)
@@ -137,7 +149,12 @@ function setUp(tool: ToolId, initial = emptyDoc()) {
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
   vi.clearAllMocks()
-  useUI.setState({ tool: 'select', selection: null, cutaway: 'up', toasts: [] })
+  useUI.setState({
+    tool: 'select',
+    selection: null,
+    cutaway: 'up',
+    toasts: [],
+  })
   useCutStore.setState({ cut: new Set() })
 })
 afterEach(async () => {
@@ -354,14 +371,20 @@ describe('wall meshes', () => {
 
   it('cuts holes, paints each side and drops to the cut height', async () => {
     const initial = addOpening(one(), 'door', 'w', 2)
-    initial.walls.w.paint = { left: 'sage', right: 'ink' }
+    initial.walls.w.finish = {
+      left: { kind: 'plaster', color: 'sage' },
+      right: { kind: 'plaster', color: 'ink' },
+    }
     setUp('select', initial)
     await mount()
     expect(meshes()).toHaveLength(3)
     const [, , , , right, left] = meshes()[0].material
     expect(`#${left.color.getHexString()}`).toBe('#9db08c')
     expect(`#${right.color.getHexString()}`).toBe('#363a45')
-    expect(meshes()[0].geometry.parameters).toMatchObject({ height: WALL_HEIGHT, depth: WALL_THICKNESS })
+    expect(meshes()[0].geometry.parameters).toMatchObject({
+      height: WALL_HEIGHT,
+      depth: WALL_THICKNESS,
+    })
     await act(async () => useUI.getState().setCutaway('down'))
     expect(meshes()).toHaveLength(2)
     expect(meshes().map((m) => m.geometry.parameters.height)).toEqual([WALL_CUT_HEIGHT, WALL_CUT_HEIGHT])
@@ -394,7 +417,10 @@ describe('wall meshes', () => {
   it('builds a curved wall as one band, painted per side, and picks it along the arc', async () => {
     const initial = docWith({ w: [-2, 0, 2, 0] })
     initial.walls.w.bulge = 2
-    initial.walls.w.paint = { left: 'sage', right: 'ink' }
+    initial.walls.w.finish = {
+      left: { kind: 'plaster', color: 'sage' },
+      right: { kind: 'plaster', color: 'ink' },
+    }
     const onClick = vi.fn<(hit: WallHit) => void>()
     function Listener() {
       useWallPointer(true, { onClick })

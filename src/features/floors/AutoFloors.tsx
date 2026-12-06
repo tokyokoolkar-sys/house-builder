@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { AUTO_FLOOR_Y, FLOOR_Y, GROUND_LEVEL_ID } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { signedArea } from '../../core/geometry'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -18,6 +19,9 @@ import { SlabMesh } from './SlabMesh'
  * both floors cover the inner area. Smaller rooms sit a hair higher, so the
  * inner floor wins instead of flickering, and every step stays under FLOOR_Y.
  */
+/** until v6 room finishes are drawn */
+const ROOM_FLOOR = DEFAULT_FINISH.floor()
+
 const NEST_STEP = 0.0005
 const MAX_NEST = Math.floor((FLOOR_Y - AUTO_FLOOR_Y) / NEST_STEP) - 1
 
@@ -31,12 +35,12 @@ function useNestedHeights(rooms: readonly Room[]): Map<string, number> {
 
 function RoomFloor({ polygon, y }: { polygon: Vec2[]; y: number }) {
   const geometry = useFloorGeometry(polygon, y)
-  return <mesh geometry={geometry} material={floorMaterial('oak')} receiveShadow />
+  return <mesh geometry={geometry} material={floorMaterial(ROOM_FLOOR)} receiveShadow />
 }
 
 function RoomSlab({ polygon, holes, top, tall }: { polygon: Vec2[]; holes: Vec2[][]; top: number; tall: Wall[] }) {
   const outline = useMemo(() => slabOutline(polygon, tall), [polygon, tall])
-  return <SlabMesh outline={outline} holes={holes} top={top} material="oak" />
+  return <SlabMesh outline={outline} holes={holes} top={top} material={ROOM_FLOOR} />
 }
 
 function LevelSlabs({ levelId }: { levelId: Id }) {

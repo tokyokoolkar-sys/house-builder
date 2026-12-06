@@ -13,7 +13,10 @@ const eastWall = (length: number): Wall => ({
   a: { x: 0, z: 0 },
   b: { x: length, z: 0 },
   bulge: 0,
-  paint: { left: 'chalk', right: 'chalk' },
+  finish: {
+    left: { kind: 'plaster', color: 'chalk' },
+    right: { kind: 'plaster', color: 'chalk' },
+  },
 })
 
 // A circular arc of the given radius over a chord of the given length, bowing to the chord's left (toward -z for a wall along +x).
@@ -26,7 +29,15 @@ function docWith(length: number, openings: [id: string, kind: OpeningPreset, off
   const doc = emptyDoc()
   doc.walls.w = eastWall(length)
   for (const [id, kind, offset] of openings) {
-    const opening: Opening = { id, wallId: 'w', offset, flip: false, ...structuredClone(OPENING_PRESETS[kind]) }
+    const opening: Opening = {
+      id,
+      wallId: 'w',
+      offset,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS[kind]),
+    }
     doc.openings[id] = opening
   }
   return doc
@@ -50,7 +61,10 @@ describe('snapOffset', () => {
 
 describe('spanOf', () => {
   it('is the opening width centred on the offset', () => {
-    expect(spanOf(OPENING_PRESETS.door.width, 2)).toEqual({ start: 1.55, end: 2.45 })
+    expect(spanOf(OPENING_PRESETS.door.width, 2)).toEqual({
+      start: 1.55,
+      end: 2.45,
+    })
   })
 })
 

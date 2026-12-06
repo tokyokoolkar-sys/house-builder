@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Opening, Wall, WallColor } from '../../core/types'
+import type { Id, Opening, Wall, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
@@ -66,7 +66,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         openings={openings}
         cutHeight={cutHeight}
         bands={bands}
-        materialFor={(color: WallColor) => wallMaterial(color, selected)}
+        materialFor={(finish: WallFinish) => wallMaterial(finish, selected)}
         shadows
         raycast={active || selecting ? Mesh.prototype.raycast : noRaycast}
       />

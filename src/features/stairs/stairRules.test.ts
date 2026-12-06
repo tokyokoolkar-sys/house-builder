@@ -6,12 +6,30 @@ import { dirToward, snapStairFoot, stairProblem, stepStairWidth } from './stairR
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
 /** On the 3 m ground: 4.48 m long, climbing +x from the origin, 1 m wide (z from -0.5 to 0.5). */
-const stair: Stair = { id: 's1', levelId: 'ground', at: at(0, 0), dir: 0, width: 1 }
+const stair: Stair = {
+  id: 's1',
+  levelId: 'ground',
+  at: at(0, 0),
+  dir: 0,
+  width: 1,
+  finish: { kind: 'wood', color: '#be9060' },
+}
 
 function docWithWall(a: Vec2, b: Vec2, extra: Partial<Wall> = {}): HouseDoc {
   const doc = emptyDoc()
   doc.levels.push({ id: 'up', height: 3 })
-  doc.walls.w1 = { id: 'w1', levelId: 'ground', a, b, bulge: 0, paint: { left: 'chalk', right: 'chalk' }, ...extra }
+  doc.walls.w1 = {
+    id: 'w1',
+    levelId: 'ground',
+    a,
+    b,
+    bulge: 0,
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
+    ...extra,
+  }
   return doc
 }
 

@@ -16,9 +16,35 @@ const toasts = () => useUI.getState().toasts.map((toast) => toast.message)
 // A 6 m wall with a small window at 1.5 (spanning [1.1, 1.9]) and a door at 4 (spanning [3.55, 4.45]).
 beforeEach(() => {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
-  doc.openings.x = { id: 'x', wallId: 'w', offset: 1.5, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
-  doc.openings.d = { id: 'd', wallId: 'w', offset: 4, flip: true, ...structuredClone(OPENING_PRESETS.door) }
+  doc.walls.w = {
+    id: 'w',
+    levelId: 'ground',
+    a: { x: 0, z: 0 },
+    b: { x: 6, z: 0 },
+    bulge: 0,
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
+  }
+  doc.openings.x = {
+    id: 'x',
+    wallId: 'w',
+    offset: 1.5,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.windowSmall),
+  }
+  doc.openings.d = {
+    id: 'd',
+    wallId: 'w',
+    offset: 4,
+    flip: true,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.door),
+  }
   useHouse.getState().load(doc)
   useUI.getState().setOpeningPreset('door')
   useUI.setState({ toasts: [] })
@@ -27,7 +53,13 @@ beforeEach(() => {
 describe('editing the selected opening', () => {
   it('makes one commit per change and keeps the centre and flip', () => {
     editOpening('d', { ...spec('d'), height: 2.4 })
-    expect(useHouse.getState().doc.openings.d).toMatchObject({ height: 2.4, offset: 4, flip: true })
+    expect(useHouse.getState().doc.openings.d).toMatchObject({
+      height: 2.4,
+      offset: 4,
+      flip: true,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+    })
     expect(labels()).toEqual(['Edit door'])
   })
 
@@ -48,9 +80,24 @@ describe('editing the selected opening', () => {
     // A slab over the wall now: the limit drops to 2.7, under the window's 2.8 top.
     const doc = structuredClone(useHouse.getState().doc)
     doc.levels.push({ id: 'l1', height: 3 })
-    for (const [i, [ax, az, bx, bz]] of [[0, 0, 6, 0], [6, 0, 6, 4], [6, 4, 0, 4], [0, 4, 0, 0]].entries()) {
+    for (const [i, [ax, az, bx, bz]] of [
+      [0, 0, 6, 0],
+      [6, 0, 6, 4],
+      [6, 4, 0, 4],
+      [0, 4, 0, 0],
+    ].entries()) {
       const id = i === 0 ? 'w' : `r${i}`
-      doc.walls[id] = { id, levelId: 'ground', a: { x: ax, z: az }, b: { x: bx, z: bz }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+      doc.walls[id] = {
+        id,
+        levelId: 'ground',
+        a: { x: ax, z: az },
+        b: { x: bx, z: bz },
+        bulge: 0,
+        finish: {
+          left: { kind: 'plaster', color: 'chalk' },
+          right: { kind: 'plaster', color: 'chalk' },
+        },
+      }
       doc.walls[`u${i}`] = { ...doc.walls[id], id: `u${i}`, levelId: 'l1' }
     }
     doc.openings.x = { ...doc.openings.x, sill: 0.4, height: 2.4 }
@@ -65,7 +112,10 @@ describe('editing the selected opening', () => {
     expect(labels()).toEqual(['Edit window', 'Edit window'])
     // From a side handle: wider by 0.2 m to the right, the centre moving 0.1 m. Moving it is not.
     resizeOpening('x', { spec: { ...spec(), width: 0.9 }, offset: 1.6 })
-    expect(useHouse.getState().doc.openings.x).toMatchObject({ width: 0.9, offset: 1.6 })
+    expect(useHouse.getState().doc.openings.x).toMatchObject({
+      width: 0.9,
+      offset: 1.6,
+    })
     resizeOpening('x', { spec: spec(), offset: 1.8 })
     expect(useHouse.getState().doc.openings.x.offset).toBe(1.6)
   })
@@ -84,14 +134,25 @@ describe('editing the selected opening', () => {
     editOpening('x', patchSpec(spec(), { fill: 'none' }))
     expect(labels()).toEqual(['Edit window', 'Edit window', 'Edit hole'])
     useHouse.getState().undo()
-    expect(spec()).toMatchObject({ fill: 'glass', style: 'modern', panes: { across: 4, down: 2 } })
+    expect(spec()).toMatchObject({
+      fill: 'glass',
+      style: 'modern',
+      panes: { across: 4, down: 2 },
+    })
     useHouse.getState().redo()
     expect(spec().fill).toBe('none')
   })
 
   it('survives a reload', () => {
-    editOpening('x', { ...spec(), style: 'modern', panes: { across: 4, down: 2 } })
-    resizeOpening('x', { spec: { ...spec(), width: 1.35, height: 1.5, sill: 0.4 }, offset: 1.775 })
+    editOpening('x', {
+      ...spec(),
+      style: 'modern',
+      panes: { across: 4, down: 2 },
+    })
+    resizeOpening('x', {
+      spec: { ...spec(), width: 1.35, height: 1.5, sill: 0.4 },
+      offset: 1.775,
+    })
     const reloaded = parseDoc(JSON.stringify(useHouse.getState().doc))
     expect(reloaded).toEqual(useHouse.getState().doc)
   })
@@ -103,7 +164,12 @@ describe('the opening tool card', () => {
     editPlacingSpec({ ...useUI.getState().openingSpec, height: 2.9 })
     placeOpeningAt('w', 2.75)
     const placed = Object.values(useHouse.getState().doc.openings).find((o) => o.offset === 2.75)
-    expect(placed).toMatchObject({ fill: 'none', width: 0.9, height: 2.9, sill: 0 })
+    expect(placed).toMatchObject({
+      fill: 'none',
+      width: 0.9,
+      height: 2.9,
+      sill: 0,
+    })
     expect(labels()).toEqual(['Place hole'])
   })
 

@@ -1,7 +1,7 @@
 // Four seeded floor textures. Each covers exactly one metre and tiles seamlessly,
 // so UVs in metres (see triangulate.ts) give real-scale floors.
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
-import type { FloorMaterial } from '../../core/types'
+import type { FloorFinishKind } from '../../core/types'
 
 /** pixels per metre: 2 mm each */
 const SIZE = 512
@@ -143,18 +143,21 @@ function drawConcrete(g: CanvasRenderingContext2D): void {
   g.globalAlpha = 1
 }
 
-const DRAW: Record<FloorMaterial, (g: CanvasRenderingContext2D) => void> = {
+const DRAW: Record<FloorFinishKind, (g: CanvasRenderingContext2D) => void> = {
   oak: drawOak,
   tile: drawTile,
   stone: drawStone,
   concrete: drawConcrete,
+  // Stand-ins until the v6 textures land.
+  carpet: drawConcrete,
+  herringbone: drawOak,
 }
 
-const canvases = new Map<FloorMaterial, HTMLCanvasElement>()
-const textures = new Map<FloorMaterial, CanvasTexture>()
-const thumbnails = new Map<FloorMaterial, string>()
+const canvases = new Map<FloorFinishKind, HTMLCanvasElement>()
+const textures = new Map<FloorFinishKind, CanvasTexture>()
+const thumbnails = new Map<FloorFinishKind, string>()
 
-function canvasFor(material: FloorMaterial): HTMLCanvasElement {
+function canvasFor(material: FloorFinishKind): HTMLCanvasElement {
   let canvas = canvases.get(material)
   if (!canvas) {
     canvas = document.createElement('canvas')
@@ -166,7 +169,7 @@ function canvasFor(material: FloorMaterial): HTMLCanvasElement {
 }
 
 /** Built on first use, so importing this file touches no DOM. */
-export function floorTexture(material: FloorMaterial): CanvasTexture {
+export function floorTexture(material: FloorFinishKind): CanvasTexture {
   let texture = textures.get(material)
   if (!texture) {
     texture = new CanvasTexture(canvasFor(material))
@@ -179,7 +182,7 @@ export function floorTexture(material: FloorMaterial): CanvasTexture {
 }
 
 /** A small preview of the same texture, for the material swatches. */
-export function floorThumbnail(material: FloorMaterial): string {
+export function floorThumbnail(material: FloorFinishKind): string {
   let url = thumbnails.get(material)
   if (!url) {
     const canvas = document.createElement('canvas')

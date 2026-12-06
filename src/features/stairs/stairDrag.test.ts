@@ -6,15 +6,27 @@ import type { Stair } from '../../core/types'
 import { beginStairDrag, dragStairTo, endStairDrag, useStairDrag } from './stairDrag'
 
 // The tests run in node: the drag listens on the window and captures the pointer on its element, so both are stubbed.
-const element = { setPointerCapture: () => {}, releasePointerCapture: () => {} }
+const element = {
+  setPointerCapture: () => {},
+  releasePointerCapture: () => {},
+}
 
 /** A press 2 m up the stair, 1 m along it and a little to the side. */
 const press = { target: element, pointerId: 1, clientX: 0, clientY: 0, point: { x: 1, y: 2, z: 0.2 } } as unknown as ThreeEvent<PointerEvent>
 
-const stair: Stair = { id: 's1', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1 }
+const stair: Stair = {
+  id: 's1',
+  levelId: 'ground',
+  at: { x: 0, z: 0 },
+  dir: 0,
+  width: 1,
+  finish: { kind: 'wood', color: '#be9060' },
+}
 
 beforeAll(() => {
-  Object.assign(globalThis, { window: { addEventListener: () => {}, removeEventListener: () => {} } })
+  Object.assign(globalThis, {
+    window: { addEventListener: () => {}, removeEventListener: () => {} },
+  })
 })
 
 beforeEach(() => {

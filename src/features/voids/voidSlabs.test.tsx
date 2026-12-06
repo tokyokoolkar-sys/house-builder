@@ -10,7 +10,10 @@ import { isMesh, mountScene, worldBox, type Rig } from '../walls/testRig'
 import { addWall, at, house, rect, ROOM_AREA } from './testDocs'
 
 // There is no canvas to paint the textures on here.
-vi.mock('../floors/textures', () => ({ floorTexture: () => new Texture(), floorThumbnail: () => '' }))
+vi.mock('../floors/textures', () => ({
+  floorTexture: () => new Texture(),
+  floorThumbnail: () => '',
+}))
 
 let rig: Rig
 
@@ -35,7 +38,9 @@ function topArea(mesh: Mesh): number {
   let area = 0
   for (let i = mesh.geometry.groups[0].start; i < mesh.geometry.groups[0].count; i += 3) {
     area +=
-      ((p.getZ(i + 1) - p.getZ(i)) * (p.getX(i + 2) - p.getX(i)) - (p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i))) / 2
+      ((p.getZ(i + 1) - p.getZ(i)) * (p.getX(i + 2) - p.getX(i)) -
+        (p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i))) /
+      2
   }
   return area
 }
@@ -47,7 +52,17 @@ describe('voids in the automatic floors', () => {
   it("cuts a void out of the upper room's slab, and follows it through edit and undo", async () => {
     await open()
     expect(topArea(slabs()[0])).toBeCloseTo(ROOM_AREA, 3)
-    await commit('Add void', (draft) => void (draft.voids.v = { id: 'v', levelId: 'l1', nodes: rect(-1, -1, 1, 1), railing: true }))
+    await commit(
+      'Add void',
+      (draft) =>
+        void (draft.voids.v = {
+          id: 'v',
+          levelId: 'l1',
+          nodes: rect(-1, -1, 1, 1),
+          railing: true,
+          railingFinish: { kind: 'metal', color: '#6e757d' },
+        }),
+    )
     expect(topArea(slabs()[0])).toBeCloseTo(ROOM_AREA - 4, 3)
     await commit('Move void point', (draft) => void (draft.voids.v.nodes = rect(-1, -1, 2, 1)))
     expect(topArea(slabs()[0])).toBeCloseTo(ROOM_AREA - 6, 3)
@@ -58,7 +73,13 @@ describe('voids in the automatic floors', () => {
 
   it('keeps the slab as thick as before and as high', async () => {
     const doc = house()
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(-1, -1, 1, 1), railing: true }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: rect(-1, -1, 1, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     await open('l1', doc)
     const box = worldBox(slabs()[0])
     expect([box.min.y, box.max.y]).toEqual([expect.closeTo(3 - SLAB_THICKNESS), expect.closeTo(3 + AUTO_FLOOR_Y)])
@@ -67,8 +88,21 @@ describe('voids in the automatic floors', () => {
   it('cuts the union of a void and the stair hole under it', async () => {
     const doc = house()
     // 3 m rises in 17 steps: 16 treads of 0.28 m from x = -3 to 1.48, 1 m wide.
-    doc.stairs.s = { id: 's', levelId: 'ground', at: { x: -3, z: 0 }, dir: 0, width: 1 }
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(0, -1, 2, 1), railing: true }
+    doc.stairs.s = {
+      id: 's',
+      levelId: 'ground',
+      at: { x: -3, z: 0 },
+      dir: 0,
+      width: 1,
+      finish: { kind: 'wood', color: '#be9060' },
+    }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: rect(0, -1, 2, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     await open('l1', doc)
     // The stair's 4.48 m², the void's 4, less the 1.48 × 1 they share.
     expect(topArea(slabs()[0])).toBeCloseTo(ROOM_AREA - (4.48 + 4 - 1.48), 3)
@@ -77,7 +111,13 @@ describe('voids in the automatic floors', () => {
   it('cuts only the part of a void that is over the room', async () => {
     const doc = house()
     // Half of this 2 × 2 reaches past the slab's outer face at x = 3.077.
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(2.077, -1, 4.077, 1), railing: true }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: rect(2.077, -1, 4.077, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     await open('l1', doc)
     expect(topArea(slabs()[0])).toBeCloseTo(ROOM_AREA - 2, 3)
   })
@@ -85,7 +125,13 @@ describe('voids in the automatic floors', () => {
   it("lets a wall stand over a void: each room's slab beside it is still cut", async () => {
     const doc = house()
     addWall(doc, 'across', 'l1', at(0, -2), at(0, 2))
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(-1, -1, 1, 1), railing: true }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: rect(-1, -1, 1, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     await open('l1', doc)
     // Two 3 × 4 rooms, each slab reaching 0.077 past its centre lines and losing its side of the void.
     const room = 3.154 * 4.154
@@ -94,7 +140,13 @@ describe('voids in the automatic floors', () => {
 
   it('never cuts the ground floor', async () => {
     const doc = house()
-    doc.voids.v = { id: 'v', levelId: 'ground', nodes: rect(-1, -1, 1, 1), railing: true }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'ground',
+      nodes: rect(-1, -1, 1, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     await open('ground', doc)
     const [floor] = rig.find(isMesh)
     floor.geometry.computeBoundingBox()

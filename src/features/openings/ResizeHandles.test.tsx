@@ -36,7 +36,11 @@ const renderer = () => ({
   setSize: () => {},
   setPixelRatio: () => {},
   shadowMap: {},
-  xr: { addEventListener: () => {}, removeEventListener: () => {}, setAnimationLoop: () => {} },
+  xr: {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setAnimationLoop: () => {},
+  },
   renderLists: { dispose: () => {} },
   forceContextLoss: () => {},
 })
@@ -74,7 +78,11 @@ async function mount(camera: World = [3, 1.5, 8], lookAt: World = [3, 1.5, 0]) {
 let clock = 0
 const frame = () => act(async () => store.getState().advance((clock += 1 / 60)))
 
-const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
+const target = {
+  setPointerCapture: () => {},
+  releasePointerCapture: () => {},
+  hasPointerCapture: () => true,
+}
 
 async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, buttons = 0) {
   const { camera, scene, events: manager } = store.getState()
@@ -137,8 +145,27 @@ const ghostColor = () => {
 // A 6 m wall along +x with one selected opening at 3: by default a small window spanning x 2.6..3.4, y 1.2..2.
 async function setUp(spec: Partial<OpeningSpec> = {}, bulge = 0) {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge, paint: { left: 'chalk', right: 'chalk' } }
-  doc.openings.x = { id: 'x', wallId: 'w', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), ...spec }
+  doc.walls.w = {
+    id: 'w',
+    levelId: 'ground',
+    a: { x: 0, z: 0 },
+    b: { x: 6, z: 0 },
+    bulge,
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
+  }
+  doc.openings.x = {
+    id: 'x',
+    wallId: 'w',
+    offset: 3,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.windowSmall),
+    ...spec,
+  }
   useHouse.getState().load(doc)
   useUI.getState().setTool('select')
   useUI.getState().setSelection({ kind: 'opening', id: 'x' })
@@ -146,7 +173,12 @@ async function setUp(spec: Partial<OpeningSpec> = {}, bulge = 0) {
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
-  useUI.setState({ tool: 'select', selection: null, cutaway: 'up', toasts: [] })
+  useUI.setState({
+    tool: 'select',
+    selection: null,
+    cutaway: 'up',
+    toasts: [],
+  })
   useResizePreview.setState({ preview: null })
   useOpeningGhost.getState().hide()
 })
@@ -175,7 +207,12 @@ describe('resize handles', () => {
     await setUp()
     await mount()
     await dragHandle('end', [4.03, 1.6, 0.095])
-    expect(opening()).toMatchObject({ width: 1.4, offset: 3.3, height: 0.8, sill: 1.2 })
+    expect(opening()).toMatchObject({
+      width: 1.4,
+      offset: 3.3,
+      height: 0.8,
+      sill: 1.2,
+    })
     expect(labels()).toEqual(['Resize window'])
     expect(useUI.getState().selection).toEqual({ kind: 'opening', id: 'x' })
     await act(async () => useHouse.getState().undo())
@@ -188,7 +225,10 @@ describe('resize handles', () => {
     await setUp()
     await mount()
     await pull('start', [1.98, 1.6, 0.095])
-    expect(useResizePreview.getState().preview?.placed).toMatchObject({ offset: 2.7, spec: { width: 1.4 } })
+    expect(useResizePreview.getState().preview?.placed).toMatchObject({
+      offset: 2.7,
+      spec: { width: 1.4 },
+    })
     expect(ghostColor()).toBe(COLOR_POP)
     expect(labels()).toEqual([])
     await release([1.98, 1.6, 0.095])

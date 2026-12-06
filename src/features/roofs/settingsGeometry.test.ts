@@ -16,7 +16,8 @@ import {
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
-  id: 'r', levelId: 'ground',
+  id: 'r',
+  levelId: 'ground',
   nodes: [at(0, 0), at(4, 0), at(4, 3), at(0, 3)],
   bulges: [0, 0, 0, 0],
   style: 'flat',
@@ -25,9 +26,17 @@ const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
   overhang: 0.3,
   baseOffset: 0,
   slabThickness: 0.2,
+  slopes: { kind: 'membrane', color: '#b9ab97' },
+  ends: { kind: 'plaster', color: '#a0927f' },
   ...patch,
 })
-const tower = (patch: Partial<RoofShape> = {}) => roof({ nodes: [at(-2, 0), at(2, 0)], bulges: [2, 2], style: 'cone', ...patch })
+const tower = (patch: Partial<RoofShape> = {}) =>
+  roof({
+    nodes: [at(-2, 0), at(2, 0)],
+    bulges: [2, 2],
+    style: 'cone',
+    ...patch,
+  })
 
 function box(geometry: BufferGeometry) {
   geometry.computeBoundingBox()

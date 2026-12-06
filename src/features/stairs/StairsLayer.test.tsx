@@ -24,7 +24,11 @@ const renderer = () => ({
   setSize: () => {},
   setPixelRatio: () => {},
   shadowMap: {},
-  xr: { addEventListener: () => {}, removeEventListener: () => {}, setAnimationLoop: () => {} },
+  xr: {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setAnimationLoop: () => {},
+  },
   renderLists: { dispose: () => {} },
   forceContextLoss: () => {},
 })
@@ -56,7 +60,11 @@ async function mount() {
 
 type Ground = [x: number, z: number]
 
-const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
+const target = {
+  setPointerCapture: () => {},
+  releasePointerCapture: () => {},
+  hasPointerCapture: () => true,
+}
 
 /** Sends one DOM pointer event aimed at a point on the ground. */
 async function send(type: 'Down' | 'Up' | 'Click', [x, z]: Ground) {
@@ -113,7 +121,15 @@ describe('the stair tool', () => {
     await click([1.4, 3])
 
     expect(labels()).toEqual(['Place stair'])
-    expect(stairs()).toMatchObject([{ levelId: 'ground', at: { x: 1, z: -2 }, dir: 1, width: 1 }])
+    expect(stairs()).toMatchObject([
+      {
+        levelId: 'ground',
+        at: { x: 1, z: -2 },
+        dir: 1,
+        width: 1,
+        finish: { kind: 'wood', color: '#be9060' },
+      },
+    ])
   })
 
   it('drops the foot on Escape, so the next click sets a new one', async () => {

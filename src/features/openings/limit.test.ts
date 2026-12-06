@@ -11,7 +11,17 @@ const CORNERS = [at(0, 0), at(4, 0), at(4, 4), at(0, 4)]
 /** A 4 m square room on a level: `<prefix>0` runs along z = 0 from x = 0 to 4. */
 function room(doc: HouseDoc, prefix: string, levelId: Id): void {
   CORNERS.forEach((a, i) => {
-    const wall: Wall = { id: `${prefix}${i}`, levelId, a, b: CORNERS[(i + 1) % 4], bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+    const wall: Wall = {
+      id: `${prefix}${i}`,
+      levelId,
+      a,
+      b: CORNERS[(i + 1) % 4],
+      bulge: 0,
+      finish: {
+        left: { kind: 'plaster', color: 'chalk' },
+        right: { kind: 'plaster', color: 'chalk' },
+      },
+    }
     doc.walls[wall.id] = wall
   })
 }
@@ -36,6 +46,8 @@ function roof(doc: HouseDoc, patch: Partial<RoofShape> = {}): void {
     overhang: 0.3,
     baseOffset: 0,
     slabThickness: 0.2,
+    slopes: { kind: 'membrane', color: '#b9ab97' },
+    ends: { kind: 'plaster', color: '#a0927f' },
     ...patch,
   }
 }
@@ -61,7 +73,13 @@ describe('openingTopFor: what stands on the wall decides', () => {
   it("is flush under a void, and not beside it: judged at the opening's own middle", () => {
     const doc = house(1)
     room(doc, 'u', 'l1')
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: [at(1, -0.5), at(3, -0.5), at(3, 1), at(1, 1)], railing: true }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: [at(1, -0.5), at(3, -0.5), at(3, 1), at(1, 1)],
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     expect(top(doc, 'g0', 2)).toBe(3)
     expect(top(doc, 'g0', 0.5)).toBe(2.7)
   })
@@ -126,7 +144,11 @@ describe('openingTopFor: what stands on the wall decides', () => {
 })
 
 describe('specProblem uses the limit at the offset', () => {
-  const hole = (sill: number, height: number) => ({ ...OPENING_PRESETS.windowSmall, sill, height })
+  const hole = (sill: number, height: number) => ({
+    ...OPENING_PRESETS.windowSmall,
+    sill,
+    height,
+  })
 
   it('names the limit under a slab, a terrace and nothing', () => {
     const under = house(1)
@@ -159,7 +181,17 @@ describe('specProblem uses the limit at the offset', () => {
 
 describe('overLimit: an opening the house has grown over', () => {
   const opened = (doc: HouseDoc, sill: number, height: number) => {
-    doc.openings.x = { id: 'x', wallId: 'g0', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), sill, height }
+    doc.openings.x = {
+      id: 'x',
+      wallId: 'g0',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.windowSmall),
+      sill,
+      height,
+    }
     return overLimit(doc, doc.openings.x)
   }
 

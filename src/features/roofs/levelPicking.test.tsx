@@ -13,9 +13,16 @@ import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { WallsLayer } from '../walls/WallsLayer'
 import { RoofsLayer } from './RoofsLayer'
 
-vi.mock('@react-three/drei', () => ({ Html: () => null, Edges: () => null, Line: () => null }))
+vi.mock('@react-three/drei', () => ({
+  Html: () => null,
+  Edges: () => null,
+  Line: () => null,
+}))
 vi.mock('./shingles', () => ({ shingleTexture: () => new Texture() }))
-vi.mock('../floors/textures', () => ({ floorTexture: () => new Texture(), floorThumbnail: () => '' }))
+vi.mock('../floors/textures', () => ({
+  floorTexture: () => new Texture(),
+  floorThumbnail: () => '',
+}))
 
 let rig: Rig
 
@@ -23,10 +30,28 @@ beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
   const doc = house()
   doc.roofs.r = {
-    id: 'r', levelId: 'ground', nodes: rect(-3, -2, 3, 2), bulges: [0, 0, 0, 0], style: 'flat', pitchDeg: 0,
-    ridgeAlongFirstEdge: true, overhang: 0.3, baseOffset: 0, slabThickness: 0.2,
+    id: 'r',
+    levelId: 'ground',
+    nodes: rect(-3, -2, 3, 2),
+    bulges: [0, 0, 0, 0],
+    style: 'flat',
+    pitchDeg: 0,
+    ridgeAlongFirstEdge: true,
+    overhang: 0.3,
+    baseOffset: 0,
+    slabThickness: 0.2,
+    slopes: { kind: 'membrane', color: '#b9ab97' },
+    ends: { kind: 'plaster', color: '#a0927f' },
   }
-  doc.openings.x = { id: 'x', wallId: 'ground-0', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
+  doc.openings.x = {
+    id: 'x',
+    wallId: 'ground-0',
+    offset: 3,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.windowSmall),
+  }
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'paint', selection: null, activeLevelId: 'ground' })
 })

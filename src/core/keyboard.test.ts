@@ -20,17 +20,43 @@ function press(key: string, extra: Partial<Parameters<typeof handleKeyDown>[0]> 
   handleKeyDown(event)
   return event
 }
-const element = (tagName: string, more: object = {}) => ({ target: { tagName, ...more } as unknown as EventTarget })
+const element = (tagName: string, more: object = {}) => ({
+  target: { tagName, ...more } as unknown as EventTarget,
+})
 const floors = () => useHouse.getState().doc.floors
 let unsubscribe = () => {}
 
 beforeEach(() => {
   const doc = emptyDoc()
-  const nodes = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 1 }]
-  doc.floors.f = { id: 'f', levelId: 'ground', nodes, material: 'oak', height: 0, sidePaint: 'chalk' }
-  doc.floors.g = { id: 'g', levelId: 'ground', nodes, material: 'oak', height: 0, sidePaint: 'chalk' }
+  const nodes = [
+    { x: 0, z: 0 },
+    { x: 1, z: 0 },
+    { x: 1, z: 1 },
+    { x: 0, z: 1 },
+  ]
+  doc.floors.f = {
+    id: 'f',
+    levelId: 'ground',
+    nodes,
+    finish: { kind: 'oak', color: '#be9060' },
+    height: 0,
+    sideFinish: { kind: 'plaster', color: 'chalk' },
+  }
+  doc.floors.g = {
+    id: 'g',
+    levelId: 'ground',
+    nodes,
+    finish: { kind: 'oak', color: '#be9060' },
+    height: 0,
+    sideFinish: { kind: 'plaster', color: 'chalk' },
+  }
   useHouse.getState().load(doc)
-  useUI.setState({ tool: 'select', selection: { kind: 'floor', id: 'g' }, hoveredNode: null, toasts: [] })
+  useUI.setState({
+    tool: 'select',
+    selection: { kind: 'floor', id: 'g' },
+    hoveredNode: null,
+    toasts: [],
+  })
 })
 afterEach(() => unsubscribe())
 

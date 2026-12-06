@@ -20,7 +20,10 @@ function build(shapes: Record<string, Shape>): Wall[] {
     a: at(x1, z1),
     b: at(x2, z2),
     bulge,
-    paint: { left: 'sage', right: 'ink' },
+    finish: {
+      left: { kind: 'plaster', color: 'sage' },
+      right: { kind: 'plaster', color: 'ink' },
+    },
   }))
 }
 
@@ -66,13 +69,23 @@ describe('wallJoins', () => {
   })
 
   it('leaves a straight run flush, slanted or curved', () => {
-    expect(joins({ a: [0, 0, 2, 2], b: [2, 2, 4, 4] })).toEqual({ a: [0, 0], b: [0, 0] })
+    expect(joins({ a: [0, 0, 2, 2], b: [2, 2, 4, 4] })).toEqual({
+      a: [0, 0],
+      b: [0, 0],
+    })
     // Two half circles run smoothly into each other.
-    expect(joins({ a: [0, 0, 4, 0, 2], b: [0, 0, 4, 0, -2] })).toEqual({ a: [0, 0], b: [0, 0] })
+    expect(joins({ a: [0, 0, 4, 0, 2], b: [0, 0, 4, 0, -2] })).toEqual({
+      a: [0, 0],
+      b: [0, 0],
+    })
   })
 
   it('leaves the run of a T flush and cuts only the slanted stem', () => {
-    const ends = joins({ a: [0, 0, 0, 2], b: [0, 2, 0, 4], stem: [0, 2, 3, 5] })
+    const ends = joins({
+      a: [0, 0, 0, 2],
+      b: [0, 2, 0, 4],
+      stem: [0, 2, 3, 5],
+    })
     expect(ends.a).toEqual([0, 0])
     expect(ends.b).toEqual([0, 0])
     expect(ends.stem[0]).not.toBe(0)
@@ -141,7 +154,12 @@ describe('wallPrisms at junctions', () => {
     '135° corner': { x: [-4, 0, 0, 0], d: [0, 0, 3, 3] },
     'sharp corner': { x: [-4, 0, 0, 0], d: [0, 0, -4, 1] },
     'slanted T': { a: [-3, 0, 0, 0], b: [0, 0, 3, 0], s: [0, 0, 2, 2] },
-    'T with two stems': { a: [-3, 0, 0, 0], b: [0, 0, 3, 0], n: [0, 0, 0, 3], d: [0, 0, 3, 3] },
+    'T with two stems': {
+      a: [-3, 0, 0, 0],
+      b: [0, 0, 3, 0],
+      n: [0, 0, 0, 3],
+      d: [0, 0, 3, 3],
+    },
     'eight ways': {
       e: [0, 0, 3, 0],
       se: [0, 0, 3, 3],
@@ -152,13 +170,30 @@ describe('wallPrisms at junctions', () => {
       n: [0, 0, 0, -3],
       ne: [0, 0, 3, -3],
     },
-    'bent run with a stem': { a: [-3, 0, 0, 0], b: [0, 0, 3, 1], s: [0, 0, 0, 3] },
+    'bent run with a stem': {
+      a: [-3, 0, 0, 0],
+      b: [0, 0, 3, 1],
+      s: [0, 0, 0, 3],
+    },
     'side bowed out': { n: [0, 0, 4, 0], e: [4, 0, 4, 4, 1], s: [4, 4, 0, 4] },
     'side bowed in': { n: [0, 0, 4, 0], e: [4, 0, 4, 4, -1], s: [4, 4, 0, 4] },
-    'side bowed into a half circle': { n: [0, 0, 4, 0], e: [4, 0, 4, 4, -2], s: [4, 4, 0, 4] },
-    'side bowed nearly into a half circle': { n: [0, 0, 4, 0], e: [4, 0, 4, 4, -1.75], s: [4, 4, 0, 4] },
+    'side bowed into a half circle': {
+      n: [0, 0, 4, 0],
+      e: [4, 0, 4, 4, -2],
+      s: [4, 4, 0, 4],
+    },
+    'side bowed nearly into a half circle': {
+      n: [0, 0, 4, 0],
+      e: [4, 0, 4, 4, -1.75],
+      s: [4, 4, 0, 4],
+    },
     'D shape': { chord: [0, 0, 4, 0], arc: [0, 0, 4, 0, 2] },
-    'walls into a tower': { a: [0, 0, 4, 0, 2], b: [0, 0, 4, 0, -2], w: [4, 0, 7, 0], d: [0, 0, -3, 3] },
+    'walls into a tower': {
+      a: [0, 0, 4, 0, 2],
+      b: [0, 0, 4, 0, -2],
+      w: [4, 0, 7, 0],
+      d: [0, 0, -3, 3],
+    },
     'round room touching a side': {
       w: [0, 0, 4, 0],
       e: [4, 0, 8, 0],
@@ -166,9 +201,17 @@ describe('wallPrisms at junctions', () => {
       q: [4, 0, 6, 2, 0.5857864376],
     },
     'two arcs at a corner': { a: [0, 0, 4, 0, 1], b: [4, 0, 4, 4, 1] },
-    'stem inside a nearly straight curved run': { p: [0, 0, 2, -1], q: [0, 0, 1, -3], r: [0, 0, -1, -1, 0.5] },
+    'stem inside a nearly straight curved run': {
+      p: [0, 0, 2, -1],
+      q: [0, 0, 1, -3],
+      r: [0, 0, -1, -1, 0.5],
+    },
     // A stub shorter than the cut beside it, as a crossing near a free end leaves.
-    'stem past a short stub': { run: [0, 0, 0, 2], stub: [0, 0, 0, -0.1], stem: [0, 0, -1.2, -2] },
+    'stem past a short stub': {
+      run: [0, 0, 0, 2],
+      stub: [0, 0, 0, -0.1],
+      stem: [0, 0, -1.2, -2],
+    },
   }
 
   /** Samples every junction for points two walls both cover, and points of a wall that none covers. */
@@ -199,7 +242,11 @@ describe('wallPrisms at junctions', () => {
   }
 
   it.each(Object.entries(cases))('leaves no gap and no overlap seen from above: %s', (_name, shapes) => {
-    const { overlaps, gaps } = flaws(build(shapes), { radius: 0.6, step: 0.0173, margin: 0.004 })
+    const { overlaps, gaps } = flaws(build(shapes), {
+      radius: 0.6,
+      step: 0.0173,
+      margin: 0.004,
+    })
     expect(overlaps.slice(0, 5), `${overlaps.length} overlapping samples`).toEqual([])
     expect(gaps.slice(0, 5), `${gaps.length} uncovered samples`).toEqual([])
   })
@@ -222,7 +269,11 @@ describe('wallPrisms at junctions', () => {
   it.each([3, 4])('leaves neither at any junction of %i walls on 45° rays', (count) => {
     const flawed = choose(Object.keys(RAYS), count).filter((names) => {
       const walls = build(Object.fromEntries(names.map((name) => [name, [0, 0, ...RAYS[name]]])))
-      const { overlaps, gaps } = flaws(walls, { radius: 0.2, step: 0.0047, margin: 0.001 })
+      const { overlaps, gaps } = flaws(walls, {
+        radius: 0.2,
+        step: 0.0047,
+        margin: 0.001,
+      })
       return overlaps.length + gaps.length > 0
     })
     expect(flawed.map((names) => names.join(' '))).toEqual([])

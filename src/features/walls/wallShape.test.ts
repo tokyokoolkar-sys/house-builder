@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS, WALL_CUT_HEIGHT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { Opening, OpeningPreset } from '../../core/types'
-import { faceColors, wallBoxes, wallEnds, type WallBox } from './wallShape'
+import { faceFinishes, wallBoxes, wallEnds, type WallBox } from './wallShape'
 import { wall, type Ends } from './testDocs'
 
 const opening = (preset: OpeningPreset, offset: number): Opening => ({
@@ -9,6 +9,8 @@ const opening = (preset: OpeningPreset, offset: number): Opening => ({
   wallId: 'w',
   offset,
   flip: false,
+  frame: { kind: 'painted', color: '#f6f1e7' },
+  leaf: { kind: 'wood', color: '#b98a5e' },
   ...structuredClone(OPENING_PRESETS[preset]),
 })
 
@@ -82,7 +84,10 @@ describe('wallEnds', () => {
   })
 
   it('fills an L corner with exactly one of the two walls', () => {
-    expect(ends({ x: [0, 0, 4, 0], z: [4, 0, 4, 3] })).toEqual({ x: [0, half], z: [-half, 0] })
+    expect(ends({ x: [0, 0, 4, 0], z: [4, 0, 4, 3] })).toEqual({
+      x: [0, half],
+      z: [-half, 0],
+    })
   })
 
   it('butts the stem of a T against the straight run', () => {
@@ -94,18 +99,36 @@ describe('wallEnds', () => {
   })
 
   it('runs one direction through a cross', () => {
-    const cross = ends({ w: [0, 0, 2, 0], e: [2, 0, 4, 0], n: [2, -2, 2, 0], s: [2, 0, 2, 2] })
-    expect(cross).toEqual({ w: [0, 0], e: [0, 0], n: [0, -half], s: [-half, 0] })
+    const cross = ends({
+      w: [0, 0, 2, 0],
+      e: [2, 0, 4, 0],
+      n: [2, -2, 2, 0],
+      s: [2, 0, 2, 2],
+    })
+    expect(cross).toEqual({
+      w: [0, 0],
+      e: [0, 0],
+      n: [0, -half],
+      s: [-half, 0],
+    })
   })
 
   it('does nothing where a straight run continues', () => {
-    expect(ends({ a: [0, 0, 2, 0], b: [2, 0, 4, 0] })).toEqual({ a: [0, 0], b: [0, 0] })
+    expect(ends({ a: [0, 0, 2, 0], b: [2, 0, 4, 0] })).toEqual({
+      a: [0, 0],
+      b: [0, 0],
+    })
   })
 })
 
-describe('faceColors', () => {
-  it('paints -z with the left colour and +z with the right, chalk elsewhere', () => {
+describe('faceFinishes', () => {
+  it('finishes -z with the left side and +z with the right, chalk plaster elsewhere', () => {
+    const plaster = (color: 'chalk' | 'sage' | 'ink') => ({ kind: 'plaster', color }) as const
     // BoxGeometry's material order is +x, -x, +y, -y, +z, -z.
-    expect(faceColors({ left: 'sage', right: 'ink' })).toEqual(['chalk', 'chalk', 'chalk', 'chalk', 'ink', 'sage'])
+    expect(faceFinishes({ left: plaster('sage'), right: plaster('ink') })).toEqual([
+      ...Array(4).fill(plaster('chalk')),
+      plaster('ink'),
+      plaster('sage'),
+    ])
   })
 })

@@ -6,12 +6,17 @@ import { useUI } from '../../core/ui'
 import { wallLength } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { FILL_LABELS, snapOffset, specProblem } from './placement'
+import { DEFAULT_FINISH } from '../../core/finishes'
 
 /** Shows the ghost at the snapped spot under along (metres from the wall's a end). */
 export function hoverOpeningAt(wallId: Id, along: number): void {
   const wall = useHouse.getState().doc.walls[wallId]
   if (!wall) return useOpeningGhost.getState().hide()
-  useOpeningGhost.getState().show({ wallId, offset: snapOffset(along, wallLength(wall)), movingId: null })
+  useOpeningGhost.getState().show({
+    wallId,
+    offset: snapOffset(along, wallLength(wall)),
+    movingId: null,
+  })
 }
 
 /** Places the chosen spec at the snapped spot, if valid. One commit. */
@@ -25,7 +30,15 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   if (specProblem(doc, wallId, openingSpec, offset)) return
   const id = crypto.randomUUID()
   commit(`Place ${FILL_LABELS[openingSpec.fill].toLowerCase()}`, (draft) => {
-    draft.openings[id] = { id, wallId, offset, flip: openingFlip, ...structuredClone(openingSpec) }
+    draft.openings[id] = {
+      id,
+      wallId,
+      offset,
+      flip: openingFlip,
+      ...structuredClone(openingSpec),
+      frame: DEFAULT_FINISH.frame(openingSpec.style),
+      leaf: DEFAULT_FINISH.leaf(),
+    }
   })
 }
 

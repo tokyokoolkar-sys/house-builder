@@ -14,7 +14,10 @@ export const wall = (id: Id, [x1, z1, x2, z2]: Ends): Wall => ({
   a: at(x1, z1),
   b: at(x2, z2),
   bulge: 0,
-  paint: { left: 'chalk', right: 'chalk' },
+  finish: {
+    left: { kind: 'plaster', color: 'chalk' },
+    right: { kind: 'plaster', color: 'chalk' },
+  },
 })
 
 export function docWith(walls: Record<Id, Ends>): HouseDoc {
@@ -23,7 +26,21 @@ export function docWith(walls: Record<Id, Ends>): HouseDoc {
   return doc
 }
 
-export function addOpening(doc: HouseDoc, id: Id, wallId: Id, offset: number, preset: OpeningPreset = 'door'): HouseDoc {
-  doc.openings[id] = { id, wallId, offset, flip: false, ...structuredClone(OPENING_PRESETS[preset]) }
+export function addOpening(
+  doc: HouseDoc,
+  id: Id,
+  wallId: Id,
+  offset: number,
+  preset: OpeningPreset = 'door',
+): HouseDoc {
+  doc.openings[id] = {
+    id,
+    wallId,
+    offset,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS[preset]),
+  }
   return doc
 }

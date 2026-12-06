@@ -12,9 +12,9 @@ const floor: FloorShape = {
     { x: 2, z: 0 },
     { x: 2, z: 2 },
   ],
-  material: 'oak',
+  finish: { kind: 'oak', color: '#be9060' },
   height: 0.2,
-  sidePaint: 'chalk',
+  sideFinish: { kind: 'plaster', color: 'chalk' },
 }
 
 beforeEach(() => {
@@ -52,7 +52,7 @@ describe('editFloorMaterial', () => {
     editFloorMaterial('f1', 'tile')
 
     expect(labels()).toEqual(['Floor material'])
-    expect(saved().material).toBe('tile')
+    expect(saved().finish).toEqual({ kind: 'tile', color: '#e8dcc6' })
   })
 
   it('commits nothing when the material does not change', () => {
@@ -67,7 +67,7 @@ describe('editFloorSides', () => {
     editFloorSides('f1', 'clay')
 
     expect(labels()).toEqual(['Floor sides'])
-    expect(saved().sidePaint).toBe('clay')
+    expect(saved().sideFinish).toEqual({ kind: 'plaster', color: 'clay' })
   })
 
   it('commits nothing when the side paint does not change', () => {

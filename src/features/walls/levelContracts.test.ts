@@ -18,7 +18,10 @@ const square = (prefix: string, levelId: string, size = 4): Wall[] =>
     a,
     b: all[(i + 1) % 4],
     bulge: 0,
-    paint: { left: 'chalk', right: 'chalk' },
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
   }))
 
 /** Ground 3 m with a 4 m square room; l1 2.7 m with the same square plus a 2 m one. */
@@ -89,11 +92,20 @@ describe('cutHeight per level', () => {
 })
 
 describe('the wall pointer per level', () => {
-  const hit = (wallId: string, y: number): WallHit => ({ wallId, along: 1, y, side: 'left', point: at(1, 0) })
+  const hit = (wallId: string, y: number): WallHit => ({
+    wallId,
+    along: 1,
+    y,
+    side: 'left',
+    point: at(1, 0),
+  })
 
   it('reports active-level walls with y from that level’s floor', () => {
     useUI.setState({ activeLevelId: 'l1' })
-    expect(onActiveLevel(hit('u0', 4.2))).toMatchObject({ wallId: 'u0', y: expect.closeTo(1.2) })
+    expect(onActiveLevel(hit('u0', 4.2))).toMatchObject({
+      wallId: 'u0',
+      y: expect.closeTo(1.2),
+    })
   })
 
   it('ignores walls of other levels', () => {

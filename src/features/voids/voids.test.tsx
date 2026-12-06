@@ -16,7 +16,10 @@ import { VoidOptions } from './VoidOptions'
 import { VoidsLayer } from './VoidsLayer'
 
 // There is no canvas to paint the textures on here.
-vi.mock('../floors/textures', () => ({ floorTexture: () => new Texture(), floorThumbnail: () => '' }))
+vi.mock('../floors/textures', () => ({
+  floorTexture: () => new Texture(),
+  floorThumbnail: () => '',
+}))
 
 const BASE = 3
 /** a point on the floor of the upper level, or of the ground */
@@ -33,7 +36,13 @@ interface Setup {
 /** The upper level's room with one void over its middle. */
 function withVoid(): HouseDoc {
   const doc = house()
-  doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(-1, -1, 1, 1), railing: true }
+  doc.voids.v = {
+    id: 'v',
+    levelId: 'l1',
+    nodes: rect(-1, -1, 1, 1),
+    railing: true,
+    railingFinish: { kind: 'metal', color: '#6e757d' },
+  }
   return doc
 }
 
@@ -82,7 +91,14 @@ describe('drawing a void', () => {
     await clicks(on(-1, -1), on(1, -1), on(1, 1), on(-1, 1))
     expect(voids()).toEqual([])
     await clicks(on(-1.1, -0.9))
-    expect(voids()).toMatchObject([{ levelId: 'l1', railing: true, nodes: rect(-1, -1, 1, 1) }])
+    expect(voids()).toMatchObject([
+      {
+        levelId: 'l1',
+        railing: true,
+        railingFinish: { kind: 'metal', color: '#6e757d' },
+        nodes: rect(-1, -1, 1, 1),
+      },
+    ])
     expect(voids()[0].id).toBe(Object.keys(useHouse.getState().doc.voids)[0])
     expect(labels()).toEqual(['Add void'])
   })
@@ -173,7 +189,11 @@ describe('selecting a void', () => {
   it('keeps the ground from hearing the click that selects it', async () => {
     await open()
     const onClick = vi.fn()
-    groundSubscribers.add({ height: BASE, handlers: { current: { onClick } }, point: { current: null } })
+    groundSubscribers.add({
+      height: BASE,
+      handlers: { current: { onClick } },
+      point: { current: null },
+    })
     await clicks(on(0.5, 0.5))
     expect(onClick).not.toHaveBeenCalled()
   })
@@ -205,7 +225,10 @@ describe('selecting a void', () => {
     const lines = () => rig.find(isMesh).filter((m) => m.type === 'Line2')
     expect(lines()).toHaveLength(0)
     await clicks(on(0.5, 0.5))
-    const material = lines()[0].material as unknown as { color: Color; depthTest: boolean }
+    const material = lines()[0].material as unknown as {
+      color: Color
+      depthTest: boolean
+    }
     expect(`#${material.color.getHexString()}`).toBe(COLOR_POP)
     expect(material.depthTest).toBe(false)
   })
@@ -251,7 +274,11 @@ describe('selecting a void', () => {
     await open({ doc })
     await clicks(on(0.5, 0.5))
     await rig.send('Move', where(circles()[4]).toArray())
-    expect(useUI.getState().hoveredNode).toEqual({ kind: 'void', id: 'v', index: 4 })
+    expect(useUI.getState().hoveredNode).toEqual({
+      kind: 'void',
+      id: 'v',
+      index: 4,
+    })
     await act(async () => void useHouse.getState().deleteShapeNode('void', 'v', 4))
     expect(voids()[0].nodes).toEqual(rect(-1, -1, 1, 1))
     expect(circles()).toHaveLength(4)
@@ -277,10 +304,17 @@ describe('selecting a void', () => {
 describe('the selected void card', () => {
   it('is registered under "Void"', () => {
     useHouse.getState().load(withVoid())
-    expect(selectionPanel('void')).toEqual({ label: 'Void', Options: VoidOptions })
+    expect(selectionPanel('void')).toEqual({
+      label: 'Void',
+      Options: VoidOptions,
+    })
   })
 
-  type Button = ReactElement<{ selected: boolean; onClick: () => void; children: string }>
+  type Button = ReactElement<{
+    selected: boolean
+    onClick: () => void
+    children: string
+  }>
   type Card = ReactElement<{ label: string; children: Button[] }> | null
 
   /** There is no DOM here, so the card's elements are handed out of a scene component and read. */
@@ -344,7 +378,13 @@ describe('the railing', () => {
 
   it('is slim steel posts and top rail with glass between, to the stated sizes', async () => {
     const doc = house()
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(0, -2, 3, 2), railing: true }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: rect(0, -2, 3, 2),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     await open({ doc })
     /** along, up, across, and the height of the underside above the level floor */
     const parts = boxes().map((m) => [...m.scale.toArray(), where(m).y - m.scale.y / 2 - BASE].map((n) => Number(n.toFixed(3))))
@@ -373,7 +413,13 @@ describe('the railing', () => {
 
   it('leaves out the edges along walls, and goes with the floor', async () => {
     const doc = house()
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(0, -2, 3, 2), railing: true }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: rect(0, -2, 3, 2),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     await open({ doc })
     // One open 4 m edge: a rail, 5 posts, 4 panels.
     expect(boxes()).toHaveLength(1 + 5 + 4)

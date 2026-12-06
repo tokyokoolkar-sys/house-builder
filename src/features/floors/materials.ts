@@ -1,22 +1,29 @@
 // One material per floor kind, shared by every floor of that kind, plus the translucent previews.
 import { MeshBasicMaterial, MeshStandardMaterial } from 'three'
-import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, WALL_COLOR_HEX } from '../../core/constants'
-import type { FloorMaterial } from '../../core/types'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, PALETTE_HEX } from '../../core/constants'
+import type { FloorFinish, FloorFinishKind } from '../../core/types'
 import { floorTexture } from './textures'
 
-const cache = new Map<FloorMaterial, MeshStandardMaterial>()
+const cache = new Map<FloorFinishKind, MeshStandardMaterial>()
 
-export function floorMaterial(kind: FloorMaterial): MeshStandardMaterial {
+/** Drawn from the kind's texture alone until the v6 tinting lands (every v5 floor has its kind's own colour). */
+export function floorMaterial({ kind }: FloorFinish): MeshStandardMaterial {
   let material = cache.get(kind)
   if (!material) {
-    material = new MeshStandardMaterial({ map: floorTexture(kind), roughness: 0.9 })
+    material = new MeshStandardMaterial({
+      map: floorTexture(kind),
+      roughness: 0.9,
+    })
     cache.set(kind, material)
   }
   return material
 }
 
 /** A slab's edge and ceiling: the chalk of an unpainted wall. */
-export const slabEdgeMaterial = new MeshStandardMaterial({ color: WALL_COLOR_HEX.chalk, roughness: 0.92 })
+export const slabEdgeMaterial = new MeshStandardMaterial({
+  color: PALETTE_HEX.chalk,
+  roughness: 0.92,
+})
 
 const PREVIEW_OPACITY = 0.28
 

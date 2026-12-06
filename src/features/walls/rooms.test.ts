@@ -72,7 +72,14 @@ describe('computeRooms', () => {
 
   it('removes a spur the face walk happens to start on', () => {
     // Walls are visited by id, so the walk begins at the spur's free tip.
-    const doc = docWith({ a: [2, 2, 2, 0], n: [0, 0, 2, 0], n2: [2, 0, 4, 0], e: square.e, s: square.s, w: square.w })
+    const doc = docWith({
+      a: [2, 2, 2, 0],
+      n: [0, 0, 2, 0],
+      n2: [2, 0, 4, 0],
+      e: square.e,
+      s: square.s,
+      w: square.w,
+    })
     const [room] = computeRooms(doc)
     expect(corners(doc)).not.toContain('2,2')
     expect(room.wallIds).toEqual(['e', 'n', 'n2', 's', 'w'])
@@ -163,7 +170,17 @@ function build(doc: HouseDoc, ...segments: Segment[]): HouseDoc {
 function placed(doc: HouseDoc, ...segments: Segment[]): HouseDoc {
   const walls = { ...doc.walls }
   segments.forEach(([a, b, bulge = 0], i) => {
-    walls[`placed${i}`] = { id: `placed${i}`, levelId: 'ground', a, b, bulge, paint: { left: 'chalk', right: 'chalk' } }
+    walls[`placed${i}`] = {
+      id: `placed${i}`,
+      levelId: 'ground',
+      a,
+      b,
+      bulge,
+      finish: {
+        left: { kind: 'plaster', color: 'chalk' },
+        right: { kind: 'plaster', color: 'chalk' },
+      },
+    }
   })
   return { ...doc, walls }
 }
@@ -249,14 +266,22 @@ describe('computeRooms with diagonal and curved walls', () => {
   })
 
   it('splits an arc another wall only crosses in a hand-built doc', () => {
-    const doc = docWith({ a: [-3, 0, 3, 0], b: [-3, 0, 3, 0], d: [0, -5, 0, 5] })
+    const doc = docWith({
+      a: [-3, 0, 3, 0],
+      b: [-3, 0, 3, 0],
+      d: [0, -5, 0, 5],
+    })
     doc.walls.a.bulge = 3
     doc.walls.b.bulge = -3
     expectAreas(doc, 4.5 * Math.PI, 4.5 * Math.PI)
   })
 
   it('does not double a room when arcs repeat in a hand-built doc', () => {
-    const doc = docWith({ a: [-3, 0, 3, 0], b: [-3, 0, 3, 0], again: [3, 0, -3, 0] })
+    const doc = docWith({
+      a: [-3, 0, 3, 0],
+      b: [-3, 0, 3, 0],
+      again: [3, 0, -3, 0],
+    })
     doc.walls.a.bulge = 3
     doc.walls.b.bulge = -3
     doc.walls.again.bulge = -3
@@ -271,7 +296,10 @@ describe('roomsFor', () => {
     const doc = round()
     const rooms = roomsFor(doc)
     const painted = structuredClone(doc)
-    Object.values(painted.walls)[0].paint.left = 'ink'
+    Object.values(painted.walls)[0].finish.left = {
+      kind: 'plaster',
+      color: 'ink',
+    }
     expect(roomsFor(painted)).toBe(rooms)
     const bent = structuredClone(doc)
     Object.values(bent.walls)[0].bulge /= 2
@@ -310,7 +338,12 @@ describe('a room outline', () => {
     const { nodes, bulges } = room.outline
     bulges.forEach((bulge, i) => {
       if (bulge === 0) return
-      const middle = wallMidpoint({ ...wall('x', [0, 0, 1, 0]), a: nodes[i], b: nodes[(i + 1) % nodes.length], bulge })
+      const middle = wallMidpoint({
+        ...wall('x', [0, 0, 1, 0]),
+        a: nodes[i],
+        b: nodes[(i + 1) % nodes.length],
+        bulge,
+      })
       const nearest = Math.min(...room.polygon.map((p) => distance(p, middle)))
       expect(nearest).toBeLessThan(0.15)
     })

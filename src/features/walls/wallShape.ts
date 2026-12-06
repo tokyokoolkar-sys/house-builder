@@ -1,6 +1,7 @@
 // A wall as boxes: around its openings' holes, and joined cleanly to its neighbours.
 import { WALL_THICKNESS } from '../../core/constants'
-import type { Id, Opening, Side, Wall, WallColor } from '../../core/types'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import type { Id, Opening, Side, Wall, WallFinish } from '../../core/types'
 import { arcOf } from './arc'
 import { pointKey, TOLERANCE } from './planar'
 import { wallLength } from './wallMath'
@@ -101,9 +102,10 @@ export function wallEnds(walls: readonly Wall[]): Map<Id, EndExtensions> {
   return result
 }
 
-/** Colour per BoxGeometry face (+x, -x, +y, -y, +z, -z) of a mesh turned by wallRotationY. */
-export function faceColors(paint: Record<Side, WallColor>): WallColor[] {
-  return ['chalk', 'chalk', 'chalk', 'chalk', paint.right, paint.left]
+/** Finish per BoxGeometry face (+x, -x, +y, -y, +z, -z) of a mesh turned by wallRotationY; ends and top are chalk. */
+export function faceFinishes(finish: Record<Side, WallFinish>): WallFinish[] {
+  const end = DEFAULT_FINISH.wall()
+  return [end, end, end, end, finish.right, finish.left]
 }
 
 /** The boxes of one wall as it stands right now. */

@@ -28,7 +28,10 @@ const wall = (id: string, levelId: string): Wall => ({
   a: { x: 0, z: 0 },
   b: { x: 4, z: 0 },
   bulge: 0,
-  paint: { left: 'sage', right: 'chalk' },
+  finish: {
+    left: { kind: 'plaster', color: 'sage' },
+    right: { kind: 'plaster', color: 'chalk' },
+  },
 })
 
 /** Ground 3 m, l1 2.7 m, l2 3.5 m. */
@@ -53,7 +56,12 @@ describe('where levels stand', () => {
   })
 
   it('treats an unknown level as the ground', () => {
-    expect(activeLevel(stack(), 'gone')).toEqual({ id: 'ground', index: 0, base: 0, height: 3 })
+    expect(activeLevel(stack(), 'gone')).toEqual({
+      id: 'ground',
+      index: 0,
+      base: 0,
+      height: 3,
+    })
   })
 
   it('knows which levels are below, active and above', () => {
@@ -81,18 +89,41 @@ describe('addLevel', () => {
     expect(activeLevel(house().doc, ui().activeLevelId).id).toBe('ground')
   })
 
-  it('copies only the walls of the top level, with new ids and the same paint', () => {
+  it('copies only the walls of the top level, with new ids and the same finishes', () => {
     const doc = stack()
     doc.walls.g = wall('g', 'ground')
     doc.walls.t = wall('t', 'l2')
-    doc.openings.o = { id: 'o', wallId: 't', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-    doc.floors.f = { id: 'f', levelId: 'l2', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak', height: 0, sidePaint: 'chalk' }
+    doc.openings.o = {
+      id: 'o',
+      wallId: 't',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.door),
+    }
+    doc.floors.f = {
+      id: 'f',
+      levelId: 'l2',
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 1, z: 0 },
+        { x: 1, z: 1 },
+      ],
+      finish: { kind: 'oak', color: '#be9060' },
+      height: 0,
+      sideFinish: { kind: 'plaster', color: 'chalk' },
+    }
     house().load(doc)
     addLevel(true)
     const top = house().doc.levels[3].id
     const copies = Object.values(house().doc.walls).filter((w) => w.levelId === top)
     expect(copies).toHaveLength(1)
-    expect(copies[0]).toMatchObject({ a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, paint: { left: 'sage' } })
+    expect(copies[0]).toMatchObject({
+      a: { x: 0, z: 0 },
+      b: { x: 4, z: 0 },
+      finish: { left: { kind: 'plaster', color: 'sage' } },
+    })
     expect(copies[0].id).not.toBe('t')
     expect(Object.keys(house().doc.openings)).toEqual(['o'])
     expect(levelContents(house().doc, top)).toBe(1)
@@ -111,14 +142,22 @@ describe('addLevel', () => {
   it('is not refused by a tall opening on the top level (v5: it shows red instead)', () => {
     const doc = emptyDoc()
     doc.walls.g = wall('g', 'ground')
-    doc.openings.o = { id: 'o', wallId: 'g', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+    doc.openings.o = {
+      id: 'o',
+      wallId: 'g',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.door),
+    }
     doc.openings.o.sill = 0.4
     doc.openings.o.height = 2.6 // top 3 m: flush under a roof
     house().load(doc)
     expect(addLevel(false)).toBe(true)
   })
 
-  it('copies tall walls at the new level\'s own height', () => {
+  it("copies tall walls at the new level's own height", () => {
     const doc = stack()
     doc.walls.t = { ...wall('t', 'l2'), height: 3.4 }
     house().load(doc)
@@ -131,11 +170,11 @@ describe('addLevel', () => {
 
 describe('tall walls', () => {
   // Ground 3 m (top 3), l1 2.7 m (top 5.7), l2 3.5 m (top 9.2).
-  it('is its level\'s wall height unless tall', () => {
+  it("is its level's wall height unless tall", () => {
     expect(wallTop(stack(), wall('w', 'l1'))).toBe(2.7)
   })
 
-  it('reaches a level\'s top with heightTo, following that level', () => {
+  it("reaches a level's top with heightTo, following that level", () => {
     const doc = stack()
     const tall = { ...wall('w', 'ground'), heightTo: 'l1' }
     expect(wallTop(doc, tall)).toBe(5.7)
@@ -172,8 +211,16 @@ describe('tall walls', () => {
     doc.walls.g = wall('g', 'ground')
     doc.walls.t = { ...wall('t', 'ground'), heightTo: 'l2' }
     doc.walls.m = wall('m', 'l1')
-    expect(wallsOnLevel(doc, 'ground').map((w) => w.id).sort()).toEqual(['g', 't'])
-    expect(wallsOnLevel(doc, 'l1').map((w) => w.id).sort()).toEqual(['m', 't'])
+    expect(
+      wallsOnLevel(doc, 'ground')
+        .map((w) => w.id)
+        .sort(),
+    ).toEqual(['g', 't'])
+    expect(
+      wallsOnLevel(doc, 'l1')
+        .map((w) => w.id)
+        .sort(),
+    ).toEqual(['m', 't'])
     expect(wallsOnLevel(doc, 'l2').map((w) => w.id)).toEqual(['t'])
   })
 
@@ -201,7 +248,15 @@ describe('tall walls', () => {
   it('refuse the delete, with a toast, when coming down would leave an opening past their top', () => {
     const doc = stack()
     doc.walls.t = { ...wall('t', 'ground'), heightTo: 'l2' } // 9.2 m
-    doc.openings.o = { id: 'o', wallId: 't', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowTall) }
+    doc.openings.o = {
+      id: 'o',
+      wallId: 't',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.windowTall),
+    }
     doc.openings.o.sill = 1
     doc.openings.o.height = 5 // top 6 m: over l1's top (5.7 m), where deleting l2 would bring the wall
     house().load(doc)
@@ -237,14 +292,37 @@ describe('deleteLevel', () => {
     const doc = stack()
     doc.walls.g = wall('g', 'ground')
     doc.walls.m = wall('m', 'l1')
-    doc.openings.o = { id: 'o', wallId: 'm', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
-    doc.columns.c = { id: 'c', levelId: 'l1', at: { x: 1, z: 1 }, section: 'square', width: 0.2, height: 2.7 }
-    doc.stairs.s = { id: 's', levelId: 'l1', at: { x: 1, z: 1 }, dir: 0, width: 1 }
+    doc.openings.o = {
+      id: 'o',
+      wallId: 'm',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.door),
+    }
+    doc.columns.c = {
+      id: 'c',
+      levelId: 'l1',
+      at: { x: 1, z: 1 },
+      section: 'square',
+      width: 0.2,
+      height: 2.7,
+      finish: { kind: 'metal', color: '#6e757d' },
+    }
+    doc.stairs.s = {
+      id: 's',
+      levelId: 'l1',
+      at: { x: 1, z: 1 },
+      dir: 0,
+      width: 1,
+      finish: { kind: 'wood', color: '#be9060' },
+    }
     doc.walls.t = wall('t', 'l2')
     return doc
   }
 
-  it('removes the level, all on it and its walls\' openings in one undo step; the levels above drop', () => {
+  it("removes the level, all on it and its walls' openings in one undo step; the levels above drop", () => {
     house().load(filled())
     useUI.setState({ activeLevelId: 'l1' })
     expect(deleteLevel('l1')).toBe(true)
@@ -326,7 +404,15 @@ describe('setLevelHeight', () => {
   it('refuses only a height that would put an opening past the top of its wall, naming the level', () => {
     const doc = stack()
     doc.walls.m = wall('m', 'l1')
-    doc.openings.o = { id: 'o', wallId: 'm', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+    doc.openings.o = {
+      id: 'o',
+      wallId: 'm',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.door),
+    }
     doc.openings.o.sill = 0.1
     doc.openings.o.height = 2.4 // top 2.5 m
     house().load(doc)
@@ -340,7 +426,15 @@ describe('setLevelHeight', () => {
   it('refuses a height that would sink a tall wall that follows the level under its opening', () => {
     const doc = stack()
     doc.walls.t = { ...wall('t', 'ground'), heightTo: 'l1' } // top 5.7 m
-    doc.openings.o = { id: 'o', wallId: 't', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowTall) }
+    doc.openings.o = {
+      id: 'o',
+      wallId: 't',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.windowTall),
+    }
     doc.openings.o.sill = 0.2
     doc.openings.o.height = 5.4 // top 5.6 m
     house().load(doc)
@@ -363,7 +457,15 @@ describe('setLevelHeight', () => {
   it('ignores openings on other levels', () => {
     const doc = stack()
     doc.walls.g = wall('g', 'ground')
-    doc.openings.o = { id: 'o', wallId: 'g', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+    doc.openings.o = {
+      id: 'o',
+      wallId: 'g',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.door),
+    }
     doc.openings.o.height = 2.8
     house().load(doc)
     expect(setLevelHeight('l1', 2.4)).toBe(true)
@@ -427,7 +529,21 @@ describe('the column tool height', () => {
     house().load(stack())
     stepActiveLevel(1)
     ui().setColumnSettings({ height: 1.2 })
-    house().commit('Unrelated', (draft) => void (draft.walls.x = { id: 'x', levelId: 'l1', a: { x: 0, z: 0 }, b: { x: 1, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }))
+    house().commit(
+      'Unrelated',
+      (draft) =>
+        void (draft.walls.x = {
+          id: 'x',
+          levelId: 'l1',
+          a: { x: 0, z: 0 },
+          b: { x: 1, z: 0 },
+          bulge: 0,
+          finish: {
+            left: { kind: 'plaster', color: 'chalk' },
+            right: { kind: 'plaster', color: 'chalk' },
+          },
+        }),
+    )
     expect(columnHeight()).toBe(1.2)
     stepActiveLevel(1)
     expect(columnHeight()).toBe(3.5)

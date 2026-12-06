@@ -1,9 +1,10 @@
-import { WALL_COLOR_HEX, WALL_COLORS } from '../../core/constants'
-import type { WallColor } from '../../core/types'
+import { PALETTE_HEX } from '../../core/constants'
 import { useUI } from '../../core/ui'
 import './paint.css'
 
-const NAMES: Record<WallColor, string> = {
+// v5's six; the v6 finish picker replaces this card.
+const COLORS = ['chalk', 'sand', 'sage', 'clay', 'slate', 'ink'] as const
+const NAMES: Record<(typeof COLORS)[number], string> = {
   chalk: 'Chalk',
   sand: 'Sand',
   sage: 'Sage',
@@ -13,19 +14,19 @@ const NAMES: Record<WallColor, string> = {
 }
 
 export function PaintOptions() {
-  const paintColor = useUI((s) => s.paintColor)
-  const setPaintColor = useUI((s) => s.setPaintColor)
+  const paintFinish = useUI((s) => s.paintFinish)
+  const setPaintFinish = useUI((s) => s.setPaintFinish)
   return (
     <div className="paint-swatches" role="group" aria-label="Wall colour">
-      {WALL_COLORS.map((color) => (
+      {COLORS.map((color) => (
         <button
           key={color}
           type="button"
           className="paint-swatch"
-          aria-pressed={color === paintColor}
-          onClick={() => setPaintColor(color)}
+          aria-pressed={color === paintFinish.color}
+          onClick={() => setPaintFinish({ ...paintFinish, color })}
         >
-          <span className="paint-chip" style={{ background: WALL_COLOR_HEX[color] }} aria-hidden="true" />
+          <span className="paint-chip" style={{ background: PALETTE_HEX[color] }} aria-hidden="true" />
           <span>{NAMES[color]}</span>
         </button>
       ))}

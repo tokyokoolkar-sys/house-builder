@@ -34,7 +34,10 @@ describe('slabOutline', () => {
     const outline = slabOutline(l)
     expect(outline.every((p) => Number.isFinite(p.x) && Number.isFinite(p.z))).toBe(true)
     expect(outline).toHaveLength(6)
-    expect(outline).toContainEqual({ x: expect.closeTo(2 + PUSH), z: expect.closeTo(2 + PUSH) })
+    expect(outline).toContainEqual({
+      x: expect.closeTo(2 + PUSH),
+      z: expect.closeTo(2 + PUSH),
+    })
   })
 })
 
@@ -146,7 +149,14 @@ describe('slabTriangles', () => {
 })
 
 describe('stairHoles', () => {
-  const stair: Stair = { id: 's', levelId: 'ground', at: at(1, 1), dir: 0, width: 1 }
+  const stair: Stair = {
+    id: 's',
+    levelId: 'ground',
+    at: at(1, 1),
+    dir: 0,
+    width: 1,
+    finish: { kind: 'wood', color: '#be9060' },
+  }
   function threeStoreys(): HouseDoc {
     const doc = emptyDoc()
     doc.levels = [
@@ -192,7 +202,10 @@ describe('slabCovers (v5: is there a floor above this spot?)', () => {
         a,
         b: corners[(i + 1) % 4],
         bulge: 0,
-        paint: { left: 'chalk', right: 'chalk' },
+        finish: {
+          left: { kind: 'plaster', color: 'chalk' },
+          right: { kind: 'plaster', color: 'chalk' },
+        },
         ...(tall ? { heightTo: 'l1' } : {}),
       }
     })
@@ -215,7 +228,13 @@ describe('slabCovers (v5: is there a floor above this spot?)', () => {
 
   it('leaves out the voids of that level only', () => {
     const doc = house()
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(1, 1, 3, 3), railing: true }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: rect(1, 1, 3, 3),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     expect(slabCovers(doc, 'l1', at(2, 2))).toBe(false)
     expect(slabCovers(doc, 'l1', at(0.5, 0.5))).toBe(true)
     doc.voids.v.levelId = 'ground'
@@ -224,7 +243,14 @@ describe('slabCovers (v5: is there a floor above this spot?)', () => {
 
   it('leaves out the stair holes from the level below', () => {
     const doc = house()
-    const stair: Stair = { id: 's', levelId: 'ground', at: at(2, 0.2), dir: 1, width: 1 }
+    const stair: Stair = {
+      id: 's',
+      levelId: 'ground',
+      at: at(2, 0.2),
+      dir: 1,
+      width: 1,
+      finish: { kind: 'wood', color: '#be9060' },
+    }
     doc.stairs.s = stair
     const [a, , c] = stairFootprint(stair, 3)
     expect(slabCovers(doc, 'l1', at((a.x + c.x) / 2, (a.z + c.z) / 2))).toBe(false)

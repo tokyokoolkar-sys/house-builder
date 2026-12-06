@@ -18,6 +18,8 @@ const start: RoofShape = {
   overhang: 0.3,
   baseOffset: 0,
   slabThickness: 0.2,
+  slopes: { kind: 'membrane', color: '#b9ab97' },
+  ends: { kind: 'plaster', color: '#a0927f' },
 }
 const house = () => useHouse.getState()
 
@@ -30,7 +32,10 @@ beforeEach(() => {
 
 describe('commitRoof', () => {
   it('makes one undo step that undo and redo restore exactly', () => {
-    commitRoof('Change roof pitch', house().doc.roofs.r, { ...start, pitchDeg: 50 })
+    commitRoof('Change roof pitch', house().doc.roofs.r, {
+      ...start,
+      pitchDeg: 50,
+    })
     expect(house().past).toHaveLength(1)
     expect(house().doc.roofs.r.pitchDeg).toBe(50)
     house().undo()
@@ -45,7 +50,10 @@ describe('commitRoof', () => {
   })
 
   it('refuses a result that is not a roof, saying why', () => {
-    commitRoof('Bend roof edge', house().doc.roofs.r, { ...start, bulges: [2, 1] })
+    commitRoof('Bend roof edge', house().doc.roofs.r, {
+      ...start,
+      bulges: [2, 1],
+    })
     expect(house().past).toHaveLength(0)
     expect(useUI.getState().toasts.map((t) => t.message)).toContain('Cone roofs need a round outline')
   })

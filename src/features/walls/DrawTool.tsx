@@ -16,6 +16,7 @@ import { LABEL_LIFT, labelStyle } from './label'
 import { samePoint } from './planar'
 import { wallRotationY } from './wallMath'
 import { boxesFor, wallEnds } from './wallShape'
+import { DEFAULT_FINISH } from '../../core/finishes'
 
 const GHOST_OPACITY = 0.4
 /** keeps a ghost drawn over an existing wall from flickering against it */
@@ -49,9 +50,14 @@ function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
     () => 'error' in insertWalls(doc, segmentsFor(kind, start, end), levelId),
     [doc, kind, start, end, levelId],
   )
-  const sides = segmentsFor(kind, start, end).map(
-    ([a, b], i): Wall => ({ id: String(i), levelId, a, b, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }),
-  )
+  const sides = segmentsFor(kind, start, end).map(([a, b], i): Wall => ({
+    id: String(i),
+    levelId,
+    a,
+    b,
+    bulge: 0,
+    finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() },
+  }))
   if (sides.length === 0) return null
   const ends = wallEnds(sides)
 
@@ -115,7 +121,10 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       const held = current.current
       if (!held) return
       show(null)
-      placeWalls(kind, { start: held.start, end: dragEnd(kind, held.start, point, event.shiftKey) })
+      placeWalls(kind, {
+        start: held.start,
+        end: dragEnd(kind, held.start, point, event.shiftKey),
+      })
     },
   })
   useToolKey('Escape', () => show(null))

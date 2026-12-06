@@ -14,7 +14,17 @@ const at = (x: number, z: number): Vec2 => ({ x, z })
 function docWith(...walls: [Vec2, Vec2, number][]): HouseDoc {
   const doc = emptyDoc()
   walls.forEach(([a, b, bulge], i) => {
-    doc.walls[`w${i}`] = { id: `w${i}`, levelId: 'ground', a, b, bulge, paint: { left: 'chalk', right: 'chalk' } }
+    doc.walls[`w${i}`] = {
+      id: `w${i}`,
+      levelId: 'ground',
+      a,
+      b,
+      bulge,
+      finish: {
+        left: { kind: 'plaster', color: 'chalk' },
+        right: { kind: 'plaster', color: 'chalk' },
+      },
+    }
   })
   return doc
 }
@@ -103,7 +113,15 @@ describe('roomAt', () => {
 
   it('is not fooled by openings, which are not walls', () => {
     const doc = docWith([at(-2, 0), at(2, 0), 2], [at(2, 0), at(-2, 0), 2])
-    doc.openings.o = { id: 'o', wallId: 'w0', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+    doc.openings.o = {
+      id: 'o',
+      wallId: 'w0',
+      offset: 3,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.door),
+    }
     expect(roomAt(at(0, 0), computeRooms(doc))).not.toBeNull()
   })
 })

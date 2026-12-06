@@ -1,6 +1,7 @@
 // The changes made to voids, each one commit. Deleting a void or one of its points is the store's own.
 import { useHouse } from '../../core/store'
 import type { Id, Vec2 } from '../../core/types'
+import { DEFAULT_FINISH } from '../../core/finishes'
 
 export const GROUND_REFUSAL = 'Voids cut the floor of an upper level'
 
@@ -8,7 +9,13 @@ export const GROUND_REFUSAL = 'Voids cut the floor of an upper level'
 export function addVoid(levelId: Id, nodes: readonly Vec2[]): void {
   const id = crypto.randomUUID()
   useHouse.getState().commit('Add void', (draft) => {
-    draft.voids[id] = { id, levelId, nodes: nodes.map(({ x, z }) => ({ x, z })), railing: true }
+    draft.voids[id] = {
+      id,
+      levelId,
+      nodes: nodes.map(({ x, z }) => ({ x, z })),
+      railing: true,
+      railingFinish: DEFAULT_FINISH.steel(),
+    }
   })
 }
 

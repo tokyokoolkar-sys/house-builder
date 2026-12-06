@@ -1,7 +1,8 @@
 import {
   AUTOSAVE_DELAY_MS,
   COLUMN_SECTIONS,
-  FLOOR_MATERIALS,
+  CUSTOM_COLORS_MAX,
+  FLOOR_FINISH_KINDS,
   GROUND_LEVEL_ID,
   MAX_LEVELS,
   MIN_SHAPE_NODES,
@@ -12,16 +13,24 @@ import {
   PANES_DOWN_MAX,
   ROOF_OVERHANG,
   ROOF_SLAB_DEFAULT,
+  ROOF_FINISH_KINDS,
   ROOF_STYLES,
+  SLAB_THICKNESS,
+  STAIR_FINISH_KINDS,
   STORAGE_KEY,
-  WALL_COLORS,
+  TRIM_FINISH_KINDS,
+  WALL_FINISH_KINDS,
   WALL_HEIGHT,
   WALL_THICKNESS,
   WINDOW_STYLES,
 } from './constants'
+import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { useHouse } from './store'
 import type {
+  ColorRef,
   Column,
+  Finish,
+  FloorFinishKind,
   FloorShape,
   HouseDoc,
   Id,
@@ -30,10 +39,13 @@ import type {
   OpeningSpec,
   Panes,
   RoofShape,
+  RoomFinish,
+  Side,
   Stair,
   Vec2,
   Void,
   Wall,
+  WallFinish,
 } from './types'
 import { useUI } from './ui'
 
@@ -82,6 +94,26 @@ function outline(value: unknown, path: string): Vec2[] {
   return value.map((item, i) => point(item, `${path}.${i}`))
 }
 
+/** v1–v4 named a wall's paint and a platform's sides with these; each is now a plaster finish. */
+const OLD_WALL_COLORS = ['chalk', 'sand', 'sage', 'clay', 'slate', 'ink'] as const
+/** v1–v4's floor materials, each now a floor finish in its own colour */
+const OLD_FLOOR_MATERIALS: readonly FloorFinishKind[] = ['oak', 'tile', 'stone', 'concrete']
+
+function color(value: unknown, path: string): ColorRef {
+  if (!isColorRef(value)) fail(path, 'a palette colour name or a colour as #rrggbb')
+  return value
+}
+
+function finish<K extends string>(value: unknown, kinds: readonly K[], path: string): Finish<K> {
+  const f = object(value, path)
+  return {
+    kind: oneOf(f.kind, kinds, `${path}.kind`),
+    color: color(f.color, `${path}.color`),
+  }
+}
+
+const wallFinish = (value: unknown, path: string): WallFinish => finish(value, WALL_FINISH_KINDS, path)
+
 /** A record keyed by id, where each entry's id matches its key. */
 function collection<T>(
   doc: Fields,
@@ -100,6 +132,7 @@ function collection<T>(
 /** What a reader needs to know about the document around the entry it reads. */
 interface Context {
   version: number
+  levels: readonly Level[]
   levelIds: ReadonlySet<Id>
 }
 
@@ -136,39 +169,90 @@ function overhangFromFace(centreLineOverhang: number): number {
   return Math.max(0, Math.round((centreLineOverhang - WALL_THICKNESS / 2) * 1e6) / 1e6)
 }
 
+const SIDES: readonly Side[] = ['left', 'right']
+
+/** Before v5 a wall side had a paint colour; since v5 a finish, and maybe a lower band. */
+function wallSides(f: Fields, path: string, version: number): Pick<Wall, 'finish' | 'band'> {
+  if (version < 5) {
+    const paint = object(f.paint, `${path}.paint`)
+    const side = (s: Side) => DEFAULT_FINISH.wall(oneOf(paint[s], OLD_WALL_COLORS, `${path}.paint.${s}`))
+    return { finish: { left: side('left'), right: side('right') } }
+  }
+  const sides = object(f.finish, `${path}.finish`)
+  const read: Pick<Wall, 'finish' | 'band'> = {
+    finish: {
+      left: wallFinish(sides.left, `${path}.finish.left`),
+      right: wallFinish(sides.right, `${path}.finish.right`),
+    },
+  }
+  if (f.band !== undefined) {
+    const bands = object(f.band, `${path}.band`)
+    read.band = {}
+    for (const s of SIDES) {
+      if (bands[s] === undefined) continue
+      const bandPath = `${path}.band.${s}`
+      const band = object(bands[s], bandPath)
+      read.band[s] = {
+        height: number(band.height, `${bandPath}.height`),
+        finish: wallFinish(band.finish, `${bandPath}.finish`),
+      }
+    }
+  }
+  return read
+}
+
+/**
+ * Since v5 every slab sits on the wall tops below it, so each level top a tall wall passes adds
+ * SLAB_THICKNESS to the height it needs to end where it did against the levels it passes.
+ */
+function slabbedHeight(height: number, wallLevelId: Id, levels: readonly Level[]): number {
+  let top = 0
+  let slabs = 0
+  for (const level of levels.slice(levels.findIndex((l) => l.id === wallLevelId))) {
+    top += level.height
+    if (top >= height - 1e-6) break
+    slabs += 1
+  }
+  return Math.round((height + slabs * SLAB_THICKNESS) * 1e6) / 1e6
+}
+
 function wall(f: Fields, id: string, path: string, context: Context): Wall {
-  const paint = object(f.paint, `${path}.paint`)
   const read: Wall = {
     id,
     levelId: levelId(f, path, context),
     a: point(f.a, `${path}.a`),
     b: point(f.b, `${path}.b`),
     bulge: number(f.bulge, `${path}.bulge`),
-    paint: {
-      left: oneOf(paint.left, WALL_COLORS, `${path}.paint.left`),
-      right: oneOf(paint.right, WALL_COLORS, `${path}.paint.right`),
-    },
+    ...wallSides(f, path, context.version),
   }
   // v4: a tall wall reaches a level's top, or a height in metres; never both.
   if (context.version >= 4 && f.heightTo !== undefined) {
     if (typeof f.heightTo !== 'string' || !context.levelIds.has(f.heightTo)) fail(`${path}.heightTo`, 'the id of a level')
     read.heightTo = f.heightTo
   } else if (context.version >= 4 && f.height !== undefined) {
-    read.height = number(f.height, `${path}.height`)
+    const height = number(f.height, `${path}.height`)
+    read.height = context.version < 5 ? slabbedHeight(height, read.levelId, context.levels) : height
   }
   return read
 }
 
 function floor(f: Fields, id: string, path: string, context: Context): FloorShape {
-  const platform = context.version >= 4
+  const { version } = context
+  const platform = version >= 4
   return {
     id,
     levelId: levelId(f, path, context),
     nodes: outline(f.nodes, `${path}.nodes`),
-    material: oneOf(f.material, FLOOR_MATERIALS, `${path}.material`),
+    finish:
+      version >= 5
+        ? finish(f.finish, FLOOR_FINISH_KINDS, `${path}.finish`)
+        : DEFAULT_FINISH.floor(oneOf(f.material, OLD_FLOOR_MATERIALS, `${path}.material`)),
     // Before v4 every floor lay flat.
     height: platform ? number(f.height, `${path}.height`) : 0,
-    sidePaint: platform ? oneOf(f.sidePaint, WALL_COLORS, `${path}.sidePaint`) : 'chalk',
+    sideFinish:
+      version >= 5
+        ? wallFinish(f.sideFinish, `${path}.sideFinish`)
+        : DEFAULT_FINISH.wall(platform ? oneOf(f.sidePaint, OLD_WALL_COLORS, `${path}.sidePaint`) : 'chalk'),
   }
 }
 
@@ -178,26 +262,50 @@ function voidShape(f: Fields, id: string, path: string, context: Context): Void 
     levelId: levelId(f, path, context),
     nodes: outline(f.nodes, `${path}.nodes`),
     railing: boolean(f.railing, `${path}.railing`),
+    railingFinish:
+      context.version >= 5
+        ? finish(f.railingFinish, TRIM_FINISH_KINDS, `${path}.railingFinish`)
+        : DEFAULT_FINISH.steel(),
   }
 }
 
 /** A roof outline: at least 3 points, or 2 points joined by two curved edges (a round outline). */
+/** Since v5 a roof's slopes and ends have finishes; before, the look every roof had. */
+function roofFinishes(
+  f: Fields,
+  path: string,
+  version: number,
+  style: RoofShape['style'],
+): Pick<RoofShape, 'slopes' | 'ends'> {
+  if (version < 5)
+    return {
+      slopes: DEFAULT_FINISH.slopes(style === 'flat'),
+      ends: DEFAULT_FINISH.ends(style === 'flat'),
+    }
+  return {
+    slopes: finish(f.slopes, ROOF_FINISH_KINDS, `${path}.slopes`),
+    ends: wallFinish(f.ends, `${path}.ends`),
+  }
+}
+
 function roof(f: Fields, id: string, path: string, context: Context): RoofShape {
   const { version } = context
   const nodes = version === 1 ? outline(f.nodes, `${path}.nodes`) : roofNodes(f.nodes, `${path}.nodes`)
   if (version === 1) {
     // v1 roofs: straight edges, the fixed 0.3 m overhang, on the wall tops, a 0.2 m slab.
+    const style = oneOf(f.style, ['flat', 'gable'] as const, `${path}.style`)
     return {
       id,
       levelId: GROUND_LEVEL_ID,
       nodes,
       bulges: nodes.map(() => 0),
-      style: oneOf(f.style, ['flat', 'gable'] as const, `${path}.style`),
+      style,
       pitchDeg: number(f.pitchDeg, `${path}.pitchDeg`),
       ridgeAlongFirstEdge: boolean(f.ridgeAlongFirstEdge, `${path}.ridgeAlongFirstEdge`),
       overhang: overhangFromFace(ROOF_OVERHANG),
       baseOffset: 0,
       slabThickness: ROOF_SLAB_DEFAULT,
+      ...roofFinishes(f, path, version, style),
     }
   }
   const bulgesPath = `${path}.bulges`
@@ -205,17 +313,19 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
   const bulges = f.bulges.map((b, i) => number(b, `${bulgesPath}.${i}`))
   if (nodes.length === 2 && bulges.some((b) => b === 0)) fail(bulgesPath, 'two curved edges when there are only 2 points')
   const overhang = number(f.overhang, `${path}.overhang`)
+  const style = oneOf(f.style, ROOF_STYLES, `${path}.style`)
   return {
     id,
     levelId: levelId(f, path, context),
     nodes,
     bulges,
-    style: oneOf(f.style, ROOF_STYLES, `${path}.style`),
+    style,
     pitchDeg: number(f.pitchDeg, `${path}.pitchDeg`),
     ridgeAlongFirstEdge: boolean(f.ridgeAlongFirstEdge, `${path}.ridgeAlongFirstEdge`),
     overhang: version < 3 ? overhangFromFace(overhang) : overhang,
     baseOffset: number(f.baseOffset, `${path}.baseOffset`),
     slabThickness: number(f.slabThickness, `${path}.slabThickness`),
+    ...roofFinishes(f, path, version, style),
   }
 }
 
@@ -250,6 +360,7 @@ function column(f: Fields, id: string, path: string, context: Context): Column {
     section: oneOf(f.section, COLUMN_SECTIONS, `${path}.section`),
     width: number(f.width, `${path}.width`),
     height: number(f.height, `${path}.height`),
+    finish: context.version >= 5 ? finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`) : DEFAULT_FINISH.steel(),
   }
 }
 
@@ -260,16 +371,44 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
     at: point(f.at, `${path}.at`),
     dir: integer(f.dir, 0, 3, `${path}.dir`) as Stair['dir'],
     width: number(f.width, `${path}.width`),
+    finish: context.version >= 5 ? finish(f.finish, STAIR_FINISH_KINDS, `${path}.finish`) : DEFAULT_FINISH.stair(),
   }
 }
 
-/** Reads a version 1 to 4 document; older ones come back as version 4, looking the same. */
+function room(f: Fields, id: string, path: string, context: Context): RoomFinish {
+  return {
+    id,
+    levelId: levelId(f, path, context),
+    at: point(f.at, `${path}.at`),
+    floor: finish(f.floor, FLOOR_FINISH_KINDS, `${path}.floor`),
+    ceiling: wallFinish(f.ceiling, `${path}.ceiling`),
+  }
+}
+
+function customColors(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > CUSTOM_COLORS_MAX)
+    fail('customColors', `a list of at most ${CUSTOM_COLORS_MAX} colours`)
+  return value.map((item, i) => {
+    if (!isColorRef(item) || !item.startsWith('#')) fail(`customColors.${i}`, 'a colour as #rrggbb')
+    return item
+  })
+}
+
+/**
+ * Reads a version 1 to 5 document; older ones come back as version 5, looking the same, except that
+ * since v5 each upper level stands a slab higher.
+ */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
   const version = doc.version
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) fail('version', '1, 2, 3 or 4')
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5)
+    fail('version', '1, 2, 3, 4 or 5')
   const docLevels = levels(doc.levels, version)
-  const context: Context = { version, levelIds: new Set(docLevels.map((level) => level.id)) }
+  const context: Context = {
+    version,
+    levels: docLevels,
+    levelIds: new Set(docLevels.map((level) => level.id)),
+  }
   const read =
     <T>(reader: (f: Fields, id: string, path: string, context: Context) => T) =>
     (f: Fields, id: string, path: string) =>
@@ -278,16 +417,19 @@ function readDoc(value: unknown): HouseDoc {
   const openings = collection(doc, 'openings', (f, id, path): Opening => {
     const { wallId } = f
     if (typeof wallId !== 'string' || !Object.hasOwn(walls, wallId)) fail(`${path}.wallId`, 'the id of a wall')
+    const spec = openingSpec(f, path, version)
     return {
       id,
       wallId,
       offset: number(f.offset, `${path}.offset`),
       flip: boolean(f.flip, `${path}.flip`),
-      ...openingSpec(f, path, version),
+      ...spec,
+      frame: version >= 5 ? finish(f.frame, TRIM_FINISH_KINDS, `${path}.frame`) : DEFAULT_FINISH.frame(spec.style),
+      leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
     }
   })
   return {
-    version: 4,
+    version: 5,
     levels: docLevels,
     walls,
     openings,
@@ -296,6 +438,8 @@ function readDoc(value: unknown): HouseDoc {
     columns: version === 1 ? {} : collection(doc, 'columns', read(column)),
     stairs: version < 3 ? {} : collection(doc, 'stairs', read(stair)),
     voids: version < 4 ? {} : collection(doc, 'voids', read(voidShape)),
+    rooms: version < 5 ? {} : collection(doc, 'rooms', read(room)),
+    customColors: version < 5 ? [] : customColors(doc.customColors),
   }
 }
 

@@ -104,7 +104,10 @@ describe('wallSnapPoints', () => {
     a: at(0, 0),
     b: at(4, 0),
     bulge,
-    paint: { left: 'chalk', right: 'chalk' },
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
   })
 
   it('adds only the ends of a straight wall', () => {

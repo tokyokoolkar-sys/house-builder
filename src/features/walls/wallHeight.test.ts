@@ -104,7 +104,17 @@ describe('what refuses a height', () => {
   it('an opening that would end above the new top', () => {
     const built = house()
     built.walls.w.height = 5
-    built.openings.x = { id: 'x', wallId: 'w', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), sill: 0.5, height: 4 }
+    built.openings.x = {
+      id: 'x',
+      wallId: 'w',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.windowSmall),
+      sill: 0.5,
+      height: 4,
+    }
     useHouse.getState().load(built)
     setWallHeight('w', 4.4)
     expect(wall().height).toBe(5)
@@ -132,7 +142,15 @@ describe('what refuses a height', () => {
 
   it('splits itself where an upstairs wall ends on its line, and its pieces carry its openings', () => {
     const built = house({ u: [2, 0, 2, 3] })
-    built.openings.x = { id: 'x', wallId: 'w', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
+    built.openings.x = {
+      id: 'x',
+      wallId: 'w',
+      offset: 3,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.windowSmall),
+    }
     useHouse.getState().load(built)
     setWallHeight('w', 5.7)
     const pieces = Object.values(doc().walls).filter((one) => one.levelId === 'ground')
@@ -145,7 +163,10 @@ describe('what refuses a height', () => {
   it('keeps the pieces of a split wall together, press after press, up and down', () => {
     useHouse.getState().load(house({ u: [2, 0, 2, 3] }))
     press(1, 27)
-    const tops = () => Object.values(doc().walls).filter((one) => one.levelId === 'ground').map((one) => wallTop(doc(), one))
+    const tops = () =>
+      Object.values(doc().walls)
+        .filter((one) => one.levelId === 'ground')
+        .map((one) => wallTop(doc(), one))
     expect(tops()).toEqual([5.7, 5.7])
     press(-1, 30)
     expect(tops()).toEqual([3, 3])
@@ -162,7 +183,10 @@ describe('what refuses a height', () => {
     built.walls.u.b = { x: mid.x, z: mid.z * 6 }
     useHouse.getState().load(built)
     setWallHeight('w', 5.7)
-    const tops = () => Object.values(doc().walls).filter((one) => one.levelId === 'ground').map((one) => wallTop(doc(), one))
+    const tops = () =>
+      Object.values(doc().walls)
+        .filter((one) => one.levelId === 'ground')
+        .map((one) => wallTop(doc(), one))
     expect(tops()).toEqual([5.7, 5.7])
     setWallHeight('w', 3)
     expect(tops()).toEqual([3, 3])
@@ -170,17 +194,37 @@ describe('what refuses a height', () => {
 
   it('does not take a wall drawn end to end with it, nor one joined where a third wall meets', () => {
     const built = house()
-    built.walls.n = { ...built.walls.w, id: 'n', a: { x: 4, z: 0 }, b: { x: 7, z: 0 } }
+    built.walls.n = {
+      ...built.walls.w,
+      id: 'n',
+      a: { x: 4, z: 0 },
+      b: { x: 7, z: 0 },
+    }
     useHouse.getState().load(built)
     setWallHeight('w', 5.7)
     expect(wall('n').heightTo).toBeUndefined()
     // Both tall alike and split by an upstairs wall ending there, they are one, unless a third wall meets them.
     built.walls.w.heightTo = built.walls.n.heightTo = 'l1'
-    built.walls.u = { ...built.walls.w, id: 'u', levelId: 'l1', a: { x: 4, z: 0 }, b: { x: 4, z: 3 } }
+    built.walls.u = {
+      ...built.walls.w,
+      id: 'u',
+      levelId: 'l1',
+      a: { x: 4, z: 0 },
+      b: { x: 4, z: 3 },
+    }
     delete built.walls.u.heightTo
     useHouse.getState().load(built)
-    expect(wallRun(doc(), 'w').map((one) => one.id).sort()).toEqual(['n', 'w'])
-    built.walls.c = { ...built.walls.w, id: 'c', a: { x: 4, z: 0 }, b: { x: 4, z: -3 } }
+    expect(
+      wallRun(doc(), 'w')
+        .map((one) => one.id)
+        .sort(),
+    ).toEqual(['n', 'w'])
+    built.walls.c = {
+      ...built.walls.w,
+      id: 'c',
+      a: { x: 4, z: 0 },
+      b: { x: 4, z: -3 },
+    }
     delete built.walls.c.heightTo
     useHouse.getState().load(built)
     expect(wallRun(doc(), 'w').map((one) => one.id)).toEqual(['w'])
@@ -188,7 +232,15 @@ describe('what refuses a height', () => {
 
   it('a split that would fall inside an opening', () => {
     const built = house({ u: [2, 0, 2, 3] })
-    built.openings.x = { id: 'x', wallId: 'w', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
+    built.openings.x = {
+      id: 'x',
+      wallId: 'w',
+      offset: 2,
+      flip: false,
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+      ...structuredClone(OPENING_PRESETS.windowSmall),
+    }
     useHouse.getState().load(built)
     setWallHeight('w', 5.7)
     expect(labels()).toEqual([])

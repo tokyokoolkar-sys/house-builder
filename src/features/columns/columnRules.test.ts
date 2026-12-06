@@ -18,7 +18,17 @@ const GROUND = 'ground'
 
 function docWithWall(a: Vec2, b: Vec2): HouseDoc {
   const doc = emptyDoc()
-  doc.walls.w1 = { id: 'w1', levelId: 'ground', a, b, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+  doc.walls.w1 = {
+    id: 'w1',
+    levelId: 'ground',
+    a,
+    b,
+    bulge: 0,
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
+  }
   return doc
 }
 

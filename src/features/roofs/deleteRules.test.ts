@@ -20,6 +20,8 @@ function load(patch: Partial<RoofShape>): void {
     overhang: 0.3,
     baseOffset: 0,
     slabThickness: 0.2,
+    slopes: { kind: 'membrane', color: '#b9ab97' },
+    ends: { kind: 'plaster', color: '#a0927f' },
     ...patch,
   }
   useHouse.getState().load(doc)
@@ -50,7 +52,11 @@ describe('deleting a roof point', () => {
 
   it('refuses any point of a cone', () => {
     const half = 2 * (1 - Math.cos(Math.PI / 4))
-    load({ style: 'cone', nodes: [at(2, 0), at(0, 2), at(-2, 0), at(0, -2)], bulges: [-half, -half, -half, -half] })
+    load({
+      style: 'cone',
+      nodes: [at(2, 0), at(0, 2), at(-2, 0), at(0, -2)],
+      bulges: [-half, -half, -half, -half],
+    })
     expect(remove(0)).toBe(false)
     expect(roofNow().nodes).toHaveLength(4)
     expect(messages()).toContain("A cone roof can't lose a point")
@@ -58,14 +64,23 @@ describe('deleting a roof point', () => {
 
   it('accepts points on one line when a curve gives the roof its area', () => {
     // After removing (0, 4) the corners (-2, 0), (2, 0), (0, 0) are collinear.
-    load({ nodes: [at(-2, 0), at(2, 0), at(0, 0), at(-1, 1)], bulges: [2, 0, 0, 0] })
+    load({
+      nodes: [at(-2, 0), at(2, 0), at(0, 0), at(-1, 1)],
+      bulges: [2, 0, 0, 0],
+    })
     expect(remove(3)).toBe(true)
-    expect(roofNow()).toMatchObject({ nodes: [at(-2, 0), at(2, 0), at(0, 0)], bulges: [2, 0, 0] })
+    expect(roofNow()).toMatchObject({
+      nodes: [at(-2, 0), at(2, 0), at(0, 0)],
+      bulges: [2, 0, 0],
+    })
   })
 
   it('refuses when the new straight edge would cross a curve', () => {
     // The first edge bows 1.5 m inward, past the line z = 1 that would remain without (2, 3).
-    load({ nodes: [at(0, 0), at(4, 0), at(4, 1), at(2, 3), at(0, 1)], bulges: [-1.5, 0, 0, 0, 0] })
+    load({
+      nodes: [at(0, 0), at(4, 0), at(4, 1), at(2, 3), at(0, 1)],
+      bulges: [-1.5, 0, 0, 0, 0],
+    })
     expect(remove(3)).toBe(false)
     expect(roofNow().nodes).toHaveLength(5)
     expect(messages()).toContain('Removing that point would make the shape cross itself')

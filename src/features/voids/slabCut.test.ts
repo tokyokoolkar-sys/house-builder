@@ -190,8 +190,21 @@ describe('slabHoles', () => {
   function house(): HouseDoc {
     const doc = emptyDoc()
     doc.levels.push({ id: 'l1', height: 3 }, { id: 'l2', height: 3 })
-    doc.stairs.s = { id: 's', levelId: 'ground', at: at(0, 0), dir: 0, width: 1 }
-    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(1, 1, 3, 3), railing: true }
+    doc.stairs.s = {
+      id: 's',
+      levelId: 'ground',
+      at: at(0, 0),
+      dir: 0,
+      width: 1,
+      finish: { kind: 'wood', color: '#be9060' },
+    }
+    doc.voids.v = {
+      id: 'v',
+      levelId: 'l1',
+      nodes: rect(1, 1, 3, 3),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     return doc
   }
 

@@ -4,17 +4,45 @@ import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, OpeningSpec } from '../../core/types'
 import { sizeProblem, specProblem } from './placement'
 
-const hole = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({ ...OPENING_PRESETS.windowSmall, fill: 'none', ...patch })
+const hole = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({
+  ...OPENING_PRESETS.windowSmall,
+  fill: 'none',
+  ...patch,
+})
 // A 3 m wall with nothing on it: a hole's top may reach 3 m.
 const sizeOn3m = (spec: OpeningSpec) => sizeProblem(spec, 3)
-const door = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({ ...OPENING_PRESETS.door, ...patch })
-const double = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({ ...OPENING_PRESETS.doubleDoor, ...patch })
+const door = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({
+  ...OPENING_PRESETS.door,
+  ...patch,
+})
+const double = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({
+  ...OPENING_PRESETS.doubleDoor,
+  ...patch,
+})
 
 // A 6 m wall along +x with a door centred at 4: it spans [3.55, 4.45].
 function house(): HouseDoc {
   const doc = emptyDoc()
-  doc.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
-  doc.openings.d = { id: 'd', wallId: 'w', offset: 4, flip: false, ...structuredClone(OPENING_PRESETS.door) }
+  doc.walls.w = {
+    id: 'w',
+    levelId: 'ground',
+    a: { x: 0, z: 0 },
+    b: { x: 6, z: 0 },
+    bulge: 0,
+    finish: {
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'chalk' },
+    },
+  }
+  doc.openings.d = {
+    id: 'd',
+    wallId: 'w',
+    offset: 4,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.door),
+  }
   return doc
 }
 
@@ -107,9 +135,20 @@ describe("the top limit is the wall's own: its top, or 30 cm under a floor above
     doc.levels.push({ id: 'l1', height: 3 })
     // Nothing upstairs yet: no floor above.
     expect(specProblem(doc, 'w', tall(3), 3)).toBeNull()
-    const corners = [{ x: 0, z: 0 }, { x: 6, z: 0 }, { x: 6, z: 4 }, { x: 0, z: 4 }]
+    const corners = [
+      { x: 0, z: 0 },
+      { x: 6, z: 0 },
+      { x: 6, z: 4 },
+      { x: 0, z: 4 },
+    ]
     corners.forEach((a, i) => {
-      doc.walls[`u${i}`] = { ...doc.walls.w, id: `u${i}`, levelId: 'l1', a, b: corners[(i + 1) % 4] }
+      doc.walls[`u${i}`] = {
+        ...doc.walls.w,
+        id: `u${i}`,
+        levelId: 'l1',
+        a,
+        b: corners[(i + 1) % 4],
+      }
     })
     expect(specProblem(doc, 'w', tall(2.7), 3)).toBeNull()
     expect(specProblem(doc, 'w', tall(2.8), 3)).toBe('Too tall: the top may reach 2.7 m here')

@@ -15,7 +15,7 @@ import {
 } from './constants'
 import type {
   CutawayMode,
-  FloorMaterial,
+  FloorFinishKind,
   FloorMode,
   FloorShape,
   Column,
@@ -28,7 +28,7 @@ import type {
   Id,
   ToolId,
   Vec3,
-  WallColor,
+  WallFinish,
 } from './types'
 
 export interface ToastAction {
@@ -44,7 +44,7 @@ export interface Toast {
 
 export type RoofSettings = Pick<RoofShape, 'overhang' | 'baseOffset' | 'slabThickness'>
 export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height'>
-export type FloorSettings = Pick<FloorShape, 'height' | 'sidePaint'>
+export type FloorSettings = Pick<FloorShape, 'height' | 'sideFinish'>
 
 interface UIState {
   tool: ToolId
@@ -70,17 +70,19 @@ interface UIState {
   /** what the opening tool places next: the preset's spec, as changed in the card */
   openingSpec: OpeningSpec
   openingFlip: boolean
-  floorMaterial: FloorMaterial
+  /** the kind of floor the floor tool draws next, in that kind's own colour */
+  floorMaterial: FloorFinishKind
   /** what the floor tool draws: floors (platforms) or voids */
   floorMode: FloorMode
-  /** what the floor tool gives a new floor besides its material: a platform's height and side paint */
+  /** what the floor tool gives a new floor besides its finish: a platform's height and sides */
   floorSettings: FloorSettings
   roofStyle: RoofStyle
   roofPitchDeg: number
   roofRidgeAlongFirstEdge: boolean
   /** what the roof tool gives a new roof */
   roofSettings: RoofSettings
-  paintColor: WallColor
+  /** what the paint tool puts on a wall side */
+  paintFinish: WallFinish
   /** what the column tool places next */
   columnSettings: ColumnSettings
 
@@ -99,14 +101,14 @@ interface UIState {
   setOpeningPreset: (preset: OpeningPreset) => void
   setOpeningSpec: (patch: Partial<OpeningSpec>) => void
   toggleOpeningFlip: () => void
-  setFloorMaterial: (material: FloorMaterial) => void
+  setFloorMaterial: (material: FloorFinishKind) => void
   setFloorMode: (mode: FloorMode) => void
   setFloorSettings: (patch: Partial<FloorSettings>) => void
   setRoofStyle: (style: RoofStyle) => void
   setRoofPitchDeg: (deg: number) => void
   toggleRoofRidge: () => void
   setRoofSettings: (patch: Partial<RoofSettings>) => void
-  setPaintColor: (color: WallColor) => void
+  setPaintFinish: (finish: WallFinish) => void
   setColumnSettings: (patch: Partial<ColumnSettings>) => void
   toast: (message: string, action?: ToastAction) => void
 }
@@ -130,13 +132,21 @@ export const useUI = create<UIState>()((set) => ({
   openingFlip: false,
   floorMaterial: 'oak',
   floorMode: 'floor',
-  floorSettings: { height: 0, sidePaint: 'chalk' },
+  floorSettings: { height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } },
   roofStyle: 'flat',
   roofPitchDeg: ROOF_PITCH_DEFAULT,
   roofRidgeAlongFirstEdge: true,
-  roofSettings: { overhang: ROOF_OVERHANG, baseOffset: 0, slabThickness: ROOF_SLAB_DEFAULT },
-  paintColor: 'sage',
-  columnSettings: { section: 'square', width: COLUMN_WIDTH_DEFAULT, height: WALL_HEIGHT },
+  roofSettings: {
+    overhang: ROOF_OVERHANG,
+    baseOffset: 0,
+    slabThickness: ROOF_SLAB_DEFAULT,
+  },
+  paintFinish: { kind: 'plaster', color: 'sage' },
+  columnSettings: {
+    section: 'square',
+    width: COLUMN_WIDTH_DEFAULT,
+    height: WALL_HEIGHT,
+  },
 
   toasts: [],
 
@@ -147,28 +157,39 @@ export const useUI = create<UIState>()((set) => ({
     set((s) => (s.activeLevelId === activeLevelId ? s : { activeLevelId, selection: null, hoveredNode: null })),
   setCutaway: (cutaway) => set({ cutaway }),
   cycleCutaway: () =>
-    set((s) => ({ cutaway: CUTAWAY_MODES[(CUTAWAY_MODES.indexOf(s.cutaway) + 1) % CUTAWAY_MODES.length] })),
+    set((s) => ({
+      cutaway: CUTAWAY_MODES[(CUTAWAY_MODES.indexOf(s.cutaway) + 1) % CUTAWAY_MODES.length],
+    })),
   toggleFocusBlur: () => set((s) => ({ focusBlur: !s.focusBlur })),
   toggleTopDown: () => set((s) => ({ topDown: !s.topDown })),
   setSelection: (selection) => set({ selection }),
   setHoveredNode: (hoveredNode) => set({ hoveredNode }),
-  setOpeningPreset: (openingPreset) => set({ openingPreset, openingSpec: structuredClone(OPENING_PRESETS[openingPreset]) }),
+  setOpeningPreset: (openingPreset) =>
+    set({
+      openingPreset,
+      openingSpec: structuredClone(OPENING_PRESETS[openingPreset]),
+    }),
   setOpeningSpec: (patch) => set((s) => ({ openingSpec: { ...s.openingSpec, ...patch } })),
   toggleOpeningFlip: () => set((s) => ({ openingFlip: !s.openingFlip })),
   setFloorMaterial: (floorMaterial) => set({ floorMaterial }),
   setFloorMode: (floorMode) => set({ floorMode }),
   setFloorSettings: (patch) => set((s) => ({ floorSettings: { ...s.floorSettings, ...patch } })),
   setRoofStyle: (roofStyle) => set({ roofStyle }),
-  setRoofPitchDeg: (deg) => set({ roofPitchDeg: Math.min(ROOF_PITCH_MAX, Math.max(ROOF_PITCH_MIN, deg)) }),
+  setRoofPitchDeg: (deg) =>
+    set({
+      roofPitchDeg: Math.min(ROOF_PITCH_MAX, Math.max(ROOF_PITCH_MIN, deg)),
+    }),
   toggleRoofRidge: () => set((s) => ({ roofRidgeAlongFirstEdge: !s.roofRidgeAlongFirstEdge })),
   setRoofSettings: (patch) => set((s) => ({ roofSettings: { ...s.roofSettings, ...patch } })),
-  setPaintColor: (paintColor) => set({ paintColor }),
+  setPaintFinish: (paintFinish) => set({ paintFinish }),
   setColumnSettings: (patch) => set((s) => ({ columnSettings: { ...s.columnSettings, ...patch } })),
 
   toast: (message, action) => {
     const id = nextToastId++
     // Repeating a message restarts its timer; at most three are on screen.
-    set((s) => ({ toasts: [...s.toasts.filter((t) => t.message !== message), { id, message, action }].slice(-3) }))
+    set((s) => ({
+      toasts: [...s.toasts.filter((t) => t.message !== message), { id, message, action }].slice(-3),
+    }))
     setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), action ? TOAST_ACTION_MS : TOAST_MS)
   },
 }))

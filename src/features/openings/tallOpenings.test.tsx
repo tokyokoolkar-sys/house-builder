@@ -28,9 +28,29 @@ const CORNERS = [
 function house(): HouseDoc {
   const doc = emptyDoc()
   CORNERS.forEach((a, i) => {
-    doc.walls[`g${i}`] = { id: `g${i}`, levelId: 'ground', a, b: CORNERS[(i + 1) % 4], bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+    doc.walls[`g${i}`] = {
+      id: `g${i}`,
+      levelId: 'ground',
+      a,
+      b: CORNERS[(i + 1) % 4],
+      bulge: 0,
+      finish: {
+        left: { kind: 'plaster', color: 'chalk' },
+        right: { kind: 'plaster', color: 'chalk' },
+      },
+    }
   })
-  doc.openings.x = { id: 'x', wallId: 'g0', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), sill: 1.2, height: 1.8 }
+  doc.openings.x = {
+    id: 'x',
+    wallId: 'g0',
+    offset: 2,
+    flip: false,
+    frame: { kind: 'painted', color: '#f6f1e7' },
+    leaf: { kind: 'wood', color: '#b98a5e' },
+    ...structuredClone(OPENING_PRESETS.windowSmall),
+    sill: 1.2,
+    height: 1.8,
+  }
   return doc
 }
 
@@ -53,7 +73,12 @@ const select = () => act(async () => useUI.getState().setSelection({ kind: 'open
 beforeEach(() => {
   useHouse.getState().load(house())
   useUI.getState().setTool('select')
-  useUI.setState({ selection: null, cutaway: 'up', toasts: [], activeLevelId: 'ground' })
+  useUI.setState({
+    selection: null,
+    cutaway: 'up',
+    toasts: [],
+    activeLevelId: 'ground',
+  })
 })
 afterEach(async () => {
   await rig?.unmount()
@@ -123,7 +148,18 @@ describe('an opening a new floor has grown over', () => {
     // Another opening on the same wall, a wall that tees into it, and a bend elsewhere.
     placeOpeningAt('g0', 0.5)
     expect(Object.keys(useHouse.getState().doc.openings)).toHaveLength(before + 1)
-    apply(insertWalls(useHouse.getState().doc, [[{ x: 1, z: -2 }, { x: 1, z: -4 }]], 'ground'))
+    apply(
+      insertWalls(
+        useHouse.getState().doc,
+        [
+          [
+            { x: 1, z: -2 },
+            { x: 1, z: -4 },
+          ],
+        ],
+        'ground',
+      ),
+    )
     apply(bendWall(useHouse.getState().doc, 'g2', 0.5))
     expect(opening()).toMatchObject({ sill: 1.2, height: 1.8 })
   })
@@ -133,7 +169,10 @@ describe('an opening a new floor has grown over', () => {
     useUI.setState({ toasts: [], activeLevelId: 'ground' })
     editOpening('x', { ...placedOf(opening()).spec, width: 0.9 })
     expect(opening().width).toBe(0.9)
-    resizeOpening('x', { spec: { ...placedOf(opening()).spec, height: 1.6 }, offset: 2 })
+    resizeOpening('x', {
+      spec: { ...placedOf(opening()).spec, height: 1.6 },
+      offset: 2,
+    })
     expect(opening()).toMatchObject({ height: 1.6 })
     expect(warning()).not.toBeNull()
     editOpening('x', { ...placedOf(opening()).spec, height: 1.7 })

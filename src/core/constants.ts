@@ -1,13 +1,17 @@
 import type {
   ColumnSection,
   CutawayMode,
-  FloorMaterial,
+  FloorFinishKind,
   OpeningFill,
   OpeningPreset,
   OpeningSpec,
   RoofStyle,
   ToolId,
-  WallColor,
+  PaletteColor,
+  RoofFinishKind,
+  StairFinishKind,
+  TrimFinishKind,
+  WallFinishKind,
   WindowStyle,
 } from './types'
 
@@ -62,11 +66,39 @@ export const OPENING_PRESETS_LIST: readonly OpeningPreset[] = ['door', 'doubleDo
 const ONE_PANE = { across: 1, down: 1 }
 /** What each preset places. v1's fixed kinds, so a v1 save migrates to exactly these. */
 export const OPENING_PRESETS: Record<OpeningPreset, OpeningSpec> = {
-  door: { width: 0.9, height: 2.1, sill: 0, fill: 'door', style: 'classic', panes: ONE_PANE },
-  doubleDoor: { width: 1.6, height: 2.1, sill: 0, fill: 'doubleDoor', style: 'classic', panes: ONE_PANE },
-  windowSmall: { width: 0.8, height: 0.8, sill: 1.2, fill: 'glass', style: 'classic', panes: ONE_PANE },
+  door: {
+    width: 0.9,
+    height: 2.1,
+    sill: 0,
+    fill: 'door',
+    style: 'classic',
+    panes: ONE_PANE,
+  },
+  doubleDoor: {
+    width: 1.6,
+    height: 2.1,
+    sill: 0,
+    fill: 'doubleDoor',
+    style: 'classic',
+    panes: ONE_PANE,
+  },
+  windowSmall: {
+    width: 0.8,
+    height: 0.8,
+    sill: 1.2,
+    fill: 'glass',
+    style: 'classic',
+    panes: ONE_PANE,
+  },
   // v1's tall window had one cross bar at half height: two panes down.
-  windowTall: { width: 0.8, height: 1.6, sill: 0.6, fill: 'glass', style: 'classic', panes: { across: 1, down: 2 } },
+  windowTall: {
+    width: 0.8,
+    height: 1.6,
+    sill: 0.6,
+    fill: 'glass',
+    style: 'classic',
+    panes: { across: 1, down: 2 },
+  },
 }
 export const OPENING_FILLS: readonly OpeningFill[] = ['none', 'door', 'doubleDoor', 'glass']
 export const WINDOW_STYLES: readonly WindowStyle[] = ['classic', 'modern']
@@ -80,17 +112,63 @@ export const DOOR_MAX_HEIGHT = 2.6
 export const PANES_ACROSS_MAX = 4
 export const PANES_DOWN_MAX = 3
 
-export const WALL_COLORS: readonly WallColor[] = ['chalk', 'sand', 'sage', 'clay', 'slate', 'ink']
-export const WALL_COLOR_HEX: Record<WallColor, string> = {
+export const PALETTE_COLORS: readonly PaletteColor[] = [
+  'chalk',
+  'linen',
+  'sand',
+  'ochre',
+  'terracotta',
+  'clay',
+  'rose',
+  'olive',
+  'sage',
+  'forest',
+  'teal',
+  'sky',
+  'stone',
+  'slate',
+  'charcoal',
+  'ink',
+]
+/** v1–v5's six keep their values; the other ten were shown to the user on 2026-12-06 */
+export const PALETTE_HEX: Record<PaletteColor, string> = {
   chalk: '#f3efe6',
+  linen: '#e9e0cf',
   sand: '#e3cfa8',
-  sage: '#9db08c',
+  ochre: '#d1a54e',
+  terracotta: '#b8613f',
   clay: '#c08d76',
+  rose: '#d4a3a0',
+  olive: '#8a8a4e',
+  sage: '#9db08c',
+  forest: '#4f6b4a',
+  teal: '#4e8580',
+  sky: '#9cbcd0',
+  stone: '#a8a397',
   slate: '#75858f',
+  charcoal: '#4a4643',
   ink: '#363a45',
 }
+/** the house keeps at most this many recent custom colours */
+export const CUSTOM_COLORS_MAX = 8
 
-export const FLOOR_MATERIALS: readonly FloorMaterial[] = ['oak', 'tile', 'stone', 'concrete']
+export const WALL_FINISH_KINDS: readonly WallFinishKind[] = ['plaster', 'brick', 'wood', 'stone', 'concrete']
+export const FLOOR_FINISH_KINDS: readonly FloorFinishKind[] = [
+  'oak',
+  'tile',
+  'stone',
+  'concrete',
+  'carpet',
+  'herringbone',
+]
+export const ROOF_FINISH_KINDS: readonly RoofFinishKind[] = ['shingle', 'metal', 'clayTile', 'membrane']
+export const TRIM_FINISH_KINDS: readonly TrimFinishKind[] = ['painted', 'wood', 'metal']
+export const STAIR_FINISH_KINDS: readonly StairFinishKind[] = ['wood', 'concrete', 'metal']
+/** a lower band's height: metres from the wall's own floor */
+export const BAND_MIN = 0.3
+export const BAND_MAX = 2
+export const BAND_STEP = 0.1
+export const BAND_DEFAULT = 1
 
 export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable', 'cone']
 export const ROOF_PITCH_MIN = 15

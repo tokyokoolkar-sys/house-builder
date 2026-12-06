@@ -86,8 +86,8 @@ function PlatformBody({ nodes, top, geometry, floor, surface }: { nodes: readonl
   const sides = usePlatformSides(nodes, top)
   return (
     <>
-      <mesh geometry={geometry} material={floorMaterial(floor.material)} castShadow receiveShadow {...surface} />
-      <mesh geometry={sides} material={wallMaterial(floor.sidePaint, false)} castShadow receiveShadow {...surface} />
+      <mesh geometry={geometry} material={floorMaterial(floor.finish)} castShadow receiveShadow {...surface} />
+      <mesh geometry={sides} material={wallMaterial(floor.sideFinish, false)} castShadow receiveShadow {...surface} />
     </>
   )
 }
@@ -129,9 +129,9 @@ function FloorView({ floor }: { floor: FloorShape }) {
       {floor.height > 0 ? (
         <PlatformBody nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} />
       ) : floor.levelId === GROUND_LEVEL_ID ? (
-        <mesh geometry={geometry} material={floorMaterial(floor.material)} receiveShadow {...surface} />
+        <mesh geometry={geometry} material={floorMaterial(floor.finish)} receiveShadow {...surface} />
       ) : (
-        <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.material} {...surface} />
+        <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.finish} {...surface} />
       )}
       {drag ? (
         <mesh geometry={geometry} material={previewMaterial(!drag.valid)} position-y={PREVIEW_LIFT} raycast={noRaycast} />

@@ -1,21 +1,185 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OPENING_PRESETS } from './constants'
 import { emptyDoc } from './doc'
+import { DEFAULT_FINISH } from './finishes'
 import { importFile, initPersistence, parseDoc } from './save'
 import { useHouse } from './store'
 import type { HouseDoc } from './types'
 import { useUI } from './ui'
 
+const plaster = (color: string) => ({ kind: 'plaster', color })
+const steel = () => ({ kind: 'metal', color: '#6e757d' })
+
 const valid = () => ({
+  version: 5,
+  levels: [
+    { id: 'ground', height: 3 },
+    { id: 'l2', height: 2.7 },
+  ],
+  walls: {
+    w1: {
+      id: 'w1',
+      levelId: 'ground',
+      a: { x: 0, z: 0 },
+      b: { x: 4, z: 0 },
+      bulge: 0,
+      finish: {
+        left: plaster('chalk'),
+        right: { kind: 'brick', color: '#a85d42' },
+      },
+      band: {
+        right: { height: 1.2, finish: { kind: 'stone', color: 'stone' } },
+      },
+    },
+    w2: {
+      id: 'w2',
+      levelId: 'ground',
+      a: { x: 4, z: 0 },
+      b: { x: 4, z: 4 },
+      bulge: 0,
+      finish: { left: plaster('chalk'), right: plaster('chalk') },
+      heightTo: 'l2',
+    },
+    w3: {
+      id: 'w3',
+      levelId: 'ground',
+      a: { x: 4, z: 4 },
+      b: { x: 0, z: 4 },
+      bulge: 0,
+      finish: { left: plaster('chalk'), right: plaster('teal') },
+      height: 4.7,
+    },
+  },
+  openings: {
+    o1: {
+      id: 'o1',
+      wallId: 'w1',
+      offset: 1,
+      flip: false,
+      width: 1.2,
+      height: 1.4,
+      sill: 0.8,
+      fill: 'glass',
+      style: 'modern',
+      panes: { across: 3, down: 2 },
+      frame: { kind: 'wood', color: '#123abc' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+    },
+  },
+  floors: {
+    f1: {
+      id: 'f1',
+      levelId: 'l2',
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 1, z: 0 },
+        { x: 1, z: 1 },
+      ],
+      finish: { kind: 'carpet', color: 'rose' },
+      height: 0.6,
+      sideFinish: plaster('sage'),
+    },
+  },
+  roofs: {
+    r1: {
+      id: 'r1',
+      levelId: 'l2',
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 2, z: 0 },
+        { x: 2, z: 2 },
+      ],
+      bulges: [0, 0.4, 0],
+      style: 'flat',
+      pitchDeg: 35,
+      ridgeAlongFirstEdge: true,
+      overhang: 0.6,
+      baseOffset: -0.2,
+      slabThickness: 0.3,
+      slopes: { kind: 'metal', color: 'teal' },
+      ends: plaster('ink'),
+    },
+  },
+  columns: {
+    c1: {
+      id: 'c1',
+      levelId: 'ground',
+      at: { x: 5, z: 5 },
+      section: 'round',
+      width: 0.25,
+      height: 3,
+      finish: steel(),
+    },
+  },
+  stairs: {
+    s1: {
+      id: 's1',
+      levelId: 'ground',
+      at: { x: 1, z: 1 },
+      dir: 3,
+      width: 1,
+      finish: { kind: 'concrete', color: '#c8bfae' },
+    },
+  },
+  voids: {
+    v1: {
+      id: 'v1',
+      levelId: 'l2',
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 2, z: 0 },
+        { x: 2, z: 2 },
+      ],
+      railing: true,
+      railingFinish: steel(),
+    },
+  },
+  rooms: {
+    rm1: {
+      id: 'rm1',
+      levelId: 'ground',
+      at: { x: 2, z: 2 },
+      floor: { kind: 'herringbone', color: '#be9060' },
+      ceiling: plaster('sky'),
+    },
+  },
+  customColors: ['#123abc', '#a85d42'],
+})
+
+/** A house saved by v5 of the game: paint colours and fixed looks, no finishes, slabs between the walls. */
+const versionFour = () => ({
   version: 4,
   levels: [
     { id: 'ground', height: 3 },
     { id: 'l2', height: 2.7 },
   ],
   walls: {
-    w1: { id: 'w1', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'sage' } },
-    w2: { id: 'w2', levelId: 'ground', a: { x: 4, z: 0 }, b: { x: 4, z: 4 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' }, heightTo: 'l2' },
-    w3: { id: 'w3', levelId: 'ground', a: { x: 4, z: 4 }, b: { x: 0, z: 4 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' }, height: 4.5 },
+    w1: {
+      id: 'w1',
+      levelId: 'ground',
+      a: { x: 0, z: 0 },
+      b: { x: 4, z: 0 },
+      bulge: 0,
+      paint: { left: 'chalk', right: 'sage' },
+    },
+    w2: {
+      id: 'w2',
+      levelId: 'ground',
+      a: { x: 4, z: 0 },
+      b: { x: 4, z: 4 },
+      bulge: 0,
+      paint: { left: 'chalk', right: 'chalk' },
+      heightTo: 'l2',
+    },
+    w3: {
+      id: 'w3',
+      levelId: 'ground',
+      a: { x: 4, z: 4 },
+      b: { x: 0, z: 4 },
+      bulge: 0,
+      paint: { left: 'chalk', right: 'chalk' },
+      height: 4.5,
+    },
   },
   openings: {
     o1: {
@@ -31,12 +195,29 @@ const valid = () => ({
       panes: { across: 3, down: 2 },
     },
   },
-  floors: { f1: { id: 'f1', levelId: 'l2', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak', height: 0.6, sidePaint: 'sage' } },
+  floors: {
+    f1: {
+      id: 'f1',
+      levelId: 'l2',
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 1, z: 0 },
+        { x: 1, z: 1 },
+      ],
+      material: 'oak',
+      height: 0.6,
+      sidePaint: 'sage',
+    },
+  },
   roofs: {
     r1: {
       id: 'r1',
       levelId: 'l2',
-      nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 2 }],
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 2, z: 0 },
+        { x: 2, z: 2 },
+      ],
       bulges: [0, 0.4, 0],
       style: 'flat',
       pitchDeg: 35,
@@ -46,14 +227,36 @@ const valid = () => ({
       slabThickness: 0.3,
     },
   },
-  columns: { c1: { id: 'c1', levelId: 'ground', at: { x: 5, z: 5 }, section: 'round', width: 0.25, height: 3 } },
-  stairs: { s1: { id: 's1', levelId: 'ground', at: { x: 1, z: 1 }, dir: 3, width: 1 } },
-  voids: { v1: { id: 'v1', levelId: 'l2', nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 2 }], railing: true } },
+  columns: {
+    c1: {
+      id: 'c1',
+      levelId: 'ground',
+      at: { x: 5, z: 5 },
+      section: 'round',
+      width: 0.25,
+      height: 3,
+    },
+  },
+  stairs: {
+    s1: { id: 's1', levelId: 'ground', at: { x: 1, z: 1 }, dir: 3, width: 1 },
+  },
+  voids: {
+    v1: {
+      id: 'v1',
+      levelId: 'l2',
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 2, z: 0 },
+        { x: 2, z: 2 },
+      ],
+      railing: true,
+    },
+  },
 })
 
 /** A house saved by v4 of the game: storeys, but no platforms, voids or tall walls. */
 const versionThree = () => {
-  const raw = valid()
+  const raw = versionFour()
   drop(raw, 'voids')
   drop(raw.floors.f1, 'height')
   drop(raw.floors.f1, 'sidePaint')
@@ -64,8 +267,9 @@ const versionThree = () => {
 
 /** A house saved by v3 of the game: one storey, overhang from the wall centre line. */
 const versionTwo = () => {
-  const raw = valid()
-  for (const item of [raw, raw.walls.w1, raw.walls.w2, raw.walls.w3, raw.floors.f1, raw.roofs.r1, raw.columns.c1]) drop(item, 'levelId')
+  const raw = versionFour()
+  for (const item of [raw, raw.walls.w1, raw.walls.w2, raw.walls.w3, raw.floors.f1, raw.roofs.r1, raw.columns.c1])
+    drop(item, 'levelId')
   drop(raw, 'levels')
   drop(raw, 'stairs')
   drop(raw, 'voids')
@@ -80,18 +284,35 @@ const versionTwo = () => {
 const versionOne = () => ({
   version: 1,
   walls: {
-    w1: { id: 'w1', a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'sage' } },
+    w1: {
+      id: 'w1',
+      a: { x: 0, z: 0 },
+      b: { x: 6, z: 0 },
+      bulge: 0,
+      paint: { left: 'chalk', right: 'sage' },
+    },
   },
   openings: {
     o1: { id: 'o1', wallId: 'w1', kind: 'door', offset: 1, flip: true },
     o2: { id: 'o2', wallId: 'w1', kind: 'windowTall', offset: 3, flip: false },
-    o3: { id: 'o3', wallId: 'w1', kind: 'doubleDoor', offset: 4.5, flip: false },
+    o3: {
+      id: 'o3',
+      wallId: 'w1',
+      kind: 'doubleDoor',
+      offset: 4.5,
+      flip: false,
+    },
   },
   floors: {},
   roofs: {
     r1: {
       id: 'r1',
-      nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 2 }, { x: 0, z: 2 }],
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 2, z: 0 },
+        { x: 2, z: 2 },
+        { x: 0, z: 2 },
+      ],
       style: 'gable',
       pitchDeg: 40,
       ridgeAlongFirstEdge: false,
@@ -111,8 +332,10 @@ const drop = (target: object, key: string) => void Reflect.deleteProperty(target
 describe('parseDoc on a version 1 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionOne())) as HouseDoc
 
-  it('comes back as version 4 with one ground level, no columns, stairs or voids', () => {
-    expect(migrated().version).toBe(4)
+  it('comes back as version 5 with one ground level, no columns, stairs, voids, room finishes or custom colours', () => {
+    expect(migrated().version).toBe(5)
+    expect(migrated().rooms).toEqual({})
+    expect(migrated().customColors).toEqual([])
     expect(migrated().voids).toEqual({})
     expect(migrated().levels).toEqual([{ id: 'ground', height: 3 }])
     expect(migrated().columns).toEqual({})
@@ -122,7 +345,18 @@ describe('parseDoc on a version 1 house', () => {
 
   it('gives each opening the size and fill its kind had, keeping where it sits', () => {
     const { openings } = migrated()
-    expect(openings.o1).toEqual({ id: 'o1', wallId: 'w1', offset: 1, flip: true, ...OPENING_PRESETS.door })
+    const look = {
+      frame: { kind: 'painted', color: '#f6f1e7' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+    }
+    expect(openings.o1).toEqual({
+      id: 'o1',
+      wallId: 'w1',
+      offset: 1,
+      flip: true,
+      ...OPENING_PRESETS.door,
+      ...look,
+    })
     expect(openings.o2).toEqual({
       id: 'o2',
       wallId: 'w1',
@@ -134,8 +368,14 @@ describe('parseDoc on a version 1 house', () => {
       fill: 'glass',
       style: 'classic',
       panes: { across: 1, down: 2 },
+      ...look,
     })
-    expect(openings.o3).toMatchObject({ width: 1.6, height: 2.1, sill: 0, fill: 'doubleDoor' })
+    expect(openings.o3).toMatchObject({
+      width: 1.6,
+      height: 2.1,
+      sill: 0,
+      fill: 'doubleDoor',
+    })
     expect(openings).not.toHaveProperty('o1.kind')
   })
 
@@ -147,10 +387,20 @@ describe('parseDoc on a version 1 house', () => {
       overhang: 0.225,
       baseOffset: 0,
       slabThickness: 0.2,
+      slopes: { kind: 'shingle', color: '#9c5b3e' },
+      ends: { kind: 'plaster', color: 'chalk' },
     })
   })
 
-  it('reads back unchanged once saved as version 4', () => {
+  it('turns paint colours into plaster finishes of the same colour', () => {
+    expect(migrated().walls.w1.finish).toEqual({
+      left: { kind: 'plaster', color: 'chalk' },
+      right: { kind: 'plaster', color: 'sage' },
+    })
+    expect(migrated().walls.w1).not.toHaveProperty('paint')
+  })
+
+  it('reads back unchanged once saved as version 5', () => {
     expect(parseDoc(JSON.stringify(migrated()))).toEqual(migrated())
   })
 
@@ -172,7 +422,7 @@ describe('parseDoc on a version 2 house', () => {
 
   it('puts everything on one 3 m ground level, with no stairs', () => {
     const doc = migrated()
-    expect(doc.version).toBe(4)
+    expect(doc.version).toBe(5)
     expect(doc.levels).toEqual([{ id: 'ground', height: 3 }])
     expect(doc.stairs).toEqual({})
     for (const item of [doc.walls.w1, doc.floors.f1, doc.roofs.r1, doc.columns.c1]) expect(item.levelId).toBe('ground')
@@ -203,23 +453,118 @@ describe('parseDoc on a version 2 house', () => {
 describe('parseDoc on a version 3 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionThree())) as HouseDoc
 
-  it('comes back as version 4 looking the same: flat chalk-sided floors, no voids, no tall walls', () => {
+  it('comes back as version 5 looking the same: flat chalk-sided floors, no voids, no tall walls', () => {
     const doc = migrated()
-    expect(doc.version).toBe(4)
+    expect(doc.version).toBe(5)
     expect(doc.voids).toEqual({})
-    expect(doc.floors.f1).toMatchObject({ height: 0, sidePaint: 'chalk' })
+    expect(doc.floors.f1).toMatchObject({
+      height: 0,
+      sideFinish: { kind: 'plaster', color: 'chalk' },
+    })
     expect(doc.walls.w2).not.toHaveProperty('heightTo')
-    expect(doc.levels).toEqual(valid().levels)
+    expect(doc.levels).toEqual(versionFour().levels)
   })
 
   it('ignores tall-wall fields and voids a v3 file happens to carry', () => {
-    const raw = { ...valid(), version: 3 }
+    const raw = { ...versionFour(), version: 3 }
     set(raw.floors.f1, 'height', 'tall')
     const doc = parseDoc(JSON.stringify(raw)) as HouseDoc
     expect(doc.walls.w2).not.toHaveProperty('heightTo')
     expect(doc.walls.w3).not.toHaveProperty('height')
     expect(doc.voids).toEqual({})
     expect(doc.floors.f1.height).toBe(0)
+  })
+})
+
+describe('parseDoc on a version 4 house', () => {
+  const migrated = () => parseDoc(JSON.stringify(versionFour())) as HouseDoc
+  const plain = (color: string) => ({ kind: 'plaster', color })
+
+  it('comes back as version 5 with no room finishes and no custom colours', () => {
+    const doc = migrated()
+    expect(doc.version).toBe(5)
+    expect(doc.rooms).toEqual({})
+    expect(doc.customColors).toEqual([])
+    expect(doc.levels).toEqual(versionFour().levels)
+  })
+
+  it('turns wall paint and platform sides into plaster finishes, and floor materials into finishes in their own colour', () => {
+    const doc = migrated()
+    expect(doc.walls.w1.finish).toEqual({
+      left: plain('chalk'),
+      right: plain('sage'),
+    })
+    expect(doc.walls.w1).not.toHaveProperty('band')
+    expect(doc.floors.f1).toEqual({
+      ...versionFour().floors.f1,
+      finish: { kind: 'oak', color: '#be9060' },
+      sideFinish: plain('sage'),
+      material: undefined,
+      sidePaint: undefined,
+    })
+    expect(doc.floors.f1).not.toHaveProperty('material')
+  })
+
+  it.each([
+    ['tile', '#e8dcc6'],
+    ['stone', '#b7a68c'],
+    ['concrete', '#c8bfae'],
+  ])('keeps a %s floor in the colour its texture had', (material, color) => {
+    const raw = versionFour()
+    raw.floors.f1.material = material
+    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).floors.f1.finish).toEqual({ kind: material, color })
+  })
+
+  it('gives a modern window a black steel frame and a classic one a cream painted frame', () => {
+    expect(migrated().openings.o1).toMatchObject({
+      frame: { kind: 'metal', color: '#1f2226' },
+      leaf: { kind: 'wood', color: '#b98a5e' },
+    })
+    const raw = versionFour()
+    raw.openings.o1.style = 'classic'
+    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).openings.o1.frame).toEqual({ kind: 'painted', color: '#f6f1e7' })
+  })
+
+  it('gives columns and railings steel, and stairs oak', () => {
+    const doc = migrated()
+    expect(doc.columns.c1.finish).toEqual({ kind: 'metal', color: '#6e757d' })
+    expect(doc.voids.v1.railingFinish).toEqual({
+      kind: 'metal',
+      color: '#6e757d',
+    })
+    expect(doc.stairs.s1.finish).toEqual({ kind: 'wood', color: '#be9060' })
+  })
+
+  it('gives a flat roof its tan membrane top and darker edge, and a gable shingles and chalk ends', () => {
+    expect(migrated().roofs.r1).toMatchObject({
+      slopes: { kind: 'membrane', color: '#b9ab97' },
+      ends: plain('#a0927f'),
+    })
+    const raw = versionFour()
+    raw.roofs.r1.style = 'gable'
+    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).roofs.r1).toMatchObject({
+      slopes: { kind: 'shingle', color: '#9c5b3e' },
+      ends: plain('chalk'),
+    })
+  })
+
+  it.each([
+    // ground 3 m, l2 2.7 m: a slab now sits on each level top a tall wall passes
+    [4.5, 4.7],
+    [5.7, 5.9],
+    [3.2, 3.4],
+  ])('raises a tall wall of %d m to %d m, one slab per level top it passes', (before, after) => {
+    const raw = versionFour()
+    raw.walls.w3.height = before
+    expect((parseDoc(JSON.stringify(raw)) as HouseDoc).walls.w3.height).toBe(after)
+  })
+
+  it('leaves a tall wall that reaches a level as it is: it follows that level', () => {
+    expect(migrated().walls.w2.heightTo).toBe('l2')
+  })
+
+  it('reads back unchanged once saved as version 5', () => {
+    expect(parseDoc(JSON.stringify(migrated()))).toEqual(migrated())
   })
 })
 
@@ -238,18 +583,43 @@ describe('parseDoc', () => {
 
   const rejections: [string, (raw: Raw) => void, RegExp][] = [
     ['a missing version', (r) => drop(r, 'version'), /version/],
-    ['a wrong version', (r) => set(r, 'version', 5), /version/],
+    ['a wrong version', (r) => set(r, 'version', 6), /version/],
     ['a tall wall reaching no level', (r) => set(r.walls.w2, 'heightTo', 'nope'), /walls\.w2\.heightTo/],
     ['a tall wall height that is not a number', (r) => set(r.walls.w3, 'height', '4'), /walls\.w3\.height/],
     ['a floor without a height', (r) => drop(r.floors.f1, 'height'), /floors\.f1\.height/],
-    ['an unknown platform side paint', (r) => set(r.floors.f1, 'sidePaint', 'gold'), /floors\.f1\.sidePaint/],
+    [
+      'an unknown platform side colour',
+      (r) => set(r.floors.f1.sideFinish, 'color', 'gold'),
+      /floors\.f1\.sideFinish\.color/,
+    ],
+    ['a platform without side finish', (r) => drop(r.floors.f1, 'sideFinish'), /floors\.f1\.sideFinish/],
     ['missing voids', (r) => drop(r, 'voids'), /voids/],
-    ['a void with two points', (r) => set(r.voids.v1, 'nodes', [{ x: 0, z: 0 }, { x: 1, z: 0 }]), /voids\.v1\.nodes/],
+    [
+      'a void with two points',
+      (r) =>
+        set(r.voids.v1, 'nodes', [
+          { x: 0, z: 0 },
+          { x: 1, z: 0 },
+        ]),
+      /voids\.v1\.nodes/,
+    ],
     ['a void on no level', (r) => set(r.voids.v1, 'levelId', 'l9'), /voids\.v1\.levelId/],
     ['a void railing that is not a switch', (r) => set(r.voids.v1, 'railing', 'yes'), /voids\.v1\.railing/],
     ['missing levels', (r) => drop(r, 'levels'), /levels/],
     ['no levels', (r) => set(r, 'levels', []), /levels/],
-    ['five levels', (r) => set(r, 'levels', [0, 1, 2, 3, 4].map((i) => ({ id: i ? `l${i}` : 'ground', height: 3 }))), /levels/],
+    [
+      'five levels',
+      (r) =>
+        set(
+          r,
+          'levels',
+          [0, 1, 2, 3, 4].map((i) => ({
+            id: i ? `l${i}` : 'ground',
+            height: 3,
+          })),
+        ),
+      /levels/,
+    ],
     ['a first level that is not the ground', (r) => set(r.levels[0], 'id', 'base'), /levels\.0\.id/],
     ['two levels with one id', (r) => set(r.levels[1], 'id', 'ground'), /levels\.1\.id/],
     ['a level without a height', (r) => drop(r.levels[1], 'height'), /levels\.1\.height/],
@@ -271,7 +641,40 @@ describe('parseDoc', () => {
     ['a wall end that is not a point', (r) => set(r.walls.w1, 'a', 3), /walls\.w1\.a/],
     ['a wall coordinate that is a string', (r) => set(r.walls.w1.b, 'x', '4'), /walls\.w1\.b\.x/],
     ['a wall without bulge', (r) => drop(r.walls.w1, 'bulge'), /bulge/],
-    ['an unknown paint colour', (r) => set(r.walls.w1.paint, 'left', 'pink'), /paint\.left/],
+    ['an unknown wall colour', (r) => set(r.walls.w1.finish.left, 'color', 'pink'), /walls\.w1\.finish\.left\.color/],
+    ['a colour in upper case', (r) => set(r.walls.w1.finish.left, 'color', '#ABCDEF'), /finish\.left\.color/],
+    ['a short hex colour', (r) => set(r.walls.w1.finish.left, 'color', '#abc'), /finish\.left\.color/],
+    ['an unknown wall finish', (r) => set(r.walls.w1.finish.right, 'kind', 'marble'), /walls\.w1\.finish\.right\.kind/],
+    ['a wall without finishes', (r) => drop(r.walls.w1, 'finish'), /walls\.w1\.finish/],
+    ['a band without a height', (r) => drop(r.walls.w1.band.right, 'height'), /walls\.w1\.band\.right\.height/],
+    [
+      'a band with a floor finish',
+      (r) => set(r.walls.w1.band.right.finish, 'kind', 'oak'),
+      /band\.right\.finish\.kind/,
+    ],
+    ['an opening without a frame', (r) => drop(r.openings.o1, 'frame'), /openings\.o1\.frame/],
+    ['a door leaf in stone', (r) => set(r.openings.o1.leaf, 'kind', 'stone'), /openings\.o1\.leaf\.kind/],
+    ['a roof without slope finish', (r) => drop(r.roofs.r1, 'slopes'), /roofs\.r1\.slopes/],
+    ['roof ends in shingle', (r) => set(r.roofs.r1.ends, 'kind', 'shingle'), /roofs\.r1\.ends\.kind/],
+    ['a column without a finish', (r) => drop(r.columns.c1, 'finish'), /columns\.c1\.finish/],
+    ['a carpet stair', (r) => set(r.stairs.s1.finish, 'kind', 'carpet'), /stairs\.s1\.finish\.kind/],
+    ['a railing without a finish', (r) => drop(r.voids.v1, 'railingFinish'), /voids\.v1\.railingFinish/],
+    ['missing room finishes', (r) => drop(r, 'rooms'), /rooms/],
+    ['a room finish on no level', (r) => set(r.rooms.rm1, 'levelId', 'l9'), /rooms\.rm1\.levelId/],
+    ['a room finish without a point', (r) => drop(r.rooms.rm1, 'at'), /rooms\.rm1\.at/],
+    ['a room ceiling in oak', (r) => set(r.rooms.rm1.ceiling, 'kind', 'oak'), /rooms\.rm1\.ceiling\.kind/],
+    ['missing custom colours', (r) => drop(r, 'customColors'), /customColors/],
+    ['a palette name among the custom colours', (r) => set(r, 'customColors', ['sage']), /customColors\.0/],
+    [
+      'nine custom colours',
+      (r) =>
+        set(
+          r,
+          'customColors',
+          Array.from({ length: 9 }, (_, i) => `#00000${i}`),
+        ),
+      /customColors/,
+    ],
     ['an unknown opening fill', (r) => set(r.openings.o1, 'fill', 'hatch'), /fill/],
     ['an opening without a width', (r) => drop(r.openings.o1, 'width'), /openings\.o1\.width/],
     ['a non-numeric sill', (r) => set(r.openings.o1, 'sill', '1'), /sill/],
@@ -283,7 +686,7 @@ describe('parseDoc', () => {
     ['a non-boolean flip', (r) => set(r.openings.o1, 'flip', 0), /flip/],
     ['an opening on a wall that does not exist', (r) => set(r.openings.o1, 'wallId', 'nope'), /wallId/],
     ['an opening on an inherited key', (r) => set(r.openings.o1, 'wallId', 'toString'), /wallId/],
-    ['an unknown floor material', (r) => set(r.floors.f1, 'material', 'lava'), /material/],
+    ['an unknown floor finish', (r) => set(r.floors.f1.finish, 'kind', 'lava'), /floors\.f1\.finish\.kind/],
     ['a floor with 2 nodes', (r) => void r.floors.f1.nodes.pop(), /floors\.f1\.nodes/],
     ['floor nodes that are not an array', (r) => set(r.floors.f1, 'nodes', {}), /floors\.f1\.nodes/],
     ['an unknown roof style', (r) => set(r.roofs.r1, 'style', 'dome'), /style/],
@@ -291,10 +694,14 @@ describe('parseDoc', () => {
     ['a non-boolean ridge flag', (r) => set(r.roofs.r1, 'ridgeAlongFirstEdge', 'yes'), /ridgeAlongFirstEdge/],
     ['a roof with 1 node', (r) => void r.roofs.r1.nodes.splice(1), /roofs\.r1\.nodes/],
     ['a roof with one bulge too few', (r) => void r.roofs.r1.bulges.pop(), /roofs\.r1\.bulges/],
-    ['a 2-point roof with a straight edge', (r) => {
-      r.roofs.r1.nodes.pop()
-      r.roofs.r1.bulges = [1, 0]
-    }, /roofs\.r1\.bulges/],
+    [
+      'a 2-point roof with a straight edge',
+      (r) => {
+        r.roofs.r1.nodes.pop()
+        r.roofs.r1.bulges = [1, 0]
+      },
+      /roofs\.r1\.bulges/,
+    ],
     ['a roof without overhang', (r) => drop(r.roofs.r1, 'overhang'), /overhang/],
     ['a roof without base offset', (r) => drop(r.roofs.r1, 'baseOffset'), /baseOffset/],
     ['a roof without slab thickness', (r) => drop(r.roofs.r1, 'slabThickness'), /slabThickness/],
@@ -325,12 +732,26 @@ describe('parseDoc', () => {
 
 function memoryStorage(initial: string | null = null) {
   let value = initial
-  return { getItem: () => value, setItem: vi.fn((_key: string, next: string) => void (value = next)) }
+  return {
+    getItem: () => value,
+    setItem: vi.fn((_key: string, next: string) => void (value = next)),
+  }
 }
 const messages = () => useUI.getState().toasts.map((t) => t.message)
 const addFloor = (id: string) =>
   useHouse.getState().commit('Add floor', (draft) => {
-    draft.floors[id] = { id, levelId: 'ground', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], material: 'oak', height: 0, sidePaint: 'chalk' }
+    draft.floors[id] = {
+      id,
+      levelId: 'ground',
+      nodes: [
+        { x: 0, z: 0 },
+        { x: 1, z: 0 },
+        { x: 1, z: 1 },
+      ],
+      finish: DEFAULT_FINISH.floor(),
+      height: 0,
+      sideFinish: DEFAULT_FINISH.wall(),
+    }
   })
 
 describe('persistence', () => {

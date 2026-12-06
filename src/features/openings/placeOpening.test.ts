@@ -40,7 +40,17 @@ describe('placing from a pointer on an opening', () => {
   beforeEach(() => {
     useHouse.getState().load(emptyDoc())
     useHouse.getState().commit('Draw wall', (draft) => {
-      draft.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+      draft.walls.w = {
+        id: 'w',
+        levelId: 'ground',
+        a: { x: 0, z: 0 },
+        b: { x: 4, z: 0 },
+        bulge: 0,
+        finish: {
+          left: { kind: 'plaster', color: 'chalk' },
+          right: { kind: 'plaster', color: 'chalk' },
+        },
+      }
     })
     useHouse.getState().load(useHouse.getState().doc)
     useUI.getState().setOpeningPreset('door')
@@ -50,13 +60,29 @@ describe('placing from a pointer on an opening', () => {
 
   it('hover shows the ghost on the wall it is over, snapped', () => {
     hoverOpeningAt('w', 1.13)
-    expect(useOpeningGhost.getState().ghost).toEqual({ wallId: 'w', offset: 1.25, movingId: null })
+    expect(useOpeningGhost.getState().ghost).toEqual({
+      wallId: 'w',
+      offset: 1.25,
+      movingId: null,
+    })
   })
 
   it('a valid click commits one placement with the current flip', () => {
     placeOpeningAt('w', 2)
     const { doc, past } = useHouse.getState()
-    expect(Object.values(doc.openings)).toEqual([expect.objectContaining({ wallId: 'w', fill: 'door', width: 0.9, height: 2.1, sill: 0, offset: 2, flip: true })])
+    expect(Object.values(doc.openings)).toEqual([
+      expect.objectContaining({
+        wallId: 'w',
+        fill: 'door',
+        width: 0.9,
+        height: 2.1,
+        sill: 0,
+        offset: 2,
+        flip: true,
+        frame: { kind: 'painted', color: '#f6f1e7' },
+        leaf: { kind: 'wood', color: '#b98a5e' },
+      }),
+    ])
     expect(past.map((entry) => entry.label)).toEqual(['Place door'])
   })
 

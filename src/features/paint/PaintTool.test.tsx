@@ -16,7 +16,11 @@ const HEIGHT = 2.7
 
 /** A 2.5 m ground with wall `g`, and a 2.7 m level 'l1' with a straight wall `u` and a curved one `c`. */
 function twoStoreys(): HouseDoc {
-  const doc = docWith({ g: [-4, -3, 4, -3], u: [-4, 3, 4, 3], c: [-4, 7, 4, 7] })
+  const doc = docWith({
+    g: [-4, -3, 4, -3],
+    u: [-4, 3, 4, 3],
+    c: [-4, 7, 4, 7],
+  })
   doc.levels = [
     { id: 'ground', height: BASE },
     { id: 'l1', height: HEIGHT },
@@ -38,7 +42,13 @@ const onUpper: World = [1, BASE + HEIGHT, 3]
 beforeEach(async () => {
   vi.stubGlobal('window', new EventTarget())
   useHouse.getState().load(twoStoreys())
-  useUI.setState({ tool: 'paint', selection: null, cutaway: 'up', activeLevelId: 'l1', paintColor: 'sage' })
+  useUI.setState({
+    tool: 'paint',
+    selection: null,
+    cutaway: 'up',
+    activeLevelId: 'l1',
+    paintFinish: { kind: 'plaster', color: 'sage' },
+  })
   rig = await mountScene(
     <>
       <WallsLayer />
@@ -75,7 +85,10 @@ describe('paint per level', () => {
     expect(useHouse.getState().past).toHaveLength(0)
     await rig.click(onUpper)
     const { walls } = useHouse.getState().doc
-    expect(Object.values(walls.u.paint)).toContain('sage')
+    expect(Object.values(walls.u.finish)).toContainEqual({
+      kind: 'plaster',
+      color: 'sage',
+    })
     expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Paint wall'])
   })
 

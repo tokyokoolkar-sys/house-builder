@@ -2,10 +2,11 @@
 import { act } from 'react'
 import { Mesh, MeshStandardMaterial, Texture } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUTO_FLOOR_Y, FLOOR_Y, SLAB_THICKNESS, WALL_COLOR_HEX } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import { AUTO_FLOOR_Y, FLOOR_Y, SLAB_THICKNESS, PALETTE_HEX } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
-import type { FloorMaterial, HouseDoc, ToolId, Wall } from '../../core/types'
+import type { FloorFinishKind, HouseDoc, ToolId, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
@@ -16,7 +17,10 @@ import { wallSnapTargets } from './shape'
 import { SLAB_PROUD } from './slab'
 
 // There is no canvas to paint the textures on here.
-vi.mock('./textures', () => ({ floorTexture: () => new Texture(), floorThumbnail: () => '' }))
+vi.mock('./textures', () => ({
+  floorTexture: () => new Texture(),
+  floorThumbnail: () => '',
+}))
 
 const BASE = 2.5
 const ROOM: [number, number][] = [
@@ -29,7 +33,17 @@ const ROOM: [number, number][] = [
 const room = (levelId: string): Wall[] =>
   ROOM.map(([x, z], i) => {
     const [x2, z2] = ROOM[(i + 1) % 4]
-    return { id: `${levelId}${i}`, levelId, a: { x, z }, b: { x: x2, z: z2 }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+    return {
+      id: `${levelId}${i}`,
+      levelId,
+      a: { x, z },
+      b: { x: x2, z: z2 },
+      bulge: 0,
+      finish: {
+        left: { kind: 'plaster', color: 'chalk' },
+        right: { kind: 'plaster', color: 'chalk' },
+      },
+    }
   })
 
 /** A 2.5 m ground and a level above, each with the same 8 × 8 room. */
@@ -43,12 +57,12 @@ function twoStoreys(): HouseDoc {
   return doc
 }
 
-const drawnFloor = (id: string, levelId: string, material: FloorMaterial, x1: number, x2: number) => ({
+const drawnFloor = (id: string, levelId: string, kind: FloorFinishKind, x1: number, x2: number) => ({
   id,
   levelId,
-  material,
+  finish: DEFAULT_FINISH.floor(kind),
   height: 0,
-  sidePaint: 'chalk' as const,
+  sideFinish: { kind: 'plaster', color: 'chalk' } as const,
   nodes: [
     { x: x1, z: -1 },
     { x: x2, z: -1 },
@@ -78,18 +92,31 @@ function topArea(mesh: Mesh): number {
   let area = 0
   for (let i = mesh.geometry.groups[0].start; i < mesh.geometry.groups[0].count; i += 3) {
     area +=
-      ((p.getZ(i + 1) - p.getZ(i)) * (p.getX(i + 2) - p.getX(i)) - (p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i))) / 2
+      ((p.getZ(i + 1) - p.getZ(i)) * (p.getX(i + 2) - p.getX(i)) -
+        (p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i))) /
+      2
   }
   return area
 }
 
 const ground = { onClick: vi.fn() }
-const spy = { height: 0, handlers: { current: ground }, point: { current: null } }
+const spy = {
+  height: 0,
+  handlers: { current: ground },
+  point: { current: null },
+}
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
   vi.clearAllMocks()
-  useUI.setState({ tool: 'select', selection: null, hoveredNode: null, toasts: [], activeLevelId: 'ground', floorMaterial: 'tile' })
+  useUI.setState({
+    tool: 'select',
+    selection: null,
+    hoveredNode: null,
+    toasts: [],
+    activeLevelId: 'ground',
+    floorMaterial: 'tile',
+  })
 })
 afterEach(async () => {
   await rig.unmount()
@@ -102,7 +129,7 @@ describe('automatic floors per level', () => {
     await open('ground')
     expect(slabs()).toHaveLength(0)
     expect(flats()).toHaveLength(1)
-    expect(flats()[0].material).toBe(floorMaterial('oak'))
+    expect(flats()[0].material).toBe(floorMaterial(DEFAULT_FINISH.floor('oak')))
     const box = worldBox(flats()[0])
     expect([box.min.y, box.max.y]).toEqual([expect.closeTo(AUTO_FLOOR_Y), expect.closeTo(AUTO_FLOOR_Y)])
     expect(box.max.x).toBeCloseTo(4)
@@ -116,9 +143,9 @@ describe('automatic floors per level', () => {
     expect(box.max.y).toBeCloseTo(BASE + AUTO_FLOOR_Y)
     expect(box.max.x).toBeCloseTo(4 + 0.075 + SLAB_PROUD, 4)
     expect(box.min.z).toBeCloseTo(-4 - 0.075 - SLAB_PROUD, 4)
-    expect(topOf(slab)).toBe(floorMaterial('oak'))
+    expect(topOf(slab)).toBe(floorMaterial(DEFAULT_FINISH.floor('oak')))
     const [, chalk] = slab.material as MeshStandardMaterial[]
-    expect(`#${chalk.color.getHexString()}`).toBe(WALL_COLOR_HEX.chalk)
+    expect(`#${chalk.color.getHexString()}`).toBe(PALETTE_HEX.chalk)
     expect([slab.castShadow, slab.receiveShadow]).toEqual([true, true])
   })
 
@@ -127,7 +154,14 @@ describe('automatic floors per level', () => {
     const whole = topArea(slabs()[0])
     await act(async () =>
       useHouse.getState().commit('Place stair', (draft) => {
-        draft.stairs.s = { id: 's', levelId: 'ground', at: { x: -3, z: 0 }, dir: 0, width: 1 }
+        draft.stairs.s = {
+          id: 's',
+          levelId: 'ground',
+          at: { x: -3, z: 0 },
+          dir: 0,
+          width: 1,
+          finish: { kind: 'wood', color: '#be9060' },
+        }
       }),
     )
     // 2.5 m rises in 14 steps: 13 treads of 0.28 m.
@@ -148,8 +182,8 @@ describe('drawn floors per level', () => {
     doc.floors.u = drawnFloor('u', 'l1', 'tile', 3, 6)
     return doc
   }
-  const stone = () => flats().filter((m) => m.material === floorMaterial('stone'))
-  const tile = () => slabs().filter((m) => topOf(m) === floorMaterial('tile'))
+  const stone = () => flats().filter((m) => m.material === floorMaterial(DEFAULT_FINISH.floor('stone')))
+  const tile = () => slabs().filter((m) => topOf(m) === floorMaterial(DEFAULT_FINISH.floor('tile')))
 
   it('leaves a ground floor flat at its height', async () => {
     await open('ground', furnished())
@@ -162,13 +196,20 @@ describe('drawn floors per level', () => {
     const box = worldBox(tile()[0])
     expect([box.min.y, box.max.y]).toEqual([expect.closeTo(BASE - SLAB_THICKNESS), expect.closeTo(BASE + FLOOR_Y)])
     expect(box.max.x).toBeCloseTo(6)
-    const auto = slabs().find((m) => topOf(m) === floorMaterial('oak'))!
+    const auto = slabs().find((m) => topOf(m) === floorMaterial(DEFAULT_FINISH.floor('oak')))!
     expect(box.max.y).toBeGreaterThan(worldBox(auto).max.y)
   })
 
   it('cuts a stair out of a drawn slab too', async () => {
     const doc = furnished()
-    doc.stairs.s = { id: 's', levelId: 'ground', at: { x: 4, z: 0 }, dir: 0, width: 1 }
+    doc.stairs.s = {
+      id: 's',
+      levelId: 'ground',
+      at: { x: 4, z: 0 },
+      dir: 0,
+      width: 1,
+      finish: { kind: 'wood', color: '#be9060' },
+    }
     await open('l1', doc)
     // The 3 × 2 slab loses the part of the stair from x = 4 to 6, 1 m wide.
     expect(topArea(tile()[0])).toBeCloseTo(6 - 2, 3)
@@ -230,7 +271,12 @@ describe('drawn floors per level', () => {
 
   it("drags a node on the level's own plane, snapping to that level's walls only", async () => {
     const doc = furnished()
-    doc.walls.low = { ...doc.walls.ground0, id: 'low', a: { x: 6.2, z: 1.8 }, b: { x: 6.2, z: 5 } }
+    doc.walls.low = {
+      ...doc.walls.ground0,
+      id: 'low',
+      a: { x: 6.2, z: 1.8 },
+      b: { x: 6.2, z: 5 },
+    }
     await open('l1', doc)
     await rig.click([5, BASE + FLOOR_Y, 0])
     const handle = rig.find(isMesh).filter((m) => m.geometry.type === 'CircleGeometry')[2]
@@ -261,7 +307,7 @@ describe('the floor tool upstairs', () => {
     expect(added()).toMatchObject([
       {
         levelId: 'l1',
-        material: 'tile',
+        finish: { kind: 'tile', color: '#e8dcc6' },
         nodes: [
           { x: -8, z: -6 },
           { x: 8, z: -6 },

@@ -6,7 +6,14 @@ import { useUI } from '../../core/ui'
 import { editStairWidth, placeStair, rotateStair } from './stairEdit'
 import { STAIR_REFUSED } from './stairRules'
 
-const stair: Stair = { id: 's1', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1 }
+const stair: Stair = {
+  id: 's1',
+  levelId: 'ground',
+  at: { x: 0, z: 0 },
+  dir: 0,
+  width: 1,
+  finish: { kind: 'wood', color: '#be9060' },
+}
 
 beforeEach(() => {
   useUI.setState({ toasts: [] })
@@ -22,21 +29,53 @@ const saved = () => useHouse.getState().doc.stairs.s1
 /** A wall along z = at on the ground. */
 function addWall(z: number) {
   useHouse.getState().commit('Wall', (draft) => {
-    draft.walls.w1 = { id: 'w1', levelId: 'ground', a: { x: -3, z }, b: { x: 6, z }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+    draft.walls.w1 = {
+      id: 'w1',
+      levelId: 'ground',
+      a: { x: -3, z },
+      b: { x: 6, z },
+      bulge: 0,
+      finish: {
+        left: { kind: 'plaster', color: 'chalk' },
+        right: { kind: 'plaster', color: 'chalk' },
+      },
+    }
   })
 }
 
 describe('placeStair', () => {
   it('places a valid stair as one commit', () => {
-    expect(placeStair({ levelId: 'ground', at: { x: -5, z: 5 }, dir: 1, width: 1.1 })).toBe(true)
+    expect(
+      placeStair({
+        levelId: 'ground',
+        at: { x: -5, z: 5 },
+        dir: 1,
+        width: 1.1,
+        finish: { kind: 'wood', color: '#be9060' },
+      }),
+    ).toBe(true)
 
     expect(labels()).toEqual(['Place stair'])
     const placed = Object.values(useHouse.getState().doc.stairs).find((s) => s.id !== 's1')
-    expect(placed).toMatchObject({ levelId: 'ground', at: { x: -5, z: 5 }, dir: 1, width: 1.1 })
+    expect(placed).toMatchObject({
+      levelId: 'ground',
+      at: { x: -5, z: 5 },
+      dir: 1,
+      width: 1.1,
+      finish: { kind: 'wood', color: '#be9060' },
+    })
   })
 
   it('does nothing for an invalid stair', () => {
-    expect(placeStair({ levelId: 'ground', at: { x: 11, z: 0 }, dir: 0, width: 1 })).toBe(false)
+    expect(
+      placeStair({
+        levelId: 'ground',
+        at: { x: 11, z: 0 },
+        dir: 0,
+        width: 1,
+        finish: { kind: 'wood', color: '#be9060' },
+      }),
+    ).toBe(false)
 
     expect(labels()).toEqual([])
     expect(toasts()).toEqual([])

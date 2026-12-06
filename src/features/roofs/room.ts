@@ -3,6 +3,7 @@ import { signedArea } from '../../core/geometry'
 import type { Id, RoofShape, Vec2 } from '../../core/types'
 import { curveLength, curvePointAt, type Room } from '../walls'
 import { edgeOf, pointInPolygon } from './outline'
+import { DEFAULT_FINISH } from '../../core/finishes'
 
 /** The room under the point; where rooms nest, the smallest. */
 export function roomAt(point: Vec2, rooms: readonly Room[]): Room | null {
@@ -17,7 +18,10 @@ export function roomAt(point: Vec2, rooms: readonly Room[]): Room | null {
  * corner in its middle.
  */
 export function roofOutlineOfRoom({ nodes, bulges }: Room['outline']): Room['outline'] {
-  const copy = { nodes: nodes.map((p) => ({ x: p.x, z: p.z })), bulges: [...bulges] }
+  const copy = {
+    nodes: nodes.map((p) => ({ x: p.x, z: p.z })),
+    bulges: [...bulges],
+  }
   const straight = copy.bulges.indexOf(0)
   if (copy.nodes.length !== 2 || straight < 0) return copy
   const edge = edgeOf(copy.nodes, copy.bulges, straight)
@@ -26,7 +30,8 @@ export function roofOutlineOfRoom({ nodes, bulges }: Room['outline']): Room['out
   return copy
 }
 
-export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges'>
+/** Finishes are not chosen in the tool: a new roof gets the default ones, set later in its card. */
+export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges' | 'slopes' | 'ends'>
 
 export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, choices: NewRoofChoices): RoofShape {
   const { levelId, style, pitchDeg, ridgeAlongFirstEdge, overhang, baseOffset, slabThickness } = choices
@@ -41,5 +46,7 @@ export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: reado
     overhang,
     baseOffset,
     slabThickness,
+    slopes: DEFAULT_FINISH.slopes(style === 'flat'),
+    ends: DEFAULT_FINISH.ends(style === 'flat'),
   }
 }

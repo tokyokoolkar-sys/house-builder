@@ -12,7 +12,10 @@ const wall = (x1: number, z1: number, x2: number, z2: number, bulge = 0): Wall =
   a: at(x1, z1),
   b: at(x2, z2),
   bulge,
-  paint: { left: 'chalk', right: 'chalk' },
+  finish: {
+    left: { kind: 'plaster', color: 'chalk' },
+    right: { kind: 'plaster', color: 'chalk' },
+  },
 })
 
 const square = rect(0, 0, 4, 4)
@@ -81,7 +84,13 @@ describe('railingRuns', () => {
 })
 
 describe('voidRuns', () => {
-  const half: Void = { id: 'v', levelId: 'l1', nodes: rect(0, -2, 3, 2), railing: true }
+  const half: Void = {
+    id: 'v',
+    levelId: 'l1',
+    nodes: rect(0, -2, 3, 2),
+    railing: true,
+    railingFinish: { kind: 'metal', color: '#6e757d' },
+  }
   const edges = (doc: HouseDoc, shape = half) => voidRuns(doc, shape)
 
   it('rails only the open edge of a void that covers half a room', () => {
@@ -89,7 +98,13 @@ describe('voidRuns', () => {
   })
 
   it('has none while the railing is off', () => {
-    expect(edges(house(), { ...half, railing: false })).toEqual([])
+    expect(
+      edges(house(), {
+        ...half,
+        railing: false,
+        railingFinish: { kind: 'metal', color: '#6e757d' },
+      }),
+    ).toEqual([])
   })
 
   it('ignores walls of other levels, and counts a tall wall rising from below', () => {
@@ -101,8 +116,20 @@ describe('voidRuns', () => {
 
   it('stands no railing between two voids that share an edge', () => {
     const doc = house()
-    doc.voids.w = { id: 'w', levelId: 'l1', nodes: rect(-1, -1, 0, 1), railing: true }
-    const east: Void = { id: 'e', levelId: 'l1', nodes: rect(0, -1, 1, 1), railing: true }
+    doc.voids.w = {
+      id: 'w',
+      levelId: 'l1',
+      nodes: rect(-1, -1, 0, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
+    const east: Void = {
+      id: 'e',
+      levelId: 'l1',
+      nodes: rect(0, -1, 1, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     doc.voids.e = east
     const runs = [...edges(doc, doc.voids.w), ...edges(doc, east)]
     expect(runs.some(([a, b]) => a.x === 0 && b.x === 0)).toBe(false)
@@ -112,8 +139,20 @@ describe('voidRuns', () => {
 
   it('takes the side from the winding, so a void thinner than the look past the edge is railed right', () => {
     const doc = house()
-    doc.voids.a = { id: 'a', levelId: 'l1', nodes: rect(-1, -1, 1, 1), railing: true }
-    const thin: Void = { id: 'b', levelId: 'l1', nodes: rect(-1, 1, 1, 1.1), railing: true }
+    doc.voids.a = {
+      id: 'a',
+      levelId: 'l1',
+      nodes: rect(-1, -1, 1, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
+    const thin: Void = {
+      id: 'b',
+      levelId: 'l1',
+      nodes: rect(-1, 1, 1, 1.1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     doc.voids.b = thin
     const onLine = (z: number) => (run: [{ z: number }, { z: number }]) => run[0].z === z && run[1].z === z
     expect(edges(doc, thin).some(onLine(1))).toBe(false)
@@ -123,15 +162,35 @@ describe('voidRuns', () => {
 
   it('stands none for a void inside a bigger void', () => {
     const doc = house()
-    doc.voids.big = { id: 'big', levelId: 'l1', nodes: rect(-2, -1.5, 2, 1.5), railing: true }
-    expect(edges(doc, { id: 'small', levelId: 'l1', nodes: rect(-1, -1, 1, 1), railing: true })).toEqual([])
+    doc.voids.big = {
+      id: 'big',
+      levelId: 'l1',
+      nodes: rect(-2, -1.5, 2, 1.5),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
+    expect(
+      edges(doc, {
+        id: 'small',
+        levelId: 'l1',
+        nodes: rect(-1, -1, 1, 1),
+        railing: true,
+        railingFinish: { kind: 'metal', color: '#6e757d' },
+      }),
+    ).toEqual([])
   })
 
   it('stops where the floor stops: past the room, or at a stair hole', () => {
     const doc = house()
     // Reaches past the east wall: rails only up to the slab edge.
     const EDGE = 3 + WALL_THICKNESS / 2 + SLAB_PROUD
-    const past: Void = { id: 'p', levelId: 'l1', nodes: rect(1, -1, 4, 1), railing: true }
+    const past: Void = {
+      id: 'p',
+      levelId: 'l1',
+      nodes: rect(1, -1, 4, 1),
+      railing: true,
+      railingFinish: { kind: 'metal', color: '#6e757d' },
+    }
     for (const [a, b] of edges(doc, past)) {
       expect(Math.max(a.x, b.x)).toBeLessThanOrEqual(EDGE + 1e-3)
     }

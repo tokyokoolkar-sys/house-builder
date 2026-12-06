@@ -1,6 +1,6 @@
 // The roof's materials, shared by every roof. Created on first use, since the shingle texture needs a canvas.
 import { DoubleSide, MeshStandardMaterial, type CanvasTexture } from 'three'
-import { COLOR_INVALID, INVALID_OPACITY, WALL_COLOR_HEX } from '../../core/constants'
+import { COLOR_INVALID, INVALID_OPACITY, PALETTE_HEX } from '../../core/constants'
 import { shingleTexture } from './shingles'
 
 const SLAB = '#b9ab97'
@@ -30,11 +30,29 @@ function materials(key: string, { invalid, ghost }: { invalid: boolean; ghost: b
   const tint = (base: string) => (invalid ? COLOR_INVALID : base)
   const set: RoofMaterials = {
     slab: [
-      new MeshStandardMaterial({ color: tint(SLAB), roughness: 0.95, ...common }),
-      new MeshStandardMaterial({ color: tint(TRIM), roughness: 0.95, ...common }),
+      new MeshStandardMaterial({
+        color: tint(SLAB),
+        roughness: 0.95,
+        ...common,
+      }),
+      new MeshStandardMaterial({
+        color: tint(TRIM),
+        roughness: 0.95,
+        ...common,
+      }),
     ],
-    slope: new MeshStandardMaterial({ color: tint(SHINGLE), map: texture, roughness: 0.9, ...common }),
-    ends: new MeshStandardMaterial({ color: tint(WALL_COLOR_HEX.chalk), roughness: 0.92, side: DoubleSide, ...common }),
+    slope: new MeshStandardMaterial({
+      color: tint(SHINGLE),
+      map: texture,
+      roughness: 0.9,
+      ...common,
+    }),
+    ends: new MeshStandardMaterial({
+      color: tint(PALETTE_HEX.chalk),
+      roughness: 0.92,
+      side: DoubleSide,
+      ...common,
+    }),
   }
   sets.set(key, set)
   return set
