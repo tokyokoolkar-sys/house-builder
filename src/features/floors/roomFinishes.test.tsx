@@ -4,6 +4,7 @@ import { Mesh, MeshStandardMaterial } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SLAB_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, RoomFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -82,10 +83,11 @@ describe('a room with a finish', () => {
     expect(ceilings()).toHaveLength(1)
     expect(ceiling.material).toBe(slabEdgeFor({ kind: 'brick', color: 'sky' }))
     expect(hex(ceiling.material)).toBe('9cbcd0')
-    // Just under the slab's underside, which hangs SLAB_THICKNESS below the upper level's floor.
+    // Just under the slab's underside, which hangs SLAB_THICKNESS below the upper level's floor, wherever that is.
+    const underside = levelBase(useHouse.getState().doc, 'l1') - SLAB_THICKNESS
     const box = worldBox(ceiling)
-    expect(box.min.y).toBeLessThan(BASE - SLAB_THICKNESS)
-    expect(box.min.y).toBeCloseTo(BASE - SLAB_THICKNESS, 2)
+    expect(box.min.y).toBeLessThan(underside)
+    expect(box.min.y).toBeCloseTo(underside, 2)
     expect(box.max.x).toBeCloseTo(4, 3)
   })
 
