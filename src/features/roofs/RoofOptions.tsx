@@ -3,8 +3,8 @@ import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { isRectangle } from './geometry'
 import { useRoofDraft, type RoofMode } from './roofDraft'
-import { RoofSlider } from './RoofSlider'
-import { slidersFor, type SettingKey } from './sliders'
+import type { FieldKey } from './fields'
+import { RoofFields } from './RoofFields'
 import { useToolChoices } from './toolChoices'
 import './roofs.css'
 
@@ -16,9 +16,10 @@ function chooseMode(mode: RoofMode): void {
   if (mode === 'points' && useUI.getState().roofStyle === 'cone') useUI.getState().setRoofStyle('flat')
 }
 
-function setSetting(key: SettingKey, value: number): void {
+function setSetting(key: FieldKey, value: number): void {
   const ui = useUI.getState()
   if (key === 'pitchDeg') ui.setRoofPitchDeg(value)
+  else if (key === 'pitchDegB') ui.setRoofPitchDegB(value)
   else ui.setRoofSettings({ [key]: value })
 }
 
@@ -63,9 +64,17 @@ export function RoofOptions() {
           Cone
         </OptionButton>
       </OptionGroup>
-      {slidersFor(style).map(({ key, ...slider }) => (
-        <RoofSlider key={key} {...slider} value={choices[key]} onChange={(value) => setSetting(key, value)} />
-      ))}
+      <RoofFields
+        style={style}
+        values={{
+          overhang: choices.overhang,
+          baseOffset: choices.baseOffset,
+          slabThickness: choices.slabThickness,
+          pitchDeg: choices.pitchDeg,
+          pitchDegB: choices.pitchDegB,
+        }}
+        onChange={setSetting}
+      />
       {style === 'gable' ? <p className="roof-hint">R turns the ridge</p> : null}
       <p>
         {mode === 'room' ? 'Click inside a closed room to roof it.' : 'Click to set points. Enter closes the shape.'}

@@ -36,5 +36,7 @@ export function restyled(roof: RoofShape, style: RoofStyle): RoofShape {
   let slopes = sameFinish(roof.slopes, DEFAULT_FINISH.slopes(wasFlat)) ? DEFAULT_FINISH.slopes(flat) : roof.slopes
   if (!flat && slopes.kind === 'membrane') slopes = withKind(slopes, 'shingle', NATURAL.roof)
   const ends = sameFinish(roof.ends, DEFAULT_FINISH.ends(wasFlat)) ? DEFAULT_FINISH.ends(flat) : roof.ends
-  return { ...roof, style, slopes, ends }
+  // A cone has one overhang, so every edge takes the largest; its one pitch is slope A's, and B follows.
+  const overhangs = style === 'cone' ? roof.overhangs.map(() => Math.max(...roof.overhangs)) : roof.overhangs
+  return { ...roof, style, slopes, ends, overhangs, pitchDegB: style === 'cone' ? roof.pitchDeg : roof.pitchDegB }
 }

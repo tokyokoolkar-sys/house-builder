@@ -1,6 +1,5 @@
-// The selected roof's card: its style and settings. A button press is one commit,
-// and so is a slider, when it is let go.
-import { useEffect } from 'react'
+// The selected roof's card: its style and settings. A button press or a value typed into a field
+// is one commit, like an arrow dragged and let go.
 import { roofEndsPart, roofSlopesPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { RoofShape, RoofStyle } from '../../core/types'
@@ -8,10 +7,10 @@ import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { commitRoof, restyled } from './edit'
-import { useRoofDraft } from './roofDraft'
+import { fieldsFor, withField, type FieldKey } from './fields'
+import { useRoofDraft, selectedEdgeOf } from './roofDraft'
 import { styleFits } from './roofGeometry'
-import { RoofSlider } from './RoofSlider'
-import { slidersFor, type SettingKey } from './sliders'
+import { RoofFields } from './RoofFields'
 import './roofs.css'
 
 const STYLES: { style: RoofStyle; label: string; needs?: string }[] = [
@@ -19,22 +18,6 @@ const STYLES: { style: RoofStyle; label: string; needs?: string }[] = [
   { style: 'gable', label: 'Gable', needs: 'needs 4 straight edges in a rectangle' },
   { style: 'cone', label: 'Cone', needs: 'needs a round outline' },
 ]
-
-/** Shows the slider's value on the roof; nothing is committed yet. */
-function preview(roof: RoofShape, key: SettingKey, value: number): void {
-  const { edit, setEdit } = useRoofDraft.getState()
-  const from = edit?.handle === null && edit.from.id === roof.id ? edit.from : roof
-  setEdit({ from, roof: { ...from, [key]: value }, handle: null })
-}
-
-/** Ends a slide: commits it, or with `apply` false drops it. */
-function release(label: string, apply: boolean): void {
-  const { edit, setEdit } = useRoofDraft.getState()
-  // A handle drag ends itself.
-  if (!edit || edit.handle !== null) return
-  setEdit(null)
-  if (apply) commitRoof(label, edit.from, edit.roof)
-}
 
 /** Slopes always; ends only where a roof has them (a cone has none). */
 function finishParts(roof: RoofShape): PickerPart[] {
@@ -44,9 +27,13 @@ function finishParts(roof: RoofShape): PickerPart[] {
 }
 
 function Card({ roof }: { roof: RoofShape }) {
+  // While an arrow is dragged the fields show its value too.
   const shown = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : roof))
-  // A slide cut short by a deselection or a tool switch commits nothing.
-  useEffect(() => () => release('', false), [])
+  const edge = useRoofDraft((s) => selectedEdgeOf(roof, s.selectedEdge))
+  const change = (key: FieldKey, value: number) => {
+    const label = fieldsFor(roof.style).find((field) => field.key === key)!.label.toLowerCase()
+    commitRoof(`Change roof ${label}`, roof, withField(roof, key, value, edge))
+  }
 
   return (
     <>
@@ -66,17 +53,20 @@ function Card({ roof }: { roof: RoofShape }) {
           )
         })}
       </OptionGroup>
-      {slidersFor(roof.style).map(({ key, ...slider }) => (
-        <RoofSlider
-          key={key}
-          {...slider}
-          value={shown[key]}
-          onChange={(value) => preview(roof, key, value)}
-          onRelease={() => release(`Change roof ${slider.label.toLowerCase()}`, true)}
-          onCancel={() => release('', false)}
-        />
-      ))}
-      <p>Drag the dots to reshape the roof. Double-click an edge dot to straighten it.</p>
+      <RoofFields
+        style={roof.style}
+        values={{
+          overhang: shown.overhangs[edge] ?? 0,
+          baseOffset: shown.baseOffset,
+          slabThickness: shown.slabThickness,
+          pitchDeg: shown.pitchDeg,
+          pitchDegB: shown.pitchDegB,
+        }}
+        // A cone's overhang is every edge's, so no edge is named.
+        edge={roof.style === 'cone' || roof.nodes.length < 2 ? undefined : edge}
+        onChange={change}
+      />
+      <p>Drag the arrows to size the roof, the dots to reshape it. Double-click an edge dot to straighten it.</p>
       <FinishPicker key={roof.id} parts={finishParts(roof)} />
     </>
   )

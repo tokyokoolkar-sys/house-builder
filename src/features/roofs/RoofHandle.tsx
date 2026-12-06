@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 import { Mesh, Vector3, type Intersection, type Raycaster } from 'three'
 import { useToolKey } from '../../core/toolKeys'
 import type { RoofShape } from '../../core/types'
-import type { Point3 } from './handles'
+import type { Point3 } from '../../scene/arrowMath'
 import { commitRoof } from './edit'
 import { useRoofDraft } from './roofDraft'
 
