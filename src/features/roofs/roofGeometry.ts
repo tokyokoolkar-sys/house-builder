@@ -28,13 +28,19 @@ export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhangs' | 'pitchD
   top?: number
   /** flat only: metres the edge reaches past the overhang, to keep it out of a wall face's plane */
   proud?: number
+  /**
+   * flat only: per edge, how far out from the drawn line the face of what holds it up lies
+   * (`edgeSupports`). Left out, a wall under every edge.
+   */
+  supports?: readonly number[]
 }
 
 /**
- * How far the roof's edge sits from its outline. The overhang is measured from the outer
- * wall face, so 0 is flush with it: half a wall thickness out from the outline.
+ * How far the roof's edge sits from its outline. The overhang is measured from the outer face of
+ * what holds the edge up, `support` out from the outline: by default a wall, so 0 is flush with its
+ * outer face, half a wall thickness out.
  */
-export const reachFromOutline = (overhang: number): number => overhang + WALL_THICKNESS / 2
+export const reachFromOutline = (overhang: number, support = WALL_THICKNESS / 2): number => overhang + support
 
 /**
  * A flat slab: the outline with each edge pushed out by its own overhang, extruded upward from the
@@ -48,13 +54,14 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
     slabThickness = FLAT_THICKNESS,
     top = WALL_HEIGHT,
     proud = 0,
+    supports,
   } = build
   // A shape point (x, y) becomes world (x, 0, -y) once the extrusion is turned
   // flat below, so the outline is passed in as (x, -z).
   const outline = offsetOutline(
     nodes,
     bulges,
-    overhangs.map((overhang) => reachFromOutline(overhang) + proud),
+    overhangs.map((overhang, i) => reachFromOutline(overhang, supports?.[i]) + proud),
   ).map((p) => new Vector2(p.x, -p.z))
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
   // It still has a position attribute: the selection outline and raycasting read it.
@@ -305,9 +312,9 @@ export const HUNG_ROOF_PROUD = 0.004
  * underside stays on its base (`top + baseOffset`) and the thickness grows upward. `underLevel`: another
  * level stands on the roof's level, so a flat roof is its terrace and its edge keeps clear of the walls.
  */
-export function roofGeometry(roof: RoofShape, top = WALL_HEIGHT, underLevel = false): BufferGeometry {
+export function roofGeometry(roof: RoofShape, top = WALL_HEIGHT, underLevel = false, supports?: readonly number[]): BufferGeometry {
   const style = drawnStyle(roof)
-  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0 }
+  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports }
   if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
   if (style === 'cone') return coneRoofGeometry(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, build)
   return flatRoofGeometry(roof.nodes, build)

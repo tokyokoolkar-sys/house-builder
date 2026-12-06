@@ -44,13 +44,14 @@ function centreOf(roof: RoofShape): Vec2 {
 
 /**
  * Edge i's overhang arrow: at the middle of the edge's eave line (an arc edge's arc middle, pushed
- * out), pointing straight out. `base` is the roof's base in the house. Null for an edge with no length.
+ * out), pointing straight out. `base` is the roof's base in the house; `support`, for a flat roof, how
+ * far out the face of what holds the edge up lies (`edgeSupports`). Null for an edge with no length.
  */
-export function overhangArrow(roof: RoofShape, index: number, base: number): ArrowSpec | null {
+export function overhangArrow(roof: RoofShape, index: number, base: number, support?: number): ArrowSpec | null {
   const edge = edgeOf(roof.nodes, roof.bulges, index)
   if (Math.hypot(edge.b.x - edge.a.x, edge.b.z - edge.a.z) === 0) return null
   const out = outward(roof, index)
-  const reach = reachFromOutline(roof.overhangs[index] ?? 0)
+  const reach = reachFromOutline(roof.overhangs[index] ?? 0, drawnStyle(roof) === 'flat' ? support : undefined)
   const middle = curvePointAt(edge, curveLength(edge) / 2)
   const direction = clean({ x: out.x, y: 0, z: out.z })
   const flatAt = { x: middle.x + out.x * reach, z: middle.z + out.z * reach }

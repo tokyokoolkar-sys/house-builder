@@ -14,6 +14,7 @@ import type { Point3, ValueRule } from '../../scene/arrowMath'
 import { curveLength, curvePointAt } from '../walls'
 import { snapInHouse } from './draft'
 import { commitRoof } from './edit'
+import { edgeSupports } from './edgeSupports'
 import { apexArrow, baseArrow, gablePitchArrow, overhangArrow, pitchAfterDrag, thicknessArrow, type ArrowSpec } from './arrows'
 import {
   BASE_RULE,
@@ -141,9 +142,12 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
   const baseOfDoc = (from: RoofShape) => baseOf(from, useHouse.getState().doc)
   const field = (key: FieldKey, edge = 0) => (from: RoofShape, value: number) => withField(from, key, value, edge)
   const arrows: React.ReactNode[] = []
+  // What holds up each edge: the eaves, and so the arrows, sit out from its face.
+  const doc = useHouse((s) => s.doc)
+  const supports = edgeSupports(doc, shown)
 
   shown.nodes.forEach((_, i) => {
-    const spec = overhangArrow(shown, i, base)
+    const spec = overhangArrow(shown, i, base, supports[i])
     if (!placed(spec)) return
     arrows.push(
       <RoofArrow
