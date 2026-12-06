@@ -95,13 +95,12 @@ function PlatformBody({ nodes, top, geometry, floor, surface }: { nodes: readonl
 // Everything here is measured from the floor's level, and the group stands it there.
 function FloorView({ floor }: { floor: FloorShape }) {
   const { base, relation } = useLevelPlace(floor.levelId)
-  // A floor below the active level is only a picture.
-  const active = relation === 'active'
+  // Any shown floor answers the select tool, whatever the active level.
   const selected = useUI((s) => s.selection?.kind === 'floor' && s.selection.id === floor.id)
-  const selecting = useUI((s) => active && s.tool === 'select')
+  const selecting = useUI((s) => s.tool === 'select') && relation !== 'above'
   const holes = useStairHoles(floor.levelId)
   const rank = useHouse((s) => platformRank(s.doc, floor.id))
-  const { drag, handlersFor } = useNodeDrag(floor, active)
+  const { drag, handlersFor } = useNodeDrag(floor, selecting)
   const nodes = drag ? drag.nodes : floor.nodes
   // A flat floor's top is FLOOR_Y, as it always was; a platform's top is its height.
   const top = platformTop(floor.height, rank)
@@ -122,7 +121,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const surface: Surface = {
     onClick: selecting ? select : undefined,
     // Always passed, so that an inert floor can become pickable again.
-    raycast: active ? Mesh.prototype.raycast : noRaycast,
+    raycast: selecting ? Mesh.prototype.raycast : noRaycast,
   }
 
   return (

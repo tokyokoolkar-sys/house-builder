@@ -106,13 +106,13 @@ function DragFill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean
 // Everything here is measured from the void's level, and the group stands it there.
 function VoidView({ shape }: { shape: Void }) {
   const { base, relation } = useLevelPlace(shape.levelId)
-  // Under any other tool, and from any other level, a void neither answers nor shows.
-  const selecting = useUI((s) => s.tool === 'select') && relation === 'active'
+  // Under any other tool a void neither answers nor shows; under select it does from any shown level.
+  const selecting = useUI((s) => s.tool === 'select') && relation !== 'above'
   const selected = useUI((s) => s.selection?.kind === 'void' && s.selection.id === shape.id)
   if (relation === 'above') return null
   return (
     <group position-y={base}>
-      <Railing shape={shape} pickable={relation === 'active'} />
+      <Railing shape={shape} pickable={relation === 'active' || selecting} />
       {selecting ? <PickSurface id={shape.id} nodes={shape.nodes} /> : null}
       {/* Unmounted by leaving its level or the select tool, which abandons a drag. */}
       {selecting && selected ? <Selected shape={shape} /> : null}

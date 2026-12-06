@@ -117,18 +117,17 @@ describe('walls below the active level', () => {
   const onLower: World = [1, GROUND_HEIGHT, -3]
   const onUpper: World = [1, GROUND_HEIGHT + UPPER_HEIGHT, 3]
 
-  it('lets a click through to the ground, while active walls take it', async () => {
+  it("answer the select tool as the active level's walls do", async () => {
     await open('l1')
     groundSubscribers.add(spy)
     await rig.click(onLower)
-    expect(useUI.getState().selection).toBeNull()
-    expect(ground.onClick).toHaveBeenCalledOnce()
+    expect(useUI.getState().selection).toEqual({ kind: 'wall', id: 'g' })
     await rig.click(onUpper)
     expect(useUI.getState().selection).toEqual({ kind: 'wall', id: 'u' })
-    expect(ground.onClick).toHaveBeenCalledOnce()
+    expect(ground.onClick).not.toHaveBeenCalled()
   })
 
-  it('stops answering when the level changes over it, and answers again on the way back', async () => {
+  it('keep answering the select tool as the level changes over them and back', async () => {
     await open('ground')
     groundSubscribers.add(spy)
     const onGround: World = [1, GROUND_HEIGHT, -3]
@@ -136,18 +135,20 @@ describe('walls below the active level', () => {
     expect(useUI.getState().selection?.id).toBe('g')
     await act(async () => useUI.getState().setActiveLevel('l1'))
     await rig.click(onGround)
-    expect(useUI.getState().selection).toBeNull()
-    expect(ground.onClick).toHaveBeenCalledOnce()
+    expect(useUI.getState().selection?.id).toBe('g')
     await act(async () => useUI.getState().setActiveLevel('ground'))
     await rig.click(onGround)
     expect(useUI.getState().selection?.id).toBe('g')
-    expect(ground.onClick).toHaveBeenCalledOnce()
+    expect(ground.onClick).not.toHaveBeenCalled()
   })
 
-  it('cannot be hit by any ray', async () => {
-    await open('l1')
+  it('cannot be hit by any ray under a building tool, and can again under select', async () => {
+    await open('l1', 'wall')
     const hits = walls().filter((mesh) => mesh.raycast !== Mesh.prototype.raycast)
     expect(hits).toHaveLength(1)
+    await act(async () => useUI.getState().setTool('select'))
+    expect(walls().every((mesh) => mesh.raycast === Mesh.prototype.raycast)).toBe(true)
+    await act(async () => useUI.getState().setTool('wall'))
     await act(async () => useUI.getState().setActiveLevel('ground'))
     expect(walls().every((mesh) => mesh.raycast === Mesh.prototype.raycast)).toBe(true)
   })
@@ -170,12 +171,13 @@ describe('walls below the active level', () => {
     expect(onClick.mock.lastCall![0].y).toBeCloseTo(UPPER_HEIGHT)
   })
 
-  it('shows no selection highlight and no bend handle', async () => {
+  it("show the selection highlight, and the bend handle on the wall's own top", async () => {
     await open('l1')
     await act(async () => useUI.setState({ selection: { kind: 'wall', id: 'g' } }))
     const glows = walls().flatMap((m) => (m.material as MeshStandardMaterial[]).map((one) => one.emissiveIntensity > 0))
-    expect(glows).not.toContain(true)
-    expect(named('bend-handle')).toHaveLength(0)
+    expect(glows).toContain(true)
+    const [handle] = named('bend-handle')
+    expect(handle.position.y).toBeCloseTo(GROUND_HEIGHT)
   })
 })
 

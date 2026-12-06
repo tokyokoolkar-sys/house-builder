@@ -36,9 +36,9 @@ function ColumnMesh({ column }: { column: Column }) {
   const drawn = useColumnDrag((s) => (s.drag?.id === column.id ? s.drag.column : column))
   const cutaway = useUI((s) => s.cutaway)
   const selected = useUI((s) => s.selection?.kind === 'column' && s.selection.id === column.id)
-  // A column stands on its level's floor. Only the active level's columns take the pointer, and only they are cut.
+  // A column stands on its level's floor. Any shown column answers the select tool; only the active level's are cut.
   const place = useLevelPlace(column.levelId)
-  const selecting = useUI((s) => s.tool === 'select') && place.relation === 'active'
+  const selecting = useUI((s) => s.tool === 'select') && place.relation !== 'above'
   const height = visibleHeight(drawn.height, cutaway, place.relation === 'active')
 
   const select = (event: ThreeEvent<MouseEvent>) => {

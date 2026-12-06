@@ -174,21 +174,22 @@ describe('drawn floors per level', () => {
     expect(topArea(tile()[0])).toBeCloseTo(6 - 2, 3)
   })
 
-  it('shows a lower floor but lets it be neither hit nor selected', async () => {
+  it('lets the select tool pick a lower floor, with its handles on its own level; other tools pass through', async () => {
     await open('l1', furnished())
     groundSubscribers.add(spy)
     expect(stone()).toHaveLength(1)
-    expect(stone()[0].raycast).not.toBe(Mesh.prototype.raycast)
-    await act(async () => useUI.setState({ selection: { kind: 'floor', id: 'g' } }))
-    // No handles for it.
-    expect(rig.find(isMesh).filter((m) => m.geometry.type === 'CircleGeometry')).toHaveLength(0)
-    await act(async () => useUI.setState({ selection: null }))
+    expect(stone()[0].raycast).toBe(Mesh.prototype.raycast)
     await rig.click([-2, FLOOR_Y, 0])
-    expect(useUI.getState().selection).toBeNull()
-    expect(ground.onClick).toHaveBeenCalled()
+    expect(useUI.getState().selection).toEqual({ kind: 'floor', id: 'g' })
+    expect(ground.onClick).not.toHaveBeenCalled()
+    const handles = rig.find(isMesh).filter((m) => m.geometry.type === 'CircleGeometry')
+    expect(handles.length).toBeGreaterThan(0)
+    for (const handle of handles) expect(handle.getWorldPosition(handle.position.clone()).y).toBeLessThan(BASE)
+    await act(async () => useUI.getState().setTool('floor'))
+    expect(stone()[0].raycast).not.toBe(Mesh.prototype.raycast)
   })
 
-  it('stops answering when the level changes over it, and answers again on the way back', async () => {
+  it('keeps answering the select tool as the level changes over it and back', async () => {
     await open('ground', furnished())
     groundSubscribers.add(spy)
     const onFloor: [number, number, number] = [-2, FLOOR_Y, 0]
@@ -196,10 +197,11 @@ describe('drawn floors per level', () => {
     expect(useUI.getState().selection?.id).toBe('g')
     await act(async () => useUI.getState().setActiveLevel('l1'))
     await rig.click(onFloor)
-    expect(useUI.getState().selection).toBeNull()
+    expect(useUI.getState().selection?.id).toBe('g')
     await act(async () => useUI.getState().setActiveLevel('ground'))
     await rig.click(onFloor)
     expect(useUI.getState().selection?.id).toBe('g')
+    expect(ground.onClick).not.toHaveBeenCalled()
   })
 
   it('abandons a node drag when the level changes under it', async () => {

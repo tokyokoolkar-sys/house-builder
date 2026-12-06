@@ -97,9 +97,9 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
   const cutHeight = useWallCutHeight(wallId)
-  // An opening stands on its wall's level. Below the active level it is drawn but inert.
+  // An opening stands on its wall's level. Below the active level it answers only the select tool.
   const place = useLevelPlace(wall.levelId)
-  const inert = place.relation === 'below'
+  const inert = place.relation === 'below' && tool !== 'select'
   const parts = useMemo(() => openingParts(opening, flip), [opening, flip])
   // Asked only of the selected one: a later change to the house may have left it too high.
   const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)

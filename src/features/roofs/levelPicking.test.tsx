@@ -28,7 +28,7 @@ beforeEach(() => {
   }
   doc.openings.x = { id: 'x', wallId: 'ground-0', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
   useHouse.getState().load(doc)
-  useUI.setState({ tool: 'select', selection: null, activeLevelId: 'ground' })
+  useUI.setState({ tool: 'paint', selection: null, activeLevelId: 'ground' })
 })
 afterEach(async () => {
   await rig.unmount()
@@ -36,7 +36,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('picks the ground roof, windows and walls again after a visit to the level above', async () => {
+it('lets the ground roof, windows and walls take rays again after a visit to the level above (paint tool)', async () => {
   rig = await mountScene(
     <>
       <WallsLayer />
@@ -50,4 +50,19 @@ it('picks the ground roof, windows and walls again after a visit to the level ab
   expect(pickable()).toBeLessThan(before)
   await act(async () => useUI.getState().setActiveLevel('ground'))
   expect(pickable()).toBe(before)
+})
+
+it('lets the select tool pick the ground roof, windows and walls from the level above', async () => {
+  useUI.setState({ tool: 'select' })
+  rig = await mountScene(
+    <>
+      <WallsLayer />
+      <OpeningsLayer />
+      <RoofsLayer />
+    </>,
+  )
+  const blind = () => rig.find(isMesh).filter((mesh) => mesh.raycast !== Mesh.prototype.raycast && mesh.visible).length
+  const before = blind()
+  await act(async () => useUI.getState().setActiveLevel('l1'))
+  expect(blind()).toBe(before)
 })

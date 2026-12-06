@@ -68,9 +68,11 @@ const MemoRoofMesh = memo(
 function LevelRoof({ roof }: { roof: RoofShape }) {
   const place = useLevelPlace(roof.levelId)
   const underLevel = useHouse((s) => hasLevelAbove(s.doc, roof.levelId))
+  // Below the active level a roof answers only the select tool.
+  const selecting = useUI((s) => s.tool === 'select')
   if (place.relation === 'above') return null
   return (
-    <MemoRoofMesh roof={roof} top={place.base + place.height} underLevel={underLevel} inert={place.relation === 'below'} />
+    <MemoRoofMesh roof={roof} top={place.base + place.height} underLevel={underLevel} inert={place.relation === 'below' && !selecting} />
   )
 }
 

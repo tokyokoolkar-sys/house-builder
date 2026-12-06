@@ -383,7 +383,7 @@ describe('the railing', () => {
     expect(boxes()).toHaveLength(0)
   })
 
-  it('is hidden above the active level, and shown but unpickable below it', async () => {
+  it('is hidden above the active level; below it answers the select tool only', async () => {
     await open({ level: 'ground' })
     expect(boxes()).toHaveLength(0)
     const doc = withVoid()
@@ -391,6 +391,9 @@ describe('the railing', () => {
     await act(async () => useHouse.getState().load(doc))
     await act(async () => useUI.getState().setActiveLevel('l2'))
     expect(boxes()).toHaveLength(20)
+    for (const box of boxes()) expect(box.raycast).toBe(Mesh.prototype.raycast)
+    expect(picks()).toHaveLength(1)
+    await act(async () => useUI.getState().setTool('column'))
     for (const box of boxes()) expect(box.raycast).not.toBe(Mesh.prototype.raycast)
     expect(picks()).toHaveLength(0)
     await act(async () => useUI.getState().setActiveLevel('l1'))

@@ -46,7 +46,7 @@ export function StairHandle({ stair }: { stair: Stair }) {
     const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / depth
     handle.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / HIT_RADIUS / pixelsPerMetre))
   })
-  if (relation !== 'active') return null
+  if (relation === 'above') return null
 
   const along = stairDirection(drawn.dir)
   const length = stairLength(height)

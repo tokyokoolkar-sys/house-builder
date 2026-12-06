@@ -28,11 +28,11 @@ interface WallMeshProps {
 function WallMesh({ wall, openings, bands }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
   const { base, relation } = useLevelPlace(wall.levelId)
-  // A wall below the active level is only a picture: no events, no ray hits, no highlight.
+  // Any shown wall answers the select tool; the building tools see only the active level's walls.
   const active = relation === 'active'
   const bending = useBendStore((s) => s.bending === wall.id)
-  const selected = useUI((s) => active && s.selection?.kind === 'wall' && s.selection.id === wall.id)
-  const selecting = useUI((s) => active && s.tool === 'select')
+  const selected = useUI((s) => s.selection?.kind === 'wall' && s.selection.id === wall.id)
+  const selecting = useUI((s) => s.tool === 'select')
   // Under any other tool the walls stay silent, so that drawing passes through to the ground.
   const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'paint'))
 
@@ -68,7 +68,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         bands={bands}
         materialFor={(color: WallColor) => wallMaterial(color, selected)}
         shadows
-        raycast={active ? Mesh.prototype.raycast : noRaycast}
+        raycast={active || selecting ? Mesh.prototype.raycast : noRaycast}
       />
     </group>
   )

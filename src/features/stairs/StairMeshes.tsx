@@ -104,7 +104,8 @@ function StairMesh({ stair }: { stair: Stair }) {
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')
   if (relation === 'above') return null
-  const live = selecting && relation === 'active'
+  // Any shown stair answers the select tool, whatever the active level.
+  const live = selecting
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -135,7 +136,7 @@ function StairMesh({ stair }: { stair: Stair }) {
       height={height}
       base={base}
       look={invalid ? 'invalid' : 'solid'}
-      selected={selected && relation === 'active'}
+      selected={selected}
       pickable={live}
       onClick={live ? select : undefined}
       onPointerDown={live ? press : undefined}
