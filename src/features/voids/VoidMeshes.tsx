@@ -1,0 +1,129 @@
+// The saved voids: their railings, the surface that selects one, and while one is selected its
+// outline and node handles. The hole itself is cut by the floors' slabs.
+import { Line } from '@react-three/drei'
+import type { ThreeEvent } from '@react-three/fiber'
+import { memo, useEffect, useMemo } from 'react'
+import { DoubleSide } from 'three'
+import { COLOR_POP, FLOOR_Y } from '../../core/constants'
+import { useLevelPlace } from '../../core/levels'
+import { useHouse } from '../../core/store'
+import type { HoveredNode, Id, Vec2, Void } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { useFloorGeometry } from '../floors/floorGeometry'
+import { previewMaterial } from '../floors/materials'
+import { Railing } from './RailingMeshes'
+import { useVoidDrag, type NodeHandlers } from './useVoidDrag'
+
+/** A left press that travelled further than this was a drag, not a click. */
+const CLICK_SLOP_PX = 4
+const HANDLE_RADIUS = 0.16
+const HANDLE_HOVER_SCALE = 1.35
+const HANDLE_Y = FLOOR_Y + 0.02
+const OUTLINE_Y = FLOOR_Y + 0.015
+const PREVIEW_Y = FLOOR_Y + 0.003
+/** a hair above drawn floors, so a click inside the void selects it, not a floor drawn across it */
+const PICK_Y = FLOOR_Y + 0.001
+const noRaycast = () => null
+
+/** Unseen, and skipped by the depth-of-field's pointer, which looks only at visible materials. */
+function PickSurface({ id, nodes }: { id: Id; nodes: readonly Vec2[] }) {
+  const geometry = useFloorGeometry(nodes, PICK_Y)
+  const select = (event: ThreeEvent<MouseEvent>) => {
+    if (event.delta > CLICK_SLOP_PX) return
+    // The ground would otherwise clear the selection again.
+    event.stopPropagation()
+    useUI.getState().setSelection({ kind: 'void', id })
+  }
+  return (
+    <mesh name="void-pick" geometry={geometry} onClick={select}>
+      <meshBasicMaterial visible={false} side={DoubleSide} />
+    </mesh>
+  )
+}
+
+const isHovering = (hovered: HoveredNode | null, id: Id, index: number) =>
+  hovered?.kind === 'void' && hovered.id === id && hovered.index === index
+
+function Handle({ id, index, at, handlers }: { id: Id; index: number; at: Vec2; handlers: NodeHandlers }) {
+  const hovered = useUI((s) => isHovering(s.hoveredNode, id, index))
+
+  // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover behind.
+  useEffect(
+    () => () => {
+      const { hoveredNode, setHoveredNode } = useUI.getState()
+      if (isHovering(hoveredNode, id, index)) setHoveredNode(null)
+    },
+    [id, index],
+  )
+
+  return (
+    <mesh
+      position={[at.x, HANDLE_Y, at.z]}
+      rotation-x={-Math.PI / 2}
+      scale={hovered ? HANDLE_HOVER_SCALE : 1}
+      onPointerDown={handlers.onPointerDown}
+      onPointerMove={handlers.onPointerMove}
+      onPointerOver={(event) => {
+        event.stopPropagation()
+        useUI.getState().setHoveredNode({ kind: 'void', id, index })
+      }}
+      onPointerOut={(event) => {
+        event.stopPropagation()
+        const { hoveredNode, setHoveredNode } = useUI.getState()
+        if (isHovering(hoveredNode, id, index)) setHoveredNode(null)
+      }}
+      // The handle takes the click, so the selected void is not deselected by it.
+      onClick={(event) => event.stopPropagation()}
+    >
+      <circleGeometry args={[HANDLE_RADIUS, 24]} />
+      <meshBasicMaterial color={COLOR_POP} depthTest={false} />
+    </mesh>
+  )
+}
+
+/** The pop outline and the handles of the selected void, with the shape being dragged filled in. */
+function Selected({ shape }: { shape: Void }) {
+  const { drag, handlersFor } = useVoidDrag(shape)
+  const nodes = drag ? drag.nodes : shape.nodes
+  const outline = useMemo(() => [...nodes, nodes[0]].map(({ x, z }) => [x, OUTLINE_Y, z] as [number, number, number]), [nodes])
+  return (
+    <>
+      {drag ? <DragFill nodes={nodes} invalid={!drag.valid} /> : null}
+      {/* Over everything, as the handles are: a void's edges often lie on walls, which would hide it. */}
+      <Line points={outline} color={COLOR_POP} lineWidth={3} depthTest={false} renderOrder={1} raycast={noRaycast} />
+      {nodes.map((node, index) => (
+        <Handle key={index} id={shape.id} index={index} at={node} handlers={handlersFor(index)} />
+      ))}
+    </>
+  )
+}
+
+function DragFill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) {
+  const geometry = useFloorGeometry(nodes, PREVIEW_Y)
+  return <mesh geometry={geometry} material={previewMaterial(invalid)} raycast={noRaycast} />
+}
+
+// Everything here is measured from the void's level, and the group stands it there.
+function VoidView({ shape }: { shape: Void }) {
+  const { base, relation } = useLevelPlace(shape.levelId)
+  // Under any other tool, and from any other level, a void neither answers nor shows.
+  const selecting = useUI((s) => s.tool === 'select') && relation === 'active'
+  const selected = useUI((s) => s.selection?.kind === 'void' && s.selection.id === shape.id)
+  if (relation === 'above') return null
+  return (
+    <group position-y={base}>
+      <Railing shape={shape} pickable={relation === 'active'} />
+      {selecting ? <PickSurface id={shape.id} nodes={shape.nodes} /> : null}
+      {/* Unmounted by leaving its level or the select tool, which abandons a drag. */}
+      {selecting && selected ? <Selected shape={shape} /> : null}
+    </group>
+  )
+}
+
+// Compared by value: every commit clones the whole doc, so identities always change.
+const StoredVoid = memo(VoidView, (before, after) => JSON.stringify(before.shape) === JSON.stringify(after.shape))
+
+export function StoredVoids() {
+  const voids = useHouse((s) => s.doc.voids)
+  return Object.values(voids).map((shape) => <StoredVoid key={shape.id} shape={shape} />)
+}

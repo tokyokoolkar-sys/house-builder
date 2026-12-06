@@ -8,7 +8,7 @@ import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Vec2 } from '../../core/types'
 import { useRooms, type Room } from '../walls'
-import { useFloorGeometry, useStairHoles } from './floorGeometry'
+import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial } from './materials'
 import { slabOutline } from './slab'
 import { SlabMesh } from './SlabMesh'
@@ -42,7 +42,7 @@ function RoomSlab({ polygon, holes, top }: { polygon: Vec2[]; holes: Vec2[][]; t
 function LevelSlabs({ levelId }: { levelId: Id }) {
   const { base, relation } = useLevelPlace(levelId)
   const rooms = useRooms(levelId)
-  const holes = useStairHoles(levelId)
+  const holes = useSlabHoles(levelId)
   const heights = useNestedHeights(rooms)
   if (relation === 'above') return null
   return (
