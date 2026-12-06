@@ -113,9 +113,14 @@ export function gableProfile(halfAcross: number, pitchA: number, pitchB: number)
   const tanB = Math.tan((pitchB * Math.PI) / 180)
   const liftA = gableLift(pitchA)
   const meeting = (liftB: number) => (liftB - liftA + halfAcross * (tanB - tanA)) / (tanA + tanB)
+  const liftB = gableLift(pitchB)
   const limit = Math.max(halfAcross - RIDGE_MARGIN, 0)
-  const ridgeAcross = Math.max(-limit, Math.min(limit, meeting(gableLift(pitchB))))
-  return { ridgeAcross, ridgeHeight: liftA + (ridgeAcross + halfAcross) * tanA }
+  const ridgeAcross = Math.max(-limit, Math.min(limit, meeting(liftB)))
+  // Where the ridge is held back from the meeting point, the slopes no longer reach the same height
+  // there; the higher one rules, so neither slope's underside drops below the walls it clears.
+  const heightA = liftA + (ridgeAcross + halfAcross) * tanA
+  const heightB = liftB + (halfAcross - ridgeAcross) * tanB
+  return { ridgeAcross, ridgeHeight: Math.max(heightA, heightB) }
 }
 
 /** the ridge stays this far (m) inside the walls' centre lines */
@@ -213,10 +218,12 @@ export function gableRoofGeometry(
       }
       const onA = point(ridgeAcross, along, apexA)
       const onB = point(ridgeAcross, along, apexB)
-      triangles.push(
-        { corners: [left, right, onB], outward: facing, group: GABLE_ENDS, uv },
-        { corners: [left, onB, onA], outward: facing, group: GABLE_ENDS, uv },
-      )
+      // Split from the lower apex, so both triangles stay inside the end's outline.
+      const pair: [Vector3, Vector3, Vector3][] =
+        apexA < apexB
+          ? [[onA, left, right], [onA, right, onB]]
+          : [[left, right, onB], [left, onB, onA]]
+      for (const corners of pair) triangles.push({ corners, outward: facing, group: GABLE_ENDS, uv })
     }
   }
 

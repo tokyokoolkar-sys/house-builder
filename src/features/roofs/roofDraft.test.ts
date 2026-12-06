@@ -5,7 +5,10 @@ import { selectedEdgeOf, useRoofDraft } from './roofDraft'
 import { newRoof } from './room'
 import { toolChoices } from './toolChoices'
 
-beforeEach(() => useRoofDraft.setState({ selectedEdge: null, edit: null }))
+beforeEach(() => {
+  useUI.setState({ selection: null })
+  useRoofDraft.setState({ selectedEdge: null, edit: null })
+})
 
 describe('the selected edge', () => {
   const roof = { id: 'r', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }] } as never
@@ -21,6 +24,13 @@ describe('the selected edge', () => {
     expect(selectedEdgeOf(roof, useRoofDraft.getState().selectedEdge)).toBe(0)
     useRoofDraft.getState().setSelectedEdge('r', 7)
     expect(selectedEdgeOf(roof, useRoofDraft.getState().selectedEdge)).toBe(2)
+  })
+
+  it('is kept when the same roof is selected again', () => {
+    useUI.getState().setSelection({ kind: 'roof', id: 'r' })
+    useRoofDraft.getState().setSelectedEdge('r', 2)
+    useUI.getState().setSelection({ kind: 'roof', id: 'r' })
+    expect(useRoofDraft.getState().selectedEdge).toEqual({ roofId: 'r', index: 2 })
   })
 
   it('is forgotten when the selection changes', () => {

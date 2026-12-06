@@ -201,6 +201,23 @@ describe("gableProfile", () => {
     for (const [a, b] of [[60, 15], [15, 60]]) expect(Math.abs(gableProfile(0.3, a, b).ridgeAcross)).toBeLessThan(0.3)
   })
 
+  it.each([
+    [15, 60],
+    [60, 15],
+  ])("keeps both slopes clear of a narrow roof's walls when the ridge is held back (%d° and %d°)", (a, b) => {
+    // 0.5 m wide: the meeting point of the two lines lies outside the walls, so the ridge is clamped.
+    const half = 0.25
+    const { ridgeAcross, ridgeHeight } = gableProfile(half, a, b)
+    expect(Math.abs(ridgeAcross)).toBeLessThan(half)
+    const wall = WALL_THICKNESS / 2
+    const rad = (deg: number) => (deg * Math.PI) / 180
+    // Each slope's underside, at the outer face of the wall it stands over, is not below the wall top.
+    const undersideA = ridgeHeight - (ridgeAcross + half + wall) * Math.tan(rad(a)) - SLOPE_THICKNESS / Math.cos(rad(a))
+    const undersideB = ridgeHeight - (half + wall - ridgeAcross) * Math.tan(rad(b)) - SLOPE_THICKNESS / Math.cos(rad(b))
+    expect(undersideA).toBeGreaterThanOrEqual(-1e-9)
+    expect(undersideB).toBeGreaterThanOrEqual(-1e-9)
+  })
+
   it("has both slopes arrive at the same height at the ridge", () => {
     const H = 1.5
     const { ridgeAcross: x, ridgeHeight } = gableProfile(H, 50, 35)

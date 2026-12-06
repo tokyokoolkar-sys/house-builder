@@ -103,4 +103,14 @@ describe('pulling an arrow', () => {
     useHouse.getState().undo()
     expect(stored().overhangs).toEqual([0.3, 0.3, 0.3, 0.3])
   })
+
+  it('steepens one gable slope and leaves the other, in one undo step', async () => {
+    await open(roof({ style: 'gable' }))
+    // Slope A is the -z side here; its arrow starts halfway between the eave and the ridge and points up the slope, to +z.
+    const tail = { z: -(2 + 0.075 + 0.3) / 2, y: 3.5 }
+    await drag([0, tail.y, tail.z + 0.2], [0, tail.y, tail.z + 3])
+    expect(stored().pitchDeg).toBeGreaterThan(35)
+    expect(stored().pitchDegB).toBe(35)
+    expect(useHouse.getState().past).toHaveLength(1)
+  })
 })

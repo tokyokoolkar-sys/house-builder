@@ -50,7 +50,10 @@ export const useRoofDraft = create<RoofDraftState>()((set) => ({
 }))
 
 useUI.subscribe((state, before) => {
-  if (state.selection !== before.selection) useRoofDraft.setState({ selectedEdge: null })
+  // The same object picked again (a click on the selected roof) keeps its edge.
+  if (state.selection?.kind !== before.selection?.kind || state.selection?.id !== before.selection?.id) {
+    useRoofDraft.setState({ selectedEdge: null })
+  }
 })
 
 /** The edge the card's Overhang field is about: the last one used on this roof, kept inside its edges. */
