@@ -10,6 +10,7 @@ import type { RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { uprightFaceUVs } from '../finishes/uv'
+import { edgeSupports } from './edgeSupports'
 import { drawnStyle, GABLE_ENDS, roofGeometry } from './roofGeometry'
 import { roofMaterialsFor } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
@@ -31,11 +32,13 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const shown = edited ?? roof
   const invalid = edited !== null && closingError(edited.nodes, edited.style, edited.bulges) !== null
   const materials = roofMaterialsFor(shown, invalid ? 'invalid' : 'solid')
+  // What holds up each edge, as a key: walls and columns come and go without the roof changing.
+  const supports = useHouse((s) => JSON.stringify(edgeSupports(s.doc, shown)))
   // The gable's end walls come without texture coordinates: lay their pattern in metres.
   const geometry = useMemo(() => {
-    const built = roofGeometry(shown, top, underLevel)
+    const built = roofGeometry(shown, top, underLevel, JSON.parse(supports) as number[])
     return drawnStyle(shown) === 'gable' ? uprightFaceUVs(built, GABLE_ENDS) : built
-  }, [shown, top, underLevel])
+  }, [shown, top, underLevel, supports])
   useEffect(() => () => geometry.dispose(), [geometry])
 
   const select = (event: ThreeEvent<MouseEvent>) => {
