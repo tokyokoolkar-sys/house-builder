@@ -1,11 +1,12 @@
 // Adding and bending walls so that every junction is an endpoint.
 import { GROUND_LEVEL_ID, LOT_HALF, OPENING_END_MARGIN } from '../../core/constants'
 import { distance } from '../../core/geometry'
+import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { arcLength, closestAlong, curveBounds, isCovered, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
 import { flatOpeningFits } from './wallMath'
-import { junctionsOf, type Member } from './wallShape'
+import { asOneLevel, junctionsOf, type Member } from './wallShape'
 
 /** a, b and the bulge of the arc between them (0, straight, when left out) */
 export type Segment = [a: Vec2, b: Vec2, bulge?: number]
@@ -18,6 +19,7 @@ const TOO_TIGHT = 'That curve is too tight for a flat door or window'
 const OFF_LOT = 'Walls must stay on the lot'
 const SWALLOWED = "A door or window can't be merged into another wall"
 const SHARP = "Walls can't meet at less than 30°"
+const TALL_HERE = 'A tall wall already stands here'
 
 /** walls that share an end must leave it at least this far apart */
 const MIN_JUNCTION_ANGLE = Math.PI / 6
@@ -29,8 +31,24 @@ const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.wall
 const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
   Object.values(doc.openings).filter((o) => o.wallId === wallId)
 
-/** The walls an edit on this level can meet: splits, covering and junctions never cross levels. */
-const wallsOn = (doc: HouseDoc, levelId: Id): Wall[] => Object.values(doc.walls).filter((w) => w.levelId === levelId)
+/**
+ * The walls an edit of this wall can meet: those on its own level and on every level it rises
+ * into, tall walls from below included. Splits, covering and junctions go no further.
+ */
+function wallsMeeting(doc: HouseDoc, wall: Wall): Wall[] {
+  const levels = doc.levels.filter(({ id }) => id === wall.levelId || wallRisesInto(doc, wall, id))
+  return [...new Set(levels.flatMap(({ id }) => wallsOnLevel(doc, id)))]
+}
+
+/** True when some stretch of the curve runs along one of these walls. */
+export function liesAlong(curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): boolean {
+  const points = orderAlong(curve, [curve.a, curve.b, ...walls.flatMap((wall) => meetingPoints(curve, wall))])
+  return points.slice(1).some((b, i) => {
+    const a = points[i]
+    const bulge = subBulge(curve, closestAlong(curve, a), closestAlong(curve, b))
+    return isCovered({ a, b, bulge }, walls)
+  })
+}
 
 /**
  * Splits one wall of `doc` (a working copy) at those of `points` that lie
@@ -72,12 +90,12 @@ function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | n
 }
 
 /**
- * Splits every wall of that level where `curve` crosses or touches it. Gives the
+ * Splits every one of `walls` where `curve` crosses or touches it. Gives the
  * points where `curve` itself has to be split, or null when an opening is in the way.
  */
-function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>, levelId: Id): Vec2[] | null {
+function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): Vec2[] | null {
   const splits: Vec2[] = []
-  for (const wall of wallsOn(doc, levelId)) {
+  for (const wall of walls) {
     if (samePoint(wall.a, wall.b)) continue
     const shared = meetingPoints(curve, wall)
     splits.push(...shared)
@@ -94,8 +112,8 @@ function leaving({ wall, end }: Member): Vec2 {
 
 /** Whether an edit leaves a wall it made or changed too close in angle to one it shares an end with. */
 function meetsSharply(before: HouseDoc, after: HouseDoc): boolean {
-  const isNew = ({ wall }: Member) => before.walls[wall.id] !== wall
-  return junctionsOf(Object.values(after.walls)).some((meeting) =>
+  const isNew = ({ wall }: Member) => before.walls[wall.id] !== after.walls[wall.id]
+  const sharp = (meeting: Member[]) =>
     meeting.some((one, i) =>
       meeting.slice(i + 1).some((other) => {
         if (!isNew(one) && !isNew(other)) return false
@@ -103,8 +121,9 @@ function meetsSharply(before: HouseDoc, after: HouseDoc): boolean {
         const angle = Math.atan2(Math.abs(p.x * q.z - p.z * q.x), p.x * q.x + p.z * q.z)
         return angle < MIN_JUNCTION_ANGLE - ANGLE_SLACK
       }),
-    ),
-  )
+    )
+  // Level by level: a tall wall shares its ends with the walls of every level it rises into.
+  return after.levels.some(({ id }) => junctionsOf(asOneLevel(wallsOnLevel(after, id))).some(sharp))
 }
 
 /** The edited doc, unless it holds a junction too sharp to build. */
@@ -113,7 +132,8 @@ const edited = (before: HouseDoc, after: HouseDoc): InsertResult =>
 
 /**
  * Inserts the segments on one level, in order, splitting new and existing walls of that
- * level wherever they meet and never duplicating a stretch of wall. The given doc is not touched.
+ * level (tall walls rising into it included) wherever they meet and never duplicating a
+ * stretch of wall. Refused along a tall wall from below. The given doc is not touched.
  */
 export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GROUND_LEVEL_ID): InsertResult {
   const next = workingCopy(doc)
@@ -121,13 +141,16 @@ export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GR
 
   for (const [from, to, bulge = 0] of segments) {
     const drawn = { a: from, b: to, bulge }
+    if (samePoint(from, to)) continue
+    const met = wallsOnLevel(next, levelId)
+    if (liesAlong(drawn, met.filter((wall) => wall.levelId !== levelId))) return { error: TALL_HERE }
     // A segment that adds nothing must not split anything either.
-    if (samePoint(from, to) || isCovered(drawn, wallsOn(next, levelId))) continue
+    if (isCovered(drawn, met)) continue
 
-    const splits = splitWallsAlong(next, drawn, levelId)
+    const splits = splitWallsAlong(next, drawn, met)
     if (!splits) return { error: BLOCKED }
 
-    const existing = wallsOn(next, levelId)
+    const existing = wallsOnLevel(next, levelId)
     const points = orderAlong(drawn, [from, to, ...splits])
     for (let i = 0; i + 1 < points.length; i++) {
       const [a, b] = [points[i], points[i + 1]]
@@ -177,9 +200,12 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
 
   const next = workingCopy(doc)
   delete next.walls[wallId]
-  const splits = splitWallsAlong(next, bent, wall.levelId)
+  const met = wallsMeeting(next, bent)
+  // Walls never merge across levels, so lying along one of another level is refused outright.
+  if (liesAlong(bent, met.filter((other) => other.levelId !== wall.levelId))) return { error: TALL_HERE }
+  const splits = splitWallsAlong(next, bent, met)
   if (!splits) return { error: BLOCKED }
-  const others = wallsOn(next, wall.levelId)
+  const others = wallsMeeting(next, bent).filter((other) => other.levelId === wall.levelId)
   next.walls[wallId] = bent
   const pieces = splitWall(next, bent, splits)
   if (!pieces) return { error: BLOCKED }

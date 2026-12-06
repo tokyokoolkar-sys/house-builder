@@ -2,10 +2,11 @@
 // Everything here is on the x/z plane, seen from above.
 import { WALL_THICKNESS } from '../../core/constants'
 import { distance } from '../../core/geometry'
-import type { Id, Vec2, Wall } from '../../core/types'
+import { levelBase, levelIndex, wallTop } from '../../core/levels'
+import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { arcLength, arcOf, circleCircle, lineCircle, tangentAt, type Circle } from './arc'
 import { TOLERANCE } from './planar'
-import { alongX, isSquare, junctionsOf, wallEnds, type Member } from './wallShape'
+import { alongX, asOneLevel, isSquare, junctionsOf, wallEnds, type Member } from './wallShape'
 
 /** the points p with nx·p.x + nz·p.z >= min */
 export interface HalfPlane {
@@ -279,4 +280,44 @@ export function wallJoins(walls: readonly Wall[]): Map<Id, [WallEnd, WallEnd]> {
     }
   }
   return result
+}
+
+/** A stretch of a wall's height whose two ends are cut one way; heights from the wall's own floor. */
+export interface Band {
+  bottom: number
+  top: number
+  ends: [WallEnd, WallEnd]
+}
+
+const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6
+
+/**
+ * How every wall's ends are cut at every height. Walls join where they share a point *and* a
+ * height, so a tall wall joins the walls of each level it rises through. Walls of levels above
+ * the active one are not drawn: they get no bands and cut nothing.
+ */
+export function wallBands(doc: HouseDoc, activeId: Id): Map<Id, Band[]> {
+  const shownUpTo = Math.max(0, levelIndex(doc, activeId))
+  const standing = Object.values(doc.walls)
+    .filter((wall) => levelIndex(doc, wall.levelId) <= shownUpTo)
+    .map((wall) => {
+      const from = levelBase(doc, wall.levelId)
+      return { wall, from, to: tidy(from + wallTop(doc, wall)) }
+    })
+  const heights = [...new Set(standing.flatMap(({ from, to }) => [from, to]))].sort((p, q) => p - q)
+  const bands = new Map<Id, Band[]>(standing.map(({ wall }) => [wall.id, []]))
+  heights.slice(1).forEach((high, i) => {
+    const low = heights[i]
+    const here = standing.filter(({ from, to }) => from <= low && to >= high)
+    const ends = wallJoins(asOneLevel(here.map(({ wall }) => wall)))
+    for (const { wall, from } of here) {
+      const own = bands.get(wall.id)!
+      const band: Band = { bottom: tidy(low - from), top: tidy(high - from), ends: ends.get(wall.id)! }
+      const last = own.at(-1)
+      // Cut alike above and below: one piece, with no seam.
+      if (last && JSON.stringify(last.ends) === JSON.stringify(band.ends)) last.top = band.top
+      else own.push(band)
+    }
+  })
+  return bands
 }

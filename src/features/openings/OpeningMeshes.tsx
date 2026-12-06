@@ -2,7 +2,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { MeshStandardMaterial } from 'three'
-import { COLOR_POP } from '../../core/constants'
+import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, ToolId, Wall } from '../../core/types'
@@ -12,7 +12,8 @@ import { openingParts, type PartMaterial } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
 import { isDragging, releaseOffset } from './drag'
-import { centreHeight, FILL_LABELS, offsetUnderRay } from './placement'
+import { overLimit } from './limit'
+import { centreHeight, FILL_LABELS, hiddenByCut, offsetUnderRay } from './placement'
 import {
   hoverOpeningAt,
   openingBlocksPointer,
@@ -39,19 +40,22 @@ const COLORS: Record<PartMaterial, string> = {
 /** roughness and metalness; the rest are matte */
 const FINISH: Partial<Record<PartMaterial, [number, number]>> = { brass: [0.4, 0.6], steel: [0.4, 0.6] }
 
-// One material per part kind and selection state, shared by every opening.
+/** 'invalid' is a selected opening that stands higher than it may (limit.ts). */
+type Look = 'plain' | 'selected' | 'invalid'
+
+// One material per part kind and look, shared by every opening.
 const cache = new Map<string, MeshStandardMaterial>()
-function materialFor(part: PartMaterial, selected: boolean): MeshStandardMaterial {
-  const key = `${part}:${selected}`
+function materialFor(part: PartMaterial, look: Look): MeshStandardMaterial {
+  const key = `${part}:${look}`
   let material = cache.get(key)
   if (!material) {
     const glass = part === 'glass'
     material = new MeshStandardMaterial({
-      color: COLORS[part],
+      color: look === 'invalid' ? COLOR_INVALID : COLORS[part],
       roughness: FINISH[part]?.[0] ?? 0.85,
       metalness: FINISH[part]?.[1] ?? 0,
-      emissive: selected ? COLOR_POP : '#000000',
-      emissiveIntensity: selected ? SELECTED_GLOW : 0,
+      emissive: look === 'plain' ? '#000000' : look === 'invalid' ? COLOR_INVALID : COLOR_POP,
+      emissiveIntensity: look === 'plain' ? 0 : SELECTED_GLOW,
       transparent: glass,
       opacity: glass ? GLASS_OPACITY : 1,
       // Glass must not hide what lies behind it from the transparent sort.
@@ -97,11 +101,14 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const place = useLevelPlace(wall.levelId)
   const inert = place.relation === 'below'
   const parts = useMemo(() => openingParts(opening, flip), [opening, flip])
+  // Asked only of the selected one: a later change to the house may have left it too high.
+  const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
+  const look: Look = !selected || inert ? 'plain' : tooHigh ? 'invalid' : 'selected'
   // Only once the press has moved does the opening give way to its ghost.
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
   const resizing = useResizePreview((s) => s.preview?.id === id)
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
-  const hidden = dragging || resizing || sill + height > cutHeight
+  const hidden = dragging || resizing || hiddenByCut(opening, cutHeight)
 
   // Under select, opening and paint an opening takes the pointer, so the wall or ground behind does not also react.
   // Under the other tools it lets the event through, so the wall or ground behind gets it.
@@ -166,7 +173,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
           <mesh
             key={i}
             position={part.position}
-            material={materialFor(part.material, selected && !inert)}
+            material={materialFor(part.material, look)}
             castShadow={part.castShadow}
             receiveShadow
             raycast={inert ? noRaycast : undefined}

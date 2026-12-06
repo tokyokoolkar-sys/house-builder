@@ -6,24 +6,25 @@ import type { Id, Opening, Wall, WallColor } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
-import { wallJoins, type WallEnd } from './joins'
+import { wallBands, type Band } from './joins'
 import { wallMaterial } from './materials'
-import { WallBody } from './WallBody'
+import { BandedWallBody } from './WallBody'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallMove } from './wallPointer'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
 const NO_OPENINGS: Opening[] = []
+const NO_BANDS: Band[] = []
 const noRaycast = () => null
 
 interface WallMeshProps {
   wall: Wall
   openings: Opening[]
-  ends: [WallEnd, WallEnd]
+  bands: Band[]
 }
 
-function WallMesh({ wall, openings, ends }: WallMeshProps) {
+function WallMesh({ wall, openings, bands }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
   const { base, relation } = useLevelPlace(wall.levelId)
   // A wall below the active level is only a picture: no events, no ray hits, no highlight.
@@ -59,11 +60,11 @@ function WallMesh({ wall, openings, ends }: WallMeshProps) {
       onPointerMove={pointing ? hover : undefined}
       onPointerOut={pointing ? () => emitWallMove(null) : undefined}
     >
-      <WallBody
+      <BandedWallBody
         wall={wall}
         openings={openings}
         cutHeight={cutHeight}
-        ends={ends}
+        bands={bands}
         materialFor={(color: WallColor) => wallMaterial(color, selected)}
         shadows
         raycast={active ? undefined : noRaycast}
@@ -78,7 +79,10 @@ const MemoWallMesh = memo(WallMesh, (before, after) => JSON.stringify(before) ==
 export function WallMeshes() {
   const walls = useHouse((s) => s.doc.walls)
   const openings = useHouse((s) => s.doc.openings)
-  const ends = useMemo(() => wallJoins(Object.values(walls)), [walls])
+  const levels = useHouse((s) => s.doc.levels)
+  const activeId = useUI((s) => s.activeLevelId)
+  // Only walls and levels shape the bands; reading the doc here keeps other changes from recomputing them.
+  const bands = useMemo(() => wallBands({ ...useHouse.getState().doc, walls, levels }, activeId), [walls, levels, activeId])
   const openingsByWall = useMemo(() => {
     const byWall = new Map<Id, Opening[]>()
     for (const opening of Object.values(openings)) {
@@ -92,7 +96,7 @@ export function WallMeshes() {
       key={wall.id}
       wall={wall}
       openings={openingsByWall.get(wall.id) ?? NO_OPENINGS}
-      ends={ends.get(wall.id)!}
+      bands={bands.get(wall.id) ?? NO_BANDS}
     />
   ))
 }

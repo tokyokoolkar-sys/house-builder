@@ -13,9 +13,9 @@ import { bendLabel, bulgeUnder } from './bend'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
 import { bendWall } from './graph'
-import { wallJoins } from './joins'
+import { wallBands } from './joins'
 import { LABEL_LIFT, labelStyle } from './label'
-import { WallBody } from './WallBody'
+import { BandedWallBody } from './WallBody'
 import { wallMidpoint } from './wallMath'
 
 const HANDLE_RADIUS = 0.18
@@ -61,16 +61,20 @@ function Preview({ wall, cutHeight }: { wall: Wall; cutHeight: number }) {
   const doc = useHouse((s) => s.doc)
   const invalid = useMemo(() => 'error' in bendWall(doc, wall.id, wall.bulge), [doc, wall])
   const openings = useMemo(() => Object.values(doc.openings).filter((o) => o.wallId === wall.id), [doc, wall.id])
-  const ends = useMemo(() => wallJoins(Object.values({ ...doc.walls, [wall.id]: wall })).get(wall.id)!, [doc, wall])
+  // Only the selected wall of the active level has a handle, so its own level is the active one.
+  const bands = useMemo(
+    () => wallBands({ ...doc, walls: { ...doc.walls, [wall.id]: wall } }, wall.levelId).get(wall.id)!,
+    [doc, wall],
+  )
   const middle = wallMidpoint(wall)
 
   return (
     <>
-      <WallBody
+      <BandedWallBody
         wall={wall}
         openings={openings}
         cutHeight={cutHeight}
-        ends={ends}
+        bands={bands}
         materialFor={() => (invalid ? invalidLook : validLook)}
       />
       {/* zIndexRange keeps the label under the HUD. */}

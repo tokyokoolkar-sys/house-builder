@@ -1,0 +1,127 @@
+// The selected wall's height: its stops, what each change writes, and what refuses one.
+import { beforeEach, describe, expect, it } from 'vitest'
+import { OPENING_PRESETS } from '../../core/constants'
+import { parseDoc } from '../../core/save'
+import { useHouse } from '../../core/store'
+import { useUI } from '../../core/ui'
+import { wallsFeature } from '.'
+import { docWith, type Ends } from './testDocs'
+import { heightRange, heightText, setWallHeight, steppedHeight } from './wallHeight'
+
+const doc = () => useHouse.getState().doc
+const wall = (id = 'w') => doc().walls[id]
+const labels = () => useHouse.getState().past.map((entry) => entry.label)
+const toasts = () => useUI.getState().toasts.map((toast) => toast.message)
+const text = () => heightText(doc(), wall())
+const press = (direction: 1 | -1, times = 1) => {
+  for (let i = 0; i < times; i++) setWallHeight('w', steppedHeight(doc(), wall(), direction))
+}
+
+/** A 3 m ground with wall `w` along z = 0, under l1 (2.7 m) and l2 (3 m). */
+function house(upper: Record<string, Ends> = {}) {
+  const built = docWith({ w: [0, 0, 4, 0], ...upper })
+  built.levels.push({ id: 'l1', height: 2.7 }, { id: 'l2', height: 3 })
+  for (const id of Object.keys(upper)) built.walls[id].levelId = 'l1'
+  return built
+}
+
+beforeEach(() => {
+  useHouse.getState().load(house())
+  useUI.setState({ toasts: [], activeLevelId: 'ground' })
+})
+
+describe("the wall card's heights", () => {
+  it('is offered for a selected wall', () => {
+    expect(wallsFeature.selectionOptions?.wall?.label).toBe('Wall')
+  })
+
+  it("runs from the level's wall height to the top of the stack", () => {
+    expect(heightRange(doc(), wall())).toEqual([3, 8.7])
+    doc().walls.w.levelId = 'l2'
+    expect(heightRange(doc(), wall())).toEqual([3, 3])
+  })
+
+  it('names its own height, each level top, and metres in between', () => {
+    expect(text()).toBe('Level · 3.0 m')
+    press(1)
+    expect(text()).toBe('3.1 m')
+    expect(wall()).toMatchObject({ height: 3.1 })
+    expect(wall().heightTo).toBeUndefined()
+  })
+
+  it('lands on a level top exactly, and stores the level it reaches', () => {
+    doc().walls.w.height = 5.65
+    press(1)
+    expect(text()).toBe('Level 1 top · 5.7 m')
+    expect(wall().heightTo).toBe('l1')
+    expect(wall().height).toBeUndefined()
+  })
+
+  it('lands on a level top coming down too', () => {
+    doc().walls.w.height = 5.75
+    press(-1)
+    expect(wall().heightTo).toBe('l1')
+  })
+
+  it('steps through a stop in tenths and ends on the top of the stack', () => {
+    press(1, 27)
+    expect(text()).toBe('Level 1 top · 5.7 m')
+    press(1)
+    expect(text()).toBe('5.8 m')
+    press(1, 29)
+    expect(text()).toBe('Level 2 top · 8.7 m')
+    expect(wall().heightTo).toBe('l2')
+  })
+
+  it('is plain again back at its own height', () => {
+    press(1)
+    press(-1)
+    expect(wall().height).toBeUndefined()
+    expect(wall().heightTo).toBeUndefined()
+    expect(text()).toBe('Level · 3.0 m')
+  })
+
+  it('makes one commit per change, none when nothing changes', () => {
+    press(-1)
+    expect(labels()).toEqual([])
+    press(1)
+    expect(labels()).toEqual(['Wall height'])
+    useHouse.getState().undo()
+    expect(wall().height).toBeUndefined()
+    useHouse.getState().redo()
+    expect(wall().height).toBe(3.1)
+  })
+
+  it('survives a reload', () => {
+    setWallHeight('w', 5.7)
+    expect(parseDoc(JSON.stringify(doc()))).toEqual(doc())
+  })
+})
+
+describe('what refuses a height', () => {
+  it('an opening that would end above the new top', () => {
+    const built = house()
+    built.walls.w.height = 5
+    built.openings.x = { id: 'x', wallId: 'w', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), sill: 0.5, height: 4 }
+    useHouse.getState().load(built)
+    setWallHeight('w', 4.4)
+    expect(wall().height).toBe(5)
+    expect(labels()).toEqual([])
+    expect(toasts()).toEqual(['An opening reaches 4.5 m; lower it first'])
+    setWallHeight('w', 4.5)
+    expect(wall().height).toBe(4.5)
+  })
+
+  it('a wall upstairs on the same line, which the raised wall would cover', () => {
+    useHouse.getState().load(house({ u: [1, 0, 3, 0] }))
+    setWallHeight('w', 3.5)
+    expect(labels()).toEqual([])
+    expect(toasts()).toEqual(['A wall upstairs already stands here; delete it first'])
+  })
+
+  it('but not a wall upstairs that only crosses its line', () => {
+    useHouse.getState().load(house({ u: [2, -2, 2, 2] }))
+    setWallHeight('w', 5.7)
+    expect(wall().heightTo).toBe('l1')
+  })
+})

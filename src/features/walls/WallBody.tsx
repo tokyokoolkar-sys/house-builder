@@ -5,7 +5,7 @@ import { WALL_THICKNESS } from '../../core/constants'
 import type { Opening, Wall, WallColor } from '../../core/types'
 import { arcOf } from './arc'
 import { prismTriangles, wallPrisms } from './footprint'
-import type { WallEnd } from './joins'
+import type { Band, WallEnd } from './joins'
 import { wallRotationY } from './wallMath'
 import { boxesFor, faceColors } from './wallShape'
 
@@ -14,6 +14,8 @@ export interface WallBodyProps {
   openings: readonly Opening[]
   cutHeight: number
   ends: readonly [WallEnd, WallEnd]
+  /** where the drawn stretch of height starts, from the wall's floor; left out, the floor */
+  floor?: number
   /** the material for each paint colour the wall shows */
   materialFor: (color: WallColor) => Material
   shadows?: boolean
@@ -24,9 +26,9 @@ export interface WallBodyProps {
 // Always passed to the meshes, never left undefined, so that an inert wall can become pickable again.
 const meshRaycast = Mesh.prototype.raycast
 
-function Prisms({ wall, openings, cutHeight, ends, materialFor, shadows, raycast = meshRaycast }: WallBodyProps) {
+function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, raycast = meshRaycast }: WallBodyProps) {
   const geometry = useMemo(() => {
-    const groups = prismTriangles(wallPrisms(wall, openings, cutHeight, ends))
+    const groups = prismTriangles(wallPrisms(wall, openings, cutHeight, ends, floor))
     const built = new BufferGeometry()
     built.setAttribute('position', new Float32BufferAttribute(groups.flat(), 3))
     let start = 0
@@ -36,7 +38,7 @@ function Prisms({ wall, openings, cutHeight, ends, materialFor, shadows, raycast
     })
     built.computeVertexNormals()
     return built
-  }, [wall, openings, cutHeight, ends])
+  }, [wall, openings, cutHeight, ends, floor])
   useEffect(() => () => geometry.dispose(), [geometry])
 
   // In the order of PRISM_FACES.
@@ -47,14 +49,14 @@ function Prisms({ wall, openings, cutHeight, ends, materialFor, shadows, raycast
 }
 
 export function WallBody(props: WallBodyProps) {
-  const { wall, openings, cutHeight, ends, materialFor, shadows, raycast = meshRaycast } = props
+  const { wall, openings, cutHeight, ends, floor, materialFor, shadows, raycast = meshRaycast } = props
   const [atA, atB] = ends
   if (arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
   const materials = faceColors(wall.paint).map(materialFor)
   return (
     <group position={[wall.a.x, 0, wall.a.z]} rotation-y={wallRotationY(wall)}>
-      {boxesFor(wall, openings, cutHeight, [atA, atB]).map(({ from, to, bottom, top }, i) => (
+      {boxesFor(wall, openings, cutHeight, [atA, atB], floor).map(({ from, to, bottom, top }, i) => (
         <mesh
           key={i}
           position={[(from + to) / 2, (bottom + top) / 2, 0]}
@@ -68,4 +70,19 @@ export function WallBody(props: WallBodyProps) {
       ))}
     </group>
   )
+}
+
+/** The whole wall up to `cutHeight`, one body for each stretch of height whose ends are cut alike. */
+export function BandedWallBody({ bands, cutHeight, ...props }: Omit<WallBodyProps, 'ends' | 'floor'> & { bands: readonly Band[] }) {
+  return bands
+    .filter((band) => band.bottom < cutHeight)
+    .map((band) => (
+      <WallBody
+        key={band.bottom}
+        {...props}
+        floor={band.bottom}
+        cutHeight={Math.min(cutHeight, band.top)}
+        ends={band.ends}
+      />
+    ))
 }

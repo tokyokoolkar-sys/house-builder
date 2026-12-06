@@ -106,13 +106,14 @@ export function wallPrisms(
   openings: readonly Opening[],
   cutHeight: number,
   ends: readonly [WallEnd, WallEnd],
+  floor = 0,
 ): Prism[] {
   const length = arcLength(wall)
   const atA = asJoin(ends[0], wall, false, length)
   const atB = asJoin(ends[1], wall, true, length)
   const prisms: Prism[] = []
 
-  for (const box of wallBoxes(length, openings, cutHeight, [0, 0])) {
+  for (const box of wallBoxes(length, openings, cutHeight, [0, 0], floor)) {
     const along = stations(wall, length, box)
     if (box.from <= TOLERANCE && atA.reach > 0) along.unshift(-atA.reach)
     if (box.to >= length - TOLERANCE && atB.reach > 0) along.push(length + atB.reach)

@@ -1,0 +1,11 @@
+/* The wall card. "Level 1 top · 5.7 m" is the longest thing a stepper shows: keep it on one line. */
+.options-card .wall-height .stepper {
+  width: 100%;
+  gap: 6px;
+}
+
+.options-card .wall-height .stepper output {
+  flex: 1;
+  font-size: 13px;
+  white-space: nowrap;
+}

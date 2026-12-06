@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { WALL_CUT_HEIGHT } from '../../core/constants'
-import { activeLevel, levelHeight } from '../../core/levels'
+import { activeLevel, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -17,18 +17,20 @@ export function setCutWalls(next: ReadonlySet<Id>): void {
 }
 
 /**
- * How tall the wall is drawn, from its own level's floor: the level's height, or WALL_CUT_HEIGHT
- * when cut. Only the active level's walls are ever cut ('down': all of them; 'cutaway': the camera's set).
- * A wall that is not in the doc gets the active level's height.
+ * How tall the wall is drawn, from its own level's floor: its full height (wallTop: a tall wall
+ * rises past its level), or WALL_CUT_HEIGHT when cut. Only the active level's walls are ever cut
+ * ('down': all of them; 'cutaway': the camera's set). A wall that is not in the doc gets the
+ * active level's height.
  */
 export function cutHeight(wallId: Id): number {
   const { cutaway, activeLevelId } = useUI.getState()
   const { doc } = useHouse.getState()
   const active = activeLevel(doc, activeLevelId)
   const wall = doc.walls[wallId]
-  if (wall && wall.levelId !== active.id) return levelHeight(doc, wall.levelId)
+  const full = wall ? wallTop(doc, wall) : active.height
+  if (wall && wall.levelId !== active.id) return full
   const isCut = cutaway === 'down' || (cutaway === 'cutaway' && useCutStore.getState().cut.has(wallId))
-  return isCut ? WALL_CUT_HEIGHT : active.height
+  return isCut ? WALL_CUT_HEIGHT : full
 }
 
 function subscribe(changed: () => void): () => void {

@@ -68,3 +68,13 @@
 .options-card .opening-hint {
   margin-top: 12px;
 }
+
+/* The opening stands higher than it may now. Ink on a red wash, so the words stay readable. */
+.options-card .opening-warning {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgb(229 72 77 / 0.18);
+  color: var(--ink);
+  font-weight: 600;
+}

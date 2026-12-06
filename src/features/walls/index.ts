@@ -1,5 +1,6 @@
 // The walls feature's public face. Other features import only from here.
 import type { FeatureDef } from '../../core/types'
+import { SelectedWallOptions } from './WallOptions'
 import { WallsLayer } from './WallsLayer'
 
 export { useWallCutHeight } from './cutStore'
@@ -37,4 +38,5 @@ export const wallsFeature: FeatureDef = {
     { id: 'room', label: 'Room', hotkey: '3' },
   ],
   Layer: WallsLayer,
+  selectionOptions: { wall: { label: 'Wall', Options: SelectedWallOptions } },
 }
