@@ -145,7 +145,7 @@ describe('openings reach their own wall top', () => {
     window(doc, 'g', 1.2, 1.8)
     useHouse.getState().load(doc)
     expect(setLevelHeight('ground', 2.8)).toBe(false)
-    // A commit that does lower it (a wall height edit elsewhere in the app) leaves the window red.
+    // A commit that does lower it anyway (nothing in the app does today) leaves the window red.
     useHouse.getState().commit('Lower', (draft) => void (draft.levels[0].height = 2.8))
     const lowered = useHouse.getState().doc
     expect(overLimit(lowered, lowered.openings.x)).toBe(2.8)

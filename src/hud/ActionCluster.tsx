@@ -1,5 +1,5 @@
 import { useRef, type ChangeEvent } from 'react'
-import { clearLot, isLotEmpty } from '../core/bulldoze'
+import { isLotEmpty } from '../core/bulldoze'
 import { exportDoc, importFile } from '../core/save'
 import { useHouse } from '../core/store'
 import type { CutawayMode } from '../core/types'
@@ -104,7 +104,7 @@ function FileButtons() {
         title="Clear the lot"
         disabled={lotEmpty}
         onClick={() => {
-          if (window.confirm(CLEAR_QUESTION)) clearLot()
+          if (window.confirm(CLEAR_QUESTION)) useHouse.getState().clearLot()
         }}
       >
         {bulldozeIcon}

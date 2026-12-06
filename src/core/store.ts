@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { isSimpleOutline, joinBulges } from '../features/roofs/outline'
-import { HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
+import { isLotEmpty } from './bulldoze'
+import { GROUND_LEVEL_ID, HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
 import { emptyDoc } from './doc'
 import { isSimplePolygon } from './geometry'
 import type { HouseDoc, Id, Selection, ShapeKind } from './types'
@@ -30,6 +31,12 @@ interface HouseState {
   /** False (and nothing changes) if the shape would drop below 3 nodes. */
   deleteShapeNode: (kind: ShapeKind, id: Id, index: number) => boolean
   deleteSelection: () => void
+  /**
+   * The bulldozer (SPEC v6 Q16): one commit, "Clear the lot", leaving only the ground at 3 m and the custom colours.
+   * The active level goes back to the ground and the selection is dropped; the camera is not touched.
+   * False (and nothing changes) on a lot that is already empty.
+   */
+  clearLot: () => boolean
 }
 
 const stacks = (past: HistoryEntry[], future: HistoryEntry[]) => ({
@@ -130,6 +137,15 @@ export const useHouse = create<HouseState>()((set, get) => ({
       else get().commit(`Delete ${kind}`, (draft) => void delete draft[`${kind}s`][id])
     }
     setSelection(null)
+  },
+
+  clearLot: () => {
+    if (isLotEmpty(get().doc)) return false
+    get().commit('Clear the lot', (draft) => void Object.assign(draft, emptyDoc(), { customColors: draft.customColors }))
+    const ui = useUI.getState()
+    ui.setActiveLevel(GROUND_LEVEL_ID)
+    ui.setSelection(null)
+    return true
   },
 }))
 

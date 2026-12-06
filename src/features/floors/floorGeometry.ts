@@ -45,8 +45,8 @@ function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: n
 
 /**
  * A slab measured from its level's floor: it hangs SLAB_THICKNESS below and its top stands at `top`,
- * the same hair above the floor as on the ground (AUTO_FLOOR_Y and up), which also keeps it off the
- * tops of the walls below. Rebuilt when the outline's or a hole's coordinates change.
+ * the same hair above the floor as on the ground (AUTO_FLOOR_Y and up). Its underside rests on the wall
+ * tops of the level below (v6: levelBase is their top plus the slab). Rebuilt when the outline's or a hole's coordinates change.
  */
 export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top = AUTO_FLOOR_Y): BufferGeometry {
   const key = JSON.stringify([outline, holes])

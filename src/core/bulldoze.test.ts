@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ActionCluster } from '../hud/ActionCluster'
-import { clearLot, isLotEmpty } from './bulldoze'
+import { isLotEmpty } from './bulldoze'
 import { OPENING_PRESETS, WALL_HEIGHT } from './constants'
 import { emptyDoc } from './doc'
 import { useHouse } from './store'
@@ -42,6 +42,7 @@ function built(): HouseDoc {
 }
 
 const house = () => useHouse.getState()
+const clearLot = () => house().clearLot()
 const button = () => renderToStaticMarkup(createElement(ActionCluster)).match(/<button[^>]*aria-label="Clear the lot"[^>]*>/)?.[0]
 
 beforeEach(() => {
