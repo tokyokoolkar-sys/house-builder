@@ -41,6 +41,8 @@ Then open <http://localhost:5190>. Your house is saved in the browser as you wor
 | Middle drag | Pan |
 | Scroll | Zoom |
 | `T` | Top-down view |
+| `W` `A` `S` `D` | Slide the camera across the lot (`Shift` to move faster) |
+| `Q` / `E` | Lower / raise the camera (`Shift` to move faster) |
 | `C` | Cycle wall cutaway |
 | `PageUp` / `PageDown` | Go up or down a level |
 | `Delete` | Delete the selection |
