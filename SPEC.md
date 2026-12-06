@@ -385,6 +385,14 @@ Words: a level's height is its **wall height**; a **floor height** is a platform
 - **Q17 The slab sits on the walls.** An upper level's slab (0.2 m) rests on the wall tops of the level below: floor to floor = wall height + `SLAB_THICKNESS`. Every opening may reach its wall top (the ceiling); the − 0.3 m rule and the terrace-underside rule go. Red openings stay only for an edit that lowers a wall under an opening. A flat roof under another level sits on the wall tops like a slab. A stair climbs wall height + slab. Tall walls rise through; the slab still stops at their inner face. `heightTo` reaches that level's wall top.
 - **Q18 Roof thickness grows up.** Every roof's underside stays on its base (wall top, or slab top for a terrace); slider and handles thicken upward.
 - **Q9 Old saves.** `HouseDoc.version: 5`; v1–v4 load looking the same: colour names map one to one, fixed looks become default finishes (oak stairs, steel columns and railings, cream frames, wood doors, shingle slopes, chalk ends, oak room floors, chalk ceilings). Deliberate exceptions: upper levels rise by 0.2 m per slab below them (Q17), and roofs sit with their underside on their base (Q18).
+### Integration rules (orchestrator, after the merges, 2026-12-06)
+
+- **Room outline** is drawn inset half a wall + 2 cm from the room's centre-line polygon (`rooms/outline.ts insetRing`), pop colour over a pale halo, so it is visible on any floor.
+- **Roof style change** (`roofs/edit.ts restyled`): finishes still at the old style's defaults take the new style's; chosen finishes stay; membrane becomes shingle (same colour) on a pitched roof.
+- **v5 looks kept:** floor patterns are stored under `FLOOR_HEADROOM` (1.3) and the material colour raised to match, so board and glaze highlights survive; window and door metal keeps 0.4 roughness / 0.6 metalness (columns, railings, stairs 0.45 / 0.1).
+- **Nested rooms:** an inner room's ceiling hangs below the outer one's by its nest rank, mirroring the floors.
+- **Known, not fixed (nits):** a flat roof's patterned edge stretches on diagonal edges; round wood columns have their grain running round; curved walls stretch the pattern about 3% per face.
+
 - **v7 (noted, to grill then):** a UI clean-up where everything is edited with arrow handles like the floor nodes, in the spirit of the Sims 4 roof tools.
 
 ## Out of scope (v7+)
