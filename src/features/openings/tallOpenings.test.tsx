@@ -8,11 +8,13 @@ import { addLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { bendWall, insertWalls, type InsertResult } from '../walls/graph'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { releaseOffset } from './drag'
 import { editOpening, editPlacingSpec, placedOf, resizeOpening } from './edit'
 import { overLimitText } from './limit'
 import { OpeningMeshes } from './OpeningMeshes'
+import { placeOpeningAt } from './placeOpening'
 import { hiddenByCut } from './placement'
 
 const CORNERS = [
@@ -104,6 +106,26 @@ describe('an opening a new floor has grown over', () => {
     await select()
     expect(colours().has(red)).toBe(false)
     expect(warning()).toBeNull()
+  })
+
+  it('does not stand in the way of edits to anything else', async () => {
+    await buildOver()
+    useUI.setState({ activeLevelId: 'ground' })
+    useUI.getState().setOpeningPreset('windowSmall')
+    const apply = (result: InsertResult) => {
+      if (!('doc' in result)) throw new Error(JSON.stringify(result))
+      useHouse.getState().commit('edit walls', (draft) => {
+        draft.walls = result.doc.walls
+        draft.openings = result.doc.openings
+      })
+    }
+    const before = Object.keys(useHouse.getState().doc.openings).length
+    // Another opening on the same wall, a wall that tees into it, and a bend elsewhere.
+    placeOpeningAt('g0', 0.5)
+    expect(Object.keys(useHouse.getState().doc.openings)).toHaveLength(before + 1)
+    apply(insertWalls(useHouse.getState().doc, [[{ x: 1, z: -2 }, { x: 1, z: -4 }]], 'ground'))
+    apply(bendWall(useHouse.getState().doc, 'g2', 0.5))
+    expect(opening()).toMatchObject({ sill: 1.2, height: 1.8 })
   })
 
   it('takes no edit that leaves it too tall: card, resize or drag', async () => {
