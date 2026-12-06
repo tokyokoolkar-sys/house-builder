@@ -215,8 +215,15 @@ describe('drawn floors per level', () => {
     expect(topArea(tile()[0])).toBeCloseTo(6 - 2, 3)
   })
 
+  /** No walls on l1, so no slab of l1 covers the ground floor. */
+  function openAbove(): HouseDoc {
+    const doc = furnished()
+    for (const wall of Object.values(doc.walls)) if (wall.levelId === 'l1') delete doc.walls[wall.id]
+    return doc
+  }
+
   it('lets the select tool pick a lower floor, with its handles on its own level; other tools pass through', async () => {
-    await open('l1', furnished())
+    await open('l1', openAbove())
     groundSubscribers.add(spy)
     expect(stone()).toHaveLength(1)
     expect(stone()[0].raycast).toBe(Mesh.prototype.raycast)
@@ -230,8 +237,27 @@ describe('drawn floors per level', () => {
     expect(stone()[0].raycast).not.toBe(Mesh.prototype.raycast)
   })
 
-  it('keeps answering the select tool as the level changes over it and back', async () => {
+  it('selects the ground room where no drawn floor lies over it, and only under the select tool', async () => {
     await open('ground', furnished())
+    await rig.click([2, AUTO_FLOOR_Y, 2])
+    expect(useUI.getState().selection).toMatchObject({
+      kind: 'room',
+      levelId: 'ground',
+      at: { x: expect.closeTo(2), z: expect.closeTo(2) },
+    })
+    await act(async () => useUI.getState().setTool('floor'))
+    await rig.click([2, AUTO_FLOOR_Y, 2])
+    expect(useUI.getState().selection).toBeNull()
+  })
+
+  it('picks the room slab of the level above when it covers a lower floor: the nearer wins', async () => {
+    await open('l1', furnished())
+    await rig.click([-2, FLOOR_Y, 0])
+    expect(useUI.getState().selection).toMatchObject({ kind: 'room', levelId: 'l1' })
+  })
+
+  it('keeps answering the select tool as the level changes over it and back', async () => {
+    await open('ground', openAbove())
     groundSubscribers.add(spy)
     const onFloor: [number, number, number] = [-2, FLOOR_Y, 0]
     await rig.click(onFloor)
