@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useUI } from '../../core/ui'
+import { OpeningArrows } from './OpeningArrows'
 import { OpeningGhost } from './OpeningGhost'
 import { OpeningMeshes } from './OpeningMeshes'
 import { PlaceController } from './PlaceController'
@@ -16,6 +17,7 @@ export function OpeningsLayer() {
       <OpeningMeshes />
       <OpeningGhost />
       <ResizeHandles />
+      <OpeningArrows />
       {tool === 'opening' ? <PlaceController /> : null}
     </>
   )

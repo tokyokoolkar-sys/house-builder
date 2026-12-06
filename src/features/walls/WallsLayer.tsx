@@ -5,6 +5,7 @@ import { BendHandle } from './BendHandle'
 import { cutWallIds } from './cutaway'
 import { setCutWalls } from './cutStore'
 import { DrawTool } from './DrawTool'
+import { WallArrows } from './WallArrows'
 import { WallMeshes } from './WallMeshes'
 
 /** Follows the camera; walls re-render only when their own cut state flips. */
@@ -35,6 +36,7 @@ export function WallsLayer() {
       <CutawayTracker />
       <WallMeshes />
       <SelectedWallHandle />
+      <WallArrows />
       {/* Keyed by level too: a drag read on one level's floor must not land on another. */}
       {tool === 'wall' || tool === 'room' ? <DrawTool key={`${tool}:${levelId}`} kind={tool} /> : null}
     </>

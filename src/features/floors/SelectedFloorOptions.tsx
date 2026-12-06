@@ -3,7 +3,7 @@ import { floorSidesPart, floorTopPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { FinishPicker } from '../../hud/FinishPicker'
-import { HeightStepper } from './FloorControls'
+import { HeightField } from './FloorControls'
 import { editFloorHeight } from './floorEdit'
 
 export function SelectedFloorOptions() {
@@ -15,7 +15,7 @@ export function SelectedFloorOptions() {
   if (floor.height > 0) parts.push({ key: 'sides', label: 'Sides', part: floorSidesPart(floor.id) })
   return (
     <>
-      <HeightStepper value={floor.height} onChange={(height) => editFloorHeight(floor.id, height)} />
+      <HeightField value={floor.height} onChange={(height) => editFloorHeight(floor.id, height)} />
       <FinishPicker key={floor.id} parts={parts} />
     </>
   )

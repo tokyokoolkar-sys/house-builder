@@ -1,14 +1,15 @@
 // The selected wall's card: how high it rises, and what its sides and lower band are made of.
 import { useState } from 'react'
-import { BAND_MAX, BAND_MIN } from '../../core/constants'
-import { setBand, stepBand, wallBandPart, wallSidePart } from '../../core/finishEdit'
+import { BAND_MAX, BAND_MIN, BAND_STEP } from '../../core/constants'
+import { setBand, setBandHeight, stepBand, wallBandPart, wallSidePart } from '../../core/finishEdit'
 import { wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Side, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { OptionButton, OptionGroup, Stepper } from '../../hud/controls'
+import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
-import { heightRange, heightText, setWallHeight, steppedHeight } from './wallHeight'
+import { METRE_STEPS } from '../../scene/arrowMath'
+import { heightRange, heightText, setWallHeight, shownHeight, steppedHeight } from './wallHeight'
 import './walls.css'
 
 const SIDE_NAMES: Record<Side, string> = { left: 'Side A', right: 'Side B' }
@@ -28,12 +29,13 @@ function BandControls({ wall, side }: { wall: Wall; side: Side }) {
       </OptionGroup>
       {band ? (
         <OptionGroup label="Band height">
-          <Stepper
+          <NumberField
             label="Band height"
-            text={`${band.height.toFixed(1)} m`}
+            value={band.height}
+            rule={{ min: BAND_MIN, max: BAND_MAX, step: BAND_STEP }}
+            format={(value) => `${value.toFixed(1)} m`}
+            onCommit={(value) => setBandHeight(wall.id, side, value)}
             onStep={(direction) => stepBand(wall.id, side, direction)}
-            atMin={band.height <= BAND_MIN}
-            atMax={band.height >= BAND_MAX}
           />
         </OptionGroup>
       ) : null}
@@ -67,12 +69,14 @@ export function SelectedWallOptions() {
   return (
     <div className="wall-height">
       <OptionGroup label="Height">
-        <Stepper
+        <NumberField
           label="Height"
+          value={top}
+          rule={{ min, max, step: METRE_STEPS.step }}
+          format={shownHeight}
           text={heightText(doc, wall)}
+          onCommit={(value) => setWallHeight(wall.id, value)}
           onStep={(direction) => setWallHeight(wall.id, steppedHeight(doc, wall, direction))}
-          atMin={top <= min}
-          atMax={top >= max}
         />
       </OptionGroup>
       <WallFinishes key={wall.id} wall={wall} />

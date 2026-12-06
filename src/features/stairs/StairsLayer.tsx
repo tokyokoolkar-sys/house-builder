@@ -4,6 +4,7 @@ import { useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
+import { StairArrows } from './StairArrows'
 import { StairHandle } from './StairHandle'
 import { StairMeshes } from './StairMeshes'
 import { StairTool } from './StairTool'
@@ -21,7 +22,13 @@ function SelectedStair() {
 
   const id = useUI((s) => (s.selection?.kind === 'stair' ? s.selection.id : undefined))
   const stair = useHouse((s) => (id ? s.doc.stairs[id] : undefined))
-  return stair ? <StairHandle stair={stair} /> : null
+  if (!stair) return null
+  return (
+    <>
+      <StairHandle stair={stair} />
+      <StairArrows key={stair.id} stair={stair} />
+    </>
+  )
 }
 
 export function StairsLayer() {

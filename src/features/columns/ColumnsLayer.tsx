@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
-import { ColumnHandles } from './ColumnHandles'
+import { ColumnArrows } from './ColumnArrows'
 import { ColumnMeshes } from './ColumnMeshes'
 import { ColumnTool } from './ColumnTool'
 import { endColumnDrag, useColumnDrag } from './columnDrag'
@@ -20,7 +20,7 @@ function SelectedColumn() {
 
   const id = useUI((s) => (s.selection?.kind === 'column' ? s.selection.id : undefined))
   const column = useHouse((s) => (id ? s.doc.columns[id] : undefined))
-  return column ? <ColumnHandles column={column} /> : null
+  return column ? <ColumnArrows column={column} /> : null
 }
 
 export function ColumnsLayer() {

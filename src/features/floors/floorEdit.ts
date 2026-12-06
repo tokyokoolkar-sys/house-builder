@@ -13,3 +13,9 @@ function change<K extends keyof FloorShape>(label: string, id: Id, key: K, value
 }
 
 export const editFloorHeight = (id: Id, height: number) => change('Floor height', id, 'height', height)
+
+/** Where the arrow stands: the average of the outline's corners. */
+export function floorCentre(floor: Pick<FloorShape, 'nodes'>): { x: number; z: number } {
+  const n = floor.nodes.length
+  return { x: floor.nodes.reduce((sum, p) => sum + p.x, 0) / n, z: floor.nodes.reduce((sum, p) => sum + p.z, 0) / n }
+}

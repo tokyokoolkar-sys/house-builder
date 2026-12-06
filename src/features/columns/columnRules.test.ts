@@ -5,12 +5,11 @@ import type { HouseDoc, Vec2 } from '../../core/types'
 import {
   clampColumnHeight,
   clampColumnWidth,
-  heightFromDrag,
   snapColumnPoint,
   stepColumnHeight,
   stepColumnWidth,
   visibleHeight,
-  widthFromDrag,
+  widthAlong,
 } from './columnRules'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
@@ -82,28 +81,10 @@ describe('column dimension clamps', () => {
   })
 })
 
-describe('heightFromDrag', () => {
-  it('snaps the dragged height to 0.1 m', () => {
-    expect(heightFromDrag(2.34)).toBe(2.3)
-    expect(heightFromDrag(2.36)).toBe(2.4)
-  })
-
-  it('clamps to 0.5..6 m', () => {
-    expect(heightFromDrag(0.2)).toBe(COLUMN_HEIGHT_MIN)
-    expect(heightFromDrag(9)).toBe(COLUMN_HEIGHT_MAX)
-  })
-})
-
-describe('widthFromDrag', () => {
-  it('is twice the distance from the centre, snapped to 0.05 m', () => {
-    // 2 × 0.123 = 0.246, which snaps to 0.25.
-    expect(widthFromDrag(0.123)).toBe(0.25)
-    expect(widthFromDrag(0.2)).toBe(0.4)
-  })
-
-  it('clamps to 0.1..0.6 m', () => {
-    expect(widthFromDrag(0.01)).toBe(COLUMN_WIDTH_MIN)
-    expect(widthFromDrag(0.5)).toBe(COLUMN_WIDTH_MAX)
+describe('widthAlong', () => {
+  it('grows by twice the pull, because the centre stays and both sides move', () => {
+    expect(widthAlong(0.2, 0.1)).toBeCloseTo(0.4)
+    expect(widthAlong(0.4, -0.05)).toBeCloseTo(0.3)
   })
 })
 

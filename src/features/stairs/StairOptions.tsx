@@ -3,8 +3,9 @@ import { STAIR_WIDTH_MAX, STAIR_WIDTH_MIN } from '../../core/constants'
 import { stairPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
-import { OptionGroup, Stepper } from '../../hud/controls'
+import { NumberField, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
+import { METRE_STEPS } from '../../scene/arrowMath'
 import { editStairWidth } from './stairEdit'
 import { stepStairWidth } from './stairRules'
 import { useStairSettings } from './stairSettings'
@@ -13,12 +14,13 @@ import './stairs.css'
 function WidthField({ width, onChange }: { width: number; onChange: (width: number) => void }) {
   return (
     <OptionGroup label="Width">
-      <Stepper
+      <NumberField
         label="Width"
-        text={`${width.toFixed(2)} m`}
+        value={width}
+        rule={{ min: STAIR_WIDTH_MIN, max: STAIR_WIDTH_MAX, step: METRE_STEPS.step }}
+        format={(value) => `${value.toFixed(2)} m`}
+        onCommit={onChange}
         onStep={(direction) => onChange(stepStairWidth(width, direction))}
-        atMin={width <= STAIR_WIDTH_MIN}
-        atMax={width >= STAIR_WIDTH_MAX}
       />
     </OptionGroup>
   )

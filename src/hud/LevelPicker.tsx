@@ -1,19 +1,15 @@
 // The storey stack: top level at the top, "+" above it. A level's button makes it active;
 // the active level's button opens its card (height, delete). PageUp/PageDown also switch.
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { LEVEL_HEIGHT_MAX, LEVEL_HEIGHT_MIN, LEVEL_HEIGHT_STEP, MAX_LEVELS } from '../core/constants'
 import { addLevel, deleteLevel, levelName, setLevelHeight, useActiveLevel } from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Id } from '../core/types'
 import { useUI } from '../core/ui'
-import { OptionButton, OptionGroup, Stepper } from './controls'
-
-/** Which panel is open, and for which active level; it closes itself when the active level changes. */
-interface Open {
-  panel: 'card' | 'add'
-  levelId: Id
-}
+import { METRE_STEPS } from '../scene/arrowMath'
+import { NumberField, OptionButton, OptionGroup } from './controls'
+import { setLevelPanel, useLevelCard, type OpenPanel } from './levelCardStore'
 
 function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
   const name = useHouse((s) => levelName(s.doc, id))
@@ -22,11 +18,12 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
     <section className="level-card" aria-label={`${name} options`}>
       <h2>{name}</h2>
       <OptionGroup label="Wall height">
-        <Stepper
+        <NumberField
           label="Wall height"
-          text={`${height.toFixed(1)} m`}
-          atMin={height <= LEVEL_HEIGHT_MIN}
-          atMax={height >= LEVEL_HEIGHT_MAX}
+          value={height}
+          rule={{ min: LEVEL_HEIGHT_MIN, max: LEVEL_HEIGHT_MAX, step: METRE_STEPS.step }}
+          format={(value) => `${Number(value.toFixed(2))} m`}
+          onCommit={(value) => setLevelHeight(id, value)}
           onStep={(direction) => setLevelHeight(id, height + direction * LEVEL_HEIGHT_STEP)}
         />
       </OptionGroup>
@@ -70,7 +67,7 @@ function AddCard({ onDone }: { onDone: () => void }) {
 export function LevelPicker() {
   const ids = useHouse(useShallow((s) => s.doc.levels.map((level) => level.id)))
   const active = useActiveLevel()
-  const [open, setOpen] = useState<Open | null>(null)
+  const open = useLevelCard((s) => s.open)
   const panel = open?.levelId === active.id ? open.panel : null
   const root = useRef<HTMLDivElement>(null)
 
@@ -78,18 +75,20 @@ export function LevelPicker() {
   useEffect(() => {
     if (!panel) return
     const onDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(null)
+      // A press on the level arrow (over the scene) belongs to the card it adjusts.
+      if (useLevelCard.getState().held) return
+      if (!root.current?.contains(event.target as Node)) setLevelPanel(null)
     }
     document.addEventListener('pointerdown', onDown)
     return () => document.removeEventListener('pointerdown', onDown)
   }, [panel])
 
-  const toggle = (next: Open['panel']) => setOpen(panel === next ? null : { panel: next, levelId: active.id })
+  const toggle = (next: OpenPanel['panel']) => setLevelPanel(panel === next ? null : { panel: next, levelId: active.id })
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && panel) {
       // Escape closes the panel here; it must not also reach the active tool.
       event.stopPropagation()
-      setOpen(null)
+      setLevelPanel(null)
     }
   }
   const full = ids.length >= MAX_LEVELS
@@ -129,8 +128,8 @@ export function LevelPicker() {
           })
           .reverse()}
       </nav>
-      {panel === 'card' && <LevelCard id={active.id} onDeleted={() => setOpen(null)} />}
-      {panel === 'add' && <AddCard onDone={() => setOpen(null)} />}
+      {panel === 'card' && <LevelCard id={active.id} onDeleted={() => setLevelPanel(null)} />}
+      {panel === 'add' && <AddCard onDone={() => setLevelPanel(null)} />}
     </div>
   )
 }

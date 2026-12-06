@@ -3,7 +3,7 @@
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Opening, OpeningSpec } from '../../core/types'
+import type { HouseDoc, Id, Opening, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { overLimit } from './limit'
 import { FILL_LABELS, sizeProblem, specProblem } from './placement'
@@ -20,20 +20,29 @@ export function samePlaced(a: Placed, b: Placed): boolean {
   return key(a) === key(b)
 }
 
-/** One commit, or none: nothing changed, or the rules refuse it and a toast says why. */
-function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
-  const { doc, commit } = useHouse.getState()
+/**
+ * Why this opening cannot become `next`, as a toast says it, or null when it can. Red already (a later
+ * change put a slab over it): it may be brought down step by step, or edited in place without rising,
+ * rather than only in one jump under the limit. In place: the new span holds the old one or lies
+ * within it (a side handle moves the centre); a move does not.
+ */
+export function placedProblem(doc: HouseDoc, id: Id, next: Placed): string | null {
   const opening = doc.openings[id]
-  if (!opening || samePlaced(placedOf(opening), next)) return
-  // Red already (a later change put a slab over it): it may be brought down step by step, or
-  // edited in place without rising, rather than only in one jump under the limit. In place: the
-  // new span holds the old one or lies within it (a side handle moves the centre); a move does not.
+  if (!opening) return null
   const span = (offset: number, width: number) => [offset - width / 2, offset + width / 2]
   const [s0, e0] = span(opening.offset, opening.width)
   const [s1, e1] = span(next.offset, next.spec.width)
   const inPlace = (s1 <= s0 + 1e-9 && e1 >= e0 - 1e-9) || (s1 >= s0 - 1e-9 && e1 <= e0 + 1e-9)
   const keptTop = overLimit(doc, opening) !== null && inPlace ? opening.sill + opening.height : 0
-  const problem = specProblem(doc, opening.wallId, next.spec, next.offset, id, keptTop)
+  return specProblem(doc, opening.wallId, next.spec, next.offset, id, keptTop)
+}
+
+/** One commit, or none: nothing changed, or the rules refuse it and a toast says why. */
+function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
+  const { doc, commit } = useHouse.getState()
+  const opening = doc.openings[id]
+  if (!opening || samePlaced(placedOf(opening), next)) return
+  const problem = placedProblem(doc, id, next)
   if (problem) return useUI.getState().toast(problem)
   // A window whose style flips between classic and modern takes the new style's default frame, but only
   // while its frame is still the old style's default: a frame the user chose stays.
