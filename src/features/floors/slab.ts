@@ -4,7 +4,7 @@ import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clippi
 import { ShapeUtils, Vector2 } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
-import { levelIndex, wallsOnLevel } from '../../core/levels'
+import { levelIndex, stairClimb, wallsOnLevel } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { polyline } from '../walls/arc'
@@ -173,7 +173,7 @@ export function stairHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
   const below = doc.levels[index - 1]
   return Object.values(doc.stairs)
     .filter((stair) => stair.levelId === below.id)
-    .map((stair) => stairFootprint(stair, below.height))
+    .map((stair) => stairFootprint(stair, stairClimb(doc, below.id)))
 }
 
 /** Everything cut out of this level's slabs: the stair holes from below and the level's own voids. */

@@ -48,7 +48,7 @@ function StairMaterial({ look, color, metalness, roughness }: { look: StairLook;
 
 interface StairPartsProps {
   stair: Pick<Stair, 'at' | 'dir' | 'width'>
-  /** the metres it climbs: its level's height */
+  /** the metres it climbs: stairClimb of its level */
   height: number
   /** the level's floor */
   base: number
@@ -100,7 +100,7 @@ function StairMesh({ stair }: { stair: Stair }) {
   // While the stair is dragged, it is drawn where the drag has it.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
   const invalid = useHouse((s) => drawn !== stair && stairProblem(s.doc, drawn) !== null)
-  const { base, height, relation } = useLevelPlace(stair.levelId)
+  const { base, climb: height, relation } = useLevelPlace(stair.levelId)
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')
   if (relation === 'above') return null

@@ -1,7 +1,7 @@
 // The stair rules that need no three.js: where a stair may stand, and what the tool and cards turn input into.
 import { LOT_HALF, SHAPE_GRID_STEP, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, WALL_THICKNESS } from '../../core/constants'
 import { segmentsIntersect } from '../../core/geometry'
-import { levelHeight } from '../../core/levels'
+import { stairClimb } from '../../core/levels'
 import { clampToLot, snapToGrid } from '../../core/snap'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Stair, Vec2 } from '../../core/types'
@@ -49,7 +49,7 @@ function segmentToBox(a: Vec2, b: Vec2, box: Box): number {
 
 /** Why this stair cannot stand where it is, or null when it can. Only its own level's walls count. */
 export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
-  const footprint = stairFootprint(stair, levelHeight(doc, stair.levelId))
+  const footprint = stairFootprint(stair, stairClimb(doc, stair.levelId))
   if (footprint.some((p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > LOT_HALF + EPSILON)) return 'off the lot'
 
   // The four directions are axis-aligned, so the footprint is a box.

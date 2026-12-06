@@ -143,6 +143,12 @@ export const levelName = (doc: HouseDoc, id: Id): string => {
   return index <= 0 ? 'Ground' : `Level ${index}`
 }
 
+/**
+ * The metres a stair on this level climbs, from its level's floor to the floor of the level above.
+ * Every stair reads it here, so the stairs and their slab holes always agree.
+ */
+export const stairClimb = (doc: HouseDoc, id: Id): number => levelHeight(doc, id)
+
 // The active level.
 
 export interface ActiveLevel {
@@ -150,11 +156,13 @@ export interface ActiveLevel {
   index: number
   base: number
   height: number
+  /** what a stair on it climbs (stairClimb) */
+  climb: number
 }
 
 export function activeLevel(doc: HouseDoc, activeId: Id): ActiveLevel {
   const { id, height } = levelOf(doc, activeId)
-  return { id, index: levelIndex(doc, id), base: levelBase(doc, id), height }
+  return { id, index: levelIndex(doc, id), base: levelBase(doc, id), height, climb: stairClimb(doc, id) }
 }
 
 /** The level the tools work on, re-rendering the caller when it or its place in the stack changes. */
@@ -167,6 +175,8 @@ export function useActiveLevel(): ActiveLevel {
 export interface LevelPlace {
   base: number
   height: number
+  /** what a stair on it climbs (stairClimb) */
+  climb: number
   relation: LevelRelation
 }
 
@@ -180,6 +190,7 @@ export function useLevelPlace(levelId: Id): LevelPlace {
     useShallow((s) => ({
       base: levelBase(s.doc, levelId),
       height: levelHeight(s.doc, levelId),
+      climb: stairClimb(s.doc, levelId),
       relation: levelRelation(s.doc, levelId, activeId),
     })),
   )

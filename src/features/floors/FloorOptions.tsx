@@ -17,11 +17,7 @@ export function FloorOptions() {
           Void
         </OptionButton>
       </OptionGroup>
-      {mode === 'floor' ? (
-        <NewFloorOptions />
-      ) : (
-        <p className="floor-hint">Click points to cut a void in this level&apos;s floor.</p>
-      )}
+      {mode === 'floor' ? <NewFloorOptions /> : <p className="floor-hint">Click points to cut a void in this level&apos;s floor.</p>}
     </>
   )
 }
@@ -36,10 +32,7 @@ function NewFloorOptions() {
       <MaterialSwatches value={material} onChange={setMaterial} />
       <HeightStepper value={height} onChange={(next) => setFloorSettings({ height: next })} />
       {height > 0 ? (
-        <SideSwatches
-          value={sideFinish.color}
-          onChange={(color) => setFloorSettings({ sideFinish: { ...sideFinish, color } })}
-        />
+        <SideSwatches value={sideFinish.color} onChange={(color) => setFloorSettings({ sideFinish: { ...sideFinish, color } })} />
       ) : null}
     </>
   )

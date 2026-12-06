@@ -29,6 +29,9 @@ export const isColorRef = (value: unknown): value is ColorRef =>
 /** The colour as '#rrggbb'. */
 export const resolveColor = (color: ColorRef): string => (isPaletteColor(color) ? PALETTE_HEX[color] : color)
 
+/** The families of finishes; each has its own kinds (NATURAL lists them with their own colours). */
+export type FinishFamily = 'wall' | 'floor' | 'roof' | 'trim' | 'stair'
+
 /**
  * Each kind's own colour: what it looks like untinted (oak is brown, brick is red). Switching kind
  * keeps a colour the user chose, but a colour that was the old kind's own becomes the new kind's.

@@ -29,7 +29,7 @@ interface Ghost {
 }
 
 export function StairTool() {
-  const { id: levelId, base, height } = useActiveLevel()
+  const { id: levelId, base, climb: height } = useActiveLevel()
   const width = useStairSettings((s) => s.width)
   const doc = useHouse((s) => s.doc)
   const [foot, setFoot] = useState<Vec2 | null>(null)

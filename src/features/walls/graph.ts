@@ -1,23 +1,13 @@
 // Adding and bending walls so that every junction is an endpoint.
 import { GROUND_LEVEL_ID, LOT_HALF, OPENING_END_MARGIN } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
-import {
-  arcLength,
-  closestAlong,
-  curveBounds,
-  isCovered,
-  liesAlong,
-  meetingPoints,
-  orderAlong,
-  subBulge,
-  tangentAt,
-} from './arc'
+import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
 import { flatOpeningFits } from './wallMath'
 import { asOneLevel, junctionsOf, type Member } from './wallShape'
-import { DEFAULT_FINISH } from '../../core/finishes'
 
 export { liesAlong }
 
@@ -39,11 +29,7 @@ const MIN_JUNCTION_ANGLE = Math.PI / 6
 const ANGLE_SLACK = 1e-9
 
 /** Walls and openings are replaced, never edited, so shallow copies leave the given doc alone. */
-const workingCopy = (doc: HouseDoc): HouseDoc => ({
-  ...doc,
-  walls: { ...doc.walls },
-  openings: { ...doc.openings },
-})
+const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings } })
 
 const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
   Object.values(doc.openings).filter((o) => o.wallId === wallId)
@@ -86,23 +72,13 @@ function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | n
   ids.forEach((id, i) => {
     const bulge = subBulge(wall, stops[i], stops[i + 1])
     // A deep copy: pieces must not share finish objects.
-    doc.walls[id] = {
-      ...structuredClone(wall),
-      id,
-      a: { ...ends[i] },
-      b: { ...ends[i + 1] },
-      bulge,
-    }
+    doc.walls[id] = { ...structuredClone(wall), id, a: { ...ends[i] }, b: { ...ends[i + 1] }, bulge }
   })
   for (const opening of openings) {
     const piece = starts.findLastIndex((start) => start <= opening.offset)
     // An offset before the wall (only a hand-edited file) stays on the first piece.
     const i = Math.max(0, piece)
-    doc.openings[opening.id] = {
-      ...opening,
-      wallId: ids[i],
-      offset: opening.offset - starts[i],
-    }
+    doc.openings[opening.id] = { ...opening, wallId: ids[i], offset: opening.offset - starts[i] }
   }
   return ids
 }
@@ -161,13 +137,7 @@ export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GR
     const drawn = { a: from, b: to, bulge }
     if (samePoint(from, to)) continue
     const met = wallsOnLevel(next, levelId)
-    if (
-      liesAlong(
-        drawn,
-        met.filter((wall) => wall.levelId !== levelId),
-      )
-    )
-      return { error: TALL_HERE }
+    if (liesAlong(drawn, met.filter((wall) => wall.levelId !== levelId))) return { error: TALL_HERE }
     // A segment that adds nothing must not split anything either.
     if (isCovered(drawn, met)) continue
 
@@ -178,21 +148,10 @@ export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GR
     const points = orderAlong(drawn, [from, to, ...splits])
     for (let i = 0; i + 1 < points.length; i++) {
       const [a, b] = [points[i], points[i + 1]]
-      const piece = {
-        a,
-        b,
-        bulge: subBulge(drawn, closestAlong(drawn, a), closestAlong(drawn, b)),
-      }
+      const piece = { a, b, bulge: subBulge(drawn, closestAlong(drawn, a), closestAlong(drawn, b)) }
       if (isCovered(piece, existing)) continue
       const id = crypto.randomUUID()
-      next.walls[id] = {
-        id,
-        levelId,
-        a: { ...a },
-        b: { ...b },
-        bulge: piece.bulge,
-        finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() },
-      }
+      next.walls[id] = { id, levelId, a: { ...a }, b: { ...b }, bulge: piece.bulge, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() } }
       added = true
     }
   }
@@ -237,13 +196,7 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
   delete next.walls[wallId]
   const met = wallsMeeting(next, bent)
   // Walls never merge across levels, so lying along one of another level is refused outright.
-  if (
-    liesAlong(
-      bent,
-      met.filter((other) => other.levelId !== wall.levelId),
-    )
-  )
-    return { error: TALL_HERE }
+  if (liesAlong(bent, met.filter((other) => other.levelId !== wall.levelId))) return { error: TALL_HERE }
   const splits = splitWallsAlong(next, bent, met)
   if (!splits) return { error: BLOCKED }
   const others = wallsMeeting(next, bent).filter((other) => other.levelId === wall.levelId)
@@ -280,9 +233,7 @@ export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height'
   const next = workingCopy(doc)
   delete next.walls[wallId]
   // Only the levels it newly rises into hold walls it has not met yet.
-  const met = wallsMeeting(next, changed).filter(
-    (other) => other.levelId !== wall.levelId && !wallRisesInto(doc, wall, other.levelId),
-  )
+  const met = wallsMeeting(next, changed).filter((other) => other.levelId !== wall.levelId && !wallRisesInto(doc, wall, other.levelId))
   if (liesAlong(changed, met)) return { error: 'A wall upstairs already stands here; delete it first' }
   const splits = splitWallsAlong(next, changed, met)
   if (!splits) return { error: BLOCKED }

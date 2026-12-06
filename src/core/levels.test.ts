@@ -61,6 +61,7 @@ describe('where levels stand', () => {
       index: 0,
       base: 0,
       height: 3,
+      climb: 3,
     })
   })
 

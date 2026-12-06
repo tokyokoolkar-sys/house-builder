@@ -26,13 +26,7 @@ const SIDE_LABELS: Record<(typeof SIDE_COLORS)[number], string> = {
   ink: 'Ink',
 }
 
-export function MaterialSwatches({
-  value,
-  onChange,
-}: {
-  value: FloorFinishKind
-  onChange: (material: FloorFinishKind) => void
-}) {
+export function MaterialSwatches({ value, onChange }: { value: FloorFinishKind; onChange: (material: FloorFinishKind) => void }) {
   return (
     <fieldset className="option-group floor-options">
       <legend>Material</legend>

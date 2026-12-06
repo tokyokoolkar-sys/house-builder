@@ -12,9 +12,7 @@ export function SelectedFloorOptions() {
     <>
       <MaterialSwatches value={floor.finish.kind} onChange={(material) => editFloorMaterial(floor.id, material)} />
       <HeightStepper value={floor.height} onChange={(height) => editFloorHeight(floor.id, height)} />
-      {floor.height > 0 ? (
-        <SideSwatches value={floor.sideFinish.color} onChange={(color) => editFloorSides(floor.id, color)} />
-      ) : null}
+      {floor.height > 0 ? <SideSwatches value={floor.sideFinish.color} onChange={(color) => editFloorSides(floor.id, color)} /> : null}
     </>
   )
 }

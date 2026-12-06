@@ -36,7 +36,7 @@ function Overlay() {
 export function StairHandle({ stair }: { stair: Stair }) {
   // While the stair is dragged, the handle goes with it.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
-  const { base, height, relation } = useLevelPlace(stair.levelId)
+  const { base, climb: height, relation } = useLevelPlace(stair.levelId)
   const group = useRef<Group>(null)
   useFrame(({ camera, size }) => {
     const handle = group.current
