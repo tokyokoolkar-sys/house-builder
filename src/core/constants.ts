@@ -62,7 +62,7 @@ export const OPENING_END_MARGIN = 0.1
 
 export const OPENING_PRESETS_LIST: readonly OpeningPreset[] = ['door', 'doubleDoor', 'windowSmall', 'windowTall', 'glassWall']
 const ONE_PANE = { across: 1, down: 1 }
-/** What each preset places. v1's fixed kinds, so a v1 save migrates to exactly these. */
+/** What each preset places. The first four are v1's fixed kinds, so a v1 save migrates to exactly these. */
 export const OPENING_PRESETS: Record<OpeningPreset, OpeningSpec> = {
   door: {
     width: 0.9,

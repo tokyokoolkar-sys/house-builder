@@ -38,10 +38,11 @@ afterEach(async () => {
 })
 
 describe('WallArrows', () => {
-  it('shows an up arrow on the selected wall, at the middle of its top', async () => {
+  it('shows an up arrow on the selected wall, on its top a quarter of the way along', async () => {
     await open()
+    // The 6 m wall runs from x -3: a quarter along is x -1.5, clear of the bend handle in the middle.
     // The hit box is a metre long from the tail, so its centre is half a metre above the wall top.
-    expect(arrowCentre(rig, 'height')).toEqual([0, 3.5, 0])
+    expect(arrowCentre(rig, 'height')).toEqual([-1.5, 3.5, 0])
   })
 
   it('shows nothing under another tool, or with no wall selected', async () => {
@@ -70,8 +71,8 @@ describe('WallArrows', () => {
     doc.openings.o.height = 1.2
     await open(doc)
     await dragArrow(rig, 'height', [[0, -0.8, 0], [0, -1, 0], [0, -1.4, 0]])
-    // The window's head is at 3.2 m: 3.1 is refused, so the drag holds the 3.5 it had.
-    expect(wall().height).toBe(3.5)
+    // The window's head is at 3.2 m: anything lower is refused, so the drag walks down to 3.2 and stops.
+    expect(wall().height).toBe(3.2)
     expect(useUI.getState().toasts.filter((t) => t.message.startsWith('An opening reaches'))).toHaveLength(1)
   })
 })

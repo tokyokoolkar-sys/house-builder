@@ -71,10 +71,11 @@ describe('StairArrows', () => {
     expect(stair().width).toBe(1.2)
   })
 
-  it('refuses a width that would put the stair through a wall, with the stair toast once', async () => {
+  it('stops just short of a wall, with the stair toast once', async () => {
     await open(0.65)
     await dragArrow(rig, 'right', [[0, 0, 1.5], [0, 0, 0.2]])
-    expect(stair().width).toBe(1)
+    // 1.05 m still clears the wall; the next step would not.
+    expect(stair().width).toBe(1.05)
     expect(useUI.getState().toasts.filter((t) => t.message === STAIR_REFUSED)).toHaveLength(1)
   })
 })

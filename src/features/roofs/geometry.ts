@@ -40,15 +40,22 @@ const BACK_FLOOR = 0.1
  * (or one that doubles back) gets two points, a square step, because the crossing is far away.
  * The same rule as the floors' slab outline.
  */
-function unevenCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: number): Vec2[] {
+function unevenCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: number, incoming: Vec2, outgoing: Vec2): Vec2[] {
+  const step = [add(corner, scale(before, d1)), add(corner, scale(after, d2))]
   const c = dot(before, after)
-  if (c > STEP_BELOW || 1 + c < BACK_FLOOR) {
-    return [add(corner, scale(before, d1)), add(corner, scale(after, d2))]
-  }
+  if (c > STEP_BELOW || 1 + c < BACK_FLOOR) return step
   // The point that lies d1 out along `before` and d2 out along `after`.
   const k1 = (d1 - c * d2) / (1 - c * c)
   const k2 = (d2 - c * d1) / (1 - c * c)
-  return [add(corner, add(scale(before, k1), scale(after, k2)))]
+  const crossing = add(scale(before, k1), scale(after, k2))
+  // How much of each side the crossing uses up. Past half a side (a short chord of a sampled
+  // curve), the offsets fold over each other: keep both and the corner, for outerBoundary to undo.
+  const usedIn = -dot(crossing, unit(incoming))
+  const usedOut = dot(crossing, unit(outgoing))
+  if (usedIn > length(incoming) / 2 || usedOut > length(outgoing) / 2) return [step[0], corner, step[1]]
+  // A sharp convex corner sends the crossing far out: bevel it, as an even push does past 2·d.
+  if (usedIn < 0 && usedOut < 0 && length(crossing) > 2 * Math.max(d1, d2)) return step
+  return [add(corner, crossing)]
 }
 
 /**
@@ -75,8 +82,10 @@ export function offsetPolygon(nodes: readonly Vec2[], distances: number | readon
     const before = normals[(i - 1 + count) % count]
     const after = normals[i]
     const [d1, d2] = [push((i - 1 + count) % count), push(i)]
+    const incoming = sub(corner, nodes[(i - 1 + count) % count])
+    const outgoing = sub(nodes[(i + 1) % count], corner)
     if (Math.abs(d1 - d2) >= SAME_PUSH) {
-      result.push(...unevenCorner(corner, before, after, d1, d2))
+      result.push(...unevenCorner(corner, before, after, d1, d2, incoming, outgoing))
       continue
     }
     const d = d1
@@ -86,8 +95,6 @@ export function offsetPolygon(nodes: readonly Vec2[], distances: number | readon
       continue
     }
     // The turn's sign against the winding: negative at a reflex (concave) corner.
-    const incoming = sub(corner, nodes[(i - 1 + count) % count])
-    const outgoing = sub(nodes[(i + 1) % count], corner)
     const concave = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation < 0
     const miter = scale(add(before, after), d / facing)
     // how much of each side the miter uses up at a concave corner

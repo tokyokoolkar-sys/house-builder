@@ -1,5 +1,6 @@
 // What the roof tool and the select tool are doing right now. Not saved, not in history.
 import { create } from 'zustand'
+import { useHouse } from '../../core/store'
 import type { Id, RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 
@@ -52,6 +53,15 @@ export const useRoofDraft = create<RoofDraftState>()((set) => ({
 useUI.subscribe((state, before) => {
   // The same object picked again (a click on the selected roof) keeps its edge.
   if (state.selection?.kind !== before.selection?.kind || state.selection?.id !== before.selection?.id) {
+    useRoofDraft.setState({ selectedEdge: null })
+  }
+})
+
+// A point added or removed (or undone) renumbers the edges: the one remembered may now be another.
+useHouse.subscribe((state, before) => {
+  const edge = useRoofDraft.getState().selectedEdge
+  if (!edge) return
+  if (state.doc.roofs[edge.roofId]?.nodes.length !== before.doc.roofs[edge.roofId]?.nodes.length) {
     useRoofDraft.setState({ selectedEdge: null })
   }
 })

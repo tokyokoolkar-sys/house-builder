@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ROOF_PITCH_DEFAULT } from '../../core/constants'
+import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { selectedEdgeOf, useRoofDraft } from './roofDraft'
 import { newRoof } from './room'
@@ -24,6 +25,17 @@ describe('the selected edge', () => {
     expect(selectedEdgeOf(roof, useRoofDraft.getState().selectedEdge)).toBe(0)
     useRoofDraft.getState().setSelectedEdge('r', 7)
     expect(selectedEdgeOf(roof, useRoofDraft.getState().selectedEdge)).toBe(2)
+  })
+
+  it('is forgotten when the roof gains or loses a point, since the edges are renumbered', () => {
+    const doc = structuredClone(useHouse.getState().doc)
+    const square = { id: 'sq', nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }] } as never as { id: string; nodes: { x: number; z: number }[] }
+    useHouse.setState({ doc: { ...doc, roofs: { [square.id]: square } as never } })
+    useRoofDraft.getState().setSelectedEdge(square.id, 2)
+    useHouse.setState({ doc: { ...doc, roofs: { [square.id]: { ...square } } as never } })
+    expect(useRoofDraft.getState().selectedEdge).toEqual({ roofId: square.id, index: 2 })
+    useHouse.setState({ doc: { ...doc, roofs: { [square.id]: { ...square, nodes: square.nodes.slice(1) } } as never } })
+    expect(useRoofDraft.getState().selectedEdge).toBeNull()
   })
 
   it('is kept when the same roof is selected again', () => {

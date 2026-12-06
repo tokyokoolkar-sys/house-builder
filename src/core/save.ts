@@ -8,7 +8,6 @@ import {
   MIN_SHAPE_NODES,
   OPENING_FILLS,
   OPENING_PRESETS,
-  OPENING_PRESETS_LIST,
   PANES_ACROSS_MAX,
   PANES_DOWN_MAX,
   ROOF_OVERHANG,
@@ -358,9 +357,12 @@ function panes(value: unknown, path: string): Panes {
   return { across: integer(p.across, 1, PANES_ACROSS_MAX, `${path}.across`), down: integer(p.down, 1, PANES_DOWN_MAX, `${path}.down`) }
 }
 
+/** The kinds a v1 save could hold: the presets as they were then, before the Glass wall. */
+const V1_OPENING_KINDS = ['door', 'doubleDoor', 'windowSmall', 'windowTall'] as const
+
 /** v1 stored a fixed kind; v2 stores the size and fill that kind had. */
 function openingSpec(f: Fields, path: string, version: number): OpeningSpec {
-  if (version === 1) return structuredClone(OPENING_PRESETS[oneOf(f.kind, OPENING_PRESETS_LIST, `${path}.kind`)])
+  if (version === 1) return structuredClone(OPENING_PRESETS[oneOf(f.kind, V1_OPENING_KINDS, `${path}.kind`)])
   return {
     width: number(f.width, `${path}.width`),
     height: number(f.height, `${path}.height`),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { signedArea } from '../../core/geometry'
+import { isSimplePolygon, signedArea } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 import { circleOf, isSimpleOutline, isStraightRectangle, joinBulges, joinOverhangs, offsetOutline, pointInPolygon, sampleOutline } from './outline'
 
@@ -218,5 +218,35 @@ describe('pointInPolygon', () => {
     expect(pointInPolygon(at(1, 1), rectangle)).toBe(true)
     expect(pointInPolygon(at(5, 1), rectangle)).toBe(false)
     expect(pointInPolygon(at(-1, 1), rectangle)).toBe(false)
+  })
+})
+
+describe('offsetOutline with uneven overhangs', () => {
+  const square: Vec2[] = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }]
+  const ell: Vec2[] = [{ x: 0, z: 0 }, { x: 6, z: 0 }, { x: 6, z: 3 }, { x: 3, z: 3 }, { x: 3, z: 6 }, { x: 0, z: 6 }]
+  const pushes = [0.075, 0.575, 1.075]
+
+  it('never crosses itself when a curved edge meets straight edges pushed by other amounts', () => {
+    for (const nodes of [square, ell, [...square].reverse(), [...ell].reverse()]) {
+      for (const bulge of [-0.7, -0.4, 0.35, 0.5, 0.7]) {
+        for (let edge = 0; edge < nodes.length; edge++) {
+          for (const p of pushes) {
+            for (const q of pushes) {
+              const bulges = nodes.map((_, i) => (i === edge ? bulge : 0))
+              const reach = nodes.map((_, i) => (i === edge ? p : q))
+              expect(isSimplePolygon(offsetOutline(nodes, bulges, reach))).toBe(true)
+            }
+          }
+        }
+      }
+    }
+  })
+
+  it('bevels a sharp corner as an even push does, so a small change gives no spike', () => {
+    const triangle: Vec2[] = [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10 * Math.cos(Math.PI / 6), z: 10 * Math.sin(Math.PI / 6) }]
+    // How far the outline reaches from the 30° corner at the origin (the other corners are 8 m off).
+    const far = (reach: number[]) =>
+      Math.max(...offsetOutline(triangle, [0, 0, 0], reach).map((p) => Math.hypot(p.x, p.z)).filter((d) => d < 6))
+    expect(far([1.075, 1.075, 1.025])).toBeLessThan(2 * 1.075 + 1e-9)
   })
 })

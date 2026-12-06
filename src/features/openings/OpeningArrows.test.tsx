@@ -93,11 +93,11 @@ describe('OpeningArrows', () => {
     expect(opening().sill + opening().height).toBe(3)
   })
 
-  it('refuses a door taller than doors go, with the rule toast once, and commits nothing', async () => {
+  it('stops a door at the tallest doors go, with the rule toast once', async () => {
     await open('door')
     await dragArrow(rig, 'head', [[0, 0.8, 0], [0, 0.9, 0], [0, 1, 0]])
-    expect(opening().height).toBe(2.1)
-    expect(useHouse.getState().past).toHaveLength(0)
+    expect(opening().height).toBe(2.6)
+    expect(useHouse.getState().past).toHaveLength(1)
     expect(useUI.getState().toasts.filter((t) => t.message.startsWith('Doors are'))).toHaveLength(1)
   })
 })

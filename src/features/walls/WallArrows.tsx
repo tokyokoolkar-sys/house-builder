@@ -1,4 +1,4 @@
-// The selected wall's height arrow (SPEC v7 Q2): up, at the middle of its top. While held, the wall's
+// The selected wall's height arrow (SPEC v7 Q2): up, from its top a quarter of the way along. While held, the wall's
 // new top shows as a ghost over (or inside) the wall; one commit on release, through its run.
 import { useMemo, useState } from 'react'
 import { BoxGeometry, Quaternion, Vector3 } from 'three'
@@ -11,9 +11,11 @@ import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { formatMetres } from './label'
 import { heightRange, setWallHeight, wallHeightProblem } from './wallHeight'
-import { wallMidpoint, wallPolyline } from './wallMath'
+import { wallLength, wallPointAt, wallPolyline } from './wallMath'
 
 const GHOST_OPACITY = 0.35
+/** where along the wall the height arrow stands, as a share of its length */
+const ARROW_ALONG = 0.25
 const noRaycast = () => null
 
 /** One box per stretch of the wall, from `from` to `to` metres above its floor. */
@@ -56,7 +58,9 @@ function Arrow({ wall }: { wall: Wall }) {
   const top = wallTop(doc, wall)
   const [min, max] = heightRange(doc, wall)
   const shown = draft ?? top
-  const mid = wallMidpoint(wall)
+  // A quarter of the way along, not the middle: the bend handle sits on the middle of the top and
+  // would take the press (handles are picked by the nearest centre).
+  const mid = wallPointAt(wall, wallLength(wall) * ARROW_ALONG)
   // Handles belong to the active level; the levels below only show.
   if (relation !== 'active') return null
   return (

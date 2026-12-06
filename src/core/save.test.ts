@@ -333,6 +333,12 @@ const drop = (target: object, key: string) => void Reflect.deleteProperty(target
 describe('parseDoc on a version 1 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionOne())) as HouseDoc
 
+  it('refuses a Glass wall, which v1 never had', () => {
+    const raw = versionOne()
+    raw.openings.o1.kind = 'glassWall'
+    expect(parseDoc(JSON.stringify(raw))).toBeInstanceOf(Error)
+  })
+
   it('comes back as version 6 with one ground level, no columns, stairs, voids, room finishes or custom colours', () => {
     expect(migrated().version).toBe(6)
     expect(migrated().rooms).toEqual({})
