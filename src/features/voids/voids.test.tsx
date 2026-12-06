@@ -21,7 +21,8 @@ vi.mock('../floors/textures', () => ({
   floorThumbnail: () => '',
 }))
 
-const BASE = 3
+/** level 1's floor: the 3 m ground plus the 0.2 m slab on its wall tops */
+const BASE = 3.2
 /** a point on the floor of the upper level, or of the ground */
 const on = (x: number, z: number, base = BASE): World => [x, base, z]
 

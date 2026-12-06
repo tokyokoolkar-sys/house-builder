@@ -168,10 +168,10 @@ describe('stairHoles', () => {
     return doc
   }
 
-  it("cuts the level above a stair, with the footprint for the stair's own level height", () => {
+  it("cuts the level above a stair, with the footprint for the stair's own climb: wall height plus the slab", () => {
     const [hole] = stairHoles(threeStoreys(), 'l1')
-    expect(hole).toEqual(stairFootprint(stair, 2.5))
-    expect(Math.max(...hole.map((p) => p.x))).toBeCloseTo(1 + stairLength(2.5))
+    expect(hole).toEqual(stairFootprint(stair, 2.7))
+    expect(Math.max(...hole.map((p) => p.x))).toBeCloseTo(1 + stairLength(2.7))
   })
 
   it("cuts neither the stair's own level nor two levels up", () => {
@@ -183,7 +183,7 @@ describe('stairHoles', () => {
     const outline = rect(0, 0, 8, 4)
     const [hole] = stairHoles(threeStoreys(), 'l1')
     const built = slabTriangles(outline, [hole], BOTTOM, TOP)
-    expect(areaAt(built, TOP, 1)).toBeCloseTo(32 - stairLength(2.5) * 1, 4)
+    expect(areaAt(built, TOP, 1)).toBeCloseTo(32 - stairLength(2.7) * 1, 4)
   })
 })
 

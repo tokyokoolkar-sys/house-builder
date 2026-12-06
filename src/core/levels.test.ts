@@ -50,9 +50,11 @@ describe('where levels stand', () => {
   it('stacks each level on the heights below it', () => {
     const doc = stack()
     expect(levelBase(doc, 'ground')).toBe(0)
-    expect(levelBase(doc, 'l1')).toBe(3)
-    expect(levelBase(doc, 'l2')).toBe(5.7)
-    expect(levelTop(doc, 'l2')).toBe(9.2)
+    // each slab (0.2 m) rests on the wall tops below it
+    expect(levelBase(doc, 'l1')).toBe(3.2)
+    expect(levelTop(doc, 'ground')).toBe(3)
+    expect(levelBase(doc, 'l2')).toBe(6.1)
+    expect(levelTop(doc, 'l2')).toBe(9.6)
   })
 
   it('treats an unknown level as the ground', () => {
@@ -61,7 +63,7 @@ describe('where levels stand', () => {
       index: 0,
       base: 0,
       height: 3,
-      climb: 3,
+      climb: 3.2,
     })
   })
 
@@ -178,9 +180,9 @@ describe('tall walls', () => {
   it("reaches a level's top with heightTo, following that level", () => {
     const doc = stack()
     const tall = { ...wall('w', 'ground'), heightTo: 'l1' }
-    expect(wallTop(doc, tall)).toBe(5.7)
+    expect(wallTop(doc, tall)).toBe(5.9)
     doc.levels[1].height = 3.2
-    expect(wallTop(doc, tall)).toBe(6.2)
+    expect(wallTop(doc, tall)).toBe(6.4)
   })
 
   it('ignores a heightTo that is gone or not above the wall', () => {
@@ -193,7 +195,7 @@ describe('tall walls', () => {
     const doc = stack()
     expect(wallTop(doc, { ...wall('w', 'ground'), height: 4.5 })).toBe(4.5)
     expect(wallTop(doc, { ...wall('w', 'ground'), height: 2 })).toBe(3)
-    expect(wallTop(doc, { ...wall('w', 'ground'), height: 99 })).toBe(9.2)
+    expect(wallTop(doc, { ...wall('w', 'ground'), height: 99 })).toBe(9.6)
     expect(wallTop(doc, { ...wall('w', 'l2'), height: 5 })).toBe(3.5)
   })
 
@@ -237,8 +239,8 @@ describe('tall walls', () => {
     // reached l2's top: now l1's, the new top
     expect(walls.to2).toMatchObject({ heightTo: 'l1' })
     expect(walls.to1).toMatchObject({ heightTo: 'l1' })
-    // 8 m clamped to the new stack top, 5.7 m
-    expect(walls.metres.height).toBe(5.7)
+    // 8 m clamped to the new stack top, 5.9 m
+    expect(walls.metres.height).toBe(5.9)
     // nothing above l1 any more: a plain wall again
     expect(walls.l1wall).not.toHaveProperty('heightTo')
     expect(walls.l1wall).not.toHaveProperty('height')
@@ -333,7 +335,7 @@ describe('deleteLevel', () => {
     expect(doc.openings).toEqual({})
     expect(doc.columns).toEqual({})
     expect(doc.stairs).toEqual({})
-    expect(levelBase(doc, 'l2')).toBe(3)
+    expect(levelBase(doc, 'l2')).toBe(3.2)
     expect(ui().activeLevelId).toBe('ground')
     house().undo()
     expect(house().doc).toEqual(filled())
@@ -391,7 +393,7 @@ describe('setLevelHeight', () => {
     house().load(stack())
     setLevelHeight('ground', 9)
     expect(house().doc.levels[0].height).toBe(4)
-    expect(levelBase(house().doc, 'l2')).toBe(6.7)
+    expect(levelBase(house().doc, 'l2')).toBe(7.1)
     setLevelHeight('ground', 1)
     expect(house().doc.levels[0].height).toBe(2.4)
   })
@@ -426,7 +428,7 @@ describe('setLevelHeight', () => {
 
   it('refuses a height that would sink a tall wall that follows the level under its opening', () => {
     const doc = stack()
-    doc.walls.t = { ...wall('t', 'ground'), heightTo: 'l1' } // top 5.7 m
+    doc.walls.t = { ...wall('t', 'ground'), heightTo: 'l1' } // top 5.9 m
     doc.openings.o = {
       id: 'o',
       wallId: 't',
@@ -437,17 +439,17 @@ describe('setLevelHeight', () => {
       ...structuredClone(OPENING_PRESETS.windowTall),
     }
     doc.openings.o.sill = 0.2
-    doc.openings.o.height = 5.4 // top 5.6 m
+    doc.openings.o.height = 5.6 // top 5.8 m
     house().load(doc)
     expect(setLevelHeight('l1', 2.5)).toBe(false)
-    expect(ui().toasts[0].message).toMatch(/Ground.*5\.6 m/)
+    expect(ui().toasts[0].message).toMatch(/Ground.*5\.8 m/)
     expect(setLevelHeight('l1', 2.6)).toBe(true)
   })
 
   it('refuses a height that would raise a wall into a wall on the same line above', () => {
     const doc = stack()
     doc.levels[0].height = 3.5
-    doc.walls.w = { ...wall('w', 'ground'), height: 3.2 } // under its level's height: plain
+    doc.walls.w = { ...wall('w', 'ground'), height: 3.3 } // under its level's height: plain
     doc.walls.u = wall('u', 'l1')
     house().load(doc)
     expect(setLevelHeight('ground', 3)).toBe(false)

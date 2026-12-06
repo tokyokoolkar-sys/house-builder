@@ -111,19 +111,27 @@ describe('a window as tall as a tall wall', () => {
   })
 })
 
-describe('an opening a new floor has grown over', () => {
-  /** A level copied from below puts a slab over the flush window. */
-  const buildOver = () => act(async () => void addLevel(true))
+describe('an opening a lowered wall has left behind', () => {
+  /** The ground's walls come down to 2.7 m under the flush window (an edit that bypasses the level card's refusal). */
+  const buildOver = () => act(async () => useHouse.getState().commit('Lower walls', (draft) => void (draft.levels[0].height = 2.7)))
 
   it('is not refused, and is red only while selected', async () => {
     await draw()
     await buildOver()
-    await act(async () => useUI.getState().setActiveLevel('ground'))
     expect(opening()).toMatchObject({ sill: 1.2, height: 1.8 })
     expect(colours().has(red)).toBe(false)
     await select()
     expect(colours()).toEqual(new Set([red]))
     expect(warning()).toBe('Too tall here: lower it to 2.7 m')
+  })
+
+  it('is not red under a new level: its slab rests on the wall tops, so it never covers an opening', async () => {
+    await draw()
+    await act(async () => void addLevel(true))
+    await act(async () => useUI.getState().setActiveLevel('ground'))
+    await select()
+    expect(colours().has(red)).toBe(false)
+    expect(warning()).toBeNull()
   })
 
   it('is not red when it still fits', async () => {
@@ -135,7 +143,6 @@ describe('an opening a new floor has grown over', () => {
 
   it('does not stand in the way of edits to anything else', async () => {
     await buildOver()
-    useUI.setState({ activeLevelId: 'ground' })
     useUI.getState().setOpeningPreset('windowSmall')
     const apply = (result: InsertResult) => {
       if (!('doc' in result)) throw new Error(JSON.stringify(result))

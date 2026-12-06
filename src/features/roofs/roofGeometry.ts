@@ -247,30 +247,21 @@ export function drawnStyle(roof: RoofShape): RoofStyle {
 }
 
 /**
- * A flat roof on a level with another level above is that level's terrace: it hangs
- * like the upper slab, its top this far above the level top. That covers the walls'
- * tops below and stays under the upper level's floor (AUTO_FLOOR_Y), so neither flickers.
- */
-export const HUNG_ROOF_LIFT = 0.005
-/**
- * And its edge reaches this far past the outer wall face. Flush, it would lie in the
- * plane of the wall below; at the upper slab's SLAB_PROUD it would lie in the slab's.
+ * A flat roof on a level with another level above is that level's terrace: it sits on the wall tops
+ * like the slab of the level above, [base, base + thickness], and its edge reaches this far past
+ * the outer wall face. Flush, it would lie in the plane of the wall below; at the upper slab's
+ * SLAB_PROUD it would lie in the slab's.
  */
 export const HUNG_ROOF_PROUD = 0.004
 
-/** How far a roof's base sits below its level top: a hung flat roof's thickness less its lift, else 0. */
-export function roofSink(roof: RoofShape, underLevel: boolean): number {
-  return underLevel && drawnStyle(roof) === 'flat' ? roof.slabThickness - HUNG_ROOF_LIFT : 0
-}
-
 /**
- * A roof's geometry on the level whose top is `top`; left out, the ground floor's wall top.
- * `underLevel`: another level stands on the roof's level, so a flat roof hangs (`roofSink`).
+ * A roof's geometry on the level whose top is `top`; left out, the ground floor's wall top. Every roof's
+ * underside stays on its base (`top + baseOffset`) and the thickness grows upward. `underLevel`: another
+ * level stands on the roof's level, so a flat roof is its terrace and its edge keeps clear of the walls.
  */
 export function roofGeometry(roof: RoofShape, top = WALL_HEIGHT, underLevel = false): BufferGeometry {
   const style = drawnStyle(roof)
-  const hung = underLevel && style === 'flat'
-  const build = { ...roof, top: top - roofSink(roof, underLevel), proud: hung ? HUNG_ROOF_PROUD : 0 }
+  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0 }
   if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
   if (style === 'cone') return coneRoofGeometry(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, build)
   return flatRoofGeometry(roof.nodes, build)

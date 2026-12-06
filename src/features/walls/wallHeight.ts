@@ -26,11 +26,25 @@ export const heightRange = (doc: HouseDoc, wall: Wall): [min: number, max: numbe
   tidy(stackTop(doc) - levelBase(doc, wall.levelId)),
 ]
 
-/** One press of the stepper: a tenth up or down, held back at a level top it would pass. */
+/**
+ * The heights inside a slab: from a level's wall top up to the floor of the level above it (v6), as
+ * metres from the wall's floor. A wall ending there would end inside the slab, so the stepper hops over.
+ */
+function slabZones(doc: HouseDoc, wall: Wall): { from: number; to: number }[] {
+  const base = levelBase(doc, wall.levelId)
+  return doc.levels.slice(levelIndex(doc, wall.levelId) + 1).map(({ id }, i, above) => {
+    const below = above[i - 1]?.id ?? wall.levelId
+    return { from: tidy(levelTop(doc, below) - base), to: tidy(levelBase(doc, id) - base) }
+  })
+}
+
+/** One press of the stepper: a tenth up or down, held back at a level top it would pass, and never ending in a slab. */
 export function steppedHeight(doc: HouseDoc, wall: Wall, direction: 1 | -1): number {
   const now = wallTop(doc, wall)
   const [min, max] = heightRange(doc, wall)
-  const next = tidy(now + direction * WALL_HEIGHT_STEP)
+  let next = tidy(now + direction * WALL_HEIGHT_STEP)
+  const zone = slabZones(doc, wall).find(({ from, to }) => next > from + SAME && next <= to + SAME)
+  if (zone) next = direction > 0 ? tidy(zone.to + WALL_HEIGHT_STEP) : zone.from
   const passed = stops(doc, wall).filter(
     ({ height }) => (height - now) * direction > SAME && (next - height) * direction > -SAME,
   )

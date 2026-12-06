@@ -52,25 +52,20 @@ function roof(doc: HouseDoc, patch: Partial<RoofShape> = {}): void {
   }
 }
 
-/** The limit at the middle of the ground wall along z = 0 (or another wall, or spot). */
-const top = (doc: HouseDoc, id = 'g0', offset = 2) => openingTopFor(doc, doc.walls[id], offset)
+const top = (doc: HouseDoc, id = 'g0') => openingTopFor(doc, doc.walls[id])
 
-describe('openingTopFor: what stands on the wall decides', () => {
-  it('lets an opening reach the wall top on the top level', () => {
+describe('openingTopFor: an opening may reach its own wall top', () => {
+  it('is the wall top on the top level', () => {
     expect(top(house())).toBe(3)
   })
 
-  it('keeps 10 cm of wall under the slab of a room upstairs', () => {
+  it('is the wall top under the slab of a room upstairs: no 0.3 m margin any more', () => {
     const doc = house(1)
     room(doc, 'u', 'l1')
-    expect(top(doc)).toBe(2.7)
+    expect(top(doc)).toBe(3)
   })
 
-  it('is flush where the level above has no floor', () => {
-    expect(top(house(1))).toBe(3)
-  })
-
-  it("is flush under a void, and not beside it: judged at the opening's own middle", () => {
+  it('is the same beside or under a void', () => {
     const doc = house(1)
     room(doc, 'u', 'l1')
     doc.voids.v = {
@@ -80,88 +75,48 @@ describe('openingTopFor: what stands on the wall decides', () => {
       railing: true,
       railingFinish: { kind: 'metal', color: '#6e757d' },
     }
-    expect(top(doc, 'g0', 2)).toBe(3)
-    expect(top(doc, 'g0', 0.5)).toBe(2.7)
+    expect(top(doc)).toBe(3)
   })
 
-  it("reaches a terrace's underside under a hung flat roof", () => {
+  it("ignores a terrace: it sits on the wall tops, never hangs below them", () => {
     const doc = house(1)
     roof(doc)
-    expect(top(doc)).toBe(2.805)
-    roof(doc, { slabThickness: 0.3 })
-    expect(top(doc)).toBe(2.705)
-    roof(doc, { baseOffset: -0.1 })
-    expect(top(doc)).toBe(2.705)
-  })
-
-  it('never goes above the wall top under a raised terrace', () => {
-    const doc = house(1)
-    roof(doc, { baseOffset: 0.5 })
+    expect(top(doc)).toBe(3)
+    roof(doc, { slabThickness: 0.5, baseOffset: -0.1 })
     expect(top(doc)).toBe(3)
   })
 
-  it('ignores a roof that does not cover the spot, and a roof that is not hung', () => {
-    const doc = house(1)
-    roof(doc, { nodes: [at(6, 6), at(8, 6), at(8, 8), at(6, 8)] })
-    expect(top(doc)).toBe(3)
-    roof(doc, { style: 'gable' })
-    expect(top(doc)).toBe(3)
-  })
-
-  it('ignores a flat roof on the top level, which stands on the walls', () => {
-    const doc = house()
-    roof(doc)
-    expect(top(doc)).toBe(3)
-  })
-
-  it("uses a tall wall's own top: under the slab of the level it ends at", () => {
+  it("is a tall wall's own top, whatever slabs it rises through", () => {
     const doc = house(2)
     doc.walls.g0.heightTo = 'l1'
     room(doc, 'u', 'l2')
-    expect(top(doc)).toBe(5.7)
-  })
-
-  it('passes the slabs a tall wall rises through, up to its own top', () => {
-    const doc = house(1)
+    // Level 1's wall top: 3 + 0.2 + 3.
+    expect(top(doc)).toBe(6.2)
     doc.walls.g0.height = 4.5
-    room(doc, 'u', 'l1')
+    delete doc.walls.g0.heightTo
     expect(top(doc)).toBe(4.5)
-  })
-
-  it("reaches the underside of a terrace on top of a tall wall's last level", () => {
-    const doc = house(2)
-    doc.walls.g0.heightTo = 'l1'
-    roof(doc, { levelId: 'l1' })
-    expect(top(doc)).toBe(5.805)
   })
 
   it("measures from the wall's own floor upstairs", () => {
     const doc = house(2)
     room(doc, 'u', 'l1')
     room(doc, 'v', 'l2')
-    expect(top(doc, 'u0')).toBe(2.7)
+    expect(top(doc, 'u0')).toBe(3)
   })
 })
 
-describe('specProblem uses the limit at the offset', () => {
+describe('specProblem: the top may touch the wall top', () => {
   const hole = (sill: number, height: number) => ({
     ...OPENING_PRESETS.windowSmall,
     sill,
     height,
   })
 
-  it('names the limit under a slab, a terrace and nothing', () => {
+  it('takes a window exactly at the wall top, under a slab too, and refuses one above it', () => {
     const under = house(1)
     room(under, 'u', 'l1')
-    expect(specProblem(under, 'g0', hole(1.2, 1.6), 2)).toBe('Too tall: the top may reach 2.7 m here')
-
-    const terrace = house(1)
-    roof(terrace)
-    expect(specProblem(terrace, 'g0', hole(1.2, 1.6), 2)).toBeNull()
-    // 2.805 is shown rounded down, so the number named can always be reached.
-    expect(specProblem(terrace, 'g0', hole(1.2, 1.7), 2)).toBe('Too tall: the top may reach 2.8 m here')
-
-    expect(specProblem(house(), 'g0', hole(1.2, 1.8), 2)).toBeNull()
+    expect(specProblem(under, 'g0', hole(1.2, 1.8), 2)).toBeNull()
+    expect(specProblem(under, 'g0', hole(1.2, 1.9), 2)).toBe('Too tall: the top may reach 3 m here')
     expect(specProblem(house(), 'g0', hole(1.2, 1.9), 2)).toBe('Too tall: the top may reach 3 m here')
   })
 
@@ -179,7 +134,7 @@ describe('specProblem uses the limit at the offset', () => {
   })
 })
 
-describe('overLimit: an opening the house has grown over', () => {
+describe('overLimit: an opening a lowered wall has left behind', () => {
   const opened = (doc: HouseDoc, sill: number, height: number) => {
     doc.openings.x = {
       id: 'x',
@@ -195,14 +150,17 @@ describe('overLimit: an opening the house has grown over', () => {
     return overLimit(doc, doc.openings.x)
   }
 
-  it('is null for an opening that still fits, flush or float noise included', () => {
+  it('is null for an opening that fits, one at exactly the wall top, and one under a slab', () => {
     expect(opened(house(), 1.2, 1.8)).toBeNull()
     expect(opened(house(), 0.6, 2.4)).toBeNull()
-  })
-
-  it('is the limit for one that now stands above it', () => {
     const doc = house(1)
     room(doc, 'u', 'l1')
-    expect(opened(doc, 1.2, 1.8)).toBe(2.7)
+    expect(opened(doc, 1.2, 1.8)).toBeNull()
+  })
+
+  it('is the limit once the level is lowered under it', () => {
+    const doc = house(1)
+    doc.levels[0].height = 2.6
+    expect(opened(doc, 1.2, 1.8)).toBe(2.6)
   })
 })

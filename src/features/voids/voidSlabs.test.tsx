@@ -71,7 +71,7 @@ describe('voids in the automatic floors', () => {
     expect(topArea(slabs()[0])).toBeCloseTo(ROOM_AREA, 3)
   })
 
-  it('keeps the slab as thick as before and as high', async () => {
+  it('keeps the slab as thick as before, resting on the wall tops below', async () => {
     const doc = house()
     doc.voids.v = {
       id: 'v',
@@ -82,12 +82,12 @@ describe('voids in the automatic floors', () => {
     }
     await open('l1', doc)
     const box = worldBox(slabs()[0])
-    expect([box.min.y, box.max.y]).toEqual([expect.closeTo(3 - SLAB_THICKNESS), expect.closeTo(3 + AUTO_FLOOR_Y)])
+    expect([box.min.y, box.max.y]).toEqual([expect.closeTo(3.2 - SLAB_THICKNESS), expect.closeTo(3.2 + AUTO_FLOOR_Y)])
   })
 
   it('cuts the union of a void and the stair hole under it', async () => {
     const doc = house()
-    // 3 m rises in 17 steps: 16 treads of 0.28 m from x = -3 to 1.48, 1 m wide.
+    // 3 m of wall and the 0.2 m slab rise 3.2 m in 18 steps: 17 treads of 0.28 m from x = -3 to 1.76, 1 m wide.
     doc.stairs.s = {
       id: 's',
       levelId: 'ground',
@@ -104,8 +104,8 @@ describe('voids in the automatic floors', () => {
       railingFinish: { kind: 'metal', color: '#6e757d' },
     }
     await open('l1', doc)
-    // The stair's 4.48 m², the void's 4, less the 1.48 × 1 they share.
-    expect(topArea(slabs()[0])).toBeCloseTo(ROOM_AREA - (4.48 + 4 - 1.48), 3)
+    // The stair's 4.76 m², the void's 4, less the 1.76 × 1 they share.
+    expect(topArea(slabs()[0])).toBeCloseTo(ROOM_AREA - (4.76 + 4 - 1.76), 3)
   })
 
   it('cuts only the part of a void that is over the room', async () => {

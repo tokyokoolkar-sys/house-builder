@@ -4,7 +4,7 @@ import { emptyDoc } from '../../core/doc'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { curveLength, curvePointAt } from '../walls'
 import { baseOf, eaveLine, edgeBulgeUnder, moveNode, overhangFromReach, paramOnLine, pitchForHeight, ridgeHandle, snapOverhang } from './handles'
-import { gableLift, HUNG_ROOF_LIFT, reachFromOutline } from './roofGeometry'
+import { gableLift, reachFromOutline } from './roofGeometry'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
@@ -110,16 +110,16 @@ describe('base of a roof', () => {
   it("is its level's top plus the base offset", () => {
     const doc = emptyDoc()
     doc.levels.push({ id: 'upper', height: 2.7 })
-    // The ground is 3 m tall, so level 1 starts at 3 m and its top is 5.7 m: a roof there sits on that top.
-    expect(baseOf(roof({ levelId: 'upper', baseOffset: 0.5 }), doc)).toBeCloseTo(WALL_HEIGHT + 2.7 + 0.5, 9)
+    // The ground is 3 m tall and its slab 0.2 m, so level 1 starts at 3.2 m and its top is 5.9 m: a roof there sits on that top.
+    expect(baseOf(roof({ levelId: 'upper', baseOffset: 0.5 }), doc)).toBeCloseTo(WALL_HEIGHT + 0.2 + 2.7 + 0.5, 9)
     expect(baseOf(roof({ style: 'gable', baseOffset: 0.5 }), doc)).toBeCloseTo(WALL_HEIGHT + 0.5, 9)
   })
 
-  it('is the underside of a flat roof that hangs under a level above', () => {
+  it('is the wall top for a flat roof under a level above too: thickness never sinks it', () => {
     const doc = emptyDoc()
     doc.levels.push({ id: 'upper', height: 2.7 })
-    expect(baseOf(roof({ baseOffset: 0.5 }), doc)).toBeCloseTo(WALL_HEIGHT + HUNG_ROOF_LIFT - 0.2 + 0.5, 9)
-    expect(baseOf(roof({ levelId: 'upper' }), doc)).toBeCloseTo(WALL_HEIGHT + 2.7, 9)
+    expect(baseOf(roof({ baseOffset: 0.5, slabThickness: 0.5 }), doc)).toBeCloseTo(WALL_HEIGHT + 0.5, 9)
+    expect(baseOf(roof({ levelId: 'upper' }), doc)).toBeCloseTo(WALL_HEIGHT + 0.2 + 2.7, 9)
   })
 })
 
