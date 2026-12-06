@@ -1,50 +1,22 @@
-// The floor settings shared by the Floor tool's card and a selected floor's card: material, height, sides.
-import { PALETTE_HEX } from '../../core/constants'
+// The floor settings shared by the Floor tool's card and a selected floor's card: height, and the tool's own kind and sides.
+import { FLOOR_FINISH_KINDS } from '../../core/constants'
+import { NATURAL } from '../../core/finishes'
 import type { ColorRef, FloorFinishKind } from '../../core/types'
+import { ColourRow, FinishTiles } from '../../hud/FinishPicker'
 import { OptionGroup, Stepper } from '../../hud/controls'
-import { floorThumbnail } from './textures'
 import { formatPlatformHeight, stepPlatformHeight } from './platformGeometry'
-import './FloorOptions.css'
 
-// v5's choices; the v6 finish cards replace these.
-const FLOOR_MATERIALS = ['oak', 'tile', 'stone', 'concrete'] as const
-const SIDE_COLORS = ['chalk', 'sand', 'sage', 'clay', 'slate', 'ink'] as const
-
-const MATERIAL_LABELS: Record<(typeof FLOOR_MATERIALS)[number], string> = {
-  oak: 'Oak',
-  tile: 'Tile',
-  stone: 'Stone',
-  concrete: 'Concrete',
-}
-
-const SIDE_LABELS: Record<(typeof SIDE_COLORS)[number], string> = {
-  chalk: 'Chalk',
-  sand: 'Sand',
-  sage: 'Sage',
-  clay: 'Clay',
-  slate: 'Slate',
-  ink: 'Ink',
-}
-
-export function MaterialSwatches({ value, onChange }: { value: FloorFinishKind; onChange: (material: FloorFinishKind) => void }) {
+/** The kind of the next floor, each tile in its own natural colour (a new floor takes the kind in that colour). */
+export function KindTiles({ value, onChange }: { value: FloorFinishKind; onChange: (kind: FloorFinishKind) => void }) {
   return (
-    <fieldset className="option-group floor-options">
-      <legend>Material</legend>
-      <div className="floor-swatches">
-        {FLOOR_MATERIALS.map((material) => (
-          <button
-            key={material}
-            type="button"
-            className="floor-swatch"
-            aria-pressed={value === material}
-            onClick={() => onChange(material)}
-          >
-            <img className="floor-swatch-image" src={floorThumbnail(material)} alt="" />
-            <span>{MATERIAL_LABELS[material]}</span>
-          </button>
-        ))}
-      </div>
-    </fieldset>
+    <FinishTiles
+      family="floor"
+      kinds={FLOOR_FINISH_KINDS}
+      kind={value}
+      color={NATURAL.floor[value]}
+      colorFor={(kind) => NATURAL.floor[kind as FloorFinishKind]}
+      onKind={(kind) => onChange(kind as FloorFinishKind)}
+    />
   )
 }
 
@@ -63,25 +35,7 @@ export function HeightStepper({ value, onChange }: { value: number; onChange: (h
   )
 }
 
-/** The paint of a platform's sides, drawn as the wall colours. */
-export function SideSwatches({ value, onChange }: { value: ColorRef; onChange: (color: ColorRef) => void }) {
-  return (
-    <fieldset className="option-group floor-options">
-      <legend>Sides</legend>
-      <div className="floor-sides" role="group" aria-label="Side colour">
-        {SIDE_COLORS.map((color) => (
-          <button
-            key={color}
-            type="button"
-            className="floor-side"
-            aria-pressed={color === value}
-            onClick={() => onChange(color)}
-          >
-            <span className="floor-side-chip" style={{ background: PALETTE_HEX[color] }} aria-hidden="true" />
-            <span>{SIDE_LABELS[color]}</span>
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  )
+/** The next platform's side colour: the palette chips. */
+export function SideChips({ value, onChange }: { value: ColorRef; onChange: (color: ColorRef) => void }) {
+  return <ColourRow color={value} onColor={onChange} />
 }

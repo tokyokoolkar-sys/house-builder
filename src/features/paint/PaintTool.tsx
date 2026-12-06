@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
 import { DoubleSide, FrontSide } from 'three'
 import { COLOR_POP, GROUND_LEVEL_ID } from '../../core/constants'
-import { resolveColor } from '../../core/finishes'
+import { rememberCustom, resolveColor } from '../../core/finishes'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Side } from '../../core/types'
@@ -37,6 +37,8 @@ function paintSide(hit: WallHit, event: ThreeEvent<MouseEvent>): void {
   if (!wall || (current.kind === finish.kind && current.color === finish.color)) return
   commit('Paint wall', (draft) => {
     draft.walls[hit.wallId].finish[hit.side] = { ...finish }
+    // A custom colour joins the house's recent ones in the same step.
+    draft.customColors = rememberCustom(draft.customColors, finish.color)
   })
 }
 

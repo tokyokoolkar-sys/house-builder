@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { TOOL_IDS } from './constants'
 import { stepActiveLevel } from './levels'
 import { useHouse } from './store'
+import { resetRoom } from '../features/rooms/roomEdit'
 import { emitToolKey } from './toolKeys'
 import { useUI } from './ui'
 
@@ -21,7 +22,10 @@ function isTypingTarget(target: EventTarget | null): boolean {
 function deleteTarget(): void {
   const { hoveredNode } = useUI.getState()
   const house = useHouse.getState()
+  const { selection } = useUI.getState()
   if (hoveredNode) house.deleteShapeNode(hoveredNode.kind, hoveredNode.id, hoveredNode.index)
+  // A room is derived and cannot be removed: Delete puts it back to oak and chalk, or does nothing.
+  else if (selection?.kind === 'room') resetRoom(selection)
   else house.deleteSelection()
 }
 

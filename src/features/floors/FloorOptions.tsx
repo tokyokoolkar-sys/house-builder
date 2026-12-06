@@ -1,7 +1,6 @@
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
-import { HeightStepper, MaterialSwatches, SideSwatches } from './FloorControls'
-import './FloorOptions.css'
+import { HeightStepper, KindTiles, SideChips } from './FloorControls'
 
 /** The floor tool's card: Floor | Void first; Floor mode shows the settings for the next floor. */
 export function FloorOptions() {
@@ -29,10 +28,10 @@ function NewFloorOptions() {
   const setFloorSettings = useUI((s) => s.setFloorSettings)
   return (
     <>
-      <MaterialSwatches value={material} onChange={setMaterial} />
+      <KindTiles value={material} onChange={setMaterial} />
       <HeightStepper value={height} onChange={(next) => setFloorSettings({ height: next })} />
       {height > 0 ? (
-        <SideSwatches value={sideFinish.color} onChange={(color) => setFloorSettings({ sideFinish: { ...sideFinish, color } })} />
+        <SideChips value={sideFinish.color} onChange={(color) => setFloorSettings({ sideFinish: { ...sideFinish, color } })} />
       ) : null}
     </>
   )

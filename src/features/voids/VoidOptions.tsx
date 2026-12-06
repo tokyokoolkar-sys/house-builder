@@ -1,7 +1,9 @@
 // The card of a selected void: its railing switch.
+import { railingPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
+import { FinishPicker } from '../../hud/FinishPicker'
 import { setRailing } from './voidEdits'
 
 export function VoidOptions() {
@@ -9,13 +11,16 @@ export function VoidOptions() {
   const shape = useHouse((s) => (id ? s.doc.voids[id] : undefined))
   if (!shape) return null
   return (
-    <OptionGroup label="Railing">
-      <OptionButton selected={shape.railing} onClick={() => setRailing(shape.id, true)}>
-        On
-      </OptionButton>
-      <OptionButton selected={!shape.railing} onClick={() => setRailing(shape.id, false)}>
-        Off
-      </OptionButton>
-    </OptionGroup>
+    <>
+      <OptionGroup label="Railing">
+        <OptionButton selected={shape.railing} onClick={() => setRailing(shape.id, true)}>
+          On
+        </OptionButton>
+        <OptionButton selected={!shape.railing} onClick={() => setRailing(shape.id, false)}>
+          Off
+        </OptionButton>
+      </OptionGroup>
+      {shape.railing ? <FinishPicker key={shape.id} parts={[{ key: 'railing', label: 'Railing', part: railingPart(shape.id) }]} /> : null}
+    </>
   )
 }

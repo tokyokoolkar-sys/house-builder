@@ -92,6 +92,19 @@ describe('paint per level', () => {
     expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Paint wall'])
   })
 
+  it('paints a whole finish, and remembers a custom colour in the same step', async () => {
+    useUI.getState().setPaintFinish({ kind: 'brick', color: '#123456' })
+    await rig.send('Move', onUpper)
+    await rig.click(onUpper)
+    const house = useHouse.getState()
+    expect(Object.values(house.doc.walls.u.finish)).toContainEqual({ kind: 'brick', color: '#123456' })
+    expect(house.doc.customColors).toEqual(['#123456'])
+    expect(house.past).toHaveLength(1)
+    // The same finish again changes nothing, so it adds no undo step.
+    await rig.click(onUpper)
+    expect(useHouse.getState().past).toHaveLength(1)
+  })
+
   it('drops the preview when the level changes under a still pointer', async () => {
     await rig.send('Move', onUpper)
     expect(patches()).toHaveLength(1)

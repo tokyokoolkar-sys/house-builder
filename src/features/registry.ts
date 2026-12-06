@@ -4,6 +4,7 @@ import { floorsFeature } from './floors'
 import { openingsFeature } from './openings'
 import { paintFeature } from './paint'
 import { roofsFeature } from './roofs'
+import { roomsFeature } from './rooms'
 import { stairsFeature } from './stairs'
 import { voidsFeature } from './voids'
 import { wallsFeature } from './walls'
@@ -18,4 +19,5 @@ export const features: readonly FeatureDef[] = [
   columnsFeature,
   stairsFeature,
   voidsFeature,
+  roomsFeature,
 ]

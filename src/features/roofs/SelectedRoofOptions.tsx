@@ -1,10 +1,12 @@
 // The selected roof's card: its style and settings. A button press is one commit,
 // and so is a slider, when it is let go.
 import { useEffect } from 'react'
+import { roofEndsPart, roofSlopesPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { RoofShape, RoofStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
+import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { commitRoof } from './edit'
 import { useRoofDraft } from './roofDraft'
 import { styleFits } from './roofGeometry'
@@ -32,6 +34,13 @@ function release(label: string, apply: boolean): void {
   if (!edit || edit.handle !== null) return
   setEdit(null)
   if (apply) commitRoof(label, edit.from, edit.roof)
+}
+
+/** Slopes always; ends only where a roof has them (a cone has none). */
+function finishParts(roof: RoofShape): PickerPart[] {
+  const parts: PickerPart[] = [{ key: 'slopes', label: 'Slopes', part: roofSlopesPart(roof.id, roof.style) }]
+  if (roof.style !== 'cone') parts.push({ key: 'ends', label: 'Ends', part: roofEndsPart(roof.id) })
+  return parts
 }
 
 function Card({ roof }: { roof: RoofShape }) {
@@ -68,6 +77,7 @@ function Card({ roof }: { roof: RoofShape }) {
         />
       ))}
       <p>Drag the dots to reshape the roof. Double-click an edge dot to straighten it.</p>
+      <FinishPicker key={roof.id} parts={finishParts(roof)} />
     </>
   )
 }
