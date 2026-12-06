@@ -370,6 +370,23 @@ Words: a level's height is its **wall height**; a **floor height** is a platform
 - **Fix:** a raycast switched off for a lower level is switched back on with `Mesh.prototype.raycast`, never `undefined` (R3F ignores an undefined prop, which left roofs and windows unclickable after a level round trip).
 - Tests: `floors/slabEdges.test.ts`, `voids/railing.test.ts`, `walls/wallHeight.test.ts`, `core/levels.test.ts`, `openings/edit.test.ts`.
 
-## Out of scope (v6+)
+## v6: finishes and colours for everything, slab on the walls, bulldoze (grilled 2026-12-06, Q1–Q18 all yes, Q6 = cards only)
+
+- **Q1 What takes a finish.** Wall sides (+ lower band), drawn floors, platform tops and sides, room floors and ceilings (automatic floors; the ceiling colour also paints the slab edge), roof slopes and roof ends/fascia, door leaves, door and window frames, columns, stairs, railings (posts and rail). Glass stays clear; handles stay brass.
+- **Q2, Q12 Colour.** A curated palette of 16 named colours, then "Custom…" (a colour picker, any hex); the house keeps its last 8 custom colours (`doc.customColors`) as extra chips. Palette: Chalk, Linen, Sand, Ochre, Terracotta, Clay, Rose, Olive, Sage, Forest, Teal, Sky, Stone, Slate, Charcoal, Ink (today's six keep their names and values; the values of the new ten are shown to the user before the build uses them).
+- **Q3 Finish = kind + colour.** `Finish { kind, color }`, `color` a palette name or `#rrggbb`. Textured kinds show their pattern tinted by the colour. Kinds per object: walls plaster, brick, wood cladding, stone, concrete; floors oak, tile, stone, concrete, carpet, herringbone; roof slopes shingle, standing-seam metal, clay tile (flat roofs also membrane); roof ends as walls; frames, doors, columns, railings painted, wood, metal; stairs wood, concrete, metal.
+- **Q4, Q14 Lower band.** Each wall side may have a lower band `{ height, finish }`: 0.3–2.0 m, step 0.1, default 1.0; openings cut through it; measured from the wall's own floor (tall walls too).
+- **Q5, Q13 Rooms.** Automatic floors stay derived. A room finish `{ id, levelId, at: Vec2, floor: Finish, ceiling: Finish }` in `doc.rooms` applies to whichever room of that level contains `at`; dropped silently when no room does. Clicking an automatic floor with the select tool selects the room (`SelectionKind 'room'`, created on first edit, pinned at the clicked point); drawn floors above it are nearer and win.
+- **Q6, Q11 Cards only.** The selected object's card holds its finish controls: a part switch when it has several (Wall: Side A, Side B, Lower band; Roof: Slopes, Ends; Door: Door, Frame; Window: Frame; Platform: Top, Sides; Room: Floor, Ceiling), then a Finish row of small textured tiles, then a Colour row (16 chips, recent customs, "Custom…").
+- **Q10 Paint tool** stays, for wall sides only, with the new finishes and palette. No eyedropper (Q7 dropped with the brush).
+- **Q8 Textures** are drawn in code at miniature scale (as shingles and floors are now); no image assets.
+- **Q15 Undo.** Each finish or colour change is one commit for one object and part.
+- **Q16 Bulldoze.** A bulldozer button in the top bar beside export/import. Confirm: "Clear the lot? Everything on every level goes. Undo brings it back." Leaves an empty lot with only the ground at 3 m, one commit; the camera stays.
+- **Q17 The slab sits on the walls.** An upper level's slab (0.2 m) rests on the wall tops of the level below: floor to floor = wall height + `SLAB_THICKNESS`. Every opening may reach its wall top (the ceiling); the − 0.3 m rule and the terrace-underside rule go. Red openings stay only for an edit that lowers a wall under an opening. A flat roof under another level sits on the wall tops like a slab. A stair climbs wall height + slab. Tall walls rise through; the slab still stops at their inner face. `heightTo` reaches that level's wall top.
+- **Q18 Roof thickness grows up.** Every roof's underside stays on its base (wall top, or slab top for a terrace); slider and handles thicken upward.
+- **Q9 Old saves.** `HouseDoc.version: 5`; v1–v4 load looking the same: colour names map one to one, fixed looks become default finishes (oak stairs, steel columns and railings, cream frames, wood doors, shingle slopes, chalk ends, oak room floors, chalk ceilings). Deliberate exceptions: upper levels rise by 0.2 m per slab below them (Q17), and roofs sit with their underside on their base (Q18).
+- **v7 (noted, to grill then):** a UI clean-up where everything is edited with arrow handles like the floor nodes, in the spirit of the Sims 4 roof tools.
+
+## Out of scope (v7+)
 
 Steps onto platforms, walls on platforms, hip roofs, curved edges on drawn floors, roofs linked to their walls, bent glass, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.
