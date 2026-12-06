@@ -1,29 +1,18 @@
-// One material per floor kind, shared by every floor of that kind, plus the translucent previews.
-import { MeshBasicMaterial, MeshStandardMaterial } from 'three'
-import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, PALETTE_HEX } from '../../core/constants'
-import type { FloorFinish, FloorFinishKind } from '../../core/types'
-import { floorTexture } from './textures'
+// One material per floor finish, shared by every floor of that kind and colour, plus the translucent previews.
+import { MeshBasicMaterial } from 'three'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import type { FloorFinish, WallFinish } from '../../core/types'
+import { surfaceMaterial } from '../finishes/materials'
 
-const cache = new Map<FloorFinishKind, MeshStandardMaterial>()
+/** The kind's pattern tinted by the finish's colour. */
+export const floorMaterial = (finish: FloorFinish) => surfaceMaterial('floor', finish)
 
-/** Drawn from the kind's texture alone until the v6 tinting lands (every v5 floor has its kind's own colour). */
-export function floorMaterial({ kind }: FloorFinish): MeshStandardMaterial {
-  let material = cache.get(kind)
-  if (!material) {
-    material = new MeshStandardMaterial({
-      map: floorTexture(kind),
-      roughness: 0.9,
-    })
-    cache.set(kind, material)
-  }
-  return material
-}
+/** A slab's edge: the chalk of an unpainted wall, unless a room's ceiling finish paints it. */
+export const slabEdgeMaterial = surfaceMaterial('wall', DEFAULT_FINISH.wall())
 
-/** A slab's edge and ceiling: the chalk of an unpainted wall. */
-export const slabEdgeMaterial = new MeshStandardMaterial({
-  color: PALETTE_HEX.chalk,
-  roughness: 0.92,
-})
+/** The edge and underside of a slab in this finish. */
+export const slabEdgeFor = (finish: WallFinish) => surfaceMaterial('wall', finish)
 
 const PREVIEW_OPACITY = 0.28
 

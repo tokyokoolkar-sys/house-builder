@@ -1,10 +1,12 @@
 // The railing along a void's open edges: steel posts and top rail, glass between. Measured from
 // the void's level floor, so it goes in a group at the level's base.
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { RAILING_HEIGHT } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { Vec2, Void } from '../../core/types'
+import { surfaceMaterial } from '../finishes/materials'
+import { metricUVs } from '../finishes/uv'
 import {
   GLASS_BOTTOM,
   GLASS_THICKNESS,
@@ -17,8 +19,6 @@ import {
   type Run,
 } from './railing'
 
-/** the column's steel (columns/ColumnMeshes) */
-const steel = new MeshStandardMaterial({ color: '#6e757d', metalness: 0.1, roughness: 0.45 })
 /** the window's glass (openings/OpeningMeshes); it must not hide what lies behind it */
 const glass = new MeshStandardMaterial({
   color: '#cfe6ef',
@@ -27,8 +27,6 @@ const glass = new MeshStandardMaterial({
   opacity: 0.35,
   depthWrite: false,
 })
-/** every part is this box, stretched */
-const box = new BoxGeometry(1, 1, 1)
 const noRaycast = () => null
 
 /** posts stop under the rail */
@@ -45,14 +43,17 @@ interface PartProps {
 }
 
 function Part({ at, turn, bottom, size, material, pickable }: PartProps) {
+  // A box of its own size, so that a grain is laid in metres and not stretched with the part.
+  const [length, height, depth] = size
+  const geometry = useMemo(() => metricUVs(new BoxGeometry(length, height, depth)), [length, height, depth])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh
-      geometry={box}
+      geometry={geometry}
       material={material}
       position={[at.x, bottom + size[1] / 2, at.z]}
       rotation-y={turn}
-      scale={size}
-      castShadow={material === steel}
+      castShadow={material !== glass}
       receiveShadow
       raycast={pickable ? Mesh.prototype.raycast : noRaycast}
     />
@@ -64,6 +65,7 @@ function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
   // As text, so it re-renders only when the runs move, not on every commit.
   const runs = useHouse((s) => JSON.stringify(voidRuns(s.doc, shape)))
   const { posts, rails, panels } = useMemo(() => railingParts(JSON.parse(runs) as Run[]), [runs])
+  const steel = surfaceMaterial('trim', shape.railingFinish)
   return (
     <>
       {posts.map(({ at, turn }, i) => (

@@ -2,24 +2,23 @@
 // under other tools they neither react nor block, so whatever is behind gets the event.
 import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
-import { memo, useMemo } from 'react'
-import { Mesh, Plane, Shape, Vector2, Vector3 } from 'three'
+import { memo, useEffect, useMemo } from 'react'
+import { BoxGeometry, Mesh, Plane, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { stairDirection } from '../../core/stairs'
 import { useHouse } from '../../core/store'
-import type { Stair } from '../../core/types'
+import type { Stair, StairFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { surfaceMaterial } from '../finishes/materials'
+import { metricUVs } from '../finishes/uv'
 import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
 import { stringerProfile, treadSpans } from './stairGeometry'
 import { stairProblem } from './stairRules'
 
 const TREAD_THICKNESS = 0.04
 const STRINGER_WIDTH = 0.05
-/** the middle of the oak floor texture's boards */
-const OAK = '#be9060'
-/** as the columns' steel */
-const STEEL = '#6e757d'
 const GHOST_OPACITY = 0.45
 // One object for every render: R3F rebuilds a geometry whenever any of its args is a new one.
 const RAIL_EXTRUDE = { depth: STRINGER_WIDTH, bevelEnabled: false }
@@ -31,10 +30,16 @@ const hit = new Vector3()
 
 type StairLook = 'solid' | 'ghost' | 'invalid'
 
-function StairMaterial({ look, color, metalness, roughness }: { look: StairLook; color: string; metalness: number; roughness: number }) {
+/** Treads and stringers in a stair's finish: wooden treads sit on steel stringers, concrete and metal are all one. */
+function stairMaterials({ kind, color }: StairFinish): { tread: MeshStandardMaterial; stringer: MeshStandardMaterial } {
+  const tread = surfaceMaterial('stair', { kind, color })
+  return { tread, stringer: kind === 'wood' ? surfaceMaterial('trim', DEFAULT_FINISH.steel()) : tread }
+}
+
+function StairMaterial({ look, material }: { look: StairLook; material: MeshStandardMaterial }) {
   // Keyed: three.js does not recompile a material that turns transparent after its first frame.
   return look === 'solid' ? (
-    <meshStandardMaterial key="solid" color={color} metalness={metalness} roughness={roughness} />
+    <primitive key="solid" object={material} attach="material" />
   ) : (
     <meshStandardMaterial
       key="ghost"
@@ -46,8 +51,17 @@ function StairMaterial({ look, color, metalness, roughness }: { look: StairLook;
   )
 }
 
+/** A tread, its texture laid in metres. */
+function TreadGeometry({ size }: { size: [number, number, number] }) {
+  const [x, y, z] = size
+  const geometry = useMemo(() => metricUVs(new BoxGeometry(x, y, z)), [x, y, z])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return <primitive object={geometry} attach="geometry" />
+}
+
 interface StairPartsProps {
-  stair: Pick<Stair, 'at' | 'dir' | 'width'>
+  /** its finish; a new stair's default when left out */
+  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish'>>
   /** the metres it climbs: stairClimb of its level */
   height: number
   /** the level's floor */
@@ -68,6 +82,7 @@ export function StairParts({ stair, height, base, look, selected, pickable, ...h
   // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
   const raycast = pickable ? Mesh.prototype.raycast : noRaycast
   const solid = look === 'solid'
+  const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair())
   const outline = selected ? <Edges color={COLOR_POP} lineWidth={2} raycast={noRaycast} /> : null
 
   return (
@@ -80,15 +95,15 @@ export function StairParts({ stair, height, base, look, selected, pickable, ...h
           receiveShadow={solid}
           raycast={raycast}
         >
-          <boxGeometry args={[to - from, TREAD_THICKNESS, stair.width - 2 * STRINGER_WIDTH]} />
-          <StairMaterial look={look} color={OAK} metalness={0} roughness={0.9} />
+          <TreadGeometry size={[to - from, TREAD_THICKNESS, stair.width - 2 * STRINGER_WIDTH]} />
+          <StairMaterial look={look} material={tread} />
           {outline}
         </mesh>
       ))}
       {[-stair.width / 2, stair.width / 2 - STRINGER_WIDTH].map((z, side) => (
         <mesh key={side} position={[0, 0, z]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
           <extrudeGeometry args={[rails, RAIL_EXTRUDE]} />
-          <StairMaterial look={look} color={STEEL} metalness={0.1} roughness={0.45} />
+          <StairMaterial look={look} material={stringer} />
           {outline}
         </mesh>
       ))}

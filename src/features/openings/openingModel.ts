@@ -3,7 +3,8 @@
 import { WALL_THICKNESS } from '../../core/constants'
 import type { OpeningSpec } from '../../core/types'
 
-export type PartMaterial = 'frame' | 'wood' | 'brass' | 'glass' | 'steel'
+/** frame and leaf take the opening's own finishes; the handles are brass and the glass clear */
+export type PartMaterial = 'frame' | 'leaf' | 'brass' | 'glass'
 export type Vec3Tuple = [number, number, number]
 
 export interface OpeningPart {
@@ -35,7 +36,7 @@ const LEDGE_OVERHANG = 0.05
 const GLASS_THICKNESS = 0.01
 const MULLION_HEIGHT = 0.04
 const MULLION_DEPTH = 0.03
-/** a modern window's thin steel frame and glazing bars */
+/** a modern window's thin frame and glazing bars */
 const STEEL_FRAME_WIDTH = 0.03
 const STEEL_BAR_WIDTH = 0.02
 
@@ -53,7 +54,7 @@ export function openingParts(spec: OpeningSpec, flip: boolean): OpeningPart[] {
   const modern = fill === 'glass' && style === 'modern'
   const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
   const frame = (size: Vec3Tuple, position: Vec3Tuple) =>
-    parts.push({ material: modern ? 'steel' : 'frame', size, position, castShadow: true })
+    parts.push({ material: 'frame', size, position, castShadow: true })
 
   // Jambs and head sit inside the hole the wall builder cut.
   frame([frameWidth, h, FRAME_DEPTH], [-(w / 2 - frameWidth / 2), 0, 0])
@@ -72,7 +73,7 @@ export function openingParts(spec: OpeningSpec, flip: boolean): OpeningPart[] {
 
   if (fill === 'door') {
     const leafWidth = w - 2 * FRAME_WIDTH - 2 * LEAF_GAP
-    parts.push({ material: 'wood', size: [leafWidth, leafHeight, LEAF_THICKNESS], position: [0, leafY, leafZ], castShadow: true })
+    parts.push({ material: 'leaf', size: [leafWidth, leafHeight, LEAF_THICKNESS], position: [0, leafY, leafZ], castShadow: true })
     // flip mirrors the hand too: the handle moves to the other free edge.
     const hand = flip ? -1 : 1
     const handleX = hand * (leafWidth / 2 - HANDLE_EDGE_INSET)
@@ -81,7 +82,7 @@ export function openingParts(spec: OpeningSpec, flip: boolean): OpeningPart[] {
     const leafWidth = (w - 2 * FRAME_WIDTH - 2 * LEAF_GAP - LEAF_GAP) / 2
     for (const side of [-1, 1]) {
       const x = side * (leafWidth / 2 + LEAF_GAP / 2)
-      parts.push({ material: 'wood', size: [leafWidth, leafHeight, LEAF_THICKNESS], position: [x, leafY, leafZ], castShadow: true })
+      parts.push({ material: 'leaf', size: [leafWidth, leafHeight, LEAF_THICKNESS], position: [x, leafY, leafZ], castShadow: true })
       const handleX = side * HANDLE_CENTRE_OFFSET
       parts.push({ material: 'brass', size: HANDLE_SIZE, position: [handleX, handleY, handleZ], castShadow: true })
     }
