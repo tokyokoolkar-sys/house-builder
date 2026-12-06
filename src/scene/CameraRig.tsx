@@ -1,10 +1,12 @@
 import { OrbitControls } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useRef, type ComponentRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ComponentRef } from 'react'
 import { MOUSE, TOUCH, Vector3 } from 'three'
-import { activeLevel } from '../core/levels'
+import { activeLevel, stackTop } from '../core/levels'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
+import { heldKeys, startCameraKeys } from './cameraKeys'
+import { clampOffset, clampTarget, levelFollowStep, planarMove, verticalMove } from './cameraMove'
 import {
   initialTopDown,
   MAX_DISTANCE,
@@ -20,9 +22,8 @@ import {
 const MOUSE_BUTTONS = { MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE }
 const TOUCHES = { TWO: TOUCH.DOLLY_PAN }
 const LOT_CENTRE = new Vector3()
-/** how fast the orbit centre follows the active level up and down, per second */
-const LEVEL_FOLLOW_RATE = 8
-const LEVEL_SETTLED = 1e-3
+const VIEW_FORWARD = new Vector3()
+const SCREEN_UP = new Vector3()
 
 type Controls = ComponentRef<typeof OrbitControls>
 
@@ -38,10 +39,19 @@ function setPolarLimits(controls: Controls, topDown: boolean): void {
 export function CameraRig() {
   const controlsRef = useRef<Controls>(null)
   const topDownState = useRef(initialTopDown)
+  // How far the orbit centre sits above the active level's floor, set by Q and E.
+  const offset = useRef(0)
+  const offsetLevel = useRef<string | null>(null)
 
   // Follows the store, so a remount while looking down is not clamped upwards.
   useLayoutEffect(() => {
     if (controlsRef.current) setPolarLimits(controlsRef.current, useUI.getState().topDown)
+  }, [])
+
+  useEffect(() => {
+    // The app's test renders this in node, which has no window to listen to.
+    if (typeof window === 'undefined') return
+    return startCameraKeys()
   }, [])
 
   // The toggle is read here, not in an effect, so a frame can never finish one
@@ -50,18 +60,51 @@ export function CameraRig() {
     const controls = controlsRef.current
     if (!controls) return
     const { topDown, activeLevelId } = useUI.getState()
+    const doc = useHouse.getState().doc
+    const { base } = activeLevel(doc, activeLevelId)
+
+    // A new level starts at its own floor: the follow below then glides the orbit centre there.
+    if (offsetLevel.current !== activeLevelId) {
+      offsetLevel.current = activeLevelId
+      offset.current = 0
+    }
+
+    // A top-down move owns the camera until it settles, so keys wait for it too.
+    if (!topDownState.current.move) {
+      const keys = heldKeys()
+      // Ground motion follows the view. The screen's up direction, not world up, is the fallback
+      // when the view looks straight down.
+      camera.getWorldDirection(VIEW_FORWARD)
+      SCREEN_UP.set(0, 1, 0).applyQuaternion(camera.quaternion)
+      const ground = planarMove(keys, VIEW_FORWARD, SCREEN_UP, delta)
+      const target = controls.target
+      const lot = clampTarget(target.x + ground.x, target.z + ground.z)
+      const dx = lot.x - target.x
+      const dz = lot.z - target.z
+
+      // Moves the orbit centre and camera by the same amount, so the view keeps its angle and distance.
+      const nextOffset = clampOffset(offset.current + verticalMove(keys, delta), base, stackTop(doc))
+      const dy = nextOffset - offset.current
+      offset.current = nextOffset
+
+      if (dx !== 0 || dz !== 0 || dy !== 0) {
+        target.x += dx
+        target.z += dz
+        target.y += dy
+        camera.position.x += dx
+        camera.position.z += dz
+        camera.position.y += dy
+        controls.update()
+      }
+    }
 
     // Follow the active level: target and camera move up together, so the view's angle and
-    // distance stay as they are. A top-down move owns the target until it settles.
-    const gap = activeLevel(useHouse.getState().doc, activeLevelId).base - controls.target.y
-    if (!topDownState.current.move && Math.abs(gap) > LEVEL_SETTLED) {
-      const step = gap * (1 - Math.exp(-LEVEL_FOLLOW_RATE * delta))
+    // distance stay as they are. The offset keeps keys from being pulled back to the floor.
+    const gap = base + offset.current - controls.target.y
+    if (!topDownState.current.move && gap !== 0) {
+      const step = levelFollowStep(gap, delta)
       controls.target.y += step
       camera.position.y += step
-      controls.update()
-    } else if (!topDownState.current.move && gap !== 0) {
-      controls.target.y += gap
-      camera.position.y += gap
       controls.update()
     }
 
