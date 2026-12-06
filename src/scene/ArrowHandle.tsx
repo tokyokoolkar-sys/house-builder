@@ -1,0 +1,205 @@
+// One arrow on the selected object (SPEC v7 Q1, Q5, Q6): drag it along its line to change one value.
+// A preview while held, one commit on release, nothing on Escape, a lost pointer or an unmount.
+import { Html } from '@react-three/drei'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Color, Group, Mesh, Quaternion, Vector3, type Intersection, type Raycaster } from 'three'
+import { COLOR_POP } from '../core/constants'
+import { useToolKey } from '../core/toolKeys'
+import { useUI } from '../core/ui'
+import { labelStyle } from '../features/walls/label'
+import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
+
+/** how long an arrow is on screen, whatever the distance */
+export const ARROW_PX = 28
+/** a press that travelled no further than this is a click, not a drag */
+const CLICK_SLOP_PX = 4
+/** the arrow in its own units (1 long), pointing up +y from its tail at the origin */
+const SHAFT_LENGTH = 0.62
+const SHAFT_RADIUS = 0.07
+const HEAD_LENGTH = 0.38
+const HEAD_RADIUS = 0.2
+/** the invisible box that takes the pointer: wider than the drawing, so a thin arrow is easy to grab */
+const HIT_WIDTH = 0.55
+
+const UP = new Vector3(0, 1, 0)
+const seen = new Vector3()
+const centre = new Vector3()
+const LIGHT = `#${new Color(COLOR_POP).lerp(new Color('#ffffff'), 0.45).getHexString()}`
+
+/** Handles are drawn over everything, so they are picked before everything; among them the nearest centre wins. */
+function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
+  const own: Intersection[] = []
+  Mesh.prototype.raycast.call(this, raycaster, own)
+  if (!own.length) return
+  const miss = raycaster.ray.distanceToPoint(this.getWorldPosition(centre))
+  intersects.push({ ...own[0], distance: miss / 1000 })
+}
+
+export interface ArrowHandleProps {
+  /** names the arrow among the object's, e.g. "height" or "overhang:2"; the hit mesh is named `arrow:${name}` */
+  name: string
+  /** where the arrow's tail sits, in world metres */
+  at: Point3
+  /** the way it points (any length; made unit here). Dragging this way makes the value larger */
+  direction: Point3
+  /** the value now, which a drag starts from */
+  value: number
+  /** range and snapping steps */
+  rule: ValueRule
+  /**
+   * The value a drag asks for once the pointer has travelled `along` metres down the arrow's line
+   * from where it was pressed. Left out: `start + along`, for a value measured in metres along it.
+   */
+  valueAt?: (along: number, start: number) => number
+  /** how the value reads in the label beside the arrow while held, e.g. "3.2 m" */
+  format: (value: number) => string
+  /**
+   * Every new value while held, for the preview. Return a message to refuse it: the drag then stays
+   * at the last value accepted, and the message is shown as a toast once per drag.
+   */
+  onDrag: (value: number) => string | null | void
+  /** On release: the last accepted value, or null when nothing changed or the drag was abandoned. */
+  onEnd: (value: number | null) => void
+  /** the undo step's name, for screen readers: "Change wall height" */
+  label: string
+}
+
+interface Session {
+  end: (commit: boolean) => void
+  from: { x: number; y: number }
+  moved: boolean
+  /** the line as it was when pressed: the object may move under the arrow while it is dragged */
+  line: { at: Point3; direction: Point3 }
+  /** where along that line the press was */
+  pressed: number
+  start: number
+  accepted: number
+  toasted: boolean
+}
+
+export function ArrowHandle(props: ArrowHandleProps) {
+  const { name, at, direction, value, format, label } = props
+  const group = useRef<Group>(null)
+  const session = useRef<Session | null>(null)
+  const [hovered, setHovered] = useState(false)
+  const [held, setHeld] = useState<number | null>(null)
+  // The latest callbacks, for a session that outlives the render that started it.
+  const latest = useRef(props)
+  useLayoutEffect(() => {
+    latest.current = props
+  })
+
+  const unit = useMemo(() => new Vector3(direction.x, direction.y, direction.z).normalize(), [direction.x, direction.y, direction.z])
+  const turn = useMemo(() => new Quaternion().setFromUnitVectors(UP, unit), [unit])
+
+  useFrame(({ camera, size }) => {
+    const arrow = group.current
+    if (!arrow) return
+    const depth = -seen.copy(arrow.position).applyMatrix4(camera.matrixWorldInverse).z
+    const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / Math.max(depth, 1e-3)
+    arrow.scale.setScalar(ARROW_PX / pixelsPerMetre)
+  })
+
+  // Unmounting (deselect, tool switch, the object gone) abandons a drag.
+  useEffect(() => () => session.current?.end(false), [])
+  useToolKey('Escape', () => {
+    if (!session.current) return false
+    session.current.end(false)
+    return true
+  })
+
+  const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    // The other buttons belong to the camera.
+    if (event.button !== 0) return
+    event.stopPropagation()
+    session.current?.end(false)
+    const line = { at: { ...at }, direction: { x: unit.x, y: unit.y, z: unit.z } }
+    const pressed = alongLine(event.ray.origin, event.ray.direction, line.at, line.direction)
+    if (pressed === null) return
+    const target = event.target as Element
+    target.setPointerCapture(event.pointerId)
+
+    const end = (commit: boolean) => {
+      const current = session.current
+      if (!current) return
+      session.current = null
+      window.removeEventListener('pointerup', released)
+      window.removeEventListener('pointercancel', cancelled)
+      if (target.hasPointerCapture?.(event.pointerId)) target.releasePointerCapture(event.pointerId)
+      setHeld(null)
+      latest.current.onEnd(commit && current.accepted !== current.start ? current.accepted : null)
+    }
+    // On the window, so a release anywhere ends the drag, even above the horizon.
+    const released = (up: PointerEvent) => {
+      if (up.button === 0) end(true)
+    }
+    const cancelled = () => end(false)
+    window.addEventListener('pointerup', released)
+    window.addEventListener('pointercancel', cancelled)
+    session.current = { end, from: { x: event.clientX, y: event.clientY }, moved: false, line, pressed, start: value, accepted: value, toasted: false }
+  }
+
+  const onPointerMove = (event: ThreeEvent<PointerEvent>) => {
+    event.stopPropagation()
+    const current = session.current
+    if (!current) return
+    // The button is no longer down, so the release went unseen: abandon, commit nothing.
+    if (!(event.buttons & 1)) return current.end(false)
+    current.moved ||= Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) > CLICK_SLOP_PX
+    if (!current.moved) return
+    const t = alongLine(event.ray.origin, event.ray.direction, current.line.at, current.line.direction)
+    if (t === null) return
+    const along = t - current.pressed
+    const { rule: currentRule, valueAt: currentValueAt, onDrag: currentOnDrag } = latest.current
+    const raw = currentValueAt ? currentValueAt(along, current.start) : current.start + along
+    const next = snapValue(raw, currentRule, event.shiftKey)
+    if (next === current.accepted) return setHeld(next)
+    const refusal = currentOnDrag(next)
+    if (refusal) {
+      if (!current.toasted) useUI.getState().toast(refusal)
+      current.toasted = true
+      return
+    }
+    current.accepted = next
+    setHeld(next)
+  }
+
+  const color = hovered || held !== null ? LIGHT : COLOR_POP
+  return (
+    <group ref={group} position={[at.x, at.y, at.z]} quaternion={turn} renderOrder={10}>
+      <mesh position-y={SHAFT_LENGTH / 2} renderOrder={10} raycast={() => null}>
+        <cylinderGeometry args={[SHAFT_RADIUS, SHAFT_RADIUS, SHAFT_LENGTH, 12]} />
+        <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+      </mesh>
+      <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={10} raycast={() => null}>
+        <coneGeometry args={[HEAD_RADIUS, HEAD_LENGTH, 16]} />
+        <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+      </mesh>
+      <mesh
+        name={`arrow:${name}`}
+        position-y={0.5}
+        raycast={raycastFirst}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerOver={(event) => {
+          event.stopPropagation()
+          setHovered(true)
+        }}
+        onPointerOut={() => setHovered(false)}
+        // Otherwise the ground behind hears the click and drops the selection.
+        onClick={(event) => event.stopPropagation()}
+        userData={{ label }}
+      >
+        <boxGeometry args={[HIT_WIDTH, 1, HIT_WIDTH]} />
+        <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
+      </mesh>
+      {held !== null ? (
+        // zIndexRange keeps the label under the HUD.
+        <Html position={[0, 1.4, 0]} center zIndexRange={[0, 0]} style={labelStyle}>
+          {format(held)}
+        </Html>
+      ) : null}
+    </group>
+  )
+}

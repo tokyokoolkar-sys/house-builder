@@ -353,6 +353,33 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* A number field's value reads like a stepper's until it is clicked; then it is a box to type in. */
+.number-field input {
+  flex: 1;
+  min-width: 4.5em;
+  min-height: 36px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.number-field input:hover {
+  border-color: var(--line, rgba(0, 0, 0, 0.12));
+}
+
+.number-field input:focus-visible,
+.number-field input:focus {
+  outline: none;
+  border-color: var(--pop);
+  background: var(--cream);
+}
+
 .options-card input[type='range'] {
   width: 100%;
   min-height: 44px;
