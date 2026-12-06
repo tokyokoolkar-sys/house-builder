@@ -6,7 +6,8 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { wallsFeature } from '.'
 import { docWith, type Ends } from './testDocs'
-import { heightRange, heightText, setWallHeight, steppedHeight } from './wallHeight'
+import { wallTop } from '../../core/levels'
+import { heightRange, heightText, setWallHeight, steppedHeight, wallRun } from './wallHeight'
 
 const doc = () => useHouse.getState().doc
 const wall = (id = 'w') => doc().walls[id]
@@ -138,6 +139,33 @@ describe('what refuses a height', () => {
     expect(pieces.every((piece) => piece.heightTo === 'l1')).toBe(true)
     const holder = doc().walls[doc().openings.x.wallId]
     expect([holder.a.x, doc().openings.x.offset]).toEqual([2, 1])
+  })
+
+  it('keeps the pieces of a split wall together, press after press, up and down', () => {
+    useHouse.getState().load(house({ u: [2, 0, 2, 3] }))
+    press(1, 27)
+    const tops = () => Object.values(doc().walls).filter((one) => one.levelId === 'ground').map((one) => wallTop(doc(), one))
+    expect(tops()).toEqual([5.7, 5.7])
+    press(-1, 30)
+    expect(tops()).toEqual([3, 3])
+  })
+
+  it('does not take a wall drawn end to end with it, nor one joined where a third wall meets', () => {
+    const built = house()
+    built.walls.n = { ...built.walls.w, id: 'n', a: { x: 4, z: 0 }, b: { x: 7, z: 0 } }
+    useHouse.getState().load(built)
+    setWallHeight('w', 5.7)
+    expect(wall('n').heightTo).toBeUndefined()
+    // Both tall alike and split by an upstairs wall ending there, they are one, unless a third wall meets them.
+    built.walls.w.heightTo = built.walls.n.heightTo = 'l1'
+    built.walls.u = { ...built.walls.w, id: 'u', levelId: 'l1', a: { x: 4, z: 0 }, b: { x: 4, z: 3 } }
+    delete built.walls.u.heightTo
+    useHouse.getState().load(built)
+    expect(wallRun(doc(), 'w').map((one) => one.id).sort()).toEqual(['n', 'w'])
+    built.walls.c = { ...built.walls.w, id: 'c', a: { x: 4, z: 0 }, b: { x: 4, z: -3 } }
+    delete built.walls.c.heightTo
+    useHouse.getState().load(built)
+    expect(wallRun(doc(), 'w').map((one) => one.id)).toEqual(['w'])
   })
 
   it('a split that would fall inside an opening', () => {
