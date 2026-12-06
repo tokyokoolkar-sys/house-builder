@@ -5,10 +5,9 @@ import {
   LEVEL_HEIGHT_MAX,
   LEVEL_HEIGHT_MIN,
   MAX_LEVELS,
-  OPENING_TOP_MARGIN,
-  SLAB_THICKNESS,
   WALL_HEIGHT,
 } from './constants'
+import { liesAlong } from '../features/walls/arc'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Level, Wall } from './types'
 import { useUI } from './ui'
@@ -41,17 +40,6 @@ export function levelRelation(doc: HouseDoc, id: Id, activeId: Id): LevelRelatio
   const index = Math.max(0, levelIndex(doc, id))
   const active = Math.max(0, levelIndex(doc, activeId))
   return index === active ? 'active' : index < active ? 'below' : 'above'
-}
-
-/** The highest an opening may reach on a level this tall: a strip of wall always stays above it. */
-export const openingTopLimit = (height: number): number => tidy(height - OPENING_TOP_MARGIN)
-
-/**
- * The highest an opening may reach on this level: 10 cm of wall below the top, and,
- * when a level stands above, also clear of its slab (which hangs SLAB_THICKNESS into this level).
- */
-export function openingTopLimitOn(doc: HouseDoc, id: Id, height = levelHeight(doc, id)): number {
-  return tidy(openingTopLimit(height) - (hasLevelAbove(doc, id) ? SLAB_THICKNESS : 0))
 }
 
 /** True when another level stands on this one, so its slab hangs into this level's top. */
@@ -121,6 +109,23 @@ function tallAfterDelete(
   const top = wallTop(after, reach)
   if (top <= levelHeight(after, wall.levelId) + 1e-9) return {}
   return heightTo !== undefined && levelIndex(after, heightTo) > levelIndex(after, wall.levelId) ? { heightTo } : { height: top }
+}
+
+/**
+ * Why a level change cannot stand, or null: a tall wall now rising into a level where a wall already
+ * stands on the same line (walls never merge across levels). Walls that only cross it are left as they are.
+ */
+function tallOverlap(before: HouseDoc, after: HouseDoc): string | null {
+  for (const wall of Object.values(after.walls)) {
+    if (wall.height === undefined && wall.heightTo === undefined) continue
+    const old = before.walls[wall.id]
+    for (const { id } of after.levels) {
+      if (!wallRisesInto(after, wall, id) || (old && wallRisesInto(before, old, id))) continue
+      const there = Object.values(after.walls).filter((other) => other.levelId === id)
+      if (liesAlong(wall, there)) return `A tall wall would rise into a wall on ${levelName(after, id)}; delete one first`
+    }
+  }
+  return null
 }
 
 /** The highest opening top (sill + height) on this level's walls, or 0 when it has none. */
@@ -236,6 +241,19 @@ export function deleteLevel(id: Id): boolean {
       return false
     }
   }
+  const walls: HouseDoc['walls'] = {}
+  for (const wall of Object.values(doc.walls)) {
+    if (wall.levelId === id) continue
+    const kept: Wall = { ...wall }
+    delete kept.height
+    delete kept.heightTo
+    walls[wall.id] = wall.height === undefined && wall.heightTo === undefined ? wall : Object.assign(kept, tallAfterDelete(doc, after, wall, id))
+  }
+  const overlap = tallOverlap(doc, { ...after, walls })
+  if (overlap) {
+    useUI.getState().toast(overlap)
+    return false
+  }
   commit(`Delete ${name}`, (draft) => {
     draft.levels.splice(index, 1)
     for (const wall of Object.values(draft.walls)) {
@@ -296,6 +314,11 @@ export function setLevelHeight(id: Id, height: number): boolean {
       useUI.getState().toast(`An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`)
       return false
     }
+  }
+  const overlap = tallOverlap(doc, changed)
+  if (overlap) {
+    useUI.getState().toast(overlap)
+    return false
   }
   commit(`Set ${levelName(doc, id)} height`, (draft) => void (draft.levels[index].height = next))
   return true

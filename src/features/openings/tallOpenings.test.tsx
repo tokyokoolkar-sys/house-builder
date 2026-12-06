@@ -128,13 +128,16 @@ describe('an opening a new floor has grown over', () => {
     expect(opening()).toMatchObject({ sill: 1.2, height: 1.8 })
   })
 
-  it('takes no edit that leaves it too tall: card, resize or drag', async () => {
+  it('may come down step by step or change in place, but never rise or move while too tall', async () => {
     await buildOver()
     useUI.setState({ toasts: [], activeLevelId: 'ground' })
     editOpening('x', { ...placedOf(opening()).spec, width: 0.9 })
+    expect(opening().width).toBe(0.9)
     resizeOpening('x', { spec: { ...placedOf(opening()).spec, height: 1.6 }, offset: 2 })
-    expect(opening()).toMatchObject({ width: 0.8, height: 1.8 })
-    // A repeated message restarts its toast rather than stacking.
+    expect(opening()).toMatchObject({ height: 1.6 })
+    expect(warning()).not.toBeNull()
+    editOpening('x', { ...placedOf(opening()).spec, height: 1.7 })
+    expect(opening().height).toBe(1.6)
     expect(toasts()).toEqual(['Too tall: the top may reach 2.7 m here'])
     expect(releaseOffset(useHouse.getState().doc, { wallId: 'g0', offset: 1.5, movingId: 'x' }, 'x')).toBeNull()
     editOpening('x', { ...placedOf(opening()).spec, height: 1.5 })

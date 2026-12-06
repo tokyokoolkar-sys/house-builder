@@ -119,9 +119,40 @@ describe('what refuses a height', () => {
     expect(toasts()).toEqual(['A wall upstairs already stands here; delete it first'])
   })
 
-  it('but not a wall upstairs that only crosses its line', () => {
+  it('but not a wall upstairs that only crosses its line: both are split where they meet', () => {
     useHouse.getState().load(house({ u: [2, -2, 2, 2] }))
     setWallHeight('w', 5.7)
     expect(wall().heightTo).toBe('l1')
+    const ends = Object.values(doc().walls).map((one) => `${one.levelId}:${one.a.x},${one.a.z}-${one.b.x},${one.b.z}`)
+    expect(ends.sort()).toEqual(['ground:0,0-2,0', 'ground:2,0-4,0', 'l1:2,-2-2,0', 'l1:2,0-2,2'])
+    expect(labels()).toEqual(['Wall height'])
+  })
+
+  it('splits itself where an upstairs wall ends on its line, and its pieces carry its openings', () => {
+    const built = house({ u: [2, 0, 2, 3] })
+    built.openings.x = { id: 'x', wallId: 'w', offset: 3, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
+    useHouse.getState().load(built)
+    setWallHeight('w', 5.7)
+    const pieces = Object.values(doc().walls).filter((one) => one.levelId === 'ground')
+    expect(pieces).toHaveLength(2)
+    expect(pieces.every((piece) => piece.heightTo === 'l1')).toBe(true)
+    const holder = doc().walls[doc().openings.x.wallId]
+    expect([holder.a.x, doc().openings.x.offset]).toEqual([2, 1])
+  })
+
+  it('a split that would fall inside an opening', () => {
+    const built = house({ u: [2, 0, 2, 3] })
+    built.openings.x = { id: 'x', wallId: 'w', offset: 2, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall) }
+    useHouse.getState().load(built)
+    setWallHeight('w', 5.7)
+    expect(labels()).toEqual([])
+    expect(toasts()).toEqual(["Walls can't cross a door or window"])
+  })
+
+  it('an upstairs wall it would meet at less than 30°', () => {
+    useHouse.getState().load(house({ u: [4, 0, 0, 1] }))
+    setWallHeight('w', 5.7)
+    expect(labels()).toEqual([])
+    expect(toasts()).toEqual(["Walls can't meet at less than 30°"])
   })
 })

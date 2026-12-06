@@ -3,7 +3,9 @@ import { GROUND_LEVEL_ID, LOT_HALF, OPENING_END_MARGIN } from '../../core/consta
 import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
-import { arcLength, closestAlong, curveBounds, isCovered, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
+import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
+
+export { liesAlong }
 import { samePoint, TOLERANCE } from './planar'
 import { flatOpeningFits } from './wallMath'
 import { asOneLevel, junctionsOf, type Member } from './wallShape'
@@ -38,16 +40,6 @@ const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
 function wallsMeeting(doc: HouseDoc, wall: Wall): Wall[] {
   const levels = doc.levels.filter(({ id }) => id === wall.levelId || wallRisesInto(doc, wall, id))
   return [...new Set(levels.flatMap(({ id }) => wallsOnLevel(doc, id)))]
-}
-
-/** True when some stretch of the curve runs along one of these walls. */
-export function liesAlong(curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): boolean {
-  const points = orderAlong(curve, [curve.a, curve.b, ...walls.flatMap((wall) => meetingPoints(curve, wall))])
-  return points.slice(1).some((b, i) => {
-    const a = points[i]
-    const bulge = subBulge(curve, closestAlong(curve, a), closestAlong(curve, b))
-    return isCovered({ a, b, bulge }, walls)
-  })
 }
 
 /**
@@ -220,5 +212,30 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
     delete next.walls[heir]
     for (const opening of openingsOn(next, heir)) next.openings[opening.id] = { ...opening, wallId }
   }
+  return edited(doc, next)
+}
+
+/**
+ * Gives the wall new tall fields. Rising into a level splits it and the walls there wherever they
+ * meet, as drawing it there would, so every junction stays a wall end; a junction too sharp, or a
+ * split inside an opening, is refused. The given doc is not touched.
+ */
+export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height' | 'heightTo'>): InsertResult {
+  const wall = doc.walls[wallId]
+  if (!wall) return { unchanged: true }
+  const changed: Wall = { ...wall }
+  delete changed.height
+  delete changed.heightTo
+  Object.assign(changed, fields)
+
+  const next = workingCopy(doc)
+  delete next.walls[wallId]
+  // Only the levels it newly rises into hold walls it has not met yet.
+  const met = wallsMeeting(next, changed).filter((other) => other.levelId !== wall.levelId && !wallRisesInto(doc, wall, other.levelId))
+  if (liesAlong(changed, met)) return { error: 'A wall upstairs already stands here; delete it first' }
+  const splits = splitWallsAlong(next, changed, met)
+  if (!splits) return { error: BLOCKED }
+  next.walls[wallId] = changed
+  if (!splitWall(next, changed, splits)) return { error: BLOCKED }
   return edited(doc, next)
 }

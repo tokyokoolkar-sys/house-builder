@@ -44,6 +44,27 @@ describe('editing the selected opening', () => {
     expect(toasts()).toEqual(['Doors are 1.9 to 2.6 m tall'])
   })
 
+  it('lets an opening already past its limit come down step by step, but never rise', () => {
+    // A slab over the wall now: the limit drops to 2.7, under the window's 2.8 top.
+    const doc = structuredClone(useHouse.getState().doc)
+    doc.levels.push({ id: 'l1', height: 3 })
+    for (const [i, [ax, az, bx, bz]] of [[0, 0, 6, 0], [6, 0, 6, 4], [6, 4, 0, 4], [0, 4, 0, 0]].entries()) {
+      const id = i === 0 ? 'w' : `r${i}`
+      doc.walls[id] = { id, levelId: 'ground', a: { x: ax, z: az }, b: { x: bx, z: bz }, bulge: 0, paint: { left: 'chalk', right: 'chalk' } }
+      doc.walls[`u${i}`] = { ...doc.walls[id], id: `u${i}`, levelId: 'l1' }
+    }
+    doc.openings.x = { ...doc.openings.x, sill: 0.4, height: 2.4 }
+    useHouse.getState().load(doc)
+    editOpening('x', { ...spec(), height: 2.35 })
+    expect(spec().height).toBe(2.35)
+    editOpening('x', { ...spec(), width: 0.7 })
+    expect(spec().width).toBe(0.7)
+    editOpening('x', { ...spec(), height: 2.45 })
+    expect(spec().height).toBe(2.35)
+    expect(toasts()).toEqual(['Too tall: the top may reach 2.7 m here'])
+    expect(labels()).toEqual(['Edit window', 'Edit window'])
+  })
+
   it('refuses a change that would run into a neighbour or the wall end', () => {
     editOpening('x', { ...spec(), width: 3.4 })
     editOpening('x', { ...spec(), width: 3 })

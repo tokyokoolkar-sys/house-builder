@@ -64,7 +64,7 @@ export function hiddenByCut({ sill, height }: Pick<OpeningSpec, 'sill' | 'height
 }
 
 /** Why a hole of this size cannot be cut in any wall, or null when it can. `topLimit` is the highest the hole's top may reach. */
-export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit: number): string | null {
+export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit: number, keptTop = 0): string | null {
   if (width < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm wide`
   if (height < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm tall`
   if (fill === 'door' || fill === 'doubleDoor') {
@@ -77,7 +77,7 @@ export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit
     }
   }
   if (sill < -EPSILON) return "Can't go below the floor"
-  if (sill + height > topLimit + EPSILON) return `Too tall: the top may reach ${shownMetres(topLimit)} m here`
+  if (sill + height > Math.max(topLimit, keptTop) + EPSILON) return `Too tall: the top may reach ${shownMetres(topLimit)} m here`
   return null
 }
 
@@ -112,12 +112,14 @@ export function specProblem(
   spec: OpeningSpec,
   offset: number,
   ignoreId?: Id,
+  /** a top that may stand even above the limit: an opening already past it may be edited without rising */
+  keptTop = 0,
 ): string | null {
   // The top limit depends on what is above the wall at this spot (limit.ts).
   const wall = doc.walls[wallId]
   // Without a wall only the size rules matter here; spanProblem says the wall is gone.
   const topLimit = wall ? openingTopFor(doc, wall, offset) : levelHeight(doc, GROUND_LEVEL_ID)
-  return sizeProblem(spec, topLimit) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
+  return sizeProblem(spec, topLimit, keptTop) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
 }
 
 /**

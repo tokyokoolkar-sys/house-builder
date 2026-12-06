@@ -10,8 +10,6 @@ import {
   levelName,
   levelRelation,
   levelTop,
-  openingTopLimit,
-  openingTopLimitOn,
   setLevelHeight,
   stepActiveLevel,
   wallRisesInto,
@@ -67,19 +65,6 @@ describe('where levels stand', () => {
 
   it('names the ground and numbers the rest', () => {
     expect(['ground', 'l1', 'l2'].map((id) => levelName(stack(), id))).toEqual(['Ground', 'Level 1', 'Level 2'])
-  })
-
-  it('keeps 10 cm of wall above the highest opening', () => {
-    expect(openingTopLimit(3)).toBe(2.9)
-    expect(openingTopLimit(2.4)).toBe(2.3)
-  })
-
-  it('also keeps an opening clear of the slab of a level above', () => {
-    const doc = stack()
-    expect(openingTopLimitOn(doc, 'ground')).toBe(2.7)
-    expect(openingTopLimitOn(doc, 'l1')).toBe(2.4)
-    expect(openingTopLimitOn(doc, 'l2')).toBe(3.4)
-    expect(openingTopLimitOn(doc, 'l1', 3)).toBe(2.7)
   })
 })
 
@@ -300,6 +285,20 @@ describe('deleteLevel', () => {
     expect(house().doc.levels).toHaveLength(2)
   })
 
+  it('refuses when a lowered tall wall would rise into a wall on the same line', () => {
+    const doc = stack()
+    doc.walls.w = { ...wall('w', 'ground'), height: 4.5 } // into l1 only
+    doc.walls.v = wall('v', 'l2')
+    house().load(doc)
+    expect(deleteLevel('l1')).toBe(false)
+    expect(ui().toasts[0].message).toMatch(/delete one first/)
+    expect(house().canUndo).toBe(false)
+    // A wall that only crosses its line is no reason.
+    doc.walls.v = { ...wall('v', 'l2'), a: { x: 2, z: -2 }, b: { x: 2, z: 2 } }
+    house().load(doc)
+    expect(deleteLevel('l1')).toBe(true)
+  })
+
   it('never deletes the ground, nor a level that does not exist', () => {
     house().load(stack())
     expect(deleteLevel('ground')).toBe(false)
@@ -348,6 +347,17 @@ describe('setLevelHeight', () => {
     expect(setLevelHeight('l1', 2.5)).toBe(false)
     expect(ui().toasts[0].message).toMatch(/Ground.*5\.6 m/)
     expect(setLevelHeight('l1', 2.6)).toBe(true)
+  })
+
+  it('refuses a height that would raise a wall into a wall on the same line above', () => {
+    const doc = stack()
+    doc.levels[0].height = 3.5
+    doc.walls.w = { ...wall('w', 'ground'), height: 3.2 } // under its level's height: plain
+    doc.walls.u = wall('u', 'l1')
+    house().load(doc)
+    expect(setLevelHeight('ground', 3)).toBe(false)
+    expect(ui().toasts[0].message).toMatch(/Level 1; delete one first/)
+    expect(setLevelHeight('ground', 3.2)).toBe(true)
   })
 
   it('ignores openings on other levels', () => {

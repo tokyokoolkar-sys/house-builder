@@ -1,7 +1,8 @@
 // Where a void's railing runs, and the posts, rail and glass it is made of.
 import { describe, expect, it } from 'vitest'
-import { emptyDoc } from '../../core/doc'
+import { WALL_THICKNESS } from '../../core/constants'
 import type { HouseDoc, Void, Wall } from '../../core/types'
+import { SLAB_PROUD } from '../floors/slab'
 import { railingParts, railingRuns, voidRuns } from './railing'
 import { addWall, at, house, rect } from './testDocs'
 
@@ -91,16 +92,41 @@ describe('voidRuns', () => {
     expect(edges(house(), { ...half, railing: false })).toEqual([])
   })
 
-  it("ignores walls of other levels, and counts a tall wall rising from below", () => {
-    const doc = emptyDoc()
-    doc.levels = [
-      { id: 'ground', height: 3 },
-      { id: 'l1', height: 3 },
-    ]
-    addWall(doc, 'low', 'ground', at(0, -2), at(0, 2))
-    expect(edges(doc)).toHaveLength(4)
+  it('ignores walls of other levels, and counts a tall wall rising from below', () => {
+    const doc = addWall(house(), 'low', 'ground', at(0, -2), at(0, 2))
+    expect(edges(doc)).toHaveLength(1)
     doc.walls.low.heightTo = 'l1'
-    expect(edges(doc)).toHaveLength(3)
+    expect(edges(doc)).toEqual([])
+  })
+
+  it('stands no railing between two voids that share an edge', () => {
+    const doc = house()
+    doc.voids.w = { id: 'w', levelId: 'l1', nodes: rect(-1, -1, 0, 1), railing: true }
+    const east: Void = { id: 'e', levelId: 'l1', nodes: rect(0, -1, 1, 1), railing: true }
+    doc.voids.e = east
+    const runs = [...edges(doc, doc.voids.w), ...edges(doc, east)]
+    expect(runs.some(([a, b]) => a.x === 0 && b.x === 0)).toBe(false)
+    // The outer edges of the joined hole keep theirs: 2 m long and 1 m short sides, three each.
+    expect(runs).toHaveLength(6)
+  })
+
+  it('stands none for a void inside a bigger void', () => {
+    const doc = house()
+    doc.voids.big = { id: 'big', levelId: 'l1', nodes: rect(-2, -1.5, 2, 1.5), railing: true }
+    expect(edges(doc, { id: 'small', levelId: 'l1', nodes: rect(-1, -1, 1, 1), railing: true })).toEqual([])
+  })
+
+  it('stops where the floor stops: past the room, or at a stair hole', () => {
+    const doc = house()
+    // Reaches past the east wall: rails only up to the slab edge.
+    const EDGE = 3 + WALL_THICKNESS / 2 + SLAB_PROUD
+    const past: Void = { id: 'p', levelId: 'l1', nodes: rect(1, -1, 4, 1), railing: true }
+    for (const [a, b] of edges(doc, past)) {
+      expect(Math.max(a.x, b.x)).toBeLessThanOrEqual(EDGE + 1e-3)
+    }
+    const north = edges(doc, past).filter(([a, b]) => a.z === -1 && b.z === -1)
+    expect(north).toHaveLength(1)
+    expect(north[0][1].x).toBeCloseTo(EDGE, 3)
   })
 })
 

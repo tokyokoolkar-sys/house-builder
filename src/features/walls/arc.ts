@@ -278,3 +278,13 @@ export function curveBounds(curve: Curve): Bounds {
   const zs = points.map((p) => p.z)
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
 }
+
+/** True when some stretch of the curve runs along one of these walls. */
+export function liesAlong(curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): boolean {
+  const points = orderAlong(curve, [curve.a, curve.b, ...walls.flatMap((wall) => meetingPoints(curve, wall))])
+  return points.slice(1).some((b, i) => {
+    const a = points[i]
+    const bulge = subBulge(curve, closestAlong(curve, a), closestAlong(curve, b))
+    return isCovered({ a, b, bulge }, walls)
+  })
+}

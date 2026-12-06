@@ -371,7 +371,7 @@ describe('the railing', () => {
     expect(boxes()).toHaveLength(20)
   })
 
-  it('leaves out the edges along walls, and follows the walls', async () => {
+  it('leaves out the edges along walls, and goes with the floor', async () => {
     const doc = house()
     doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(0, -2, 3, 2), railing: true }
     await open({ doc })
@@ -379,7 +379,8 @@ describe('the railing', () => {
     expect(boxes()).toHaveLength(1 + 5 + 4)
     for (const box of boxes()) expect(where(box).x).toBeCloseTo(0)
     await act(async () => useHouse.getState().commit('Delete walls', (draft) => void (draft.walls = {})))
-    expect(boxes().length).toBeGreaterThan(10)
+    // No walls, no rooms, no floor: nothing left to guard.
+    expect(boxes()).toHaveLength(0)
   })
 
   it('is hidden above the active level, and shown but unpickable below it', async () => {

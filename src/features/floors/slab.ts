@@ -4,9 +4,10 @@ import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clippi
 import { ShapeUtils, Vector2 } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
 import { distance, pointInPolygon, signedArea } from '../../core/geometry'
-import { levelIndex } from '../../core/levels'
+import { levelIndex, wallsOnLevel } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
-import type { HouseDoc, Id, Vec2 } from '../../core/types'
+import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { arcLength, closestAlong, pointAt, tangentAt } from '../walls/arc'
 import { roomsFor } from '../walls/useRooms'
 
 /**
@@ -20,24 +21,70 @@ const SAME = 1e-6
 /** caps the mitre of a corner that all but doubles back */
 const MITRE_FLOOR = 0.1
 
-/** A room pushed out to the outer face of the walls around it, mitred at its corners. */
-export function slabOutline(polygon: readonly Vec2[]): Vec2[] {
-  // Room polygons may repeat a point, and an edge without length has no direction to push.
-  const ring = polygon.filter((p, i) => distance(p, polygon[(i + 1) % polygon.length]) > SAME)
+/**
+ * A ring with each edge moved out (away from the inside) by its own distance; a negative one moves
+ * it in. Corners are where the moved edges meet, capped where an edge all but doubles back.
+ */
+function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
   const way = Math.sign(signedArea(ring))
-  const push = WALL_THICKNESS / 2 + SLAB_PROUD
   const normals = ring.map((p, i) => {
     const q = ring[(i + 1) % ring.length]
     const length = distance(p, q)
     return { x: (way * (q.z - p.z)) / length, z: (-way * (q.x - p.x)) / length }
   })
   return ring.map((p, i) => {
-    const before = normals[(i + ring.length - 1) % ring.length]
-    const after = normals[i]
-    const scale = push / Math.max(MITRE_FLOOR, 1 + before.x * after.x + before.z * after.z)
-    return { x: p.x + (before.x + after.x) * scale, z: p.z + (before.z + after.z) * scale }
+    const h = (i + ring.length - 1) % ring.length
+    const [n1, n2] = [normals[h], normals[i]]
+    const [d1, d2] = [push(h), push(i)]
+    const c = n1.x * n2.x + n1.z * n2.z
+    if (Math.abs(d1 - d2) < SAME || 1 - c * c < SAME) {
+      const d = (d1 + d2) / 2
+      const scale = d / Math.max(MITRE_FLOOR, 1 + c)
+      return { x: p.x + (n1.x + n2.x) * scale, z: p.z + (n1.z + n2.z) * scale }
+    }
+    // The point that lies d1 out along n1 and d2 out along n2.
+    const k1 = (d1 - c * d2) / (1 - c * c)
+    const k2 = (d2 - c * d1) / (1 - c * c)
+    return { x: p.x + k1 * n1.x + k2 * n2.x, z: p.z + k1 * n1.z + k2 * n2.z }
   })
 }
+
+/** how far, and how far off parallel (as a sine), an edge may lie from a wall and still run along it */
+const ALONG_REACH = 0.02
+const ALONG_TURN = 0.05
+
+/** True when the edge p→q runs along one of these walls (curved walls by their sampled chords). */
+export function runsAlong(p: Vec2, q: Vec2, walls: readonly Wall[]): boolean {
+  const length = distance(p, q)
+  if (length <= SAME) return false
+  const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }
+  const u = { x: (q.x - p.x) / length, z: (q.z - p.z) / length }
+  return walls.some((wall) => {
+    const along = closestAlong(wall, mid)
+    if (along <= SAME || along >= arcLength(wall) - SAME) return false
+    if (distance(pointAt(wall, along), mid) > ALONG_REACH) return false
+    const t = tangentAt(wall, along)
+    return Math.abs(u.x * t.z - u.z * t.x) <= ALONG_TURN
+  })
+}
+
+/** Without its repeated points: an edge without length has no direction to push. */
+const tidyRing = (polygon: readonly Vec2[]) => polygon.filter((p, i) => distance(p, polygon[(i + 1) % polygon.length]) > SAME)
+
+/**
+ * A room pushed out to the outer face of the walls around it, mitred at its corners. Along a tall
+ * wall rising through the level (`tall`) it stops a hair inside that wall's inner face instead, so
+ * the tall wall stands whole, its windows uncut.
+ */
+export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = []): Vec2[] {
+  const ring = tidyRing(polygon)
+  const out = WALL_THICKNESS / 2 + SLAB_PROUD
+  const pushes = ring.map((p, i) => (tall.length && runsAlong(p, ring[(i + 1) % ring.length], tall) ? SLAB_PROUD - WALL_THICKNESS / 2 : out))
+  return grow(ring, (i) => pushes[i])
+}
+
+/** The walls rising into this level from below, which its slabs stop short of. */
+export const tallInto = (doc: HouseDoc, levelId: Id): Wall[] => wallsOnLevel(doc, levelId).filter((wall) => wall.levelId !== levelId)
 
 /**
  * True when this level's floor slab is solid at `p`: inside a room's slab outline (which reaches
@@ -46,9 +93,16 @@ export function slabOutline(polygon: readonly Vec2[]): Vec2[] {
  * opening below has "a floor above" (SPEC v5 Q5).
  */
 export function slabCovers(doc: HouseDoc, levelId: Id, p: Vec2): boolean {
-  if (levelIndex(doc, levelId) < 1) return false
-  if (slabHoles(doc, levelId).some((hole) => pointInPolygon(p, hole))) return false
-  return roomsFor(doc, levelId).some((room) => pointInPolygon(p, slabOutline(room.polygon)))
+  return slabTest(doc, levelId)(p)
+}
+
+/** slabCovers for many points of one level: the outlines and holes are worked out once. */
+export function slabTest(doc: HouseDoc, levelId: Id): (p: Vec2) => boolean {
+  if (levelIndex(doc, levelId) < 1) return () => false
+  const holes = slabHoles(doc, levelId)
+  const tall = tallInto(doc, levelId)
+  const outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall))
+  return (p) => !holes.some((hole) => pointInPolygon(p, hole)) && outlines.some((outline) => pointInPolygon(p, outline))
 }
 
 /** What the stairs of the level below cut out of this level's slabs. */
@@ -63,9 +117,19 @@ export function stairHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
 
 /** Everything cut out of this level's slabs: the stair holes from below and the level's own voids. */
 export function slabHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
-  if (levelIndex(doc, levelId) < 1) return []
-  const voids = Object.values(doc.voids).filter((v) => v.levelId === levelId)
-  return [...stairHoles(doc, levelId), ...voids.map((v) => v.nodes)]
+  const index = levelIndex(doc, levelId)
+  if (index < 1) return []
+  // Along a wall below, a void reaches the wall's far face: the wall stands up into the open
+  // space, with no sliver of slab on top of it.
+  const below = wallsOnLevel(doc, doc.levels[index - 1].id)
+  const voids = Object.values(doc.voids)
+    .filter((v) => v.levelId === levelId)
+    .map(({ nodes }) => {
+      const ring = tidyRing(nodes)
+      const out = ring.map((p, i) => (runsAlong(p, ring[(i + 1) % ring.length], below) ? WALL_THICKNESS / 2 + SLAB_PROUD : 0))
+      return out.some((d) => d > 0) ? grow(ring, (i) => out[i]) : ring
+    })
+  return [...stairHoles(doc, levelId), ...voids]
 }
 
 /** One piece of floor: its outer edge and the holes inside it. */

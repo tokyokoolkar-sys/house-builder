@@ -1,11 +1,11 @@
 // The heights a selected wall can take (v5 tall walls): from its level's wall height up to the
 // top of the stack, in tenths of a metre, stopping exactly at every level top on the way.
 import { WALL_HEIGHT_STEP } from '../../core/constants'
-import { levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallRisesInto, wallTop } from '../../core/levels'
+import { levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { liesAlong } from './graph'
+import { raiseWall } from './graph'
 
 const SAME = 1e-6
 const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6
@@ -57,37 +57,35 @@ function fieldsFor(doc: HouseDoc, wall: Wall, height: number): Pick<Wall, 'heigh
   return stop ? { heightTo: stop.levelId } : { height: held }
 }
 
-/** Why the wall cannot be this tall, as a toast says it, or null when it can. */
-function heightProblem(doc: HouseDoc, wall: Wall, changed: Wall): string | null {
-  const top = wallTop(doc, changed)
+/** Why the wall cannot be this tall for its own openings, as a toast says it, or null when it can. */
+function heightProblem(doc: HouseDoc, wall: Wall, top: number): string | null {
   const reach = Math.max(
     0,
     ...Object.values(doc.openings)
       .filter((opening) => opening.wallId === wall.id)
       .map((opening) => tidy(opening.sill + opening.height)),
   )
-  if (reach > top + SAME) return `An opening reaches ${reach.toFixed(1)} m; lower it first`
-  // Rising into a level must not swallow a wall that already stands on the same line there.
-  const covered = Object.values(doc.walls).filter(
-    (other) => wallRisesInto(doc, changed, other.levelId) && !wallRisesInto(doc, wall, other.levelId),
-  )
-  return liesAlong(wall, covered) ? 'A wall upstairs already stands here; delete it first' : null
+  return reach > top + SAME ? `An opening reaches ${reach.toFixed(1)} m; lower it first` : null
 }
 
-/** Gives the wall this height: one commit, or none when nothing changes or a rule refuses it. */
+/**
+ * Gives the wall this height: one commit, or none when nothing changes or a rule refuses it.
+ * Rising into a level splits walls there as drawing would (raiseWall).
+ */
 export function setWallHeight(id: Id, height: number): void {
   const { doc, commit } = useHouse.getState()
+  const { toast } = useUI.getState()
   const wall = doc.walls[id]
   if (!wall) return
   const fields = fieldsFor(doc, wall, height)
   if (fields.height === wall.height && fields.heightTo === wall.heightTo) return
-  const changed = { ...wall, height: fields.height, heightTo: fields.heightTo }
-  const problem = heightProblem(doc, wall, changed)
-  if (problem) return useUI.getState().toast(problem)
+  const problem = heightProblem(doc, wall, wallTop(doc, { ...wall, ...fields, height: fields.height, heightTo: fields.heightTo }))
+  if (problem) return toast(problem)
+  const result = raiseWall(doc, id, fields)
+  if ('error' in result) return toast(result.error)
+  if ('unchanged' in result) return
   commit('Wall height', (draft) => {
-    const edited = draft.walls[id]
-    delete edited.height
-    delete edited.heightTo
-    Object.assign(edited, fields)
+    draft.walls = result.doc.walls
+    draft.openings = result.doc.openings
   })
 }

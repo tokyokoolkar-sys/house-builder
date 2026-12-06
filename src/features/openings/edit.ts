@@ -4,6 +4,7 @@ import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { overLimit } from './limit'
 import { FILL_LABELS, sizeProblem, specProblem } from './placement'
 import type { Placed } from './resize'
 
@@ -23,7 +24,10 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   const { doc, commit } = useHouse.getState()
   const opening = doc.openings[id]
   if (!opening || samePlaced(placedOf(opening), next)) return
-  const problem = specProblem(doc, opening.wallId, next.spec, next.offset, id)
+  // Red already (a later change put a slab over it): it may be brought down step by step, or
+  // edited in place without rising, rather than only in one jump under the limit.
+  const keptTop = overLimit(doc, opening) !== null && next.offset === opening.offset ? opening.sill + opening.height : 0
+  const problem = specProblem(doc, opening.wallId, next.spec, next.offset, id, keptTop)
   if (problem) return useUI.getState().toast(problem)
   commit(`${verb} ${FILL_LABELS[next.spec.fill].toLowerCase()}`, (draft) => {
     Object.assign(draft.openings[id], structuredClone(next.spec), { offset: next.offset })

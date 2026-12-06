@@ -6,11 +6,11 @@ import { AUTO_FLOOR_Y, FLOOR_Y, GROUND_LEVEL_ID } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Vec2 } from '../../core/types'
+import type { Id, Vec2, Wall } from '../../core/types'
 import { useRooms, type Room } from '../walls'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial } from './materials'
-import { slabOutline } from './slab'
+import { slabOutline, tallInto } from './slab'
 import { SlabMesh } from './SlabMesh'
 
 /**
@@ -34,8 +34,8 @@ function RoomFloor({ polygon, y }: { polygon: Vec2[]; y: number }) {
   return <mesh geometry={geometry} material={floorMaterial('oak')} receiveShadow />
 }
 
-function RoomSlab({ polygon, holes, top }: { polygon: Vec2[]; holes: Vec2[][]; top: number }) {
-  const outline = useMemo(() => slabOutline(polygon), [polygon])
+function RoomSlab({ polygon, holes, top, tall }: { polygon: Vec2[]; holes: Vec2[][]; top: number; tall: Wall[] }) {
+  const outline = useMemo(() => slabOutline(polygon, tall), [polygon, tall])
   return <SlabMesh outline={outline} holes={holes} top={top} material="oak" />
 }
 
@@ -44,11 +44,12 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
   const rooms = useRooms(levelId)
   const holes = useSlabHoles(levelId)
   const heights = useNestedHeights(rooms)
+  const tall = useHouse(useShallow((s) => tallInto(s.doc, levelId)))
   if (relation === 'above') return null
   return (
     <group position-y={base}>
       {rooms.map((room) => (
-        <RoomSlab key={room.id} polygon={room.polygon} holes={holes} top={heights.get(room.id)!} />
+        <RoomSlab key={room.id} polygon={room.polygon} holes={holes} top={heights.get(room.id)!} tall={tall} />
       ))}
     </group>
   )
