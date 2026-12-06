@@ -23,10 +23,12 @@ export function wallBoxes(
   openings: readonly Opening[],
   cutHeight: number,
   [atA, atB]: EndExtensions,
+  /** where the stretch of height starts; a tall wall is drawn in several */
+  floor = 0,
 ): WallBox[] {
   const boxes: WallBox[] = []
   const add = (from: number, to: number, bottom: number, top: number, overOpening = false) => {
-    const box: WallBox = { from, to, bottom: Math.min(bottom, cutHeight), top: Math.min(top, cutHeight) }
+    const box: WallBox = { from, to, bottom: Math.max(floor, Math.min(bottom, cutHeight)), top: Math.min(top, cutHeight) }
     if (overOpening) box.overOpening = true
     if (box.to - box.from > TOLERANCE && box.top - box.bottom > TOLERANCE) boxes.push(box)
   }
@@ -53,6 +55,12 @@ export interface Member {
   /** 0 at a, 1 at b */
   end: 0 | 1
 }
+
+/**
+ * Walls that stand at one height, as if of one level: a tall wall joins the walls beside it
+ * there, whichever level it belongs to.
+ */
+export const asOneLevel = (walls: readonly Wall[]): Wall[] => walls.map((wall) => ({ ...wall, levelId: '' }))
 
 /** The wall ends that share each point of one level: stacked walls of two levels never meet. */
 export function junctionsOf(walls: readonly Wall[]): Member[][] {
@@ -99,5 +107,5 @@ export function faceColors(paint: Record<Side, WallColor>): WallColor[] {
 }
 
 /** The boxes of one wall as it stands right now. */
-export const boxesFor = (wall: Wall, openings: readonly Opening[], cutHeight: number, ends: EndExtensions) =>
-  wallBoxes(wallLength(wall), openings, cutHeight, ends)
+export const boxesFor = (wall: Wall, openings: readonly Opening[], cutHeight: number, ends: EndExtensions, floor = 0) =>
+  wallBoxes(wallLength(wall), openings, cutHeight, ends, floor)

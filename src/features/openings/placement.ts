@@ -9,10 +9,11 @@ import {
   OPENING_MIN_SIZE,
   OPENING_SNAP_STEP,
 } from '../../core/constants'
-import { openingTopLimitOn } from '../../core/levels'
+import { levelHeight } from '../../core/levels'
 import type { HouseDoc, Id, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
+import { openingTopFor, shownMetres } from './limit'
 import { FRAME_DEPTH } from './openingModel'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
@@ -54,6 +55,14 @@ export function spanOf(width: number, offset: number): Span {
   return { start: offset - half, end: offset + half }
 }
 
+/**
+ * True when the wall is drawn too low to show the whole opening. Flush with the top still shows,
+ * even when sill + height comes out a float's breadth above it.
+ */
+export function hiddenByCut({ sill, height }: Pick<OpeningSpec, 'sill' | 'height'>, cutHeight: number): boolean {
+  return sill + height > cutHeight + 1e-6
+}
+
 /** Why a hole of this size cannot be cut in any wall, or null when it can. `topLimit` is the highest the hole's top may reach. */
 export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit: number): string | null {
   if (width < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm wide`
@@ -68,7 +77,7 @@ export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit
     }
   }
   if (sill < -EPSILON) return "Can't go below the floor"
-  if (sill + height > topLimit + EPSILON) return `Too tall: the top may reach ${+topLimit.toFixed(2)} m here`
+  if (sill + height > topLimit + EPSILON) return `Too tall: the top may reach ${shownMetres(topLimit)} m here`
   return null
 }
 
@@ -104,9 +113,10 @@ export function specProblem(
   offset: number,
   ignoreId?: Id,
 ): string | null {
-  // The top limit is the wall's own level's: 2.6 m on a 2.7 m top level, 2.4 m under a slab.
+  // The top limit depends on what is above the wall at this spot (limit.ts).
   const wall = doc.walls[wallId]
-  const topLimit = openingTopLimitOn(doc, wall?.levelId ?? GROUND_LEVEL_ID)
+  // Without a wall only the size rules matter here; spanProblem says the wall is gone.
+  const topLimit = wall ? openingTopFor(doc, wall, offset) : levelHeight(doc, GROUND_LEVEL_ID)
   return sizeProblem(spec, topLimit) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
 }
 

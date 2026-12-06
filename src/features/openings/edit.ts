@@ -1,6 +1,6 @@
 // The commits that change an opening already on a wall, and the opening tool's own spec.
 // The cards and the resize handles go through here, so every refusal says why in the same words.
-import { currentLevel, openingTopLimitOn } from '../../core/levels'
+import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -41,9 +41,12 @@ export function resizeOpening(id: Id, next: Placed): void {
   change('Resize', id, next)
 }
 
-/** A change from the opening tool's card. There is no wall yet, so only the size rules can refuse it. The top limit is the active level's. */
+/**
+ * A change from the opening tool's card. There is no wall yet, so only the size rules can refuse it,
+ * with the loosest top limit: the active level's wall height. Placing on a wall checks precisely.
+ */
 export function editPlacingSpec(spec: OpeningSpec): void {
-  const problem = sizeProblem(spec, openingTopLimitOn(useHouse.getState().doc, currentLevel().id))
+  const problem = sizeProblem(spec, currentLevel().height)
   if (problem) return useUI.getState().toast(problem)
   useUI.getState().setOpeningSpec(structuredClone(spec))
 }

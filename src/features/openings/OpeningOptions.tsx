@@ -3,6 +3,7 @@ import { OPENING_PRESETS } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { editOpening, editPlacingSpec, placedOf } from './edit'
+import { overLimitText } from './limit'
 import { SpecControls } from './SpecControls'
 
 export function OpeningOptions() {
@@ -19,12 +20,20 @@ export function OpeningOptions() {
 export function SelectedOpeningOptions() {
   const id = useUI((s) => (s.selection?.kind === 'opening' ? s.selection.id : null))
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
+  const warning = useHouse((s) => (opening ? overLimitText(s.doc, opening) : null))
   if (!opening) return null
   return (
-    <SpecControls
-      spec={placedOf(opening).spec}
-      onPreset={(preset) => editOpening(opening.id, structuredClone(OPENING_PRESETS[preset]))}
-      onChange={(spec) => editOpening(opening.id, spec)}
-    />
+    <>
+      {warning ? (
+        <p className="opening-warning" role="alert">
+          {warning}
+        </p>
+      ) : null}
+      <SpecControls
+        spec={placedOf(opening).spec}
+        onPreset={(preset) => editOpening(opening.id, structuredClone(OPENING_PRESETS[preset]))}
+        onChange={(spec) => editOpening(opening.id, spec)}
+      />
+    </>
   )
 }

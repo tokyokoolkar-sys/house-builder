@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
-import { openingTopLimit } from '../../core/levels'
 import type { HouseDoc, OpeningSpec } from '../../core/types'
 import { sizeProblem, specProblem } from './placement'
 
 const hole = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({ ...OPENING_PRESETS.windowSmall, fill: 'none', ...patch })
-// A 3 m level: a hole's top may reach 2.9 m.
-const sizeOn3m = (spec: OpeningSpec) => sizeProblem(spec, openingTopLimit(3))
+// A 3 m wall with nothing on it: a hole's top may reach 3 m.
+const sizeOn3m = (spec: OpeningSpec) => sizeProblem(spec, 3)
 const door = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({ ...OPENING_PRESETS.door, ...patch })
 const double = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({ ...OPENING_PRESETS.doubleDoor, ...patch })
 
@@ -30,9 +29,9 @@ describe('sizeProblem: the rules that need no wall', () => {
     expect(sizeOn3m(hole({ height: 0.2 }))).toBe('At least 30 cm tall')
   })
 
-  it('keeps 10 cm of wall on top, and allows a top of exactly 2.9 despite float noise', () => {
-    expect(sizeOn3m(hole({ sill: 1.2, height: 1.7 }))).toBeNull()
-    expect(sizeOn3m(hole({ sill: 1.2, height: 1.8 }))).toBe('Too tall: the top may reach 2.9 m here')
+  it('allows a top exactly on the limit despite float noise, and nothing above it', () => {
+    expect(sizeOn3m(hole({ sill: 1.2, height: 1.8 }))).toBeNull()
+    expect(sizeOn3m(hole({ sill: 1.2, height: 1.9 }))).toBe('Too tall: the top may reach 3 m here')
   })
 
   it('does not let glass or a hole start below the floor', () => {
@@ -91,20 +90,28 @@ describe('specProblem: the one rule for placing, resizing, dragging and editing'
   })
 })
 
-describe('the top limit is the wall level\'s height less 10 cm', () => {
-  it('a 2.7 m level keeps a hole to 2.6 m', () => {
+describe("the top limit is the wall's own: its top, or 30 cm under a floor above", () => {
+  const tall = (height: number) => hole({ width: 1, sill: 0, height })
+
+  it('a 2.7 m top level takes a hole flush with its walls', () => {
     const doc = house()
     delete doc.openings.d
     doc.levels[0].height = 2.7
-    expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.6 }), 3)).toBeNull()
-    expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.7 }), 3)).toBe('Too tall: the top may reach 2.6 m here')
+    expect(specProblem(doc, 'w', tall(2.7), 3)).toBeNull()
+    expect(specProblem(doc, 'w', tall(2.8), 3)).toBe('Too tall: the top may reach 2.7 m here')
   })
 
-  it('under a level above, also keeps clear of its 20 cm slab', () => {
+  it('under a room upstairs, keeps 10 cm clear of its 20 cm slab', () => {
     const doc = house()
     delete doc.openings.d
     doc.levels.push({ id: 'l1', height: 3 })
-    expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.7 }), 3)).toBeNull()
-    expect(specProblem(doc, 'w', hole({ width: 1, sill: 0, height: 2.8 }), 3)).toBe('Too tall: the top may reach 2.7 m here')
+    // Nothing upstairs yet: no floor above.
+    expect(specProblem(doc, 'w', tall(3), 3)).toBeNull()
+    const corners = [{ x: 0, z: 0 }, { x: 6, z: 0 }, { x: 6, z: 4 }, { x: 0, z: 4 }]
+    corners.forEach((a, i) => {
+      doc.walls[`u${i}`] = { ...doc.walls.w, id: `u${i}`, levelId: 'l1', a, b: corners[(i + 1) % 4] }
+    })
+    expect(specProblem(doc, 'w', tall(2.7), 3)).toBeNull()
+    expect(specProblem(doc, 'w', tall(2.8), 3)).toBe('Too tall: the top may reach 2.7 m here')
   })
 })

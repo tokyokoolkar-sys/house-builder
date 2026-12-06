@@ -13,7 +13,7 @@ import { placedOf, resizeOpening } from './edit'
 import { isDragging } from './drag'
 import { useOpeningGhost } from './ghostStore'
 import { FRAME_DEPTH } from './openingModel'
-import { centreHeight } from './placement'
+import { centreHeight, hiddenByCut } from './placement'
 import { resized, resizeEdges, type Edge } from './resize'
 import { useResizePreview } from './resizeStore'
 
@@ -178,7 +178,7 @@ export function ResizeHandles() {
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const cutHeight = useWallCutHeight(opening?.wallId ?? '')
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
-  if (!opening || !wall || moving || opening.sill + opening.height > cutHeight) return null
+  if (!opening || !wall || moving || hiddenByCut(opening, cutHeight)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Handles key={opening.id} opening={opening} wall={wall} />
 }
