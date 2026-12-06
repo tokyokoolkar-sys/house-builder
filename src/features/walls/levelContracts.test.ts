@@ -24,7 +24,7 @@ const square = (prefix: string, levelId: string, size = 4): Wall[] =>
     },
   }))
 
-/** Ground 3 m with a 4 m square room; l1 2.7 m with the same square plus a 2 m one. */
+/** Ground 3 m (level 1's floor at 3.2 m) with a 4 m square room; l1 2.7 m with the same square plus a 2 m one. */
 function twoStoreys(): HouseDoc {
   const doc = emptyDoc()
   doc.levels.push({ id: 'l1', height: 2.7 })
@@ -102,7 +102,7 @@ describe('the wall pointer per level', () => {
 
   it('reports active-level walls with y from that level’s floor', () => {
     useUI.setState({ activeLevelId: 'l1' })
-    expect(onActiveLevel(hit('u0', 4.2))).toMatchObject({
+    expect(onActiveLevel(hit('u0', 4.4))).toMatchObject({
       wallId: 'u0',
       y: expect.closeTo(1.2),
     })

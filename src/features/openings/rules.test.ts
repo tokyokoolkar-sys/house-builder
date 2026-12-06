@@ -118,7 +118,7 @@ describe('specProblem: the one rule for placing, resizing, dragging and editing'
   })
 })
 
-describe("the top limit is the wall's own: its top, or 30 cm under a floor above", () => {
+describe("the top limit is the wall's own top, with or without a slab above", () => {
   const tall = (height: number) => hole({ width: 1, sill: 0, height })
 
   it('a 2.7 m top level takes a hole flush with its walls', () => {
@@ -129,12 +129,10 @@ describe("the top limit is the wall's own: its top, or 30 cm under a floor above
     expect(specProblem(doc, 'w', tall(2.8), 3)).toBe('Too tall: the top may reach 2.7 m here')
   })
 
-  it('under a room upstairs, keeps 10 cm clear of its 20 cm slab', () => {
+  it('under a room upstairs, still reaches the wall top: the slab rests on it', () => {
     const doc = house()
     delete doc.openings.d
     doc.levels.push({ id: 'l1', height: 3 })
-    // Nothing upstairs yet: no floor above.
-    expect(specProblem(doc, 'w', tall(3), 3)).toBeNull()
     const corners = [
       { x: 0, z: 0 },
       { x: 6, z: 0 },
@@ -150,7 +148,7 @@ describe("the top limit is the wall's own: its top, or 30 cm under a floor above
         b: corners[(i + 1) % 4],
       }
     })
-    expect(specProblem(doc, 'w', tall(2.7), 3)).toBeNull()
-    expect(specProblem(doc, 'w', tall(2.8), 3)).toBe('Too tall: the top may reach 2.7 m here')
+    expect(specProblem(doc, 'w', tall(3), 3)).toBeNull()
+    expect(specProblem(doc, 'w', tall(3.1), 3)).toBe('Too tall: the top may reach 3 m here')
   })
 })

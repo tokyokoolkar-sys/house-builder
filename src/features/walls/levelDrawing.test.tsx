@@ -25,6 +25,8 @@ vi.mock('@react-three/drei', async () => {
 
 const GROUND_HEIGHT = 2.5
 const UPPER_HEIGHT = 2.7
+/** level 1's floor: the ground's wall height plus the 0.2 m slab on its wall tops */
+const UPPER_BASE = GROUND_HEIGHT + 0.2
 
 /** A 2.5 m ground with wall `g`, and a 2.7 m level 'l1' with wall `u`, 3 m to the south. */
 function twoStoreys(): HouseDoc {
@@ -84,8 +86,8 @@ describe('where walls are drawn', () => {
   it("stands each wall on its level's base, at its level's height", async () => {
     await open('l1')
     const [upper] = boxesAt(3)
-    expect(upper.min.y).toBeCloseTo(GROUND_HEIGHT)
-    expect(upper.max.y).toBeCloseTo(GROUND_HEIGHT + UPPER_HEIGHT)
+    expect(upper.min.y).toBeCloseTo(UPPER_BASE)
+    expect(upper.max.y).toBeCloseTo(UPPER_BASE + UPPER_HEIGHT)
     const [lower] = boxesAt(-3)
     expect(lower.min.y).toBeCloseTo(0)
     expect(lower.max.y).toBeCloseTo(GROUND_HEIGHT)
@@ -94,7 +96,7 @@ describe('where walls are drawn', () => {
   it('keeps the walls below full height under Down, cutting the active level only', async () => {
     await open('l1')
     await act(async () => useUI.getState().setCutaway('down'))
-    expect(boxesAt(3)[0].max.y).toBeCloseTo(GROUND_HEIGHT + WALL_CUT_HEIGHT)
+    expect(boxesAt(3)[0].max.y).toBeCloseTo(UPPER_BASE + WALL_CUT_HEIGHT)
     expect(boxesAt(-3)[0].max.y).toBeCloseTo(GROUND_HEIGHT)
   })
 
@@ -115,7 +117,7 @@ describe('where walls are drawn', () => {
 
 describe('walls below the active level', () => {
   const onLower: World = [1, GROUND_HEIGHT, -3]
-  const onUpper: World = [1, GROUND_HEIGHT + UPPER_HEIGHT, 3]
+  const onUpper: World = [1, UPPER_BASE + UPPER_HEIGHT, 3]
 
   it("answer the select tool as the active level's walls do", async () => {
     await open('l1')
@@ -182,7 +184,7 @@ describe('walls below the active level', () => {
 })
 
 describe('the bend handle upstairs', () => {
-  const top = GROUND_HEIGHT + UPPER_HEIGHT
+  const top = UPPER_BASE + UPPER_HEIGHT
 
   it("sits at the wall's top above its level, and bends on that plane", async () => {
     await open('l1')
@@ -195,7 +197,7 @@ describe('the bend handle upstairs', () => {
     const preview = rig
       .find(isMesh)
       .filter((m) => Array.isArray(m.material) && m.material[0] instanceof MeshBasicMaterial)
-    expect(Math.min(...preview.map((m) => worldBox(m).min.y))).toBeCloseTo(GROUND_HEIGHT)
+    expect(Math.min(...preview.map((m) => worldBox(m).min.y))).toBeCloseTo(UPPER_BASE)
     expect(labelHeight()).toBeCloseTo(top + LABEL_LIFT)
     await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
     expect(useHouse.getState().doc.walls.u.bulge).toBe(2)
@@ -203,7 +205,7 @@ describe('the bend handle upstairs', () => {
 })
 
 describe('drawing upstairs', () => {
-  const base = GROUND_HEIGHT
+  const base = UPPER_BASE
   const drawn = () => Object.values(useHouse.getState().doc.walls).filter((w) => !['g', 'u'].includes(w.id))
 
   it("reads the pointer on the level's floor and adds the wall to that level", async () => {

@@ -165,7 +165,7 @@ describe('handlePlaneY', () => {
     const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'l1', 0.3)])
 
     expect(handlePlaneY(doc, doc.floors.a)).toBe(0.45)
-    expect(handlePlaneY(doc, doc.floors.b)).toBeCloseTo(3 + 0.3, 10)
+    expect(handlePlaneY(doc, doc.floors.b)).toBeCloseTo(3 + 0.2 + 0.3, 10)
   })
 
   it('is the level base for a flat floor', () => {

@@ -2,12 +2,12 @@
 // pointer into a ray or a point, and these say what the roof becomes.
 import { ROOF_OVERHANG_MAX, ROOF_PITCH_MAX, ROOF_PITCH_MIN, WALL_THICKNESS } from '../../core/constants'
 import { distance, signedArea } from '../../core/geometry'
-import { hasLevelAbove, levelTop } from '../../core/levels'
+import { levelTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { curveLength, curvePointAt, type Curve } from '../walls'
 import { gableFrame } from './geometry'
 import { circleOf, edgeOf, isStraightRectangle, sampleOutline } from './outline'
-import { gableLift, reachFromOutline, roofSink } from './roofGeometry'
+import { gableLift, reachFromOutline } from './roofGeometry'
 
 const BEND_STEP = 0.25
 /** how close a wall's ends must be to an edge's for the edge to follow its curve */
@@ -22,9 +22,8 @@ export interface Point3 {
   z: number
 }
 
-/** A roof's base in the house: its level's top (less its sink, when a flat roof hangs under a level), raised by its base offset. */
-export const baseOf = (roof: RoofShape, doc: HouseDoc): number =>
-  levelTop(doc, roof.levelId) - roofSink(roof, hasLevelAbove(doc, roof.levelId)) + roof.baseOffset
+/** A roof's base in the house: its level's wall top raised by its base offset. Thickness grows up from it. */
+export const baseOf = (roof: RoofShape, doc: HouseDoc): number => levelTop(doc, roof.levelId) + roof.baseOffset
 
 /**
  * The bulge a drag asks for with the pointer over `point`, seen from above: like a

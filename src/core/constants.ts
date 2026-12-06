@@ -27,10 +27,8 @@ export const MAX_LEVELS = 4
 export const LEVEL_HEIGHT_MIN = 2.4
 export const LEVEL_HEIGHT_MAX = 4
 export const LEVEL_HEIGHT_STEP = 0.1
-/** an upper level's floor slab, hanging below its base */
+/** an upper level's floor slab: it fills the 0.2 m below the level's base, resting on the wall tops below */
 export const SLAB_THICKNESS = 0.2
-/** openings keep this much wall visible under a floor slab above them (v5: elsewhere they may reach the top) */
-export const OPENING_TOP_MARGIN = 0.1
 /** a tall wall's height steps in the wall card */
 export const WALL_HEIGHT_STEP = 0.1
 
@@ -105,8 +103,6 @@ export const WINDOW_STYLES: readonly WindowStyle[] = ['classic', 'modern']
 /** sizes snap to this while resizing */
 export const OPENING_SIZE_STEP = 0.1
 export const OPENING_MIN_SIZE = 0.3
-/** sill + height stays at or below this on a 3 m level; in general, level height - OPENING_TOP_MARGIN */
-export const OPENING_MAX_TOP = 2.9
 export const DOOR_MIN_HEIGHT = 1.9
 export const DOOR_MAX_HEIGHT = 2.6
 export const PANES_ACROSS_MAX = 4

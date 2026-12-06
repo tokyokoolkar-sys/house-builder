@@ -22,7 +22,9 @@ vi.mock('./textures', () => ({
   floorThumbnail: () => '',
 }))
 
-const BASE = 2.5
+/** the ground's wall height; level 1's floor stands a slab higher (BASE) */
+const GROUND_HEIGHT = 2.5
+const BASE = GROUND_HEIGHT + SLAB_THICKNESS
 const ROOM: [number, number][] = [
   [-4, -4],
   [4, -4],
@@ -50,7 +52,7 @@ const room = (levelId: string): Wall[] =>
 function twoStoreys(): HouseDoc {
   const doc = docWith({})
   doc.levels = [
-    { id: 'ground', height: BASE },
+    { id: 'ground', height: GROUND_HEIGHT },
     { id: 'l1', height: 3 },
   ]
   for (const wall of [...room('ground'), ...room('l1')]) doc.walls[wall.id] = wall
@@ -164,10 +166,10 @@ describe('automatic floors per level', () => {
         }
       }),
     )
-    // 2.5 m rises in 14 steps: 13 treads of 0.28 m.
-    expect(whole - topArea(slabs()[0])).toBeCloseTo(13 * 0.28, 3)
+    // 2.5 m of wall and the 0.2 m slab rise 2.7 m in 15 steps: 14 treads of 0.28 m.
+    expect(whole - topArea(slabs()[0])).toBeCloseTo(14 * 0.28, 3)
     await act(async () => useHouse.getState().commit('Edit stair', (draft) => void (draft.stairs.s.width = 1.2)))
-    expect(whole - topArea(slabs()[0])).toBeCloseTo(13 * 0.28 * 1.2, 3)
+    expect(whole - topArea(slabs()[0])).toBeCloseTo(14 * 0.28 * 1.2, 3)
     await act(async () => useHouse.getState().undo())
     await act(async () => useHouse.getState().undo())
     expect(topArea(slabs()[0])).toBeCloseTo(whole, 3)

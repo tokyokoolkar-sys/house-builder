@@ -79,7 +79,7 @@ describe('a void along a wall below', () => {
       railingFinish: { kind: 'metal', color: '#6e757d' },
     }
     const wall = doc.walls['ground-1'] // x = 3, from z -2 to 2
-    const limits = [0.4, 1, 2, 3, 3.6].map((offset) => openingTopFor(doc, wall, offset))
+    const limits = [0.4, 1, 2, 3, 3.6].map(() => openingTopFor(doc, wall))
     expect(limits).toEqual([3, 3, 3, 3, 3])
   })
 
@@ -142,7 +142,7 @@ describe('slab corners that must not spike (review of v5 integration)', () => {
     }
     expect(Math.max(...slabHoles(doc, 'l1')[0].map((p) => p.x))).toBeCloseTo(3 + HALF + SLAB_PROUD)
     for (const id of ['e1', 'e2']) {
-      expect([0.4, 1, 1.6].map((offset) => openingTopFor(doc, doc.walls[id], offset))).toEqual([3, 3, 3])
+      expect([0.4, 1, 1.6].map(() => openingTopFor(doc, doc.walls[id]))).toEqual([3, 3, 3])
     }
   })
 
