@@ -2,7 +2,7 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, Vector3, type Object3D } from 'three'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { WALL_CUT_HEIGHT } from '../../core/constants'
+import { SLAB_THICKNESS, WALL_CUT_HEIGHT } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -80,12 +80,16 @@ describe('where walls are drawn', () => {
     expect(walls()).toHaveLength(1)
     expect(boxesAt(3)).toHaveLength(0)
     await act(async () => useUI.getState().setActiveLevel('l1'))
-    expect(walls()).toHaveLength(2)
+    // The upper wall, and the strip of slab it stands on with no room under it.
+    expect(walls()).toHaveLength(3)
   })
 
   it("stands each wall on its level's base, at its level's height", async () => {
     await open('l1')
-    const [upper] = boxesAt(3)
+    // The tallest: under it stands the slab strip, from the wall top below to UPPER_BASE.
+    const [upper, strip] = boxesAt(3).sort((p, q) => q.max.y - p.max.y)
+    expect(strip.min.y).toBeCloseTo(UPPER_BASE - SLAB_THICKNESS)
+    expect(strip.max.y).toBeCloseTo(UPPER_BASE)
     expect(upper.min.y).toBeCloseTo(UPPER_BASE)
     expect(upper.max.y).toBeCloseTo(UPPER_BASE + UPPER_HEIGHT)
     const [lower] = boxesAt(-3)

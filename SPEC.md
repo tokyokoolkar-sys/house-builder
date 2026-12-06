@@ -391,6 +391,7 @@ Words: a level's height is its **wall height**; a **floor height** is a platform
 - **Roof style change** (`roofs/edit.ts restyled`): finishes still at the old style's defaults take the new style's; chosen finishes stay; membrane becomes shingle (same colour) on a pitched roof.
 - **v5 looks kept:** floor patterns are stored under `FLOOR_HEADROOM` (1.3) and the material colour raised to match, so board and glaze highlights survive; window and door metal keeps 0.4 roughness / 0.6 metalness (columns, railings, stairs 0.45 / 0.1).
 - **Nested rooms:** an inner room's ceiling hangs below the outer one's by its nest rank, mirroring the floors.
+- **Slab under a lone wall** (user report, 2026-12-06): every wall above the ground stands on a chalk strip the slab's thickness deep, cut at its ends like the wall's lowest band, so a wall with no room around it does not float 0.2 m over the wall below. Under a room's slab the strip lies inside it, unseen. Part of the wall: it picks and glows with it. Test: `walls/slabUnderWall.test.tsx`.
 - **Known, not fixed (nits):** a flat roof's patterned edge stretches on diagonal edges; round wood columns have their grain running round; curved walls stretch the pattern about 3% per face.
 
 - **v7 (noted, to grill then):** a UI clean-up where everything is edited with arrow handles like the floor nodes, in the spirit of the Sims 4 roof tools.

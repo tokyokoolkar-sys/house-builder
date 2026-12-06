@@ -1,6 +1,8 @@
 import { Mesh } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
+import { SLAB_THICKNESS } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, Wall, WallFinish } from '../../core/types'
@@ -9,7 +11,7 @@ import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
 import { wallMaterial } from './materials'
-import { BandedWallBody } from './WallBody'
+import { BandedWallBody, WallBody } from './WallBody'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallMove } from './wallPointer'
 
@@ -70,6 +72,21 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         shadows
         raycast={active || selecting ? Mesh.prototype.raycast : noRaycast}
       />
+      {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
+          Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}
+      {base > 0 && bands.length > 0 && (
+        <group position-y={-SLAB_THICKNESS}>
+          <WallBody
+            wall={wall}
+            openings={NO_OPENINGS}
+            cutHeight={SLAB_THICKNESS}
+            ends={bands[0].ends}
+            materialFor={() => wallMaterial(DEFAULT_FINISH.wall(), selected)}
+            shadows
+            raycast={active || selecting ? Mesh.prototype.raycast : noRaycast}
+          />
+        </group>
+      )}
     </group>
   )
 }
