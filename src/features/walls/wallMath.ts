@@ -1,8 +1,8 @@
 // Directions, sides and measures of a wall. Paint and openings use these too.
 // Every `along` and `offset` is metres along the wall's arc from a.
 import { distance } from '../../core/geometry'
-import type { Id, Side, Vec2, Wall } from '../../core/types'
-import { arcLength, arcOf, closestAlong, leftNormalAt, pointAt, polyline, tangentAt } from './arc'
+import type { Id, OpeningSpec, Side, Vec2, Wall } from '../../core/types'
+import { arcLength, arcOf, closestAlong, leftNormalAt, pointAt, polyline, sampleCount, tangentAt } from './arc'
 
 export interface WallHit {
   wallId: Id
@@ -58,6 +58,22 @@ export const wallMidpoint = (wall: Wall): Vec2 => pointAt(wall, arcLength(wall) 
 
 /** a..b as the sampled segments a curve is drawn with; two points for a straight wall. */
 export const wallPolyline = (wall: Wall): Vec2[] => polyline(wall)
+
+/** Whether an opening is drawn bent along a curved wall (glass of either style) rather than as a flat chord (doors, bare holes). */
+export const bendsWithWall = (opening: Pick<OpeningSpec, 'fill'>): boolean => opening.fill === 'glass'
+
+/**
+ * Metres along the wall at which a piece from `from` to `to` is sampled on a curve, ends included:
+ * the wall's own stations, so a bent frame and the wall around it share their seams. Two points on a straight wall.
+ */
+export function alongStations(wall: Wall, from: number, to: number): number[] {
+  if (!arcOf(wall)) return [from, to]
+  const count = sampleCount(wall)
+  const length = arcLength(wall)
+  const inner = Array.from({ length: count - 1 }, (_, i) => (length * (i + 1)) / count)
+  // The same slack as the wall pieces, so a station that lands on an end is not repeated.
+  return [from, ...inner.filter((s) => s > from + 1e-6 && s < to - 1e-6), to]
+}
 
 /** Whether a flat door or window of this width can sit on the wall: the arc must bow at most 5 cm from its chord. */
 export function flatOpeningFits(wall: Wall, _offset: number, width: number): boolean {

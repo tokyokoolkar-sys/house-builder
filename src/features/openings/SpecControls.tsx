@@ -25,6 +25,7 @@ const ICONS: Record<OpeningPreset, ReactNode> = {
   doubleDoor: icon(<path d="M3 21V4h18v17M12 4v17M3 21h18M10.5 12.5v1M13.5 12.5v1" />),
   windowSmall: icon(<path d="M5 7h14v10H5zM5 12h14M12 7v10" />),
   windowTall: icon(<path d="M7 3h10v18H7zM7 12h10" />),
+  glassWall: icon(<path d="M3 5h18v14H3zM9 5v14M15 5v14" />),
 }
 
 const SHORT_FILLS: Record<OpeningFill, string> = { ...FILL_LABELS, glass: 'Glass' }

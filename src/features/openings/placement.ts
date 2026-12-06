@@ -12,7 +12,7 @@ import {
 import { levelHeight } from '../../core/levels'
 import type { HouseDoc, Id, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
-import { flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
+import { bendsWithWall, flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
 import { openingTopFor, shownMetres } from './limit'
 import { FRAME_DEPTH } from './openingModel'
 
@@ -27,6 +27,7 @@ export const OPENING_LABELS: Record<OpeningPreset, string> = {
   doubleDoor: 'Double door',
   windowSmall: 'Small window',
   windowTall: 'Tall window',
+  glassWall: 'Glass wall',
 }
 
 /** Names an opening by what fills it, for undo labels. */
@@ -82,7 +83,7 @@ export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit
 }
 
 /** Why this wall cannot take a hole this wide at this offset, or null when it can. */
-function spanProblem(doc: HouseDoc, wallId: Id, width: number, offset: number, ignoreId?: Id): string | null {
+function spanProblem(doc: HouseDoc, wallId: Id, { width, fill }: Pick<OpeningSpec, 'width' | 'fill'>, offset: number, ignoreId?: Id): string | null {
   const wall = doc.walls[wallId]
   if (!wall) return 'No wall there'
   const span = spanOf(width, offset)
@@ -90,7 +91,8 @@ function spanProblem(doc: HouseDoc, wallId: Id, width: number, offset: number, i
   if (span.start < OPENING_END_MARGIN - EPSILON || span.end > length - OPENING_END_MARGIN + EPSILON) {
     return 'Too close to the wall end'
   }
-  if (!flatOpeningFits(wall, offset, width)) return 'Too wide for this curve'
+  // Glass bends with the curve; what stays flat must sit within 5 cm of it.
+  if (!bendsWithWall({ fill }) && !flatOpeningFits(wall, offset, width)) return 'Too wide for this curve'
 
   // Touching spans are fine.
   for (const other of Object.values(doc.openings)) {
@@ -119,16 +121,17 @@ export function specProblem(
   const wall = doc.walls[wallId]
   // Without a wall only the size rules matter here; spanProblem says the wall is gone.
   const topLimit = wall ? openingTopFor(doc, wall) : levelHeight(doc, GROUND_LEVEL_ID)
-  return sizeProblem(spec, topLimit, keptTop) ?? spanProblem(doc, wallId, spec.width, offset, ignoreId)
+  return sizeProblem(spec, topLimit, keptTop) ?? spanProblem(doc, wallId, spec, offset, ignoreId)
 }
 
 /**
  * How deep the ghost box is drawn. On a curve the box sits on the opening's chord,
  * while the wall bows away from it by up to the bow at the middle; deepening the
  * box by twice that bow keeps both wall faces inside it, so a ghost that does not
- * fit still shows on both sides instead of hiding in the wall.
+ * fit still shows on both sides instead of hiding in the wall. A bent opening follows the arc, so it has no bow.
  */
-export function ghostDepth(wall: Wall, offset: number, width: number): number {
+export function ghostDepth(wall: Wall, offset: number, width: number, bends = false): number {
+  if (bends) return FRAME_DEPTH
   const bow = distance(openingPlacement(wall, offset, width).center, wallPointAt(wall, offset))
   return FRAME_DEPTH + 2 * bow
 }

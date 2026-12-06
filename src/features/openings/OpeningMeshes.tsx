@@ -7,9 +7,11 @@ import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
+import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
+import { bentOpeningParts, type BentPart } from './bentOpening'
+import { bentGeometry } from './bentGeometry'
 import { openingParts, type OpeningPart } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
@@ -74,7 +76,7 @@ const trimMaterial = (finish: TrimFinish, look: Look) =>
   })
 
 /** What an opening's part is drawn in: the opening's frame or leaf finish, else the fixed brass or glass. */
-function partMaterial(part: OpeningPart, { frame, leaf }: Pick<Opening, 'frame' | 'leaf'>, look: Look) {
+function partMaterial(part: Pick<OpeningPart, 'material'>, { frame, leaf }: Pick<Opening, 'frame' | 'leaf'>, look: Look) {
   if (part.material === 'frame') return trimMaterial(frame, look)
   if (part.material === 'leaf') return trimMaterial(leaf, look)
   return fixedMaterial(part.material, look)
@@ -88,6 +90,21 @@ function PartMesh({ part, material, inert }: { part: OpeningPart; material: Mesh
   return (
     <mesh
       position={part.position}
+      geometry={geometry}
+      material={material}
+      castShadow={part.castShadow}
+      receiveShadow
+      raycast={inert ? noRaycast : Mesh.prototype.raycast}
+    />
+  )
+}
+
+/** A part bent along a curved wall: its points are already where they stand in the world. */
+function BentPartMesh({ part, material, inert }: { part: BentPart; material: MeshStandardMaterial; inert: boolean }) {
+  const geometry = useMemo(() => bentGeometry(part), [part])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <mesh
       geometry={geometry}
       material={material}
       castShadow={part.castShadow}
@@ -131,7 +148,10 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   // An opening stands on its wall's level. Below the active level it answers only the select tool.
   const place = useLevelPlace(wall.levelId)
   const inert = place.relation === 'below' && tool !== 'select'
-  const parts = useMemo(() => openingParts(opening, flip), [opening, flip])
+  // Glass on a curve is bent along it, with the group left at the origin; anything else is flat on its chord.
+  const bent = bendsWithWall(opening) && arcOf(wall) !== null
+  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip)), [bent, opening, flip])
+  const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset) : []), [bent, wall, opening, offset])
   // Asked only of the selected one: a later change to the house may have left it too high.
   const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
   const look: Look = !selected || inert ? 'plain' : tooHigh ? 'invalid' : 'selected'
@@ -191,7 +211,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
 
   if (place.relation === 'above') return null
   return (
-    <group position={[center.x, place.base, center.z]} rotation-y={rotationY}>
+    <group position={bent ? [0, place.base, 0] : [center.x, place.base, center.z]} rotation-y={bent ? 0 : rotationY}>
       <group
         visible={!hidden}
         position={[0, sill + height / 2, 0]}
@@ -202,6 +222,9 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
       >
         {parts.map((part, i) => (
           <PartMesh key={i} part={part} material={partMaterial(part, opening, look)} inert={inert} />
+        ))}
+        {bentParts.map((part, i) => (
+          <BentPartMesh key={i} part={part} material={partMaterial(part, opening, look)} inert={inert} />
         ))}
       </group>
     </group>
