@@ -16,6 +16,7 @@ import { metricUVs } from '../finishes/uv'
 import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
 import { stringerProfile, treadSpans } from './stairGeometry'
 import { stairProblem } from './stairRules'
+import { pickData } from '../../core/pick'
 
 const TREAD_THICKNESS = 0.04
 const STRINGER_WIDTH = 0.05
@@ -73,6 +74,8 @@ interface StairPartsProps {
   onClick?: (event: ThreeEvent<MouseEvent>) => void
   onPointerDown?: (event: ThreeEvent<PointerEvent>) => void
   onPointerMove?: (event: ThreeEvent<PointerEvent>) => void
+  /** a saved stair's pick tag (SPEC v8); ghosts have none */
+  userData?: Record<string, unknown>
 }
 
 /** The open-riser stair itself, shared by the saved stairs and the ghost. Local +x climbs. */
@@ -153,6 +156,7 @@ function StairMesh({ stair }: { stair: Stair }) {
       look={invalid ? 'invalid' : 'solid'}
       selected={selected}
       pickable={live}
+      userData={pickData({ selection: { kind: 'stair', id: stair.id } })}
       onClick={live ? select : undefined}
       onPointerDown={live ? press : undefined}
       onPointerMove={live ? move : undefined}

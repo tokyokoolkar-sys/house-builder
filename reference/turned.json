@@ -1,0 +1,207 @@
+{
+  "version": 6,
+  "levels": [
+    {
+      "id": "ground",
+      "height": 3
+    }
+  ],
+  "walls": {
+    "a7602868-888a-4855-99b4-8083bd2eb6e9": {
+      "id": "a7602868-888a-4855-99b4-8083bd2eb6e9",
+      "levelId": "ground",
+      "a": {
+        "x": -2.3801393886621636,
+        "z": -2.7083087878856986
+      },
+      "b": {
+        "x": 3.4154155690722465,
+        "z": -1.1553945172705744
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "f9e76f1e-675f-4f34-9286-0f1246c6e975": {
+      "id": "f9e76f1e-675f-4f34-9286-0f1246c6e975",
+      "levelId": "ground",
+      "a": {
+        "x": 3.4154155690722465,
+        "z": -1.1553945172705744
+      },
+      "b": {
+        "x": 2.3801393886621636,
+        "z": 2.7083087878856986
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "c5112ff6-f65c-49c8-90de-d0bec33702c3": {
+      "id": "c5112ff6-f65c-49c8-90de-d0bec33702c3",
+      "levelId": "ground",
+      "a": {
+        "x": 2.380139389,
+        "z": 2.708308788
+      },
+      "b": {
+        "x": -3.4154155690722465,
+        "z": 1.1553945172705744
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "09e0f784-9565-40bd-9b65-d5f4355681be": {
+      "id": "09e0f784-9565-40bd-9b65-d5f4355681be",
+      "levelId": "ground",
+      "a": {
+        "x": -3.4154155690722465,
+        "z": 1.1553945172705744
+      },
+      "b": {
+        "x": -2.3801393886621636,
+        "z": -2.7083087878856986
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    }
+  },
+  "openings": {
+    "opening-24": {
+      "width": 0.9,
+      "height": 2.1,
+      "sill": 0,
+      "fill": "door",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-24",
+      "wallId": "c5112ff6-f65c-49c8-90de-d0bec33702c3",
+      "offset": 2.400000000142364,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-25": {
+      "width": 0.8,
+      "height": 1.6,
+      "sill": 0.6,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 2
+      },
+      "id": "opening-25",
+      "wallId": "a7602868-888a-4855-99b4-8083bd2eb6e9",
+      "offset": 3,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    }
+  },
+  "floors": {},
+  "roofs": {
+    "roof-26": {
+      "id": "roof-26",
+      "levelId": "ground",
+      "nodes": [
+        {
+          "x": -2.3801393886621636,
+          "z": -2.7083087878856986
+        },
+        {
+          "x": 3.4154155690722465,
+          "z": -1.1553945172705744
+        },
+        {
+          "x": 2.3801393886621636,
+          "z": 2.7083087878856986
+        },
+        {
+          "x": -3.4154155690722465,
+          "z": 1.1553945172705744
+        }
+      ],
+      "bulges": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "style": "gable",
+      "pitchDeg": 35,
+      "pitchDegB": 35,
+      "ridgeAlongFirstEdge": true,
+      "overhangs": [
+        0.3,
+        0.3,
+        0.3,
+        0.3
+      ],
+      "baseOffset": 0,
+      "slabThickness": 0.2,
+      "slopes": {
+        "kind": "shingle",
+        "color": "#9c5b3e"
+      },
+      "ends": {
+        "kind": "plaster",
+        "color": "chalk"
+      }
+    }
+  },
+  "columns": {},
+  "stairs": {},
+  "voids": {},
+  "rooms": {},
+  "customColors": []
+}

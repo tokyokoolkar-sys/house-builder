@@ -14,6 +14,7 @@ import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallMove } from './wallPointer'
+import { pickData } from '../../core/pick'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -57,6 +58,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
   return (
     <group
       position-y={base}
+      userData={pickData({ selection: { kind: 'wall', id: wall.id } })}
       // Hidden, never unmounted, while its bent preview stands in for it.
       visible={!bending}
       onClick={selecting ? select : pointing ? pick : undefined}

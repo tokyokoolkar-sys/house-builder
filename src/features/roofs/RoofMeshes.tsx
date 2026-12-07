@@ -14,6 +14,7 @@ import { edgeSupports } from './edgeSupports'
 import { drawnStyle, GABLE_ENDS, roofGeometry } from './roofGeometry'
 import { roofMaterialsFor } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
+import { pickData } from '../../core/pick'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -55,6 +56,7 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
       receiveShadow
       // Only the select tool takes clicks here; under the roof tool they fall through to the ground.
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
+      userData={pickData({ selection: { kind: 'roof', id: roof.id } })}
       onClick={selecting && !inert ? select : undefined}
     >
       {selected && !inert ? <Edges color={COLOR_POP} lineWidth={2} raycast={noRaycast} /> : null}

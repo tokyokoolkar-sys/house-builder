@@ -1,0 +1,276 @@
+// Groups (SPEC v8): taking a set of objects out of the house, turning, mirroring or moving them,
+// and putting them back as if drawn there. Move, rotate, mirror, paste and duplicate all go through
+// insertClip, so they share every rule: walls join what they land on, the joints they leave are
+// healed, and a change is all or nothing.
+import { gableFrame } from '../features/roofs/geometry'
+import { stairProblem } from '../features/stairs/stairRules'
+import { arcLength } from '../features/walls/arc'
+import { edited } from '../features/walls/graph'
+import { healJoints, placeWall } from '../features/walls/place'
+import { LOT_HALF } from './constants'
+import { rememberCustom } from './finishes'
+import { levelIndex, wallTop } from './levels'
+import type {
+  ColorRef,
+  Column,
+  FloorShape,
+  HouseDoc,
+  Id,
+  Level,
+  Opening,
+  RoofShape,
+  RoomFinish,
+  Selection,
+  Stair,
+  Vec2,
+  Void,
+  Wall,
+} from './types'
+
+/** What a group holds: whole objects, as stored. The clipboard's text is this, with a header. */
+export interface Clip {
+  /** the levels its objects stand on, lowest first */
+  levels: Level[]
+  walls: Wall[]
+  /** the openings of its walls (never an opening whose wall is not in the clip) */
+  openings: Opening[]
+  floors: FloorShape[]
+  roofs: RoofShape[]
+  columns: Column[]
+  stairs: Stair[]
+  voids: Void[]
+  rooms: RoomFinish[]
+  /** each tall wall's top in metres from its floor, for a house that lacks the level it reached */
+  wallTops: Record<Id, number>
+  /** the custom colours its finishes use */
+  customColors: string[]
+}
+
+/** The objects in a group, by kind (walls also take their openings). */
+export interface Extracted {
+  clip: Clip
+  /** openings that were selected without their wall, so left out (SPEC v8 Q24) */
+  leftOut: number
+}
+
+const has = <T>(record: Record<Id, T>, id: Id) => Object.hasOwn(record, id)
+
+/** Copies the selected objects out of the doc. */
+export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Extracted {
+  const ids = (kind: Selection['kind']) => new Set(selected.filter((s) => s.kind === kind).map((s) => s.id))
+  const wallIds = ids('wall')
+  const walls = [...wallIds].filter((id) => has(doc.walls, id)).map((id) => structuredClone(doc.walls[id]))
+  const openings = Object.values(doc.openings).filter((o) => wallIds.has(o.wallId)).map((o) => structuredClone(o))
+  const leftOut = [...ids('opening')].filter((id) => has(doc.openings, id) && !wallIds.has(doc.openings[id].wallId)).length
+  const pick = <T>(record: Record<Id, T>, kind: Selection['kind']) =>
+    [...ids(kind)].filter((id) => has(record, id)).map((id) => structuredClone(record[id]))
+  const clip: Clip = {
+    levels: [],
+    walls,
+    openings,
+    floors: pick(doc.floors, 'floor'),
+    roofs: pick(doc.roofs, 'roof'),
+    columns: pick(doc.columns, 'column'),
+    stairs: pick(doc.stairs, 'stair'),
+    voids: pick(doc.voids, 'void'),
+    rooms: pick(doc.rooms, 'room'),
+    wallTops: Object.fromEntries(walls.filter((w) => w.heightTo !== undefined || w.height !== undefined).map((w) => [w.id, wallTop(doc, w)])),
+    customColors: [],
+  }
+  const used = new Set(clipObjects(clip).map((o) => o.levelId))
+  clip.levels = doc.levels.filter((level) => used.has(level.id)).map((level) => ({ ...level }))
+  const text = JSON.stringify(clip)
+  clip.customColors = doc.customColors.filter((color) => text.includes(`"${color}"`))
+  return { clip, leftOut }
+}
+
+const clipObjects = (clip: Clip): { id: Id; levelId: Id }[] => [
+  ...clip.walls,
+  ...clip.floors,
+  ...clip.roofs,
+  ...clip.columns,
+  ...clip.stairs,
+  ...clip.voids,
+  ...clip.rooms,
+]
+
+export const isEmptyClip = (clip: Clip) => clipObjects(clip).length === 0
+
+/**
+ * A rigid change of place: mirror about `centre` (across the line through it along z for 'x',
+ * along x for 'z'), then turn by `angle` radians about it, then move by `offset`.
+ * Positive angles turn +x toward +z (a stair's dir 0 toward dir 1).
+ */
+export interface Placement {
+  centre: Vec2
+  mirror?: 'x' | 'z'
+  angle?: number
+  offset?: Vec2
+}
+
+export const IDENTITY: Placement = { centre: { x: 0, z: 0 } }
+
+export function placePoint(p: Vec2, { centre, mirror, angle = 0, offset = { x: 0, z: 0 } }: Placement): Vec2 {
+  let x = p.x - centre.x
+  let z = p.z - centre.z
+  if (mirror === 'x') x = -x
+  if (mirror === 'z') z = -z
+  const [c, s] = [Math.cos(angle), Math.sin(angle)]
+  const turned = { x: x * c - z * s, z: x * s + z * c }
+  // Rounded to a tenth of a millimetre so that turned and mirrored points still meet exactly.
+  const tidy = (v: number) => Math.round(v * 1e4) / 1e4 + 0
+  return { x: tidy(centre.x + turned.x + offset.x), z: tidy(centre.z + turned.z + offset.z) }
+}
+
+/** The number of quarter turns in `angle`, or null when it is not a whole number of them. */
+export function quarterTurns(angle: number): number | null {
+  const k = Math.round(angle / (Math.PI / 2))
+  return Math.abs(angle - (k * Math.PI) / 2) < 1e-9 ? k : null
+}
+
+const mod = (n: number, m: number) => ((n % m) + m) % m
+
+/**
+ * A node outline after a mirror keeps its winding (railing sides, platform faces, roof edges
+ * depend on it): the nodes are read in reverse, starting so that edge 0 is still edge 0.
+ */
+function placeOutline<T extends { nodes: Vec2[] }>(shape: T, placement: Placement, perEdge: (keyof T)[]): T {
+  const nodes = shape.nodes.map((p) => placePoint(p, placement))
+  if (!placement.mirror) return { ...shape, nodes }
+  const k = nodes.length
+  const placed = { ...shape, nodes: nodes.map((_, j) => nodes[mod(1 - j, k)]) }
+  for (const key of perEdge) {
+    const values = shape[key] as unknown as number[]
+    ;(placed[key] as unknown as number[]) = values.map((_, j) => values[mod(-j, k)])
+  }
+  return placed
+}
+
+function placeRoof(roof: RoofShape, placement: Placement): RoofShape {
+  const placed = placeOutline(roof, placement, ['bulges', 'overhangs'])
+  if (roof.style !== 'gable' || !placement.mirror) return placed
+  // Each slope keeps its pitch on its mirrored side: compare where slope A faces before and after.
+  const before = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, 0)
+  const after = gableFrame(placed.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, 0)
+  const sideA = placePoint({ x: before.centre.x - before.across.x, z: before.centre.z - before.across.z }, { ...placement, offset: undefined })
+  const centre = placePoint(before.centre, { ...placement, offset: undefined })
+  const faced = (sideA.x - centre.x) * -after.across.x + (sideA.z - centre.z) * -after.across.z
+  return faced > 0 ? placed : { ...placed, pitchDeg: roof.pitchDegB, pitchDegB: roof.pitchDeg }
+}
+
+function placeStair(stair: Stair, placement: Placement): Stair {
+  let dir: number = stair.dir
+  if (placement.mirror === 'x' && dir % 2 === 0) dir = 2 - dir
+  if (placement.mirror === 'z' && dir % 2 === 1) dir = 4 - dir
+  dir = mod(dir + (quarterTurns(placement.angle ?? 0) ?? 0), 4)
+  return { ...stair, at: placePoint(stair.at, placement), dir: dir as Stair['dir'] }
+}
+
+/** A wall and its openings in their new place. A mirrored wall is stored the other way round (SPEC v8 Q14). */
+function placeWallShape(wall: Wall, openings: Opening[], placement: Placement): { wall: Wall; openings: Opening[] } {
+  const a = placePoint(wall.a, placement)
+  const b = placePoint(wall.b, placement)
+  if (!placement.mirror) return { wall: { ...wall, a, b }, openings }
+  // Mirroring flips the bulge's sense and the sides; drawing it b→a flips both back, so each face
+  // keeps its finish. Openings measure from the other end; the leaves stay on their face.
+  const length = arcLength(wall)
+  return { wall: { ...wall, a: b, b: a }, openings: openings.map((o) => ({ ...o, offset: length - o.offset })) }
+}
+
+export type InsertClipResult = { doc: HouseDoc; selected: Selection[] } | { error: string }
+
+export interface InsertOptions {
+  /** move, rotate, mirror: the group's own objects (by id, in `doc`) are taken out first */
+  replace?: boolean
+  /** paste, duplicate: every object gets a new id */
+  freshIds?: boolean
+  /** clip level id → level id in `doc`; missing ones keep their id */
+  levels?: Record<Id, Id>
+}
+
+const OFF_LOT = 'Everything must stay on the lot'
+export const QUARTER_ONLY = 'Stairs and square columns turn in quarter turns'
+const onLot = (p: Vec2) => Math.abs(p.x) <= LOT_HALF + 1e-6 && Math.abs(p.z) <= LOT_HALF + 1e-6
+
+/**
+ * Puts the clip into the doc at its new place, in one go (SPEC v8 Q10, Q25). Gives the new doc and
+ * the new group, or the first reason it cannot be done; `doc` itself is never changed.
+ */
+export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, options: InsertOptions = {}): InsertClipResult {
+  // Stairs face four ways and square columns have no angle of their own (SPEC v8 Q13).
+  if (quarterTurns(placement.angle ?? 0) === null && (clip.stairs.length > 0 || clip.columns.some((c) => c.section === 'square'))) {
+    return { error: QUARTER_ONLY }
+  }
+  const next: HouseDoc = structuredClone(doc)
+  const level = (id: Id) => options.levels?.[id] ?? id
+  const newId = (id: Id) => (options.freshIds ? crypto.randomUUID() : id)
+
+  if (options.replace) {
+    const ends: Vec2[] = []
+    for (const wall of clip.walls) {
+      const old = next.walls[wall.id]
+      if (!old) continue
+      ends.push(old.a, old.b)
+      delete next.walls[wall.id]
+      for (const o of Object.values(next.openings)) if (o.wallId === wall.id) delete next.openings[o.id]
+    }
+    for (const kind of ['floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms'] as const) {
+      for (const one of clip[kind]) delete next[kind][one.id]
+    }
+    healJoints(next, ends)
+  }
+
+  const selected: Selection[] = []
+  for (const original of clip.walls) {
+    const id = newId(original.id)
+    const wall: Wall = { ...structuredClone(original), id, levelId: level(original.levelId) }
+    if (wall.heightTo !== undefined && levelIndex(next, wall.heightTo) < 0) {
+      // The level it reached is not in this house: it keeps its height in metres (SPEC v8 Q26).
+      delete wall.heightTo
+      wall.height = clip.wallTops[original.id]
+    }
+    const openings = clip.openings
+      .filter((o) => o.wallId === original.id)
+      .map((o) => ({ ...structuredClone(o), id: newId(o.id), wallId: id }))
+    const placed = placeWallShape(wall, openings, placement)
+    for (const o of placed.openings) next.openings[o.id] = o
+    const pieces = placeWall(next, placed.wall)
+    if ('error' in pieces) return pieces
+    selected.push(...pieces.map((piece) => ({ kind: 'wall' as const, id: piece })))
+  }
+
+  const add = <K extends 'floors' | 'roofs' | 'columns' | 'stairs' | 'voids' | 'rooms'>(
+    kind: K,
+    place: (one: HouseDoc[K][Id]) => HouseDoc[K][Id],
+  ): string | null => {
+    for (const original of clip[kind] as HouseDoc[K][Id][]) {
+      const one = place({ ...structuredClone(original), id: newId(original.id), levelId: level(original.levelId) })
+      const points = 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
+      if (!points.every(onLot)) return OFF_LOT
+      ;(next[kind] as Record<Id, typeof one>)[one.id] = one
+      if (kind === 'rooms') {
+        const room = one as RoomFinish
+        selected.push({ kind: 'room', id: room.id, levelId: room.levelId, at: room.at })
+      } else selected.push({ kind: kind.slice(0, -1) as Exclude<Selection['kind'], 'room'>, id: one.id })
+    }
+    return null
+  }
+  const problem =
+    add('floors', (f) => placeOutline(f, placement, [])) ??
+    add('voids', (v) => placeOutline(v, placement, [])) ??
+    add('roofs', (r) => placeRoof(r, placement)) ??
+    add('columns', (c) => ({ ...c, at: placePoint(c.at, placement) })) ??
+    add('stairs', (s) => placeStair(s, placement)) ??
+    add('rooms', (r) => ({ ...r, at: placePoint(r.at, placement) }))
+  if (problem) return { error: problem }
+
+  for (const stair of Object.values(next.stairs)) {
+    if (!selected.some((s) => s.kind === 'stair' && s.id === stair.id)) continue
+    const trouble = stairProblem(next, stair)
+    if (trouble) return { error: trouble }
+  }
+  for (const color of [...clip.customColors].reverse()) next.customColors = rememberCustom(next.customColors, color as ColorRef)
+
+  const result = edited(doc, next)
+  return 'error' in result ? result : { doc: next, selected }
+}

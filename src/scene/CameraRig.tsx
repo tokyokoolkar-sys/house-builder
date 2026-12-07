@@ -1,11 +1,12 @@
 import { OrbitControls } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef, type ComponentRef } from 'react'
-import { MOUSE, TOUCH, Vector3 } from 'three'
+import { MOUSE, PerspectiveCamera, TOUCH, Vector3 } from 'three'
 import { activeLevel, stackTop } from '../core/levels'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { heldKeys, startCameraKeys } from './cameraKeys'
+import { refParams, refShot } from './refMode'
 import { clampOffset, clampTarget, levelFollowStep, planarMove, verticalMove } from './cameraMove'
 import {
   initialTopDown,
@@ -37,6 +38,31 @@ function setPolarLimits(controls: Controls, topDown: boolean): void {
  * The orbit centre rises and falls with the active level's floor, carrying the camera with it.
  */
 export function CameraRig() {
+  return refParams() ? <RefCamera /> : <OrbitCamera />
+}
+
+/** Reference-house mode: a fixed camera per view, no limits and no controls (SPEC v8 Q2). */
+function RefCamera() {
+  const doc = useHouse((s) => s.doc)
+  const frames = useRef(0)
+  useFrame(({ camera }) => {
+    const params = refParams()
+    if (!params) return
+    const shot = refShot(doc, params.view)
+    camera.position.copy(shot.position)
+    camera.lookAt(shot.target)
+    if (camera instanceof PerspectiveCamera && camera.fov !== shot.fov) {
+      camera.fov = shot.fov
+      camera.updateProjectionMatrix()
+    }
+    // A few frames after the house arrived, the picture is settled (shadows, textures).
+    frames.current += 1
+    if (frames.current === 30) (globalThis as { refReady?: boolean }).refReady = true
+  })
+  return null
+}
+
+function OrbitCamera() {
   const controlsRef = useRef<Controls>(null)
   const topDownState = useRef(initialTopDown)
   // How far the orbit centre sits above the active level's floor, set by Q and E.

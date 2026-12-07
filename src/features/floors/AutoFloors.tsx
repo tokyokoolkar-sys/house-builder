@@ -19,6 +19,7 @@ import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
 import { slabOutline, tallInto } from './slab'
 import { SlabMesh } from './SlabMesh'
+import { pickData } from '../../core/pick'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -139,7 +140,7 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
   const tall = useHouse(useShallow((s) => tallInto(s.doc, levelId)))
   if (relation === 'above') return null
   return (
-    <group position-y={base}>
+    <group position-y={base} userData={pickData({ room: { levelId } })}>
       {rooms.map((room) => (
         <RoomSlab
           key={room.id}

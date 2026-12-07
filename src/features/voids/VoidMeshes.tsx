@@ -13,6 +13,7 @@ import { useFloorGeometry } from '../floors/floorGeometry'
 import { previewMaterial } from '../floors/materials'
 import { Railing } from './RailingMeshes'
 import { useVoidDrag, type NodeHandlers } from './useVoidDrag'
+import { pickData } from '../../core/pick'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -111,7 +112,7 @@ function VoidView({ shape }: { shape: Void }) {
   const selected = useUI((s) => s.selection?.kind === 'void' && s.selection.id === shape.id)
   if (relation === 'above') return null
   return (
-    <group position-y={base}>
+    <group position-y={base} userData={pickData({ selection: { kind: 'void', id: shape.id } })}>
       <Railing shape={shape} pickable={relation === 'active' || selecting} />
       {selecting ? <PickSurface id={shape.id} nodes={shape.nodes} /> : null}
       {/* Unmounted by leaving its level or the select tool, which abandons a drag. */}

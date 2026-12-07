@@ -1,0 +1,90 @@
+// A see-through stand-in for a group at a new place (SPEC v8 Q15, Q16), shared by the gizmo's drag
+// and the clipboard's paste: walls as full-height slabs, outlines as thin plates, columns and stair
+// feet as posts. Pop colour when it can go there, red when it cannot. It never takes the pointer.
+import { useMemo } from 'react'
+import { BoxGeometry, DoubleSide, MeshBasicMaterial } from 'three'
+import { COLOR_INVALID, COLOR_POP, WALL_THICKNESS } from '../core/constants'
+import { placePoint, type Clip, type Placement } from '../core/group'
+import { levelBase, levelHeight, levelIndex } from '../core/levels'
+import { useHouse } from '../core/store'
+import type { Id, Vec2 } from '../core/types'
+import { polyline } from '../features/walls/arc'
+
+const noRaycast = () => null
+const PLATE = 0.04
+const POST = 0.3
+const box = new BoxGeometry(1, 1, 1)
+const materials = {
+  valid: new MeshBasicMaterial({ color: COLOR_POP, transparent: true, opacity: 0.35, depthWrite: false, side: DoubleSide }),
+  invalid: new MeshBasicMaterial({ color: COLOR_INVALID, transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide }),
+}
+
+interface Slab {
+  from: Vec2
+  to: Vec2
+  bottom: number
+  height: number
+  thickness: number
+}
+
+interface GroupGhostProps {
+  clip: Clip
+  placement: Placement
+  /** clip level id → level id in this house; missing ones keep their id */
+  levels?: Record<Id, Id>
+  invalid: boolean
+}
+
+export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps) {
+  const doc = useHouse((s) => s.doc)
+  const slabs = useMemo(() => {
+    const where = (id: Id) => {
+      const level = levels?.[id] ?? id
+      // A level this house lacks draws on the ground; placing it there is refused anyway.
+      return levelIndex(doc, level) < 0 ? { base: 0, height: 3 } : { base: levelBase(doc, level), height: levelHeight(doc, level) }
+    }
+    const at = (p: Vec2) => placePoint(p, placement)
+    const out: Slab[] = []
+    const edges = (nodes: readonly Vec2[], bottom: number, height: number) =>
+      nodes.forEach((p, i) => out.push({ from: at(p), to: at(nodes[(i + 1) % nodes.length]), bottom, height, thickness: 0.08 }))
+    for (const wall of clip.walls) {
+      const { base, height } = where(wall.levelId)
+      const top = clip.wallTops[wall.id] ?? height
+      const points = polyline(wall)
+      for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base, height: top, thickness: WALL_THICKNESS })
+    }
+    for (const f of clip.floors) edges(f.nodes, where(f.levelId).base, Math.max(PLATE, f.height))
+    for (const v of clip.voids) edges(v.nodes, where(v.levelId).base, PLATE)
+    for (const r of clip.roofs) {
+      const { base, height } = where(r.levelId)
+      edges(r.nodes, base + height, PLATE * 2)
+    }
+    const post = (p: Vec2, bottom: number, height: number) => {
+      const c = at(p)
+      out.push({ from: { x: c.x - POST / 2, z: c.z }, to: { x: c.x + POST / 2, z: c.z }, bottom, height, thickness: POST })
+    }
+    for (const c of clip.columns) post(c.at, where(c.levelId).base, c.height)
+    for (const s of clip.stairs) post(s.at, where(s.levelId).base, PLATE * 3)
+    return out
+  }, [clip, placement, levels, doc])
+
+  return (
+    <group>
+      {slabs.map(({ from, to, bottom, height, thickness }, i) => {
+        const length = Math.hypot(to.x - from.x, to.z - from.z)
+        return (
+          <mesh
+            key={i}
+            geometry={box}
+            material={invalid ? materials.invalid : materials.valid}
+            position={[(from.x + to.x) / 2, bottom + height / 2, (from.z + to.z) / 2]}
+            rotation-y={-Math.atan2(to.z - from.z, to.x - from.x)}
+            scale={[Math.max(length, 0.001), height, thickness]}
+            raycast={noRaycast}
+            renderOrder={5}
+          />
+        )
+      })}
+    </group>
+  )
+}

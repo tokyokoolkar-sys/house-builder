@@ -38,7 +38,7 @@ const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
  * The walls an edit of this wall can meet: those on its own level and on every level it rises
  * into, tall walls from below included. Splits, covering and junctions go no further.
  */
-function wallsMeeting(doc: HouseDoc, wall: Wall): Wall[] {
+export function wallsMeeting(doc: HouseDoc, wall: Wall): Wall[] {
   const levels = doc.levels.filter(({ id }) => id === wall.levelId || wallRisesInto(doc, wall, id))
   return [...new Set(levels.flatMap(({ id }) => wallsOnLevel(doc, id)))]
 }
@@ -49,7 +49,7 @@ function wallsMeeting(doc: HouseDoc, wall: Wall): Wall[] {
  * ids from a to b. Null, with nothing changed, if a split would fall inside an
  * opening.
  */
-function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | null {
+export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | null {
   const length = arcLength(wall)
   const inside = points.filter((p) => {
     const along = closestAlong(wall, p)
@@ -87,7 +87,7 @@ function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | n
  * Splits every one of `walls` where `curve` crosses or touches it. Gives the
  * points where `curve` itself has to be split, or null when an opening is in the way.
  */
-function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): Vec2[] | null {
+export function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): Vec2[] | null {
   const splits: Vec2[] = []
   for (const wall of walls) {
     if (samePoint(wall.a, wall.b)) continue
@@ -121,7 +121,7 @@ function meetsSharply(before: HouseDoc, after: HouseDoc): boolean {
 }
 
 /** The edited doc, unless it holds a junction too sharp to build. */
-const edited = (before: HouseDoc, after: HouseDoc): InsertResult =>
+export const edited = (before: HouseDoc, after: HouseDoc): InsertResult =>
   meetsSharply(before, after) ? { error: SHARP } : { doc: after }
 
 /**
@@ -173,7 +173,7 @@ function openingTrouble(bent: Wall, openings: readonly Opening[]): string | null
   return null
 }
 
-function onLot(curve: Wall): boolean {
+export function onLot(curve: Wall): boolean {
   const { minX, maxX, minZ, maxZ } = curveBounds(curve)
   return Math.max(-minX, maxX, -minZ, maxZ) <= LOT_HALF + TOLERANCE
 }

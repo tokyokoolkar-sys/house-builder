@@ -2,16 +2,43 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { COLOR_POP } from './core/constants'
-import { initPersistence } from './core/save'
+import { initPersistence, parseDoc } from './core/save'
+import { useHouse } from './core/store'
+import { useUI } from './core/ui'
+import { readRefParams, setRefParams } from './scene/refMode'
 
 document.documentElement.style.setProperty('--pop', COLOR_POP)
 
-// Before the first render, so the saved house is there from the first frame.
-// localStorage is reached lazily because merely touching it can throw.
-initPersistence({
-  getItem: (key) => localStorage.getItem(key),
-  setItem: (key, value) => localStorage.setItem(key, value),
-})
+// Reference houses (SPEC v8 Q2), dev only: the house comes from a file and is never saved, so the
+// user's own house in localStorage is never touched. Persistence is not even started.
+const ref = import.meta.env.DEV ? readRefParams(location.search) : null
+setRefParams(ref)
+if (ref) {
+  useUI.setState({ focusBlur: false })
+  void loadReference(ref.name)
+} else {
+  // Before the first render, so the saved house is there from the first frame.
+  // localStorage is reached lazily because merely touching it can throw.
+  initPersistence({
+    getItem: (key) => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+  })
+}
+
+async function loadReference(name: string): Promise<void> {
+  // The user's own house lives in reference/local/ (git-ignored); the shared ones in reference/.
+  for (const path of [`/reference/${name}.json`, `/reference/local/${name}.json`]) {
+    const response = await fetch(path)
+    if (!response.ok || !response.headers.get('content-type')?.includes('json')) continue
+    const doc = parseDoc(await response.text())
+    if (doc instanceof Error) break
+    useHouse.getState().load(doc)
+    // Levels above the active one are hidden, so the top level is active: the whole house shows.
+    useUI.getState().setActiveLevel(doc.levels[doc.levels.length - 1].id)
+    return
+  }
+  useUI.getState().toast(`Reference house "${name}" could not be read`)
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

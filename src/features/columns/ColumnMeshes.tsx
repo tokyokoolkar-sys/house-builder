@@ -13,6 +13,7 @@ import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs, roundUVs } from '../finishes/uv'
 import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
+import { pickData } from '../../core/pick'
 
 const ROUND_SIDES = 24
 const noRaycast = () => null
@@ -84,6 +85,7 @@ function ColumnMesh({ column }: { column: Column }) {
       receiveShadow
       // Mesh.prototype.raycast is the default; the no-op keeps the column out of other tools' picks.
       raycast={selecting ? Mesh.prototype.raycast : noRaycast}
+      userData={pickData({ selection: { kind: 'column', id: column.id } })}
       onClick={selecting ? select : undefined}
       onPointerDown={selecting ? press : undefined}
       onPointerMove={selecting ? move : undefined}

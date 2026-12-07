@@ -78,7 +78,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
   },
 
   load: (doc) => {
-    useUI.setState({ selection: null, hoveredNode: null })
+    useUI.setState({ selection: null, selected: [], hoveredNode: null })
     set({ doc: structuredClone(doc), ...stacks([], []) })
   },
 
@@ -133,7 +133,23 @@ export const useHouse = create<HouseState>()((set, get) => ({
   },
 
   deleteSelection: () => {
-    const { selection, setSelection } = useUI.getState()
+    const { selection, selected, setSelection } = useUI.getState()
+    // A group goes in one commit; a wall takes its openings with it (SPEC v8 Q18).
+    if (selected.length > 1) {
+      const doc = get().doc
+      const gone = selected.filter((one) => exists(doc, one))
+      if (gone.length > 0) {
+        get().commit(`Delete ${gone.length} objects`, (draft) => {
+          for (const { kind, id } of gone) {
+            delete draft[`${kind}s`][id]
+            if (kind !== 'wall') continue
+            for (const opening of Object.values(draft.openings)) if (opening.wallId === id) delete draft.openings[opening.id]
+          }
+        })
+      }
+      setSelection(null)
+      return
+    }
     if (!selection) return
     const { kind, id } = selection
     if (exists(get().doc, selection)) {
@@ -155,6 +171,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
 
 // Whatever removed it (delete, undo, a feature's commit), a missing object cannot stay selected.
 useHouse.subscribe((state) => {
-  const { selection, setSelection } = useUI.getState()
-  if (selection && !exists(state.doc, selection)) setSelection(null)
+  const { selected, setSelected } = useUI.getState()
+  const kept = selected.filter((one) => exists(state.doc, one))
+  if (kept.length !== selected.length) setSelected(kept)
 })

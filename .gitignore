@@ -5,3 +5,4 @@ dist
 
 # The user's own house as a reference house: local only (v8 Q20)
 reference/local/
+reference/renders/

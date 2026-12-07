@@ -1,0 +1,386 @@
+{
+  "version": 6,
+  "levels": [
+    {
+      "id": "ground",
+      "height": 3
+    },
+    {
+      "id": "level-17",
+      "height": 3
+    }
+  ],
+  "walls": {
+    "402b81de-e6da-41bf-a211-94995d51446a": {
+      "id": "402b81de-e6da-41bf-a211-94995d51446a",
+      "levelId": "ground",
+      "a": {
+        "x": -4,
+        "z": -4
+      },
+      "b": {
+        "x": 4,
+        "z": -4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "678c681a-1eab-43aa-b7f7-30fc748a472f": {
+      "id": "678c681a-1eab-43aa-b7f7-30fc748a472f",
+      "levelId": "ground",
+      "a": {
+        "x": 4,
+        "z": -4
+      },
+      "b": {
+        "x": 4,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "1e52c18a-9cce-429d-9c36-407e86584696": {
+      "id": "1e52c18a-9cce-429d-9c36-407e86584696",
+      "levelId": "ground",
+      "a": {
+        "x": 4,
+        "z": 4
+      },
+      "b": {
+        "x": -4,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "80ac4c67-2733-4712-994c-40dc0d317d9f": {
+      "id": "80ac4c67-2733-4712-994c-40dc0d317d9f",
+      "levelId": "ground",
+      "a": {
+        "x": -4,
+        "z": 4
+      },
+      "b": {
+        "x": -4,
+        "z": -4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "1eb82fe8-0453-4f45-abb5-3431571100c7": {
+      "id": "1eb82fe8-0453-4f45-abb5-3431571100c7",
+      "levelId": "level-17",
+      "a": {
+        "x": -4,
+        "z": -4
+      },
+      "b": {
+        "x": 4,
+        "z": -4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "22af72ec-c85a-4979-9009-2dd46244ec85": {
+      "id": "22af72ec-c85a-4979-9009-2dd46244ec85",
+      "levelId": "level-17",
+      "a": {
+        "x": 4,
+        "z": -4
+      },
+      "b": {
+        "x": 4,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "57b99036-1ebb-48cb-b5c5-2bbbfeb6aae4": {
+      "id": "57b99036-1ebb-48cb-b5c5-2bbbfeb6aae4",
+      "levelId": "level-17",
+      "a": {
+        "x": 4,
+        "z": 4
+      },
+      "b": {
+        "x": -4,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "15f436f1-f5a6-411b-beaa-f945fec2cc68": {
+      "id": "15f436f1-f5a6-411b-beaa-f945fec2cc68",
+      "levelId": "level-17",
+      "a": {
+        "x": -4,
+        "z": 4
+      },
+      "b": {
+        "x": -4,
+        "z": -4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    }
+  },
+  "openings": {
+    "opening-18": {
+      "width": 1.6,
+      "height": 2.1,
+      "sill": 0,
+      "fill": "doubleDoor",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-18",
+      "wallId": "1e52c18a-9cce-429d-9c36-407e86584696",
+      "offset": 4,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-19": {
+      "width": 5,
+      "height": 3,
+      "sill": 0,
+      "fill": "glass",
+      "style": "modern",
+      "panes": {
+        "across": 3,
+        "down": 1
+      },
+      "id": "opening-19",
+      "wallId": "402b81de-e6da-41bf-a211-94995d51446a",
+      "offset": 4,
+      "flip": false,
+      "frame": {
+        "kind": "metal",
+        "color": "#1f2226"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-20": {
+      "width": 5,
+      "height": 3,
+      "sill": 0,
+      "fill": "glass",
+      "style": "modern",
+      "panes": {
+        "across": 3,
+        "down": 1
+      },
+      "id": "opening-20",
+      "wallId": "1eb82fe8-0453-4f45-abb5-3431571100c7",
+      "offset": 4,
+      "flip": false,
+      "frame": {
+        "kind": "metal",
+        "color": "#1f2226"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    }
+  },
+  "floors": {
+    "floor-22": {
+      "id": "floor-22",
+      "levelId": "ground",
+      "nodes": [
+        {
+          "x": -3.925,
+          "z": 1
+        },
+        {
+          "x": 3.925,
+          "z": 1
+        },
+        {
+          "x": 3.925,
+          "z": 3.925
+        },
+        {
+          "x": -3.925,
+          "z": 3.925
+        }
+      ],
+      "finish": {
+        "kind": "stone",
+        "color": "#b7a68c"
+      },
+      "height": 0.6,
+      "sideFinish": {
+        "kind": "plaster",
+        "color": "sand"
+      }
+    }
+  },
+  "roofs": {
+    "roof-23": {
+      "id": "roof-23",
+      "levelId": "level-17",
+      "nodes": [
+        {
+          "x": -4,
+          "z": -4
+        },
+        {
+          "x": 4,
+          "z": -4
+        },
+        {
+          "x": 4,
+          "z": 4
+        },
+        {
+          "x": -4,
+          "z": 4
+        }
+      ],
+      "bulges": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "style": "flat",
+      "pitchDeg": 35,
+      "pitchDegB": 35,
+      "ridgeAlongFirstEdge": true,
+      "overhangs": [
+        0.3,
+        0.3,
+        0.3,
+        0.3
+      ],
+      "baseOffset": 0,
+      "slabThickness": 0.2,
+      "slopes": {
+        "kind": "membrane",
+        "color": "#b9ab97"
+      },
+      "ends": {
+        "kind": "plaster",
+        "color": "#a0927f"
+      }
+    }
+  },
+  "columns": {},
+  "stairs": {},
+  "voids": {
+    "void-21": {
+      "id": "void-21",
+      "levelId": "level-17",
+      "nodes": [
+        {
+          "x": -3.925,
+          "z": -3.925
+        },
+        {
+          "x": 3.925,
+          "z": -3.925
+        },
+        {
+          "x": 3.925,
+          "z": -0.5
+        },
+        {
+          "x": -3.925,
+          "z": -0.5
+        }
+      ],
+      "railing": true,
+      "railingFinish": {
+        "kind": "metal",
+        "color": "#6e757d"
+      }
+    }
+  },
+  "rooms": {},
+  "customColors": []
+}

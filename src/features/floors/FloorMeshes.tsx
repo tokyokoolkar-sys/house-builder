@@ -15,6 +15,7 @@ import { floorMaterial, previewMaterial } from './materials'
 import { platformRank, platformTop, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
+import { pickData } from '../../core/pick'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -128,7 +129,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   }
 
   return (
-    <group position-y={base}>
+    <group position-y={base} userData={pickData({ selection: { kind: 'floor', id: floor.id } })}>
       {floor.height > 0 ? (
         <PlatformBody nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} />
       ) : floor.levelId === GROUND_LEVEL_ID ? (

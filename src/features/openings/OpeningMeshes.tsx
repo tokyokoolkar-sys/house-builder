@@ -25,6 +25,7 @@ import {
   openingMoveAction,
   placeOpeningAt,
 } from './placeOpening'
+import { pickData } from '../../core/pick'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -211,7 +212,11 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
 
   if (place.relation === 'above') return null
   return (
-    <group position={bent ? [0, place.base, 0] : [center.x, place.base, center.z]} rotation-y={bent ? 0 : rotationY}>
+    <group
+      position={bent ? [0, place.base, 0] : [center.x, place.base, center.z]}
+      rotation-y={bent ? 0 : rotationY}
+      userData={pickData({ selection: { kind: 'opening', id } })}
+    >
       <group
         visible={!hidden}
         position={[0, sill + height / 2, 0]}

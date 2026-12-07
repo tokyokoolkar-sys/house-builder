@@ -57,7 +57,13 @@ interface UIState {
   cutaway: CutawayMode
   focusBlur: boolean
   topDown: boolean
+  /**
+   * The one selected object, or null when none or several are (SPEC v8 Q11). Kept in step with
+   * `selected` both ways, so v1–v7 cards and tests that set it directly keep working.
+   */
   selection: Selection | null
+  /** Everything selected (the group), in the order it was picked. */
+  selected: Selection[]
   hoveredNode: HoveredNode | null
   /**
    * World point under the cursor, or null when the cursor is off the canvas.
@@ -99,7 +105,10 @@ interface UIState {
   cycleCutaway: () => void
   toggleFocusBlur: () => void
   toggleTopDown: () => void
+  /** Selects exactly this one object (or nothing). */
   setSelection: (selection: Selection | null) => void
+  /** Selects exactly these objects. */
+  setSelected: (selected: Selection[]) => void
   setHoveredNode: (hoveredNode: HoveredNode | null) => void
   /** Also resets openingSpec to the preset's. */
   setOpeningPreset: (preset: OpeningPreset) => void
@@ -129,6 +138,7 @@ export const useUI = create<UIState>()((set) => ({
   focusBlur: true,
   topDown: false,
   selection: null,
+  selected: [],
   hoveredNode: null,
   pointerWorld: null,
 
@@ -158,9 +168,9 @@ export const useUI = create<UIState>()((set) => ({
 
   // Selection and hover belong to the tool that made them; carrying them over
   // would let Del remove something the new tool does not highlight.
-  setTool: (tool) => set((s) => (s.tool === tool ? s : { tool, selection: null, hoveredNode: null })),
+  setTool: (tool) => set((s) => (s.tool === tool ? s : { tool, selection: null, selected: [], hoveredNode: null })),
   setActiveLevel: (activeLevelId) =>
-    set((s) => (s.activeLevelId === activeLevelId ? s : { activeLevelId, selection: null, hoveredNode: null })),
+    set((s) => (s.activeLevelId === activeLevelId ? s : { activeLevelId, selection: null, selected: [], hoveredNode: null })),
   setCutaway: (cutaway) => set({ cutaway }),
   cycleCutaway: () =>
     set((s) => ({
@@ -168,7 +178,8 @@ export const useUI = create<UIState>()((set) => ({
     })),
   toggleFocusBlur: () => set((s) => ({ focusBlur: !s.focusBlur })),
   toggleTopDown: () => set((s) => ({ topDown: !s.topDown })),
-  setSelection: (selection) => set({ selection }),
+  setSelection: (selection) => set({ selection, selected: selection ? [selection] : [] }),
+  setSelected: (selected) => set({ selected, selection: selected.length === 1 ? selected[0] : null }),
   setHoveredNode: (hoveredNode) => set({ hoveredNode }),
   setOpeningPreset: (openingPreset) =>
     set({
@@ -204,3 +215,15 @@ export const useUI = create<UIState>()((set) => ({
     setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), action ? TOAST_ACTION_MS : TOAST_MS)
   },
 }))
+
+/** Whether `selection` names exactly what `selected` holds. */
+const inStep = ({ selection, selected }: Pick<UIState, 'selection' | 'selected'>) =>
+  selected.length === 1 ? selected[0] === selection : selection === null
+
+// Anything that writes one of the two directly (setState in a test, an older feature) brings the other
+// along: the one that changed wins.
+useUI.subscribe((state, previous) => {
+  if (inStep(state)) return
+  if (state.selected !== previous.selected) useUI.setState({ selection: state.selected.length === 1 ? state.selected[0] : null })
+  else useUI.setState({ selected: state.selection ? [state.selection] : [] })
+})
