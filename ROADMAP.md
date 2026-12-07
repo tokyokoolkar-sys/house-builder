@@ -12,26 +12,80 @@ metres; facades as their own building part.
 
 # A. Mechanics (next)
 
-Gaps found 2026-12-08 from `SPEC.md` and the code, ordered by how much each blocks
-free design.
+Gaps found 2026-12-08 from `SPEC.md`, its out-of-scope list and the code, ordered
+by how much each blocks free design. A grilling round may reorder them.
+
+## How we check (applies to every step, starts before A1)
+
+The roof clipping and the roof that wasn't flush (v7) passed tests and single-view
+checks and were found by the user. So:
+
+- **Reference houses:** the user's current house, a glass box, a pitched cottage, a
+  split-level. Each has fixed camera angles (outside from four sides, inside, top down).
+  Every version renders them before merging and the pictures are compared with the
+  previous version's.
+- **Watching a real user:** the architect friend builds one real project and notes each
+  time they get stuck or reach for something that isn't there. Their list reorders
+  this roadmap.
+
+## Steps
 
 1. **Editing tools.** Box select and Shift-click to select several objects; copy, paste
-   and duplicate (today the only Ctrl shortcuts are undo and redo); move, rotate and
-   mirror a group; typed sizes while drawing ("4.2 m"); a measure tool; add a point
-   to a wall or roof edge.
-2. **Fixed limits.** Lot fixed at 24 × 24 m and flat; every wall 15 cm thick and centred
-   on its line (want thickness per wall, and drawing by the inside or outside face);
-   stairs only straight, 4 directions, 0.9–1.2 m wide (want L, U and spiral stairs,
-   landings, ramps).
-3. **Roof freedom.** Hip, shed (single-slope), butterfly and mansard roofs; skylights and
-   dormers; gable end walls that follow the roof's slope (roofs linked to their walls).
-4. **Section and level play.** Split levels and half levels; walls on platforms and
-   steps onto platforms (deferred since v5); check how far a cantilevered upper floor
-   works with today's balcony slabs.
-5. **Openings and facade.** Corner windows that wrap a corner, arched openings, curved
+   and duplicate (today the only Ctrl shortcuts are undo and redo); move, rotate,
+   scale and mirror a group with a gizmo (Blender or Roblox Studio style); typed
+   sizes while drawing ("4.2 m"); a measure tool; add a point to a wall or roof edge;
+   snapping to other objects (midpoints, alignment lines, extending a line); hide and
+   lock things to reach what's behind them.
+2. **Limits.** Open question from the user: take all limits out? Recommendation, to
+   settle in grilling: remove the arbitrary ones (lot size, fixed wall thickness,
+   value ranges such as stair width, platform height, overhang, pitch); keep the rules
+   that keep the house consistent (an opening stays inside its wall, a stair reaches
+   the floor above), and turn refusals into warnings wherever the house stays valid.
+   Known fixed limits: lot 24 × 24 m and flat; every wall 15 cm thick and centred on its
+   line (want thickness per wall, drawing by the inside or outside face); stairs only
+   straight, 4 directions, 0.9–1.2 m wide (want L, U and spiral stairs, landings, ramps);
+   platforms only go up (0–1.2 m), never down.
+3. **Walking inside.** A first-person mode at eye height (about 1.6 m), walking through
+   doors and up stairs. Today the camera has a minimum distance and a tilt limit and
+   can't get inside a room. Architects judge a space by standing in it.
+4. **Free-form objects and cutting.** An object tool like Blender or Roblox Studio:
+   add a shape (box, cylinder, sphere, wedge, cone, and more), then move, scale and
+   rotate it with the A1 gizmo. Any shape can be set to **cut**: where it overlaps an
+   object, it carves that shape out (Roblox's "Negate"). Shapes can be **joined** into one
+   object (Roblox's "Union"). The cut should work on house parts too (an arched or round
+   opening, a curved niche, a slot in a roof), so this may replace parts of A9.
+   Decisions for grilling:
+   - non-destructive (cuts stored and recomputed whenever the wall or shape changes,
+     like Blender's Boolean modifier), not baked into the mesh;
+   - which parts can be cut (walls, slabs, roofs, floors, free objects);
+   - how a cut wall still counts as a wall for rooms, slabs and roofs;
+   - the boolean library (candidates to check: `three-bvh-csg`, `manifold-3d`; not
+     checked yet), its speed while dragging and how it fails on bad shapes.
+5. **Safety parts.** Railings exist only around voids. Missing: stair handrails,
+   balcony and terrace edge railings, parapets on flat roofs.
+6. **Roof freedom.** Hip, shed (single-slope), butterfly and mansard roofs; skylights and
+   dormers; gable end walls that follow the roof's slope (roofs linked to their walls);
+   a different pitch per part of a cone.
+7. **Section and level play.** Split levels and half levels; walls on platforms and
+   steps onto platforms (deferred since v5); sunken floors; check how far a
+   cantilevered upper floor works with today's balcony slabs.
+8. **Inside the rooms.** Sloped and vaulted ceilings under pitched roofs, exposed
+   beams, half-height walls, niches, built-in shelving.
+9. **Openings and facade.** Corner windows that wrap a corner, arched openings, curved
    doors and curved bare holes; screens, louvres and cladding as their own layer
    (the glass-block wall in B2 needs this).
-6. **Site.** Terrain and slopes, paths, fences, pools, planting.
+10. **Furniture and fixtures.** Beds, kitchen runs, bathroom fittings and more, at real
+    sizes, to tell whether a room works.
+11. **Site.** Terrain and slopes, paths, fences, pools, planting.
+12. **Drawing leftovers.** Curved edges on drawn floors, Bézier walls, rotated rectangles
+    from the Room tool.
+13. **Known nits.** A flat roof's edge pattern stretches on diagonal edges; wood grain runs
+    round on round columns; patterns stretch about 3% on curved walls.
+14. **Scale.** Performance on a big house (no one has measured a 40-room house; matters
+    once the lot can grow); tablet and touch input.
+
+**Open question:** characters and money were listed as out of scope. Is this still a
+game, or a design tool now? Decide before A10.
 
 # B. Visuals (after A)
 
