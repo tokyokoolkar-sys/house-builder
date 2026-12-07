@@ -28,6 +28,18 @@ checks and were found by the user. So:
   time they get stuck or reach for something that isn't there. Their list reorders
   this roadmap.
 
+## Versions (decided 2026-12-08)
+
+- **v8** (SPEC "## v8"): reference houses; multi-select, glow outlines, gizmo (move,
+  rotate, mirror), copy/paste/duplicate via the system clipboard, add a point, the
+  brush for every part.
+- **v9**: the rest of A1 (typed sizes, measure, snapping to other objects, hide and lock)
+  plus the **connected house**: parts know their neighbours, stop at faces and join
+  flush, never overlap (the user's list of cases decides the rules). First case: stairs
+  snap their side to a wall's face and fit between two walls.
+- **v10**: railings as placeable objects with types (glass, steel bars, half wall, cable),
+  stair handrails, balcony edges, parapets (A5), built on v9's snapping.
+
 ## Steps
 
 1. **Editing tools.** Box select and Shift-click to select several objects; copy, paste
