@@ -2,8 +2,8 @@
 // sliding and the turning ring. No DOM and no three.js here: the scene layer hands in the events and
 // a View, and keeps from the rest of the app whatever these say they took.
 import { create } from 'zustand'
-import { insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Placement } from '../../core/group'
-import { clipCentre, moveGroup, rotateGroup, selectedClip, usePlacing } from '../../core/groupActions'
+import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Placement } from '../../core/group'
+import { clipCentre, moveGroup, rotateGroup, usePlacing } from '../../core/groupActions'
 import { activeLevel, levelBase } from '../../core/levels'
 import { sameSelection, type PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
@@ -89,7 +89,7 @@ function levelOfSelection(doc: HouseDoc, one: Selection): Id | undefined {
 let cache: { doc: HouseDoc; selected: Selection[]; clip: Clip } | null = null
 /** The selected objects, copied once per doc and selection: the pointer asks on every move. */
 export function groupClip(doc: HouseDoc, selected: Selection[]): Clip {
-  if (cache?.doc !== doc || cache.selected !== selected) cache = { doc, selected, clip: selectedClip().clip }
+  if (cache?.doc !== doc || cache.selected !== selected) cache = { doc, selected, clip: extractGroup(doc, selected).clip }
   return cache.clip
 }
 
@@ -136,13 +136,15 @@ export function createGestures(view: View) {
   const intentOf = (press: Pointer): Intent | null => {
     const { handle, tag, point } = view.under(press)
     if (handle) return null
-    if (onRing(press)) return { kind: 'turn' }
-    if (!tag) return { kind: 'box' }
     const { doc } = useHouse.getState()
-    const picked = 'selection' in tag ? tag.selection : point ? roomSelectionAt(doc, tag.room.levelId, point) : undefined
-    if (!picked) return null
     const { selected } = useUI.getState()
-    const member = selected.some((one) => sameSelection(doc, one, picked))
+    const picked = !tag ? undefined : 'selection' in tag ? tag.selection : point ? roomSelectionAt(doc, tag.room.levelId, point) : undefined
+    const member = picked !== undefined && selected.some((one) => sameSelection(doc, one, picked))
+    // A lone opening, column or stair keeps its own drag, also where its small ring passes over it.
+    const ownDrag = member && selected.length === 1 && ['opening', 'column', 'stair'].includes(picked.kind)
+    if (!(ownDrag && !press.shiftKey) && onRing(press)) return { kind: 'turn' }
+    if (!tag) return { kind: 'box' }
+    if (!picked) return null
     // A single opening, column or stair keeps its own drag (SPEC v8, rules settled in phase A).
     const kindSlides = selected.length > 1 || ['wall', 'floor', 'void', 'roof'].includes(picked.kind)
     const again =

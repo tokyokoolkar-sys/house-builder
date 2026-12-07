@@ -282,6 +282,17 @@ describe('the ring', () => {
     expect(useGroupDrag.getState().ringHover).toBe(false)
   })
 
+  it('leaves a lone column its own drag, even where its ring passes over it', () => {
+    house().load({ ...house().doc, columns: { k: { id: 'k', levelId: 'ground', at: { x: 2, z: 2 }, section: 'round', width: 0.2 } as never } })
+    const column: Selection = { kind: 'column', id: 'k' }
+    select(column)
+    under = on(column)
+    // the lone column's ring is 0.4 m out; zoomed out that is on the column itself
+    expect(drag(at(2.4, 2), at(2, 2.4))).toEqual({ down: false, moves: [false], click: false })
+    under = nothing
+    expect(gestures.down(at(2.4, 2))).toBe(true)
+  })
+
   it('yields to a handle lying over it', () => {
     select(wall('a'), wall('b'))
     under = { ...nothing, handle: true }
