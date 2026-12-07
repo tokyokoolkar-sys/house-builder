@@ -1,8 +1,39 @@
-# Roadmap: visuals
+# Roadmap
 
-Agreed 2026-12-08. **On hold:** the building mechanics come first. Pick this up once
-they are complete. Every step still starts with a grilling round; version numbers are
-placeholders and shift to follow the mechanics work.
+Agreed 2026-12-08. Order: **A. Mechanics** (next), then **B. Visuals**, then
+**C. Presenting the work**. Every step starts with a grilling round; one step is
+not one version, a grilling round decides how much goes into each version.
+
+The aim: let the user and an architect friend put any house idea into form without
+the tool getting in the way. Mechanics come first because every visual step depends
+on what the house is made of. While grilling mechanics, keep room for later visuals:
+a material slot per wall face, roof and slab in the save file; textures measured in
+metres; facades as their own building part.
+
+# A. Mechanics (next)
+
+Gaps found 2026-12-08 from `SPEC.md` and the code, ordered by how much each blocks
+free design.
+
+1. **Editing tools.** Box select and Shift-click to select several objects; copy, paste
+   and duplicate (today the only Ctrl shortcuts are undo and redo); move, rotate and
+   mirror a group; typed sizes while drawing ("4.2 m"); a measure tool; add a point
+   to a wall or roof edge.
+2. **Fixed limits.** Lot fixed at 24 × 24 m and flat; every wall 15 cm thick and centred
+   on its line (want thickness per wall, and drawing by the inside or outside face);
+   stairs only straight, 4 directions, 0.9–1.2 m wide (want L, U and spiral stairs,
+   landings, ramps).
+3. **Roof freedom.** Hip, shed (single-slope), butterfly and mansard roofs; skylights and
+   dormers; gable end walls that follow the roof's slope (roofs linked to their walls).
+4. **Section and level play.** Split levels and half levels; walls on platforms and
+   steps onto platforms (deferred since v5); check how far a cantilevered upper floor
+   works with today's balcony slabs.
+5. **Openings and facade.** Corner windows that wrap a corner, arched openings, curved
+   doors and curved bare holes; screens, louvres and cladding as their own layer
+   (the glass-block wall in B2 needs this).
+6. **Site.** Terrain and slopes, paths, fences, pools, planting.
+
+# B. Visuals (after A)
 
 ## Goal
 
@@ -72,3 +103,9 @@ wax and curtains, not facades.
 - **Raytracing only in a photo mode:** the user wants it while editing.
 - **Real displacement:** moves the actual geometry, so needs very dense meshes; normal
   maps and POM instead.
+
+# C. Presenting the work (last)
+
+What an architect needs to show their work: a 2D plan view with dimensions, room names
+and areas, a reference image to trace over (a sketch or plot plan), and more than one
+saved project (today one house in browser storage, plus export and import).
