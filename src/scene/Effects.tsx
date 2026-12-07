@@ -1,9 +1,12 @@
 import { useFrame } from '@react-three/fiber'
-import { DepthOfField, EffectComposer, Noise, ToneMapping } from '@react-three/postprocessing'
-import { BlendFunction, ToneMappingMode, type DepthOfFieldEffect } from 'postprocessing'
-import { useRef } from 'react'
+import { DepthOfField, EffectComposer, Noise, Outline, ToneMapping } from '@react-three/postprocessing'
+import { BlendFunction, KernelSize, ToneMappingMode, type DepthOfFieldEffect, type OutlineEffect } from 'postprocessing'
+import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
+import { COLOR_POP } from '../core/constants'
 import { useUI } from '../core/ui'
+import { HoverTracker } from './highlight/HoverTracker'
+import { OutlineSelection } from './highlight/OutlineSelection'
 
 const LOT_CENTRE = new Vector3()
 /** Passing a target switches autofocus on; the live point is copied in each frame. */
@@ -12,11 +15,19 @@ const INITIAL_TARGET: [number, number, number] = [0, 0, 0]
 const FOCUS_RATE = 10
 /** blur is full this far from focus, as a fraction of the camera distance */
 const FOCUS_RANGE_RATIO = 0.3
+/** the hovered object's glow: COLOR_POP, lighter */
+const HOVER_COLOR = '#f0a985'
+/** hidden edges: the same hues, dimmer, so a covered object still shows where it is */
+const HIDDEN_COLOR = '#9a5a40'
+const HIDDEN_HOVER_COLOR = '#b08d7c'
 
 export function Effects() {
   const focusBlur = useUI((s) => s.focusBlur)
   const depthOfField = useRef<DepthOfFieldEffect>(null)
   const focus = useRef(new Vector3())
+  // State, not refs: a rebuilt composer brings new effects, which need their meshes again.
+  const [strong, setStrong] = useState<OutlineEffect | null>(null)
+  const [soft, setSoft] = useState<OutlineEffect | null>(null)
 
   useFrame(({ camera }, delta) => {
     const goal = useUI.getState().pointerWorld ?? LOT_CENTRE
@@ -30,17 +41,45 @@ export function Effects() {
   })
 
   return (
-    // Keyed so the toggle builds a fresh composer. Removing DepthOfField from a live one
-    // also deletes the depth texture the render pass still draws into, and the view freezes.
-    <EffectComposer key={focusBlur ? 'blur' : 'sharp'} multisampling={4}>
-      {focusBlur ? (
-        <DepthOfField ref={depthOfField} target={INITIAL_TARGET} bokehScale={3.5} resolutionScale={0.5} />
-      ) : (
-        <></>
-      )}
-      {/* The composer switches renderer tone mapping off, so apply it here. */}
-      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-      <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.4} />
-    </EffectComposer>
+    <>
+      <HoverTracker />
+      <OutlineSelection strong={strong} soft={soft} />
+      {/* Keyed so the toggle builds a fresh composer. Removing DepthOfField from a live one
+          also deletes the depth texture the render pass still draws into, and the view freezes. */}
+      {/* autoClear off is what the outline effect asks for; the render pass clears for itself. */}
+      <EffectComposer key={focusBlur ? 'blur' : 'sharp'} multisampling={4} autoClear={false}>
+        {focusBlur ? (
+          <DepthOfField ref={depthOfField} target={INITIAL_TARGET} bokehScale={3.5} resolutionScale={0.5} />
+        ) : (
+          <></>
+        )}
+        {/* The composer switches renderer tone mapping off, so apply it here. */}
+        <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+        {/* After tone mapping, so the glow is exactly its colour. Both stay mounted, empty or not.
+            Alpha blending: a screened glow would vanish on the pale backdrop. The edge is near 0.5 at most
+            and the strength multiplies colour and alpha alike, so much past 2.5 burns the colour out. */}
+        <Outline
+          ref={setSoft}
+          selectionLayer={11}
+          blendFunction={BlendFunction.ALPHA}
+          visibleEdgeColor={HOVER_COLOR}
+          hiddenEdgeColor={HIDDEN_HOVER_COLOR}
+          edgeStrength={1.5}
+          kernelSize={KernelSize.VERY_SMALL}
+          blur
+        />
+        <Outline
+          ref={setStrong}
+          selectionLayer={10}
+          blendFunction={BlendFunction.ALPHA}
+          visibleEdgeColor={COLOR_POP}
+          hiddenEdgeColor={HIDDEN_COLOR}
+          edgeStrength={2.5}
+          kernelSize={KernelSize.SMALL}
+          blur
+        />
+        <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.4} />
+      </EffectComposer>
+    </>
   )
 }

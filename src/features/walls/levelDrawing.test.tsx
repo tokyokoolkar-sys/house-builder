@@ -159,14 +159,19 @@ describe('walls below the active level', () => {
     expect(walls().every((mesh) => mesh.raycast === Mesh.prototype.raycast)).toBe(true)
   })
 
-  it('reports nothing to the paint tool', async () => {
+  it('take the brush, as they take select', async () => {
+    await open('l1', 'paint')
+    expect(walls().every((mesh) => mesh.raycast === Mesh.prototype.raycast)).toBe(true)
+  })
+
+  it('reports nothing to the opening tool', async () => {
     const onMove = vi.fn()
     const onClick = vi.fn()
     function Listener() {
       useWallPointer(true, { onMove, onClick })
       return null
     }
-    await open('l1', 'paint', <Listener />)
+    await open('l1', 'opening', <Listener />)
     await rig.send('Move', onLower)
     await rig.click(onLower)
     expect(onMove).not.toHaveBeenCalled()
@@ -177,11 +182,11 @@ describe('walls below the active level', () => {
     expect(onClick.mock.lastCall![0].y).toBeCloseTo(UPPER_HEIGHT)
   })
 
-  it("show the selection highlight, and the bend handle on the wall's own top", async () => {
+  it("take no tint when selected, and show the bend handle on the wall's own top", async () => {
     await open('l1')
     await act(async () => useUI.setState({ selection: { kind: 'wall', id: 'g' } }))
     const glows = walls().flatMap((m) => (m.material as MeshStandardMaterial[]).map((one) => one.emissiveIntensity > 0))
-    expect(glows).toContain(true)
+    expect(glows).not.toContain(true)
     const [handle] = named('bend-handle')
     expect(handle.position.y).toBeCloseTo(GROUND_HEIGHT)
   })

@@ -1,0 +1,157 @@
+// What the brush does, free of the scene: which doc field a hit part is, what finish it takes, and
+// the one commit of a stroke. The doc fields themselves are the cards' own (core/finishEdit).
+import {
+  columnPart,
+  floorSidesPart,
+  floorTopPart,
+  openingFramePart,
+  openingLeafPart,
+  railingPart,
+  roofEndsPart,
+  roofSlopesPart,
+  stairPart,
+  wallBandPart,
+  wallSidePart,
+  type AnyFinish,
+  type FinishPart,
+} from '../../core/finishEdit'
+import { rememberCustom, type FinishFamily } from '../../core/finishes'
+import type { PartName, PickTag } from '../../core/pick'
+import { useHouse } from '../../core/store'
+import type { ColorRef, HouseDoc, Id, Selection, Vec2 } from '../../core/types'
+import { roomPart } from '../rooms/roomEdit'
+import { roomAt, roomSelectionAt } from '../rooms/roomFinish'
+import { roomsFor } from '../walls/useRooms'
+
+export interface Brush {
+  /** the group the kind was picked from: it decides the card's tiles, not what can be painted */
+  family: FinishFamily
+  kind: string
+  color: ColorRef
+  /** every part keeps its own kind */
+  colourOnly: boolean
+}
+
+/** One part under the pointer. */
+export interface Target {
+  /** the same for the same part of the same object, so a stroke counts it once */
+  key: string
+  part: PartName
+  selection: Selection
+  finish: FinishPart
+}
+
+function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): FinishPart | null {
+  const { kind, id } = selection
+  switch (kind) {
+    case 'wall':
+      if (part === 'sideA') return wallSidePart(id, 'left')
+      if (part === 'sideB') return wallSidePart(id, 'right')
+      if (part === 'bandA') return wallBandPart(id, 'left')
+      return part === 'bandB' ? wallBandPart(id, 'right') : null
+    case 'opening':
+      if (part === 'door') return openingLeafPart(id)
+      return part === 'frame' ? openingFramePart(id) : null
+    case 'floor':
+      if (part === 'top') return floorTopPart(id)
+      return part === 'sides' ? floorSidesPart(id) : null
+    case 'roof': {
+      const roof = doc.roofs[id]
+      if (!roof) return null
+      if (part === 'slopes') return roofSlopesPart(id, roof.style)
+      return part === 'ends' ? roofEndsPart(id) : null
+    }
+    case 'column':
+      return part === 'body' ? columnPart(id) : null
+    case 'stair':
+      return part === 'body' ? stairPart(id) : null
+    case 'void':
+      return part === 'body' ? railingPart(id) : null
+    case 'room':
+      return part === 'floor' || part === 'ceiling' ? roomPart(selection, part) : null
+  }
+}
+
+/** The part a hit names, or null when it is nothing the brush can paint. `at` is the hit point. */
+export function targetAt(doc: HouseDoc, tag: PickTag, part: PartName | undefined, at: Vec2): Target | null {
+  if (!part) return null
+  let selection: Selection
+  let object: Id
+  if ('room' in tag) {
+    const { levelId } = tag.room
+    const found = roomSelectionAt(doc, levelId, at)
+    if (!found) return null
+    selection = found
+    // An unpinned room gets a fresh selection id on every hit, so the derived room names it.
+    object = `${levelId}/${roomAt(roomsFor(doc, levelId), at)!.id}`
+  } else {
+    selection = tag.selection
+    object = selection.id
+  }
+  const finish = finishPartFor(doc, selection, part)
+  if (!finish?.read(doc)) return null
+  return { key: `${selection.kind}:${object}:${part}`, part, selection, finish }
+}
+
+const WALL_LABELS: Partial<Record<PartName, string>> = {
+  sideA: 'Side A',
+  sideB: 'Side B',
+  bandA: 'Lower band A',
+  bandB: 'Lower band B',
+}
+
+const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
+
+/** The label by the pointer: "Wall · Side B", "Door · Frame", "Column". */
+export function partLabel(doc: HouseDoc, { selection, part }: Target): string {
+  switch (selection.kind) {
+    case 'wall':
+      return `Wall · ${WALL_LABELS[part]}`
+    case 'opening': {
+      const fill = doc.openings[selection.id]?.fill
+      return `${fill === 'glass' ? 'Window' : 'Door'} · ${capital(part)}`
+    }
+    case 'floor':
+      // A flat drawn floor is no platform.
+      return doc.floors[selection.id]?.height ? `Platform · ${capital(part)}` : 'Floor'
+    case 'roof':
+    case 'room':
+      return `${capital(selection.kind)} · ${capital(part)}`
+    case 'void':
+      return 'Railing'
+    default:
+      return capital(selection.kind)
+  }
+}
+
+/** What a part showing `current` becomes under the brush; a kind it cannot take leaves its own. */
+export function painted(brush: Brush, current: AnyFinish, kinds: readonly string[]): AnyFinish {
+  const keep = brush.colourOnly || !kinds.includes(brush.kind)
+  return { kind: keep ? current.kind : brush.kind, color: brush.color }
+}
+
+/** Paints every part of a stroke in one commit, "Paint N parts"; nothing that would change = no commit. */
+export function paintStroke(targets: readonly Target[], brush: Brush): void {
+  const { doc, commit } = useHouse.getState()
+  const changes = new Map<string, { target: Target; finish: AnyFinish }>()
+  // Two parts of one unpinned room must share one new record, so they share the first hit's selection.
+  const rooms = new Map<string, Selection>()
+  for (let target of targets) {
+    if (changes.has(target.key)) continue
+    if (target.selection.kind === 'room') {
+      const object = target.key.slice(0, target.key.lastIndexOf(':'))
+      const first = rooms.get(object)
+      if (!first) rooms.set(object, target.selection)
+      else if (first.kind === 'room') target = { ...target, finish: roomPart(first, target.part as 'floor' | 'ceiling') }
+    }
+    const current = target.finish.read(doc)
+    if (!current) continue
+    const finish = painted(brush, current, target.finish.kinds)
+    if (finish.kind !== current.kind || finish.color !== current.color) changes.set(target.key, { target, finish })
+  }
+  if (!changes.size) return
+  commit(`Paint ${changes.size} parts`, (draft) => {
+    for (const { target, finish } of changes.values()) target.finish.write(draft, { ...finish })
+    draft.customColors = rememberCustom(draft.customColors, brush.color)
+  })
+}

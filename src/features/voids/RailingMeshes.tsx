@@ -4,6 +4,7 @@ import { memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { RAILING_HEIGHT } from '../../core/constants'
 import { useHouse } from '../../core/store'
+import { pickData } from '../../core/pick'
 import type { Vec2, Void } from '../../core/types'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
@@ -51,6 +52,7 @@ function Part({ at, turn, bottom, size, material, pickable }: PartProps) {
     <mesh
       geometry={geometry}
       material={material}
+      userData={material !== glass ? pickData({ part: 'body' }) : undefined}
       position={[at.x, bottom + size[1] / 2, at.z]}
       rotation-y={turn}
       castShadow={material !== glass}

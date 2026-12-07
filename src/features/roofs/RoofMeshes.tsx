@@ -1,9 +1,7 @@
 // The saved roofs. A click selects one in the select tool; otherwise they stay out of the way.
 import { Mesh } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { Edges } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
-import { COLOR_POP } from '../../core/constants'
 import { hasLevelAbove, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { RoofShape } from '../../core/types'
@@ -27,7 +25,6 @@ const noRaycast = () => null
 function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: number; underLevel: boolean; inert: boolean }) {
   // While a handle or arrow changes it, the roof shows the change.
   const edited = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : null))
-  const selected = useUI((s) => s.selection?.kind === 'roof' && s.selection.id === roof.id)
   const selecting = useUI((s) => s.tool === 'select')
 
   const shown = edited ?? roof
@@ -56,11 +53,9 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
       receiveShadow
       // Only the select tool takes clicks here; under the roof tool they fall through to the ground.
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
-      userData={pickData({ selection: { kind: 'roof', id: roof.id } })}
+      userData={pickData({ selection: { kind: 'roof', id: roof.id }, parts: ['slopes', 'ends'] })}
       onClick={selecting && !inert ? select : undefined}
-    >
-      {selected && !inert ? <Edges color={COLOR_POP} lineWidth={2} raycast={noRaycast} /> : null}
-    </mesh>
+    />
   )
 }
 
@@ -78,11 +73,11 @@ const MemoRoofMesh = memo(
 function LevelRoof({ roof }: { roof: RoofShape }) {
   const place = useLevelPlace(roof.levelId)
   const underLevel = useHouse((s) => hasLevelAbove(s.doc, roof.levelId))
-  // Below the active level a roof answers only the select tool.
-  const selecting = useUI((s) => s.tool === 'select')
+  // Below the active level a roof answers only the select tool and the brush.
+  const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
   if (place.relation === 'above') return null
   return (
-    <MemoRoofMesh roof={roof} top={place.base + place.height} underLevel={underLevel} inert={place.relation === 'below' && !selecting} />
+    <MemoRoofMesh roof={roof} top={place.base + place.height} underLevel={underLevel} inert={place.relation === 'below' && !picking} />
   )
 }
 

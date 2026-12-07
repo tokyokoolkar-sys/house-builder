@@ -1,107 +1,190 @@
-import { Edges } from '@react-three/drei'
-import type { ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo, useState } from 'react'
-import { DoubleSide, FrontSide } from 'three'
-import { COLOR_POP, GROUND_LEVEL_ID } from '../../core/constants'
-import { rememberCustom, resolveColor } from '../../core/finishes'
-import { useLevelPlace } from '../../core/levels'
+// The brush in the scene (SPEC v8 Q6-Q8): the fill over the part under the pointer, its name, and
+// painting by click or drag. Alt-click picks a part's finish up instead.
+import { useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector2 } from 'three'
+import { COLOR_POP } from '../../core/constants'
+import { resolveColor } from '../../core/finishes'
 import { useHouse } from '../../core/store'
-import type { Id, Side } from '../../core/types'
+import { useToolKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
-import { useWallCutHeight, useWallPointer, type WallHit } from '../walls'
-import { curvedPatchGeometry, paintPatch, PATCH_DEPTH } from './patch'
+import { useHover } from '../../scene/highlight/hoverStore'
+import { meshesOf, partGeometry, pickHit } from '../../scene/highlight/pickMeshes'
+import { useCutStore } from '../walls/cutStore'
+import { partLabel, targetAt, type Target } from './brush'
+import { useBrush } from './brushStore'
+import { addToStroke, dropStroke, endStroke, pickUp, samples, type ScreenPoint } from './stroke'
+import './paint.css'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
-
-interface Hover {
-  wallId: Id
-  side: Side
-}
-
-// Keeps the previous object when the side is unchanged, so moving within one
-// face does not re-render the overlay on every pointer move.
-function nextHover(prev: Hover | null, hit: WallHit | null): Hover | null {
-  if (!hit) return null
-  if (prev && prev.wallId === hit.wallId && prev.side === hit.side) return prev
-  return { wallId: hit.wallId, side: hit.side }
-}
-
-function paintSide(hit: WallHit, event: ThreeEvent<MouseEvent>): void {
-  if (event.delta > CLICK_SLOP_PX) return
-  const finish = useUI.getState().paintFinish
-  const { commit, doc } = useHouse.getState()
-  const wall = doc.walls[hit.wallId]
-  // Painting a side that already has the finish would add an undo step that changes nothing.
-  const current = wall?.finish[hit.side]
-  if (!wall || (current.kind === finish.kind && current.color === finish.color)) return
-  commit('Paint wall', (draft) => {
-    draft.walls[hit.wallId].finish[hit.side] = { ...finish }
-    // A custom colour joins the house's recent ones in the same step.
-    draft.customColors = rememberCustom(draft.customColors, finish.color)
+/** Lies on the surface it covers: pulled toward the camera, never written to depth. */
+const overlay = (color: string) =>
+  new MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+    side: DoubleSide,
+    toneMapped: false,
   })
+const hoverFill = overlay(COLOR_POP)
+/** while a stroke is made, what it has passed over shows in the colour it is about to get */
+const strokeFill = overlay(COLOR_POP)
+const noRaycast = () => {}
+
+/** What the pointer's events on the canvas do. */
+function useBrushPointer() {
+  const element = useThree((s) => s.gl.domElement)
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    const raycaster = new Raycaster()
+    const ndc = new Vector2()
+    let last: ScreenPoint | null = null
+    const probe = ({ x, y }: ScreenPoint): Target | null => {
+      const box = element.getBoundingClientRect()
+      const { camera, scene } = get()
+      ndc.set(((x - box.left) / box.width) * 2 - 1, -((y - box.top) / box.height) * 2 + 1)
+      raycaster.setFromCamera(ndc, camera)
+      const hit = pickHit(raycaster, scene)
+      return hit && targetAt(useHouse.getState().doc, hit.tag, hit.part, hit.point)
+    }
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      const at = { x: event.clientX, y: event.clientY }
+      if (event.altKey) return pickUp(probe(at))
+      last = at
+      addToStroke(probe(at))
+    }
+    const move = (event: PointerEvent) => {
+      if (!last) return
+      const at = { x: event.clientX, y: event.clientY }
+      // The button is no longer down, so the release went unseen: the stroke ends where it was.
+      if (!(event.buttons & 1)) return up(event)
+      for (const point of samples(last, at)) addToStroke(probe(point))
+      last = at
+    }
+    const up = (event: PointerEvent) => {
+      if (!last || (event.type === 'pointerup' && event.button !== 0)) return
+      last = null
+      endStroke()
+    }
+    const cancel = () => {
+      last = null
+      dropStroke()
+    }
+    // A lone Alt would hand the keyboard to the browser's menu.
+    const alt = (event: KeyboardEvent) => event.key === 'Alt' && event.preventDefault()
+    element.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', alt)
+    window.addEventListener('keyup', alt)
+    return () => {
+      element.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', alt)
+      window.removeEventListener('keyup', alt)
+      cancel()
+    }
+  }, [element, get])
+  useToolKey('Escape', dropStroke)
 }
 
-// Keeps the overlay out of the pointer's way: it is only a picture of the paint to come.
-const noRaycast = () => null
+/** A see-through copy of each target's faces, standing where they stand. */
+function Fills({ targets, stroking }: { targets: readonly Target[]; stroking: boolean }) {
+  const scene = useThree((s) => s.scene)
+  const group = useRef<Group>(null)
+  const doc = useHouse((s) => s.doc)
+  const color = useBrush((s) => s.color)
+  const level = useUI((s) => s.activeLevelId)
+  const cutaway = useUI((s) => s.cutaway)
+  const cut = useCutStore((s) => s.cut)
 
-function PaintOverlay({ wallId, side }: Hover) {
-  const wall = useHouse((s) => s.doc.walls[wallId])
-  const color = useUI((s) => s.paintFinish.color)
-  const cutHeight = useWallCutHeight(wallId)
-  const { base, relation } = useLevelPlace(wall?.levelId ?? GROUND_LEVEL_ID)
-  // A curved wall gets a strip that follows the arc; a straight one keeps its box.
-  const strip = useMemo(
-    () => (wall && wall.bulge !== 0 ? curvedPatchGeometry(wall, side, cutHeight) : null),
-    [wall, side, cutHeight],
-  )
-  useEffect(() => () => strip?.dispose(), [strip])
-  // The level can change (PageUp) while the pointer rests on a wall of the old one.
-  if (!wall || relation !== 'active') return null
-  // toneMapped off, so the swatch shows the exact hex rather than a tone-mapped shade
-  const material = (
-    <meshBasicMaterial
-      color={resolveColor(color)}
-      transparent
-      opacity={0.7}
-      depthWrite={false}
-      toneMapped={false}
-      side={strip ? DoubleSide : FrontSide}
-    />
-  )
-  // Both shapes are measured from the wall's floor, so the group stands them on its level.
-  if (strip) {
-    return (
-      <group position-y={base}>
-        <mesh geometry={strip} raycast={noRaycast}>
-          {material}
-          <Edges geometry={strip} color={COLOR_POP} linewidth={1.5} />
-        </mesh>
-      </group>
-    )
-  }
-  const { position, rotationY, width, height } = paintPatch(wall, side, cutHeight)
-  return (
-    <group position-y={base}>
-      <mesh position={position} rotation-y={rotationY} raycast={noRaycast}>
-        <boxGeometry args={[width, height, PATCH_DEPTH]} />
-        {material}
-        <Edges color={COLOR_POP} linewidth={1.5} />
-      </mesh>
-    </group>
-  )
+  useEffect(() => {
+    const into = group.current
+    if (!into) return
+    if (stroking) strokeFill.color.set(resolveColor(color))
+    const fills: Mesh[] = []
+    for (const { selection, part } of targets) {
+      for (const source of meshesOf(scene, doc, [selection])) {
+        const geometry = partGeometry(source, part)
+        if (!geometry) continue
+        source.updateWorldMatrix(true, false)
+        const fill = new Mesh(geometry, stroking ? strokeFill : hoverFill)
+        fill.matrixAutoUpdate = false
+        fill.matrix.copy(source.matrixWorld)
+        fill.raycast = noRaycast
+        fill.renderOrder = 1
+        fills.push(fill)
+      }
+    }
+    if (fills.length) into.add(...fills)
+    return () => {
+      for (const fill of fills) {
+        into.remove(fill)
+        fill.geometry.dispose()
+      }
+    }
+  }, [scene, doc, targets, stroking, color, level, cutaway, cut])
+
+  return <group ref={group} name="paint-fill" />
 }
+
+/** A plain element by the pointer: the scene holds no DOM of its own. */
+function useLabel(text: string) {
+  const label = useRef<HTMLDivElement | null>(null)
+  const at = useRef({ x: 0, y: 0 })
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const element = document.body.appendChild(document.createElement('div'))
+    element.className = 'paint-label'
+    element.hidden = true
+    label.current = element
+    const follow = (event: PointerEvent) => {
+      at.current = { x: event.clientX, y: event.clientY }
+      element.style.left = `${event.clientX}px`
+      element.style.top = `${event.clientY}px`
+    }
+    window.addEventListener('pointermove', follow, true)
+    return () => {
+      window.removeEventListener('pointermove', follow, true)
+      element.remove()
+    }
+  }, [])
+  useEffect(() => {
+    const element = label.current
+    if (!element) return
+    element.textContent = text
+    element.hidden = !text
+    element.style.left = `${at.current.x}px`
+    element.style.top = `${at.current.y}px`
+  }, [text])
+}
+
+const NONE: readonly Target[] = []
 
 function PaintController() {
-  const [hover, setHover] = useState<Hover | null>(null)
-  useWallPointer(true, {
-    onMove: (hit) => setHover((prev) => nextHover(prev, hit)),
-    onClick: paintSide,
-  })
-  return hover ? <PaintOverlay {...hover} /> : null
+  useBrushPointer()
+  const doc = useHouse((s) => s.doc)
+  const stroke = useBrush((s) => s.stroke)
+  const hover = useHover((s) => s.hover)
+  const under = useMemo(() => {
+    const target = hover && targetAt(doc, hover.tag, hover.part, hover.point)
+    return target ? [target] : NONE
+  }, [doc, hover])
+  const stroking = stroke.length > 0
+  const targets = stroking ? stroke : under
+  const latest = targets.at(-1)
+  useLabel(latest ? partLabel(doc, latest) : '')
+  return <Fills targets={targets} stroking={stroking} />
 }
 
-/** Mounted always; the controller (and its pointer subscription) only while the paint tool is active. */
+/** Mounted always; the brush only while the paint tool is active. */
 export function PaintLayer() {
   const active = useUI((s) => s.tool === 'paint')
   return active ? <PaintController /> : null

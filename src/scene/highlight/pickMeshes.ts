@@ -1,0 +1,85 @@
+// The scene seen through its pick tags: what a ray hits, which meshes draw an object, and the
+// faces of one part. Scene walks here happen on a change or a pointer move, never as a matter of course.
+import { BufferGeometry, Float32BufferAttribute, Mesh, type Material, type Object3D, type Raycaster } from 'three'
+import { partOf, pickOf, sameSelection, type PartName, type PickTag } from '../../core/pick'
+import type { HouseDoc, Selection, Vec2 } from '../../core/types'
+import { roomAt, roomSelectionAt } from '../../features/rooms/roomFinish'
+import { roomsFor } from '../../features/walls/useRooms'
+
+export interface PickHit {
+  mesh: Mesh
+  tag: PickTag
+  part: PartName | undefined
+  /** where on the ground plane the ray met it */
+  point: Vec2
+}
+
+function shown(object: Object3D): boolean {
+  for (let node: Object3D | null = object; node; node = node.parent) if (!node.visible) return false
+  return true
+}
+
+const materialOf = (mesh: Mesh): Material => (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)
+
+/** The nearest tagged mesh along the ray. A void is taken by its unseen pick surface, as a click takes it. */
+export function pickHit(raycaster: Raycaster, scene: Object3D): PickHit | null {
+  for (const hit of raycaster.intersectObject(scene, true)) {
+    const mesh = hit.object
+    if (!(mesh instanceof Mesh) || !shown(mesh)) continue
+    if (!materialOf(mesh)?.visible && mesh.name !== 'void-pick') continue
+    const tag = pickOf(mesh)
+    if (tag) return { mesh, tag, part: partOf(hit), point: { x: hit.point.x, z: hit.point.z } }
+  }
+  return null
+}
+
+/** The object a hit belongs to, as a selection; null for a point of a slab that is in no room. */
+export function selectionOf(doc: HouseDoc, tag: PickTag, point: Vec2): Selection | null {
+  return 'room' in tag ? (roomSelectionAt(doc, tag.room.levelId, point) ?? null) : tag.selection
+}
+
+/** Whether a mesh tagged `tag` draws the selected object. */
+function draws(doc: HouseDoc, tag: PickTag, selection: Selection): boolean {
+  if (!('room' in tag)) return sameSelection(doc, tag.selection, selection)
+  if (selection.kind !== 'room' || selection.levelId !== tag.room.levelId) return false
+  return roomAt(roomsFor(doc, selection.levelId), selection.at)?.id === tag.room.id
+}
+
+/** Handles and lines are drawn over everything and are no part of the object's shape. */
+function isSolid(mesh: Mesh): boolean {
+  const material = materialOf(mesh)
+  return material.visible && material.depthTest && !('isLineSegments2' in mesh)
+}
+
+/** The drawn meshes of these objects. The outline effect marks meshes one by one, never their parents. */
+export function meshesOf(scene: Object3D, doc: HouseDoc, selections: readonly Selection[]): Mesh[] {
+  const found: Mesh[] = []
+  if (!selections.length) return found
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh) || !shown(object) || !isSolid(object)) return
+    const tag = pickOf(object)
+    if (tag && selections.some((selection) => draws(doc, tag, selection))) found.push(object)
+  })
+  return found
+}
+
+/** The faces of `mesh` that are `part`, in the mesh's own coordinates; null when it has none. */
+export function partGeometry(mesh: Mesh, part: PartName): BufferGeometry | null {
+  const { geometry } = mesh
+  const position = geometry.getAttribute('position')
+  if (!position) return null
+  const index = geometry.getIndex()
+  const total = index ? index.count : position.count
+  // A mesh with one material ignores its geometry's groups, as a ray does.
+  const groups = Array.isArray(mesh.material) && geometry.groups.length ? geometry.groups : [{ start: 0, count: total, materialIndex: 0 }]
+  const corners: number[] = []
+  for (const { start, count, materialIndex = 0 } of groups) {
+    if (partOf({ object: mesh, face: { materialIndex } as never }) !== part) continue
+    for (let i = start; i < Math.min(start + count, total); i++) {
+      const vertex = index ? index.getX(i) : i
+      corners.push(position.getX(vertex), position.getY(vertex), position.getZ(vertex))
+    }
+  }
+  if (!corners.length) return null
+  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(corners, 3))
+}
