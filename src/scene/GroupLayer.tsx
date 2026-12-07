@@ -1,5 +1,121 @@
 // Selecting several objects and moving them together (SPEC v8 Q11–Q15): Shift-click, the box,
-// sliding the group and the turning ring. Stub from phase A; the gizmo builder fills it in.
+// sliding the group and the turning ring. The rules are in group/gestures; this wires them to the
+// pointer and draws what they say.
+import { useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { COLOR_POP } from '../core/constants'
+import { usePlacing } from '../core/groupActions'
+import { useHouse } from '../core/store'
+import { useToolKey } from '../core/toolKeys'
+import { useUI } from '../core/ui'
+import { createGestures, groupClip, useGroupDrag, type Gestures, type Pointer } from './group/gestures'
+import { ringOf, type Rect } from './group/math'
+import { TurnRing } from './group/TurnRing'
+import { createView } from './group/view'
+import { GroupGhost } from './GroupGhost'
+
+const pointerOf = (event: PointerEvent): Pointer => ({
+  x: event.clientX,
+  y: event.clientY,
+  button: event.button,
+  buttons: event.buttons,
+  shiftKey: event.shiftKey,
+  timeStamp: event.timeStamp,
+  isPrimary: event.isPrimary,
+})
+
+/** The selection box is a plain DOM rectangle over the page, in the pointer's own coordinates. */
+function showBox(): () => void {
+  const box = document.createElement('div')
+  box.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${COLOR_POP};background:${COLOR_POP}22`
+  document.body.append(box)
+  const draw = (rect: Rect | null) => {
+    box.style.display = rect ? 'block' : 'none'
+    if (!rect) return
+    box.style.left = `${rect.left}px`
+    box.style.top = `${rect.top}px`
+    box.style.width = `${rect.right - rect.left}px`
+    box.style.height = `${rect.bottom - rect.top}px`
+  }
+  const stop = useGroupDrag.subscribe((state) => draw(state.box))
+  return () => {
+    stop()
+    box.remove()
+  }
+}
+
+function useGestures() {
+  const get = useThree((s) => s.get)
+  const canvas = useThree((s) => s.gl.domElement)
+  // R3F listens on the wrapper it is connected to. Capturing there runs before its own listeners.
+  const element = useThree((s) => (s.events.connected as HTMLElement | undefined) ?? s.gl.domElement)
+  const gestures = useRef<Gestures | null>(null)
+
+  useEffect(() => {
+    // The app's test renders this in node, with no page to listen to.
+    if (typeof window === 'undefined' || typeof document === 'undefined') return
+    const own = createGestures(createView(get, () => canvas.getBoundingClientRect()))
+    gestures.current = own
+    const down = (event: PointerEvent) => {
+      // A label floating over the canvas is not the scene.
+      if (event.target !== canvas && event.target !== element) return
+      if (own.down(pointerOf(event))) event.stopPropagation()
+    }
+    // A move or release can land anywhere once a drag is under way, so these are on the window.
+    const move = (event: PointerEvent) => {
+      if (own.move(pointerOf(event))) event.stopPropagation()
+    }
+    const hover = (event: PointerEvent) => own.hover(pointerOf(event))
+    // The release goes on to everyone: the camera and R3F have to see their pointer end.
+    const up = (event: PointerEvent) => own.up(pointerOf(event))
+    const click = (event: MouseEvent) => {
+      if (own.click()) event.stopPropagation()
+    }
+    const lost = () => void own.cancel()
+    element.addEventListener('pointerdown', down, true)
+    element.addEventListener('pointermove', hover, true)
+    element.addEventListener('click', click, true)
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', lost, true)
+    window.addEventListener('blur', lost)
+    const hideBox = showBox()
+    return () => {
+      element.removeEventListener('pointerdown', down, true)
+      element.removeEventListener('pointermove', hover, true)
+      element.removeEventListener('click', click, true)
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', lost, true)
+      window.removeEventListener('blur', lost)
+      hideBox()
+      own.dispose()
+      gestures.current = null
+    }
+  }, [get, canvas, element])
+
+  // The select tool's own Escape also clears the selection, as it does under an arrow's drag.
+  useToolKey('Escape', () => gestures.current?.cancel() ?? false)
+}
+
 export function GroupLayer() {
-  return null
+  useGestures()
+  const doc = useHouse((s) => s.doc)
+  const selected = useUI((s) => (s.tool === 'select' ? s.selected : null))
+  const placing = usePlacing((s) => s.placing !== null)
+  const drag = useGroupDrag((s) => s.drag)
+  const lit = useGroupDrag((s) => s.ringHover)
+  const ring = useMemo(
+    () => (selected && selected.length > 0 && !placing ? ringOf(doc, groupClip(doc, selected)) : null),
+    [doc, selected, placing],
+  )
+  // While the group slides, the ring goes along with the ghost.
+  const offset = drag?.placement.offset
+  const shown = ring && offset ? { ...ring, centre: { x: ring.centre.x + offset.x, z: ring.centre.z + offset.z } } : ring
+  return (
+    <>
+      {drag ? <GroupGhost clip={drag.clip} placement={drag.placement} invalid={drag.invalid} /> : null}
+      {shown ? <TurnRing ring={shown} lit={lit} degrees={drag?.kind === 'turn' ? drag.degrees : null} /> : null}
+    </>
+  )
 }
