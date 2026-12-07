@@ -417,4 +417,6 @@ Words: a level's height is its **wall height**; a **floor height** is a platform
 
 ## Out of scope (v8+)
 
+The order of what comes next is in `ROADMAP.md` (2026-12-08).
+
 Steps onto platforms, walls on platforms, hip roofs, curved edges on drawn floors, roofs linked to their walls, curved doors and curved bare holes, a different pitch per part of a cone, Bézier walls, rotated rectangles from the Room tool, inserting nodes on an edge, furniture, characters, money.
