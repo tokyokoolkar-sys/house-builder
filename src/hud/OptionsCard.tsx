@@ -1,5 +1,6 @@
 import type { ToolId } from '../core/types'
 import { useUI } from '../core/ui'
+import { GroupCard } from './GroupCard'
 import { selectionPanel, tools } from './tools'
 
 /** Shown for tools that have nothing to choose. */
@@ -19,7 +20,16 @@ export function OptionsCard() {
   const active = useUI((s) => s.tool)
   const tool = tools.find((t) => t.id === active)
   const selectedKind = useUI((s) => (s.tool === 'select' ? (s.selection?.kind ?? null) : null))
+  const groupSize = useUI((s) => (s.tool === 'select' ? s.selected.length : 0))
   if (!tool) return null
+  if (groupSize > 1) {
+    return (
+      <section className="options-card" aria-label="Group options">
+        <h2>{groupSize} selected</h2>
+        <GroupCard />
+      </section>
+    )
+  }
   // Under the select tool, a selected object's own card replaces the hint.
   const panel = selectedKind ? selectionPanel(selectedKind) : undefined
   if (panel) {

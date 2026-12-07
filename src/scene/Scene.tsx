@@ -7,6 +7,8 @@ import { START_POSITION } from './cameraView'
 import { Diorama, FloatShadow } from './Diorama'
 import { Effects } from './Effects'
 import { Grid } from './Grid'
+import { GroupLayer } from './GroupLayer'
+import { PlacingLayer } from './PlacingLayer'
 import { refParams } from './refMode'
 import { GroundCatcher } from './GroundCatcher'
 import { LevelArrows } from './LevelArrows'
@@ -47,6 +49,8 @@ export function Scene() {
       {/* The build grid is a tool aid; reference pictures show the house alone. */}
       {refParams() ? null : <Grid />}
       <LevelArrows />
+      <GroupLayer />
+      <PlacingLayer />
       <PointerTracker content={content} />
       <Effects />
     </Canvas>
