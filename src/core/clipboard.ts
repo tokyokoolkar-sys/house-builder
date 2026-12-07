@@ -1,0 +1,232 @@
+// Copy, paste, duplicate and select all (SPEC v8 Q5, Q16, Q17, Q24, Q26). The clipboard holds text;
+// what is read back is checked as a save is, and a group waits in usePlacing until a click lands it.
+import { GROUND_LEVEL_ID } from './constants'
+import { emptyDoc } from './doc'
+import { extractGroup, isEmptyClip, type Clip } from './group'
+import { cancelPlacing, startPlacing, usePlacing } from './groupActions'
+import { levelIndex } from './levels'
+import { parseDoc } from './save'
+import { useHouse } from './store'
+import type { HouseDoc, Id, Opening, OpeningSpec, Selection, Wall } from './types'
+import { useUI } from './ui'
+
+/** A door or window copied on its own: what it is, without where it sat (SPEC v8 Q24). */
+export type LoneOpening = OpeningSpec & Pick<Opening, 'flip' | 'frame' | 'leaf'>
+export type Parsed = { clip: Clip } | { opening: LoneOpening }
+
+const HEADER = { houseBuilderClip: 1, docVersion: 6 } as const
+const NOTHING = 'Nothing to paste'
+const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms'] as const
+
+const leftOutMessage = (n: number) =>
+  n === 1 ? "1 door or window left out: its wall wasn't selected" : `${n} doors and windows left out: their walls weren't selected`
+
+/** The group as clipboard text, or null when there is nothing in it to copy. */
+export function copyText(doc: HouseDoc, selected: readonly Selection[]): { text: string; leftOut: number } | null {
+  const [first] = selected
+  if (selected.length === 1 && first.kind === 'opening') {
+    const found = doc.openings[first.id]
+    if (!found) return null
+    const { width, height, sill, fill, style, panes, flip, frame, leaf } = found
+    const opening: LoneOpening = { width, height, sill, fill, style, panes, flip, frame, leaf }
+    return { text: JSON.stringify({ ...HEADER, opening }), leftOut: 0 }
+  }
+  const { clip, leftOut } = extractGroup(doc, selected)
+  if (isEmptyClip(clip)) {
+    if (leftOut > 0) useUI.getState().toast(leftOutMessage(leftOut))
+    return null
+  }
+  return { text: JSON.stringify({ ...HEADER, clip }), leftOut }
+}
+
+type Fields = Record<string, unknown>
+const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const checked = (doc: object): HouseDoc | null => {
+  const parsed = parseDoc(JSON.stringify(doc))
+  return parsed instanceof Error ? null : parsed
+}
+
+function readOpening(value: unknown): LoneOpening | null {
+  if (!isObject(value)) return null
+  // A save's opening needs a wall to stand on, so it gets a stand-in one.
+  const wall: Wall = {
+    id: 'w',
+    levelId: GROUND_LEVEL_ID,
+    a: { x: 0, z: 0 },
+    b: { x: 1, z: 0 },
+    bulge: 0,
+    finish: { left: { kind: 'plaster', color: 'chalk' }, right: { kind: 'plaster', color: 'chalk' } },
+  }
+  const doc = checked({ ...emptyDoc(), walls: { w: wall }, openings: { o: { ...value, id: 'o', wallId: 'w', offset: 0.5 } } })
+  if (!doc) return null
+  const { width, height, sill, fill, style, panes, flip, frame, leaf } = doc.openings.o
+  return { width, height, sill, fill, style, panes, flip, frame, leaf }
+}
+
+function readClip(value: unknown): Clip | null {
+  if (!isObject(value) || !isObject(value.wallTops) || !Array.isArray(value.levels)) return null
+  const lists = {} as Record<(typeof KINDS)[number], Fields[]>
+  for (const kind of KINDS) {
+    const list = value[kind]
+    if (!Array.isArray(list) || !list.every((one) => isObject(one) && typeof one.id === 'string')) return null
+    if (new Set(list.map((one: Fields) => one.id)).size !== list.length) return null
+    lists[kind] = list
+  }
+
+  const levels = value.levels as Fields[]
+  if (!levels.every(isObject)) return null
+  const levelIds = new Set(levels.map((level) => level.id))
+  const wallTops: Record<Id, number> = {}
+  // A tall wall may reach a level none of the group stands on: the check gets a stand-in for it.
+  const reached: Id[] = []
+  for (const wall of lists.walls) {
+    const id = wall.id as Id
+    if (wall.heightTo === undefined && wall.height === undefined) continue
+    const top = value.wallTops[id]
+    if (typeof top !== 'number' || !Number.isFinite(top)) return null
+    wallTops[id] = top
+    if (typeof wall.heightTo === 'string' && !levelIds.has(wall.heightTo) && !reached.includes(wall.heightTo)) reached.push(wall.heightTo)
+  }
+
+  const [ground] = emptyDoc().levels
+  const keyed = Object.fromEntries(KINDS.map((kind) => [kind, Object.fromEntries(lists[kind].map((one) => [one.id, one]))]))
+  const doc = checked({
+    ...emptyDoc(),
+    ...keyed,
+    levels: [
+      ...(levels[0]?.id === GROUND_LEVEL_ID ? [] : [ground]),
+      ...levels,
+      ...reached.filter((id) => id !== GROUND_LEVEL_ID).map((id) => ({ id, height: ground.height })),
+    ],
+    customColors: value.customColors,
+  })
+  if (!doc) return null
+
+  const clip: Clip = {
+    levels: doc.levels.filter((level) => levelIds.has(level.id)),
+    walls: Object.values(doc.walls),
+    openings: Object.values(doc.openings),
+    floors: Object.values(doc.floors),
+    roofs: Object.values(doc.roofs),
+    columns: Object.values(doc.columns),
+    stairs: Object.values(doc.stairs),
+    voids: Object.values(doc.voids),
+    rooms: Object.values(doc.rooms),
+    wallTops,
+    customColors: doc.customColors,
+  }
+  const standing = [clip.walls, clip.floors, clip.roofs, clip.columns, clip.stairs, clip.voids, clip.rooms].flat()
+  if (standing.length === 0 || !standing.every((one) => levelIds.has(one.levelId))) return null
+  return clip
+}
+
+/** What the clipboard text holds, checked as a save is; null for anything else. */
+export function parseClip(text: string): Parsed | null {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!isObject(value) || value.houseBuilderClip !== 1) return null
+  if (value.opening !== undefined) {
+    const opening = readOpening(value.opening)
+    return opening && { opening }
+  }
+  const clip = readClip(value.clip)
+  return clip && { clip }
+}
+
+/** The clip's lowest level lands on `activeId`, the next on the one above, and so on. */
+export function levelMap(doc: HouseDoc, activeId: Id, clip: Clip): { levels: Record<Id, Id> } | { missing: number } {
+  const from = Math.max(0, levelIndex(doc, activeId))
+  const missing = from + clip.levels.length - doc.levels.length
+  if (missing > 0) return { missing }
+  return { levels: Object.fromEntries(clip.levels.map((level, i) => [level.id, doc.levels[from + i].id])) }
+}
+
+/**
+ * insertClip maps each object's level but not the level a tall wall reaches: when the wall moves to
+ * another level, so does its reach, or it keeps its height in metres.
+ */
+function reaching(clip: Clip, levels: Record<Id, Id>): Clip {
+  const walls = clip.walls.map((wall) => {
+    if (wall.heightTo === undefined || levels[wall.levelId] === wall.levelId) return wall
+    const to = levels[wall.heightTo]
+    if (to !== undefined) return { ...wall, heightTo: to }
+    const moved: Wall = { ...wall, height: clip.wallTops[wall.id] }
+    delete moved.heightTo
+    return moved
+  })
+  return { ...clip, walls }
+}
+
+/** Starts placing the group on the active level, or says why it cannot be. */
+function beginPlacing(clip: Clip, verb: string, leftOut: number): void {
+  const mapped = levelMap(useHouse.getState().doc, useUI.getState().activeLevelId, clip)
+  if ('missing' in mapped) {
+    const more = mapped.missing === 1 ? '1 more level' : `${mapped.missing} more levels`
+    useUI.getState().toast(`This house needs ${more} above the active one to paste this`)
+    return
+  }
+  startPlacing({ clip: reaching(clip, mapped.levels), verb, levels: mapped.levels, leftOut })
+}
+
+/** A lone door or window goes to the opening tool, to be put on a wall (SPEC v8 Q24). */
+function holdOpening({ width, height, sill, fill, style, panes, flip }: LoneOpening): void {
+  const ui = useUI.getState()
+  cancelPlacing()
+  ui.setTool('opening')
+  // Never the glass wall preset, which would stretch the window to the wall's top.
+  ui.setOpeningPreset(fill === 'door' || fill === 'doubleDoor' ? fill : 'windowSmall')
+  ui.setOpeningSpec({ width, height, sill, fill, style, panes })
+  useUI.setState({ openingFlip: flip })
+}
+
+// Openings left out of a copy are not in the text, so the count is kept for pasting it back.
+let lastCopy = { text: '', leftOut: 0 }
+export const rememberCopy = (copy: { text: string; leftOut: number }) => void (lastCopy = copy)
+
+export function pasteText(text: string, verb = 'Paste'): void {
+  const parsed = parseClip(text)
+  if (!parsed) return useUI.getState().toast(NOTHING)
+  if ('opening' in parsed) return holdOpening(parsed.opening)
+  beginPlacing(parsed.clip, verb, text === lastCopy.text ? lastCopy.leftOut : 0)
+}
+
+/** Paste without the clipboard (SPEC v8 Q16). */
+export function duplicate(): void {
+  const copy = copyText(useHouse.getState().doc, useUI.getState().selected)
+  if (!copy) return
+  const parsed = parseClip(copy.text)
+  if (!parsed) return
+  if ('opening' in parsed) return holdOpening(parsed.opening)
+  beginPlacing(parsed.clip, 'Duplicate', copy.leftOut)
+}
+
+/** Every object of every level; openings come along with their walls (SPEC v8 Q11). */
+export function selectAll(): void {
+  const { doc } = useHouse.getState()
+  const of = (kind: 'wall' | 'floor' | 'void' | 'roof' | 'column' | 'stair'): Selection[] =>
+    Object.keys(doc[`${kind}s`]).map((id) => ({ kind, id }))
+  useUI.getState().setSelected([
+    ...of('wall'),
+    ...of('floor'),
+    ...of('void'),
+    ...of('roof'),
+    ...of('column'),
+    ...of('stair'),
+    ...Object.values(doc.rooms).map(({ id, levelId, at }): Selection => ({ kind: 'room', id, levelId, at })),
+  ])
+}
+
+// Whoever started it (the keys or the group card), say what was left behind.
+usePlacing.subscribe(({ placing }, previous) => {
+  if (placing && placing !== previous.placing && placing.leftOut > 0) useUI.getState().toast(leftOutMessage(placing.leftOut))
+})
+
+// Switching tool or level cancels placing.
+useUI.subscribe((state, previous) => {
+  if (state.tool !== previous.tool || state.activeLevelId !== previous.activeLevelId) cancelPlacing()
+})

@@ -1,0 +1,81 @@
+// Adding a point by double-click (SPEC v8 Q19): on the edge of a floor, void or roof, or in a wall.
+import { WALL_THICKNESS } from '../../core/constants'
+import { distance } from '../../core/geometry'
+import { useHouse } from '../../core/store'
+import type { HouseDoc, Id, ShapeKind, Vec2 } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { edgeOf } from '../../features/roofs/outline'
+import { arcLength, closestAlong, pointAt, subBulge } from '../../features/walls/arc'
+import { BLOCKED, splitWall } from '../../features/walls/graph'
+
+/** how far from an edge, in plan, a double-click still means that edge */
+const EDGE_REACH = 0.3
+/** a point this close to a node is that node */
+const NODE_REACH = 0.1
+const WALL_STEP = 0.05
+
+const insertAt = <T>(list: readonly T[], i: number, value: T) => [...list.slice(0, i), value, ...list.slice(i)]
+
+/**
+ * Adds a node on the edge nearest to `p`, as one commit. False when `p` is by no edge (or on a node);
+ * true when the double-click was this shape's, added or refused with a toast.
+ */
+export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
+  const { doc, commit } = useHouse.getState()
+  const shape = doc[`${kind}s`][id]
+  if (!shape) return false
+  const roof = kind === 'roof' ? doc.roofs[id] : null
+  const bulges = roof?.bulges ?? []
+
+  let best: { edge: number; along: number; at: Vec2; away: number } | null = null
+  shape.nodes.forEach((_, i) => {
+    const curve = edgeOf(shape.nodes, bulges, i)
+    const along = closestAlong(curve, p)
+    const at = pointAt(curve, along)
+    const away = distance(p, at)
+    // A roof's visible edge, the eave, lies its overhang beyond the outer wall face.
+    const reach = EDGE_REACH + (roof ? roof.overhangs[i] + WALL_THICKNESS / 2 : 0)
+    if (away <= reach && (!best || away < best.away)) best = { edge: i, along, at, away }
+  })
+  // TypeScript does not follow assignments made inside the callback.
+  const found = best as { edge: number; along: number; at: Vec2 } | null
+  if (!found || shape.nodes.some((node) => distance(node, found.at) < NODE_REACH)) return false
+
+  const refusal = roof?.style === 'gable' ? 'Gable roofs need exactly 4 points' : roof?.style === 'cone' ? "A cone roof can't gain a point" : null
+  if (refusal) {
+    useUI.getState().toast(refusal)
+    return true
+  }
+  const { edge, along, at } = found
+  commit('Add point', (draft) => {
+    draft[`${kind}s`][id].nodes = insertAt(shape.nodes, edge + 1, at)
+    if (!roof) return
+    const curve = edgeOf(shape.nodes, bulges, edge)
+    // Both halves stay on the edge's circle, and both keep its overhang.
+    const halves = insertAt(bulges, edge + 1, subBulge(curve, along, arcLength(curve)))
+    halves[edge] = subBulge(curve, 0, along)
+    draft.roofs[id].bulges = halves
+    draft.roofs[id].overhangs = insertAt(roof.overhangs, edge + 1, roof.overhangs[edge])
+  })
+  useUI.getState().setHoveredNode(null)
+  return true
+}
+
+/** Splits the wall at `p`, its distance from the nearer end rounded to 0.05 m, as one commit. */
+export function addWallPoint(wallId: Id, p: Vec2): void {
+  const { doc, commit } = useHouse.getState()
+  const wall = doc.walls[wallId]
+  if (!wall) return
+  const length = arcLength(wall)
+  const along = closestAlong(wall, p)
+  const step = (metres: number) => Math.round(metres / WALL_STEP) * WALL_STEP
+  const snapped = along <= length / 2 ? step(along) : length - step(length - along)
+  if (snapped < WALL_STEP / 2 || snapped > length - WALL_STEP / 2) return
+
+  const next: HouseDoc = { ...doc, walls: { ...doc.walls }, openings: { ...doc.openings } }
+  if (!splitWall(next, wall, [pointAt(wall, snapped)])) return useUI.getState().toast(BLOCKED)
+  commit('Add point', (draft) => {
+    draft.walls = structuredClone(next.walls)
+    draft.openings = structuredClone(next.openings)
+  })
+}

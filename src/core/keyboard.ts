@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
+import { copyText, duplicate, pasteText, rememberCopy, selectAll } from './clipboard'
 import { TOOL_IDS } from './constants'
+import { cancelPlacing, usePlacing } from './groupActions'
 import { stepActiveLevel } from './levels'
 import { useHouse } from './store'
 import { resetRoom } from '../features/rooms/roomEdit'
@@ -29,11 +31,86 @@ function deleteTarget(): void {
   else house.deleteSelection()
 }
 
+// The clipboard. It goes through the DOM copy, cut and paste events, which need no permission. By the
+// Clipboard API spec they fire on Ctrl+C, X and V with no text selected (not checked in a browser
+// here), so keydown leaves those keys alone. Should no event follow the key, navigator.clipboard does
+// the job: the timer can only run after the key's own default action, where the event is fired.
+
+type ClipboardAction = 'copy' | 'cut' | 'paste'
+type ClipboardPress = Pick<ClipboardEvent, 'clipboardData' | 'target' | 'preventDefault'>
+
+let fallback: ReturnType<typeof setTimeout> | undefined
+
+/** Whether the clipboard keys are the house's: under the select tool, with no text being copied. */
+function houseClipboard(action: ClipboardAction): boolean {
+  if (useUI.getState().tool !== 'select') return false
+  return action === 'paste' || globalThis.getSelection?.()?.isCollapsed !== false
+}
+
+/** Copies the group; `write` puts the text on the clipboard, and a cut deletes only once it is there. */
+function copyGroup(cut: boolean, write: (text: string) => void | Promise<void>): void {
+  const copy = copyText(useHouse.getState().doc, useUI.getState().selected)
+  if (!copy) return
+  const done = () => {
+    rememberCopy(copy)
+    if (cut) useHouse.getState().deleteSelection()
+  }
+  const written = write(copy.text)
+  if (written) void written.then(done, () => useUI.getState().toast('The browser did not allow copying'))
+  else done()
+}
+
+export function handleClipboard(action: ClipboardAction, event: ClipboardPress): void {
+  clearTimeout(fallback)
+  const data = event.clipboardData
+  if (!data || isTypingTarget(event.target) || !houseClipboard(action)) return
+  if (action === 'paste') {
+    event.preventDefault()
+    pasteText(data.getData('text/plain'))
+    return
+  }
+  // Written inside the event, as clipboardData must be.
+  copyGroup(action === 'cut', (text) => {
+    data.setData('text/plain', text)
+    event.preventDefault()
+  })
+}
+
+function clipboardWithoutEvent(action: ClipboardAction): void {
+  const clipboard = globalThis.navigator?.clipboard
+  if (!clipboard || !houseClipboard(action)) return
+  if (action === 'paste') {
+    void clipboard.readText().then(
+      (text) => pasteText(text),
+      () => useUI.getState().toast('The browser did not allow pasting'),
+    )
+  } else copyGroup(action === 'cut', (text) => clipboard.writeText(text))
+}
+
+const CLIPBOARD_KEYS: Record<string, ClipboardAction> = { c: 'copy', x: 'cut', v: 'paste' }
+
+/** Ctrl or Cmd with C, X, V, D or A, under the select tool; false when the key is not one of these. */
+function groupShortcut(key: string, event: KeyPress): boolean {
+  if (event.shiftKey || useUI.getState().tool !== 'select') return false
+  if (key === 'd' || key === 'a') {
+    // The browser's own bookmark and select all.
+    event.preventDefault()
+    if (!event.repeat) (key === 'd' ? duplicate : selectAll)()
+    return true
+  }
+  const action = CLIPBOARD_KEYS[key]
+  if (!action) return false
+  clearTimeout(fallback)
+  if (!event.repeat) fallback = setTimeout(() => clipboardWithoutEvent(action))
+  return true
+}
+
 export function handleKeyDown(event: KeyPress): void {
   if (event.altKey || isTypingTarget(event.target)) return
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
 
   if (event.ctrlKey || event.metaKey) {
+    if (groupShortcut(key, event)) return
     if (key === 'z' && !event.shiftKey) useHouse.getState().undo()
     else if (key === 'z' || (key === 'y' && !event.shiftKey)) useHouse.getState().redo()
     else return // every other Ctrl combination belongs to the browser
@@ -53,7 +130,9 @@ export function handleKeyDown(event: KeyPress): void {
 
   switch (key) {
     case 'Escape':
-      emitToolKey('Escape')
+      // Escape drops a group being placed, and nothing else.
+      if (usePlacing.getState().placing) cancelPlacing()
+      else emitToolKey('Escape')
       break
     case 'Enter':
       // A focused button handles Enter itself.
@@ -95,6 +174,7 @@ export function handleKeyDown(event: KeyPress): void {
  * hovered one. Unlike Backspace it never deletes the selection.
  */
 export function handleRightClick(): void {
+  if (usePlacing.getState().placing) return cancelPlacing()
   if (emitToolKey('Backspace')) return
   const { hoveredNode } = useUI.getState()
   if (hoveredNode) useHouse.getState().deleteShapeNode(hoveredNode.kind, hoveredNode.id, hoveredNode.index)
@@ -127,7 +207,18 @@ export function useRightClick(): void {
 
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
+    const copy = (event: ClipboardEvent) => handleClipboard('copy', event)
+    const cut = (event: ClipboardEvent) => handleClipboard('cut', event)
+    const paste = (event: ClipboardEvent) => handleClipboard('paste', event)
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    document.addEventListener('copy', copy)
+    document.addEventListener('cut', cut)
+    document.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('copy', copy)
+      document.removeEventListener('cut', cut)
+      document.removeEventListener('paste', paste)
+    }
   }, [])
 }
