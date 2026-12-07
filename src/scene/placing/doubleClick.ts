@@ -28,7 +28,8 @@ export function doubleClick({ selection, doc: before, placing }: FirstPress, ray
   const { doc } = useHouse.getState()
   const ui = useUI.getState()
   // The clicks already did something (placed a group, turned a stair, straightened an edge).
-  if (ui.tool !== 'select' || placing || doc !== before) return
+  // Nor is a double-click on a node handle one on its edge.
+  if (ui.tool !== 'select' || placing || doc !== before || ui.hoveredNode) return
 
   const hits = raycaster
     .intersectObjects(scene.children, true)

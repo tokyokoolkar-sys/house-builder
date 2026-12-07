@@ -95,6 +95,7 @@ describe('a point on a shape', () => {
   it.each([
     ['in the middle', { x: 2, z: 2 }],
     ['on a node', { x: 4, z: 0.02 }],
+    ['0.4 m inside an edge', { x: 3.6, z: 2 }],
   ])('is not added %s', (_name, at) => {
     expect(addShapePoint('roof', 'flat', at)).toBe(false)
     expect(useHouse.getState().canUndo).toBe(false)

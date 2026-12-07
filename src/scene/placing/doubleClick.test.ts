@@ -47,6 +47,12 @@ describe('a double-click', () => {
     expect(useUI.getState().selection).toEqual(floor)
   })
 
+  it('leaves a hovered node alone', () => {
+    useUI.setState({ hoveredNode: { kind: 'floor', id: 'f', index: 0 } })
+    doubleClick(press(), down(0.2, 0), new Group())
+    expect(nodes()).toHaveLength(4)
+  })
+
   it('splits the wall under the pointer', () => {
     const mesh = new Mesh(new BoxGeometry(4, 3, 0.15), new MeshBasicMaterial())
     mesh.position.set(2, 1.5, 8)

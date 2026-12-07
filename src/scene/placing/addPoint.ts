@@ -4,7 +4,7 @@ import { distance } from '../../core/geometry'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, ShapeKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { edgeOf } from '../../features/roofs/outline'
+import { edgeOf, pointInPolygon, sampleOutline } from '../../features/roofs/outline'
 import { arcLength, closestAlong, pointAt, subBulge } from '../../features/walls/arc'
 import { BLOCKED, splitWall } from '../../features/walls/graph'
 
@@ -27,14 +27,15 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   const roof = kind === 'roof' ? doc.roofs[id] : null
   const bulges = roof?.bulges ?? []
 
+  // A roof's visible edge, the eave, lies its overhang beyond the outer wall face: outside only.
+  const outside = roof !== null && !pointInPolygon(p, sampleOutline(roof.nodes, roof.bulges))
   let best: { edge: number; along: number; at: Vec2; away: number } | null = null
   shape.nodes.forEach((_, i) => {
     const curve = edgeOf(shape.nodes, bulges, i)
     const along = closestAlong(curve, p)
     const at = pointAt(curve, along)
     const away = distance(p, at)
-    // A roof's visible edge, the eave, lies its overhang beyond the outer wall face.
-    const reach = EDGE_REACH + (roof ? roof.overhangs[i] + WALL_THICKNESS / 2 : 0)
+    const reach = EDGE_REACH + (outside ? roof.overhangs[i] + WALL_THICKNESS / 2 : 0)
     if (away <= reach && (!best || away < best.away)) best = { edge: i, along, at, away }
   })
   // TypeScript does not follow assignments made inside the callback.
