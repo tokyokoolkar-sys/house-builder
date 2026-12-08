@@ -3,7 +3,7 @@
 import { roofEndsPart, roofSlopesPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { RoofShape, RoofStyle } from '../../core/types'
-import { useUI } from '../../core/ui'
+import { useEditing, useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { commitRoof, restyled } from './edit'
@@ -30,6 +30,7 @@ function Card({ roof }: { roof: RoofShape }) {
   // While an arrow is dragged the fields show its value too.
   const shown = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : roof))
   const edge = useRoofDraft((s) => selectedEdgeOf(roof, s.selectedEdge))
+  const editing = useEditing()
   const change = (key: FieldKey, value: number) => {
     const label = fieldsFor(roof.style).find((field) => field.key === key)!.label.toLowerCase()
     commitRoof(`Change roof ${label}`, roof, withField(roof, key, value, edge))
@@ -66,7 +67,11 @@ function Card({ roof }: { roof: RoofShape }) {
         edge={roof.style === 'cone' || roof.nodes.length < 2 ? undefined : edge}
         onChange={change}
       />
-      <p>Drag the arrows to size the roof, the dots to reshape it. Double-click an edge dot to straighten it.</p>
+      <p>
+        {editing
+          ? 'Drag the dots to reshape the roof. Double-click an edge dot to straighten it.'
+          : 'Drag the arrows to size the roof. Tab reshapes it point by point.'}
+      </p>
       <FinishPicker key={roof.id} parts={finishParts(roof)} />
     </>
   )
