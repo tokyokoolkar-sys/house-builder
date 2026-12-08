@@ -13,7 +13,7 @@ export interface RoofEdit {
   from: RoofShape
   /** the roof as it would be now */
   roof: RoofShape
-  /** which handle or arrow is dragged, e.g. "node:2" or "arrow:overhang:2" */
+  /** which handle or arrow is dragged, e.g. "node:2" or "arrow:wedge:2" */
   handle: string
 }
 
@@ -25,7 +25,7 @@ export interface RoofDraftState {
   cursor: Vec2 | null
   edit: RoofEdit | null
   /**
-   * The edge whose overhang arrow was used last, and the roof it is on: the card's Overhang is that
+   * The edge whose side arrow or wedge was used last, and the roof it is on: the card's Overhang is that
    * edge's (edge 0 until one is used). Dropped whenever the selection changes.
    */
   selectedEdge: { roofId: Id; index: number } | null
