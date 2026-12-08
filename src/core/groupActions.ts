@@ -1,12 +1,23 @@
 // The group's actions (SPEC v8 Q13–Q18), shared by the gizmo, the group card and the clipboard.
 import { create } from 'zustand'
 import { polyline } from '../features/walls/arc'
+import { SLAB_THICKNESS } from './constants'
 import { extractGroup, insertClip, isEmptyClip, type Clip, type InsertOptions, type Placement } from './group'
+import { stairFootprint } from './stairs'
 import { useHouse } from './store'
-import type { HouseDoc, Id, Selection, Vec2 } from './types'
+import type { HouseDoc, Id, Selection, Stair, Vec2 } from './types'
 import { useUI } from './ui'
 
-/** Every point of the clip's plan: wall curves, outlines, column and stair feet, room pins. */
+/**
+ * The corners a stair covers, its climb measured as stairClimb does (the level and its slab), so that a stair
+ * turns about the middle of what it covers, not about its foot. A stair whose level the clip lacks gives its foot.
+ */
+function stairCorners(clip: Clip, stair: Stair): Vec2[] {
+  const level = clip.levels.find((one) => one.id === stair.levelId)
+  return level ? stairFootprint(stair, level.height + SLAB_THICKNESS) : [stair.at]
+}
+
+/** Every point of the clip's plan: wall curves, outlines, column feet, stair footprints, room pins. */
 export function clipPoints(clip: Clip): Vec2[] {
   return [
     ...clip.walls.flatMap((wall) => polyline(wall)),
@@ -14,7 +25,7 @@ export function clipPoints(clip: Clip): Vec2[] {
     ...clip.voids.flatMap((v) => v.nodes),
     ...clip.roofs.flatMap((r) => r.nodes),
     ...clip.columns.map((c) => c.at),
-    ...clip.stairs.map((s) => s.at),
+    ...clip.stairs.flatMap((s) => stairCorners(clip, s)),
     ...clip.rooms.map((r) => r.at),
   ]
 }

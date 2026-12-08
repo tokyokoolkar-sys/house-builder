@@ -2,9 +2,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cancelPlacing, usePlacing } from '../core/groupActions'
+import { insertClip, QUARTER_ONLY } from '../core/group'
+import { cancelPlacing, selectedClip, usePlacing } from '../core/groupActions'
 import { useHouse } from '../core/store'
-import type { Selection } from '../core/types'
+import type { Selection, Stair } from '../core/types'
 import { useUI } from '../core/ui'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
@@ -73,6 +74,35 @@ describe('the card row', () => {
     run('Rotate right')
     expect(house().doc).toBe(before)
     expect(useUI.getState().toasts).toHaveLength(1)
+  })
+
+  describe('a stair', () => {
+    const stair: Stair = { id: 's', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } }
+    beforeEach(() => {
+      const doc = docWith({})
+      // A climb of 3 m (the level and its slab): 16 treads, 4.48 m from the foot, so the footprint's middle is (2.24, 0).
+      doc.levels[0].height = 2.8
+      doc.stairs.s = structuredClone(stair)
+      doc.columns.c = { id: 'c', levelId: 'ground', at: { x: 2, z: 3 }, section: 'round', width: 0.2, height: 2.8, finish: { kind: 'metal', color: '#6e757d' } }
+      house().load(doc)
+    })
+
+    it('turns about the middle of its footprint, not its foot, and back', () => {
+      useUI.getState().setSelected([{ kind: 'stair', id: 's' }])
+      run('Rotate right')
+      expect(house().doc.stairs.s).toMatchObject({ at: { x: 2.24, z: -2.24 }, dir: 1 })
+      run('Rotate left')
+      expect(house().doc.stairs.s).toMatchObject({ at: { x: 0, z: 0 }, dir: 0 })
+    })
+
+    it('turns with a column about the middle of both footprints, in quarter turns', () => {
+      useUI.getState().setSelected([{ kind: 'stair', id: 's' }, { kind: 'column', id: 'c' }])
+      // The stair reaches x 0..4.48 and z -0.5..0.5, the column stands at (2, 3): the middle is (2.24, 1.25).
+      run('Rotate right')
+      expect(house().doc.stairs.s).toMatchObject({ at: { x: 3.49, z: -0.99 }, dir: 1 })
+      expect(house().doc.columns.c.at).toEqual({ x: 0.49, z: 1.01 })
+      expect(insertClip(house().doc, selectedClip().clip, { centre: { x: 0, z: 0 }, angle: Math.PI / 4 }, { replace: true })).toEqual({ error: QUARTER_ONLY })
+    })
   })
 
   it('duplicates as Ctrl+D does, a ghost to place on the active level, and deletes as Del does', () => {
