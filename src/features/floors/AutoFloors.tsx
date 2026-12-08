@@ -52,20 +52,22 @@ interface RoomPick {
  */
 function useRoomPick(levelId: Id): RoomPick {
   const selecting = useUI((s) => s.tool === 'select')
+  const painting = useUI((s) => s.tool === 'paint')
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
     event.stopPropagation()
     selectRoomAt(useHouse.getState().doc, levelId, { x: event.point.x, z: event.point.z })
   }
   // Always passed, so that an inert floor can become pickable again.
-  return { onClick: selecting ? select : undefined, raycast: selecting ? Mesh.prototype.raycast : noRaycast }
+  return { onClick: selecting ? select : undefined, raycast: selecting || painting ? Mesh.prototype.raycast : noRaycast }
 }
 
 function RoomFloor({ room, y }: { room: Room; y: number }) {
   const geometry = useFloorGeometry(room.polygon, y)
   const pick = useRoomPick(GROUND_LEVEL_ID)
   const { floor } = useRoomLook(GROUND_LEVEL_ID, room)
-  return <mesh geometry={geometry} material={floorMaterial(floor)} receiveShadow {...pick} />
+  const tag = pickData({ room: { levelId: GROUND_LEVEL_ID, id: room.id }, part: 'floor' })
+  return <mesh geometry={geometry} material={floorMaterial(floor)} receiveShadow userData={tag} {...pick} />
 }
 
 interface RoomSlabProps {
@@ -82,7 +84,9 @@ function RoomSlab({ levelId, room, holes, top, tall }: RoomSlabProps) {
   const { floor } = useRoomLook(levelId, room)
   // The ceiling colour of the room below also paints this slab's edge.
   const edge = useSlabEdge(levelId, room.polygon)
-  return <SlabMesh outline={outline} holes={holes} top={top} material={floor} edge={edge} {...pick} />
+  // The edge and underside are painted by the ceiling below, so they take no brush here.
+  const tag = pickData({ room: { levelId, id: room.id }, parts: ['floor', null] })
+  return <SlabMesh outline={outline} holes={holes} top={top} material={floor} edge={edge} userData={tag} {...pick} />
 }
 
 /** How far a ceiling hangs below the slab's underside, so the two do not fight for the same pixels. */
@@ -90,9 +94,10 @@ const CEILING_DROP = 0.004
 
 /**
  * A room's ceiling: its polygon less the holes in the slab above, facing down, just under that slab's
- * underside. Drawn only, never picked. `above` is the floor of the level over the room.
+ * underside. Only the brush picks it. `above` is the floor of the level over the room.
  */
-function RoomCeiling({ room, ceiling, holes, above, nest }: { room: Room; ceiling: WallFinish; holes: Vec2[][]; above: number; nest: number }) {
+function RoomCeiling({ levelId, room, ceiling, holes, above, nest }: { levelId: Id; room: Room; ceiling: WallFinish; holes: Vec2[][]; above: number; nest: number }) {
+  const painting = useUI((s) => s.tool === 'paint')
   const geometry = useMemo(() => ceilingGeometry(room.polygon, holes), [room.polygon, holes])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
@@ -101,7 +106,8 @@ function RoomCeiling({ room, ceiling, holes, above, nest }: { room: Room; ceilin
       material={slabEdgeFor(ceiling)}
       position-y={above - SLAB_THICKNESS - CEILING_DROP - nest}
       receiveShadow
-      raycast={noRaycast}
+      userData={pickData({ room: { levelId, id: room.id }, part: 'ceiling' })}
+      raycast={painting ? Mesh.prototype.raycast : noRaycast}
     />
   )
 }
@@ -109,7 +115,7 @@ function RoomCeiling({ room, ceiling, holes, above, nest }: { room: Room; ceilin
 /** `nest` lowers an inner room's ceiling under the outer one's, as its floor sits above (NEST_STEP). */
 function CeilingOf({ levelId, room, holes, above, nest }: { levelId: Id; room: Room; holes: Vec2[][]; above: number; nest: number }) {
   const { ceiling } = useRoomLook(levelId, room)
-  return <RoomCeiling room={room} ceiling={ceiling} holes={holes} above={above} nest={nest} />
+  return <RoomCeiling levelId={levelId} room={room} ceiling={ceiling} holes={holes} above={above} nest={nest} />
 }
 
 /** The ceilings of one level's rooms, under the slab of the level over it, while that is shown. */

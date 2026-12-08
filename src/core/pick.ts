@@ -2,7 +2,7 @@
 // scene-level code (box select, group drag, the brush, double-click) can tell what a ray hit
 // without each feature wiring its own handler. Parts (a wall's side, a door's frame) are tagged on
 // inner meshes by the features that draw them.
-import type { Object3D } from 'three'
+import type { Intersection, Object3D } from 'three'
 import { roomsFor } from '../features/walls/useRooms'
 import { pointInPolygon } from './geometry'
 import type { HouseDoc, Id, Selection } from './types'
@@ -23,16 +23,22 @@ export type PartName =
   | 'ceiling'
   | 'body'
 
-export type PickTag =
-  /** a stored object */
-  | { selection: Selection; part?: PartName }
-  /** an automatic room's floor or ceiling: the room is found from the hit point (selectRoomAt) */
-  | { room: { levelId: Id }; part?: PartName }
-
-/** On an inner mesh: which part of the tagged object above it this is. */
-export interface PartTag {
-  part: PartName
+/** A mesh's part, for a mesh holding one (`part`) or several as material groups (`parts`, by material index; null = no part). */
+interface Parts {
+  part?: PartName
+  parts?: readonly (PartName | null)[]
 }
+
+export type PickTag = Parts &
+  (
+    | /** a stored object */
+    { selection: Selection }
+    | /** an automatic room's floor or ceiling: the room is found from the hit point (selectRoomAt); `id` names the derived room this mesh draws */
+    { room: { levelId: Id; id?: Id } }
+  )
+
+/** On an inner mesh: which part (or parts) of the tagged object above it this is. */
+export type PartTag = Parts
 
 const KEY = 'pick'
 
@@ -49,6 +55,21 @@ export function pickOf(object: Object3D | null): PickTag | null {
     if ('selection' in tag || 'room' in tag) return part && !tag.part ? { ...tag, part } : tag
   }
   return null
+}
+
+/**
+ * The exact part a ray hit: a mesh holding several parts as material groups answers by the hit face's
+ * material index. Undefined for faces that take no finish (glass, a wall's ends, a slab's edge).
+ */
+export function partOf(hit: Pick<Intersection, 'object' | 'face'>): PartName | undefined {
+  for (let node: Object3D | null = hit.object; node; node = node.parent) {
+    const tag = node.userData?.[KEY] as PickTag | PartTag | undefined
+    if (!tag) continue
+    if (tag.parts) return tag.parts[hit.face?.materialIndex ?? 0] ?? undefined
+    if (tag.part) return tag.part
+    if ('selection' in tag || 'room' in tag) return undefined
+  }
+  return undefined
 }
 
 /**

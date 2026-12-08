@@ -90,8 +90,8 @@ function PlatformBody({ nodes, top, geometry, floor, surface }: { nodes: readonl
   const sides = useMemo(() => uprightFaceUVs(built), [built])
   return (
     <>
-      <mesh geometry={geometry} material={floorMaterial(floor.finish)} castShadow receiveShadow {...surface} />
-      <mesh geometry={sides} material={wallMaterial(floor.sideFinish, false)} castShadow receiveShadow {...surface} />
+      <mesh geometry={geometry} material={floorMaterial(floor.finish)} castShadow receiveShadow userData={pickData({ part: 'top' })} {...surface} />
+      <mesh geometry={sides} material={wallMaterial(floor.sideFinish)} castShadow receiveShadow userData={pickData({ part: 'sides' })} {...surface} />
     </>
   )
 }
@@ -102,6 +102,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // Any shown floor answers the select tool, whatever the active level.
   const selected = useUI((s) => s.selection?.kind === 'floor' && s.selection.id === floor.id)
   const selecting = useUI((s) => s.tool === 'select') && relation !== 'above'
+  const painting = useUI((s) => s.tool === 'paint')
   const holes = useStairHoles(floor.levelId)
   const rank = useHouse((s) => platformRank(s.doc, floor.id))
   const { drag, handlersFor } = useNodeDrag(floor, selecting)
@@ -125,7 +126,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const surface: Surface = {
     onClick: selecting ? select : undefined,
     // Always passed, so that an inert floor can become pickable again.
-    raycast: selecting ? Mesh.prototype.raycast : noRaycast,
+    raycast: selecting || painting ? Mesh.prototype.raycast : noRaycast,
   }
 
   return (
@@ -133,9 +134,9 @@ function FloorView({ floor }: { floor: FloorShape }) {
       {floor.height > 0 ? (
         <PlatformBody nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} />
       ) : floor.levelId === GROUND_LEVEL_ID ? (
-        <mesh geometry={geometry} material={floorMaterial(floor.finish)} receiveShadow {...surface} />
+        <mesh geometry={geometry} material={floorMaterial(floor.finish)} receiveShadow userData={pickData({ part: 'top' })} {...surface} />
       ) : (
-        <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.finish} {...surface} />
+        <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.finish} userData={pickData({ parts: ['top', null] })} {...surface} />
       )}
       {drag ? (
         <mesh geometry={geometry} material={previewMaterial(!drag.valid)} position-y={PREVIEW_LIFT} raycast={noRaycast} />
