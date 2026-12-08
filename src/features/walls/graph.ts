@@ -15,7 +15,7 @@ export { liesAlong }
 export type Segment = [a: Vec2, b: Vec2, bulge?: number]
 export type InsertResult = { doc: HouseDoc } | { error: string } | { unchanged: true }
 
-const BLOCKED = "Walls can't cross a door or window"
+export const BLOCKED = "Walls can't cross a door or window"
 const TOO_FAR = 'A wall can bow into a half circle at most'
 const NO_ROOM = 'A door or window would no longer fit on the wall'
 const TOO_TIGHT = 'That curve is too tight for a flat door or window'
