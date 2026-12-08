@@ -96,6 +96,12 @@ export const gridIcon = (
     <path d="M4 9h16M4 15h16M9 4v16M15 4v16" />
   </Icon>
 )
+export const viewIcon = (
+  <Icon>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </Icon>
+)
 export const exportIcon = (
   <Icon>
     <path d="M12 15V4M8 8l4-4 4 4M5 14v6h14v-6" />

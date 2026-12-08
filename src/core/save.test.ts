@@ -852,3 +852,12 @@ describe('roofs in a version 5 and a version 6 house', () => {
     expect((parseDoc(JSON.stringify(raw)) as HouseDoc).roofs.r1.overhangs).toEqual([0.6, 0.6, 0.6])
   })
 })
+
+describe('parseDoc and the slab edge', () => {
+  it('reads a save without the field as before, and gives it back unchanged', () => {
+    const read = parseDoc(JSON.stringify(valid())) as HouseDoc
+    expect(read).toEqual(valid())
+    for (const level of read.levels) expect(Object.hasOwn(level, 'slabEdge')).toBe(false)
+    expect(parseDoc(JSON.stringify(read))).toEqual(read)
+  })
+})

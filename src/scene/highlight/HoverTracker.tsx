@@ -33,10 +33,10 @@ export function HoverTracker() {
   }, [element])
 
   useFrame(({ pointer, camera, raycaster, scene }) => {
-    const { tool } = useUI.getState()
+    const { tool, viewing } = useUI.getState()
     const { doc } = useHouse.getState()
     // (0, 0) exactly is a pointer that has never moved.
-    const off = (tool !== 'select' && tool !== 'paint') || outside.current || held.current || usePlacing.getState().placing || refParams() || (pointer.x === 0 && pointer.y === 0)
+    const off = viewing || (tool !== 'select' && tool !== 'paint') || outside.current || held.current || usePlacing.getState().placing || refParams() || (pointer.x === 0 && pointer.y === 0)
     if (off) {
       last.current.state = null
       return setHover(null)

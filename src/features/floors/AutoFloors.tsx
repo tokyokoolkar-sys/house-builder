@@ -82,10 +82,10 @@ function RoomSlab({ levelId, room, holes, top, tall }: RoomSlabProps) {
   const outline = useMemo(() => slabOutline(room.polygon, tall), [room.polygon, tall])
   const pick = useRoomPick(levelId)
   const { floor } = useRoomLook(levelId, room)
-  // The ceiling colour of the room below also paints this slab's edge.
+  // The level's own edge finish, else the ceiling colour of the room below.
   const edge = useSlabEdge(levelId, room.polygon)
-  // The edge and underside are painted by the ceiling below, so they take no brush here.
-  const tag = pickData({ room: { levelId, id: room.id }, parts: ['floor', null] })
+  // The edge and underside are one material, which the brush paints as the level's slab edge.
+  const tag = pickData({ room: { levelId, id: room.id }, parts: ['floor', 'slabEdge'] })
   return <SlabMesh outline={outline} holes={holes} top={top} material={floor} edge={edge} userData={tag} {...pick} />
 }
 

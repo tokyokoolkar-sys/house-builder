@@ -463,10 +463,16 @@ Words: the **group** is everything selected; a **part** is one paintable face se
 - **Q6, Q9, Q10 View mode.** New `useUI.viewing: { slice: Id; roofs: boolean } | null`.
   - V or a "View" button on the top bar enters it. On entering: the slice is the top level, roofs shown; the current tool, active level, cutaway mode and selection are remembered and the selection is cleared.
   - Shown: every level up to and including the slice, each drawn as a level below the active one is drawn today (whole, nothing cut), with the slice level whole too. Levels above the slice are hidden. Roofs follow `roofs` (hidden like "Roof off"). No grid, no handles, arrows, rings, outlines, hover glow, ghosts or labels.
-  - On screen: the top bar only with View (leave), roofs on/off, blur and grid; undo, redo, cutaway, top-down, import/export and bulldoze are hidden. The level picker becomes the slice picker (same look, picks the slice; no add/delete/height). The tool bar and every card are hidden.
+  - On screen: the top bar only with View (leave), roofs on/off and blur; undo, redo, cutaway, top-down, import/export and bulldoze are hidden. The level picker becomes the slice picker (same look, picks the slice; no add/delete/height). The tool bar and every card are hidden.
   - Nothing can be edited: object picking, box select, gizmo, double-click, the brush and every editing key (Delete, Ctrl+Z/Y, Ctrl+C/X/V/D/A, R, Enter) do nothing. The camera works as always (orbit, zoom, Q/E, WASD, T top-down).
   - V, Escape, or a tool key 1–9 leaves: tool, active level, cutaway and selection come back as they were (a tool key then switches to that tool). The slice does not change the active level.
   - Reference mode never enters view mode.
+- **Settled at integration (v8.1).**
+  - View mode has no grid button and G does nothing there: "No grid" under Shown wins over the top-bar bullet, which listed grid.
+  - The slice moves the active level while viewing, so the camera glides to the slice's floor; leaving puts the remembered active level back. (Deviation from "the slice does not change the active level", which holds for editing: it is restored exactly.)
+  - `commit()` refuses while viewing. That is the one guard that keeps a drag released after V (floor points, voids, anything with a window pointerup) and a paste the browser answers late from editing the house. Leaving view mode cancels any placing.
+  - Entering view mode drops toasts with a button (undo a deleted level); they do not come back.
+  - Unset slab edges with no room below keep chalk (`DEFAULT_ROOM.ceiling` is `DEFAULT_FINISH.wall()`).
 - **Not in v8.1:** painting ceilings and the faint line where walls meet in a T (postponed, see ROADMAP); slab edges per wall; a plan-style cut in view mode; anything stored between visits.
 - **Right when.** Blur starts off and the slider changes it smoothly. "+" adds an empty level. G hides the grid and walls still snap. Curved walls look round and the user's house runs as smoothly as before. One brush click colours a level's whole slab edge and undo puts it back; the level card shows and resets it. In View mode the cottage shows both levels at once; slicing at the ground hides level 1; roofs off shows inside; nothing reacts to clicks but the camera; Escape brings editing back exactly as it was. The user's house and the reference houses load and render unchanged. Tests, typecheck, lint and build green.
 

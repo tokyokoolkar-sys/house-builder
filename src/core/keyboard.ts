@@ -8,6 +8,7 @@ import { useHouse } from './store'
 import { resetRoom } from '../features/rooms/roomEdit'
 import { emitToolKey } from './toolKeys'
 import { useUI } from './ui'
+import { enterView, leaveView, stepViewSlice } from '../features/view/view'
 
 type KeyPress = Pick<
   KeyboardEvent,
@@ -44,7 +45,9 @@ let fallback: ReturnType<typeof setTimeout> | undefined
 
 /** Whether the clipboard keys are the house's: under the select tool, with no text being copied. */
 function houseClipboard(action: ClipboardAction): boolean {
-  if (useUI.getState().tool !== 'select') return false
+  // View mode borrows the select tool but edits nothing.
+  const { tool, viewing } = useUI.getState()
+  if (tool !== 'select' || viewing) return false
   return action === 'paste' || globalThis.getSelection?.()?.isCollapsed !== false
 }
 
@@ -89,7 +92,8 @@ function clipboardWithoutEvent(action: ClipboardAction): void {
   if (!clipboard || !houseClipboard(action)) return
   if (action === 'paste') {
     void clipboard.readText().then(
-      (text) => pasteText(text),
+      // The browser may answer after V was pressed; view mode places nothing.
+      (text) => void (useUI.getState().viewing || pasteText(text)),
       () => useUI.getState().toast('The browser did not allow pasting'),
     )
   } else copyGroup(action === 'cut', (text) => clipboard.writeText(text))
@@ -114,9 +118,42 @@ function groupShortcut(key: string, event: KeyPress): boolean {
   return true
 }
 
+/** View mode's keys: leave, pick the slice, or look around. Every other key does nothing. */
+function viewKey(key: string, event: KeyPress): void {
+  if (event.ctrlKey || event.metaKey || event.repeat) return
+  const ui = useUI.getState()
+  const tool = TOOL_IDS[Number(key) - 1]
+  if (tool) {
+    leaveView()
+    useUI.getState().setTool(tool)
+    return
+  }
+  switch (key) {
+    case 'v':
+    case 'Escape':
+      leaveView()
+      break
+    case 'PageUp':
+      event.preventDefault()
+      stepViewSlice(1)
+      break
+    case 'PageDown':
+      event.preventDefault()
+      stepViewSlice(-1)
+      break
+    case 't':
+      ui.toggleTopDown()
+      break
+    case 'b':
+      ui.toggleFocusBlur()
+      break
+  }
+}
+
 export function handleKeyDown(event: KeyPress): void {
   if (event.altKey || isTypingTarget(event.target)) return
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+  if (useUI.getState().viewing) return viewKey(key, event)
 
   if (event.ctrlKey || event.metaKey) {
     if (groupShortcut(key, event)) return
@@ -178,6 +215,9 @@ export function handleKeyDown(event: KeyPress): void {
     case 'g':
       ui.toggleGrid()
       break
+    case 'v':
+      enterView()
+      break
   }
 }
 
@@ -186,6 +226,7 @@ export function handleKeyDown(event: KeyPress): void {
  * hovered one. Unlike Backspace it never deletes the selection.
  */
 export function handleRightClick(): void {
+  if (useUI.getState().viewing) return
   if (usePlacing.getState().placing) return cancelPlacing()
   if (emitToolKey('Backspace')) return
   const { hoveredNode } = useUI.getState()

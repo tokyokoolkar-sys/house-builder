@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import type { Group } from 'three'
 import { useUI } from '../core/ui'
+import { ViewLock } from '../features/view/ViewLock'
 import { allFeatures } from '../hud/tools'
 import { CameraRig } from './CameraRig'
 import { START_POSITION } from './cameraView'
@@ -27,6 +28,21 @@ function Backdrop() {
 function ShownGrid() {
   const shown = useUI((s) => s.gridShown && !s.viewing)
   return shown ? <Grid /> : null
+}
+
+/**
+ * The level arrow, the group gestures, and placing and double-click listen to the page rather than to
+ * meshes, so ViewLock cannot silence them: view mode takes them out.
+ */
+function EditingLayers() {
+  const viewing = useUI((s) => s.viewing !== null)
+  return viewing ? null : (
+    <>
+      <LevelArrows />
+      <GroupLayer />
+      <PlacingLayer />
+    </>
+  )
 }
 
 export function Scene() {
@@ -55,9 +71,8 @@ export function Scene() {
       </group>
       {/* The build grid is a tool aid; reference pictures show the house alone. */}
       {refParams() ? null : <ShownGrid />}
-      <LevelArrows />
-      <GroupLayer />
-      <PlacingLayer />
+      <EditingLayers />
+      <ViewLock />
       <PointerTracker content={content} />
       <Effects />
     </Canvas>

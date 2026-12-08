@@ -5,8 +5,20 @@ import { exportDoc, importFile } from '../core/save'
 import { useHouse } from '../core/store'
 import type { CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
+import { toggleView, toggleViewRoofs } from '../features/view/view'
 import { OptionButton } from './controls'
-import { blurIcon, bulldozeIcon, cutawayIcons, exportIcon, gridIcon, importIcon, redoIcon, undoIcon } from './icons'
+import {
+  blurIcon,
+  bulldozeIcon,
+  cutawayIcons,
+  exportIcon,
+  gridIcon,
+  importIcon,
+  redoIcon,
+  toolIcons,
+  undoIcon,
+  viewIcon,
+} from './icons'
 
 const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', roofOff: 'Roof off', cutaway: 'Cut', down: 'Down' }
 const CUTAWAY_NAMES: Record<CutawayMode, string> = {
@@ -110,7 +122,7 @@ function BlurButton() {
   )
 }
 
-export function GridButton() {
+function GridButton() {
   const gridShown = useUI((s) => s.gridShown)
   return (
     <button
@@ -123,6 +135,30 @@ export function GridButton() {
     >
       {gridIcon}
     </button>
+  )
+}
+
+/** Enters view mode, and is the way out of it (V). */
+function ViewModeButton() {
+  const viewing = useUI((s) => s.viewing !== null)
+  return (
+    <button type="button" className="icon-button" aria-label="View" aria-pressed={viewing} title="View mode (V)" onClick={toggleView}>
+      {viewIcon}
+    </button>
+  )
+}
+
+/** All that view mode's top bar holds (SPEC v8.1 Q6). No grid button: view mode shows no grid. */
+function ViewingButtons() {
+  const roofs = useUI((s) => s.viewing?.roofs ?? true)
+  return (
+    <div className="cluster-group">
+      <ViewModeButton />
+      <button type="button" className="icon-button" aria-label="Roofs" aria-pressed={roofs} title="Show the roofs" onClick={toggleViewRoofs}>
+        {toolIcons.roof}
+      </button>
+      <BlurButton />
+    </div>
   )
 }
 
@@ -142,6 +178,7 @@ function ViewButtons() {
       </button>
       <BlurButton />
       <GridButton />
+      <ViewModeButton />
     </div>
   )
 }
@@ -189,6 +226,14 @@ function FileButtons() {
 }
 
 export function ActionCluster() {
+  const viewing = useUI((s) => s.viewing !== null)
+  if (viewing) {
+    return (
+      <div className="cluster glass" role="group" aria-label="View mode">
+        <ViewingButtons />
+      </div>
+    )
+  }
   return (
     <div className="cluster glass" role="group" aria-label="History, view and file">
       <HistoryButtons />
