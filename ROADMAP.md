@@ -33,6 +33,22 @@ checks and were found by the user. So:
 - **v8** (SPEC "## v8"): reference houses; multi-select, glow outlines, gizmo (move,
   rotate, mirror), copy/paste/duplicate via the system clipboard, add a point, the
   brush for every part.
+- **v8.1** (user feedback 2026-12-08, polish): blur strength slider, blur off by default;
+  Add level always empty (no "copy walls from below"); grid show/hide; smoother curves;
+  a settable slab edge finish per level (proof of concept; the user expects it per wall
+  later); a view mode with no grid and every level shown, still sliced between levels
+  and with the roof hideable (grilled 2026-12-08, Q1–Q6, Q9–Q11 yes).
+- **Postponed from v8.1:** painting ceilings (the camera never sees them; a "Ceilings"
+  switch on the brush was proposed, or wait for walking inside, A3); the faint line where
+  two walls meet in a T (seen inside the cottage where the partition meets the back wall;
+  not the shadow bias, tested; the user will send screenshots).
+- **v9** also takes from the same feedback: balcony floor flush with walls, slab flush
+  (less visible), curved roof meeting a straight roof flush (0.5 off today at overhang 0),
+  a settable grid size (walls snap to 1 m, shapes to 0.5 m today), and window depth in
+  the wall (inset look) once wall thickness is settable (A2).
+- **Later** from the same feedback: a knife that cuts a freely drawn node shape into a wall
+  and pushes it in or out, making new faces to colour (design with A4); curved floors
+  (A12, joins v9 if there is room).
 - **v9**: the rest of A1 (typed sizes, measure, snapping to other objects, hide and lock)
   plus the **connected house**: parts know their neighbours, stop at faces and join
   flush, never overlap (the user's list of cases decides the rules). First case: stairs
