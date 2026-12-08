@@ -327,7 +327,7 @@ Phase A (orchestrator, on `main`) settled the shared ground below; builders work
 
 - **Stair tool (9).** Click sets the foot (snapped to the 0.5 m grid, on the lot), the pointer then picks the direction (snapped to 90°), a second click places it; Esc cancels. Ghost shows the whole stair; red when invalid: off the lot or crossing a wall of its own level (crossing walls of the level above is allowed). Commit `"Place stair"`.
 - **Look.** `stairRisers(levelHeight)` steps rising exactly the level's height; open risers; oak treads (0.04 m) on two dark steel side rails (`#6e757d` as columns); casts and receives shadows; at its level's base.
-- **Select.** Click selects (pop highlight); drag the body to move (same rules, `"Move stair"` on release; Esc reverts); a rotate handle turns it 90° about its foot (`"Rotate stair"`); the card sets width 0.9..1.2 step 0.05 (`"Edit stair"`); Del deletes. Visibility as walls (above hidden; below, answers the select tool only).
+- **Select.** Click selects (pop highlight); drag the body to move (same rules, `"Move stair"` on release; Esc reverts); the card sets width 0.9..1.2 step 0.05 (`"Edit stair"`); Del deletes. Visibility as walls (above hidden; below, answers the select tool only).
 
 ### Roofs, openings and columns per level (roofs builder)
 
@@ -502,6 +502,16 @@ Words: **build mode** is the select tool as it normally is; **edit mode** is the
   - Size arrows are build mode only.
 - **Q8 Card row.** Every selected object's card and the group card start with one row: Rotate left (↺), Rotate right (↻), Duplicate, Delete. Rotate turns the selection 90° about its footprint's centre through `rotateGroup` (one commit), refused with the placing rules' toast. Duplicate is Ctrl+D's (a ghost to place). Delete is Del's. Under the select tool R turns right and Shift+R left (the door/window tool keeps R for flip, the stair tool its own R). The group card keeps "N selected" and both Mirror buttons below the row.
 - **Q15, Q16 Grid size.** `useUI.gridSizes: { wall: 0.25 | 0.5 | 1; shape: 0.1 | 0.25 | 0.5 }`, default `{ wall: 1, shape: 0.5 }`, not stored. The grid button gets a popover (like blur's): Show grid, Walls 0.25 / 0.5 / 1 m, Points 0.1 / 0.25 / 0.5 m. Every snap that used `WALL_GRID_STEP` (wall and room tools, junction drag) and `SHAPE_GRID_STEP` (floor, void, roof points, columns, stair foot) reads these instead. The grid lines follow the wall size; the finer lines of the floor and roof tools follow the point size (drawn only when it is finer than the wall size).
+### Integration rules (orchestrator, after the merges, 2026-12-09)
+
+- **Wedge** at 15% along its edge (not a quarter), drawn at 0.7 of its old size, left out on edges shorter than 1.5 m, so it stays clear of the side arrow.
+- **Gap.** Side arrows, wedges, the top arrow, the cone's radius arrow and floor and void side arrows start 14 px clear of their object (`ArrowHandle`'s `gapPx`); the grab area moves with them.
+- **Junction dots** show for selected walls on the active level only.
+- **Rotate** (card ↺ ↻, R, Shift+R) turns stairs about their footprint's middle (the stair's own rotate handle is gone). A door, window or room alone cannot turn: the buttons are off.
+- **Tab** toggles edit mode only when focus is on the page, the canvas, a wrapper or the Edit button; elsewhere the browser keeps its Tab.
+- **Drags** abandon their release when the house changed since the press (undo or another commit in between).
+- **Healing** joins two arcs only while the joined arc stays within a half circle.
+- The roof card's hint follows the mode: arrows in build mode, dots in edit mode.
 - **Save format.** Unchanged (`HouseDoc.version: 6`); v9 adds no stored fields.
 - **Not in v9:** free shapes, cut, knife, push in/out (v10); flush fixes and window depth (connected house); a curved roof surface; dragging a wall's length in build mode; arrows in edit mode; painting ceilings; the T-junction line.
 - **Right when.** On the cottage, the selected gable shows a white edge, four side arrows, one top arrow and wedges, nothing else. Pulling the porch roof's front side makes it deeper and its neighbours follow; the top arrow steepens both gable slopes by the same amount; one wedge changes one eave. A drawn floor's side arrow widens it. ↻ on the card turns the roof 90°, Duplicate places a copy, R turns the selection. Tab shows points, bend spheres and the ring; dragging the cottage's corner junction moves both walls and they stay joined, and a drag onto a window turns red and changes nothing. With Walls 0.5 m a wall ends on a half metre. Old saves and the reference houses render unchanged (handles never show in reference mode). Tests, typecheck, lint and build green.
