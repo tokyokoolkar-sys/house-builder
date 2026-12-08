@@ -49,6 +49,16 @@ checks and were found by the user. So:
 - **Later** from the same feedback: a knife that cuts a freely drawn node shape into a wall
   and pushes it in or out, making new faces to colour (design with A4); curved floors
   (A12, joins v9 if there is room).
+- **Build mode and edit mode** (user's calls 2026-12-09, to be grilled; may go ahead of v9):
+  build mode is quiet: a selection shows a thin edge and a few white handles, one job each
+  (handle shapes are ours). Roof: a side arrow per edge (moves that edge parallel, the
+  neighbours stretch), a top arrow (gable pitch, both slopes together; flat thickness; cone
+  pitch), a wedge per eave (that edge's overhang). No base-height arrow (the card keeps the
+  number until the connected house sets it). No rotation ring and no floating panel: every
+  card starts with a row Rotate left, Rotate right (90°), Duplicate, Delete; R / Shift+R
+  rotate; dragging the object moves it. Edit mode (its own switch) holds the precise layer:
+  corner points, edge bending, add a point, the free-rotation gizmo; later free shapes, cut,
+  knife, push in or out (A4). A curved roof *surface* is later.
 - **v9**: the rest of A1 (typed sizes, measure, snapping to other objects, hide and lock)
   plus the **connected house**: parts know their neighbours, stop at faces and join
   flush, never overlap (the user's list of cases decides the rules). First case: stairs
