@@ -5,7 +5,6 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import { useEditing, useUI } from '../../core/ui'
 import { StairArrows } from './StairArrows'
-import { StairHandle } from './StairHandle'
 import { StairMeshes } from './StairMeshes'
 import { StairTool } from './StairTool'
 import { endStairDrag, useStairDrag } from './stairDrag'
@@ -22,15 +21,10 @@ function SelectedStair() {
 
   const id = useUI((s) => (s.selection?.kind === 'stair' ? s.selection.id : undefined))
   const stair = useHouse((s) => (id ? s.doc.stairs[id] : undefined))
-  // Build mode's handles (SPEC v9 Q4): in edit mode the turning ring does the quarter turns.
+  // Build mode's handles (SPEC v9 Q4). A stair turns by the card row's ↺ ↻, R and Shift+R, and edit mode's ring.
   const editing = useEditing()
   if (!stair || editing) return null
-  return (
-    <>
-      <StairHandle stair={stair} />
-      <StairArrows key={stair.id} stair={stair} />
-    </>
-  )
+  return <StairArrows key={stair.id} stair={stair} />
 }
 
 export function StairsLayer() {
