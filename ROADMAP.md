@@ -49,7 +49,7 @@ checks and were found by the user. So:
 - **Later** from the same feedback: a knife that cuts a freely drawn node shape into a wall
   and pushes it in or out, making new faces to colour (design with A4); curved floors
   (A12, joins v9 if there is room).
-- **Build mode and edit mode** (user's calls 2026-12-09, to be grilled; may go ahead of v9):
+- **v9 = build mode and edit mode** (grilled 2026-12-09, Q1–Q16 yes; built and merged 2026-12-09, main db0357f, not pushed; rules in SPEC v9):
   build mode is quiet: a selection shows a thin edge and a few white handles, one job each
   (handle shapes are ours). Roof: a side arrow per edge (moves that edge parallel, the
   neighbours stretch), a top arrow (gable pitch, both slopes together; flat thickness; cone
@@ -59,12 +59,12 @@ checks and were found by the user. So:
   rotate; dragging the object moves it. Edit mode (its own switch) holds the precise layer:
   corner points, edge bending, add a point, the free-rotation gizmo; later free shapes, cut,
   knife, push in or out (A4). A curved roof *surface* is later.
-- **v9**: the rest of A1 (typed sizes, measure, snapping to other objects, hide and lock)
+- **v10** (free shapes, cut, knife, push in/out, manifold-3d) comes next, then **v11**: the rest of A1 (typed sizes, measure, snapping to other objects, hide and lock)
   plus the **connected house**: parts know their neighbours, stop at faces and join
   flush, never overlap (the user's list of cases decides the rules). First case: stairs
   snap their side to a wall's face and fit between two walls.
-- **v10**: railings as placeable objects with types (glass, steel bars, half wall, cable),
-  stair handrails, balcony edges, parapets (A5), built on v9's snapping.
+- **v12**: railings as placeable objects with types (glass, steel bars, half wall, cable),
+  stair handrails, balcony edges, parapets (A5), built on v11's snapping.
 
 ## Steps
 
@@ -97,8 +97,11 @@ checks and were found by the user. So:
      like Blender's Boolean modifier), not baked into the mesh;
    - which parts can be cut (walls, slabs, roofs, floors, free objects);
    - how a cut wall still counts as a wall for rooms, slabs and roofs;
-   - the boolean library (candidates to check: `three-bvh-csg`, `manifold-3d`; not
-     checked yet), its speed while dragging and how it fails on bad shapes.
+   - the boolean library: **manifold-3d** (spike 2026-12-09, `csg-spike/REPORT.md`,
+     re-run by the orchestrator): a curved-wall window cut p95 3.1–4.9 ms, always
+     watertight, bad input throws a catchable `ManifoldError`, objects must be `delete()`d.
+     `three-bvh-csg` was never manifold and a second cut opened a 2.3 cm gap. Ten windows
+     at once took 24–69 ms, so cache the wall operand or cut in a worker.
 5. **Safety parts.** Railings exist only around voids. Missing: stair handrails,
    balcony and terrace edge railings, parapets on flat roofs.
 6. **Roof freedom.** Hip, shed (single-slope), butterfly and mansard roofs; skylights and
