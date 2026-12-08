@@ -292,6 +292,34 @@ describe('moveJunction: the walls left behind', () => {
     expect(shapes(after, 'l1')).toEqual(['5,0 4,3'])
   })
 
+  /** Two ground arcs of one radius-2 circle about the origin meeting at (2, 0), under an upstairs wall from there. */
+  function arcsUnder(start: Vec2, end: Vec2, bulge: number): HouseDoc {
+    const doc = twoLevels(docWith({ g1: [start.x, start.z, 2, 0], g2: [2, 0, end.x, end.z], u: [2, 0, 4, 0] }))
+    doc.walls.g1.bulge = bulge
+    doc.walls.g2.bulge = bulge
+    doc.walls.u.levelId = 'l1'
+    return doc
+  }
+
+  it('leaves two arcs apart when together they would sweep more than a half circle', () => {
+    // Two 120° arcs: as one they would be 240°, a bulge of 3 on a half-chord of 1.73.
+    const doc = arcsUnder(at(-1, -Math.sqrt(3)), at(-1, Math.sqrt(3)), 1)
+    const after = moved(doc, at(2, 0), at(3, 0), 'l1')
+    const ground = Object.values(after.walls).filter((w) => w.levelId === 'ground')
+    expect(ground.map((w) => w.id).sort()).toEqual(['g1', 'g2'])
+    for (const wall of ground) expect(Math.abs(wall.bulge)).toBeLessThanOrEqual(Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z) / 2 + 1e-9)
+  })
+
+  it('still heals two arcs that together make a half circle', () => {
+    // Two 90° arcs, (0, -2) to (2, 0) to (0, 2): one half circle, its bulge its half-chord.
+    const doc = arcsUnder(at(0, -2), at(0, 2), 2 - Math.SQRT2)
+    const after = moved(doc, at(2, 0), at(3, 0), 'l1')
+    const ground = Object.values(after.walls).filter((w) => w.levelId === 'ground')
+    expect(ground).toHaveLength(1)
+    expect(ground[0]).toMatchObject({ a: at(0, -2), b: at(0, 2) })
+    expect(ground[0].bulge).toBeCloseTo(2, 9)
+  })
+
   it('does not rename the walls at the far end of a moved wall, which it takes again', () => {
     const doc = docWith({ left: [0, 0, 4, 0], right: [4, 0, 8, 0], stem: [4, 0, 4, 4] })
     const after = moved(doc, at(4, 4), at(5, 4))

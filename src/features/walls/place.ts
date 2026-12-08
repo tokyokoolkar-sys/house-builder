@@ -63,8 +63,9 @@ function continues(first: Wall, second: Wall): boolean {
   if (p && q) {
     const close = (x: number, y: number) => Math.abs(x - y) < 1e-6 * Math.max(1, p.radius)
     if (!close(p.radius, q.radius) || !close(p.center.x, q.center.x) || !close(p.center.z, q.center.z)) return false
-    // The same sense round the circle, and together less than a whole turn.
-    return Math.sign(p.sweep) === Math.sign(q.sweep) && Math.abs(p.sweep + q.sweep) < 2 * Math.PI - 1e-6
+    // The same sense round the circle, and together no more than a half circle, a wall's limit: a longer arc
+    // would bow out further than half its chord.
+    return Math.sign(p.sweep) === Math.sign(q.sweep) && Math.abs(p.sweep + q.sweep) <= Math.PI + 1e-9
   }
   const t = tangentAt(first, arcLength(first))
   const u = tangentAt(second, 0)
