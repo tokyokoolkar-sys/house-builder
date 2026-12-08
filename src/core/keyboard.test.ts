@@ -257,12 +257,12 @@ describe('view mode', () => {
     expect(viewing()).toBe(true)
   })
 
-  it('still looks around with T, B and G', () => {
+  it('still looks around with T and B; G does nothing, as view mode shows no grid', () => {
     useUI.setState({ topDown: false, focusBlur: false, gridShown: true })
     press('v')
     for (const key of ['t', 'b', 'g']) press(key)
     const { topDown, focusBlur, gridShown } = useUI.getState()
-    expect([topDown, focusBlur, gridShown]).toEqual([true, true, false])
+    expect([topDown, focusBlur, gridShown]).toEqual([true, true, true])
   })
 })
 

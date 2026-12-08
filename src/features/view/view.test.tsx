@@ -285,7 +285,7 @@ describe('the HUD while viewing', () => {
   it('keeps only view, roofs, blur, grid and the slices', () => {
     enterView()
     const markup = html()
-    expect(labels(markup)).toEqual(['View', 'Roofs', 'Focus blur', 'Grid', 'Level 1', 'Ground'])
+    expect(labels(markup)).toEqual(['View', 'Roofs', 'Focus blur', 'Level 1', 'Ground'])
     expect(markup).not.toContain('options-card')
     expect(markup).not.toContain('role="toolbar"')
     expect(markup).toMatch(/aria-label="Level 1" aria-pressed="true"/)

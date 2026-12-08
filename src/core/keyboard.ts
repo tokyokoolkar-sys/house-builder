@@ -146,9 +146,6 @@ function viewKey(key: string, event: KeyPress): void {
     case 'b':
       ui.toggleFocusBlur()
       break
-    case 'g':
-      ui.toggleGrid()
-      break
   }
 }
 

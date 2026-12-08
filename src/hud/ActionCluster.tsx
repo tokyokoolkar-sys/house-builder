@@ -122,7 +122,7 @@ function BlurButton() {
   )
 }
 
-export function GridButton() {
+function GridButton() {
   const gridShown = useUI((s) => s.gridShown)
   return (
     <button
@@ -148,7 +148,7 @@ function ViewModeButton() {
   )
 }
 
-/** All that view mode's top bar holds (SPEC v8.1 Q6). */
+/** All that view mode's top bar holds (SPEC v8.1 Q6). No grid button: view mode shows no grid. */
 function ViewingButtons() {
   const roofs = useUI((s) => s.viewing?.roofs ?? true)
   return (
@@ -158,7 +158,6 @@ function ViewingButtons() {
         {toolIcons.roof}
       </button>
       <BlurButton />
-      <GridButton />
     </div>
   )
 }
