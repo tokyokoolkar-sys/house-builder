@@ -5,6 +5,7 @@ import { cancelPlacing, usePlacing } from './groupActions'
 import { useHouse } from './store'
 import { subscribeToolKey } from './toolKeys'
 import { useUI } from './ui'
+import { leaveView } from '../features/view/view'
 
 function press(key: string, extra: Partial<Parameters<typeof handleKeyDown>[0]> = {}) {
   const event = {
@@ -197,6 +198,71 @@ describe('right click', () => {
     handleRightClick()
     expect(floors().g).toBeDefined()
     expect(useHouse.getState().canUndo).toBe(false)
+  })
+})
+
+describe('view mode', () => {
+  const viewing = () => useUI.getState().viewing !== null
+  afterEach(() => leaveView())
+
+  it('is entered and left with V, but not with Ctrl, Alt or from a field', () => {
+    press('v', element('INPUT'))
+    press('v', { ctrlKey: true })
+    press('v', { altKey: true })
+    expect(viewing()).toBe(false)
+    press('v')
+    expect(viewing()).toBe(true)
+    press('V', { shiftKey: true })
+    expect(viewing()).toBe(false)
+  })
+
+  it('is left with Escape, which the active tool never hears', () => {
+    const handler = vi.fn()
+    press('v')
+    unsubscribe = subscribeToolKey('Escape', handler)
+    press('Escape')
+    expect(viewing()).toBe(false)
+    expect(handler).not.toHaveBeenCalled()
+    expect(useUI.getState().selection).toEqual({ kind: 'floor', id: 'g' })
+  })
+
+  it('is left with a tool key, which then switches tool', () => {
+    press('v')
+    press('2')
+    expect([viewing(), useUI.getState().tool]).toEqual([false, 'wall'])
+  })
+
+  it('keeps the selection when the tool key names the tool already in hand', () => {
+    press('v')
+    press('1')
+    expect(useUI.getState().selection).toEqual({ kind: 'floor', id: 'g' })
+  })
+
+  it('edits nothing', () => {
+    useHouse.getState().deleteSelection()
+    useUI.setState({ selection: { kind: 'floor', id: 'f' } })
+    const before = useHouse.getState().doc
+    const handler = vi.fn()
+    press('v')
+    const offs = (['Enter', 'R', 'Backspace'] as const).map((key) => subscribeToolKey(key, handler))
+    unsubscribe = () => offs.forEach((off) => off())
+    for (const key of ['Delete', 'Backspace', 'Enter', 'r']) press(key)
+    for (const key of ['z', 'y', 'c', 'x', 'v', 'd', 'a']) press(key, { ctrlKey: true })
+    press('Z', { ctrlKey: true, shiftKey: true })
+    expect(useHouse.getState().doc).toBe(before)
+    expect(useHouse.getState().canUndo).toBe(true)
+    expect(handler).not.toHaveBeenCalled()
+    expect(usePlacing.getState().placing).toBeNull()
+    expect(useUI.getState().selected).toEqual([])
+    expect(viewing()).toBe(true)
+  })
+
+  it('still looks around with T, B and G', () => {
+    useUI.setState({ topDown: false, focusBlur: false, gridShown: true })
+    press('v')
+    for (const key of ['t', 'b', 'g']) press(key)
+    const { topDown, focusBlur, gridShown } = useUI.getState()
+    expect([topDown, focusBlur, gridShown]).toEqual([true, true, false])
   })
 })
 
