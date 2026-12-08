@@ -2,7 +2,7 @@
 // wedge per edge, a cone's radius arrow), the points in edit mode, and that pulling each one changes what the
 // spec says and nothing else, in one undo step.
 import { act, type ReactNode } from 'react'
-import { Object3D } from 'three'
+import { Object3D, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { emptyDoc } from '../../core/doc'
@@ -446,5 +446,40 @@ describe("pulling a cone's radius arrow", () => {
     await open(cone({ pitchDeg: 40, pitchDegB: 40, overhangs: [0.6, 0.6] }))
     await pull('radius', [along(3), along(1)])
     expect(stored()).toMatchObject({ pitchDeg: 40, overhangs: [0.6, 0.6], baseOffset: 0 })
+  })
+})
+
+describe('a held drag that an undo lands under', () => {
+  /** Something else is changed first, as its own undo step: the other roof's pitch. */
+  const unrelated = () => act(async () => useHouse.getState().commit('Change roof pitch', (draft) => void (draft.roofs.other.pitchDeg = 40)))
+  const future = () => useHouse.getState().future.map((entry) => entry.label)
+
+  it('is given up on release by a point, and the redo is kept', async () => {
+    await open(roof(), { editing: true })
+    await unrelated()
+    const [handle] = rig.find((o): o is Object3D => o.name === 'roof-handle:node:0')
+    const from = handle.getWorldPosition(new Vector3()).toArray() as World
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0] - 2, from[1], from[2] - 2], 1)
+    expect(useRoofDraft.getState().edit).not.toBeNull()
+    await act(async () => useHouse.getState().undo())
+    await release([from[0] - 2, from[1], from[2] - 2])
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+    expect(useRoofDraft.getState().edit).toBeNull()
+    expect(history()).toEqual([])
+    expect(future()).toEqual(['Change roof pitch'])
+  })
+
+  it('is given up on release by a side arrow, and the redo is kept', async () => {
+    await open(roof())
+    await unrelated()
+    const from = arrowCentre(rig, 'side:0')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1], from[2] - 3], 1)
+    await act(async () => useHouse.getState().undo())
+    await release([from[0], from[1], from[2] - 3])
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+    expect(useRoofDraft.getState().edit).toBeNull()
+    expect(future()).toEqual(['Change roof pitch'])
   })
 })

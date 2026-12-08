@@ -264,6 +264,17 @@ describe('selecting a void', () => {
     expect(labels()).toEqual(['Move void point'])
   })
 
+  it('abandons a point drag when an undo lands under it, and keeps the redo', async () => {
+    await open()
+    // Node 0 moved first, as its own undo step.
+    await act(async () => useHouse.getState().commit('Move void point', (draft) => void (draft.voids.v.nodes[0] = { x: -1.5, z: -1 })))
+    await dragCorner(on(2.1, 1.4))
+    await act(async () => useHouse.getState().undo())
+    await release()
+    expect(voids()[0].nodes).toEqual(rect(-1, -1, 1, 1))
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Move void point'])
+  })
+
   it('gives a point drag up on Escape, staying in edit mode until the next Escape', async () => {
     await open()
     await dragCorner(on(2.1, 1.4))

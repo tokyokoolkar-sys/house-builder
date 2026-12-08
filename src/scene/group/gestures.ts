@@ -76,6 +76,8 @@ interface Session {
   from: Screen
   intent: Intent
   selected: Selection[]
+  /** the house at the press: a drag that starts after it changed (an undo, say) is not the one pressed for */
+  doc: HouseDoc
   moved: boolean
   live: Live | null
 }
@@ -163,8 +165,9 @@ export function createGestures(view: View) {
   }
 
   /** The press has travelled: what is dragged from here on, or null for nothing. */
-  const begin = ({ intent, from, selected }: Session): Live | null => {
+  const begin = ({ intent, from, selected, doc: pressedOn }: Session): Live | null => {
     const { doc } = useHouse.getState()
+    if (doc !== pressedOn) return null
     const clip = groupClip(doc, selected)
     if (intent.kind === 'turn') {
       const ring = ringOf(doc, clip)
@@ -233,7 +236,7 @@ export function createGestures(view: View) {
       if (useUI.getState().tool !== 'select' || usePlacing.getState().placing) return false
       const intent = intentOf(event)
       if (!intent) return false
-      session = { from: { x: event.x, y: event.y }, intent, selected: useUI.getState().selected, moved: false, live: null }
+      session = { from: { x: event.x, y: event.y }, intent, selected: useUI.getState().selected, doc: useHouse.getState().doc, moved: false, live: null }
       // A plain press on an object or on nothing goes on to the features, so that a click still
       // selects or clears as it always did. The ring and Shift-click are ours from the start.
       swallow = intent.kind === 'turn' || (intent.kind === 'object' && intent.toggle !== null)

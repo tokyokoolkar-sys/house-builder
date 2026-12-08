@@ -4,7 +4,9 @@ import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3, type Intersection, type Raycaster } from 'three'
+import { useHouse } from '../core/store'
 import { useToolKey } from '../core/toolKeys'
+import type { HouseDoc } from '../core/types'
 import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
@@ -100,6 +102,8 @@ interface Session {
   end: (commit: boolean) => void
   from: { x: number; y: number }
   moved: boolean
+  /** the house the drag began on: if it changes (an undo, say), the drag no longer means what it did */
+  doc: HouseDoc
   /** the line as it was when pressed: the object may move under the arrow while it is dragged */
   line: { at: Point3; direction: Point3 }
   /** where along that line the press was */
@@ -161,7 +165,8 @@ export function ArrowHandle(props: ArrowHandleProps) {
       window.removeEventListener('pointercancel', cancelled)
       if (target.hasPointerCapture?.(event.pointerId)) target.releasePointerCapture(event.pointerId)
       setHeld(null)
-      latest.current.onEnd(commit && current.accepted !== current.start ? current.accepted : null)
+      const kept = commit && useHouse.getState().doc === current.doc
+      latest.current.onEnd(kept && current.accepted !== current.start ? current.accepted : null)
     }
     // On the window, so a release anywhere ends the drag, even above the horizon.
     const released = (up: PointerEvent) => {
@@ -170,7 +175,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
     const cancelled = () => end(false)
     window.addEventListener('pointerup', released)
     window.addEventListener('pointercancel', cancelled)
-    session.current = { end, from: { x: event.clientX, y: event.clientY }, moved: false, line, pressed, start: value, accepted: value, toasted: false }
+    session.current = { end, from: { x: event.clientX, y: event.clientY }, moved: false, doc: useHouse.getState().doc, line, pressed, start: value, accepted: value, toasted: false }
   }
 
   const onPointerMove = (event: ThreeEvent<PointerEvent>) => {
@@ -179,6 +184,8 @@ export function ArrowHandle(props: ArrowHandleProps) {
     if (!current) return
     // The button is no longer down, so the release went unseen: abandon, commit nothing.
     if (!(event.buttons & 1)) return current.end(false)
+    // Undone, loaded or changed some other way mid-drag: the value it began from may not be there any more.
+    if (useHouse.getState().doc !== current.doc) return current.end(false)
     current.moved ||= Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) > CLICK_SLOP_PX
     if (!current.moved) return
     const t = alongLine(event.ray.origin, event.ray.direction, current.line.at, current.line.direction)

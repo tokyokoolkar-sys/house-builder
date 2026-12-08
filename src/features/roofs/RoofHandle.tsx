@@ -3,6 +3,7 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Mesh, Vector3, type Intersection, type Raycaster } from 'three'
+import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { RoofShape } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
@@ -84,6 +85,8 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
     session.current?.end(false)
     const target = event.target as Element
     target.setPointerCapture(event.pointerId)
+    // An undo or any other change while held: the release commits nothing, so the redo survives.
+    const pressedOn = useHouse.getState().doc
 
     const end = (commit: boolean) => {
       if (!session.current) return
@@ -94,7 +97,7 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
       const { edit, setEdit } = useRoofDraft.getState()
       if (edit?.handle !== name) return
       setEdit(null)
-      if (commit) commitRoof(label, edit.from, edit.roof)
+      if (commit && useHouse.getState().doc === pressedOn) commitRoof(label, edit.from, edit.roof)
     }
     // On the window, so a release anywhere ends the drag, even above the horizon.
     const released = (up: PointerEvent) => {

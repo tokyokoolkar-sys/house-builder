@@ -289,6 +289,21 @@ describe('drawn floors per level', () => {
     expect(useHouse.getState().past).toHaveLength(0)
   })
 
+  it('abandons a node drag when an undo lands under it, and keeps the redo', async () => {
+    const doc = furnished()
+    await open('l1', doc)
+    // The u floor's node 0 moved first, as its own undo step.
+    await act(async () => useHouse.getState().commit('Move floor point', (draft) => void (draft.floors.u.nodes[0] = { x: 2.5, z: -1 })))
+    await rig.click([5, BASE + FLOOR_Y, 0])
+    const handle = rig.find(isMesh).filter((m) => m.geometry.type === 'CircleGeometry')[2]
+    await rig.send('Down', handle.getWorldPosition(handle.position.clone()).toArray(), 1)
+    await rig.send('Move', [7, BASE, 3], 1)
+    await act(async () => useHouse.getState().undo())
+    await act(async () => void window.dispatchEvent(new Event('pointerup')))
+    expect(useHouse.getState().doc.floors.u.nodes).toEqual(doc.floors.u.nodes)
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Move floor point'])
+  })
+
   it('shows no points out of edit mode', async () => {
     await open('l1', furnished())
     await act(async () => useUI.getState().setEditing(false))

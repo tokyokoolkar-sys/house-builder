@@ -14,7 +14,9 @@ import { visibleHeight, widthAlong } from './columnRules'
 
 /** Draws the column as dragged; the release commits it (endColumnDrag), anything else drops it. */
 function preview(column: Column, kind: ColumnDragKind, next: Column): void {
-  useColumnDrag.setState({ drag: { id: column.id, kind, column: next, start: { x: 0, y: 0 }, grip: null } })
+  // The arrow gives a drag up once the house changes under it, so the house now is the one it was pressed on.
+  const { doc } = useHouse.getState()
+  useColumnDrag.setState({ drag: { id: column.id, kind, column: next, start: { x: 0, y: 0 }, grip: null, doc } })
 }
 
 function Arrows({ column }: { column: Column }) {

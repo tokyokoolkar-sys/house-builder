@@ -351,4 +351,27 @@ describe('resize handles', () => {
     await release([1.8, 1.8, 0.095])
     expect(labels()).toEqual(['Move window'])
   })
+
+  it('move nothing, and keep the redo, when an undo lands while the opening is held', async () => {
+    await setUp()
+    await act(async () => useHouse.getState().commit('Paint 1 part', (draft) => void (draft.walls.w.finish.left = { kind: 'plaster', color: 'sand' })))
+    await mount()
+    await send('Down', [2.8, 1.8, 0.095], 1)
+    await send('Move', [1.8, 1.8, 0.095], 1)
+    await act(async () => useHouse.getState().undo())
+    await release([1.8, 1.8, 0.095])
+    expect(opening().offset).toBe(3)
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Paint 1 part'])
+  })
+
+  it('resize nothing, and keep the redo, when an undo lands while a handle is held', async () => {
+    await setUp()
+    await act(async () => useHouse.getState().commit('Paint 1 part', (draft) => void (draft.walls.w.finish.left = { kind: 'plaster', color: 'sand' })))
+    await mount()
+    await pull('end', [4.03, 1.6, 0.095])
+    await act(async () => useHouse.getState().undo())
+    await release([4.03, 1.6, 0.095])
+    expect(opening()).toMatchObject({ width: 0.8, offset: 3 })
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Paint 1 part'])
+  })
 })

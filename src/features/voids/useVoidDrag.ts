@@ -68,6 +68,8 @@ export function useVoidDrag(shape: Void) {
       const target = event.target as Element
       target.setPointerCapture(event.pointerId)
       active.current = { index, point: shape.nodes[index], nodes: shape.nodes, valid: true }
+      // An undo or any other change while held leaves the outline it was dragging behind: the release commits nothing.
+      const pressedOn = useHouse.getState().doc
 
       const end = (commit: boolean) => {
         window.removeEventListener('pointerup', onUp)
@@ -75,7 +77,7 @@ export function useVoidDrag(shape: Void) {
         const finished = active.current
         show(null)
         target.releasePointerCapture(event.pointerId)
-        if (commit && finished) settle(finished)
+        if (commit && finished && useHouse.getState().doc === pressedOn) settle(finished)
       }
       const onUp = () => end(true)
       window.addEventListener('pointerup', onUp)

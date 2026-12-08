@@ -1,7 +1,9 @@
 // The shared arrow: drag along its line, snap, refuse, commit once, cancel.
+import { act } from 'react'
 import { MeshBasicMaterial, Quaternion, Vector3, type BoxGeometry, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_POP, HANDLE_COLOR } from '../core/constants'
+import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { emitToolKey } from '../core/toolKeys'
 import { groundSubscribers } from './groundPointer'
@@ -103,6 +105,17 @@ describe('ArrowHandle', () => {
     expect(onEnd).toHaveBeenLastCalledWith(null)
     await drag([[3, 0, 0]], { release: false })
     emitToolKey('Escape')
+    expect(onEnd).toHaveBeenLastCalledWith(null)
+  })
+
+  it('commits nothing when the house changes while it is held (an undo, say), and drops the preview', async () => {
+    await open()
+    await drag([[3, 0, 0]], { release: false })
+    expect(onDrag).toHaveBeenLastCalledWith(3.8)
+    await act(async () => useHouse.getState().commit('Something else', (draft) => void (draft.levels[0].height = 2.8)))
+    await rig.send('Up', [3, 0, 0])
+    window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
+    expect(onEnd).toHaveBeenCalledTimes(1)
     expect(onEnd).toHaveBeenLastCalledWith(null)
   })
 

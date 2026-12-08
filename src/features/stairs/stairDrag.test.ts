@@ -79,4 +79,17 @@ describe('a stair drag', () => {
 
     expect(labels()).toEqual([])
   })
+
+  it('commits nothing, and keeps the redo, when an undo lands while it is held', () => {
+    endStairDrag(false)
+    useHouse.getState().commit('Edit stair', (draft) => void (draft.stairs.s1.width = 1.2))
+    beginStairDrag(saved(), press)
+    dragStairTo({ x: 3, z: 3.2 })
+    useHouse.getState().undo()
+    endStairDrag(true)
+
+    expect(saved()).toMatchObject({ at: { x: 0, z: 0 }, width: 1 })
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Edit stair'])
+    expect(useStairDrag.getState().drag).toBeNull()
+  })
 })

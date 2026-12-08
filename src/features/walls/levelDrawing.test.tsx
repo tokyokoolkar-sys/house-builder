@@ -211,6 +211,18 @@ describe('the bend handle upstairs', () => {
     await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
     expect(useHouse.getState().doc.walls.u.bulge).toBe(2)
   })
+
+  it('bends nothing, and keeps the redo, when an undo lands while it is held', async () => {
+    await open('l1')
+    await act(async () => useHouse.getState().commit('Paint 1 part', (draft) => void (draft.walls.g.finish.left = { kind: 'plaster', color: 'sand' })))
+    await act(async () => useUI.setState({ selection: { kind: 'wall', id: 'u' }, editing: true }))
+    await rig.send('Down', [0, top, 3], 1)
+    await rig.send('Move', [0, top, 1], 1)
+    await act(async () => useHouse.getState().undo())
+    await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
+    expect(useHouse.getState().doc.walls.u.bulge).toBe(0)
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Paint 1 part'])
+  })
 })
 
 describe('drawing upstairs', () => {

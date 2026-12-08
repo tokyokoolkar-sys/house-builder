@@ -1,4 +1,5 @@
 // The floor's height arrow: on every selected floor, flat ones included, dragging up to a platform.
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID, PLATFORM_HEIGHT_MAX } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
@@ -6,9 +7,9 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { arrowCentre, dragArrow, sideView } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
-import { mountScene, type Rig } from '../walls/testRig'
+import { mountScene, type Rig, type World } from '../walls/testRig'
 import { FloorArrows, } from './FloorArrows'
-import { floorCentre } from './floorEdit'
+import { editFloorHeight, floorCentre } from './floorEdit'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
 
@@ -70,5 +71,19 @@ describe('FloorArrows', () => {
     await open(0.6)
     await dragArrow(rig, 'height', [[0, -0.8, 0], [0, -1.2, 0]])
     expect(floor().height).toBe(0)
+  })
+
+  it('gives a held drag up when an undo lands under it, and keeps the redo', async () => {
+    await open(0)
+    await act(async () => editFloorHeight('f', 0.3))
+    const from = arrowCentre(rig, 'height')!
+    const to: World = [from[0], from[1] + 0.8, from[2]]
+    await rig.send('Down', from, 1)
+    await rig.send('Move', to, 1)
+    await act(async () => useHouse.getState().undo())
+    await rig.send('Up', to)
+    await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
+    expect(floor().height).toBe(0)
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Floor height'])
   })
 })

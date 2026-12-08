@@ -191,6 +191,20 @@ describe('sliding', () => {
     expect(gestures.click()).toBe(true)
   })
 
+  it('commits nothing, and keeps the redo, when an undo lands between the press and the drag', () => {
+    house().commit('Add wall', (draft) => void (draft.walls.c = { ...draft.walls.b, id: 'c', a: { x: 0, z: 8 }, b: { x: 4, z: 8 } }))
+    house().commit('Move wall', (draft) => void (draft.walls.b.a = { x: 0, z: 5 }))
+    select(wall('c'))
+    under = on(wall('c'))
+    gestures.down(at(2, 8))
+    house().undo()
+    gestures.move(at(2, 10))
+    gestures.up(at(2, 10, { buttons: 0 }))
+    expect(house().doc.walls.c.a).toEqual({ x: 0, z: 8 })
+    expect(house().past.map((e) => e.label)).toEqual(['Add wall'])
+    expect(house().future.map((e) => e.label)).toEqual(['Move wall'])
+  })
+
   it('does nothing for a group of openings only', () => {
     house().load(addOpening(house().doc, 'second', 'b', 2))
     select(door, { kind: 'opening', id: 'second' })
@@ -300,6 +314,17 @@ describe('the ring', () => {
     gestures.up(onRing(90, { buttons: 0 }))
     expect(house().past).toHaveLength(0)
     expect(gestures.cancel()).toBe(false)
+  })
+
+  it('commits nothing, and keeps the redo, when an undo lands between the press and the turn', () => {
+    house().commit('Add wall', (draft) => void (draft.walls.c = { ...draft.walls.b, id: 'c', a: { x: 0, z: 8 }, b: { x: 4, z: 8 } }))
+    select(wall('a'), wall('b'))
+    gestures.down(onRing(0))
+    house().undo()
+    gestures.move(onRing(88))
+    gestures.up(onRing(88, { buttons: 0 }))
+    expect(house().doc.walls.a.a).toEqual({ x: 0, z: 0 })
+    expect(house().future.map((e) => e.label)).toEqual(['Add wall'])
   })
 
   it('lights up under the pointer', () => {

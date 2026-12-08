@@ -138,6 +138,8 @@ export function BendHandle({ wall }: { wall: Wall }) {
     session.current?.end(false)
     const target = event.target as Element
     target.setPointerCapture(event.pointerId)
+    // An undo or any other change while held: the release commits nothing, so the redo survives.
+    const pressedOn = useHouse.getState().doc
 
     const end = (commit: boolean) => {
       const finished = session.current
@@ -148,7 +150,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
       setBulge(null)
       setHeld(false)
       target.releasePointerCapture(event.pointerId)
-      if (commit && finished.bulge !== null) applyBend(wall.id, finished.bulge)
+      if (commit && finished.bulge !== null && useHouse.getState().doc === pressedOn) applyBend(wall.id, finished.bulge)
     }
     // On the window, so a release anywhere ends the drag, even above the horizon.
     const released = (up: PointerEvent) => {
