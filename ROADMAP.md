@@ -42,7 +42,7 @@ checks and were found by the user. So:
   switch on the brush was proposed, or wait for walking inside, A3); the faint line where
   two walls meet in a T (seen inside the cottage where the partition meets the back wall;
   not the shadow bias, tested; the user will send screenshots).
-- **v9** also takes from the same feedback: balcony floor flush with walls, slab flush
+- **v9** also takes from the same feedback (moved to the connected house, grill 2026-12-09): balcony floor and ground floor flush with walls (user's screenshot 2026-12-09: a drawn ground floor does not meet the wall face), slab flush
   (less visible), curved roof meeting a straight roof flush (0.5 off today at overhang 0),
   a settable grid size (walls snap to 1 m, shapes to 0.5 m today), and window depth in
   the wall (inset look) once wall thickness is settable (A2).
