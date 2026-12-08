@@ -167,13 +167,13 @@ describe('what a ray hits on other objects', () => {
     expect(ray([40, 1, 5], [40, 1, 0])?.part).toBe('body')
   })
 
-  it("names an upper room's floor, and nothing on its slab's edge", async () => {
+  it("names an upper room's floor, and its slab's edge as the slab edge", async () => {
     await open()
     const top = WALL_HEIGHT + SLAB_THICKNESS
     expect(ray([0, top + 5, 0], [0, top, 0])).toMatchObject({ part: 'floor', tag: { room: { levelId: 'up' } } })
     const edge = ray([8, top - 0.1, 0], [0, top - 0.1, 0])
     expect(edge?.tag).toMatchObject({ room: { levelId: 'up' } })
-    expect(edge?.part).toBeUndefined()
+    expect(edge?.part).toBe('slabEdge')
   })
 })
 
