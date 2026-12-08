@@ -1,17 +1,18 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { BufferAttribute, BufferGeometry, type Group } from 'three'
-import { GRID_Y, LOT_HALF, LOT_SIZE, SHAPE_GRID_STEP, WALL_GRID_STEP } from '../core/constants'
+import { GRID_Y, LOT_HALF } from '../core/constants'
 import { activeLevel } from '../core/levels'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { levelFollowStep } from './cameraMove'
+import { gridLines } from './gridLines'
 
-/** Lines across the lot in both directions, at first, first + 1 m, … */
-function gridGeometry(first: number): BufferGeometry {
+/** Lines across the lot in both directions, every `step` metres, leaving out those every `skip`. */
+function gridGeometry(step: number, skip?: number): BufferGeometry {
   // Lines sit at GRID_Y above the group's origin, which glides to the active level's floor.
   const points: number[] = []
-  for (let v = first; v <= LOT_HALF; v += WALL_GRID_STEP) {
+  for (const v of gridLines(step, skip)) {
     points.push(v, GRID_Y, -LOT_HALF, v, GRID_Y, LOT_HALF)
     points.push(-LOT_HALF, GRID_Y, v, LOT_HALF, GRID_Y, v)
   }
@@ -20,8 +21,10 @@ function gridGeometry(first: number): BufferGeometry {
 
 const noRaycast = () => null
 
-function Lines({ first, opacity }: { first: number; opacity: number }) {
-  const geometry = useMemo(() => gridGeometry(first), [first])
+function Lines({ step, skip, opacity }: { step: number; skip?: number; opacity: number }) {
+  const geometry = useMemo(() => gridGeometry(step, skip), [step, skip])
+  // A new grid size builds new lines; the old ones would stay on the GPU.
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <lineSegments geometry={geometry} raycast={noRaycast}>
       <lineBasicMaterial color="#fff8e6" transparent opacity={opacity} depthWrite={false} />
@@ -30,8 +33,10 @@ function Lines({ first, opacity }: { first: number; opacity: number }) {
 }
 
 export function Grid() {
-  // The floor and roof tools snap to half metres, so show them then.
-  const showHalf = useUI((s) => s.tool === 'floor' || s.tool === 'roof')
+  // The lines follow the wall step. The floor and roof tools snap to the points step, so show that
+  // too while they are in hand, where it is finer (SPEC v9 Q16).
+  const sizes = useUI((s) => s.gridSizes)
+  const showFine = useUI((s) => s.tool === 'floor' || s.tool === 'roof') && sizes.shape < sizes.wall
   const groupRef = useRef<Group>(null)
 
   // Glides to the active level's floor at the camera's follow rate, so grid and camera rise together.
@@ -44,8 +49,8 @@ export function Grid() {
 
   return (
     <group ref={groupRef}>
-      <Lines first={-LOT_SIZE / 2} opacity={0.42} />
-      {showHalf ? <Lines first={-LOT_SIZE / 2 + SHAPE_GRID_STEP} opacity={0.2} /> : null}
+      <Lines step={sizes.wall} opacity={0.42} />
+      {showFine ? <Lines step={sizes.shape} skip={sizes.wall} opacity={0.2} /> : null}
     </group>
   )
 }

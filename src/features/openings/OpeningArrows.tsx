@@ -80,9 +80,12 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
   )
 }
 
-/** Under the select tool only; none while the cutaway hides the opening or a move drag stands in for it. */
+/**
+ * Under the select tool and out of edit mode only (SPEC v9 Q4); none while the cutaway hides the opening or a
+ * move drag stands in for it.
+ */
 export function OpeningArrows() {
-  const id = useUI((s) => (s.tool === 'select' && s.selection?.kind === 'opening' ? s.selection.id : null))
+  const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'opening' ? s.selection.id : null))
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const active = useUI((s) => (wall ? s.activeLevelId === wall.levelId : false))

@@ -35,6 +35,8 @@ export function enterView(): void {
   useUI.setState((s) => ({
     viewing: { slice, roofs: true, was },
     tool: 'select',
+    // Edit mode would draw handles; it is not kept for afterwards either (SPEC v9 Q14).
+    editing: false,
     activeLevelId: slice,
     cutaway: 'up',
     selection: null,
@@ -61,6 +63,7 @@ export function leaveView(): void {
   // All at once: setTool and setActiveLevel would each clear the selection being restored.
   useUI.setState({
     viewing: null,
+    editing: false,
     tool,
     activeLevelId: levelOf(doc, activeLevelId).id,
     cutaway,

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
 import { isSimplePolygon } from '../../core/geometry'
 import { useHouse } from '../../core/store'
+import { useToolKey } from '../../core/toolKeys'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { handlePlaneY } from './platformGeometry'
@@ -47,6 +48,12 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
   useEffect(() => {
     if (!enabled) session.current?.end(false)
   }, [enabled])
+  // Escape gives it up too, and says so: in edit mode that press then leaves the mode on (SPEC v9 Q2).
+  useToolKey('Escape', () => {
+    if (!session.current) return false
+    session.current.end(false)
+    return true
+  })
 
   const show = (next: NodeDrag | null) => {
     active.current = next

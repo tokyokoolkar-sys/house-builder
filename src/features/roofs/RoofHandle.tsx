@@ -1,11 +1,13 @@
 // One draggable dot on the selected roof: pointer capture, preview while held,
 // one commit on release. The wall bend handle's behaviour, for any roof change.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Mesh, Vector3, type Intersection, type Raycaster } from 'three'
 import { useToolKey } from '../../core/toolKeys'
 import type { RoofShape } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
+import { handleColor } from '../../scene/handleLook'
+import { HandleRim } from '../../scene/HandleRim'
 import { commitRoof } from './edit'
 import { useRoofDraft } from './roofDraft'
 
@@ -42,7 +44,6 @@ interface RoofHandleProps {
   name: string
   position: Point3
   radius: number
-  color: string
   /** the undo step's label */
   label: string
   /** the roof this pointer position asks for, or null when the ray cannot say */
@@ -51,9 +52,11 @@ interface RoofHandleProps {
   onHover?: (over: boolean) => void
 }
 
-export function RoofHandle({ roof, name, position, radius, color, label, drag, onDoubleClick, onHover }: RoofHandleProps) {
+export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover }: RoofHandleProps) {
   const mesh = useRef<Mesh>(null)
   const session = useRef<Session | null>(null)
+  const [hovered, setHovered] = useState(false)
+  const held = useRoofDraft((s) => s.edit?.handle === name)
 
   // The scale is the mesh's own, so what can be picked grows with what is drawn.
   useFrame(({ camera, size }) => {
@@ -67,7 +70,11 @@ export function RoofHandle({ roof, name, position, radius, color, label, drag, o
 
   // Unmounting (deselect, tool switch, cutaway) abandons a drag.
   useEffect(() => () => session.current?.end(false), [])
-  useToolKey('Escape', () => session.current?.end(false))
+  useToolKey('Escape', () => {
+    if (!session.current) return false
+    session.current.end(false)
+    return true
+  })
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     // The other buttons belong to the camera.
@@ -125,9 +132,13 @@ export function RoofHandle({ roof, name, position, radius, color, label, drag, o
       onPointerMove={onPointerMove}
       onPointerOver={(event) => {
         event.stopPropagation()
+        setHovered(true)
         onHover?.(true)
       }}
-      onPointerOut={() => onHover?.(false)}
+      onPointerOut={() => {
+        setHovered(false)
+        onHover?.(false)
+      }}
       // Otherwise the ground behind hears the click and drops the selection.
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => {
@@ -136,7 +147,8 @@ export function RoofHandle({ roof, name, position, radius, color, label, drag, o
       }}
     >
       <sphereGeometry args={[radius, 20, 14]} />
-      <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+      <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
+      <HandleRim shape="sphere" radius={radius} renderOrder={10} />
     </mesh>
   )
 }

@@ -1,11 +1,12 @@
 import type { ToolId } from '../core/types'
-import { useUI } from '../core/ui'
+import { useEditing, useUI } from '../core/ui'
+import { CardRow } from './CardRow'
 import { GroupCard } from './GroupCard'
 import { selectionPanel, tools } from './tools'
 
 /** Shown for tools that have nothing to choose. */
 const HINTS: Record<ToolId, string> = {
-  select: 'Click a wall, opening, floor, room, roof, column or stair to select it. Del removes it. Right-click a point to remove it.',
+  select: 'Click a wall, opening, floor, room, roof, column or stair to select it. Del removes it. Tab shows its points; right-click one to remove it.',
   wall: 'Drag to draw a straight wall. Ends snap to the grid.',
   room: 'Drag a rectangle to raise four walls.',
   opening: 'Hover a wall and click to place. R flips it.',
@@ -14,6 +15,12 @@ const HINTS: Record<ToolId, string> = {
   paint: 'Click one side of a wall to paint it.',
   column: 'Click to place a steel column.',
   stair: 'Click to place a stair foot, then click the way it climbs.',
+}
+
+/** Says edit mode is on, over whatever the card shows (SPEC v9 Q2). */
+function EditHint() {
+  const editing = useEditing()
+  return editing ? <p className="edit-hint">Edit mode · Tab to leave</p> : null
 }
 
 export function OptionsCard() {
@@ -25,7 +32,9 @@ export function OptionsCard() {
   if (groupSize > 1) {
     return (
       <section className="options-card" aria-label="Group options">
+        <EditHint />
         <h2>{groupSize} selected</h2>
+        <CardRow />
         <GroupCard />
       </section>
     )
@@ -35,7 +44,10 @@ export function OptionsCard() {
   if (panel) {
     return (
       <section className="options-card" aria-label={`${panel.label} options`}>
+        <EditHint />
         <h2>{panel.label}</h2>
+        {/* A room is drawn by its walls: it cannot be turned or duplicated alone. */}
+        {selectedKind === 'room' ? null : <CardRow />}
         <panel.Options />
       </section>
     )
@@ -43,6 +55,7 @@ export function OptionsCard() {
   const { Options } = tool
   return (
     <section className="options-card" aria-label={`${tool.label} options`}>
+      <EditHint />
       <h2>{tool.label}</h2>
       {Options ? <Options /> : <p>{HINTS[tool.id]}</p>}
     </section>

@@ -3,12 +3,12 @@
 import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Color, Group, Mesh, Quaternion, Vector3, type Intersection, type Raycaster } from 'three'
-import { COLOR_POP } from '../core/constants'
+import { Group, Mesh, Quaternion, Vector3, type Intersection, type Raycaster } from 'three'
 import { useToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
+import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from './handleLook'
 
 /** how long an arrow is on screen, whatever the distance */
 export const ARROW_PX = 28
@@ -19,6 +19,8 @@ const SHAFT_LENGTH = 0.62
 const SHAFT_RADIUS = 0.07
 const HEAD_LENGTH = 0.38
 const HEAD_RADIUS = 0.2
+/** how far the dark rim stands out around the arrow, in its own units */
+const RIM = 0.06
 /** the invisible box that takes the pointer: wider than the drawing, so a thin arrow is easy to grab */
 const HIT_WIDTH = 0.55
 /** at most this many steps are tried between the last value allowed and a refused one */
@@ -27,7 +29,6 @@ const MAX_WALK = 400
 const UP = new Vector3(0, 1, 0)
 const seen = new Vector3()
 const centre = new Vector3()
-const LIGHT = `#${new Color(COLOR_POP).lerp(new Color('#ffffff'), 0.45).getHexString()}`
 
 /** Handles are drawn over everything, so they are picked before everything; among them the nearest centre wins. */
 function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
@@ -178,14 +179,23 @@ export function ArrowHandle(props: ArrowHandleProps) {
     setHeld(current.accepted)
   }
 
-  const color = hovered || held !== null ? LIGHT : COLOR_POP
+  const color = handleColor(hovered || held !== null)
   return (
     <group ref={group} position={[at.x, at.y, at.z]} quaternion={turn} renderOrder={10}>
+      {/* The rim: the same arrow a little larger and dark, drawn first, so a white arrow reads on pale plaster. */}
       <mesh position-y={SHAFT_LENGTH / 2} renderOrder={10} raycast={() => null}>
+        <cylinderGeometry args={[SHAFT_RADIUS + RIM, SHAFT_RADIUS + RIM, SHAFT_LENGTH, 12]} />
+        <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+      </mesh>
+      <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={10} raycast={() => null}>
+        <coneGeometry args={[HEAD_RADIUS + RIM * 1.5, HEAD_LENGTH + RIM * 2.5, 16]} />
+        <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+      </mesh>
+      <mesh position-y={SHAFT_LENGTH / 2} renderOrder={11} raycast={() => null}>
         <cylinderGeometry args={[SHAFT_RADIUS, SHAFT_RADIUS, SHAFT_LENGTH, 12]} />
         <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
       </mesh>
-      <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={10} raycast={() => null}>
+      <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={11} raycast={() => null}>
         <coneGeometry args={[HEAD_RADIUS, HEAD_LENGTH, 16]} />
         <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
       </mesh>

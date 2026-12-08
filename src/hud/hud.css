@@ -239,6 +239,28 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Three sizes a row need more room than blur's two buttons. */
+.hud .grid-popover {
+  width: 320px;
+}
+
+.grid-popover .popover-row {
+  grid-template-columns: 72px 1fr;
+}
+
+.grid-popover .popover-row .option-row {
+  grid-column: 2;
+  flex-wrap: nowrap;
+}
+
+/* Edit mode is lit in pop while on, as a chosen tool is (SPEC v9 Q2). */
+.hud .icon-button.edit-button[aria-pressed='true'] {
+  background: var(--pop);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 3px 0 rgb(122 55 25 / 0.5);
+}
+
 /* The storey stack, top left; its card opens beside it. */
 .level-picker {
   position: absolute;
@@ -369,6 +391,31 @@ body {
   height: 28px;
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+/* Rotate left, rotate right, duplicate, delete: one row across the card, whatever the labels. */
+.card-row {
+  flex-wrap: nowrap;
+}
+
+.card-row + * {
+  margin-top: 12px;
+}
+
+.hud .card-row .option-button {
+  flex: 1 1 auto;
+  min-width: 44px;
+  padding-inline: 6px;
+}
+
+.hud .card-row .option-button[aria-label] {
+  font-size: 18px;
+}
+
+.options-card .edit-hint {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* A stepper is one row, minus | value | plus, with 44 px touch targets. */

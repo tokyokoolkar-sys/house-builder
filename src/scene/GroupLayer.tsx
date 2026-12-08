@@ -1,13 +1,13 @@
 // Selecting several objects and moving them together (SPEC v8 Q11–Q15): Shift-click, the box,
-// sliding the group and the turning ring. The rules are in group/gestures; this wires them to the
-// pointer and draws what they say.
+// sliding the group and, in edit mode (SPEC v9 Q7), the turning ring. The rules are in group/gestures;
+// this wires them to the pointer and draws what they say.
 import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { COLOR_POP } from '../core/constants'
 import { usePlacing } from '../core/groupActions'
 import { useHouse } from '../core/store'
 import { useToolKey } from '../core/toolKeys'
-import { useUI } from '../core/ui'
+import { useEditing, useUI } from '../core/ui'
 import { createGestures, groupClip, useGroupDrag, type Gestures, type Pointer } from './group/gestures'
 import { ringOf, type Rect } from './group/math'
 import { TurnRing } from './group/TurnRing'
@@ -103,11 +103,12 @@ export function GroupLayer() {
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => (s.tool === 'select' ? s.selected : null))
   const placing = usePlacing((s) => s.placing !== null)
+  const editing = useEditing()
   const drag = useGroupDrag((s) => s.drag)
   const lit = useGroupDrag((s) => s.ringHover)
   const ring = useMemo(
-    () => (selected && selected.length > 0 && !placing ? ringOf(doc, groupClip(doc, selected)) : null),
-    [doc, selected, placing],
+    () => (editing && selected && selected.length > 0 && !placing ? ringOf(doc, groupClip(doc, selected)) : null),
+    [doc, selected, placing, editing],
   )
   // While the group slides, the ring goes along with the ghost.
   const offset = drag?.placement.offset

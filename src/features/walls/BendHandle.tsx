@@ -1,4 +1,4 @@
-// The handle that bows the selected wall: drag it, or double-click to straighten.
+// The handle that bows the selected wall, in edit mode (SPEC v9 Q7): drag it, or double-click to straighten.
 import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -9,6 +9,8 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Id, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { handleColor } from '../../scene/handleLook'
+import { HandleRim } from '../../scene/HandleRim'
 import { bendLabel, bulgeUnder } from './bend'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
@@ -102,6 +104,8 @@ export function BendHandle({ wall }: { wall: Wall }) {
   // Events can outrun renders, so the handlers read the ref; the state is what is drawn.
   const session = useRef<Session | null>(null)
   const [bulge, setBulge] = useState<number | null>(null)
+  const [hovered, setHovered] = useState(false)
+  const [held, setHeld] = useState(false)
   const bent = useMemo(() => (bulge === null || bulge === wall.bulge ? null : { ...wall, bulge }), [wall, bulge])
   const middle = wallMidpoint(bent ?? wall)
   const handle = useRef<Mesh>(null)
@@ -121,7 +125,11 @@ export function BendHandle({ wall }: { wall: Wall }) {
     return () => useBendStore.setState({ bending: null })
   }, [bent, wall.id])
   useEffect(() => () => session.current?.end(false), [])
-  useToolKey('Escape', () => session.current?.end(false))
+  useToolKey('Escape', () => {
+    if (!session.current) return false
+    session.current.end(false)
+    return true
+  })
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     // The other buttons belong to the camera.
@@ -138,6 +146,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
       setBulge(null)
+      setHeld(false)
       target.releasePointerCapture(event.pointerId)
       if (commit && finished.bulge !== null) applyBend(wall.id, finished.bulge)
     }
@@ -149,6 +158,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
     window.addEventListener('pointerup', released)
     window.addEventListener('pointercancel', cancelled)
     session.current = { bulge: null, end, from: { x: event.clientX, y: event.clientY } }
+    setHeld(true)
   }
 
   const onPointerMove = (event: ThreeEvent<PointerEvent>) => {
@@ -181,6 +191,11 @@ export function BendHandle({ wall }: { wall: Wall }) {
         raycast={raycastFirst}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
+        onPointerOver={(event) => {
+          event.stopPropagation()
+          setHovered(true)
+        }}
+        onPointerOut={() => setHovered(false)}
         // Otherwise the ground behind hears the click and drops the selection.
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => {
@@ -189,7 +204,8 @@ export function BendHandle({ wall }: { wall: Wall }) {
         }}
       >
         <sphereGeometry args={[HANDLE_RADIUS, 24, 16]} />
-        <meshBasicMaterial color={COLOR_POP} transparent depthTest={false} depthWrite={false} />
+        <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
+        <HandleRim shape="sphere" radius={HANDLE_RADIUS} renderOrder={10} />
       </mesh>
     </>
   )

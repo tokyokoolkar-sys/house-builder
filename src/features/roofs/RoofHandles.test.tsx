@@ -1,4 +1,6 @@
-// The selected roof's arrows: which ones each style shows, and that pulling one changes its own value only.
+// The selected roof's handles: which arrows each style shows out of edit mode, the points in it, and that
+// pulling an arrow changes its own value only.
+import { act } from 'react'
 import { Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FINISH } from '../../core/finishes'
@@ -33,11 +35,11 @@ const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
   ...patch,
 })
 
-async function open(shape: RoofShape) {
+async function open(shape: RoofShape, editing = false) {
   const doc = emptyDoc()
   doc.roofs.r = shape
   useHouse.getState().load(doc)
-  useUI.setState({ tool: 'select', selection: { kind: 'roof', id: 'r' }, activeLevelId: 'ground' })
+  useUI.setState({ tool: 'select', editing, selection: { kind: 'roof', id: 'r' }, activeLevelId: 'ground' })
   rig = await mountScene(<RoofHandles />)
 }
 
@@ -46,6 +48,7 @@ const arrows = () =>
     .find((o): o is Object3D => o.name.startsWith('arrow:'))
     .map((o) => o.name.slice('arrow:'.length))
     .sort()
+const pointHandles = () => rig.find((o): o is Object3D => o.name.startsWith('roof-handle:')).map((o) => o.name)
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
@@ -58,27 +61,48 @@ afterEach(async () => {
 })
 
 describe('the arrows of a selected roof', () => {
-  it('gives a flat roof an overhang arrow per edge, a base arrow and a thickness arrow', async () => {
+  it('gives a flat roof an overhang arrow per edge and a thickness arrow, and no base arrow', async () => {
     await open(roof())
-    expect(arrows()).toEqual(['base', 'overhang:0', 'overhang:1', 'overhang:2', 'overhang:3', 'thickness'])
+    expect(arrows()).toEqual(['overhang:0', 'overhang:1', 'overhang:2', 'overhang:3', 'thickness'])
   })
 
   it('gives a gable an arrow per slope instead of a thickness one, and no single ridge or eave handle', async () => {
     await open(roof({ style: 'gable' }))
-    expect(arrows()).toEqual(['base', 'overhang:0', 'overhang:1', 'overhang:2', 'overhang:3', 'pitch:a', 'pitch:b'])
+    expect(arrows()).toEqual(['overhang:0', 'overhang:1', 'overhang:2', 'overhang:3', 'pitch:a', 'pitch:b'])
     expect(rig.find((o): o is Object3D => o.name === 'roof-handle:ridge' || o.name === 'roof-handle:eave')).toHaveLength(0)
   })
 
-  it('gives a cone an arrow on each of its edges, one at its apex and one under it', async () => {
+  it('gives a cone an arrow on each of its edges and one at its apex', async () => {
     await open(roof({ style: 'cone', nodes: [{ x: -2, z: 0 }, { x: 2, z: 0 }], bulges: [2, 2], overhangs: [0.3, 0.3] }))
-    expect(arrows()).toEqual(['base', 'overhang:0', 'overhang:1', 'pitch'])
+    expect(arrows()).toEqual(['overhang:0', 'overhang:1', 'pitch'])
   })
 
-  it('keeps the corner points, and the bend points of a flat roof', async () => {
+  it('shows no points or bend spheres out of edit mode', async () => {
     await open(roof())
-    const handles = rig.find((o): o is Object3D => o.name.startsWith('roof-handle:')).map((o) => o.name)
+    expect(pointHandles()).toEqual([])
+  })
+})
+
+describe('a selected roof in edit mode', () => {
+  it('shows the corner points and the bend points of a flat roof, and no arrows', async () => {
+    await open(roof(), true)
+    const handles = pointHandles()
     expect(handles.filter((n) => n.startsWith('roof-handle:node:'))).toHaveLength(4)
     expect(handles.filter((n) => n.startsWith('roof-handle:edge:'))).toHaveLength(4)
+    expect(arrows()).toEqual([])
+  })
+
+  it('gives a gable its points but no bend spheres', async () => {
+    await open(roof({ style: 'gable' }), true)
+    expect(pointHandles().sort()).toEqual(['roof-handle:node:0', 'roof-handle:node:1', 'roof-handle:node:2', 'roof-handle:node:3'])
+  })
+
+  it('swaps the arrows for the points as edit mode is switched on, and back', async () => {
+    await open(roof())
+    await act(async () => useUI.getState().setEditing(true))
+    expect([arrows().length, pointHandles().length]).toEqual([0, 8])
+    await act(async () => useUI.getState().setEditing(false))
+    expect([arrows().length, pointHandles().length]).toEqual([5, 0])
   })
 })
 

@@ -64,9 +64,9 @@ function Arrow({ floor }: { floor: FloorShape }) {
   )
 }
 
-/** Under the select tool only; keyed, so a drag never carries over to another floor. */
+/** Under the select tool and out of edit mode only (SPEC v9 Q4); keyed, so a drag never carries over to another floor. */
 export function FloorArrows() {
-  const id = useUI((s) => (s.tool === 'select' && s.selection?.kind === 'floor' ? s.selection.id : null))
+  const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'floor' ? s.selection.id : null))
   const floor = useHouse((s) => (id === null ? undefined : s.doc.floors[id]))
   return floor ? <Arrow key={floor.id} floor={floor} /> : null
 }

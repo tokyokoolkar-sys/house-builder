@@ -1,23 +1,21 @@
-// The selected roof's handles: its points (hover to mark one, drag to move it), the middle of each
-// edge (drag to bend, double-click to straighten), and its arrows (SPEC v7 Q13–Q15): an overhang
-// arrow on every edge, a pitch arrow on each gable slope or a cone's apex, the base height under
-// the roof and, on a flat one, its thickness on top.
+// The selected roof's handles. In edit mode (SPEC v9 Q7) its points (hover to mark one, drag to move
+// it) and the middle of each edge (drag to bend, double-click to straighten). Otherwise its arrows
+// (SPEC v7 Q13–Q15): an overhang arrow on every edge, a pitch arrow on each gable slope or a cone's
+// apex and, on a flat one, its thickness on top. The base height has no arrow (SPEC v9 Q4): the card keeps it.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { Plane, Vector3 } from 'three'
-import { COLOR_POP } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { RoofShape, Vec2 } from '../../core/types'
-import { useUI } from '../../core/ui'
+import { useEditing, useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import type { Point3, ValueRule } from '../../scene/arrowMath'
 import { curveLength, curvePointAt } from '../walls'
 import { snapInHouse } from './draft'
 import { commitRoof } from './edit'
 import { edgeSupports } from './edgeSupports'
-import { apexArrow, baseArrow, gablePitchArrow, overhangArrow, pitchAfterDrag, thicknessArrow, type ArrowSpec } from './arrows'
+import { apexArrow, gablePitchArrow, overhangArrow, pitchAfterDrag, thicknessArrow, type ArrowSpec } from './arrows'
 import {
-  BASE_RULE,
   OVERHANG_RULE,
   PITCH_RULE,
   THICKNESS_RULE,
@@ -33,7 +31,6 @@ import { RoofHandle } from './RoofHandle'
 
 const NODE_RADIUS = 0.13
 const EDGE_RADIUS = 0.11
-const CREAM = '#fbf4e6'
 
 // The drag plane for points and edges: level with them, so they stay under the cursor.
 const level = new Plane(new Vector3(0, 1, 0), 0)
@@ -64,8 +61,6 @@ function clearHover(id: string, index: number): void {
 
 function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: RoofShape; base: number; index: number }) {
   const { id } = roof
-  const hovered = useUI((s) => s.hoveredNode?.kind === 'roof' && s.hoveredNode.id === id && s.hoveredNode.index === index)
-  const dragged = useRoofDraft((s) => s.edit?.handle === `node:${index}`)
   // R3F sends no pointer-out for an object that is removed (hidden, deselected, deleted), so clear it here.
   useEffect(() => () => clearHover(id, index), [id, index])
   const p = shown.nodes[index]
@@ -75,7 +70,6 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
       name={`node:${index}`}
       position={{ x: p.x, y: base, z: p.z }}
       radius={NODE_RADIUS}
-      color={hovered || dragged ? COLOR_POP : CREAM}
       label="Move roof point"
       drag={dragNode(index)}
       onHover={(over) => (over ? useUI.getState().setHoveredNode({ kind: 'roof', id, index }) : clearHover(id, index))}
@@ -85,7 +79,7 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
 
 interface RoofArrowProps {
   roof: RoofShape
-  /** names the arrow among the roof's: "overhang:2", "pitch:a", "base" */
+  /** names the arrow among the roof's: "overhang:2", "pitch:a", "thickness" */
   name: string
   spec: ArrowSpec
   value: number
@@ -206,22 +200,6 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
     )
   }
 
-  arrows.push(
-    <RoofArrow
-      key="base"
-      roof={roof}
-      name="base"
-      spec={baseArrow(shown, base)}
-      value={shown.baseOffset}
-      rule={BASE_RULE}
-      format={metres}
-      label="Change roof base height"
-      apply={field('baseOffset')}
-      // The arrow points down: pulling along it lowers the roof.
-      valueAt={(along, start) => start - along}
-    />,
-  )
-
   const thickness = thicknessArrow(shown, base)
   if (thickness && placed(thickness)) {
     arrows.push(
@@ -241,10 +219,8 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
   return <>{arrows}</>
 }
 
-function Handles({ roof }: { roof: RoofShape }) {
-  const shown = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : roof))
-  // Read from the store, not the draft: a level's height can change while the roof is selected.
-  const base = useHouse((s) => baseOf(shown, s.doc))
+/** The points and bend spheres, for edit mode. */
+function PointHandles({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; base: number }) {
   return (
     <>
       {shown.nodes.map((_, index) => (
@@ -263,16 +239,23 @@ function Handles({ roof }: { roof: RoofShape }) {
                 name={`edge:${index}`}
                 position={{ x: middle.x, y: base, z: middle.z }}
                 radius={EDGE_RADIUS}
-                color={COLOR_POP}
                 label="Bend roof edge"
                 drag={dragEdge(index)}
                 onDoubleClick={() => commitRoof('Bend roof edge', roof, withBulge(roof, index, 0))}
               />
             )
           })}
-      <RoofArrows roof={roof} shown={shown} base={base} />
     </>
   )
+}
+
+function Handles({ roof }: { roof: RoofShape }) {
+  const shown = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : roof))
+  // Read from the store, not the draft: a level's height can change while the roof is selected.
+  const base = useHouse((s) => baseOf(shown, s.doc))
+  const editing = useEditing()
+  // Switching mode unmounts the other set, which abandons a drag in it.
+  return editing ? <PointHandles roof={roof} shown={shown} base={base} /> : <RoofArrows roof={roof} shown={shown} base={base} />
 }
 
 /** Mounted only in the select tool. */

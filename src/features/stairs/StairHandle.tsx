@@ -1,12 +1,12 @@
 // The selected stair's rotate handle: a ring arrow above its head. A click turns the stair a quarter about its foot.
 // It is drawn over everything and picked first, so neither the stair nor the floor above hides it.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Group, Mesh, Vector3, type Intersection, type Raycaster } from 'three'
-import { COLOR_POP } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { stairDirection, stairLength } from '../../core/stairs'
 import type { Stair } from '../../core/types'
+import { handleColor } from '../../scene/handleLook'
 import { CLICK_SLOP_PX, useStairDrag } from './stairDrag'
 import { rotateStair } from './stairEdit'
 
@@ -29,8 +29,8 @@ function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection
   for (const found of own) intersects.push({ ...found, distance: 0 })
 }
 
-function Overlay() {
-  return <meshBasicMaterial color={COLOR_POP} depthTest={false} depthWrite={false} />
+function Overlay({ lit }: { lit: boolean }) {
+  return <meshBasicMaterial color={handleColor(lit)} depthTest={false} depthWrite={false} />
 }
 
 export function StairHandle({ stair }: { stair: Stair }) {
@@ -38,6 +38,7 @@ export function StairHandle({ stair }: { stair: Stair }) {
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
   const { base, climb: height, relation } = useLevelPlace(stair.levelId)
   const group = useRef<Group>(null)
+  const [hovered, setHovered] = useState(false)
   useFrame(({ camera, size }) => {
     const handle = group.current
     if (!handle) return
@@ -58,7 +59,16 @@ export function StairHandle({ stair }: { stair: Stair }) {
 
   return (
     <group ref={group} position={[drawn.at.x + along.x * length, base + height + LIFT, drawn.at.z + along.z * length]}>
-      <mesh raycast={raycastFirst} onClick={turn} onPointerDown={(event) => event.stopPropagation()}>
+      <mesh
+        raycast={raycastFirst}
+        onClick={turn}
+        onPointerDown={(event) => event.stopPropagation()}
+        onPointerOver={(event) => {
+          event.stopPropagation()
+          setHovered(true)
+        }}
+        onPointerOut={() => setHovered(false)}
+      >
         <sphereGeometry args={[HIT_RADIUS, 16, 12]} />
         <meshBasicMaterial visible={false} />
       </mesh>
@@ -66,11 +76,11 @@ export function StairHandle({ stair }: { stair: Stair }) {
       <group rotation-x={Math.PI / 2}>
         <mesh renderOrder={10} raycast={noRaycast}>
           <torusGeometry args={[RING_RADIUS, RING_TUBE, 10, 32, RING_ARC]} />
-          <Overlay />
+          <Overlay lit={hovered} />
         </mesh>
         <mesh position={[0, -RING_RADIUS, 0]} rotation-z={-Math.PI / 2} renderOrder={10} raycast={noRaycast}>
           <coneGeometry args={[RING_TUBE * 2.5, RING_TUBE * 4, 16]} />
-          <Overlay />
+          <Overlay lit={hovered} />
         </mesh>
       </group>
     </group>

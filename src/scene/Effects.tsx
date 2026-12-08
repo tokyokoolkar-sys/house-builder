@@ -3,7 +3,6 @@ import { DepthOfField, EffectComposer, Noise, Outline, ToneMapping } from '@reac
 import { BlendFunction, KernelSize, ToneMappingMode, type DepthOfFieldEffect, type OutlineEffect } from 'postprocessing'
 import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
-import { COLOR_POP } from '../core/constants'
 import { useUI } from '../core/ui'
 import { HoverTracker } from './highlight/HoverTracker'
 import { OutlineSelection } from './highlight/OutlineSelection'
@@ -17,6 +16,8 @@ const FOCUS_RATE = 10
 const FOCUS_RANGE_RATIO = 0.3
 /** the hovered object's glow: COLOR_POP, lighter */
 const HOVER_COLOR = '#f0a985'
+/** the selected object's edge: a thin white line (SPEC v9 Q3) */
+const SELECTED_COLOR = '#ffffff'
 /** hidden edges: the same hues, dimmer, so a covered object still shows where it is */
 const HIDDEN_COLOR = '#9a5a40'
 const HIDDEN_HOVER_COLOR = '#b08d7c'
@@ -58,7 +59,8 @@ export function Effects() {
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
         {/* After tone mapping, so the glow keeps its hue. Both stay mounted, empty or not.
             Screen blending: alpha blending squares the soft edge (colour and alpha are both scaled by it),
-            which left no visible line at all in the browser. The edge is soft, so the strength is set high. */}
+            which left no visible line at all in the browser. The hover edge is soft, so its strength is set high;
+            the selected edge is white and low, to read as a thin line (SPEC v9 Q3). */}
         <Outline
           ref={setSoft}
           selectionLayer={11}
@@ -73,9 +75,9 @@ export function Effects() {
           ref={setStrong}
           selectionLayer={10}
           blendFunction={BlendFunction.SCREEN}
-          visibleEdgeColor={COLOR_POP}
+          visibleEdgeColor={SELECTED_COLOR}
           hiddenEdgeColor={HIDDEN_COLOR}
-          edgeStrength={8}
+          edgeStrength={3}
           kernelSize={KernelSize.SMALL}
           blur
         />

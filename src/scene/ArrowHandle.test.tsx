@@ -1,12 +1,14 @@
 // The shared arrow: drag along its line, snap, refuse, commit once, cancel.
-import { Object3D } from 'three'
+import { MeshBasicMaterial, Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { COLOR_POP, HANDLE_COLOR } from '../core/constants'
 import { useUI } from '../core/ui'
 import { emitToolKey } from '../core/toolKeys'
 import { groundSubscribers } from './groundPointer'
-import { mountScene, type Rig, type World } from '../features/walls/testRig'
+import { isMesh, mountScene, type Rig, type World } from '../features/walls/testRig'
 import { ArrowHandle, type ArrowHandleProps } from './ArrowHandle'
 import { METRE_STEPS } from './arrowMath'
+import { HANDLE_RIM_COLOR } from './handleLook'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
 
@@ -101,5 +103,20 @@ describe('ArrowHandle', () => {
     await drag([[3, 0, 0]], { release: false })
     emitToolKey('Escape')
     expect(onEnd).toHaveBeenLastCalledWith(null)
+  })
+
+  it('is white with a dark rim at rest, and pop while held', async () => {
+    await open()
+    const colours = () =>
+      rig
+        .find(isMesh)
+        .filter((mesh) => mesh.renderOrder === 11)
+        .map((mesh) => `#${(mesh.material as MeshBasicMaterial).color.getHexString()}`)
+    expect(colours()).toEqual([HANDLE_COLOR, HANDLE_COLOR])
+    const rims = rig.find(isMesh).filter((mesh) => mesh.renderOrder === 10 && mesh.name === '')
+    expect(rims.map((mesh) => `#${(mesh.material as MeshBasicMaterial).color.getHexString()}`)).toEqual([HANDLE_RIM_COLOR, HANDLE_RIM_COLOR])
+    await drag([[3, 0, 0]], { release: false })
+    expect(colours()).toEqual([COLOR_POP, COLOR_POP])
+    emitToolKey('Escape')
   })
 })

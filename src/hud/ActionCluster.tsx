@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { isLotEmpty } from '../core/bulldoze'
-import { BLUR_MAX, BLUR_MIN, BLUR_STEP } from '../core/constants'
+import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { exportDoc, importFile } from '../core/save'
 import { useHouse } from '../core/store'
 import type { CutawayMode } from '../core/types'
@@ -11,6 +11,7 @@ import {
   blurIcon,
   bulldozeIcon,
   cutawayIcons,
+  editIcon,
   exportIcon,
   gridIcon,
   importIcon,
@@ -91,8 +92,8 @@ function BlurPopover({ onClose }: { onClose: () => void }) {
   )
 }
 
-function BlurButton() {
-  const focusBlur = useUI((s) => s.focusBlur)
+/** A button's popover: open or not, and the element a press must land outside of to close it. */
+function usePopover() {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   // A press anywhere else closes the popover.
@@ -104,6 +105,12 @@ function BlurButton() {
     document.addEventListener('pointerdown', onDown)
     return () => document.removeEventListener('pointerdown', onDown)
   }, [open])
+  return { open, setOpen, root }
+}
+
+function BlurButton() {
+  const focusBlur = useUI((s) => s.focusBlur)
+  const { open, setOpen, root } = usePopover()
   return (
     <div className="popover-anchor" ref={root}>
       <button
@@ -122,19 +129,90 @@ function BlurButton() {
   )
 }
 
+/** "0.25 m" */
+const sizeLabel = (metres: number) => `${metres} m`
+
+/** The grid button opens this: shown or not, and the two snapping steps (SPEC v9 Q15). G still toggles. */
+export function GridPopover({ onClose }: { onClose: () => void }) {
+  const gridShown = useUI((s) => s.gridShown)
+  const sizes = useUI((s) => s.gridSizes)
+  const { toggleGrid, setGridSizes } = useUI.getState()
+  return (
+    <section className="blur-popover grid-popover level-card" aria-label="Grid" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
+      <div className="popover-row">
+        <span>Show grid</span>
+        <div className="option-row">
+          <OptionButton selected={!gridShown} onClick={() => gridShown && toggleGrid()}>
+            Off
+          </OptionButton>
+          <OptionButton selected={gridShown} onClick={() => gridShown || toggleGrid()}>
+            On
+          </OptionButton>
+        </div>
+      </div>
+      <div className="popover-row">
+        <span>Walls</span>
+        <div className="option-row">
+          {WALL_GRID_SIZES.map((wall) => (
+            <OptionButton key={wall} selected={sizes.wall === wall} onClick={() => setGridSizes({ wall })}>
+              {sizeLabel(wall)}
+            </OptionButton>
+          ))}
+        </div>
+      </div>
+      <div className="popover-row">
+        <span>Points</span>
+        <div className="option-row">
+          {SHAPE_GRID_SIZES.map((shape) => (
+            <OptionButton key={shape} selected={sizes.shape === shape} onClick={() => setGridSizes({ shape })}>
+              {sizeLabel(shape)}
+            </OptionButton>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function GridButton() {
   const gridShown = useUI((s) => s.gridShown)
+  const { open, setOpen, root } = usePopover()
   return (
-    <button
-      type="button"
-      className="icon-button"
-      aria-label="Grid"
-      aria-pressed={gridShown}
-      title="Show the grid (G); snapping works either way"
-      onClick={() => useUI.getState().toggleGrid()}
-    >
-      {gridIcon}
-    </button>
+    <div className="popover-anchor" ref={root}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Grid"
+        aria-pressed={gridShown}
+        aria-expanded={open}
+        title="Grid: shown or not, and its sizes (G toggles); snapping works either way"
+        onClick={() => setOpen(!open)}
+      >
+        {gridIcon}
+      </button>
+      {open && <GridPopover onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+/** Edit mode's switch (SPEC v9 Q2), under the select tool only; Tab does the same. */
+function EditButton() {
+  const select = useUI((s) => s.tool === 'select')
+  const editing = useUI((s) => s.editing)
+  if (!select) return null
+  return (
+    <div className="cluster-group">
+      <button
+        type="button"
+        className="icon-button edit-button"
+        aria-label="Edit"
+        aria-pressed={editing}
+        title="Edit mode: points, bends and turning (Tab)"
+        onClick={() => useUI.getState().setEditing(!editing)}
+      >
+        {editIcon}
+      </button>
+    </div>
   )
 }
 
@@ -235,7 +313,8 @@ export function ActionCluster() {
     )
   }
   return (
-    <div className="cluster glass" role="group" aria-label="History, view and file">
+    <div className="cluster glass" role="group" aria-label="Edit, history, view and file">
+      <EditButton />
       <HistoryButtons />
       <ViewButtons />
       <FileButtons />

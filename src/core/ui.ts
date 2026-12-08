@@ -11,9 +11,13 @@ import {
   ROOF_PITCH_MAX,
   ROOF_PITCH_MIN,
   ROOF_SLAB_DEFAULT,
+  SHAPE_GRID_SIZES,
+  SHAPE_GRID_STEP,
   TOAST_ACTION_MS,
   TOAST_MS,
   GROUND_LEVEL_ID,
+  WALL_GRID_SIZES,
+  WALL_GRID_STEP,
   WALL_HEIGHT,
 } from './constants'
 import type {
@@ -49,6 +53,10 @@ export interface Toast {
 export type RoofSettings = { overhang: number } & Pick<RoofShape, 'baseOffset' | 'slabThickness'>
 export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height'>
 export type FloorSettings = Pick<FloorShape, 'height' | 'sideFinish'>
+export interface GridSizes {
+  wall: (typeof WALL_GRID_SIZES)[number]
+  shape: (typeof SHAPE_GRID_SIZES)[number]
+}
 
 /** View mode's state (SPEC v8.1 Q6). `was` is what editing goes back to on leaving. */
 export interface Viewing {
@@ -72,6 +80,13 @@ interface UIState {
   blurStrength: number
   /** whether the build grid is drawn; snapping works either way (SPEC v8.1 Q3) */
   gridShown: boolean
+  /** the snapping steps in metres: wall and room tools, and points (SPEC v9 Q15); not stored */
+  gridSizes: GridSizes
+  /**
+   * Edit mode (SPEC v9 Q2): the precise handles (points, bend spheres, the turning ring) in place of
+   * the size arrows. Only means something under the select tool: read it through useEditing.
+   */
+  editing: boolean
   /**
    * View mode (SPEC v8.1 Q6): every level up to `slice` shown, nothing editable; null while editing.
    * Entered and left only through `enterView` / `leaveView` (features/view).
@@ -128,6 +143,8 @@ interface UIState {
   /** Also switches blur on. */
   setBlurStrength: (strength: number) => void
   toggleGrid: () => void
+  setGridSizes: (patch: Partial<GridSizes>) => void
+  setEditing: (on: boolean) => void
   toggleTopDown: () => void
   /** Selects exactly this one object (or nothing). */
   setSelection: (selection: Selection | null) => void
@@ -162,6 +179,8 @@ export const useUI = create<UIState>()((set) => ({
   focusBlur: false,
   blurStrength: BLUR_DEFAULT,
   gridShown: true,
+  gridSizes: { wall: WALL_GRID_STEP, shape: SHAPE_GRID_STEP },
+  editing: false,
   viewing: null,
   topDown: false,
   selection: null,
@@ -194,8 +213,9 @@ export const useUI = create<UIState>()((set) => ({
   toasts: [],
 
   // Selection and hover belong to the tool that made them; carrying them over
-  // would let Del remove something the new tool does not highlight.
-  setTool: (tool) => set((s) => (s.tool === tool ? s : { tool, selection: null, selected: [], hoveredNode: null })),
+  // would let Del remove something the new tool does not highlight. Edit mode is the select tool's.
+  setTool: (tool) =>
+    set((s) => (s.tool === tool ? s : { tool, editing: false, selection: null, selected: [], hoveredNode: null })),
   setActiveLevel: (activeLevelId) =>
     set((s) => (s.activeLevelId === activeLevelId ? s : { activeLevelId, selection: null, selected: [], hoveredNode: null })),
   setCutaway: (cutaway) => set({ cutaway }),
@@ -207,6 +227,8 @@ export const useUI = create<UIState>()((set) => ({
   setBlurStrength: (strength) =>
     set({ focusBlur: true, blurStrength: Math.min(BLUR_MAX, Math.max(BLUR_MIN, strength)) }),
   toggleGrid: () => set((s) => ({ gridShown: !s.gridShown })),
+  setGridSizes: (patch) => set((s) => ({ gridSizes: { ...s.gridSizes, ...patch } })),
+  setEditing: (editing) => set({ editing }),
   toggleTopDown: () => set((s) => ({ topDown: !s.topDown })),
   setSelection: (selection) => set({ selection, selected: selection ? [selection] : [] }),
   setSelected: (selected) => set({ selected, selection: selected.length === 1 ? selected[0] : null }),
@@ -245,6 +267,12 @@ export const useUI = create<UIState>()((set) => ({
     setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), action ? TOAST_ACTION_MS : TOAST_MS)
   },
 }))
+
+/** Whether edit mode is on (SPEC v9 Q2): it belongs to the select tool. */
+export const isEditing = (s: Pick<UIState, 'tool' | 'editing'>) => s.tool === 'select' && s.editing
+
+/** Whether edit mode is on: the precise handles show, the size arrows do not. */
+export const useEditing = (): boolean => useUI(isEditing)
 
 /** Whether `selection` names exactly what `selected` holds. */
 const inStep = ({ selection, selected }: Pick<UIState, 'selection' | 'selected'>) =>

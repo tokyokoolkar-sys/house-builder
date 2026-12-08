@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import { useUI } from '../../core/ui'
+import { useEditing, useUI } from '../../core/ui'
 import { ColumnArrows } from './ColumnArrows'
 import { ColumnMeshes } from './ColumnMeshes'
 import { ColumnTool } from './ColumnTool'
@@ -20,7 +20,9 @@ function SelectedColumn() {
 
   const id = useUI((s) => (s.selection?.kind === 'column' ? s.selection.id : undefined))
   const column = useHouse((s) => (id ? s.doc.columns[id] : undefined))
-  return column ? <ColumnArrows column={column} /> : null
+  // Size arrows are build mode's (SPEC v9 Q4).
+  const editing = useEditing()
+  return column && !editing ? <ColumnArrows column={column} /> : null
 }
 
 export function ColumnsLayer() {

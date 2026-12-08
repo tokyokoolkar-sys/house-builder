@@ -1,14 +1,16 @@
 // The saved voids: their railings, the surface that selects one, and while one is selected its
-// outline and node handles. The hole itself is cut by the floors' slabs.
+// outline and, in edit mode, its node handles. The hole itself is cut by the floors' slabs.
 import { Line } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { DoubleSide } from 'three'
-import { COLOR_POP, FLOOR_Y } from '../../core/constants'
+import { FLOOR_Y, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HoveredNode, Id, Vec2, Void } from '../../core/types'
-import { useUI } from '../../core/ui'
+import { useEditing, useUI } from '../../core/ui'
+import { handleColor } from '../../scene/handleLook'
+import { HandleRim } from '../../scene/HandleRim'
 import { useFloorGeometry } from '../floors/floorGeometry'
 import { previewMaterial } from '../floors/materials'
 import { Railing } from './RailingMeshes'
@@ -45,7 +47,7 @@ function PickSurface({ id, nodes }: { id: Id; nodes: readonly Vec2[] }) {
 const isHovering = (hovered: HoveredNode | null, id: Id, index: number) =>
   hovered?.kind === 'void' && hovered.id === id && hovered.index === index
 
-function Handle({ id, index, at, handlers }: { id: Id; index: number; at: Vec2; handlers: NodeHandlers }) {
+function Handle({ id, index, at, held, handlers }: { id: Id; index: number; at: Vec2; held: boolean; handlers: NodeHandlers }) {
   const hovered = useUI((s) => isHovering(s.hoveredNode, id, index))
 
   // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover behind.
@@ -62,6 +64,7 @@ function Handle({ id, index, at, handlers }: { id: Id; index: number; at: Vec2; 
       position={[at.x, HANDLE_Y, at.z]}
       rotation-x={-Math.PI / 2}
       scale={hovered ? HANDLE_HOVER_SCALE : 1}
+      renderOrder={10}
       onPointerDown={handlers.onPointerDown}
       onPointerMove={handlers.onPointerMove}
       onPointerOver={(event) => {
@@ -77,26 +80,39 @@ function Handle({ id, index, at, handlers }: { id: Id; index: number; at: Vec2; 
       onClick={(event) => event.stopPropagation()}
     >
       <circleGeometry args={[HANDLE_RADIUS, 24]} />
-      <meshBasicMaterial color={COLOR_POP} depthTest={false} />
+      {/* Transparent, as its rim is, so the rim draws first. */}
+      <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
+      <HandleRim shape="circle" radius={HANDLE_RADIUS} renderOrder={10} />
     </mesh>
   )
 }
 
-/** The pop outline and the handles of the selected void, with the shape being dragged filled in. */
-function Selected({ shape }: { shape: Void }) {
+/** The outline of the selected void. */
+function Outline({ nodes }: { nodes: readonly Vec2[] }) {
+  const outline = useMemo(() => [...nodes, nodes[0]].map(({ x, z }) => [x, OUTLINE_Y, z] as [number, number, number]), [nodes])
+  // Over everything, as the handles are: a void's edges often lie on walls, which would hide it.
+  return <Line points={outline} color={HANDLE_COLOR} lineWidth={3} depthTest={false} renderOrder={1} raycast={noRaycast} />
+}
+
+/** Edit mode's handles on the selected void, with its outline and the shape being dragged filled in. */
+function Points({ shape }: { shape: Void }) {
   const { drag, handlersFor } = useVoidDrag(shape)
   const nodes = drag ? drag.nodes : shape.nodes
-  const outline = useMemo(() => [...nodes, nodes[0]].map(({ x, z }) => [x, OUTLINE_Y, z] as [number, number, number]), [nodes])
   return (
     <>
       {drag ? <DragFill nodes={nodes} invalid={!drag.valid} /> : null}
-      {/* Over everything, as the handles are: a void's edges often lie on walls, which would hide it. */}
-      <Line points={outline} color={COLOR_POP} lineWidth={3} depthTest={false} renderOrder={1} raycast={noRaycast} />
+      <Outline nodes={nodes} />
       {nodes.map((node, index) => (
-        <Handle key={index} id={shape.id} index={index} at={node} handlers={handlersFor(index)} />
+        <Handle key={index} id={shape.id} index={index} at={node} held={drag?.index === index} handlers={handlersFor(index)} />
       ))}
     </>
   )
+}
+
+/** The selected void: its outline, and its points in edit mode (SPEC v9 Q7). Leaving edit mode abandons a drag. */
+function Selected({ shape }: { shape: Void }) {
+  const editing = useEditing()
+  return editing ? <Points shape={shape} /> : <Outline nodes={shape.nodes} />
 }
 
 function DragFill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) {

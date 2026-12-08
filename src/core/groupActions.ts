@@ -1,9 +1,9 @@
 // The group's actions (SPEC v8 Q13–Q18), shared by the gizmo, the group card and the clipboard.
 import { create } from 'zustand'
 import { polyline } from '../features/walls/arc'
-import { extractGroup, insertClip, type Clip, type InsertOptions, type Placement } from './group'
+import { extractGroup, insertClip, isEmptyClip, type Clip, type InsertOptions, type Placement } from './group'
 import { useHouse } from './store'
-import type { Id, Vec2 } from './types'
+import type { HouseDoc, Id, Selection, Vec2 } from './types'
 import { useUI } from './ui'
 
 /** Every point of the clip's plan: wall curves, outlines, column and stair feet, room pins. */
@@ -58,6 +58,23 @@ export function rotateGroup(angle: number): boolean {
   const { clip } = selectedClip()
   return commitClip('Rotate', clip, { centre: clipCentre(clip), angle }, { replace: true })
 }
+
+/**
+ * Whether the selection has something to turn (SPEC v9 Q8): a lone room is drawn by its walls, and a
+ * door or window turns with its wall, so neither turns alone.
+ */
+export function canTurn(doc: HouseDoc, selected: readonly Selection[]): boolean {
+  if (selected.length === 1 && selected[0].kind === 'room') return false
+  return !isEmptyClip(extractGroup(doc, selected).clip)
+}
+
+export const canTurnSelection = () => canTurn(useHouse.getState().doc, useUI.getState().selected)
+
+/**
+ * A quarter turn of the selection, seen from above. With +x to the right, +z runs down the screen, so a
+ * positive angle (+x toward +z) turns clockwise: right.
+ */
+export const turnSelection = (way: 'left' | 'right') => rotateGroup(way === 'right' ? Math.PI / 2 : -Math.PI / 2)
 
 /** 'x' mirrors left↔right (across the line along z), 'z' front↔back. */
 export function mirrorGroup(mirror: 'x' | 'z'): boolean {

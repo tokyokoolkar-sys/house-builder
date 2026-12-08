@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { WALL_GRID_STEP } from '../../core/constants'
+import { useUI } from '../../core/ui'
 import { dragEnd, ghostLabel, roomSegments, snapPoint, wallSegments } from './drawing'
 import { at, wall } from './testDocs'
 import { wallLeftNormal } from './wallMath'
@@ -120,5 +122,24 @@ describe('ghostLabel', () => {
 
   it('gives a room its width and depth', () => {
     expect(ghostLabel('room', at(2, 2), at(-2, -1))).toBe('4 × 3 m')
+  })
+})
+
+describe('the wall grid size (SPEC v9 Q15)', () => {
+  afterEach(() => useUI.getState().setGridSizes({ wall: WALL_GRID_STEP }))
+
+  it('snaps ends to half metres, and to quarters', () => {
+    useUI.getState().setGridSizes({ wall: 0.5 })
+    expect(snapPoint(at(1.3, -2.6))).toEqual(at(1.5, -2.5))
+    useUI.getState().setGridSizes({ wall: 0.25 })
+    expect(snapPoint(at(1.3, -2.6))).toEqual(at(1.25, -2.5))
+  })
+
+  it('steps along a ray by the size, and still stops on the lot', () => {
+    useUI.getState().setGridSizes({ wall: 0.5 })
+    expect(dragEnd('wall', at(0, 0), at(3.2, 0.9))).toEqual(at(3, 0))
+    expect(dragEnd('wall', at(0, 0), at(1.8, 1.65))).toEqual(at(1.5, 1.5))
+    expect(dragEnd('wall', at(11, 0), at(14, 0))).toEqual(at(12, 0))
+    expect(dragEnd('room', at(0, 0), at(3.3, 1.8))).toEqual(at(3.5, 2))
   })
 })

@@ -2,7 +2,8 @@
 import { act, useEffect, type ReactElement } from 'react'
 import { Mesh, Texture, type BoxGeometry, type Color, type MeshStandardMaterial } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COLOR_POP, FLOOR_Y, RAILING_HEIGHT } from '../../core/constants'
+import { FLOOR_Y, HANDLE_COLOR, RAILING_HEIGHT } from '../../core/constants'
+import { handleKeyDown } from '../../core/keyboard'
 import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
@@ -78,7 +79,7 @@ const picks = () => rig.find(isMesh).filter((m) => m.name === 'void-pick')
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
-  useUI.setState({ tool: 'select', floorMode: 'floor', selection: null, hoveredNode: null, toasts: [], activeLevelId: 'ground' })
+  useUI.setState({ tool: 'select', editing: false, floorMode: 'floor', selection: null, hoveredNode: null, toasts: [], activeLevelId: 'ground' })
 })
 afterEach(async () => {
   await rig.unmount()
@@ -179,6 +180,19 @@ describe('drawing a void', () => {
 })
 
 describe('selecting a void', () => {
+  // In edit mode, where a selected void shows its points (SPEC v9 Q7).
+  beforeEach(() => useUI.setState({ editing: true }))
+
+  it('shows its outline but no points out of edit mode', async () => {
+    useUI.setState({ editing: false })
+    await open()
+    await clicks(on(0.5, 0.5))
+    expect(rig.find(isMesh).filter((m) => m.type === 'Line2')).toHaveLength(1)
+    expect(circles()).toHaveLength(0)
+    await act(async () => useUI.getState().setEditing(true))
+    expect(circles()).toHaveLength(4)
+  })
+
   it('selects it by a click inside its outline, and only inside', async () => {
     await open()
     await clicks(on(2, 1.5))
@@ -221,7 +235,7 @@ describe('selecting a void', () => {
     }
   })
 
-  it('outlines the selected void in the pop colour, over the walls that would hide it', async () => {
+  it('outlines the selected void in the handle white, over the walls that would hide it', async () => {
     await open()
     const lines = () => rig.find(isMesh).filter((m) => m.type === 'Line2')
     expect(lines()).toHaveLength(0)
@@ -230,7 +244,7 @@ describe('selecting a void', () => {
       color: Color
       depthTest: boolean
     }
-    expect(`#${material.color.getHexString()}`).toBe(COLOR_POP)
+    expect(`#${material.color.getHexString()}`).toBe(HANDLE_COLOR)
     expect(material.depthTest).toBe(false)
   })
 
@@ -248,6 +262,18 @@ describe('selecting a void', () => {
     await release()
     expect(voids()[0].nodes[2]).toEqual({ x: 2, z: 1.5 })
     expect(labels()).toEqual(['Move void point'])
+  })
+
+  it('gives a point drag up on Escape, staying in edit mode until the next Escape', async () => {
+    await open()
+    await dragCorner(on(2.1, 1.4))
+    const escape = () => act(async () => handleKeyDown({ key: 'Escape', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, target: null, preventDefault: () => {} }))
+    await escape()
+    expect(useUI.getState().editing).toBe(true)
+    await release()
+    expect(labels()).toEqual([])
+    await escape()
+    expect([useUI.getState().editing, useUI.getState().selection]).toEqual([false, { kind: 'void', id: 'v' }])
   })
 
   it('refuses a move that would make the outline cross itself', async () => {

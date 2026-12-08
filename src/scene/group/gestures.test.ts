@@ -49,7 +49,7 @@ function drag(from: Pointer, ...path: Pointer[]) {
 beforeEach(() => {
   const doc = addOpening(docWith({ a: [0, 0, 4, 0], b: [0, 4, 4, 4] }), 'door', 'a', 2)
   house().load(doc)
-  useUI.setState({ tool: 'select', activeLevelId: 'ground', selection: null, selected: [], toasts: [] })
+  useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', selection: null, selected: [], toasts: [] })
   cancelPlacing()
   under = nothing
   gestures = createGestures({
@@ -232,6 +232,34 @@ describe('the ring', () => {
   const radius = Math.hypot(4, 4) / 2 + 0.4
   const onRing = (deg: number, extra: Partial<Pointer> = {}) =>
     at(2 + radius * Math.cos((deg * Math.PI) / 180), 2 + radius * Math.sin((deg * Math.PI) / 180), extra)
+  // The ring is edit mode's (SPEC v9 Q7).
+  beforeEach(() => useUI.setState({ editing: true }))
+
+  it('is not there out of edit mode: a press where it would be is not taken', () => {
+    useUI.setState({ editing: false })
+    select(wall('a'), wall('b'))
+    expect(gestures.down(onRing(0))).toBe(false)
+    gestures.hover(onRing(0, { buttons: 0 }))
+    expect(useGroupDrag.getState().ringHover).toBe(false)
+  })
+
+  it('is no longer lit once edit mode is left', () => {
+    select(wall('a'), wall('b'))
+    gestures.hover(onRing(0, { buttons: 0 }))
+    expect(useGroupDrag.getState().ringHover).toBe(true)
+    useUI.getState().setEditing(false)
+    expect(useGroupDrag.getState().ringHover).toBe(false)
+  })
+
+  it('drops a turn when edit mode is left under it', () => {
+    select(wall('a'), wall('b'))
+    gestures.down(onRing(0))
+    gestures.move(onRing(88))
+    useUI.getState().setEditing(false)
+    expect(useGroupDrag.getState().drag).toBeNull()
+    gestures.up(onRing(88, { buttons: 0 }))
+    expect(house().past).toHaveLength(0)
+  })
 
   it('turns the group in 15° steps about its centre, one commit', () => {
     select(wall('a'), wall('b'))
