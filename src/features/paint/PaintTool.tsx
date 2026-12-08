@@ -38,10 +38,16 @@ const noRaycast = () => {}
 function useBrushPointer() {
   const element = useThree((s) => s.gl.domElement)
   const get = useThree((s) => s.get)
+  /** where the stroke's pointer last was; null when no stroke is being made */
+  const last = useRef<ScreenPoint | null>(null)
+  // Escape gives the stroke up: the rest of the drag paints nothing.
+  useToolKey('Escape', () => {
+    last.current = null
+    dropStroke()
+  })
   useEffect(() => {
     const raycaster = new Raycaster()
     const ndc = new Vector2()
-    let last: ScreenPoint | null = null
     const probe = ({ x, y }: ScreenPoint): Target | null => {
       const box = element.getBoundingClientRect()
       const { camera, scene } = get()
@@ -54,24 +60,24 @@ function useBrushPointer() {
       if (event.button !== 0) return
       const at = { x: event.clientX, y: event.clientY }
       if (event.altKey) return pickUp(probe(at))
-      last = at
+      last.current = at
       addToStroke(probe(at))
     }
     const move = (event: PointerEvent) => {
-      if (!last) return
+      if (!last.current) return
       const at = { x: event.clientX, y: event.clientY }
       // The button is no longer down, so the release went unseen: the stroke ends where it was.
       if (!(event.buttons & 1)) return up(event)
-      for (const point of samples(last, at)) addToStroke(probe(point))
-      last = at
+      for (const point of samples(last.current, at)) addToStroke(probe(point))
+      last.current = at
     }
     const up = (event: PointerEvent) => {
-      if (!last || (event.type === 'pointerup' && event.button !== 0)) return
-      last = null
+      if (!last.current || (event.type === 'pointerup' && event.button !== 0)) return
+      last.current = null
       endStroke()
     }
     const cancel = () => {
-      last = null
+      last.current = null
       dropStroke()
     }
     // A lone Alt would hand the keyboard to the browser's menu.
@@ -92,7 +98,6 @@ function useBrushPointer() {
       cancel()
     }
   }, [element, get])
-  useToolKey('Escape', dropStroke)
 }
 
 /** A see-through copy of each target's faces, standing where they stand. */

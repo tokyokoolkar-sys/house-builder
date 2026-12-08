@@ -5,6 +5,7 @@ import { Matrix4, Vector2 } from 'three'
 import { usePlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { refParams } from '../refMode'
 import { setHover } from './hoverStore'
 import { pickHit, selectionOf } from './pickMeshes'
 
@@ -35,7 +36,7 @@ export function HoverTracker() {
     const { tool } = useUI.getState()
     const { doc } = useHouse.getState()
     // (0, 0) exactly is a pointer that has never moved.
-    const off = (tool !== 'select' && tool !== 'paint') || outside.current || held.current || usePlacing.getState().placing || (pointer.x === 0 && pointer.y === 0)
+    const off = (tool !== 'select' && tool !== 'paint') || outside.current || held.current || usePlacing.getState().placing || refParams() || (pointer.x === 0 && pointer.y === 0)
     if (off) {
       last.current.state = null
       return setHover(null)

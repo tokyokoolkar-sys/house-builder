@@ -130,7 +130,7 @@ export function painted(brush: Brush, current: AnyFinish, kinds: readonly string
   return { kind: keep ? current.kind : brush.kind, color: brush.color }
 }
 
-/** Paints every part of a stroke in one commit, "Paint N parts"; nothing that would change = no commit. */
+/** Paints every part of a stroke in one commit, "Paint N parts" ("Paint 1 part"); nothing that would change = no commit. */
 export function paintStroke(targets: readonly Target[], brush: Brush): void {
   const { doc, commit } = useHouse.getState()
   const changes = new Map<string, { target: Target; finish: AnyFinish }>()
@@ -150,7 +150,7 @@ export function paintStroke(targets: readonly Target[], brush: Brush): void {
     if (finish.kind !== current.kind || finish.color !== current.color) changes.set(target.key, { target, finish })
   }
   if (!changes.size) return
-  commit(`Paint ${changes.size} parts`, (draft) => {
+  commit(changes.size === 1 ? 'Paint 1 part' : `Paint ${changes.size} parts`, (draft) => {
     for (const { target, finish } of changes.values()) target.finish.write(draft, { ...finish })
     draft.customColors = rememberCustom(draft.customColors, brush.color)
   })

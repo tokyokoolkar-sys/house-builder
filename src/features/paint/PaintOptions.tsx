@@ -19,20 +19,24 @@ const GROUPS: readonly { family: FinishFamily; label: string; kinds: readonly st
 ]
 
 export function PaintOptions() {
-  const brush = useBrush()
+  // Each by its own selector: a stroke being collected must not re-render the card.
+  const family = useBrush((s) => s.family)
+  const picked = useBrush((s) => s.kind)
+  const color = useBrush((s) => s.color)
+  const colourOnly = useBrush((s) => s.colourOnly)
   const customs = useHouse((s) => s.doc.customColors)
   return (
     <div className="finish-picker">
       <OptionGroup label="Finish">
         <div className="paint-groups">
-          {GROUPS.map(({ family, label, kinds }) => (
-            <div key={family} className="paint-group" role="group" aria-label={label}>
+          {GROUPS.map(({ family: group, label, kinds }) => (
+            <div key={group} className="paint-group" role="group" aria-label={label}>
               <p className="paint-group-name">{label}</p>
               <div className="finish-tiles">
                 {kinds.map((kind) => {
-                  const thumbnail = finishThumbnail(family, kind)
-                  const own = (NATURAL[family] as Record<string, ColorRef>)[kind]
-                  const pressed = !brush.colourOnly && brush.family === family && brush.kind === kind
+                  const thumbnail = finishThumbnail(group, kind)
+                  const own = (NATURAL[group] as Record<string, ColorRef>)[kind]
+                  const pressed = !colourOnly && family === group && picked === kind
                   return (
                     <button
                       key={kind}
@@ -41,7 +45,7 @@ export function PaintOptions() {
                       aria-pressed={pressed}
                       title={kindLabel(kind)}
                       onClick={() => {
-                        setBrushKind(family, kind)
+                        setBrushKind(group, kind)
                         useBrush.setState({ colourOnly: false })
                       }}
                     >
@@ -57,9 +61,9 @@ export function PaintOptions() {
           ))}
         </div>
       </OptionGroup>
-      <ColourRow color={brush.color} customs={customs} onColor={(color) => useBrush.setState({ color })} />
+      <ColourRow color={color} customs={customs} onColor={(next) => useBrush.setState({ color: next })} />
       <label className="paint-only">
-        <input type="checkbox" checked={brush.colourOnly} onChange={(event) => useBrush.setState({ colourOnly: event.target.checked })} />
+        <input type="checkbox" checked={colourOnly} onChange={(event) => useBrush.setState({ colourOnly: event.target.checked })} />
         Colour only
       </label>
     </div>

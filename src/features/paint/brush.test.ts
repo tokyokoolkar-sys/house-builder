@@ -90,6 +90,11 @@ describe('a stroke', () => {
     expect(rooms[0].ceiling).toEqual({ kind: 'brick', color: 'sage' })
   })
 
+  it('says one part in the singular', () => {
+    stroke([wall(useHouse.getState().doc, 'n', 'sideA')])
+    expect(past()).toEqual(['Paint 1 part'])
+  })
+
   it('remembers a custom colour in the same step', () => {
     const doc = useHouse.getState().doc
     stroke([wall(doc, 'n', 'sideA')], { ...brick, color: '#123456' })

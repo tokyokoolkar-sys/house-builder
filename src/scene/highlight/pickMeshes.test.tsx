@@ -2,11 +2,13 @@
 import { act } from 'react'
 import { Mesh, Raycaster, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OPENING_PRESETS, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
+import { OPENING_PRESETS, SLAB_THICKNESS, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { ColumnsLayer } from '../../features/columns/ColumnsLayer'
 import { FloorsLayer } from '../../features/floors/FloorsLayer'
+import { RoofsLayer } from '../../features/roofs/RoofsLayer'
 import { OpeningsLayer } from '../../features/openings/OpeningsLayer'
 import { docWith } from '../../features/walls/testDocs'
 import { mountScene, type Rig } from '../../features/walls/testRig'
@@ -99,6 +101,79 @@ describe('what a ray hits', () => {
     const hit = ray([0, 8, 0], [0, 0, 0])
     expect(hit?.part).toBe('floor')
     expect(hit?.tag).toMatchObject({ room: { levelId: 'ground' } })
+  })
+})
+
+describe('what a ray hits on other objects', () => {
+  const rect = (x0: number, z0: number, x1: number, z1: number) => [
+    { x: x0, z: z0 },
+    { x: x1, z: z0 },
+    { x: x1, z: z1 },
+    { x: x0, z: z1 },
+  ]
+  /** Beside the room: a flat roof, a gable, a platform and a column; above it, the room of a second level. */
+  async function open() {
+    const doc = house()
+    const roof = {
+      levelId: 'ground',
+      bulges: [0, 0, 0, 0],
+      pitchDeg: 30,
+      pitchDegB: 30,
+      ridgeAlongFirstEdge: true,
+      overhangs: [0, 0, 0, 0],
+      baseOffset: 0,
+      slabThickness: 0.3,
+      slopes: { kind: 'membrane', color: '#b9ab97' },
+      ends: { kind: 'plaster', color: 'chalk' },
+    } as const
+    doc.roofs.flat = { ...structuredClone(roof), id: 'flat', style: 'flat', nodes: rect(10, 0, 14, 4) } as never
+    doc.roofs.gable = { ...structuredClone(roof), id: 'gable', style: 'gable', nodes: rect(20, 0, 24, 4) } as never
+    doc.floors.p = {
+      id: 'p',
+      levelId: 'ground',
+      nodes: rect(30, 0, 34, 4),
+      finish: { kind: 'oak', color: 'sand' },
+      height: 0.6,
+      sideFinish: { kind: 'plaster', color: 'chalk' },
+    }
+    doc.columns.k = { id: 'k', levelId: 'ground', at: { x: 40, z: 0 }, section: 'square', width: 0.4, height: 2, finish: { kind: 'metal', color: 'ink' } }
+    doc.levels.push({ id: 'up', height: WALL_HEIGHT })
+    for (const id of ['n', 'e', 's', 'w']) doc.walls[`up-${id}`] = { ...structuredClone(doc.walls[id]), id: `up-${id}`, levelId: 'up' }
+    await rig.unmount()
+    useHouse.getState().load(doc)
+    useUI.setState({ activeLevelId: 'up' })
+    rig = await mountScene(
+      <>
+        <FloorsLayer />
+        <RoofsLayer />
+        <ColumnsLayer />
+      </>,
+    )
+  }
+
+  it("names a flat roof's top and edge, and a gable's slopes and end", async () => {
+    await open()
+    expect(ray([12, 12, 2], [12, 0, 2])?.part).toBe('slopes')
+    expect(ray([8, WALL_HEIGHT + 0.15, 2], [12, WALL_HEIGHT + 0.15, 2])?.part).toBe('ends')
+    expect(ray([21, 12, 2], [21, 0, 2])?.part).toBe('slopes')
+    // The ridge runs along x (the first edge), so the end walls face ±x.
+    expect(ray([17, WALL_HEIGHT + 0.2, 2], [22, WALL_HEIGHT + 0.2, 2])?.part).toBe('ends')
+  })
+
+  it("names a platform's top and sides, and a column's body", async () => {
+    await open()
+    expect(ray([32, 6, 2], [32, 0, 2])?.part).toBe('top')
+    expect(ray([28, 0.3, 2], [32, 0.3, 2])?.part).toBe('sides')
+    expect(ray([40, 1, 5], [40, 1, 0])?.part).toBe('body')
+  })
+
+  it("names an upper room's floor, and nothing on its slab's edge", async () => {
+    await open()
+    const top = WALL_HEIGHT + SLAB_THICKNESS
+    expect(ray([0, top + 5, 0], [0, top, 0])).toMatchObject({ part: 'floor', tag: { room: { levelId: 'up' } } })
+    const edge = ray([8, top - 0.1, 0], [0, top - 0.1, 0])
+    expect(edge?.tag).toMatchObject({ room: { levelId: 'up' } })
+    expect(edge?.part).toBeUndefined()
   })
 })
 
