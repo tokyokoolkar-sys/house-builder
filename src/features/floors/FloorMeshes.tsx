@@ -3,6 +3,7 @@ import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
 import { BufferGeometry, Mesh } from 'three'
+import { useShallow } from 'zustand/react/shallow'
 import { COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -104,6 +105,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const selecting = useUI((s) => s.tool === 'select') && relation !== 'above'
   const painting = useUI((s) => s.tool === 'paint')
   const holes = useStairHoles(floor.levelId)
+  // Chalk (SlabMesh's own) until the level's slab edge is set.
+  const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
   const rank = useHouse((s) => platformRank(s.doc, floor.id))
   const { drag, handlersFor } = useNodeDrag(floor, selecting)
   const nodes = drag ? drag.nodes : floor.nodes
@@ -136,7 +139,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
       ) : floor.levelId === GROUND_LEVEL_ID ? (
         <mesh geometry={geometry} material={floorMaterial(floor.finish)} receiveShadow userData={pickData({ part: 'top' })} {...surface} />
       ) : (
-        <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.finish} userData={pickData({ parts: ['top', null] })} {...surface} />
+        <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
       )}
       {drag ? (
         <mesh geometry={geometry} material={previewMaterial(!drag.valid)} position-y={PREVIEW_LIFT} raycast={noRaycast} />

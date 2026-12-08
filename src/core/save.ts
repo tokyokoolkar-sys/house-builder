@@ -157,7 +157,10 @@ function levels(value: unknown, version: number): Level[] {
     if (typeof id !== 'string' || seen.has(id)) fail(`${path}.id`, 'a text id used once')
     if (i === 0 && id !== GROUND_LEVEL_ID) fail(`${path}.id`, `"${GROUND_LEVEL_ID}"`)
     seen.add(id)
-    return { id, height: number(f.height, `${path}.height`) }
+    const level: Level = { id, height: number(f.height, `${path}.height`) }
+    // The ground stands on no slab, so an edge finish there is dropped.
+    if (i > 0 && f.slabEdge !== undefined) level.slabEdge = wallFinish(f.slabEdge, `${path}.slabEdge`)
+    return level
   })
 }
 

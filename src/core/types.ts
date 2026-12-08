@@ -68,6 +68,8 @@ export interface Level {
   id: Id
   /** metres from this level's base to its walls' tops, 2.4..4 */
   height: number
+  /** the edge of the slab this level stands on; absent = the ceiling of the room below. Never on the ground */
+  slabEdge?: WallFinish
 }
 /** A straight stair that climbs exactly its own level's height. */
 export interface Stair {

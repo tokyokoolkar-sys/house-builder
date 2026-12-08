@@ -1,12 +1,15 @@
 // The brush in the scene (SPEC v8 Q6-Q8): the fill over the part under the pointer, its name, and
 // painting by click or drag. Alt-click picks a part's finish up instead.
 import { useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector2 } from 'three'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector2, type Object3D } from 'three'
 import { COLOR_POP } from '../../core/constants'
 import { resolveColor } from '../../core/finishes'
+import { usePlacing } from '../../core/groupActions'
+import { pickOf } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
+import type { HouseDoc, Id } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useHover } from '../../scene/highlight/hoverStore'
 import { meshesOf, partGeometry, pickHit } from '../../scene/highlight/pickMeshes'
@@ -34,8 +37,12 @@ const hoverFill = overlay(COLOR_POP)
 const strokeFill = overlay(COLOR_POP)
 const noRaycast = () => {}
 
-/** What the pointer's events on the canvas do. */
-function useBrushPointer() {
+/**
+ * What the pointer's events on the canvas do. Returns the slab edge under a resting pointer: the hover
+ * tracker names a slab hit by the room at that point, and an outer edge stands outside every room.
+ */
+function useBrushPointer(): Target | null {
+  const [edge, setEdge] = useState<Target | null>(null)
   const element = useThree((s) => s.gl.domElement)
   const get = useThree((s) => s.get)
   /** where the stroke's pointer last was; null when no stroke is being made */
@@ -82,6 +89,15 @@ function useBrushPointer() {
     }
     // A lone Alt would hand the keyboard to the browser's menu.
     const alt = (event: KeyboardEvent) => event.key === 'Alt' && event.preventDefault()
+    const hover = (event: PointerEvent) => {
+      const under = event.buttons || usePlacing.getState().placing ? null : probe({ x: event.clientX, y: event.clientY })
+      const next = under && 'levelId' in under ? under : null
+      // The same level's edge keeps its object, so a move along it re-renders nothing.
+      setEdge((was) => (was?.key === next?.key ? was : next))
+    }
+    const leave = () => setEdge(null)
+    element.addEventListener('pointermove', hover)
+    element.addEventListener('pointerleave', leave)
     element.addEventListener('pointerdown', down)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -89,6 +105,8 @@ function useBrushPointer() {
     window.addEventListener('keydown', alt)
     window.addEventListener('keyup', alt)
     return () => {
+      element.removeEventListener('pointermove', hover)
+      element.removeEventListener('pointerleave', leave)
       element.removeEventListener('pointerdown', down)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
@@ -98,6 +116,20 @@ function useBrushPointer() {
       cancel()
     }
   }, [element, get])
+  return edge
+}
+
+/** The meshes that draw any of a level's slabs; partGeometry then takes their edge faces. */
+function slabsOf(scene: Object3D, doc: HouseDoc, levelId: Id): Mesh[] {
+  const found: Mesh[] = []
+  scene.traverseVisible((object) => {
+    if (!(object instanceof Mesh)) return
+    const tag = pickOf(object)
+    if (!tag) return
+    const on = 'room' in tag ? tag.room.levelId : tag.selection.kind === 'floor' ? doc.floors[tag.selection.id]?.levelId : undefined
+    if (on === levelId) found.push(object)
+  })
+  return found
 }
 
 /** A see-through copy of each target's faces, standing where they stand. */
@@ -115,9 +147,10 @@ function Fills({ targets, stroking }: { targets: readonly Target[]; stroking: bo
     if (!into) return
     if (stroking) strokeFill.color.set(resolveColor(color))
     const fills: Mesh[] = []
-    for (const { selection, part } of targets) {
-      for (const source of meshesOf(scene, doc, [selection])) {
-        const geometry = partGeometry(source, part)
+    for (const target of targets) {
+      const sources = 'selection' in target ? meshesOf(scene, doc, [target.selection]) : slabsOf(scene, doc, target.levelId)
+      for (const source of sources) {
+        const geometry = partGeometry(source, target.part)
         if (!geometry) continue
         source.updateWorldMatrix(true, false)
         const fill = new Mesh(geometry, stroking ? strokeFill : hoverFill)
@@ -174,14 +207,15 @@ function useLabel(text: string) {
 const NONE: readonly Target[] = []
 
 function PaintController() {
-  useBrushPointer()
+  const edge = useBrushPointer()
   const doc = useHouse((s) => s.doc)
   const stroke = useBrush((s) => s.stroke)
   const hover = useHover((s) => s.hover)
   const under = useMemo(() => {
     const target = hover && targetAt(doc, hover.tag, hover.part, hover.point)
-    return target ? [target] : NONE
-  }, [doc, hover])
+    const found = target ?? (edge?.finish.read(doc) ? edge : null)
+    return found ? [found] : NONE
+  }, [doc, hover, edge])
   const stroking = stroke.length > 0
   const targets = stroking ? stroke : under
   const latest = targets.at(-1)

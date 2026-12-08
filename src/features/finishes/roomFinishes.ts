@@ -1,7 +1,6 @@
 // What a room shows: its floor and ceiling finishes, and the finish of the edge of the slab above it.
 // Pure lookups on the doc, plus hooks that re-render a component only when the answer changes.
 import { useMemo } from 'react'
-import { DEFAULT_FINISH } from '../../core/finishes'
 import { levelIndex } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorFinish, HouseDoc, Id, Vec2, WallFinish } from '../../core/types'
@@ -52,19 +51,23 @@ export function interiorPoints(polygon: readonly Vec2[]): Vec2[] {
 export const interiorPoint = (polygon: readonly Vec2[]): Vec2 => interiorPoints(polygon)[0]
 
 /**
- * The finish of the edge of an upper room's slab: the ceiling of a room of the level below that contains
- * a point inside this room (the first of its interior points that lies in one). Chalk when no room of the
- * level below does, or there is no level below.
+ * The finish of the edge of an upper room's slab: the level's own, when set. Else the ceiling of a room of
+ * the level below that contains a point inside this room (the first of its interior points that lies in one).
+ * Chalk when no room of the level below does, or there is no level below.
+ * Gives a stored or shared object, never a fresh one, so it can stand in a store selector.
  */
 export function slabEdgeFinish(doc: HouseDoc, levelId: Id, polygon: readonly Vec2[]): WallFinish {
-  const below = doc.levels[levelIndex(doc, levelId) - 1]
-  if (!below) return DEFAULT_FINISH.wall()
+  const index = levelIndex(doc, levelId)
+  const below = doc.levels[index - 1]
+  if (!below) return DEFAULT_ROOM.ceiling
+  const own = doc.levels[index].slabEdge
+  if (own) return own
   const rooms = roomsFor(doc, below.id)
   for (const point of interiorPoints(polygon)) {
     const room = roomAt(rooms, point)
     if (room) return roomLook(doc, below.id, room).ceiling
   }
-  return DEFAULT_FINISH.wall()
+  return DEFAULT_ROOM.ceiling
 }
 
 /** A selector's answer as text, so that it is the same string until the finish itself changes. */

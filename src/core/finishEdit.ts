@@ -19,6 +19,8 @@ export interface FinishPart {
   read: (doc: HouseDoc) => AnyFinish | undefined
   /** sets it on a draft, creating whatever holds it (a room's finish) when need be */
   write: (draft: HouseDoc, finish: AnyFinish) => void
+  /** true while the doc stores nothing for it and `read` gives what stands in: then any pick is a change, even of that same finish */
+  unset?: (doc: HouseDoc) => boolean
 }
 
 const natural = (family: FinishFamily) => NATURAL[family] as Record<string, ColorRef>
@@ -29,7 +31,7 @@ function apply(part: FinishPart, label: string, next: (current: AnyFinish) => An
   const current = part.read(doc)
   if (!current) return false
   const finish = next(current)
-  if (finish.kind === current.kind && finish.color === current.color) return false
+  if (!part.unset?.(doc) && finish.kind === current.kind && finish.color === current.color) return false
   commit(label, (draft) => {
     part.write(draft, { ...finish })
     if (color) draft.customColors = rememberCustom(draft.customColors, color)
@@ -192,6 +194,37 @@ export const railingPart = (id: Id): FinishPart =>
     (shape) => shape.railingFinish,
     (shape, finish) => void (shape.railingFinish = finish as never),
   )
+
+/** The level whose slab can have an edge finish: any but the ground. */
+const upperLevel = (doc: HouseDoc, id: Id) => doc.levels.slice(1).find((level) => level.id === id)
+
+/**
+ * The edge of the slab a level stands on, all of it as one part. `shown` is what it wears while unset;
+ * it must give the same object for the same doc, as `read` is used as a store selector.
+ */
+export const slabEdgePart = (levelId: Id, shown: (doc: HouseDoc) => AnyFinish): FinishPart => ({
+  ...part(
+    'Slab edge',
+    'wall',
+    WALL_FINISH_KINDS,
+    (doc) => upperLevel(doc, levelId),
+    (level) => level.slabEdge,
+    (level, finish) => void (level.slabEdge = finish as never),
+  ),
+  read: (doc) => {
+    const level = upperLevel(doc, levelId)
+    return level && (level.slabEdge ?? shown(doc))
+  },
+  unset: (doc) => !upperLevel(doc, levelId)?.slabEdge,
+})
+
+/** Back to "Same as ceiling below": removes the level's edge finish. No commit when it has none. */
+export function resetSlabEdge(levelId: Id): boolean {
+  const { doc, commit } = useHouse.getState()
+  if (!upperLevel(doc, levelId)?.slabEdge) return false
+  commit('Slab edge reset', (draft) => void delete upperLevel(draft, levelId)!.slabEdge)
+  return true
+}
 
 const roundTenth = (value: number) => Math.round(value * 10) / 10
 
