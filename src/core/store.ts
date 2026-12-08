@@ -53,6 +53,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
   ...stacks([], []),
 
   commit: (label, mutate) => {
+    // View mode edits nothing (SPEC v8.1 Q6): a drag released or a paste landing after V is dropped here.
+    if (useUI.getState().viewing) return
     const { doc, past } = get()
     // Published docs are never mutated: the change happens on a copy.
     const draft = structuredClone(doc)

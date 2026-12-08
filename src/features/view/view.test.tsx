@@ -181,6 +181,45 @@ describe('keys and the clipboard while viewing', () => {
     expect(useHouse.getState().canUndo).toBe(false)
   })
 
+  it('commits nothing, so a drag released after V changes nothing', () => {
+    const before = useHouse.getState().doc
+    enterView()
+    useHouse.getState().commit('Move floor point', (draft) => void delete draft.walls.a)
+    expect(useHouse.getState().doc).toBe(before)
+    expect(useHouse.getState().canUndo).toBe(false)
+    leaveView()
+    useHouse.getState().commit('Delete wall', (draft) => void delete draft.walls.a)
+    expect(useHouse.getState().canUndo).toBe(true)
+  })
+
+  it('places nothing from a paste the browser answers after V', async () => {
+    let answer: (text: string) => void = () => {}
+    vi.stubGlobal('navigator', { clipboard: { readText: () => new Promise<string>((r) => (answer = r)), writeText: async () => {} } })
+    try {
+      const copy = { text: '' }
+      ui().setSelection(wall('a'))
+      handleClipboard('copy', {
+        target: null,
+        preventDefault: vi.fn(),
+        clipboardData: { getData: () => '', setData: (_: string, text: string) => void (copy.text = text) } as unknown as DataTransfer,
+      })
+      vi.useFakeTimers()
+      press('v', { ctrlKey: true })
+      vi.runAllTimers()
+      vi.useRealTimers()
+      enterView()
+      answer(copy.text)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(usePlacing.getState().placing).toBeNull()
+      leaveView()
+      expect(usePlacing.getState().placing).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
+
   it('leaves the cutaway alone on C and steps the slice with PageDown', () => {
     enterView()
     press('c')

@@ -53,6 +53,8 @@ function stillThere(doc: HouseDoc, one: Selection): boolean {
 export function leaveView(): void {
   const { viewing } = useUI.getState()
   if (!viewing) return
+  // Nothing begun in view mode is carried out of it.
+  cancelPlacing()
   const { doc } = useHouse.getState()
   const { tool, activeLevelId, cutaway, selected } = viewing.was
   const kept = selected.filter((one) => stillThere(doc, one))

@@ -92,7 +92,8 @@ function clipboardWithoutEvent(action: ClipboardAction): void {
   if (!clipboard || !houseClipboard(action)) return
   if (action === 'paste') {
     void clipboard.readText().then(
-      (text) => pasteText(text),
+      // The browser may answer after V was pressed; view mode places nothing.
+      (text) => void (useUI.getState().viewing || pasteText(text)),
       () => useUI.getState().toast('The browser did not allow pasting'),
     )
   } else copyGroup(action === 'cut', (text) => clipboard.writeText(text))
