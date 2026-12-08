@@ -11,6 +11,7 @@ import { useUI } from '../../core/ui'
 import { setLevelPanel } from '../../hud/levelCardStore'
 import { setHover } from '../../scene/highlight/hoverStore'
 import { refParams } from '../../scene/refMode'
+import { useOpeningGhost } from '../openings/ghostStore'
 import { roomAt } from '../rooms/roomFinish'
 import { roomsFor } from '../walls/useRooms'
 
@@ -26,6 +27,8 @@ export function enterView(): void {
   cancelPlacing()
   // A drag under way is given up, as Escape gives it up.
   emitToolKey('Escape')
+  // A door or window being dragged hears no Escape, and its release would never arrive.
+  useOpeningGhost.getState().hide()
   setLevelPanel(null)
   setHover(null)
   const slice = useHouse.getState().doc.levels.at(-1)!.id

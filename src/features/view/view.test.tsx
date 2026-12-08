@@ -15,6 +15,7 @@ import { groundSubscribers } from '../../scene/groundPointer'
 import { HoverTracker } from '../../scene/highlight/HoverTracker'
 import { useHover } from '../../scene/highlight/hoverStore'
 import { setRefParams } from '../../scene/refMode'
+import { useOpeningGhost } from '../openings/ghostStore'
 import { RoofsLayer } from '../roofs/RoofsLayer'
 import { docWith } from '../walls/testDocs'
 import { isMesh, mountScene, worldBox, type Rig } from '../walls/testRig'
@@ -121,6 +122,12 @@ describe('entering and leaving', () => {
     enterView()
     expect(usePlacing.getState().placing).toBeNull()
     expect(useLevelCard.getState().open).toBeNull()
+  })
+
+  it('takes away the preview of a door being dragged', () => {
+    useOpeningGhost.getState().show({ wallId: 'a', offset: 1, movingId: 'door' })
+    enterView()
+    expect(useOpeningGhost.getState().ghost).toBeNull()
   })
 
   it('drops a toast that would still edit the house', () => {
