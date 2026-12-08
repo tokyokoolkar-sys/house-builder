@@ -5,6 +5,7 @@ import { BendHandle } from './BendHandle'
 import { cutWallIds } from './cutaway'
 import { setCutWalls } from './cutStore'
 import { DrawTool } from './DrawTool'
+import { JunctionHandles } from './JunctionHandles'
 import { WallArrows } from './WallArrows'
 import { WallMeshes } from './WallMeshes'
 
@@ -36,6 +37,7 @@ export function WallsLayer() {
       <CutawayTracker />
       <WallMeshes />
       <SelectedWallHandle />
+      <JunctionHandles />
       <WallArrows />
       {/* Keyed by level too: a drag read on one level's floor must not land on another. */}
       {tool === 'wall' || tool === 'room' ? <DrawTool key={`${tool}:${levelId}`} kind={tool} /> : null}
