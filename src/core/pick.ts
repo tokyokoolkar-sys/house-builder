@@ -22,6 +22,8 @@ export type PartName =
   | 'floor'
   | 'ceiling'
   | 'body'
+  /** of a level, not of an object: the edge of the slab it stands on */
+  | 'slabEdge'
 
 /** A mesh's part, for a mesh holding one (`part`) or several as material groups (`parts`, by material index; null = no part). */
 interface Parts {
@@ -59,7 +61,7 @@ export function pickOf(object: Object3D | null): PickTag | null {
 
 /**
  * The exact part a ray hit: a mesh holding several parts as material groups answers by the hit face's
- * material index. Undefined for faces that take no finish (glass, a wall's ends, a slab's edge).
+ * material index. Undefined for faces that take no finish (glass, a wall's ends).
  */
 export function partOf(hit: Pick<Intersection, 'object' | 'face'>): PartName | undefined {
   for (let node: Object3D | null = hit.object; node; node = node.parent) {
