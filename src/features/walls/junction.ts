@@ -1,0 +1,138 @@
+// Dragging a wall junction (SPEC v9 Q12): every wall of the level that ends at one point moves that end
+// with it, then lands the way a moved group does, so it joins and splits what it now touches and is
+// refused wherever drawing it there would be.
+import { distance } from '../../core/geometry'
+import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
+import { specProblem } from '../openings/placement'
+import { arcLength } from './arc'
+import { edited } from './graph'
+import { formatMetres } from './label'
+import { healJoints, placeWall } from './place'
+import { samePoint } from './planar'
+
+/** a wall end this close to a point is at it, metres */
+const SAME_END = 0.001
+/** no wall may be left shorter than this, measured end to end */
+const MIN_WALL = 0.1
+/** float noise in a distance */
+const SLACK = 1e-9
+export const NO_WALL = 'No wall ends here'
+export const TOO_SHORT = 'A wall must be at least 0.1 m long'
+
+export interface WallEnd {
+  wallId: Id
+  end: 'a' | 'b'
+}
+
+/** Walls and openings are replaced, never edited, so shallow copies leave the given doc alone. */
+const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings } })
+
+const near = (p: Vec2, q: Vec2) => distance(p, q) <= SAME_END + SLACK
+
+/** The walls of `levelId` with an end at `point` (within 1 mm). A tall wall belongs to its own level only. */
+export function wallsEndingAt(doc: HouseDoc, levelId: Id, point: Vec2): WallEnd[] {
+  const found: WallEnd[] = []
+  for (const wall of Object.values(doc.walls)) {
+    if (wall.levelId !== levelId) continue
+    if (near(wall.a, point)) found.push({ wallId: wall.id, end: 'a' })
+    else if (near(wall.b, point)) found.push({ wallId: wall.id, end: 'b' })
+  }
+  return found
+}
+
+/** The wall with that end at `to`. Its bulge stays, held to ±(new chord)/2 so that it is a half circle at most. */
+function withEndAt(wall: Wall, end: 'a' | 'b', to: Vec2): Wall {
+  const moved = structuredClone(wall)
+  moved[end] = { ...to }
+  const limit = distance(moved.a, moved.b) / 2
+  // "+ 0" turns -0 into 0.
+  moved.bulge = Math.max(-limit, Math.min(limit, moved.bulge)) + 0
+  return moved
+}
+
+/**
+ * The walls that move with the junction at `from`, as they would stand with it at `to`, before any rule
+ * has looked at them: what a drag draws as its ghost, also where it is refused.
+ */
+export function movedWalls(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): Wall[] {
+  return wallsEndingAt(doc, levelId, from).map(({ wallId, end }) => withEndAt(doc.walls[wallId], end, to))
+}
+
+/** What a drag's label says: the moved walls' new lengths, like "4.5 m · 3 m". */
+export const junctionLabel = (walls: readonly Wall[]): string => walls.map((wall) => formatMetres(arcLength(wall))).join(' · ')
+
+/** A point where selected walls end, and those walls. */
+export interface Junction {
+  point: Vec2
+  wallIds: Id[]
+}
+
+/** The distinct ends of these walls of `levelId`, each with the walls ending there: a corner two of them share is one. */
+export function selectedJunctions(doc: HouseDoc, levelId: Id, wallIds: readonly Id[]): Junction[] {
+  const found: Junction[] = []
+  for (const id of wallIds) {
+    const wall = Object.hasOwn(doc.walls, id) ? doc.walls[id] : undefined
+    if (wall?.levelId !== levelId) continue
+    for (const end of [wall.a, wall.b]) {
+      const here = found.find(({ point }) => near(point, end))
+      if (!here) found.push({ point: { ...end }, wallIds: [id] })
+      else if (!here.wallIds.includes(id)) here.wallIds.push(id)
+    }
+  }
+  return found
+}
+
+/**
+ * The doc with the junction at `from` moved to `to`, or the first reason it cannot be. Every wall of
+ * `levelId` ending there moves that end, selected or not; each keeps its finishes, bands and height
+ * fields, and its bulge as far as the new chord allows. An opening keeps its distance from the wall's
+ * other end. The walls then land by placeWall, which is insertWalls' rule for a wall that keeps every
+ * field: they split what they now touch and are split by it, and the joints they left behind heal.
+ * The given doc is not touched; the caller writes the result as one commit.
+ */
+export function moveJunction(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: HouseDoc } | { error: string } {
+  if (samePoint(from, to)) return { doc }
+  const ending = wallsEndingAt(doc, levelId, from)
+  if (ending.length === 0) return { error: NO_WALL }
+
+  const next = workingCopy(doc)
+  const moved: Wall[] = []
+  const carried: Opening[] = []
+  const vacated: Vec2[] = []
+  for (const { wallId, end } of ending) {
+    const old = doc.walls[wallId]
+    const wall = withEndAt(old, end, to)
+    if (distance(wall.a, wall.b) < MIN_WALL - SLACK) return { error: TOO_SHORT }
+    // Offsets run from a, so only a moved a end shifts them: the new length less the old puts each
+    // opening the same distance from b as before.
+    const shift = end === 'a' ? arcLength(wall) - arcLength(old) : 0
+    for (const opening of Object.values(doc.openings)) {
+      if (opening.wallId !== wallId) continue
+      carried.push({ ...structuredClone(opening), offset: opening.offset + shift })
+      delete next.openings[opening.id]
+    }
+    delete next.walls[wallId]
+    moved.push(wall)
+    vacated.push(old[end])
+  }
+
+  // Each opening must still fit its wall, by the rule that placed it.
+  const probe = workingCopy(doc)
+  for (const wall of moved) probe.walls[wall.id] = wall
+  for (const opening of carried) probe.openings[opening.id] = opening
+  for (const opening of carried) {
+    // An opening already above its wall's top (SPEC v5) is not refused for that: it may stand as it is.
+    const problem = specProblem(probe, opening.wallId, opening, opening.offset, opening.id, opening.sill + opening.height)
+    if (problem) return { error: problem }
+  }
+
+  // Only the ends that moved are left behind: at the far ends the same walls stand again.
+  healJoints(next, vacated)
+  for (const opening of carried) next.openings[opening.id] = opening
+  for (const wall of moved) {
+    const placed = placeWall(next, wall)
+    if ('error' in placed) return placed
+  }
+  const result = edited(doc, next)
+  return 'error' in result ? result : { doc: next }
+}
