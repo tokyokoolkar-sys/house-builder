@@ -37,7 +37,7 @@ checks and were found by the user. So:
   Add level always empty (no "copy walls from below"); grid show/hide; smoother curves;
   a settable slab edge finish per level (proof of concept; the user expects it per wall
   later); a view mode with no grid and every level shown, still sliced between levels
-  and with the roof hideable (grilled 2026-12-08, Q1–Q6, Q9–Q11 yes).
+  and with the roof hideable (grilled 2026-12-08, Q1–Q6, Q9–Q11 yes); built and merged 2026-12-08, main f0d4b9c, not pushed).
 - **Postponed from v8.1:** painting ceilings (the camera never sees them; a "Ceilings"
   switch on the brush was proposed, or wait for walking inside, A3); the faint line where
   two walls meet in a T (seen inside the cottage where the partition meets the back wall;
