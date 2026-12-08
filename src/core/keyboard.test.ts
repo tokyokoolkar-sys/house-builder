@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from './doc'
-import { handleKeyDown, handleRightClick } from './keyboard'
+import { handleClipboard, handleKeyDown, handleRightClick } from './keyboard'
+import { cancelPlacing, usePlacing } from './groupActions'
 import { useHouse } from './store'
 import { subscribeToolKey } from './toolKeys'
 import { useUI } from './ui'
@@ -196,5 +197,100 @@ describe('right click', () => {
     handleRightClick()
     expect(floors().g).toBeDefined()
     expect(useHouse.getState().canUndo).toBe(false)
+  })
+})
+
+describe('group shortcuts', () => {
+  const clipboard = (text = '', target: EventTarget | null = null) => {
+    const data = { text }
+    const event = {
+      target,
+      preventDefault: vi.fn(),
+      clipboardData: {
+        getData: () => data.text,
+        setData: (_type: string, next: string) => void (data.text = next),
+      } as unknown as DataTransfer,
+    }
+    return { event, data }
+  }
+  const placing = () => usePlacing.getState().placing
+  afterEach(() => cancelPlacing())
+
+  it('leaves Ctrl+C, X and V to the browser, so that their events fire', () => {
+    for (const key of ['c', 'x', 'v']) expect(press(key, { ctrlKey: true }).preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('copies, then pastes what was copied', () => {
+    const copy = clipboard()
+    handleClipboard('copy', copy.event)
+    expect(copy.event.preventDefault).toHaveBeenCalled()
+    handleClipboard('paste', clipboard(copy.data.text).event)
+    expect(placing()?.verb).toBe('Paste')
+    expect(placing()?.clip.floors).toHaveLength(1)
+  })
+
+  it('cuts in one undo step', () => {
+    const cut = clipboard()
+    handleClipboard('cut', cut.event)
+    expect(cut.data.text).toContain('houseBuilderClip')
+    expect(floors().g).toBeUndefined()
+    useHouse.getState().undo()
+    expect(floors().g).toBeDefined()
+  })
+
+  it('never takes over copying inside a field, with nothing selected, or under another tool', () => {
+    const typing = clipboard('mine', element('INPUT').target)
+    handleClipboard('copy', typing.event)
+    useUI.setState({ selection: null })
+    const none = clipboard('mine')
+    handleClipboard('copy', none.event)
+    useUI.setState({ tool: 'wall' })
+    const other = clipboard('mine')
+    handleClipboard('paste', other.event)
+    for (const { event, data } of [typing, none, other]) {
+      expect(event.preventDefault).not.toHaveBeenCalled()
+      expect(data.text).toBe('mine')
+    }
+  })
+
+  it('duplicates with Ctrl+D and selects all with Ctrl+A, keeping both from the browser', () => {
+    expect(press('d', { ctrlKey: true }).preventDefault).toHaveBeenCalled()
+    expect(placing()?.verb).toBe('Duplicate')
+    expect(press('a', { metaKey: true }).preventDefault).toHaveBeenCalled()
+    expect(useUI.getState().selected).toHaveLength(2)
+  })
+
+  it('leaves Ctrl+D with nothing selected and Ctrl+A on an empty lot to the browser', () => {
+    useUI.getState().setSelected([])
+    expect(press('d', { ctrlKey: true }).preventDefault).not.toHaveBeenCalled()
+    expect(placing()).toBeNull()
+    useHouse.getState().load(emptyDoc())
+    expect(press('a', { ctrlKey: true }).preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('cuts only what was copied: a door whose wall is not selected stays', () => {
+    const doc = emptyDoc()
+    const plaster = { kind: 'plaster', color: 'chalk' } as const
+    const finish = { left: plaster, right: plaster }
+    doc.walls.w1 = { id: 'w1', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, finish }
+    doc.walls.w2 = { id: 'w2', levelId: 'ground', a: { x: 0, z: 3 }, b: { x: 4, z: 3 }, bulge: 0, finish }
+    doc.openings.d = {
+      id: 'd', wallId: 'w2', offset: 2, flip: false, width: 0.9, height: 2.1, sill: 0, fill: 'door', style: 'classic',
+      panes: { across: 1, down: 1 }, frame: { kind: 'wood', color: 'ink' }, leaf: { kind: 'painted', color: 'teal' },
+    }
+    useHouse.getState().load(doc)
+    useUI.getState().setSelected([{ kind: 'wall', id: 'w1' }, { kind: 'opening', id: 'd' }])
+    handleClipboard('cut', clipboard().event)
+    const after = useHouse.getState().doc
+    expect(after.walls.w1).toBeUndefined()
+    expect(after.openings.d).toBeDefined()
+  })
+
+  it.each([['Escape'], ['right click']])('%s drops a group being placed and keeps the selection', (how) => {
+    press('d', { ctrlKey: true })
+    if (how === 'Escape') press('Escape')
+    else handleRightClick()
+    expect(placing()).toBeNull()
+    expect(useUI.getState().selected).toHaveLength(1)
   })
 })

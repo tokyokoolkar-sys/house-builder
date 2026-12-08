@@ -1,10 +1,8 @@
 // The saved columns. Under the select tool a click selects one and a press on a selected one moves it;
 // under other tools they neither react nor block, so the wall, ground or roof behind gets the event.
-import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, CylinderGeometry, Mesh, Plane, Vector3 } from 'three'
-import { COLOR_POP } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Column, ColumnSection } from '../../core/types'
@@ -43,6 +41,7 @@ function ColumnMesh({ column }: { column: Column }) {
   // A column stands on its level's floor. Any shown column answers the select tool; only the active level's are cut.
   const place = useLevelPlace(column.levelId)
   const selecting = useUI((s) => s.tool === 'select') && place.relation !== 'above'
+  const painting = useUI((s) => s.tool === 'paint') && place.relation !== 'above'
   const height = visibleHeight(drawn.height, cutaway, place.relation === 'active')
 
   const select = (event: ThreeEvent<MouseEvent>) => {
@@ -84,15 +83,13 @@ function ColumnMesh({ column }: { column: Column }) {
       castShadow
       receiveShadow
       // Mesh.prototype.raycast is the default; the no-op keeps the column out of other tools' picks.
-      raycast={selecting ? Mesh.prototype.raycast : noRaycast}
-      userData={pickData({ selection: { kind: 'column', id: column.id } })}
+      raycast={selecting || painting ? Mesh.prototype.raycast : noRaycast}
+      userData={pickData({ selection: { kind: 'column', id: column.id }, part: 'body' })}
       onClick={selecting ? select : undefined}
       onPointerDown={selecting ? press : undefined}
       onPointerMove={selecting ? move : undefined}
     >
       <ColumnGeometry section={drawn.section} width={drawn.width} height={height} />
-      {/* Above the 15° between a round column's 24 sides, so only its rims are outlined. */}
-      {selected ? <Edges color={COLOR_POP} lineWidth={2} threshold={20} raycast={noRaycast} /> : null}
     </mesh>
   )
 }

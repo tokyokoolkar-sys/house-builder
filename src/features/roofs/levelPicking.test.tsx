@@ -61,7 +61,8 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('lets the ground roof, windows and walls take rays again after a visit to the level above (paint tool)', async () => {
+it('lets the ground roof, windows and walls take rays again after a visit to the level above (floor tool)', async () => {
+  useUI.setState({ tool: 'floor' })
   rig = await mountScene(
     <>
       <WallsLayer />
@@ -77,8 +78,8 @@ it('lets the ground roof, windows and walls take rays again after a visit to the
   expect(pickable()).toBe(before)
 })
 
-it('lets the select tool pick the ground roof, windows and walls from the level above', async () => {
-  useUI.setState({ tool: 'select' })
+it.each(['select', 'paint'] as const)('lets the %s tool pick the ground roof, windows and walls from the level above', async (tool) => {
+  useUI.setState({ tool })
   rig = await mountScene(
     <>
       <WallsLayer />

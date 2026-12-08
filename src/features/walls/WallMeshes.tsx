@@ -5,7 +5,7 @@ import { SLAB_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Opening, Wall, WallFinish } from '../../core/types'
+import type { Id, Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
@@ -34,10 +34,11 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
   // Any shown wall answers the select tool; the building tools see only the active level's walls.
   const active = relation === 'active'
   const bending = useBendStore((s) => s.bending === wall.id)
-  const selected = useUI((s) => s.selection?.kind === 'wall' && s.selection.id === wall.id)
   const selecting = useUI((s) => s.tool === 'select')
+  // The brush takes any shown wall, as the select tool does; it finds them by its own rays.
+  const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
   // Under any other tool the walls stay silent, so that drawing passes through to the ground.
-  const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'paint'))
+  const pointing = useUI((s) => active && s.tool === 'opening')
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -70,9 +71,10 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         openings={openings}
         cutHeight={cutHeight}
         bands={bands}
-        materialFor={(finish: WallFinish) => wallMaterial(finish, selected)}
+        materialFor={wallMaterial}
+        parts
         shadows
-        raycast={active || selecting ? Mesh.prototype.raycast : noRaycast}
+        raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
           Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}
@@ -83,9 +85,9 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
             openings={NO_OPENINGS}
             cutHeight={SLAB_THICKNESS}
             ends={bands[0].ends}
-            materialFor={() => wallMaterial(DEFAULT_FINISH.wall(), selected)}
+            materialFor={() => wallMaterial(DEFAULT_FINISH.wall())}
             shadows
-            raycast={active || selecting ? Mesh.prototype.raycast : noRaycast}
+            raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
           />
         </group>
       )}

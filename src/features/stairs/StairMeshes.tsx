@@ -1,6 +1,5 @@
 // The saved stairs. Under the select tool a click selects one and a press on a selected one moves it;
 // under other tools they neither react nor block, so whatever is behind gets the event.
-import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, Mesh, Plane, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
@@ -68,7 +67,6 @@ interface StairPartsProps {
   /** the level's floor */
   base: number
   look: StairLook
-  selected?: boolean
   /** whether the treads and rails can be picked */
   pickable?: boolean
   onClick?: (event: ThreeEvent<MouseEvent>) => void
@@ -79,14 +77,13 @@ interface StairPartsProps {
 }
 
 /** The open-riser stair itself, shared by the saved stairs and the ghost. Local +x climbs. */
-export function StairParts({ stair, height, base, look, selected, pickable, ...handlers }: StairPartsProps) {
+export function StairParts({ stair, height, base, look, pickable, ...handlers }: StairPartsProps) {
   const along = stairDirection(stair.dir)
   const rails = useMemo(() => new Shape(stringerProfile(height).map((p) => new Vector2(p.along, p.up))), [height])
   // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
   const raycast = pickable ? Mesh.prototype.raycast : noRaycast
   const solid = look === 'solid'
   const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair())
-  const outline = selected ? <Edges color={COLOR_POP} lineWidth={2} raycast={noRaycast} /> : null
 
   return (
     <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
@@ -100,14 +97,12 @@ export function StairParts({ stair, height, base, look, selected, pickable, ...h
         >
           <TreadGeometry size={[to - from, TREAD_THICKNESS, stair.width - 2 * STRINGER_WIDTH]} />
           <StairMaterial look={look} material={tread} />
-          {outline}
         </mesh>
       ))}
       {[-stair.width / 2, stair.width / 2 - STRINGER_WIDTH].map((z, side) => (
         <mesh key={side} position={[0, 0, z]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
           <extrudeGeometry args={[rails, RAIL_EXTRUDE]} />
           <StairMaterial look={look} material={stringer} />
-          {outline}
         </mesh>
       ))}
     </group>
@@ -121,8 +116,9 @@ function StairMesh({ stair }: { stair: Stair }) {
   const { base, climb: height, relation } = useLevelPlace(stair.levelId)
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')
+  const painting = useUI((s) => s.tool === 'paint')
   if (relation === 'above') return null
-  // Any shown stair answers the select tool, whatever the active level.
+  // Any shown stair answers the select tool and the brush, whatever the active level.
   const live = selecting
 
   const select = (event: ThreeEvent<MouseEvent>) => {
@@ -154,9 +150,8 @@ function StairMesh({ stair }: { stair: Stair }) {
       height={height}
       base={base}
       look={invalid ? 'invalid' : 'solid'}
-      selected={selected}
-      pickable={live}
-      userData={pickData({ selection: { kind: 'stair', id: stair.id } })}
+      pickable={live || painting}
+      userData={pickData({ selection: { kind: 'stair', id: stair.id }, part: 'body' })}
       onClick={live ? select : undefined}
       onPointerDown={live ? press : undefined}
       onPointerMove={live ? move : undefined}

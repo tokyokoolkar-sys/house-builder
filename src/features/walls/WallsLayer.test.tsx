@@ -308,7 +308,8 @@ describe('wall meshes', () => {
     await click(onTop)
     expect(useUI.getState().selection).toEqual({ kind: 'wall', id: 'w' })
     expect(ground.onClick).not.toHaveBeenCalled()
-    expect(meshes()[0].material[5].emissiveIntensity).toBeGreaterThan(0)
+    // The glow is the outline effect's; the wall's own materials stay as they were.
+    expect(meshes()[0].material[5].emissiveIntensity).toBe(0)
     await act(async () => useHouse.getState().deleteSelection())
     expect(meshes()).toHaveLength(0)
   })
@@ -324,7 +325,7 @@ describe('wall meshes', () => {
     expect(useUI.getState().selection).toBeNull()
   })
 
-  it.each<ToolId>(['opening', 'paint'])('reports hover and click to the %s tool', async (tool) => {
+  it.each<ToolId>(['opening'])('reports hover and click to the %s tool', async (tool) => {
     const onMove = vi.fn<(hit: WallHit | null) => void>()
     const onClick = vi.fn<(hit: WallHit, event: ThreeEvent<MouseEvent>) => void>()
     function Listener() {
@@ -363,9 +364,10 @@ describe('wall meshes', () => {
       await act(async () => useUI.getState().setTool(tool))
       groundSubscribers.add(spy)
       await click(onTop)
-      expect([tool, onClick.mock.calls.length]).toEqual([tool, tool === 'paint' || tool === 'opening' ? 1 : 0])
+      expect([tool, onClick.mock.calls.length]).toEqual([tool, tool === 'opening' ? 1 : 0])
       expect([tool, useUI.getState().selection?.id]).toEqual([tool, tool === 'select' ? 'w' : undefined])
-      expect([tool, ground.onClick.mock.calls.length]).toEqual([tool, tool === 'room' ? 1 : 0])
+      // The brush finds walls by its own rays, so they are silent under it.
+      expect([tool, ground.onClick.mock.calls.length]).toEqual([tool, tool === 'room' || tool === 'paint' ? 1 : 0])
     }
   })
 
@@ -426,7 +428,7 @@ describe('wall meshes', () => {
       useWallPointer(true, { onClick })
       return null
     }
-    setUp('paint', initial)
+    setUp('opening', initial)
     await mount(<Listener />)
     expect(meshes()).toHaveLength(1)
     const colours = (meshes()[0].material as THREE.MeshStandardMaterial[]).map((m) => `#${m.color.getHexString()}`)

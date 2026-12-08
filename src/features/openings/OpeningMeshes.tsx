@@ -2,7 +2,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
-import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
+import { COLOR_INVALID } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
@@ -29,7 +29,7 @@ import { pickData } from '../../core/pick'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
-const SELECTED_GLOW = 0.45
+const INVALID_GLOW = 0.45
 const GLASS_OPACITY = 0.35
 // Drawn only, never picked: an opening on a level below the active one takes no pointer events.
 const noRaycast = () => null
@@ -41,7 +41,7 @@ const FIXED: Record<'brass' | 'glass', { color: string; roughness: number; metal
 }
 
 /** 'invalid' is a selected opening that stands higher than it may (limit.ts). */
-type Look = 'plain' | 'selected' | 'invalid'
+type Look = 'plain' | 'invalid'
 
 // One material per fixed part and look, shared by every opening.
 const cache = new Map<string, MeshStandardMaterial>()
@@ -53,8 +53,8 @@ function fixedMaterial(part: 'brass' | 'glass', look: Look): MeshStandardMateria
     material = new MeshStandardMaterial({
       ...FIXED[part],
       color: look === 'invalid' ? COLOR_INVALID : FIXED[part].color,
-      emissive: look === 'plain' ? '#000000' : look === 'invalid' ? COLOR_INVALID : COLOR_POP,
-      emissiveIntensity: look === 'plain' ? 0 : SELECTED_GLOW,
+      emissive: look === 'plain' ? '#000000' : COLOR_INVALID,
+      emissiveIntensity: look === 'plain' ? 0 : INVALID_GLOW,
       transparent: glass,
       opacity: glass ? GLASS_OPACITY : 1,
       // Glass must not hide what lies behind it from the transparent sort.
@@ -68,10 +68,10 @@ function fixedMaterial(part: 'brass' | 'glass', look: Look): MeshStandardMateria
 /** v5's steel window frames: shinier than the columns' and stairs' steel. */
 const OPENING_METAL = [0.4, 0.6] as const
 
-/** A frame or leaf in the opening's own finish, glowing when selected and red when invalid. */
+/** A frame or leaf in the opening's own finish, red when invalid. */
 const trimMaterial = (finish: TrimFinish, look: Look) =>
   surfaceMaterial('trim', finish, {
-    glow: look === 'plain' ? undefined : look === 'invalid' ? COLOR_INVALID : COLOR_POP,
+    glow: look === 'invalid' ? COLOR_INVALID : undefined,
     tint: look === 'invalid' ? COLOR_INVALID : undefined,
     surface: finish.kind === 'metal' ? OPENING_METAL : undefined,
   })
@@ -83,6 +83,10 @@ function partMaterial(part: Pick<OpeningPart, 'material'>, { frame, leaf }: Pick
   return fixedMaterial(part.material, look)
 }
 
+/** The brush's name for a box: the frame or the door; brass and glass take no finish. */
+const brushPart = ({ material }: Pick<OpeningPart, 'material'>) =>
+  material === 'frame' ? pickData({ part: 'frame' }) : material === 'leaf' ? pickData({ part: 'door' }) : undefined
+
 /** A box part, its texture laid in metres. */
 function PartMesh({ part, material, inert }: { part: OpeningPart; material: MeshStandardMaterial; inert: boolean }) {
   const [x, y, z] = part.size
@@ -93,6 +97,7 @@ function PartMesh({ part, material, inert }: { part: OpeningPart; material: Mesh
       position={part.position}
       geometry={geometry}
       material={material}
+      userData={brushPart(part)}
       castShadow={part.castShadow}
       receiveShadow
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
@@ -108,6 +113,7 @@ function BentPartMesh({ part, material, inert }: { part: BentPart; material: Mes
     <mesh
       geometry={geometry}
       material={material}
+      userData={brushPart(part)}
       castShadow={part.castShadow}
       receiveShadow
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
@@ -146,16 +152,16 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
   const cutHeight = useWallCutHeight(wallId)
-  // An opening stands on its wall's level. Below the active level it answers only the select tool.
+  // An opening stands on its wall's level. Below the active level it answers only the select tool and the brush.
   const place = useLevelPlace(wall.levelId)
-  const inert = place.relation === 'below' && tool !== 'select'
+  const inert = place.relation === 'below' && tool !== 'select' && tool !== 'paint'
   // Glass on a curve is bent along it, with the group left at the origin; anything else is flat on its chord.
   const bent = bendsWithWall(opening) && arcOf(wall) !== null
   const parts = useMemo(() => (bent ? [] : openingParts(opening, flip)), [bent, opening, flip])
   const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset) : []), [bent, wall, opening, offset])
   // Asked only of the selected one: a later change to the house may have left it too high.
   const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
-  const look: Look = !selected || inert ? 'plain' : tooHigh ? 'invalid' : 'selected'
+  const look: Look = tooHigh ? 'invalid' : 'plain'
   // Only once the press has moved does the opening give way to its ghost.
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
   const resizing = useResizePreview((s) => s.preview?.id === id)

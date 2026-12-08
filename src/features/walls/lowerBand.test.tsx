@@ -197,6 +197,6 @@ describe('a wall with a band, drawn', () => {
     for (const mesh of wallMeshes()) expect(mesh.raycast).toBe(Mesh.prototype.raycast)
     await act(async () => useUI.getState().setSelection({ kind: 'wall', id: 'w' }))
     const glowing = wallMeshes().map((m) => (m.material as MeshStandardMaterial[])[5].emissiveIntensity)
-    expect(glowing.every((g) => g > 0)).toBe(true)
+    expect(glowing.every((g) => g === 0)).toBe(true)
   })
 })

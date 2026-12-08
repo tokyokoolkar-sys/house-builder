@@ -1,0 +1,42 @@
+/* The name of the part under the brush, by the pointer. */
+.paint-label {
+  position: fixed;
+  z-index: 20;
+  margin: 18px 0 0 14px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.paint-group + .paint-group {
+  margin-top: 6px;
+}
+
+.paint-group-name {
+  margin: 0 0 3px;
+  font-size: 11px;
+}
+
+.paint-groups {
+  width: 100%;
+}
+
+/* Twenty-one tiles: shorter faces keep the colours within reach. */
+.paint-group .finish-tile-face {
+  aspect-ratio: 8 / 5;
+}
+
+.paint-only {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+}
