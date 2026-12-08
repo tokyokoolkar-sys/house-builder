@@ -1,6 +1,6 @@
 // The shared arrow: drag along its line, snap, refuse, commit once, cancel.
 import { act } from 'react'
-import { MeshBasicMaterial, Quaternion, Vector3, type BoxGeometry, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
+import { MeshBasicMaterial, Quaternion, Vector3, type BoxGeometry, type Group, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_POP, HANDLE_COLOR } from '../core/constants'
 import { useHouse } from '../core/store'
@@ -10,6 +10,7 @@ import { groundSubscribers } from './groundPointer'
 import { isMesh, mountScene, worldBox, type Rig, type World } from '../features/walls/testRig'
 import { ARROW_PX, ArrowHandle, type ArrowHandleProps } from './ArrowHandle'
 import { METRE_STEPS } from './arrowMath'
+import { arrowStart, pixelsApart } from './arrowTestKit'
 import { START_POSITION } from './cameraView'
 import { HANDLE_RIM_COLOR } from './handleLook'
 
@@ -267,11 +268,12 @@ describe('how big a handle reads', () => {
   it('is 40 px long on screen, whatever the distance', async () => {
     await open({ at: { x: 0, y: 0, z: 0 } })
     await rig.frame()
-    const [group] = faces().map((mesh) => mesh.parent!)
+    // The scale the drawn parts end up with, whatever groups lie between them and the one the frame loop sizes.
+    const scale = faces()[0].getWorldScale(new Vector3()).x
     // The test camera looks straight down from 20 m at a screen 100 px high, so a metre there is this many pixels.
     const camera = rig.camera() as PerspectiveCamera
     const pixelsPerMetre = (camera.projectionMatrix.elements[5] * 100) / 2 / 20
-    expect(group.scale.x * pixelsPerMetre).toBeCloseTo(40, 6)
+    expect(scale * pixelsPerMetre).toBeCloseTo(40, 6)
   })
 
   it('is a chunky arrow: a thick shaft and a broad head, a whole unit long between them', async () => {
@@ -327,6 +329,73 @@ describe('how big a handle reads', () => {
     // Its drawing is 0.7 broad and 0.7 long; the box was a tenth wider than the 0.5 drawing before.
     expect(width / 0.7).toBeGreaterThanOrEqual(0.55 / 0.5)
     expect(height).toBeCloseTo(0.7, 6)
+  })
+})
+
+describe('a handle with a gap', () => {
+  const faces = () => rig.find(isMesh).filter((mesh) => mesh.renderOrder === 11)
+  const along = new Vector3(1, 0, 0)
+
+  /** How far out along its line, in pixels on the test screen, the drawn handle begins: its white part nearest the foot at the origin. */
+  function drawnFrom(): number {
+    let nearest = Infinity
+    for (const mesh of faces()) {
+      const position = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < position.count; i++) {
+        nearest = Math.min(nearest, new Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).dot(along))
+      }
+    }
+    return pixelsApart(rig, [0, 0, 0], along.clone().multiplyScalar(nearest).toArray())
+  }
+
+  it.each(['arrow', 'wedge'] as const)('draws and grabs an %s gapPx further out along its direction on screen, at any zoom', async (shape) => {
+    await open({ shape, gapPx: 14 })
+    const camera = rig.camera()
+    // The test camera looks straight down at the handle lying flat, from 20 m and then from 10 m.
+    for (const height of [20, 10]) {
+      camera.position.set(0, height, 0)
+      camera.updateMatrixWorld()
+      await rig.frame()
+      expect(drawnFrom()).toBeCloseTo(14, 6)
+      expect(pixelsApart(rig, [0, 0, 0], arrowStart(rig, 'test')!)).toBeCloseTo(14, 6)
+    }
+  })
+
+  it('draws a handle from its own foot when it is given no gap', async () => {
+    await open()
+    await rig.frame()
+    expect(drawnFrom()).toBeCloseTo(0, 6)
+    expect(pixelsApart(rig, [0, 0, 0], arrowStart(rig, 'test')!)).toBeCloseTo(0, 6)
+  })
+
+  it('reads a drag as before: the same pointer path along its line gives the same values with a gap or without', async () => {
+    const valuesFor = async (gapPx: number) => {
+      vi.clearAllMocks()
+      await open({ gapPx })
+      await rig.frame()
+      // 6 m out lies on both grab boxes at this zoom: the plain one runs from the foot, the gapped one from 4.3 m.
+      await rig.send('Down', [6, 0, 0], 1)
+      for (const x of [7.8, 10.83]) await rig.send('Move', [x, 0, 0], 1)
+      await rig.send('Up', [10.83, 0, 0])
+      window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
+      return { drags: [...onDrag.mock.calls], ends: [...onEnd.mock.calls] }
+    }
+    const plain = await valuesFor(0)
+    await rig.unmount()
+    const gapped = await valuesFor(14)
+    // 4.83 m from the press: 1 + 4.83 = 5.83, snapped to 5.85.
+    expect(plain).toEqual({ drags: [[2.8], [5.85]], ends: [[5.85]] })
+    expect(gapped).toEqual(plain)
+  })
+
+  it('keeps a gapped handle drawn over the house: each part sorts in the handle\'s group order', async () => {
+    await open({ gapPx: 14 })
+    // three.js sorts a mesh by the render order of the nearest group above it, so every such group must be the handle's.
+    for (const mesh of rig.find(isMesh).filter((one) => one.renderOrder >= 10)) {
+      let group = mesh.parent
+      while (group && !(group as Group).isGroup) group = group.parent
+      expect(group?.renderOrder).toBe(10)
+    }
   })
 })
 

@@ -10,7 +10,7 @@ import { MIN_SHAPE_NODES } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
-import { ArrowHandle } from '../../scene/ArrowHandle'
+import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { DEGREE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
 import { formatPull, PULL_RULE } from '../../scene/pullArrow'
 import { curveLength, curvePointAt } from '../walls'
@@ -115,7 +115,7 @@ interface RoofArrowProps {
   onUse?: () => void
 }
 
-/** One arrow of the roof: previews through the roof draft while held, one commit on release. */
+/** One arrow of the roof, started clear of the roof: previews through the roof draft while held, one commit on release. */
 function RoofArrow({ roof, name, shape, spec, value, rule, format, label, apply, valueAt, onUse }: RoofArrowProps) {
   const handle = `arrow:${name}`
   // The roof as the drag began: the draft's source while one is held, else the roof itself.
@@ -129,6 +129,7 @@ function RoofArrow({ roof, name, shape, spec, value, rule, format, label, apply,
       shape={shape}
       at={spec.at}
       direction={spec.direction}
+      gapPx={HANDLE_GAP_PX}
       value={value}
       rule={typeof rule === 'function' ? rule(began()) : rule}
       format={(held) => format(held, began())}

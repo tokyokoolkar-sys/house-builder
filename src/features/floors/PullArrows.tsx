@@ -1,10 +1,10 @@
 // The side arrows of a drawn floor or void (SPEC v9 Q5), whose edges are all straight: one out from the middle of
-// each edge, pointing out. Pulling one moves that edge parallel to itself (`pullOutline`); while it is held the
-// pulled outline shows as a translucent fill, and the release hands it to the owner as one commit.
+// each edge, pointing out, a gap clear of it. Pulling one moves that edge parallel to itself (`pullOutline`); while
+// it is held the pulled outline shows as a translucent fill, and the release hands it to the owner as one commit.
 import { useRef, useState } from 'react'
 import { outwardNormal, pullOutline } from '../../core/pullEdge'
 import type { Vec2 } from '../../core/types'
-import { ArrowHandle } from '../../scene/ArrowHandle'
+import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { formatPull, PULL_RULE } from '../../scene/pullArrow'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
@@ -51,6 +51,7 @@ export function PullArrows({ nodes, y, label, onCommit }: PullArrowsProps) {
             name={`side:${i}`}
             at={{ x: (a.x + b.x) / 2, y, z: (a.z + b.z) / 2 }}
             direction={{ x: out.x, y: 0, z: out.z }}
+            gapPx={HANDLE_GAP_PX}
             value={0}
             rule={PULL_RULE}
             format={formatPull}

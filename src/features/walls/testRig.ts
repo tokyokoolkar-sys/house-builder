@@ -8,7 +8,8 @@ import { GroundCatcher } from '../../scene/GroundCatcher'
 extend(THREE as unknown as Parameters<typeof extend>[0])
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
-const SIZE = 100
+/** the rig's screen is this many pixels square */
+export const SIZE = 100
 
 export type World = [x: number, y: number, z: number]
 

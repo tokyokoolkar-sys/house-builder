@@ -1,7 +1,7 @@
 // Helpers for tests that drag an ArrowHandle through the real event system (see ArrowHandle.test.tsx).
 // The test camera looks straight down from 20 m: fine for flat arrows. An arrow pointing up needs `sideView`.
-import { Vector3 } from 'three'
-import type { Rig, World } from '../features/walls/testRig'
+import { Vector3, type BoxGeometry, type Mesh } from 'three'
+import { SIZE, type Rig, type World } from '../features/walls/testRig'
 
 /** The camera looking along -z from 12 m in front of the origin, so that up is up on the screen. */
 export function sideView(rig: Rig, lookAt: World = [0, 1.5, 0]) {
@@ -18,6 +18,20 @@ export function arrowCentre(rig: Rig, name: string): World | undefined {
   if (!hit) return undefined
   const at = hit.getWorldPosition(new Vector3())
   return [at.x, at.y, at.z]
+}
+
+/** Where an arrow's hit box begins, at its tail end on the arrow's line, where the drawn arrow begins too; undefined when there is no such arrow. */
+export function arrowStart(rig: Rig, name: string): World | undefined {
+  const [hit] = rig.find((o): o is Mesh => o.name === `arrow:${name}`)
+  if (!hit) return undefined
+  const { height } = (hit.geometry as BoxGeometry).parameters
+  return hit.localToWorld(new Vector3(0, -height / 2, 0)).toArray()
+}
+
+/** How far apart two points show on the rig's screen, in pixels. Run a frame first, so arrows are sized for the camera. */
+export function pixelsApart(rig: Rig, a: World, b: World): number {
+  const [p, q] = [a, b].map((point) => new Vector3(...point).project(rig.camera()))
+  return (Math.hypot(p.x - q.x, p.y - q.y) * SIZE) / 2
 }
 
 /** Press on the arrow, move to each point, release (the window's pointerup ends the drag). */

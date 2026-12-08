@@ -11,10 +11,14 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { RoofShape, Selection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { arrowCentre, dragArrow, sideView } from '../../scene/arrowTestKit'
+import { arrowCentre, arrowStart, dragArrow, pixelsApart, sideView } from '../../scene/arrowTestKit'
+import type { Point3 } from '../../scene/arrowMath'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { rect } from '../voids/testDocs'
+import { apexArrow, radiusArrow, ridgeArrow, sideArrow, thicknessArrow, wedgeArrow } from './arrows'
+import { edgeSupports } from './edgeSupports'
+import { baseOf } from './handles'
 import { isStraightRectangle } from './outline'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandles } from './RoofHandles'
@@ -482,5 +486,50 @@ describe('a held drag that an undo lands under', () => {
     expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
     expect(useRoofDraft.getState().edit).toBeNull()
     expect(future()).toEqual(['Change roof pitch'])
+  })
+})
+
+describe('the room each handle keeps from the roof', () => {
+  // 14 px on screen from the point of the roof each handle belongs to (arrows.ts): its eave, its circle or its top.
+  const world = ({ x, y, z }: Point3): World => [x, y, z]
+  const gapOf = (name: string, from: Point3) => pixelsApart(rig, world(from), arrowStart(rig, name)!)
+
+  it.each([
+    ['flat roof', roof()],
+    ['gable', roof({ style: 'gable' })],
+  ])("starts a %s's side arrows and wedges 14 px out from its eave", async (_kind, shape) => {
+    await open(shape)
+    // The test camera looks straight down, so the flat handles show at their full length once a frame sizes them.
+    await rig.frame()
+    const { doc } = useHouse.getState()
+    const base = baseOf(shape, doc)
+    const supports = edgeSupports(doc, shape)
+    for (const i of [0, 1, 2, 3]) {
+      expect(gapOf(`side:${i}`, sideArrow(shape, i, base, supports[i])!.at)).toBeCloseTo(14, 6)
+      expect(gapOf(`wedge:${i}`, wedgeArrow(shape, i, base, supports[i])!.at)).toBeCloseTo(14, 6)
+    }
+  })
+
+  it("starts a cone's radius arrow and its wedge 14 px out from its circle", async () => {
+    const shape = cone()
+    await open(shape)
+    await rig.frame()
+    const base = baseOf(shape, useHouse.getState().doc)
+    expect(gapOf('radius', radiusArrow(shape, base)!.at)).toBeCloseTo(14, 6)
+    expect(gapOf('wedge:0', wedgeArrow(shape, 0, base)!.at)).toBeCloseTo(14, 6)
+  })
+
+  it.each([
+    ['flat roof', roof()],
+    ['gable', roof({ style: 'gable' })],
+    ['cone', cone()],
+  ])("starts a %s's top arrow 14 px above its top", async (_kind, shape) => {
+    await open(shape)
+    const base = baseOf(shape, useHouse.getState().doc)
+    const { at } = (ridgeArrow(shape, base) ?? apexArrow(shape, base) ?? thicknessArrow(shape, base))!
+    // From the side, where an upright arrow shows at its full length.
+    sideView(rig, world(at))
+    await rig.frame()
+    expect(gapOf('top', at)).toBeCloseTo(14, 6)
   })
 })

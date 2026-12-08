@@ -14,6 +14,8 @@ import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from './handleLook'
 
 /** how long an arrow is on screen, whatever the distance */
 export const ARROW_PX = 40
+/** how far clear of their object a roof's, a floor's and a void's handles start, on screen (gapPx) */
+export const HANDLE_GAP_PX = 14
 /** a press that travelled no further than this is a click, not a drag */
 const CLICK_SLOP_PX = 4
 /** the arrow in its own units (1 long: the two lengths add up to it), pointing up +y from its tail at the origin */
@@ -77,6 +79,12 @@ export interface ArrowHandleProps {
   at: Point3
   /** the way it points (any length; made unit here). Dragging this way makes the value larger */
   direction: Point3
+  /**
+   * How far out along `direction` from `at` the handle is drawn and grabbed, in pixels on screen as its length is,
+   * so that it stands clear of the edge it belongs to. The drag still reads the pointer along the same line. Left
+   * out: 0, the handle starts at `at`.
+   */
+  gapPx?: number
   /** the value now, which a drag starts from */
   value: number
   /** range and snapping steps */
@@ -115,7 +123,7 @@ interface Session {
 }
 
 export function ArrowHandle(props: ArrowHandleProps) {
-  const { name, shape = 'arrow', at, direction, value, format, label } = props
+  const { name, shape = 'arrow', at, direction, gapPx = 0, value, format, label } = props
   const group = useRef<Group>(null)
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -220,65 +228,68 @@ export function ArrowHandle(props: ArrowHandleProps) {
   const color = handleColor(hovered || held !== null)
   return (
     <group ref={group} position={[at.x, at.y, at.z]} quaternion={turn} renderOrder={10}>
-      {shape === 'wedge' ? (
-        <>
-          {/* The rim first, as the arrow's is: a larger dark prism, so a white wedge reads on pale plaster. */}
-          <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={10} raycast={() => null}>
-            <extrudeGeometry args={[WEDGE_OUTLINE, WEDGE_RIM]} />
-            <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
-          </mesh>
-          <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={11} raycast={() => null}>
-            <extrudeGeometry args={[WEDGE_OUTLINE, WEDGE_SOLID]} />
-            <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
-          </mesh>
-        </>
-      ) : (
-        <>
-          {/* The rim: the same arrow a little larger and dark, drawn first, so a white arrow reads on pale plaster. */}
-          <mesh position-y={SHAFT_LENGTH / 2} renderOrder={10} raycast={() => null}>
-            <cylinderGeometry args={[SHAFT_RADIUS + RIM, SHAFT_RADIUS + RIM, SHAFT_LENGTH, 12]} />
-            <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
-          </mesh>
-          <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={10} raycast={() => null}>
-            <coneGeometry args={[HEAD_RADIUS + RIM * 1.5, HEAD_LENGTH + RIM * 2.5, 16]} />
-            <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
-          </mesh>
-          <mesh position-y={SHAFT_LENGTH / 2} renderOrder={11} raycast={() => null}>
-            <cylinderGeometry args={[SHAFT_RADIUS, SHAFT_RADIUS, SHAFT_LENGTH, 12]} />
-            <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
-          </mesh>
-          <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={11} raycast={() => null}>
-            <coneGeometry args={[HEAD_RADIUS, HEAD_LENGTH, 16]} />
-            <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
-          </mesh>
-        </>
-      )}
-      <mesh
-        name={`arrow:${name}`}
-        position-y={reach / 2}
-        raycast={raycastFirst}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerOver={(event) => {
-          event.stopPropagation()
-          setHovered(true)
-        }}
-        onPointerOut={() => setHovered(false)}
-        // The release is the arrow's too: the ground behind must not hear it.
-        onPointerUp={(event) => event.stopPropagation()}
-        // Otherwise the ground behind hears the click and drops the selection.
-        onClick={(event) => event.stopPropagation()}
-        userData={{ label }}
-      >
-        <boxGeometry args={[HIT_WIDTH, reach, HIT_WIDTH]} />
-        <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
-      </mesh>
-      {held !== null ? (
-        // zIndexRange keeps the label under the HUD.
-        <Html position={[0, 1.4, 0]} center zIndexRange={[0, 0]} style={labelStyle}>
-          {format(held)}
-        </Html>
-      ) : null}
+      {/* The gap, in the handle's own units, so that the frame loop's scale keeps it gapPx on screen; a group sets its parts' draw order, so this one keeps the handle's. */}
+      <group position-y={gapPx / ARROW_PX} renderOrder={10}>
+        {shape === 'wedge' ? (
+          <>
+            {/* The rim first, as the arrow's is: a larger dark prism, so a white wedge reads on pale plaster. */}
+            <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={10} raycast={() => null}>
+              <extrudeGeometry args={[WEDGE_OUTLINE, WEDGE_RIM]} />
+              <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+            </mesh>
+            <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={11} raycast={() => null}>
+              <extrudeGeometry args={[WEDGE_OUTLINE, WEDGE_SOLID]} />
+              <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+            </mesh>
+          </>
+        ) : (
+          <>
+            {/* The rim: the same arrow a little larger and dark, drawn first, so a white arrow reads on pale plaster. */}
+            <mesh position-y={SHAFT_LENGTH / 2} renderOrder={10} raycast={() => null}>
+              <cylinderGeometry args={[SHAFT_RADIUS + RIM, SHAFT_RADIUS + RIM, SHAFT_LENGTH, 12]} />
+              <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+            </mesh>
+            <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={10} raycast={() => null}>
+              <coneGeometry args={[HEAD_RADIUS + RIM * 1.5, HEAD_LENGTH + RIM * 2.5, 16]} />
+              <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+            </mesh>
+            <mesh position-y={SHAFT_LENGTH / 2} renderOrder={11} raycast={() => null}>
+              <cylinderGeometry args={[SHAFT_RADIUS, SHAFT_RADIUS, SHAFT_LENGTH, 12]} />
+              <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+            </mesh>
+            <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={11} raycast={() => null}>
+              <coneGeometry args={[HEAD_RADIUS, HEAD_LENGTH, 16]} />
+              <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+            </mesh>
+          </>
+        )}
+        <mesh
+          name={`arrow:${name}`}
+          position-y={reach / 2}
+          raycast={raycastFirst}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerOver={(event) => {
+            event.stopPropagation()
+            setHovered(true)
+          }}
+          onPointerOut={() => setHovered(false)}
+          // The release is the arrow's too: the ground behind must not hear it.
+          onPointerUp={(event) => event.stopPropagation()}
+          // Otherwise the ground behind hears the click and drops the selection.
+          onClick={(event) => event.stopPropagation()}
+          userData={{ label }}
+        >
+          <boxGeometry args={[HIT_WIDTH, reach, HIT_WIDTH]} />
+          <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
+        </mesh>
+        {held !== null ? (
+          // zIndexRange keeps the label under the HUD.
+          <Html position={[0, 1.4, 0]} center zIndexRange={[0, 0]} style={labelStyle}>
+            {format(held)}
+          </Html>
+        ) : null}
+      </group>
     </group>
   )
 }

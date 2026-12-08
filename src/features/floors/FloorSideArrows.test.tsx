@@ -8,7 +8,8 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { FloorShape, Selection, ToolId, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { arrowCentre, dragArrow } from '../../scene/arrowTestKit'
+import { ARROW_PX } from '../../scene/ArrowHandle'
+import { arrowCentre, arrowStart, dragArrow, pixelsApart } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { house, rect } from '../voids/testDocs'
 import { isMesh, mountScene, worldBox, type Rig, type World } from '../walls/testRig'
@@ -78,6 +79,11 @@ async function pull(name: string, by: World[]) {
 }
 
 const near = (actual: World | undefined, expected: World) => expected.forEach((v, i) => expect(actual![i]).toBeCloseTo(v, 6))
+/**
+ * How far out from its foot the middle of a side arrow's pointer box stands in the tests, where nothing scales an
+ * arrow, so it is 1 long: past the gap (14 of the arrow's 40 px), then half its length.
+ */
+const OUT = 14 / ARROW_PX + 0.5
 
 beforeEach(() => vi.stubGlobal('window', new EventTarget()))
 afterEach(async () => {
@@ -87,50 +93,59 @@ afterEach(async () => {
 })
 
 describe('where the side arrows stand', () => {
-  it('gives one arrow per edge, at its middle on the floor, a metre of their own length out, pointing out', async () => {
+  it('gives one arrow per edge, out from its middle on the floor past a gap, pointing out', async () => {
     await open()
     expect(arrows()).toEqual(['side:0', 'side:1', 'side:2', 'side:3'])
-    // The pointer box is the middle of the arrow's own length (1 in the tests, where nothing scales it).
-    near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, -1.5])
-    near(arrowCentre(rig, 'side:1'), [2.5, FLOOR_Y, 0])
-    near(arrowCentre(rig, 'side:2'), [0, FLOOR_Y, 1.5])
-    near(arrowCentre(rig, 'side:3'), [-2.5, FLOOR_Y, 0])
+    near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, -1 - OUT])
+    near(arrowCentre(rig, 'side:1'), [2 + OUT, FLOOR_Y, 0])
+    near(arrowCentre(rig, 'side:2'), [0, FLOOR_Y, 1 + OUT])
+    near(arrowCentre(rig, 'side:3'), [-2 - OUT, FLOOR_Y, 0])
+  })
+
+  it('starts each arrow 14 px out from the middle of its edge, on screen', async () => {
+    await open()
+    // The test camera looks straight down, so the flat arrows show at their full length once a frame sizes them.
+    await rig.frame()
+    const middles: World[] = [[0, FLOOR_Y, -1], [2, FLOOR_Y, 0], [0, FLOOR_Y, 1], [-2, FLOOR_Y, 0]]
+    middles.forEach((middle, i) => expect(pixelsApart(rig, middle, arrowStart(rig, `side:${i}`)!)).toBeCloseTo(14, 6))
   })
 
   it('points out whichever way the outline is drawn', async () => {
     await open({ nodes: [...NODES].reverse() })
     // Reversed, the outline starts at (-2, 1): edge 0 is the bottom, 1 the right, 2 the top, 3 the left.
-    near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, 1.5])
-    near(arrowCentre(rig, 'side:1'), [2.5, FLOOR_Y, 0])
-    near(arrowCentre(rig, 'side:2'), [0, FLOOR_Y, -1.5])
-    near(arrowCentre(rig, 'side:3'), [-2.5, FLOOR_Y, 0])
+    near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, 1 + OUT])
+    near(arrowCentre(rig, 'side:1'), [2 + OUT, FLOOR_Y, 0])
+    near(arrowCentre(rig, 'side:2'), [0, FLOOR_Y, -1 - OUT])
+    near(arrowCentre(rig, 'side:3'), [-2 - OUT, FLOOR_Y, 0])
   })
 
   it('points a reflex edge into the notch, away from the inside', async () => {
     await open({ nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 2 }, { x: 2, z: 2 }, { x: 2, z: 4 }, { x: 0, z: 4 }] })
     // Edge 2, (4, 2) to (2, 2): the floor is below it (z < 2), so out is +z.
-    near(arrowCentre(rig, 'side:2'), [3, FLOOR_Y, 2.5])
+    near(arrowCentre(rig, 'side:2'), [3, FLOOR_Y, 2 + OUT])
   })
 
   it("stands on a platform's top", async () => {
     await open({ height: 0.6 })
-    near(arrowCentre(rig, 'side:0'), [0, 0.6, -1.5])
+    near(arrowCentre(rig, 'side:0'), [0, 0.6, -1 - OUT])
   })
 
   it("stands on the floor's own level, above the ground floor of the house", async () => {
     await open({ levelId: 'l1' })
     // Level 1's floor is the 3 m of wall and the 0.2 m slab up.
-    near(arrowCentre(rig, 'side:0'), [0, 3.2 + FLOOR_Y, -1.5])
+    near(arrowCentre(rig, 'side:0'), [0, 3.2 + FLOOR_Y, -1 - OUT])
   })
 
   it('shows for a floor on a level below the active one too, at its own height', async () => {
     await open({ levelId: GROUND_LEVEL_ID, active: 'l1' })
-    near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, -1.5])
+    near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, -1 - OUT])
   })
 
-  it('leaves the platform height arrow where it is', async () => {
+  it('leaves the platform height arrow where it is, with no gap', async () => {
     await open({ withHeight: true, height: 0.3 })
     expect(arrows()).toEqual(['height', 'side:0', 'side:1', 'side:2', 'side:3'])
+    // Up from the middle of the platform's top, half its own length.
+    near(arrowCentre(rig, 'height'), [0, 0.3 + 0.5, 0])
   })
 })
 
@@ -167,7 +182,7 @@ describe('when the side arrows show', () => {
   it('moves to another floor when it is selected', async () => {
     await open()
     await act(async () => useUI.getState().setSelection({ kind: 'floor', id: 'g' }))
-    near(arrowCentre(rig, 'side:0'), [6, FLOOR_Y, 4.5])
+    near(arrowCentre(rig, 'side:0'), [6, FLOOR_Y, 5 - OUT])
   })
 })
 
@@ -204,7 +219,7 @@ describe('pulling a side arrow', () => {
     await pull('side:0', [[0, 0, -3], [0, 0, -1]])
     expect({ ...stored(), nodes: [] }).toEqual({ ...stored(), nodes: [], height: 0.45, finish: { kind: 'oak', color: '#be9060' } })
     // The arrows stand on the platform's top still.
-    near(arrowCentre(rig, 'side:0'), [0, 0.45, -2.5])
+    near(arrowCentre(rig, 'side:0'), [0, 0.45, -2 - OUT])
   })
 
   it('works on a floor drawn the other way round', async () => {
@@ -234,7 +249,7 @@ describe('pulling a side arrow', () => {
     expect(box.max.y).toBeGreaterThan(FLOOR_Y)
     expect(box.max.y).toBeLessThan(FLOOR_Y + 0.01)
     // The arrow rides the edge it pulls, and says by how much.
-    near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, -2.5])
+    near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, -2 - OUT])
     expect(labels()).toEqual(['+1 m'])
     expect(stored().nodes).toEqual(NODES)
     expect(history()).toEqual([])

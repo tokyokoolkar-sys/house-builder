@@ -8,7 +8,8 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { Selection, ToolId, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { arrowCentre, dragArrow } from '../../scene/arrowTestKit'
+import { ARROW_PX } from '../../scene/ArrowHandle'
+import { arrowCentre, arrowStart, dragArrow, pixelsApart } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { previewMaterial } from '../floors/materials'
 import { isMesh, mountScene, worldBox, type Rig, type World } from '../walls/testRig'
@@ -65,6 +66,11 @@ async function pull(name: string, by: World[]) {
 }
 
 const near = (actual: World | undefined, expected: World) => expected.forEach((v, i) => expect(actual![i]).toBeCloseTo(v, 6))
+/**
+ * How far out from its foot the middle of a side arrow's pointer box stands in the tests, where nothing scales an
+ * arrow, so it is 1 long: past the gap (14 of the arrow's 40 px), then half its length.
+ */
+const OUT = 14 / ARROW_PX + 0.5
 
 beforeEach(() => vi.stubGlobal('window', new EventTarget()))
 afterEach(async () => {
@@ -74,21 +80,28 @@ afterEach(async () => {
 })
 
 describe('where a void\'s side arrows stand', () => {
-  it("gives one arrow per edge, at its middle on its level's floor, pointing out", async () => {
+  it("gives one arrow per edge, out from its middle on its level's floor past a gap, pointing out", async () => {
     await open()
     expect(arrows()).toEqual(['side:0', 'side:1', 'side:2', 'side:3'])
-    // The pointer box is the middle of the arrow's own length (1 in the tests, where nothing scales it).
-    near(arrowCentre(rig, 'side:0'), [0, BASE + FLOOR_Y, -1.5])
-    near(arrowCentre(rig, 'side:1'), [1.5, BASE + FLOOR_Y, 0])
-    near(arrowCentre(rig, 'side:2'), [0, BASE + FLOOR_Y, 1.5])
-    near(arrowCentre(rig, 'side:3'), [-1.5, BASE + FLOOR_Y, 0])
+    near(arrowCentre(rig, 'side:0'), [0, BASE + FLOOR_Y, -1 - OUT])
+    near(arrowCentre(rig, 'side:1'), [1 + OUT, BASE + FLOOR_Y, 0])
+    near(arrowCentre(rig, 'side:2'), [0, BASE + FLOOR_Y, 1 + OUT])
+    near(arrowCentre(rig, 'side:3'), [-1 - OUT, BASE + FLOOR_Y, 0])
+  })
+
+  it('starts each arrow 14 px out from the middle of its edge, on screen', async () => {
+    await open()
+    // The test camera looks straight down, so the flat arrows show at their full length once a frame sizes them.
+    await rig.frame()
+    const middles: World[] = [[0, BASE + FLOOR_Y, -1], [1, BASE + FLOOR_Y, 0], [0, BASE + FLOOR_Y, 1], [-1, BASE + FLOOR_Y, 0]]
+    middles.forEach((middle, i) => expect(pixelsApart(rig, middle, arrowStart(rig, `side:${i}`)!)).toBeCloseTo(14, 6))
   })
 
   it('points out whichever way the outline is drawn', async () => {
     await open({ nodes: [...NODES].reverse() })
     // Reversed, the outline starts at (-1, 1): edge 0 is the bottom, 1 the right, 2 the top, 3 the left.
-    near(arrowCentre(rig, 'side:0'), [0, BASE + FLOOR_Y, 1.5])
-    near(arrowCentre(rig, 'side:3'), [-1.5, BASE + FLOOR_Y, 0])
+    near(arrowCentre(rig, 'side:0'), [0, BASE + FLOOR_Y, 1 + OUT])
+    near(arrowCentre(rig, 'side:3'), [-1 - OUT, BASE + FLOOR_Y, 0])
   })
 
   it('shows with the voids layer too, which is where the scene gets it', async () => {
@@ -180,7 +193,7 @@ describe("pulling a void's side arrow", () => {
     expect([box.min.x, box.max.x, box.min.z, box.max.z]).toEqual([-1, 1, -2, 1])
     expect(box.max.y).toBeGreaterThan(BASE + FLOOR_Y)
     expect(box.max.y).toBeLessThan(BASE + FLOOR_Y + 0.01)
-    near(arrowCentre(rig, 'side:0'), [0, BASE + FLOOR_Y, -2.5])
+    near(arrowCentre(rig, 'side:0'), [0, BASE + FLOOR_Y, -2 - OUT])
     expect(labels()).toEqual(['+1 m'])
     expect(stored().nodes).toEqual(NODES)
     expect(history()).toEqual([])
