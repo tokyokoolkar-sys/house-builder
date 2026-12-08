@@ -1,7 +1,7 @@
 // What a drag with the wall or room tool means, before it touches the doc.
-import { LOT_HALF, WALL_GRID_STEP } from '../../core/constants'
+import { LOT_HALF } from '../../core/constants'
 import { distance } from '../../core/geometry'
-import { clampToLot, snapToGrid } from '../../core/snap'
+import { clampToLot, snapToGrid, wallStep } from '../../core/snap'
 import type { Vec2 } from '../../core/types'
 import type { Segment } from './graph'
 import { formatMetres } from './label'
@@ -9,11 +9,11 @@ import { samePoint } from './planar'
 
 export type DrawKind = 'wall' | 'room'
 
-export const snapPoint = (p: Vec2): Vec2 => clampToLot(snapToGrid(p, WALL_GRID_STEP))
+export const snapPoint = (p: Vec2): Vec2 => clampToLot(snapToGrid(p, wallStep()))
 
 /** Whole grid steps from `from` towards `direction` that stay on the lot. */
 const stepsInLot = (from: number, direction: number) =>
-  direction === 0 ? Infinity : Math.floor((LOT_HALF - from * direction) / WALL_GRID_STEP + 1e-9)
+  direction === 0 ? Infinity : Math.floor((LOT_HALF - from * direction) / wallStep() + 1e-9)
 
 /** The grid point on the nearest of the eight 45° rays from `start`, judged on the raw pointer. */
 function endOnRay(start: Vec2, pointer: Vec2): Vec2 {
@@ -23,9 +23,10 @@ function endOnRay(start: Vec2, pointer: Vec2): Vec2 {
   // One grid step along the ray: (1, 0), (1, 1) and so on.
   const sx = Math.round(Math.cos(angle)) + 0
   const sz = Math.round(Math.sin(angle)) + 0
-  const nearest = Math.round((dx * sx + dz * sz) / ((sx * sx + sz * sz) * WALL_GRID_STEP))
+  const step = wallStep()
+  const nearest = Math.round((dx * sx + dz * sz) / ((sx * sx + sz * sz) * step))
   const steps = Math.max(0, Math.min(nearest, stepsInLot(start.x, sx), stepsInLot(start.z, sz)))
-  return { x: start.x + sx * steps * WALL_GRID_STEP + 0, z: start.z + sz * steps * WALL_GRID_STEP + 0 }
+  return { x: start.x + sx * steps * step + 0, z: start.z + sz * steps * step + 0 }
 }
 
 /**

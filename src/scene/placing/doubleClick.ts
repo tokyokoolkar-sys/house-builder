@@ -1,10 +1,10 @@
-// What a double-click under the select tool adds a point to (SPEC v8 Q19).
+// What a double-click in edit mode adds a point to (SPEC v8 Q19, v9 Q7).
 import type { Object3D, Raycaster } from 'three'
 import { pickOf } from '../../core/pick'
 import { levelBase, levelRelation, levelTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Selection, ShapeKind } from '../../core/types'
-import { useUI } from '../../core/ui'
+import { isEditing, useUI } from '../../core/ui'
 import { addShapePoint, addWallPoint } from './addPoint'
 import { planPoint } from './ray'
 
@@ -27,9 +27,10 @@ const isShown = (object: Object3D | null): boolean => !object || (object.visible
 export function doubleClick({ selection, doc: before, placing }: FirstPress, raycaster: Raycaster, scene: Object3D): void {
   const { doc } = useHouse.getState()
   const ui = useUI.getState()
+  // Points are edit mode's: outside it a double-click adds none.
   // The clicks already did something (placed a group, turned a stair, straightened an edge).
   // Nor is a double-click on a node handle one on its edge.
-  if (ui.tool !== 'select' || placing || doc !== before || ui.hoveredNode) return
+  if (!isEditing(ui) || placing || doc !== before || ui.hoveredNode) return
 
   const hits = raycaster
     .intersectObjects(scene.children, true)

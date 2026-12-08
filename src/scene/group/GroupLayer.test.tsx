@@ -40,9 +40,10 @@ function house() {
 }
 
 // No frame is ever run: arrows would size themselves for the rig's 100 px canvas and cover whole objects.
+// In edit mode, where the dots and the ring are.
 async function open(...selected: Selection[]) {
   useHouse.getState().load(house())
-  useUI.setState({ tool: 'select', activeLevelId: 'ground', toasts: [] })
+  useUI.setState({ tool: 'select', editing: true, activeLevelId: 'ground', toasts: [] })
   useUI.getState().setSelected(selected)
   rig = await mountScene(
     <>
@@ -122,6 +123,12 @@ describe('GroupLayer', () => {
     await open({ kind: 'column', id: 'c' }, { kind: 'wall', id: 'w' })
     expect(without).toBe(0)
     expect(lines().length).toBeGreaterThan(0)
+  })
+
+  it('draws no ring out of edit mode', async () => {
+    await open({ kind: 'column', id: 'c' }, { kind: 'wall', id: 'w' })
+    await act(async () => useUI.getState().setEditing(false))
+    expect(lines()).toHaveLength(0)
   })
 
   it('draws the ghost while a drag is under way', async () => {

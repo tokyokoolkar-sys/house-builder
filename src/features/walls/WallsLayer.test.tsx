@@ -151,6 +151,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   useUI.setState({
     tool: 'select',
+    editing: false,
     selection: null,
     cutaway: 'up',
     toasts: [],
@@ -505,6 +506,17 @@ describe('bend handle', () => {
     await send('Up', at)
     await releaseOnWindow()
   }
+
+  // The bend handle is edit mode's (SPEC v9 Q7).
+  beforeEach(() => useUI.setState({ editing: true }))
+
+  it('is not there out of edit mode, where the height arrow is', async () => {
+    await select()
+    await act(async () => useUI.getState().setEditing(false))
+    expect(handles()).toHaveLength(0)
+    await act(async () => useUI.getState().setEditing(true))
+    expect(handles()).toHaveLength(1)
+  })
 
   it("sits on the selected wall's midpoint at its top, and only there", async () => {
     setUp('select', docWith({ w: [-4, 0, 4, 0], v: [-4, 3, 4, 3] }))

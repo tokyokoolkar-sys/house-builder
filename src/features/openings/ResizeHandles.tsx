@@ -1,13 +1,14 @@
 // The handles on a selected opening's edges: drag one to resize the hole.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Group, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
-import { COLOR_POP } from '../../core/constants'
 import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { handleColor } from '../../scene/handleLook'
+import { HandleRim } from '../../scene/HandleRim'
 import {
   arcOf,
   bendsWithWall,
@@ -68,6 +69,8 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   // Events can outrun renders, so the handlers read the ref.
   const session = useRef<Session | null>(null)
   const face = useRef<Group>(null)
+  const [hovered, setHovered] = useState<Edge | null>(null)
+  const [held, setHeld] = useState<Edge | null>(null)
 
   useFrame(({ camera, size }) => {
     const group = face.current
@@ -122,6 +125,7 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
       target.releasePointerCapture(event.pointerId)
+      setHeld(null)
       const shown = useResizePreview.getState().preview
       useResizePreview.setState({ preview: null })
       // An undo or a delete during the drag changed the house under it: drop the drag.
@@ -141,6 +145,7 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
       from: { x: event.clientX, y: event.clientY },
       dragging: false,
     }
+    setHeld(edge)
   }
 
   const move = (event: ThreeEvent<PointerEvent>) => {
@@ -190,11 +195,17 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
             raycast={raycastFirst}
             onPointerDown={press(edge)}
             onPointerMove={move}
+            onPointerOver={(event) => {
+              event.stopPropagation()
+              setHovered(edge)
+            }}
+            onPointerOut={() => setHovered((was) => (was === edge ? null : was))}
             // Otherwise whatever is behind hears the click and takes the selection.
             onClick={(event) => event.stopPropagation()}
           >
             <sphereGeometry args={[HANDLE_RADIUS, 20, 14]} />
-            <meshBasicMaterial color={COLOR_POP} transparent depthTest={false} depthWrite={false} />
+            <meshBasicMaterial color={handleColor(hovered === edge || held === edge)} transparent depthTest={false} depthWrite={false} />
+            <HandleRim shape="sphere" radius={HANDLE_RADIUS} renderOrder={10} />
           </mesh>
         ))}
       </group>
@@ -203,12 +214,12 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
 }
 
 /**
- * The handles of the selected opening, under the select tool only. None while the
- * cutaway hides the opening or a move drag stands in for it. Unmounting (deselect,
- * tool switch) abandons a drag.
+ * The handles of the selected opening, under the select tool and out of edit mode only (SPEC v9 Q4). None while
+ * the cutaway hides the opening or a move drag stands in for it. Unmounting (deselect, tool switch, edit mode)
+ * abandons a drag.
  */
 export function ResizeHandles() {
-  const id = useUI((s) => (s.tool === 'select' && s.selection?.kind === 'opening' ? s.selection.id : null))
+  const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'opening' ? s.selection.id : null))
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const cutHeight = useWallCutHeight(opening?.wallId ?? '')

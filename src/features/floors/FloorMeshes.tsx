@@ -1,14 +1,16 @@
-// Floors the user made: meshes, and while one is selected its outline and node handles.
+// Floors the user made: meshes, and while one is selected its outline and, in edit mode, its node handles.
 import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
 import { BufferGeometry, Mesh } from 'three'
 import { useShallow } from 'zustand/react/shallow'
-import { COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID } from '../../core/constants'
+import { FLOOR_Y, GROUND_LEVEL_ID, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
-import { useUI } from '../../core/ui'
+import { useEditing, useUI } from '../../core/ui'
+import { handleColor } from '../../scene/handleLook'
+import { HandleRim } from '../../scene/HandleRim'
 import { uprightFaceUVs } from '../finishes/uv'
 import { wallMaterial } from '../walls/materials'
 import { useFloorGeometry, useStairHoles } from './floorGeometry'
@@ -41,10 +43,12 @@ interface HandleProps {
   at: Vec2
   /** the height the handle sits at: the top of the floor */
   y: number
+  /** this node is being dragged */
+  held: boolean
   handlers: NodeHandlers
 }
 
-function Handle({ floorId, index, at, y, handlers }: HandleProps) {
+function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
   const hovered = useUI((s) => isHovering(s.hoveredNode, floorId, index))
 
   // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover behind.
@@ -61,6 +65,7 @@ function Handle({ floorId, index, at, y, handlers }: HandleProps) {
       position={[at.x, y, at.z]}
       rotation-x={-Math.PI / 2}
       scale={hovered ? HANDLE_HOVER_SCALE : 1}
+      renderOrder={10}
       onPointerDown={handlers.onPointerDown}
       onPointerMove={handlers.onPointerMove}
       onPointerOver={(event) => {
@@ -76,7 +81,9 @@ function Handle({ floorId, index, at, y, handlers }: HandleProps) {
       onClick={(event) => event.stopPropagation()}
     >
       <circleGeometry args={[HANDLE_RADIUS, 24]} />
-      <meshBasicMaterial color={COLOR_POP} depthTest={false} />
+      {/* Transparent, as its rim is, so the rim draws first. */}
+      <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
+      <HandleRim shape="circle" radius={HANDLE_RADIUS} renderOrder={10} />
     </mesh>
   )
 }
@@ -108,7 +115,9 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // Chalk (SlabMesh's own) until the level's slab edge is set.
   const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
   const rank = useHouse((s) => platformRank(s.doc, floor.id))
-  const { drag, handlersFor } = useNodeDrag(floor, selecting)
+  // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
+  const editing = useEditing()
+  const { drag, handlersFor } = useNodeDrag(floor, selecting && editing)
   const nodes = drag ? drag.nodes : floor.nodes
   // A flat floor's top is FLOOR_Y, as it always was; a platform's top is its height.
   const top = platformTop(floor.height, rank)
@@ -146,10 +155,12 @@ function FloorView({ floor }: { floor: FloorShape }) {
       ) : null}
       {selected && selecting ? (
         <>
-          <Line points={outline} color={COLOR_POP} lineWidth={3} raycast={noRaycast} />
-          {nodes.map((node, index) => (
-            <Handle key={index} floorId={floor.id} index={index} at={node} y={top + HANDLE_LIFT} handlers={handlersFor(index)} />
-          ))}
+          <Line points={outline} color={HANDLE_COLOR} lineWidth={3} raycast={noRaycast} />
+          {editing
+            ? nodes.map((node, index) => (
+                <Handle key={index} floorId={floor.id} index={index} at={node} y={top + HANDLE_LIFT} held={drag?.index === index} handlers={handlersFor(index)} />
+              ))
+            : null}
         </>
       ) : null}
     </group>

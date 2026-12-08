@@ -4,6 +4,7 @@ import { Mesh, MeshStandardMaterial, Texture } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { AUTO_FLOOR_Y, FLOOR_Y, SLAB_THICKNESS, PALETTE_HEX } from '../../core/constants'
+import { handleKeyDown } from '../../core/keyboard'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { FloorFinishKind, HouseDoc, ToolId, Wall } from '../../core/types'
@@ -113,6 +114,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   useUI.setState({
     tool: 'select',
+    editing: false,
     selection: null,
     hoveredNode: null,
     toasts: [],
@@ -177,6 +179,9 @@ describe('automatic floors per level', () => {
 })
 
 describe('drawn floors per level', () => {
+  // In edit mode, where a selected floor shows its points (SPEC v9 Q7).
+  beforeEach(() => useUI.setState({ editing: true }))
+
   function furnished(): HouseDoc {
     const doc = twoStoreys()
     doc.floors.g = drawnFloor('g', 'ground', 'stone', -3, -1)
@@ -282,6 +287,45 @@ describe('drawn floors per level', () => {
     await act(async () => useUI.getState().setActiveLevel('ground'))
     await act(async () => void window.dispatchEvent(new Event('pointerup')))
     expect(useHouse.getState().past).toHaveLength(0)
+  })
+
+  it('abandons a node drag when an undo lands under it, and keeps the redo', async () => {
+    const doc = furnished()
+    await open('l1', doc)
+    // The u floor's node 0 moved first, as its own undo step.
+    await act(async () => useHouse.getState().commit('Move floor point', (draft) => void (draft.floors.u.nodes[0] = { x: 2.5, z: -1 })))
+    await rig.click([5, BASE + FLOOR_Y, 0])
+    const handle = rig.find(isMesh).filter((m) => m.geometry.type === 'CircleGeometry')[2]
+    await rig.send('Down', handle.getWorldPosition(handle.position.clone()).toArray(), 1)
+    await rig.send('Move', [7, BASE, 3], 1)
+    await act(async () => useHouse.getState().undo())
+    await act(async () => void window.dispatchEvent(new Event('pointerup')))
+    expect(useHouse.getState().doc.floors.u.nodes).toEqual(doc.floors.u.nodes)
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Move floor point'])
+  })
+
+  it('shows no points out of edit mode', async () => {
+    await open('l1', furnished())
+    await act(async () => useUI.getState().setEditing(false))
+    await rig.click([5, BASE + FLOOR_Y, 0])
+    expect(useUI.getState().selection).toEqual({ kind: 'floor', id: 'u' })
+    expect(rig.find(isMesh).filter((m) => m.geometry.type === 'CircleGeometry')).toHaveLength(0)
+    await act(async () => useUI.getState().setEditing(true))
+    expect(rig.find(isMesh).filter((m) => m.geometry.type === 'CircleGeometry')).toHaveLength(4)
+  })
+
+  it('gives a point drag up on Escape and stays in edit mode', async () => {
+    await open('l1', furnished())
+    await rig.click([5, BASE + FLOOR_Y, 0])
+    const handle = rig.find(isMesh).filter((m) => m.geometry.type === 'CircleGeometry')[2]
+    await rig.send('Down', handle.getWorldPosition(handle.position.clone()).toArray(), 1)
+    await rig.send('Move', [7, BASE, 3], 1)
+    await act(async () =>
+      handleKeyDown({ key: 'Escape', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, target: null, preventDefault: () => {} }),
+    )
+    await act(async () => void window.dispatchEvent(new Event('pointerup')))
+    expect(useHouse.getState().past).toHaveLength(0)
+    expect(useUI.getState().editing).toBe(true)
   })
 
   it('selects an upper floor on its own level, with handles standing on it', async () => {

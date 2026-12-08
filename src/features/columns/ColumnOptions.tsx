@@ -54,7 +54,7 @@ export function ColumnOptions() {
   return (
     <>
       <ColumnFields value={settings} onChange={(patch) => useUI.getState().setColumnSettings(patch)} />
-      <p className="column-hint">Snaps to wall ends, else the 0.5 m grid.</p>
+      <p className="column-hint">Snaps to wall ends, else the points grid.</p>
     </>
   )
 }

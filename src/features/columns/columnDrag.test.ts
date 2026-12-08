@@ -98,6 +98,18 @@ describe('a column drag', () => {
     expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Resize column'])
     expect(columnNow().height).toBe(2.5)
   })
+
+  it('commits nothing, and keeps the redo, when an undo lands while it is held', () => {
+    useHouse.getState().commit('Edit column', (draft) => void (draft.columns.c1.width = 0.3))
+    begin('move')
+    updateColumnDrag({ ...column, at: { x: 3, z: 3 } })
+    useHouse.getState().undo()
+    endColumnDrag(true)
+
+    expect(columnNow()).toMatchObject({ at: { x: 1, z: 1 }, width: 0.2 })
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Edit column'])
+    expect(useColumnDrag.getState().drag).toBeNull()
+  })
 })
 
 describe('a move grip', () => {

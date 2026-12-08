@@ -37,7 +37,8 @@ beforeEach(() => {
     finish: { left: { kind: 'plaster', color: 'chalk' }, right: { kind: 'plaster', color: 'chalk' } },
   }
   useHouse.getState().load(doc)
-  useUI.setState({ tool: 'select', activeLevelId: 'ground', selection: null, selected: [] })
+  // Points are added in edit mode only (SPEC v9 Q7).
+  useUI.setState({ tool: 'select', editing: true, activeLevelId: 'ground', selection: null, selected: [] })
 })
 
 describe('a double-click', () => {
@@ -61,6 +62,20 @@ describe('a double-click', () => {
     scene.updateMatrixWorld()
     doubleClick(press(), down(2, 8), scene)
     expect(Object.keys(useHouse.getState().doc.walls)).toHaveLength(2)
+  })
+
+  it('adds no point and splits no wall out of edit mode', () => {
+    useUI.setState({ editing: false })
+    const mesh = new Mesh(new BoxGeometry(4, 3, 0.15), new MeshBasicMaterial())
+    mesh.position.set(2, 1.5, 8)
+    mesh.userData = pickData({ selection: { kind: 'wall', id: 'w' } })
+    const scene = new Group().add(mesh)
+    scene.updateMatrixWorld()
+    doubleClick(press(), down(2, -0.2), new Group())
+    doubleClick(press(), down(2, 8), scene)
+    expect(nodes()).toHaveLength(4)
+    expect(Object.keys(useHouse.getState().doc.walls)).toHaveLength(1)
+    expect(useHouse.getState().canUndo).toBe(false)
   })
 
   it('does nothing when its clicks already changed the house, or placed a group', () => {

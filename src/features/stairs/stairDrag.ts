@@ -3,7 +3,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { useHouse } from '../../core/store'
-import type { Stair, Vec2 } from '../../core/types'
+import type { HouseDoc, Stair, Vec2 } from '../../core/types'
 import { snapStairFoot, stairProblem } from './stairRules'
 
 /** A left press that travelled no further than this is a click, not a drag. */
@@ -21,6 +21,8 @@ export interface StairDrag {
   grip: { y: number; offset: Vec2 }
   /** set while a side arrow is at work: the stair is shown wider or narrower, and its body does not move */
   widening?: boolean
+  /** the house the drag began on: a release after an undo or any other change commits nothing */
+  doc: HouseDoc
 }
 
 export const useStairDrag = create<{ drag: StairDrag | null }>()(() => ({ drag: null }))
@@ -37,7 +39,7 @@ export function beginStairDrag(stair: Stair, press: ThreeEvent<PointerEvent>): v
   // On the window, so a release anywhere ends the drag, even above the horizon.
   window.addEventListener('pointerup', onRelease)
   const grip = { y: press.point.y, offset: { x: stair.at.x - press.point.x, z: stair.at.z - press.point.z } }
-  useStairDrag.setState({ drag: { stair: { ...stair }, start: { x: press.clientX, y: press.clientY }, grip } })
+  useStairDrag.setState({ drag: { stair: { ...stair }, start: { x: press.clientX, y: press.clientY }, grip, doc: useHouse.getState().doc } })
 }
 
 /** False until the pointer has travelled past the click slop: a press that barely moves is a click. */
@@ -57,7 +59,9 @@ export function dragStairTo(point: Vec2): void {
 
 /** Shows the stair as a side arrow has it, until endStairDrag(false) drops it (the arrow commits through editStairSide). */
 export function previewStair(stair: Stair): void {
-  useStairDrag.setState({ drag: { stair, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, widening: true } })
+  // A side arrow ends this with endStairDrag(false) and commits through editStairSide, so this doc is never compared.
+  const { doc } = useHouse.getState()
+  useStairDrag.setState({ drag: { stair, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, widening: true, doc } })
 }
 
 /** Ends the drag in progress. With commit, a moved stair that can stand there is saved; otherwise it reverts. */
@@ -68,7 +72,7 @@ export function endStairDrag(commit: boolean): void {
   captured?.element.releasePointerCapture(captured.pointerId)
   captured = null
   useStairDrag.setState({ drag: null })
-  if (commit) applyMove(drag.stair)
+  if (commit && useHouse.getState().doc === drag.doc) applyMove(drag.stair)
 }
 
 function onRelease(event: PointerEvent): void {

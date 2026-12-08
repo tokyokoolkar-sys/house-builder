@@ -1,7 +1,7 @@
 // Floor outline rules: where a node may go, when a shape may close. Pure, tested.
-import { GROUND_LEVEL_ID, MIN_SHAPE_NODES, SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
+import { GROUND_LEVEL_ID, MIN_SHAPE_NODES, SNAP_RADIUS } from '../../core/constants'
 import { distance, isSimplePolygon, signedArea } from '../../core/geometry'
-import { clampToLot, snapToGrid, snapToPoints } from '../../core/snap'
+import { clampToLot, shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { wallMidpoint } from '../walls'
 
@@ -30,7 +30,7 @@ export function wallSnapTargets(doc: HouseDoc, levelId: Id = GROUND_LEVEL_ID): V
  * clamp comes last: a wall end is always on the lot, but a grid point may not be.
  */
 export function snapFloorPoint(p: Vec2, endpoints: readonly Vec2[]): Vec2 {
-  const snapped = snapToPoints(p, endpoints, SNAP_RADIUS) ?? snapToGrid(p, SHAPE_GRID_STEP)
+  const snapped = snapToPoints(p, endpoints, SNAP_RADIUS) ?? snapToGrid(p, shapeStep())
   return clampToLot(snapped)
 }
 

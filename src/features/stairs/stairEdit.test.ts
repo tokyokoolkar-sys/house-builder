@@ -4,7 +4,7 @@ import { useHouse } from '../../core/store'
 import type { Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { stairFootprint } from '../../core/stairs'
-import { editStairSide, editStairWidth, placeStair, rotateStair, widenSide } from './stairEdit'
+import { editStairSide, editStairWidth, placeStair, widenSide } from './stairEdit'
 import { STAIR_REFUSED } from './stairRules'
 
 const stair: Stair = {
@@ -80,25 +80,6 @@ describe('placeStair', () => {
 
     expect(labels()).toEqual([])
     expect(toasts()).toEqual([])
-  })
-})
-
-describe('rotateStair', () => {
-  it('turns a quarter about the foot as one commit, and from 3 back to 0', () => {
-    for (let i = 0; i < 4; i++) rotateStair('s1')
-
-    expect(labels()).toEqual(['Rotate stair', 'Rotate stair', 'Rotate stair', 'Rotate stair'])
-    expect(saved()).toEqual(stair)
-  })
-
-  it('refuses with a toast when the turned stair would cross a wall', () => {
-    addWall(2) // dir 1 would run into it
-
-    rotateStair('s1')
-
-    expect(saved().dir).toBe(0)
-    expect(labels()).toEqual(['Wall'])
-    expect(toasts()).toEqual([STAIR_REFUSED])
   })
 })
 

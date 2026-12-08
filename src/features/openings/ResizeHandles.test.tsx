@@ -2,7 +2,7 @@ import { createRoot, events, extend, type ReconcilerRoot } from '@react-three/fi
 import { act } from 'react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COLOR_INVALID, COLOR_POP, OPENING_PRESETS } from '../../core/constants'
+import { COLOR_INVALID, COLOR_POP, HANDLE_COLOR, OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
@@ -175,6 +175,7 @@ beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
   useUI.setState({
     tool: 'select',
+    editing: false,
     selection: null,
     cutaway: 'up',
     toasts: [],
@@ -196,6 +197,26 @@ describe('resize handles', () => {
     // The head and the sill are the arrows' (OpeningArrows), not handles.
     expect(object('resize-top')).toBeUndefined()
     expect(object('resize-bottom')).toBeUndefined()
+  })
+
+  it('are white at rest and pop while held (SPEC v9 Q3)', async () => {
+    await setUp()
+    await mount()
+    const colour = () => `#${((object('resize-end') as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHexString()}`
+    expect(colour()).toBe(HANDLE_COLOR)
+    await send('Down', handleAt('resize-end'), 1)
+    expect(colour()).toBe(COLOR_POP)
+    await release(handleAt('resize-end'))
+    expect(colour()).toBe(HANDLE_COLOR)
+  })
+
+  it('are not there in edit mode (SPEC v9 Q4)', async () => {
+    await setUp()
+    await mount()
+    await act(async () => useUI.getState().setEditing(true))
+    expect(object('resize-end')).toBeUndefined()
+    await act(async () => useUI.getState().setEditing(false))
+    expect(object('resize-end')).toBeDefined()
   })
 
   it('move to the other face when the camera is behind the wall', async () => {
@@ -329,5 +350,28 @@ describe('resize handles', () => {
     expect(object('resize-end')).toBeUndefined()
     await release([1.8, 1.8, 0.095])
     expect(labels()).toEqual(['Move window'])
+  })
+
+  it('move nothing, and keep the redo, when an undo lands while the opening is held', async () => {
+    await setUp()
+    await act(async () => useHouse.getState().commit('Paint 1 part', (draft) => void (draft.walls.w.finish.left = { kind: 'plaster', color: 'sand' })))
+    await mount()
+    await send('Down', [2.8, 1.8, 0.095], 1)
+    await send('Move', [1.8, 1.8, 0.095], 1)
+    await act(async () => useHouse.getState().undo())
+    await release([1.8, 1.8, 0.095])
+    expect(opening().offset).toBe(3)
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Paint 1 part'])
+  })
+
+  it('resize nothing, and keep the redo, when an undo lands while a handle is held', async () => {
+    await setUp()
+    await act(async () => useHouse.getState().commit('Paint 1 part', (draft) => void (draft.walls.w.finish.left = { kind: 'plaster', color: 'sand' })))
+    await mount()
+    await pull('end', [4.03, 1.6, 0.095])
+    await act(async () => useHouse.getState().undo())
+    await release([4.03, 1.6, 0.095])
+    expect(opening()).toMatchObject({ width: 0.8, offset: 3 })
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Paint 1 part'])
   })
 })

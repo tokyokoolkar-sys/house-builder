@@ -1,18 +1,18 @@
-// The flat ring that turns the group (SPEC v8 Q13), in the arrow style: drawn over everything, the
-// same thickness on screen from anywhere. It only draws; the gestures say when it is held.
+// The flat ring that turns the group (SPEC v8 Q13), in edit mode (SPEC v9 Q7) and the handle look: drawn
+// over everything, the same thickness on screen from anywhere. It only draws; the gestures say when it is held.
 import { Html, Line } from '@react-three/drei'
 import { useMemo } from 'react'
-import { Color } from 'three'
-import { COLOR_POP } from '../../core/constants'
 import { labelStyle } from '../../features/walls/label'
+import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from '../handleLook'
 import type { Ring } from './math'
 
 /** pixels, whatever the distance */
 const WIDTH = 4
+/** its dark rim, a wider line behind it */
+const RIM_WIDTH = WIDTH + 3
 const STEPS = 96
 /** off the floor, so its far side is not lost in it where something else draws with depth */
 const LIFT = 0.03
-const LIGHT = `#${new Color(COLOR_POP).lerp(new Color('#ffffff'), 0.45).getHexString()}`
 const noRaycast = () => null
 
 interface TurnRingProps {
@@ -36,7 +36,18 @@ export function TurnRing({ ring, lit, degrees }: TurnRingProps) {
     <group position={[ring.centre.x, ring.y + LIFT, ring.centre.z]}>
       <Line
         points={points}
-        color={lit || degrees !== null ? LIGHT : COLOR_POP}
+        color={HANDLE_RIM_COLOR}
+        lineWidth={RIM_WIDTH}
+        transparent
+        opacity={HANDLE_RIM_OPACITY}
+        depthTest={false}
+        depthWrite={false}
+        renderOrder={9}
+        raycast={noRaycast}
+      />
+      <Line
+        points={points}
+        color={handleColor(lit || degrees !== null)}
         lineWidth={WIDTH}
         transparent
         depthTest={false}

@@ -5,7 +5,7 @@ import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { COLOR_INVALID } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
+import type { HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
 import { surfaceMaterial } from '../finishes/materials'
@@ -123,13 +123,14 @@ function BentPartMesh({ part, material, inert }: { part: BentPart; material: Mes
 
 /**
  * Lands the drag: one commit if the new spot is valid and different, else the
- * opening stays where it was. Either way the ghost goes.
+ * opening stays where it was. Either way the ghost goes. A house changed since the
+ * press (an undo, say) is not the one the drag was made on, so nothing lands.
  */
-function finishMove(id: Id): void {
+function finishMove(id: Id, pressedOn: HouseDoc | null): void {
   const { ghost, hide } = useOpeningGhost.getState()
   const offset = releaseOffset(useHouse.getState().doc, ghost, id)
   hide()
-  if (offset === null) return
+  if (offset === null || useHouse.getState().doc !== pressedOn) return
   const { doc, commit } = useHouse.getState()
   const { fill } = doc.openings[id]
   commit(`Move ${FILL_LABELS[fill].toLowerCase()}`, (draft) => {
@@ -173,6 +174,8 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const blocks = openingBlocksPointer(tool)
   // Where the drag's press started; null once the pointer has travelled far enough to mean it.
   const pressedAt = useRef<{ x: number; y: number } | null>(null)
+  // The house as the drag's press found it.
+  const pressedOn = useRef<HouseDoc | null>(null)
 
   const onMove = (event: ThreeEvent<PointerEvent>) => {
     if (blocks) event.stopPropagation()
@@ -206,6 +209,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
     event.stopPropagation()
     ;(event.target as Element).setPointerCapture(event.pointerId)
     pressedAt.current = { x: event.clientX, y: event.clientY }
+    pressedOn.current = useHouse.getState().doc
     useOpeningGhost.getState().show({ wallId, offset, movingId: id })
   }
 
@@ -213,7 +217,8 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
     if (useOpeningGhost.getState().ghost?.movingId !== id) return
     event.stopPropagation()
     ;(event.target as Element).releasePointerCapture(event.pointerId)
-    finishMove(id)
+    finishMove(id, pressedOn.current)
+    pressedOn.current = null
   }
 
   if (place.relation === 'above') return null

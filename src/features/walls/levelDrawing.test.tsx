@@ -65,7 +65,7 @@ const spy = { height: 0, handlers: { current: ground }, point: { current: null }
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
   vi.clearAllMocks()
-  useUI.setState({ tool: 'select', selection: null, cutaway: 'up', toasts: [], activeLevelId: 'ground' })
+  useUI.setState({ tool: 'select', editing: false, selection: null, cutaway: 'up', toasts: [], activeLevelId: 'ground' })
   useCutStore.setState({ cut: new Set() })
 })
 afterEach(async () => {
@@ -184,7 +184,7 @@ describe('walls below the active level', () => {
 
   it("take no tint when selected, and show the bend handle on the wall's own top", async () => {
     await open('l1')
-    await act(async () => useUI.setState({ selection: { kind: 'wall', id: 'g' } }))
+    await act(async () => useUI.setState({ selection: { kind: 'wall', id: 'g' }, editing: true }))
     const glows = walls().flatMap((m) => (m.material as MeshStandardMaterial[]).map((one) => one.emissiveIntensity > 0))
     expect(glows).not.toContain(true)
     const [handle] = named('bend-handle')
@@ -197,7 +197,7 @@ describe('the bend handle upstairs', () => {
 
   it("sits at the wall's top above its level, and bends on that plane", async () => {
     await open('l1')
-    await act(async () => useUI.getState().setSelection({ kind: 'wall', id: 'u' }))
+    await act(async () => useUI.setState({ selection: { kind: 'wall', id: 'u' }, editing: true }))
     const [handle] = named('bend-handle')
     expect(handle.position.toArray()).toEqual([0, top, 3])
     await rig.send('Down', [0, top, 3], 1)
@@ -210,6 +210,18 @@ describe('the bend handle upstairs', () => {
     expect(labelHeight()).toBeCloseTo(top + LABEL_LIFT)
     await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
     expect(useHouse.getState().doc.walls.u.bulge).toBe(2)
+  })
+
+  it('bends nothing, and keeps the redo, when an undo lands while it is held', async () => {
+    await open('l1')
+    await act(async () => useHouse.getState().commit('Paint 1 part', (draft) => void (draft.walls.g.finish.left = { kind: 'plaster', color: 'sand' })))
+    await act(async () => useUI.setState({ selection: { kind: 'wall', id: 'u' }, editing: true }))
+    await rig.send('Down', [0, top, 3], 1)
+    await rig.send('Move', [0, top, 1], 1)
+    await act(async () => useHouse.getState().undo())
+    await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
+    expect(useHouse.getState().doc.walls.u.bulge).toBe(0)
+    expect(useHouse.getState().future.map((entry) => entry.label)).toEqual(['Paint 1 part'])
   })
 })
 

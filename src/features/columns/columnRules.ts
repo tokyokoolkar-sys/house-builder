@@ -4,10 +4,9 @@ import {
   COLUMN_HEIGHT_MIN,
   COLUMN_WIDTH_MAX,
   COLUMN_WIDTH_MIN,
-  SHAPE_GRID_STEP,
   WALL_CUT_HEIGHT,
 } from '../../core/constants'
-import { snapToGrid, snapToPoints, clampToLot } from '../../core/snap'
+import { shapeStep, snapToGrid, snapToPoints, clampToLot } from '../../core/snap'
 import type { CutawayMode, HouseDoc, Id, Vec2 } from '../../core/types'
 
 const COLUMN_WIDTH_STEP = 0.05
@@ -44,7 +43,7 @@ export function snapColumnPoint(point: Vec2, doc: HouseDoc, levelId: Id): Vec2 {
     .filter((wall) => wall.levelId === levelId)
     .flatMap((wall) => [wall.a, wall.b])
   const onWallEnd = snapToPoints(point, ends)
-  return clampToLot(onWallEnd ?? snapToGrid(point, SHAPE_GRID_STEP))
+  return clampToLot(onWallEnd ?? snapToGrid(point, shapeStep()))
 }
 
 /**

@@ -53,8 +53,11 @@ export const GRID_Y = 0.005
 export const AUTO_FLOOR_Y = 0.01
 export const FLOOR_Y = 0.02
 
+/** the grid steps a session starts with; the grid button picks others (SPEC v9 Q15) */
 export const WALL_GRID_STEP = 1
 export const SHAPE_GRID_STEP = 0.5
+export const WALL_GRID_SIZES = [0.25, 0.5, 1] as const
+export const SHAPE_GRID_SIZES = [0.1, 0.25, 0.5] as const
 export const SNAP_RADIUS = 0.3
 export const OPENING_SNAP_STEP = 0.25
 /** an opening's span stays this far from both wall ends */
@@ -207,6 +210,8 @@ export const CUTAWAY_MODES: readonly CutawayMode[] = ['up', 'roofOff', 'cutaway'
 
 /** the one accent: active tool, selection highlight, primary button */
 export const COLOR_POP = '#d2693c'
+/** every handle at rest (SPEC v9 Q3); it turns COLOR_POP while hovered or held */
+export const HANDLE_COLOR = '#fbf7ee'
 export const COLOR_INVALID = '#e5484d'
 export const INVALID_OPACITY = 0.5
 

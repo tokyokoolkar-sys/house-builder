@@ -3,9 +3,8 @@ import { useEffect } from 'react'
 import { useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import { useUI } from '../../core/ui'
+import { useEditing, useUI } from '../../core/ui'
 import { StairArrows } from './StairArrows'
-import { StairHandle } from './StairHandle'
 import { StairMeshes } from './StairMeshes'
 import { StairTool } from './StairTool'
 import { endStairDrag, useStairDrag } from './stairDrag'
@@ -22,13 +21,10 @@ function SelectedStair() {
 
   const id = useUI((s) => (s.selection?.kind === 'stair' ? s.selection.id : undefined))
   const stair = useHouse((s) => (id ? s.doc.stairs[id] : undefined))
-  if (!stair) return null
-  return (
-    <>
-      <StairHandle stair={stair} />
-      <StairArrows key={stair.id} stair={stair} />
-    </>
-  )
+  // Build mode's handles (SPEC v9 Q4). A stair turns by the card row's ↺ ↻, R and Shift+R, and edit mode's ring.
+  const editing = useEditing()
+  if (!stair || editing) return null
+  return <StairArrows key={stair.id} stair={stair} />
 }
 
 export function StairsLayer() {

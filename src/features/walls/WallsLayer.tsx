@@ -1,10 +1,11 @@
 import { useFrame } from '@react-three/fiber'
 import { useHouse } from '../../core/store'
-import { useUI } from '../../core/ui'
+import { isEditing, useUI } from '../../core/ui'
 import { BendHandle } from './BendHandle'
 import { cutWallIds } from './cutaway'
 import { setCutWalls } from './cutStore'
 import { DrawTool } from './DrawTool'
+import { JunctionHandles } from './JunctionHandles'
 import { WallArrows } from './WallArrows'
 import { WallMeshes } from './WallMeshes'
 
@@ -20,9 +21,9 @@ function CutawayTracker() {
   return null
 }
 
-/** The bend handle of the selected wall, under the select tool only. */
+/** The bend handle of the selected wall, in edit mode only (SPEC v9 Q7). */
 function SelectedWallHandle() {
-  const id = useUI((s) => (s.tool === 'select' && s.selection?.kind === 'wall' ? s.selection.id : null))
+  const id = useUI((s) => (isEditing(s) && s.selection?.kind === 'wall' ? s.selection.id : null))
   const wall = useHouse((s) => (id === null ? undefined : s.doc.walls[id]))
   // Keyed, so a drag never carries over to another wall. Any shown level's wall bends where it stands.
   return wall ? <BendHandle key={wall.id} wall={wall} /> : null
@@ -36,6 +37,7 @@ export function WallsLayer() {
       <CutawayTracker />
       <WallMeshes />
       <SelectedWallHandle />
+      <JunctionHandles />
       <WallArrows />
       {/* Keyed by level too: a drag read on one level's floor must not land on another. */}
       {tool === 'wall' || tool === 'room' ? <DrawTool key={`${tool}:${levelId}`} kind={tool} /> : null}

@@ -2,12 +2,12 @@ import { useEffect } from 'react'
 import { isLotEmpty } from './bulldoze'
 import { copyText, duplicate, pasteText, rememberCopy, selectAll } from './clipboard'
 import { TOOL_IDS } from './constants'
-import { cancelPlacing, usePlacing } from './groupActions'
+import { canTurnSelection, cancelPlacing, turnSelection, usePlacing } from './groupActions'
 import { stepActiveLevel } from './levels'
 import { useHouse } from './store'
 import { resetRoom } from '../features/rooms/roomEdit'
 import { emitToolKey } from './toolKeys'
-import { useUI } from './ui'
+import { isEditing, useUI } from './ui'
 import { enterView, leaveView, stepViewSlice } from '../features/view/view'
 
 type KeyPress = Pick<
@@ -118,6 +118,42 @@ function groupShortcut(key: string, event: KeyPress): boolean {
   return true
 }
 
+/**
+ * Whether a Tab pressed here is edit mode's: on the page with nothing focused, on the 3D view or its wrapper, or on
+ * the Edit button itself, so that a click on it does not take Tab away. On any other control of the HUD, Tab is
+ * the browser's, to move the focus on. A key with no target at all (a test's) counts as the page's.
+ */
+function tabIsEditMode(target: EventTarget | null): boolean {
+  const element = asElement(target)
+  if (!element || element.tagName === 'BODY' || element.tagName === 'HTML' || element.tagName === 'CANVAS') return true
+  // The view's wrappers hold the canvas; no control of the HUD does.
+  if (element.tagName === 'DIV' && element.querySelector?.('canvas')) return true
+  return element.dataset?.editModeSwitch !== undefined
+}
+
+/**
+ * Tab switches edit mode under the select tool (SPEC v9 Q2, Q14), except while a group is being placed or
+ * the focus is on a HUD control other than the Edit button. Anywhere else Tab is the browser's, to move the focus.
+ */
+function tabKey(event: KeyPress): void {
+  const ui = useUI.getState()
+  if (ui.tool !== 'select' || usePlacing.getState().placing || !tabIsEditMode(event.target)) return
+  event.preventDefault()
+  // Held down, it stays where the first press put it.
+  if (!event.repeat) ui.setEditing(!ui.editing)
+}
+
+/** Escape in edit mode: a drag in progress is given up first; otherwise edit mode is left and the selection kept. */
+function editEscape(): void {
+  if (!emitToolKey('Escape')) useUI.getState().setEditing(false)
+}
+
+/** R turns the selection right a quarter, Shift+R left (SPEC v9 Q8); nothing when it cannot turn. */
+function turnKey(shift: boolean): void {
+  if (usePlacing.getState().placing || !canTurnSelection()) return
+  turnSelection(shift ? 'left' : 'right')
+}
+
 /** View mode's keys: leave, pick the slice, or look around. Every other key does nothing. */
 function viewKey(key: string, event: KeyPress): void {
   if (event.ctrlKey || event.metaKey || event.repeat) return
@@ -164,6 +200,8 @@ export function handleKeyDown(event: KeyPress): void {
     return
   }
 
+  if (key === 'Tab') return tabKey(event)
+
   // Holding a key down repeats undo and redo only.
   if (event.repeat) return
 
@@ -178,6 +216,7 @@ export function handleKeyDown(event: KeyPress): void {
     case 'Escape':
       // Escape drops a group being placed, and nothing else.
       if (usePlacing.getState().placing) cancelPlacing()
+      else if (isEditing(ui)) editEscape()
       else emitToolKey('Escape')
       break
     case 'Enter':
@@ -185,7 +224,9 @@ export function handleKeyDown(event: KeyPress): void {
       if (asElement(event.target)?.tagName !== 'BUTTON') emitToolKey('Enter')
       break
     case 'r':
-      emitToolKey('R')
+      // The select tool's R is its own; the other tools hear theirs (the opening tool's flip, the roof tool's ridge).
+      if (ui.tool === 'select' && ui.selected.length > 0) turnKey(event.shiftKey)
+      else emitToolKey('R')
       break
     case 'Backspace':
       event.preventDefault()
@@ -223,14 +264,14 @@ export function handleKeyDown(event: KeyPress): void {
 
 /**
  * A right click takes back a point: the last one of a shape being drawn, else the
- * hovered one. Unlike Backspace it never deletes the selection.
+ * hovered one in edit mode, where points show. Unlike Backspace it never deletes the selection.
  */
 export function handleRightClick(): void {
   if (useUI.getState().viewing) return
   if (usePlacing.getState().placing) return cancelPlacing()
   if (emitToolKey('Backspace')) return
   const { hoveredNode } = useUI.getState()
-  if (hoveredNode) useHouse.getState().deleteShapeNode(hoveredNode.kind, hoveredNode.id, hoveredNode.index)
+  if (hoveredNode && isEditing(useUI.getState())) useHouse.getState().deleteShapeNode(hoveredNode.kind, hoveredNode.id, hoveredNode.index)
 }
 
 /** A right press that travelled further than this was a camera orbit, not a click. */

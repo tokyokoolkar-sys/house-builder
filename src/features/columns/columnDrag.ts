@@ -3,7 +3,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { useHouse } from '../../core/store'
-import type { Column, Id, Vec2 } from '../../core/types'
+import type { Column, HouseDoc, Id, Vec2 } from '../../core/types'
 
 /** A left press that travelled no further than this is a click, not a drag. */
 export const CLICK_SLOP_PX = 4
@@ -28,6 +28,8 @@ export interface ColumnDrag {
   start: { x: number; y: number }
   /** set for a move only */
   grip: ColumnGrip | null
+  /** the house the drag began on: a release after an undo or any other change commits nothing */
+  doc: HouseDoc
 }
 
 const LABELS: Record<ColumnDragKind, string> = {
@@ -54,7 +56,7 @@ export function beginColumnDrag(column: Column, kind: ColumnDragKind, press: Thr
       ? { y: press.point.y, offset: { x: column.at.x - press.point.x, z: column.at.z - press.point.z } }
       : null
   useColumnDrag.setState({
-    drag: { id: column.id, kind, column: { ...column }, start: { x: press.clientX, y: press.clientY }, grip },
+    drag: { id: column.id, kind, column: { ...column }, start: { x: press.clientX, y: press.clientY }, grip, doc: useHouse.getState().doc },
   })
 }
 
@@ -83,10 +85,10 @@ function onRelease(event: PointerEvent): void {
 }
 
 /** One commit per drag, and none when nothing changed. */
-function applyDrag({ id, kind, column }: ColumnDrag): void {
+function applyDrag({ id, kind, column, doc }: ColumnDrag): void {
   const house = useHouse.getState()
   const saved = house.doc.columns[id]
-  if (!saved) return
+  if (!saved || house.doc !== doc) return
   const unchanged =
     saved.at.x === column.at.x &&
     saved.at.z === column.at.z &&

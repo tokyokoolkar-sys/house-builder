@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
+import { useUI } from '../../core/ui'
 import type { Vec2 } from '../../core/types'
 import type { Wall } from '../../core/types'
 import { addNode, canClose, closesShape, refusal, snapFloorPoint, wallSnapPoints } from './shape'
@@ -28,6 +29,22 @@ describe('snapFloorPoint', () => {
 
   it('clamps to the lot', () => {
     expect(snapFloorPoint(at(15, -20), [])).toEqual(at(12, -12))
+  })
+
+  describe('with another points size (SPEC v9 Q15)', () => {
+    afterEach(() => useUI.getState().setGridSizes({ shape: SHAPE_GRID_STEP }))
+
+    it('rounds to tenths, cleanly, and to quarters', () => {
+      useUI.getState().setGridSizes({ shape: 0.1 })
+      expect(snapFloorPoint(at(0.31, -0.68), [])).toEqual(at(0.3, -0.7))
+      useUI.getState().setGridSizes({ shape: 0.25 })
+      expect(snapFloorPoint(at(0.31, -0.68), [])).toEqual(at(0.25, -0.75))
+    })
+
+    it('still prefers a wall end within the radius', () => {
+      useUI.getState().setGridSizes({ shape: 0.1 })
+      expect(snapFloorPoint(at(1.2, 0.2), [at(1.4, 0.4)])).toEqual(at(1.4, 0.4))
+    })
   })
 })
 

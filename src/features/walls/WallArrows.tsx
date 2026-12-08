@@ -88,9 +88,12 @@ function Arrow({ wall }: { wall: Wall }) {
   )
 }
 
-/** The arrow of the selected wall, under the select tool only; keyed, so a drag never carries over to another wall. */
+/**
+ * The arrow of the selected wall, under the select tool and out of edit mode only (SPEC v9 Q4); keyed, so a drag
+ * never carries over to another wall.
+ */
 export function WallArrows() {
-  const id = useUI((s) => (s.tool === 'select' && s.selection?.kind === 'wall' ? s.selection.id : null))
+  const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'wall' ? s.selection.id : null))
   const wall = useHouse((s) => (id === null ? undefined : s.doc.walls[id]))
   return wall ? <Arrow key={wall.id} wall={wall} /> : null
 }

@@ -55,6 +55,7 @@ beforeEach(() => {
   useHouse.getState().load(doc)
   useUI.setState({
     tool: 'select',
+    editing: false,
     selection: { kind: 'floor', id: 'g' },
     hoveredNode: null,
     toasts: [],
@@ -161,6 +162,8 @@ describe('shortcuts', () => {
   })
 
   it('passes Escape, Enter and R to the active tool', () => {
+    // The select tool keeps R for turning (SPEC v9 Q8).
+    useUI.setState({ tool: 'opening' })
     const seen: string[] = []
     const offs = (['Escape', 'Enter', 'R'] as const).map((k) => subscribeToolKey(k, () => void seen.push(k)))
     unsubscribe = () => offs.forEach((off) => off())
@@ -188,10 +191,17 @@ describe('right click', () => {
     expect(floors().f.nodes).toHaveLength(4)
   })
 
-  it('removes the hovered point when no tool takes it', () => {
-    useUI.setState({ hoveredNode: { kind: 'floor', id: 'f', index: 0 } })
+  it('removes the hovered point in edit mode when no tool takes it', () => {
+    useUI.setState({ editing: true, hoveredNode: { kind: 'floor', id: 'f', index: 0 } })
     handleRightClick()
     expect(floors().f.nodes).toHaveLength(3)
+  })
+
+  it('removes no point out of edit mode, where points do not show', () => {
+    useUI.setState({ hoveredNode: { kind: 'floor', id: 'f', index: 0 } })
+    handleRightClick()
+    expect(floors().f.nodes).toHaveLength(4)
+    expect(useHouse.getState().canUndo).toBe(false)
   })
 
   it('never deletes the selection', () => {
@@ -358,5 +368,150 @@ describe('group shortcuts', () => {
     else handleRightClick()
     expect(placing()).toBeNull()
     expect(useUI.getState().selected).toHaveLength(1)
+  })
+})
+
+describe('edit mode', () => {
+  const editing = () => useUI.getState().editing
+  afterEach(() => {
+    cancelPlacing()
+    leaveView()
+  })
+
+  it('is switched on and off with Tab under the select tool, keeping the selection and the focus where it is', () => {
+    const first = press('Tab')
+    expect(editing()).toBe(true)
+    expect(first.preventDefault).toHaveBeenCalled()
+    press('Tab', { shiftKey: true })
+    expect(editing()).toBe(false)
+    expect(useUI.getState().selection).toEqual({ kind: 'floor', id: 'g' })
+  })
+
+  it('stays where the first press put it while Tab is held', () => {
+    press('Tab')
+    const held = press('Tab', { repeat: true })
+    expect(editing()).toBe(true)
+    expect(held.preventDefault).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['in a text field', () => element('INPUT')],
+    ['on another button of the HUD: Undo', () => element('BUTTON', { ariaLabel: 'Undo', dataset: {}, querySelector: () => null })],
+    ['under another tool', () => (useUI.setState({ tool: 'wall' }), {})],
+    ['while a group is being placed', () => (press('d', { ctrlKey: true }), {})],
+    ['in view mode', () => (press('v'), {})],
+  ])('leaves Tab to the browser %s', (_where, setUp) => {
+    const event = press('Tab', setUp())
+    expect(editing()).toBe(false)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the page, with nothing focused', () => element('BODY')],
+    ['the 3D view', () => element('CANVAS')],
+    ["the 3D view's wrapper", () => element('DIV', { querySelector: (selector: string) => (selector === 'canvas' ? {} : null), dataset: {} })],
+    ['the Edit button, after a click on it', () => element('BUTTON', { dataset: { editModeSwitch: '' } })],
+  ])('switches edit mode on and off from %s', (_where, setUp) => {
+    const event = press('Tab', setUp())
+    expect(editing()).toBe(true)
+    expect(event.preventDefault).toHaveBeenCalled()
+    press('Tab', setUp())
+    expect(editing()).toBe(false)
+  })
+
+  it('is left with Escape, which the active tool hears only to give up a drag', () => {
+    useUI.getState().setEditing(true)
+    let dragging = true
+    const handler = vi.fn(() => {
+      const had = dragging
+      dragging = false
+      return had
+    })
+    unsubscribe = subscribeToolKey('Escape', handler)
+    press('Escape')
+    expect([editing(), handler.mock.calls.length]).toEqual([true, 1])
+    press('Escape')
+    expect([editing(), handler.mock.calls.length]).toEqual([false, 2])
+    expect(useUI.getState().selection).toEqual({ kind: 'floor', id: 'g' })
+  })
+
+  it('is left by choosing another tool, and not taken back to it', () => {
+    useUI.getState().setEditing(true)
+    press('2')
+    expect([useUI.getState().tool, editing()]).toEqual(['wall', false])
+    press('1')
+    expect([useUI.getState().tool, editing()]).toEqual(['select', false])
+  })
+
+  it('is left by view mode, and still off after it', () => {
+    useUI.getState().setEditing(true)
+    press('v')
+    expect(editing()).toBe(false)
+    press('Tab')
+    expect(editing()).toBe(false)
+    press('v')
+    expect([useUI.getState().viewing, editing()]).toEqual([null, false])
+  })
+})
+
+describe('R under the select tool', () => {
+  const rectangle = (x1: number, x2: number) => [
+    { x: x1, z: 0 },
+    { x: x2, z: 0 },
+    { x: x2, z: 1 },
+    { x: x1, z: 1 },
+  ]
+  const turned = () => [...floors().g.nodes].sort((p, q) => p.x - q.x || p.z - q.z)
+  beforeEach(() => {
+    const doc = structuredClone(useHouse.getState().doc)
+    doc.floors.g.nodes = rectangle(0, 2)
+    useHouse.getState().load(doc)
+    useUI.getState().setSelection({ kind: 'floor', id: 'g' })
+  })
+
+  it('turns the selection a quarter clockwise seen from above (+x toward +z), in one undo step', () => {
+    press('r')
+    // About the centre (1, 0.5): 2 m along z now, 1 m along x.
+    expect(turned()).toEqual([{ x: 0.5, z: -0.5 }, { x: 0.5, z: 1.5 }, { x: 1.5, z: -0.5 }, { x: 1.5, z: 1.5 }])
+    expect(useHouse.getState().past.map((e) => e.label)).toEqual(['Rotate 1 object'])
+    // The corner that was at +x, -z (2, 0) has turned toward +z.
+    expect(floors().g.nodes[1]).toEqual({ x: 1.5, z: 1.5 })
+  })
+
+  it('turns it the other way with Shift+R', () => {
+    press('R', { shiftKey: true })
+    expect(floors().g.nodes[1]).toEqual({ x: 0.5, z: -0.5 })
+    press('r')
+    expect(floors().g.nodes).toEqual(rectangle(0, 2))
+  })
+
+  it('leaves R to the tool with nothing selected', () => {
+    useUI.getState().setSelection(null)
+    const handler = vi.fn()
+    unsubscribe = subscribeToolKey('R', handler)
+    press('r')
+    expect(handler).toHaveBeenCalledOnce()
+  })
+
+  it("shows the placing rules' toast for a turn that cannot be, and changes nothing", () => {
+    const doc = structuredClone(useHouse.getState().doc)
+    // 4 m along z at the lot's east edge: turned, it would reach 1.5 m past it.
+    doc.floors.g.nodes = [{ x: 11, z: 0 }, { x: 12, z: 0 }, { x: 12, z: 4 }, { x: 11, z: 4 }]
+    useHouse.getState().load(doc)
+    useUI.getState().setSelection({ kind: 'floor', id: 'g' })
+    const before = useHouse.getState().doc
+    press('r')
+    expect(useHouse.getState().doc).toBe(before)
+    expect(useUI.getState().toasts).toHaveLength(1)
+  })
+
+  it('turns nothing for a lone room, or while a group is being placed', () => {
+    useUI.getState().setSelection({ kind: 'room', id: 'x', levelId: 'ground', at: { x: 0.5, z: 0.5 } })
+    press('r')
+    useUI.getState().setSelection({ kind: 'floor', id: 'g' })
+    press('d', { ctrlKey: true })
+    press('r')
+    cancelPlacing()
+    expect(useHouse.getState().canUndo).toBe(false)
   })
 })

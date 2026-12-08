@@ -44,10 +44,6 @@ function change(label: string, id: Id, patch: (stair: Stair) => Partial<Pick<Sta
   commit(label, (draft) => void (draft.stairs[id] = next))
 }
 
-/** A quarter turn about the foot. */
-export const rotateStair = (id: Id) =>
-  change('Rotate stair', id, ({ dir }) => ({ dir: ((dir + 1) % 4) as Stair['dir'] }))
-
 export const editStairWidth = (id: Id, width: number) => change('Edit stair', id, () => ({ width }))
 
 /** The release of a side arrow: the stair wider or narrower on that side only. */

@@ -7,6 +7,7 @@ import { Plane, Vector3 } from 'three'
 import { isSimplePolygon } from '../../core/geometry'
 import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { refusal, sameSpot, snapFloorPoint, wallSnapTargets } from '../floors/shape'
@@ -39,6 +40,12 @@ export function useVoidDrag(shape: Void) {
   const session = useRef<((commit: boolean) => void) | null>(null)
   // Abandoned: nothing commits, the listener goes.
   useEffect(() => () => session.current?.(false), [])
+  // Escape gives it up too, and says so: in edit mode that press then leaves the mode on (SPEC v9 Q2).
+  useToolKey('Escape', () => {
+    if (!session.current) return false
+    session.current(false)
+    return true
+  })
 
   const show = (next: VoidDrag | null) => {
     active.current = next
@@ -61,6 +68,8 @@ export function useVoidDrag(shape: Void) {
       const target = event.target as Element
       target.setPointerCapture(event.pointerId)
       active.current = { index, point: shape.nodes[index], nodes: shape.nodes, valid: true }
+      // An undo or any other change while held leaves the outline it was dragging behind: the release commits nothing.
+      const pressedOn = useHouse.getState().doc
 
       const end = (commit: boolean) => {
         window.removeEventListener('pointerup', onUp)
@@ -68,7 +77,7 @@ export function useVoidDrag(shape: Void) {
         const finished = active.current
         show(null)
         target.releasePointerCapture(event.pointerId)
-        if (commit && finished) settle(finished)
+        if (commit && finished && useHouse.getState().doc === pressedOn) settle(finished)
       }
       const onUp = () => end(true)
       window.addEventListener('pointerup', onUp)

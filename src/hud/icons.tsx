@@ -85,6 +85,13 @@ export const redoIcon = (
     <path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0-6 6" />
   </Icon>
 )
+/** an outline with its points: edit mode */
+export const editIcon = (
+  <Icon>
+    <path d="M5 18.5 7.5 6 18 8.5l-1.5 10z" />
+    <path d="M5 18.5h.01M7.5 6h.01M18 8.5h.01M16.5 18.5h.01" strokeWidth="4.5" />
+  </Icon>
+)
 export const blurIcon = (
   <Icon>
     <circle cx="12" cy="12" r="4" />

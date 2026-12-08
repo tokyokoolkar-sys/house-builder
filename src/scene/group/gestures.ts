@@ -1,6 +1,6 @@
 // What the pointer does with a group under the select tool (SPEC v8 Q11–Q15): Shift-click, the box,
-// sliding and the turning ring. No DOM and no three.js here: the scene layer hands in the events and
-// a View, and keeps from the rest of the app whatever these say they took.
+// sliding and, in edit mode only (SPEC v9 Q7), the turning ring. No DOM and no three.js here: the scene
+// layer hands in the events and a View, and keeps from the rest of the app whatever these say they took.
 import { create } from 'zustand'
 import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Placement } from '../../core/group'
 import { clipCentre, moveGroup, rotateGroup, usePlacing } from '../../core/groupActions'
@@ -8,7 +8,7 @@ import { activeLevel, levelBase } from '../../core/levels'
 import { sameSelection, type PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
-import { useUI } from '../../core/ui'
+import { isEditing, useUI } from '../../core/ui'
 import { roomSelectionAt } from '../../features/rooms/roomFinish'
 import { boxSelection, type Project } from './boxSelect'
 import { nearPath, rectOf, ringOf, snapOffset, turnAngle, turnDegrees, type Rect, type Ring, type Screen } from './math'
@@ -76,6 +76,8 @@ interface Session {
   from: Screen
   intent: Intent
   selected: Selection[]
+  /** the house at the press: a drag that starts after it changed (an undo, say) is not the one pressed for */
+  doc: HouseDoc
   moved: boolean
   live: Live | null
 }
@@ -93,10 +95,11 @@ export function groupClip(doc: HouseDoc, selected: Selection[]): Clip {
   return cache.clip
 }
 
-/** The ring is only there for the select tool, with something it can turn. */
+/** The ring is only there in edit mode, with something it can turn. */
 function currentRing(): Ring | null {
-  const { tool, selected } = useUI.getState()
-  if (tool !== 'select' || selected.length === 0 || usePlacing.getState().placing) return null
+  const ui = useUI.getState()
+  const { selected } = ui
+  if (!isEditing(ui) || selected.length === 0 || usePlacing.getState().placing) return null
   const { doc } = useHouse.getState()
   return ringOf(doc, groupClip(doc, selected))
 }
@@ -112,13 +115,17 @@ export function createGestures(view: View) {
     useGroupDrag.setState({ drag: null, box: null })
   }
 
-  const stale = ({ selected, live }: Session) =>
+  const stale = ({ selected, live, intent }: Session) =>
     useUI.getState().tool !== 'select' ||
+    // Leaving edit mode takes the ring away, and a turn with it.
+    (intent.kind === 'turn' && !useUI.getState().editing) ||
     useUI.getState().selected !== selected ||
     usePlacing.getState().placing !== null ||
     (live !== null && useHouse.getState().doc !== live.doc)
   const check = () => {
     if (session && stale(session)) drop()
+    // The ring goes with edit mode, and must not come back lit from before.
+    if (useGroupDrag.getState().ringHover && !isEditing(useUI.getState())) useGroupDrag.setState({ ringHover: false })
   }
   const watching = [useHouse.subscribe(check), useUI.subscribe(check), usePlacing.subscribe(check)]
 
@@ -158,8 +165,9 @@ export function createGestures(view: View) {
   }
 
   /** The press has travelled: what is dragged from here on, or null for nothing. */
-  const begin = ({ intent, from, selected }: Session): Live | null => {
+  const begin = ({ intent, from, selected, doc: pressedOn }: Session): Live | null => {
     const { doc } = useHouse.getState()
+    if (doc !== pressedOn) return null
     const clip = groupClip(doc, selected)
     if (intent.kind === 'turn') {
       const ring = ringOf(doc, clip)
@@ -228,7 +236,7 @@ export function createGestures(view: View) {
       if (useUI.getState().tool !== 'select' || usePlacing.getState().placing) return false
       const intent = intentOf(event)
       if (!intent) return false
-      session = { from: { x: event.x, y: event.y }, intent, selected: useUI.getState().selected, moved: false, live: null }
+      session = { from: { x: event.x, y: event.y }, intent, selected: useUI.getState().selected, doc: useHouse.getState().doc, moved: false, live: null }
       // A plain press on an object or on nothing goes on to the features, so that a click still
       // selects or clears as it always did. The ring and Shift-click are ours from the start.
       swallow = intent.kind === 'turn' || (intent.kind === 'object' && intent.toggle !== null)

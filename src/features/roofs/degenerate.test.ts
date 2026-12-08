@@ -1,7 +1,7 @@
 import { EdgesGeometry } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { RoofShape, Vec2 } from '../../core/types'
-import { apexArrow, baseArrow, gablePitchArrow, overhangArrow, thicknessArrow } from './arrows'
+import { apexArrow, baseArrow, radiusArrow, ridgeArrow, sideArrow, thicknessArrow, wedgeArrow } from './arrows'
 import { moveNode } from './handles'
 import { roofGeometry } from './roofGeometry'
 
@@ -48,9 +48,10 @@ describe('shapes seen only during a drag', () => {
     expect(() => new EdgesGeometry(geometry)).not.toThrow()
     expect(() =>
       [
-        ...shape.nodes.map((_, i) => overhangArrow(shape, i, 3)),
-        gablePitchArrow(shape, 3, 0),
-        gablePitchArrow(shape, 3, 1),
+        ...shape.nodes.map((_, i) => sideArrow(shape, i, 3)),
+        ...shape.nodes.map((_, i) => wedgeArrow(shape, i, 3)),
+        ridgeArrow(shape, 3),
+        radiusArrow(shape, 3),
         apexArrow(shape, 3),
         baseArrow(shape, 3),
         thicknessArrow(shape, 3),

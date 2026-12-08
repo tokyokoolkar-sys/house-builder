@@ -1,7 +1,7 @@
-// A selected room's outline, on its level's floor, in the pop colour like a selected floor's.
+// A selected room's outline, on its level's floor, in the handle white like a selected floor's (SPEC v9 Q3).
 import { Line } from '@react-three/drei'
 import { useEffect, useMemo } from 'react'
-import { COLOR_POP, FLOOR_Y } from '../../core/constants'
+import { FLOOR_Y, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { RoomSelection } from '../../core/types'
@@ -39,7 +39,7 @@ function RoomOutline({ selection }: { selection: RoomSelection }) {
       <group position-y={-HALO_DROP}>
         <Line points={points} color={HALO_COLOR} lineWidth={7} raycast={noRaycast} />
       </group>
-      <Line points={points} color={COLOR_POP} lineWidth={3} raycast={noRaycast} />
+      <Line points={points} color={HANDLE_COLOR} lineWidth={3} raycast={noRaycast} />
     </group>
   )
 }

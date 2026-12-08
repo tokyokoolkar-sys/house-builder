@@ -49,7 +49,7 @@ function drag(from: Pointer, ...path: Pointer[]) {
 beforeEach(() => {
   const doc = addOpening(docWith({ a: [0, 0, 4, 0], b: [0, 4, 4, 4] }), 'door', 'a', 2)
   house().load(doc)
-  useUI.setState({ tool: 'select', activeLevelId: 'ground', selection: null, selected: [], toasts: [] })
+  useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', selection: null, selected: [], toasts: [] })
   cancelPlacing()
   under = nothing
   gestures = createGestures({
@@ -191,6 +191,20 @@ describe('sliding', () => {
     expect(gestures.click()).toBe(true)
   })
 
+  it('commits nothing, and keeps the redo, when an undo lands between the press and the drag', () => {
+    house().commit('Add wall', (draft) => void (draft.walls.c = { ...draft.walls.b, id: 'c', a: { x: 0, z: 8 }, b: { x: 4, z: 8 } }))
+    house().commit('Move wall', (draft) => void (draft.walls.b.a = { x: 0, z: 5 }))
+    select(wall('c'))
+    under = on(wall('c'))
+    gestures.down(at(2, 8))
+    house().undo()
+    gestures.move(at(2, 10))
+    gestures.up(at(2, 10, { buttons: 0 }))
+    expect(house().doc.walls.c.a).toEqual({ x: 0, z: 8 })
+    expect(house().past.map((e) => e.label)).toEqual(['Add wall'])
+    expect(house().future.map((e) => e.label)).toEqual(['Move wall'])
+  })
+
   it('does nothing for a group of openings only', () => {
     house().load(addOpening(house().doc, 'second', 'b', 2))
     select(door, { kind: 'opening', id: 'second' })
@@ -232,6 +246,34 @@ describe('the ring', () => {
   const radius = Math.hypot(4, 4) / 2 + 0.4
   const onRing = (deg: number, extra: Partial<Pointer> = {}) =>
     at(2 + radius * Math.cos((deg * Math.PI) / 180), 2 + radius * Math.sin((deg * Math.PI) / 180), extra)
+  // The ring is edit mode's (SPEC v9 Q7).
+  beforeEach(() => useUI.setState({ editing: true }))
+
+  it('is not there out of edit mode: a press where it would be is not taken', () => {
+    useUI.setState({ editing: false })
+    select(wall('a'), wall('b'))
+    expect(gestures.down(onRing(0))).toBe(false)
+    gestures.hover(onRing(0, { buttons: 0 }))
+    expect(useGroupDrag.getState().ringHover).toBe(false)
+  })
+
+  it('is no longer lit once edit mode is left', () => {
+    select(wall('a'), wall('b'))
+    gestures.hover(onRing(0, { buttons: 0 }))
+    expect(useGroupDrag.getState().ringHover).toBe(true)
+    useUI.getState().setEditing(false)
+    expect(useGroupDrag.getState().ringHover).toBe(false)
+  })
+
+  it('drops a turn when edit mode is left under it', () => {
+    select(wall('a'), wall('b'))
+    gestures.down(onRing(0))
+    gestures.move(onRing(88))
+    useUI.getState().setEditing(false)
+    expect(useGroupDrag.getState().drag).toBeNull()
+    gestures.up(onRing(88, { buttons: 0 }))
+    expect(house().past).toHaveLength(0)
+  })
 
   it('turns the group in 15° steps about its centre, one commit', () => {
     select(wall('a'), wall('b'))
@@ -272,6 +314,17 @@ describe('the ring', () => {
     gestures.up(onRing(90, { buttons: 0 }))
     expect(house().past).toHaveLength(0)
     expect(gestures.cancel()).toBe(false)
+  })
+
+  it('commits nothing, and keeps the redo, when an undo lands between the press and the turn', () => {
+    house().commit('Add wall', (draft) => void (draft.walls.c = { ...draft.walls.b, id: 'c', a: { x: 0, z: 8 }, b: { x: 4, z: 8 } }))
+    select(wall('a'), wall('b'))
+    gestures.down(onRing(0))
+    house().undo()
+    gestures.move(onRing(88))
+    gestures.up(onRing(88, { buttons: 0 }))
+    expect(house().doc.walls.a.a).toEqual({ x: 0, z: 0 })
+    expect(house().future.map((e) => e.label)).toEqual(['Add wall'])
   })
 
   it('lights up under the pointer', () => {
