@@ -13,6 +13,7 @@ import { FloorsLayer } from '../features/floors/FloorsLayer'
 import { OpeningsLayer } from '../features/openings/OpeningsLayer'
 import { RoofsLayer } from '../features/roofs/RoofsLayer'
 import { StairsLayer } from '../features/stairs/StairsLayer'
+import { enterView, leaveView } from '../features/view/view'
 import { VoidsLayer } from '../features/voids/VoidsLayer'
 import { rect } from '../features/voids/testDocs'
 import { addOpening, docWith } from '../features/walls/testDocs'
@@ -100,21 +101,28 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+const SIDES = (count: number) => Array.from({ length: count }, (_, i) => `arrow:side:${i}`)
+
 describe('build mode and edit mode', () => {
   it.each<[string, Selection, string[]]>([
     ['wall', { kind: 'wall', id: 'w' }, ['arrow:height']],
-    ['floor', { kind: 'floor', id: 'f' }, ['arrow:height']],
+    ['floor', { kind: 'floor', id: 'f' }, ['arrow:height', ...SIDES(4)]],
+    ['void', { kind: 'void', id: 'v' }, SIDES(4)],
     ['column', { kind: 'column', id: 'c' }, ['arrow:height', 'arrow:width']],
     ['stair', { kind: 'stair', id: 's' }, ['arrow:left', 'arrow:right']],
     ['door or window', { kind: 'opening', id: 'o' }, ['arrow:head', 'arrow:sill']],
-    ['roof', { kind: 'roof', id: 'r' }, ['arrow:overhang:0', 'arrow:overhang:1', 'arrow:overhang:2', 'arrow:overhang:3', 'arrow:thickness']],
+    [
+      'roof',
+      { kind: 'roof', id: 'r' },
+      [...SIDES(4), 'arrow:top', 'arrow:wedge:0', 'arrow:wedge:1', 'arrow:wedge:2', 'arrow:wedge:3'],
+    ],
   ])('gives a %s its size arrows in build mode only', async (_kind, selection, expected) => {
     await open([selection])
-    expect(arrows().sort()).toEqual(expected)
+    expect(arrows().sort()).toEqual(expected.sort())
     await edit(true)
     expect(arrows()).toEqual([])
     await edit(false)
-    expect(arrows().sort()).toEqual(expected)
+    expect(arrows().sort()).toEqual(expected.sort())
   })
 
   it.each<[string, Selection, Partial<typeof NONE>]>([
@@ -144,6 +152,29 @@ describe('build mode and edit mode', () => {
     expect([arrows(), handles().ring]).toEqual([[], 0])
     await edit(true)
     expect([arrows(), handles().ring]).toEqual([[], 2])
+  })
+
+  it.each<[string, Selection[]]>([
+    ['a roof and a floor', [{ kind: 'roof', id: 'r' }, { kind: 'floor', id: 'f' }]],
+    ['a floor and a void', [{ kind: 'floor', id: 'f' }, { kind: 'void', id: 'v' }]],
+    ['a void and a roof', [{ kind: 'void', id: 'v' }, { kind: 'roof', id: 'r' }]],
+  ])('shows no handles for %s selected together', async (_what, selected) => {
+    await open(selected)
+    expect(arrows()).toEqual([])
+    expect(handles()).toEqual({ ...NONE, ring: 0 })
+  })
+
+  it.each<[string, Selection]>([
+    ['roof', { kind: 'roof', id: 'r' }],
+    ['floor', { kind: 'floor', id: 'f' }],
+    ['void', { kind: 'void', id: 'v' }],
+  ])('shows no arrows on a %s in view mode, and has them back on leaving it', async (_kind, selection) => {
+    await open([selection])
+    expect(arrows().length).toBeGreaterThan(0)
+    await act(async () => enterView())
+    expect(arrows()).toEqual([])
+    await act(async () => leaveView())
+    expect(arrows().length).toBeGreaterThan(0)
   })
 
   it('draws nothing extra in edit mode with nothing selected', async () => {

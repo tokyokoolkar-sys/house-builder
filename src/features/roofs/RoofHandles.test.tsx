@@ -1,20 +1,28 @@
-// The selected roof's handles: which arrows each style shows out of edit mode, the points in it, and that
-// pulling an arrow changes its own value only.
-import { act } from 'react'
+// The selected roof's handles: which each style shows in build mode (a side arrow per edge, the top arrow, a
+// wedge per edge, a cone's radius arrow), the points in edit mode, and that pulling each one changes what the
+// spec says and nothing else, in one undo step.
+import { act, type ReactNode } from 'react'
 import { Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { emptyDoc } from '../../core/doc'
+import { OFF_LOT, PULL_STOPPED } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
-import type { RoofShape } from '../../core/types'
+import { emitToolKey } from '../../core/toolKeys'
+import type { RoofShape, Selection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { arrowCentre, dragArrow, sideView } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
-import { mountScene, type Rig } from '../walls/testRig'
+import { mountScene, type Rig, type World } from '../walls/testRig'
 import { rect } from '../voids/testDocs'
+import { isStraightRectangle } from './outline'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandles } from './RoofHandles'
 
-vi.mock('@react-three/drei', () => ({ Html: () => null }))
+// The label's text is read back from the scene, since there is no page to put it on.
+vi.mock('@react-three/drei', () => ({
+  Html: ({ children }: { children: ReactNode }) => <group name="arrow-label" userData={{ text: String(children) }} />,
+}))
 
 let rig: Rig
 
@@ -34,12 +42,20 @@ const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
   ends: DEFAULT_FINISH.ends(true),
   ...patch,
 })
+const circle = (nodes: Vec2[], radius: number, patch: Partial<RoofShape> = {}) =>
+  roof({ style: 'cone', nodes, bulges: [radius, radius], overhangs: [0.3, 0.3], ...patch })
+/** A cone of radius 2 about the origin. */
+const cone = (patch: Partial<RoofShape> = {}) => circle([{ x: -2, z: 0 }, { x: 2, z: 0 }], 2, patch)
 
-async function open(shape: RoofShape, editing = false) {
+const justRoof: Selection[] = [{ kind: 'roof', id: 'r' }]
+
+async function open(shape: RoofShape, { editing = false, selected = justRoof }: { editing?: boolean; selected?: Selection[] } = {}) {
   const doc = emptyDoc()
   doc.roofs.r = shape
+  doc.roofs.other = { ...shape, id: 'other' }
   useHouse.getState().load(doc)
-  useUI.setState({ tool: 'select', editing, selection: { kind: 'roof', id: 'r' }, activeLevelId: 'ground' })
+  useUI.setState({ tool: 'select', editing, activeLevelId: 'ground', toasts: [] })
+  useUI.getState().setSelected(selected)
   rig = await mountScene(<RoofHandles />)
 }
 
@@ -49,6 +65,24 @@ const arrows = () =>
     .map((o) => o.name.slice('arrow:'.length))
     .sort()
 const pointHandles = () => rig.find((o): o is Object3D => o.name.startsWith('roof-handle:')).map((o) => o.name)
+const labels = () => rig.find((o): o is Object3D => o.name === 'arrow-label').map((o) => o.userData.text as string)
+const stored = () => useHouse.getState().doc.roofs.r
+const history = () => useHouse.getState().past.map((entry) => entry.label)
+const toasts = (message: string) => useUI.getState().toasts.filter((toast) => toast.message === message)
+
+/** Drags an arrow, then lets the scene catch up with the commit, so the next one starts from where the arrow now is. */
+async function pull(name: string, by: World[]) {
+  await dragArrow(rig, name, by)
+  await act(async () => {})
+}
+const release = async (at: World) => {
+  await rig.send('Up', at)
+  window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
+  await act(async () => {})
+}
+
+const SIDES = ['side:0', 'side:1', 'side:2', 'side:3']
+const WEDGES = ['wedge:0', 'wedge:1', 'wedge:2', 'wedge:3']
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
@@ -60,41 +94,68 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-describe('the arrows of a selected roof', () => {
-  it('gives a flat roof an overhang arrow per edge and a thickness arrow, and no base arrow', async () => {
+describe('the handles of a selected roof in build mode', () => {
+  it('gives a flat roof a side arrow and a wedge per edge and one top arrow, and nothing else', async () => {
     await open(roof())
-    expect(arrows()).toEqual(['overhang:0', 'overhang:1', 'overhang:2', 'overhang:3', 'thickness'])
-  })
-
-  it('gives a gable an arrow per slope instead of a thickness one, and no single ridge or eave handle', async () => {
-    await open(roof({ style: 'gable' }))
-    expect(arrows()).toEqual(['overhang:0', 'overhang:1', 'overhang:2', 'overhang:3', 'pitch:a', 'pitch:b'])
-    expect(rig.find((o): o is Object3D => o.name === 'roof-handle:ridge' || o.name === 'roof-handle:eave')).toHaveLength(0)
-  })
-
-  it('gives a cone an arrow on each of its edges and one at its apex', async () => {
-    await open(roof({ style: 'cone', nodes: [{ x: -2, z: 0 }, { x: 2, z: 0 }], bulges: [2, 2], overhangs: [0.3, 0.3] }))
-    expect(arrows()).toEqual(['overhang:0', 'overhang:1', 'pitch'])
-  })
-
-  it('shows no points or bend spheres out of edit mode', async () => {
-    await open(roof())
+    expect(arrows()).toEqual([...SIDES, 'top', ...WEDGES])
     expect(pointHandles()).toEqual([])
+  })
+
+  it('gives a gable the same, with no arrow per slope and no single ridge or eave handle', async () => {
+    await open(roof({ style: 'gable' }))
+    expect(arrows()).toEqual([...SIDES, 'top', ...WEDGES])
+    expect(pointHandles()).toEqual([])
+  })
+
+  it('gives a cone a radius arrow, the top arrow and one wedge, and no side arrows', async () => {
+    await open(cone())
+    expect(arrows()).toEqual(['radius', 'top', 'wedge:0'])
+  })
+
+  it('leaves the wedge out of an edge shorter than 1 m, and keeps its side arrow', async () => {
+    // 6 m long and 0.8 m deep: the two ends are short.
+    await open(roof({ nodes: rect(-3, -0.4, 3, 0.4) }))
+    expect(arrows()).toEqual([...SIDES, 'top', 'wedge:0', 'wedge:2'])
+  })
+
+  it('gives a roof of two curved edges no side arrows, but the rest', async () => {
+    await open(roof({ nodes: [{ x: -2, z: 0 }, { x: 2, z: 0 }], bulges: [2, 2], overhangs: [0.3, 0.3] }))
+    expect(arrows()).toEqual(['top', 'wedge:0', 'wedge:1'])
+  })
+
+  it('shows nothing with two roofs selected, and nothing with none', async () => {
+    await open(roof(), { selected: [{ kind: 'roof', id: 'r' }, { kind: 'roof', id: 'other' }] })
+    expect([arrows(), pointHandles()]).toEqual([[], []])
+    await act(async () => useUI.getState().setSelected([]))
+    expect([arrows(), pointHandles()]).toEqual([[], []])
+  })
+
+  it('follows the selection from one roof to another', async () => {
+    await open(roof())
+    await act(async () => useUI.getState().setSelection({ kind: 'roof', id: 'other' }))
+    expect(arrows()).toEqual([...SIDES, 'top', ...WEDGES])
   })
 })
 
 describe('a selected roof in edit mode', () => {
   it('shows the corner points and the bend points of a flat roof, and no arrows', async () => {
-    await open(roof(), true)
+    await open(roof(), { editing: true })
     const handles = pointHandles()
     expect(handles.filter((n) => n.startsWith('roof-handle:node:'))).toHaveLength(4)
     expect(handles.filter((n) => n.startsWith('roof-handle:edge:'))).toHaveLength(4)
     expect(arrows()).toEqual([])
   })
 
-  it('gives a gable its points but no bend spheres', async () => {
-    await open(roof({ style: 'gable' }), true)
+  it('gives a gable its points but no bend spheres, and no arrows', async () => {
+    await open(roof({ style: 'gable' }), { editing: true })
     expect(pointHandles().sort()).toEqual(['roof-handle:node:0', 'roof-handle:node:1', 'roof-handle:node:2', 'roof-handle:node:3'])
+    expect(arrows()).toEqual([])
+  })
+
+  it('gives a cone its points and no arrows', async () => {
+    await open(cone(), { editing: true })
+    expect(arrows()).toEqual([])
+    expect(pointHandles().length).toBeGreaterThan(0)
   })
 
   it('swaps the arrows for the points as edit mode is switched on, and back', async () => {
@@ -102,39 +163,288 @@ describe('a selected roof in edit mode', () => {
     await act(async () => useUI.getState().setEditing(true))
     expect([arrows().length, pointHandles().length]).toEqual([0, 8])
     await act(async () => useUI.getState().setEditing(false))
-    expect([arrows().length, pointHandles().length]).toEqual([5, 0])
+    expect([arrows().length, pointHandles().length]).toEqual([9, 0])
   })
 })
 
-describe('pulling an arrow', () => {
-  // The test camera looks straight down from 20 m, so a press at an arrow's tail grabs it.
-  const drag = async (from: [number, number, number], to: [number, number, number]) => {
-    await rig.send('Down', from, 1)
-    await rig.send('Move', to, 1)
-    await rig.send('Up', to)
-    window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
-  }
-  const stored = () => useHouse.getState().doc.roofs.r
-
-  it('moves only that edge\'s eave, in one undo step, and remembers the edge for the card', async () => {
+describe('pulling a side arrow', () => {
+  // The test camera looks straight down from 20 m: about 3 px a metre, so a drag must travel past 1 m to
+  // count as one. Each pull here goes out far and comes back to the length it means.
+  it('moves that edge parallel to itself, its neighbours following, in one undo step named "Resize roof"', async () => {
     await open(roof())
-    // Edge 0 runs along z = -2; its arrow starts 0.375 m out, pointing to -z.
-    // The view is small (about 3 px a metre), so pull far enough to count as a drag: the range stops it at 1 m.
-    await drag([0, 3.2, -2.575], [0, 3.2, -5.575])
+    await pull('side:0', [[0, 0, -3], [0, 0, -1]])
+    expect(stored().nodes).toEqual(rect(-3, -3, 3, 2))
+    expect(stored()).toMatchObject({ bulges: [0, 0, 0, 0], overhangs: [0.3, 0.3, 0.3, 0.3], style: 'flat' })
+    expect(history()).toEqual(['Resize roof'])
+    useHouse.getState().undo()
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+  })
+
+  it.each<[number, World[], Vec2[]]>([
+    [1, [[3, 0, 0], [1, 0, 0]], rect(-3, -2, 4, 2)],
+    [2, [[0, 0, 3], [0, 0, 1]], rect(-3, -2, 3, 3)],
+    [3, [[-3, 0, 0], [-1, 0, 0]], rect(-4, -2, 3, 2)],
+  ])("pulls edge %i out through its own arrow", async (edge, by, expected) => {
+    await open(roof())
+    await pull(`side:${edge}`, by)
+    expect(stored().nodes).toEqual(expected)
+    expect(history()).toEqual(['Resize roof'])
+  })
+
+  it('shrinks it when pulled the other way', async () => {
+    await open(roof())
+    await pull('side:2', [[0, 0, -3], [0, 0, -1]])
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 1))
+  })
+
+  it('snaps to 0.05 m', async () => {
+    await open(roof())
+    await pull('side:0', [[0, 0, -3], [0, 0, -1.03]])
+    expect(stored().nodes[0].z).toBe(-3.05)
+  })
+
+  it('keeps a gable a rectangle by itself', async () => {
+    await open(roof({ style: 'gable' }))
+    await pull('side:1', [[3, 0, 0], [1.35, 0, 0]])
+    expect(stored().nodes).toEqual(rect(-3, -2, 4.35, 2))
+    expect(isStraightRectangle(stored().nodes, stored().bulges)).toBe(true)
+    expect(stored().style).toBe('gable')
+    expect(history()).toEqual(['Resize roof'])
+  })
+
+  it("remembers the edge for the card's Overhang field, as the overhang arrow did", async () => {
+    await open(roof())
+    await pull('side:2', [[0, 0, 3], [0, 0, 1]])
+    expect(useRoofDraft.getState().selectedEdge).toEqual({ roofId: 'r', index: 2 })
+  })
+
+  it('shows the roof as pulled while held, and the pull in its label, and commits nothing yet', async () => {
+    await open(roof())
+    const from = arrowCentre(rig, 'side:0')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1], from[2] - 3], 1)
+    await rig.send('Move', [from[0], from[1], from[2] - 1], 1)
+    expect(useRoofDraft.getState().edit?.roof.nodes).toEqual(rect(-3, -3, 3, 2))
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+    expect(history()).toEqual([])
+    expect(labels()).toEqual(['+1 m'])
+    await release([from[0], from[1], from[2] - 1])
+    expect(labels()).toEqual([])
+  })
+
+  it('gives a held pull up on Escape, with no commit and the roof as it was', async () => {
+    await open(roof())
+    const from = arrowCentre(rig, 'side:0')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1], from[2] - 3], 1)
+    expect(useRoofDraft.getState().edit).not.toBeNull()
+    await act(async () => void emitToolKey('Escape'))
+    expect(useRoofDraft.getState().edit).toBeNull()
+    await release([from[0], from[1], from[2] - 3])
+    expect(history()).toEqual([])
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+  })
+
+  it('stops at the last outline whose sides are long enough, saying so once', async () => {
+    await open(roof())
+    // Pulling the top in (the pointer moves +z) until the sides would be shorter than 0.1 m: 3.9 m of 4.
+    await pull('side:0', [[0, 0, 3], [0, 0, 6]])
+    expect(stored().nodes).toEqual(rect(-3, 1.9, 3, 2))
+    expect(toasts(PULL_STOPPED)).toHaveLength(1)
+    expect(history()).toEqual(['Resize roof'])
+  })
+
+  it('stops at the edge of the lot, saying so once', async () => {
+    await open(roof({ nodes: rect(8, -2, 11.5, 2) }))
+    await pull('side:1', [[2.5, 0, 0], [1, 0, 0]])
+    // 0.5 m takes the edge to x = 12, the lot's edge.
+    expect(stored().nodes).toEqual(rect(8, -2, 12, 2))
+    expect(toasts(OFF_LOT)).toHaveLength(1)
+  })
+
+  it('commits nothing for a click, or a pull let go where it began', async () => {
+    await open(roof())
+    await pull('side:0', [])
+    await pull('side:0', [[0, 0, -3], [0, 0, 0]])
+    expect(history()).toEqual([])
+    expect(useRoofDraft.getState().edit).toBeNull()
+  })
+
+  it('keeps each edge its own overhang and bend', async () => {
+    await open(roof({ overhangs: [0.1, 0.5, 0.8, 0.2], bulges: [0, 0.4, 0, -0.3] }))
+    await pull('side:1', [[3, 0, 0], [1, 0, 0]])
+    expect(stored().nodes).toEqual(rect(-3, -2, 4, 2))
+    expect(stored().overhangs).toEqual([0.1, 0.5, 0.8, 0.2])
+    expect(stored().bulges).toEqual([0, 0.4, 0, -0.3])
+  })
+})
+
+describe('pulling a wedge', () => {
+  it("changes that edge's overhang and no other, in one undo step, and remembers the edge for the card", async () => {
+    await open(roof())
+    // The wedge's own limit is 1 m: pull past it.
+    await pull('wedge:0', [[0, 0, -3]])
     expect(stored().overhangs).toEqual([1, 0.3, 0.3, 0.3])
-    expect(useHouse.getState().past).toHaveLength(1)
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+    expect(history()).toEqual(['Change roof overhang'])
     expect(useRoofDraft.getState().selectedEdge).toEqual({ roofId: 'r', index: 0 })
     useHouse.getState().undo()
     expect(stored().overhangs).toEqual([0.3, 0.3, 0.3, 0.3])
   })
 
-  it('steepens one gable slope and leaves the other, in one undo step', async () => {
-    await open(roof({ style: 'gable' }))
-    // Slope A is the -z side here; its arrow starts halfway between the eave and the ridge and points up the slope, to +z.
-    const tail = { z: -(2 + 0.075 + 0.3) / 2, y: 3.5 }
-    await drag([0, tail.y, tail.z + 0.2], [0, tail.y, tail.z + 3])
+  it('snaps to 0.05 m and can be drawn in to nothing', async () => {
+    await open(roof())
+    await pull('wedge:1', [[3, 0, 0], [0.2, 0, 0]])
+    expect(stored().overhangs[1]).toBe(0.5)
+    await pull('wedge:1', [[-3, 0, 0], [-4, 0, 0]])
+    expect(stored().overhangs[1]).toBe(0)
+  })
+
+  it("moves every edge's overhang together on a cone", async () => {
+    await open(cone())
+    await pull('wedge:0', [[-3, 0, -3], [-Math.SQRT1_2, 0, -Math.SQRT1_2]])
+    expect(stored().overhangs).toEqual([1, 1])
+    expect(history()).toEqual(['Change roof overhang'])
+  })
+
+  it('reads the overhang while held', async () => {
+    await open(roof())
+    const from = arrowCentre(rig, 'wedge:0')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1], from[2] - 3], 1)
+    await rig.send('Move', [from[0], from[1], from[2] - 0.2], 1)
+    expect(labels()).toEqual(['0.50 m'])
+    await release([from[0], from[1], from[2] - 0.2])
+  })
+})
+
+describe('pulling the top arrow', () => {
+  /** Looks from the side, so that up is up on the screen and a vertical arrow can be pulled. */
+  const aside = (y: number) => sideView(rig, [0, y, 0])
+  const gable = (patch: Partial<RoofShape> = {}) => roof({ style: 'gable', pitchDeg: 30, pitchDegB: 40, ...patch })
+
+  it('steepens both slopes of a gable by the same number of degrees, in one undo step', async () => {
+    await open(gable())
+    aside(4.5)
+    // Up half a metre, as the pointer asks; the pitches move together, in whole degrees.
+    await pull('top', [[0, 1, 0], [0, 0.5, 0]])
+    const shift = stored().pitchDeg - 30
+    expect(shift).toBeGreaterThan(0)
+    expect(Number.isInteger(shift)).toBe(true)
+    expect(stored().pitchDegB).toBe(40 + shift)
+    expect(history()).toEqual(['Change roof pitch'])
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+    await act(async () => useHouse.getState().undo())
+    expect([stored().pitchDeg, stored().pitchDegB]).toEqual([30, 40])
+  })
+
+  it('stops when either slope would leave 15 to 60 degrees', async () => {
+    await open(gable())
+    aside(4.5)
+    await pull('top', [[0, 1, 0], [0, 6, 0]])
+    // The steeper slope, B, stops at 60°, and A goes with it.
+    expect([stored().pitchDeg, stored().pitchDegB]).toEqual([50, 60])
+    await act(async () => useHouse.getState().undo())
+    await pull('top', [[0, -1, 0], [0, -6, 0]])
+    expect([stored().pitchDeg, stored().pitchDegB]).toEqual([15, 25])
+  })
+
+  it('reads both new pitches while held', async () => {
+    await open(gable())
+    aside(4.5)
+    const from = arrowCentre(rig, 'top')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1] + 6, from[2]], 1)
+    expect(labels()).toEqual(['50° / 60°'])
+    await release([from[0], from[1] + 6, from[2]])
+  })
+
+  it("changes a flat roof's thickness, and reads it while held", async () => {
+    await open(roof())
+    aside(3.2)
+    const from = arrowCentre(rig, 'top')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1] + 1, from[2]], 1)
+    await rig.send('Move', [from[0], from[1] + 0.1, from[2]], 1)
+    expect(labels()).toEqual(['0.30 m'])
+    await release([from[0], from[1] + 0.1, from[2]])
+    expect(stored().slabThickness).toBe(0.3)
+    expect(history()).toEqual(['Change roof thickness'])
+  })
+
+  it("keeps a flat roof's thickness between 0.1 and 0.5 m", async () => {
+    await open(roof())
+    aside(3.2)
+    await pull('top', [[0, 1, 0], [0, 5, 0]])
+    expect(stored().slabThickness).toBe(0.5)
+    await act(async () => useHouse.getState().undo())
+    await pull('top', [[0, -0.5, 0], [0, -5, 0]])
+    expect(stored().slabThickness).toBe(0.1)
+  })
+
+  it("changes a cone's pitch from its apex, both slopes together", async () => {
+    await open(cone())
+    aside(4.6)
+    await pull('top', [[0, 1, 0], [0, 1, 0]])
     expect(stored().pitchDeg).toBeGreaterThan(35)
-    expect(stored().pitchDegB).toBe(35)
-    expect(useHouse.getState().past).toHaveLength(1)
+    expect(stored().pitchDegB).toBe(stored().pitchDeg)
+    expect(history()).toEqual(['Change roof pitch'])
+  })
+
+  it("leaves the roof's overhangs and outline alone", async () => {
+    await open(gable({ overhangs: [0.1, 0.5, 0.8, 0.2] }))
+    aside(4.5)
+    await pull('top', [[0, 1, 0], [0, 0.5, 0]])
+    expect(stored().overhangs).toEqual([0.1, 0.5, 0.8, 0.2])
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+  })
+})
+
+describe("pulling a cone's radius arrow", () => {
+  /** The arrow points 45° out from the circle's middle, toward +x and +z. */
+  const along = (metres: number): World => [metres * Math.SQRT1_2, 0, metres * Math.SQRT1_2]
+
+  it('moves every node out from the centre and scales every bulge, in one undo step named "Resize roof"', async () => {
+    await open(cone())
+    await pull('radius', [along(3), along(1)])
+    expect(stored().nodes).toEqual([{ x: -3, z: 0 }, { x: 3, z: 0 }])
+    expect(stored().bulges).toEqual([3, 3])
+    expect(stored().style).toBe('cone')
+    expect(history()).toEqual(['Resize roof'])
+    useHouse.getState().undo()
+    expect(stored().nodes).toEqual([{ x: -2, z: 0 }, { x: 2, z: 0 }])
+  })
+
+  it('shrinks it, but not below a radius of 0.5 m', async () => {
+    await open(cone())
+    await pull('radius', [along(-1), along(-6)])
+    expect(stored().nodes).toEqual([{ x: -0.5, z: 0 }, { x: 0.5, z: 0 }])
+    expect(stored().bulges).toEqual([0.5, 0.5])
+  })
+
+  it('stops at the lot, saying so once', async () => {
+    await open(circle([{ x: 5, z: 0 }, { x: 9, z: 0 }], 2))
+    await pull('radius', [along(4)])
+    // The circle is about x = 7: 3 m takes its right node to the lot's edge at 12, the left one to 2.
+    expect(stored().nodes).toEqual([{ x: 2, z: 0 }, { x: 12, z: 0 }])
+    expect(stored().bulges).toEqual([5, 5])
+    expect(toasts(OFF_LOT)).toHaveLength(1)
+  })
+
+  it('reads the new radius while held', async () => {
+    await open(cone())
+    const from = arrowCentre(rig, 'radius')!
+    const to = (metres: number): World => [from[0] + along(metres)[0], from[1], from[2] + along(metres)[2]]
+    await rig.send('Down', from, 1)
+    await rig.send('Move', to(3), 1)
+    await rig.send('Move', to(1), 1)
+    expect(labels()).toEqual(['Radius 3 m'])
+    await release(to(1))
+  })
+
+  it("changes only the circle, not the cone's pitch or overhang", async () => {
+    await open(cone({ pitchDeg: 40, pitchDegB: 40, overhangs: [0.6, 0.6] }))
+    await pull('radius', [along(3), along(1)])
+    expect(stored()).toMatchObject({ pitchDeg: 40, overhangs: [0.6, 0.6], baseOffset: 0 })
   })
 })

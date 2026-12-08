@@ -1,6 +1,7 @@
 import { useUI } from '../../core/ui'
 import { AutoFloors } from './AutoFloors'
 import { FloorArrows } from './FloorArrows'
+import { FloorSideArrows } from './FloorSideArrows'
 import { FloorTool } from './FloorTool'
 import { StoredFloors } from './FloorMeshes'
 
@@ -16,6 +17,7 @@ export function FloorsLayer() {
       <AutoFloors />
       <StoredFloors />
       <FloorArrows />
+      <FloorSideArrows />
       {drawing ? <FloorTool key={levelId} /> : null}
     </>
   )

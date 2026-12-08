@@ -1,20 +1,34 @@
 // The selected roof's handles. In edit mode (SPEC v9 Q7) its points (hover to mark one, drag to move
-// it) and the middle of each edge (drag to bend, double-click to straighten). Otherwise its arrows
-// (SPEC v7 Q13–Q15): an overhang arrow on every edge, a pitch arrow on each gable slope or a cone's
-// apex and, on a flat one, its thickness on top. The base height has no arrow (SPEC v9 Q4): the card keeps it.
+// it) and the middle of each edge (drag to bend, double-click to straighten). Otherwise, in build mode
+// (SPEC v9 Q4–Q6, Q10, Q11): a side arrow on every edge (not a cone's: it has a radius arrow), a top arrow
+// (a gable's pitch, a flat roof's thickness, a cone's pitch) and a wedge on each edge's eave for its overhang
+// (a cone has the one). The base height has no arrow (SPEC v9 Q4): the card keeps it.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { Plane, Vector3 } from 'three'
+import { MIN_SHAPE_NODES } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
-import type { Point3, ValueRule } from '../../scene/arrowMath'
+import { DEGREE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
+import { formatPull, PULL_RULE } from '../../scene/pullArrow'
 import { curveLength, curvePointAt } from '../walls'
+import { formatMetres } from '../walls/label'
 import { snapInHouse } from './draft'
 import { commitRoof } from './edit'
 import { edgeSupports } from './edgeSupports'
-import { apexArrow, gablePitchArrow, overhangArrow, pitchAfterDrag, thicknessArrow, type ArrowSpec } from './arrows'
+import {
+  apexArrow,
+  pitchShiftAfterDrag,
+  pitchShiftRange,
+  radiusArrow,
+  ridgeArrow,
+  sideArrow,
+  thicknessArrow,
+  wedgeArrow,
+  type ArrowSpec,
+} from './arrows'
 import {
   OVERHANG_RULE,
   PITCH_RULE,
@@ -26,8 +40,10 @@ import {
 } from './fields'
 import { baseOf, edgeBulgeUnder, moveNode, withBulge } from './handles'
 import { edgeOf } from './outline'
+import { coneRadius, grownCone, pulledRoof, radiusPullRule, shiftedPitches } from './pull'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandle } from './RoofHandle'
+import { drawnStyle } from './roofGeometry'
 
 const NODE_RADIUS = 0.13
 const EDGE_RADIUS = 0.11
@@ -79,16 +95,20 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
 
 interface RoofArrowProps {
   roof: RoofShape
-  /** names the arrow among the roof's: "overhang:2", "pitch:a", "thickness" */
+  /** names the arrow among the roof's: "side:2", "wedge:0", "top", "radius" */
   name: string
+  /** what it looks like; a wedge is the overhang's */
+  shape?: 'arrow' | 'wedge'
   spec: ArrowSpec
   value: number
-  rule: ValueRule
-  format: (value: number) => string
+  /** its range and steps; a range that depends on the roof is read from the roof as the drag began, so it holds still while pulled */
+  rule: ValueRule | ((from: RoofShape) => ValueRule)
+  /** how the value reads while held, given the roof as the drag began */
+  format: (value: number, from: RoofShape) => string
   /** the undo step's name */
   label: string
-  /** the roof a new value asks for, from the roof as the drag began */
-  apply: (from: RoofShape, value: number) => RoofShape
+  /** the roof a new value asks for, from the roof as the drag began; a message instead refuses the value */
+  apply: (from: RoofShape, value: number) => RoofShape | string
   /** the value a pull of `along` metres asks for, from the roof as the drag began; left out: start + along */
   valueAt?: (along: number, start: number, from: RoofShape) => number
   /** the arrow was pulled */
@@ -96,7 +116,7 @@ interface RoofArrowProps {
 }
 
 /** One arrow of the roof: previews through the roof draft while held, one commit on release. */
-function RoofArrow({ roof, name, spec, value, rule, format, label, apply, valueAt, onUse }: RoofArrowProps) {
+function RoofArrow({ roof, name, shape, spec, value, rule, format, label, apply, valueAt, onUse }: RoofArrowProps) {
   const handle = `arrow:${name}`
   // The roof as the drag began: the draft's source while one is held, else the roof itself.
   const began = (): RoofShape => {
@@ -106,17 +126,21 @@ function RoofArrow({ roof, name, spec, value, rule, format, label, apply, valueA
   return (
     <ArrowHandle
       name={name}
+      shape={shape}
       at={spec.at}
       direction={spec.direction}
       value={value}
-      rule={rule}
-      format={format}
+      rule={typeof rule === 'function' ? rule(began()) : rule}
+      format={(held) => format(held, began())}
       label={label}
       valueAt={valueAt && ((along, start) => valueAt(along, start, began()))}
       onDrag={(next) => {
         const from = began()
         onUse?.()
-        useRoofDraft.getState().setEdit({ from, roof: apply(from, next), handle })
+        const result = apply(from, next)
+        // Refused: the draft stays where it was, and the arrow walks back to the last value that was not.
+        if (typeof result === 'string') return result
+        useRoofDraft.getState().setEdit({ from, roof: result, handle })
       }}
       onEnd={(accepted) => {
         const { edit, setEdit } = useRoofDraft.getState()
@@ -135,56 +159,102 @@ const placed = (spec: ArrowSpec | null): spec is ArrowSpec =>
 function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; base: number }) {
   const baseOfDoc = (from: RoofShape) => baseOf(from, useHouse.getState().doc)
   const field = (key: FieldKey, edge = 0) => (from: RoofShape, value: number) => withField(from, key, value, edge)
+  /** the card's Overhang follows the edge whose arrow was used last */
+  const remember = (edge: number) => () => useRoofDraft.getState().setSelectedEdge(roof.id, edge)
   const arrows: React.ReactNode[] = []
-  // What holds up each edge: the eaves, and so the arrows, sit out from its face.
+  // What holds up each edge: the eaves, and so the wedges, sit out from its face.
   const doc = useHouse((s) => s.doc)
   const supports = edgeSupports(doc, shown)
+  const cone = drawnStyle(shown) === 'cone'
 
-  shown.nodes.forEach((_, i) => {
-    const spec = overhangArrow(shown, i, base, supports[i])
-    if (!placed(spec)) return
+  // A cone is pulled by its radius arrow, and an outline of two curved edges has no neighbours to stretch.
+  if (!cone && shown.nodes.length >= MIN_SHAPE_NODES) {
+    shown.nodes.forEach((_, i) => {
+      const spec = sideArrow(shown, i, base)
+      if (!placed(spec)) return
+      arrows.push(
+        <RoofArrow
+          key={`side:${i}`}
+          roof={roof}
+          name={`side:${i}`}
+          spec={spec}
+          value={0}
+          rule={PULL_RULE}
+          format={formatPull}
+          label="Resize roof"
+          apply={(from, pull) => pulledRoof(from, i, pull)}
+          onUse={remember(i)}
+        />,
+      )
+    })
+  }
+
+  const radius = radiusArrow(shown, base)
+  if (placed(radius)) {
     arrows.push(
       <RoofArrow
-        key={`overhang:${i}`}
+        key="radius"
         roof={roof}
-        name={`overhang:${i}`}
+        name="radius"
+        spec={radius}
+        value={0}
+        rule={radiusPullRule}
+        format={(pull, from) => `Radius ${formatMetres((coneRadius(from) ?? 0) + pull)}`}
+        label="Resize roof"
+        apply={grownCone}
+      />,
+    )
+  }
+
+  // A wedge per edge; a cone has the one, on edge 0, which sets every edge's overhang together.
+  for (let i = 0; i < (cone ? 1 : shown.nodes.length); i++) {
+    const spec = wedgeArrow(shown, i, base, supports[i])
+    if (!placed(spec)) continue
+    arrows.push(
+      <RoofArrow
+        key={`wedge:${i}`}
+        roof={roof}
+        name={`wedge:${i}`}
+        shape="wedge"
         spec={spec}
         value={shown.overhangs[i]}
         rule={OVERHANG_RULE}
         format={metres}
         label="Change roof overhang"
         apply={field('overhang', i)}
-        onUse={() => useRoofDraft.getState().setSelectedEdge(roof.id, i)}
+        onUse={remember(i)}
       />,
     )
-  })
+  }
 
-  const slopes = ([0, 1] as const).map((side) => ({ side, spec: gablePitchArrow(shown, base, side) }))
-  for (const { side, spec } of slopes) {
-    if (!spec || !placed(spec)) continue
+  // The one top arrow: a gable's ridge, a cone's apex or a flat roof's top.
+  const ridge = ridgeArrow(shown, base)
+  if (placed(ridge)) {
     arrows.push(
       <RoofArrow
-        key={`pitch:${side}`}
+        key="top"
         roof={roof}
-        name={side === 0 ? 'pitch:a' : 'pitch:b'}
-        spec={spec}
-        value={side === 0 ? shown.pitchDeg : shown.pitchDegB}
-        rule={PITCH_RULE}
-        format={degrees}
+        name="top"
+        spec={ridge}
+        // The value is how far both slopes have moved, so it starts at 0 and its range is the roof's as it began.
+        value={0}
+        rule={(from) => ({ ...pitchShiftRange(from), ...DEGREE_STEPS })}
+        format={(shift, from) => `${degrees(from.pitchDeg + shift)} / ${degrees(from.pitchDegB + shift)}`}
         label="Change roof pitch"
-        apply={field(side === 0 ? 'pitchDeg' : 'pitchDegB')}
-        valueAt={(along, start, from) => pitchAfterDrag(gablePitchArrow(from, baseOfDoc(from), side)?.run ?? 1, start, along)}
+        apply={shiftedPitches}
+        // The ridge follows the pointer's height.
+        valueAt={(along, _start, from) => pitchShiftAfterDrag(from, along)}
       />,
     )
   }
 
   const apex = apexArrow(shown, base)
-  if (apex && placed(apex)) {
+  if (placed(apex)) {
     arrows.push(
       <RoofArrow
-        key="pitch"
+        key="top"
         roof={roof}
-        name="pitch"
+        name="top"
         spec={apex}
         value={shown.pitchDeg}
         rule={PITCH_RULE}
@@ -201,12 +271,12 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
   }
 
   const thickness = thicknessArrow(shown, base)
-  if (thickness && placed(thickness)) {
+  if (placed(thickness)) {
     arrows.push(
       <RoofArrow
-        key="thickness"
+        key="top"
         roof={roof}
-        name="thickness"
+        name="top"
         spec={thickness}
         value={shown.slabThickness}
         rule={THICKNESS_RULE}

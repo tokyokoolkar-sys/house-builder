@@ -3,7 +3,7 @@
 import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Group, Mesh, Quaternion, Vector3, type Intersection, type Raycaster } from 'three'
+import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3, type Intersection, type Raycaster } from 'three'
 import { useToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
@@ -21,14 +21,38 @@ const HEAD_LENGTH = 0.38
 const HEAD_RADIUS = 0.2
 /** how far the dark rim stands out around the arrow, in its own units */
 const RIM = 0.06
+/**
+ * The wedge (SPEC v9 Q11), in the same units: a low triangular prism, its base across the tail at the origin
+ * and its tip WEDGE_LENGTH up +y, about 0.6 of the arrow's length. The rim is the same prism grown by RIM all round.
+ */
+const WEDGE_LENGTH = 0.6
+const WEDGE_WIDTH = 0.5
+const WEDGE_THICKNESS = 0.16
+const WEDGE_OUTLINE = new Shape([new Vector2(-WEDGE_WIDTH / 2, 0), new Vector2(WEDGE_WIDTH / 2, 0), new Vector2(0, WEDGE_LENGTH)])
+const WEDGE_SOLID = { depth: WEDGE_THICKNESS, bevelEnabled: false }
+const WEDGE_RIM = { depth: WEDGE_THICKNESS, bevelEnabled: true, bevelSize: RIM, bevelThickness: RIM, bevelSegments: 1 }
 /** the invisible box that takes the pointer: wider than the drawing, so a thin arrow is easy to grab */
 const HIT_WIDTH = 0.55
 /** at most this many steps are tried between the last value allowed and a refused one */
 const MAX_WALK = 400
 
 const UP = new Vector3(0, 1, 0)
+const FORWARD = new Vector3(0, 0, 1)
 const seen = new Vector3()
 const centre = new Vector3()
+
+/**
+ * The turn that points a wedge's tip along `unit` and its thin side as near straight up as that allows, so a
+ * wedge pointing out along the ground lies flat and shows its face from above. An arrow is round, so any turn
+ * that points it will do; a wedge is not.
+ */
+function lyingTurn(unit: Vector3): Quaternion {
+  // Straight up or down has no flat side to speak of: any ground direction will do for it.
+  const reference = Math.abs(unit.y) > 0.999 ? FORWARD : UP
+  const thin = reference.clone().addScaledVector(unit, -reference.dot(unit)).normalize()
+  const side = new Vector3().crossVectors(unit, thin)
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(side, unit, thin))
+}
 
 /** Handles are drawn over everything, so they are picked before everything; among them the nearest centre wins. */
 function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
@@ -40,8 +64,10 @@ function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection
 }
 
 export interface ArrowHandleProps {
-  /** names the arrow among the object's, e.g. "height" or "overhang:2"; the hit mesh is named `arrow:${name}` */
+  /** names the arrow among the object's, e.g. "height" or "side:2"; the hit mesh is named `arrow:${name}` */
   name: string
+  /** what it looks like: the arrow, or a wedge (a low triangular prism) for an overhang. Both drag alike */
+  shape?: 'arrow' | 'wedge'
   /** where the arrow's tail sits, in world metres */
   at: Point3
   /** the way it points (any length; made unit here). Dragging this way makes the value larger */
@@ -82,7 +108,7 @@ interface Session {
 }
 
 export function ArrowHandle(props: ArrowHandleProps) {
-  const { name, at, direction, value, format, label } = props
+  const { name, shape = 'arrow', at, direction, value, format, label } = props
   const group = useRef<Group>(null)
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -94,7 +120,9 @@ export function ArrowHandle(props: ArrowHandleProps) {
   })
 
   const unit = useMemo(() => new Vector3(direction.x, direction.y, direction.z).normalize(), [direction.x, direction.y, direction.z])
-  const turn = useMemo(() => new Quaternion().setFromUnitVectors(UP, unit), [unit])
+  const turn = useMemo(() => (shape === 'wedge' ? lyingTurn(unit) : new Quaternion().setFromUnitVectors(UP, unit)), [shape, unit])
+  // How far along its direction the shape reaches, in its own units: what the pointer box covers.
+  const reach = shape === 'wedge' ? WEDGE_LENGTH : 1
 
   useFrame(({ camera, size }) => {
     const arrow = group.current
@@ -182,26 +210,42 @@ export function ArrowHandle(props: ArrowHandleProps) {
   const color = handleColor(hovered || held !== null)
   return (
     <group ref={group} position={[at.x, at.y, at.z]} quaternion={turn} renderOrder={10}>
-      {/* The rim: the same arrow a little larger and dark, drawn first, so a white arrow reads on pale plaster. */}
-      <mesh position-y={SHAFT_LENGTH / 2} renderOrder={10} raycast={() => null}>
-        <cylinderGeometry args={[SHAFT_RADIUS + RIM, SHAFT_RADIUS + RIM, SHAFT_LENGTH, 12]} />
-        <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
-      </mesh>
-      <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={10} raycast={() => null}>
-        <coneGeometry args={[HEAD_RADIUS + RIM * 1.5, HEAD_LENGTH + RIM * 2.5, 16]} />
-        <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
-      </mesh>
-      <mesh position-y={SHAFT_LENGTH / 2} renderOrder={11} raycast={() => null}>
-        <cylinderGeometry args={[SHAFT_RADIUS, SHAFT_RADIUS, SHAFT_LENGTH, 12]} />
-        <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
-      </mesh>
-      <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={11} raycast={() => null}>
-        <coneGeometry args={[HEAD_RADIUS, HEAD_LENGTH, 16]} />
-        <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
-      </mesh>
+      {shape === 'wedge' ? (
+        <>
+          {/* The rim first, as the arrow's is: a larger dark prism, so a white wedge reads on pale plaster. */}
+          <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={10} raycast={() => null}>
+            <extrudeGeometry args={[WEDGE_OUTLINE, WEDGE_RIM]} />
+            <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+          </mesh>
+          <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={11} raycast={() => null}>
+            <extrudeGeometry args={[WEDGE_OUTLINE, WEDGE_SOLID]} />
+            <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+          </mesh>
+        </>
+      ) : (
+        <>
+          {/* The rim: the same arrow a little larger and dark, drawn first, so a white arrow reads on pale plaster. */}
+          <mesh position-y={SHAFT_LENGTH / 2} renderOrder={10} raycast={() => null}>
+            <cylinderGeometry args={[SHAFT_RADIUS + RIM, SHAFT_RADIUS + RIM, SHAFT_LENGTH, 12]} />
+            <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+          </mesh>
+          <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={10} raycast={() => null}>
+            <coneGeometry args={[HEAD_RADIUS + RIM * 1.5, HEAD_LENGTH + RIM * 2.5, 16]} />
+            <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+          </mesh>
+          <mesh position-y={SHAFT_LENGTH / 2} renderOrder={11} raycast={() => null}>
+            <cylinderGeometry args={[SHAFT_RADIUS, SHAFT_RADIUS, SHAFT_LENGTH, 12]} />
+            <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+          </mesh>
+          <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={11} raycast={() => null}>
+            <coneGeometry args={[HEAD_RADIUS, HEAD_LENGTH, 16]} />
+            <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+          </mesh>
+        </>
+      )}
       <mesh
         name={`arrow:${name}`}
-        position-y={0.5}
+        position-y={reach / 2}
         raycast={raycastFirst}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -216,7 +260,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
         onClick={(event) => event.stopPropagation()}
         userData={{ label }}
       >
-        <boxGeometry args={[HIT_WIDTH, 1, HIT_WIDTH]} />
+        <boxGeometry args={[HIT_WIDTH, reach, HIT_WIDTH]} />
         <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
       </mesh>
       {held !== null ? (
