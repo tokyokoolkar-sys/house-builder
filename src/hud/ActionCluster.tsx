@@ -207,6 +207,8 @@ function EditButton() {
         className="icon-button edit-button"
         aria-label="Edit"
         aria-pressed={editing}
+        // Tab keeps switching edit mode with the focus here (core/keyboard), as it does from the 3D view.
+        data-edit-mode-switch=""
         title="Edit mode: points, bends and turning (Tab)"
         onClick={() => useUI.getState().setEditing(!editing)}
       >

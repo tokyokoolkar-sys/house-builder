@@ -396,6 +396,7 @@ describe('edit mode', () => {
 
   it.each([
     ['in a text field', () => element('INPUT')],
+    ['on another button of the HUD: Undo', () => element('BUTTON', { ariaLabel: 'Undo', dataset: {}, querySelector: () => null })],
     ['under another tool', () => (useUI.setState({ tool: 'wall' }), {})],
     ['while a group is being placed', () => (press('d', { ctrlKey: true }), {})],
     ['in view mode', () => (press('v'), {})],
@@ -403,6 +404,19 @@ describe('edit mode', () => {
     const event = press('Tab', setUp())
     expect(editing()).toBe(false)
     expect(event.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the page, with nothing focused', () => element('BODY')],
+    ['the 3D view', () => element('CANVAS')],
+    ["the 3D view's wrapper", () => element('DIV', { querySelector: (selector: string) => (selector === 'canvas' ? {} : null), dataset: {} })],
+    ['the Edit button, after a click on it', () => element('BUTTON', { dataset: { editModeSwitch: '' } })],
+  ])('switches edit mode on and off from %s', (_where, setUp) => {
+    const event = press('Tab', setUp())
+    expect(editing()).toBe(true)
+    expect(event.preventDefault).toHaveBeenCalled()
+    press('Tab', setUp())
+    expect(editing()).toBe(false)
   })
 
   it('is left with Escape, which the active tool hears only to give up a drag', () => {

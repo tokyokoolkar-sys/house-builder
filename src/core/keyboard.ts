@@ -119,12 +119,25 @@ function groupShortcut(key: string, event: KeyPress): boolean {
 }
 
 /**
- * Tab switches edit mode under the select tool (SPEC v9 Q2, Q14), except while a group is being placed.
- * Anywhere else Tab is the browser's, to move the focus.
+ * Whether a Tab pressed here is edit mode's: on the page with nothing focused, on the 3D view or its wrapper, or on
+ * the Edit button itself, so that a click on it does not take Tab away. On any other control of the HUD, Tab is
+ * the browser's, to move the focus on. A key with no target at all (a test's) counts as the page's.
+ */
+function tabIsEditMode(target: EventTarget | null): boolean {
+  const element = asElement(target)
+  if (!element || element.tagName === 'BODY' || element.tagName === 'HTML' || element.tagName === 'CANVAS') return true
+  // The view's wrappers hold the canvas; no control of the HUD does.
+  if (element.tagName === 'DIV' && element.querySelector?.('canvas')) return true
+  return element.dataset?.editModeSwitch !== undefined
+}
+
+/**
+ * Tab switches edit mode under the select tool (SPEC v9 Q2, Q14), except while a group is being placed or
+ * the focus is on a HUD control other than the Edit button. Anywhere else Tab is the browser's, to move the focus.
  */
 function tabKey(event: KeyPress): void {
   const ui = useUI.getState()
-  if (ui.tool !== 'select' || usePlacing.getState().placing) return
+  if (ui.tool !== 'select' || usePlacing.getState().placing || !tabIsEditMode(event.target)) return
   event.preventDefault()
   // Held down, it stays where the first press put it.
   if (!event.repeat) ui.setEditing(!ui.editing)

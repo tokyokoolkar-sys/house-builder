@@ -44,6 +44,11 @@ describe('the Edit button', () => {
     enterView()
     expect(editButton()).toBeUndefined()
   })
+
+  it('is marked as the one button a Tab still switches edit mode from', () => {
+    expect(editButton()).toContain('data-edit-mode-switch=""')
+    expect(html(<ActionCluster />).match(/data-edit-mode-switch/g)).toHaveLength(1)
+  })
 })
 
 describe('the grid popover', () => {
