@@ -442,6 +442,13 @@ Words: the **group** is everything selected; a **part** is one paintable face se
   - `core/group.ts`: `extractGroup(doc, selected) → { clip, leftOut }`, `insertClip(doc, clip, placement, { replace?, freshIds?, levels? }) → { doc, selected } | { error }`, `placePoint`, `QUARTER_ONLY`. `features/walls/place.ts`: `placeWall`, `healJoints`, `reversedWall`.
   - `core/groupActions.ts`: `commitClip`, `selectedClip`, `moveGroup`, `rotateGroup`, `mirrorGroup`, `clipCentre`, `clipPoints`, and the placing store (`usePlacing`, `startPlacing`, `cancelPlacing`) that paste and duplicate fill and the clipboard feature places.
   - `scene/GroupGhost.tsx`: `<GroupGhost clip placement levels? invalid />`.
+- **Rules settled at integration** (orchestrator, 2026-12-08):
+  - Both outlines use screen blending (selected strength 8, hover 5). Alpha blending scales the soft edge's colour and alpha alike, and in the browser it drew no visible line at all. Checked on grass and on pale plaster.
+  - Ctrl+X deletes only what went onto the clipboard: a door or window left out (its wall not selected) stays where it is.
+  - Ctrl+D with nothing selected, and Ctrl+A on an empty lot, are left to the browser.
+  - A pasted lone door or window is refused when no wall could take its size (the `sizeProblem` rules). Pasted groups are checked as a save is (numbers only); absurd sizes in a pasted group are open, as they are for a hand-edited save.
+  - Clipboard wall heights are keyed without a prototype, so any id is a plain key.
+  - **Deviation from Q19:** the new point is not held for dragging after the double-click (the browser fires `dblclick` after the release). It is an ordinary node handle, draggable at once with a fresh press.
 - **Save format.** Unchanged (`HouseDoc.version: 6`); v8 adds no stored fields.
 - **Not in v8:** scale; typed sizes, measure tool, snapping to other objects, hide and lock (v9); the connected-house rules including stairs against walls (v9); placeable railings with types (v10); moving between levels; free stair and column angles.
 - **Right when.** Box-select a wing (walls, roof, floor, a door), drag it 2 m, turn it 90°, mirror it: it stays whole, joins the walls it lands on, and one undo per step puts it back. A move that would cut through a window shows red and changes nothing. Ctrl+C on a room, Ctrl+V in another browser profile places a copy. One brush stroke across three wall sides paints exactly those three, each shown with its fill and label before the click; Alt-click picks up a brick wall's finish. Double-clicking a roof edge adds a draggable point. The four reference houses render the same as on v7 from every view; the user's v7 save loads unchanged. Tests, typecheck, lint and build green.
