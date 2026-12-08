@@ -25,11 +25,12 @@ const HEAD_RADIUS = 0.28
 const RIM = 0.06
 /**
  * The wedge (SPEC v9 Q11), in the same units: a prism with a triangular end, its base across the tail at the
- * origin and its tip WEDGE_LENGTH up +y, 0.85 of the arrow's length. It is as broad and as thick as it needs to be
- * to read as a block, not a sliver, from the usual camera angle (about a third of a turn above the ground).
+ * origin and its tip WEDGE_LENGTH up +y, 0.7 of the arrow's length, so that it keeps clear of the side arrow on
+ * a short edge. It is as broad and as thick as it needs to be to read as a block, not a sliver, from the usual
+ * camera angle (about a third of a turn above the ground).
  * The rim is the same prism grown by RIM all round.
  */
-const WEDGE_LENGTH = 0.85
+const WEDGE_LENGTH = 0.7
 const WEDGE_WIDTH = 0.7
 const WEDGE_THICKNESS = 0.3
 const WEDGE_OUTLINE = new Shape([new Vector2(-WEDGE_WIDTH / 2, 0), new Vector2(WEDGE_WIDTH / 2, 0), new Vector2(0, WEDGE_LENGTH)])

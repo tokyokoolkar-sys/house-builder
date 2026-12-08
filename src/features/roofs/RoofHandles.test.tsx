@@ -112,9 +112,9 @@ describe('the handles of a selected roof in build mode', () => {
     expect(arrows()).toEqual(['radius', 'top', 'wedge:0'])
   })
 
-  it('leaves the wedge out of an edge shorter than 1 m, and keeps its side arrow', async () => {
-    // 6 m long and 0.8 m deep: the two ends are short.
-    await open(roof({ nodes: rect(-3, -0.4, 3, 0.4) }))
+  it('leaves the wedge out of an edge shorter than 1.5 m, and keeps its side arrow', async () => {
+    // 6 m long and 1.2 m deep: the two ends are short.
+    await open(roof({ nodes: rect(-3, -0.6, 3, 0.6) }))
     expect(arrows()).toEqual([...SIDES, 'top', 'wedge:0', 'wedge:2'])
   })
 
@@ -401,8 +401,9 @@ describe('pulling the top arrow', () => {
 })
 
 describe("pulling a cone's radius arrow", () => {
-  /** The arrow points 45° out from the circle's middle, toward +x and +z. */
-  const along = (metres: number): World => [metres * Math.SQRT1_2, 0, metres * Math.SQRT1_2]
+  /** The arrow points 27° round from +x toward +z, out from the circle's middle, straight across from the wedge. */
+  const toward = (27 * Math.PI) / 180
+  const along = (metres: number): World => [metres * Math.cos(toward), 0, metres * Math.sin(toward)]
 
   it('moves every node out from the centre and scales every bulge, in one undo step named "Resize roof"', async () => {
     await open(cone())

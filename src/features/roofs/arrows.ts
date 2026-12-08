@@ -22,10 +22,13 @@ export interface PitchArrowSpec extends ArrowSpec {
   run: number
 }
 
-/** how far along its edge, from the edge's first node, a wedge sits (SPEC v9 Q11) */
-const WEDGE_AT = 1 / 4
+/**
+ * how far along its edge, from the edge's first node, a wedge sits (SPEC v9 Q11): near the end, so that on a short
+ * edge it stays clear of the side arrow at the middle
+ */
+const WEDGE_AT = 0.15
 /** an edge whose chord is shorter than this, in metres, has no wedge: its overhang stays on the card */
-const WEDGE_MIN_CHORD = 1
+const WEDGE_MIN_CHORD = 1.5
 
 const rad = (deg: number) => (deg * Math.PI) / 180
 /** never -0: it would show up in comparisons and in labels */
@@ -112,8 +115,8 @@ export function sideArrow(roof: RoofShape, index: number, base: number, support?
 }
 
 /**
- * Edge i's overhang wedge: on the same eave line as the side arrow, a quarter of the way along it from the
- * edge's first node (on an arc, a quarter of its length), pointing straight out, so it is not at the arrow's
+ * Edge i's overhang wedge: on the same eave line as the side arrow, 15% of the way along it from the edge's
+ * first node (of its arc's length on a curve), pointing straight out, so it is clear of the arrow's
  * place at the middle. On a gable it stands on the slope's top edge, an eave or an end's rake, at that edge's
  * height there. Null for an edge with no length, and for an edge whose chord is under WEDGE_MIN_CHORD (a cone's
  * edge 0 keeps its wedge).

@@ -193,7 +193,7 @@ describe('the side arrow and the wedge of one edge', () => {
   ]
   const chords = [4, 3, 4, 3]
 
-  it("share a flat roof's eave line, a quarter of the edge apart", () => {
+  it("share a flat roof's eave line, 35% of the edge apart", () => {
     const shape = roof({ overhangs: [0.8, 0.5, 0.3, 0.3] })
     for (const edge of [0, 1, 2, 3]) {
       const side = sideArrow(shape, edge, BASE)!
@@ -202,11 +202,12 @@ describe('the side arrow and the wedge of one edge', () => {
       expect(side.at.y).toBeCloseTo(wedge.at.y, 9)
       // The same distance out from the drawn edge: one eave line.
       expect(outside[edge](side.at)).toBeCloseTo(outside[edge](wedge.at), 9)
-      expect(apart(side.at, wedge.at)).toBeCloseTo(chords[edge] / 4, 9)
+      // The middle less the wedge's 15%.
+      expect(apart(side.at, wedge.at)).toBeCloseTo(chords[edge] * 0.35, 9)
     }
   })
 
-  it("share a curved edge's eave arc, a quarter of the arc apart, as far from its centre as each other", () => {
+  it("share a curved edge's eave arc, 35% of the arc apart, as far from its centre as each other", () => {
     // Edge 0 bows 1 m out over a 4 m chord: a circle of radius 2.5 about (2, 1.5).
     const shape = roof({ bulges: [1, 0, 0, 0] })
     const side = sideArrow(shape, 0, BASE)!
@@ -214,7 +215,7 @@ describe('the side arrow and the wedge of one edge', () => {
     const reach = 2.5 + 0.3 + half
     expect(Math.hypot(side.at.x - 2, side.at.z - 1.5)).toBeCloseTo(reach, 6)
     expect(Math.hypot(wedge.at.x - 2, wedge.at.z - 1.5)).toBeCloseTo(reach, 6)
-    // A quarter of the arc is half the angle of the middle's, so they are well apart.
+    // 15% of the arc is under a third of the angle of the middle's, so they are well apart.
     expect(apart(side.at, wedge.at)).toBeGreaterThan(1)
   })
 
@@ -225,39 +226,39 @@ describe('the side arrow and the wedge of one edge', () => {
     }
   })
 
-  it("part on a gable's end: the side arrow at the ridge's end, the wedge down the rake at a quarter", () => {
+  it("part on a gable's end: the side arrow at the ridge's end, the wedge down the rake at 15%", () => {
     const shape = gable({ pitchDeg: 50, pitchDegB: 35, overhangs: [0.8, 0.6, 0.3, 0.4] })
     const { ridgeAcross } = gableProfile(1.5, 50, 35)
     const side = sideArrow(shape, 1, BASE)!
     const wedge = wedgeArrow(shape, 1, BASE)!
-    // Both stand out past the end by its reach; the arrow is at the ridge's end, the wedge a quarter along the end.
+    // Both stand out past the end by its reach; the arrow is at the ridge's end, the wedge 15% along the end.
     expect(side.at.x).toBeCloseTo(wedge.at.x, 9)
     expect(side.at.z).toBeCloseTo(1.5 + ridgeAcross, 9)
-    expect(wedge.at.z).toBeCloseTo(0.75, 9)
+    expect(wedge.at.z).toBeCloseTo(0.45, 9)
     // The wedge is as far below the ridge's end as the rake falls over the stretch between them (slope A, 50°).
-    expect(side.at.y - wedge.at.y).toBeCloseTo(Math.abs(0.75 - (1.5 + ridgeAcross)) * Math.tan(rad(50)), 9)
+    expect(side.at.y - wedge.at.y).toBeCloseTo(Math.abs(0.45 - (1.5 + ridgeAcross)) * Math.tan(rad(50)), 9)
     expect(apart(side.at, wedge.at)).toBeGreaterThan(0.3)
   })
 })
 
 describe('wedgeArrow', () => {
-  it("sits a quarter of the way along a flat roof's edge from its first node, out by that edge's own reach, at the top of the slab, pointing out", () => {
+  it("sits 15% of the way along a flat roof's edge from its first node, out by that edge's own reach, at the top of the slab, pointing out", () => {
     const shape = roof({ overhangs: [0.8, 0.3, 0.3, 0.3] })
     const wedge = wedgeArrow(shape, 0, BASE)!
-    expect(wedge.at.x).toBeCloseTo(1, 9)
+    expect(wedge.at.x).toBeCloseTo(0.6, 9)
     expect(wedge.at.z).toBeCloseTo(-(0.8 + half), 9)
     expect(wedge.at.y).toBeCloseTo(BASE + 0.2, 9)
     expect(wedge.direction).toEqual({ x: 0, y: 0, z: -1 })
-    // Edge 1 runs (4, 0) to (4, 3): a quarter along is z 0.75.
+    // Edge 1 runs (4, 0) to (4, 3): 15% along is z 0.45.
     const next = wedgeArrow(shape, 1, BASE)!
     expect(next.at.x).toBeCloseTo(4 + 0.3 + half, 9)
-    expect(next.at.z).toBeCloseTo(0.75, 9)
+    expect(next.at.z).toBeCloseTo(0.45, 9)
   })
 
   it('counts from the edge\'s first node, so a reversed outline puts it at the other end of the same side', () => {
     const turned = roof({ nodes: [at(4, 0), at(0, 0), at(0, 3), at(4, 3)] })
     // Edge 0 now runs (4, 0) to (0, 0).
-    expect(wedgeArrow(turned, 0, BASE)!.at.x).toBeCloseTo(3, 9)
+    expect(wedgeArrow(turned, 0, BASE)!.at.x).toBeCloseTo(3.4, 9)
   })
 
   it('points out whichever way the outline is wound', () => {
@@ -265,7 +266,7 @@ describe('wedgeArrow', () => {
     const wedge = wedgeArrow(turned, 0, BASE)!
     expect(wedge.direction).toEqual({ x: -1, y: 0, z: 0 })
     expect(wedge.at.x).toBeCloseTo(-(0.3 + half), 9)
-    expect(wedge.at.z).toBeCloseTo(0.75, 9)
+    expect(wedge.at.z).toBeCloseTo(0.45, 9)
   })
 
   it("measures a flat roof's reach from what holds the edge up", () => {
@@ -273,35 +274,38 @@ describe('wedgeArrow', () => {
     expect(wedgeArrow(roof(), 0, BASE, 0.4)!.at.z).toBeCloseTo(-0.7, 9)
   })
 
-  it("sits on a curved edge's eave a quarter of its arc along, pointing out along the radius there", () => {
-    // Edge 0 bows 1 m out over a 4 m chord: a circle of radius 2.5 centred at (2, 1.5).
+  it("sits on a curved edge's eave 15% of its arc along, pointing out along the radius there", () => {
+    // Edge 0 bows 1 m out over a 4 m chord: a circle of radius 2.5 centred at (2, 1.5), the arc sweeping 4 atan(0.5).
     const wedge = wedgeArrow(roof({ bulges: [1, 0, 0, 0] }), 0, BASE)!
     const reach = 0.3 + half
-    const angle = Math.atan2(-1.5, -2) + Math.atan(0.5)
+    const angle = Math.atan2(-1.5, -2) + 0.15 * 4 * Math.atan(0.5)
     expect(wedge.at.x).toBeCloseTo(2 + (2.5 + reach) * Math.cos(angle), 6)
     expect(wedge.at.z).toBeCloseTo(1.5 + (2.5 + reach) * Math.sin(angle), 6)
     expect(wedge.direction.x).toBeCloseTo(Math.cos(angle), 6)
     expect(wedge.direction.z).toBeCloseTo(Math.sin(angle), 6)
   })
 
-  it("puts a cone's wedge on the circle, a quarter of the way round edge 0, at the base", () => {
+  it("puts a cone's wedge on the circle, 15% of the way round edge 0, at the base", () => {
     const wedge = wedgeArrow(tower(), 0, BASE)!
     const reach = 2 + 0.3 + half
-    expect(wedge.at.x).toBeCloseTo(-reach * Math.SQRT1_2, 6)
-    expect(wedge.at.z).toBeCloseTo(-reach * Math.SQRT1_2, 6)
+    // Edge 0 is the half circle from 180° on: 15% of it is 27° further, at 207°.
+    const angle = rad(207)
+    expect(wedge.at.x).toBeCloseTo(reach * Math.cos(angle), 6)
+    expect(wedge.at.z).toBeCloseTo(reach * Math.sin(angle), 6)
     expect(wedge.at.y).toBeCloseTo(BASE, 9)
-    expect(wedge.direction.x).toBeCloseTo(-Math.SQRT1_2, 6)
-    expect(wedge.direction.z).toBeCloseTo(-Math.SQRT1_2, 6)
+    expect(wedge.direction.x).toBeCloseTo(Math.cos(angle), 6)
+    expect(wedge.direction.z).toBeCloseTo(Math.sin(angle), 6)
   })
 
   it('points out of a cone drawn the other way round too', () => {
-    // Negative bulges go round the other way: edge 0 now bows toward +z, and a quarter along it is at 135°.
+    // Negative bulges go round the other way: edge 0 now bows toward +z, and 15% along it is at 153°.
     const wedge = wedgeArrow(tower({ bulges: [-2, -2] }), 0, BASE)!
     const reach = 2 + 0.3 + half
-    expect(wedge.at.x).toBeCloseTo(-reach * Math.SQRT1_2, 6)
-    expect(wedge.at.z).toBeCloseTo(reach * Math.SQRT1_2, 6)
-    expect(wedge.direction.x).toBeCloseTo(-Math.SQRT1_2, 6)
-    expect(wedge.direction.z).toBeCloseTo(Math.SQRT1_2, 6)
+    const angle = rad(153)
+    expect(wedge.at.x).toBeCloseTo(reach * Math.cos(angle), 6)
+    expect(wedge.at.z).toBeCloseTo(reach * Math.sin(angle), 6)
+    expect(wedge.direction.x).toBeCloseTo(Math.cos(angle), 6)
+    expect(wedge.direction.z).toBeCloseTo(Math.sin(angle), 6)
   })
 
   it("puts a gable's eave wedge on its slope's eave, which dips by that slope's pitch", () => {
@@ -310,7 +314,7 @@ describe('wedgeArrow', () => {
     // Edge 0 (z = 0) is slope A's eave: 1.5 + 0.875 from the middle, the ridge ridgeAcross from it.
     const a = wedgeArrow(shape, 0, BASE)!
     const run = 1.5 + 0.8 + half + ridgeAcross
-    expect(a.at.x).toBeCloseTo(1, 9)
+    expect(a.at.x).toBeCloseTo(0.6, 9)
     expect(a.at.z).toBeCloseTo(-(0.8 + half), 9)
     expect(a.at.y).toBeCloseTo(BASE + ridgeHeight - run * Math.tan(rad(50)), 9)
     const b = wedgeArrow(shape, 2, BASE)!
@@ -322,19 +326,19 @@ describe('wedgeArrow', () => {
     // Slope A is the -z side here (across = z - 1.5), slope B the +z side; the ridge has slid toward A.
     const eaveA = wedgeArrow(shape, 0, BASE)!
     const eaveB = wedgeArrow(shape, 2, BASE)!
-    // Edge 1 runs (4, 0) to (4, 3): a quarter along is z 0.75, across -0.75, over slope A.
+    // Edge 1 runs (4, 0) to (4, 3): 15% along is z 0.45, across -1.05, over slope A.
     const endA = wedgeArrow(shape, 1, BASE)!
     expect(endA.at.x).toBeCloseTo(4 + 0.6 + half, 9)
-    expect(endA.at.z).toBeCloseTo(0.75, 9)
+    expect(endA.at.z).toBeCloseTo(0.45, 9)
     expect(endA.direction).toEqual({ x: 1, y: 0, z: 0 })
     // The same plane as slope A's eave wedge, which is at across -(1.5 + 0.8 + half).
-    expect(endA.at.y).toBeCloseTo(eaveA.at.y + (-0.75 + (1.5 + 0.8 + half)) * Math.tan(rad(50)), 9)
-    // Edge 3 runs (0, 3) to (0, 0): a quarter along is z 2.25, across 0.75, over slope B.
+    expect(endA.at.y).toBeCloseTo(eaveA.at.y + (-1.05 + (1.5 + 0.8 + half)) * Math.tan(rad(50)), 9)
+    // Edge 3 runs (0, 3) to (0, 0): 15% along is z 2.55, across 1.05, over slope B.
     const endB = wedgeArrow(shape, 3, BASE)!
     expect(endB.at.x).toBeCloseTo(-(0.4 + half), 9)
-    expect(endB.at.z).toBeCloseTo(2.25, 9)
+    expect(endB.at.z).toBeCloseTo(2.55, 9)
     expect(endB.direction).toEqual({ x: -1, y: 0, z: 0 })
-    expect(endB.at.y).toBeCloseTo(eaveB.at.y + (1.5 + 0.3 + half - 0.75) * Math.tan(rad(35)), 9)
+    expect(endB.at.y).toBeCloseTo(eaveB.at.y + (1.5 + 0.3 + half - 1.05) * Math.tan(rad(35)), 9)
   })
 
   it('knows which edge is which from the frame, not the order of the points', () => {
@@ -342,16 +346,17 @@ describe('wedgeArrow', () => {
     const turned = gable({ nodes: [at(4, 0), at(4, 3), at(0, 3), at(0, 0)], overhangs: [0.8, 0.3, 0.3, 0.3] })
     const wedge = wedgeArrow(turned, 0, BASE)!
     expect(wedge.at.x).toBeCloseTo(4 + 0.8 + half, 9)
-    expect(wedge.at.z).toBeCloseTo(0.75, 9)
+    expect(wedge.at.z).toBeCloseTo(0.45, 9)
     expect(wedge.direction).toEqual({ x: 1, y: 0, z: 0 })
   })
 
-  it('is left out on an edge whose chord is shorter than 1 m, and kept at exactly 1 m', () => {
+  it('is left out on an edge whose chord is shorter than 1.5 m, and kept at exactly 1.5 m', () => {
     const narrow = roof({ nodes: [at(0, 0), at(4, 0), at(4, 0.8), at(0, 0.8)] })
     expect(wedgeArrow(narrow, 1, BASE)).toBeNull()
     expect(wedgeArrow(narrow, 3, BASE)).toBeNull()
     expect(wedgeArrow(narrow, 0, BASE)).not.toBeNull()
-    expect(wedgeArrow(roof({ nodes: [at(0, 0), at(4, 0), at(4, 1), at(0, 1)] }), 1, BASE)).not.toBeNull()
+    expect(wedgeArrow(roof({ nodes: [at(0, 0), at(4, 0), at(4, 1.45), at(0, 1.45)] }), 1, BASE)).toBeNull()
+    expect(wedgeArrow(roof({ nodes: [at(0, 0), at(4, 0), at(4, 1.5), at(0, 1.5)] }), 1, BASE)).not.toBeNull()
   })
 
   it('is left out on an edge with no length', () => {
@@ -443,12 +448,13 @@ describe('apexArrow', () => {
 describe('radiusArrow', () => {
   it("sits on the cone's drawn circle straight across from its wedge, at the base, pointing out", () => {
     const arrow = radiusArrow(tower(), BASE)!
-    // The wedge is at 225° round the circle (a quarter of the way along edge 0), so the arrow is at 45°.
-    expect(arrow.at.x).toBeCloseTo(2 * Math.SQRT1_2, 6)
-    expect(arrow.at.z).toBeCloseTo(2 * Math.SQRT1_2, 6)
+    // The wedge is at 207° round the circle (15% of the way along edge 0), so the arrow is at 27°.
+    const angle = rad(27)
+    expect(arrow.at.x).toBeCloseTo(2 * Math.cos(angle), 6)
+    expect(arrow.at.z).toBeCloseTo(2 * Math.sin(angle), 6)
     expect(arrow.at.y).toBe(BASE)
-    expect(arrow.direction.x).toBeCloseTo(Math.SQRT1_2, 6)
-    expect(arrow.direction.z).toBeCloseTo(Math.SQRT1_2, 6)
+    expect(arrow.direction.x).toBeCloseTo(Math.cos(angle), 6)
+    expect(arrow.direction.z).toBeCloseTo(Math.sin(angle), 6)
     expect(arrow.direction.y).toBe(0)
   })
 
@@ -468,11 +474,12 @@ describe('radiusArrow', () => {
 
   it('stands across from the wedge on a cone drawn the other way round too', () => {
     const arrow = radiusArrow(tower({ bulges: [-2, -2] }), BASE)!
-    // The wedge is at 135°, so the arrow is at 315°: toward +x and -z.
-    expect(arrow.at.x).toBeCloseTo(2 * Math.SQRT1_2, 6)
-    expect(arrow.at.z).toBeCloseTo(-2 * Math.SQRT1_2, 6)
-    expect(arrow.direction.x).toBeCloseTo(Math.SQRT1_2, 6)
-    expect(arrow.direction.z).toBeCloseTo(-Math.SQRT1_2, 6)
+    // The wedge is at 153°, so the arrow is at 333°: toward +x and -z.
+    const angle = rad(333)
+    expect(arrow.at.x).toBeCloseTo(2 * Math.cos(angle), 6)
+    expect(arrow.at.z).toBeCloseTo(2 * Math.sin(angle), 6)
+    expect(arrow.direction.x).toBeCloseTo(Math.cos(angle), 6)
+    expect(arrow.direction.z).toBeCloseTo(Math.sin(angle), 6)
   })
 })
 

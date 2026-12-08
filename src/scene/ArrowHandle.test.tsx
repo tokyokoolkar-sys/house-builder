@@ -169,15 +169,15 @@ describe('ArrowHandle as a wedge', () => {
     emitToolKey('Escape')
   })
 
-  it('is about 0.85 of the arrow long, broader than it is thick, and its rim a little larger all round', async () => {
+  it('is 0.7 of the arrow long, broader than it is thick, and its rim a little larger all round', async () => {
     await open({ shape: 'wedge' })
     const box = (mesh: Mesh) => worldBox(mesh).getSize(new Vector3())
     const [face] = faces()
     const [rim] = rims()
-    // Lying along +x on the ground: long in x, broad in z, thin in y.
-    expect(box(face).x).toBeCloseTo(0.85, 6)
+    // Lying along +x on the ground: long in x, broad in z, thin in y; as long now as it is broad.
+    expect(box(face).x).toBeCloseTo(0.7, 6)
     expect(box(face).z).toBeGreaterThan(box(face).y)
-    expect(box(face).x).toBeGreaterThan(box(face).z)
+    expect(box(face).x).toBeCloseTo(box(face).z, 6)
     for (const axis of ['x', 'y', 'z'] as const) expect(box(rim)[axis]).toBeGreaterThan(box(face)[axis])
   })
 
@@ -209,8 +209,8 @@ describe('ArrowHandle as a wedge', () => {
   it('takes the pointer over the wedge, not over a whole arrow\'s length', async () => {
     await open({ shape: 'wedge' })
     const box = (hit() as unknown as Mesh).geometry as BoxGeometry
-    expect(box.parameters.height).toBeCloseTo(0.85, 6)
-    expect((hit() as unknown as Mesh).position.y).toBeCloseTo(0.425, 6)
+    expect(box.parameters.height).toBeCloseTo(0.7, 6)
+    expect((hit() as unknown as Mesh).position.y).toBeCloseTo(0.35, 6)
   })
 
   it('keeps the arrow four parts and a whole arrow long to grab', async () => {
@@ -324,9 +324,9 @@ describe('how big a handle reads', () => {
   it('gives a wedge a grab box that goes round it with room to spare', async () => {
     await open({ shape: 'wedge' })
     const { width, height } = made(hit() as unknown as Mesh)
-    // Its drawing is 0.7 broad and 0.85 long; the box was a tenth wider than the 0.5 drawing before.
+    // Its drawing is 0.7 broad and 0.7 long; the box was a tenth wider than the 0.5 drawing before.
     expect(width / 0.7).toBeGreaterThanOrEqual(0.55 / 0.5)
-    expect(height).toBeCloseTo(0.85, 6)
+    expect(height).toBeCloseTo(0.7, 6)
   })
 })
 
