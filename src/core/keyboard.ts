@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { isLotEmpty } from './bulldoze'
 import { copyText, duplicate, pasteText, rememberCopy, selectAll } from './clipboard'
 import { TOOL_IDS } from './constants'
 import { cancelPlacing, usePlacing } from './groupActions'
@@ -53,7 +54,14 @@ function copyGroup(cut: boolean, write: (text: string) => void | Promise<void>):
   if (!copy) return
   const done = () => {
     rememberCopy(copy)
-    if (cut) useHouse.getState().deleteSelection()
+    if (!cut) return
+    // Doors and windows left out of the copy stay: a paste could not bring them back.
+    const { doc } = useHouse.getState()
+    const ui = useUI.getState()
+    const walls = new Set(ui.selected.flatMap((one) => (one.kind === 'wall' ? [one.id] : [])))
+    const lone = ui.selected.length === 1
+    ui.setSelected(ui.selected.filter((one) => one.kind !== 'opening' || lone || walls.has(doc.openings[one.id]?.wallId)))
+    useHouse.getState().deleteSelection()
   }
   const written = write(copy.text)
   if (written) void written.then(done, () => useUI.getState().toast('The browser did not allow copying'))
@@ -93,7 +101,8 @@ const CLIPBOARD_KEYS: Record<string, ClipboardAction> = { c: 'copy', x: 'cut', v
 function groupShortcut(key: string, event: KeyPress): boolean {
   if (event.shiftKey || useUI.getState().tool !== 'select') return false
   if (key === 'd' || key === 'a') {
-    // The browser's own bookmark and select all.
+    // The browser's own bookmark and select all, taken over only when there is something to act on.
+    if (key === 'd' ? useUI.getState().selected.length === 0 : isLotEmpty(useHouse.getState().doc)) return false
     event.preventDefault()
     if (!event.repeat) (key === 'd' ? duplicate : selectAll)()
     return true

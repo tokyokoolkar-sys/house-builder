@@ -81,6 +81,26 @@ describe('the clipboard text', () => {
     expect(parseClip(JSON.stringify(data))).toBeNull()
   })
 
+  it('keeps a wall whose id is "__proto__" a plain wall with a height', () => {
+    const data = JSON.parse(copyText(house(), [{ kind: 'wall', id: 'low' }])!.text)
+    data.clip.walls[0].id = '__proto__'
+    for (const opening of data.clip.openings) opening.wallId = '__proto__'
+    const top: number = data.clip.wallTops.low
+    data.clip.wallTops = JSON.parse(`{"__proto__": ${top}}`)
+    const parsed = parseClip(JSON.stringify(data))
+    expect(parsed && 'clip' in parsed && Object.entries(parsed.clip.wallTops)).toEqual([['__proto__', top]])
+  })
+
+  it.each([
+    ['a negative width', { width: -3 }],
+    ['a sill below the floor', { fill: 'window', sill: -50 }],
+    ['an absurd height', { fill: 'window', height: 1e308 }],
+  ])('refuses a door or window with %s', (_name, change) => {
+    const data = JSON.parse(copyText(house(), [{ kind: 'opening', id: 'd' }])!.text)
+    Object.assign(data.opening, change)
+    expect(parseClip(JSON.stringify(data))).toBeNull()
+  })
+
   it('carries a lone door to the opening tool', () => {
     const { text } = copyText(house(), [{ kind: 'opening', id: 'd' }])!
     expect(JSON.parse(text).opening).toMatchObject({ width: 0.9, flip: true, leaf: { color: 'teal' } })

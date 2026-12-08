@@ -55,26 +55,26 @@ export function Effects() {
         )}
         {/* The composer switches renderer tone mapping off, so apply it here. */}
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-        {/* After tone mapping, so the glow is exactly its colour. Both stay mounted, empty or not.
-            Alpha blending: a screened glow would vanish on the pale backdrop. The edge is near 0.5 at most
-            and the strength multiplies colour and alpha alike, so much past 2.5 burns the colour out. */}
+        {/* After tone mapping, so the glow keeps its hue. Both stay mounted, empty or not.
+            Screen blending: alpha blending squares the soft edge (colour and alpha are both scaled by it),
+            which left no visible line at all in the browser. The edge is soft, so the strength is set high. */}
         <Outline
           ref={setSoft}
           selectionLayer={11}
-          blendFunction={BlendFunction.ALPHA}
+          blendFunction={BlendFunction.SCREEN}
           visibleEdgeColor={HOVER_COLOR}
           hiddenEdgeColor={HIDDEN_HOVER_COLOR}
-          edgeStrength={1.5}
+          edgeStrength={5}
           kernelSize={KernelSize.VERY_SMALL}
           blur
         />
         <Outline
           ref={setStrong}
           selectionLayer={10}
-          blendFunction={BlendFunction.ALPHA}
+          blendFunction={BlendFunction.SCREEN}
           visibleEdgeColor={COLOR_POP}
           hiddenEdgeColor={HIDDEN_COLOR}
-          edgeStrength={2.5}
+          edgeStrength={8}
           kernelSize={KernelSize.SMALL}
           blur
         />

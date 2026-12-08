@@ -1,5 +1,6 @@
 // Copy, paste, duplicate and select all (SPEC v8 Q5, Q16, Q17, Q24, Q26). The clipboard holds text;
 // what is read back is checked as a save is, and a group waits in usePlacing until a click lands it.
+import { sizeProblem } from '../features/openings/placement'
 import { GROUND_LEVEL_ID } from './constants'
 import { emptyDoc } from './doc'
 import { extractGroup, isEmptyClip, type Clip } from './group'
@@ -16,6 +17,8 @@ export type Parsed = { clip: Clip } | { opening: LoneOpening }
 
 const HEADER = { houseBuilderClip: 1, docVersion: 6 } as const
 const NOTHING = 'Nothing to paste'
+/** No wall is this tall, so no pasted door or window needs to be. */
+const MAX_PASTED_HEIGHT = 100
 const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms'] as const
 
 const leftOutMessage = (n: number) =>
@@ -61,7 +64,9 @@ function readOpening(value: unknown): LoneOpening | null {
   const doc = checked({ ...emptyDoc(), walls: { w: wall }, openings: { o: { ...value, id: 'o', wallId: 'w', offset: 0.5 } } })
   if (!doc) return null
   const { width, height, sill, fill, style, panes, flip, frame, leaf } = doc.openings.o
-  return { width, height, sill, fill, style, panes, flip, frame, leaf }
+  const opening = { width, height, sill, fill, style, panes, flip, frame, leaf }
+  // A save only checks that sizes are numbers; the tool should not hold one no wall could take.
+  return sizeProblem(opening, Number.MAX_VALUE) === null && height < MAX_PASTED_HEIGHT ? opening : null
 }
 
 function readClip(value: unknown): Clip | null {
@@ -77,7 +82,8 @@ function readClip(value: unknown): Clip | null {
   const levels = value.levels as Fields[]
   if (!levels.every(isObject)) return null
   const levelIds = new Set(levels.map((level) => level.id))
-  const wallTops: Record<Id, number> = {}
+  // No prototype: an id such as "__proto__" must land as a key like any other.
+  const wallTops: Record<Id, number> = Object.create(null) as Record<Id, number>
   // A tall wall may reach a level none of the group stands on: the check gets a stand-in for it.
   const reached: Id[] = []
   for (const wall of lists.walls) {

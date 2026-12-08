@@ -260,6 +260,32 @@ describe('group shortcuts', () => {
     expect(useUI.getState().selected).toHaveLength(2)
   })
 
+  it('leaves Ctrl+D with nothing selected and Ctrl+A on an empty lot to the browser', () => {
+    useUI.getState().setSelected([])
+    expect(press('d', { ctrlKey: true }).preventDefault).not.toHaveBeenCalled()
+    expect(placing()).toBeNull()
+    useHouse.getState().load(emptyDoc())
+    expect(press('a', { ctrlKey: true }).preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('cuts only what was copied: a door whose wall is not selected stays', () => {
+    const doc = emptyDoc()
+    const plaster = { kind: 'plaster', color: 'chalk' } as const
+    const finish = { left: plaster, right: plaster }
+    doc.walls.w1 = { id: 'w1', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, finish }
+    doc.walls.w2 = { id: 'w2', levelId: 'ground', a: { x: 0, z: 3 }, b: { x: 4, z: 3 }, bulge: 0, finish }
+    doc.openings.d = {
+      id: 'd', wallId: 'w2', offset: 2, flip: false, width: 0.9, height: 2.1, sill: 0, fill: 'door', style: 'classic',
+      panes: { across: 1, down: 1 }, frame: { kind: 'wood', color: 'ink' }, leaf: { kind: 'painted', color: 'teal' },
+    }
+    useHouse.getState().load(doc)
+    useUI.getState().setSelected([{ kind: 'wall', id: 'w1' }, { kind: 'opening', id: 'd' }])
+    handleClipboard('cut', clipboard().event)
+    const after = useHouse.getState().doc
+    expect(after.walls.w1).toBeUndefined()
+    expect(after.openings.d).toBeDefined()
+  })
+
   it.each([['Escape'], ['right click']])('%s drops a group being placed and keeps the selection', (how) => {
     press('d', { ctrlKey: true })
     if (how === 'Escape') press('Escape')
