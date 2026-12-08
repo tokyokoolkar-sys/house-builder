@@ -6,7 +6,6 @@ import {
   addLevel,
   deleteLevel,
   levelBase,
-  levelContents,
   levelName,
   levelRelation,
   levelTop,
@@ -82,7 +81,7 @@ describe('where levels stand', () => {
 describe('addLevel', () => {
   it('puts an empty 3 m level on top and makes it active, in one undo step', () => {
     house().load(stack())
-    expect(addLevel(false)).toBe(true)
+    expect(addLevel()).toBe(true)
     const { levels } = house().doc
     expect(levels).toHaveLength(4)
     expect(levels[3].height).toBe(3)
@@ -92,51 +91,11 @@ describe('addLevel', () => {
     expect(activeLevel(house().doc, ui().activeLevelId).id).toBe('ground')
   })
 
-  it('copies only the walls of the top level, with new ids and the same finishes', () => {
-    const doc = stack()
-    doc.walls.g = wall('g', 'ground')
-    doc.walls.t = wall('t', 'l2')
-    doc.openings.o = {
-      id: 'o',
-      wallId: 't',
-      offset: 2,
-      flip: false,
-      frame: { kind: 'painted', color: '#f6f1e7' },
-      leaf: { kind: 'wood', color: '#b98a5e' },
-      ...structuredClone(OPENING_PRESETS.door),
-    }
-    doc.floors.f = {
-      id: 'f',
-      levelId: 'l2',
-      nodes: [
-        { x: 0, z: 0 },
-        { x: 1, z: 0 },
-        { x: 1, z: 1 },
-      ],
-      finish: { kind: 'oak', color: '#be9060' },
-      height: 0,
-      sideFinish: { kind: 'plaster', color: 'chalk' },
-    }
-    house().load(doc)
-    addLevel(true)
-    const top = house().doc.levels[3].id
-    const copies = Object.values(house().doc.walls).filter((w) => w.levelId === top)
-    expect(copies).toHaveLength(1)
-    expect(copies[0]).toMatchObject({
-      a: { x: 0, z: 0 },
-      b: { x: 4, z: 0 },
-      finish: { left: { kind: 'plaster', color: 'sage' } },
-    })
-    expect(copies[0].id).not.toBe('t')
-    expect(Object.keys(house().doc.openings)).toEqual(['o'])
-    expect(levelContents(house().doc, top)).toBe(1)
-  })
-
   it('refuses a fifth level with a toast', () => {
     const doc = stack()
     doc.levels.push({ id: 'l3', height: 3 })
     house().load(doc)
-    expect(addLevel(false)).toBe(false)
+    expect(addLevel()).toBe(false)
     expect(house().doc.levels).toHaveLength(4)
     expect(house().canUndo).toBe(false)
     expect(ui().toasts[0].message).toMatch(/4 levels/)
@@ -157,17 +116,7 @@ describe('addLevel', () => {
     doc.openings.o.sill = 0.4
     doc.openings.o.height = 2.6 // top 3 m: flush under a roof
     house().load(doc)
-    expect(addLevel(false)).toBe(true)
-  })
-
-  it("copies tall walls at the new level's own height", () => {
-    const doc = stack()
-    doc.walls.t = { ...wall('t', 'l2'), height: 3.4 }
-    house().load(doc)
-    addLevel(true)
-    const copy = Object.values(house().doc.walls).find((w) => w.levelId === house().doc.levels[3].id)!
-    expect(copy).not.toHaveProperty('height')
-    expect(copy).not.toHaveProperty('heightTo')
+    expect(addLevel()).toBe(true)
   })
 })
 
@@ -499,7 +448,7 @@ describe('stepActiveLevel', () => {
 describe('the active level after the doc changes', () => {
   it('falls back to the ground when its level is undone away', () => {
     house().load(stack())
-    addLevel(false)
+    addLevel()
     house().undo()
     expect(ui().activeLevelId).toBe('ground')
   })

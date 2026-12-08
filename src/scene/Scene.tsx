@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import type { Group } from 'three'
+import { useUI } from '../core/ui'
 import { allFeatures } from '../hud/tools'
 import { CameraRig } from './CameraRig'
 import { START_POSITION } from './cameraView'
@@ -20,6 +21,12 @@ import { radialTexture } from './textures'
 function Backdrop() {
   const texture = useMemo(() => radialTexture('#fbf3e4', '#e3cdac'), [])
   return <primitive attach="background" object={texture} />
+}
+
+/** Hidden by the grid button (G) and in view mode; snapping does not depend on it (SPEC v8.1 Q3). */
+function ShownGrid() {
+  const shown = useUI((s) => s.gridShown && !s.viewing)
+  return shown ? <Grid /> : null
 }
 
 export function Scene() {
@@ -47,7 +54,7 @@ export function Scene() {
         ))}
       </group>
       {/* The build grid is a tool aid; reference pictures show the house alone. */}
-      {refParams() ? null : <Grid />}
+      {refParams() ? null : <ShownGrid />}
       <LevelArrows />
       <GroupLayer />
       <PlacingLayer />

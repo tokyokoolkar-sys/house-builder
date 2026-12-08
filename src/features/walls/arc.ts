@@ -20,8 +20,8 @@ export interface Arc {
 }
 
 /** longest sampled segment, and widest sampled angle */
-const SAMPLE_LENGTH = 0.25
-const SAMPLE_SWEEP = (7.5 * Math.PI) / 180
+const SAMPLE_LENGTH = 0.1
+const SAMPLE_SWEEP = (3 * Math.PI) / 180
 /** A second meeting this close to an end that already meets is the same touch, seen through float noise. */
 const NEAR_END = 0.01
 const TURN = 2 * Math.PI

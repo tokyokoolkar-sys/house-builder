@@ -99,7 +99,7 @@ describe('curved walls', () => {
     // Heading north at a, so left is west: out of the bow.
     expect(wallLeftNormalAt(tight, 0).x).toBeCloseTo(-1)
     expect(wallPolyline(east)).toEqual([east.a, east.b])
-    expect(wallPolyline(tight)).toHaveLength(27)
+    expect(wallPolyline(tight)).toHaveLength(64)
   })
 
   it('finds how far along a straight wall is closest to a point, held within its ends', () => {

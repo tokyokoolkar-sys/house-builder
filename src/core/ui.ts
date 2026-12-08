@@ -1,5 +1,8 @@
 import { create } from 'zustand'
 import {
+  BLUR_DEFAULT,
+  BLUR_MAX,
+  BLUR_MIN,
   COLUMN_WIDTH_DEFAULT,
   CUTAWAY_MODES,
   OPENING_PRESETS,
@@ -47,6 +50,15 @@ export type RoofSettings = { overhang: number } & Pick<RoofShape, 'baseOffset' |
 export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height'>
 export type FloorSettings = Pick<FloorShape, 'height' | 'sideFinish'>
 
+/** View mode's state (SPEC v8.1 Q6). `was` is what editing goes back to on leaving. */
+export interface Viewing {
+  /** the highest level shown */
+  slice: Id
+  /** whether roofs are shown */
+  roofs: boolean
+  was: { tool: ToolId; activeLevelId: Id; cutaway: CutawayMode; selected: Selection[] }
+}
+
 interface UIState {
   tool: ToolId
   /**
@@ -56,6 +68,15 @@ interface UIState {
   activeLevelId: Id
   cutaway: CutawayMode
   focusBlur: boolean
+  /** the focus blur's strength (DepthOfField bokehScale), BLUR_MIN..BLUR_MAX; kept while blur is off */
+  blurStrength: number
+  /** whether the build grid is drawn; snapping works either way (SPEC v8.1 Q3) */
+  gridShown: boolean
+  /**
+   * View mode (SPEC v8.1 Q6): every level up to `slice` shown, nothing editable; null while editing.
+   * Entered and left only through `enterView` / `leaveView` (features/view).
+   */
+  viewing: Viewing | null
   topDown: boolean
   /**
    * The one selected object, or null when none or several are (SPEC v8 Q11). Kept in step with
@@ -104,6 +125,9 @@ interface UIState {
   setCutaway: (cutaway: CutawayMode) => void
   cycleCutaway: () => void
   toggleFocusBlur: () => void
+  /** Also switches blur on. */
+  setBlurStrength: (strength: number) => void
+  toggleGrid: () => void
   toggleTopDown: () => void
   /** Selects exactly this one object (or nothing). */
   setSelection: (selection: Selection | null) => void
@@ -135,7 +159,10 @@ export const useUI = create<UIState>()((set) => ({
   tool: 'select',
   activeLevelId: GROUND_LEVEL_ID,
   cutaway: 'up',
-  focusBlur: true,
+  focusBlur: false,
+  blurStrength: BLUR_DEFAULT,
+  gridShown: true,
+  viewing: null,
   topDown: false,
   selection: null,
   selected: [],
@@ -177,6 +204,9 @@ export const useUI = create<UIState>()((set) => ({
       cutaway: CUTAWAY_MODES[(CUTAWAY_MODES.indexOf(s.cutaway) + 1) % CUTAWAY_MODES.length],
     })),
   toggleFocusBlur: () => set((s) => ({ focusBlur: !s.focusBlur })),
+  setBlurStrength: (strength) =>
+    set({ focusBlur: true, blurStrength: Math.min(BLUR_MAX, Math.max(BLUR_MIN, strength)) }),
+  toggleGrid: () => set((s) => ({ gridShown: !s.gridShown })),
   toggleTopDown: () => set((s) => ({ topDown: !s.topDown })),
   setSelection: (selection) => set({ selection, selected: selection ? [selection] : [] }),
   setSelected: (selected) => set({ selected, selection: selected.length === 1 ? selected[0] : null }),

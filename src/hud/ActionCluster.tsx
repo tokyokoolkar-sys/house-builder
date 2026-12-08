@@ -1,10 +1,12 @@
-import { useRef, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { isLotEmpty } from '../core/bulldoze'
+import { BLUR_MAX, BLUR_MIN, BLUR_STEP } from '../core/constants'
 import { exportDoc, importFile } from '../core/save'
 import { useHouse } from '../core/store'
 import type { CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
-import { blurIcon, bulldozeIcon, cutawayIcons, exportIcon, importIcon, redoIcon, undoIcon } from './icons'
+import { OptionButton } from './controls'
+import { blurIcon, bulldozeIcon, cutawayIcons, exportIcon, gridIcon, importIcon, redoIcon, undoIcon } from './icons'
 
 const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', roofOff: 'Roof off', cutaway: 'Cut', down: 'Down' }
 const CUTAWAY_NAMES: Record<CutawayMode, string> = {
@@ -43,9 +45,89 @@ function HistoryButtons() {
   )
 }
 
+/** The blur button opens this: on or off, and how strong (SPEC v8.1 Q1). B still toggles. */
+function BlurPopover({ onClose }: { onClose: () => void }) {
+  const focusBlur = useUI((s) => s.focusBlur)
+  const strength = useUI((s) => s.blurStrength)
+  return (
+    <section className="blur-popover level-card" aria-label="Focus blur" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
+      <div className="popover-row">
+        <span>Blur</span>
+        <div className="option-row">
+          <OptionButton selected={!focusBlur} onClick={() => focusBlur && useUI.getState().toggleFocusBlur()}>
+            Off
+          </OptionButton>
+          <OptionButton selected={focusBlur} onClick={() => focusBlur || useUI.getState().toggleFocusBlur()}>
+            On
+          </OptionButton>
+        </div>
+      </div>
+      <label className="popover-row">
+        <span>Strength</span>
+        <input
+          type="range"
+          className="strength-slider"
+          min={BLUR_MIN}
+          max={BLUR_MAX}
+          step={BLUR_STEP}
+          value={strength}
+          onChange={(event) => useUI.getState().setBlurStrength(Number(event.target.value))}
+        />
+        <output className="popover-value">{strength.toFixed(1)}</output>
+      </label>
+    </section>
+  )
+}
+
+function BlurButton() {
+  const focusBlur = useUI((s) => s.focusBlur)
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  // A press anywhere else closes the popover.
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [open])
+  return (
+    <div className="popover-anchor" ref={root}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Focus blur"
+        aria-pressed={focusBlur}
+        aria-expanded={open}
+        title="Focus blur: on, off and strength (B toggles)"
+        onClick={() => setOpen(!open)}
+      >
+        {blurIcon}
+      </button>
+      {open && <BlurPopover onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+export function GridButton() {
+  const gridShown = useUI((s) => s.gridShown)
+  return (
+    <button
+      type="button"
+      className="icon-button"
+      aria-label="Grid"
+      aria-pressed={gridShown}
+      title="Show the grid (G); snapping works either way"
+      onClick={() => useUI.getState().toggleGrid()}
+    >
+      {gridIcon}
+    </button>
+  )
+}
+
 function ViewButtons() {
   const cutaway = useUI((s) => s.cutaway)
-  const focusBlur = useUI((s) => s.focusBlur)
   return (
     <div className="cluster-group">
       <button
@@ -58,16 +140,8 @@ function ViewButtons() {
         {cutawayIcons[cutaway]}
         <span aria-hidden="true">{CUTAWAY_LABELS[cutaway]}</span>
       </button>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label="Focus blur"
-        aria-pressed={focusBlur}
-        title="Focus blur (B)"
-        onClick={() => useUI.getState().toggleFocusBlur()}
-      >
-        {blurIcon}
-      </button>
+      <BlurButton />
+      <GridButton />
     </div>
   )
 }

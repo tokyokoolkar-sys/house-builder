@@ -284,7 +284,7 @@ describe('wallPrisms along a wall', () => {
   it('draws a curved band centred on the arc, with each long side tagged', () => {
     const [wall] = build({ w: [0, 0, 4, 0, 2] })
     const prisms = wallPrisms(wall, [], WALL_HEIGHT, [0, 0])
-    expect(prisms).toHaveLength(26)
+    expect(prisms).toHaveLength(63)
     for (const { corners } of prisms) {
       expect(signedArea(corners)).toBeGreaterThan(0)
       for (const corner of corners) {

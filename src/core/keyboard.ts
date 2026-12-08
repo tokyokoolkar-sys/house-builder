@@ -175,6 +175,9 @@ export function handleKeyDown(event: KeyPress): void {
     case 'b':
       ui.toggleFocusBlur()
       break
+    case 'g':
+      ui.toggleGrid()
+      break
   }
 }
 

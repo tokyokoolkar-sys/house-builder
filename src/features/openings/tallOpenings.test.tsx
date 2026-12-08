@@ -127,7 +127,7 @@ describe('an opening a lowered wall has left behind', () => {
 
   it('is not red under a new level: its slab rests on the wall tops, so it never covers an opening', async () => {
     await draw()
-    await act(async () => void addLevel(true))
+    await act(async () => void addLevel())
     await act(async () => useUI.getState().setActiveLevel('ground'))
     await select()
     expect(colours().has(red)).toBe(false)

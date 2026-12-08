@@ -50,7 +50,8 @@ describe('overhang over sharp inward corners', () => {
 
   it('covers a spiky curved outline', () => {
     const spiky = [at(2, 0.5), at(1, 1.5), at(-2.5, 2.5), at(-2.5, -0.5), at(-1, -1), at(2, -3.5), at(0.5, 0)]
-    const bends = [0, -0.5, 0, 0, 0.5, 0, 0.75]
+    // 0.75 on the last edge bows it across the first one once curves are drawn finely (SPEC v8.1 Q4).
+    const bends = [0, -0.5, 0, 0, 0.5, 0, 0.6]
     expect(uncovered(spiky, bends, 1)).toEqual([])
     expect(isSimplePolygon(offsetOutline(spiky, bends, 1))).toBe(true)
   })

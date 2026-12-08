@@ -197,6 +197,12 @@ export const COLUMN_HEIGHT_MAX = 6
 
 /** hotkeys are the 1-based position in this list */
 export const TOOL_IDS: readonly ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint', 'column', 'stair']
+/** focus blur strength (DepthOfField bokehScale): slider range, step and default (SPEC v8.1 Q1) */
+export const BLUR_MIN = 0.5
+export const BLUR_MAX = 7
+export const BLUR_STEP = 0.5
+export const BLUR_DEFAULT = 3.5
+
 export const CUTAWAY_MODES: readonly CutawayMode[] = ['up', 'roofOff', 'cutaway', 'down']
 
 /** the one accent: active tool, selection highlight, primary button */

@@ -91,6 +91,11 @@ export const blurIcon = (
     <circle cx="12" cy="12" r="9" strokeDasharray="1.5 3.2" />
   </Icon>
 )
+export const gridIcon = (
+  <Icon>
+    <path d="M4 9h16M4 15h16M9 4v16M15 4v16" />
+  </Icon>
+)
 export const exportIcon = (
   <Icon>
     <path d="M12 15V4M8 8l4-4 4 4M5 14v6h14v-6" />

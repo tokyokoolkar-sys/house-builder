@@ -134,7 +134,7 @@ describe('openings reach their own wall top', () => {
     doc.walls.g = wall('g', 'ground')
     window(doc, 'g', 1.2, 1.8)
     useHouse.getState().load(doc)
-    addLevel(true)
+    addLevel()
     const after = useHouse.getState().doc
     expect(overLimit(after, after.openings.x)).toBeNull()
   })

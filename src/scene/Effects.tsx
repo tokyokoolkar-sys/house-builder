@@ -23,6 +23,7 @@ const HIDDEN_HOVER_COLOR = '#b08d7c'
 
 export function Effects() {
   const focusBlur = useUI((s) => s.focusBlur)
+  const blurStrength = useUI((s) => s.blurStrength)
   const depthOfField = useRef<DepthOfFieldEffect>(null)
   const focus = useRef(new Vector3())
   // State, not refs: a rebuilt composer brings new effects, which need their meshes again.
@@ -49,7 +50,7 @@ export function Effects() {
       {/* autoClear off is what the outline effect asks for; the render pass clears for itself. */}
       <EffectComposer key={focusBlur ? 'blur' : 'sharp'} multisampling={4} autoClear={false}>
         {focusBlur ? (
-          <DepthOfField ref={depthOfField} target={INITIAL_TARGET} bokehScale={3.5} resolutionScale={0.5} />
+          <DepthOfField ref={depthOfField} target={INITIAL_TARGET} bokehScale={blurStrength} resolutionScale={0.5} />
         ) : (
           <></>
         )}

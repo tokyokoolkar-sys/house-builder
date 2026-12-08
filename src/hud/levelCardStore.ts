@@ -5,7 +5,7 @@ import type { Id } from '../core/types'
 
 /** Which panel is open, and for which active level; it closes itself when the active level changes. */
 export interface OpenPanel {
-  panel: 'card' | 'add'
+  panel: 'card'
   levelId: Id
 }
 

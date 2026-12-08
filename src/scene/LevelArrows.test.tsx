@@ -18,7 +18,7 @@ vi.mock('@react-three/drei', () => ({ Html: () => null }))
 
 let rig: Rig
 
-async function open(doc = emptyDoc(), panel: 'card' | 'add' | null = 'card') {
+async function open(doc = emptyDoc(), panel: 'card' | null = 'card') {
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'wall', activeLevelId: GROUND_LEVEL_ID, selection: null, toasts: [] })
   setLevelPanel(panel ? { panel, levelId: GROUND_LEVEL_ID } : null)
@@ -47,11 +47,8 @@ describe('LevelArrows', () => {
     expect(arrowCentre(rig, 'level')).toEqual([0, 3.5, 0])
   })
 
-  it('is not there with the card closed or the add panel open', async () => {
+  it('is not there with the card closed', async () => {
     await open(emptyDoc(), null)
-    expect(arrowCentre(rig, 'level')).toBeUndefined()
-    await rig.unmount()
-    await open(emptyDoc(), 'add')
     expect(arrowCentre(rig, 'level')).toBeUndefined()
   })
 

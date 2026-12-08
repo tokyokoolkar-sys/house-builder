@@ -201,6 +201,44 @@ body {
   }
 }
 
+/* The blur button's popover hangs under the top bar, right-aligned to its button. */
+.popover-anchor {
+  position: relative;
+}
+
+.blur-popover {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: -6px;
+  z-index: 2;
+  display: grid;
+  gap: 10px;
+}
+
+.popover-row {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.popover-row .option-row {
+  grid-column: 2 / 4;
+}
+
+.strength-slider {
+  width: 100%;
+  accent-color: var(--pop);
+}
+
+.popover-value {
+  min-width: 2.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The storey stack, top left; its card opens beside it. */
 .level-picker {
   position: absolute;

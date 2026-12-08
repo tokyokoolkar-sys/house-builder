@@ -7,8 +7,9 @@ import { addLevel, deleteLevel, levelName, setLevelHeight, useActiveLevel } from
 import { useHouse } from '../core/store'
 import type { Id } from '../core/types'
 import { useUI } from '../core/ui'
+import { SlabEdgeRow } from '../features/floors/SlabEdgeRow'
 import { METRE_STEPS } from '../scene/arrowMath'
-import { NumberField, OptionButton, OptionGroup } from './controls'
+import { NumberField, OptionGroup } from './controls'
 import { setLevelPanel, useLevelCard, type OpenPanel } from './levelCardStore'
 
 function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
@@ -27,6 +28,7 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
           onStep={(direction) => setLevelHeight(id, height + direction * LEVEL_HEIGHT_STEP)}
         />
       </OptionGroup>
+      <SlabEdgeRow levelId={id} />
       <button
         type="button"
         className="option-button level-delete"
@@ -40,26 +42,6 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
       >
         Delete level
       </button>
-    </section>
-  )
-}
-
-function AddCard({ onDone }: { onDone: () => void }) {
-  const add = (copyWalls: boolean) => {
-    addLevel(copyWalls)
-    onDone()
-  }
-  return (
-    <section className="level-card" aria-label="Add level">
-      <h2>Add level</h2>
-      <div className="option-row">
-        <OptionButton selected={false} onClick={() => add(false)}>
-          Empty
-        </OptionButton>
-        <OptionButton selected={false} onClick={() => add(true)}>
-          Copy walls from below
-        </OptionButton>
-      </div>
     </section>
   )
 }
@@ -100,10 +82,12 @@ export function LevelPicker() {
           type="button"
           className="icon-button level-button"
           aria-label="Add level"
-          aria-expanded={panel === 'add'}
           disabled={full}
-          title={full ? `A house has at most ${MAX_LEVELS} levels` : 'Add a level on top'}
-          onClick={() => toggle('add')}
+          title={full ? `A house has at most ${MAX_LEVELS} levels` : 'Add an empty level on top'}
+          onClick={() => {
+            setLevelPanel(null)
+            addLevel()
+          }}
         >
           +
         </button>
@@ -129,7 +113,6 @@ export function LevelPicker() {
           .reverse()}
       </nav>
       {panel === 'card' && <LevelCard id={active.id} onDeleted={() => setLevelPanel(null)} />}
-      {panel === 'add' && <AddCard onDone={() => setLevelPanel(null)} />}
     </div>
   )
 }

@@ -210,26 +210,15 @@ export const currentLevel = (): ActiveLevel => activeLevel(useHouse.getState().d
  * The new level goes on top and becomes active. False (and a toast) when there are already MAX_LEVELS.
  * Never refused for openings: the new slab sits on the wall tops, so no opening ends up under it.
  */
-export function addLevel(copyWalls: boolean): boolean {
+export function addLevel(): boolean {
   const { doc, commit } = useHouse.getState()
   if (doc.levels.length >= MAX_LEVELS) {
     useUI.getState().toast(`A house has at most ${MAX_LEVELS} levels`)
     return false
   }
-  const below = doc.levels.at(-1) as Level
   const id = crypto.randomUUID()
-  commit(copyWalls ? 'Add level with walls' : 'Add level', (draft) => {
-    draft.levels.push({ id, height: WALL_HEIGHT })
-    if (!copyWalls) return
-    // Walls only, at the new level's own height: openings, floors and the rest stay on the level below.
-    for (const wall of Object.values(draft.walls)) {
-      if (wall.levelId !== below.id) continue
-      const copy = { ...structuredClone(wall), id: crypto.randomUUID(), levelId: id }
-      delete copy.height
-      delete copy.heightTo
-      draft.walls[copy.id] = copy
-    }
-  })
+  // Always empty (SPEC v8.1 Q2): walls come up by copy and paste.
+  commit('Add level', (draft) => void draft.levels.push({ id, height: WALL_HEIGHT }))
   useUI.getState().setActiveLevel(id)
   return true
 }

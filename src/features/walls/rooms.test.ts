@@ -204,8 +204,8 @@ describe('computeRooms with diagonal and curved walls', () => {
     expectAreas(doc, 9 * Math.PI)
     const [room] = computeRooms(doc)
     expect(room.wallIds).toEqual(Object.keys(doc.walls).sort())
-    // 180° in 7.5° steps would be 24 per half; 3π m in 0.25 m steps is 38.
-    expect(room.polygon).toHaveLength(76)
+    // 180° in 3° steps would be 60 per half; 3π m in 0.1 m steps is 95.
+    expect(room.polygon).toHaveLength(190)
   })
 
   it('finds both halves of a round room with a wall across the middle', () => {

@@ -136,18 +136,18 @@ describe('polyline', () => {
     expect(polyline(curve(0, 0, 9, 0))).toEqual([at(0, 0), at(9, 0)])
   })
 
-  it('uses 7.5 degree steps when the arc is short and sharp', () => {
+  it('uses 3 degree steps when the arc is short and sharp', () => {
     const points = polyline(half)
-    // 180 / 7.5 = 24 segments (π m / 0.25 m would only ask for 13).
-    expect(points).toHaveLength(25)
+    // 180 / 3 = 60 segments (π m / 0.1 m would only ask for 32).
+    expect(points).toHaveLength(61)
     expect(points[0]).toEqual(at(0, 0))
     expect(points.at(-1)).toEqual(at(2, 0))
-    close(points[12], 1, -1)
+    close(points[30], 1, -1)
   })
 
-  it('uses 0.25 m steps when the arc is long', () => {
-    // Radius 5, length 5π = 15.708 → 63 segments.
-    expect(polyline(curve(0, 0, 10, 0, 5))).toHaveLength(64)
+  it('uses 0.1 m steps when the arc is long', () => {
+    // Radius 5, length 5π = 15.708 → 158 segments (180 / 3 would only ask for 60).
+    expect(polyline(curve(0, 0, 10, 0, 5))).toHaveLength(159)
   })
 })
 
