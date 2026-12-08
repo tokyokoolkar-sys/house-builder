@@ -213,7 +213,7 @@ function PaintController() {
   const hover = useHover((s) => s.hover)
   const under = useMemo(() => {
     const target = hover && targetAt(doc, hover.tag, hover.part, hover.point)
-    const found = target ?? edge
+    const found = target ?? (edge?.finish.read(doc) ? edge : null)
     return found ? [found] : NONE
   }, [doc, hover, edge])
   const stroking = stroke.length > 0
