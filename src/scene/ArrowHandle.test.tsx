@@ -1,13 +1,14 @@
 // The shared arrow: drag along its line, snap, refuse, commit once, cancel.
-import { MeshBasicMaterial, Quaternion, Vector3, type BoxGeometry, type Mesh, type Object3D } from 'three'
+import { MeshBasicMaterial, Quaternion, Vector3, type BoxGeometry, type Mesh, type Object3D, type PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_POP, HANDLE_COLOR } from '../core/constants'
 import { useUI } from '../core/ui'
 import { emitToolKey } from '../core/toolKeys'
 import { groundSubscribers } from './groundPointer'
 import { isMesh, mountScene, worldBox, type Rig, type World } from '../features/walls/testRig'
-import { ArrowHandle, type ArrowHandleProps } from './ArrowHandle'
+import { ARROW_PX, ArrowHandle, type ArrowHandleProps } from './ArrowHandle'
 import { METRE_STEPS } from './arrowMath'
+import { START_POSITION } from './cameraView'
 import { HANDLE_RIM_COLOR } from './handleLook'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
@@ -146,7 +147,7 @@ describe('ArrowHandle as a wedge', () => {
     expect(onEnd).toHaveBeenLastCalledWith(null)
   })
 
-  it('is one low prism, white with a dark rim at rest and pop while held', async () => {
+  it('is one prism, white with a dark rim at rest and pop while held', async () => {
     await open({ shape: 'wedge' })
     expect(faces().map(colour)).toEqual([HANDLE_COLOR])
     expect(rims().map(colour)).toEqual([HANDLE_RIM_COLOR])
@@ -155,13 +156,13 @@ describe('ArrowHandle as a wedge', () => {
     emitToolKey('Escape')
   })
 
-  it('is about 0.6 of the arrow long, wider than it is thick, and its rim a little larger all round', async () => {
+  it('is about 0.85 of the arrow long, broader than it is thick, and its rim a little larger all round', async () => {
     await open({ shape: 'wedge' })
     const box = (mesh: Mesh) => worldBox(mesh).getSize(new Vector3())
     const [face] = faces()
     const [rim] = rims()
     // Lying along +x on the ground: long in x, broad in z, thin in y.
-    expect(box(face).x).toBeCloseTo(0.6, 6)
+    expect(box(face).x).toBeCloseTo(0.85, 6)
     expect(box(face).z).toBeGreaterThan(box(face).y)
     expect(box(face).x).toBeGreaterThan(box(face).z)
     for (const axis of ['x', 'y', 'z'] as const) expect(box(rim)[axis]).toBeGreaterThan(box(face)[axis])
@@ -195,11 +196,11 @@ describe('ArrowHandle as a wedge', () => {
   it('takes the pointer over the wedge, not over a whole arrow\'s length', async () => {
     await open({ shape: 'wedge' })
     const box = (hit() as unknown as Mesh).geometry as BoxGeometry
-    expect(box.parameters.height).toBeCloseTo(0.6, 6)
-    expect((hit() as unknown as Mesh).position.y).toBeCloseTo(0.3, 6)
+    expect(box.parameters.height).toBeCloseTo(0.85, 6)
+    expect((hit() as unknown as Mesh).position.y).toBeCloseTo(0.425, 6)
   })
 
-  it('leaves the arrow as it was: four parts, a whole arrow long', async () => {
+  it('keeps the arrow four parts and a whole arrow long to grab', async () => {
     await open()
     expect(faces()).toHaveLength(2)
     expect(rims()).toHaveLength(2)
@@ -208,3 +209,126 @@ describe('ArrowHandle as a wedge', () => {
     expect((hit() as unknown as Mesh).position.y).toBe(0.5)
   })
 })
+
+describe('how big a handle reads', () => {
+  const faces = () => rig.find(isMesh).filter((mesh) => mesh.renderOrder === 11)
+  /** what a mesh's geometry was made from: radius, height and so on */
+  const made = (mesh: Mesh) => (mesh.geometry as unknown as { parameters: Record<string, number> }).parameters
+
+  /**
+   * The white parts as they land on a screen seen through the camera the app opens with, in pixels: the arrow
+   * measures itself in them, so they hold whatever the size of the test's screen. Sets the camera and lets one
+   * frame size the handle.
+   */
+  async function onScreen() {
+    const camera = rig.camera() as PerspectiveCamera
+    camera.fov = 35
+    camera.up.set(0, 1, 0)
+    camera.position.copy(START_POSITION)
+    camera.lookAt(0, 0, 0)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    await rig.frame()
+    const points: [number, number][] = []
+    for (const mesh of faces()) {
+      const position = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < position.count; i++) {
+        const p = new Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).project(camera)
+        points.push([((p.x + 1) / 2) * 100, ((1 - p.y) / 2) * 100])
+      }
+    }
+    const xs = points.map((p) => p[0])
+    const ys = points.map((p) => p[1])
+    return { across: Math.max(...xs) - Math.min(...xs), down: Math.max(...ys) - Math.min(...ys), area: hullArea(points) }
+  }
+
+  /** The three ways a handle lying flat can face the camera: straight at it, across the view, and between. */
+  const lying = (): Record<string, { x: number; y: number; z: number }> => {
+    const toward = new Vector3(START_POSITION.x, 0, START_POSITION.z).normalize()
+    const across = new Vector3(-toward.z, 0, toward.x)
+    const between = toward.clone().add(across).normalize()
+    return { toward, across, between }
+  }
+  const aimed = Object.keys(lying())
+
+  it('is 40 px long on screen, whatever the distance', async () => {
+    await open({ at: { x: 0, y: 0, z: 0 } })
+    await rig.frame()
+    const [group] = faces().map((mesh) => mesh.parent!)
+    // The test camera looks straight down from 20 m at a screen 100 px high, so a metre there is this many pixels.
+    const camera = rig.camera() as PerspectiveCamera
+    const pixelsPerMetre = (camera.projectionMatrix.elements[5] * 100) / 2 / 20
+    expect(group.scale.x * pixelsPerMetre).toBeCloseTo(40, 6)
+  })
+
+  it('is a chunky arrow: a thick shaft and a broad head, a whole unit long between them', async () => {
+    await open()
+    const [shaft, head] = faces()
+    expect(made(shaft).radiusTop).toBeCloseTo(0.11, 6)
+    expect(made(head).radius).toBeCloseTo(0.28, 6)
+    expect(made(head).height).toBeCloseTo(0.42, 6)
+    expect(made(shaft).height + made(head).height).toBeCloseTo(1, 6)
+    // The tail is at the origin and the tip at the end of the unit, where the label and the grab box count on it.
+    expect(shaft.position.y - made(shaft).height / 2).toBeCloseTo(0, 6)
+    expect(head.position.y + made(head).height / 2).toBeCloseTo(1, 6)
+  })
+
+  it.each(aimed)('reads at a glance seen from the default camera, pointing %s', async (where) => {
+    await open({ at: { x: 0, y: 3, z: 0 }, direction: lying()[where] })
+    const { across, down, area } = await onScreen()
+    // The 28 px arrow it replaces came to about 11 by 16 px (120 px²) when it pointed at the camera.
+    expect(Math.min(across, down)).toBeGreaterThan(20)
+    expect(area).toBeGreaterThan(350)
+  })
+
+  it.each(aimed)('reads a wedge as a solid block, not a sliver, seen from the default camera, pointing %s', async (where) => {
+    await open({ shape: 'wedge', at: { x: 0, y: 3, z: 0 }, direction: lying()[where] })
+    const { across, down, area } = await onScreen()
+    // The 0.6 wedge it replaces came to about 14 by 12 px (115 px²).
+    expect(Math.min(across, down)).toBeGreaterThan(22)
+    expect(area).toBeGreaterThan(450)
+  })
+
+  it('gives a wedge about as much to see as an arrow', async () => {
+    await open({ at: { x: 0, y: 3, z: 0 }, direction: lying().across })
+    const arrow = (await onScreen()).area
+    await rig.unmount()
+    await open({ shape: 'wedge', at: { x: 0, y: 3, z: 0 }, direction: lying().across })
+    const wedge = (await onScreen()).area
+    expect(wedge).toBeGreaterThan(arrow * 0.75)
+    expect(wedge).toBeLessThan(arrow * 1.5)
+  })
+
+  it('is at least as easy to grab as it was: a box a head and a half across, and wider on screen', async () => {
+    await open()
+    const [, head] = faces()
+    const { width } = made(hit() as unknown as Mesh)
+    // It was 0.55 for a head 0.4 across, at 28 px: 1.375 heads, 15 px.
+    expect(width / (2 * made(head).radius)).toBeGreaterThanOrEqual(0.55 / 0.4)
+    expect(width * ARROW_PX).toBeGreaterThanOrEqual(0.55 * 28)
+  })
+
+  it('gives a wedge a grab box that goes round it with room to spare', async () => {
+    await open({ shape: 'wedge' })
+    const { width, height } = made(hit() as unknown as Mesh)
+    // Its drawing is 0.7 broad and 0.85 long; the box was a tenth wider than the 0.5 drawing before.
+    expect(width / 0.7).toBeGreaterThanOrEqual(0.55 / 0.5)
+    expect(height).toBeCloseTo(0.85, 6)
+  })
+})
+
+/** The area of the smallest convex shape round the points (Andrew's monotone chain, then the shoelace). */
+function hullArea(points: [number, number][]): number {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const half = (list: [number, number][]) => {
+    const chain: [number, number][] = []
+    for (const p of list) {
+      while (chain.length >= 2 && cross(chain[chain.length - 2], chain[chain.length - 1], p) <= 0) chain.pop()
+      chain.push(p)
+    }
+    return chain.slice(0, -1)
+  }
+  const hull = [...half(sorted), ...half(sorted.reverse())]
+  return Math.abs(hull.reduce((sum, p, i) => sum + p[0] * hull[(i + 1) % hull.length][1] - hull[(i + 1) % hull.length][0] * p[1], 0)) / 2
+}

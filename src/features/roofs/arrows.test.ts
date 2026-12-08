@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { BufferGeometry } from 'three'
 import { ROOF_PITCH_MAX, ROOF_PITCH_MIN, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { RoofShape, Vec2 } from '../../core/types'
@@ -13,7 +14,7 @@ import {
   thicknessArrow,
   wedgeArrow,
 } from './arrows'
-import { gableProfile } from './roofGeometry'
+import { gableProfile, roofGeometry } from './roofGeometry'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const half = WALL_THICKNESS / 2
@@ -41,13 +42,24 @@ const tower = (patch: Partial<RoofShape> = {}) =>
 const gable = (patch: Partial<RoofShape> = {}) => roof({ style: 'gable', ...patch })
 
 describe('sideArrow', () => {
-  it("sits on the outline at each edge's middle, at the roof's base, pointing out", () => {
+  // Where the v7 overhang arrow stood: on the eave line, outside the roof, so it is not hidden under the surface.
+  it("sits on a flat roof's eave line at the edge's middle, out by that edge's own reach, at the top of the slab, pointing out", () => {
+    const shape = roof({ overhangs: [0.8, 0.3, 0.3, 0.3] })
+    const arrow = sideArrow(shape, 0, BASE)!
+    expect(arrow.at.x).toBeCloseTo(2, 9)
+    expect(arrow.at.z).toBeCloseTo(-(0.8 + half), 9)
+    expect(arrow.at.y).toBeCloseTo(BASE + 0.2, 9)
+    expect(arrow.direction).toEqual({ x: 0, y: 0, z: -1 })
+    expect(sideArrow(shape, 1, BASE)!.at.x).toBeCloseTo(4 + 0.3 + half, 9)
+  })
+
+  it('stands outside the drawn edge by the overhang and the wall, never on it', () => {
     const arrows = [0, 1, 2, 3].map((i) => sideArrow(roof(), i, BASE)!)
     expect(arrows.map((a) => a.at)).toEqual([
-      { x: 2, y: BASE, z: 0 },
-      { x: 4, y: BASE, z: 1.5 },
-      { x: 2, y: BASE, z: 3 },
-      { x: 0, y: BASE, z: 1.5 },
+      expect.objectContaining({ x: 2, z: -(0.3 + half) }),
+      expect.objectContaining({ x: 4 + 0.3 + half, z: 1.5 }),
+      expect.objectContaining({ x: 2, z: 3 + 0.3 + half }),
+      expect.objectContaining({ x: -(0.3 + half), z: 1.5 }),
     ])
     expect(arrows.map((a) => a.direction)).toEqual([
       { x: 0, y: 0, z: -1 },
@@ -57,25 +69,174 @@ describe('sideArrow', () => {
     ])
   })
 
+  it('grows out with the overhang, so a pull never lets the arrow sink back under the roof', () => {
+    expect(sideArrow(roof({ overhangs: [1, 1, 1, 1] }), 0, BASE)!.at.z).toBeCloseTo(-(1 + half), 9)
+    expect(sideArrow(roof({ overhangs: [0, 0, 0, 0] }), 0, BASE)!.at.z).toBeCloseTo(-half, 9)
+  })
+
+  it("measures a flat roof's reach from what holds the edge up", () => {
+    expect(sideArrow(roof(), 0, BASE, 0)!.at.z).toBeCloseTo(-0.3, 9)
+    expect(sideArrow(roof(), 0, BASE, 0.4)!.at.z).toBeCloseTo(-0.7, 9)
+  })
+
   it('points out whichever way the outline is wound', () => {
     const turned = roof({ nodes: [at(0, 0), at(0, 3), at(4, 3), at(4, 0)] })
-    expect(sideArrow(turned, 0, BASE)!.direction).toEqual({ x: -1, y: 0, z: 0 })
+    const arrow = sideArrow(turned, 0, BASE)!
+    expect(arrow.direction).toEqual({ x: -1, y: 0, z: 0 })
+    expect(arrow.at.x).toBeCloseTo(-(0.3 + half), 9)
     expect(sideArrow(turned, 3, BASE)!.direction).toEqual({ x: 0, y: 0, z: -1 })
   })
 
-  it("stays at the drawn line, whatever the edge's overhang is", () => {
-    expect(sideArrow(roof({ overhangs: [1, 1, 1, 1] }), 0, BASE)!.at).toEqual({ x: 2, y: BASE, z: 0 })
-  })
-
-  it("sits on the middle of a curved edge's arc", () => {
+  it("sits on the middle of a curved edge's arc, pushed out", () => {
     const arrow = sideArrow(roof({ bulges: [1, 0, 0, 0] }), 0, BASE)!
     expect(arrow.at.x).toBeCloseTo(2, 6)
-    expect(arrow.at.z).toBeCloseTo(-1, 6)
+    expect(arrow.at.z).toBeCloseTo(-1 - (0.3 + half), 6)
     expect(arrow.direction.z).toBeCloseTo(-1, 6)
+  })
+
+  it("puts a cone's arrow on the circle pushed out, at the base", () => {
+    const arrow = sideArrow(tower(), 0, BASE)!
+    expect(arrow.at.z).toBeCloseTo(-(2 + 0.3 + half), 6)
+    expect(arrow.at.y).toBeCloseTo(BASE, 9)
+  })
+
+  it("puts a gable's eave arrow on its slope's eave, which dips by that slope's pitch", () => {
+    const shape = gable({ pitchDeg: 50, pitchDegB: 35, overhangs: [0.8, 0.3, 0.3, 0.3] })
+    const { ridgeAcross, ridgeHeight } = gableProfile(1.5, 50, 35)
+    // Edge 0 (z = 0) is slope A's eave: 1.5 + 0.875 from the middle, the ridge ridgeAcross from it.
+    const a = sideArrow(shape, 0, BASE)!
+    const run = 1.5 + 0.8 + half + ridgeAcross
+    expect(a.at.x).toBeCloseTo(2, 9)
+    expect(a.at.z).toBeCloseTo(-(0.8 + half), 9)
+    expect(a.at.y).toBeCloseTo(BASE + ridgeHeight - run * Math.tan(rad(50)), 9)
+    const b = sideArrow(shape, 2, BASE)!
+    expect(b.at.y).toBeCloseTo(BASE + ridgeHeight - (1.5 + 0.3 + half - ridgeAcross) * Math.tan(rad(35)), 9)
+  })
+
+  it("puts a gable's end arrow at the outer middle of the rake: the ridge's end, at the ridge's height", () => {
+    const shape = gable({ pitchDeg: 50, pitchDegB: 35, overhangs: [0.3, 0.6, 0.3, 0.3] })
+    const { ridgeAcross, ridgeHeight } = gableProfile(1.5, 50, 35)
+    const arrow = sideArrow(shape, 1, BASE)!
+    expect(arrow.at.x).toBeCloseTo(4 + 0.6 + half, 9)
+    expect(arrow.at.z).toBeCloseTo(1.5 + ridgeAcross, 9)
+    expect(arrow.at.y).toBeCloseTo(BASE + ridgeHeight, 9)
+    expect(arrow.direction).toEqual({ x: 1, y: 0, z: 0 })
+    // And the other end, edge 3 (x = 0), is out the other way.
+    const other = sideArrow(shape, 3, BASE)!
+    expect(other.at.x).toBeCloseTo(-(0.3 + half), 9)
+    expect(other.direction).toEqual({ x: -1, y: 0, z: 0 })
+  })
+
+  it('knows which edge is which from the frame, not the order of the points', () => {
+    // Started at another corner: the ridge runs along z, and edge 0 (x = 4) is an eave.
+    const turned = gable({ nodes: [at(4, 0), at(4, 3), at(0, 3), at(0, 0)], overhangs: [0.8, 0.3, 0.3, 0.3] })
+    const arrow = sideArrow(turned, 0, BASE)!
+    expect(arrow.at.x).toBeCloseTo(4 + 0.8 + half, 9)
+    expect(arrow.at.z).toBeCloseTo(1.5, 9)
+    expect(arrow.direction).toEqual({ x: 1, y: 0, z: 0 })
   })
 
   it('is none for an edge with no length', () => {
     expect(sideArrow(roof({ nodes: [at(0, 0), at(0, 0), at(4, 3), at(0, 3)] }), 0, BASE)).toBeNull()
+  })
+})
+
+describe('the side arrow against the roof it belongs to', () => {
+  /** The mesh's vertices (Float32, so compare to 1e-4 m), as plain points. */
+  const verticesOf = (geometry: BufferGeometry) => {
+    const position = geometry.getAttribute('position')
+    return Array.from({ length: position.count }, (_, i) => ({ x: position.getX(i), y: position.getY(i), z: position.getZ(i) }))
+  }
+  const most = (values: number[], pick: 'min' | 'max') => Math[pick](...values)
+
+  it("stands at a flat roof's outer edge on top of the slab, where the surface ends", () => {
+    const shape = roof({ overhangs: [0.8, 0.5, 0.3, 0.3], slabThickness: 0.3 })
+    const points = verticesOf(roofGeometry(shape, BASE))
+    const side = [0, 1, 2, 3].map((i) => sideArrow(shape, i, BASE, half)!)
+    expect(side[0].at.z).toBeCloseTo(most(points.map((p) => p.z), 'min'), 4)
+    expect(side[1].at.x).toBeCloseTo(most(points.map((p) => p.x), 'max'), 4)
+    expect(side[2].at.z).toBeCloseTo(most(points.map((p) => p.z), 'max'), 4)
+    expect(side[3].at.x).toBeCloseTo(most(points.map((p) => p.x), 'min'), 4)
+    for (const arrow of side) expect(arrow.at.y).toBeCloseTo(most(points.map((p) => p.y), 'max'), 4)
+  })
+
+  it("stands on a gable's eave, at the height of the slope's top edge there, not under it", () => {
+    const shape = gable({ pitchDeg: 50, pitchDegB: 35, overhangs: [0.8, 0.5, 0.3, 0.3] })
+    const points = verticesOf(roofGeometry(shape, BASE))
+    for (const edge of [0, 2]) {
+      const arrow = sideArrow(shape, edge, BASE)!
+      // The slope's top edge is the highest vertex out where the eave ends.
+      const eave = points.filter((p) => Math.abs(p.z - arrow.at.z) < 1e-4)
+      expect(eave.length).toBeGreaterThan(0)
+      expect(arrow.at.y).toBeCloseTo(most(eave.map((p) => p.y), 'max'), 4)
+    }
+  })
+
+  it("stands at a gable's ridge end past the end wall, at the ridge's height", () => {
+    const shape = gable({ pitchDeg: 50, pitchDegB: 35, overhangs: [0.3, 0.6, 0.3, 0.4] })
+    const points = verticesOf(roofGeometry(shape, BASE))
+    const arrow = sideArrow(shape, 1, BASE)!
+    expect(arrow.at.x).toBeCloseTo(most(points.map((p) => p.x), 'max'), 4)
+    expect(arrow.at.y).toBeCloseTo(most(points.map((p) => p.y), 'max'), 4)
+  })
+})
+
+describe('the side arrow and the wedge of one edge', () => {
+  const apart = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+
+  /** how far outside each drawn edge of the 4 by 3 roof() a point is */
+  const outside = [
+    (p: { x: number; z: number }) => -p.z,
+    (p: { x: number; z: number }) => p.x - 4,
+    (p: { x: number; z: number }) => p.z - 3,
+    (p: { x: number; z: number }) => -p.x,
+  ]
+  const chords = [4, 3, 4, 3]
+
+  it("share a flat roof's eave line, a quarter of the edge apart", () => {
+    const shape = roof({ overhangs: [0.8, 0.5, 0.3, 0.3] })
+    for (const edge of [0, 1, 2, 3]) {
+      const side = sideArrow(shape, edge, BASE)!
+      const wedge = wedgeArrow(shape, edge, BASE)!
+      expect(side.direction).toEqual(wedge.direction)
+      expect(side.at.y).toBeCloseTo(wedge.at.y, 9)
+      // The same distance out from the drawn edge: one eave line.
+      expect(outside[edge](side.at)).toBeCloseTo(outside[edge](wedge.at), 9)
+      expect(apart(side.at, wedge.at)).toBeCloseTo(chords[edge] / 4, 9)
+    }
+  })
+
+  it("share a curved edge's eave arc, a quarter of the arc apart, as far from its centre as each other", () => {
+    // Edge 0 bows 1 m out over a 4 m chord: a circle of radius 2.5 about (2, 1.5).
+    const shape = roof({ bulges: [1, 0, 0, 0] })
+    const side = sideArrow(shape, 0, BASE)!
+    const wedge = wedgeArrow(shape, 0, BASE)!
+    const reach = 2.5 + 0.3 + half
+    expect(Math.hypot(side.at.x - 2, side.at.z - 1.5)).toBeCloseTo(reach, 6)
+    expect(Math.hypot(wedge.at.x - 2, wedge.at.z - 1.5)).toBeCloseTo(reach, 6)
+    // A quarter of the arc is half the angle of the middle's, so they are well apart.
+    expect(apart(side.at, wedge.at)).toBeGreaterThan(1)
+  })
+
+  it("share a gable eave's height, since an eave is level", () => {
+    const shape = gable({ pitchDeg: 50, pitchDegB: 35, overhangs: [0.8, 0.3, 0.3, 0.3] })
+    for (const edge of [0, 2]) {
+      expect(sideArrow(shape, edge, BASE)!.at.y).toBeCloseTo(wedgeArrow(shape, edge, BASE)!.at.y, 9)
+    }
+  })
+
+  it("part on a gable's end: the side arrow at the ridge's end, the wedge down the rake at a quarter", () => {
+    const shape = gable({ pitchDeg: 50, pitchDegB: 35, overhangs: [0.8, 0.6, 0.3, 0.4] })
+    const { ridgeAcross } = gableProfile(1.5, 50, 35)
+    const side = sideArrow(shape, 1, BASE)!
+    const wedge = wedgeArrow(shape, 1, BASE)!
+    // Both stand out past the end by its reach; the arrow is at the ridge's end, the wedge a quarter along the end.
+    expect(side.at.x).toBeCloseTo(wedge.at.x, 9)
+    expect(side.at.z).toBeCloseTo(1.5 + ridgeAcross, 9)
+    expect(wedge.at.z).toBeCloseTo(0.75, 9)
+    // The wedge is as far below the ridge's end as the rake falls over the stretch between them (slope A, 50°).
+    expect(side.at.y - wedge.at.y).toBeCloseTo(Math.abs(0.75 - (1.5 + ridgeAcross)) * Math.tan(rad(50)), 9)
+    expect(apart(side.at, wedge.at)).toBeGreaterThan(0.3)
   })
 })
 

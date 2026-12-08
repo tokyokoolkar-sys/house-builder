@@ -11,28 +11,30 @@ import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
 import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from './handleLook'
 
 /** how long an arrow is on screen, whatever the distance */
-export const ARROW_PX = 28
+export const ARROW_PX = 40
 /** a press that travelled no further than this is a click, not a drag */
 const CLICK_SLOP_PX = 4
-/** the arrow in its own units (1 long), pointing up +y from its tail at the origin */
-const SHAFT_LENGTH = 0.62
-const SHAFT_RADIUS = 0.07
-const HEAD_LENGTH = 0.38
-const HEAD_RADIUS = 0.2
+/** the arrow in its own units (1 long: the two lengths add up to it), pointing up +y from its tail at the origin */
+const SHAFT_LENGTH = 0.58
+const SHAFT_RADIUS = 0.11
+const HEAD_LENGTH = 0.42
+const HEAD_RADIUS = 0.28
 /** how far the dark rim stands out around the arrow, in its own units */
 const RIM = 0.06
 /**
- * The wedge (SPEC v9 Q11), in the same units: a low triangular prism, its base across the tail at the origin
- * and its tip WEDGE_LENGTH up +y, about 0.6 of the arrow's length. The rim is the same prism grown by RIM all round.
+ * The wedge (SPEC v9 Q11), in the same units: a prism with a triangular end, its base across the tail at the
+ * origin and its tip WEDGE_LENGTH up +y, 0.85 of the arrow's length. It is as broad and as thick as it needs to be
+ * to read as a block, not a sliver, from the usual camera angle (about a third of a turn above the ground).
+ * The rim is the same prism grown by RIM all round.
  */
-const WEDGE_LENGTH = 0.6
-const WEDGE_WIDTH = 0.5
-const WEDGE_THICKNESS = 0.16
+const WEDGE_LENGTH = 0.85
+const WEDGE_WIDTH = 0.7
+const WEDGE_THICKNESS = 0.3
 const WEDGE_OUTLINE = new Shape([new Vector2(-WEDGE_WIDTH / 2, 0), new Vector2(WEDGE_WIDTH / 2, 0), new Vector2(0, WEDGE_LENGTH)])
 const WEDGE_SOLID = { depth: WEDGE_THICKNESS, bevelEnabled: false }
 const WEDGE_RIM = { depth: WEDGE_THICKNESS, bevelEnabled: true, bevelSize: RIM, bevelThickness: RIM, bevelSegments: 1 }
-/** the invisible box that takes the pointer: wider than the drawing, so a thin arrow is easy to grab */
-const HIT_WIDTH = 0.55
+/** the invisible box that takes the pointer: wider than the drawing (1.4 heads across), so a thin arrow is easy to grab */
+const HIT_WIDTH = 0.8
 /** at most this many steps are tried between the last value allowed and a refused one */
 const MAX_WALK = 400
 
@@ -66,7 +68,7 @@ function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection
 export interface ArrowHandleProps {
   /** names the arrow among the object's, e.g. "height" or "side:2"; the hit mesh is named `arrow:${name}` */
   name: string
-  /** what it looks like: the arrow, or a wedge (a low triangular prism) for an overhang. Both drag alike */
+  /** what it looks like: the arrow, or a wedge (a prism with a triangular end) for an overhang. Both drag alike */
   shape?: 'arrow' | 'wedge'
   /** where the arrow's tail sits, in world metres */
   at: Point3

@@ -162,7 +162,7 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
   /** the card's Overhang follows the edge whose arrow was used last */
   const remember = (edge: number) => () => useRoofDraft.getState().setSelectedEdge(roof.id, edge)
   const arrows: React.ReactNode[] = []
-  // What holds up each edge: the eaves, and so the wedges, sit out from its face.
+  // What holds up each edge: the eaves, and so the side arrows and wedges on them, sit out from its face.
   const doc = useHouse((s) => s.doc)
   const supports = edgeSupports(doc, shown)
   const cone = drawnStyle(shown) === 'cone'
@@ -170,7 +170,7 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
   // A cone is pulled by its radius arrow, and an outline of two curved edges has no neighbours to stretch.
   if (!cone && shown.nodes.length >= MIN_SHAPE_NODES) {
     shown.nodes.forEach((_, i) => {
-      const spec = sideArrow(shown, i, base)
+      const spec = sideArrow(shown, i, base, supports[i])
       if (!placed(spec)) return
       arrows.push(
         <RoofArrow
