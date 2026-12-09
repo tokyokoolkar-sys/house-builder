@@ -126,6 +126,7 @@ export function knifeBackspace(): boolean {
 export function knifeEscape(): boolean {
   const { outline, push } = useKnife.getState()
   if (!outline) return false
+  // Relies on running before the arrow's handler (ShapeTool subscribes first), while `push` is still set.
   if (push !== null) return true
   resetKnife()
   return true
