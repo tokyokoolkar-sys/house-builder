@@ -119,9 +119,14 @@ export function knifeBackspace(): boolean {
   return true
 }
 
-/** Escape: the outline dropped. True when there was one; with none, Escape leaves the tool (ShapeTool). */
+/**
+ * Escape: the outline dropped. True when there was one; with none, Escape leaves the tool (ShapeTool). While the
+ * push arrow is held, Escape is the arrow's, which gives up its drag, and the outline stays.
+ */
 export function knifeEscape(): boolean {
-  if (!useKnife.getState().outline) return false
+  const { outline, push } = useKnife.getState()
+  if (!outline) return false
+  if (push !== null) return true
   resetKnife()
   return true
 }

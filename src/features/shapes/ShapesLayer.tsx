@@ -5,6 +5,7 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { ShapeMeshes } from './ShapeMeshes'
 import { ShapeTool } from './ShapeTool'
+import { WallShapeHandles } from './WallShapeHandles'
 
 /** The cut library is fetched the first time the house holds a cut (SPEC v10), not with the page. */
 function useCutLibrary() {
@@ -21,6 +22,7 @@ export function ShapesLayer() {
   return (
     <>
       <ShapeMeshes />
+      {tool === 'select' ? <WallShapeHandles /> : null}
       {tool === 'shape' ? <ShapeTool /> : null}
     </>
   )

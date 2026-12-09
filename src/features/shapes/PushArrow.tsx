@@ -32,16 +32,19 @@ export interface PushArrowProps {
 export function PushArrow({ centre, out, value, onWall, onDrag, onEnd, label, held }: PushArrowProps) {
   const dragging = useRef(false)
   const releasing = useRef(false)
-  // Heard before the arrow's own release, which it listens for from the press on: a let-go button is told apart
-  // from a drag given up, which ends the arrow's drag with the same null.
+  // A let-go button is told apart from a drag given up, which ends the arrow's drag with the same null. Heard in the
+  // capture phase, so before the arrow's own release, and kept until the next press.
   useEffect(() => {
     const up = (event: PointerEvent) => {
-      if (event.button !== 0) return
-      releasing.current = true
-      queueMicrotask(() => void (releasing.current = false))
+      if (event.button === 0) releasing.current = true
     }
-    window.addEventListener('pointerup', up)
-    return () => window.removeEventListener('pointerup', up)
+    const down = () => void (releasing.current = false)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointerdown', down, true)
+    return () => {
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointerdown', down, true)
+    }
   }, [])
   // A drag cut short by an unmount still tells the cuts it is over.
   useEffect(
@@ -68,9 +71,12 @@ export function PushArrow({ centre, out, value, onWall, onDrag, onEnd, label, he
         onDrag(next)
       }}
       onEnd={(next) => {
-        if (dragging.current) setCutDragging(false)
+        const dragged = dragging.current
+        if (dragged) setCutDragging(false)
         dragging.current = false
-        onEnd(next, releasing.current)
+        // A click on the arrow that never moved it is no push to nothing.
+        onEnd(next, dragged && releasing.current)
+        releasing.current = false
       }}
       label={label}
     />

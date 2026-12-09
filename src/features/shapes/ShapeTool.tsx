@@ -69,8 +69,10 @@ export function ShapeTool() {
     setGhost(next)
   }
 
-  // Another kind, another level or leaving the tool drops a half-drawn outline.
-  useEffect(() => resetKnife, [kind, active.id])
+  // Another kind, another level, a house changed under it (an undo, say) or leaving the tool drops a half-drawn
+  // outline: its points were measured on the face as it was.
+  const doc = useHouse((s) => s.doc)
+  useEffect(() => resetKnife, [kind, active.id, doc])
 
   // Wall moves carry no ray: it is the camera's, through the point the pointer met the wall at.
   const rayTo = (hit: WallHit): Ray => {

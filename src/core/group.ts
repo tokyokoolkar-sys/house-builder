@@ -78,7 +78,7 @@ export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Ext
     levels: [],
     walls,
     openings,
-    attached,
+    ...(attached.length ? { attached } : {}),
     floors: pick(doc.floors, 'floor'),
     roofs: pick(doc.roofs, 'roof'),
     columns: pick(doc.columns, 'column'),

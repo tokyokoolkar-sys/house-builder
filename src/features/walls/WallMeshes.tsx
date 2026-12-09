@@ -38,7 +38,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
   // The brush takes any shown wall, as the select tool does; it finds them by its own rays.
   const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
   // Under any other tool the walls stay silent, so that drawing passes through to the ground.
-  const pointing = useUI((s) => active && s.tool === 'opening')
+  const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'shape'))
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
