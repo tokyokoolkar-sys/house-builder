@@ -13,6 +13,7 @@ import { shapeRings, type TurnAxis } from './rings'
 import { useShapeDrag } from './shapeDrag'
 import { newShape } from './shapeRules'
 import { ShapesLayer } from './ShapesLayer'
+import { HoldShift } from './testShift'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => <group name="line" /> }))
 
@@ -31,17 +32,23 @@ interface Setup {
   patch?: Partial<FreeShape>
   editing?: boolean
   selected?: Selection[]
+  shift?: boolean
 }
 
 /** A 1 m box at the origin, selected alone, in edit mode. */
-async function open({ patch = {}, editing = true, selected = [{ kind: 'shape', id: 's' }] }: Setup = {}) {
+async function open({ patch = {}, editing = true, selected = [{ kind: 'shape', id: 's' }], shift = false }: Setup = {}) {
   const doc = emptyDoc()
   doc.shapes.s = { ...newShape('s', 'ground', 'box', 'solid', { x: 0, z: 0 }), ...patch }
   doc.shapes.t = newShape('t', 'ground', 'box', 'solid', { x: -6, z: -6 })
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', editing, activeLevelId: 'ground', toasts: [] })
   useUI.getState().setSelected(selected)
-  rig = await mountScene(<ShapesLayer />)
+  rig = await mountScene(
+    <>
+      <ShapesLayer />
+      {shift ? <HoldShift /> : null}
+    </>,
+  )
 }
 
 /** The camera 5 m from the shape's middle, near enough that its rings are many pixels across. */
@@ -72,11 +79,11 @@ const release = async (at: World) => {
 }
 
 /** Takes hold of a ring and turns it by `deg`. */
-async function turn(axis: TurnAxis, from: World, deg: number, shift = false) {
+async function turn(axis: TurnAxis, from: World, deg: number) {
   // The points are measured before the press: the ring stays where the turn began.
   const [start, end] = [onRing(axis, from, 0), onRing(axis, from, deg)]
   await rig.send('Down', start, 1)
-  await rig.send('Move', end, 1, shift)
+  await rig.send('Move', end, 1)
   await release(end)
 }
 
@@ -122,9 +129,9 @@ describe('turning by a ring', () => {
   })
 
   it('turns freely with Shift', async () => {
-    await open()
+    await open({ shift: true })
     above()
-    await turn('yaw', [1, 0, 1], -33, true)
+    await turn('yaw', [1, 0, 1], -33)
     expect(degrees('yaw')).toBeCloseTo(-33, 1)
   })
 

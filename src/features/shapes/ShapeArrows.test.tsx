@@ -15,6 +15,7 @@ import { mountScene, type Rig, type World } from '../walls/testRig'
 import { useShapeDrag } from './shapeDrag'
 import { newShape } from './shapeRules'
 import { ShapesLayer } from './ShapesLayer'
+import { HoldShift } from './testShift'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => <group name="line" /> }))
 
@@ -34,17 +35,23 @@ interface Setup {
   patch?: Partial<FreeShape>
   editing?: boolean
   selected?: Selection[]
+  shift?: boolean
 }
 
 /** A 1 m shape at the origin on the ground, selected alone, under the select tool in build mode. */
-async function open({ kind = 'box', patch = {}, editing = false, selected = [{ kind: 'shape', id: 's' }] }: Setup = {}) {
+async function open({ kind = 'box', patch = {}, editing = false, selected = [{ kind: 'shape', id: 's' }], shift = false }: Setup = {}) {
   const doc = emptyDoc()
   doc.shapes.s = { ...newShape('s', 'ground', kind, 'solid', { x: 0, z: 0 }), ...patch }
   doc.shapes.t = newShape('t', 'ground', 'box', 'solid', { x: -6, z: -6 })
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', editing, activeLevelId: 'ground', toasts: [], gridSizes: { wall: 1, shape: 0.5 } })
   useUI.getState().setSelected(selected)
-  rig = await mountScene(<ShapesLayer />)
+  rig = await mountScene(
+    <>
+      <ShapesLayer />
+      {shift ? <HoldShift /> : null}
+    </>,
+  )
 }
 
 /** Drags an arrow, then lets the scene catch up with the commit. */
@@ -143,15 +150,8 @@ describe('pulling a side', () => {
   })
 
   it('snaps to 0.01 m with Shift', async () => {
-    await open()
-    const from = arrowCentre(rig, 'side:x+')!
-    const to: World = [from[0] + 0.33, from[1], from[2]]
-    await rig.send('Down', from, 1)
-    await rig.send('Move', [from[0] + 3, from[1], from[2]], 1)
-    await rig.send('Move', to, 1, true)
-    await rig.send('Up', to)
-    window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
-    await act(async () => {})
+    await open({ shift: true })
+    await pull('side:x+', [[3, 0, 0], [0.33, 0, 0]])
     expect(stored().size.x).toBe(1.33)
   })
 
