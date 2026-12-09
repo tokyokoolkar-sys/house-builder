@@ -572,6 +572,16 @@ export interface FreeShape {
 - **Not in v10:** cutting slabs and roofs, join/union, knife on curved walls, curved knife edges, a worker (only if the browser test stutters), cuts changing any rule that reads a wall line.
 - **Right when.** On the cottage: a Cut box dropped on the front wall snaps into it and the garden shows through; dragging that wall's junction carries the hole; the knife makes a niche (in) and a plaster bay (out); a solid cylinder tipped 15° in edit mode is cut by a sphere; undo and redo restore each exactly; a v6 save loads; the reference houses render unchanged; dragging a cut on the cottage keeps frames under 16 ms (measured); tests, typecheck, lint, build green.
 
+### Integration rules (orchestrator, after the merges, 2026-12-09)
+
+- **Built by** Kiro Opus 5.5 (phase A and the first half of each builder) and three Claude Sonnet sessions (the rest, after Kiro's credits ran out).
+- **Groups and clipboard.** A shape on a selected wall travels in the clip's `attached` list with that wall, never also as a selected shape (no double paste); `attachedSelected` keeps its copy selected when it was. A shape selected without its wall: moved, it stays on its wall (and follows a heal that joins that wall into another); copied, it comes off the wall where it stood. Clipboard text carries `attached` and `attachedSelected`; older clipboard text still pastes.
+- **Live cuts.** Every shape drag (body, arrows, rings, slide along a wall, push, the knife's push) shows its shape to the cuts through `setCutPreview`; measured on the cottage: a cut box sliding along a wall p50 5.0 ms, p95 6.2 ms, worst 10.1 ms per frame, never degraded.
+- **A junction drag** keeps an attached shape at its place on the wall (its offset is re-measured from the end that moved), as openings do.
+- **Loading** pulls a shape back into its limits: lift 0..the top of the house, a free shape's centre onto the lot, an attached offset within its wall.
+- **History.** A commit that changes nothing records no undo step (for example, turning a shape its wall holds).
+- Faces a cut opens get box-projected uvs in metres, so brick and wood show inside a cut.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
