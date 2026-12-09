@@ -124,7 +124,8 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
       />
       {cutY === undefined
         ? null
-        : [...carved].map((prism) => <CutPrism key={JSON.stringify(prism)} wall={wall} prism={prism} y={cutY} names={names} mesh={mesh} />)}
+        : // Keyed by place: reshaping the wall must not remount them, which would forget a failed cut and tell it again.
+          [...carved].map((prism, i) => <CutPrism key={i} wall={wall} prism={prism} y={cutY} names={names} mesh={mesh} />)}
     </>
   )
 }

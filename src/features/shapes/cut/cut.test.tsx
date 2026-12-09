@@ -1,7 +1,7 @@
 // The cut pipeline in the real layers, with manifold (SPEC v10 Q2, Q4, Q10, Q17–Q19, Q22): what a ray meets
 // is what is drawn, so a hole is a hole to the picking too.
 import { act } from 'react'
-import { Mesh, Raycaster, Vector3, type BufferGeometry, type Object3D } from 'three'
+import { Matrix4, Mesh, PlaneGeometry, Raycaster, Vector3, type BufferGeometry, type Object3D } from 'three'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FINISH } from '../../../core/finishes'
 import { loadManifold } from '../../../core/csg'
@@ -13,18 +13,24 @@ import { useUI } from '../../../core/ui'
 import { groundSubscribers } from '../../../scene/groundPointer'
 import { pickHit } from '../../../scene/highlight/pickMeshes'
 import { FloorsLayer } from '../../floors/FloorsLayer'
-import { docWith } from '../../walls/testDocs'
+import { addOpening, docWith } from '../../walls/testDocs'
 import { isMesh, mountScene, type Rig, type World } from '../../walls/testRig'
 import { roomsFor } from '../../walls/useRooms'
 import { WallsLayer } from '../../walls/WallsLayer'
 import { newShape } from '../shapeRules'
 import { ShapesLayer } from '../ShapesLayer'
 import { CUT_FAILED, setCutDragging, setCutPreview, useCutState } from './cutStore'
-import { CUT_FAILED_EDGE } from './useCut'
+import { CUT_FAILED_EDGE, useCutGeometry } from './useCut'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Edges: () => null, Line: () => null }))
 
 const HALF = 0.075
+
+/** Every failure toast raised, by id: a repeated message replaces the one on screen, so what is up never counts past 1. */
+const raised = new Set<number>()
+useUI.subscribe((s, before) => {
+  for (const { id, message } of s.toasts) if (message === CUT_FAILED && !before.toasts.some((toast) => toast.id === id)) raised.add(id)
+})
 
 let rig: Rig
 
@@ -33,6 +39,7 @@ beforeAll(async () => {
 })
 beforeEach(async () => {
   vi.stubGlobal('window', new EventTarget())
+  raised.clear()
   useHouse.getState().load(emptyDoc())
   useUI.setState({ tool: 'select', selection: null, selected: [], cutaway: 'up', activeLevelId: 'ground', toasts: [] })
   rig = await mountScene(
@@ -239,6 +246,44 @@ describe('a cut through a wall (SPEC v10 Q17)', () => {
     expect(across(1, 3.1)).toBe('u')
   })
 
+  it('cuts every band of a tall wall, where it rises past the walls of the level above', async () => {
+    const doc = docWith({ w: [-3, 0, 3, 0], u: [3, 0, 3, 3] })
+    doc.levels.push({ id: 'l1', height: 3 })
+    doc.walls.w.height = 6
+    // The upper wall starting at w's end gives w a second band, cut differently, from 3 m up.
+    doc.walls.u.levelId = 'l1'
+    doc.shapes.c = cutBox('c', { x: 0, z: 0 }, { x: 1, y: 1, z: 0.5 }, 4)
+    doc.shapes.corner = cutBox('corner', { x: 2.8, z: 0 }, { x: 1, y: 1, z: 0.5 }, 4)
+    await act(async () => useUI.setState({ activeLevelId: 'l1' }))
+    await load(doc)
+    for (const x of [0, 2.6]) expect(across(x, 4.5)).toBeNull()
+    for (const y of [2, 5.5]) expect(across(0, y)).toBe('w')
+    expect(useCutState.getState().failed.size).toBe(0)
+  })
+
+  it('takes its part out beside a window: the hole and the window both apply', async () => {
+    const doc = addOpening(docWith({ w: [-3, 0, 3, 0] }), 'o', 'w', 3, 'windowSmall')
+    doc.shapes.c = cutBox('c', { x: 0.8, z: 0 })
+    await load(doc)
+    for (const x of [0, 0.6, 1.1]) expect(across(x, 1.5)).toBeNull()
+    expect(across(1.5, 1.5)).toBe('w')
+    expect(across(-1.5, 1.5)).toBe('w')
+    expect(useCutState.getState().failed.size).toBe(0)
+  })
+
+  it.each([
+    ['standing on the floor, as a doorway', { x: 1, y: 2, z: 0.5 }, 0, [0.001, 1, 1.99]],
+    ['exactly as deep as the wall', { x: 1, y: 1, z: 0.15 }, 1, [1.001, 1.5, 1.999]],
+    ['reaching exactly its top', { x: 1, y: 1, z: 0.5 }, 2, [2.001, 2.5, 2.999]],
+  ])('leaves no skin behind where a cut is flush with the wall: %s', async (_, size, lift, heights) => {
+    const doc = docWith({ w: [-3, 0, 3, 0] })
+    doc.shapes.c = cutBox('c', { x: 0, z: 0 }, size, lift)
+    await load(doc)
+    for (const y of heights) expect(across(0, y)).toBeNull()
+    expect(volumeOf(meshesOf('w')[0])).toBeCloseTo(6 * 3 * 0.15 - size.x * size.y * 0.15, 4)
+    expect(useCutState.getState().failed.size).toBe(0)
+  })
+
   it('keeps the carved geometry through commits that change nothing it is cut by', async () => {
     const doc = docWith({ w: [-3, 0, 3, 0], v: [5, -3, 5, 3] })
     doc.shapes.c = cutBox('c', { x: 0, z: 0 })
@@ -299,6 +344,17 @@ describe('a cut through a floor (SPEC v10 Q17, Q22)', () => {
     expect(partHit([-5, 0.25, 1.5], [5, 0.25, 1.5])).toBe('sides')
   })
 
+  it('leaves the slab of an upper room whole', async () => {
+    const doc = docWith({ n: [-2, -2, 2, -2], e: [2, -2, 2, 2], s: [2, 2, -2, 2], w: [-2, 2, -2, -2] })
+    doc.levels.push({ id: 'l1', height: 3 })
+    for (const wall of Object.values(doc.walls)) wall.levelId = 'l1'
+    // Level 1's floor is at 3.2, on 0.2 m of slab.
+    doc.shapes.c = cutBox('c', { x: 0, z: 0 }, { x: 1, y: 1, z: 1 }, 2.8)
+    await act(async () => useUI.setState({ activeLevelId: 'l1' }))
+    await load(doc)
+    expect(ray([0, 6, 0], [0, 0, 0])).toBe('room')
+  })
+
   it('makes a pit in a room’s floor, and the room is still a room', async () => {
     // A wall ending on the room's north side from outside puts a point on a straight run of its outline.
     const doc = docWith({ n: [-2, -2, 2, -2], e: [2, -2, 2, 2], s: [2, 2, -2, 2], w: [-2, 2, -2, -2], spur: [0, -2, 0, -4] })
@@ -328,6 +384,15 @@ describe('a cut through a solid shape (SPEC v10 Q17)', () => {
     expect(raycaster.intersectObject(mesh)[0].point.y).toBeCloseTo(0.5, 2)
   })
 
+  it('does not cut another cut: its ghost stays whole', async () => {
+    const doc = emptyDoc()
+    doc.shapes.a = cutBox('a', { x: 0, z: 0 }, { x: 1, y: 1, z: 1 })
+    doc.shapes.b = cutBox('b', { x: 0.5, z: 0 }, { x: 1, y: 1, z: 1 })
+    await act(async () => useUI.setState({ tool: 'shape' }))
+    await load(doc)
+    expect(volumeOf(meshesOf('a')[0])).toBeCloseTo(1, 4)
+  })
+
   it('leaves a solid alone that no cut reaches, and cuts nothing with a solid', async () => {
     const doc = docWith({ w: [-3, 0, 3, 0] })
     doc.shapes.s = { ...newShape('s', 'ground', 'box', 'solid', { x: 0, z: 0 }), lift: 1 }
@@ -348,7 +413,7 @@ describe('a cut that cannot be made (SPEC v10 Q19)', () => {
       { x: 0.5, z: 0 },
     ],
   })
-  const failedToasts = () => useUI.getState().toasts.filter((toast) => toast.message === CUT_FAILED).length
+  const failedToasts = () => raised.size
 
   it('leaves the target uncut, marks the cutter failed with a red edge, toasts once, and changes no doc', async () => {
     const doc = docWith({ w: [-3, 0, 3, 0] })
@@ -372,13 +437,41 @@ describe('a cut that cannot be made (SPEC v10 Q19)', () => {
     expect([...useCutState.getState().failed]).toEqual(['p'])
   })
 
+  it('draws a target that is no closed solid as it is, and marks its cutter failed', async () => {
+    const open = new PlaneGeometry(2, 2)
+    function Sheet() {
+      return <mesh name="sheet" geometry={useCutGeometry('open-sheet', open, new Matrix4())} />
+    }
+    const doc = emptyDoc()
+    doc.shapes.c = cutBox('c', { x: 0, z: 0 }, { x: 1, y: 1, z: 1 }, 0)
+    await load(doc)
+    await rig.unmount()
+    rig = await mountScene(<Sheet />)
+    await settle()
+    const [sheet] = rig.find(isMesh).filter((mesh) => mesh.name === 'sheet')
+    expect(sheet.geometry).toBe(open)
+    expect([...useCutState.getState().failed]).toEqual(['c'])
+    expect(failedToasts()).toBe(1)
+  })
+
+  it('does not toast again while a curved wall it fails on is reshaped', async () => {
+    const doc = docWith({ w: [-3, 0, 3, 0] })
+    doc.walls.w.bulge = 1
+    doc.shapes.p = { ...flat(), at: { x: 0, z: -1 } }
+    await load(doc)
+    expect(failedToasts()).toBe(1)
+    await commit((draft) => void (draft.walls.w.bulge = 1.05))
+    expect(useCutState.getState().failed.has('p')).toBe(true)
+    expect(failedToasts()).toBe(1)
+  })
+
   it('forgets the failure once the cutter is gone, and toasts again when it fails again', async () => {
     const doc = docWith({ w: [-3, 0, 3, 0] })
     doc.shapes.p = flat()
     await load(doc)
     await commit((draft) => void delete draft.shapes.p)
     expect(useCutState.getState().failed.size).toBe(0)
-    await act(async () => useUI.setState({ toasts: [] }))
+    raised.clear()
     await act(async () => useHouse.getState().undo())
     await settle()
     expect(useCutState.getState().failed.has('p')).toBe(true)

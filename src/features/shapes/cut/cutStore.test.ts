@@ -6,6 +6,12 @@ import { docWith } from '../../walls/testDocs'
 import { newShape } from '../shapeRules'
 import { CUT_FAILED, DEGRADE_MS, forgetCut, noteCutWork, reportCut, setCutDragging, setCutPreview, useCutState } from './cutStore'
 
+/** Every failure toast raised, by id: a repeated message replaces the one on screen, so what is up never counts past 1. */
+const raised = new Set<number>()
+useUI.subscribe((s, before) => {
+  for (const { id, message } of s.toasts) if (message === CUT_FAILED && !before.toasts.some((toast) => toast.id === id)) raised.add(id)
+})
+
 // The frames, by hand: each requestAnimationFrame waits in `frames` until the test runs it.
 let frames: FrameRequestCallback[] = []
 const runFrame = () => {
@@ -27,6 +33,7 @@ beforeEach(() => {
   doc.shapes.c = cut(0)
   useHouse.getState().load(doc)
   useUI.setState({ toasts: [] })
+  raised.clear()
   published = 0
 })
 afterEach(() => {
@@ -119,14 +126,14 @@ describe('a shape drag (SPEC v10 Q18)', () => {
 })
 
 describe('a cut that could not be made (SPEC v10 Q19)', () => {
-  const toasts = () => useUI.getState().toasts.filter((toast) => toast.message === CUT_FAILED).length
+  const toasts = () => raised.size
 
   it('marks the cutter failed and toasts once per failing cutter until its cut works again', () => {
     reportCut('wall a', ['c'])
     reportCut('wall b', ['c'])
     expect([...useCutState.getState().failed]).toEqual(['c'])
     expect(toasts()).toBe(1)
-    useUI.setState({ toasts: [] })
+    raised.clear()
     // Still failing on wall b.
     reportCut('wall a', [])
     expect(useCutState.getState().failed.has('c')).toBe(true)

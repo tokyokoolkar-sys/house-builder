@@ -52,7 +52,7 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   useEffect(() => () => solid.dispose(), [solid])
   useEffect(() => () => drawn.dispose(), [drawn])
   useEffect(() => () => edges?.dispose(), [edges])
-  const shown = useCutGeometry(shapeCutKey(shape), drawn, pose)
+  const carved = useCutGeometry(shapeCutKey(shape), drawn, pose)
   const failed = useCutFailed(shape.id)
 
   const cut = shape.mode === 'cut'
@@ -68,7 +68,7 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   return (
     <group matrix={pose} matrixAutoUpdate={false}>
       <mesh
-        geometry={shown}
+        geometry={carved}
         material={cut ? ghostMaterial : wallMaterial(shape.finish)}
         castShadow={!cut}
         receiveShadow={!cut}
