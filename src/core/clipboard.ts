@@ -3,7 +3,7 @@
 import { sizeProblem } from '../features/openings/placement'
 import { GROUND_LEVEL_ID } from './constants'
 import { emptyDoc } from './doc'
-import { extractGroup, isEmptyClip, type Clip } from './group'
+import { clipShapes, extractGroup, isEmptyClip, type Clip } from './group'
 import { cancelPlacing, startPlacing, usePlacing } from './groupActions'
 import { levelIndex } from './levels'
 import { parseDoc } from './save'
@@ -15,11 +15,14 @@ import { useUI } from './ui'
 export type LoneOpening = OpeningSpec & Pick<Opening, 'flip' | 'frame' | 'leaf'>
 export type Parsed = { clip: Clip } | { opening: LoneOpening }
 
-const HEADER = { houseBuilderClip: 1, docVersion: 6 } as const
+/** Since v10 the clipboard can hold free shapes, which only a version 7 save has. */
+const HEADER = { houseBuilderClip: 1, docVersion: 7 } as const
 const NOTHING = 'Nothing to paste'
 /** No wall is this tall, so no pasted door or window needs to be. */
 const MAX_PASTED_HEIGHT = 100
-const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms'] as const
+const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms', 'shapes'] as const
+/** Kinds a clip copied before they existed leaves out: none of them, then. */
+const NEWER_KINDS: readonly (typeof KINDS)[number][] = ['shapes']
 
 const leftOutMessage = (n: number) =>
   n === 1 ? "1 door or window left out: its wall wasn't selected" : `${n} doors and windows left out: their walls weren't selected`
@@ -73,7 +76,7 @@ function readClip(value: unknown): Clip | null {
   if (!isObject(value) || !isObject(value.wallTops) || !Array.isArray(value.levels)) return null
   const lists = {} as Record<(typeof KINDS)[number], Fields[]>
   for (const kind of KINDS) {
-    const list = value[kind]
+    const list = value[kind] ?? (NEWER_KINDS.includes(kind) ? [] : undefined)
     if (!Array.isArray(list) || !list.every((one) => isObject(one) && typeof one.id === 'string')) return null
     if (new Set(list.map((one: Fields) => one.id)).size !== list.length) return null
     lists[kind] = list
@@ -119,10 +122,11 @@ function readClip(value: unknown): Clip | null {
     stairs: Object.values(doc.stairs),
     voids: Object.values(doc.voids),
     rooms: Object.values(doc.rooms),
+    shapes: Object.values(doc.shapes),
     wallTops,
     customColors: doc.customColors,
   }
-  const standing = [clip.walls, clip.floors, clip.roofs, clip.columns, clip.stairs, clip.voids, clip.rooms].flat()
+  const standing = [clip.walls, clip.floors, clip.roofs, clip.columns, clip.stairs, clip.voids, clip.rooms, clipShapes(clip)].flat()
   if (standing.length === 0 || !standing.every((one) => levelIds.has(one.levelId))) return null
   return clip
 }
@@ -214,7 +218,7 @@ export function duplicate(): void {
 /** Every object of every level; openings come along with their walls (SPEC v8 Q11). */
 export function selectAll(): void {
   const { doc } = useHouse.getState()
-  const of = (kind: 'wall' | 'floor' | 'void' | 'roof' | 'column' | 'stair'): Selection[] =>
+  const of = (kind: 'wall' | 'floor' | 'void' | 'roof' | 'column' | 'stair' | 'shape'): Selection[] =>
     Object.keys(doc[`${kind}s`]).map((id) => ({ kind, id }))
   useUI.getState().setSelected([
     ...of('wall'),
@@ -224,6 +228,7 @@ export function selectAll(): void {
     ...of('column'),
     ...of('stair'),
     ...Object.values(doc.rooms).map(({ id, levelId, at }): Selection => ({ kind: 'room', id, levelId, at })),
+    ...of('shape'),
   ])
 }
 

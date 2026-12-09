@@ -59,7 +59,7 @@ beforeEach(() => {
 describe('the clipboard text', () => {
   it('comes back as the group that was copied', () => {
     const copy = copyText(house(), group)!
-    expect(JSON.parse(copy.text)).toMatchObject({ houseBuilderClip: 1, docVersion: 6 })
+    expect(JSON.parse(copy.text)).toMatchObject({ houseBuilderClip: 1, docVersion: 7 })
     expect(parseClip(copy.text)).toEqual({ clip: extractGroup(house(), group).clip })
   })
 

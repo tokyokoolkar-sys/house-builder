@@ -9,6 +9,7 @@ import {
   railingPart,
   roofEndsPart,
   roofSlopesPart,
+  shapePart,
   slabEdgePart,
   stairPart,
   wallBandPart,
@@ -72,8 +73,8 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
     case 'room':
       return part === 'floor' || part === 'ceiling' ? roomPart(selection, part) : null
     case 'shape':
-      // The brush takes shapes in a later v10 phase (SPEC v10 Q21); until then they are not paintable.
-      return null
+      // A solid is one part; a cut's finish is never shown, so the brush leaves it (SPEC v10 Q21).
+      return part === 'body' && doc.shapes[id]?.mode === 'solid' ? shapePart(id) : null
   }
 }
 

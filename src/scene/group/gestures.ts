@@ -147,8 +147,8 @@ export function createGestures(view: View) {
     const { selected } = useUI.getState()
     const picked = !tag ? undefined : 'selection' in tag ? tag.selection : point ? roomSelectionAt(doc, tag.room.levelId, point) : undefined
     const member = picked !== undefined && selected.some((one) => sameSelection(doc, one, picked))
-    // A lone opening, column or stair keeps its own drag, also where its small ring passes over it.
-    const ownDrag = member && selected.length === 1 && ['opening', 'column', 'stair'].includes(picked.kind)
+    // A lone opening, column, stair or shape keeps its own drag, also where its small ring passes over it.
+    const ownDrag = member && selected.length === 1 && ['opening', 'column', 'stair', 'shape'].includes(picked.kind)
     if (!(ownDrag && !press.shiftKey) && onRing(press)) return { kind: 'turn' }
     if (!tag) return { kind: 'box' }
     if (!picked) return null

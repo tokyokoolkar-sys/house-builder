@@ -1,8 +1,9 @@
 // The group's actions (SPEC v8 Q13–Q18), shared by the gizmo, the group card and the clipboard.
 import { create } from 'zustand'
+import { shapePlanCorners } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
 import { SLAB_THICKNESS } from './constants'
-import { extractGroup, insertClip, isEmptyClip, type Clip, type InsertOptions, type Placement } from './group'
+import { clipShapes, extractGroup, insertClip, isEmptyClip, type Clip, type InsertOptions, type Placement } from './group'
 import { stairFootprint } from './stairs'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Selection, Stair, Vec2 } from './types'
@@ -17,7 +18,7 @@ function stairCorners(clip: Clip, stair: Stair): Vec2[] {
   return level ? stairFootprint(stair, level.height + SLAB_THICKNESS) : [stair.at]
 }
 
-/** Every point of the clip's plan: wall curves, outlines, column feet, stair footprints, room pins. */
+/** Every point of the clip's plan: wall curves, outlines, column feet, stair footprints, room pins, the boxes round shapes. */
 export function clipPoints(clip: Clip): Vec2[] {
   return [
     ...clip.walls.flatMap((wall) => polyline(wall)),
@@ -27,6 +28,7 @@ export function clipPoints(clip: Clip): Vec2[] {
     ...clip.columns.map((c) => c.at),
     ...clip.stairs.flatMap((s) => stairCorners(clip, s)),
     ...clip.rooms.map((r) => r.at),
+    ...clipShapes(clip).flatMap(shapePlanCorners),
   ]
 }
 
