@@ -3,6 +3,7 @@
 // insertClip, so they share every rule: walls join what they land on, the joints they leave are
 // healed, and a change is all or nothing.
 import { gableFrame } from '../features/roofs/geometry'
+import { followWalls, isAttached, mirroredOnWall, type Attached } from '../features/shapes/attach'
 import { stairProblem } from '../features/stairs/stairRules'
 import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
@@ -34,6 +35,11 @@ export interface Clip {
   walls: Wall[]
   /** the openings of its walls (never an opening whose wall is not in the clip) */
   openings: Opening[]
+  /**
+   * The shapes attached to its walls (SPEC v10 Q14), which go where their wall goes, as its openings do; never one
+   * whose wall is not in the clip. A clip read back from the clipboard carries none yet.
+   */
+  attached?: Attached[]
   floors: FloorShape[]
   roofs: RoofShape[]
   columns: Column[]
@@ -61,6 +67,10 @@ export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Ext
   const wallIds = ids('wall')
   const walls = [...wallIds].filter((id) => has(doc.walls, id)).map((id) => structuredClone(doc.walls[id]))
   const openings = Object.values(doc.openings).filter((o) => wallIds.has(o.wallId)).map((o) => structuredClone(o))
+  // An attached shape travels with its wall, selected or not; selected without it, it stays on its wall.
+  const attached = Object.values(doc.shapes)
+    .filter((s): s is Attached => isAttached(s) && wallIds.has(s.attach.wallId))
+    .map((s) => structuredClone(s))
   const leftOut = [...ids('opening')].filter((id) => has(doc.openings, id) && !wallIds.has(doc.openings[id].wallId)).length
   const pick = <T>(record: Record<Id, T>, kind: Selection['kind']) =>
     [...ids(kind)].filter((id) => has(record, id)).map((id) => structuredClone(record[id]))
@@ -68,6 +78,7 @@ export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Ext
     levels: [],
     walls,
     openings,
+    attached,
     floors: pick(doc.floors, 'floor'),
     roofs: pick(doc.roofs, 'roof'),
     columns: pick(doc.columns, 'column'),
@@ -167,15 +178,27 @@ function placeStair(stair: Stair, placement: Placement): Stair {
   return { ...stair, at: placePoint(stair.at, placement), dir: dir as Stair['dir'] }
 }
 
-/** A wall and its openings in their new place. A mirrored wall is stored the other way round (SPEC v8 Q14). */
-function placeWallShape(wall: Wall, openings: Opening[], placement: Placement): { wall: Wall; openings: Opening[] } {
+/**
+ * A wall, its openings and its attached shapes in their new place. A mirrored wall is stored the other way round
+ * (SPEC v8 Q14).
+ */
+function placeWallShape(
+  wall: Wall,
+  openings: Opening[],
+  shapes: Attached[],
+  placement: Placement,
+): { wall: Wall; openings: Opening[]; shapes: Attached[] } {
   const a = placePoint(wall.a, placement)
   const b = placePoint(wall.b, placement)
-  if (!placement.mirror) return { wall: { ...wall, a, b }, openings }
+  if (!placement.mirror) return { wall: { ...wall, a, b }, openings, shapes }
   // Mirroring flips the bulge's sense and the sides; drawing it b→a flips both back, so each face
   // keeps its finish. Openings measure from the other end; the leaves stay on their face.
   const length = arcLength(wall)
-  return { wall: { ...wall, a: b, b: a }, openings: openings.map((o) => ({ ...o, offset: length - o.offset })) }
+  return {
+    wall: { ...wall, a: b, b: a },
+    openings: openings.map((o) => ({ ...o, offset: length - o.offset })),
+    shapes: shapes.map((s) => mirroredOnWall(s, length)),
+  }
 }
 
 export type InsertClipResult = { doc: HouseDoc; selected: Selection[] } | { error: string }
@@ -214,6 +237,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
       ends.push(old.a, old.b)
       delete next.walls[wall.id]
       for (const o of Object.values(next.openings)) if (o.wallId === wall.id) delete next.openings[o.id]
+      for (const s of Object.values(next.shapes)) if (s.attach?.wallId === wall.id) delete next.shapes[s.id]
     }
     for (const kind of ['floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms'] as const) {
       for (const one of clip[kind]) delete next[kind][one.id]
@@ -222,6 +246,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   }
 
   const selected: Selection[] = []
+  const carried: Id[] = []
   for (const original of clip.walls) {
     const id = newId(original.id)
     const wall: Wall = { ...structuredClone(original), id, levelId: level(original.levelId) }
@@ -233,12 +258,19 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     const openings = clip.openings
       .filter((o) => o.wallId === original.id)
       .map((o) => ({ ...structuredClone(o), id: newId(o.id), wallId: id }))
-    const placed = placeWallShape(wall, openings, placement)
+    const shapes = (clip.attached ?? [])
+      .filter((s) => s.attach.wallId === original.id)
+      .map((s): Attached => ({ ...structuredClone(s), id: newId(s.id), levelId: level(s.levelId), attach: { ...s.attach, wallId: id } }))
+    const placed = placeWallShape(wall, openings, shapes, placement)
     for (const o of placed.openings) next.openings[o.id] = o
+    for (const s of placed.shapes) next.shapes[s.id] = s
+    carried.push(...placed.shapes.map((s) => s.id))
     const pieces = placeWall(next, placed.wall)
     if ('error' in pieces) return pieces
     selected.push(...pieces.map((piece) => ({ kind: 'wall' as const, id: piece })))
   }
+  // They stand where their walls now are: moved, turned or mirrored with them.
+  followWalls(next, carried)
 
   const add = <K extends 'floors' | 'roofs' | 'columns' | 'stairs' | 'voids' | 'rooms'>(
     kind: K,

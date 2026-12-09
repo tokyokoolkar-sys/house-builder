@@ -164,5 +164,6 @@ export function setWallHeight(id: Id, height: number): void {
   commit('Wall height', (draft) => {
     draft.walls = plan.doc.walls
     draft.openings = plan.doc.openings
+    draft.shapes = plan.doc.shapes
   })
 }
