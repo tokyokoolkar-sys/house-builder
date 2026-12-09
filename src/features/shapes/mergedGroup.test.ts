@@ -6,6 +6,7 @@ import { LOT_HALF } from '../../core/constants'
 import { extractGroup, insertClip } from '../../core/group'
 import { stackTop } from '../../core/levels'
 import { parseDoc } from '../../core/save'
+import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Selection } from '../../core/types'
 import { docWith } from '../walls/testDocs'
 import { followWall, type Attached } from './attach'
@@ -107,5 +108,14 @@ describe('review fixes (2026-12-09)', () => {
     expect(read.shapes.f.at.x).toBe(LOT_HALF)
     expect(read.shapes.f.lift).toBe(0)
     expect(read.shapes.g.lift).toBe(stackTop(read))
+  })
+})
+
+describe('the history', () => {
+  it('records no undo step for a change that changes nothing', () => {
+    useHouse.getState().load(houseWithHole())
+    const before = useHouse.getState().past.length
+    useHouse.getState().commit('Turn shape', () => {})
+    expect(useHouse.getState().past.length).toBe(before)
   })
 })

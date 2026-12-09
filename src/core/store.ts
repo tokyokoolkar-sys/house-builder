@@ -65,6 +65,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     // Published docs are never mutated: the change happens on a copy.
     const draft = structuredClone(doc)
     mutate(draft)
+    // A change that changes nothing (a shape turned that its wall holds, say) is no undo step.
+    if (JSON.stringify(draft) === JSON.stringify(doc)) return
     const entry = { label, doc: structuredClone(doc) }
     set({ doc: draft, ...stacks([...past, entry].slice(-HISTORY_LIMIT), []) })
   },
