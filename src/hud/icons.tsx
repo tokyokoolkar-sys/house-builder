@@ -49,6 +49,11 @@ export const toolIcons: Record<ToolId, ReactNode> = {
       <path d="M3 20h5v-4h4v-4h4V8h5" />
     </Icon>
   ),
+  shape: (
+    <Icon>
+      <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5zM4 8.5l8 4.5 8-4.5M12 13v7" />
+    </Icon>
+  ),
 }
 
 export const cutawayIcons: Record<CutawayMode, ReactNode> = {

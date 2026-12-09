@@ -12,6 +12,7 @@ import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { createView } from '../../scene/group/view'
+import { newShape } from '../shapes/shapeRules'
 import { useCutStore } from './cutStore'
 import { addOpening, docWith } from './testDocs'
 import { WallsLayer } from './WallsLayer'
@@ -353,6 +354,24 @@ describe('dragging a dot', () => {
     await release()
     expect(doc().walls.n.b).toEqual({ x: 0, z: -2 })
     expect(labels()).toEqual(['Move wall point', 'Move wall point'])
+  })
+
+  it('carries a shape attached to a moved wall, in the same commit (SPEC v10 Q14)', async () => {
+    const initial = corner()
+    // A cut box in e, 2 m from its a end at the corner: the corner moves, so the box keeps its distance from b.
+    initial.shapes.hole = {
+      ...newShape('hole', 'ground', 'box', 'cut', { x: 0, z: -2 }),
+      size: { x: 1, y: 1, z: 0.17 },
+      attach: { wallId: 'e', offset: 2, side: 'left' },
+    }
+    await open(initial, ['n', 'e'])
+    await pressDot(CORNER)
+    await pull(CORNER, [0, -2])
+    await release()
+    expect(doc().walls.e.a).toEqual({ x: 0, z: -6 })
+    expect(doc().shapes.hole.attach).toEqual({ wallId: 'e', offset: 4, side: 'left' })
+    expect(doc().shapes.hole.at).toEqual({ x: 0, z: -2 })
+    expect(labels()).toEqual(['Move wall point'])
   })
 
   it('goes red over a move that would cut through a window, and changes nothing but a toast', async () => {

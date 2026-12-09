@@ -1,13 +1,15 @@
 // A see-through stand-in for a group at a new place (SPEC v8 Q15, Q16), shared by the gizmo's drag
 // and the clipboard's paste: walls as full-height slabs, outlines as thin plates, columns and stair
-// feet as posts. Pop colour when it can go there, red when it cannot. It never takes the pointer.
-import { useMemo } from 'react'
-import { BoxGeometry, DoubleSide, MeshBasicMaterial } from 'three'
+// feet as posts, free shapes as their own solids (SPEC v10 Q21). Pop colour when it can go there, red
+// when it cannot. It never takes the pointer.
+import { useEffect, useMemo } from 'react'
+import { BoxGeometry, DoubleSide, MeshBasicMaterial, type Matrix4 } from 'three'
 import { COLOR_INVALID, COLOR_POP, WALL_THICKNESS } from '../core/constants'
-import { placePoint, type Clip, type Placement } from '../core/group'
+import { clipShapes, placedShape, placePoint, type Clip, type Placement } from '../core/group'
 import { levelBase, levelHeight, levelIndex } from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Id, Vec2 } from '../core/types'
+import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
 
 const noRaycast = () => null
@@ -68,6 +70,19 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
     return out
   }, [clip, placement, levels, doc])
 
+  // A shape's own solid, built again only when a mirror would flip a prism's outline.
+  const mirror = placement.mirror
+  const solids = useMemo(() => clipShapes(clip).map((shape) => shapeLocalGeometry(placedShape(shape, { centre: { x: 0, z: 0 }, mirror }))), [clip, mirror])
+  useEffect(() => () => solids.forEach((solid) => solid.dispose()), [solids])
+  const poses = useMemo(
+    () =>
+      clipShapes(clip).map((shape): Matrix4 => {
+        const level = levels?.[shape.levelId] ?? shape.levelId
+        return freeShapePose(placedShape(shape, placement), levelIndex(doc, level) < 0 ? 0 : levelBase(doc, level))
+      }),
+    [clip, placement, levels, doc],
+  )
+
   return (
     <group>
       {slabs.map(({ from, to, bottom, height, thickness }, i) => {
@@ -85,6 +100,17 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
           />
         )
       })}
+      {solids.map((solid, i) => (
+        <mesh
+          key={`shape:${i}`}
+          geometry={solid}
+          material={invalid ? materials.invalid : materials.valid}
+          matrix={poses[i]}
+          matrixAutoUpdate={false}
+          raycast={noRaycast}
+          renderOrder={5}
+        />
+      ))}
     </group>
   )
 }

@@ -1,8 +1,12 @@
 // Groups (SPEC v8): taking a set of objects out of the house, turning, mirroring or moving them,
 // and putting them back as if drawn there. Move, rotate, mirror, paste and duplicate all go through
 // insertClip, so they share every rule: walls join what they land on, the joints they leave are
-// healed, and a change is all or nothing.
+// healed, and a change is all or nothing. Free shapes go along since v10 (Q21).
 import { gableFrame } from '../features/roofs/geometry'
+import { followWalls, isAttached, mirroredOnWall, type Attached } from '../features/shapes/attach'
+import { shapePlace } from '../features/shapes/geometry'
+import { wrapAngle } from '../features/shapes/rings'
+import { liftMax } from '../features/shapes/shapeRules'
 import { stairProblem } from '../features/stairs/stairRules'
 import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
@@ -14,6 +18,7 @@ import type {
   ColorRef,
   Column,
   FloorShape,
+  FreeShape,
   HouseDoc,
   Id,
   Level,
@@ -34,17 +39,29 @@ export interface Clip {
   walls: Wall[]
   /** the openings of its walls (never an opening whose wall is not in the clip) */
   openings: Opening[]
+  /**
+   * The shapes attached to its walls (SPEC v10 Q14), which go where their wall goes, as its openings do; never one
+   * whose wall is not in the clip. A clip read back from the clipboard carries none yet.
+   */
+  attached?: Attached[]
+  /** those of `attached` that were selected themselves: their copies are selected too */
+  attachedSelected?: Id[]
   floors: FloorShape[]
   roofs: RoofShape[]
   columns: Column[]
   stairs: Stair[]
   voids: Void[]
   rooms: RoomFinish[]
+  /** free shapes (SPEC v10 Q21); a clip made by hand for walls alone (a junction's preview) may leave it out */
+  shapes?: FreeShape[]
   /** each tall wall's top in metres from its floor, for a house that lacks the level it reached */
   wallTops: Record<Id, number>
   /** the custom colours its finishes use */
   customColors: string[]
 }
+
+/** The clip's free shapes; none in a clip that leaves them out. */
+export const clipShapes = (clip: Clip): FreeShape[] => clip.shapes ?? []
 
 /** The objects in a group, by kind (walls also take their openings). */
 export interface Extracted {
@@ -61,6 +78,11 @@ export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Ext
   const wallIds = ids('wall')
   const walls = [...wallIds].filter((id) => has(doc.walls, id)).map((id) => structuredClone(doc.walls[id]))
   const openings = Object.values(doc.openings).filter((o) => wallIds.has(o.wallId)).map((o) => structuredClone(o))
+  // An attached shape travels with its wall, selected or not; selected without it, it stays on its wall.
+  const attached = Object.values(doc.shapes)
+    .filter((s): s is Attached => isAttached(s) && wallIds.has(s.attach.wallId))
+    .map((s) => structuredClone(s))
+  const selectedShapes = ids('shape')
   const leftOut = [...ids('opening')].filter((id) => has(doc.openings, id) && !wallIds.has(doc.openings[id].wallId)).length
   const pick = <T>(record: Record<Id, T>, kind: Selection['kind']) =>
     [...ids(kind)].filter((id) => has(record, id)).map((id) => structuredClone(record[id]))
@@ -68,12 +90,22 @@ export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Ext
     levels: [],
     walls,
     openings,
+    ...(attached.length ? { attached } : {}),
+    ...(attached.some((s) => selectedShapes.has(s.id)) ? { attachedSelected: attached.filter((s) => selectedShapes.has(s.id)).map((s) => s.id) } : {}),
     floors: pick(doc.floors, 'floor'),
     roofs: pick(doc.roofs, 'roof'),
     columns: pick(doc.columns, 'column'),
     stairs: pick(doc.stairs, 'stair'),
     voids: pick(doc.voids, 'void'),
     rooms: pick(doc.rooms, 'room'),
+    // An attached shape's stored place may lag its wall. It is copied where it stands, so that a copy
+    // taken without the wall (which loses the attachment) lands where the shape was.
+    // A shape on a selected wall travels in `attached` with it; listed here too it would be placed twice.
+    shapes: pick(doc.shapes, 'shape').filter((shape) => !shape.attach || !wallIds.has(shape.attach.wallId)).map((shape) => {
+      if (!shape.attach) return shape
+      const { at, yaw } = shapePlace(doc, shape)
+      return { ...shape, at, rotation: { ...shape.rotation, yaw } }
+    }),
     wallTops: Object.fromEntries(walls.filter((w) => w.heightTo !== undefined || w.height !== undefined).map((w) => [w.id, wallTop(doc, w)])),
     customColors: [],
   }
@@ -92,6 +124,7 @@ const clipObjects = (clip: Clip): { id: Id; levelId: Id }[] => [
   ...clip.stairs,
   ...clip.voids,
   ...clip.rooms,
+  ...clipShapes(clip),
 ]
 
 export const isEmptyClip = (clip: Clip) => clipObjects(clip).length === 0
@@ -166,15 +199,48 @@ function placeStair(stair: Stair, placement: Placement): Stair {
   return { ...stair, at: placePoint(stair.at, placement), dir: dir as Stair['dir'] }
 }
 
-/** A wall and its openings in their new place. A mirrored wall is stored the other way round (SPEC v8 Q14). */
-function placeWallShape(wall: Wall, openings: Opening[], placement: Placement): { wall: Wall; openings: Opening[] } {
+/**
+ * A wall, its openings and its attached shapes in their new place. A mirrored wall is stored the other way round
+ * (SPEC v8 Q14).
+ */
+function placeWallShape(
+  wall: Wall,
+  openings: Opening[],
+  shapes: Attached[],
+  placement: Placement,
+): { wall: Wall; openings: Opening[]; shapes: Attached[] } {
   const a = placePoint(wall.a, placement)
   const b = placePoint(wall.b, placement)
-  if (!placement.mirror) return { wall: { ...wall, a, b }, openings }
+  if (!placement.mirror) return { wall: { ...wall, a, b }, openings, shapes }
   // Mirroring flips the bulge's sense and the sides; drawing it b→a flips both back, so each face
   // keeps its finish. Openings measure from the other end; the leaves stay on their face.
   const length = arcLength(wall)
-  return { wall: { ...wall, a: b, b: a }, openings: openings.map((o) => ({ ...o, offset: length - o.offset })) }
+  return {
+    wall: { ...wall, a: b, b: a },
+    openings: openings.map((o) => ({ ...o, offset: length - o.offset })),
+    shapes: shapes.map((s) => mirroredOnWall(s, length)),
+  }
+}
+
+/**
+ * A free shape in its new place (SPEC v10 Q21). Its centre moves as a point does, and a turn adds to its yaw (a
+ * positive angle turns +x toward +z, which is a negative yaw). A mirror mirrors its pose: every kind is the same
+ * across its own x (a prism once its outline is flipped there), so the mirrored shape is that flip and then a
+ * proper turn, whose yaw is the old one negated (and half a turn more for a mirror front to back), whose roll is
+ * negated and whose pitch stays.
+ */
+export function placedShape(shape: FreeShape, placement: Placement): FreeShape {
+  const { mirror, angle = 0 } = placement
+  const { yaw, pitch, roll } = shape.rotation
+  const mirrored = mirror === 'x' ? -yaw : mirror === 'z' ? Math.PI - yaw : yaw
+  const placed: FreeShape = {
+    ...shape,
+    at: placePoint(shape.at, placement),
+    rotation: { yaw: wrapAngle(mirrored - angle), pitch, roll: mirror ? -roll + 0 : roll },
+  }
+  if (mirror && shape.outline) placed.outline = shape.outline.map(({ x, z }) => ({ x: -x + 0, z }))
+  // An attached shape's `attach` is left as it is: insertClip carries it with its wall or leaves it on it.
+  return placed
 }
 
 export type InsertClipResult = { doc: HouseDoc; selected: Selection[] } | { error: string }
@@ -213,16 +279,43 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
       ends.push(old.a, old.b)
       delete next.walls[wall.id]
       for (const o of Object.values(next.openings)) if (o.wallId === wall.id) delete next.openings[o.id]
+      for (const s of Object.values(next.shapes)) if (s.attach?.wallId === wall.id) delete next.shapes[s.id]
     }
     for (const kind of ['floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms'] as const) {
       for (const one of clip[kind]) delete next[kind][one.id]
     }
+    // A shape moved without its wall stays on it (below), so it stays in the house through the heal, which
+    // re-homes it if its wall is joined into another.
+    for (const shape of clipShapes(clip)) if (!(shape.attach && !options.freshIds)) delete next.shapes[shape.id]
     healJoints(next, ends)
   }
 
   const selected: Selection[] = []
+  const wallIds = new Map(clip.walls.map((wall) => [wall.id, newId(wall.id)]))
+  // Shapes go in before the walls, an attached one on its wall's new id, so that a wall placed after them finds them.
+  const shapes: Selection[] = []
+  for (const original of clipShapes(clip)) {
+    if (original.attach && !options.freshIds) {
+      // Moved without its wall, it stays on it as it was, or as the heal above re-homed it.
+      if (!next.shapes[original.id]) next.shapes[original.id] = structuredClone(doc.shapes[original.id] ?? original)
+      shapes.push({ kind: 'shape', id: original.id })
+      continue
+    }
+    const shape = placedShape({ ...structuredClone(original), id: newId(original.id), levelId: level(original.levelId) }, placement)
+    // A free shape's centre stays on the lot (SPEC v10 Q23); an attached one stands where its wall has it.
+    // Its wall is not in the clip (extractGroup sends those in `attached`): moved, it stays on its wall; a copy
+    // comes off it, where the original stood (extractGroup wrote that place into it).
+    if (shape.attach && options.freshIds) delete shape.attach
+    if (!shape.attach && !onLot(shape.at)) return { error: OFF_LOT }
+    // Pasted onto a higher level it may stand over the top of the house: it is lowered to it (SPEC v10 Q23).
+    shape.lift = Math.min(shape.lift, liftMax(next, shape))
+    next.shapes[shape.id] = shape
+    shapes.push({ kind: 'shape', id: shape.id })
+  }
+
+  const carried: Id[] = []
   for (const original of clip.walls) {
-    const id = newId(original.id)
+    const id = wallIds.get(original.id)!
     const wall: Wall = { ...structuredClone(original), id, levelId: level(original.levelId) }
     if (wall.heightTo !== undefined && levelIndex(next, wall.heightTo) < 0) {
       // The level it reached is not in this house: it keeps its height in metres (SPEC v8 Q26).
@@ -232,12 +325,22 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     const openings = clip.openings
       .filter((o) => o.wallId === original.id)
       .map((o) => ({ ...structuredClone(o), id: newId(o.id), wallId: id }))
-    const placed = placeWallShape(wall, openings, placement)
+    const onWallOriginals = (clip.attached ?? []).filter((s) => s.attach.wallId === original.id)
+    const onWallIds = onWallOriginals.map((s) => s.id)
+    const onWall = onWallOriginals
+      .map((s): Attached => ({ ...structuredClone(s), id: newId(s.id), levelId: level(s.levelId), attach: { ...s.attach, wallId: id } }))
+    const placed = placeWallShape(wall, openings, onWall, placement)
     for (const o of placed.openings) next.openings[o.id] = o
+    for (const s of placed.shapes) next.shapes[s.id] = s
+    carried.push(...placed.shapes.map((s) => s.id))
+    const picked = new Set(clip.attachedSelected ?? [])
+    shapes.push(...onWall.filter((_, i) => picked.has(onWallIds[i])).map((s) => ({ kind: 'shape' as const, id: s.id })))
     const pieces = placeWall(next, placed.wall)
     if ('error' in pieces) return pieces
     selected.push(...pieces.map((piece) => ({ kind: 'wall' as const, id: piece })))
   }
+  // They stand where their walls now are: moved, turned or mirrored with them.
+  followWalls(next, carried)
 
   const add = <K extends 'floors' | 'roofs' | 'columns' | 'stairs' | 'voids' | 'rooms'>(
     kind: K,
@@ -263,6 +366,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     add('stairs', (s) => placeStair(s, placement)) ??
     add('rooms', (r) => ({ ...r, at: placePoint(r.at, placement) }))
   if (problem) return { error: problem }
+  selected.push(...shapes)
 
   for (const stair of Object.values(next.stairs)) {
     if (!selected.some((s) => s.kind === 'stair' && s.id === stair.id)) continue

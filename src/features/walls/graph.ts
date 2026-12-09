@@ -4,6 +4,7 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
+import { followWall, followWalls, freed, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
 import { bendsWithWall, flatOpeningFits } from './wallMath'
@@ -28,8 +29,8 @@ const TALL_HERE = 'A tall wall already stands here'
 const MIN_JUNCTION_ANGLE = Math.PI / 6
 const ANGLE_SLACK = 1e-9
 
-/** Walls and openings are replaced, never edited, so shallow copies leave the given doc alone. */
-const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings } })
+/** Walls, openings and shapes are replaced, never edited, so shallow copies leave the given doc alone. */
+const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings }, shapes: { ...doc.shapes } })
 
 const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
   Object.values(doc.openings).filter((o) => o.wallId === wallId)
@@ -45,9 +46,9 @@ export function wallsMeeting(doc: HouseDoc, wall: Wall): Wall[] {
 
 /**
  * Splits one wall of `doc` (a working copy) at those of `points` that lie
- * strictly inside it, moving its openings onto the pieces, and gives the pieces'
- * ids from a to b. Null, with nothing changed, if a split would fall inside an
- * opening.
+ * strictly inside it, moving its openings and attached shapes onto the pieces, and
+ * gives the pieces' ids from a to b. Null, with nothing changed, if a split would
+ * fall inside an opening.
  */
 export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | null {
   const length = arcLength(wall)
@@ -79,6 +80,11 @@ export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): I
     // An offset before the wall (only a hand-edited file) stays on the first piece.
     const i = Math.max(0, piece)
     doc.openings[opening.id] = { ...opening, wallId: ids[i], offset: opening.offset - starts[i] }
+  }
+  // An attached shape goes to the piece holding its offset, as an opening does (SPEC v10 Q14).
+  for (const shape of shapesOn(doc, wall.id)) {
+    const i = Math.max(0, starts.findLastIndex((start) => start <= shape.attach.offset))
+    doc.shapes[shape.id] = followWall(doc, onWallAt(shape, ids[i], shape.attach.offset - starts[i]))
   }
   return ids
 }
@@ -206,15 +212,21 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
   if (!pieces) return { error: BLOCKED }
 
   const covered = new Set(pieces.filter((id) => isCovered(next.walls[id], others)))
-  if (covered.size === 0) return edited(doc, next)
-  if (Object.values(next.openings).some((o) => covered.has(o.wallId))) return { error: SWALLOWED }
-  for (const id of covered) delete next.walls[id]
-  const heir = pieces.find((id) => !covered.has(id))
-  if (heir && covered.has(wallId)) {
-    next.walls[wallId] = { ...next.walls[heir], id: wallId }
-    delete next.walls[heir]
-    for (const opening of openingsOn(next, heir)) next.openings[opening.id] = { ...opening, wallId }
+  if (covered.size > 0) {
+    if (Object.values(next.openings).some((o) => covered.has(o.wallId))) return { error: SWALLOWED }
+    // A shape on a stretch that another wall already draws stays where it stands, attached to nothing.
+    for (const id of covered) for (const shape of shapesOn(next, id)) next.shapes[shape.id] = freed(next, shape)
+    for (const id of covered) delete next.walls[id]
+    const heir = pieces.find((id) => !covered.has(id))
+    if (heir && covered.has(wallId)) {
+      next.walls[wallId] = { ...next.walls[heir], id: wallId }
+      delete next.walls[heir]
+      for (const opening of openingsOn(next, heir)) next.openings[opening.id] = { ...opening, wallId }
+      for (const shape of shapesOn(next, heir)) next.shapes[shape.id] = onWallAt(shape, wallId, shape.attach.offset)
+    }
   }
+  // The shapes keep their offsets, as the openings do, and stand where the bent wall now puts them.
+  for (const id of new Set([wallId, ...pieces])) followWalls(next, shapesOn(next, id).map((shape) => shape.id))
   return edited(doc, next)
 }
 

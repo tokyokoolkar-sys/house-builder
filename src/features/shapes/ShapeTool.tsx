@@ -1,0 +1,129 @@
+// The shape tool (SPEC v10 Q5, Q6, Q13, Q15): a click places the card's 1 m shape, a Cut box over a wall drops into
+// it, and the knife draws on wall faces. A faint ghost shows what a click would place. Escape gives up a knife
+// outline, else leaves the tool. Mounted only while the tool is active.
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useRef, useState } from 'react'
+import { Ray, Vector3 } from 'three'
+import { useActiveLevel } from '../../core/levels'
+import { onLot } from '../../core/pullEdge'
+import { shapeStep, snapToGrid } from '../../core/snap'
+import { useHouse } from '../../core/store'
+import { useToolKey } from '../../core/toolKeys'
+import type { FreeShape, Id, ShapeMode, Vec2 } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { useGroundPointer } from '../../scene/groundPointer'
+import { useWallPointer } from '../walls/wallPointer'
+import type { WallHit } from '../walls/wallMath'
+import { KnifeTool } from './knife/KnifeTool'
+import { knifeBackspace, knifeClick, knifeEnter, knifeEscape, knifeHover, resetKnife, useKnife } from './knife/knifeStore'
+import { ShapeGhost } from './ShapeGhost'
+import { newShape, placeShape } from './shapeRules'
+import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
+import { placeWallBox, wallSnapBox } from './wallSnap'
+
+/** A left click that travelled further than this was a camera drag, not a placement. */
+const CLICK_SLOP_PX = 4
+const GHOST_ID = 'shape-tool-ghost'
+
+/** Where the pointer is: over a wall of the active level (`y` from its floor), or over the ground, and its ray. */
+interface Sample {
+  hit: WallHit | null
+  ground: Vec2 | null
+  ray: Ray
+}
+
+interface Ghost {
+  shape: FreeShape
+  refused: boolean
+}
+
+/** Only a Cut box drops into a wall; solids and the other kinds never snap to one (SPEC v10 Q13). */
+const snapsIntoWalls = (kind: ShapeToolKind, mode: ShapeMode) => kind === 'box' && mode === 'cut'
+
+/** The shape a click at `sample` would place, on the point grid; refused off the lot. */
+function placing({ hit, ground }: Sample, levelId: Id, kind: Exclude<ShapeToolKind, 'knife'>, mode: ShapeMode): Ghost | null {
+  const { doc } = useHouse.getState()
+  if (hit && snapsIntoWalls(kind, mode)) {
+    const box = wallSnapBox(doc, hit, GHOST_ID, shapeStep())
+    return box && { shape: box, refused: false }
+  }
+  // Over a wall, a solid stands where the pointer meets the wall, not on the floor somewhere behind it.
+  const point = hit?.point ?? ground
+  if (!point) return null
+  const at = snapToGrid(point, shapeStep())
+  return { shape: newShape(GHOST_ID, levelId, kind, mode, at), refused: !onLot(at) }
+}
+
+export function ShapeTool() {
+  // Shapes stand on the active level: its floor is the plane the tool works on.
+  const active = useActiveLevel()
+  const kind = useShapeTool((s) => s.kind)
+  const camera = useThree((s) => s.camera)
+  const [ghost, setGhost] = useState<Ghost | null>(null)
+  // The handlers read the ghost shown last, so that a move to the same snapped spot re-renders nothing.
+  const shown = useRef<Ghost | null>(null)
+  const show = (next: Ghost | null) => {
+    const same = next && shown.current && next.refused === shown.current.refused && JSON.stringify(next.shape) === JSON.stringify(shown.current.shape)
+    if (same || (!next && !shown.current)) return
+    shown.current = next
+    setGhost(next)
+  }
+
+  // Another kind, another level, a house changed under it (an undo, say) or leaving the tool drops a half-drawn
+  // outline: its points were measured on the face as it was.
+  const doc = useHouse((s) => s.doc)
+  useEffect(() => resetKnife, [kind, active.id, doc])
+
+  // Wall moves carry no ray: it is the camera's, through the point the pointer met the wall at.
+  const rayTo = (hit: WallHit): Ray => {
+    const from = camera.getWorldPosition(new Vector3())
+    const to = new Vector3(hit.point.x, active.base + hit.y, hit.point.z)
+    return new Ray(from, to.sub(from).normalize())
+  }
+
+  const hover = (sample: Sample) => {
+    const tool = useShapeTool.getState()
+    if (tool.kind === 'knife') return knifeHover(sample)
+    show(placing(sample, active.id, tool.kind, tool.mode))
+  }
+  const click = (sample: Sample, travelled: number) => {
+    if (travelled > CLICK_SLOP_PX) return
+    const { kind: chosen, mode } = useShapeTool.getState()
+    if (chosen === 'knife') return knifeClick(sample)
+    if (sample.hit && snapsIntoWalls(chosen, mode)) placeWallBox(sample.hit)
+    else placeShape(sample.hit?.point ?? sample.ground!, chosen, mode)
+  }
+
+  useGroundPointer(active.base, {
+    onMove: (point, event) => hover({ hit: null, ground: point, ray: event.ray }),
+    onClick: (point, event) => click({ hit: null, ground: point, ray: event.ray }, event.delta),
+  })
+  // Over a wall the walls take the pointer, so the ground does not hear it.
+  useWallPointer(true, {
+    onMove: (hit) => {
+      if (hit) return hover({ hit, ground: null, ray: rayTo(hit) })
+      // Off a wall onto the ground, the ground's move follows at once; off it onto nothing, the ghost goes.
+      show(null)
+      if (!useKnife.getState().outline) useKnife.setState({ cursor: null })
+    },
+    onClick: (hit, event) => click({ hit, ground: null, ray: event.ray }, event.delta),
+  })
+
+  // Moves stop at the HUD and off the canvas: there, nothing would be placed, so nothing is shown.
+  useFrame(() => {
+    if (useUI.getState().pointerWorld !== null) return
+    show(null)
+    if (useKnife.getState().cursor) useKnife.setState({ cursor: null })
+  })
+
+  useToolKey('Escape', () => {
+    // A second Escape leaves the tool, as the first left the outline.
+    if (!knifeEscape()) useUI.getState().setTool('select')
+    return true
+  })
+  useToolKey('Enter', knifeEnter)
+  useToolKey('Backspace', knifeBackspace)
+
+  if (kind === 'knife') return <KnifeTool />
+  return ghost ? <ShapeGhost shape={ghost.shape} invalid={ghost.refused} /> : null
+}

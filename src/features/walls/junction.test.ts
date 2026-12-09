@@ -330,14 +330,14 @@ describe('moveJunction: the walls left behind', () => {
 })
 
 describe('moveJunction: one change', () => {
-  it('writes walls and openings only, leaves the given doc alone, and is one commit', () => {
+  it('writes walls, openings and attached shapes only, leaves the given doc alone, and is one commit', () => {
     const doc = addOpening(house(), 'd', 'n', 2)
     doc.floors.f = { id: 'f', levelId: 'ground', nodes: [at(0, 0), at(4, 0), at(4, 3)], height: 0, finish: { kind: 'oak', color: 'sand' }, sideFinish: { kind: 'plaster', color: 'chalk' } }
     const before = JSON.stringify(doc)
     const after = moved(doc, at(0, 0), at(-1, -1))
     expect(JSON.stringify(doc)).toBe(before)
     for (const key of Object.keys(doc) as (keyof HouseDoc)[]) {
-      if (key !== 'walls' && key !== 'openings') expect(after[key]).toBe(doc[key])
+      if (key !== 'walls' && key !== 'openings' && key !== 'shapes') expect(after[key]).toBe(doc[key])
     }
 
     useHouse.getState().load(doc)

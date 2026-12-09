@@ -1,0 +1,224 @@
+// The selected shape's rings in edit mode (SPEC v10 Q12): drag one round to turn the shape about that ring's axis,
+// in 15° steps (Shift: 0.1°). The shape shows the turn through the shape drag store and the release commits it,
+// "Turn shape"; Escape, a lost pointer or a house changed since the press give it up. Each ring is drawn by the
+// group's TurnRing laid across its axis, and taken hold of within a few pixels of it on screen, as the group's is.
+import { useThree, type ThreeEvent } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Plane, Vector3, type Camera, type Intersection, type Mesh, type Raycaster } from 'three'
+import { useLevelPlace } from '../../core/levels'
+import { useHouse } from '../../core/store'
+import { useToolKey } from '../../core/toolKeys'
+import type { FreeShape, HouseDoc } from '../../core/types'
+import { turnDegrees } from '../../scene/group/math'
+import { TurnRing } from '../../scene/group/TurnRing'
+import { angleOnRing, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing } from './rings'
+import { endShapeDrag, previewShape } from './shapeDrag'
+
+/** how near the pointer has to be to a ring to take hold of it, as for the group's ring */
+const RING_REACH_PX = 8
+/** the ring is measured on screen as this many straight pieces */
+const RING_STEPS = 64
+/** a press that travelled no further than this is a click, not a drag */
+const CLICK_SLOP_PX = 4
+/**
+ * Seen this edge-on or more (the cosine between the view and the ring's axis), a ring is close to a line on screen
+ * and the pointer's point on its plane runs off to the horizon: it then turns by the pointer's travel along it.
+ */
+const EDGE_ON = 0.25
+/** radians, to measure the ring's direction on screen where it was taken */
+const TANGENT_STEP = 0.01
+/** what the far half of a ring is marked down by, in pixels: seen edge-on it lies over the near half, which is meant */
+const FAR_HALF_PX = 1
+/** where the ring runs at the eye there is no telling which way the pointer means: no hold under this, in pixels a radian */
+const MIN_TANGENT_PX = 2
+
+interface Pixel {
+  x: number
+  y: number
+}
+
+const seen = new Vector3()
+
+/** Where a world point shows on the canvas, in pixels; null behind the camera. */
+function onScreen(point: Vector3, camera: Camera, { width, height }: { width: number; height: number }): Pixel | null {
+  if (seen.copy(point).applyMatrix4(camera.matrixWorldInverse).z >= 0) return null
+  seen.copy(point).project(camera)
+  return { x: ((seen.x + 1) / 2) * width, y: ((1 - seen.y) / 2) * height }
+}
+
+/** The angle round the ring whose point shows nearest `at`, and how many pixels away; null when none of it shows. */
+function nearestOnScreen(ring: ShapeRing, basis: ReturnType<typeof ringBasis>, camera: Camera, size: { width: number; height: number }, at: Pixel) {
+  const step = (Math.PI * 2) / RING_STEPS
+  const toCentre = camera.position.distanceTo(ring.centre as Vector3)
+  let best: { t: number; pixels: number; rank: number } | null = null
+  let previous: Pixel | null = null
+  for (let i = 0; i <= RING_STEPS; i++) {
+    const point = onScreen(ringPoint(ring, basis, i * step), camera, size)
+    if (point && previous) {
+      const [dx, dy] = [point.x - previous.x, point.y - previous.y]
+      const length = dx * dx + dy * dy
+      const s = length === 0 ? 0 : Math.min(1, Math.max(0, ((at.x - previous.x) * dx + (at.y - previous.y) * dy) / length))
+      const pixels = Math.hypot(at.x - previous.x - s * dx, at.y - previous.y - s * dy)
+      const t = (i - 1 + s) * step
+      const rank = pixels + (camera.position.distanceTo(ringPoint(ring, basis, t)) > toCentre ? FAR_HALF_PX : 0)
+      if (!best || rank < best.rank) best = { t, pixels, rank }
+    }
+    previous = point
+  }
+  return best
+}
+
+interface Session {
+  end: (commit: boolean) => void
+  /** the press, in client pixels */
+  from: Pixel
+  moved: boolean
+  /** the house the drag began on: if it changes (an undo, say), the drag no longer means what it did */
+  doc: HouseDoc
+  /** the shape as stored at the press, which every step of the turn starts from */
+  shape: FreeShape
+  /** the angle round the ring's plane where the press took hold; null for a ring seen edge-on */
+  start: number | null
+  /** for a ring seen edge-on: its direction on screen where it was taken, in pixels a radian */
+  tangent: Pixel | null
+  degrees: number
+}
+
+function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
+  const get = useThree((s) => s.get)
+  const session = useRef<Session | null>(null)
+  const [hovered, setHovered] = useState(false)
+  const [held, setHeld] = useState<number | null>(null)
+  const basis = useMemo(() => ringBasis(ring.normal), [ring.normal])
+  const plane = useMemo(
+    () => new Plane().setFromNormalAndCoplanarPoint(new Vector3(ring.normal.x, ring.normal.y, ring.normal.z), new Vector3(ring.centre.x, ring.centre.y, ring.centre.z)),
+    [ring.normal, ring.centre],
+  )
+
+  // Handles are drawn over everything, so they are picked before everything; among the rings the nearest on screen wins.
+  const raycast = useMemo(
+    () =>
+      function (this: Mesh, raycaster: Raycaster, intersects: Intersection[]) {
+        const { camera } = raycaster
+        if (!camera) return
+        const { size } = get()
+        const pointer = onScreen(raycaster.ray.at(1, new Vector3()), camera, size)
+        const near = pointer && nearestOnScreen(ring, basis, camera, size, pointer)
+        if (!near || near.pixels > RING_REACH_PX) return
+        intersects.push({ distance: near.pixels / 1e5, point: ringPoint(ring, basis, near.t), object: this })
+      },
+    [get, ring, basis],
+  )
+
+  // Unmounting (leaving edit mode, deselecting, the shape gone) abandons a turn.
+  useEffect(() => () => session.current?.end(false), [])
+  useToolKey('Escape', () => {
+    if (!session.current) return false
+    session.current.end(false)
+    return true
+  })
+
+  const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    // The other buttons belong to the camera.
+    if (event.button !== 0) return
+    event.stopPropagation()
+    session.current?.end(false)
+    let start: number | null = null
+    let tangent: Pixel | null = null
+    if (Math.abs(event.ray.direction.dot(plane.normal)) >= EDGE_ON) {
+      const on = event.ray.intersectPlane(plane, new Vector3())
+      if (!on) return
+      start = angleOnRing(ring, basis, on)
+    } else {
+      const t = angleOnRing(ring, basis, event.point)
+      const { size } = get()
+      const here = onScreen(ringPoint(ring, basis, t), event.camera, size)
+      const ahead = onScreen(ringPoint(ring, basis, t + TANGENT_STEP), event.camera, size)
+      if (!here || !ahead) return
+      tangent = { x: (ahead.x - here.x) / TANGENT_STEP, y: (ahead.y - here.y) / TANGENT_STEP }
+      if (Math.hypot(tangent.x, tangent.y) < MIN_TANGENT_PX) return
+    }
+    const target = event.target as Element
+    target.setPointerCapture(event.pointerId)
+
+    const end = (commit: boolean) => {
+      const current = session.current
+      if (!current) return
+      session.current = null
+      window.removeEventListener('pointerup', released)
+      window.removeEventListener('pointercancel', cancelled)
+      if (target.hasPointerCapture?.(event.pointerId)) target.releasePointerCapture(event.pointerId)
+      setHeld(null)
+      endShapeDrag(commit && useHouse.getState().doc === current.doc)
+    }
+    // On the window, so a release anywhere ends the turn, even above the horizon.
+    const released = (up: PointerEvent) => {
+      if (up.button === 0) end(true)
+    }
+    const cancelled = () => end(false)
+    window.addEventListener('pointerup', released)
+    window.addEventListener('pointercancel', cancelled)
+    session.current = { end, from: { x: event.clientX, y: event.clientY }, moved: false, doc: useHouse.getState().doc, shape, start, tangent, degrees: 0 }
+  }
+
+  const onPointerMove = (event: ThreeEvent<PointerEvent>) => {
+    event.stopPropagation()
+    const current = session.current
+    if (!current) return
+    // The button is no longer down (the release went unseen), or the house changed under the turn: give it up.
+    if (!(event.buttons & 1) || useHouse.getState().doc !== current.doc) return current.end(false)
+    current.moved ||= Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) > CLICK_SLOP_PX
+    if (!current.moved) return
+    let angle: number
+    if (current.tangent) {
+      const { x, y } = current.tangent
+      angle = ((event.clientX - current.from.x) * x + (event.clientY - current.from.y) * y) / (x * x + y * y)
+    } else {
+      const on = event.ray.intersectPlane(plane, new Vector3())
+      if (!on || current.start === null) return
+      angle = wrapAngle(angleOnRing(ring, basis, on) - current.start)
+    }
+    const degrees = turnDegrees(angle, event.shiftKey, false)
+    setHeld(degrees)
+    if (degrees === current.degrees) return
+    current.degrees = degrees
+    previewShape('turn', turnedShape(current.shape, ring.axis, (degrees * Math.PI) / 180))
+  }
+
+  return (
+    <>
+      <TurnRing
+        ring={{ centre: { x: ring.centre.x, z: ring.centre.z }, radius: ring.radius, y: ring.centre.y }}
+        lit={hovered || held !== null}
+        degrees={held}
+        axis={ring.normal}
+      />
+      <mesh
+        name={`ring:${ring.axis}`}
+        raycast={raycast}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerOver={(event) => {
+          event.stopPropagation()
+          setHovered(true)
+        }}
+        onPointerOut={() => setHovered(false)}
+        // The release and the click are the ring's too: the ground behind must not hear them.
+        onPointerUp={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
+      </mesh>
+    </>
+  )
+}
+
+/** Edit mode's rings for one shape selected alone. Mount it keyed by the shape, so a turn never carries over to another. */
+export function ShapeRings({ shape }: { shape: FreeShape }) {
+  const doc = useHouse((s) => s.doc)
+  const { relation } = useLevelPlace(shape.levelId)
+  // From the shape as stored: while one ring is held, they all stay where the turn began.
+  const rings = useMemo(() => shapeRings(doc, shape), [doc, shape])
+  if (relation === 'above') return null
+  return rings.map((ring) => <TurningRing key={ring.axis} ring={ring} shape={shape} />)
+}

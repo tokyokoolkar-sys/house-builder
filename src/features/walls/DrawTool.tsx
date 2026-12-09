@@ -39,6 +39,7 @@ function placeWalls(kind: DrawKind, { start, end }: Drag): void {
   useHouse.getState().commit(kind === 'wall' ? 'Draw wall' : 'Draw room', (draft) => {
     draft.walls = result.doc.walls
     draft.openings = result.doc.openings
+    draft.shapes = result.doc.shapes
   })
 }
 

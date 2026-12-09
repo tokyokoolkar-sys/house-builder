@@ -3,6 +3,7 @@ import {
   COLUMN_SECTIONS,
   CUSTOM_COLORS_MAX,
   FLOOR_FINISH_KINDS,
+  FREE_SHAPE_KINDS,
   GROUND_LEVEL_ID,
   MAX_LEVELS,
   MIN_SHAPE_NODES,
@@ -15,16 +16,23 @@ import {
   ROOF_SLAB_DEFAULT,
   ROOF_FINISH_KINDS,
   ROOF_STYLES,
+  SHAPE_MODES,
+  SHAPE_SIZE_MAX,
+  SHAPE_SIZE_MIN,
   SLAB_THICKNESS,
   STAIR_FINISH_KINDS,
   STORAGE_KEY,
   TRIM_FINISH_KINDS,
   WALL_FINISH_KINDS,
+  LOT_HALF,
   WALL_HEIGHT,
   WALL_THICKNESS,
   WINDOW_STYLES,
 } from './constants'
+import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
+import { isSimplePolygon } from './geometry'
+import { levelBase, stackTop } from './levels'
 import { useHouse } from './store'
 import type {
   ColorRef,
@@ -32,6 +40,7 @@ import type {
   Finish,
   FloorFinishKind,
   FloorShape,
+  FreeShape,
   HouseDoc,
   Id,
   Level,
@@ -40,6 +49,9 @@ import type {
   Panes,
   RoofShape,
   RoomFinish,
+  ShapeAttach,
+  ShapeSize,
+  ShapeTurn,
   Side,
   Stair,
   Vec2,
@@ -409,6 +421,80 @@ function room(f: Fields, id: string, path: string, context: Context): RoomFinish
   }
 }
 
+/** Sizes out of range are pulled back into it: a shape stays what it was, only within the limits. */
+const shapeLength = (value: unknown, path: string) => Math.min(SHAPE_SIZE_MAX, Math.max(SHAPE_SIZE_MIN, number(value, path)))
+
+function shapeSize(value: unknown, path: string): ShapeSize {
+  const s = object(value, path)
+  return { x: shapeLength(s.x, `${path}.x`), y: shapeLength(s.y, `${path}.y`), z: shapeLength(s.z, `${path}.z`) }
+}
+
+function shapeTurn(value: unknown, path: string): ShapeTurn {
+  const r = object(value, path)
+  return { yaw: number(r.yaw, `${path}.yaw`), pitch: number(r.pitch, `${path}.pitch`), roll: number(r.roll, `${path}.roll`) }
+}
+
+/** The wall a shape hangs on; undefined (the shape stays, free) when that wall is gone or on another level. */
+function shapeAttach(value: unknown, path: string, levelId: Id, walls: Record<Id, Wall>): ShapeAttach | undefined {
+  const f = object(value, path)
+  if (typeof f.wallId !== 'string') fail(`${path}.wallId`, 'a text id')
+  const attach: ShapeAttach = { wallId: f.wallId, offset: number(f.offset, `${path}.offset`), side: oneOf(f.side, SIDES, `${path}.side`) }
+  const wall = Object.hasOwn(walls, attach.wallId) ? walls[attach.wallId] : undefined
+  return wall?.levelId === levelId ? attach : undefined
+}
+
+function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<Id, Wall>): FreeShape {
+  const kind = oneOf(f.kind, FREE_SHAPE_KINDS, `${path}.kind`)
+  const read: FreeShape = {
+    id,
+    levelId,
+    kind,
+    mode: oneOf(f.mode, SHAPE_MODES, `${path}.mode`),
+    at: point(f.at, `${path}.at`),
+    lift: number(f.lift, `${path}.lift`),
+    size: shapeSize(f.size, `${path}.size`),
+    rotation: shapeTurn(f.rotation, `${path}.rotation`),
+    finish: wallFinish(f.finish, `${path}.finish`),
+  }
+  // Only a prism has an outline; any other kind's is dropped.
+  if (kind === 'prism') {
+    const nodes = outline(f.outline, `${path}.outline`)
+    if (!isSimplePolygon(nodes)) fail(`${path}.outline`, 'an outline that does not cross itself')
+    read.outline = nodes
+  }
+  if (f.attach !== undefined) {
+    const attach = shapeAttach(f.attach, `${path}.attach`, levelId, walls)
+    if (attach) read.attach = attach
+  }
+  return read
+}
+
+/**
+ * A saved shape out of its limits (SPEC v10 Q23) is pulled back in, as sizes are: lift 0..the top of the house,
+ * a free shape's centre on the lot, an attached one within its wall's length.
+ */
+function settleShapes(doc: HouseDoc): void {
+  const top = stackTop(doc)
+  const onLot = (v: number) => Math.min(LOT_HALF, Math.max(-LOT_HALF, v))
+  for (const shape of Object.values(doc.shapes)) {
+    shape.lift = Math.min(Math.max(0, top - levelBase(doc, shape.levelId)), Math.max(0, shape.lift))
+    shape.at = { x: onLot(shape.at.x), z: onLot(shape.at.z) }
+    if (shape.attach) shape.attach.offset = Math.min(arcLength(doc.walls[shape.attach.wallId]), Math.max(0, shape.attach.offset))
+  }
+}
+
+/** Since v7. A shape whose level is gone is dropped rather than failing the whole house. */
+function shapes(doc: Fields, { levelIds }: Context, walls: Record<Id, Wall>): Record<Id, FreeShape> {
+  const entries = Object.entries(object(doc.shapes, 'shapes')).flatMap(([key, value]) => {
+    const path = `shapes.${key}`
+    const f = object(value, path)
+    if (f.id !== key) fail(`${path}.id`, `"${key}"`)
+    if (typeof f.levelId !== 'string' || !levelIds.has(f.levelId)) return []
+    return [[key, shape(f, key, f.levelId, path, walls)] as const]
+  })
+  return Object.fromEntries(entries)
+}
+
 function customColors(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > CUSTOM_COLORS_MAX)
     fail('customColors', `a list of at most ${CUSTOM_COLORS_MAX} colours`)
@@ -419,15 +505,16 @@ function customColors(value: unknown): string[] {
 }
 
 /**
- * Reads a version 1 to 6 document; older ones come back as version 6, looking the same, except that
+ * Reads a version 1 to 7 document; older ones come back as version 7, looking the same, except that
  * since v5 each upper level stands a slab higher. Since v6 a roof has an overhang per edge and a
  * pitch for each gable slope; older roofs have the one overhang on every edge and one pitch.
+ * Since v7 there are free shapes; older houses have none.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
   const version = doc.version
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6)
-    fail('version', '1, 2, 3, 4, 5 or 6')
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7)
+    fail('version', '1, 2, 3, 4, 5, 6 or 7')
   const docLevels = levels(doc.levels, version)
   const context: Context = {
     version,
@@ -453,8 +540,8 @@ function readDoc(value: unknown): HouseDoc {
       leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
     }
   })
-  return {
-    version: 6,
+  const house: HouseDoc = {
+    version: 7,
     levels: docLevels,
     walls,
     openings,
@@ -464,8 +551,11 @@ function readDoc(value: unknown): HouseDoc {
     stairs: version < 3 ? {} : collection(doc, 'stairs', read(stair)),
     voids: version < 4 ? {} : collection(doc, 'voids', read(voidShape)),
     rooms: version < 5 ? {} : collection(doc, 'rooms', read(room)),
+    shapes: version < 7 ? {} : shapes(doc, context, walls),
     customColors: version < 5 ? [] : customColors(doc.customColors),
   }
+  settleShapes(house)
+  return house
 }
 
 /** A valid document (unknown fields dropped), or an Error saying what is wrong. */

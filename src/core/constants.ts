@@ -2,10 +2,12 @@ import type {
   ColumnSection,
   CutawayMode,
   FloorFinishKind,
+  FreeShapeKind,
   OpeningFill,
   OpeningPreset,
   OpeningSpec,
   RoofStyle,
+  ShapeMode,
   ToolId,
   PaletteColor,
   RoofFinishKind,
@@ -198,8 +200,15 @@ export const COLUMN_WIDTH_MAX = 0.6
 export const COLUMN_HEIGHT_MIN = 0.5
 export const COLUMN_HEIGHT_MAX = 6
 
-/** hotkeys are the 1-based position in this list */
-export const TOOL_IDS: readonly ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint', 'column', 'stair']
+/** hotkeys are the 1-based position in this list, the tenth being 0 */
+export const TOOL_IDS: readonly ToolId[] = ['select', 'wall', 'room', 'opening', 'floor', 'roof', 'paint', 'column', 'stair', 'shape']
+
+/** free shapes (SPEC v10) */
+export const FREE_SHAPE_KINDS: readonly FreeShapeKind[] = ['box', 'cylinder', 'wedge', 'cone', 'sphere', 'prism']
+export const SHAPE_MODES: readonly ShapeMode[] = ['solid', 'cut']
+/** every size of a shape, in metres */
+export const SHAPE_SIZE_MIN = 0.05
+export const SHAPE_SIZE_MAX = 24
 /** focus blur strength (DepthOfField bokehScale): slider range, step and default (SPEC v8.1 Q1) */
 export const BLUR_MIN = 0.5
 export const BLUR_MAX = 7

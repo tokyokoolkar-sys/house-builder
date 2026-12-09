@@ -89,7 +89,7 @@ describe('Delete key precedence', () => {
 })
 
 describe('shortcuts', () => {
-  it('switches tools with 1 to 9', () => {
+  it('switches tools with 1 to 9, and 0 for the tenth', () => {
     press('7')
     expect(useUI.getState().tool).toBe('paint')
     press('8')
@@ -99,7 +99,7 @@ describe('shortcuts', () => {
     press('9')
     expect(useUI.getState().tool).toBe('stair')
     press('0')
-    expect(useUI.getState().tool).toBe('stair')
+    expect(useUI.getState().tool).toBe('shape')
   })
 
   it('undoes with Ctrl+Z and redoes with Ctrl+Y or Ctrl+Shift+Z', () => {

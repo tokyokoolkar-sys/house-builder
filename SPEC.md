@@ -516,6 +516,72 @@ Words: **build mode** is the select tool as it normally is; **edit mode** is the
 - **Not in v9:** free shapes, cut, knife, push in/out (v10); flush fixes and window depth (connected house); a curved roof surface; dragging a wall's length in build mode; arrows in edit mode; painting ceilings; the T-junction line.
 - **Right when.** On the cottage, the selected gable shows a white edge, four side arrows, one top arrow and wedges, nothing else. Pulling the porch roof's front side makes it deeper and its neighbours follow; the top arrow steepens both gable slopes by the same amount; one wedge changes one eave. A drawn floor's side arrow widens it. ↻ on the card turns the roof 90°, Duplicate places a copy, R turns the selection. Tab shows points, bend spheres and the ring; dragging the cottage's corner junction moves both walls and they stay joined, and a drag onto a window turns red and changes nothing. With Walls 0.5 m a wall ends on a half metre. Old saves and the reference houses render unchanged (handles never show in reference mode). Tests, typecheck, lint and build green.
 
+## v10: free shapes, cut, knife, push (grilled 2026-12-09, Q1–Q24 yes)
+
+One idea under all of it: a **shape** is a solid that either adds material (`solid`) or carves it away (`cut`). The knife is a quick way to make a shape (a prism drawn on a wall face); push sets its depth (in = cut, out = solid). Cuts are non-destructive: stored, and re-applied whenever anything they touch changes. Library: `manifold-3d` (spike 2026-12-09, `csg-spike/REPORT.md`), loaded lazily the first time a cut exists.
+
+### Data (save format v7)
+
+```ts
+export type FreeShapeKind = 'box' | 'cylinder' | 'wedge' | 'cone' | 'sphere' | 'prism'
+export type ShapeMode = 'solid' | 'cut'
+export interface ShapeSize { x: number; y: number; z: number }      // metres, each 0.05..24
+export interface ShapeTurn { yaw: number; pitch: number; roll: number } // radians
+export interface ShapeAttach { wallId: Id; offset: number; side: Side }
+export interface FreeShape {
+  id: Id
+  levelId: Id
+  kind: FreeShapeKind
+  mode: ShapeMode
+  /** the footprint centre on the plan (for a prism: the outline centre on its wall face) */
+  at: Vec2
+  /** the bottom above the level floor (box-like shapes: the lowest point before tilting; prism: the outline's lowest point) */
+  lift: number
+  size: ShapeSize
+  rotation: ShapeTurn
+  /** a solid's look; a cut keeps it, unused */
+  finish: WallFinish
+  /** prism only: the outline in the face's own plane, metres, (x along the wall, z = up), centred on `at`/lift, at least 3 points, not self-crossing */
+  outline?: Vec2[]
+  /** set while attached to a wall (Q14); `at` and `rotation.yaw` then follow the wall (see shapePose) */
+  attach?: ShapeAttach
+}
+// HouseDoc gains shapes: Record<Id, FreeShape>; version: 7. Older saves load with shapes: {}.
+```
+
+- **Shape geometry (local frame).** x = width, y = up, z = depth, centred on x and z, bottom at y = 0. box: size. cylinder and cone: an ellipse of size.x by size.z (the card keeps them round: one Diameter), height size.y, cone point up. sphere: an ellipsoid of size (the card keeps one Diameter). wedge: a box whose top slopes from full height at −z to 0 at +z. prism: `outline` in the local x/y plane extruded along local +z by size.z (solid) or −z by size.z (cut, plus 0.01 past the face so it opens cleanly).
+- **Pose.** World = translate(at.x, levelBase + lift, at.z) · rotateY(yaw) · rotateX(pitch) · rotateZ(roll) · local. Tilting turns about the shape's own bottom centre. `shapePose(doc, shape)` returns that matrix; for an attached shape it first places `at` and `yaw` from the wall: the point at `offset` along the wall's line (straight walls; a curved wall uses the arc point and its tangent), yaw along the wall, and for a box cut centred in the thickness; for a prism on the face of `side` (its local +z points out of that face).
+- **Attached (Q14).** Created by dropping a Cut shape on a wall (Q13) or by the knife. Moves with its wall (move, stretch, junction drag, group move/turn/mirror); deleting the wall deletes it; dragging it slides it along the wall (offset clamped to the wall's length); dragging it more than 0.5 m off the wall's line detaches it (attach removed, the world pose kept). Card: "On wall" with Detach. A wall split keeps each attached shape on the piece holding its offset.
+
+### Rules
+
+- **Q5, Q6 Shape tool**, key 0, last in the toolbar. Its card: Box, Cylinder, Wedge, Cone, Sphere, Knife; Solid / Cut. Click places a 1 m shape (sphere 1 m diameter) on the active level, centre snapped to the point grid; Escape leaves the tool. A Cut box over a wall snaps into it (Q13): faces along it, centred in its thickness, depth = thickness + 0.02, width 1, height 1, lift snapped to the point grid, attached. Solids never snap to walls. The new shape is selected after placing; the tool stays (like the other tools).
+- **Q11 Build-mode handles** (one shape selected): white edge, a side arrow on each of the four sides (pull one side, the opposite side stays), a top arrow (height; the bottom stays). Sphere: one radius arrow. Cylinder, cone: a radius arrow and the top arrow. Prism: its push arrow only (Q16). Sizes snap to 0.05 m (Shift 0.01), clamp 0.05..24. Dragging the body slides it on the level plan, centre snapped to the point grid (attached: along the wall). Commits `"Resize shape"`, `"Move shape"`. Handles 14 px clear, like v9.
+- **Q12 Edit mode** (one shape): three rings, turn (yaw), tip forward (pitch), tip sideways (roll), 15° steps, Shift free; commit `"Turn shape"`. Attached shapes show only pitch/roll rings for a box (yaw follows the wall) and no rings for a prism.
+- **Card** (`"Shape"`): the card row (↺ ↻ Duplicate Delete), Solid / Cut, Width, Depth, Height (or Diameter, Height), Lift (0..top of the highest level), On wall + Detach (when attached), finish picker (solid only). One commit per change.
+- **Q15 Knife** (in the Shape tool): hover a straight wall's face (a curved wall: toast "Knife works on straight walls for now", nothing placed). Each click adds a point on that face, snapped to the point grid in the face's own (along, up) coordinates; edges straight; the first point fixes the wall and side. Click the first point or Enter closes; Backspace removes the last point; Escape cancels the outline. Refused (red ghost, click ignored): a point off the face (the face's rectangle from the wall's ends, floor to top, edges allowed), an edge crossing another, closing with fewer than 3 points or zero area. Closing creates nothing yet: the push arrow appears.
+- **Q16 Push.** One arrow at the outline's centre, pointing out of the face. Drag in: a `cut` prism, depth up to the wall thickness with a snap to "through" (thickness + 0.02) within 0.03 of it. Drag out: a `solid` prism, depth up to 2 m, finish copied from that wall side. Depth snaps to 0.01. Release at depth 0 places nothing. Commit `"Knife"` creates it (attached). A selected prism shows the same arrow; dragging back past the face switches solid ↔ cut. Commit `"Push"`.
+- **Q2, Q17 What a cut carves.** Walls (every piece and band), drawn floors and platforms, the automatic room floors, and solid shapes, on any level, wherever the cut's volume overlaps them. Not slabs, not roofs, not columns, stairs, railings, openings' frames (a cut over a window is allowed; both apply), not other cuts. Solids carve nothing. The card of a cut overlapping a roof or slab says "Doesn't cut roofs or slabs yet".
+- **Q4 A cut wall is still a wall.** Rooms, slabs, roofs, openings, joins, junctions, picking rules and every placing rule read the wall line as before. Cuts change meshes only.
+- **Q10 Look.** Faces a cut opens take the finish of the object they cut (a wall: the side the cut entered from, else its left side). A cut shape draws nothing in normal use; while selected, or while the Shape tool is active, it shows as a faint white ghost (opacity about 0.15, white edges) that can be picked. View mode and reference mode never show cut ghosts.
+- **Q18 Speed.** Each target keeps its uncut geometry cached by a content key; a cut re-applies only to targets whose bounding box overlaps a cutter. While dragging, cuts re-apply at most once per frame; if one frame's re-apply took over 30 ms, that drag stops re-applying and shows the cutter's ghost only, re-applying once on release. Manifold objects are always `delete()`d.
+- **Q19 Failure.** A failed cut (manifold throws, or a target is not manifold) leaves that target uncut, gives the cutter a red edge, and toasts "This cut couldn't be made" once per failing cutter. The doc is unchanged.
+- **Q21 Everything else.** The brush paints solid shapes (one part, "Shape"), Alt pick-up copies it. Clipboard, duplicate, box select, groups, turn and mirror include shapes (mirror flips a prism's outline and mirrors the pose; a mirrored attached shape stays attached to the mirrored wall with its offset measured from the other end). Levels: shapes above the active level hidden, below answer the select tool only. Bulldoze removes shapes.
+- **Q22** Room floors are cut too (a pit); the room still counts as a room.
+- **Q23 Limits.** Sizes 0.05..24. A free shape's `at` stays on the lot (refused otherwise, as every placing rule). Lift 0..the top of the highest level. Overlaps are never refused.
+- **Not in v10:** cutting slabs and roofs, join/union, knife on curved walls, curved knife edges, a worker (only if the browser test stutters), cuts changing any rule that reads a wall line.
+- **Right when.** On the cottage: a Cut box dropped on the front wall snaps into it and the garden shows through; dragging that wall's junction carries the hole; the knife makes a niche (in) and a plaster bay (out); a solid cylinder tipped 15° in edit mode is cut by a sphere; undo and redo restore each exactly; a v6 save loads; the reference houses render unchanged; dragging a cut on the cottage keeps frames under 16 ms (measured); tests, typecheck, lint, build green.
+
+### Integration rules (orchestrator, after the merges, 2026-12-09)
+
+- **Built by** Kiro Opus 5.5 (phase A and the first half of each builder) and three Claude Sonnet sessions (the rest, after Kiro's credits ran out).
+- **Groups and clipboard.** A shape on a selected wall travels in the clip's `attached` list with that wall, never also as a selected shape (no double paste); `attachedSelected` keeps its copy selected when it was. A shape selected without its wall: moved, it stays on its wall (and follows a heal that joins that wall into another); copied, it comes off the wall where it stood. Clipboard text carries `attached` and `attachedSelected`; older clipboard text still pastes.
+- **Live cuts.** Every shape drag (body, arrows, rings, slide along a wall, push, the knife's push) shows its shape to the cuts through `setCutPreview`; measured on the cottage: a cut box sliding along a wall p50 5.0 ms, p95 6.2 ms, worst 10.1 ms per frame, never degraded.
+- **A junction drag** keeps an attached shape at its place on the wall (its offset is re-measured from the end that moved), as openings do.
+- **Loading** pulls a shape back into its limits: lift 0..the top of the house, a free shape's centre onto the lot, an attached offset within its wall.
+- **History.** A commit that changes nothing records no undo step (for example, turning a shape its wall holds).
+- Faces a cut opens get box-projected uvs in metres, so brick and wood show inside a cut.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
