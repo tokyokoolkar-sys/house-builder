@@ -2,7 +2,7 @@
 // it, or as it is when none do (and then the cut library is never loaded). The cut runs in world space, where
 // the cutters stand, and comes back in the mesh's own; a ray then meets the carved surface, so a click through
 // a hole reaches what is behind it.
-import { useEffect, useId, useMemo } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { LineBasicMaterial, Matrix4, type Box3, type BufferGeometry } from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import { COLOR_INVALID } from '../../../core/constants'
@@ -75,13 +75,19 @@ function carve(key: string, geometry: BufferGeometry, world: Matrix4, cutters: r
  * The geometry a mesh draws: `geometry` (a closed solid in the mesh's own space, which `world` places in the
  * house) less every cut shape overlapping it, or `options.uncut ?? geometry` while none does, while the library
  * loads, and when the cut fails. `targetKey` names the solid's content, so it must change whenever the solid
- * does (where it stands is added here); null for a mesh no cut applies to.
+ * does (where it stands is added here); null for a mesh no cut applies to. While a drag is degraded a mesh keeps
+ * what it shows, even one that is itself being dragged.
  */
 export function useCutGeometry(targetKey: string | null, geometry: BufferGeometry, world: Matrix4, options: CutTargetOptions = {}): BufferGeometry {
   const { faceGroup, hiddenGroup, uncut = geometry } = options
   // As text: callers make a new matrix every render.
-  const place = JSON.stringify(world.elements)
-  const box = useMemo(() => (targetKey === null ? null : worldBox(geometry, new Matrix4().fromArray(JSON.parse(place)))), [targetKey, geometry, place])
+  const live = { targetKey, geometry, place: JSON.stringify(world.elements) }
+  // While degraded (SPEC v10 Q18) the cut goes on reading the solid as it last was, so a dragged one is not cut anew.
+  const degraded = useCutState((s) => s.degraded)
+  const [last, setLast] = useState(live)
+  if (!degraded && (last.targetKey !== targetKey || last.geometry !== geometry || last.place !== live.place)) setLast(live)
+  const { targetKey: key, geometry: solid, place } = degraded ? last : live
+  const box = useMemo(() => (key === null ? null : worldBox(solid, new Matrix4().fromArray(JSON.parse(place)))), [key, solid, place])
   const cutters = useCuttersTouching(box)
   const ready = useCutState((s) => s.ready)
   const groups = cutters.map((cutter) => faceGroup?.(cutter) ?? 0).join(',')
@@ -92,10 +98,10 @@ export function useCutGeometry(targetKey: string | null, geometry: BufferGeometr
   }, [wanted])
 
   const carved = useMemo(() => {
-    if (targetKey === null || !cutters.length || !ready) return null
+    if (key === null || !cutters.length || !ready) return null
     const at = new Matrix4().fromArray(JSON.parse(place))
-    return carve(`${targetKey}@${place}`, geometry, at, cutters, groups.split(',').map(Number), hiddenGroup)
-  }, [targetKey, geometry, place, cutters, ready, groups, hiddenGroup])
+    return carve(`${key}@${place}`, solid, at, cutters, groups.split(',').map(Number), hiddenGroup)
+  }, [key, solid, place, cutters, ready, groups, hiddenGroup])
   useEffect(() => () => carved?.geometry?.dispose(), [carved])
 
   // What could not be cut is told to the store once the cut is on screen, never while rendering.

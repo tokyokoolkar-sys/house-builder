@@ -494,6 +494,23 @@ describe('cuts while a shape is dragged (SPEC v10 Q18)', () => {
   })
   afterEach(() => setCutDragging(false))
 
+  it('holds a dragged solid’s last cut while degraded, and cuts it where it ends up', async () => {
+    const doc = emptyDoc()
+    doc.shapes.s = newShape('s', 'ground', 'box', 'solid', { x: 3, z: 3 })
+    doc.shapes.k = { ...newShape('k', 'ground', 'sphere', 'cut', { x: 3, z: 3 }), lift: 0.5, size: { x: 0.6, y: 0.6, z: 0.6 } }
+    await load(doc)
+    const held = meshesOf('s')[0].geometry
+    setCutDragging(true)
+    await act(async () => useCutState.setState({ degraded: true }))
+    // Far from the cut: the hole it last had stays on it all the same.
+    await commit((draft) => void (draft.shapes.s.at = { x: 6, z: 3 }))
+    expect(meshesOf('s')[0].geometry).toBe(held)
+    await act(async () => setCutDragging(false))
+    await settle()
+    expect(meshesOf('s')[0].geometry).not.toBe(held)
+    expect(volumeOf(meshesOf('s')[0])).toBeCloseTo(1, 4)
+  })
+
   it('follows the drag each frame, and once a frame’s cutting took over 30 ms only the ghost moves until it ends', async () => {
     const doc = docWith({ w: [-3, 0, 3, 0] })
     doc.shapes.c = cutBox('c', { x: 0, z: 0 })
