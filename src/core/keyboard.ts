@@ -15,6 +15,9 @@ type KeyPress = Pick<
   'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'repeat' | 'target' | 'preventDefault'
 >
 
+/** The tool a number key picks: 1 to 9 the first nine, 0 the tenth (SPEC v10 Q5). */
+const toolForKey = (key: string) => (/^[0-9]$/.test(key) ? TOOL_IDS[(Number(key) + 9) % 10] : undefined)
+
 const asElement = (target: EventTarget | null) => target as Partial<HTMLElement> | null
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -158,7 +161,7 @@ function turnKey(shift: boolean): void {
 function viewKey(key: string, event: KeyPress): void {
   if (event.ctrlKey || event.metaKey || event.repeat) return
   const ui = useUI.getState()
-  const tool = TOOL_IDS[Number(key) - 1]
+  const tool = toolForKey(key)
   if (tool) {
     leaveView()
     useUI.getState().setTool(tool)
@@ -206,7 +209,7 @@ export function handleKeyDown(event: KeyPress): void {
   if (event.repeat) return
 
   const ui = useUI.getState()
-  const tool = TOOL_IDS[Number(key) - 1]
+  const tool = toolForKey(key)
   if (tool) {
     ui.setTool(tool)
     return

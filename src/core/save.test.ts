@@ -11,7 +11,7 @@ const plaster = (color: string) => ({ kind: 'plaster', color })
 const steel = () => ({ kind: 'metal', color: '#6e757d' })
 
 const valid = () => ({
-  version: 6,
+  version: 7,
   levels: [
     { id: 'ground', height: 3 },
     { id: 'l2', height: 2.7 },
@@ -145,6 +145,36 @@ const valid = () => ({
     },
   },
   customColors: ['#123abc', '#a85d42'],
+  shapes: {
+    s1: {
+      id: 's1',
+      levelId: 'l2',
+      kind: 'cylinder',
+      mode: 'solid',
+      at: { x: 1, z: 2 },
+      lift: 0.3,
+      size: { x: 0.8, y: 1.5, z: 0.8 },
+      rotation: { yaw: 0.5, pitch: 0.25, roll: 0 },
+      finish: { kind: 'brick', color: 'terracotta' },
+    },
+    s2: {
+      id: 's2',
+      levelId: 'ground',
+      kind: 'prism',
+      mode: 'cut',
+      at: { x: 1, z: 0 },
+      lift: 1,
+      size: { x: 1, y: 1, z: 0.17 },
+      rotation: { yaw: 0, pitch: 0, roll: 0 },
+      finish: plaster('chalk'),
+      outline: [
+        { x: -0.5, z: 0 },
+        { x: 0.5, z: 0 },
+        { x: 0, z: 1 },
+      ],
+      attach: { wallId: 'w1', offset: 1, side: 'right' },
+    },
+  },
 })
 
 /** A house saved by v5 of the game: paint colours and fixed looks, no finishes, slabs between the walls. */
@@ -339,8 +369,8 @@ describe('parseDoc on a version 1 house', () => {
     expect(parseDoc(JSON.stringify(raw))).toBeInstanceOf(Error)
   })
 
-  it('comes back as version 6 with one ground level, no columns, stairs, voids, room finishes or custom colours', () => {
-    expect(migrated().version).toBe(6)
+  it('comes back as version 7 with one ground level, no columns, stairs, voids, room finishes or custom colours', () => {
+    expect(migrated().version).toBe(7)
     expect(migrated().rooms).toEqual({})
     expect(migrated().customColors).toEqual([])
     expect(migrated().voids).toEqual({})
@@ -408,7 +438,7 @@ describe('parseDoc on a version 1 house', () => {
     expect(migrated().walls.w1).not.toHaveProperty('paint')
   })
 
-  it('reads back unchanged once saved as version 6', () => {
+  it('reads back unchanged once saved as version 7', () => {
     expect(parseDoc(JSON.stringify(migrated()))).toEqual(migrated())
   })
 
@@ -430,7 +460,7 @@ describe('parseDoc on a version 2 house', () => {
 
   it('puts everything on one 3 m ground level, with no stairs', () => {
     const doc = migrated()
-    expect(doc.version).toBe(6)
+    expect(doc.version).toBe(7)
     expect(doc.levels).toEqual([{ id: 'ground', height: 3 }])
     expect(doc.stairs).toEqual({})
     for (const item of [doc.walls.w1, doc.floors.f1, doc.roofs.r1, doc.columns.c1]) expect(item.levelId).toBe('ground')
@@ -461,9 +491,9 @@ describe('parseDoc on a version 2 house', () => {
 describe('parseDoc on a version 3 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionThree())) as HouseDoc
 
-  it('comes back as version 6 looking the same: flat chalk-sided floors, no voids, no tall walls', () => {
+  it('comes back as version 7 looking the same: flat chalk-sided floors, no voids, no tall walls', () => {
     const doc = migrated()
-    expect(doc.version).toBe(6)
+    expect(doc.version).toBe(7)
     expect(doc.voids).toEqual({})
     expect(doc.floors.f1).toMatchObject({
       height: 0,
@@ -488,9 +518,9 @@ describe('parseDoc on a version 4 house', () => {
   const migrated = () => parseDoc(JSON.stringify(versionFour())) as HouseDoc
   const plain = (color: string) => ({ kind: 'plaster', color })
 
-  it('comes back as version 6 with no room finishes and no custom colours', () => {
+  it('comes back as version 7 with no room finishes and no custom colours', () => {
     const doc = migrated()
-    expect(doc.version).toBe(6)
+    expect(doc.version).toBe(7)
     expect(doc.rooms).toEqual({})
     expect(doc.customColors).toEqual([])
     expect(doc.levels).toEqual(versionFour().levels)
@@ -571,7 +601,7 @@ describe('parseDoc on a version 4 house', () => {
     expect(migrated().walls.w2.heightTo).toBe('l2')
   })
 
-  it('reads back unchanged once saved as version 6', () => {
+  it('reads back unchanged once saved as version 7', () => {
     expect(parseDoc(JSON.stringify(migrated()))).toEqual(migrated())
   })
 })
@@ -591,7 +621,7 @@ describe('parseDoc', () => {
 
   const rejections: [string, (raw: Raw) => void, RegExp][] = [
     ['a missing version', (r) => drop(r, 'version'), /version/],
-    ['a wrong version', (r) => set(r, 'version', 7), /version/],
+    ['a wrong version', (r) => set(r, 'version', 8), /version/],
     ['a tall wall reaching no level', (r) => set(r.walls.w2, 'heightTo', 'nope'), /walls\.w2\.heightTo/],
     ['a tall wall height that is not a number', (r) => set(r.walls.w3, 'height', '4'), /walls\.w3\.height/],
     ['a floor without a height', (r) => drop(r.floors.f1, 'height'), /floors\.f1\.height/],
@@ -808,7 +838,7 @@ describe('persistence', () => {
 
   it('keeps the document and toasts the reason when an imported file is bad', async () => {
     const before = useHouse.getState().doc
-    await importFile(new Blob(['{"version":7}']))
+    await importFile(new Blob(['{"version":8}']))
     expect(useHouse.getState().doc).toBe(before)
     expect(messages()[0]).toMatch(/version/)
   })
@@ -832,7 +862,7 @@ describe('roofs in a version 5 and a version 6 house', () => {
 
   it('gives a v5 roof its one overhang on every edge, and one pitch for both slopes', () => {
     const doc = parseDoc(JSON.stringify(fiveRoof())) as HouseDoc
-    expect(doc.version).toBe(6)
+    expect(doc.version).toBe(7)
     expect(doc.roofs.r1.overhangs).toEqual([0.6, 0.6, 0.6])
     expect(doc.roofs.r1.pitchDegB).toBe(doc.roofs.r1.pitchDeg)
     expect(doc.roofs.r1).not.toHaveProperty('overhang')
@@ -859,5 +889,70 @@ describe('parseDoc and the slab edge', () => {
     expect(read).toEqual(valid())
     for (const level of read.levels) expect(Object.hasOwn(level, 'slabEdge')).toBe(false)
     expect(parseDoc(JSON.stringify(read))).toEqual(read)
+  })
+})
+
+describe('parseDoc and free shapes (v7)', () => {
+  const shapesOf = (change: (raw: Raw) => void) => (parseWith(change) as HouseDoc).shapes
+
+  it('loads a v6 save with no shapes', () => {
+    const raw = valid() as unknown as Raw
+    set(raw, 'version', 6)
+    drop(raw, 'shapes')
+    const doc = parseDoc(JSON.stringify(raw)) as HouseDoc
+    expect(doc.version).toBe(7)
+    expect(doc.shapes).toEqual({})
+  })
+
+  it('pulls sizes back into 0.05..24 m', () => {
+    const shapes = shapesOf((r) => set(r.shapes.s1, 'size', { x: 0.01, y: 30, z: 2 }))
+    expect(shapes.s1.size).toEqual({ x: 0.05, y: 24, z: 2 })
+  })
+
+  it('drops a shape whose level is gone, keeping the house', () => {
+    const shapes = shapesOf((r) => set(r.shapes.s1, 'levelId', 'l9'))
+    expect(Object.keys(shapes)).toEqual(['s2'])
+  })
+
+  it('frees a shape whose wall is gone or stands on another level, keeping the shape', () => {
+    expect(shapesOf((r) => set(r.shapes.s2.attach, 'wallId', 'gone')).s2).not.toHaveProperty('attach')
+    expect(shapesOf((r) => set(r.walls.w1, 'levelId', 'l2')).s2).not.toHaveProperty('attach')
+  })
+
+  it('keeps an outline on a prism only', () => {
+    const shapes = shapesOf((r) => set(r.shapes.s1, 'outline', r.shapes.s2.outline))
+    expect(shapes.s1).not.toHaveProperty('outline')
+    expect(shapes.s2.outline).toHaveLength(3)
+  })
+
+  const rejections: [string, (raw: Raw) => void, RegExp][] = [
+    ['missing shapes', (r) => drop(r, 'shapes'), /shapes/],
+    ['an id that is not its key', (r) => set(r.shapes.s1, 'id', 'x'), /shapes\.s1\.id/],
+    ['an unknown kind', (r) => set(r.shapes.s1, 'kind', 'torus'), /shapes\.s1\.kind/],
+    ['an unknown mode', (r) => set(r.shapes.s1, 'mode', 'union'), /shapes\.s1\.mode/],
+    ['a lift that is not a number', (r) => set(r.shapes.s1, 'lift', '1'), /shapes\.s1\.lift/],
+    ['a size that is not a number', (r) => set(r.shapes.s1.size, 'y', null), /shapes\.s1\.size\.y/],
+    ['a turn that is not a number', (r) => set(r.shapes.s1.rotation, 'roll', 'x'), /shapes\.s1\.rotation\.roll/],
+    ['a finish no wall can wear', (r) => set(r.shapes.s1.finish, 'kind', 'shingle'), /shapes\.s1\.finish\.kind/],
+    ['a prism without an outline', (r) => drop(r.shapes.s2, 'outline'), /shapes\.s2\.outline/],
+    ['a prism outline of two points', (r) => r.shapes.s2.outline.pop(), /shapes\.s2\.outline/],
+    [
+      'a prism outline that crosses itself',
+      (r) =>
+        set(r.shapes.s2, 'outline', [
+          { x: 0, z: 0 },
+          { x: 1, z: 1 },
+          { x: 1, z: 0 },
+          { x: 0, z: 1 },
+        ]),
+      /shapes\.s2\.outline/,
+    ],
+    ['an attach on an unknown side', (r) => set(r.shapes.s2.attach, 'side', 'top'), /shapes\.s2\.attach\.side/],
+    ['an attach offset that is not a number', (r) => set(r.shapes.s2.attach, 'offset', '1'), /shapes\.s2\.attach\.offset/],
+  ]
+  it.each(rejections)('rejects %s', (_, change, message) => {
+    const result = parseWith(change)
+    expect(result).toBeInstanceOf(Error)
+    expect((result as Error).message).toMatch(message)
   })
 })

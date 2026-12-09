@@ -71,6 +71,9 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
       return part === 'body' ? railingPart(id) : null
     case 'room':
       return part === 'floor' || part === 'ceiling' ? roomPart(selection, part) : null
+    case 'shape':
+      // The brush takes shapes in a later v10 phase (SPEC v10 Q21); until then they are not paintable.
+      return null
   }
 }
 

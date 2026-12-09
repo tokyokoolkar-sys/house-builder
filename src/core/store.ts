@@ -26,7 +26,7 @@ interface HouseState {
   redo: () => void
   /** Replaces the doc and clears history. */
   load: (doc: HouseDoc) => void
-  /** Also deletes the wall's openings, in one commit. */
+  /** Also deletes the wall's openings and the shapes attached to it, in one commit. */
   deleteWall: (id: Id) => void
   /** False (and nothing changes) if the shape would drop below 3 nodes. */
   deleteShapeNode: (kind: ShapeKind, id: Id, index: number) => boolean
@@ -47,6 +47,12 @@ const stacks = (past: HistoryEntry[], future: HistoryEntry[]) => ({
 })
 
 const exists = (doc: HouseDoc, { kind, id }: Selection) => Object.hasOwn(doc[`${kind}s`], id)
+
+/** What goes with a deleted wall: its openings, and the shapes attached to it (SPEC v10 Q14). */
+function dropWallDependents(draft: HouseDoc, wallId: Id): void {
+  for (const opening of Object.values(draft.openings)) if (opening.wallId === wallId) delete draft.openings[opening.id]
+  for (const shape of Object.values(draft.shapes)) if (shape.attach?.wallId === wallId) delete draft.shapes[shape.id]
+}
 
 export const useHouse = create<HouseState>()((set, get) => ({
   doc: emptyDoc(),
@@ -88,9 +94,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     if (!Object.hasOwn(get().doc.walls, id)) return
     get().commit('Delete wall', (draft) => {
       delete draft.walls[id]
-      for (const opening of Object.values(draft.openings)) {
-        if (opening.wallId === id) delete draft.openings[opening.id]
-      }
+      dropWallDependents(draft, id)
     })
   },
 
@@ -144,8 +148,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
         get().commit(`Delete ${gone.length} objects`, (draft) => {
           for (const { kind, id } of gone) {
             delete draft[`${kind}s`][id]
-            if (kind !== 'wall') continue
-            for (const opening of Object.values(draft.openings)) if (opening.wallId === id) delete draft.openings[opening.id]
+            if (kind === 'wall') dropWallDependents(draft, id)
           }
         })
       }

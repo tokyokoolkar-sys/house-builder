@@ -74,6 +74,7 @@ export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Ext
     stairs: pick(doc.stairs, 'stair'),
     voids: pick(doc.voids, 'void'),
     rooms: pick(doc.rooms, 'room'),
+    // Free shapes are not carried by groups yet (SPEC v10 Q21 is a later phase): move, turn, mirror and the clipboard leave them out.
     wallTops: Object.fromEntries(walls.filter((w) => w.heightTo !== undefined || w.height !== undefined).map((w) => [w.id, wallTop(doc, w)])),
     customColors: [],
   }

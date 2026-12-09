@@ -15,6 +15,7 @@ const HINTS: Record<ToolId, string> = {
   paint: 'Click one side of a wall to paint it.',
   column: 'Click to place a steel column.',
   stair: 'Click to place a stair foot, then click the way it climbs.',
+  shape: 'Click to place a shape.',
 }
 
 /** Says edit mode is on, over whatever the card shows (SPEC v9 Q2). */

@@ -212,8 +212,48 @@ export interface RoomFinish {
   ceiling: WallFinish
 }
 
+export type FreeShapeKind = 'box' | 'cylinder' | 'wedge' | 'cone' | 'sphere' | 'prism'
+/** a solid adds material; a cut carves it away from what it overlaps (SPEC v10) */
+export type ShapeMode = 'solid' | 'cut'
+/** metres, each 0.05..24 */
+export interface ShapeSize {
+  x: number
+  y: number
+  z: number
+}
+/** radians */
+export interface ShapeTurn {
+  yaw: number
+  pitch: number
+  roll: number
+}
+export interface ShapeAttach {
+  wallId: Id
+  /** metres from wall.a along the wall */
+  offset: number
+  side: Side
+}
+export interface FreeShape {
+  id: Id
+  levelId: Id
+  kind: FreeShapeKind
+  mode: ShapeMode
+  /** the footprint centre on the plan (for a prism: the outline centre on its wall face) */
+  at: Vec2
+  /** the bottom above the level floor (box-like shapes: the lowest point before tilting; prism: the outline's lowest point) */
+  lift: number
+  size: ShapeSize
+  rotation: ShapeTurn
+  /** a solid's look; a cut keeps it, unused */
+  finish: WallFinish
+  /** prism only: the outline in the face's own plane, metres, (x along the wall, z = up), centred on `at`/lift, at least 3 points, not self-crossing */
+  outline?: Vec2[]
+  /** set while attached to a wall; `at` and `rotation.yaw` then follow the wall (see shapePose) */
+  attach?: ShapeAttach
+}
+
 export interface HouseDoc {
-  version: 6
+  version: 7
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -224,15 +264,17 @@ export interface HouseDoc {
   stairs: Record<Id, Stair>
   voids: Record<Id, Void>
   rooms: Record<Id, RoomFinish>
+  /** free shapes (SPEC v10): solids and cuts */
+  shapes: Record<Id, FreeShape>
   /** the custom colours last used, newest first, at most 8 ('#rrggbb') */
   customColors: string[]
 }
 
-export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair'
+export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape'
 /** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */
 export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
 export type ShapeKind = 'floor' | 'roof' | 'void'
-export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room'
+export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape'
 /** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
 export type FloorMode = 'floor' | 'void'
 /**
@@ -255,7 +297,7 @@ export interface HoveredNode {
 export interface ToolDef {
   id: ToolId
   label: string
-  /** '1'..'9' */
+  /** '1'..'9', then '0' for the tenth */
   hotkey: string
   /** rendered in the options card */
   Options?: FC
