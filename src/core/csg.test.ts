@@ -119,6 +119,46 @@ describe('cutGeometry', () => {
     if (cut instanceof Error) throw cut
     expect(volume(cut)).toBeCloseTo(1, 6)
   })
+
+  it('puts the faces each cutter opens in its own group, when asked per cutter', () => {
+    const wall = box(6, 3, 0.15, [0, 1.5, 0])
+    wall.clearGroups()
+    const cut = cutGeometry(wall, [box(1, 1, 0.5, [-2, 1.5, 0]), box(1, 1, 0.5, [2, 1.5, 0])], { cutFaceGroups: [4, 5] })
+    if (cut instanceof Error) throw cut
+    expect(trianglesByGroup(cut)).toMatchObject({ 4: 8, 5: 8 })
+    // Group 4's faces are round the first hole (x < 0), group 5's round the second.
+    const position = cut.getAttribute('position')
+    for (const { start, count, materialIndex } of cut.groups.filter((g) => g.materialIndex !== 0)) {
+      for (let i = start; i < start + count; i++) expect(Math.sign(position.getX(i))).toBe(materialIndex === 4 ? -1 : 1)
+    }
+  })
+
+  it('lays the faces a cutter opens with metres on the axis plane they face, and keeps the target its own', () => {
+    // A wall's uvs: metres along it (x, from 10) and up it (y).
+    const wall = box(6, 3, 0.15, [0, 1.5, 0])
+    const p = wall.getAttribute('position')
+    for (let i = 0; i < p.count; i++) wall.getAttribute('uv').setXY(i, p.getX(i) + 10, p.getY(i))
+    const cut = cutGeometry(wall, [box(1, 1, 0.5, [0.25, 1.5, 0])])
+    if (cut instanceof Error) throw cut
+    const position = cut.getAttribute('position')
+    const uv = cut.getAttribute('uv')
+    const normal = cut.getAttribute('normal')
+    const near = (a: number, b: number) => Math.abs(a - b) < 1e-5
+    let opened = 0
+    for (let t = 0; t < position.count; t += 3) {
+      const centre = [0, 1, 2].map((axis) => (position.getComponent(t, axis) + position.getComponent(t + 1, axis) + position.getComponent(t + 2, axis)) / 3)
+      const inHole = Math.abs(centre[0] - 0.25) <= 0.5 + 1e-5 && Math.abs(centre[1] - 1.5) <= 0.5 + 1e-5 && Math.abs(centre[2]) < 0.075 - 1e-5
+      for (let i = t; i < t + 3; i++) {
+        const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)]
+        // The wall's own faces keep theirs; the hole's sides face x (laid on z, y) or y (laid on x, z).
+        if (!inHole) expect(Math.abs(normal.getZ(i)) < 0.99 || (near(uv.getX(i), x + 10) && near(uv.getY(i), y))).toBe(true)
+        else if (Math.abs(normal.getX(i)) > 0.99) expect(near(uv.getX(i), z) && near(uv.getY(i), y)).toBe(true)
+        else expect(near(uv.getX(i), x) && near(uv.getY(i), z)).toBe(true)
+      }
+      if (inHole) opened++
+    }
+    expect(opened).toBe(8)
+  })
 })
 
 describe('the six shape kinds', () => {
@@ -166,6 +206,17 @@ describe('cutGeometryCached', () => {
     const second = cutGeometryCached('moved', target, [box(1, 1, 3, [0.2, 0, 0])])
     expect(second).not.toBe(first)
     expect(disposed).toHaveBeenCalledOnce()
+  })
+
+  it('cuts again when the groups asked for change, and remembers them', () => {
+    const target = box(2, 2, 2)
+    target.clearGroups()
+    const cutter = box(1, 1, 3)
+    const first = cutGeometryCached('groups', target, [cutter], { cutFaceGroups: [4] }) as BufferGeometry
+    expect(cutGeometryCached('groups', target, [cutter], { cutFaceGroups: [4] })).toBe(first)
+    const second = cutGeometryCached('groups', target, [cutter], { cutFaceGroups: [5] }) as BufferGeometry
+    expect(second).not.toBe(first)
+    expect(trianglesByGroup(second)[5]).toBe(8)
   })
 
   it(`keeps at most ${CUT_CACHE_SIZE} entries, dropping and disposing the least recently used`, () => {

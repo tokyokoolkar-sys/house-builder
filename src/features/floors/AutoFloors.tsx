@@ -13,6 +13,7 @@ import type { Id, Vec2, Wall, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
+import { useCutSheet } from '../shapes/cut/targets'
 import { useRooms, type Room } from '../walls'
 import { ceilingGeometry } from './ceilingGeometry'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
@@ -64,10 +65,12 @@ function useRoomPick(levelId: Id): RoomPick {
 
 function RoomFloor({ room, y }: { room: Room; y: number }) {
   const geometry = useFloorGeometry(room.polygon, y)
+  // A cut shape makes a pit in it (SPEC v10 Q22); the room is still a room, which only the walls decide.
+  const shown = useCutSheet(`room:${room.id}`, room.polygon, y, geometry, 0)
   const pick = useRoomPick(GROUND_LEVEL_ID)
   const { floor } = useRoomLook(GROUND_LEVEL_ID, room)
   const tag = pickData({ room: { levelId: GROUND_LEVEL_ID, id: room.id }, part: 'floor' })
-  return <mesh geometry={geometry} material={floorMaterial(floor)} receiveShadow userData={tag} {...pick} />
+  return <mesh geometry={shown} material={floorMaterial(floor)} receiveShadow userData={tag} {...pick} />
 }
 
 interface RoomSlabProps {

@@ -14,6 +14,9 @@ import { useUI } from '../../core/ui'
 import { metricUVs } from '../finishes/uv'
 import { refParams } from '../../scene/refMode'
 import { wallMaterial } from '../walls/materials'
+import { useCutFailed } from './cut/cutStore'
+import { shapeCutKey } from './cut/targets'
+import { CUT_FAILED_EDGE, useCutGeometry } from './cut/useCut'
 import { shapeLocalGeometry, shapePose } from './geometry'
 
 const CLICK_SLOP_PX = 4
@@ -49,6 +52,8 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   useEffect(() => () => solid.dispose(), [solid])
   useEffect(() => () => drawn.dispose(), [drawn])
   useEffect(() => () => edges?.dispose(), [edges])
+  const carved = useCutGeometry(shapeCutKey(shape), drawn, pose)
+  const failed = useCutFailed(shape.id)
 
   const cut = shape.mode === 'cut'
   // View mode and reference pictures never show a cut (SPEC v10 Q10).
@@ -63,7 +68,7 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   return (
     <group matrix={pose} matrixAutoUpdate={false}>
       <mesh
-        geometry={drawn}
+        geometry={carved}
         material={cut ? ghostMaterial : wallMaterial(shape.finish)}
         castShadow={!cut}
         receiveShadow={!cut}
@@ -72,7 +77,7 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
         userData={pickData({ selection: { kind: 'shape', id: shape.id } })}
         onClick={selecting ? select : undefined}
       />
-      {edges ? <lineSegments geometry={edges} material={ghostEdgeMaterial} raycast={noRaycast} /> : null}
+      {edges ? <lineSegments geometry={edges} material={failed ? CUT_FAILED_EDGE : ghostEdgeMaterial} raycast={noRaycast} /> : null}
     </group>
   )
 }

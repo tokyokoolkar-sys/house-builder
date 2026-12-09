@@ -12,6 +12,7 @@ import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { uprightFaceUVs } from '../finishes/uv'
+import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
 import { useFloorGeometry, useStairHoles } from './floorGeometry'
 import { floorMaterial, previewMaterial } from './materials'
@@ -90,18 +91,29 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
 
 /**
  * A platform: its top in the floor's material, its sides in the wall paint, both from the level floor up.
- * Casts and receives shadows; picked on either face.
+ * Casts and receives shadows; picked on either face. Where a cut shape overlaps it, one carved solid instead.
  */
-function PlatformBody({ nodes, top, geometry, floor, surface }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface }) {
+function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface; base: number }) {
   const built = usePlatformSides(nodes, top)
   // The sides come without texture coordinates: lay the pattern along each of them, in metres.
   const sides = useMemo(() => uprightFaceUVs(built), [built])
+  const carved = useCutPlatform(`platform:${floor.id}`, nodes, top, base)
+  if (carved) {
+    const materials = [floorMaterial(floor.finish), wallMaterial(floor.sideFinish)]
+    return <mesh geometry={carved} material={materials} castShadow receiveShadow userData={pickData({ parts: ['top', 'sides'] })} {...surface} />
+  }
   return (
     <>
       <mesh geometry={geometry} material={floorMaterial(floor.finish)} castShadow receiveShadow userData={pickData({ part: 'top' })} {...surface} />
       <mesh geometry={sides} material={wallMaterial(floor.sideFinish)} castShadow receiveShadow userData={pickData({ part: 'sides' })} {...surface} />
     </>
   )
+}
+
+/** A flat floor on the ground: a sheet, carved where a cut shape overlaps it (SPEC v10 Q17). */
+function GroundFloor({ nodes, top, geometry, floor, surface }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface }) {
+  const shown = useCutSheet(`floor:${floor.id}`, nodes, top, geometry, 0)
+  return <mesh geometry={shown} material={floorMaterial(floor.finish)} receiveShadow userData={pickData({ part: 'top' })} {...surface} />
 }
 
 // Everything here is measured from the floor's level, and the group stands it there.
@@ -144,9 +156,9 @@ function FloorView({ floor }: { floor: FloorShape }) {
   return (
     <group position-y={base} userData={pickData({ selection: { kind: 'floor', id: floor.id } })}>
       {floor.height > 0 ? (
-        <PlatformBody nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} />
+        <PlatformBody nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} base={base} />
       ) : floor.levelId === GROUND_LEVEL_ID ? (
-        <mesh geometry={geometry} material={floorMaterial(floor.finish)} receiveShadow userData={pickData({ part: 'top' })} {...surface} />
+        <GroundFloor nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} />
       ) : (
         <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
       )}
