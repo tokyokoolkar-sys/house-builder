@@ -2,7 +2,7 @@
 // needed. Its objects live on the WASM heap, which is never garbage-collected: every Manifold made here is
 // deleted before the call returns, on every path. (Its Mesh is a plain JS object and holds no WASM memory.)
 import type { Manifold, ManifoldToplevel, Mesh } from 'manifold-3d'
-import { BufferAttribute, BufferGeometry } from 'three'
+import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 let wasm: ManifoldToplevel | null = null
@@ -35,7 +35,9 @@ const CREASE_ANGLE = Math.PI / 6
 /** material index → manifold original ID, reserved once each, so a cut's faces can be traced back to their group */
 const originalIds = new Map<number, number>()
 const materialOfId = new Map<number, number>()
-let cutterId: number | null = null
+/** a cut's cutters by their place in its list → original IDs, so the faces each one opens can be told apart */
+const cutterIds: number[] = []
+const cutterOfId = new Map<number, number>()
 
 function originalIdFor(module: ManifoldToplevel, material: number): number {
   let id = originalIds.get(material)
@@ -45,6 +47,15 @@ function originalIdFor(module: ManifoldToplevel, material: number): number {
     materialOfId.set(id, material)
   }
   return id
+}
+
+function cutterIdFor(module: ManifoldToplevel, index: number): number {
+  while (cutterIds.length <= index) {
+    const id = module.Manifold.reserveIDs(1)
+    cutterOfId.set(id, cutterIds.length)
+    cutterIds.push(id)
+  }
+  return cutterIds[index]
 }
 
 interface Input {
@@ -143,8 +154,37 @@ function closedProblem(triVerts: Uint32Array, weld: Uint32Array): string | null 
   return null
 }
 
-/** Three.js geometry from manifold's output: one group per material, contiguous, lowest first; creased normals. */
-function fromMesh(mesh: Mesh, cutFaceGroup: number): BufferGeometry {
+/**
+ * Coordinates for the faces a cutter opened, which manifold hands back at 0 (one flat colour): metres on the
+ * axis plane each face turns to most, the pairs metricUVs lays a box with, so a pattern shows inside a cut.
+ * A face is one triangle of the unindexed geometry; `opened` says which.
+ */
+function openedFaceUVs(geometry: BufferGeometry, opened: readonly boolean[]): void {
+  const position = geometry.getAttribute('position')
+  const uv = geometry.getAttribute('uv')
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
+  opened.forEach((made, t) => {
+    if (!made) return
+    a.fromBufferAttribute(position, 3 * t)
+    b.fromBufferAttribute(position, 3 * t + 1).sub(a)
+    c.fromBufferAttribute(position, 3 * t + 2).sub(a)
+    const normal = b.cross(c)
+    const [nx, ny, nz] = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)]
+    for (let i = 3 * t; i < 3 * t + 3; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)]
+      if (ny >= nx && ny >= nz) uv.setXY(i, x, z)
+      else if (nx >= nz) uv.setXY(i, z, y)
+      else uv.setXY(i, x, y)
+    }
+  })
+  uv.needsUpdate = true
+}
+
+/**
+ * Three.js geometry from manifold's output: one group per material, contiguous, lowest first; creased normals.
+ * Faces cutter `k` opened go in group `cutFaceGroup(k)`.
+ */
+function fromMesh(mesh: Mesh, cutFaceGroup: (cutter: number) => number): BufferGeometry {
   const { numProp, vertProperties, triVerts, runIndex, runOriginalID } = mesh
   const count = vertProperties.length / numProp
   const positions = new Float32Array(count * 3)
@@ -153,50 +193,59 @@ function fromMesh(mesh: Mesh, cutFaceGroup: number): BufferGeometry {
     positions.set(vertProperties.subarray(i * numProp, i * numProp + 3), i * 3)
     uvs?.set(vertProperties.subarray(i * numProp + 3, i * numProp + 5), i * 2)
   }
-  const byMaterial = new Map<number, number[]>()
+  /** per material, its triangles' corners and whether each triangle is one a cutter opened */
+  const byMaterial = new Map<number, { corners: number[]; opened: boolean[] }>()
   for (let run = 0; run < runOriginalID.length; run++) {
+    const cutter = cutterOfId.get(runOriginalID[run])
     // Faces a cutter made have no material of their own.
-    const material = runOriginalID[run] === cutterId ? cutFaceGroup : (materialOfId.get(runOriginalID[run]) ?? cutFaceGroup)
-    const list = byMaterial.get(material) ?? []
-    list.push(...triVerts.subarray(runIndex[run], runIndex[run + 1] ?? triVerts.length))
+    const material = cutter !== undefined ? cutFaceGroup(cutter) : (materialOfId.get(runOriginalID[run]) ?? cutFaceGroup(0))
+    const list = byMaterial.get(material) ?? { corners: [], opened: [] }
+    const corners = triVerts.subarray(runIndex[run], runIndex[run + 1] ?? triVerts.length)
+    list.corners.push(...corners)
+    for (let i = 0; i < corners.length; i += 3) list.opened.push(cutter !== undefined)
     byMaterial.set(material, list)
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   if (uvs) geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
   const index: number[] = []
+  const opened: boolean[] = []
   for (const material of [...byMaterial.keys()].sort((a, b) => a - b)) {
     const list = byMaterial.get(material)!
-    geometry.addGroup(index.length, list.length, material)
-    index.push(...list)
+    geometry.addGroup(index.length, list.corners.length, material)
+    index.push(...list.corners)
+    opened.push(...list.opened)
   }
   geometry.setIndex(index)
+  // Unindexed from here, triangle by triangle in the index's order, which is what `opened` follows.
   const shaded = toCreasedNormals(geometry, CREASE_ANGLE)
   if (shaded !== geometry) geometry.dispose()
+  if (uvs) openedFaceUVs(shaded, opened)
   return shaded
 }
 
 export interface CutOptions {
   /** the material group faces opened by a cutter take; default 0 */
   cutFaceGroup?: number
+  /** the group per cutter, by its place in the list, where cutters open faces of different looks (a wall's two sides); in place of cutFaceGroup */
+  cutFaceGroups?: readonly number[]
 }
 
 /**
  * `target` with every cutter taken away, all in world space. The target's material groups are kept, and faces
- * a cutter opens take group `cutFaceGroup`. An Error (never a throw) when a mesh is not a closed solid or
- * manifold fails. The result is not indexed and has normals; positions and, when the target has them, uvs.
+ * a cutter opens take group `cutFaceGroup` (or that cutter's of `cutFaceGroups`), with coordinates in metres
+ * laid from the world axes. An Error (never a throw) when a mesh is not a closed solid or manifold fails.
+ * The result is not indexed and has normals; positions and, when the target has them, uvs.
  */
 export function cutGeometry(target: BufferGeometry, cutters: readonly BufferGeometry[], options: CutOptions = {}): BufferGeometry | Error {
   const module = wasm
   if (!module) return new Error('The cut library is not loaded')
   const uv = target.getAttribute('uv') !== undefined
-  cutterId ??= module.Manifold.reserveIDs(1)
-  const cutter = cutterId
   const owned: Manifold[] = []
   try {
     const inputs = [
       toInput(module, target, uv, (material) => originalIdFor(module, material)),
-      ...cutters.map((geometry) => toInput(module, geometry, uv, () => cutter, 0)),
+      ...cutters.map((geometry, k) => toInput(module, geometry, uv, () => cutterIdFor(module, k), 0)),
     ]
     const bad = inputs.findIndex((input) => input.problem)
     if (bad >= 0) return new Error(`${bad === 0 ? 'The target' : `Cutter ${bad}`} is not a closed solid: ${inputs[bad].problem}`)
@@ -205,7 +254,7 @@ export function cutGeometry(target: BufferGeometry, cutters: readonly BufferGeom
     owned.push(result)
     const status = result.status()
     if (status !== 'NoError') return new Error(`The cut failed: ${status}`)
-    return fromMesh(result.getMesh(), options.cutFaceGroup ?? 0)
+    return fromMesh(result.getMesh(), (k) => options.cutFaceGroups?.[k] ?? options.cutFaceGroup ?? 0)
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error))
   } finally {
@@ -237,6 +286,8 @@ export const CUT_CACHE_SIZE = 256
 
 interface Cached {
   cutters: readonly BufferGeometry[]
+  /** the options it was cut with, as text */
+  options: string
   result: BufferGeometry | Error
 }
 
@@ -248,24 +299,25 @@ const drop = ({ result }: Cached) => void (result instanceof Error || result.dis
 const sameCutters = (a: readonly BufferGeometry[], b: readonly BufferGeometry[]) => a.length === b.length && a.every((g, i) => g === b[i])
 
 /**
- * cutGeometry, remembered: the same key with the same cutter objects gives back the same geometry (or Error)
- * without cutting again, so callers keep their cutter geometries while those do not change. At most
+ * cutGeometry, remembered: the same key with the same cutter objects and options gives back the same geometry
+ * (or Error) without cutting again, so callers keep their cutter geometries while those do not change. At most
  * CUT_CACHE_SIZE entries; the least recently used is dropped and its geometry disposed. A geometry replaced
- * under its key (new cutters) is disposed too.
+ * under its key (new cutters or options) is disposed too.
  */
-export function cutGeometryCached(key: string, target: BufferGeometry, cutters: readonly BufferGeometry[]): BufferGeometry | Error {
+export function cutGeometryCached(key: string, target: BufferGeometry, cutters: readonly BufferGeometry[], options: CutOptions = {}): BufferGeometry | Error {
+  const asked = JSON.stringify([options.cutFaceGroup ?? 0, options.cutFaceGroups ?? []])
   const hit = cache.get(key)
   if (hit) {
     cache.delete(key)
-    if (sameCutters(hit.cutters, cutters)) {
+    if (sameCutters(hit.cutters, cutters) && hit.options === asked) {
       cache.set(key, hit)
       return hit.result
     }
     drop(hit)
   }
   // Before the library is there, nothing is remembered: the same call works once it has loaded.
-  if (!wasm) return cutGeometry(target, cutters)
-  const entry: Cached = { cutters: [...cutters], result: cutGeometry(target, cutters) }
+  if (!wasm) return cutGeometry(target, cutters, options)
+  const entry: Cached = { cutters: [...cutters], options: asked, result: cutGeometry(target, cutters, options) }
   cache.set(key, entry)
   for (const [oldKey, old] of cache) {
     if (cache.size <= CUT_CACHE_SIZE) break

@@ -1,12 +1,15 @@
 // The solid of one wall: v1's boxes where they will do, else prisms.
 import { useEffect, useMemo } from 'react'
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Mesh, type Material } from 'three'
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, type Material } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
 import { pickData, type PartName } from '../../core/pick'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { Opening, Side, Wall, WallFinish } from '../../core/types'
+import { closedPrism } from '../shapes/cut/solids'
+import { useCutPrisms, wallSideOf } from '../shapes/cut/targets'
+import { useCutGeometry } from '../shapes/cut/useCut'
 import { arcOf } from './arc'
-import { prismSurfaces, wallPrisms } from './footprint'
+import { prismSurfaces, wallPrisms, type Prism, type Surface } from './footprint'
 import type { Band, WallEnd } from './joins'
 import { wallRotationY } from './wallMath'
 import { boxesFor, faceFinishes, finishesAt, type WallBox } from './wallShape'
@@ -25,6 +28,8 @@ export interface WallBodyProps {
   parts?: boolean
   /** replaced for a wall no ray may hit */
   raycast?: Mesh['raycast']
+  /** the height above the lot of the group the body is drawn in: given, the cut shapes overlapping it carve it (SPEC v10 Q17) */
+  cutY?: number
 }
 
 // Always passed to the meshes, never left undefined, so that an inert wall can become pickable again.
@@ -57,32 +62,70 @@ const finishOf = (wall: Wall, part: PartName | null): WallFinish => {
   return band?.finish ?? DEFAULT_FINISH.wall()
 }
 
-function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast }: WallBodyProps) {
-  const { geometry, finishes, names } = useMemo(() => {
-    const surfaces = prismSurfaces(wallPrisms(wall, openings, cutHeight, ends, floor), marked(wall))
-    const names = surfaces.map((surface) => MARKS[surface.finish.color] ?? null)
-    const built = new BufferGeometry()
-    built.setAttribute('position', new Float32BufferAttribute(surfaces.flatMap((surface) => surface.positions), 3))
-    built.setAttribute('uv', new Float32BufferAttribute(surfaces.flatMap((surface) => surface.uvs), 2))
-    let start = 0
-    surfaces.forEach((surface, i) => {
-      built.addGroup(start, surface.positions.length / 3, i)
-      start += surface.positions.length / 3
-    })
-    built.computeVertexNormals()
-    return { geometry: built, finishes: names.map((name) => finishOf(wall, name)), names }
-  }, [wall, openings, cutHeight, ends, floor])
+/** The surfaces as one geometry, each a group whose material index `groupOf` gives. */
+function surfaceGeometry(surfaces: readonly Surface[], groupOf: (surface: Surface) => number): BufferGeometry {
+  const built = new BufferGeometry()
+  built.setAttribute('position', new Float32BufferAttribute(surfaces.flatMap((surface) => surface.positions), 3))
+  built.setAttribute('uv', new Float32BufferAttribute(surfaces.flatMap((surface) => surface.uvs), 2))
+  let start = 0
+  for (const surface of surfaces) {
+    built.addGroup(start, surface.positions.length / 3, groupOf(surface))
+    start += surface.positions.length / 3
+  }
+  built.computeVertexNormals()
+  return built
+}
+
+interface PrismMesh {
+  material: Material[]
+  userData?: Record<string, unknown>
+  shadows?: boolean
+  raycast: Mesh['raycast']
+}
+
+/** One prism a cut shape reaches, closed and carved on its own; its groups are the whole wall's (`names`). */
+function CutPrism({ wall, prism, y, names, mesh }: { wall: Wall; prism: Prism; y: number; names: readonly (PartName | null)[]; mesh: PrismMesh }) {
+  const piece = useMemo(
+    () => surfaceGeometry(prismSurfaces([closedPrism(prism)], marked(wall)), (surface) => names.indexOf(MARKS[surface.finish.color] ?? null)),
+    [prism, wall, names],
+  )
+  useEffect(() => () => piece.dispose(), [piece])
+  const key = `wall:${wall.id}:prism:${JSON.stringify(prism)}:${JSON.stringify(piece.groups)}`
+  const shown = useCutGeometry(key, piece, new Matrix4().makeTranslation(0, y, 0), {
+    faceGroup: (cutter) => Math.max(0, names.indexOf(partName(wall, wallSideOf(wall, cutter), prism.top))),
+  })
+  return <mesh geometry={shown} material={mesh.material} userData={mesh.userData} castShadow={mesh.shadows} receiveShadow={mesh.shadows} raycast={mesh.raycast} />
+}
+
+function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY }: WallBodyProps) {
+  const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor), [wall, openings, cutHeight, ends, floor])
+  const { finishes, names } = useMemo(() => {
+    const names = prismSurfaces(prisms, marked(wall)).map((surface) => MARKS[surface.finish.color] ?? null)
+    return { finishes: names.map((name) => finishOf(wall, name)), names }
+  }, [prisms, wall])
+  // The prisms a cut shape reaches are drawn apart, each carved as a solid of its own.
+  const carved = useCutPrisms(prisms, cutY)
+  const geometry = useMemo(() => {
+    const kept = carved.size ? prisms.filter((prism) => !carved.has(prism)) : prisms
+    return surfaceGeometry(prismSurfaces(kept, marked(wall)), (surface) => names.indexOf(MARKS[surface.finish.color] ?? null))
+  }, [prisms, carved, wall, names])
   useEffect(() => () => geometry.dispose(), [geometry])
+  const mesh: PrismMesh = { material: finishes.map(materialFor), userData: parts ? pickData({ parts: names }) : undefined, shadows, raycast }
 
   return (
-    <mesh
-      geometry={geometry}
-      material={finishes.map(materialFor)}
-      userData={parts ? pickData({ parts: names }) : undefined}
-      castShadow={shadows}
-      receiveShadow={shadows}
-      raycast={raycast}
-    />
+    <>
+      <mesh
+        geometry={geometry}
+        material={mesh.material}
+        userData={mesh.userData}
+        castShadow={shadows}
+        receiveShadow={shadows}
+        raycast={raycast}
+      />
+      {cutY === undefined
+        ? null
+        : [...carved].map((prism) => <CutPrism key={JSON.stringify(prism)} wall={wall} prism={prism} y={cutY} names={names} mesh={mesh} />)}
+    </>
   )
 }
 
@@ -100,14 +143,37 @@ function boxGeometry({ from, to, bottom, top }: WallBox): BoxGeometry {
   return geometry
 }
 
-function WallBoxMesh({ box, finish, material, names, shadows, raycast }: { box: WallBox; finish: Record<Side, WallFinish>; material: (finish: WallFinish) => Material; names?: (PartName | null)[]; shadows?: boolean; raycast: Mesh['raycast'] }) {
+/** the BoxGeometry face of each side, in its order +x, -x, +y, -y, +z, -z */
+const BOX_SIDE_FACE: Record<Side, number> = { right: 4, left: 5 }
+
+interface WallBoxMeshProps {
+  wall: Wall
+  box: WallBox
+  finish: Record<Side, WallFinish>
+  material: (finish: WallFinish) => Material
+  names?: (PartName | null)[]
+  shadows?: boolean
+  raycast: Mesh['raycast']
+  /** see WallBodyProps */
+  cutY?: number
+}
+
+function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cutY }: WallBoxMeshProps) {
   const { from, to, bottom, top } = box
   const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }), [from, to, bottom, top])
   useEffect(() => () => geometry.dispose(), [geometry])
+  // Where the mesh stands in the house, as the groups below place it: at the wall's a end, turned along it.
+  const world = new Matrix4()
+    .makeTranslation(wall.a.x, cutY ?? 0, wall.a.z)
+    .multiply(new Matrix4().makeRotationY(wallRotationY(wall)))
+    .multiply(new Matrix4().makeTranslation((from + to) / 2, (bottom + top) / 2, 0))
+  const shown = useCutGeometry(cutY === undefined ? null : `wall:${wall.id}:box:${from}:${to}:${bottom}:${top}`, geometry, world, {
+    faceGroup: (cutter) => BOX_SIDE_FACE[wallSideOf(wall, cutter)],
+  })
   return (
     <mesh
       position={[(from + to) / 2, (bottom + top) / 2, 0]}
-      geometry={geometry}
+      geometry={shown}
       material={faceFinishes(finish).map(material)}
       userData={names ? pickData({ parts: names }) : undefined}
       castShadow={shadows}
@@ -118,7 +184,7 @@ function WallBoxMesh({ box, finish, material, names, shadows, raycast }: { box: 
 }
 
 export function WallBody(props: WallBodyProps) {
-  const { wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast } = props
+  const { wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY } = props
   const [atA, atB] = ends
   if (arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
@@ -127,6 +193,7 @@ export function WallBody(props: WallBodyProps) {
       {boxesFor(wall, openings, cutHeight, [atA, atB], floor).map((box, i) => (
         <WallBoxMesh
           key={i}
+          wall={wall}
           box={box}
           finish={finishesAt(wall, box.top)}
           material={materialFor}
@@ -134,6 +201,7 @@ export function WallBody(props: WallBodyProps) {
           names={parts ? [null, null, null, null, partName(wall, 'right', box.top), partName(wall, 'left', box.top)] : undefined}
           shadows={shadows}
           raycast={raycast}
+          cutY={cutY}
         />
       ))}
     </group>

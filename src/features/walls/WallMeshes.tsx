@@ -75,6 +75,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         parts
         shadows
         raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
+        cutY={base}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
           Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}
@@ -88,6 +89,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
             materialFor={() => wallMaterial(DEFAULT_FINISH.wall())}
             shadows
             raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
+            cutY={base - SLAB_THICKNESS}
           />
         </group>
       )}
