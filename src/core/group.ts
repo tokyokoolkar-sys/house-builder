@@ -284,7 +284,9 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     for (const kind of ['floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms'] as const) {
       for (const one of clip[kind]) delete next[kind][one.id]
     }
-    for (const shape of clipShapes(clip)) delete next.shapes[shape.id]
+    // A shape moved without its wall stays on it (below), so it stays in the house through the heal, which
+    // re-homes it if its wall is joined into another.
+    for (const shape of clipShapes(clip)) if (!(shape.attach && !options.freshIds)) delete next.shapes[shape.id]
     healJoints(next, ends)
   }
 
@@ -294,10 +296,9 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   const shapes: Selection[] = []
   for (const original of clipShapes(clip)) {
     if (original.attach && !options.freshIds) {
-      // Moved without its wall, it stays on it, exactly as it was (its wall did not move).
-      const kept = doc.shapes[original.id] ?? original
-      next.shapes[kept.id] = structuredClone(kept)
-      shapes.push({ kind: 'shape', id: kept.id })
+      // Moved without its wall, it stays on it as it was, or as the heal above re-homed it.
+      if (!next.shapes[original.id]) next.shapes[original.id] = structuredClone(doc.shapes[original.id] ?? original)
+      shapes.push({ kind: 'shape', id: original.id })
       continue
     }
     const shape = placedShape({ ...structuredClone(original), id: newId(original.id), levelId: level(original.levelId) }, placement)

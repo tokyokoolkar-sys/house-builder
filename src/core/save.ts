@@ -24,12 +24,15 @@ import {
   STORAGE_KEY,
   TRIM_FINISH_KINDS,
   WALL_FINISH_KINDS,
+  LOT_HALF,
   WALL_HEIGHT,
   WALL_THICKNESS,
   WINDOW_STYLES,
 } from './constants'
+import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
+import { levelBase, stackTop } from './levels'
 import { useHouse } from './store'
 import type {
   ColorRef,
@@ -466,6 +469,20 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
   return read
 }
 
+/**
+ * A saved shape out of its limits (SPEC v10 Q23) is pulled back in, as sizes are: lift 0..the top of the house,
+ * a free shape's centre on the lot, an attached one within its wall's length.
+ */
+function settleShapes(doc: HouseDoc): void {
+  const top = stackTop(doc)
+  const onLot = (v: number) => Math.min(LOT_HALF, Math.max(-LOT_HALF, v))
+  for (const shape of Object.values(doc.shapes)) {
+    shape.lift = Math.min(Math.max(0, top - levelBase(doc, shape.levelId)), Math.max(0, shape.lift))
+    shape.at = { x: onLot(shape.at.x), z: onLot(shape.at.z) }
+    if (shape.attach) shape.attach.offset = Math.min(arcLength(doc.walls[shape.attach.wallId]), Math.max(0, shape.attach.offset))
+  }
+}
+
 /** Since v7. A shape whose level is gone is dropped rather than failing the whole house. */
 function shapes(doc: Fields, { levelIds }: Context, walls: Record<Id, Wall>): Record<Id, FreeShape> {
   const entries = Object.entries(object(doc.shapes, 'shapes')).flatMap(([key, value]) => {
@@ -523,7 +540,7 @@ function readDoc(value: unknown): HouseDoc {
       leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
     }
   })
-  return {
+  const house: HouseDoc = {
     version: 7,
     levels: docLevels,
     walls,
@@ -537,6 +554,8 @@ function readDoc(value: unknown): HouseDoc {
     shapes: version < 7 ? {} : shapes(doc, context, walls),
     customColors: version < 5 ? [] : customColors(doc.customColors),
   }
+  settleShapes(house)
+  return house
 }
 
 /** A valid document (unknown fields dropped), or an Error saying what is wrong. */

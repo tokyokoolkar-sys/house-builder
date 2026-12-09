@@ -2,7 +2,10 @@
 // travels once, and shapes on copied walls survive the clipboard.
 import { describe, expect, it } from 'vitest'
 import { copyText, parseClip } from '../../core/clipboard'
+import { LOT_HALF } from '../../core/constants'
 import { extractGroup, insertClip } from '../../core/group'
+import { stackTop } from '../../core/levels'
+import { parseDoc } from '../../core/save'
 import type { HouseDoc, Id, Selection } from '../../core/types'
 import { docWith } from '../walls/testDocs'
 import { followWall, type Attached } from './attach'
@@ -70,5 +73,39 @@ describe('the clipboard', () => {
     const copy = Object.values(result.doc.shapes).find((s) => s.id !== 's')!
     expect(copy.attach).toBeUndefined()
     expect(copy.at.x).toBeCloseTo(2)
+  })
+})
+
+describe('review fixes (2026-12-09)', () => {
+  it('a shape moved without its wall follows a heal that joins its wall into another', () => {
+    const doc = docWith({ A: [0, 0, 2, 0], B: [2, 0, 4, 0], C: [2, 0, 2, 2] })
+    doc.shapes.sB = followWall(doc, {
+      ...newShape('sB', 'ground', 'box', 'cut', { x: 0, z: 0 }),
+      lift: 1,
+      size: { x: 1, y: 1, z: 0.17 },
+      attach: { wallId: 'B', offset: 1, side: 'left' },
+    }) as Attached
+    const selected: Selection[] = [
+      { kind: 'wall', id: 'C' },
+      { kind: 'shape', id: 'sB' },
+    ]
+    const result = insertClip(doc, extractGroup(doc, selected).clip, { centre: { x: 0, z: 0 }, offset: { x: 0, z: -4 } }, { replace: true })
+    if ('error' in result) throw new Error(result.error)
+    const shape = result.doc.shapes.sB
+    expect(result.doc.walls[shape.attach!.wallId]).toBeDefined()
+    expect(shape.at.x).toBeCloseTo(3)
+  })
+
+  it('a save pulls a shape back into its limits', () => {
+    const doc = houseWithHole()
+    doc.shapes.s.attach!.offset = 999
+    doc.shapes.f = { ...newShape('f', 'ground', 'box', 'solid', { x: 1e5, z: 0 }), lift: -5 }
+    doc.shapes.g = { ...newShape('g', 'ground', 'box', 'solid', { x: 0, z: 0 }), lift: 1e6 }
+    const read = parseDoc(JSON.stringify(doc))
+    if (read instanceof Error) throw read
+    expect(read.shapes.s.attach!.offset).toBe(6)
+    expect(read.shapes.f.at.x).toBe(LOT_HALF)
+    expect(read.shapes.f.lift).toBe(0)
+    expect(read.shapes.g.lift).toBe(stackTop(read))
   })
 })
