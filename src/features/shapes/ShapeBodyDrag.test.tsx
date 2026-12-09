@@ -161,7 +161,6 @@ describe('when the body does not move', () => {
     camera.updateMatrixWorld()
     const from = grab()
     await drag(from, by(from, 1, 0), by(from, 0.8, 0))
-    expect(stored()).toEqual(useHouse.getState().past.length === 0 ? stored() : null)
     expect(stored().at).toEqual({ x: 0, z: 0 })
     expect(history()).toEqual([])
   })

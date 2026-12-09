@@ -27,6 +27,8 @@ const CLICK_SLOP_PX = 4
 const EDGE_ON = 0.25
 /** radians, to measure the ring's direction on screen where it was taken */
 const TANGENT_STEP = 0.01
+/** what the far half of a ring is marked down by, in pixels: seen edge-on it lies over the near half, which is meant */
+const FAR_HALF_PX = 1
 /** where the ring runs at the eye there is no telling which way the pointer means: no hold under this, in pixels a radian */
 const MIN_TANGENT_PX = 2
 
@@ -47,7 +49,8 @@ function onScreen(point: Vector3, camera: Camera, { width, height }: { width: nu
 /** The angle round the ring whose point shows nearest `at`, and how many pixels away; null when none of it shows. */
 function nearestOnScreen(ring: ShapeRing, basis: ReturnType<typeof ringBasis>, camera: Camera, size: { width: number; height: number }, at: Pixel) {
   const step = (Math.PI * 2) / RING_STEPS
-  let best: { t: number; pixels: number } | null = null
+  const toCentre = camera.position.distanceTo(ring.centre as Vector3)
+  let best: { t: number; pixels: number; rank: number } | null = null
   let previous: Pixel | null = null
   for (let i = 0; i <= RING_STEPS; i++) {
     const point = onScreen(ringPoint(ring, basis, i * step), camera, size)
@@ -56,7 +59,9 @@ function nearestOnScreen(ring: ShapeRing, basis: ReturnType<typeof ringBasis>, c
       const length = dx * dx + dy * dy
       const s = length === 0 ? 0 : Math.min(1, Math.max(0, ((at.x - previous.x) * dx + (at.y - previous.y) * dy) / length))
       const pixels = Math.hypot(at.x - previous.x - s * dx, at.y - previous.y - s * dy)
-      if (!best || pixels < best.pixels) best = { t: (i - 1 + s) * step, pixels }
+      const t = (i - 1 + s) * step
+      const rank = pixels + (camera.position.distanceTo(ringPoint(ring, basis, t)) > toCentre ? FAR_HALF_PX : 0)
+      if (!best || rank < best.rank) best = { t, pixels, rank }
     }
     previous = point
   }

@@ -142,6 +142,19 @@ describe('pulling a side', () => {
     expect(stored()).toMatchObject({ at: { x: 0.125, z: -0.5 }, size: { x: 0.75 } })
   })
 
+  it('snaps to 0.01 m with Shift', async () => {
+    await open()
+    const from = arrowCentre(rig, 'side:x+')!
+    const to: World = [from[0] + 0.33, from[1], from[2]]
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0] + 3, from[1], from[2]], 1)
+    await rig.send('Move', to, 1, true)
+    await rig.send('Up', to)
+    window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
+    await act(async () => {})
+    expect(stored().size.x).toBe(1.33)
+  })
+
   it('stops at the smallest size', async () => {
     await open()
     await pull('side:x+', [[-3, 0, 0], [-5, 0, 0]])

@@ -3,7 +3,9 @@
 // insertClip, so they share every rule: walls join what they land on, the joints they leave are
 // healed, and a change is all or nothing. Free shapes go along since v10 (Q21).
 import { gableFrame } from '../features/roofs/geometry'
+import { shapePlace } from '../features/shapes/geometry'
 import { wrapAngle } from '../features/shapes/rings'
+import { liftMax } from '../features/shapes/shapeRules'
 import { stairProblem } from '../features/stairs/stairRules'
 import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
@@ -81,7 +83,13 @@ export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Ext
     stairs: pick(doc.stairs, 'stair'),
     voids: pick(doc.voids, 'void'),
     rooms: pick(doc.rooms, 'room'),
-    shapes: pick(doc.shapes, 'shape'),
+    // An attached shape's stored place may lag its wall. It is copied where it stands, so that a copy
+    // taken without the wall (which loses the attachment) lands where the shape was.
+    shapes: pick(doc.shapes, 'shape').map((shape) => {
+      if (!shape.attach) return shape
+      const { at, yaw } = shapePlace(doc, shape)
+      return { ...shape, at, rotation: { ...shape.rotation, yaw } }
+    }),
     wallTops: Object.fromEntries(walls.filter((w) => w.heightTo !== undefined || w.height !== undefined).map((w) => [w.id, wallTop(doc, w)])),
     customColors: [],
   }
@@ -260,6 +268,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     // A free shape's centre stays on the lot (SPEC v10 Q23); an attached one stands where its wall has it.
     if (shape.attach) shape.attach = { ...shape.attach, wallId: wallIds.get(shape.attach.wallId) ?? shape.attach.wallId }
     else if (!onLot(shape.at)) return { error: OFF_LOT }
+    // Pasted onto a higher level it may stand over the top of the house: it is lowered to it (SPEC v10 Q23).
+    shape.lift = Math.min(shape.lift, liftMax(next, shape))
     next.shapes[shape.id] = shape
     shapes.push({ kind: 'shape', id: shape.id })
   }

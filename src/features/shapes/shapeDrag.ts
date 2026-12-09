@@ -48,6 +48,7 @@ let captured: { element: Element; pointerId: number } | null = null
 /** Starts moving a shape by its body and captures the pointer, so the moves keep coming wherever the cursor goes. */
 export function beginShapeMove(shape: FreeShape, press: ThreeEvent<PointerEvent>): void {
   endShapeDrag(false)
+  // Cut hook (merge with v10-cut): setCutDragging(true) here, and setCutPreview([shape]) as moveShapeTo moves it.
   const element = press.target as Element
   element.setPointerCapture(press.pointerId)
   captured = { element, pointerId: press.pointerId }
@@ -84,6 +85,7 @@ export function moveShapeTo(point: Vec2): void {
 /** Shows the shape as an arrow or a ring has it, until endShapeDrag ends it (true commits it). */
 export function previewShape(kind: 'resize' | 'turn', shape: FreeShape): void {
   const { drag } = useShapeDrag.getState()
+  // Cut hook (merge with v10-cut): setCutDragging(true) and setCutPreview([shape]) here.
   // The arrow and the ring give a drag up once the house changes under them, so the house now is the one it began on.
   const doc = drag?.id === shape.id && drag.kind === kind ? drag.doc : useHouse.getState().doc
   useShapeDrag.setState({ drag: { id: shape.id, kind, shape, start: { x: 0, y: 0 }, grip: null, doc, toasted: false } })
@@ -98,6 +100,7 @@ export function endShapeDrag(commit: boolean): void {
   captured = null
   useShapeDrag.setState({ drag: null })
   if (commit) applyDrag(drag)
+  // Cut hook (merge with v10-cut): setCutDragging(false) here, after the commit.
 }
 
 function onRelease(event: PointerEvent): void {

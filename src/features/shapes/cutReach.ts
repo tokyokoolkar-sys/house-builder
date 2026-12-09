@@ -32,13 +32,16 @@ function roofBoxes(doc: HouseDoc): Box3[] {
   )
 }
 
-/** Every room's slab on the levels above the ground: its outline on plan, the slab's thickness under the level's floor. */
+/** Every slab above the ground, a room's own or a flat drawn floor's: its outline on plan, the slab's thickness under the level's floor. */
 function slabBoxes(doc: HouseDoc): Box3[] {
   return doc.levels.slice(1).flatMap(({ id }) => {
     const base = levelBase(doc, id)
     const tall = tallInto(doc, id)
-    return roomsFor(doc, id).map((room) =>
-      new Box3().setFromPoints(slabOutline(room.polygon, tall).flatMap(({ x, z }) => [new Vector3(x, base - SLAB_THICKNESS, z), new Vector3(x, base, z)])),
+    // A drawn floor of no height up here is a slab too; a platform stands on the level and cuts carve it.
+    const drawn = Object.values(doc.floors).filter((floor) => floor.levelId === id && floor.height === 0)
+    const outlines = [...roomsFor(doc, id).map((room) => slabOutline(room.polygon, tall)), ...drawn.map((floor) => floor.nodes)]
+    return outlines.map((outline) =>
+      new Box3().setFromPoints(outline.flatMap(({ x, z }) => [new Vector3(x, base - SLAB_THICKNESS, z), new Vector3(x, base, z)])),
     )
   })
 }

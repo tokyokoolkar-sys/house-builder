@@ -43,7 +43,7 @@ const solidKey = ({ kind, mode, size, outline }: FreeShape) => JSON.stringify({ 
 function ShapeMesh({ shape }: { shape: FreeShape }) {
   const place = useLevelPlace(shape.levelId)
   // While a drag or a handle changes it, the shape is drawn as the drag has it.
-  const drawn = useShapeDrag((s) => (s.drag?.id === shape.id ? s.drag.shape : shape))
+  const live = useShapeDrag((s) => (s.drag?.id === shape.id ? s.drag.shape : shape))
   // An attached shape follows its wall, and every shape its level's base: the pose is read from the whole doc.
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected.some((one) => one.kind === 'shape' && one.id === shape.id))
@@ -54,16 +54,16 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   const selecting = tool === 'select' && place.relation !== 'above'
   const painting = tool === 'paint' && place.relation !== 'above'
 
-  const pose = useMemo(() => shapePose(doc, drawn), [doc, drawn])
-  const key = solidKey(drawn)
+  const pose = useMemo(() => shapePose(doc, live), [doc, live])
+  const key = solidKey(live)
   const solid = useMemo(() => shapeLocalGeometry(JSON.parse(key) as ShapeSolid), [key])
-  const shown = useMemo(() => displayGeometry(solid), [solid])
-  const edges = useMemo(() => (drawn.mode === 'cut' ? new EdgesGeometry(solid, GHOST_EDGE_ANGLE_DEG) : null), [solid, drawn.mode])
+  const drawn = useMemo(() => displayGeometry(solid), [solid])
+  const edges = useMemo(() => (live.mode === 'cut' ? new EdgesGeometry(solid, GHOST_EDGE_ANGLE_DEG) : null), [solid, live.mode])
   useEffect(() => () => solid.dispose(), [solid])
-  useEffect(() => () => shown.dispose(), [shown])
+  useEffect(() => () => drawn.dispose(), [drawn])
   useEffect(() => () => edges?.dispose(), [edges])
 
-  const cut = drawn.mode === 'cut'
+  const cut = live.mode === 'cut'
   // View mode and reference pictures never show a cut (SPEC v10 Q10).
   const ghostShown = cut && (selected || tool === 'shape') && !viewing && !refParams()
   if (place.relation === 'above' || (cut && !ghostShown)) return null
@@ -95,8 +95,8 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   return (
     <group matrix={pose} matrixAutoUpdate={false}>
       <mesh
-        geometry={shown}
-        material={cut ? ghostMaterial : wallMaterial(drawn.finish)}
+        geometry={drawn}
+        material={cut ? ghostMaterial : wallMaterial(live.finish)}
         castShadow={!cut}
         receiveShadow={!cut}
         // Mesh.prototype.raycast is the default; the no-op keeps the shape out of other tools' picks.

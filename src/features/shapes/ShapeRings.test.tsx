@@ -1,0 +1,191 @@
+// A selected shape's rings in edit mode (SPEC v10 Q12), dragged through R3F's real event system.
+import { act } from 'react'
+import { Vector3, type Object3D } from 'three'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyDoc } from '../../core/doc'
+import { useHouse } from '../../core/store'
+import { emitToolKey } from '../../core/toolKeys'
+import type { FreeShape, Selection } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { groundSubscribers } from '../../scene/groundPointer'
+import { mountScene, type Rig, type World } from '../walls/testRig'
+import { shapeRings, type TurnAxis } from './rings'
+import { useShapeDrag } from './shapeDrag'
+import { newShape } from './shapeRules'
+import { ShapesLayer } from './ShapesLayer'
+
+vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => <group name="line" /> }))
+
+let rig: Rig
+
+const stored = () => useHouse.getState().doc.shapes.s
+const degrees = (axis: TurnAxis) => (stored().rotation[axis] * 180) / Math.PI
+const history = () => useHouse.getState().past.map((entry) => entry.label)
+const rings = () =>
+  rig
+    .find((o): o is Object3D => o.name.startsWith('ring:'))
+    .map((o) => o.name.slice('ring:'.length))
+    .sort()
+
+interface Setup {
+  patch?: Partial<FreeShape>
+  editing?: boolean
+  selected?: Selection[]
+}
+
+/** A 1 m box at the origin, selected alone, in edit mode. */
+async function open({ patch = {}, editing = true, selected = [{ kind: 'shape', id: 's' }] }: Setup = {}) {
+  const doc = emptyDoc()
+  doc.shapes.s = { ...newShape('s', 'ground', 'box', 'solid', { x: 0, z: 0 }), ...patch }
+  doc.shapes.t = newShape('t', 'ground', 'box', 'solid', { x: -6, z: -6 })
+  useHouse.getState().load(doc)
+  useUI.setState({ tool: 'select', editing, activeLevelId: 'ground', toasts: [] })
+  useUI.getState().setSelected(selected)
+  rig = await mountScene(<ShapesLayer />)
+}
+
+/** The camera 5 m from the shape's middle, near enough that its rings are many pixels across. */
+function lookFrom(from: World, up: World = [0, 1, 0]) {
+  const camera = rig.camera()
+  camera.up.set(...up)
+  camera.position.set(...from)
+  camera.lookAt(0, 0.5, 0)
+  camera.updateMatrixWorld()
+}
+const above = () => lookFrom([0, 5.5, 0], [0, 0, -1])
+const front = () => lookFrom([0, 0.5, 5])
+
+/** The point of a ring `deg` degrees round from the direction `from`, right-handed about the ring's axis. */
+function onRing(axis: TurnAxis, from: World, deg: number): World {
+  const ring = shapeRings(useHouse.getState().doc, stored()).find((one) => one.axis === axis)!
+  const at = new Vector3(...from)
+    .normalize()
+    .multiplyScalar(ring.radius)
+    .applyAxisAngle(new Vector3(ring.normal.x, ring.normal.y, ring.normal.z), (deg * Math.PI) / 180)
+    .add(new Vector3(ring.centre.x, ring.centre.y, ring.centre.z))
+  return [at.x, at.y, at.z]
+}
+
+const release = async (at: World) => {
+  await rig.send('Up', at)
+  await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
+}
+
+/** Takes hold of a ring and turns it by `deg`. */
+async function turn(axis: TurnAxis, from: World, deg: number, shift = false) {
+  // The points are measured before the press: the ring stays where the turn began.
+  const [start, end] = [onRing(axis, from, 0), onRing(axis, from, deg)]
+  await rig.send('Down', start, 1)
+  await rig.send('Move', end, 1, shift)
+  await release(end)
+}
+
+beforeEach(() => vi.stubGlobal('window', new EventTarget()))
+afterEach(async () => {
+  await rig?.unmount()
+  useShapeDrag.setState({ drag: null })
+  groundSubscribers.clear()
+  vi.unstubAllGlobals()
+})
+
+describe('which rings show', () => {
+  it('gives a free shape three rings in edit mode, and none in build mode or with two selected', async () => {
+    await open()
+    expect(rings()).toEqual(['pitch', 'roll', 'yaw'])
+    await act(async () => useUI.getState().setEditing(false))
+    expect(rings()).toEqual([])
+    await act(async () => useUI.getState().setEditing(true))
+    await act(async () => useUI.getState().setSelected([{ kind: 'shape', id: 's' }, { kind: 'shape', id: 't' }]))
+    expect(rings()).toEqual([])
+  })
+
+  it('leaves an attached box its pitch and roll, and an attached prism nothing', async () => {
+    const attach = { wallId: 'gone', offset: 1, side: 'left' } as const
+    await open({ patch: { attach } })
+    expect(rings()).toEqual(['pitch', 'roll'])
+    await rig.unmount()
+    await open({ patch: { kind: 'prism', attach, outline: [{ x: -0.5, z: 0 }, { x: 0.5, z: 0 }, { x: 0, z: 1 }] } })
+    expect(rings()).toEqual([])
+  })
+})
+
+describe('turning by a ring', () => {
+  it('turns the yaw in 15° steps, in one undo step named "Turn shape"', async () => {
+    await open()
+    above()
+    await turn('yaw', [1, 0, 1], 33)
+    expect(degrees('yaw')).toBeCloseTo(30, 6)
+    expect(stored().rotation).toMatchObject({ pitch: 0, roll: 0 })
+    expect(history()).toEqual(['Turn shape'])
+    useHouse.getState().undo()
+    expect(stored().rotation.yaw).toBe(0)
+  })
+
+  it('turns freely with Shift', async () => {
+    await open()
+    above()
+    await turn('yaw', [1, 0, 1], -33, true)
+    expect(degrees('yaw')).toBeCloseTo(-33, 1)
+  })
+
+  it('rolls by the ring facing the front, and pitches by the one facing the side', async () => {
+    await open()
+    front()
+    await turn('roll', [1, 1, 0], 29)
+    expect(degrees('roll')).toBeCloseTo(30, 6)
+    await rig.unmount()
+    await open()
+    lookFrom([5, 0.5, 0])
+    await turn('pitch', [0, 1, 1], -46)
+    expect(degrees('pitch')).toBeCloseTo(-45, 6)
+    expect(history()).toEqual(['Turn shape'])
+  })
+
+  it('shows the turn while held and commits nothing until the release', async () => {
+    await open()
+    above()
+    const [start, end] = [onRing('yaw', [1, 0, 1], 0), onRing('yaw', [1, 0, 1], 45)]
+    await rig.send('Down', start, 1)
+    await rig.send('Move', end, 1)
+    expect(useShapeDrag.getState().drag?.shape.rotation.yaw).toBeCloseTo(Math.PI / 4, 6)
+    expect(stored().rotation.yaw).toBe(0)
+    expect(history()).toEqual([])
+  })
+
+  it('gives the turn up on Escape', async () => {
+    await open()
+    above()
+    const [start, end] = [onRing('yaw', [1, 0, 1], 0), onRing('yaw', [1, 0, 1], 45)]
+    await rig.send('Down', start, 1)
+    await rig.send('Move', end, 1)
+    await act(async () => void emitToolKey('Escape'))
+    expect(useShapeDrag.getState().drag).toBeNull()
+    await release(end)
+    expect(history()).toEqual([])
+  })
+
+  it('commits nothing when the house changed since the press', async () => {
+    await open()
+    above()
+    const [start, end] = [onRing('yaw', [1, 0, 1], 0), onRing('yaw', [1, 0, 1], 45)]
+    await rig.send('Down', start, 1)
+    await rig.send('Move', end, 1)
+    await act(async () => useHouse.getState().commit('Edit shape', (draft) => void (draft.shapes.t.lift = 1)))
+    await release(end)
+    expect(history()).toEqual(['Edit shape'])
+    expect(stored().rotation.yaw).toBe(0)
+  })
+
+  it('turns a ring seen edge-on by the pointer’s travel along it', async () => {
+    await open()
+    front()
+    // The yaw ring is a line across the screen here, its near half over its far half. The near half, which is the
+    // one taken, runs toward +x as yaw grows. Pressed off the middle, clear of the pitch ring's line.
+    const near = onRing('yaw', [1, 0, 2], 0)
+    await rig.send('Down', near, 1)
+    await rig.send('Move', [near[0] + 0.8, near[1], near[2]], 1)
+    await release([near[0] + 0.8, near[1], near[2]])
+    expect(degrees('yaw')).toBeGreaterThan(0)
+    expect(degrees('yaw') % 15).toBeCloseTo(0, 6)
+  })
+})
