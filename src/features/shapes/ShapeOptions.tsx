@@ -24,6 +24,8 @@ const KIND_LABELS: Record<ShapeToolKind, string> = {
 }
 const MODE_LABELS: Record<ShapeMode, string> = { solid: 'Solid', cut: 'Cut' }
 
+const KNIFE_HINT = 'Click points on a straight wall; Enter or the first point closes. Then pull the arrow in or out.'
+
 const metres = (value: number) => `${value.toFixed(2)} m`
 
 function ModeButtons({ mode, onChange }: { mode: ShapeMode; onChange: (mode: ShapeMode) => void }) {
@@ -52,7 +54,7 @@ export function ShapeOptions() {
         ))}
       </OptionGroup>
       <ModeButtons mode={mode} onChange={(next) => useShapeTool.getState().setMode(next)} />
-      <p className="shape-hint">{kind === 'knife' ? 'Coming in this version' : 'Click to place a 1 m shape. Snaps to the points grid.'}</p>
+      <p className="shape-hint">{kind === 'knife' ? KNIFE_HINT : 'Click to place a 1 m shape. Snaps to the points grid.'}</p>
     </>
   )
 }

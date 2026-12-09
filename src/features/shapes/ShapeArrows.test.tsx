@@ -87,9 +87,9 @@ describe('which arrows show', () => {
     expect(arrows()).toEqual(expected)
   })
 
-  it('gives a prism none (its push arrow is the knife’s), and an attached box its top arrow only', async () => {
+  it('gives a prism only its push arrow, and an attached box its top arrow only', async () => {
     await open({ kind: 'prism', patch: { outline: [{ x: -0.5, z: 0 }, { x: 0.5, z: 0 }, { x: 0, z: 1 }] } })
-    expect(arrows()).toEqual([])
+    expect(arrows()).toEqual(['push'])
     await rig.unmount()
     await open({ patch: { attach: { wallId: 'gone', offset: 1, side: 'left' } } })
     expect(arrows()).toEqual(['top'])

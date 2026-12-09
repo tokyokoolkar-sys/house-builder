@@ -1,0 +1,74 @@
+// Integration of the v10 branches (orchestrator, 2026-12-09): a shape that is selected and also on a selected wall
+// travels once, and shapes on copied walls survive the clipboard.
+import { describe, expect, it } from 'vitest'
+import { copyText, parseClip } from '../../core/clipboard'
+import { extractGroup, insertClip } from '../../core/group'
+import type { HouseDoc, Id, Selection } from '../../core/types'
+import { docWith } from '../walls/testDocs'
+import { followWall, type Attached } from './attach'
+import { newShape } from './shapeRules'
+
+function houseWithHole(): HouseDoc {
+  const doc = docWith({ w: [0, 0, 6, 0] })
+  doc.shapes.s = followWall(doc, {
+    ...newShape('s', 'ground', 'box', 'cut', { x: 0, z: 0 }),
+    lift: 1,
+    size: { x: 1, y: 1, z: 0.17 },
+    attach: { wallId: 'w', offset: 2, side: 'left' },
+  }) as Attached
+  return doc
+}
+
+const both: Selection[] = [
+  { kind: 'wall', id: 'w' },
+  { kind: 'shape', id: 's' },
+]
+const onWall = (doc: HouseDoc, wallId: Id) => Object.values(doc.shapes).filter((s) => s.attach?.wallId === wallId)
+
+describe('a wall and its shape selected together', () => {
+  it('extract lists the shape once, with its wall', () => {
+    const { clip } = extractGroup(houseWithHole(), both)
+    expect(clip.shapes).toEqual([])
+    expect(clip.attached?.map((s) => s.id)).toEqual(['s'])
+  })
+
+  it('a pasted copy has one shape on the new wall', () => {
+    const doc = houseWithHole()
+    const { clip } = extractGroup(doc, both)
+    const result = insertClip(doc, clip, { centre: { x: 0, z: 0 }, offset: { x: 0, z: 3 } }, { freshIds: true })
+    if ('error' in result) throw new Error(result.error)
+    expect(Object.keys(result.doc.shapes)).toHaveLength(2)
+    const newWall = Object.keys(result.doc.walls).find((id) => id !== 'w')!
+    expect(onWall(result.doc, newWall)).toHaveLength(1)
+  })
+})
+
+describe('the clipboard', () => {
+  it('keeps the shapes on a copied wall', () => {
+    const doc = houseWithHole()
+    const copied = copyText(doc, [{ kind: 'wall', id: 'w' }])!
+    const parsed = parseClip(copied.text)
+    if (!parsed || !('clip' in parsed)) throw new Error('not a clip')
+    expect(parsed.clip.attached?.map((s) => s.attach.wallId)).toEqual(['w'])
+    const result = insertClip(doc, parsed.clip, { centre: { x: 0, z: 0 }, offset: { x: 0, z: 3 } }, { freshIds: true })
+    if ('error' in result) throw new Error(result.error)
+    expect(Object.keys(result.doc.shapes)).toHaveLength(2)
+  })
+
+  it('refuses a shape listed both free and on a wall', () => {
+    const doc = houseWithHole()
+    const value = JSON.parse(copyText(doc, [{ kind: 'wall', id: 'w' }])!.text)
+    value.clip.shapes = value.clip.attached
+    expect(parseClip(JSON.stringify(value))).toBeNull()
+  })
+
+  it('a shape copied without its wall comes off it where it stood', () => {
+    const doc = houseWithHole()
+    const { clip } = extractGroup(doc, [{ kind: 'shape', id: 's' }])
+    const result = insertClip(doc, clip, { centre: { x: 0, z: 0 } }, { freshIds: true })
+    if ('error' in result) throw new Error(result.error)
+    const copy = Object.values(result.doc.shapes).find((s) => s.id !== 's')!
+    expect(copy.attach).toBeUndefined()
+    expect(copy.at.x).toBeCloseTo(2)
+  })
+})

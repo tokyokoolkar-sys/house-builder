@@ -55,6 +55,7 @@ function applyBend(wallId: Id, bulge: number): void {
   useHouse.getState().commit('Bend wall', (draft) => {
     draft.walls = result.doc.walls
     draft.openings = result.doc.openings
+    draft.shapes = result.doc.shapes
   })
 }
 

@@ -1,5 +1,6 @@
 // Copy, paste, duplicate and select all (SPEC v8 Q5, Q16, Q17, Q24, Q26). The clipboard holds text;
 // what is read back is checked as a save is, and a group waits in usePlacing until a click lands it.
+import { isAttached } from '../features/shapes/attach'
 import { sizeProblem } from '../features/openings/placement'
 import { GROUND_LEVEL_ID } from './constants'
 import { emptyDoc } from './doc'
@@ -20,9 +21,9 @@ const HEADER = { houseBuilderClip: 1, docVersion: 7 } as const
 const NOTHING = 'Nothing to paste'
 /** No wall is this tall, so no pasted door or window needs to be. */
 const MAX_PASTED_HEIGHT = 100
-const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms', 'shapes'] as const
+const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms', 'shapes', 'attached'] as const
 /** Kinds a clip copied before they existed leaves out: none of them, then. */
-const NEWER_KINDS: readonly (typeof KINDS)[number][] = ['shapes']
+const NEWER_KINDS: readonly (typeof KINDS)[number][] = ['shapes', 'attached']
 
 const leftOutMessage = (n: number) =>
   n === 1 ? "1 door or window left out: its wall wasn't selected" : `${n} doors and windows left out: their walls weren't selected`
@@ -99,7 +100,15 @@ function readClip(value: unknown): Clip | null {
   }
 
   const [ground] = emptyDoc().levels
-  const keyed = Object.fromEntries(KINDS.map((kind) => [kind, Object.fromEntries(lists[kind].map((one) => [one.id, one]))]))
+  // Shapes on the clip's walls are checked as the save's shapes are, against those walls; an id in both lists is refused.
+  const attachedIds = new Set(lists.attached.map((one) => one.id as Id))
+  if (lists.shapes.some((one) => attachedIds.has(one.id as Id))) return null
+  const keyed = Object.fromEntries(
+    KINDS.filter((kind) => kind !== 'attached').map((kind) => [
+      kind,
+      Object.fromEntries((kind === 'shapes' ? [...lists.shapes, ...lists.attached] : lists[kind]).map((one) => [one.id, one])),
+    ]),
+  )
   const doc = checked({
     ...emptyDoc(),
     ...keyed,
@@ -122,12 +131,18 @@ function readClip(value: unknown): Clip | null {
     stairs: Object.values(doc.stairs),
     voids: Object.values(doc.voids),
     rooms: Object.values(doc.rooms),
-    shapes: Object.values(doc.shapes),
+    shapes: Object.values(doc.shapes).filter((shape) => !attachedIds.has(shape.id)),
     wallTops,
     customColors: doc.customColors,
   }
   const standing = [clip.walls, clip.floors, clip.roofs, clip.columns, clip.stairs, clip.voids, clip.rooms, clipShapes(clip)].flat()
   if (standing.length === 0 || !standing.every((one) => levelIds.has(one.levelId))) return null
+  // A shape listed as on a wall must still be on one of the clip's walls once read (the save drops a missing wall's attach).
+  const attached = Object.values(doc.shapes).filter((shape) => attachedIds.has(shape.id))
+  if (!attached.every(isAttached)) return null
+  if (attached.length) clip.attached = attached
+  const picked = Array.isArray(value.attachedSelected) ? value.attachedSelected.filter((id): id is Id => typeof id === 'string' && attachedIds.has(id)) : []
+  if (picked.length) clip.attachedSelected = picked
   return clip
 }
 

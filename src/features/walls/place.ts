@@ -1,5 +1,6 @@
 // Placing whole walls and healing the joints a removed wall leaves behind (SPEC v8 Q10, Q25).
 import type { HouseDoc, Id, Opening, Side, Vec2, Wall } from '../../core/types'
+import { followWall, onWallAt, reversedOnWall, shapesOn } from '../shapes/attach'
 import { arcLength, arcOf, liesAlong, tangentAt } from './arc'
 import { onLot, splitWall, splitWallsAlong, wallsMeeting } from './graph'
 import { pointKey, samePoint } from './planar'
@@ -35,9 +36,9 @@ export function reversedWall(wall: Wall, openings: readonly Opening[]): { wall: 
 }
 
 /**
- * Puts a whole wall (every field kept, its openings already in `next.openings`) into `next`, a working
+ * Puts a whole wall (every field kept, its openings and attached shapes already in `next`) into `next`, a working
  * copy, as drawing it there would: it splits the walls it meets and is split where they meet it, its
- * openings following onto the pieces. Refused where it shares a stretch with another wall (any level),
+ * openings and shapes following onto the pieces. Refused where it shares a stretch with another wall (any level),
  * leaves the lot, or a split would fall inside an opening. Gives the ids of its pieces, a to b.
  */
 export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } {
@@ -85,7 +86,7 @@ function joinedBulge(first: Wall, second: Wall): number {
  * Joins the two walls that now meet alone at each of `points` (where removed walls used to end),
  * when they continue one line or circle with the same finishes, bands and height. A point where any
  * other wall of any level still ends is left alone, as are walls drawn end to end elsewhere (v5).
- * Changes `next` in place.
+ * Their openings and attached shapes go onto the joined wall. Changes `next` in place.
  */
 export function healJoints(next: HouseDoc, points: readonly Vec2[]): void {
   const seen = new Set<string>()
@@ -100,9 +101,17 @@ export function healJoints(next: HouseDoc, points: readonly Vec2[]): void {
     const openingsOf = (id: Id) => Object.values(next.openings).filter((o) => o.wallId === id)
     let firstOpenings = openingsOf(first.id)
     let secondOpenings = openingsOf(second.id)
+    let firstShapes = shapesOn(next, first.id)
+    let secondShapes = shapesOn(next, second.id)
     // Orient them a→point→b.
-    if (samePoint(first.a, point)) ({ wall: first, openings: firstOpenings } = reversedWall(first, firstOpenings))
-    if (samePoint(second.b, point)) ({ wall: second, openings: secondOpenings } = reversedWall(second, secondOpenings))
+    if (samePoint(first.a, point)) {
+      firstShapes = firstShapes.map((shape) => reversedOnWall(shape, arcLength(first)))
+      ;({ wall: first, openings: firstOpenings } = reversedWall(first, firstOpenings))
+    }
+    if (samePoint(second.b, point)) {
+      secondShapes = secondShapes.map((shape) => reversedOnWall(shape, arcLength(second)))
+      ;({ wall: second, openings: secondOpenings } = reversedWall(second, secondOpenings))
+    }
     if (!continues(first, second)) continue
     const length = arcLength(first)
     const joined: Wall = { ...first, b: second.b, bulge: joinedBulge(first, second) }
@@ -110,5 +119,7 @@ export function healJoints(next: HouseDoc, points: readonly Vec2[]): void {
     next.walls[first.id] = joined
     for (const o of firstOpenings) next.openings[o.id] = o
     for (const o of secondOpenings) next.openings[o.id] = { ...o, wallId: first.id, offset: o.offset + length }
+    for (const shape of firstShapes) next.shapes[shape.id] = followWall(next, shape)
+    for (const shape of secondShapes) next.shapes[shape.id] = followWall(next, onWallAt(shape, first.id, shape.attach.offset + length))
   }
 }

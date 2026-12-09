@@ -35,7 +35,11 @@ export const useCutState = create<CutState>()(() => ({
 
 /** the shapes a drag shows, as they are drawn right now */
 let preview: readonly FreeShape[] = []
-let frame: number | null = null
+let frame: ReturnType<typeof setTimeout> | number | null = null
+// Tests run without a browser's frames; a timer stands in for one there.
+const onFrame = (run: () => void) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(run, 16))
+const cancelFrame = (id: ReturnType<typeof setTimeout> | number) =>
+  typeof cancelAnimationFrame === 'function' && typeof id === 'number' ? cancelAnimationFrame(id) : clearTimeout(id)
 /** milliseconds the targets spent cutting since the drag's last re-apply */
 let workMs = 0
 
@@ -60,7 +64,7 @@ function changed(): void {
   const { dragging, degraded } = useCutState.getState()
   if (!dragging) return publish()
   if (degraded || frame !== null) return
-  frame = requestAnimationFrame(nextFrame)
+  frame = onFrame(nextFrame)
 }
 
 function nextFrame(): void {
@@ -81,7 +85,7 @@ useHouse.subscribe((state, previous) => {
  */
 export function setCutDragging(on: boolean): void {
   if (useCutState.getState().dragging === on) return
-  if (frame !== null) cancelAnimationFrame(frame)
+  if (frame !== null) cancelFrame(frame)
   frame = null
   workMs = 0
   preview = []

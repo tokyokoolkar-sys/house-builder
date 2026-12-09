@@ -9,6 +9,7 @@ import { endShapeDrag, useShapeDrag } from './shapeDrag'
 import { ShapeMeshes } from './ShapeMeshes'
 import { ShapeRings } from './ShapeRings'
 import { ShapeTool } from './ShapeTool'
+import { WallShapeHandles } from './WallShapeHandles'
 
 /** The cut library is fetched the first time the house holds a cut (SPEC v10), not with the page. */
 function useCutLibrary() {
@@ -45,6 +46,7 @@ export function ShapesLayer() {
     <>
       <ShapeMeshes />
       {tool === 'select' ? <SelectedShape /> : null}
+      {tool === 'select' ? <WallShapeHandles /> : null}
       {tool === 'shape' ? <ShapeTool /> : null}
     </>
   )

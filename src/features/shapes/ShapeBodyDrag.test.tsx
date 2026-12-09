@@ -143,7 +143,6 @@ describe('when the body does not move', () => {
   it.each<[string, Setup]>([
     ['it is not selected', { selected: [] }],
     ['it is selected with another', { selected: [{ kind: 'shape', id: 's' }, { kind: 'shape', id: 't' }] }],
-    ['it is attached to a wall (moving along it is the wall-following work)', { patch: { attach: { wallId: 'gone', offset: 1, side: 'left' } } }],
   ])('stays put when %s', async (_why, setup) => {
     await open(setup)
     const from = grab()

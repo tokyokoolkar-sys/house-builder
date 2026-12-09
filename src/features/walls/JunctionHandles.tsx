@@ -64,6 +64,7 @@ function applyMove(levelId: Id, from: Vec2, to: Vec2): void {
   commit('Move wall point', (draft) => {
     draft.walls = result.doc.walls
     draft.openings = result.doc.openings
+    draft.shapes = result.doc.shapes
   })
   // A commit that was refused (view mode) leaves the house, and so the selection, as it was.
   if (useHouse.getState().doc === doc) return

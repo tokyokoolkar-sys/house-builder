@@ -40,7 +40,7 @@ export function emitWallClick(hit: WallHit, event: ThreeEvent<MouseEvent>): void
 /**
  * Subscribes while mounted and enabled. Handlers see only the active level's walls, with
  * `hit.y` from that level's floor. Walls only report the pointer while the
- * tool is 'opening' or 'paint', and then keep it from reaching the ground.
+ * tool is 'opening' or 'shape', and then keep it from reaching the ground.
  */
 export function useWallPointer(enabled: boolean, handlers: WallPointerHandlers): void {
   const latest = useRef(handlers)

@@ -5,6 +5,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { OFF_LOT, onLot } from '../../core/pullEdge'
 import { shapeStep, snapToGrid } from '../../core/snap'
+import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -42,13 +43,20 @@ const LABELS: Record<ShapeDragKind, string> = { move: 'Move shape', resize: 'Res
 
 export const useShapeDrag = create<{ drag: ShapeDrag | null }>()(() => ({ drag: null }))
 
+// The cuts follow every body, arrow and ring drag as it is drawn (SPEC v10 Q18), and re-apply once when it ends.
+useShapeDrag.subscribe(({ drag }, before) => {
+  if (drag === before.drag) return
+  if (!drag) return setCutDragging(false)
+  setCutDragging(true)
+  setCutPreview([drag.shape])
+})
+
 /** The element holding pointer capture for the move in progress. */
 let captured: { element: Element; pointerId: number } | null = null
 
 /** Starts moving a shape by its body and captures the pointer, so the moves keep coming wherever the cursor goes. */
 export function beginShapeMove(shape: FreeShape, press: ThreeEvent<PointerEvent>): void {
   endShapeDrag(false)
-  // Cut hook (merge with v10-cut): setCutDragging(true) here, and setCutPreview([shape]) as moveShapeTo moves it.
   const element = press.target as Element
   element.setPointerCapture(press.pointerId)
   captured = { element, pointerId: press.pointerId }
@@ -85,7 +93,6 @@ export function moveShapeTo(point: Vec2): void {
 /** Shows the shape as an arrow or a ring has it, until endShapeDrag ends it (true commits it). */
 export function previewShape(kind: 'resize' | 'turn', shape: FreeShape): void {
   const { drag } = useShapeDrag.getState()
-  // Cut hook (merge with v10-cut): setCutDragging(true) and setCutPreview([shape]) here.
   // The arrow and the ring give a drag up once the house changes under them, so the house now is the one it began on.
   const doc = drag?.id === shape.id && drag.kind === kind ? drag.doc : useHouse.getState().doc
   useShapeDrag.setState({ drag: { id: shape.id, kind, shape, start: { x: 0, y: 0 }, grip: null, doc, toasted: false } })
@@ -100,7 +107,6 @@ export function endShapeDrag(commit: boolean): void {
   captured = null
   useShapeDrag.setState({ drag: null })
   if (commit) applyDrag(drag)
-  // Cut hook (merge with v10-cut): setCutDragging(false) here, after the commit.
 }
 
 function onRelease(event: PointerEvent): void {

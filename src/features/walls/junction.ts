@@ -2,8 +2,9 @@
 // with it, then lands the way a moved group does, so it joins and splits what it now touches and is
 // refused wherever drawing it there would be.
 import { distance } from '../../core/geometry'
-import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
+import type { FreeShape, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { specProblem } from '../openings/placement'
+import { followWalls, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength } from './arc'
 import { edited } from './graph'
 import { formatMetres } from './label'
@@ -24,8 +25,8 @@ export interface WallEnd {
   end: 'a' | 'b'
 }
 
-/** Walls and openings are replaced, never edited, so shallow copies leave the given doc alone. */
-const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings } })
+/** Walls, openings and shapes are replaced, never edited, so shallow copies leave the given doc alone. */
+const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings }, shapes: { ...doc.shapes } })
 
 const near = (p: Vec2, q: Vec2) => distance(p, q) <= SAME_END + SLACK
 
@@ -86,8 +87,9 @@ export function selectedJunctions(doc: HouseDoc, levelId: Id, wallIds: readonly 
  * The doc with the junction at `from` moved to `to`, or the first reason it cannot be. Every wall of
  * `levelId` ending there moves that end, selected or not; each keeps its finishes, bands and height
  * fields, and its bulge as far as the new chord allows. An opening keeps its distance from the wall's
- * other end. The walls then land by placeWall, which is insertWalls' rule for a wall that keeps every
- * field: they split what they now touch and are split by it, and the joints they left behind heal.
+ * other end, and so does an attached shape (held within the wall's length). The walls then land by
+ * placeWall, which is insertWalls' rule for a wall that keeps every field: they split what they now
+ * touch and are split by it, and the joints they left behind heal.
  * The given doc is not touched; the caller writes the result as one commit.
  */
 export function moveJunction(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: HouseDoc } | { error: string } {
@@ -98,6 +100,7 @@ export function moveJunction(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): 
   const next = workingCopy(doc)
   const moved: Wall[] = []
   const carried: Opening[] = []
+  const carriedShapes: FreeShape[] = []
   const vacated: Vec2[] = []
   for (const { wallId, end } of ending) {
     const old = doc.walls[wallId]
@@ -110,6 +113,10 @@ export function moveJunction(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): 
       if (opening.wallId !== wallId) continue
       carried.push({ ...structuredClone(opening), offset: opening.offset + shift })
       delete next.openings[opening.id]
+    }
+    for (const shape of shapesOn(doc, wallId)) {
+      carriedShapes.push(onWallAt(shape, wallId, shape.attach.offset + shift))
+      delete next.shapes[shape.id]
     }
     delete next.walls[wallId]
     moved.push(wall)
@@ -129,10 +136,13 @@ export function moveJunction(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): 
   // Only the ends that moved are left behind: at the far ends the same walls stand again.
   healJoints(next, vacated)
   for (const opening of carried) next.openings[opening.id] = opening
+  for (const shape of carriedShapes) next.shapes[shape.id] = shape
   for (const wall of moved) {
     const placed = placeWall(next, wall)
     if ('error' in placed) return placed
   }
+  // A shape is never refused (SPEC v10 Q23): one past a shortened wall's end stays at that end.
+  followWalls(next, carriedShapes.map((shape) => shape.id))
   const result = edited(doc, next)
   return 'error' in result ? result : { doc: next }
 }
