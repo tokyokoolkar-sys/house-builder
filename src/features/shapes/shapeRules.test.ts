@@ -95,7 +95,7 @@ describe('deleting', () => {
 })
 
 describe('groups holding a shape', () => {
-  it('leave the shape out for now, without failing', () => {
+  it('carry the shape along with the rest (SPEC v10 Q21)', () => {
     const selected = [
       { kind: 'wall' as const, id: 'w' },
       { kind: 'shape' as const, id: 'free' },
@@ -103,14 +103,16 @@ describe('groups holding a shape', () => {
     useUI.getState().setSelected(selected)
     const { clip } = extractGroup(doc(), selected)
     expect(clip.walls).toHaveLength(1)
+    expect(clip.shapes).toEqual([doc().shapes.free])
     expect(copyText(doc(), selected)).not.toBeNull()
     expect(rotateGroup(Math.PI / 2)).toBe(true)
+    expect(labels()).toEqual(['Rotate 2 objects'])
   })
 
-  it('have nothing to turn or copy when the shape is alone', () => {
+  it('turn and copy a shape on its own', () => {
     const selected = [{ kind: 'shape' as const, id: 'free' }]
-    expect(isEmptyClip(extractGroup(doc(), selected).clip)).toBe(true)
-    expect(canTurn(doc(), selected)).toBe(false)
-    expect(copyText(doc(), selected)).toBeNull()
+    expect(isEmptyClip(extractGroup(doc(), selected).clip)).toBe(false)
+    expect(canTurn(doc(), selected)).toBe(true)
+    expect(copyText(doc(), selected)).not.toBeNull()
   })
 })

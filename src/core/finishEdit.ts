@@ -195,6 +195,17 @@ export const railingPart = (id: Id): FinishPart =>
     (shape, finish) => void (shape.railingFinish = finish as never),
   )
 
+/** A free shape, all of it one part (SPEC v10 Q21): a solid wears it; a cut keeps it unused. */
+export const shapePart = (id: Id): FinishPart =>
+  part(
+    'Shape',
+    'wall',
+    WALL_FINISH_KINDS,
+    (doc) => own(doc.shapes, id),
+    (shape) => shape.finish,
+    (shape, finish) => void (shape.finish = finish as never),
+  )
+
 /** The level whose slab can have an edge finish: any but the ground. */
 const upperLevel = (doc: HouseDoc, id: Id) => doc.levels.slice(1).find((level) => level.id === id)
 

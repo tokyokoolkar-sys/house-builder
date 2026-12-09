@@ -1,8 +1,10 @@
 // What the selection box takes (SPEC v8 Q12): every object of one level lying wholly inside it on
-// screen. Openings are never taken: they travel with their wall.
+// screen. Openings are never taken: they travel with their wall. A free shape is taken by the corners of the
+// box round it where it stands (SPEC v10 Q21).
 import { levelBase, levelTop, stairClimb } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
+import { shapeCorners } from '../../features/shapes/geometry'
 import { polyline } from '../../features/walls/arc'
 import type { Point3 } from '../arrowMath'
 import { allInside, type Rect, type Screen } from './math'
@@ -37,6 +39,7 @@ export function boxSelection(doc: HouseDoc, levelId: Id, rect: Rect, project: Pr
     ])
   })
   take('stair', doc.stairs, (stair) => inside(stairFootprint(stair, stairClimb(doc, levelId))))
+  take('shape', doc.shapes, (shape) => allInside(rect, shapeCorners(doc, shape).map(project)))
   for (const room of Object.values(doc.rooms)) {
     if (room.levelId === levelId && inside([room.at])) found.push({ kind: 'room', id: room.id, levelId, at: { ...room.at } })
   }

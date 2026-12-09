@@ -1,10 +1,10 @@
 // A free shape's solid (SPEC v10 "Shape geometry (local frame)" and "Pose"). The local solids are indexed,
 // closed and watertight, every seam sharing its vertices, because that is what the cut (manifold) needs.
 // Local frame: x = width, y = up, z = depth, centred on x and z, the bottom at y = 0.
-import { BufferAttribute, BufferGeometry, Matrix4, ShapeUtils, Vector2 } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, Matrix4, ShapeUtils, Vector2, Vector3 } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
 import { levelBase } from '../../core/levels'
-import type { FreeShape, HouseDoc, Vec2 } from '../../core/types'
+import type { FreeShape, HouseDoc, ShapeTurn, Vec2 } from '../../core/types'
 import { arcLength, pointAt, tangentAt } from '../walls/arc'
 
 /** segments around a cylinder, cone or sphere: round to the eye at 1 m */
@@ -103,8 +103,11 @@ export function prismOutline(outline: readonly Vec2[]): Vector2[] {
   return outline.map((p) => new Vector2(p.x, p.z - lowest))
 }
 
+/** What a shape's solid is made from: a move or a turn leaves it as it is. */
+export type ShapeSolid = Pick<FreeShape, 'kind' | 'mode' | 'size' | 'outline'>
+
 /** The shape's solid in its own frame: indexed, closed, watertight, positions only. */
-export function shapeLocalGeometry(shape: FreeShape): BufferGeometry {
+export function shapeLocalGeometry(shape: ShapeSolid): BufferGeometry {
   const { x, y, z } = shape.size
   switch (shape.kind) {
     case 'box':
@@ -152,20 +155,65 @@ function onWall(doc: HouseDoc, shape: FreeShape): { at: Vec2; yaw: number } | nu
   return { at: { x: centre.x + out.x * half, z: centre.z + out.z * half }, yaw: side === 'right' ? yaw : yaw + Math.PI }
 }
 
+/** rotateY(yaw) · rotateX(pitch) · rotateZ(roll): how a shape's own frame is turned about its bottom centre. */
+export function turnMatrix(yaw: number, { pitch, roll }: Pick<ShapeTurn, 'pitch' | 'roll'>): Matrix4 {
+  return new Matrix4()
+    .makeRotationY(yaw)
+    .multiply(new Matrix4().makeRotationX(pitch))
+    .multiply(new Matrix4().makeRotationZ(roll))
+}
+
+/** Where the shape stands on the plan and which way it faces: its wall's point and direction while attached, else its own. */
+export function shapePlace(doc: HouseDoc, shape: FreeShape): { at: Vec2; yaw: number } {
+  return onWall(doc, shape) ?? { at: shape.at, yaw: shape.rotation.yaw }
+}
+
 /**
  * The shape's pose: translate(at, levelBase + lift) · rotateY(yaw) · rotateX(pitch) · rotateZ(roll), so tilting
  * turns about the bottom centre. An attached shape takes `at` and the yaw from its wall; a shape whose wall is
  * gone stands where it is stored.
  */
 export function shapePose(doc: HouseDoc, shape: FreeShape): Matrix4 {
-  const placed = onWall(doc, shape)
-  const at = placed?.at ?? shape.at
-  const yaw = placed?.yaw ?? shape.rotation.yaw
-  return new Matrix4()
-    .makeTranslation(at.x, levelBase(doc, shape.levelId) + shape.lift, at.z)
-    .multiply(new Matrix4().makeRotationY(yaw))
-    .multiply(new Matrix4().makeRotationX(shape.rotation.pitch))
-    .multiply(new Matrix4().makeRotationZ(shape.rotation.roll))
+  const { at, yaw } = shapePlace(doc, shape)
+  return new Matrix4().makeTranslation(at.x, levelBase(doc, shape.levelId) + shape.lift, at.z).multiply(turnMatrix(yaw, shape.rotation))
+}
+
+/**
+ * The pose from the shape's own fields alone, its floor at `base`: a group's ghost and footprint read it, as they
+ * have the shape without the house around it (an attached shape stands at its stored point and yaw).
+ */
+export function freeShapePose(shape: FreeShape, base: number): Matrix4 {
+  return new Matrix4().makeTranslation(shape.at.x, base + shape.lift, shape.at.z).multiply(turnMatrix(shape.rotation.yaw, shape.rotation))
+}
+
+/** The box around the shape's solid in its own frame, worked out from its sizes (no geometry is built). */
+export function shapeLocalBounds(shape: FreeShape): Box3 {
+  const { x, y, z } = shape.size
+  const outline = shape.kind === 'prism' ? prismOutline(shape.outline ?? []) : []
+  if (outline.length === 0) return new Box3(new Vector3(-x / 2, 0, -z / 2), new Vector3(x / 2, y, z / 2))
+  const xs = outline.map((p) => p.x)
+  const [near, far] = shape.mode === 'solid' ? [0, z] : [-z, CUT_PRISM_OVERSHOOT]
+  return new Box3(new Vector3(Math.min(...xs), 0, near), new Vector3(Math.max(...xs), Math.max(...outline.map((p) => p.y)), far))
+}
+
+/** The eight corners of a box. */
+function corners({ min, max }: Box3): Vector3[] {
+  return [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z))
+}
+
+/** The corners of the box around the shape, where it stands in the house. */
+export function shapeCorners(doc: HouseDoc, shape: FreeShape): Vector3[] {
+  const pose = shapePose(doc, shape)
+  return corners(shapeLocalBounds(shape)).map((corner) => corner.applyMatrix4(pose))
+}
+
+/** The same corners on the plan, from the shape's own fields: what a group's footprint and turning centre take in. */
+export function shapePlanCorners(shape: FreeShape): Vec2[] {
+  const pose = freeShapePose(shape, 0)
+  return corners(shapeLocalBounds(shape)).map((corner) => {
+    const { x, z } = corner.applyMatrix4(pose)
+    return { x, z }
+  })
 }
 
 /** The shape's solid where it stands in the house. */

@@ -1,10 +1,15 @@
 // The shape cards: the tool's card picks what a click places; a selected shape's card edits that shape.
+import { useMemo } from 'react'
 import { SHAPE_MODES, SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
+import { shapePart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { FreeShape, ShapeMode } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
+import { FinishPicker } from '../../hud/FinishPicker'
 import { METRE_STEPS } from '../../scene/arrowMath'
+import { detachShape } from './attach'
+import { reachesRoofOrSlab } from './cutReach'
 import { liftMax, ROUND_KINDS, setShapeDiameter, setShapeLift, setShapeMode, setShapeSize } from './shapeRules'
 import { SHAPE_TOOL_KINDS, useShapeTool, type ShapeToolKind } from './shapeToolStore'
 import './shapes.css'
@@ -81,15 +86,22 @@ function SizeFields({ shape }: { shape: FreeShape }) {
   )
 }
 
-/** The card of a selected shape. The card row above it comes with every card. */
+/**
+ * The card of a selected shape (SPEC v10 Card): Solid / Cut, its sizes, Lift, On wall with Detach while attached,
+ * and a solid's finish. One commit per change. The card row above it comes with every card.
+ */
 export function SelectedShapeOptions() {
   const id = useUI((s) => (s.selection?.kind === 'shape' ? s.selection.id : undefined))
   const shape = useHouse((s) => (id ? s.doc.shapes[id] : undefined))
   const top = useHouse((s) => (shape ? liftMax(s.doc, shape) : 0))
+  const doc = useHouse((s) => s.doc)
+  // A cut leaves roofs and slabs whole for now (SPEC v10 Q17): the card says so where one would reach them.
+  const leavesWhole = useMemo(() => shape !== undefined && reachesRoofOrSlab(doc, shape), [doc, shape])
   if (!shape) return null
   return (
     <>
       <ModeButtons mode={shape.mode} onChange={(mode) => setShapeMode(shape.id, mode)} />
+      {leavesWhole ? <p className="shape-hint">Doesn't cut roofs or slabs yet</p> : null}
       <SizeFields shape={shape} />
       <OptionGroup label="Lift">
         <NumberField
@@ -100,6 +112,15 @@ export function SelectedShapeOptions() {
           onCommit={(lift) => setShapeLift(shape.id, lift)}
         />
       </OptionGroup>
+      {shape.attach ? (
+        <OptionGroup label="On wall">
+          {/* An action, not a choice: a plain button in the options' look, as the card row's are. */}
+          <button type="button" className="option-button" onClick={() => detachShape(shape.id)}>
+            Detach
+          </button>
+        </OptionGroup>
+      ) : null}
+      {shape.mode === 'solid' ? <FinishPicker key={shape.id} parts={[{ key: 'shape', label: 'Shape', part: shapePart(shape.id) }]} /> : null}
     </>
   )
 }

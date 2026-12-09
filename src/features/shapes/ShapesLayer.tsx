@@ -1,9 +1,13 @@
-// Renders the shapes, and the shape tool while it is active.
+// Renders the shapes, the handles of a selected one under the select tool, and the shape tool while it is active.
 import { useEffect } from 'react'
 import { loadManifold } from '../../core/csg'
 import { useHouse } from '../../core/store'
-import { useUI } from '../../core/ui'
+import { useToolKey } from '../../core/toolKeys'
+import { useEditing, useUI } from '../../core/ui'
+import { ShapeArrows } from './ShapeArrows'
+import { endShapeDrag, useShapeDrag } from './shapeDrag'
 import { ShapeMeshes } from './ShapeMeshes'
+import { ShapeRings } from './ShapeRings'
 import { ShapeTool } from './ShapeTool'
 
 /** The cut library is fetched the first time the house holds a cut (SPEC v10), not with the page. */
@@ -15,12 +19,32 @@ function useCutLibrary() {
   }, [hasCut])
 }
 
+/**
+ * Mounted under the select tool only: for one shape selected alone, build mode's arrows (SPEC v10 Q11) or edit
+ * mode's rings (Q12). Leaving the tool, switching mode or selecting something else drops a drag in progress.
+ */
+function SelectedShape() {
+  // Esc takes back a drag in progress. The select tool's own Escape also clears the selection, as for columns.
+  useToolKey('Escape', () => {
+    if (!useShapeDrag.getState().drag) return false
+    endShapeDrag(false)
+    return true
+  })
+  const id = useUI((s) => (s.selection?.kind === 'shape' ? s.selection.id : undefined))
+  const shape = useHouse((s) => (id ? s.doc.shapes[id] : undefined))
+  const editing = useEditing()
+  useEffect(() => () => endShapeDrag(false), [id, editing])
+  if (!shape) return null
+  return editing ? <ShapeRings key={shape.id} shape={shape} /> : <ShapeArrows key={shape.id} shape={shape} />
+}
+
 export function ShapesLayer() {
   const tool = useUI((s) => s.tool)
   useCutLibrary()
   return (
     <>
       <ShapeMeshes />
+      {tool === 'select' ? <SelectedShape /> : null}
       {tool === 'shape' ? <ShapeTool /> : null}
     </>
   )

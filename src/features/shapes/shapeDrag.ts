@@ -1,0 +1,113 @@
+// A drag of one shape: by its body (move), a size arrow (resize) or an edit-mode ring (turn). Until the button is
+// released the shape is only drawn where the drag has it; the release commits it as one undo step. Escape, a tool
+// switch, or a house that changed since the press drops it.
+import type { ThreeEvent } from '@react-three/fiber'
+import { create } from 'zustand'
+import { OFF_LOT, onLot } from '../../core/pullEdge'
+import { shapeStep, snapToGrid } from '../../core/snap'
+import { useHouse } from '../../core/store'
+import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import { useUI } from '../../core/ui'
+
+/** A left press that travelled no further than this is a click, not a drag. */
+export const CLICK_SLOP_PX = 4
+
+export type ShapeDragKind = 'move' | 'resize' | 'turn'
+
+/**
+ * Where a move took hold: the height of the press, and the shape's centre from the point under it. Moving keeps
+ * that grip, so a shape pressed high up does not jump to the floor point behind the press.
+ */
+export interface ShapeGrip {
+  y: number
+  offset: Vec2
+}
+
+export interface ShapeDrag {
+  id: Id
+  kind: ShapeDragKind
+  /** the shape as it is drawn right now */
+  shape: FreeShape
+  /** the press, in client pixels, to tell a click from a drag (a move's only) */
+  start: { x: number; y: number }
+  /** set for a move only */
+  grip: ShapeGrip | null
+  /** the house the drag began on: a release after an undo or any other change commits nothing */
+  doc: HouseDoc
+  /** a move has said once that the shape must stay on the lot */
+  toasted: boolean
+}
+
+const LABELS: Record<ShapeDragKind, string> = { move: 'Move shape', resize: 'Resize shape', turn: 'Turn shape' }
+
+export const useShapeDrag = create<{ drag: ShapeDrag | null }>()(() => ({ drag: null }))
+
+/** The element holding pointer capture for the move in progress. */
+let captured: { element: Element; pointerId: number } | null = null
+
+/** Starts moving a shape by its body and captures the pointer, so the moves keep coming wherever the cursor goes. */
+export function beginShapeMove(shape: FreeShape, press: ThreeEvent<PointerEvent>): void {
+  endShapeDrag(false)
+  const element = press.target as Element
+  element.setPointerCapture(press.pointerId)
+  captured = { element, pointerId: press.pointerId }
+  // On the window, so a release anywhere ends the drag, even above the horizon.
+  window.addEventListener('pointerup', onRelease)
+  const grip = { y: press.point.y, offset: { x: shape.at.x - press.point.x, z: shape.at.z - press.point.z } }
+  useShapeDrag.setState({
+    drag: { id: shape.id, kind: 'move', shape: { ...shape }, start: { x: press.clientX, y: press.clientY }, grip, doc: useHouse.getState().doc, toasted: false },
+  })
+}
+
+/** False until the pointer has travelled past the click slop: a press that barely moves is a click. */
+export function pastClickSlop(drag: ShapeDrag, event: { clientX: number; clientY: number }): boolean {
+  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > CLICK_SLOP_PX
+}
+
+/**
+ * Moves the shape for a pointer over `point` at the grip's height: its centre on the point grid. A spot off the lot
+ * is refused, as every placing rule refuses it: the shape stays where it last was, and says why once per drag.
+ */
+export function moveShapeTo(point: Vec2): void {
+  const { drag } = useShapeDrag.getState()
+  if (!drag || drag.kind !== 'move' || !drag.grip) return
+  const at = snapToGrid({ x: point.x + drag.grip.offset.x, z: point.z + drag.grip.offset.z }, shapeStep())
+  if (at.x === drag.shape.at.x && at.z === drag.shape.at.z) return
+  if (!onLot(at)) {
+    if (!drag.toasted) useUI.getState().toast(OFF_LOT)
+    useShapeDrag.setState({ drag: { ...drag, toasted: true } })
+    return
+  }
+  useShapeDrag.setState({ drag: { ...drag, shape: { ...drag.shape, at } } })
+}
+
+/** Shows the shape as an arrow or a ring has it, until endShapeDrag ends it (true commits it). */
+export function previewShape(kind: 'resize' | 'turn', shape: FreeShape): void {
+  const { drag } = useShapeDrag.getState()
+  // The arrow and the ring give a drag up once the house changes under them, so the house now is the one it began on.
+  const doc = drag?.id === shape.id && drag.kind === kind ? drag.doc : useHouse.getState().doc
+  useShapeDrag.setState({ drag: { id: shape.id, kind, shape, start: { x: 0, y: 0 }, grip: null, doc, toasted: false } })
+}
+
+/** Ends the drag in progress. With commit, a changed shape is saved as one undo step; otherwise it goes back. */
+export function endShapeDrag(commit: boolean): void {
+  const { drag } = useShapeDrag.getState()
+  if (!drag) return
+  window.removeEventListener('pointerup', onRelease)
+  captured?.element.releasePointerCapture(captured.pointerId)
+  captured = null
+  useShapeDrag.setState({ drag: null })
+  if (commit) applyDrag(drag)
+}
+
+function onRelease(event: PointerEvent): void {
+  if (event.button === 0) endShapeDrag(true)
+}
+
+/** One commit per drag; none when nothing changed, the shape is gone, or the house is not the one it began on. */
+function applyDrag({ id, kind, shape, doc }: ShapeDrag): void {
+  const house = useHouse.getState()
+  const saved = house.doc.shapes[id]
+  if (!saved || house.doc !== doc || JSON.stringify(saved) === JSON.stringify(shape)) return
+  house.commit(LABELS[kind], (draft) => void (draft.shapes[id] = structuredClone(shape)))
+}

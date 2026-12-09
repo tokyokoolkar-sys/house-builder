@@ -1,6 +1,6 @@
 // The numbers behind the group's gestures: snapping, the turn of the ring and where it lies, and
 // what a screen rectangle or a drawn line holds. Pure.
-import type { Clip } from '../../core/group'
+import { clipShapes, isEmptyClip, type Clip } from '../../core/group'
 import { clipCentre, clipPoints } from '../../core/groupActions'
 import { levelBase } from '../../core/levels'
 import type { HouseDoc, Vec2 } from '../../core/types'
@@ -38,6 +38,8 @@ export interface Ring {
 }
 
 export function ringOf(doc: HouseDoc, clip: Clip): Ring | null {
+  // A shape on its own turns by its own three rings instead (SPEC v10 Q12).
+  if (clipShapes(clip).length === 1 && isEmptyClip({ ...clip, shapes: [] })) return null
   const points = clipPoints(clip)
   if (points.length === 0) return null
   const xs = points.map((p) => p.x)
