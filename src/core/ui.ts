@@ -82,6 +82,8 @@ interface UIState {
   gridShown: boolean
   /** the snapping steps in metres: wall and room tools, and points (SPEC v9 Q15); not stored */
   gridSizes: GridSizes
+  /** object snapping (SPEC v11 Q4): on by default; Ctrl held during a drag turns it off for that moment; not stored */
+  objectSnap: boolean
   /**
    * Edit mode (SPEC v9 Q2): the precise handles (points, bend spheres, the turning ring) in place of
    * the size arrows. Only means something under the select tool: read it through useEditing.
@@ -144,6 +146,7 @@ interface UIState {
   setBlurStrength: (strength: number) => void
   toggleGrid: () => void
   setGridSizes: (patch: Partial<GridSizes>) => void
+  setObjectSnap: (on: boolean) => void
   setEditing: (on: boolean) => void
   toggleTopDown: () => void
   /** Selects exactly this one object (or nothing). */
@@ -180,6 +183,7 @@ export const useUI = create<UIState>()((set) => ({
   blurStrength: BLUR_DEFAULT,
   gridShown: true,
   gridSizes: { wall: WALL_GRID_STEP, shape: SHAPE_GRID_STEP },
+  objectSnap: true,
   editing: false,
   viewing: null,
   topDown: false,
@@ -228,6 +232,7 @@ export const useUI = create<UIState>()((set) => ({
     set({ focusBlur: true, blurStrength: Math.min(BLUR_MAX, Math.max(BLUR_MIN, strength)) }),
   toggleGrid: () => set((s) => ({ gridShown: !s.gridShown })),
   setGridSizes: (patch) => set((s) => ({ gridSizes: { ...s.gridSizes, ...patch } })),
+  setObjectSnap: (objectSnap) => set({ objectSnap }),
   setEditing: (editing) => set({ editing }),
   toggleTopDown: () => set((s) => ({ topDown: !s.topDown })),
   setSelection: (selection) => set({ selection, selected: selection ? [selection] : [] }),

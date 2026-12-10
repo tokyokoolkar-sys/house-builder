@@ -23,6 +23,8 @@ export {
   type WallHit,
 } from './wallMath'
 export { useWallPointer } from './wallPointer'
+// Smooth curves (SPEC v11 Q15).
+export { roofEdgeSmoothBends, smoothWall, snapBend, wallSmoothBends } from './smooth'
 // Circular-arc math on any { a, b, bulge }, for roof edges that bend like walls.
 export {
   arcOf,
