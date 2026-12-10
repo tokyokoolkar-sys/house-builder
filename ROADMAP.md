@@ -83,6 +83,11 @@ checks and were found by the user. So:
   wall thickness and window inset. Phase A first, by the orchestrator: a per-wall
   thickness reader that still returns 0.15 everywhere (no change in behaviour) and a
   reference house with a stair, so the three tracks don't collide.
+- **v12 built (2026-12-11, merged on main, not pushed):** repeat (rows, grids, live, columns
+  and shapes instanced) and saved parts; straight, L, U and spiral stairs with their own
+  hole and railing; wall thickness per wall with Draw on Centre/Left/Right and window depth.
+  Open: thinning a wall drawn Left or Right can move its outside face (the line must stay
+  inside the body); a stair's hole is not checked against walls on the level above.
 - **Batches after that:** height freedom, standing inside, cut everywhere; typed sizes,
   measure, hide and lock; railings as placeable objects (A5).
 
