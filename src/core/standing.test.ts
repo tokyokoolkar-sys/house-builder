@@ -128,6 +128,39 @@ describe('carryStanding', () => {
     expect(d.columns.c.height).toBe(1.8)
     expect('base' in carried(-0.4).walls.on).toBe(false)
   })
+
+  // Review of the v13 merge: a floor at 0 is not a platform, so raising it lifts nothing (as in v12).
+  it('lifts nothing when a flat or sunken floor rises', () => {
+    for (const from of [0, -0.4]) {
+      const d = platformHouse()
+      delete d.walls.on.base
+      d.floors.p.height = 0.5
+      carryStanding(d, 'p', from)
+      expect('base' in d.walls.on).toBe(false)
+    }
+  })
+
+  it('leaves a wall whose window would stick out of its top', () => {
+    const d = platformHouse()
+    d.openings.o = { id: 'o', wallId: 'on', offset: 1, width: 0.8, height: 2.2, sill: 0, kind: 'door' } as unknown as HouseDoc['openings'][string]
+    d.floors.p.height = 1.2
+    carryStanding(d, 'p', 0.45)
+    expect(d.walls.on.base).toBe(0.45)
+  })
+
+  it('keeps the top of a stair with a climb of its own, and leaves one whose top would pass the floor above', () => {
+    const d = platformHouse()
+    d.stairs.s.climb = 1
+    d.floors.p.height = 0.6
+    carryStanding(d, 'p', 0.45)
+    expect(d.stairs.s.base).toBe(0.6)
+    expect(d.stairs.s.climb).toBeCloseTo(0.85)
+    const e = platformHouse()
+    e.stairs.s.climb = 0.1 + 0.05
+    e.floors.p.height = 1.2
+    carryStanding(e, 'p', 0.45)
+    expect(e.stairs.s.base).toBe(0.45)
+  })
 })
 
 describe('the platform card carries what stands on it, in the same commit', () => {

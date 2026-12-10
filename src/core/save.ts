@@ -11,6 +11,7 @@ import {
   OPENING_PRESETS,
   PANES_ACROSS_MAX,
   PANES_DOWN_MAX,
+  LEVEL_GAP_MIN,
   PLATFORM_HEIGHT_MAX,
   ROOF_OVERHANG,
   ROOF_OVERHANG_MAX,
@@ -107,11 +108,15 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], path: st
 /** Absent stays absent; present must pass `read`. For the optional fields of v8. */
 const optional = <T>(value: unknown, read: (value: unknown) => T): T | undefined => (value === undefined ? undefined : read(value))
 
+/** v13: heights the cards set go in 0.05 m steps (SPEC v13 rules 1 and 2). */
+const onStep = (metres: number): boolean => Math.abs(metres / 0.05 - Math.round(metres / 0.05)) < 1e-6
+
 /** v13: a bottom above the floor (wall, column, stair): 0 < base <= PLATFORM_HEIGHT_MAX; 0 is never stored */
 function standing(value: unknown, path: string): number | undefined {
   if (value === undefined) return undefined
   const base = number(value, path)
   if (base < 0 || base > PLATFORM_HEIGHT_MAX + 1e-9) fail(path, `0 to ${PLATFORM_HEIGHT_MAX} metres`)
+  if (!onStep(base)) fail(path, 'a multiple of 0.05 metres')
   return base === 0 ? undefined : base
 }
 
@@ -201,7 +206,10 @@ function levels(value: unknown, version: number): Level[] {
     seen.add(id)
     const level: Level = { id, height: number(f.height, `${path}.height`) }
     // v13: a level may start at a height of its own; never the ground.
-    if (version >= 9 && i > 0 && f.base !== undefined) level.base = number(f.base, `${path}.base`)
+    if (version >= 9 && i > 0 && f.base !== undefined) {
+      level.base = number(f.base, `${path}.base`)
+      if (!onStep(level.base)) fail(`${path}.base`, 'a multiple of 0.05 metres')
+    }
     // The ground stands on no slab, so an edge finish there is dropped.
     if (i > 0 && f.slabEdge !== undefined) level.slabEdge = wallFinish(f.slabEdge, `${path}.slabEdge`)
     return level
@@ -629,8 +637,9 @@ function readDoc(value: unknown): HouseDoc {
   const docLevels = levels(doc.levels, version)
   // v13: the levels go up in order of their base, never two at one height.
   docLevels.forEach((level, i) => {
-    if (i > 0 && levelBase({ levels: docLevels }, level.id) <= levelBase({ levels: docLevels }, docLevels[i - 1].id) + 1e-9)
-      fail(`levels.${i}.base`, 'higher than the level before it')
+    // At least LEVEL_GAP_MIN over it (rule 6); a stacked level is always far higher.
+    if (i > 0 && levelBase({ levels: docLevels }, level.id) < levelBase({ levels: docLevels }, docLevels[i - 1].id) + LEVEL_GAP_MIN - 1e-9)
+      fail(`levels.${i}.base`, `at least ${LEVEL_GAP_MIN} m higher than the level before it`)
   })
   const context: Context = {
     version,

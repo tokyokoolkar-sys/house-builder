@@ -81,8 +81,10 @@ export function editStairClimb(id: Id, climb: number): void {
   if (Math.abs(climb - natural) < 1e-6) delete next.climb
   else next.climb = Math.round(climb * 1e6) / 1e6
   if (JSON.stringify(next) === JSON.stringify(current)) return
-  if (stairProblem(doc, next)) {
-    useUI.getState().toast(STAIR_REFUSED)
+  // The rule that refuses it says why (a wall upstairs, no room), not only "cross a wall or leave the lot".
+  const problem = stairProblem(doc, next)
+  if (problem) {
+    useUI.getState().toast(problem)
     return
   }
   commit('Edit stair', (draft) => void (draft.stairs[id] = next))

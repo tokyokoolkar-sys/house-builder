@@ -1,6 +1,7 @@
 // v13: where a stair stands and how high it climbs. A stair's foot on a platform takes the platform's height as its
 // bottom (SPEC v13 rule 10), and its head on a platform takes the climb up to it (rule 17). Also whether its top
 // reaches the floor above, which is the only time it cuts a hole there (rule 17). Pure, tested.
+import { STAIR_CLIMB_MIN } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
 import { bottomOf, levelAbove, levelBase, stairClimb, stairRise } from '../../core/levels'
 import { stairArrival } from '../../core/stairs'
@@ -33,7 +34,7 @@ export function landingClimb(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' 
   if (!head) return undefined
   const bottom = bottomOf(stair)
   const ceiling = stairClimb(doc, stair.levelId)
-  const fits = platformsAt(doc, stair.levelId, head).filter((floor) => floor.height > bottom && floor.height < ceiling)
+  const fits = platformsAt(doc, stair.levelId, head).filter((floor) => floor.height >= bottom + STAIR_CLIMB_MIN - 1e-9 && floor.height < ceiling)
   if (fits.length === 0) return undefined
   return tidy(Math.max(...fits.map((floor) => floor.height)) - bottom)
 }

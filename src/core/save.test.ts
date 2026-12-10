@@ -635,6 +635,15 @@ describe('parseDoc, v9 (SPEC v13)', () => {
     expect(Object.hasOwn(doc.walls.w1, 'base')).toBe(false)
   })
 
+  it('refuses a level less than 0.5 m over the one below, and heights off the 0.05 m step', () => {
+    const close = valid() as Raw
+    close.levels[1].base = 0.3
+    expect(String(parseDoc(JSON.stringify(close)))).toMatch(/levels\.1\.base/)
+    const odd = valid() as Raw
+    set(odd.walls.w1, 'base', 0.07)
+    expect(String(parseDoc(JSON.stringify(odd)))).toMatch(/walls\.w1\.base/)
+  })
+
   it('refuses levels out of order, a bottom out of range, and a sunken floor off the ground', () => {
     const low = valid() as Raw
     low.levels[1].base = 0

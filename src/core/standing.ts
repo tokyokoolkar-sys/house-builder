@@ -1,8 +1,8 @@
 // v13 (SPEC rules 10–12): walls, columns and stairs stand on platforms, and go up and down with them.
-import { COLUMN_HEIGHT_MIN, PLATFORM_HEIGHT_MAX } from './constants'
+import { COLUMN_HEIGHT_MIN, PLATFORM_HEIGHT_MAX, STAIR_CLIMB_MIN } from './constants'
 import { arcLength, pointAt } from '../features/walls/arc'
 import { pointInPolygon } from './geometry'
-import { bottomOf, levelHeight, wallTop } from './levels'
+import { bottomOf, levelHeight, stairClimb, wallTop } from './levels'
 import { useHouse } from './store'
 import type { Column, FloorShape, HouseDoc, Id, Selection, Stair, Vec2, Wall } from './types'
 import { useUI } from './ui'
@@ -91,15 +91,29 @@ export function carryStanding(draft: HouseDoc, floorId: Id, from: number): void 
   // Below the floor nothing stands lower than 0 in v13 (rule 16).
   const to = tidy(Math.min(PLATFORM_HEIGHT_MAX, Math.max(0, floor.height)))
   const was = tidy(Math.max(0, from))
-  if (to === was) return
+  // Only a platform carries: a flat or sunken floor that rises lifts nothing that stood on the level's floor.
+  if (to === was || from <= 0) return
   // Who stood on it is read with its old outline and height; only the height changed.
   for (const { kind, id } of standingOn(draft, floor, was)) {
     if (kind === 'wall') {
-      const wall = draft.walls[id]
-      if (to < wallTop(draft, wall) - 1e-9) putBase(wall, to)
+      // A wall that would lose its height, or whose doors and windows would stick out of its top, stays.
+      if (!baseProblem(draft, 'wall', id, to)) putBase(draft.walls[id], to)
     } else if (kind === 'column') liftColumn(draft, draft.columns[id], to, COLUMN_HEIGHT_MIN)
-    else putBase(draft.stairs[id], to)
+    else carryStair(draft, draft.stairs[id], to)
   }
+}
+
+/**
+ * A stair carried to bottom `to`. One with a climb of its own keeps its top where it was, so it still lands where it
+ * did; it stays put when that would leave it less than the shortest climb, or when its top would pass the floor above.
+ */
+function carryStair(draft: HouseDoc, stair: Stair, to: number): void {
+  if (stair.climb === undefined) return putBase(stair, to)
+  const top = tidy(bottomOf(stair) + stair.climb)
+  const climb = tidy(top - to)
+  if (climb < STAIR_CLIMB_MIN - 1e-9 || top > stairClimb(draft, stair.levelId) + 1e-9) return
+  putBase(stair, to)
+  stair.climb = climb
 }
 
 /** Why an object cannot stand at `base`, as a toast says it, or null. */

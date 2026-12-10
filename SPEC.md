@@ -773,7 +773,7 @@ Words: a level's **base** is where its floor is, in metres above the ground. An 
 ### Floors and stairs (track F)
 
 16. A drawn floor on the ground level can go down to −1.2 m (its arrow and card field go below 0): it cuts a hole of its outline in the ground (the lot's top band and the bands below, to that depth); the hole's sides take the floor's `sideFinish`. Walls standing on it are not lowered in v13 (base stays ≥ 0).
-17. A stair rises from its bottom by `climb`. With no climb it goes to the next level's floor (as v12). When placed or moved so its head lands on a platform or a raised level's floor that is higher than its bottom and below the next level, its climb is set to reach it (one commit with the move). Its card gets "Climb" (0.15 steps, in metres). A stair that ends below the next level's floor cuts no hole; one that reaches it cuts its hole as v12.
+17. A stair rises from its bottom by `climb`. With no climb it goes to the next level's floor (as v12). When placed or moved so its head lands on a platform or a raised level's floor that is higher than its bottom and below the next level, its climb is set to reach it (one commit with the move). Its card gets "Climb" (0.05 m steps, at least `STAIR_CLIMB_MIN` 0.15 m). A platform less than 0.15 m above the stair's bottom is not a landing. A stair that ends below the next level's floor cuts no hole; one that reaches it cuts its hole as v12.
 18. A stair's hole is checked against the walls of the level it reaches: a wall of that level crossing the hole refuses the stair ("A wall upstairs stands over this stair") (v12 leftover a).
 
 ### Small
