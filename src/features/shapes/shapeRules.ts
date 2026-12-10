@@ -3,7 +3,6 @@ import { SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, levelBase, stackTop } from '../../core/levels'
 import { OFF_LOT, onLot } from '../../core/pullEdge'
-import { shapeStep, snapToGrid } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import type { FreeShape, FreeShapeKind, HouseDoc, Id, ShapeMode, ShapeSize, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -29,11 +28,11 @@ export function newShape(id: Id, levelId: Id, kind: FreeShapeKind, mode: ShapeMo
 }
 
 /**
- * A click of the shape tool: a 1 m shape centred on the point grid on the active level, then selected.
- * Refused off the lot, with the placing rules' toast. False when nothing was placed.
+ * A click of the shape tool: a 1 m shape centred on `at` (the spot the tool has already snapped, to an object or the
+ * point grid, SPEC v11 rule 1) on the current level, then selected. Refused off the lot, with the placing rules'
+ * toast. False when nothing was placed.
  */
-export function placeShape(point: Vec2, kind: FreeShapeKind, mode: ShapeMode): boolean {
-  const at = snapToGrid(point, shapeStep())
+export function placeShape(at: Vec2, kind: FreeShapeKind, mode: ShapeMode): boolean {
   if (!onLot(at)) {
     useUI.getState().toast(OFF_LOT)
     return false

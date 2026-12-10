@@ -9,6 +9,7 @@ import type { Column, ColumnSection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs, roundUVs } from '../finishes/uv'
+import { clearSnapMark, eventSnapRadius } from '../snapping'
 import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
 import { pickData } from '../../core/pick'
@@ -66,11 +67,12 @@ function ColumnMesh({ column }: { column: Column }) {
     // The ground point under the pointer, on the press's height: a column pressed high does not jump to the ground behind it.
     gripPlane.constant = -drag.grip.y
     if (!event.ray.intersectPlane(gripPlane, hit)) return
-    const at = snapColumnPoint(
-      { x: hit.x + drag.grip.offset.x, z: hit.z + drag.grip.offset.z },
-      useHouse.getState().doc,
-      drag.column.levelId,
-    )
+    const point = { x: hit.x + drag.grip.offset.x, z: hit.z + drag.grip.offset.z }
+    const at = snapColumnPoint(point, useHouse.getState().doc, drag.column.levelId, drag.column.width, {
+      radius: eventSnapRadius(event, hit, drag.grip.y),
+      y: drag.grip.y,
+      ctrlKey: event.nativeEvent.ctrlKey,
+    })
     if (at.x === drag.column.at.x && at.z === drag.column.at.z) return
     updateColumnDrag({ ...drag.column, at })
   }
@@ -99,5 +101,10 @@ const MemoColumnMesh = memo(ColumnMesh, (before, after) => JSON.stringify(before
 
 export function ColumnMeshes() {
   const columns = useHouse((s) => s.doc.columns)
+  // The marker of a column drag clears when the drag ends, however it ends (release, Esc, tool change).
+  const dragging = useColumnDrag((s) => s.drag !== null)
+  useEffect(() => {
+    if (!dragging) clearSnapMark()
+  }, [dragging])
   return Object.values(columns).map((column) => <MemoColumnMesh key={column.id} column={column} />)
 }

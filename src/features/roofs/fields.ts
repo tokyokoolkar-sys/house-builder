@@ -32,7 +32,7 @@ interface FieldSpec {
 
 const FIELDS: Record<FieldKey, FieldSpec> = {
   overhang: { label: 'Overhang', rule: OVERHANG_RULE, format: metres },
-  baseOffset: { label: 'Base height', rule: BASE_RULE, format: metres },
+  baseOffset: { label: 'Above walls', rule: BASE_RULE, format: metres },
   slabThickness: { label: 'Thickness', rule: THICKNESS_RULE, format: metres },
   pitchDeg: { label: 'Pitch', rule: PITCH_RULE, format: degrees },
   pitchDegB: { label: 'Pitch B', rule: PITCH_RULE, format: degrees },

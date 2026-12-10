@@ -13,9 +13,10 @@ import { useEditing, useUI } from '../../core/ui'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { DEGREE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
 import { formatPull, PULL_RULE } from '../../scene/pullArrow'
+import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
 import { curveLength, curvePointAt } from '../walls'
 import { formatMetres } from '../walls/label'
-import { snapInHouse } from './draft'
+import { snapInHouse, snapRoofBend } from './draft'
 import { commitRoof } from './edit'
 import { edgeSupports } from './edgeSupports'
 import {
@@ -59,14 +60,36 @@ function onBase(event: ThreeEvent<PointerEvent>, roof: RoofShape): Vec2 | null {
 
 const dragNode = (index: number) => (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
   const point = onBase(event, from)
-  return point && moveNode(from, index, snapInHouse(point, useHouse.getState().doc, from.levelId))
+  if (!point) return null
+  // The roof's own corners do not catch on its drag: it is the thing being moved (SPEC v11 rule 1).
+  const y = baseOf(from, useHouse.getState().doc)
+  const snapped = snapInHouse(point, useHouse.getState().doc, from.levelId, {
+    radius: eventSnapRadius(event, point, y),
+    ctrlKey: event.nativeEvent.ctrlKey,
+    y,
+    exclude: new Set([from.id]),
+  })
+  return moveNode(from, index, snapped)
 }
 
+/** A bend follows the pointer; within the snap reach of a smooth bend it catches there, with the marker at the edge's middle. */
 const dragEdge = (index: number) => (event: ThreeEvent<PointerEvent>, from: RoofShape) => {
   const point = onBase(event, from)
   if (!point) return null
   const { a, b } = edgeOf(from.nodes, from.bulges, index)
-  return withBulge(from, index, edgeBulgeUnder(a, b, point, Object.values(useHouse.getState().doc.walls)))
+  const raw = edgeBulgeUnder(a, b, point, Object.values(useHouse.getState().doc.walls))
+  const y = baseOf(from, useHouse.getState().doc)
+  const smooth = objectSnapAllowed(event.nativeEvent)
+    ? snapRoofBend(raw, from, index, eventSnapRadius(event, point, y))
+    : null
+  if (smooth === null) {
+    clearSnapMark()
+    return withBulge(from, index, raw)
+  }
+  const bent = withBulge(from, index, smooth)
+  const edge = edgeOf(bent.nodes, bent.bulges, index)
+  useSnapMark.getState().show({ at: curvePointAt(edge, curveLength(edge) / 2), mark: 'mid', y })
+  return bent
 }
 
 /** Clears the hover only if it is still this handle's: another may have taken it already. */
@@ -322,6 +345,12 @@ function PointHandles({ roof, shown, base }: { roof: RoofShape; shown: RoofShape
 
 function Handles({ roof }: { roof: RoofShape }) {
   const shown = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : roof))
+  // The snap marker lives for one drag: it clears when the drag releases or is cancelled, and when this goes.
+  const dragging = useRoofDraft((s) => s.edit !== null)
+  useEffect(() => {
+    if (!dragging) clearSnapMark()
+  }, [dragging])
+  useEffect(() => () => clearSnapMark(), [])
   // Read from the store, not the draft: a level's height can change while the roof is selected.
   const base = useHouse((s) => baseOf(shown, s.doc))
   const editing = useEditing()
