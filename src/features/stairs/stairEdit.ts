@@ -1,14 +1,19 @@
 // The one-commit changes to stairs that a click or a card makes. Each is checked against the doc as it is now.
+import { bottomOf, stairClimb } from '../../core/levels'
 import { stairDirection } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { Id, Side, Stair, StairKind } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { withStanding } from './landing'
 import { STAIR_REFUSED, stairProblem } from './stairRules'
 
-/** False, and nothing happens, where a stair cannot stand: the red ghost already says so. */
+/**
+ * False, and nothing happens, where a stair cannot stand: the red ghost already says so. v13: a foot on a platform
+ * and a head on one set the stair's bottom and climb, in this same commit (SPEC v13 rules 10, 17).
+ */
 export function placeStair(choices: Omit<Stair, 'id'>): boolean {
   const { doc, commit } = useHouse.getState()
-  const stair: Stair = { id: crypto.randomUUID(), ...choices }
+  const stair = withStanding(doc, { id: crypto.randomUUID(), ...choices })
   if (stairProblem(doc, stair)) return false
   commit('Place stair', (draft) => void (draft.stairs[stair.id] = stair))
   return true
@@ -62,3 +67,23 @@ export function setStairRailing(id: Id, railing: boolean): void {
 /** The release of a side arrow: the stair wider or narrower on that side only. */
 export const editStairSide = (id: Id, side: StairSide, width: number) =>
   change('Edit stair', id, (stair) => widenSide(stair, side, width))
+
+/**
+ * v13: the card's Climb, the metres the stair rises from its bottom (SPEC v13 rule 17). Back at the climb up to the
+ * floor above, the field is left out again, as a stair saved before v13 has it.
+ */
+export function editStairClimb(id: Id, climb: number): void {
+  const { doc, commit } = useHouse.getState()
+  const current = doc.stairs[id]
+  if (!current) return
+  const natural = Math.round((stairClimb(doc, current.levelId) - bottomOf(current)) * 1e6) / 1e6
+  const next: Stair = { ...current }
+  if (Math.abs(climb - natural) < 1e-6) delete next.climb
+  else next.climb = Math.round(climb * 1e6) / 1e6
+  if (JSON.stringify(next) === JSON.stringify(current)) return
+  if (stairProblem(doc, next)) {
+    useUI.getState().toast(STAIR_REFUSED)
+    return
+  }
+  commit('Edit stair', (draft) => void (draft.stairs[id] = next))
+}

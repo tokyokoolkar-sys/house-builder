@@ -4,7 +4,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { Fragment, memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, ExtrudeGeometry, Mesh, Plane, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, STAIR_SPIRAL_STEP } from '../../core/constants'
-import { levelIndex, useLevelPlace } from '../../core/levels'
+import { bottomOf, levelIndex, stairRise, useLevelPlace } from '../../core/levels'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { stairDirection, stairPlan, type StairFlight, type StairLanding, type StairSpiral } from '../../core/stairs'
 import { useHouse } from '../../core/store'
@@ -18,6 +18,7 @@ import { metricUVs } from '../finishes/uv'
 import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
 import { flightProfile, flightTreads } from './stairGeometry'
 import { stairProblem } from './stairRules'
+import { reachesAbove } from './landing'
 import { pickData } from '../../core/pick'
 import { eventSnapRadius } from '../snapping'
 
@@ -68,9 +69,9 @@ function TreadGeometry({ size }: { size: [number, number, number] }) {
 interface StairPartsProps {
   /** its finish; a new stair's default when left out */
   stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split'>>
-  /** the metres it climbs: stairClimb of its level */
+  /** the metres it climbs from its bottom: stairRise (v13) */
   height: number
-  /** the level's floor */
+  /** where its bottom stands: the level's floor, plus the stair's bottom on a platform */
   base: number
   look: StairLook
   /** whether the treads and rails can be picked */
@@ -193,7 +194,9 @@ function StairMesh({ stair }: { stair: Stair }) {
   // While the stair is dragged, it is drawn where the drag has it.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
   const invalid = useHouse((s) => drawn !== stair && stairProblem(s.doc, drawn) !== null)
-  const { base, climb: height, relation } = useLevelPlace(stair.levelId)
+  const { base, relation } = useLevelPlace(stair.levelId)
+  // v13: its rise and bottom are its own (a platform under its foot, a climb to one under its head), not the level's.
+  const height = useHouse((s) => stairRise(s.doc, drawn))
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')
   const painting = useUI((s) => s.tool === 'paint')
@@ -231,7 +234,7 @@ function StairMesh({ stair }: { stair: Stair }) {
     <StairParts
       stair={drawn}
       height={height}
-      base={base}
+      base={base + bottomOf(drawn)}
       look={invalid ? 'invalid' : 'solid'}
       pickable={live || painting}
       userData={pickData({ selection: { kind: 'stair', id: stair.id }, part: 'body' })}
@@ -257,8 +260,10 @@ function HoleRailing({ stair, aboveId }: { stair: Stair; aboveId: Id }) {
 
 function StairRailingMount({ stair }: { stair: Stair }) {
   const aboveId = useHouse((s) => s.doc.levels[levelIndex(s.doc, stair.levelId) + 1]?.id)
+  // v13: only a stair whose top reaches the floor above cuts a hole there, so only it has a railing.
+  const reaches = useHouse((s) => reachesAbove(s.doc, stair))
   // Repeat copies cut no hole (they are not part of slabs), so they have no railing either.
-  if (!stair.railing || !aboveId || virtualOf(stair.id)) return null
+  if (!stair.railing || !aboveId || !reaches || virtualOf(stair.id)) return null
   return <HoleRailing stair={stair} aboveId={aboveId} />
 }
 

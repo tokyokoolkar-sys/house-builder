@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { COLOR_POP } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { currentLevel, useActiveLevel } from '../../core/levels'
+import { bottomOf, currentLevel, stairRise, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Stair, Vec2 } from '../../core/types'
@@ -14,6 +14,7 @@ import { useSnapRadius } from '../snapping'
 import { StairParts } from './StairMeshes'
 import { CLICK_SLOP_PX } from './stairDrag'
 import { placeStair } from './stairEdit'
+import { withStanding } from './landing'
 import { dirToward, fitAt, snapStairFoot, stairProblem } from './stairRules'
 import { newStairShape, useStairSettings } from './stairSettings'
 
@@ -31,7 +32,7 @@ interface Ghost {
 }
 
 export function StairTool() {
-  const { id: levelId, base, climb: height } = useActiveLevel()
+  const { id: levelId, base } = useActiveLevel()
   const settings = useStairSettings()
   const width = settings.width
   const shape = newStairShape(settings)
@@ -120,6 +121,14 @@ export function StairTool() {
     finish: GHOST_FINISH,
     ...shape,
   }
-  // The real shape: an L, U or spiral as it would stand.
-  return <StairParts stair={stair} height={height} base={base} look={stairProblem(doc, stair) ? 'invalid' : 'ghost'} />
+  // The real shape: an L, U or spiral as it would stand, with the rise and bottom a click would give it (v13).
+  const placed = withStanding(doc, stair)
+  return (
+    <StairParts
+      stair={stair}
+      height={stairRise(doc, placed)}
+      base={base + bottomOf(placed)}
+      look={stairProblem(doc, placed) ? 'invalid' : 'ghost'}
+    />
+  )
 }

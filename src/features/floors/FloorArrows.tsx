@@ -2,7 +2,7 @@
 // how one is raised into a platform. While held, the platform shows as a ghost; one commit on release.
 import { useEffect, useMemo, useState } from 'react'
 import { ExtrudeGeometry, Shape, Vector2 } from 'three'
-import { COLOR_POP, FLOOR_Y, PLATFORM_HEIGHT_MAX } from '../../core/constants'
+import { COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID, PLATFORM_HEIGHT_MAX, SUNKEN_DEPTH_MAX } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape } from '../../core/types'
@@ -37,13 +37,16 @@ function Arrow({ floor }: { floor: FloorShape }) {
   const [draft, setDraft] = useState<number | null>(null)
   const height = draft ?? floor.height
   const centre = floorCentre(floor)
+  // v13: a drawn floor on the ground may sink below it (rule 16); elsewhere it stays on or above the level floor.
+  const min = floor.levelId === GROUND_LEVEL_ID ? -SUNKEN_DEPTH_MAX : 0
   if (relation !== 'active') return null
   return (
     <>
       {/* The arrow's own position is in world metres; only the ghost is measured from the level floor. */}
       {draft !== null ? (
-        <group position-y={base}>
-          <Ghost floor={floor} height={draft} />
+        // A sunken ghost hangs below the level floor, from its draft down to the level floor.
+        <group position-y={base + Math.min(draft, 0)}>
+          <Ghost floor={floor} height={Math.abs(draft)} />
         </group>
       ) : null}
       <ArrowHandle
@@ -51,7 +54,7 @@ function Arrow({ floor }: { floor: FloorShape }) {
         at={{ x: centre.x, y: base + (height === 0 ? FLOOR_Y : height), z: centre.z }}
         direction={{ x: 0, y: 1, z: 0 }}
         value={floor.height}
-        rule={{ min: 0, max: PLATFORM_HEIGHT_MAX, ...METRE_STEPS }}
+        rule={{ min, max: PLATFORM_HEIGHT_MAX, ...METRE_STEPS }}
         format={formatMetres}
         onDrag={(value) => void setDraft(value)}
         onEnd={(value) => {

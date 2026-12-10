@@ -4,6 +4,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Stair, Vec2 } from '../../core/types'
+import { withStanding } from './landing'
 import { fitAt, snapStairFoot, stairProblem } from './stairRules'
 
 /** Where a drag's pointer sits for the stair to catch on walls: its reach in metres, and Ctrl (SPEC v11 Q11). */
@@ -74,7 +75,9 @@ export function dragStairTo(point: Vec2, snap?: StairSnap): void {
     }
   }
   if (at.x === drag.stair.at.x && at.z === drag.stair.at.z && nextWidth === drag.stair.width) return
-  useStairDrag.setState({ drag: { ...drag, stair: { ...drag.stair, at, width: nextWidth } } })
+  // Shown as it would stand: a foot on a platform lifts it there (v13 rule 10).
+  const moved = withStanding(doc, { ...drag.stair, at, width: nextWidth })
+  useStairDrag.setState({ drag: { ...drag, stair: moved } })
 }
 
 /** Shows the stair as a side arrow has it, until endStairDrag(false) drops it (the arrow commits through editStairSide). */
@@ -100,13 +103,13 @@ function onRelease(event: PointerEvent): void {
   if (event.button === 0) endStairDrag(true)
 }
 
+/** Saves a moved stair as it stands there: its bottom and climb go with its foot and head (v13 rules 10, 17). */
 function applyMove({ id, at, width }: Stair): void {
   const { doc, commit } = useHouse.getState()
   const saved = doc.stairs[id]
-  if (!saved || (saved.at.x === at.x && saved.at.z === at.z && saved.width === width)) return
-  if (stairProblem(doc, { ...saved, at, width })) return
-  commit('Move stair', (draft) => {
-    draft.stairs[id].at = { ...at }
-    draft.stairs[id].width = width
-  })
+  if (!saved) return
+  const next = withStanding(doc, { ...saved, at: { ...at }, width })
+  if (JSON.stringify(next) === JSON.stringify(saved)) return
+  if (stairProblem(doc, next)) return
+  commit('Move stair', (draft) => void (draft.stairs[id] = next))
 }

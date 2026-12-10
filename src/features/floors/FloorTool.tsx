@@ -3,7 +3,7 @@
 import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
-import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
+import { COLOR_INVALID, COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID, MIN_SHAPE_NODES } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -75,6 +75,8 @@ export function FloorTool() {
         nodes: outline,
         finish: DEFAULT_FINISH.floor(material),
         ...structuredClone(floorSettings),
+        // v13: only the ground takes a sunken floor; the card may still show one from the ground on another level.
+        height: currentLevel().id === GROUND_LEVEL_ID ? floorSettings.height : Math.max(0, floorSettings.height),
       }
     })
     setNodes([])

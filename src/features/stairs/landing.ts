@@ -1,0 +1,74 @@
+// v13: where a stair stands and how high it climbs. A stair's foot on a platform takes the platform's height as its
+// bottom (SPEC v13 rule 10), and its head on a platform takes the climb up to it (rule 17). Also whether its top
+// reaches the floor above, which is the only time it cuts a hole there (rule 17). Pure, tested.
+import { pointInPolygon } from '../../core/geometry'
+import { bottomOf, levelAbove, levelBase, stairClimb, stairRise } from '../../core/levels'
+import { stairArrival } from '../../core/stairs'
+import type { FloorShape, HouseDoc, Id, Stair, Vec2 } from '../../core/types'
+
+const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6
+/** closer than this, the stair's top is the floor above */
+const REACH = 0.01
+
+/** The platforms of this level that lie under a point: drawn floors raised above the level floor. */
+export function platformsAt(doc: HouseDoc, levelId: Id, p: Vec2): FloorShape[] {
+  return Object.values(doc.floors).filter((floor) => floor.levelId === levelId && floor.height > 0 && pointInPolygon(p, floor.nodes))
+}
+
+/** The stair's head: the middle of its arrival edges, where one steps off onto the floor above; null for none. */
+export function headOf(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'base'>): Vec2 | null {
+  // The arrival edges move only with the split of an L or U, which the natural climb sets, so they are read at that.
+  const arrival = stairArrival(stair as Stair, tidy(stairClimb(doc, stair.levelId) - (stair.base ?? 0)))
+  if (arrival.length === 0) return null
+  const sum = arrival.reduce((acc, [a, b]) => ({ x: acc.x + (a.x + b.x) / 2, z: acc.z + (a.z + b.z) / 2 }), { x: 0, z: 0 })
+  return { x: sum.x / arrival.length, z: sum.z / arrival.length }
+}
+
+/**
+ * The climb to a platform under the stair's head: the highest one that is above the stair's bottom and below the
+ * floor above (or the top of the level, when there is none). Undefined when the head lands on none.
+ */
+export function landingClimb(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'base'>): number | undefined {
+  const head = headOf(doc, stair)
+  if (!head) return undefined
+  const bottom = bottomOf(stair)
+  const ceiling = stairClimb(doc, stair.levelId)
+  const fits = platformsAt(doc, stair.levelId, head).filter((floor) => floor.height > bottom && floor.height < ceiling)
+  if (fits.length === 0) return undefined
+  return tidy(Math.max(...fits.map((floor) => floor.height)) - bottom)
+}
+
+/**
+ * Whether the stair's top is the floor of the level above: then it cuts a hole there and gets a hole railing. A stair
+ * that ends short of it, or with no level above, cuts nothing.
+ */
+export function reachesAbove(doc: HouseDoc, stair: Stair): boolean {
+  const above = levelAbove(doc, stair.levelId)
+  if (!above) return false
+  const top = levelBase(doc, stair.levelId) + bottomOf(stair) + stairRise(doc, stair)
+  return Math.abs(top - levelBase(doc, above.id)) < REACH
+}
+
+/**
+ * The stair as placed or moved: its bottom is the height of the highest platform under its foot (left out when 0),
+ * and its climb is set to reach a platform under its head (left out when there is none). Any climb it had is
+ * worked out again, so a stair that is moved off a platform goes back to the floor above.
+ */
+export function withStanding<T extends Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'base' | 'climb'>>(doc: HouseDoc, stair: T): T {
+  const next: T = { ...stair }
+  delete next.base
+  delete next.climb
+  const foot = platformsAt(doc, stair.levelId, stair.at)
+  if (foot.length > 0) {
+    const base = tidy(Math.max(...foot.map((floor) => floor.height)))
+    if (base > 0) next.base = base
+  }
+  const climb = landingClimb(doc, next)
+  if (climb !== undefined) next.climb = climb
+  return next
+}
+
+/** How high a stair stands once placed or moved (withStanding), as stairRise reads it. */
+export function standingRise(doc: HouseDoc, stair: Parameters<typeof withStanding>[1]): number {
+  return stairRise(doc, withStanding(doc, stair) as Stair)
+}
