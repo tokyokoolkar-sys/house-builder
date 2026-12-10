@@ -33,6 +33,16 @@ function docWithWall(a: Vec2, b: Vec2, extra: Partial<Wall> = {}): HouseDoc {
   return doc
 }
 
+describe('stairProblem: a wall whose body lies to one side of its line (v12)', () => {
+  // The line runs along z = 0.6, a→b towards +x, so its left normal points to -z: the stair (z -0.5..0.5) is on its left.
+  for (const [offset, refused] of [[0.15, true], [-0.15, false]] as const) {
+    it(`${refused ? 'refuses' : 'accepts'} a stair 10 cm from the line when the 30 cm body is on ${refused ? 'its' : 'the other'} side`, () => {
+      const doc = docWithWall(at(-1, 0.6), at(6, 0.6), { thickness: 0.3, offset })
+      expect(stairProblem(doc, stair)).toBe(refused ? 'crosses a wall' : null)
+    })
+  }
+})
+
 describe('stairProblem: the lot', () => {
   it('accepts a stair wholly on the lot', () => {
     expect(stairProblem(emptyDoc(), stair)).toBeNull()

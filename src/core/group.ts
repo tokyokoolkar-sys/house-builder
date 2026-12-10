@@ -7,6 +7,7 @@ import { followWalls, isAttached, mirroredOnWall, type Attached } from '../featu
 import { shapePlace } from '../features/shapes/geometry'
 import { wrapAngle } from '../features/shapes/rings'
 import { liftMax } from '../features/shapes/shapeRules'
+import { HOUSE_CAP_TEXT, HOUSE_COPY_MAX, houseCopies } from '../features/repeat/caps'
 import { stairProblem } from '../features/stairs/stairRules'
 import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
@@ -398,6 +399,9 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   if (problem) return { error: problem }
   selected.push(...shapes)
   placeRepeats(next, clip, placement, options, { wallPieces, fresh })
+  // Pasted repeats count towards the house's copies too: past the cap, the paste is refused rather than drawn short.
+  const copies = houseCopies(next)
+  if (copies > HOUSE_COPY_MAX && copies > houseCopies(doc)) return { error: HOUSE_CAP_TEXT }
 
   for (const stair of Object.values(next.stairs)) {
     if (!selected.some((s) => s.kind === 'stair' && s.id === stair.id)) continue

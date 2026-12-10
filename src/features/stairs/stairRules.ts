@@ -1,6 +1,6 @@
 // The stair rules that need no three.js: where a stair may stand, and what the tool and cards turn input into.
 import { LOT_HALF, STAIR_TREAD, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
-import { wallReach } from '../../core/wallFaces'
+import { wallSides } from '../../core/wallFaces'
 import { pointInPolygon, segmentsIntersect } from '../../core/geometry'
 import { stairClimb } from '../../core/levels'
 import { clampToLot, shapeStep, snapToGrid } from '../../core/snap'
@@ -46,9 +46,20 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   const crosses = Object.values(doc.walls).some((wall) => {
     if (wall.levelId !== stair.levelId) return false
     const line = wallPolyline(wall)
-    return line.slice(1).some((b, i) => segmentToPolygon(line[i], b, footprint) + TOUCH_SLACK < wallReach(wall) - EPSILON)
+    const sides = wallSides(wall)
+    return line.slice(1).some((b, i) => {
+      // The face on the stair's side: a wall whose body lies all on the other side of its line leaves this side free.
+      const reach = onLeft(line[i], b, footprint) ? sides.left : sides.right
+      return segmentToPolygon(line[i], b, footprint) + TOUCH_SLACK < reach - EPSILON
+    })
   })
   return crosses ? 'crosses a wall' : null
+}
+
+/** Whether the outline lies on the left of a → b (its centre does; a crossing outline is caught at distance 0). */
+function onLeft(a: Vec2, b: Vec2, outline: Vec2[]): boolean {
+  const c = outline.reduce((sum, p) => ({ x: sum.x + p.x / outline.length, z: sum.z + p.z / outline.length }), { x: 0, z: 0 })
+  return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x) < 0
 }
 
 /**

@@ -253,6 +253,14 @@ describe('deleting', () => {
 })
 
 describe('the clipboard and groups', () => {
+  it('refuses a paste that would take the house past its copy cap', () => {
+    const doc = docWith({ w: [0, 0, 1, 0] })
+    withRepeat(doc, repeatOf([{ kind: 'wall', id: 'w' }], { along: { x: 0, y: 0, z: 0.3 }, count: 150 }))
+    const parsed = parseClip(copyText(doc, [{ kind: 'repeat', id: 'r' }])!.text)
+    if (!parsed || !('clip' in parsed)) throw new Error('no clip')
+    expect(insertClip(doc, parsed.clip, { centre: { x: 0, z: 0 }, offset: { x: 3, z: 0 } }, { freshIds: true })).toEqual({ error: HOUSE_CAP_TEXT })
+  })
+
   it('carries a selected repeat through copy and paste, renamed with its members', () => {
     const doc = docWith({})
     doc.columns.c = column('c', 0)
