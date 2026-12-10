@@ -36,6 +36,10 @@ export const WALL_HEIGHT_STEP = 0.1
 
 /** v5 platforms: a floor's height above its level's floor */
 export const PLATFORM_HEIGHT_MAX = 1.2
+/** v13: how far a drawn floor on the ground may sink below the ground */
+export const SUNKEN_DEPTH_MAX = 1.2
+/** v13: the least a level may start above the level below it */
+export const LEVEL_GAP_MIN = 0.5
 export const PLATFORM_HEIGHT_STEP = 0.05
 /** v5 void railings */
 export const RAILING_HEIGHT = 1
@@ -53,6 +57,8 @@ export const STAIR_SPIRAL_STEP = Math.PI / 6
 /** the tallest one step may be; a stair has ceil(height / this) risers */
 export const STAIR_MAX_RISE = 0.18
 export const STAIR_TREAD = 0.28
+/** v13: the least a stair may climb (one step) */
+export const STAIR_CLIMB_MIN = 0.15
 export const WALL_THICKNESS = 0.15
 /** height of a wall dropped by the cutaway */
 export const WALL_CUT_HEIGHT = 0.3

@@ -11,6 +11,7 @@ import {
   OPENING_PRESETS,
   PANES_ACROSS_MAX,
   PANES_DOWN_MAX,
+  PLATFORM_HEIGHT_MAX,
   ROOF_OVERHANG,
   ROOF_OVERHANG_MAX,
   ROOF_SLAB_DEFAULT,
@@ -20,7 +21,9 @@ import {
   SHAPE_SIZE_MAX,
   SHAPE_SIZE_MIN,
   SLAB_THICKNESS,
+  STAIR_CLIMB_MIN,
   STAIR_FINISH_KINDS,
+  SUNKEN_DEPTH_MAX,
   STORAGE_KEY,
   TRIM_FINISH_KINDS,
   WALL_FINISH_KINDS,
@@ -103,6 +106,14 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], path: st
 
 /** Absent stays absent; present must pass `read`. For the optional fields of v8. */
 const optional = <T>(value: unknown, read: (value: unknown) => T): T | undefined => (value === undefined ? undefined : read(value))
+
+/** v13: a bottom above the floor (wall, column, stair): 0 < base <= PLATFORM_HEIGHT_MAX; 0 is never stored */
+function standing(value: unknown, path: string): number | undefined {
+  if (value === undefined) return undefined
+  const base = number(value, path)
+  if (base < 0 || base > PLATFORM_HEIGHT_MAX + 1e-9) fail(path, `0 to ${PLATFORM_HEIGHT_MAX} metres`)
+  return base === 0 ? undefined : base
+}
 
 const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
 const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
@@ -189,6 +200,8 @@ function levels(value: unknown, version: number): Level[] {
     if (i === 0 && id !== GROUND_LEVEL_ID) fail(`${path}.id`, `"${GROUND_LEVEL_ID}"`)
     seen.add(id)
     const level: Level = { id, height: number(f.height, `${path}.height`) }
+    // v13: a level may start at a height of its own; never the ground.
+    if (version >= 9 && i > 0 && f.base !== undefined) level.base = number(f.base, `${path}.base`)
     // The ground stands on no slab, so an edge finish there is dropped.
     if (i > 0 && f.slabEdge !== undefined) level.slabEdge = wallFinish(f.slabEdge, `${path}.slabEdge`)
     return level
@@ -267,6 +280,7 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     const half = (read.thickness ?? WALL_THICKNESS) / 2
     if (offset !== undefined && offset !== 0) read.offset = Math.min(half, Math.max(-half, offset))
   }
+  if (context.version >= 9) Object.assign(read, defined({ base: standing(f.base, `${path}.base`) }))
   // v4: a tall wall reaches a level's top, or a height in metres; never both.
   if (context.version >= 4 && f.heightTo !== undefined) {
     if (typeof f.heightTo !== 'string' || !context.levelIds.has(f.heightTo)) fail(`${path}.heightTo`, 'the id of a level')
@@ -276,6 +290,14 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     read.height = context.version < 5 ? slabbedHeight(height, read.levelId, context.levels) : height
   }
   return read
+}
+
+/** v13: a floor on the ground may sink to SUNKEN_DEPTH_MAX below it; elsewhere, and before v9, no check (as before). */
+function floorHeight(value: unknown, path: string, level: Id, version: number): number {
+  const height = number(value, path)
+  if (version < 9 || height >= 0) return height
+  if (level !== GROUND_LEVEL_ID || height < -SUNKEN_DEPTH_MAX - 1e-9) fail(path, `0 or more, or down to -${SUNKEN_DEPTH_MAX} on the ground`)
+  return height
 }
 
 function floor(f: Fields, id: string, path: string, context: Context): FloorShape {
@@ -290,7 +312,7 @@ function floor(f: Fields, id: string, path: string, context: Context): FloorShap
         ? finish(f.finish, FLOOR_FINISH_KINDS, `${path}.finish`)
         : DEFAULT_FINISH.floor(oneOf(f.material, OLD_FLOOR_MATERIALS, `${path}.material`)),
     // Before v4 every floor lay flat.
-    height: platform ? number(f.height, `${path}.height`) : 0,
+    height: platform ? floorHeight(f.height, `${path}.height`, levelId(f, path, context), version) : 0,
     sideFinish:
       version >= 5
         ? wallFinish(f.sideFinish, `${path}.sideFinish`)
@@ -424,6 +446,7 @@ function column(f: Fields, id: string, path: string, context: Context): Column {
     width: number(f.width, `${path}.width`),
     height: number(f.height, `${path}.height`),
     finish: context.version >= 5 ? finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`) : DEFAULT_FINISH.steel(),
+    ...(context.version >= 9 ? defined({ base: standing(f.base, `${path}.base`) }) : {}),
   }
 }
 
@@ -441,6 +464,16 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
           turn: optional(f.turn, (v) => oneOf(v, SIDES, `${path}.turn`)),
           split: optional(f.split, (v) => integer(v, 1, 99, `${path}.split`)),
           railing: optional(f.railing, (v) => boolean(v, `${path}.railing`)),
+        })
+      : {}),
+    ...(context.version >= 9
+      ? defined({
+          base: standing(f.base, `${path}.base`),
+          climb: optional(f.climb, (v) => {
+            const climb = number(v, `${path}.climb`)
+            if (climb < STAIR_CLIMB_MIN - 1e-9) fail(`${path}.climb`, `at least ${STAIR_CLIMB_MIN} metres`)
+            return climb
+          }),
         })
       : {}),
   }
@@ -581,9 +614,24 @@ function customColors(value: unknown): string[] {
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
   const version = doc.version
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8)
-    fail('version', '1, 2, 3, 4, 5, 6, 7 or 8')
+  if (
+    version !== 1 &&
+    version !== 2 &&
+    version !== 3 &&
+    version !== 4 &&
+    version !== 5 &&
+    version !== 6 &&
+    version !== 7 &&
+    version !== 8 &&
+    version !== 9
+  )
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8 or 9')
   const docLevels = levels(doc.levels, version)
+  // v13: the levels go up in order of their base, never two at one height.
+  docLevels.forEach((level, i) => {
+    if (i > 0 && levelBase({ levels: docLevels }, level.id) <= levelBase({ levels: docLevels }, docLevels[i - 1].id) + 1e-9)
+      fail(`levels.${i}.base`, 'higher than the level before it')
+  })
   const context: Context = {
     version,
     levels: docLevels,
@@ -610,7 +658,7 @@ function readDoc(value: unknown): HouseDoc {
     }
   })
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 8,
+    version: 9,
     levels: docLevels,
     walls,
     openings,

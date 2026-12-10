@@ -86,7 +86,8 @@ function ThicknessArrow({ wall }: { wall: Wall }) {
       <ArrowHandle
         name="thickness"
         at={{ x: face.x, y: base + top / 2, z: face.z }}
-        direction={{ x: -normal.x * outward, y: 0, z: -normal.z * outward }}
+        // v13 (SPEC rule 19): out of the outside face; pulling out thickens the wall, which still grows inwards.
+        direction={{ x: normal.x * outward, y: 0, z: normal.z * outward }}
         value={wallThickness(wall)}
         rule={{ min: WALL_THICKNESS_MIN, max: WALL_THICKNESS_MAX, ...THICKNESS_STEPS }}
         format={formatCentimetres}

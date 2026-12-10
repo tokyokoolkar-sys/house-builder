@@ -1,4 +1,5 @@
 // The one-commit changes a selected floor's card makes. Each is a no-op when the value is already set.
+import { carryStanding } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Id } from '../../core/types'
 
@@ -8,7 +9,10 @@ function change<K extends keyof FloorShape>(label: string, id: Id, key: K, value
   const current = doc.floors[id]
   if (!current || JSON.stringify(current[key]) === JSON.stringify(value)) return
   commit(label, (draft) => {
+    const before = draft.floors[id].height
     draft.floors[id][key] = value
+    // v13: what stands on a platform goes with it.
+    if (key === 'height') carryStanding(draft, id, before)
   })
 }
 

@@ -10,7 +10,7 @@ import {
 } from './constants'
 import { liesAlong } from '../features/walls/arc'
 import { useHouse } from './store'
-import type { HouseDoc, Id, Level, Wall } from './types'
+import type { HouseDoc, Id, Level, Stair, Wall } from './types'
 import { useUI } from './ui'
 
 /** Where a level is drawn relative to the active one: above is hidden, below is shown but inert. */
@@ -29,11 +29,28 @@ export function levelOf(doc: HouseDoc, id: Id): Level {
 /**
  * Metres from the lot to this level's floor: the wall height of every level below plus the slab that
  * rests on each one's wall tops (v6), added up. The slab fills [base - SLAB_THICKNESS, base].
+ * v13: a level with a `base` of its own starts there, and the stacked levels above it count from it.
  */
-export function levelBase(doc: HouseDoc, id: Id): number {
-  const index = Math.max(0, levelIndex(doc, id))
-  return tidy(doc.levels.slice(0, index).reduce((sum, level) => sum + level.height + SLAB_THICKNESS, 0))
+export function levelBase(doc: Pick<HouseDoc, 'levels'>, id: Id): number {
+  const index = Math.max(0, doc.levels.findIndex((level) => level.id === id))
+  // The same additions in the same order as before v13, so a stacked house keeps its exact numbers.
+  let sum = 0
+  for (let i = 1; i <= index; i++) {
+    const own = doc.levels[i].base
+    sum = own ?? sum + doc.levels[i - 1].height + SLAB_THICKNESS
+  }
+  return tidy(sum)
 }
+
+/** v13: the level right below or above by base (the list is kept in base order), or null. */
+export const levelBelow = (doc: HouseDoc, id: Id): Level | null => doc.levels[levelIndex(doc, id) - 1] ?? null
+export const levelAbove = (doc: HouseDoc, id: Id): Level | null => {
+  const index = levelIndex(doc, id)
+  return index < 0 ? null : (doc.levels[index + 1] ?? null)
+}
+
+/** v13: where an object stands above its level's floor (a wall, column or stair on a platform); 0 = on the floor. */
+export const bottomOf = (thing: { base?: number }): number => thing.base ?? 0
 
 export const levelHeight = (doc: HouseDoc, id: Id): number => levelOf(doc, id).height
 
@@ -61,7 +78,8 @@ export function levelContents(doc: HouseDoc, id: Id): number {
 // Tall walls (v5). A wall stands on its own level and may rise through the levels above.
 
 /** Metres from the lot to the top of the highest level. */
-export const stackTop = (doc: HouseDoc): number => levelTop(doc, doc.levels[doc.levels.length - 1].id)
+/** The highest level top; v13: with levels at heights of their own, a lower level can reach higher. */
+export const stackTop = (doc: HouseDoc): number => Math.max(...doc.levels.map((level) => levelTop(doc, level.id)))
 
 /**
  * Metres from the wall's own level's floor to its top. Its level's wall height, unless it is tall:
@@ -88,6 +106,9 @@ export function wallTop(doc: HouseDoc, wall: Wall): number {
  */
 export function wallRisesInto(doc: HouseDoc, wall: Wall, levelId: Id): boolean {
   if (levelIndex(doc, levelId) <= levelIndex(doc, wall.levelId)) return false
+  // v13: only a tall wall rises into a level above. A wall of its own level's height never reaches a stacked level, but
+  // it can pass the floor of a level that starts lower (a split level) without belonging to it.
+  if (wall.heightTo === undefined && wall.height === undefined) return false
   return levelBase(doc, wall.levelId) + wallTop(doc, wall) > levelBase(doc, levelId) + 1e-9
 }
 
@@ -152,7 +173,15 @@ export const levelName = (doc: HouseDoc, id: Id): string => {
  * the wall height plus the slab on top of it (v6). Every stair reads it here, so the stairs and their
  * slab holes always agree.
  */
-export const stairClimb = (doc: HouseDoc, id: Id): number => tidy(levelHeight(doc, id) + SLAB_THICKNESS)
+export function stairClimb(doc: HouseDoc, id: Id): number {
+  // v13: up to the next level's floor when that level starts at a height of its own.
+  const above = levelAbove(doc, id)
+  if (above?.base !== undefined) return tidy(above.base - levelBase(doc, id))
+  return tidy(levelHeight(doc, id) + SLAB_THICKNESS)
+}
+
+/** v13: how high this stair rises from its own bottom: its `climb`, else to the next level's floor. */
+export const stairRise = (doc: HouseDoc, stair: Stair): number => stair.climb ?? tidy(stairClimb(doc, stair.levelId) - bottomOf(stair))
 
 // The active level.
 
