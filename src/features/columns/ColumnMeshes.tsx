@@ -3,7 +3,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, CylinderGeometry, Mesh, Plane, Vector3 } from 'three'
-import { useLevelPlace } from '../../core/levels'
+import { bottomOf, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { Column, ColumnSection } from '../../core/types'
@@ -81,7 +81,8 @@ function ColumnMesh({ column }: { column: Column }) {
   if (place.relation === 'above') return null
   return (
     <mesh
-      position={[drawn.at.x, place.base + height / 2, drawn.at.z]}
+      // v13: a column on a platform stands on it.
+      position={[drawn.at.x, place.base + bottomOf(drawn) + height / 2, drawn.at.z]}
       material={surfaceMaterial('trim', drawn.finish)}
       castShadow
       receiveShadow

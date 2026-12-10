@@ -7,7 +7,7 @@ import { BufferAttribute, InstancedMesh, Matrix4, type BufferGeometry } from 'th
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { extractGroup } from '../../core/group'
 import { clipCentre } from '../../core/groupActions'
-import { levelBase, useLevelPlace } from '../../core/levels'
+import { bottomOf, levelBase, useLevelPlace } from '../../core/levels'
 import { pickData } from '../../core/pick'
 import { REPEAT_COUNT_MAX } from '../../core/save'
 import { useHouse } from '../../core/store'
@@ -78,7 +78,9 @@ function ColumnCopies({ repeatId, steps, first, column }: CopiesProps & { column
   const cutaway = useUI((s) => s.cutaway)
   const { place, raycast, onClick } = useCopyEvents(repeatId, column.levelId)
   const height = visibleHeight(column.height, cutaway, place.relation === 'active')
-  const own = useMemo(() => new Matrix4().makeTranslation(column.at.x, place.base + height / 2, column.at.z), [column.at.x, column.at.z, place.base, height])
+  // v13: from where the member stands (a platform); an Up step adds to it.
+  const bottom = place.base + bottomOf(column)
+  const own = useMemo(() => new Matrix4().makeTranslation(column.at.x, bottom + height / 2, column.at.z), [column.at.x, column.at.z, bottom, height])
   useLayoutEffect(() => placeCopies(mesh.current, own, steps), [own, steps])
   if (place.relation === 'above') return null
   return (
@@ -186,12 +188,17 @@ export function RepeatLayer() {
   const copies = useMemo(() => Object.values(doc.repeats).map((repeat) => ({ repeat, ...instancedCopies(doc, repeat) })), [doc])
   return (
     <>
-      {copies.flatMap(({ repeat, steps, cells, columns, shapes }) => {
+      {copies.flatMap(({ repeat, steps, cells, columns, columnCopies, shapes }) => {
         if (steps.length === 0) return []
         const shared = { repeatId: repeat.id, steps, first: cells[0] }
         // Keyed by the number of copies: an InstancedMesh holds as many as it was made with.
         return [
-          ...columns.map((column) => <ColumnCopies key={`${repeat.id}/${column.id}/${steps.length}`} {...shared} column={column} />),
+          // v13: each column with its own copies, those that cannot go up left out.
+          ...columns.flatMap((column, k) => {
+            const own = columnCopies[k]
+            if (own.steps.length === 0) return []
+            return [<ColumnCopies key={`${repeat.id}/${column.id}/${own.steps.length}`} repeatId={repeat.id} steps={own.steps} first={own.cells[0]} column={column} />]
+          }),
           ...shapes.map((shape) => <ShapeCopies key={`${repeat.id}/${shape.id}/${steps.length}`} {...shared} shape={shape} doc={doc} />),
         ]
       })}

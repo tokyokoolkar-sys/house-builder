@@ -6,6 +6,7 @@ import type { Mesh } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
+import { standingBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import { clampToLot } from '../../core/snap'
 import { useToolKey } from '../../core/toolKeys'
@@ -53,13 +54,16 @@ function landOn(point: Vec2, radius: number, y: number, ctrlKey: boolean): { at:
 const fieldsFor = (kind: DrawKind) => (kind === 'wall' ? drawnFields(useWallSettings.getState()) : {})
 
 function placeWalls(kind: DrawKind, { start, end }: Drag): void {
-  const result = insertWalls(useHouse.getState().doc, segmentsFor(kind, start, end), currentLevel().id, fieldsFor(kind))
+  // v13: a drawn wall stands on the platform under its middle (SPEC v13 rule 10).
+  const result = insertWalls(useHouse.getState().doc, segmentsFor(kind, start, end), currentLevel().id, fieldsFor(kind), { stand: true })
   if ('error' in result) useUI.getState().toast(result.error)
   if (!('doc' in result)) return
   useHouse.getState().commit(kind === 'wall' ? 'Draw wall' : 'Draw room', (draft) => {
     draft.walls = result.doc.walls
     draft.openings = result.doc.openings
     draft.shapes = result.doc.shapes
+    // A member wall split or joined stays in its repeat (SPEC v13 rule 15).
+    draft.repeats = result.doc.repeats
   })
 }
 
@@ -82,7 +86,7 @@ function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
     <group position-y={base}>
       {sides.map((side) => (
         <group key={side.id} position={[side.a.x, 0, side.a.z]} rotation-y={wallRotationY(side)}>
-          {boxesFor(side, [], height, ends.get(side.id)!).map(({ from, to, bottom, top }) => (
+          {boxesFor(side, [], height, ends.get(side.id)!, standingBase(doc, levelId, { x: (side.a.x + side.b.x) / 2, z: (side.a.z + side.b.z) / 2 })).map(({ from, to, bottom, top }) => (
             <mesh key={from} position={[(from + to) / 2, (bottom + top) / 2, -(side.offset ?? 0)]} raycast={noRaycast}>
               <boxGeometry args={[to - from, top - bottom + GHOST_SWELL, wallThickness(side) + GHOST_SWELL]} />
               <meshBasicMaterial

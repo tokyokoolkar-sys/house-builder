@@ -2,7 +2,7 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Group, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
-import { levelBase } from '../../core/levels'
+import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Opening, Wall } from '../../core/types'
@@ -67,8 +67,8 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   const across = frameCentre(wall, opening)
   /** metres along the wall where an edge's handle stands: the arc ends of the opening, and its middle for top and bottom */
   const alongOf = (edge: Edge) => offset + (edge === 'start' ? -spec.width / 2 : edge === 'end' ? spec.width / 2 : 0)
-  // The handles sit on the wall's level, the same base the opening itself is drawn at.
-  const base = useHouse((s) => levelBase(s.doc, wall.levelId))
+  // The handles sit on the wall's level, the same base the opening itself is drawn at (v13: from the wall's bottom).
+  const base = useHouse((s) => levelBase(s.doc, wall.levelId)) + bottomOf(wall)
   // Events can outrun renders, so the handlers read the ref.
   const session = useRef<Session | null>(null)
   const face = useRef<Group>(null)

@@ -3,7 +3,7 @@
 // from its floor. Pure.
 import type { Ray } from 'three'
 import { wallSides, wallThickness } from '../../../core/wallFaces'
-import { levelBase, wallTop } from '../../../core/levels'
+import { bottomOf, levelBase, wallTop } from '../../../core/levels'
 import type { HouseDoc, Id, Side, Vec2 } from '../../../core/types'
 import { arcLength, arcOf, leftNormalAt, tangentAt } from '../../walls/arc'
 import { snapTo } from '../wallSnap'
@@ -28,6 +28,8 @@ export interface Face extends FaceRef {
   length: number
   /** metres from the floor to the wall's top */
   top: number
+  /** v13: metres from the floor to the wall's bottom (on a platform); the face starts there */
+  bottom: number
   /** the wall's thickness (v12), how deep a cut can go */
   thickness: number
 }
@@ -48,6 +50,7 @@ export function faceOf(doc: HouseDoc, { wallId, side }: FaceRef): Face | null {
     out,
     length: arcLength(wall),
     top: wallTop(doc, wall),
+    bottom: bottomOf(wall),
     thickness: wallThickness(wall),
   }
 }
@@ -70,9 +73,9 @@ export function faceWorld(face: Face, { x, z }: Vec2, lift = 0): [x: number, y: 
   return [origin.x + along.x * x + out.x * lift, origin.y + z, origin.z + along.z * x + out.z * lift]
 }
 
-/** Whether a point lies on the face: between the wall's ends and from its floor to its top, the edges included. */
+/** Whether a point lies on the face: between the wall's ends and from its bottom to its top, the edges included. */
 export const onFace = (face: Face, { x, z }: Vec2): boolean =>
-  x >= -EDGE_SLACK && x <= face.length + EDGE_SLACK && z >= -EDGE_SLACK && z <= face.top + EDGE_SLACK
+  x >= -EDGE_SLACK && x <= face.length + EDGE_SLACK && z >= face.bottom - EDGE_SLACK && z <= face.top + EDGE_SLACK
 
 /** The point on the face's own grid: along from the wall's a end, up from its floor. */
 export const snapOnFace = ({ x, z }: Vec2, step: number): Vec2 => ({ x: snapTo(x, step), z: snapTo(z, step) })

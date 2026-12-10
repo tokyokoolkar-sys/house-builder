@@ -3,9 +3,10 @@ import { GROUND_LEVEL_ID, LOT_HALF, OPENING_END_MARGIN } from '../../core/consta
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
+import { putBase, standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { followWall, followWalls, freed, onWallAt, shapesOn } from '../shapes/attach'
-import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, subBulge, tangentAt } from './arc'
+import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, pointAt, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
 import { bendsWithWall, flatOpeningFits } from './wallMath'
 import { asOneLevel, junctionsOf, type Member } from './wallShape'
@@ -29,8 +30,32 @@ const TALL_HERE = 'A tall wall already stands here'
 const MIN_JUNCTION_ANGLE = Math.PI / 6
 const ANGLE_SLACK = 1e-9
 
-/** Walls, openings and shapes are replaced, never edited, so shallow copies leave the given doc alone. */
-const workingCopy = (doc: HouseDoc): HouseDoc => ({ ...doc, walls: { ...doc.walls }, openings: { ...doc.openings }, shapes: { ...doc.shapes } })
+/** Walls, openings, shapes and repeats are replaced, never edited, so shallow copies leave the given doc alone. */
+const workingCopy = (doc: HouseDoc): HouseDoc => ({
+  ...doc,
+  walls: { ...doc.walls },
+  openings: { ...doc.openings },
+  shapes: { ...doc.shapes },
+  repeats: { ...doc.repeats },
+})
+
+/**
+ * v13 (SPEC rule 15): a repeat keeps a member wall that is split or joined. Every repeat holding `wallId` holds
+ * `pieces` in its place instead (those not already in a repeat). Repeats are replaced, never edited in place, so a
+ * working copy whose `repeats` record is its own leaves the given doc alone.
+ */
+export function keepInRepeats(doc: HouseDoc, wallId: Id, pieces: readonly Id[]): void {
+  const taken = new Set(
+    Object.values(doc.repeats).flatMap((r) => r.members.filter((m) => m.kind === 'wall' && m.id !== wallId).map((m) => m.id)),
+  )
+  for (const repeat of Object.values(doc.repeats)) {
+    if (!repeat.members.some((m) => m.kind === 'wall' && m.id === wallId)) continue
+    const members = repeat.members.flatMap((m) =>
+      m.kind === 'wall' && m.id === wallId ? pieces.filter((id) => id === wallId || !taken.has(id)).map((id) => ({ kind: 'wall' as const, id })) : [m],
+    )
+    doc.repeats = { ...doc.repeats, [repeat.id]: { ...repeat, members } }
+  }
+}
 
 const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
   Object.values(doc.openings).filter((o) => o.wallId === wallId)
@@ -86,6 +111,7 @@ export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): I
     const i = Math.max(0, starts.findLastIndex((start) => start <= shape.attach.offset))
     doc.shapes[shape.id] = followWall(doc, onWallAt(shape, ids[i], shape.attach.offset - starts[i]))
   }
+  keepInRepeats(doc, wall.id, ids)
   return ids
 }
 
@@ -141,6 +167,8 @@ export function insertWalls(
   levelId: Id = GROUND_LEVEL_ID,
   /** the thickness and body new walls take; none = a 15 cm wall centred (SPEC v12 rule 11) */
   fields: Pick<Wall, 'thickness' | 'offset'> = {},
+  /** v13 (SPEC rule 10): a drawn wall stands on the platform under its middle; the tools ask for it */
+  { stand = false }: { stand?: boolean } = {},
 ): InsertResult {
   const next = workingCopy(doc)
   let added = false
@@ -172,6 +200,7 @@ export function insertWalls(
         finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() },
         ...fields,
       }
+      if (stand) putBase(next.walls[id], standingBase(doc, levelId, pointAt(next.walls[id], arcLength(next.walls[id]) / 2)))
       added = true
     }
   }

@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import { BAND_MAX, BAND_MIN, BAND_STEP } from '../../core/constants'
 import { setBand, setBandHeight, stepBand, wallBandPart, wallSidePart } from '../../core/finishEdit'
-import { wallTop } from '../../core/levels'
+import { bottomOf, wallTop } from '../../core/levels'
+import { setBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { Side, Wall } from '../../core/types'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallThickness } from '../../core/wallFaces'
@@ -14,6 +15,7 @@ import { canMakeSmooth, makeSmooth } from './drawing'
 import { heightRange, heightText, setWallHeight, shownHeight, steppedHeight } from './wallHeight'
 import { setWallThickness, THICKNESS_PICKS } from './thickness'
 import { type DrawOn, useWallSettings } from './wallSettings'
+import { StandsAt } from './StandsAt'
 import './walls.css'
 
 const SIDE_NAMES: Record<Side, string> = { left: 'Side A', right: 'Side B' }
@@ -129,6 +131,7 @@ export function SelectedWallOptions() {
           onStep={(direction) => setWallHeight(wall.id, steppedHeight(doc, wall, direction))}
         />
       </OptionGroup>
+      <StandsAt value={bottomOf(wall)} onCommit={(base) => setBase('wall', wall.id, base)} />
       {editing ? (
         <OptionGroup label="Curve">
           <OptionButton

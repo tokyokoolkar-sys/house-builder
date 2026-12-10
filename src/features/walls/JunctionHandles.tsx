@@ -8,7 +8,7 @@ import { Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { clampToLot } from '../../core/snap'
 import { IDENTITY, type Clip } from '../../core/group'
 import { usePlacing } from '../../core/groupActions'
-import { levelBase, useActiveLevel, wallTop } from '../../core/levels'
+import { bottomOf, levelBase, useActiveLevel, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
@@ -53,8 +53,15 @@ function subscribeToCuts(changed: () => void): () => void {
   return () => stops.forEach((stop) => stop())
 }
 
-/** How tall these walls are drawn now, the tallest of them: a dot that walls of two heights share stands on the higher. */
-const useTop = (wallIds: readonly Id[]): number => useSyncExternalStore(subscribeToCuts, () => Math.max(...wallIds.map(cutHeight)))
+/**
+ * How high above their floor these walls are drawn now, the tallest of them: a dot that walls of two heights share
+ * stands on the higher. v13: a wall's cut height counts from its bottom, which may stand on a platform.
+ */
+function drawnTop(wallId: Id): number {
+  const wall = useHouse.getState().doc.walls[wallId]
+  return cutHeight(wallId) + (wall ? bottomOf(wall) : 0)
+}
+const useTop = (wallIds: readonly Id[]): number => useSyncExternalStore(subscribeToCuts, () => Math.max(...wallIds.map(drawnTop)))
 
 /** Moves the junction as one undo step, or says why not, and selects the walls that now carry the point. */
 function applyMove(levelId: Id, from: Vec2, to: Vec2): void {
@@ -67,6 +74,8 @@ function applyMove(levelId: Id, from: Vec2, to: Vec2): void {
     draft.walls = result.doc.walls
     draft.openings = result.doc.openings
     draft.shapes = result.doc.shapes
+    // A member wall split or joined stays in its repeat (SPEC v13 rule 15).
+    draft.repeats = result.doc.repeats
   })
   // A commit that was refused (view mode) leaves the house, and so the selection, as it was.
   if (useHouse.getState().doc === doc) return

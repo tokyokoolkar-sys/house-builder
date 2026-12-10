@@ -33,12 +33,11 @@ beforeEach(() => {
 })
 
 describe('the repeat card', () => {
-  it('shows the row (Repeat disabled), the directions without Up for walls, the fields, and its two actions', () => {
+  it('shows the row (Repeat disabled), the directions with Up for walls (v13), the fields, and its two actions', () => {
     const markup = html(<OptionsCard />)
     expect(markup).toContain('<h2>Repeat</h2>')
     const buttons = texts(markup)
-    expect(buttons).toEqual(expect.arrayContaining(['Delete', 'Repeat', 'Save as part', '→ x', '← x', '↓ z', '↑ z', 'Edit original', 'Break apart']))
-    expect(buttons).not.toContain('Up')
+    expect(buttons).toEqual(expect.arrayContaining(['Delete', 'Repeat', 'Save as part', '→ x', '← x', '↓ z', '↑ z', 'Up', 'Edit original', 'Break apart']))
     expect(markup).toMatch(/<button[^>]*title="Already in a repeat" disabled=""[^>]*>Repeat<\/button>/)
     expect(markup).toContain('value="5 m"')
     expect(markup).toContain('3 in all, the original included')

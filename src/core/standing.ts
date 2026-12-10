@@ -1,12 +1,158 @@
-// v13 (SPEC rule 12): what stands on a platform goes up and down with it. Phase A stub: nothing moves yet.
-import type { HouseDoc, Id } from './types'
+// v13 (SPEC rules 10–12): walls, columns and stairs stand on platforms, and go up and down with them.
+import { COLUMN_HEIGHT_MIN, PLATFORM_HEIGHT_MAX } from './constants'
+import { arcLength, pointAt } from '../features/walls/arc'
+import { pointInPolygon } from './geometry'
+import { bottomOf, levelHeight, wallTop } from './levels'
+import { useHouse } from './store'
+import type { Column, FloorShape, HouseDoc, Id, Selection, Stair, Vec2, Wall } from './types'
+import { useUI } from './ui'
+
+/** A bottom as stored: a multiple of 0.05, never -0. */
+const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6 + 0
+/** the steps of "Stands at" */
+export const BASE_STEP = 0.05
+export const WALL_NEEDS_HEIGHT = 'A wall needs height'
+
+/** The plan point that decides what an object stands on: a wall's middle, a column's centre, a stair's foot. */
+export function footOf(kind: 'wall' | 'column' | 'stair', thing: Wall | Column | Stair): Vec2 {
+  if (kind === 'wall') {
+    const wall = thing as Wall
+    return pointAt(wall, arcLength(wall) / 2)
+  }
+  return (thing as Column | Stair).at
+}
+
+/** Whether a platform's outline holds the point (its edges included, so a wall on the rim still stands on it). */
+function holds(floor: FloorShape, p: Vec2): boolean {
+  if (pointInPolygon(p, floor.nodes)) return true
+  return floor.nodes.some((a, i) => {
+    const b = floor.nodes[(i + 1) % floor.nodes.length]
+    const [dx, dz] = [b.x - a.x, b.z - a.z]
+    const length = Math.hypot(dx, dz)
+    if (length === 0) return false
+    const t = ((p.x - a.x) * dx + (p.z - a.z) * dz) / (length * length)
+    if (t < -1e-9 || t > 1 + 1e-9) return false
+    return Math.abs((p.x - a.x) * dz - (p.z - a.z) * dx) / length < 1e-6
+  })
+}
+
+/** The highest platform (a drawn floor above 0) of the level whose outline holds the point; 0 when none does. */
+export function standingBase(doc: HouseDoc, levelId: Id, point: Vec2): number {
+  let base = 0
+  for (const floor of Object.values(doc.floors)) {
+    if (floor.levelId !== levelId || floor.height <= 0) continue
+    if (floor.height > base && holds(floor, point)) base = floor.height
+  }
+  return tidy(Math.min(PLATFORM_HEIGHT_MAX, base))
+}
+
+/** Sets an object's bottom in place, leaving the field out at 0 (0 is never stored). */
+export function putBase(thing: { base?: number }, base: number): void {
+  if (base > 0) thing.base = tidy(base)
+  else delete thing.base
+}
+
+/** The tallest a column standing at `base` may be: its top no higher than its level's wall top. */
+export const columnRoom = (doc: HouseDoc, column: Pick<Column, 'levelId'>, base: number): number => tidy(levelHeight(doc, column.levelId) - base)
+
+/**
+ * A column moved to `base`: shortened when its top would pass its level's wall top, only for a column on a
+ * platform (a column on the floor keeps any height it had). False when it cannot stand there at all.
+ */
+function liftColumn(doc: HouseDoc, column: Column, base: number, minHeight: number): boolean {
+  if (base > 0) {
+    const room = columnRoom(doc, column, base)
+    if (room < minHeight - 1e-9) return false
+    if (column.height > room) column.height = room
+  }
+  putBase(column, base)
+  return true
+}
+
+/** The objects of a floor's level standing on it: bottom equal to `from` and foot on its outline. */
+export function standingOn(doc: HouseDoc, floor: FloorShape, from: number): Selection[] {
+  const on = (kind: 'wall' | 'column' | 'stair', thing: Wall | Column | Stair) =>
+    thing.levelId === floor.levelId && Math.abs(bottomOf(thing) - from) < 1e-9 && holds(floor, footOf(kind, thing))
+  return [
+    ...Object.values(doc.walls).filter((w) => on('wall', w)).map((w): Selection => ({ kind: 'wall', id: w.id })),
+    ...Object.values(doc.columns).filter((c) => on('column', c)).map((c): Selection => ({ kind: 'column', id: c.id })),
+    ...Object.values(doc.stairs).filter((s) => on('stair', s)).map((s): Selection => ({ kind: 'stair', id: s.id })),
+  ]
+}
 
 /**
  * Inside a commit, after floor `floorId`'s height changed from `from`: the walls, columns and stairs standing on it
- * (bottom equal to `from`, foot on its outline) take its new height as their bottom.
+ * (bottom equal to `from`, foot on its outline) take its new height as their bottom (SPEC v13 rule 12). A wall whose
+ * new bottom would reach its top, or a column with no room left under its level's top, stays where it is.
  */
 export function carryStanding(draft: HouseDoc, floorId: Id, from: number): void {
-  void draft
-  void floorId
-  void from
+  const floor = draft.floors[floorId]
+  if (!floor) return
+  // Below the floor nothing stands lower than 0 in v13 (rule 16).
+  const to = tidy(Math.min(PLATFORM_HEIGHT_MAX, Math.max(0, floor.height)))
+  const was = tidy(Math.max(0, from))
+  if (to === was) return
+  // Who stood on it is read with its old outline and height; only the height changed.
+  for (const { kind, id } of standingOn(draft, floor, was)) {
+    if (kind === 'wall') {
+      const wall = draft.walls[id]
+      if (to < wallTop(draft, wall) - 1e-9) putBase(wall, to)
+    } else if (kind === 'column') liftColumn(draft, draft.columns[id], to, COLUMN_HEIGHT_MIN)
+    else putBase(draft.stairs[id], to)
+  }
+}
+
+/** Why an object cannot stand at `base`, as a toast says it, or null. */
+export function baseProblem(doc: HouseDoc, kind: 'wall' | 'column', id: Id, base: number): string | null {
+  if (kind === 'wall') {
+    const wall = doc.walls[id]
+    if (wall && base >= wallTop(doc, wall) - 1e-9) return WALL_NEEDS_HEIGHT
+    // Its doors and windows go up with it, so they must still fit under its top.
+    const room = wall ? wallTop(doc, wall) - base : 0
+    for (const o of Object.values(doc.openings)) {
+      if (o.wallId === id && o.sill + o.height > room + 1e-6) return 'A door or window would stick out of the top'
+    }
+    return null
+  }
+  const column = doc.columns[id]
+  if (column && base > 0 && columnRoom(doc, column, base) < COLUMN_HEIGHT_MIN - 1e-9) return 'No room for the column under the ceiling'
+  return null
+}
+
+/** A bottom as the card takes it: 0..1.2 m, in 0.05 steps. */
+export const clampBase = (base: number): number =>
+  tidy(Math.min(PLATFORM_HEIGHT_MAX, Math.max(0, Math.round(base / BASE_STEP) * BASE_STEP)))
+
+/**
+ * "Stands at" (SPEC v13 rule 10): one commit, clamped 0..1.2 in 0.05 steps; none when it is already there.
+ * Refused, with a toast, for a wall whose bottom would reach its top. A column on a platform is shortened to fit
+ * under its level's top. False when nothing changed.
+ */
+export function setBase(kind: 'wall' | 'column', id: Id, base: number): boolean {
+  const { doc, commit } = useHouse.getState()
+  const thing = kind === 'wall' ? doc.walls[id] : doc.columns[id]
+  if (!thing) return false
+  const next = clampBase(base)
+  if (next === bottomOf(thing)) return false
+  const problem = baseProblem(doc, kind, id, next)
+  if (problem) {
+    useUI.getState().toast(problem)
+    return false
+  }
+  commit('Stands at', (draft) => {
+    if (kind === 'wall') putBase(draft.walls[id], next)
+    else liftColumn(draft, draft.columns[id], next, 0)
+  })
+  return true
+}
+
+/**
+ * Moving a lone platform (SPEC v13 rule 12): the selection with what stands on it added, so they move as one.
+ * Anything else comes back as it is.
+ */
+export function withRiders(doc: HouseDoc, selected: readonly Selection[]): readonly Selection[] {
+  if (selected.length !== 1 || selected[0].kind !== 'floor') return selected
+  const floor = doc.floors[selected[0].id]
+  if (!floor || floor.height <= 0) return selected
+  return [...selected, ...standingOn(doc, floor, tidy(floor.height))]
 }

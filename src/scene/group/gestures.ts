@@ -3,7 +3,7 @@
 // layer hands in the events and a View, and keeps from the rest of the app whatever these say they took.
 import { create } from 'zustand'
 import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Placement } from '../../core/group'
-import { clipCentre, moveGroup, rotateGroup, usePlacing } from '../../core/groupActions'
+import { clipCentre, moveGroup, movingClip, rotateGroup, usePlacing } from '../../core/groupActions'
 import { activeLevel, levelBase } from '../../core/levels'
 import { sameSelection, type PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
@@ -189,8 +189,10 @@ export function createGestures(view: View) {
     const grab = view.onPlane(from, y)
     if (!grab) return null
     const placement = { centre: { x: 0, z: 0 }, offset: { x: 0, z: 0 } }
-    useGroupDrag.setState({ drag: { kind: 'slide', clip, placement, invalid: false } })
-    return { kind: 'slide', doc, clip, y, grab }
+    // v13: a lone platform slides with what stands on it (SPEC rule 12).
+    const riding = movingClip(doc, selected)
+    useGroupDrag.setState({ drag: { kind: 'slide', clip: riding, placement, invalid: false } })
+    return { kind: 'slide', doc, clip: riding, y, grab }
   }
 
   const follow = (live: Live, event: Pointer) => {

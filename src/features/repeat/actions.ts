@@ -7,7 +7,8 @@ import { useUI } from '../../core/ui'
 import { virtualId, virtualOf } from '../../core/virtual'
 import { isAttached, type Attached } from '../shapes/attach'
 import { BREAK_APART_MAX, countLimit, objectsPerCell, SPACING_DEFAULT_MIN, SPACING_MAX, copyCells } from './caps'
-import { expandRepeats, instancedCopies } from './expand'
+import { expandRepeats, instancedCopies, raisedColumnBase } from './expand'
+import { putBase } from '../../core/standing'
 import { memberSelections, repeatOf } from './members'
 
 /** A new repeat's count (SPEC v12 rule 1). */
@@ -158,13 +159,13 @@ export function breakApart(id: Id): boolean {
     if (copiedWalls.has(o.wallId)) openings.push({ ...o, id: fresh(o.id), wallId: fresh(o.wallId) })
     else onStored.push({ ...o, id: fresh(o.id) })
   }
-  const { steps, cells, columns, shapes } = instancedCopies(doc, repeat)
+  const { steps, cells, columns, columnCopies, shapes } = instancedCopies(doc, repeat)
   const copiedColumns: Column[] = []
   const copiedShapes: FreeShape[] = []
   const attached: Attached[] = []
   steps.forEach((step, k) => {
     const [i, j] = cells[k]
-    for (const column of columns) copiedColumns.push({ ...structuredClone(column), id: crypto.randomUUID(), at: moved(column.at, step) })
+
     for (const shape of shapes) {
       const copy: FreeShape = { ...structuredClone(shape), id: crypto.randomUUID() }
       if (isAttached(copy)) {
@@ -174,6 +175,14 @@ export function breakApart(id: Id): boolean {
         continue
       }
       copiedShapes.push({ ...copy, at: moved(shape.at, step), lift: Math.round((shape.lift + step.y) * 1e6) / 1e6 })
+    }
+  })
+  // v13: each column's own copies, an Up step writing its bottom (SPEC rule 14).
+  columns.forEach((column, k) => {
+    for (const step of columnCopies[k].steps) {
+      const copy: Column = { ...structuredClone(column), id: crypto.randomUUID(), at: moved(column.at, step) }
+      if (step.y !== 0) putBase(copy, raisedColumnBase(doc, column, step.y) ?? 0)
+      copiedColumns.push(copy)
     }
   })
   const clip: Clip = {

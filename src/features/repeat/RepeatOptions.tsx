@@ -73,7 +73,13 @@ function Summary({ repeat }: { repeat: Repeat }) {
       </p>
       {missed > 0 ? (
         <p className="repeat-hint" role="status">
-          {missed === 1 ? "1 copy didn't fit on its wall" : `${missed} copies didn't fit on their wall`}
+          {isOpeningRepeat(repeat)
+            ? missed === 1
+              ? "1 copy didn't fit on its wall"
+              : `${missed} copies didn't fit on their wall`
+            : missed === 1
+              ? "1 copy didn't fit under the ceiling"
+              : `${missed} copies didn't fit under the ceiling`}
         </p>
       ) : null}
     </>

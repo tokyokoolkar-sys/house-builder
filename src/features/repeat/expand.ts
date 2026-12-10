@@ -3,8 +3,34 @@
 // instanced (RepeatCopies), so they are worked out here but left out of the view.
 import { arcLength } from '../walls/arc'
 import { cellStep, copyCells, HOUSE_COPY_MAX, stepLength } from './caps'
-import type { Column, FreeShape, HouseDoc, Id, Opening, Repeat, Step3, Vec2 } from '../../core/types'
+import type { Column, FreeShape, HouseDoc, Id, Opening, Repeat, Step3, Vec2, Wall } from '../../core/types'
 import { virtualId } from '../../core/virtual'
+import { PLATFORM_HEIGHT_MAX } from '../../core/constants'
+import { bottomOf, levelHeight, wallTop } from '../../core/levels'
+import { putBase } from '../../core/standing'
+
+/** float noise in a sum of heights */
+const SLACK = 1e-6
+const tidy = (v: number) => Math.round(v * 1e6) / 1e6 + 0
+
+/**
+ * v13 (SPEC rule 14): where a wall's copy `rise` metres up stands, or null when it may not: past 1.2 m above its
+ * floor, at or over its top, or with a door or window of it no longer under its top.
+ */
+export function raisedWallBase(doc: HouseDoc, wall: Wall, openings: readonly Opening[], rise: number): number | null {
+  const base = tidy(bottomOf(wall) + rise)
+  if (base < -SLACK || base > PLATFORM_HEIGHT_MAX + SLACK) return null
+  const room = wallTop(doc, wall) - base
+  if (room <= SLACK || openings.some((o) => o.sill + o.height > room + SLACK)) return null
+  return base
+}
+
+/** The same for a column: past 1.2 m, or with its top past its level's wall top (the level above). */
+export function raisedColumnBase(doc: HouseDoc, column: Column, rise: number): number | null {
+  const base = tidy(bottomOf(column) + rise)
+  if (base < -SLACK || base > PLATFORM_HEIGHT_MAX + SLACK) return null
+  return base + column.height > levelHeight(doc, column.levelId) + SLACK ? null : base
+}
 
 /** How many copies of each repeat's lone doors and windows did not fit on their wall, by the view they were left out of. */
 const misses = new WeakMap<HouseDoc, Record<Id, number>>()
@@ -63,7 +89,17 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
             const wall = doc.walls[id]
             if (!wall) break
             const wallId = copyId(id)
-            view.walls[wallId] = { ...structuredClone(wall), id: wallId, a: moved(wall.a, step), b: moved(wall.b, step) }
+            const copy: Wall = { ...structuredClone(wall), id: wallId, a: moved(wall.a, step), b: moved(wall.b, step) }
+            if (step.y !== 0) {
+              // Up (v13): the copy stands higher, or is left out like a door that does not fit.
+              const base = raisedWallBase(doc, wall, carried.get(id) ?? [], step.y)
+              if (base === null) {
+                missed[repeat.id] += 1
+                break
+              }
+              putBase(copy, base)
+            }
+            view.walls[wallId] = copy
             budget -= 1
             for (const o of carried.get(id) ?? []) {
               view.openings[copyId(o.id)] = { ...structuredClone(o), id: copyId(o.id), wallId }
@@ -104,8 +140,12 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
             budget -= 1
             break
           }
-          // Columns and shapes are drawn instanced (instancedCopies).
-          case 'column':
+          // Columns and shapes are drawn instanced (instancedCopies); a column copy that cannot go up is counted here.
+          case 'column': {
+            const column = doc.columns[id]
+            if (column && step.y !== 0 && raisedColumnBase(doc, column, step.y) === null) missed[repeat.id] += 1
+            break
+          }
           case 'shape':
             break
         }
@@ -116,7 +156,7 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
   return view
 }
 
-/** How many copies of a repeat's lone doors and windows did not fit on their wall, in a view expandRepeats made. */
+/** How many copies of a repeat's lone doors and windows did not fit on their wall (v13: and of its walls and columns that could not go up), in a view expandRepeats made. */
 export const missedCopies = (view: HouseDoc, repeatId: Id): number => misses.get(view)?.[repeatId] ?? 0
 
 /** A repeat's column and solid shape copies: the members drawn instanced, and where each copy stands from its member. */
@@ -125,6 +165,8 @@ export interface InstancedCopies {
   /** each step's (i, j), for the copies' ids */
   cells: [number, number][]
   columns: Column[]
+  /** v13: each column's own copies, the ones that cannot go up left out (SPEC rule 14); one per column, in its order */
+  columnCopies: { steps: Step3[]; cells: [number, number][] }[]
   /** solid shapes: members, and those attached to member walls */
   shapes: FreeShape[]
 }
@@ -141,5 +183,10 @@ export function instancedCopies(doc: HouseDoc, repeat: Repeat): InstancedCopies 
   }
   if (walls.size) for (const s of Object.values(doc.shapes)) if (s.attach && walls.has(s.attach.wallId) && s.mode === 'solid') shapes.push(s)
   const cells = columns.length || shapes.length ? copyCells(repeat) : []
-  return { steps: cells.map(([i, j]) => cellStep(repeat, i, j)), cells, columns, shapes }
+  const steps = cells.map(([i, j]) => cellStep(repeat, i, j))
+  const columnCopies = columns.map((column) => {
+    const kept = steps.flatMap((step, k) => (step.y === 0 || raisedColumnBase(doc, column, step.y) !== null ? [k] : []))
+    return { steps: kept.map((k) => steps[k]), cells: kept.map((k) => cells[k]) }
+  })
+  return { steps, cells, columns, columnCopies, shapes }
 }

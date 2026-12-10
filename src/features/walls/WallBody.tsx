@@ -19,7 +19,7 @@ export interface WallBodyProps {
   openings: readonly Opening[]
   cutHeight: number
   ends: readonly [WallEnd, WallEnd]
-  /** where the drawn stretch of height starts, from the wall's floor; left out, the floor */
+  /** where the drawn stretch of height starts, from the wall's bottom; left out, the bottom */
   floor?: number
   /** the material for each finish the wall shows */
   materialFor: (finish: WallFinish) => Material
