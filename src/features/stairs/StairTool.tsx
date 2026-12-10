@@ -29,6 +29,8 @@ interface Ghost {
   at: Vec2
   dir: Stair['dir'] | null
   width: number
+  /** the gap here is too narrow: a click would be refused */
+  refused: boolean
 }
 
 export function StairTool() {
@@ -85,15 +87,15 @@ export function StairTool() {
       // The ghost shows the stair as a click would place it: fitted, or as drawn if the gap is too narrow.
       const fitted = fitAt(useHouse.getState().doc, levelId, foot, lastDir.current, width, radiusAt(point.x, base, point.z), ctrlKey.current)
       const shownAs = fitted && !('error' in fitted) ? fitted : { at: foot, width }
-      next = { at: shownAs.at, dir: lastDir.current, width: shownAs.width }
+      next = { at: shownAs.at, dir: lastDir.current, width: shownAs.width, refused: fitted !== null && 'error' in fitted }
     } else if (point) {
-      next = { at: snapStairFoot(point), dir: null, width }
+      next = { at: snapStairFoot(point), dir: null, width, refused: false }
     }
     const last = shown.current
     if (
       next === null
         ? last === null
-        : last !== null && last.dir === next.dir && last.width === next.width && last.at.x === next.at.x && last.at.z === next.at.z
+        : last !== null && last.dir === next.dir && last.width === next.width && last.refused === next.refused && last.at.x === next.at.x && last.at.z === next.at.z
     ) {
       return
     }
@@ -118,5 +120,5 @@ export function StairTool() {
     width: ghost.width,
     finish: GHOST_FINISH,
   }
-  return <StairParts stair={stair} height={height} base={base} look={stairProblem(doc, stair) ? 'invalid' : 'ghost'} />
+  return <StairParts stair={stair} height={height} base={base} look={ghost.refused || stairProblem(doc, stair) ? 'invalid' : 'ghost'} />
 }

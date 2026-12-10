@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Vec2 } from '../../core/types'
 import { docWith } from '../walls/testDocs'
+import { roomsFor } from '../walls/useRooms'
 import { edgeGrowth, flushOutline, overlapsRoom } from './flush'
 
 const pts = (...xz: [number, number][]): Vec2[] => xz.map(([x, z]) => ({ x, z }))
@@ -94,5 +95,33 @@ describe('flush floors (SPEC v11 Q6)', () => {
     expect(overlapsRoom(rooms, pts([-1, -1], [5, -1], [5, 4], [-1, 4]))).toBe(true)
     // The exact room outline.
     expect(overlapsRoom(rooms, pts([0, 0], [4, 0], [4, 3], [0, 3]))).toBe(true)
+  })
+})
+
+describe('v11 review fixes', () => {
+  const house = () =>
+    docWith({ n: [0, 0, 4, 0], e: [4, 0, 4, 3], s: [4, 3, 0, 3], w: [0, 3, 0, 0] })
+  const sq = (pts: [number, number][]) => pts.map(([x, z]) => ({ x, z }))
+
+  it.each([
+    ['south, wider', [[-1, 3], [5, 3], [5, 5], [-1, 5]]],
+    ['north, wider', [[-1, -2], [5, -2], [5, 0], [-1, 0]]],
+    ['south, past one corner', [[0, 3], [6, 3], [6, 5], [0, 5]]],
+    ['east, wider', [[4, -1], [6, -1], [6, 4], [4, 4]]],
+    ['west, wider', [[-2, -1], [0, -1], [0, 4], [-2, 4]]],
+  ] as const)('a terrace %s covers no room, whichever side it is on', (_side, pts) => {
+    const doc = house()
+    expect(overlapsRoom(roomsFor(doc, 'ground'), sq(pts as unknown as [number, number][]))).toBe(false)
+  })
+
+  it('a floor that really covers part of a room still counts', () => {
+    const doc = house()
+    expect(overlapsRoom(roomsFor(doc, 'ground'), sq([[-1, -1], [2, -1], [2, 2], [-1, 2]]))).toBe(true)
+  })
+
+  it('a terrace meeting the house only at an outside corner does not grow into the corner', () => {
+    const doc = house()
+    const out = flushOutline(doc, 'ground', sq([[4, 3], [6, 3], [6, 5], [4, 5]]))
+    expect(out.map(({ x, z }) => [+x.toFixed(3), +z.toFixed(3)])).toEqual([[4, 3], [6, 3], [6, 5], [4, 5]])
   })
 })

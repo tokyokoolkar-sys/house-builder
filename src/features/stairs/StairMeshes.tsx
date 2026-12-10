@@ -113,7 +113,9 @@ export function StairParts({ stair, height, base, look, pickable, ...handlers }:
 function StairMesh({ stair }: { stair: Stair }) {
   // While the stair is dragged, it is drawn where the drag has it.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
-  const invalid = useHouse((s) => drawn !== stair && stairProblem(s.doc, drawn) !== null)
+  // A gap too narrow for the stair refuses the move (SPEC v11 rule 5): it shows red before the release says so.
+  const refused = useStairDrag((s) => s.drag?.stair.id === stair.id && s.drag.refused === true)
+  const invalid = useHouse((s) => drawn !== stair && (refused || stairProblem(s.doc, drawn) !== null))
   const { base, climb: height, relation } = useLevelPlace(stair.levelId)
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')

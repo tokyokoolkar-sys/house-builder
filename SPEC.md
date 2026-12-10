@@ -619,10 +619,11 @@ No save format change: saves stay v7 and nothing in them moves. Measured on a te
 2. **Flush floors (Q6).** A drawn floor's mesh (flat, platform top and sides, upper-level slab and its edge)
    is built from `flushOutline`: an edge that carries on a straight wall's line from that wall's end (within
    1 cm) is drawn out by the wall's half thickness, so it meets the face. Edges along a wall stay. An end that
-   sits inside another wall's span (a T) is not grown. Handles, placing rules, voids and stair holes read the
+   sits inside another wall's span (a T) is not grown, nor one at an L corner whose growth would point towards
+   the other wall (it would line up with the inner face; review 2026-12-10). Handles, placing rules, voids and stair holes read the
    saved nodes. The v10 cut pipeline gets the flush outline (its cache key follows it).
 3. **No lip (Q6).** A flat drawn floor (height 0) that covers no room (`overlapsRoom` false) is drawn at
-   `AUTO_FLOOR_Y - SLAB_PROUD` (2 mm under the room floor, so where the room slab reaches under the wall to the
+   `AUTO_FLOOR_Y - SLAB_PROUD` (a room corner on the floor's edge touches it, it does not cover it) (2 mm under the room floor, so where the room slab reaches under the wall to the
    balcony the room floor wins and nothing flickers in a doorway); one that covers a room keeps `FLOOR_Y`.
    Flush growth is half a wall plus `SLAB_PROUD`, so a grown side never shares a plane with a wall face; an
    edge lying along a wall is never grown.
