@@ -12,7 +12,7 @@ import { arcOf } from './arc'
 import { prismSurfaces, wallPrisms, type Prism, type Surface } from './footprint'
 import type { Band, WallEnd } from './joins'
 import { wallRotationY } from './wallMath'
-import { boxesFor, faceFinishes, finishesAt, type WallBox } from './wallShape'
+import { boxesFor, faceFinishes, finishesAt, type RevealFace, type WallBox } from './wallShape'
 
 export interface WallBodyProps {
   wall: Wall
@@ -146,6 +146,8 @@ function boxGeometry({ from, to, bottom, top }: WallBox, thickness: number): Box
 
 /** the BoxGeometry face of each side, in its order +x, -x, +y, -y, +z, -z */
 const BOX_SIDE_FACE: Record<Side, number> = { right: 4, left: 5 }
+/** the BoxGeometry face of each reveal (see WallBox.reveal) */
+const REVEAL_FACE: Record<RevealFace, number> = { plus: 0, minus: 1, top: 2, bottom: 3 }
 
 interface WallBoxMeshProps {
   wall: Wall
@@ -162,6 +164,9 @@ interface WallBoxMeshProps {
 function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cutY }: WallBoxMeshProps) {
   const { from, to, bottom, top } = box
   const thickness = wallThickness(wall)
+  // The faces round a recess wear the finish of the side it opens to, at this height (bands included).
+  const faces = faceFinishes(finish)
+  for (const [face, side] of Object.entries(box.reveal ?? {}) as [RevealFace, Side][]) faces[REVEAL_FACE[face]] = finish[side]
   // v12: a body off its line. The left side is the box's -z face, so an offset towards the left is -z.
   const across = -(wall.offset ?? 0)
   const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }, thickness), [from, to, bottom, top, thickness])
@@ -178,7 +183,7 @@ function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cut
     <mesh
       position={[(from + to) / 2, (bottom + top) / 2, across]}
       geometry={shown}
-      material={faceFinishes(finish).map(material)}
+      material={faces.map(material)}
       userData={names ? pickData({ parts: names }) : undefined}
       castShadow={shadows}
       receiveShadow={shadows}

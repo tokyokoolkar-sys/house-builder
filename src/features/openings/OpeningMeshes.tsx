@@ -13,7 +13,7 @@ import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { bentOpeningParts, type BentPart } from './bentOpening'
 import { bentGeometry } from './bentGeometry'
-import { openingParts, type OpeningPart } from './openingModel'
+import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
 import { isDragging, releaseOffset } from './drag'
@@ -159,8 +159,10 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const inert = place.relation === 'below' && tool !== 'select' && tool !== 'paint'
   // Glass on a curve is bent along it, with the group left at the origin; anything else is flat on its chord.
   const bent = bendsWithWall(opening) && arcOf(wall) !== null
-  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip)), [bent, opening, flip])
-  const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset) : []), [bent, wall, opening, offset])
+  // Where the frame stands across the wall: its face, and its depth (SPEC v12 rule 12).
+  const site = useMemo(() => openingSite(wall, opening), [wall, opening])
+  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site)), [bent, opening, flip, site])
+  const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset, site) : []), [bent, wall, opening, offset, site])
   // Asked only of the selected one: a later change to the house may have left it too high.
   const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
   const look: Look = tooHigh ? 'invalid' : 'plain'

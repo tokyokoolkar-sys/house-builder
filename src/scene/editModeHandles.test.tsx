@@ -105,7 +105,8 @@ const SIDES = (count: number) => Array.from({ length: count }, (_, i) => `arrow:
 
 describe('build mode and edit mode', () => {
   it.each<[string, Selection, string[]]>([
-    ['wall', { kind: 'wall', id: 'w' }, ['arrow:height']],
+    // v12: a wall also has its thickness arrow (SPEC v12 rule 9).
+    ['wall', { kind: 'wall', id: 'w' }, ['arrow:height', 'arrow:thickness']],
     ['floor', { kind: 'floor', id: 'f' }, ['arrow:height', ...SIDES(4)]],
     ['void', { kind: 'void', id: 'v' }, SIDES(4)],
     ['column', { kind: 'column', id: 'c' }, ['arrow:height', 'arrow:width']],

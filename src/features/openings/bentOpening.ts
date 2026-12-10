@@ -2,7 +2,7 @@
 // opening's own (openingParts), each box swept along the wall instead of laid on its chord, so the two never disagree.
 import type { OpeningSpec, Wall } from '../../core/types'
 import { alongStations, wallLeftNormalAt, wallPointAt, wallTangentAt } from '../walls'
-import { FRAME_DEPTH, openingParts, type OpeningPart, type PartMaterial } from './openingModel'
+import { DEFAULT_SITE, openingParts, type OpeningPart, type OpeningSite, type PartMaterial } from './openingModel'
 
 /** A part as triangles in the world's x/z, y relative to the opening's centre. Normals are smooth along the arc. */
 export interface BentPart {
@@ -91,11 +91,16 @@ function sweep(wall: Wall, part: OpeningPart, offset: number): BentPart {
  * The parts of a glass opening (frame, glass, ledge, bars) bent along `wall` around `offset`, in the order
  * openingParts lists them. On a straight wall they are that opening's boxes to the vertex.
  */
-export function bentOpeningParts(wall: Wall, spec: OpeningSpec, offset: number): BentPart[] {
-  return openingParts(spec, false).map((part) => sweep(wall, part, offset))
+export function bentOpeningParts(wall: Wall, spec: OpeningSpec, offset: number, site: OpeningSite = DEFAULT_SITE): BentPart[] {
+  return openingParts(spec, false, site).map((part) => sweep(wall, part, offset))
 }
 
 /** The whole opening as one bent box, frame depth through the wall: what the ghost shades. */
-export function bentVolume(wall: Wall, { width, height }: Pick<OpeningSpec, 'width' | 'height'>, offset: number): BentPart {
-  return sweep(wall, { material: 'glass', size: [width, height, FRAME_DEPTH], position: [0, 0, 0], castShadow: false }, offset)
+export function bentVolume(
+  wall: Wall,
+  { width, height }: Pick<OpeningSpec, 'width' | 'height'>,
+  offset: number,
+  site: OpeningSite = DEFAULT_SITE,
+): BentPart {
+  return sweep(wall, { material: 'glass', size: [width, height, site.frameDepth], position: [0, 0, site.frameZ], castShadow: false }, offset)
 }

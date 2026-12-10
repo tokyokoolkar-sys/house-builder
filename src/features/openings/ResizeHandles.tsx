@@ -21,7 +21,7 @@ import {
 import { placedOf, resizeOpening } from './edit'
 import { isDragging } from './drag'
 import { useOpeningGhost } from './ghostStore'
-import { FRAME_DEPTH } from './openingModel'
+import { frameCentre, frameDepth } from './openingModel'
 import { centreHeight, hiddenByCut } from './placement'
 import { resized, resizeEdges, type Edge } from './resize'
 import { useResizePreview } from './resizeStore'
@@ -62,6 +62,9 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   // Glass on a curve is bent along it: its handles sit on the arc, in world coordinates, so the group is not turned.
   const bent = bendsWithWall(spec) && arcOf(wall) !== null
   const { center, rotationY } = bent ? { center: { x: 0, z: 0 }, rotationY: 0 } : openingPlacement(wall, offset, spec.width)
+  // The frame's depth and where its centre stands off the line (SPEC v12 rule 12): the handles sit on its faces.
+  const depth = frameDepth(wall, opening)
+  const across = frameCentre(wall, opening)
   /** metres along the wall where an edge's handle stands: the arc ends of the opening, and its middle for top and bottom */
   const alongOf = (edge: Edge) => offset + (edge === 'start' ? -spec.width / 2 : edge === 'end' ? spec.width / 2 : 0)
   // The handles sit on the wall's level, the same base the opening itself is drawn at.
@@ -83,12 +86,14 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
         const at = alongOf(mesh.name.replace('resize-', '') as Edge)
         const [p, n] = [wallPointAt(wall, at), wallLeftNormalAt(wall, at)]
         const left = (camera.position.x - p.x) * n.x + (camera.position.z - p.z) * n.z > 0 ? 1 : -1
-        mesh.position.x = p.x + (left * n.x * FRAME_DEPTH) / 2
-        mesh.position.z = p.z + (left * n.z * FRAME_DEPTH) / 2
+        const reach = across + (left * depth) / 2
+        mesh.position.x = p.x + n.x * reach
+        mesh.position.z = p.z + n.z * reach
       }
     } else {
       const side = group.parent.worldToLocal(seen.copy(camera.position)).z < 0 ? -1 : 1
-      group.position.z = (side * FRAME_DEPTH) / 2
+      // Local +z is the wall's right face, so the left normal's distance is minus z.
+      group.position.z = -across + (side * depth) / 2
     }
     group.updateWorldMatrix(false, true)
     // The scale is each mesh's own, so what can be picked grows with what is drawn.
