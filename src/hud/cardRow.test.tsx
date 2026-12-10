@@ -46,9 +46,9 @@ beforeEach(() => {
 afterEach(() => cancelPlacing())
 
 describe('the card row', () => {
-  it('holds rotate left, rotate right, duplicate and delete, in that order', () => {
+  it('holds rotate left, rotate right, duplicate and delete, in that order, then repeat and save as part (v12)', () => {
     const row = buttons(html(<CardRow />))
-    expect(row.map((b) => b.text)).toEqual(['↺', '↻', 'Duplicate', 'Delete'])
+    expect(row.map((b) => b.text)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part'])
     expect(row[0].attributes).toContain('aria-label="Rotate left"')
     expect(row[1].attributes).toContain('aria-label="Rotate right"')
     expect(row.some((b) => b.attributes.includes('disabled'))).toBe(false)
@@ -131,17 +131,20 @@ describe('the options card', () => {
     expect(markup).toMatch(/<h2>Wall<\/h2><div class="option-row card-row">/)
   })
 
-  it('gives a room no row', () => {
+  it('gives a room no turn, duplicate or delete; only a disabled Repeat that says why, and Save as part (v12)', () => {
     house().load(docWith({ n: [-2, -2, 2, -2], e: [2, -2, 2, 2], s: [2, 2, -2, 2], w: [-2, 2, -2, -2] }))
     useUI.getState().setSelection({ kind: 'room', id: 'x', levelId: 'ground', at: { x: 0, z: 0 } })
-    expect(html(<OptionsCard />)).not.toContain('card-row')
+    const row = buttons(html(<OptionsCard />)).filter((b) => ['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part'].includes(b.text))
+    expect(row.map((b) => b.text)).toEqual(['Repeat', 'Save as part'])
+    expect(row[0].attributes).toContain('disabled')
+    expect(row[0].attributes).toContain("title=\"A room can&#x27;t be repeated: repeat its walls\"")
   })
 
   it('gives a group the row and, below it, only the two mirrors', () => {
     useUI.getState().setSelected([wallA, wallB])
     const markup = html(<OptionsCard />)
     expect(markup).toContain('<h2>2 selected</h2>')
-    expect(texts(markup)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Mirror ←→', 'Mirror ↑↓'])
+    expect(texts(markup)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Mirror ←→', 'Mirror ↑↓'])
   })
 
   it('says edit mode is on above whatever it shows', () => {

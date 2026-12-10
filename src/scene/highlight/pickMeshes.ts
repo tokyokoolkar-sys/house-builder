@@ -1,8 +1,10 @@
 // The scene seen through its pick tags: what a ray hits, which meshes draw an object, and the
 // faces of one part. Scene walks here happen on a change or a pointer move, never as a matter of course.
-import { BufferGeometry, Float32BufferAttribute, Mesh, type Material, type Object3D, type Raycaster } from 'three'
+import { BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, Vector3, type Material, type Object3D, type Raycaster } from 'three'
 import { partOf, pickOf, sameSelection, type PartName, type PickTag } from '../../core/pick'
 import type { HouseDoc, Selection, Vec2 } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { liftSelection } from '../../features/repeat/members'
 import { roomAt, roomSelectionAt } from '../../features/rooms/roomFinish'
 import { roomsFor } from '../../features/walls/useRooms'
 
@@ -33,9 +35,13 @@ export function pickHit(raycaster: Raycaster, scene: Object3D): PickHit | null {
   return null
 }
 
-/** The object a hit belongs to, as a selection; null for a point of a slab that is in no room. */
+/**
+ * The object a hit belongs to, as a selection; null for a point of a slab that is in no room. A repeat's copy or
+ * member is its repeat, as a click would select it (SPEC v12 rule 3).
+ */
 export function selectionOf(doc: HouseDoc, tag: PickTag, point: Vec2): Selection | null {
-  return 'room' in tag ? (roomSelectionAt(doc, tag.room.levelId, point) ?? null) : tag.selection
+  if ('room' in tag) return roomSelectionAt(doc, tag.room.levelId, point) ?? null
+  return liftSelection(doc, [tag.selection], useUI.getState().selected)[0]
 }
 
 /** Whether a mesh tagged `tag` draws the selected object. */
@@ -63,6 +69,21 @@ export function meshesOf(scene: Object3D, doc: HouseDoc, selections: readonly Se
   return found
 }
 
+/** The corners laid out at each instance of an instanced mesh (a repeat's copies, SPEC v12), in the mesh's own coordinates. */
+function everyInstance(mesh: InstancedMesh, corners: readonly number[]): number[] {
+  const placed: number[] = []
+  const matrix = new Matrix4()
+  const point = new Vector3()
+  for (let k = 0; k < mesh.count; k++) {
+    mesh.getMatrixAt(k, matrix)
+    for (let i = 0; i < corners.length; i += 3) {
+      point.set(corners[i], corners[i + 1], corners[i + 2]).applyMatrix4(matrix)
+      placed.push(point.x, point.y, point.z)
+    }
+  }
+  return placed
+}
+
 /** The faces of `mesh` that are `part`, in the mesh's own coordinates; null when it has none. */
 export function partGeometry(mesh: Mesh, part: PartName): BufferGeometry | null {
   const { geometry } = mesh
@@ -81,5 +102,5 @@ export function partGeometry(mesh: Mesh, part: PartName): BufferGeometry | null 
     }
   }
   if (!corners.length) return null
-  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(corners, 3))
+  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(mesh instanceof InstancedMesh ? everyInstance(mesh, corners) : corners, 3))
 }

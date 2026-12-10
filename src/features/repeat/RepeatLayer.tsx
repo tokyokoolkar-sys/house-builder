@@ -1,0 +1,201 @@
+// A repeat's column and solid shape copies, drawn instanced: one InstancedMesh per member per repeat, in its member's
+// geometry and material (SPEC v12 rule 2). Picked, they answer as their member (core/pick), so a click selects the
+// repeat and the brush paints the member. And the selected repeat's pull arrow, which sets its count (rule 3).
+import type { ThreeEvent } from '@react-three/fiber'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { BufferAttribute, InstancedMesh, Matrix4, type BufferGeometry } from 'three'
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { extractGroup } from '../../core/group'
+import { clipCentre } from '../../core/groupActions'
+import { levelBase, useLevelPlace } from '../../core/levels'
+import { pickData } from '../../core/pick'
+import { REPEAT_COUNT_MAX } from '../../core/save'
+import { useHouse } from '../../core/store'
+import type { Column, FreeShape, HouseDoc, Id, Repeat, Step3, Vec2 } from '../../core/types'
+import { useEditing, useUI } from '../../core/ui'
+import { virtualId } from '../../core/virtual'
+import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
+import { ColumnGeometry } from '../columns/ColumnMeshes'
+import { visibleHeight } from '../columns/columnRules'
+import { surfaceMaterial } from '../finishes/materials'
+import { shapeLocalGeometry, shapePose, type ShapeSolid } from '../shapes/geometry'
+import { metricUVs } from '../finishes/uv'
+import { pointAt, tangentAt, arcLength } from '../walls/arc'
+import { wallMaterial } from '../walls/materials'
+import { editRepeat } from './actions'
+import { cellStep, countLimit, stepLength } from './caps'
+import { instancedCopies } from './expand'
+import { isOpeningRepeat } from './members'
+
+/** a press that travelled no further than this is a click, not a drag */
+const CLICK_SLOP_PX = 4
+const noRaycast = () => null
+/** as ShapeMeshes: faces meeting at more than this show a hard edge */
+const CREASE_ANGLE = Math.PI / 6
+const matrix = new Matrix4()
+const moveBy = new Matrix4()
+
+interface CopiesProps {
+  repeatId: Id
+  steps: Step3[]
+  /** the first copy's (i, j), for the pick tag's id */
+  first: [number, number]
+}
+
+/** Selecting tools only; a click selects the repeat. */
+function useCopyEvents(repeatId: Id, levelId: Id) {
+  const place = useLevelPlace(levelId)
+  const tool = useUI((s) => s.tool)
+  const live = (tool === 'select' || tool === 'paint') && place.relation !== 'above'
+  const select = (event: ThreeEvent<MouseEvent>) => {
+    if (event.delta > CLICK_SLOP_PX) return
+    event.stopPropagation()
+    useUI.getState().setSelection({ kind: 'repeat', id: repeatId })
+  }
+  return { place, raycast: live ? InstancedMesh.prototype.raycast : noRaycast, onClick: tool === 'select' && live ? select : undefined }
+}
+
+/** Puts each copy's matrix in, from the member's own and a step. */
+function placeCopies(instanced: InstancedMesh | null, own: Matrix4, steps: Step3[]): void {
+  if (!instanced) return
+  steps.forEach((step, k) => instanced.setMatrixAt(k, matrix.multiplyMatrices(moveBy.makeTranslation(step.x, step.y, step.z), own)))
+  instanced.instanceMatrix.needsUpdate = true
+  // A ray tests the copies' bounds, which change with them.
+  instanced.computeBoundingSphere()
+  instanced.computeBoundingBox()
+}
+
+/** The local solid as ShapeMeshes draws it: hard edges kept, a texture laid in metres. */
+function displayGeometry(solid: BufferGeometry): BufferGeometry {
+  const drawn = toCreasedNormals(solid, CREASE_ANGLE)
+  drawn.setAttribute('uv', new BufferAttribute(new Float32Array(drawn.getAttribute('position').count * 2), 2))
+  solid.dispose()
+  return metricUVs(drawn)
+}
+
+function ColumnCopies({ repeatId, steps, first, column }: CopiesProps & { column: Column }) {
+  const mesh = useRef<InstancedMesh>(null)
+  const cutaway = useUI((s) => s.cutaway)
+  const { place, raycast, onClick } = useCopyEvents(repeatId, column.levelId)
+  const height = visibleHeight(column.height, cutaway, place.relation === 'active')
+  const own = useMemo(() => new Matrix4().makeTranslation(column.at.x, place.base + height / 2, column.at.z), [column.at.x, column.at.z, place.base, height])
+  useLayoutEffect(() => placeCopies(mesh.current, own, steps), [own, steps])
+  if (place.relation === 'above') return null
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[undefined, undefined, steps.length]}
+      material={surfaceMaterial('trim', column.finish)}
+      castShadow
+      receiveShadow
+      raycast={raycast}
+      userData={pickData({ selection: { kind: 'column', id: virtualId(repeatId, ...first, column.id) }, part: 'body' })}
+      onClick={onClick}
+    >
+      <ColumnGeometry section={column.section} width={column.width} height={height} />
+    </instancedMesh>
+  )
+}
+
+function ShapeCopies({ repeatId, steps, first, shape, doc }: CopiesProps & { shape: FreeShape; doc: HouseDoc }) {
+  const mesh = useRef<InstancedMesh>(null)
+  const { place, raycast, onClick } = useCopyEvents(repeatId, shape.levelId)
+  const { kind, mode, size, outline } = shape
+  // Everything the solid is built from: a move or a turn leaves it, so the solid is not built again for them.
+  const key = JSON.stringify({ kind, mode, size, outline })
+  const geometry = useMemo(() => displayGeometry(shapeLocalGeometry(JSON.parse(key) as ShapeSolid)), [key])
+  useLayoutEffect(() => () => geometry.dispose(), [geometry])
+  // An attached shape follows its wall, and every shape its level's base: the pose is read from the whole doc.
+  const own = useMemo(() => shapePose(doc, shape), [doc, shape])
+  useLayoutEffect(() => placeCopies(mesh.current, own, steps), [own, steps])
+  if (place.relation === 'above') return null
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[geometry, undefined, steps.length]}
+      material={wallMaterial(shape.finish)}
+      castShadow
+      receiveShadow
+      raycast={raycast}
+      userData={pickData({ selection: { kind: 'shape', id: virtualId(repeatId, ...first, shape.id) }, part: 'body' })}
+      onClick={onClick}
+    />
+  )
+}
+
+/** Where the pull arrow stands and points: at the last copy along the first direction. */
+function pullLine(doc: HouseDoc, repeat: Repeat): { at: Step3; direction: Step3 } | null {
+  const last = cellStep(repeat, repeat.count - 1, 0)
+  if (isOpeningRepeat(repeat)) {
+    const opening = doc.openings[repeat.members[0].id]
+    const wall = opening && doc.walls[opening.wallId]
+    if (!wall) return null
+    const along = Math.min(arcLength(wall), Math.max(0, opening.offset + (repeat.count - 1) * stepLength(repeat.along)))
+    const p: Vec2 = pointAt(wall, along)
+    const t = tangentAt(wall, along)
+    return { at: { x: p.x, y: levelBase(doc, wall.levelId) + opening.sill + opening.height + 0.3, z: p.z }, direction: { x: t.x, y: 0, z: t.z } }
+  }
+  const member = repeat.members.find(({ kind, id }) => kind !== 'opening' && doc[`${kind}s`][id])
+  if (!member) return null
+  const levelId = (doc[`${member.kind}s`] as Record<Id, { levelId: Id }>)[member.id].levelId
+  const centre = clipCentre(extractGroup(doc, [{ kind: 'repeat', id: repeat.id }]).clip)
+  return {
+    at: { x: centre.x + last.x, y: levelBase(doc, levelId) + 1 + last.y, z: centre.z + last.z },
+    direction: repeat.along,
+  }
+}
+
+/** The selected repeat's arrow: dragging sets the count, a whole number of copies, at least 1; one commit on release. */
+function PullArrow({ repeat }: { repeat: Repeat }) {
+  const doc = useHouse((s) => s.doc)
+  const line = useMemo(() => pullLine(doc, repeat), [doc, repeat])
+  const spacing = stepLength(repeat.along)
+  if (!line || spacing === 0) return null
+  const { max, why } = countLimit(doc, repeat, 'count')
+  return (
+    <ArrowHandle
+      name="repeat-count"
+      at={line.at}
+      direction={line.direction}
+      gapPx={HANDLE_GAP_PX}
+      value={repeat.count}
+      rule={{ min: 1, max: REPEAT_COUNT_MAX, step: 1, fineStep: 1 }}
+      valueAt={(along, start) => start + along / spacing}
+      format={(n) => (n === 1 ? '1 in all' : `${n} in all`)}
+      onDrag={(n) => (n > max ? why : null)}
+      onEnd={(n) => {
+        if (n !== null) editRepeat(repeat.id, { count: n })
+      }}
+      label="Change repeat count"
+    />
+  )
+}
+
+/** Mounted under the select tool, in build mode, for a selected repeat. */
+function SelectedRepeat() {
+  const id = useUI((s) => (s.selection?.kind === 'repeat' ? s.selection.id : undefined))
+  const repeat = useHouse((s) => (id ? s.doc.repeats[id] : undefined))
+  const editing = useEditing()
+  const viewing = useUI((s) => s.viewing !== null)
+  return repeat && !editing && !viewing ? <PullArrow repeat={repeat} /> : null
+}
+
+export function RepeatLayer() {
+  const doc = useHouse((s) => s.doc)
+  const tool = useUI((s) => s.tool)
+  const copies = useMemo(() => Object.values(doc.repeats).map((repeat) => ({ repeat, ...instancedCopies(doc, repeat) })), [doc])
+  return (
+    <>
+      {copies.flatMap(({ repeat, steps, cells, columns, shapes }) => {
+        if (steps.length === 0) return []
+        const shared = { repeatId: repeat.id, steps, first: cells[0] }
+        // Keyed by the number of copies: an InstancedMesh holds as many as it was made with.
+        return [
+          ...columns.map((column) => <ColumnCopies key={`${repeat.id}/${column.id}/${steps.length}`} {...shared} column={column} />),
+          ...shapes.map((shape) => <ShapeCopies key={`${repeat.id}/${shape.id}/${steps.length}`} {...shared} shape={shape} doc={doc} />),
+        ]
+      })}
+      {tool === 'select' ? <SelectedRepeat /> : null}
+    </>
+  )
+}
