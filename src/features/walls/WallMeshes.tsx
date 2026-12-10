@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
 import { SLAB_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { useLevelPlace } from '../../core/levels'
+import { bottomOf, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { Id, Opening, Wall } from '../../core/types'
@@ -57,9 +57,11 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
   }
 
   if (relation === 'above') return null
+  // v13: a wall on a platform stands on it; its openings and bands count from there (SPEC v13 rule 11).
+  const bottom = bottomOf(wall)
   return (
     <group
-      position-y={base}
+      position-y={base + bottom}
       userData={pickData({ selection: { kind: 'wall', id: wall.id } })}
       // Hidden, never unmounted, while its bent preview stands in for it.
       visible={!bending}
@@ -76,11 +78,11 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         parts
         shadows
         raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
-        cutY={base}
+        cutY={base + bottom}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
           Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}
-      {base > 0 && bands.length > 0 && (
+      {base > 0 && bottom === 0 && bands.length > 0 && (
         <group position-y={-SLAB_THICKNESS}>
           <WallBody
             wall={wall}

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { BoxGeometry, Quaternion, Vector3 } from 'three'
 import { COLOR_POP } from '../../core/constants'
-import { useLevelPlace, wallTop } from '../../core/levels'
+import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Wall } from '../../core/types'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from '../../core/wallFaces'
@@ -78,14 +78,16 @@ function ThicknessArrow({ wall }: { wall: Wall }) {
   const outward = outside === 'left' ? 1 : -1
   const reach = wallSides(wall)[outside]
   const top = wallTop(doc, wall)
+  // v13: the body runs from the wall's bottom (on a platform) to its top.
+  const bottom = bottomOf(wall)
   const face = { x: middle.x + normal.x * outward * reach, z: middle.z + normal.z * outward * reach }
   const held = draft === null ? null : withThickness(doc, wall, draft)
   return (
     <>
-      {draft !== null ? <Ghost wall={wall} from={base} to={base + top} thickness={draft} offset={held?.offset ?? 0} /> : null}
+      {draft !== null ? <Ghost wall={wall} from={base + bottom} to={base + top} thickness={draft} offset={held?.offset ?? 0} /> : null}
       <ArrowHandle
         name="thickness"
-        at={{ x: face.x, y: base + top / 2, z: face.z }}
+        at={{ x: face.x, y: base + (bottom + top) / 2, z: face.z }}
         // v13 (SPEC rule 19): out of the outside face; pulling out thickens the wall, which still grows inwards.
         direction={{ x: normal.x * outward, y: 0, z: normal.z * outward }}
         value={wallThickness(wall)}

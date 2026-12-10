@@ -4,7 +4,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Mesh, MeshBasicMaterial, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
-import { useLevelPlace } from '../../core/levels'
+import { bottomOf, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Id, Wall } from '../../core/types'
@@ -58,6 +58,8 @@ function applyBend(wallId: Id, bulge: number): void {
     draft.walls = result.doc.walls
     draft.openings = result.doc.openings
     draft.shapes = result.doc.shapes
+    // A member wall split or joined stays in its repeat (SPEC v13 rule 15).
+    draft.repeats = result.doc.repeats
   })
 }
 
@@ -101,7 +103,8 @@ interface Session {
 /** Mounted for one selected wall; unmounting (deselect, tool switch) abandons a drag. */
 export function BendHandle({ wall }: { wall: Wall }) {
   const cutHeight = useWallCutHeight(wall.id)
-  const { base } = useLevelPlace(wall.levelId)
+  // v13: the wall's body starts at its bottom (on a platform), and its cut height counts from there.
+  const base = useLevelPlace(wall.levelId).base + bottomOf(wall)
   /** the world height of the wall's current top */
   const top = base + cutHeight
   // Events can outrun renders, so the handlers read the ref; the state is what is drawn.

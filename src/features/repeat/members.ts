@@ -78,8 +78,12 @@ export function liftSelection(doc: HouseDoc, next: Selection[], current: readonl
 /** A repeat whose members are all doors or windows steps along their walls. */
 export const isOpeningRepeat = (repeat: Pick<Repeat, 'members'>): boolean => repeat.members.every((m) => m.kind === 'opening')
 
-/** Only shapes can be stacked up: a shape stores its lift, a column stores no height above its floor, and a wall's copy keeps its level. */
-export const canGoUp = (repeat: Pick<Repeat, 'members'>): boolean => repeat.members.every((m) => m.kind === 'shape')
+/**
+ * What can be stacked up: shapes (their lift) and, v13 (SPEC rule 14), walls and columns (their bottom). Floors, roofs,
+ * stairs, voids and lone openings keep their level's floor.
+ */
+export const canGoUp = (repeat: Pick<Repeat, 'members'>): boolean =>
+  repeat.members.every((m) => m.kind === 'shape' || m.kind === 'wall' || m.kind === 'column')
 
 const has = (doc: HouseDoc, { kind, id }: RepeatMember) => Object.hasOwn(doc[`${kind}s`], id)
 

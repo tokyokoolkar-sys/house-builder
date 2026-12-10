@@ -2,7 +2,7 @@
 // for glass and bare holes, down at the middle of its sill (the sill; the head stays). They sit a hair in front
 // of the wall's left face. The side handles stay as they are. The drag shows through the resize preview.
 import { OPENING_MIN_SIZE } from '../../core/constants'
-import { levelBase } from '../../core/levels'
+import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Opening, OpeningSpec, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -27,7 +27,8 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
   const preview = useResizePreview((s) => (s.preview?.id === opening.id ? s.preview.placed : null))
   const placed = preview ?? placedOf(opening)
   const { spec, offset } = placed
-  const base = useHouse((s) => levelBase(s.doc, wall.levelId))
+  // v13: heights on the wall count from its bottom, which may stand on a platform.
+  const base = useHouse((s) => levelBase(s.doc, wall.levelId)) + bottomOf(wall)
   const top = useHouse((s) => openingTopFor(s.doc, wall))
   // On the wall's own line (the arc, where it bows), not on the opening's chord, which lies behind it.
   const centre = wallPointAt(wall, offset)
