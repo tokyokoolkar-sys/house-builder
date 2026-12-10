@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from './constants'
+import { DEFAULT_FINISH } from './finishes'
 import { emptyDoc } from './doc'
 import {
   activeLevel,
@@ -16,6 +17,7 @@ import {
   stackTop,
   stairClimb,
   stairRise,
+  tallestOpeningTop,
   stepActiveLevel,
   wallRisesInto,
   wallsOnLevel,
@@ -549,5 +551,15 @@ describe('levels at heights of their own (v13)', () => {
     doc.levels.pop()
     expect(stackTop(doc)).toBe(4.1)
     expect(bottomOf({})).toBe(0)
+  })
+})
+
+describe('openings on a raised wall (v13)', () => {
+  it('counts the wall bottom in the tallest opening top', () => {
+    const doc = emptyDoc()
+    doc.walls.w = { ...wall('w', 'ground'), base: 0.45 }
+    doc.openings.o = { id: 'o', wallId: 'w', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), frame: DEFAULT_FINISH.frame('modern'), leaf: DEFAULT_FINISH.leaf() }
+    const { sill, height } = doc.openings.o
+    expect(tallestOpeningTop(doc, 'ground')).toBeCloseTo(0.45 + sill + height)
   })
 })

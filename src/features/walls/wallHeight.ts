@@ -171,5 +171,7 @@ export function setWallHeight(id: Id, height: number): void {
     draft.walls = plan.doc.walls
     draft.openings = plan.doc.openings
     draft.shapes = plan.doc.shapes
+    // v13: a split member wall stays in its repeat.
+    draft.repeats = plan.doc.repeats
   })
 }

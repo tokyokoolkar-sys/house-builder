@@ -166,7 +166,9 @@ function tallOverlap(before: HouseDoc, after: HouseDoc): string | null {
 export function tallestOpeningTop(doc: HouseDoc, id: Id): number {
   let top = 0
   for (const opening of Object.values(doc.openings)) {
-    if (doc.walls[opening.wallId]?.levelId === id) top = Math.max(top, tidy(opening.sill + opening.height))
+    const wall = doc.walls[opening.wallId]
+    // v13: a raised wall's openings are measured from its bottom.
+    if (wall?.levelId === id) top = Math.max(top, tidy(bottomOf(wall) + opening.sill + opening.height))
   }
   return top
 }
@@ -289,7 +291,7 @@ export function deleteLevel(id: Id): boolean {
     const wall = doc.walls[opening.wallId]
     if (!wall || wall.levelId === id || (wall.height === undefined && wall.heightTo === undefined)) continue
     const { height, heightTo } = tallAfterDelete(doc, after, wall, id)
-    const top = tidy(opening.sill + opening.height)
+    const top = tidy(bottomOf(wall) + opening.sill + opening.height)
     if (top > wallTop(after, { ...wall, height, heightTo }) + 1e-9) {
       useUI.getState().toast(`An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`)
       return false
@@ -364,7 +366,7 @@ export function levelHeightProblem(doc: HouseDoc, id: Id, height: number): strin
   for (const opening of Object.values(doc.openings)) {
     const wall = doc.walls[opening.wallId]
     if (!wall) continue
-    const top = tidy(opening.sill + opening.height)
+    const top = tidy(bottomOf(wall) + opening.sill + opening.height)
     if (top > wallTop(changed, wall) + 1e-9) {
       return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
     }
@@ -448,7 +450,7 @@ function stackProblem(doc: HouseDoc, levels: HouseDoc['levels']): string | null 
   for (const opening of Object.values(doc.openings)) {
     const wall = doc.walls[opening.wallId]
     if (!wall) continue
-    const top = tidy(opening.sill + opening.height)
+    const top = tidy(bottomOf(wall) + opening.sill + opening.height)
     if (top > wallTop(changed, wall) + 1e-9 && top <= wallTop(doc, wall) + 1e-9) {
       return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
     }
