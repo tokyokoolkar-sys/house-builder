@@ -61,10 +61,30 @@ checks and were found by the user. So:
   knife, push in or out (A4). A curved roof *surface* is later.
 - **v10 = free shapes, cut, knife, push in/out** (grilled 2026-12-09, Q1–Q24 yes; built and merged 2026-12-09, main c99123f, not pushed; rules in SPEC v10). Not in v10: cutting slabs and roofs, join/union, knife on curved walls, curved knife edges. v10 pushed 2026-12-10.
 - **v11 = object snapping and the connected house** (grilled 2026-12-10, Q1–Q16 yes; built and merged 2026-12-10, main c742634, not pushed; rules in SPEC v11). Snap to wall ends, midpoints, faces, guides and corners (Ctrl or the grid popover switch turns it off); terraces and balconies meet the wall faces with no lip; smooth curve bends and "Make smooth"; stairs fit between walls; columns flush to faces. Built by three Haiku Code Mode CLI workers.
-- **v12**: wall thickness per wall (A2), drawing by a face, window inset.
-- **v13**: the rest of A1: typed sizes, measure, hide and lock.
-- **v14**: railings as placeable objects with types (glass, steel bars, half wall, cable),
-  stair handrails, balcony edges, parapets (A5), built on v11's snapping.
+- **Back to the drawing board (2026-12-10, with the advisor).** The plan below replaces the
+  old v12–v14 lines (wall thickness, then typed sizes, then railings). The user's goal: a
+  design tool with game-like ease, focused on building houses (no characters, no money:
+  the open question below is closed). The user wants to build any good architectural house,
+  the Optical Glass House included. Looks (B) stay later. The friend has not yet built a
+  project or written a stuck-list; when it comes, it reorders this. Evidence from the
+  user's house: 23 posts of 10 cm placed one by one in three rows 0.5 m apart (a screen
+  built by hand); two storeys with a void and no stair (a straight stair for 3 m runs
+  4.5 m; the user confirmed stairs are a blocker); four flat roofs; nearly every report
+  so far is about parts not meeting cleanly. Five abilities, ranked:
+  1. **Make once, reuse**: repeat a part in a row or grid; save a group as your own part
+     (screens, fences, louvres, furniture, the glass-block facade). Evidence: the posts.
+  2. **Parts that always meet**: wall thickness per wall, window depth in the wall, gable
+     walls cut by the roof above them. Evidence: the user's reports.
+  3. **Height freedom**: anything at any height (split levels, sunken floors, walls on
+     platforms, stairs of any shape). Inferred from the data model; stairs confirmed.
+  4. **Standing inside**: walking at eye height (A3). Roadmap only.
+  5. **Cut everywhere**: slabs, roofs, curved walls; join shapes. The v10 leftovers.
+- **Next batch** (to grill): repeat and saved parts; stairs (L, U and more, landings);
+  wall thickness and window inset. Phase A first, by the orchestrator: a per-wall
+  thickness reader that still returns 0.15 everywhere (no change in behaviour) and a
+  reference house with a stair, so the three tracks don't collide.
+- **Batches after that:** height freedom, standing inside, cut everywhere; typed sizes,
+  measure, hide and lock; railings as placeable objects (A5).
 
 ## Steps
 
@@ -125,8 +145,8 @@ checks and were found by the user. So:
 14. **Scale.** Performance on a big house (no one has measured a 40-room house; matters
     once the lot can grow); tablet and touch input.
 
-**Open question:** characters and money were listed as out of scope. Is this still a
-game, or a design tool now? Decide before A10.
+**Settled 2026-12-10:** a design tool with game-like ease, focused on houses; no
+characters, no money.
 
 # B. Visuals (after A)
 
