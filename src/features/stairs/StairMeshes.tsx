@@ -16,6 +16,7 @@ import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop
 import { stringerProfile, treadSpans } from './stairGeometry'
 import { stairProblem } from './stairRules'
 import { pickData } from '../../core/pick'
+import { eventSnapRadius } from '../snapping'
 
 const TREAD_THICKNESS = 0.04
 const STRINGER_WIDTH = 0.05
@@ -141,7 +142,10 @@ function StairMesh({ stair }: { stair: Stair }) {
     if (!(event.buttons & 1)) return endStairDrag(false)
     if (!pastClickSlop(drag, event)) return
     gripPlane.constant = -drag.grip.y
-    if (event.ray.intersectPlane(gripPlane, hit)) dragStairTo({ x: hit.x, z: hit.z })
+    if (!event.ray.intersectPlane(gripPlane, hit)) return
+    const at = { x: hit.x, z: hit.z }
+    // SPEC v11 rule 5: the moved stair fits the gap it lands in, unless Ctrl or the switch says no.
+    dragStairTo(at, { radius: eventSnapRadius(event, at, drag.grip.y), ctrlKey: event.nativeEvent.ctrlKey })
   }
 
   return (

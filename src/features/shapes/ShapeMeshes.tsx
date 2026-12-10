@@ -20,6 +20,7 @@ import { shapeCutKey } from './cut/targets'
 import { CUT_FAILED_EDGE, useCutGeometry } from './cut/useCut'
 import { shapeLocalGeometry, shapePose, type ShapeSolid } from './geometry'
 import { beginShapeMove, CLICK_SLOP_PX, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from './shapeDrag'
+import { eventSnapRadius } from '../snapping'
 
 const noRaycast = () => null
 /** faces meeting at more than this show a hard edge; a round shape's facets shade smooth */
@@ -94,7 +95,10 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
     if (!pastClickSlop(drag, event)) return
     // The point under the pointer at the press's height: a shape pressed high does not jump to the floor behind it.
     gripPlane.constant = -drag.grip.y
-    if (event.ray.intersectPlane(gripPlane, hit)) moveShapeTo({ x: hit.x, z: hit.z })
+    if (!event.ray.intersectPlane(gripPlane, hit)) return
+    const at = { x: hit.x, z: hit.z }
+    // SPEC v11 rule 1: the moved shape catches faces and corners, unless Ctrl says no.
+    moveShapeTo(at, { radius: eventSnapRadius(event, at, drag.grip.y), ctrlKey: event.nativeEvent.ctrlKey })
   }
   const selection = { kind: 'shape', id: shape.id } as const
   return (
