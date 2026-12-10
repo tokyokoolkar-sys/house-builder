@@ -604,7 +604,12 @@ No save format change: saves stay v7 and nothing in them moves. Measured on a te
 
 1. **Object snapping (Q4, Q7, Q8).** Targets: wall ends (dot), midpoints (triangle), both faces of straight
    walls (short bar), the line through each straight wall (dashed guide), corners of floors, roofs and voids
-   (ring). Reach 12 CSS px. Order: a point in reach wins (nearest; tie end > corner > mid); else where two
+   (ring). A face is 7.5 cm from its wall's line, under 2 px at the usual zoom, so each tool gets one or the
+   other along a wall (`SnapProfile`): wall and room drawing and junction drags catch the wall lines (whole)
+   and no faces, because walls join on their lines; floors, voids, roofs and shapes catch faces along a wall
+   and the guide only past its ends. A catch on one line keeps the grid along that line (`resolveSnap`).
+   Every tool calls `snapPlanPoint` (one call: switch, Ctrl, targets, pick, grid, marker) and `clearSnapMark`
+   when its draft or drag ends; the marker also clears on a tool change. Reach 12 CSS px. Order: a point in reach wins (nearest; tie end > corner > mid); else where two
    lines in reach cross; else the nearest line (face before guide). Object snaps win over the grid; with
    nothing in reach the tool's grid applies as before, then the lot clamp. Objects being drawn or dragged
    never snap to themselves. Holding Ctrl turns object snapping off for that pointer event; the grid popover
@@ -616,9 +621,11 @@ No save format change: saves stay v7 and nothing in them moves. Measured on a te
    1 cm) is drawn out by the wall's half thickness, so it meets the face. Edges along a wall stay. An end that
    sits inside another wall's span (a T) is not grown. Handles, placing rules, voids and stair holes read the
    saved nodes. The v10 cut pipeline gets the flush outline (its cache key follows it).
-3. **No lip (Q6).** A flat drawn floor (height 0) that covers no room (`overlapsRoom` false) is drawn at the
-   room floor's height (`AUTO_FLOOR_Y`), not `FLOOR_Y`; one that covers a room keeps `FLOOR_Y`, so the two never
-   flicker.
+3. **No lip (Q6).** A flat drawn floor (height 0) that covers no room (`overlapsRoom` false) is drawn at
+   `AUTO_FLOOR_Y - SLAB_PROUD` (2 mm under the room floor, so where the room slab reaches under the wall to the
+   balcony the room floor wins and nothing flickers in a doorway); one that covers a room keeps `FLOOR_Y`.
+   Flush growth is half a wall plus `SLAB_PROUD`, so a grown side never shares a plane with a wall face; an
+   edge lying along a wall is never grown.
 4. **Roof base (Q9).** Already `levelTop + baseOffset`; only the card label changes: "Base height" becomes
    "Above walls". Saves are untouched.
 5. **Stairs (Q11).** While placing or dragging a stair, `fitStair` with the snap reach: a side within reach of a

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Vec2 } from '../../core/types'
 import { docWith } from '../walls/testDocs'
-import { metresPerPixel, pickSnap, snapTargets } from './objectSnap'
+import { metresPerPixel, pickSnap, resolveSnap, snapTargets } from './objectSnap'
 
 const p = (x: number, z: number): Vec2 => ({ x, z })
 const house = () => docWith({ n: [0, 0, 4, 0], e: [4, 0, 4, 3] })
@@ -68,5 +68,42 @@ describe('metresPerPixel', () => {
   it('is the view height at that distance over the viewport height', () => {
     expect(metresPerPixel(10, 90, 1000)).toBeCloseTo(0.02, 9)
     expect(metresPerPixel(10, 90, 0)).toBe(0)
+  })
+})
+
+describe('profiles (advisor review, 2026-12-10)', () => {
+  it("'walls' has no faces and no corners, and its guides run the whole wall line", () => {
+    const doc = house()
+    doc.floors.f = { id: 'f', levelId: 'ground', nodes: [p(5, 5), p(6, 5), p(6, 6)], finish: { kind: 'wood', color: 'oak' } as never, height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } }
+    const targets = snapTargets(doc, 'ground', { profile: 'walls' })
+    expect(targets.some((t) => t.mark === 'face' || t.mark === 'corner')).toBe(false)
+    // Along the span, the line itself catches: a wall drawn there joins on it.
+    expect(pickSnap(p(2.5, 0.04), targets, 0.05)).toEqual({ at: p(2.5, 0), mark: 'guide', line: [p(0, 0), p(4, 0)], free: true })
+  })
+
+  it("'shapes' catches the face along a wall and the guide only past its ends", () => {
+    const targets = snapTargets(house(), 'ground')
+    expect(pickSnap(p(2.5, 0.01), targets, 0.08)?.mark).toBe('face')
+    expect(pickSnap(p(-1, 0.01), targets, 0.05)?.mark).toBe('guide')
+  })
+})
+
+describe('resolveSnap', () => {
+  const grid = (q: Vec2) => ({ x: Math.round(q.x * 2) / 2, z: Math.round(q.z * 2) / 2 })
+  const targets = snapTargets(house(), 'ground')
+
+  it('a point catch is exact', () => {
+    expect(resolveSnap(p(4.03, 0.02), targets, 0.1, grid, true).at).toEqual(p(4, 0))
+  })
+
+  it('a line catch takes the grid along the line', () => {
+    const { at, hit } = resolveSnap(p(2.37, 0.1), targets, 0.05, grid, true)
+    expect(at).toEqual(p(2.5, 0.075))
+    expect(hit?.at).toEqual(at)
+  })
+
+  it('not allowed (Ctrl, switch off), or nothing in reach: the grid', () => {
+    expect(resolveSnap(p(4.03, 0.02), targets, 0.1, grid, false)).toEqual({ at: p(4, 0), hit: null })
+    expect(resolveSnap(p(9.2, 9.3), targets, 0.1, grid, true)).toEqual({ at: p(9, 9.5), hit: null })
   })
 })

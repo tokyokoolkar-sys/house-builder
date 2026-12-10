@@ -13,19 +13,36 @@ export type SnapMark = 'end' | 'mid' | 'corner' | 'face' | 'guide'
 
 export type SnapTarget =
   | { kind: 'point'; at: Vec2; mark: 'end' | 'mid' | 'corner'; owner: Id }
-  /** A face is the segment a–b; a guide is the whole line through a and b. */
-  | { kind: 'line'; a: Vec2; b: Vec2; mark: 'face' | 'guide'; owner: Id }
+  /**
+   * A face is the segment a–b. A guide is the line through a and b: all of it, or with `beyond` only past
+   * its ends (where it is the wall's line carried on, outside the wall).
+   */
+  | { kind: 'line'; a: Vec2; b: Vec2; mark: 'face' | 'guide'; owner: Id; beyond?: boolean }
 
 export interface SnapHit {
   at: Vec2
   mark: SnapMark
   /** for a face or guide: the line, so the marker can draw along it */
   line?: [Vec2, Vec2]
+  /** a catch on a line (not where two cross): the point may still slide along it, to the grid */
+  free?: boolean
 }
+
+/**
+ * Which catches a tool gets (SPEC v11 rule 1). A face lies 7.5 cm from its wall's line, under 2 px at the
+ * usual zoom, so a tool gets one or the other along a wall, never both:
+ * - 'walls' (wall and room drawing, junction drags): ends, midpoints and the wall lines themselves (guides,
+ *   whole), because walls join on their lines; no faces, no shape corners.
+ * - 'shapes' (floors, voids, roofs, free shapes): ends, midpoints, corners, faces, and guides only past the
+ *   wall's ends.
+ */
+export type SnapProfile = 'walls' | 'shapes'
 
 export interface TargetOptions {
   /** objects being drawn or dragged never snap to themselves */
   exclude?: ReadonlySet<Id>
+  /** default 'shapes' */
+  profile?: SnapProfile
 }
 
 /**
@@ -35,6 +52,7 @@ export interface TargetOptions {
  */
 export function snapTargets(doc: HouseDoc, levelId: Id, options: TargetOptions = {}): SnapTarget[] {
   const skip = options.exclude ?? new Set<Id>()
+  const walls = options.profile === 'walls'
   const targets: SnapTarget[] = []
   for (const wall of wallsOnLevel(doc, levelId)) {
     if (skip.has(wall.id)) continue
@@ -43,9 +61,10 @@ export function snapTargets(doc: HouseDoc, levelId: Id, options: TargetOptions =
     targets.push({ kind: 'point', at: wallMidpoint(wall), mark: 'mid', owner: wall.id })
     const faces = straightFaces(wall)
     if (!faces) continue
-    for (const [a, b] of faces) targets.push({ kind: 'line', a, b, mark: 'face', owner: wall.id })
-    targets.push({ kind: 'line', a: wall.a, b: wall.b, mark: 'guide', owner: wall.id })
+    if (!walls) for (const [a, b] of faces) targets.push({ kind: 'line', a, b, mark: 'face', owner: wall.id })
+    targets.push({ kind: 'line', a: wall.a, b: wall.b, mark: 'guide', owner: wall.id, beyond: !walls })
   }
+  if (walls) return targets
   const shapes = [...Object.values(doc.floors), ...Object.values(doc.roofs), ...Object.values(doc.voids)]
   for (const shape of shapes) {
     if (shape.levelId !== levelId || skip.has(shape.id)) continue
@@ -58,15 +77,16 @@ const POINT_RANK: Record<'end' | 'corner' | 'mid', number> = { end: 0, corner: 1
 
 const dist = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z)
 
-/** The point of line a–b nearest p; on the segment only for a face, anywhere along the line for a guide. */
-function nearestOn(p: Vec2, a: Vec2, b: Vec2, segment: boolean): Vec2 | null {
+/** The point of line a–b nearest p: on the segment only ('on'), past its ends only ('beyond'), or anywhere. */
+function nearestOn(p: Vec2, a: Vec2, b: Vec2, where: 'on' | 'beyond' | 'any'): Vec2 | null {
   const dx = b.x - a.x
   const dz = b.z - a.z
   const length2 = dx * dx + dz * dz
   if (length2 === 0) return null
   const t = ((p.x - a.x) * dx + (p.z - a.z) * dz) / length2
   // Past a face's ends there is no face to sit on; a wall end or corner takes over there.
-  if (segment && (t < 0 || t > 1)) return null
+  if (where === 'on' && (t < 0 || t > 1)) return null
+  if (where === 'beyond' && t >= 0 && t <= 1) return null
   return { x: a.x + dx * t, z: a.z + dz * t }
 }
 
@@ -102,7 +122,7 @@ export function pickSnap(p: Vec2, targets: readonly SnapTarget[], radius: number
       }
       continue
     }
-    const at = nearestOn(p, target.a, target.b, target.mark === 'face')
+    const at = nearestOn(p, target.a, target.b, target.mark === 'face' ? 'on' : target.beyond ? 'beyond' : 'any')
     if (!at) continue
     const d = dist(p, at)
     if (d <= radius) lines.push({ target, at, d })
@@ -123,11 +143,38 @@ export function pickSnap(p: Vec2, targets: readonly SnapTarget[], radius: number
   }
   if (best) return { at: tidy(best.at), mark: best.mark, line: best.line }
   const first = lines[0]
-  return { at: tidy(first.at), mark: first.target.mark, line: [first.target.a, first.target.b] }
+  return { at: tidy(first.at), mark: first.target.mark, line: [first.target.a, first.target.b], free: true }
 }
 
 /** How many metres one CSS pixel spans at `distance` metres from a perspective camera. */
 export function metresPerPixel(distance: number, fovDegrees: number, viewportHeightPx: number): number {
   if (viewportHeightPx <= 0) return 0
   return (2 * distance * Math.tan((fovDegrees * Math.PI) / 360)) / viewportHeightPx
+}
+
+/**
+ * Where a pointer at p lands (SPEC v11 rule 1), given the snap catch rules:
+ * a catch on a point or a crossing is exact; a catch on a single line keeps the line and takes the grid along
+ * it (the grid point's projection onto the line, inside a face's ends); no catch is the grid.
+ * `allowed` false (Ctrl held, switch off) skips the catch. The lot clamp is the caller's, as before v11.
+ */
+export function resolveSnap(
+  p: Vec2,
+  targets: readonly SnapTarget[],
+  radius: number,
+  grid: (p: Vec2) => Vec2,
+  allowed: boolean,
+): { at: Vec2; hit: SnapHit | null } {
+  const hit = allowed ? pickSnap(p, targets, radius) : null
+  if (!hit) return { at: grid(p), hit: null }
+  if (!hit.free || !hit.line) return { at: hit.at, hit }
+  const [a, b] = hit.line
+  const g = grid(p)
+  const dx = b.x - a.x
+  const dz = b.z - a.z
+  const length2 = dx * dx + dz * dz
+  let t = ((g.x - a.x) * dx + (g.z - a.z) * dz) / length2
+  if (hit.mark === 'face') t = Math.min(1, Math.max(0, t))
+  const at = tidy({ x: a.x + dx * t, z: a.z + dz * t })
+  return { at, hit: { ...hit, at } }
 }

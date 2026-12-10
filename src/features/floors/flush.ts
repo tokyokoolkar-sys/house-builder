@@ -7,6 +7,7 @@ import { wallHalfThickness } from '../../core/wallFaces'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { offsetPolygon } from '../roofs/geometry'
+import { SLAB_PROUD } from './slab'
 
 /** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6) */
 export const ON_WALL = 0.01
@@ -27,14 +28,27 @@ function insideSpan(p: Vec2, w: Wall): boolean {
   return along > ON_WALL && along < length - ON_WALL
 }
 
+/** True when some straight wall lies along part of edge a→b (collinear, overlapping by more than ON_WALL). */
+function alongAWall(walls: readonly Wall[], a: Vec2, b: Vec2): boolean {
+  const length = dist(a, b)
+  const at = (p: Vec2) => ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / length
+  return walls.some((w) => {
+    if (w.bulge !== 0 || offLine(w.a, a, b) > ON_WALL || offLine(w.b, a, b) > ON_WALL) return false
+    const from = Math.max(0, Math.min(at(w.a), at(w.b)))
+    const to = Math.min(length, Math.max(at(w.a), at(w.b)))
+    return to - from > ON_WALL
+  })
+}
+
 /**
- * How far edge a→b is drawn out past its line: a wall's half thickness when the edge carries on a straight
- * wall's line from one of that wall's ends (touching it there and running away from it), else 0.
- * An end that sits inside another wall's span (a partition meeting an outer wall in a T) is never grown:
- * that wall's face is not exposed there.
+ * How far edge a→b is drawn out past its line: a wall's half thickness plus SLAB_PROUD (2 mm, so the floor's
+ * side never shares a plane with the wall's face) when the edge carries on a straight wall's line from one of
+ * that wall's ends (touching it there and running away from it), else 0.
+ * Never grown: an edge that lies along a wall for part of its length (it is hidden in that wall), and an end
+ * that sits inside another wall's span (a partition meeting an outer wall in a T: no face is exposed there).
  */
 export function edgeGrowth(walls: readonly Wall[], a: Vec2, b: Vec2): number {
-  if (dist(a, b) <= ON_WALL) return 0
+  if (dist(a, b) <= ON_WALL || alongAWall(walls, a, b)) return 0
   let grow = 0
   for (const wall of walls) {
     if (wall.bulge !== 0 || dist(wall.a, wall.b) <= ON_WALL) continue
@@ -50,7 +64,7 @@ export function edgeGrowth(walls: readonly Wall[], a: Vec2, b: Vec2): number {
       const outward = (touching.x - end.x) * (end.x - other.x) + (touching.z - end.z) * (end.z - other.z)
       if (outward <= 0) continue
       if (walls.some((w) => w !== wall && insideSpan(end, w))) continue
-      grow = Math.max(grow, wallHalfThickness(wall))
+      grow = Math.max(grow, wallHalfThickness(wall) + SLAB_PROUD)
     }
   }
   return grow

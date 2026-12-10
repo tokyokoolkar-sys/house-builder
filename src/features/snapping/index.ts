@@ -2,7 +2,18 @@
 import type { FeatureDef } from '../../core/types'
 import { SnapMarker } from './SnapMarker'
 
-export { metresPerPixel, pickSnap, SNAP_PIXELS, snapTargets, type SnapHit, type SnapMark, type SnapTarget } from './objectSnap'
+export {
+  metresPerPixel,
+  pickSnap,
+  resolveSnap,
+  SNAP_PIXELS,
+  snapTargets,
+  type SnapHit,
+  type SnapMark,
+  type SnapProfile,
+  type SnapTarget,
+} from './objectSnap'
+export { clearSnapMark, snapPlanPoint, type PlanSnapRequest } from './snapPoint'
 export { objectSnapAllowed, useSnapMark } from './markStore'
 export { eventSnapRadius, useSnapRadius } from './useSnapRadius'
 

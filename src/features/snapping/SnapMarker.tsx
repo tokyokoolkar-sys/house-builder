@@ -2,9 +2,10 @@
 // a triangle on a midpoint, a short bar along a face, a dashed line along a guide. Drawn over everything,
 // never picked. Shows whatever useSnapMark holds; tools clear it when their drag or draft ends.
 import { Line } from '@react-three/drei'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { DoubleSide } from 'three'
 import { HANDLE_COLOR } from '../../core/constants'
+import { useUI } from '../../core/ui'
 import type { Vec2 } from '../../core/types'
 import { useSnapMark } from './markStore'
 import { useSnapRadius } from './useSnapRadius'
@@ -23,6 +24,9 @@ function along(line: [Vec2, Vec2]): Vec2 {
 
 export function SnapMarker() {
   const hit = useSnapMark((s) => s.hit)
+  // A safety net: a tool that is left mid-draft never leaves its marker behind.
+  const tool = useUI((s) => s.tool)
+  useEffect(() => useSnapMark.getState().show(null), [tool])
   const radiusAt = useSnapRadius()
   // Sized in pixels: the snap reach at that spot, so the marker reads the same at every zoom.
   const size = hit ? radiusAt(hit.at.x, hit.y, hit.at.z) * 0.5 : 0
