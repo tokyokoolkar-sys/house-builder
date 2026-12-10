@@ -9,6 +9,13 @@ import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { clearSnapMark, snapPlanPoint } from '../snapping'
+
+/** Where a move's pointer sits for the shape to catch on objects: its reach in metres, and Ctrl (SPEC v11 rule 1). */
+export interface ShapeSnap {
+  radius: number
+  ctrlKey?: boolean
+}
 
 /** A left press that travelled no further than this is a click, not a drag. */
 export const CLICK_SLOP_PX = 4
@@ -74,13 +81,24 @@ export function pastClickSlop(drag: ShapeDrag, event: { clientX: number; clientY
 }
 
 /**
- * Moves the shape for a pointer over `point` at the grip's height: its centre on the point grid. A spot off the lot
+ * Moves the shape for a pointer over `point` at the grip's height: its centre caught on an object or the point grid.
+ * Without `snap` (the pointer's reach is not known) it is the grid alone. A spot off the lot
  * is refused, as every placing rule refuses it: the shape stays where it last was, and says why once per drag.
  */
-export function moveShapeTo(point: Vec2): void {
+export function moveShapeTo(point: Vec2, snap?: ShapeSnap): void {
   const { drag } = useShapeDrag.getState()
   if (!drag || drag.kind !== 'move' || !drag.grip) return
-  const at = snapToGrid({ x: point.x + drag.grip.offset.x, z: point.z + drag.grip.offset.z }, shapeStep())
+  // The shape's own centre is the point that snaps, and the shape itself never catches (it is excluded).
+  const at = snapPlanPoint({
+    point: { x: point.x + drag.grip.offset.x, z: point.z + drag.grip.offset.z },
+    y: drag.grip.y,
+    levelId: drag.shape.levelId,
+    radius: snap?.radius ?? 0,
+    ctrlKey: snap?.ctrlKey,
+    profile: 'shapes',
+    exclude: new Set([drag.id]),
+    grid: (p) => snapToGrid(p, shapeStep()),
+  })
   if (at.x === drag.shape.at.x && at.z === drag.shape.at.z) return
   if (!onLot(at)) {
     if (!drag.toasted) useUI.getState().toast(OFF_LOT)
@@ -100,6 +118,7 @@ export function previewShape(kind: 'resize' | 'turn', shape: FreeShape): void {
 
 /** Ends the drag in progress. With commit, a changed shape is saved as one undo step; otherwise it goes back. */
 export function endShapeDrag(commit: boolean): void {
+  clearSnapMark()
   const { drag } = useShapeDrag.getState()
   if (!drag) return
   window.removeEventListener('pointerup', onRelease)

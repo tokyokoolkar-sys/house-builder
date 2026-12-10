@@ -3,8 +3,9 @@
 import { SNAP_RADIUS } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { clampToLot, shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
-import type { HouseDoc, Id, RoofStyle, Vec2, Wall } from '../../core/types'
-import { curveClosestAlong, curvePointAt, wallMidpoint, type Curve } from '../walls'
+import type { HouseDoc, Id, RoofShape, RoofStyle, Vec2, Wall } from '../../core/types'
+import { snapPlanPoint, snapTargets, type SnapTarget } from '../snapping'
+import { curveClosestAlong, curvePointAt, roofEdgeSmoothBends, snapBend, wallMidpoint, type Curve } from '../walls'
 import { circleOf, isSimpleOutline, isStraightRectangle } from './outline'
 
 const EPSILON = 1e-9
@@ -78,10 +79,44 @@ export function snapRoofPoint(point: Vec2, targets: readonly Vec2[], curves: rea
   return clampToLot(snapped)
 }
 
-/** Where a roof point placed at `point` goes on this level of the house. */
-export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id): Vec2 =>
-  snapRoofPoint(
-    point,
-    roofSnapPoints(doc, levelId),
-    Object.values(doc.walls).filter((wall) => wall.bulge !== 0 && wall.levelId === levelId),
+/** What a roof point's snap needs from the pointer: the reach there, Ctrl, the plane's height and the roof's own id. */
+export interface RoofSnap {
+  /** snap reach in metres at the point (useSnapRadius or eventSnapRadius) */
+  radius: number
+  ctrlKey?: boolean
+  /** the height of the plane the point is on */
+  y: number
+  /** the roof being dragged: its own corners never catch */
+  exclude?: ReadonlySet<Id>
+}
+
+/**
+ * Where a roof point placed at `point` goes on this level of the house (SPEC v11 rule 1): object snaps to wall
+ * ends, faces and guides, floors' and roofs' corners and column centres first, then the curved walls, then the grid.
+ */
+export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id, snap: RoofSnap): Vec2 => {
+  const curves = Object.values(doc.walls).filter((wall) => wall.bulge !== 0 && wall.levelId === levelId)
+  const columnCentres = Object.values(doc.columns)
+    .filter((column) => column.levelId === levelId)
+    .map((column): SnapTarget => ({ kind: 'point', at: column.at, mark: 'end', owner: column.id }))
+  return clampToLot(
+    snapPlanPoint({
+      point,
+      y: snap.y,
+      levelId,
+      radius: snap.radius,
+      ctrlKey: snap.ctrlKey,
+      // The targets come from this doc, not the store, so the house passed in is the one caught on.
+      targets: [...snapTargets(doc, levelId, { profile: 'shapes', exclude: snap.exclude }), ...columnCentres],
+      grid: (p) => snapToCurves(p, curves) ?? snapToGrid(p, shapeStep()),
+    }),
   )
+}
+
+/**
+ * The bulge a bend drag lands on when the raw bulge is within `radius` of a smooth bend (tangent to a neighbouring
+ * edge, SPEC v11 rule 7); null when none is, so the raw bulge stays.
+ */
+export function snapRoofBend(raw: number, roof: Pick<RoofShape, 'nodes' | 'bulges'>, index: number, radius: number): number | null {
+  return snapBend(raw, roofEdgeSmoothBends(roof, index), radius)
+}

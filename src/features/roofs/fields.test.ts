@@ -27,9 +27,9 @@ const roof = (patch: Partial<RoofShape> = {}): RoofShape => ({
 
 describe('fieldsFor', () => {
   it('gives each style the values it has: thickness for flat, one pitch for a cone, two for a gable', () => {
-    expect(fieldsFor('flat').map((f) => f.label)).toEqual(['Overhang', 'Base height', 'Thickness'])
-    expect(fieldsFor('cone').map((f) => f.label)).toEqual(['Overhang', 'Base height', 'Pitch'])
-    expect(fieldsFor('gable').map((f) => f.label)).toEqual(['Overhang', 'Base height', 'Pitch A', 'Pitch B'])
+    expect(fieldsFor('flat').map((f) => f.label)).toEqual(['Overhang', 'Above walls', 'Thickness'])
+    expect(fieldsFor('cone').map((f) => f.label)).toEqual(['Overhang', 'Above walls', 'Pitch'])
+    expect(fieldsFor('gable').map((f) => f.label)).toEqual(['Overhang', 'Above walls', 'Pitch A', 'Pitch B'])
   })
 
   it('uses the ranges of the arrows: 0 to 1 m overhang, 15° to 60°, the base within 1 m, thickness 0.1 to 0.5 m', () => {

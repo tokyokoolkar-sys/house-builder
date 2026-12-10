@@ -6,8 +6,10 @@ import {
   COLUMN_WIDTH_MIN,
   WALL_CUT_HEIGHT,
 } from '../../core/constants'
-import { shapeStep, snapToGrid, snapToPoints, clampToLot } from '../../core/snap'
+import { shapeStep, snapToGrid, clampToLot } from '../../core/snap'
 import type { CutawayMode, HouseDoc, Id, Vec2 } from '../../core/types'
+import { snapPlanPoint } from '../snapping'
+import { columnSnapTargets } from './columnSnap'
 
 const COLUMN_WIDTH_STEP = 0.05
 const COLUMN_HEIGHT_STEP = 0.1
@@ -34,16 +36,31 @@ export function stepColumnHeight(height: number, direction: 1 | -1): number {
   return clampColumnHeight(roundTo(height + direction * COLUMN_HEIGHT_STEP, COLUMN_HEIGHT_STEP))
 }
 
+/** What a column's snap needs from the pointer (SPEC v11 Q2f). */
+export interface ColumnSnap {
+  /** snap reach in metres at the point (useSnapRadius or eventSnapRadius) */
+  radius: number
+  /** the height of the plane the column stands on, for the marker */
+  y: number
+  ctrlKey?: boolean
+}
+
 /**
- * A column's spot on its level: the nearest end of a wall on that level within the snap
- * radius, else the shape grid. Walls are the only things a column snaps to; it never splits them.
+ * A column's spot on its level, `width` across: a wall end holds its centre, a wall face one side flush, a corner
+ * both (columnSnapTargets), else the shape grid. A column never splits a wall.
  */
-export function snapColumnPoint(point: Vec2, doc: HouseDoc, levelId: Id): Vec2 {
-  const ends = Object.values(doc.walls)
-    .filter((wall) => wall.levelId === levelId)
-    .flatMap((wall) => [wall.a, wall.b])
-  const onWallEnd = snapToPoints(point, ends)
-  return clampToLot(onWallEnd ?? snapToGrid(point, shapeStep()))
+export function snapColumnPoint(point: Vec2, doc: HouseDoc, levelId: Id, width: number, snap: ColumnSnap): Vec2 {
+  return clampToLot(
+    snapPlanPoint({
+      point,
+      y: snap.y,
+      levelId,
+      radius: snap.radius,
+      ctrlKey: snap.ctrlKey,
+      targets: columnSnapTargets(doc, levelId, width),
+      grid: (p) => snapToGrid(p, shapeStep()),
+    }),
+  )
 }
 
 /**

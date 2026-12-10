@@ -10,10 +10,12 @@ import { useToolKey } from '../../core/toolKeys'
 import type { Stair, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { useSnapRadius } from '../snapping'
+import { TOO_NARROW } from './fit'
 import { StairParts } from './StairMeshes'
 import { CLICK_SLOP_PX } from './stairDrag'
 import { placeStair } from './stairEdit'
-import { dirToward, snapStairFoot, stairProblem } from './stairRules'
+import { dirToward, fitAt, snapStairFoot, stairProblem } from './stairRules'
 import { useStairSettings } from './stairSettings'
 
 const GHOST_FINISH = DEFAULT_FINISH.stair()
@@ -26,6 +28,7 @@ const noRaycast = () => null
 interface Ghost {
   at: Vec2
   dir: Stair['dir'] | null
+  width: number
 }
 
 export function StairTool() {
@@ -36,8 +39,14 @@ export function StairTool() {
   const [ghost, setGhost] = useState<Ghost | null>(null)
   const shown = useRef<Ghost | null>(null)
   const lastDir = useRef<Stair['dir']>(0)
+  const radiusAt = useSnapRadius()
+  // Ctrl is read from the last pointer move, for the hover, which runs per frame with no event of its own.
+  const ctrlKey = useRef(false)
 
   const pointer = useGroundPointer(base, {
+    onMove: (_point, event) => {
+      ctrlKey.current = event.nativeEvent.ctrlKey
+    },
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
       if (!foot) {
@@ -47,17 +56,19 @@ export function StairTool() {
       }
       // From the click's own point, not the ghost, which is a frame behind.
       const dir = dirToward(foot, point, lastDir.current)
+      const choices = { levelId: currentLevel().id, dir, width: useStairSettings.getState().width }
+      // Fitted to the walls it lands beside (SPEC v11 Q11); a gap too narrow for it places nothing, and says so.
+      const fitted = fitAt(useHouse.getState().doc, choices.levelId, foot, dir, choices.width, radiusAt(point.x, base, point.z), event.nativeEvent.ctrlKey)
+      if (fitted && 'error' in fitted) return useUI.getState().toast(TOO_NARROW)
       const placed = placeStair({
-        levelId: currentLevel().id,
-        at: foot,
-        dir,
-        width: useStairSettings.getState().width,
+        ...choices,
+        at: fitted?.at ?? foot,
+        width: fitted?.width ?? choices.width,
         finish: DEFAULT_FINISH.stair(),
       })
       if (placed) setFoot(null)
     },
   })
-
   useToolKey('Escape', () => {
     if (!foot) return false
     setFoot(null)
@@ -71,12 +82,19 @@ export function StairTool() {
     let next: Ghost | null = null
     if (point && foot) {
       lastDir.current = dirToward(foot, point, lastDir.current)
-      next = { at: foot, dir: lastDir.current }
+      // The ghost shows the stair as a click would place it: fitted, or as drawn if the gap is too narrow.
+      const fitted = fitAt(useHouse.getState().doc, levelId, foot, lastDir.current, width, radiusAt(point.x, base, point.z), ctrlKey.current)
+      const shownAs = fitted && !('error' in fitted) ? fitted : { at: foot, width }
+      next = { at: shownAs.at, dir: lastDir.current, width: shownAs.width }
     } else if (point) {
-      next = { at: snapStairFoot(point), dir: null }
+      next = { at: snapStairFoot(point), dir: null, width }
     }
     const last = shown.current
-    if (next === null ? last === null : last !== null && last.dir === next.dir && last.at.x === next.at.x && last.at.z === next.at.z) {
+    if (
+      next === null
+        ? last === null
+        : last !== null && last.dir === next.dir && last.width === next.width && last.at.x === next.at.x && last.at.z === next.at.z
+    ) {
       return
     }
     shown.current = next
@@ -97,7 +115,7 @@ export function StairTool() {
     levelId,
     at: ghost.at,
     dir: ghost.dir,
-    width,
+    width: ghost.width,
     finish: GHOST_FINISH,
   }
   return <StairParts stair={stair} height={height} base={base} look={stairProblem(doc, stair) ? 'invalid' : 'ghost'} />
