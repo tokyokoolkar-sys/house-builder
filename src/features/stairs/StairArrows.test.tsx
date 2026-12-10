@@ -68,7 +68,8 @@ describe('StairArrows', () => {
   it('stops at the widest allowed stair', async () => {
     await open()
     await dragArrow(rig, 'right', [[0, 0, 1.5], [0, 0, 5]])
-    expect(stair().width).toBe(1.2)
+    // v12: the widest is 2.0 m (1.2 m before).
+    expect(stair().width).toBe(2)
   })
 
   it('stops just short of a wall, with the stair toast once', async () => {

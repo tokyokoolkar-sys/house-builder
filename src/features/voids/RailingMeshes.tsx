@@ -1,11 +1,11 @@
-// The railing along a void's open edges: steel posts and top rail, glass between. Measured from
+// The railing along a void's open edges, and v12 round a stair's hole: steel posts and top rail, glass between. Measured from
 // the void's level floor, so it goes in a group at the level's base.
 import { memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { RAILING_HEIGHT } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { pickData } from '../../core/pick'
-import type { Vec2, Void } from '../../core/types'
+import type { Stair, Vec2, Void } from '../../core/types'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import {
@@ -16,6 +16,7 @@ import {
   RAIL_HEIGHT,
   RAIL_WIDTH,
   railingParts,
+  stairRuns,
   voidRuns,
   type Run,
 } from './railing'
@@ -62,12 +63,17 @@ function Part({ at, turn, bottom, size, material, pickable }: PartProps) {
   )
 }
 
-/** `pickable` is false below the active level, where it is only a picture. */
-function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
-  // As text, so it re-renders only when the runs move, not on every commit.
-  const runs = useHouse((s) => JSON.stringify(voidRuns(s.doc, shape)))
+interface BarsProps {
+  /** the runs as JSON text, so the parts are rebuilt only when the runs move */
+  runs: string
+  /** the posts and rail */
+  steel: MeshStandardMaterial
+  pickable: boolean
+}
+
+/** The posts, rail and glass along these runs; shared by void and stair railings. */
+function RailingBars({ runs, steel, pickable }: BarsProps) {
   const { posts, rails, panels } = useMemo(() => railingParts(JSON.parse(runs) as Run[]), [runs])
-  const steel = surfaceMaterial('trim', shape.railingFinish)
   return (
     <>
       {posts.map(({ at, turn }, i) => (
@@ -83,4 +89,22 @@ function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
   )
 }
 
+/** `pickable` is false below the active level, where it is only a picture. */
+function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
+  // As text, so it re-renders only when the runs move, not on every commit.
+  const runs = useHouse((s) => JSON.stringify(voidRuns(s.doc, shape)))
+  return <RailingBars runs={runs} steel={surfaceMaterial('trim', shape.railingFinish)} pickable={pickable} />
+}
+
 export const Railing = memo(RailingView)
+
+/**
+ * v12: the railing round a stair's hole, measured from the floor of the level above, so it goes in a group at that
+ * level's base. Posts and rail wear the stair's own finish.
+ */
+function StairRailingView({ stair, pickable }: { stair: Stair; pickable: boolean }) {
+  const runs = useHouse((s) => JSON.stringify(stairRuns(s.doc, stair)))
+  return <RailingBars runs={runs} steel={surfaceMaterial('stair', stair.finish)} pickable={pickable} />
+}
+
+export const StairRailing = memo(StairRailingView)

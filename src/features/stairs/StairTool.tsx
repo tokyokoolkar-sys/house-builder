@@ -11,12 +11,11 @@ import type { Stair, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { useSnapRadius } from '../snapping'
-import { TOO_NARROW } from './fit'
 import { StairParts } from './StairMeshes'
 import { CLICK_SLOP_PX } from './stairDrag'
 import { placeStair } from './stairEdit'
 import { dirToward, fitAt, snapStairFoot, stairProblem } from './stairRules'
-import { useStairSettings } from './stairSettings'
+import { newStairShape, useStairSettings } from './stairSettings'
 
 const GHOST_FINISH = DEFAULT_FINISH.stair()
 const MARKER_RADIUS = 0.15
@@ -29,13 +28,13 @@ interface Ghost {
   at: Vec2
   dir: Stair['dir'] | null
   width: number
-  /** the gap here is too narrow: a click would be refused */
-  refused: boolean
 }
 
 export function StairTool() {
   const { id: levelId, base, climb: height } = useActiveLevel()
-  const width = useStairSettings((s) => s.width)
+  const settings = useStairSettings()
+  const width = settings.width
+  const shape = newStairShape(settings)
   const doc = useHouse((s) => s.doc)
   const [foot, setFoot] = useState<Vec2 | null>(null)
   const [ghost, setGhost] = useState<Ghost | null>(null)
@@ -58,10 +57,10 @@ export function StairTool() {
       }
       // From the click's own point, not the ghost, which is a frame behind.
       const dir = dirToward(foot, point, lastDir.current)
-      const choices = { levelId: currentLevel().id, dir, width: useStairSettings.getState().width }
-      // Fitted to the walls it lands beside (SPEC v11 Q11); a gap too narrow for it places nothing, and says so.
-      const fitted = fitAt(useHouse.getState().doc, choices.levelId, foot, dir, choices.width, radiusAt(point.x, base, point.z), event.nativeEvent.ctrlKey)
-      if (fitted && 'error' in fitted) return useUI.getState().toast(TOO_NARROW)
+      const now = useStairSettings.getState()
+      const choices = { levelId: currentLevel().id, dir, width: now.width, ...newStairShape(now) }
+      // Fitted to the walls it lands beside (SPEC v11 Q11); v12: a gap too narrow leaves it as it is.
+      const fitted = fitAt(useHouse.getState().doc, choices.levelId, foot, dir, choices.width, radiusAt(point.x, base, point.z), event.nativeEvent.ctrlKey, choices)
       const placed = placeStair({
         ...choices,
         at: fitted?.at ?? foot,
@@ -84,18 +83,18 @@ export function StairTool() {
     let next: Ghost | null = null
     if (point && foot) {
       lastDir.current = dirToward(foot, point, lastDir.current)
-      // The ghost shows the stair as a click would place it: fitted, or as drawn if the gap is too narrow.
-      const fitted = fitAt(useHouse.getState().doc, levelId, foot, lastDir.current, width, radiusAt(point.x, base, point.z), ctrlKey.current)
-      const shownAs = fitted && !('error' in fitted) ? fitted : { at: foot, width }
-      next = { at: shownAs.at, dir: lastDir.current, width: shownAs.width, refused: fitted !== null && 'error' in fitted }
+      // The ghost shows the stair as a click would place it: fitted, or as drawn.
+      const fitted = fitAt(useHouse.getState().doc, levelId, foot, lastDir.current, width, radiusAt(point.x, base, point.z), ctrlKey.current, shape)
+      const shownAs = fitted ?? { at: foot, width }
+      next = { at: shownAs.at, dir: lastDir.current, width: shownAs.width }
     } else if (point) {
-      next = { at: snapStairFoot(point), dir: null, width, refused: false }
+      next = { at: snapStairFoot(point), dir: null, width }
     }
     const last = shown.current
     if (
       next === null
         ? last === null
-        : last !== null && last.dir === next.dir && last.width === next.width && last.refused === next.refused && last.at.x === next.at.x && last.at.z === next.at.z
+        : last !== null && last.dir === next.dir && last.width === next.width && last.at.x === next.at.x && last.at.z === next.at.z
     ) {
       return
     }
@@ -119,6 +118,8 @@ export function StairTool() {
     dir: ghost.dir,
     width: ghost.width,
     finish: GHOST_FINISH,
+    ...shape,
   }
-  return <StairParts stair={stair} height={height} base={base} look={ghost.refused || stairProblem(doc, stair) ? 'invalid' : 'ghost'} />
+  // The real shape: an L, U or spiral as it would stand.
+  return <StairParts stair={stair} height={height} base={base} look={stairProblem(doc, stair) ? 'invalid' : 'ghost'} />
 }

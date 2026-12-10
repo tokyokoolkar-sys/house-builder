@@ -1,14 +1,13 @@
 // A stair fitted between walls (SPEC v11 Q11). Pure.
 // A side that comes within reach of a wall face running the same way as the climb snaps onto that face.
-// Then, across the stair: a face 0.9–1.2 m away makes the stair exactly that wide, centred in the gap;
-// nearer than 0.9 m nothing fits; further than 1.2 m the stair keeps its width against the first wall.
+// Then, across the stair: a face 0.6–2.0 m away (v12; 0.9–1.2 m before) makes the stair exactly that wide, centred
+// in the gap; nearer than 0.6 m nothing is fitted and the stair keeps its width; further than 2.0 m it keeps its
+// width against the first wall.
 import { STAIR_WIDTH_MAX, STAIR_WIDTH_MIN } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import { stairDirection } from '../../core/stairs'
 import type { HouseDoc, Stair, Vec2 } from '../../core/types'
 import { straightFaces } from '../../core/wallFaces'
-
-export const TOO_NARROW = 'Too narrow for a stair (min 0.9 m)'
 
 const EPSILON = 1e-6
 const tidy = (v: number) => Math.round(v * 1e6) / 1e6 + 0
@@ -45,8 +44,8 @@ function facesAlongside(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'di
 }
 
 /**
- * Where the stair stands once fitted: its new foot and width, `{ error }` when the gap is too narrow, or
- * null when no face is within `radius` metres of either side (the stair stays as it is).
+ * Where the stair stands once fitted: its new foot and width, or null when no face is within `radius` metres of
+ * either side, or the gap is narrower than any stair (the stair stays as it is).
  * `length` is the stair's run (stairLength of its level height).
  */
 export function fitStair(
@@ -54,7 +53,7 @@ export function fitStair(
   stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width'>,
   length: number,
   radius: number,
-): Pick<Stair, 'at' | 'width'> | { error: string } | null {
+): Pick<Stair, 'at' | 'width'> | null {
   const faces = facesAlongside(doc, stair, length)
   const half = stair.width / 2
   // A right side meets a face looking left (its wall further right); a left side, one looking right.
@@ -71,7 +70,8 @@ export function fitStair(
     .map((face) => Math.abs(face.side - first.side))
     .sort((p, q) => p - q)[0]
   let width = stair.width
-  if (opposite !== undefined && opposite < STAIR_WIDTH_MIN - EPSILON) return { error: TOO_NARROW }
+  // v12: no refusal; a gap no stair fits leaves it as it was.
+  if (opposite !== undefined && opposite < STAIR_WIDTH_MIN - EPSILON) return null
   if (opposite !== undefined && opposite <= STAIR_WIDTH_MAX + EPSILON) width = tidy(opposite)
   const middle = first.side + (inward * width) / 2
   const along = stairDirection(stair.dir)

@@ -1,26 +1,30 @@
 // The saved stairs. Under the select tool a click selects one and a press on a selected one moves it;
 // under other tools they neither react nor block, so whatever is behind gets the event.
 import type { ThreeEvent } from '@react-three/fiber'
-import { memo, useEffect, useMemo } from 'react'
-import { BoxGeometry, Mesh, Plane, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
-import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
-import { useLevelPlace } from '../../core/levels'
+import { Fragment, memo, useEffect, useMemo } from 'react'
+import { BoxGeometry, ExtrudeGeometry, Mesh, Plane, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, STAIR_SPIRAL_STEP } from '../../core/constants'
+import { levelIndex, useLevelPlace } from '../../core/levels'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { stairDirection } from '../../core/stairs'
+import { stairDirection, stairPlan, type StairFlight, type StairLanding, type StairSpiral } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
-import type { Stair, StairFinish } from '../../core/types'
+import type { Id, Stair, StairFinish } from '../../core/types'
+import { virtualOf } from '../../core/virtual'
+import { StairRailing } from '../voids/RailingMeshes'
 import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
-import { stringerProfile, treadSpans } from './stairGeometry'
+import { flightProfile, flightTreads } from './stairGeometry'
 import { stairProblem } from './stairRules'
 import { pickData } from '../../core/pick'
 import { eventSnapRadius } from '../snapping'
 
 const TREAD_THICKNESS = 0.04
 const STRINGER_WIDTH = 0.05
+/** the block under a landing's top */
+const LANDING_DEPTH = 0.2
 const GHOST_OPACITY = 0.45
 // One object for every render: R3F rebuilds a geometry whenever any of its args is a new one.
 const RAIL_EXTRUDE = { depth: STRINGER_WIDTH, bevelEnabled: false }
@@ -63,7 +67,7 @@ function TreadGeometry({ size }: { size: [number, number, number] }) {
 
 interface StairPartsProps {
   /** its finish; a new stair's default when left out */
-  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish'>>
+  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split'>>
   /** the metres it climbs: stairClimb of its level */
   height: number
   /** the level's floor */
@@ -78,31 +82,29 @@ interface StairPartsProps {
   userData?: Record<string, unknown>
 }
 
-/** The open-riser stair itself, shared by the saved stairs and the ghost. Local +x climbs. */
-export function StairParts({ stair, height, base, look, pickable, ...handlers }: StairPartsProps) {
-  const along = stairDirection(stair.dir)
-  const rails = useMemo(() => new Shape(stringerProfile(height).map((p) => new Vector2(p.along, p.up))), [height])
-  // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
-  const raycast = pickable ? Mesh.prototype.raycast : noRaycast
-  const solid = look === 'solid'
-  const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair())
+interface PieceProps {
+  look: StairLook
+  raycast: Mesh['raycast']
+  tread: MeshStandardMaterial
+  stringer: MeshStandardMaterial
+}
 
+/** One straight run of open-riser steps with a rail each side. Local +x climbs from its foot. */
+function FlightParts({ flight, width, ...piece }: PieceProps & { flight: StairFlight; width: number }) {
+  const { look, raycast, tread, stringer } = piece
+  const climb = flight.top - flight.bottom
+  const rails = useMemo(() => new Shape(flightProfile(flight.risers, climb).map((p) => new Vector2(p.along, p.up))), [flight.risers, climb])
+  const solid = look === 'solid'
   return (
-    <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
-      {treadSpans(height).map(({ from, to, top }) => (
-        <mesh
-          key={from}
-          position={[(from + to) / 2, top - TREAD_THICKNESS / 2, 0]}
-          castShadow={solid}
-          receiveShadow={solid}
-          raycast={raycast}
-        >
-          <TreadGeometry size={[to - from, TREAD_THICKNESS, stair.width - 2 * STRINGER_WIDTH]} />
+    <group position={[flight.at.f, 0, flight.at.s]} rotation-y={Math.atan2(-flight.along.s, flight.along.f)}>
+      {flightTreads(flight).map(({ from, to, top }) => (
+        <mesh key={from} position={[(from + to) / 2, top - TREAD_THICKNESS / 2, 0]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+          <TreadGeometry size={[to - from, TREAD_THICKNESS, width - 2 * STRINGER_WIDTH]} />
           <StairMaterial look={look} material={tread} />
         </mesh>
       ))}
-      {[-stair.width / 2, stair.width / 2 - STRINGER_WIDTH].map((z, side) => (
-        <mesh key={side} position={[0, 0, z]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+      {[-width / 2, width / 2 - STRINGER_WIDTH].map((z, side) => (
+        <mesh key={side} position={[0, flight.bottom, z]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
           <extrudeGeometry args={[rails, RAIL_EXTRUDE]} />
           <StairMaterial look={look} material={stringer} />
         </mesh>
@@ -111,12 +113,86 @@ export function StairParts({ stair, height, base, look, pickable, ...handlers }:
   )
 }
 
+/** An L or U's landing: a tread-thick top on a deeper block, the stringers' material. */
+function LandingParts({ landing, ...piece }: PieceProps & { landing: StairLanding }) {
+  const { look, raycast, tread, stringer } = piece
+  const solid = look === 'solid'
+  const size = [Math.abs(landing.to.f - landing.from.f), Math.abs(landing.to.s - landing.from.s)]
+  const middle = [(landing.from.f + landing.to.f) / 2, (landing.from.s + landing.to.s) / 2]
+  return (
+    <>
+      <mesh position={[middle[0], landing.top - TREAD_THICKNESS / 2, middle[1]]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+        <TreadGeometry size={[size[0], TREAD_THICKNESS, size[1]]} />
+        <StairMaterial look={look} material={tread} />
+      </mesh>
+      <mesh
+        position={[middle[0], landing.top - TREAD_THICKNESS - LANDING_DEPTH / 2, middle[1]]}
+        castShadow={solid}
+        receiveShadow={solid}
+        raycast={raycast}
+      >
+        <TreadGeometry size={[size[0], LANDING_DEPTH, size[1]]} />
+        <StairMaterial look={look} material={stringer} />
+      </mesh>
+    </>
+  )
+}
+
+/** A spiral's post, full height, and its wedge treads round it. */
+function SpiralParts({ spiral, height, ...piece }: PieceProps & { spiral: StairSpiral; height: number }) {
+  const { look, raycast, tread, stringer } = piece
+  const solid = look === 'solid'
+  const wedge = useMemo(() => {
+    // Laid on x and y, the middle along +x; turned flat below so y becomes -z, which the angles here allow for.
+    const shape = new Shape()
+    const half = STAIR_SPIRAL_STEP / 2
+    shape.absarc(0, 0, spiral.radius, half, -half, true)
+    shape.absarc(0, 0, spiral.post, -half, half, false)
+    return metricUVs(new ExtrudeGeometry(shape, { depth: TREAD_THICKNESS, bevelEnabled: false }))
+  }, [spiral.radius, spiral.post])
+  useEffect(() => () => wedge.dispose(), [wedge])
+  return (
+    <>
+      <mesh position={[0, height / 2, 0]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+        <cylinderGeometry args={[spiral.post, spiral.post, height, 24]} />
+        <StairMaterial look={look} material={stringer} />
+      </mesh>
+      {spiral.treads.map(({ angle, top }) => (
+        // A turn of -angle about y points +x at (cos angle, sin angle) in f, s.
+        <group key={top} rotation-y={-angle}>
+          <mesh geometry={wedge} position-y={top - TREAD_THICKNESS} rotation-x={-Math.PI / 2} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+            <StairMaterial look={look} material={tread} />
+          </mesh>
+        </group>
+      ))}
+    </>
+  )
+}
+
+/** The stair itself, shared by the saved stairs and the ghost. Local +x climbs, +z is to the climber's right. */
+export function StairParts({ stair, height, base, look, pickable, ...handlers }: StairPartsProps) {
+  const along = stairDirection(stair.dir)
+  // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
+  const raycast = pickable ? Mesh.prototype.raycast : noRaycast
+  const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair())
+  const plan = stairPlan(stair, height)
+  const piece = { look, raycast, tread, stringer }
+
+  return (
+    <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
+      {plan.flights.map((flight, i) => (
+        <FlightParts key={i} flight={flight} width={stair.width} {...piece} />
+      ))}
+      {plan.landing ? <LandingParts landing={plan.landing} {...piece} /> : null}
+      {plan.spiral ? <SpiralParts spiral={plan.spiral} height={height} {...piece} /> : null}
+    </group>
+  )
+}
+
 function StairMesh({ stair }: { stair: Stair }) {
   // While the stair is dragged, it is drawn where the drag has it.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
-  // A gap too narrow for the stair refuses the move (SPEC v11 rule 5): it shows red before the release says so.
-  const refused = useStairDrag((s) => s.drag?.stair.id === stair.id && s.drag.refused === true)
-  const invalid = useHouse((s) => drawn !== stair && (refused || stairProblem(s.doc, drawn) !== null))
+  const invalid = useHouse((s) => drawn !== stair && stairProblem(s.doc, drawn) !== null)
   const { base, climb: height, relation } = useLevelPlace(stair.levelId)
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')
@@ -166,10 +242,35 @@ function StairMesh({ stair }: { stair: Stair }) {
   )
 }
 
+/** v12: the railing round the stair's hole, on the level above; shown and picked as that level's things are. */
+function HoleRailing({ stair, aboveId }: { stair: Stair; aboveId: Id }) {
+  const { base, relation } = useLevelPlace(aboveId)
+  const selecting = useUI((s) => s.tool === 'select')
+  const painting = useUI((s) => s.tool === 'paint')
+  if (relation === 'above') return null
+  return (
+    <group position-y={base} userData={pickData({ selection: { kind: 'stair', id: stair.id } })}>
+      <StairRailing stair={stair} pickable={relation === 'active' || selecting || painting} />
+    </group>
+  )
+}
+
+function StairRailingMount({ stair }: { stair: Stair }) {
+  const aboveId = useHouse((s) => s.doc.levels[levelIndex(s.doc, stair.levelId) + 1]?.id)
+  // Repeat copies cut no hole (they are not part of slabs), so they have no railing either.
+  if (!stair.railing || !aboveId || virtualOf(stair.id)) return null
+  return <HoleRailing stair={stair} aboveId={aboveId} />
+}
+
 // Compared by value: every commit clones the whole doc, so identities always change.
 const MemoStairMesh = memo(StairMesh, (before, after) => JSON.stringify(before.stair) === JSON.stringify(after.stair))
 
 export function StairMeshes() {
   const stairs = useView((v) => v.stairs)
-  return Object.values(stairs).map((stair) => <MemoStairMesh key={stair.id} stair={stair} />)
+  return Object.values(stairs).map((stair) => (
+    <Fragment key={stair.id}>
+      <MemoStairMesh stair={stair} />
+      <StairRailingMount stair={stair} />
+    </Fragment>
+  ))
 }

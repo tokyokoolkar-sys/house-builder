@@ -3,7 +3,8 @@
 // The drag shows through the stair drag store; one commit on release, through the stair rules.
 import { STAIR_WIDTH_MAX, STAIR_WIDTH_MIN } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
-import { stairDirection, stairLength } from '../../core/stairs'
+import { STAIR_TREAD } from '../../core/constants'
+import { stairDirection, stairPlan } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { Stair } from '../../core/types'
 import { ArrowHandle } from '../../scene/ArrowHandle'
@@ -18,10 +19,12 @@ export function StairArrows({ stair }: { stair: Stair }) {
   // While an arrow is dragged, the arrows go with the dragged stair.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
   const { base, climb, relation } = useLevelPlace(stair.levelId)
-  if (relation !== 'active') return null
+  // v12: beside the first flight; a spiral has none, and takes its width from the card.
+  const first = stairPlan(drawn, climb).flights[0]
+  if (relation !== 'active' || !first) return null
   const along = stairDirection(drawn.dir)
   const right = { x: -along.z, y: 0, z: along.x }
-  const length = stairLength(climb)
+  const length = (first.risers - 1) * STAIR_TREAD
 
   const arrow = (side: StairSide, sign: 1 | -1) => (
     <ArrowHandle
