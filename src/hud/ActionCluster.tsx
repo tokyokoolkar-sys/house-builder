@@ -135,8 +135,9 @@ const sizeLabel = (metres: number) => `${metres} m`
 /** The grid button opens this: shown or not, and the two snapping steps (SPEC v9 Q15). G still toggles. */
 export function GridPopover({ onClose }: { onClose: () => void }) {
   const gridShown = useUI((s) => s.gridShown)
+  const objectSnap = useUI((s) => s.objectSnap)
   const sizes = useUI((s) => s.gridSizes)
-  const { toggleGrid, setGridSizes } = useUI.getState()
+  const { toggleGrid, setGridSizes, setObjectSnap } = useUI.getState()
   return (
     <section className="blur-popover grid-popover level-card" aria-label="Grid" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
       <div className="popover-row">
@@ -146,6 +147,17 @@ export function GridPopover({ onClose }: { onClose: () => void }) {
             Off
           </OptionButton>
           <OptionButton selected={gridShown} onClick={() => gridShown || toggleGrid()}>
+            On
+          </OptionButton>
+        </div>
+      </div>
+      <div className="popover-row">
+        <span>Snap to objects</span>
+        <div className="option-row">
+          <OptionButton selected={!objectSnap} onClick={() => objectSnap && setObjectSnap(false)}>
+            Off
+          </OptionButton>
+          <OptionButton selected={objectSnap} onClick={() => objectSnap || setObjectSnap(true)}>
             On
           </OptionButton>
         </div>

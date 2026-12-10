@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { WALL_GRID_STEP } from '../../core/constants'
 import { useUI } from '../../core/ui'
-import { dragEnd, ghostLabel, roomSegments, snapPoint, wallSegments } from './drawing'
+import { dragEnd, ghostLabel, roomSegments, snapPoint, wallSegments, type Catch } from './drawing'
 import { at, wall } from './testDocs'
 import { wallLeftNormal } from './wallMath'
 
@@ -141,5 +141,32 @@ describe('the wall grid size (SPEC v9 Q15)', () => {
     expect(dragEnd('wall', at(0, 0), at(1.8, 1.65))).toEqual(at(1.5, 1.5))
     expect(dragEnd('wall', at(11, 0), at(14, 0))).toEqual(at(12, 0))
     expect(dragEnd('room', at(0, 0), at(3.3, 1.8))).toEqual(at(3.5, 2))
+  })
+})
+describe('a wall end with an object caught (SPEC v11 rule 1)', () => {
+  const exact = (x: number, z: number): Catch => ({ at: at(x, z), exact: true })
+  const line = (x: number, z: number): Catch => ({ at: at(x, z), exact: false })
+
+  it('goes exactly to a point or crossing caught, even off the 45-degree ray', () => {
+    expect(dragEnd('wall', at(0, 0), at(3.2, 1.8), false, exact(3.4, 1.6))).toEqual(at(3.4, 1.6))
+  })
+
+  it('keeps the 45-degree ray for a catch on a single line', () => {
+    expect(dragEnd('wall', at(0, 0), at(3.2, 1.8), false, line(3.4, 1.6))).toEqual(at(3, 3))
+  })
+
+  it('keeps the 45-degree ray with no catch', () => {
+    expect(dragEnd('wall', at(0, 0), at(3.2, 1.8), false, null)).toEqual(at(3, 3))
+  })
+
+  it('takes the catch with Shift, on a line too, as a room does', () => {
+    expect(dragEnd('wall', at(0, 0), at(3.2, 1.8), true, exact(3.4, 1.6))).toEqual(at(3.4, 1.6))
+    expect(dragEnd('wall', at(0, 0), at(3.2, 1.8), true, line(3.4, 1.6))).toEqual(at(3.4, 1.6))
+    expect(dragEnd('room', at(0, 0), at(3.2, 1.8), false, line(3.4, 1.6))).toEqual(at(3.4, 1.6))
+  })
+
+  it('falls back to the grid for Shift or a room with no catch', () => {
+    expect(dragEnd('wall', at(0, 0), at(3.2, 1.8), true, null)).toEqual(at(3, 2))
+    expect(dragEnd('room', at(0, 0), at(3.2, 1.8), false, null)).toEqual(at(3, 2))
   })
 })

@@ -2,14 +2,26 @@
 import { LOT_HALF } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { clampToLot, snapToGrid, wallStep } from '../../core/snap'
-import type { Vec2 } from '../../core/types'
+import { useHouse } from '../../core/store'
+import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { useUI } from '../../core/ui'
 import type { Segment } from './graph'
 import { formatMetres } from './label'
 import { samePoint } from './planar'
+import { smoothestBend, smoothWall, snapBend, wallSmoothBends } from './smooth'
 
 export type DrawKind = 'wall' | 'room'
 
 export const snapPoint = (p: Vec2): Vec2 => clampToLot(snapToGrid(p, wallStep()))
+
+/** The wall grid, the fallback of every wall-tool snap when no object is caught (SPEC v11 rule 1). */
+export const wallGrid = (p: Vec2): Vec2 => snapToGrid(p, wallStep())
+
+/** An object-snap catch: where the point lands, and whether it lands exactly (a point or a crossing), not sliding along a line. */
+export interface Catch {
+  at: Vec2
+  exact: boolean
+}
 
 /** Whole grid steps from `from` towards `direction` that stay on the lot. */
 const stepsInLot = (from: number, direction: number) =>
@@ -31,10 +43,13 @@ function endOnRay(start: Vec2, pointer: Vec2): Vec2 {
 
 /**
  * Where a drag from `start` (already snapped) ends with the pointer at `pointer`.
- * `free` (Shift) lets a wall end on any grid point.
+ * `free` (Shift) lets a wall end on any grid point. A catch by object snapping (`caught`, null when none)
+ * is where a room or a free wall ends; a wall on its 45° ray takes an exact catch off the ray, and otherwise
+ * keeps the ray lock.
  */
-export function dragEnd(kind: DrawKind, start: Vec2, pointer: Vec2, free = false): Vec2 {
-  return kind === 'room' || free ? snapPoint(pointer) : endOnRay(start, pointer)
+export function dragEnd(kind: DrawKind, start: Vec2, pointer: Vec2, free = false, caught: Catch | null = null): Vec2 {
+  if (kind === 'room' || free) return caught ? caught.at : snapPoint(pointer)
+  return caught?.exact ? caught.at : endOnRay(start, pointer)
 }
 
 export function wallSegments(start: Vec2, end: Vec2): Segment[] {
@@ -65,4 +80,37 @@ export function ghostLabel(kind: DrawKind, start: Vec2, end: Vec2): string {
   // Counter-clockwise from +x seen from above (as rotation.y turns), folded onto 0–179°.
   const degrees = Math.round((Math.atan2(start.z - end.z, end.x - start.x) * 180) / Math.PI)
   return `${length} · ${(degrees + 360) % 180}°`
+}
+
+/**
+ * The bend a dragged bend lands on, within reach (SPEC v11 rule 7), or null for the raw bend: when object
+ * snapping is off for this pointer (Ctrl, or the switch), or no smooth bend is in reach.
+ */
+export function smoothCatch(wall: Wall, doc: HouseDoc, raw: number, radius: number, snapOn: boolean): number | null {
+  return snapOn ? snapBend(raw, wallSmoothBends(doc, wall), radius) : null
+}
+
+/** Within this many metres of a smooth bend, a wall already is it (the tolerance smoothWall uses). */
+const SAME_BEND = 0.001
+
+/**
+ * "Make smooth" (SPEC v11 rule 7): the wall, and the roof edges on it, take their smoothest bend as one undo
+ * step. Says why it cannot; changes nothing when the wall is smooth already.
+ */
+export function makeSmooth(wallId: Id): void {
+  const result = smoothWall(useHouse.getState().doc, wallId)
+  if ('error' in result) return useUI.getState().toast(result.error)
+  if (!('doc' in result)) return
+  useHouse.getState().commit('Make smooth', (draft) => {
+    draft.walls = result.doc.walls
+    draft.openings = result.doc.openings
+    draft.shapes = result.doc.shapes
+    draft.roofs = result.doc.roofs
+  })
+}
+
+/** Whether "Make smooth" can change this wall: a smooth bend to take, and not already on it. */
+export function canMakeSmooth(doc: HouseDoc, wall: Wall): boolean {
+  const nearest = smoothestBend(wall.bulge, wallSmoothBends(doc, wall))
+  return nearest !== null && Math.abs(nearest - wall.bulge) > SAME_BEND
 }

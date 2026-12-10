@@ -14,11 +14,13 @@ import { HandleRim } from '../../scene/HandleRim'
 import { bendLabel, bulgeUnder } from './bend'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
+import { smoothCatch } from './drawing'
 import { bendWall } from './graph'
 import { wallBands } from './joins'
 import { LABEL_LIFT, labelStyle } from './label'
 import { BandedWallBody } from './WallBody'
 import { wallMidpoint } from './wallMath'
+import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
 
 const HANDLE_RADIUS = 0.18
 /** from far away the handle grows, to stay this many pixels across */
@@ -150,6 +152,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
       window.removeEventListener('pointercancel', cancelled)
       setBulge(null)
       setHeld(false)
+      clearSnapMark()
       target.releasePointerCapture(event.pointerId)
       if (commit && finished.bulge !== null && useHouse.getState().doc === pressedOn) applyBend(wall.id, finished.bulge)
     }
@@ -175,7 +178,16 @@ export function BendHandle({ wall }: { wall: Wall }) {
     // A ray that misses the plane keeps the last bulge.
     level.constant = -top
     if (!event.ray.intersectPlane(level, hit)) return
-    held.bulge = bulgeUnder(wall, { x: hit.x, z: hit.z })
+    const raw = bulgeUnder(wall, { x: hit.x, z: hit.z })
+    // A smooth bend in reach takes the drag, with the marker on the handle's new place (SPEC v11 rule 7).
+    const smooth = smoothCatch(wall, useHouse.getState().doc, raw, eventSnapRadius(event, middle, top), objectSnapAllowed(event.nativeEvent))
+    if (smooth === null) {
+      clearSnapMark()
+      held.bulge = raw
+    } else {
+      useSnapMark.getState().show({ at: wallMidpoint({ ...wall, bulge: smooth }), mark: 'mid', y: top })
+      held.bulge = smooth
+    }
     setBulge(held.bulge)
   }
 

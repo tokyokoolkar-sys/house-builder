@@ -5,6 +5,7 @@ import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
+import { clampToLot } from '../../core/snap'
 import { IDENTITY, type Clip } from '../../core/group'
 import { usePlacing } from '../../core/groupActions'
 import { levelBase, useActiveLevel, wallTop } from '../../core/levels'
@@ -16,10 +17,11 @@ import { GroupGhost } from '../../scene/GroupGhost'
 import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { cutHeight, useCutStore } from './cutStore'
-import { snapPoint } from './drawing'
+import { wallGrid } from './drawing'
 import { junctionLabel, movedWalls, moveJunction, selectedJunctions, wallsEndingAt, type Junction } from './junction'
 import { LABEL_LIFT, labelStyle } from './label'
 import { samePoint } from './planar'
+import { clearSnapMark, eventSnapRadius, snapPlanPoint } from '../snapping'
 
 /** a dot is this many pixels across, whatever the distance */
 const DOT_PX = 14
@@ -165,6 +167,7 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
       const finished = session.current
       if (!finished) return
       session.current = null
+      clearSnapMark()
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
       setTo(null)
@@ -197,8 +200,21 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
     if (!event.ray.intersectPlane(floor, hit)) return
     // The dot is at the wall top, so under the pointer the floor lies elsewhere in a tilted view: the junction
     // moves by what the pointer has moved on the floor, as a dragged group does, and does not jump to it.
-    // Shift or not, the nearest grid point: with several walls here there is no ray to lock to.
-    const next = snapPoint({ x: point.x + hit.x - current.grab.x, z: point.z + hit.z - current.grab.z })
+    const candidate = { x: point.x + hit.x - current.grab.x, z: point.z + hit.z - current.grab.z }
+    // Shift or not, the nearest grid point, or an object caught: with several walls here there is no ray to lock to.
+    // The walls that move with the point never catch it (SPEC v11 rule 2).
+    const next = clampToLot(
+      snapPlanPoint({
+        point: candidate,
+        y: base + top,
+        levelId,
+        radius: eventSnapRadius(event, candidate, base + top),
+        ctrlKey: event.ctrlKey,
+        profile: 'walls',
+        exclude: new Set(wallIds),
+        grid: wallGrid,
+      }),
+    )
     if (current.to && samePoint(next, current.to)) return
     current.to = next
     setTo(next)
