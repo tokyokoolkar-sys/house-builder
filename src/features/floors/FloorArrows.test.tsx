@@ -67,10 +67,12 @@ describe('FloorArrows', () => {
     expect(floor().height).toBe(PLATFORM_HEIGHT_MAX)
   })
 
-  it('lowers a platform back to flat', async () => {
+  it('lowers a platform past flat: on the ground it sinks below the ground (v13 rule 16)', async () => {
     await open(0.6)
     await dragArrow(rig, 'height', [[0, -0.8, 0], [0, -1.2, 0]])
-    expect(floor().height).toBe(0)
+    // Before v13 this clamped at 0; a sunken floor on the ground goes down to -1.2 m.
+    expect(floor().height).toBeLessThan(0)
+    expect(floor().height).toBeGreaterThanOrEqual(-1.2)
   })
 
   it('gives a held drag up when an undo lands under it, and keeps the redo', async () => {

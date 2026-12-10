@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Stair, Vec2, Wall } from '../../core/types'
-import { dirToward, snapStairFoot, stairProblem, stepStairWidth } from './stairRules'
+import { dirToward, snapStairFoot, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -91,8 +91,13 @@ describe('stairProblem: walls', () => {
     expect(stairProblem(docWithWall(at(4.835, -2), at(4.835, 2)), stair)).toBeNull()
   })
 
-  it('ignores walls of other levels', () => {
-    expect(stairProblem(docWithWall(at(2, -3), at(2, 3), { levelId: 'up' }), stair)).toBeNull()
+  it('ignores a wall of the level above that stands clear of the hole (v13 rule 18)', () => {
+    // The stair reaches the level 'up' (3.2 m), so a wall up there is checked, but this one is well off the hole.
+    expect(stairProblem(docWithWall(at(-4, -3), at(-4, 3), { levelId: 'up' }), stair)).toBeNull()
+  })
+
+  it('refuses a wall of the level above that crosses the hole it cuts (v13 rule 18)', () => {
+    expect(stairProblem(docWithWall(at(2, -3), at(2, 3), { levelId: 'up' }), stair)).toBe(STAIR_UPSTAIRS_WALL)
   })
 
   it('checks a curved wall along its arc, not its chord', () => {

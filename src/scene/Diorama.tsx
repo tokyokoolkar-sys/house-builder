@@ -1,5 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
+import type { Texture } from 'three'
 import { LOT_DEPTH, LOT_HALF, LOT_SIZE } from '../core/constants'
+import { groundPieces, holedGeometry, pitsOf, type GroundPiece, type Pit } from '../features/floors/groundPits'
+import { useView } from '../core/view'
 import { radialTexture, speckleTexture } from './textures'
 
 // Top to bottom; the thicknesses add up to LOT_DEPTH.
@@ -25,7 +28,41 @@ const CORNERS = [
 
 const noRaycast = () => null
 
+/** One piece of a band: a box when no sunken floor passes through it, else the box with its holes (v13 rule 16). */
+function GroundPieceMesh({ piece, map }: { piece: GroundPiece; map: Texture }) {
+  const holed = useMemo(() => (piece.holes.length === 0 ? null : holedGeometry(piece)), [piece])
+  useEffect(() => () => holed?.dispose(), [holed])
+  if (holed) {
+    return (
+      <mesh geometry={holed} receiveShadow>
+        <meshStandardMaterial map={map} roughness={0.95} />
+      </mesh>
+    )
+  }
+  return (
+    <mesh position-y={(piece.top + piece.bottom) / 2} receiveShadow>
+      <boxGeometry args={[LOT_SIZE, piece.top - piece.bottom, LOT_SIZE]} />
+      <meshStandardMaterial map={map} roughness={0.95} />
+    </mesh>
+  )
+}
+
 export function Diorama() {
+  // The sunken floors' holes, as a value: a house with none draws its bands whole, as before v13.
+  const pitKey = useView((v) => JSON.stringify(pitsOf(v)))
+  const pits = useMemo(() => JSON.parse(pitKey) as Pit[], [pitKey])
+  // Each band cut where the pits reach down, with the holes in each piece (empty when there are no pits).
+  const cut = useMemo(
+    () =>
+      pits.length === 0
+        ? null
+        : BANDS.map((band, i) => {
+            const top = -BANDS.slice(0, i).reduce((sum, above) => sum + above.thickness, 0)
+            return groundPieces(top, top - band.thickness, pits)
+          }),
+    [pits],
+  )
+
   const maps = useMemo(
     () =>
       BANDS.map((band, i) =>
@@ -43,12 +80,16 @@ export function Diorama() {
 
   return (
     <group>
-      {BANDS.map((band, i) => (
-        <mesh key={band.base} position-y={BAND_Y[i]} receiveShadow>
-          <boxGeometry args={[LOT_SIZE, band.thickness, LOT_SIZE]} />
-          <meshStandardMaterial map={maps[i]} roughness={0.95} />
-        </mesh>
-      ))}
+      {cut
+        ? cut.map((pieces, i) =>
+            pieces.map((piece) => <GroundPieceMesh key={`${BANDS[i].base}:${piece.top}:${piece.bottom}`} piece={piece} map={maps[i]} />),
+          )
+        : BANDS.map((band, i) => (
+            <mesh key={band.base} position-y={BAND_Y[i]} receiveShadow>
+              <boxGeometry args={[LOT_SIZE, band.thickness, LOT_SIZE]} />
+              <meshStandardMaterial map={maps[i]} roughness={0.95} />
+            </mesh>
+          ))}
       {/* Survey pegs mark the corners of the buildable lot. */}
       {CORNERS.map(([sx, sz]) => (
         <group key={`${sx}${sz}`} position={[sx * PEG_INSET, 0, sz * PEG_INSET]}>

@@ -1,17 +1,22 @@
 // The stair rules that need no three.js: where a stair may stand, and what the tool and cards turn input into.
-import { LOT_HALF, STAIR_TREAD, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
+import { LOT_HALF, STAIR_CLIMB_MIN, STAIR_TREAD, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { wallSides } from '../../core/wallFaces'
 import { pointInPolygon, segmentsIntersect } from '../../core/geometry'
-import { stairClimb } from '../../core/levels'
+import { levelAbove, stairRise, wallsOnLevel } from '../../core/levels'
 import { clampToLot, shapeStep, snapToGrid } from '../../core/snap'
 import { stairFootprint, stairPlan } from '../../core/stairs'
-import type { HouseDoc, Id, Stair, Vec2 } from '../../core/types'
+import type { HouseDoc, Id, Stair, Vec2, Wall } from '../../core/types'
 import { objectSnapAllowed } from '../snapping'
 import { wallPolyline } from '../walls'
 import { fitStair } from './fit'
+import { reachesAbove, standingRise } from './landing'
 
 export const STAIR_REFUSED = 'The stair would cross a wall or leave the lot'
 export const STAIR_NARROW = 'Narrower than 0.9 m: fine for a loft, tight for a home'
+/** v13 rule 18: a wall of the level above crossing the hole a stair cuts there. */
+export const STAIR_UPSTAIRS_WALL = 'A wall upstairs stands over this stair'
+/** v13: a stair whose bottom is at or above the floor it climbs to has no step to take. */
+export const STAIR_NO_ROOM = 'No room to climb: the stair would start above the floor it reaches'
 
 /** The card's warning under Width, or null for a stair wide enough for a home. */
 export const stairWidthWarning = (width: number): string | null => (width < STAIR_WIDTH_COMFORT - EPSILON ? STAIR_NARROW : null)
@@ -36,24 +41,30 @@ export function segmentToPolygon(a: Vec2, b: Vec2, polygon: readonly Vec2[]): nu
   return Math.min(...edges.flatMap(([p, q]) => [distanceToSegment(a, p, q), distanceToSegment(b, p, q), distanceToSegment(p, a, b)]))
 }
 
-/** Why this stair cannot stand where it is, or null when it can. Only its own level's walls count. */
+/** Whether a wall's body crosses a stair's outline: it reaches into the outline (an L's notch is free). */
+function crossesOutline(wall: Wall, outline: Vec2[]): boolean {
+  const line = wallPolyline(wall)
+  const sides = wallSides(wall)
+  // One that only touches the outline (within TOUCH_SLACK) does not count.
+  return line.slice(1).some((b, i) => {
+    // The face on the stair's side: a wall whose body lies all on the other side of its line leaves this side free.
+    const reach = onLeft(line[i], b, outline) ? sides.left : sides.right
+    return segmentToPolygon(line[i], b, outline) + TOUCH_SLACK < reach - EPSILON
+  })
+}
+
+/** Why this stair cannot stand where it is, or null when it can. Its own level's walls count, and v13 the walls of the level it reaches. */
 export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
-  const footprint = stairFootprint(stair, stairClimb(doc, stair.levelId))
+  const rise = stairRise(doc, stair)
+  if (rise < STAIR_CLIMB_MIN - EPSILON) return STAIR_NO_ROOM
+  const footprint = stairFootprint(stair, rise)
   if (footprint.some((p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > LOT_HALF + EPSILON)) return 'off the lot'
 
-  // A wall whose body reaches into the real outline (an L's notch is free) crosses it; one that only touches it
-  // (within TOUCH_SLACK) does not.
-  const crosses = Object.values(doc.walls).some((wall) => {
-    if (wall.levelId !== stair.levelId) return false
-    const line = wallPolyline(wall)
-    const sides = wallSides(wall)
-    return line.slice(1).some((b, i) => {
-      // The face on the stair's side: a wall whose body lies all on the other side of its line leaves this side free.
-      const reach = onLeft(line[i], b, footprint) ? sides.left : sides.right
-      return segmentToPolygon(line[i], b, footprint) + TOUCH_SLACK < reach - EPSILON
-    })
-  })
-  return crosses ? 'crosses a wall' : null
+  if (Object.values(doc.walls).some((wall) => wall.levelId === stair.levelId && crossesOutline(wall, footprint))) return 'crosses a wall'
+  // The hole it cuts in the floor above must be clear of that level's walls (rule 18).
+  const above = levelAbove(doc, stair.levelId)
+  if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => crossesOutline(wall, footprint))) return STAIR_UPSTAIRS_WALL
+  return null
 }
 
 /** Whether the outline lies on the left of a → b (its centre does; a crossing outline is caught at distance 0). */
@@ -78,7 +89,8 @@ export function fitAt(
   shape: Pick<Stair, 'kind' | 'turn' | 'split'> = {},
 ): Pick<Stair, 'at' | 'width'> | null {
   if (!objectSnapAllowed({ ctrlKey })) return null
-  const first = stairPlan({ ...shape, width }, stairClimb(doc, levelId)).flights[0]
+  // The first flight's length follows the stair's real rise, which a platform under its foot or head can change (v13).
+  const first = stairPlan({ ...shape, width }, standingRise(doc, { levelId, at, dir, width, ...shape })).flights[0]
   if (!first) return null
   return fitStair(doc, { levelId, at, dir, width }, (first.risers - 1) * STAIR_TREAD, radius)
 }

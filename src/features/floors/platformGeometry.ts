@@ -47,13 +47,14 @@ export interface SideMesh {
  * One quad per outline edge, from y = 0 (the level floor) up to `top`. Each quad's normal
  * points out of the solid, whichever way the outline winds. The bottom is not drawn.
  */
-export function platformSides(nodes: readonly Vec2[], top: number): SideMesh {
+export function platformSides(nodes: readonly Vec2[], top: number, bottom = 0, inward = false): SideMesh {
   const count = nodes.length
   const positions = new Float32Array(count * 12)
   const normals = new Float32Array(count * 12)
   const indices = new Uint32Array(count * 6)
   // Shoelace: positive when the outline runs anticlockwise in x/z, which puts the interior on the left of each edge.
-  const sign = shoelace(nodes) > 0 ? -1 : 1
+  // v13: a sunken floor's sides face in, into the pit, so their sign is flipped.
+  const sign = (shoelace(nodes) > 0 ? -1 : 1) * (inward ? -1 : 1)
 
   nodes.forEach((a, i) => {
     const b = nodes[(i + 1) % count]
@@ -64,8 +65,8 @@ export function platformSides(nodes: readonly Vec2[], top: number): SideMesh {
     const nz = (sign * dx) / length
     const v = i * 4
     const corners = [
-      [a.x, 0, a.z],
-      [b.x, 0, b.z],
+      [a.x, bottom, a.z],
+      [b.x, bottom, b.z],
       [b.x, top, b.z],
       [a.x, top, a.z],
     ]
@@ -90,8 +91,8 @@ function shoelace(nodes: readonly Vec2[]): number {
 }
 
 /** The sides as a geometry; the caller disposes it. */
-export function platformSideGeometry(nodes: readonly Vec2[], top: number): BufferGeometry {
-  const { positions, normals, indices } = platformSides(nodes, top)
+export function platformSideGeometry(nodes: readonly Vec2[], top: number, bottom = 0, inward = false): BufferGeometry {
+  const { positions, normals, indices } = platformSides(nodes, top, bottom, inward)
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new BufferAttribute(normals, 3))
@@ -106,11 +107,18 @@ export function usePlatformSides(nodes: readonly Vec2[], top: number): BufferGeo
   return geometry
 }
 
-/** Steps a platform height by one 0.05 m stop, clamped to 0..1.2 m. */
-export function stepPlatformHeight(height: number, direction: 1 | -1): number {
+/** The walls of a sunken floor's pit, from its top down to the lot's ground level (0), facing into the pit (v13). */
+export function usePitSides(nodes: readonly Vec2[], top: number): BufferGeometry {
+  const geometry = useMemo(() => platformSideGeometry(nodes, 0, top, true), [nodes, top])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return geometry
+}
+
+/** Steps a platform height by one 0.05 m stop, clamped to min..1.2 m (0..1.2 unless a sunken floor on the ground, v13). */
+export function stepPlatformHeight(height: number, direction: 1 | -1, min = 0): number {
   const stops = Math.round(height / PLATFORM_HEIGHT_STEP) + direction
   const top = Math.round(PLATFORM_HEIGHT_MAX / PLATFORM_HEIGHT_STEP)
-  const clamped = Math.min(Math.max(stops, 0), top)
+  const clamped = Math.min(Math.max(stops, Math.round(min / PLATFORM_HEIGHT_STEP)), top)
   return Math.round(clamped * PLATFORM_HEIGHT_STEP * 100) / 100
 }
 

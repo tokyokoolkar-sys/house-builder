@@ -1,3 +1,4 @@
+import { GROUND_LEVEL_ID, SUNKEN_DEPTH_MAX } from '../../core/constants'
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { HeightField, KindTiles, SideChips } from './FloorControls'
@@ -26,11 +27,14 @@ function NewFloorOptions() {
   const setMaterial = useUI((s) => s.setFloorMaterial)
   const { height, sideFinish } = useUI((s) => s.floorSettings)
   const setFloorSettings = useUI((s) => s.setFloorSettings)
+  // v13: only the ground may take a sunken floor; on any other level the field shows 0 at most.
+  const onGround = useUI((s) => s.activeLevelId === GROUND_LEVEL_ID)
+  const min = onGround ? -SUNKEN_DEPTH_MAX : 0
   return (
     <>
       <KindTiles value={material} onChange={setMaterial} />
-      <HeightField value={height} onChange={(next) => setFloorSettings({ height: next })} />
-      {height > 0 ? (
+      <HeightField value={Math.max(height, min)} min={min} onChange={(next) => setFloorSettings({ height: next })} />
+      {height !== 0 ? (
         <SideChips value={sideFinish.color} onChange={(color) => setFloorSettings({ sideFinish: { ...sideFinish, color } })} />
       ) : null}
     </>

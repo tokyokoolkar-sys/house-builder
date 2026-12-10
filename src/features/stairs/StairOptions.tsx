@@ -1,14 +1,14 @@
 // The stair cards: the tool's card sets the next stair's shape and width; a selected stair's card edits that stair.
-import { STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
+import { STAIR_CLIMB_MIN, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { stairPart } from '../../core/finishEdit'
-import { stairClimb, useActiveLevel } from '../../core/levels'
+import { bottomOf, stairClimb, stairRise, useActiveLevel } from '../../core/levels'
 import { stairKind, stairSplit, stairSplitRange } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { Side, StairKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
-import { editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairRailing } from './stairEdit'
+import { editStairClimb, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairRailing } from './stairEdit'
 import { stairWidthWarning, stepStairWidth } from './stairRules'
 import { useStairSettings } from './stairSettings'
 import './stairs.css'
@@ -113,11 +113,27 @@ export function StairOptions() {
   )
 }
 
+/** v13: the card's Climb, in metres from the stair's bottom, up to the floor above it. */
+function ClimbField({ climb, max, onCommit }: { climb: number; max: number; onCommit: (climb: number) => void }) {
+  return (
+    <OptionGroup label="Climb">
+      <NumberField
+        label="Climb"
+        value={climb}
+        rule={{ min: STAIR_CLIMB_MIN, max: Math.max(STAIR_CLIMB_MIN, max), step: 0.05 }}
+        format={(value) => `${value.toFixed(2)} m`}
+        onCommit={onCommit}
+      />
+    </OptionGroup>
+  )
+}
+
 /** The card of a selected stair. */
 export function SelectedStairOptions() {
   const id = useUI((s) => (s.selection?.kind === 'stair' ? s.selection.id : undefined))
   const stair = useHouse((s) => (id ? s.doc.stairs[id] : undefined))
-  const climb = useHouse((s) => (stair ? stairClimb(s.doc, stair.levelId) : 0))
+  const climb = useHouse((s) => (stair ? stairRise(s.doc, stair) : 0))
+  const room = useHouse((s) => (stair ? stairClimb(s.doc, stair.levelId) - bottomOf(stair) : 0))
   if (!stair) return null
   // A stair saved before v12 has no railing until switched on here.
   const railing = stair.railing ?? false
@@ -132,6 +148,7 @@ export function SelectedStairOptions() {
         onTurn={(turn) => editStairTurn(stair.id, turn)}
         onSplit={(split) => editStairSplit(stair.id, split)}
       />
+      <ClimbField climb={climb} max={room} onCommit={(next) => editStairClimb(stair.id, next)} />
       <WidthField width={stair.width} onChange={(next) => editStairWidth(stair.id, next)} />
       <OptionGroup label="Railing">
         <OptionButton selected={railing} onClick={() => setStairRailing(stair.id, true)}>
