@@ -256,3 +256,43 @@ describe('what refuses a height', () => {
     expect(toasts()).toEqual(["Walls can't meet at less than 30°"])
   })
 })
+
+describe('stops with a level at a base of its own (v13 rule 9)', () => {
+  /** Ground 3 m with wall w; l1 stacked (3.2, 4 m, top 7.2); l2 from 3.7 (2.4 m, top 6.1): l2 ends under l1's top. */
+  function split() {
+    const built = docWith({ w: [0, 0, 4, 0] })
+    built.levels.push({ id: 'l1', height: 4 }, { id: 'l2', height: 2.4, base: 3.7 })
+    return built
+  }
+
+  beforeEach(() => useHouse.getState().load(split()))
+
+  it('stops at each level top in height order, the lower top first', () => {
+    doc().walls.w.height = 6
+    press(1)
+    expect(text()).toBe('Level 2 top · 6.1 m')
+    expect(wall().heightTo).toBe('l2')
+    press(1)
+    expect(text()).toBe('6.2 m')
+    press(1, 10)
+    expect(text()).toBe('Level 1 top · 7.2 m')
+    expect(wall().heightTo).toBe('l1')
+    press(-1, 11)
+    expect(text()).toBe('Level 2 top · 6.1 m')
+  })
+
+  it("hops over the slab right under a raised level's floor", () => {
+    doc().walls.w.height = 3.4
+    press(1)
+    // up to the underside of l2's slab (3.5), then over the slab (3.5..3.7)
+    expect(text()).toBe('3.5 m')
+    press(1)
+    expect(text()).toBe('3.8 m')
+    press(-1)
+    expect(text()).toBe('3.5 m')
+  })
+
+  it("reaches no higher than the stack's top", () => {
+    expect(heightRange(doc(), wall())).toEqual([3, 7.2])
+  })
+})

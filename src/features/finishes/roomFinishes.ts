@@ -1,7 +1,7 @@
 // What a room shows: its floor and ceiling finishes, and the finish of the edge of the slab above it.
 // Pure lookups on the doc, plus hooks that re-render a component only when the answer changes.
 import { useMemo } from 'react'
-import { levelIndex } from '../../core/levels'
+import { levelBelow, levelOf } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorFinish, HouseDoc, Id, Vec2, WallFinish } from '../../core/types'
 import { DEFAULT_ROOM, roomAt, roomFinishFor } from '../rooms/roomFinish'
@@ -57,10 +57,9 @@ export const interiorPoint = (polygon: readonly Vec2[]): Vec2 => interiorPoints(
  * Gives a stored or shared object, never a fresh one, so it can stand in a store selector.
  */
 export function slabEdgeFinish(doc: HouseDoc, levelId: Id, polygon: readonly Vec2[]): WallFinish {
-  const index = levelIndex(doc, levelId)
-  const below = doc.levels[index - 1]
+  const below = levelBelow(doc, levelId)
   if (!below) return DEFAULT_ROOM.ceiling
-  const own = doc.levels[index].slabEdge
+  const own = levelOf(doc, levelId).slabEdge
   if (own) return own
   const rooms = roomsFor(doc, below.id)
   for (const point of interiorPoints(polygon)) {

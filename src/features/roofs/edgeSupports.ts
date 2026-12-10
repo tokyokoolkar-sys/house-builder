@@ -4,7 +4,7 @@
 // A terrace edge with a wall of the level above standing on it stops at the drawn line, inside that
 // wall, so it never shows in the room behind.
 import { signedArea } from '../../core/geometry'
-import { wallsOnLevel } from '../../core/levels'
+import { levelAbove, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
 import { faceToward, wallReach } from '../../core/wallFaces'
 
@@ -46,8 +46,7 @@ function walled(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[]
 /** Per edge (edge i runs from node i to the next): its wall's outer face (v12: that wall's own), a column's half width, or 0. */
 export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): number[] {
   const walls = wallsOnLevel(doc, roof.levelId)
-  const index = doc.levels.findIndex((level) => level.id === roof.levelId)
-  const above = doc.levels[index + 1]
+  const above = levelAbove(doc, roof.levelId)
   // A tall wall rising through both levels holds the roof up; it does not stand on it.
   const upstairs = above ? wallsOnLevel(doc, above.id).filter((w) => !walls.includes(w)) : []
   const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId)
