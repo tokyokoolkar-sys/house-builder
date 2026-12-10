@@ -14,3 +14,15 @@ export function ceilingGeometry(polygon: readonly Vec2[], holes: readonly Vec2[]
   geometry.computeVertexNormals()
   return geometry
 }
+
+/** v13: a room's floor with holes (the pits of sunken floors), facing up at height y. */
+export function holedFloorGeometry(polygon: readonly Vec2[], holes: readonly Vec2[][], y: number): BufferGeometry {
+  // The slab's first group is its top, facing up.
+  const { positions, uvs, groups } = slabTriangles(polygon, holes, y, y)
+  const corners = groups[0].count
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(positions.slice(0, corners * 3), 3))
+  geometry.setAttribute('uv', new BufferAttribute(uvs.slice(0, corners * 2), 2))
+  geometry.computeVertexNormals()
+  return geometry
+}

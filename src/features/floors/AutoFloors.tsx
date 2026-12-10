@@ -6,7 +6,7 @@ import { useEffect, useMemo } from 'react'
 import { Mesh } from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import { AUTO_FLOOR_Y, FLOOR_Y, GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
-import { signedArea } from '../../core/geometry'
+import { pointInPolygon, signedArea } from '../../core/geometry'
 import { hasLevelAbove, levelTop, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall, WallFinish } from '../../core/types'
@@ -15,7 +15,8 @@ import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
 import { useCutSheet } from '../shapes/cut/targets'
 import { useRooms, type Room } from '../walls'
-import { ceilingGeometry } from './ceilingGeometry'
+import { ceilingGeometry, holedFloorGeometry } from './ceilingGeometry'
+import { pitsOf } from './groundPits'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
 import { slabOutline, tallInto } from './slab'
@@ -64,7 +65,16 @@ function useRoomPick(levelId: Id): RoomPick {
 }
 
 function RoomFloor({ room, y }: { room: Room; y: number }) {
-  const geometry = useFloorGeometry(room.polygon, y)
+  const plain = useFloorGeometry(room.polygon, y)
+  // v13: a floor sunk into the ground opens a hole of its outline in the room's floor; with none, the floor is as before.
+  const doc = useHouse((s) => s.doc)
+  const pits = useMemo(
+    () => pitsOf(doc).map((pit) => pit.outline).filter((outline) => outline.every((p) => pointInPolygon(p, room.polygon))),
+    [doc, room.polygon],
+  )
+  const holed = useMemo(() => (pits.length > 0 ? holedFloorGeometry(room.polygon, pits, y) : null), [pits, room.polygon, y])
+  useEffect(() => () => holed?.dispose(), [holed])
+  const geometry = holed ?? plain
   // A cut shape makes a pit in it (SPEC v10 Q22); the room is still a room, which only the walls decide.
   const shown = useCutSheet(`room:${room.id}`, room.polygon, y, geometry, 0)
   const pick = useRoomPick(GROUND_LEVEL_ID)
