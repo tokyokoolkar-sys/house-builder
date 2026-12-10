@@ -1,9 +1,20 @@
 // The storey stack: top level at the top, "+" above it. A level's button makes it active;
-// the active level's button opens its card (height, delete). PageUp/PageDown also switch.
+// the active level's button opens its card (height, where it starts, delete). PageUp/PageDown also switch.
+// v13: under each level above the ground, where it starts ("+1.5 m"), in base order as the list is kept.
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { LEVEL_HEIGHT_MAX, LEVEL_HEIGHT_MIN, LEVEL_HEIGHT_STEP, MAX_LEVELS } from '../core/constants'
-import { addLevel, deleteLevel, levelName, setLevelHeight, useActiveLevel } from '../core/levels'
+import {
+  addLevel,
+  deleteLevel,
+  LEVEL_BASE_STEP,
+  levelBase,
+  levelBaseRange,
+  levelName,
+  setLevelBase,
+  setLevelHeight,
+  useActiveLevel,
+} from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Id } from '../core/types'
 import { useUI } from '../core/ui'
@@ -11,6 +22,30 @@ import { SlabEdgeRow } from '../features/floors/SlabEdgeRow'
 import { METRE_STEPS } from '../scene/arrowMath'
 import { NumberField, OptionGroup } from './controls'
 import { setLevelPanel, useLevelCard, type OpenPanel } from './levelCardStore'
+
+/** A level's base as the list shows it: "+1.5 m", "+3.2 m". */
+const baseLabel = (base: number): string => `+${Number(base.toFixed(2))} m`
+
+/** "Starts at" (v13 rule 6): the level's base in 0.05 steps, "+1.50 m"; the ground has none. */
+function StartsAt({ id }: { id: Id }) {
+  const { base } = useActiveLevel()
+  const range = useHouse(useShallow((s) => levelBaseRange(s.doc, id)))
+  if (!range) return null
+  // An empty range still takes a value: setLevelBase then says why nothing is allowed.
+  const rule = { min: Math.min(range[0], base), max: Math.max(range[1], base), step: LEVEL_BASE_STEP }
+  return (
+    <OptionGroup label="Starts at">
+      <NumberField
+        label="Starts at"
+        value={base}
+        rule={rule}
+        format={(value) => `+${value.toFixed(2)} m`}
+        onCommit={(value) => setLevelBase(id, value)}
+        onStep={(direction) => setLevelBase(id, base + direction * LEVEL_BASE_STEP)}
+      />
+    </OptionGroup>
+  )
+}
 
 function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
   const name = useHouse((s) => levelName(s.doc, id))
@@ -28,6 +63,7 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
           onStep={(direction) => setLevelHeight(id, height + direction * LEVEL_HEIGHT_STEP)}
         />
       </OptionGroup>
+      <StartsAt id={id} />
       <SlabEdgeRow levelId={id} />
       <button
         type="button"
@@ -48,6 +84,7 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
 
 export function LevelPicker() {
   const ids = useHouse(useShallow((s) => s.doc.levels.map((level) => level.id)))
+  const bases = useHouse(useShallow((s) => s.doc.levels.map((level) => levelBase(s.doc, level.id))))
   const active = useActiveLevel()
   const open = useLevelCard((s) => s.open)
   const panel = open?.levelId === active.id ? open.panel : null
@@ -96,18 +133,20 @@ export function LevelPicker() {
             const isActive = id === active.id
             const name = index === 0 ? 'Ground' : `Level ${index}`
             return (
-              <button
-                key={id}
-                type="button"
-                className="icon-button level-button"
-                aria-label={name}
-                aria-pressed={isActive}
-                aria-expanded={isActive ? panel === 'card' : undefined}
-                title={isActive ? `${name}: click for height and delete` : `${name} (PageUp / PageDown)`}
-                onClick={() => (isActive ? toggle('card') : useUI.getState().setActiveLevel(id))}
-              >
-                {index === 0 ? 'G' : index}
-              </button>
+              <div key={id} className="level-entry">
+                <button
+                  type="button"
+                  className="icon-button level-button"
+                  aria-label={name}
+                  aria-pressed={isActive}
+                  aria-expanded={isActive ? panel === 'card' : undefined}
+                  title={isActive ? `${name}: click for height, start and delete` : `${name} (PageUp / PageDown)`}
+                  onClick={() => (isActive ? toggle('card') : useUI.getState().setActiveLevel(id))}
+                >
+                  {index === 0 ? 'G' : index}
+                </button>
+                {index > 0 && <span className="level-base">{baseLabel(bases[index])}</span>}
+              </div>
             )
           })
           .reverse()}

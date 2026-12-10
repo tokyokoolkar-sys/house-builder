@@ -7,9 +7,9 @@ import { Mesh } from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import { AUTO_FLOOR_Y, FLOOR_Y, GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
-import { useLevelPlace } from '../../core/levels'
+import { hasLevelAbove, levelTop, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Vec2, Wall, WallFinish } from '../../core/types'
+import type { HouseDoc, Id, Vec2, Wall, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
@@ -125,6 +125,17 @@ function CeilingOf({ levelId, room, holes, above, nest }: { levelId: Id; room: R
   return <RoomCeiling levelId={levelId} room={room} ceiling={ceiling} holes={holes} above={above} nest={nest} />
 }
 
+/**
+ * Where a level's ceilings hang from: the floor of the level stacked on it; v13: under a level with a base of its
+ * own, the level's own wall tops plus the slab, as if one were stacked there. Null for a stacked level over it (its
+ * floor is the place) and when none stands on it (a split level beside it starts lower: no ceilings, as under a roof).
+ */
+function ceilingFloor(doc: HouseDoc, levelId: Id, aboveId: Id): number | null {
+  if (!hasLevelAbove(doc, levelId)) return null
+  const over = doc.levels.find((level) => level.id === aboveId)
+  return over?.base === undefined ? null : levelTop(doc, levelId) + SLAB_THICKNESS
+}
+
 /** The ceilings of one level's rooms, under the slab of the level over it, while that is shown. */
 function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
   const here = useLevelPlace(levelId)
@@ -132,14 +143,16 @@ function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
   const rooms = useRooms(levelId)
   const holes = useSlabHoles(aboveId)
   const heights = useNestedHeights(rooms)
-  if (here.relation === 'above' || over.relation === 'above') return null
+  const under = useHouse((s) => hasLevelAbove(s.doc, levelId))
+  const lifted = useHouse((s) => ceilingFloor(s.doc, levelId, aboveId))
+  if (!under || here.relation === 'above' || over.relation === 'above') return null
   return rooms.map((room) => (
     <CeilingOf
       key={room.id}
       levelId={levelId}
       room={room}
       holes={holes}
-      above={over.base}
+      above={lifted ?? over.base}
       nest={heights.get(room.id)! - AUTO_FLOOR_Y}
     />
   ))

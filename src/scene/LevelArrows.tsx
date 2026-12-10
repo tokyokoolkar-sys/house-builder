@@ -3,7 +3,7 @@
 import { useThree } from '@react-three/fiber'
 import { useEffect, useState } from 'react'
 import { LEVEL_HEIGHT_MAX, LEVEL_HEIGHT_MIN } from '../core/constants'
-import { levelBase, levelHeight, levelHeightProblem, setLevelHeight } from '../core/levels'
+import { levelBase, levelHeight, levelHeightPlaceProblem, levelHeightProblem, setLevelHeight } from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Id } from '../core/types'
 import { useUI } from '../core/ui'
@@ -54,7 +54,9 @@ function Arrow({ levelId }: { levelId: Id }) {
       rule={{ min: LEVEL_HEIGHT_MIN, max: LEVEL_HEIGHT_MAX, ...METRE_STEPS }}
       format={formatMetres}
       onDrag={(value) => {
-        const problem = levelHeightProblem(useHouse.getState().doc, levelId, value)
+        const doc = useHouse.getState().doc
+        // v13: a level with a base of its own above may not end up inside this one (rule 6).
+        const problem = levelHeightProblem(doc, levelId, value) ?? levelHeightPlaceProblem(doc, levelId, value)
         if (problem) return problem
         setDraft(value)
       }}
