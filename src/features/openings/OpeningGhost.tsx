@@ -45,6 +45,7 @@ function useShown(): Shown | null {
   const placingSpec = useUI((s) => s.openingSpec)
   const placingPreset = useUI((s) => s.openingPreset)
   const placingFlip = useUI((s) => s.openingFlip)
+  const placingDepth = useUI((s) => s.openingDepth)
 
   if (resize) {
     const opening = doc.openings[resize.id]
@@ -57,7 +58,7 @@ function useShown(): Shown | null {
     // A glass wall rises to the wall's top, as it will be placed.
     const wall = doc.walls[wallId]
     const spec = wall ? fitToWall(doc, wall, placingPreset, placingSpec) : placingSpec
-    return { wallId, offset, spec, flip: placingFlip }
+    return { wallId, offset, spec, flip: placingFlip, depth: placingDepth }
   }
   const moving = doc.openings[movingId]
   // A press that has not moved yet is a click: no ghost, the opening stays put.

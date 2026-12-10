@@ -25,7 +25,7 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   const { doc, commit } = useHouse.getState()
   const wall = doc.walls[wallId]
   if (!wall) return
-  const { openingSpec: chosen, openingPreset, openingFlip } = useUI.getState()
+  const { openingSpec: chosen, openingPreset, openingFlip, openingDepth } = useUI.getState()
   // A glass wall rises to this wall's top.
   const openingSpec = fitToWall(doc, wall, openingPreset, chosen)
   const offset = snapOffset(along, wallLength(wall))
@@ -38,6 +38,7 @@ export function placeOpeningAt(wallId: Id, along: number): void {
       wallId,
       offset,
       flip: openingFlip,
+      ...(openingDepth && { depth: openingDepth }),
       ...structuredClone(openingSpec),
       frame: DEFAULT_FINISH.frame(openingSpec.style),
       leaf: DEFAULT_FINISH.leaf(),

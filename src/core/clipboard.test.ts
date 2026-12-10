@@ -111,6 +111,15 @@ describe('the clipboard text', () => {
     expect(ui.openingSpec).toMatchObject({ width: 0.9, height: 2.1, fill: 'door' })
     expect(placing()).toBeNull()
   })
+
+  it('carries the depth of a lone window in the wall to the tool, and a new preset drops it (v12)', () => {
+    const doc = house()
+    doc.openings.d.depth = 'left'
+    pasteText(copyText(doc, [{ kind: 'opening', id: 'd' }])!.text)
+    expect(useUI.getState().openingDepth).toBe('left')
+    useUI.getState().setOpeningPreset('windowSmall')
+    expect(useUI.getState().openingDepth).toBeUndefined()
+  })
 })
 
 describe('levels', () => {

@@ -27,6 +27,7 @@ import type {
   FloorShape,
   Column,
   HoveredNode,
+  Opening,
   OpeningPreset,
   OpeningSpec,
   RoofShape,
@@ -115,6 +116,8 @@ interface UIState {
   /** what the opening tool places next: the preset's spec, as changed in the card */
   openingSpec: OpeningSpec
   openingFlip: boolean
+  /** v12: the depth in the wall of the next opening, carried from a copied one; absent = the middle */
+  openingDepth?: Opening['depth']
   /** the kind of floor the floor tool draws next, in that kind's own colour */
   floorMaterial: FloorFinishKind
   /** what the floor tool draws: floors (platforms) or voids */
@@ -256,6 +259,7 @@ export const useUI = create<UIState>()((set) => ({
     set({
       openingPreset,
       openingSpec: structuredClone(OPENING_PRESETS[openingPreset]),
+      openingDepth: undefined,
     }),
   setOpeningSpec: (patch) => set((s) => ({ openingSpec: { ...s.openingSpec, ...patch } })),
   toggleOpeningFlip: () => set((s) => ({ openingFlip: !s.openingFlip })),

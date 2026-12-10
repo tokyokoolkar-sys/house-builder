@@ -13,7 +13,7 @@ import type { HouseDoc, Id, Opening, OpeningSpec, Selection, Wall } from './type
 import { useUI } from './ui'
 
 /** A door or window copied on its own: what it is, without where it sat (SPEC v8 Q24). */
-export type LoneOpening = OpeningSpec & Pick<Opening, 'flip' | 'frame' | 'leaf'>
+export type LoneOpening = OpeningSpec & Pick<Opening, 'flip' | 'frame' | 'leaf' | 'depth'>
 export type Parsed = { clip: Clip } | { opening: LoneOpening }
 
 /** Since v10 the clipboard can hold free shapes, which only a version 7 save has. */
@@ -34,8 +34,8 @@ export function copyText(doc: HouseDoc, selected: readonly Selection[]): { text:
   if (selected.length === 1 && first.kind === 'opening') {
     const found = doc.openings[first.id]
     if (!found) return null
-    const { width, height, sill, fill, style, panes, flip, frame, leaf } = found
-    const opening: LoneOpening = { width, height, sill, fill, style, panes, flip, frame, leaf }
+    const { width, height, sill, fill, style, panes, flip, frame, leaf, depth } = found
+    const opening: LoneOpening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }) }
     return { text: JSON.stringify({ ...HEADER, opening }), leftOut: 0 }
   }
   const { clip, leftOut } = extractGroup(doc, selected)
@@ -67,8 +67,8 @@ function readOpening(value: unknown): LoneOpening | null {
   }
   const doc = checked({ ...emptyDoc(), walls: { w: wall }, openings: { o: { ...value, id: 'o', wallId: 'w', offset: 0.5 } } })
   if (!doc) return null
-  const { width, height, sill, fill, style, panes, flip, frame, leaf } = doc.openings.o
-  const opening = { width, height, sill, fill, style, panes, flip, frame, leaf }
+  const { width, height, sill, fill, style, panes, flip, frame, leaf, depth } = doc.openings.o
+  const opening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }) }
   // A save only checks that sizes are numbers; the tool should not hold one no wall could take.
   return sizeProblem(opening, Number.MAX_VALUE) === null && height < MAX_PASTED_HEIGHT ? opening : null
 }
@@ -202,14 +202,15 @@ function beginPlacing(clip: Clip, verb: string, leftOut: number): void {
 }
 
 /** A lone door or window goes to the opening tool, to be put on a wall (SPEC v8 Q24). */
-function holdOpening({ width, height, sill, fill, style, panes, flip }: LoneOpening): void {
+function holdOpening({ width, height, sill, fill, style, panes, flip, depth }: LoneOpening): void {
   const ui = useUI.getState()
   cancelPlacing()
   ui.setTool('opening')
   // Never the glass wall preset, which would stretch the window to the wall's top.
   ui.setOpeningPreset(fill === 'door' || fill === 'doubleDoor' ? fill : 'windowSmall')
   ui.setOpeningSpec({ width, height, sill, fill, style, panes })
-  useUI.setState({ openingFlip: flip })
+  // Depth, like flip, is read against the wall it lands on.
+  useUI.setState({ openingFlip: flip, openingDepth: depth })
 }
 
 // Openings left out of a copy are not in the text, so the count is kept for pasting it back.
