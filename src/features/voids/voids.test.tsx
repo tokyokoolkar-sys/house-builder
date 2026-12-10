@@ -88,6 +88,10 @@ afterEach(async () => {
 })
 
 describe('drawing a void', () => {
+  // The rig's 100 px screen makes the 12 px snap reach about 1.5 m: these tests check the grid and the lot,
+  // so object snapping is off here (its own rules are tested in floors/shape.test.ts and snapping/).
+  beforeEach(() => useUI.setState({ objectSnap: false }))
+  afterEach(() => useUI.setState({ objectSnap: true }))
   it('commits once when the shape closes on its first point, with the railing on', async () => {
     await drawing()
     await clicks(on(-1, -1), on(1, -1), on(1, 1), on(-1, 1))
@@ -105,7 +109,7 @@ describe('drawing a void', () => {
     expect(labels()).toEqual(['Add void'])
   })
 
-  it("snaps to the level's wall ends first, then the half-metre grid", async () => {
+  it('snaps to the half-metre grid', async () => {
     await drawing()
     await clicks(on(-2.9, -1.9), on(1.2, -1.9), on(1.2, 1.3))
     await key('Enter')
@@ -180,6 +184,10 @@ describe('drawing a void', () => {
 })
 
 describe('selecting a void', () => {
+  // The rig's 100 px screen makes the 12 px snap reach about 1.5 m: these tests check the grid and the lot,
+  // so object snapping is off here (its own rules are tested in floors/shape.test.ts and snapping/).
+  beforeEach(() => useUI.setState({ objectSnap: false }))
+  afterEach(() => useUI.setState({ objectSnap: true }))
   // In edit mode, where a selected void shows its points (SPEC v9 Q7).
   beforeEach(() => useUI.setState({ editing: true }))
 

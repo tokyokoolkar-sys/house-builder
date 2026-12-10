@@ -3,17 +3,17 @@
 // drops a half-drawn shape.
 import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
-import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { useFloorGeometry } from '../floors/floorGeometry'
 import { previewMaterial } from '../floors/materials'
-import { addNode, canClose, closesShape, refusal, sameSpot, snapFloorPoint, wallSnapTargets } from '../floors/shape'
+import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from '../floors/shape'
+import { clearSnapMark, useSnapRadius } from '../snapping'
 import { addVoid, GROUND_REFUSAL } from './voidEdits'
 
 /** A left press that travelled further than this was a drag, not a click. */
@@ -47,7 +47,15 @@ export function VoidTool() {
   const shown = useRef<Vec2 | null>(null)
 
   const { base } = useActiveLevel()
-  const snap = (point: Vec2) => snapFloorPoint(point, wallSnapTargets(useHouse.getState().doc, currentLevel().id))
+  const radiusAt = useSnapRadius()
+  // Ctrl turns object snapping off; the frame loop has no event, so it reads the last move's.
+  const ctrl = useRef(false)
+  const snap = (point: Vec2, ctrlKey: boolean) => {
+    const y = base + FLOOR_Y
+    return landNode({ point, y, levelId: currentLevel().id, radius: radiusAt(point.x, y, point.z), ctrlKey })
+  }
+  // Leaving the tool (or the level) drops the marker with the half-drawn shape.
+  useEffect(() => () => clearSnapMark(), [])
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
   const invalid = nodes.length >= MIN_SHAPE_NODES && !canClose(nodes)
 
@@ -58,9 +66,13 @@ export function VoidTool() {
     }
     addVoid(currentLevel().id, nodes)
     setNodes([])
+    clearSnapMark()
   }
 
   const pointer = useGroundPointer(base, {
+    onMove: (_point, event) => {
+      ctrl.current = event.nativeEvent.ctrlKey
+    },
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
       // The ground has no slab to cut.
@@ -68,8 +80,9 @@ export function VoidTool() {
         useUI.getState().toast(GROUND_REFUSAL)
         return
       }
+      ctrl.current = event.nativeEvent.ctrlKey
       // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
-      const snapped = snap(point)
+      const snapped = snap(point, event.nativeEvent.ctrlKey)
       if (closesShape(nodes, point) || closesShape(nodes, snapped)) close()
       else setNodes(addNode(nodes, snapped))
     },
@@ -80,9 +93,11 @@ export function VoidTool() {
   useFrame(() => {
     const point = pointer.current
     const inCanvas = useUI.getState().pointerWorld !== null
-    const next = inCanvas && point && currentLevel().index > 0 ? snap(point) : null
+    const next = inCanvas && point && currentLevel().index > 0 ? snap(point, ctrl.current) : null
     const last = shown.current
     if (next === null ? last === null : last !== null && sameSpot(last, next)) return
+    // Off the lot there is nothing to catch: the marker goes with the cursor.
+    if (next === null) clearSnapMark()
     shown.current = next
     setCursor(next)
   })
@@ -91,6 +106,7 @@ export function VoidTool() {
   useToolKey('Escape', () => {
     if (!nodes.length) return false
     setNodes([])
+    clearSnapMark()
     return true
   })
   useToolKey('Enter', () => {

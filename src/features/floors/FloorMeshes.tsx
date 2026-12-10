@@ -4,7 +4,7 @@ import { Line } from '@react-three/drei'
 import { memo, useEffect, useMemo } from 'react'
 import { BufferGeometry, Mesh } from 'three'
 import { useShallow } from 'zustand/react/shallow'
-import { FLOOR_Y, GROUND_LEVEL_ID, HANDLE_COLOR } from '../../core/constants'
+import { GROUND_LEVEL_ID, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
@@ -14,7 +14,8 @@ import { HandleRim } from '../../scene/HandleRim'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
-import { useFloorGeometry, useStairHoles } from './floorGeometry'
+import { useRooms } from '../walls/useRooms'
+import { drawnFloorTop, useFlushedOutline, useFloorGeometry, useStairHoles } from './floorGeometry'
 import { floorMaterial, previewMaterial } from './materials'
 import { platformRank, platformTop, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
@@ -124,6 +125,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const selecting = useUI((s) => s.tool === 'select') && relation !== 'above'
   const painting = useUI((s) => s.tool === 'paint')
   const holes = useStairHoles(floor.levelId)
+  const rooms = useRooms(floor.levelId)
   // Chalk (SlabMesh's own) until the level's slab edge is set.
   const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
   const rank = useHouse((s) => platformRank(s.doc, floor.id))
@@ -131,9 +133,13 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const editing = useEditing()
   const { drag, handlersFor } = useNodeDrag(floor, selecting && editing)
   const nodes = drag ? drag.nodes : floor.nodes
-  // A flat floor's top is FLOOR_Y, as it always was; a platform's top is its height.
+  // Handles and the outline sit at the platform's top, or FLOOR_Y for a flat floor, as they always did.
   const top = platformTop(floor.height, rank)
-  const geometry = useFloorGeometry(nodes, top)
+  // Every mesh is built from the flush outline: edges on a wall's line reach its face (SPEC v11 rule 2).
+  const flushed = useFlushedOutline(floor.levelId, nodes)
+  // A flat floor covering no room sits a hair under the room floor, with no lip (SPEC v11 rule 3).
+  const sheetTop = floor.height === 0 ? drawnFloorTop(rooms, nodes) : top
+  const geometry = useFloorGeometry(flushed, sheetTop)
   const outline = useMemo(
     () => [...nodes, nodes[0]].map(({ x, z }) => [x, top + OUTLINE_LIFT, z] as [number, number, number]),
     [nodes, top],
@@ -156,11 +162,11 @@ function FloorView({ floor }: { floor: FloorShape }) {
   return (
     <group position-y={base} userData={pickData({ selection: { kind: 'floor', id: floor.id } })}>
       {floor.height > 0 ? (
-        <PlatformBody nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} base={base} />
+        <PlatformBody nodes={flushed} top={top} geometry={geometry} floor={floor} surface={surface} base={base} />
       ) : floor.levelId === GROUND_LEVEL_ID ? (
-        <GroundFloor nodes={nodes} top={top} geometry={geometry} floor={floor} surface={surface} />
+        <GroundFloor nodes={flushed} top={sheetTop} geometry={geometry} floor={floor} surface={surface} />
       ) : (
-        <SlabMesh outline={nodes} holes={holes} top={FLOOR_Y} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
+        <SlabMesh outline={flushed} holes={holes} top={sheetTop} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
       )}
       {drag ? (
         <mesh geometry={geometry} material={previewMaterial(!drag.valid)} position-y={PREVIEW_LIFT} raycast={noRaycast} />

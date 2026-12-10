@@ -180,7 +180,8 @@ describe('automatic floors per level', () => {
 
 describe('drawn floors per level', () => {
   // In edit mode, where a selected floor shows its points (SPEC v9 Q7).
-  beforeEach(() => useUI.setState({ editing: true }))
+  beforeEach(() => useUI.setState({ editing: true, objectSnap: false }))
+  afterEach(() => useUI.setState({ objectSnap: true }))
 
   function furnished(): HouseDoc {
     const doc = twoStoreys()
@@ -362,6 +363,8 @@ describe('drawn floors per level', () => {
 })
 
 describe('the floor tool upstairs', () => {
+  beforeEach(() => useUI.setState({ objectSnap: false }))
+  afterEach(() => useUI.setState({ objectSnap: true }))
   const added = () => Object.values(useHouse.getState().doc.floors)
 
   it("places nodes on the level's floor and adds the floor to that level", async () => {

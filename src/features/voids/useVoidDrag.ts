@@ -10,7 +10,8 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { refusal, sameSpot, snapFloorPoint, wallSnapTargets } from '../floors/shape'
+import { clearSnapMark, eventSnapRadius } from '../snapping'
+import { landNode, refusal, sameSpot } from '../floors/shape'
 import { moveVoidPoint } from './voidEdits'
 
 export interface VoidDrag {
@@ -74,6 +75,7 @@ export function useVoidDrag(shape: Void) {
       const end = (commit: boolean) => {
         window.removeEventListener('pointerup', onUp)
         session.current = null
+        clearSnapMark()
         const finished = active.current
         show(null)
         target.releasePointerCapture(event.pointerId)
@@ -92,10 +94,19 @@ export function useVoidDrag(shape: Void) {
         session.current?.(false)
         return
       }
-      const { doc } = useHouse.getState()
-      level.constant = -levelBase(doc, shape.levelId)
+      const planeY = levelBase(useHouse.getState().doc, shape.levelId)
+      level.constant = -planeY
       if (!event.ray.intersectPlane(level, hit)) return
-      const point = snapFloorPoint({ x: hit.x, z: hit.z }, wallSnapTargets(doc, shape.levelId))
+      const at = { x: hit.x, z: hit.z }
+      // Its own corners are excluded: a point never snaps to the void it is part of.
+      const point = landNode({
+        point: at,
+        y: planeY,
+        levelId: shape.levelId,
+        radius: eventSnapRadius(event, at, planeY),
+        ctrlKey: event.nativeEvent.ctrlKey,
+        exclude: new Set([shape.id]),
+      })
       if (sameSpot(point, held.point)) return
       const nodes = shape.nodes.map((node, i) => (i === index ? point : node))
       show({ index, point, nodes, valid: isSimplePolygon(nodes) })
