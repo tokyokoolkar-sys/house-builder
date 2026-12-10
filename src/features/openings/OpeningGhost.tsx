@@ -6,7 +6,7 @@ import { useEffect, useMemo } from 'react'
 import { BoxGeometry, MeshBasicMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { levelBase } from '../../core/levels'
+import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -121,7 +121,8 @@ export function OpeningGhost() {
 
   // Glass on a curve follows it: the ghost is bent along the arc, in world coordinates.
   const bent = bendsWithWall(spec) && arcOf(wall) !== null
-  const base = levelBase(doc, wall.levelId)
+  // v13: the sill counts from the wall's bottom, which may stand on a platform.
+  const base = levelBase(doc, wall.levelId) + bottomOf(wall)
   if (bent) {
     // The translucent volume is the whole opening swept along the arc; the frame and bars show over it.
     const volume = bentVolume(wall, spec, offset, site)

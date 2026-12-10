@@ -2,15 +2,17 @@
 import { useShallow } from 'zustand/react/shallow'
 import {
   GROUND_LEVEL_ID,
+  LEVEL_GAP_MIN,
   LEVEL_HEIGHT_MAX,
   LEVEL_HEIGHT_MIN,
   MAX_LEVELS,
   SLAB_THICKNESS,
   WALL_HEIGHT,
 } from './constants'
+import { dropMissingMembers } from '../features/repeat/members'
 import { liesAlong } from '../features/walls/arc'
 import { useHouse } from './store'
-import type { HouseDoc, Id, Level, Wall } from './types'
+import type { HouseDoc, Id, Level, Stair, Wall } from './types'
 import { useUI } from './ui'
 
 /** Where a level is drawn relative to the active one: above is hidden, below is shown but inert. */
@@ -29,27 +31,51 @@ export function levelOf(doc: HouseDoc, id: Id): Level {
 /**
  * Metres from the lot to this level's floor: the wall height of every level below plus the slab that
  * rests on each one's wall tops (v6), added up. The slab fills [base - SLAB_THICKNESS, base].
+ * v13: a level with a `base` of its own starts there, and the stacked levels above it count from it.
  */
-export function levelBase(doc: HouseDoc, id: Id): number {
-  const index = Math.max(0, levelIndex(doc, id))
-  return tidy(doc.levels.slice(0, index).reduce((sum, level) => sum + level.height + SLAB_THICKNESS, 0))
+export function levelBase(doc: Pick<HouseDoc, 'levels'>, id: Id): number {
+  const index = Math.max(0, doc.levels.findIndex((level) => level.id === id))
+  // The same additions in the same order as before v13, so a stacked house keeps its exact numbers.
+  let sum = 0
+  for (let i = 1; i <= index; i++) {
+    const own = doc.levels[i].base
+    sum = own ?? sum + doc.levels[i - 1].height + SLAB_THICKNESS
+  }
+  return tidy(sum)
 }
+
+/** v13: the level right below or above by base (the list is kept in base order), or null. */
+export const levelBelow = (doc: HouseDoc, id: Id): Level | null => doc.levels[levelIndex(doc, id) - 1] ?? null
+export const levelAbove = (doc: HouseDoc, id: Id): Level | null => {
+  const index = levelIndex(doc, id)
+  return index < 0 ? null : (doc.levels[index + 1] ?? null)
+}
+
+/** v13: where an object stands above its level's floor (a wall, column or stair on a platform); 0 = on the floor. */
+export const bottomOf = (thing: { base?: number }): number => thing.base ?? 0
 
 export const levelHeight = (doc: HouseDoc, id: Id): number => levelOf(doc, id).height
 
 /** Metres from the lot to this level's wall tops: where the slab of the level above starts. */
 export const levelTop = (doc: HouseDoc, id: Id): number => tidy(levelBase(doc, id) + levelHeight(doc, id))
 
+/** v13: by base, a level lower than the active one is below it, a higher one above (an unknown id counts as the ground). */
 export function levelRelation(doc: HouseDoc, id: Id, activeId: Id): LevelRelation {
-  const index = Math.max(0, levelIndex(doc, id))
-  const active = Math.max(0, levelIndex(doc, activeId))
-  return index === active ? 'active' : index < active ? 'below' : 'above'
+  const own = levelOf(doc, id).id
+  const active = levelOf(doc, activeId).id
+  if (own === active) return 'active'
+  return levelBase(doc, own) < levelBase(doc, active) ? 'below' : 'above'
 }
 
-/** True when another level stands on this one, so its slab rests on this level's wall tops. */
+/**
+ * True when another level stands on this one, so its slab rests on this level's wall tops. v13: a level that
+ * starts lower (a split level beside this one) is not on it; its slab does not cover this level's rooms.
+ */
 export function hasLevelAbove(doc: HouseDoc, id: Id): boolean {
   const index = levelIndex(doc, id)
-  return index >= 0 && index < doc.levels.length - 1
+  if (index < 0 || index >= doc.levels.length - 1) return false
+  const above = doc.levels[index + 1]
+  return above.base === undefined || above.base >= levelTop(doc, id) + SLAB_THICKNESS - 1e-9
 }
 
 /** How many walls, floors, roofs, columns, stairs, voids and shapes stand on this level. */
@@ -61,7 +87,8 @@ export function levelContents(doc: HouseDoc, id: Id): number {
 // Tall walls (v5). A wall stands on its own level and may rise through the levels above.
 
 /** Metres from the lot to the top of the highest level. */
-export const stackTop = (doc: HouseDoc): number => levelTop(doc, doc.levels[doc.levels.length - 1].id)
+/** The highest level top; v13: with levels at heights of their own, a lower level can reach higher. */
+export const stackTop = (doc: HouseDoc): number => Math.max(...doc.levels.map((level) => levelTop(doc, level.id)))
 
 /**
  * Metres from the wall's own level's floor to its top. Its level's wall height, unless it is tall:
@@ -88,6 +115,9 @@ export function wallTop(doc: HouseDoc, wall: Wall): number {
  */
 export function wallRisesInto(doc: HouseDoc, wall: Wall, levelId: Id): boolean {
   if (levelIndex(doc, levelId) <= levelIndex(doc, wall.levelId)) return false
+  // v13: only a tall wall rises into a level above. A wall of its own level's height never reaches a stacked level, but
+  // it can pass the floor of a level that starts lower (a split level) without belonging to it.
+  if (wall.heightTo === undefined && wall.height === undefined) return false
   return levelBase(doc, wall.levelId) + wallTop(doc, wall) > levelBase(doc, levelId) + 1e-9
 }
 
@@ -136,7 +166,9 @@ function tallOverlap(before: HouseDoc, after: HouseDoc): string | null {
 export function tallestOpeningTop(doc: HouseDoc, id: Id): number {
   let top = 0
   for (const opening of Object.values(doc.openings)) {
-    if (doc.walls[opening.wallId]?.levelId === id) top = Math.max(top, tidy(opening.sill + opening.height))
+    const wall = doc.walls[opening.wallId]
+    // v13: a raised wall's openings are measured from its bottom.
+    if (wall?.levelId === id) top = Math.max(top, tidy(bottomOf(wall) + opening.sill + opening.height))
   }
   return top
 }
@@ -152,7 +184,15 @@ export const levelName = (doc: HouseDoc, id: Id): string => {
  * the wall height plus the slab on top of it (v6). Every stair reads it here, so the stairs and their
  * slab holes always agree.
  */
-export const stairClimb = (doc: HouseDoc, id: Id): number => tidy(levelHeight(doc, id) + SLAB_THICKNESS)
+export function stairClimb(doc: HouseDoc, id: Id): number {
+  // v13: up to the next level's floor when that level starts at a height of its own.
+  const above = levelAbove(doc, id)
+  if (above?.base !== undefined) return tidy(above.base - levelBase(doc, id))
+  return tidy(levelHeight(doc, id) + SLAB_THICKNESS)
+}
+
+/** v13: how high this stair rises from its own bottom: its `climb`, else to the next level's floor. */
+export const stairRise = (doc: HouseDoc, stair: Stair): number => stair.climb ?? tidy(stairClimb(doc, stair.levelId) - bottomOf(stair))
 
 // The active level.
 
@@ -217,8 +257,13 @@ export function addLevel(): boolean {
     return false
   }
   const id = crypto.randomUUID()
+  // v13: stacked on the highest base it is the highest level, but under a taller level below that one it would
+  // start inside it (rule 6); then it starts just over that level instead.
+  const levels = [...doc.levels, { id, height: WALL_HEIGHT }]
+  const range = misplaced({ levels }).has(id) ? levelBaseRange({ ...doc, levels }, id) : null
+  const level: Level = range ? { id, height: WALL_HEIGHT, base: range[0] } : { id, height: WALL_HEIGHT }
   // Always empty (SPEC v8.1 Q2): walls come up by copy and paste.
-  commit('Add level', (draft) => void draft.levels.push({ id, height: WALL_HEIGHT }))
+  commit('Add level', (draft) => void draft.levels.push(level))
   useUI.getState().setActiveLevel(id)
   return true
 }
@@ -234,13 +279,19 @@ export function deleteLevel(id: Id): boolean {
   if (index <= 0) return false
   const name = levelName(doc, id)
   const hadContents = levelContents(doc, id) > 0
-  const after: HouseDoc = { ...doc, levels: doc.levels.filter((level) => level.id !== id) }
+  // v13: a stacked level right above drops onto the level below, unless that breaks a level's place (rule 6): then
+  // it keeps where it was, as a base of its own, and so does everything above it.
+  let levels = doc.levels.filter((level) => level.id !== id)
+  const next = doc.levels[index + 1]
+  const pinned = next && next.base === undefined && newlyMisplaced(doc, { levels }) ? levelBase(doc, next.id) : undefined
+  if (pinned !== undefined) levels = levels.map((level) => (level.id === next.id ? { ...level, base: pinned } : level))
+  const after: HouseDoc = { ...doc, levels }
   // A tall wall from below that comes down must still hold its openings.
   for (const opening of Object.values(doc.openings)) {
     const wall = doc.walls[opening.wallId]
     if (!wall || wall.levelId === id || (wall.height === undefined && wall.heightTo === undefined)) continue
     const { height, heightTo } = tallAfterDelete(doc, after, wall, id)
-    const top = tidy(opening.sill + opening.height)
+    const top = tidy(bottomOf(wall) + opening.sill + opening.height)
     if (top > wallTop(after, { ...wall, height, heightTo }) + 1e-9) {
       useUI.getState().toast(`An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`)
       return false
@@ -261,6 +312,7 @@ export function deleteLevel(id: Id): boolean {
   }
   commit(`Delete ${name}`, (draft) => {
     draft.levels.splice(index, 1)
+    if (pinned !== undefined) draft.levels[index].base = pinned
     for (const wall of Object.values(draft.walls)) {
       if (wall.levelId === id) {
         delete draft.walls[wall.id]
@@ -282,6 +334,8 @@ export function deleteLevel(id: Id): boolean {
         if (item.levelId === id) delete items[item.id]
       }
     }
+    // v13 rule 15: a repeat drops the members that went with the level, and goes when none is left.
+    dropMissingMembers(draft)
   })
   const ui = useUI.getState()
   ui.setActiveLevel(doc.levels[index - 1].id)
@@ -312,7 +366,7 @@ export function levelHeightProblem(doc: HouseDoc, id: Id, height: number): strin
   for (const opening of Object.values(doc.openings)) {
     const wall = doc.walls[opening.wallId]
     if (!wall) continue
-    const top = tidy(opening.sill + opening.height)
+    const top = tidy(bottomOf(wall) + opening.sill + opening.height)
     if (top > wallTop(changed, wall) + 1e-9) {
       return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
     }
@@ -330,12 +384,147 @@ export function setLevelHeight(id: Id, height: number): boolean {
   if (index < 0) return false
   const next = tidy(Math.min(LEVEL_HEIGHT_MAX, Math.max(LEVEL_HEIGHT_MIN, height)))
   if (next === doc.levels[index].height) return false
-  const problem = levelHeightProblem(doc, id, next)
+  const problem = levelHeightProblem(doc, id, next) ?? levelHeightPlaceProblem(doc, id, next)
   if (problem) {
     useUI.getState().toast(problem)
     return false
   }
   commit(`Set ${levelName(doc, id)} height`, (draft) => void (draft.levels[index].height = next))
+  return true
+}
+
+// Levels at heights of their own (v13 rule 6).
+
+/** Base steps of the "Starts at" field. */
+export const LEVEL_BASE_STEP = 0.05
+/** How far above where it would stack a level may be lifted. */
+const LIFT_MAX = 6
+
+/**
+ * The levels that break their place rule: at least LEVEL_GAP_MIN above the level below, and over the top (plus slab)
+ * of the level two below, since a level may overlap only the one right below it. A stacked house breaks none.
+ */
+function misplaced(doc: Pick<HouseDoc, 'levels'>): Set<Id> {
+  const full = doc as HouseDoc
+  const out = new Set<Id>()
+  doc.levels.forEach((level, i) => {
+    if (i === 0) return
+    const base = levelBase(doc, level.id)
+    const lowest = Math.max(
+      levelBase(doc, doc.levels[i - 1].id) + LEVEL_GAP_MIN,
+      i >= 2 ? levelTop(full, doc.levels[i - 2].id) + SLAB_THICKNESS : -Infinity,
+    )
+    if (base < lowest - 1e-9) out.add(level.id)
+  })
+  return out
+}
+
+/** The first level the change makes break its place rule (one that broke it before does not count), or null. */
+function newlyMisplaced(before: Pick<HouseDoc, 'levels'>, after: Pick<HouseDoc, 'levels'>): Id | null {
+  const old = misplaced(before)
+  return [...misplaced(after)].find((id) => !old.has(id)) ?? null
+}
+
+/** The levels with this one's base set (or, at its stacked base, left out so it stacks as before). */
+function withBase(doc: HouseDoc, id: Id, base: number | undefined): HouseDoc['levels'] {
+  return doc.levels.map((level) => {
+    if (level.id !== id) return level
+    const next = { ...level }
+    if (base === undefined) delete next.base
+    else next.base = base
+    return next
+  })
+}
+
+/** Where the level would start if it had no base of its own. */
+const stackedBase = (doc: HouseDoc, id: Id): number => levelBase({ levels: withBase(doc, id, undefined) }, id)
+
+/**
+ * Why a change to the levels cannot stand, as a toast says it, or null: a level that now breaks its place rule, an
+ * opening sticking out of the top of a tall wall that follows a level, or a tall wall now rising into a wall.
+ */
+function stackProblem(doc: HouseDoc, levels: HouseDoc['levels']): string | null {
+  const changed: HouseDoc = { ...doc, levels }
+  const broken = newlyMisplaced(doc, changed)
+  if (broken) return `${levelName(changed, broken)} would be too close to the level under it; move it first`
+  for (const opening of Object.values(doc.openings)) {
+    const wall = doc.walls[opening.wallId]
+    if (!wall) continue
+    const top = tidy(bottomOf(wall) + opening.sill + opening.height)
+    if (top > wallTop(changed, wall) + 1e-9 && top <= wallTop(doc, wall) + 1e-9) {
+      return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
+    }
+  }
+  return tallOverlap(doc, changed)
+}
+
+/** Why the level cannot take this wall height for the levels' places (rule 6), or null. For the level arrow's preview. */
+export function levelHeightPlaceProblem(doc: HouseDoc, id: Id, height: number): string | null {
+  const next = tidy(Math.min(LEVEL_HEIGHT_MAX, Math.max(LEVEL_HEIGHT_MIN, height)))
+  const levels = doc.levels.map((level) => (level.id === id ? { ...level, height: next } : level))
+  const broken = newlyMisplaced(doc, { levels })
+  return broken ? `${levelName(doc, broken)} would be too close to the level under it; move it first` : null
+}
+
+/**
+ * The bases the level can start at (rule 6), in LEVEL_BASE_STEP steps: at least LEVEL_GAP_MIN over the level below
+ * and over the top of the level two below; at most where every level above (the stacked ones move with it, the ones
+ * with a base stay) still keeps its own rule, and never more than LIFT_MAX over where it would stack.
+ * Null for the ground (and an unknown level); max below min when nothing is allowed.
+ */
+export function levelBaseRange(doc: HouseDoc, id: Id): [min: number, max: number] | null {
+  const index = levelIndex(doc, id)
+  if (index <= 0) return null
+  const below = doc.levels[index - 1]
+  const twoBelow = doc.levels[index - 2]
+  let low = levelBase(doc, below.id) + LEVEL_GAP_MIN
+  if (twoBelow) low = Math.max(low, levelTop(doc, twoBelow.id) + SLAB_THICKNESS)
+  const first = Math.ceil(tidy(low / LEVEL_BASE_STEP))
+  const last = Math.floor(tidy((stackedBase(doc, id) + LIFT_MAX) / LEVEL_BASE_STEP))
+  const before = misplaced(doc)
+  const above = new Set(doc.levels.slice(index + 1).map((level) => level.id))
+  // Each rule of a level above bounds this base on one side only, so the bases that keep them all are one stretch.
+  let min = Infinity
+  let max = -Infinity
+  for (let step = first; step <= last; step++) {
+    const base = tidy(step * LEVEL_BASE_STEP)
+    const broken = [...misplaced({ levels: withBase(doc, id, base) })].some((other) => above.has(other) && !before.has(other))
+    if (broken) continue
+    min = Math.min(min, base)
+    max = base
+  }
+  return Number.isFinite(min) ? [min, max] : [tidy(first * LEVEL_BASE_STEP), tidy(first * LEVEL_BASE_STEP - LEVEL_BASE_STEP)]
+}
+
+/**
+ * Starts the level at this height (rule 6), clamped to levelBaseRange and to LEVEL_BASE_STEP steps: one commit
+ * "Level height". At the height it would stack at, the base is left out, so the level saves as before. Stacked levels
+ * above move with it; levels with a base stay. Refused (false, and a toast) when no base is allowed, or a tall wall
+ * that follows a level would lose an opening or rise into a wall.
+ */
+export function setLevelBase(id: Id, base: number): boolean {
+  const { doc, commit } = useHouse.getState()
+  const range = levelBaseRange(doc, id)
+  if (!range) return false
+  const [min, max] = range
+  if (max < min) {
+    useUI.getState().toast(`${levelName(doc, id)} has no room to move; change the levels around it first`)
+    return false
+  }
+  const next = tidy(Math.min(max, Math.max(min, Math.round(tidy(base / LEVEL_BASE_STEP)) * LEVEL_BASE_STEP)))
+  const stored = Math.abs(next - stackedBase(doc, id)) <= 1e-9 ? undefined : next
+  if (stored === levelOf(doc, id).base) return false
+  const levels = withBase(doc, id, stored)
+  const problem = stackProblem(doc, levels)
+  if (problem) {
+    useUI.getState().toast(problem)
+    return false
+  }
+  commit('Level height', (draft) => {
+    const level = draft.levels[levelIndex(draft, id)]
+    if (stored === undefined) delete level.base
+    else level.base = stored
+  })
   return true
 }
 

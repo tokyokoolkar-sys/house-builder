@@ -18,7 +18,7 @@ import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
 import { drawnFloorTop, useFlushedOutline, useFloorGeometry, useStairHoles } from './floorGeometry'
 import { floorMaterial, previewMaterial } from './materials'
-import { platformRank, platformTop, usePlatformSides } from './platformGeometry'
+import { platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 import { pickData } from '../../core/pick'
@@ -112,6 +112,13 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
   )
 }
 
+/** A sunken floor's pit walls: from the floor's top up to the ground, facing in, in the wall paint (v13 rule 16). */
+function PitSides({ nodes, top, floor, surface }: { nodes: readonly Vec2[]; top: number; floor: FloorShape; surface: Surface }) {
+  const built = usePitSides(nodes, top)
+  const sides = useMemo(() => uprightFaceUVs(built), [built])
+  return <mesh geometry={sides} material={wallMaterial(floor.sideFinish)} castShadow receiveShadow userData={pickData({ part: 'sides' })} {...surface} />
+}
+
 /** A flat floor on the ground: a sheet, carved where a cut shape overlaps it (SPEC v10 Q17). */
 function GroundFloor({ nodes, top, geometry, floor, surface }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface }) {
   const shown = useCutSheet(`floor:${floor.id}`, nodes, top, geometry, 0)
@@ -165,7 +172,11 @@ function FloorView({ floor }: { floor: FloorShape }) {
       {floor.height > 0 ? (
         <PlatformBody nodes={flushed} top={top} geometry={geometry} floor={floor} surface={surface} base={base} />
       ) : floor.levelId === GROUND_LEVEL_ID ? (
-        <GroundFloor nodes={flushed} top={sheetTop} geometry={geometry} floor={floor} surface={surface} />
+        <>
+          <GroundFloor nodes={flushed} top={sheetTop} geometry={geometry} floor={floor} surface={surface} />
+          {/* A sunken floor (v13): its pit's walls go down from its top to the ground, and the ground has the hole. */}
+          {floor.height < 0 ? <PitSides nodes={flushed} top={sheetTop} floor={floor} surface={surface} /> : null}
+        </>
       ) : (
         <SlabMesh outline={flushed} holes={holes} top={sheetTop} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
       )}

@@ -105,6 +105,8 @@ export function makeSmooth(wallId: Id): void {
     draft.walls = result.doc.walls
     draft.openings = result.doc.openings
     draft.shapes = result.doc.shapes
+    // A member wall split or joined stays in its repeat (SPEC v13 rule 15).
+    draft.repeats = result.doc.repeats
     draft.roofs = result.doc.roofs
   })
 }

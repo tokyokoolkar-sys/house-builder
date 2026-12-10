@@ -7,7 +7,7 @@ import { BoxGeometry, DoubleSide, MeshBasicMaterial, type Matrix4 } from 'three'
 import { COLOR_INVALID, COLOR_POP } from '../core/constants'
 import { wallThickness } from '../core/wallFaces'
 import { clipShapes, placedShape, placePoint, type Clip, type Placement } from '../core/group'
-import { levelBase, levelHeight, levelIndex } from '../core/levels'
+import { bottomOf, levelBase, levelHeight, levelIndex } from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Id, Vec2 } from '../core/types'
 import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
@@ -53,8 +53,10 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
     for (const wall of clip.walls) {
       const { base, height } = where(wall.levelId)
       const top = clip.wallTops[wall.id] ?? height
+      // v13: a wall on a platform runs from its bottom to its top.
+      const bottom = Math.min(bottomOf(wall), top)
       const points = polyline(wall)
-      for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base, height: top, thickness: wallThickness(wall) })
+      for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base + bottom, height: top - bottom, thickness: wallThickness(wall) })
     }
     for (const f of clip.floors) edges(f.nodes, where(f.levelId).base, Math.max(PLATE, f.height))
     for (const v of clip.voids) edges(v.nodes, where(v.levelId).base, PLATE)
@@ -66,8 +68,8 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
       const c = at(p)
       out.push({ from: { x: c.x - POST / 2, z: c.z }, to: { x: c.x + POST / 2, z: c.z }, bottom, height, thickness: POST })
     }
-    for (const c of clip.columns) post(c.at, where(c.levelId).base, c.height)
-    for (const s of clip.stairs) post(s.at, where(s.levelId).base, PLATE * 3)
+    for (const c of clip.columns) post(c.at, where(c.levelId).base + bottomOf(c), c.height)
+    for (const s of clip.stairs) post(s.at, where(s.levelId).base + bottomOf(s), PLATE * 3)
     return out
   }, [clip, placement, levels, doc])
 

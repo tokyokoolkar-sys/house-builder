@@ -3,7 +3,7 @@
 import { SLAB_THICKNESS, WALL_THICKNESS } from '../../core/constants'
 import { wallReach, wallSides, wallThickness } from '../../core/wallFaces'
 import { distance } from '../../core/geometry'
-import { levelBase, levelIndex, wallTop } from '../../core/levels'
+import { bottomOf, levelBase, levelIndex, wallTop } from '../../core/levels'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { arcLength, arcOf, circleCircle, lineCircle, tangentAt, type Circle } from './arc'
 import { TOLERANCE } from './planar'
@@ -335,7 +335,7 @@ export function wallJoins(walls: readonly Wall[]): Map<Id, [WallEnd, WallEnd]> {
   return result
 }
 
-/** A stretch of a wall's height whose two ends are cut one way; heights from the wall's own floor. */
+/** A stretch of a wall's height whose two ends are cut one way; heights from the wall's own bottom (v13: on a platform, its top). */
 export interface Band {
   bottom: number
   top: number
@@ -354,8 +354,9 @@ export function wallBands(doc: HouseDoc, activeId: Id): Map<Id, Band[]> {
   const standing = Object.values(doc.walls)
     .filter((wall) => levelIndex(doc, wall.levelId) <= shownUpTo)
     .map((wall) => {
-      const from = levelBase(doc, wall.levelId)
-      return { wall, from, to: tidy(from + wallTop(doc, wall)) }
+      // v13: a wall standing on a platform starts there; its top stays where it was (SPEC v13 rule 11).
+      const floor = levelBase(doc, wall.levelId)
+      return { wall, from: tidy(floor + bottomOf(wall)), to: tidy(floor + wallTop(doc, wall)) }
     })
   const heights = [...new Set(standing.flatMap(({ from, to }) => [from, to]))].sort((p, q) => p - q)
   const bands = new Map<Id, Band[]>(standing.map(({ wall }) => [wall.id, []]))

@@ -157,7 +157,52 @@ function turned(): HouseDoc {
   return doc
 }
 
+/**
+ * v13 (SPEC rules 1-18): a 3 m ground block with a lounge sunk 0.4 m and a 0.45 m platform carrying a wall, and a wing
+ * whose level starts at +1.5 m over a carport on posts, reached by a straight stair of 9 risers from the ground.
+ */
+function splitHouse(): HouseDoc {
+  let doc = emptyDoc()
+  const g = doc.levels[0].id
+  const half = nextId('level')
+  doc.levels.push({ id: half, height: 2.6, base: 1.5 })
+  const block = rect(-6, -4, 0, 4)
+  const wing = rect(0, -4, 6, 4)
+  doc = walls(doc, loop(block), g)
+  // The wall the block and the wing share is one tall wall up to the wing's top; the wing draws the other three.
+  const shared = wallBetween(doc, g, block[1], block[2])
+  doc.walls[shared].heightTo = half
+  doc = walls(doc, [[wing[0], wing[1]], [wing[1], wing[2]], [wing[2], wing[3]]], half)
+  opening(doc, wallBetween(doc, g, block[2], block[3]), 'door', 0.3)
+  opening(doc, wallBetween(doc, g, block[0], block[1]), 'windowTall', 0.4)
+  opening(doc, wallBetween(doc, half, wing[0], wing[1]), 'windowSmall', 0.5)
+  // The stair arrives through an opening at the wing's floor in the shared wall.
+  const across = doc.walls[shared].a.z < 0 ? (-1.2 + 4) / 8 : (4 + 1.2) / 8
+  opening(doc, shared, 'windowTall', across, { sill: 1.5, height: 2.1, width: 0.9 })
+  const lounge = nextId('floor')
+  doc.floors[lounge] = { id: lounge, levelId: g, nodes: rect(-5.5, -3.5, -2.5, 0), finish: DEFAULT_FINISH.floor('oak'), height: -0.4, sideFinish: DEFAULT_FINISH.wall('sand') }
+  const platform = nextId('floor')
+  doc.floors[platform] = { id: platform, levelId: g, nodes: rect(-5.5, 1.5, -2.5, 3.5), finish: DEFAULT_FINISH.floor('stone'), height: 0.45, sideFinish: DEFAULT_FINISH.wall('sand') }
+  // A low wall standing on the platform (v13 rule 10).
+  const ends: Segment = [{ x: -5, z: 2.5 }, { x: -3, z: 2.5 }]
+  doc = walls(doc, [ends], g)
+  doc.walls[wallBetween(doc, g, ends[0], ends[1])].base = 0.45
+  // Posts under the wing's slab (1.5 - 0.2 = 1.3 m).
+  for (const [x, z] of [[3, -3.9], [3, 3.9], [5.9, -3.9], [5.9, 3.9]]) {
+    const id = nextId('column')
+    doc.columns[id] = { id, levelId: g, at: { x, z }, section: 'square', width: 0.2, height: 1.3, finish: DEFAULT_FINISH.steel() }
+  }
+  const stair = nextId('stair')
+  doc.stairs[stair] = { id: stair, levelId: g, at: { x: -2.6, z: -1.2 }, dir: 0, width: 0.9, finish: DEFAULT_FINISH.stair(), railing: true }
+  const problem = stairProblem(doc, doc.stairs[stair])
+  if (problem) throw new Error(`split-house stair: ${problem}`)
+  roof(doc, g, block, 'flat', 0.3)
+  roof(doc, half, wing, 'flat', 0.3)
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned() }
+  // New houses go last, so the ids of the older ones stay as they were.
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse() }
 }

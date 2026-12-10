@@ -447,6 +447,10 @@ function placeRepeats(
   if (options.freshIds) return
   for (const repeat of Object.values(next.repeats)) {
     if (own.has(repeat.id) || !repeat.members.some((m) => m.kind === 'wall' && wallPieces.has(m.id))) continue
-    repeat.members = repeat.members.flatMap((m) => (m.kind === 'wall' && wallPieces.has(m.id) ? placed(m) : [m]))
+    // A split as it landed may already have put the pieces in (keepInRepeats): each member once.
+    const seen = new Set<string>()
+    repeat.members = repeat.members
+      .flatMap((m) => (m.kind === 'wall' && wallPieces.has(m.id) ? placed(m) : [m]))
+      .filter((m) => !seen.has(`${m.kind}:${m.id}`) && Boolean(seen.add(`${m.kind}:${m.id}`)))
   }
 }

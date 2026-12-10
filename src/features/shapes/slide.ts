@@ -1,7 +1,7 @@
 // Dragging an attached shape's body (SPEC v10 Q14): it slides along its wall, a box up and down it too, and pulled
 // more than 0.5 m off the wall's line it comes away. Pure.
 import { Plane, Vector3, type Ray } from 'three'
-import { levelBase, wallTop } from '../../core/levels'
+import { bottomOf, levelBase, wallTop } from '../../core/levels'
 import { onLot } from '../../core/pullEdge'
 import { snapToGrid } from '../../core/snap'
 import type { FreeShape, HouseDoc, Vec2, Wall } from '../../core/types'
@@ -95,6 +95,6 @@ export function slid(doc: HouseDoc, shape: Attached, grip: SlideGrip, ray: Ray, 
   const lift =
     shape.kind === 'prism' || height === null
       ? shape.lift
-      : Math.min(Math.max(0, top - shape.size.y), Math.max(0, snapTo(height + grip.lift, step)))
+      : Math.min(Math.max(bottomOf(wall), top - shape.size.y), Math.max(bottomOf(wall), snapTo(height + grip.lift, step)))
   return followWall(doc, { ...shape, lift, attach: { ...shape.attach, offset } })
 }

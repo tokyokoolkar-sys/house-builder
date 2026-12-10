@@ -68,6 +68,11 @@ export interface Level {
   id: Id
   /** metres from this level's base to its walls' tops, 2.4..4 */
   height: number
+  /**
+   * v13: metres above the ground where its floor is; absent = stacked on the level below (its base + height +
+   * SLAB_THICKNESS). `HouseDoc.levels` is always sorted by base (core/levels `levelBase`). Never on the ground.
+   */
+  base?: number
   /** the edge of the slab this level stands on; absent = the ceiling of the room below. Never on the ground */
   slabEdge?: WallFinish
 }
@@ -92,6 +97,10 @@ export interface Stair {
   split?: number
   /** v12: a railing round the hole it cuts in the floor above; absent = none (stairs placed before v12) */
   railing?: boolean
+  /** v13: metres above its level's floor where it stands (on a platform); absent = 0 */
+  base?: number
+  /** v13: metres from its bottom to its top; absent = up to the next level's floor (core/levels `stairRise`) */
+  climb?: number
 }
 
 export interface Wall {
@@ -119,6 +128,8 @@ export interface Wall {
    * absent = 0, centred. Faces: left = thickness/2 + offset, right = thickness/2 - offset (core/wallFaces).
    */
   offset?: number
+  /** v13: metres above its level's floor where its bottom is (on a platform); absent = 0. Its top stays `wallTop`. */
+  base?: number
 }
 export interface Panes {
   /** 1..4 */
@@ -162,7 +173,7 @@ export interface FloorShape {
   nodes: Vec2[]
   /** the top */
   finish: FloorFinish
-  /** a platform's height above its level's floor, 0..1.2 m; 0 = a flat floor as before v5 */
+  /** a platform's height above its level's floor, 0..1.2 m; 0 = a flat floor as before v5; v13: down to -1.2 on the ground (sunken) */
   height: number
   /** a platform's sides */
   sideFinish: WallFinish
@@ -220,6 +231,8 @@ export interface Column {
   /** metres, 0.5..6 */
   height: number
   finish: TrimFinish
+  /** v13: metres above its level's floor where it stands (on a platform); absent = 0 */
+  base?: number
 }
 /**
  * The finish of an automatic (wall-enclosed) room. Rooms are derived, so it is pinned by a point:
@@ -303,7 +316,7 @@ export interface Repeat {
 }
 
 export interface HouseDoc {
-  version: 8
+  version: 9
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

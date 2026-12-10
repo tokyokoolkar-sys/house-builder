@@ -1,15 +1,23 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from './constants'
+import { DEFAULT_FINISH } from './finishes'
 import { emptyDoc } from './doc'
 import {
   activeLevel,
   addLevel,
   deleteLevel,
+  bottomOf,
+  levelAbove,
   levelBase,
+  levelBelow,
   levelName,
   levelRelation,
   levelTop,
   setLevelHeight,
+  stackTop,
+  stairClimb,
+  stairRise,
+  tallestOpeningTop,
   stepActiveLevel,
   wallRisesInto,
   wallsOnLevel,
@@ -499,5 +507,59 @@ describe('the column tool height', () => {
     expect(columnHeight()).toBe(1.2)
     stepActiveLevel(1)
     expect(columnHeight()).toBe(3.5)
+  })
+})
+
+describe('levels at heights of their own (v13)', () => {
+  const split = (): HouseDoc => {
+    const doc = emptyDoc()
+    doc.levels = [
+      { id: 'ground', height: 3 },
+      { id: 'half', height: 2.6, base: 1.5 },
+      { id: 'top', height: 2.6 },
+    ]
+    return doc
+  }
+
+  it('starts a level at its own base, and stacks the next one on it', () => {
+    const doc = split()
+    expect(levelBase(doc, 'half')).toBe(1.5)
+    expect(levelBase(doc, 'top')).toBe(4.3)
+    expect(levelTop(doc, 'top')).toBe(6.9)
+  })
+
+  it('gives the same numbers as before for a stacked house', () => {
+    const doc = emptyDoc()
+    doc.levels = [{ id: 'ground', height: 3 }, { id: 'a', height: 2.7 }, { id: 'b', height: 2.4 }]
+    expect([levelBase(doc, 'a'), levelBase(doc, 'b'), stairClimb(doc, 'ground'), stackTop(doc)]).toEqual([3.2, 6.1, 3.2, 8.5])
+  })
+
+  it('climbs a stair to the next level by base, and from its own bottom', () => {
+    const doc = split()
+    expect(stairClimb(doc, 'ground')).toBe(1.5)
+    const stair = { id: 's', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } } as const
+    expect(stairRise(doc, { ...stair, base: 0.45 })).toBe(1.05)
+    expect(stairRise(doc, { ...stair, climb: 0.45 })).toBe(0.45)
+  })
+
+  it('finds the levels right below and above, and the highest top', () => {
+    const doc = split()
+    expect(levelBelow(doc, 'half')?.id).toBe('ground')
+    expect(levelAbove(doc, 'half')?.id).toBe('top')
+    expect(levelAbove(doc, 'top')).toBeNull()
+    doc.levels[0].height = 4
+    doc.levels.pop()
+    expect(stackTop(doc)).toBe(4.1)
+    expect(bottomOf({})).toBe(0)
+  })
+})
+
+describe('openings on a raised wall (v13)', () => {
+  it('counts the wall bottom in the tallest opening top', () => {
+    const doc = emptyDoc()
+    doc.walls.w = { ...wall('w', 'ground'), base: 0.45 }
+    doc.openings.o = { id: 'o', wallId: 'w', offset: 1, flip: false, ...structuredClone(OPENING_PRESETS.windowSmall), frame: DEFAULT_FINISH.frame('modern'), leaf: DEFAULT_FINISH.leaf() }
+    const { sill, height } = doc.openings.o
+    expect(tallestOpeningTop(doc, 'ground')).toBeCloseTo(0.45 + sill + height)
   })
 })

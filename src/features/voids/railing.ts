@@ -2,11 +2,12 @@
 // and glass along them. Pure, tested.
 import { WALL_THICKNESS } from '../../core/constants'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
-import { levelIndex, stairClimb, wallsOnLevel } from '../../core/levels'
+import { levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
 import { stairArrival, stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Stair, Vec2, Void, Wall } from '../../core/types'
 import { wallReach } from '../../core/wallFaces'
 import { SLAB_PROUD, slabTest, stairHoles } from '../floors/slab'
+import { reachesAbove } from '../stairs/landing'
 
 export const POST_SIZE = 0.04
 export const POST_GAP_MAX = 1.2
@@ -156,17 +157,18 @@ const onEdges = ([a, b]: Run, edges: readonly [Vec2, Vec2][]) =>
  * spiral's last tread).
  */
 export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
-  if (!stair.railing) return []
+  // v13: a stair that ends short of the floor above cuts no hole, so it has no railing either.
+  if (!stair.railing || !reachesAbove(doc, stair)) return []
   const above = doc.levels[levelIndex(doc, stair.levelId) + 1]
   if (!above) return []
-  const climb = stairClimb(doc, stair.levelId)
+  const climb = stairRise(doc, stair)
   const nodes = stairFootprint(stair, climb)
   const arrival = stairArrival(stair, climb)
   const floor = slabTest(doc, above.id)
   const others = [
     ...Object.values(doc.stairs)
-      .filter((other) => other.levelId === stair.levelId && other.id !== stair.id)
-      .map((other) => stairFootprint(other, climb)),
+      .filter((other) => other.levelId === stair.levelId && other.id !== stair.id && reachesAbove(doc, other))
+      .map((other) => stairFootprint(other, stairRise(doc, other))),
     ...Object.values(doc.voids)
       .filter((v) => v.levelId === above.id)
       .map((v) => v.nodes),

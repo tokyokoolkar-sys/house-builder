@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { referenceHouses } from '../../dev/referenceHouses'
 import { makeSmooth } from './drawing'
 import { SelectedWallOptions } from './WallOptions'
 import { docWith } from './testDocs'
@@ -81,5 +82,17 @@ describe('makeSmooth', () => {
     makeSmooth('curve')
     expect(useHouse.getState().canUndo).toBe(false)
     expect(useHouse.getState().doc.walls.curve.bulge).toBe(0)
+  })
+})
+
+describe('Stands at on the wall card (SPEC v13 rule 10)', () => {
+  it('shows where the wall stands: 0.45 m on the split-house platform, 0.00 m on the floor', () => {
+    const doc = referenceHouses()['split-house']
+    const raised = Object.values(doc.walls).find((w) => w.base === 0.45)!
+    useHouse.getState().load(doc)
+    useUI.getState().setSelection({ kind: 'wall', id: raised.id })
+    expect(html()).toMatch(/aria-label="Stands at" value="0.45 m"/)
+    select()
+    expect(html()).toMatch(/aria-label="Stands at" value="0.00 m"/)
   })
 })

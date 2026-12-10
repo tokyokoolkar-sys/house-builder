@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { COLOR_INVALID } from '../../core/constants'
-import { useLevelPlace } from '../../core/levels'
+import { bottomOf, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
@@ -156,6 +156,8 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const cutHeight = useWallCutHeight(wallId)
   // An opening stands on its wall's level. Below the active level it answers only the select tool and the brush.
   const place = useLevelPlace(wall.levelId)
+  // v13: its sill counts from the wall's bottom, which may stand on a platform (SPEC v13 rule 11).
+  const base = place.base + bottomOf(wall)
   const inert = place.relation === 'below' && tool !== 'select' && tool !== 'paint'
   // Glass on a curve is bent along it, with the group left at the origin; anything else is flat on its chord.
   const bent = bendsWithWall(opening) && arcOf(wall) !== null
@@ -187,7 +189,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
       const from = pressedAt.current
       if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= CLICK_SLOP_PX) return
       pressedAt.current = null
-      const next = offsetUnderRay(wall, event.ray, place.base + centreHeight(opening))
+      const next = offsetUnderRay(wall, event.ray, base + centreHeight(opening))
       if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
       return
     }
@@ -227,7 +229,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   if (place.relation === 'above') return null
   return (
     <group
-      position={bent ? [0, place.base, 0] : [center.x, place.base, center.z]}
+      position={bent ? [0, base, 0] : [center.x, base, center.z]}
       rotation-y={bent ? 0 : rotationY}
       userData={pickData({ selection: { kind: 'opening', id } })}
     >

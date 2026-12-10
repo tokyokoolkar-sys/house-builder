@@ -2,7 +2,7 @@
 import type { HouseDoc, Id, Opening, Side, Vec2, Wall } from '../../core/types'
 import { followWall, onWallAt, reversedOnWall, shapesOn } from '../shapes/attach'
 import { arcLength, arcOf, liesAlong, tangentAt } from './arc'
-import { onLot, splitWall, splitWallsAlong, wallsMeeting } from './graph'
+import { keepInRepeats, onLot, splitWall, splitWallsAlong, wallsMeeting } from './graph'
 import { pointKey, samePoint } from './planar'
 import { wallThickness } from '../../core/wallFaces'
 
@@ -58,10 +58,10 @@ export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } 
   return pieces ?? { error: BLOCKED }
 }
 
-// v12: walls of another thickness, or off their lines differently, stay two walls.
+// v12: walls of another thickness, or off their lines differently, stay two walls; v13: so do walls of two bottoms.
 const sameFields = (p: Wall, q: Wall) =>
-  JSON.stringify([p.finish, p.band ?? null, p.height ?? null, p.heightTo ?? null, wallThickness(p), p.offset ?? 0]) ===
-  JSON.stringify([q.finish, q.band ?? null, q.height ?? null, q.heightTo ?? null, wallThickness(q), q.offset ?? 0])
+  JSON.stringify([p.finish, p.band ?? null, p.height ?? null, p.heightTo ?? null, wallThickness(p), p.offset ?? 0, p.base ?? 0]) ===
+  JSON.stringify([q.finish, q.band ?? null, q.height ?? null, q.heightTo ?? null, wallThickness(q), q.offset ?? 0, q.base ?? 0])
 
 /** Whether two walls meeting end to end at a point continue one line or one circle. */
 function continues(first: Wall, second: Wall): boolean {
@@ -123,6 +123,8 @@ export function healJoints(next: HouseDoc, points: readonly Vec2[]): void {
     const joined: Wall = { ...first, b: second.b, bulge: joinedBulge(first, second) }
     delete next.walls[second.id]
     next.walls[first.id] = joined
+    // A repeat that held the joined-in wall keeps the whole wall now (SPEC v13 rule 15).
+    keepInRepeats(next, second.id, [first.id])
     for (const o of firstOpenings) next.openings[o.id] = o
     for (const o of secondOpenings) next.openings[o.id] = { ...o, wallId: first.id, offset: o.offset + length }
     for (const shape of firstShapes) next.shapes[shape.id] = followWall(next, shape)

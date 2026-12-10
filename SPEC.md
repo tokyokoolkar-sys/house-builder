@@ -742,6 +742,48 @@ column and shape copies are drawn instanced.
     that follow a thick wall's face (they still sit as on a 15 cm wall), copies that count as walls for rooms
     and slabs, repeating cut shapes, height freedom, walking inside, cutting slabs and roofs.
 
+## v13: height freedom (grilled 2026-12-11, Q1–Q18 yes)
+
+Words: a level's **base** is where its floor is, in metres above the ground. An object's **bottom** is where it stands, in metres above its level's floor (0 = on the floor). A wall's **top** stays as v5 has it: metres above its level's floor.
+
+### Save v9 (phase A)
+
+1. `Level.base?`: metres above the ground, a multiple of 0.05. Absent = stacked: the level below's base + its height + `SLAB_THICKNESS` (the ground's is 0). `HouseDoc.levels` is always sorted by base, lowest first; ties are refused.
+2. `Wall.base?`, `Column.base?`, `Stair.base?`: the object's bottom, 0..`PLATFORM_HEIGHT_MAX`, a multiple of 0.05; absent or 0 = on the floor (0 is never stored).
+3. `FloorShape.height` may be negative on the ground level only, down to −`SUNKEN_DEPTH_MAX` (1.2 m); on any other level it stays 0..1.2.
+4. `Stair.climb?`: metres from the stair's bottom to its top, 0.15..(the room to the next level). Absent = up to the floor of the next level up (as v12).
+5. Versions 1–8 load unchanged (none of these fields). A save with levels out of order, two levels at one base, or a field out of range is refused like any bad save.
+
+### Levels at any height (track L)
+
+6. The level card gets "Starts at" (`NumberField`, 0.05 steps, shown "+1.50 m"). Its range: at least the level below's base + 0.5 m; at least the level two below's top + `SLAB_THICKNESS` (a level overlaps at most the one right below it); at most the level above's base − 0.5 m, and such that the level above still keeps its own rule. Pressing "+" adds a stacked level on top as today. Each change is one commit "Level height"; levels above that are stacked (no base) move with it, levels with a base stay.
+7. The level list on the left shows each level's base under its name ("+1.5 m", "G" for the ground) and stays in base order.
+8. A level's slab lies under its own rooms only (as today); walls of a level with a base stand on that base. Everything that asks for "the level below/above" gets it by base (phase A keeps the list sorted, so the list order is the base order).
+9. Tall walls (v5 `heightTo`) can only reach levels above by base, as today.
+
+### Standing on platforms (track P)
+
+10. A wall, column or stair drawn (or placed by the tool) with its foot on a platform gets `base` = that platform's height (the highest platform under the foot; a wall: under its middle). Its card gets "Stands at" (0..1.2, 0.05 steps, one commit "Stands at").
+11. A wall standing at b is drawn from b up to its top (`wallTop`, unchanged), so a wall on a platform is shorter; its openings' sills are measured from the wall's bottom, so they move up with it (a window keeps its distance above the platform). A wall whose bottom is at or above its top is refused ("A wall needs height").
+12. Raising, lowering or moving a platform carries the walls, columns and stairs standing on it (base equal to the platform's old height and foot on it) in the same commit.
+13. Walls join on plan as today whatever their bottoms; each keeps its own bottom and top (a step shows at the corner).
+14. Repeat "Up" (v12 rule 2) is offered for walls and columns: each copy's base rises by i × the step (refused past 1.2 m above the floor or into the level above).
+15. A repeat keeps a member wall that a wall tool splits or joins (the pieces become members), and drops members of a deleted level; a repeat left empty goes (v12 leftover e).
+
+### Floors and stairs (track F)
+
+16. A drawn floor on the ground level can go down to −1.2 m (its arrow and card field go below 0): it cuts a hole of its outline in the ground (the lot's top band and the bands below, to that depth); the hole's sides take the floor's `sideFinish`. Walls standing on it are not lowered in v13 (base stays ≥ 0).
+17. A stair rises from its bottom by `climb`. With no climb it goes to the next level's floor (as v12). When placed or moved so its head lands on a platform or a raised level's floor that is higher than its bottom and below the next level, its climb is set to reach it (one commit with the move). Its card gets "Climb" (0.05 m steps, at least `STAIR_CLIMB_MIN` 0.15 m). A platform less than 0.15 m above the stair's bottom is not a landing. A stair that ends below the next level's floor cuts no hole; one that reaches it cuts its hole as v12.
+18. A stair's hole is checked against the walls of the level it reaches: a wall of that level crossing the hole refuses the stair ("A wall upstairs stands over this stair") (v12 leftover a).
+
+### Small
+
+19. The wall thickness arrow points out of the outside face (dragging out makes the wall thicker, the outside face still stays put: the body grows inwards). (v12 leftover f, by the orchestrator.)
+
+### Not in v13
+
+Railings on raised edges; gable walls cut by the roof; sunken floors upstairs; walls standing below 0; keeping the outside face when a wall is thinned; reveals on curved walls; a preview while pulling a repeat's arrow; looks; walking inside.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).

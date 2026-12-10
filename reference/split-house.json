@@ -1,0 +1,542 @@
+{
+  "version": 9,
+  "levels": [
+    {
+      "id": "ground",
+      "height": 3
+    },
+    {
+      "id": "level-27",
+      "height": 2.6,
+      "base": 1.5
+    }
+  ],
+  "walls": {
+    "04498811-dd2b-412d-b297-c46ad5fbe86c": {
+      "id": "04498811-dd2b-412d-b297-c46ad5fbe86c",
+      "levelId": "ground",
+      "a": {
+        "x": -6,
+        "z": -4
+      },
+      "b": {
+        "x": 0,
+        "z": -4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "14c89dc1-a232-4e7b-bf80-0d2104ac62ac": {
+      "id": "14c89dc1-a232-4e7b-bf80-0d2104ac62ac",
+      "levelId": "ground",
+      "a": {
+        "x": 0,
+        "z": -4
+      },
+      "b": {
+        "x": 0,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      },
+      "heightTo": "level-27"
+    },
+    "e3f80a9e-071d-4ce3-ba75-baa495753aee": {
+      "id": "e3f80a9e-071d-4ce3-ba75-baa495753aee",
+      "levelId": "ground",
+      "a": {
+        "x": 0,
+        "z": 4
+      },
+      "b": {
+        "x": -6,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "437bf438-8843-4f08-ba96-b3eb7bccf43a": {
+      "id": "437bf438-8843-4f08-ba96-b3eb7bccf43a",
+      "levelId": "ground",
+      "a": {
+        "x": -6,
+        "z": 4
+      },
+      "b": {
+        "x": -6,
+        "z": -4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "e260c6c6-4faa-4c70-a9c4-7c76db980b45": {
+      "id": "e260c6c6-4faa-4c70-a9c4-7c76db980b45",
+      "levelId": "level-27",
+      "a": {
+        "x": 0,
+        "z": -4
+      },
+      "b": {
+        "x": 6,
+        "z": -4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "c561a509-23dc-464c-842c-5850cd6a170e": {
+      "id": "c561a509-23dc-464c-842c-5850cd6a170e",
+      "levelId": "level-27",
+      "a": {
+        "x": 6,
+        "z": -4
+      },
+      "b": {
+        "x": 6,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "a3ffae8c-5fdb-4666-95b8-6de4d5b103f2": {
+      "id": "a3ffae8c-5fdb-4666-95b8-6de4d5b103f2",
+      "levelId": "level-27",
+      "a": {
+        "x": 6,
+        "z": 4
+      },
+      "b": {
+        "x": 0,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "1ac6a502-e36d-448e-a546-0b0efb4993cf": {
+      "id": "1ac6a502-e36d-448e-a546-0b0efb4993cf",
+      "levelId": "ground",
+      "a": {
+        "x": -5,
+        "z": 2.5
+      },
+      "b": {
+        "x": -3,
+        "z": 2.5
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      },
+      "base": 0.45
+    }
+  },
+  "openings": {
+    "opening-28": {
+      "width": 0.9,
+      "height": 2.1,
+      "sill": 0,
+      "fill": "door",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-28",
+      "wallId": "e3f80a9e-071d-4ce3-ba75-baa495753aee",
+      "offset": 1.7999999999999998,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-29": {
+      "width": 0.8,
+      "height": 1.6,
+      "sill": 0.6,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 2
+      },
+      "id": "opening-29",
+      "wallId": "04498811-dd2b-412d-b297-c46ad5fbe86c",
+      "offset": 2.4000000000000004,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-30": {
+      "width": 0.8,
+      "height": 0.8,
+      "sill": 1.2,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-30",
+      "wallId": "e260c6c6-4faa-4c70-a9c4-7c76db980b45",
+      "offset": 3,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-31": {
+      "width": 0.9,
+      "height": 2.1,
+      "sill": 1.5,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 2
+      },
+      "id": "opening-31",
+      "wallId": "14c89dc1-a232-4e7b-bf80-0d2104ac62ac",
+      "offset": 2.8,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    }
+  },
+  "floors": {
+    "floor-32": {
+      "id": "floor-32",
+      "levelId": "ground",
+      "nodes": [
+        {
+          "x": -5.5,
+          "z": -3.5
+        },
+        {
+          "x": -2.5,
+          "z": -3.5
+        },
+        {
+          "x": -2.5,
+          "z": 0
+        },
+        {
+          "x": -5.5,
+          "z": 0
+        }
+      ],
+      "finish": {
+        "kind": "oak",
+        "color": "#be9060"
+      },
+      "height": -0.4,
+      "sideFinish": {
+        "kind": "plaster",
+        "color": "sand"
+      }
+    },
+    "floor-33": {
+      "id": "floor-33",
+      "levelId": "ground",
+      "nodes": [
+        {
+          "x": -5.5,
+          "z": 1.5
+        },
+        {
+          "x": -2.5,
+          "z": 1.5
+        },
+        {
+          "x": -2.5,
+          "z": 3.5
+        },
+        {
+          "x": -5.5,
+          "z": 3.5
+        }
+      ],
+      "finish": {
+        "kind": "stone",
+        "color": "#b7a68c"
+      },
+      "height": 0.45,
+      "sideFinish": {
+        "kind": "plaster",
+        "color": "sand"
+      }
+    }
+  },
+  "roofs": {
+    "roof-39": {
+      "id": "roof-39",
+      "levelId": "ground",
+      "nodes": [
+        {
+          "x": -6,
+          "z": -4
+        },
+        {
+          "x": 0,
+          "z": -4
+        },
+        {
+          "x": 0,
+          "z": 4
+        },
+        {
+          "x": -6,
+          "z": 4
+        }
+      ],
+      "bulges": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "style": "flat",
+      "pitchDeg": 35,
+      "pitchDegB": 35,
+      "ridgeAlongFirstEdge": true,
+      "overhangs": [
+        0.3,
+        0.3,
+        0.3,
+        0.3
+      ],
+      "baseOffset": 0,
+      "slabThickness": 0.2,
+      "slopes": {
+        "kind": "membrane",
+        "color": "#b9ab97"
+      },
+      "ends": {
+        "kind": "plaster",
+        "color": "#a0927f"
+      }
+    },
+    "roof-40": {
+      "id": "roof-40",
+      "levelId": "level-27",
+      "nodes": [
+        {
+          "x": 0,
+          "z": -4
+        },
+        {
+          "x": 6,
+          "z": -4
+        },
+        {
+          "x": 6,
+          "z": 4
+        },
+        {
+          "x": 0,
+          "z": 4
+        }
+      ],
+      "bulges": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "style": "flat",
+      "pitchDeg": 35,
+      "pitchDegB": 35,
+      "ridgeAlongFirstEdge": true,
+      "overhangs": [
+        0.3,
+        0.3,
+        0.3,
+        0.3
+      ],
+      "baseOffset": 0,
+      "slabThickness": 0.2,
+      "slopes": {
+        "kind": "membrane",
+        "color": "#b9ab97"
+      },
+      "ends": {
+        "kind": "plaster",
+        "color": "#a0927f"
+      }
+    }
+  },
+  "columns": {
+    "column-34": {
+      "id": "column-34",
+      "levelId": "ground",
+      "at": {
+        "x": 3,
+        "z": -3.9
+      },
+      "section": "square",
+      "width": 0.2,
+      "height": 1.3,
+      "finish": {
+        "kind": "metal",
+        "color": "#6e757d"
+      }
+    },
+    "column-35": {
+      "id": "column-35",
+      "levelId": "ground",
+      "at": {
+        "x": 3,
+        "z": 3.9
+      },
+      "section": "square",
+      "width": 0.2,
+      "height": 1.3,
+      "finish": {
+        "kind": "metal",
+        "color": "#6e757d"
+      }
+    },
+    "column-36": {
+      "id": "column-36",
+      "levelId": "ground",
+      "at": {
+        "x": 5.9,
+        "z": -3.9
+      },
+      "section": "square",
+      "width": 0.2,
+      "height": 1.3,
+      "finish": {
+        "kind": "metal",
+        "color": "#6e757d"
+      }
+    },
+    "column-37": {
+      "id": "column-37",
+      "levelId": "ground",
+      "at": {
+        "x": 5.9,
+        "z": 3.9
+      },
+      "section": "square",
+      "width": 0.2,
+      "height": 1.3,
+      "finish": {
+        "kind": "metal",
+        "color": "#6e757d"
+      }
+    }
+  },
+  "stairs": {
+    "stair-38": {
+      "id": "stair-38",
+      "levelId": "ground",
+      "at": {
+        "x": -2.6,
+        "z": -1.2
+      },
+      "dir": 0,
+      "width": 0.9,
+      "finish": {
+        "kind": "wood",
+        "color": "#be9060"
+      },
+      "railing": true
+    }
+  },
+  "voids": {},
+  "rooms": {},
+  "shapes": {},
+  "repeats": {},
+  "customColors": []
+}

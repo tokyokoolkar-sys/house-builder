@@ -20,17 +20,17 @@ export function KindTiles({ value, onChange }: { value: FloorFinishKind; onChang
   )
 }
 
-/** The platform height: `Flat` at 0, else metres, in 0.05 m stops up to 1.2 m. */
-export function HeightField({ value, onChange }: { value: number; onChange: (height: number) => void }) {
+/** The platform height: `Flat` at 0, else metres, in 0.05 m stops up to 1.2 m. v13: `min` is below 0 for a sunken floor on the ground. */
+export function HeightField({ value, onChange, min = 0 }: { value: number; onChange: (height: number) => void; min?: number }) {
   return (
     <OptionGroup label="Height">
       <NumberField
         label="Height"
         value={value}
-        rule={{ min: 0, max: PLATFORM_HEIGHT_MAX, step: PLATFORM_HEIGHT_STEP }}
+        rule={{ min, max: PLATFORM_HEIGHT_MAX, step: PLATFORM_HEIGHT_STEP }}
         format={formatPlatformHeight}
         onCommit={onChange}
-        onStep={(direction) => onChange(stepPlatformHeight(value, direction))}
+        onStep={(direction) => onChange(stepPlatformHeight(value, direction, min))}
       />
     </OptionGroup>
   )

@@ -174,3 +174,34 @@ describe('handlePlaneY', () => {
     expect(handlePlaneY(doc, doc.floors.a)).toBe(0)
   })
 })
+
+describe('sunken floors (v13): sides facing into the pit', () => {
+  it('sinks the sides from the bottom up to the top, facing in towards the square\'s middle', () => {
+    // The square winds anticlockwise, so its outward normal on the z = 0 edge is -z; a pit's walls face +z there.
+    const { positions, normals } = platformSides(square, 0, -0.4, true)
+    expect(positions[1]).toBeCloseTo(-0.4, 6)
+    expect(positions[4]).toBeCloseTo(-0.4, 6)
+    expect(positions[7]).toBe(0)
+    expect(positions[10]).toBe(0)
+    expect(Math.abs(normals[0])).toBeLessThan(1e-9)
+    expect(normals[1]).toBe(0)
+    expect(normals[2]).toBe(1)
+  })
+
+  it('leaves a raised platform\'s sides as they were: outward, from the level floor up', () => {
+    const { normals } = platformSides(square, 0.45)
+    expect([normals[0], normals[1], normals[2]]).toEqual([0, 0, -1])
+  })
+})
+
+describe('stepPlatformHeight below flat (v13)', () => {
+  it('steps down through flat to the sunken depth on the ground', () => {
+    expect(stepPlatformHeight(0, -1, -1.2)).toBe(-0.05)
+    expect(stepPlatformHeight(-1.2, -1, -1.2)).toBe(-1.2)
+    expect(stepPlatformHeight(-0.4, 1, -1.2)).toBe(-0.35)
+  })
+
+  it('stops at flat when no minimum is given (every other level)', () => {
+    expect(stepPlatformHeight(0, -1)).toBe(0)
+  })
+})

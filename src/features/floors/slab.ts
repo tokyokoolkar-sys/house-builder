@@ -5,9 +5,10 @@ import { ShapeUtils, Vector2 } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
 import { wallSides } from '../../core/wallFaces'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
-import { levelIndex, stairClimb, wallsOnLevel } from '../../core/levels'
+import { levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { reachesAbove } from '../stairs/landing'
 import { polyline } from '../walls/arc'
 import { roomsFor } from '../walls/useRooms'
 
@@ -31,7 +32,7 @@ const STEP_BELOW = Math.SQRT1_2
  * two edges at a shallow corner move by different amounts their lines meet far off (or never), so
  * the corner becomes a square step between the two instead.
  */
-function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
+export function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
   const way = Math.sign(signedArea(ring))
   const normals = ring.map((p, i) => {
     const q = ring[(i + 1) % ring.length]
@@ -206,14 +207,17 @@ export function slabTest(doc: HouseDoc, levelId: Id): (p: Vec2) => boolean {
   return (p) => !holes.some((hole) => pointInPolygon(p, hole)) && outlines.some((outline) => pointInPolygon(p, outline))
 }
 
-/** What the stairs of the level below cut out of this level's slabs. */
+/**
+ * What the stairs of the level below cut out of this level's slabs: only those whose top reaches this floor (v13
+ * rule 17). A stair that ends short of it cuts nothing; each cut is as tall as the stair rises.
+ */
 export function stairHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
   const index = levelIndex(doc, levelId)
   if (index < 1) return []
   const below = doc.levels[index - 1]
   return Object.values(doc.stairs)
-    .filter((stair) => stair.levelId === below.id)
-    .map((stair) => stairFootprint(stair, stairClimb(doc, below.id)))
+    .filter((stair) => stair.levelId === below.id && reachesAbove(doc, stair))
+    .map((stair) => stairFootprint(stair, stairRise(doc, stair)))
 }
 
 /** Everything cut out of this level's slabs: the stair holes from below and the level's own voids. */

@@ -2,20 +2,23 @@
 import { create } from 'zustand'
 import { shapePlanCorners } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
-import { SLAB_THICKNESS } from './constants'
 import { clipShapes, extractGroup, insertClip, isEmptyClip, type Clip, type InsertOptions, type Placement } from './group'
+import { levelIndex, stairRise } from './levels'
+import { withRiders } from './standing'
 import { stairFootprint } from './stairs'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Selection, Stair, Vec2 } from './types'
 import { useUI } from './ui'
 
 /**
- * The corners a stair covers, its climb measured as stairClimb does (the level and its slab), so that a stair
- * turns about the middle of what it covers, not about its foot. A stair whose level the clip lacks gives its foot.
+ * The corners a stair covers, its climb measured as stairRise does (v13: its own climb, else up to the next level's
+ * floor from its bottom), so that a stair turns about the middle of what it covers, not about its foot. A stair
+ * whose level the clip or the house lacks gives its foot.
  */
 function stairCorners(clip: Clip, stair: Stair): Vec2[] {
-  const level = clip.levels.find((one) => one.id === stair.levelId)
-  return level ? stairFootprint(stair, level.height + SLAB_THICKNESS) : [stair.at]
+  const { doc } = useHouse.getState()
+  const known = clip.levels.some((one) => one.id === stair.levelId) && levelIndex(doc, stair.levelId) >= 0
+  return known ? stairFootprint(stair, stairRise(doc, stair)) : [stair.at]
 }
 
 /** Every point of the clip's plan: wall curves, outlines, column feet, stair footprints, room pins, the boxes round shapes. */
@@ -63,8 +66,19 @@ export function commitClip(verb: string, clip: Clip, placement: Placement, optio
 /** The selected objects, copied out (walls with their openings). */
 export const selectedClip = () => extractGroup(useHouse.getState().doc, useUI.getState().selected)
 
-/** Moves the group by `offset`, all or nothing. */
-export const moveGroup = (offset: Vec2) => commitClip('Move', selectedClip().clip, { centre: { x: 0, z: 0 }, offset }, { replace: true })
+/**
+ * What a move takes along: the selection, and for a lone platform what stands on it (SPEC v13 rule 12), as if it were
+ * selected too.
+ */
+export const movingClip = (doc: HouseDoc, selected: readonly Selection[]): Clip => extractGroup(doc, withRiders(doc, selected)).clip
+
+/** Moves the group by `offset`, all or nothing. A lone platform stays the selection when it carried others. */
+export function moveGroup(offset: Vec2): boolean {
+  const { selected } = useUI.getState()
+  const moved = commitClip('Move', movingClip(useHouse.getState().doc, selected), { centre: { x: 0, z: 0 }, offset }, { replace: true })
+  if (moved && selected.length === 1 && selected[0].kind === 'floor') useUI.getState().setSelected([...selected])
+  return moved
+}
 
 /** Turns the group about its footprint's centre; positive turns +x toward +z. */
 export function rotateGroup(angle: number): boolean {

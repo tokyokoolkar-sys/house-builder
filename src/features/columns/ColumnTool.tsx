@@ -4,13 +4,14 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { COLOR_POP } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
+import { putBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
-import type { Vec2 } from '../../core/types'
+import type { Column, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { ColumnGeometry } from './ColumnMeshes'
-import { snapColumnPoint, visibleHeight } from './columnRules'
+import { placedColumn, snapColumnPoint, visibleHeight } from './columnRules'
 import { DEFAULT_FINISH } from '../../core/finishes'
 
 /** A left click that travelled further than this was a camera drag, not a placement. */
@@ -39,21 +40,17 @@ export function ColumnTool() {
       const { section, width, height } = useUI.getState().columnSettings
       const id = crypto.randomUUID()
       const levelId = currentLevel().id
-      const at = snapColumnPoint(point, useHouse.getState().doc, levelId, width, {
+      const { doc } = useHouse.getState()
+      const at = snapColumnPoint(point, doc, levelId, width, {
         radius: radiusAt(point.x, active.base, point.z),
         y: active.base,
         ctrlKey: event.nativeEvent.ctrlKey,
       })
+      const fitted = placedColumn(doc, levelId, at, height)
       useHouse.getState().commit('Place column', (draft) => {
-        draft.columns[id] = {
-          id,
-          levelId,
-          at,
-          section,
-          width,
-          height,
-          finish: DEFAULT_FINISH.steel(),
-        }
+        const column: Column = { id, levelId, at, section, width, height: fitted.height, finish: DEFAULT_FINISH.steel() }
+        putBase(column, fitted.base)
+        draft.columns[id] = column
       })
       clearSnapMark()
     },
@@ -83,9 +80,11 @@ export function ColumnTool() {
   })
 
   if (!cursor) return null
-  const height = visibleHeight(settings.height, cutaway, true)
+  // The ghost stands where the column would: on the platform under it, as tall as it could be there.
+  const fitted = placedColumn(useHouse.getState().doc, active.id, cursor, settings.height)
+  const height = visibleHeight(fitted.height, cutaway, true)
   return (
-    <mesh position={[cursor.x, active.base + height / 2, cursor.z]} raycast={noRaycast}>
+    <mesh position={[cursor.x, active.base + fitted.base + height / 2, cursor.z]} raycast={noRaycast}>
       <ColumnGeometry section={settings.section} width={settings.width} height={height} />
       <meshStandardMaterial color={COLOR_POP} transparent opacity={GHOST_OPACITY} depthWrite={false} />
     </mesh>

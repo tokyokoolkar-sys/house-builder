@@ -2,7 +2,7 @@
 // widens the stair on that side only (the other stays put, so the foot's middle moves by half the change).
 // The drag shows through the stair drag store; one commit on release, through the stair rules.
 import { STAIR_WIDTH_MAX, STAIR_WIDTH_MIN } from '../../core/constants'
-import { useLevelPlace } from '../../core/levels'
+import { bottomOf, stairRise, useLevelPlace } from '../../core/levels'
 import { STAIR_TREAD } from '../../core/constants'
 import { stairDirection, stairPlan } from '../../core/stairs'
 import { useHouse } from '../../core/store'
@@ -18,7 +18,10 @@ import { STAIR_REFUSED, stairProblem } from './stairRules'
 export function StairArrows({ stair }: { stair: Stair }) {
   // While an arrow is dragged, the arrows go with the dragged stair.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
-  const { base, climb, relation } = useLevelPlace(stair.levelId)
+  const { base, relation } = useLevelPlace(stair.levelId)
+  // v13: the stair's own rise, from its bottom.
+  const climb = useHouse((s) => stairRise(s.doc, drawn))
+  const bottom = base + bottomOf(drawn)
   // v12: beside the first flight; a spiral has none, and takes its width from the card.
   const first = stairPlan(drawn, climb).flights[0]
   if (relation !== 'active' || !first) return null
@@ -31,7 +34,7 @@ export function StairArrows({ stair }: { stair: Stair }) {
       name={side}
       at={{
         x: drawn.at.x + along.x * (length / 2) + right.x * sign * (drawn.width / 2),
-        y: base + climb / 2,
+        y: bottom + climb / 2,
         z: drawn.at.z + along.z * (length / 2) + right.z * sign * (drawn.width / 2),
       }}
       direction={{ x: right.x * sign, y: 0, z: right.z * sign }}

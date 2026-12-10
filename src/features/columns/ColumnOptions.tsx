@@ -1,6 +1,8 @@
 // The column cards: the tool's card sets what the tool places; a selected column's card edits that column.
 import { COLUMN_HEIGHT_MAX, COLUMN_HEIGHT_MIN, COLUMN_SECTIONS, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN } from '../../core/constants'
 import { columnPart } from '../../core/finishEdit'
+import { bottomOf } from '../../core/levels'
+import { setBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { ColumnSection, Id } from '../../core/types'
 import { useUI, type ColumnSettings } from '../../core/ui'
@@ -8,13 +10,23 @@ import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { shownHeight } from '../walls/wallHeight'
-import { stepColumnHeight, stepColumnWidth } from './columnRules'
+import { columnHeightMax, stepColumnHeight, stepColumnWidth } from './columnRules'
+import { StandsAt } from '../walls/StandsAt'
 import './columns.css'
 
 const SECTION_LABELS: Record<ColumnSection, string> = { square: 'Square', round: 'Round' }
 
 /** The fields both cards share. Only where a change goes differs between the two cards. */
-function ColumnFields({ value, onChange }: { value: ColumnSettings; onChange: (patch: Partial<ColumnSettings>) => void }) {
+function ColumnFields({
+  value,
+  onChange,
+  heightMax = COLUMN_HEIGHT_MAX,
+}: {
+  value: ColumnSettings
+  onChange: (patch: Partial<ColumnSettings>) => void
+  /** v13: a column on a platform stops at its level's wall top */
+  heightMax?: number
+}) {
   return (
     <>
       <OptionGroup label="Section">
@@ -38,10 +50,10 @@ function ColumnFields({ value, onChange }: { value: ColumnSettings; onChange: (p
         <NumberField
           label="Height"
           value={value.height}
-          rule={{ min: COLUMN_HEIGHT_MIN, max: COLUMN_HEIGHT_MAX, step: METRE_STEPS.step }}
+          rule={{ min: COLUMN_HEIGHT_MIN, max: heightMax, step: METRE_STEPS.step }}
           format={shownHeight}
           onCommit={(height) => onChange({ height })}
-          onStep={(direction) => onChange({ height: stepColumnHeight(value.height, direction) })}
+          onStep={(direction) => onChange({ height: stepColumnHeight(value.height, direction, heightMax) })}
         />
       </OptionGroup>
     </>
@@ -64,7 +76,8 @@ function editColumn(id: Id, patch: Partial<ColumnSettings>): void {
   const house = useHouse.getState()
   const current = house.doc.columns[id]
   if (!current) return
-  const next = { section: patch.section ?? current.section, width: patch.width ?? current.width, height: patch.height ?? current.height }
+  const height = Math.min(patch.height ?? current.height, columnHeightMax(house.doc, current))
+  const next = { section: patch.section ?? current.section, width: patch.width ?? current.width, height }
   if (next.section === current.section && next.width === current.width && next.height === current.height) return
   house.commit('Edit column', (draft) => {
     const target = draft.columns[id]
@@ -78,10 +91,12 @@ function editColumn(id: Id, patch: Partial<ColumnSettings>): void {
 export function SelectedColumnOptions() {
   const id = useUI((s) => (s.selection?.kind === 'column' ? s.selection.id : undefined))
   const column = useHouse((s) => (id ? s.doc.columns[id] : undefined))
+  const heightMax = useHouse((s) => (column ? columnHeightMax(s.doc, column) : COLUMN_HEIGHT_MAX))
   if (!column) return null
   return (
     <>
-      <ColumnFields value={column} onChange={(patch) => editColumn(column.id, patch)} />
+      <ColumnFields value={column} heightMax={heightMax} onChange={(patch) => editColumn(column.id, patch)} />
+      <StandsAt value={bottomOf(column)} onCommit={(base) => setBase('column', column.id, base)} />
       <FinishPicker key={column.id} parts={[{ key: 'column', label: 'Column', part: columnPart(column.id) }]} />
     </>
   )

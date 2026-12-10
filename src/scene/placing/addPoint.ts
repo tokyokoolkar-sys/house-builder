@@ -76,11 +76,13 @@ export function addWallPoint(wallId: Id, p: Vec2): void {
   const snapped = along <= length / 2 ? step(along) : length - step(length - along)
   if (snapped < WALL_STEP / 2 || snapped > length - WALL_STEP / 2) return
 
-  const next: HouseDoc = { ...doc, walls: { ...doc.walls }, openings: { ...doc.openings }, shapes: { ...doc.shapes } }
+  const next: HouseDoc = { ...doc, walls: { ...doc.walls }, openings: { ...doc.openings }, shapes: { ...doc.shapes }, repeats: structuredClone(doc.repeats) }
   if (!splitWall(next, wall, [pointAt(wall, snapped)])) return useUI.getState().toast(BLOCKED)
   commit('Add point', (draft) => {
     draft.walls = structuredClone(next.walls)
     draft.openings = structuredClone(next.openings)
     draft.shapes = structuredClone(next.shapes)
+    // v13: a split member wall stays in its repeat.
+    draft.repeats = next.repeats
   })
 }

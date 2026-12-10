@@ -2,7 +2,7 @@
 // deeper than it, so that it opens both faces, attached. Solids, and the other kinds, never snap to a wall.
 import { WALL_THICKNESS } from '../../core/constants'
 import { wallThickness } from '../../core/wallFaces'
-import { wallTop } from '../../core/levels'
+import { bottomOf, wallTop } from '../../core/levels'
 import { shapeStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id } from '../../core/types'
@@ -27,7 +27,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 /**
  * The attached cut box a click at `hit` on a wall (`y` from its floor) places: 1 m wide and high, its centre under
  * the pointer along the wall and in height, both snapped to `step` (along from the wall's a end), the box kept
- * within the wall's length and between its floor and its top. Null when the wall is not in the house.
+ * within the wall's length and between its bottom (v13: on a platform) and its top. Null when the wall is not in the house.
  */
 export function wallSnapBox(doc: HouseDoc, hit: WallHit, id: Id, step: number): FreeShape | null {
   const wall = Object.hasOwn(doc.walls, hit.wallId) ? doc.walls[hit.wallId] : undefined
@@ -36,7 +36,8 @@ export function wallSnapBox(doc: HouseDoc, hit: WallHit, id: Id, step: number): 
   const length = arcLength(wall)
   // A wall shorter than the box holds it in its middle.
   const offset = length <= size.x ? length / 2 : clamp(snapTo(hit.along, step), size.x / 2, length - size.x / 2)
-  const lift = clamp(snapTo(hit.y - size.y / 2, step), 0, Math.max(0, wallTop(doc, wall) - size.y))
+  const bottom = bottomOf(wall)
+  const lift = clamp(snapTo(hit.y - size.y / 2, step), bottom, Math.max(bottom, wallTop(doc, wall) - size.y))
   return followWall(doc, {
     ...newShape(id, wall.levelId, 'box', 'cut', { x: 0, z: 0 }),
     lift,

@@ -1,6 +1,6 @@
 // The heights a selected wall can take (v5 tall walls): from its level's wall height up to the
 // top of the stack, in tenths of a metre, stopping exactly at every level top on the way.
-import { WALL_HEIGHT_STEP } from '../../core/constants'
+import { SLAB_THICKNESS, WALL_HEIGHT_STEP } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -12,12 +12,16 @@ import { raiseWall } from './graph'
 const SAME = 1e-6
 const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6
 
-/** The level tops above the wall's own level, in metres from the wall's floor, lowest first. */
+/**
+ * The level tops above the wall's own level (by base), in metres from the wall's floor, lowest first. v13: a level
+ * starting at a height of its own can reach higher than the one over it, so the tops are sorted, not taken in order.
+ */
 function stops(doc: HouseDoc, wall: Wall): { levelId: Id; height: number }[] {
   const base = levelBase(doc, wall.levelId)
   return doc.levels
     .slice(levelIndex(doc, wall.levelId) + 1)
     .map(({ id }) => ({ levelId: id, height: tidy(levelTop(doc, id) - base) }))
+    .sort((p, q) => p.height - q.height)
 }
 
 /** The lowest and highest the wall can be: its level's wall height, and up to the top of the stack. */
@@ -29,12 +33,14 @@ export const heightRange = (doc: HouseDoc, wall: Wall): [min: number, max: numbe
 /**
  * The heights inside a slab: from a level's wall top up to the floor of the level above it (v6), as
  * metres from the wall's floor. A wall ending there would end inside the slab, so the stepper hops over.
+ * v13: a level with a base of its own has its slab right under its floor, wherever the level below ends.
  */
 function slabZones(doc: HouseDoc, wall: Wall): { from: number; to: number }[] {
   const base = levelBase(doc, wall.levelId)
-  return doc.levels.slice(levelIndex(doc, wall.levelId) + 1).map(({ id }, i, above) => {
+  return doc.levels.slice(levelIndex(doc, wall.levelId) + 1).map(({ id, base: own }, i, above) => {
     const below = above[i - 1]?.id ?? wall.levelId
-    return { from: tidy(levelTop(doc, below) - base), to: tidy(levelBase(doc, id) - base) }
+    const from = own === undefined ? levelTop(doc, below) : levelBase(doc, id) - SLAB_THICKNESS
+    return { from: tidy(from - base), to: tidy(levelBase(doc, id) - base) }
   })
 }
 
@@ -165,5 +171,7 @@ export function setWallHeight(id: Id, height: number): void {
     draft.walls = plan.doc.walls
     draft.openings = plan.doc.openings
     draft.shapes = plan.doc.shapes
+    // v13: a split member wall stays in its repeat.
+    draft.repeats = plan.doc.repeats
   })
 }
