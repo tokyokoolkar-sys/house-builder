@@ -4,6 +4,7 @@ import { WALL_THICKNESS } from '../../core/constants'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Vec2, Void, Wall } from '../../core/types'
+import { wallReach } from '../../core/wallFaces'
 import { SLAB_PROUD, slabTest, stairHoles } from '../floors/slab'
 
 export const POST_SIZE = 0.04
@@ -64,7 +65,7 @@ export function railingRuns(nodes: readonly Vec2[], walls: readonly Wall[]): Run
 }
 
 /** how far past the edge the floor is looked for: past a wall the void runs along (slabHoles), and a little more */
-const BEYOND = WALL_THICKNESS / 2 + SLAB_PROUD + 0.03
+const beyondWalls = (walls: readonly Wall[]) => Math.max(WALL_THICKNESS / 2, ...walls.map(wallReach)) + SLAB_PROUD + 0.03
 /** just past the edge, where another hole would already have begun */
 const NEAR = 0.005
 /** the step a run is walked in to find where floor starts and stops; each change is then halved down to SLACK */
@@ -79,6 +80,7 @@ export function guarded(
   inside: readonly Vec2[],
   floor: (p: Vec2) => boolean,
   open: (p: Vec2) => boolean = () => false,
+  beyond = beyondWalls([]),
 ): Run[] {
   const [a, b] = run
   const length = distance(a, b)
@@ -90,7 +92,7 @@ export function guarded(
     const at = (d: number) => ({ x: p.x + way * n.x * d, z: p.z + way * n.z * d })
     // Right past the edge no other hole may start (a void however thin, a stair hole), and
     // further out, past any wall the void runs along, there must be floor.
-    return !open(at(NEAR)) && floor(at(BEYOND))
+    return !open(at(NEAR)) && floor(at(beyond))
   }
   const steps = Math.max(1, Math.ceil(length / WALK))
   const parts: [number, number][] = []
@@ -124,7 +126,12 @@ export function voidRuns(doc: HouseDoc, shape: Void): Run[] {
   const floor = slabTest(doc, shape.levelId)
   const others = [...stairHoles(doc, shape.levelId), ...Object.values(doc.voids).filter((v) => v.levelId === shape.levelId && v.id !== shape.id).map((v) => v.nodes)]
   const open = (p: Vec2) => others.some((hole) => pointInPolygon(p, hole))
-  return railingRuns(shape.nodes, wallsOnLevel(doc, shape.levelId)).flatMap((run) => guarded(run, shape.nodes, floor, open))
+  const walls = wallsOnLevel(doc, shape.levelId)
+  // v12: past the thickest wall the void could run along.
+  const index = doc.levels.findIndex((level) => level.id === shape.levelId)
+  const below = index > 0 ? wallsOnLevel(doc, doc.levels[index - 1].id) : []
+  const beyond = beyondWalls([...walls, ...below])
+  return railingRuns(shape.nodes, walls).flatMap((run) => guarded(run, shape.nodes, floor, open, beyond))
 }
 
 /** A box lying along a run: its middle, its length, and the turn about y that points it there. */

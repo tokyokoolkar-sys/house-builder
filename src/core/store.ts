@@ -6,6 +6,7 @@ import { emptyDoc } from './doc'
 import { isSimplePolygon } from './geometry'
 import type { HouseDoc, Id, Selection, ShapeKind } from './types'
 import { useUI } from './ui'
+import { assertNoVirtual } from './virtual'
 
 interface HistoryEntry {
   /** what the commit did, e.g. "Delete wall" */
@@ -65,6 +66,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     // Published docs are never mutated: the change happens on a copy.
     const draft = structuredClone(doc)
     mutate(draft)
+    // v12: copies are shown, never stored.
+    if (import.meta.env.DEV) assertNoVirtual(draft)
     // A change that changes nothing (a shape turned that its wall holds, say) is no undo step.
     if (JSON.stringify(draft) === JSON.stringify(doc)) return
     const entry = { label, doc: structuredClone(doc) }

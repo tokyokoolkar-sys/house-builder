@@ -14,7 +14,7 @@ import { useEditing, useUI } from '../../core/ui'
 import { isAttached, type Attached } from './attach'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { shapeLocalGeometry, shapePose } from './geometry'
-import { pushed, pushShape, pushValue } from './push'
+import { onWallOf, pushed, pushShape, pushValue } from './push'
 import { PushArrow } from './PushArrow'
 import { ShapeGhost } from './ShapeGhost'
 import { slid, slideGrip, type SlideGrip } from './slide'
@@ -24,7 +24,7 @@ const CLICK_SLOP_PX = 4
 function PrismPush({ shape }: { shape: FreeShape }) {
   const doc = useHouse((s) => s.doc)
   const [held, setHeld] = useState<number | null>(null)
-  const onWall = shape.attach !== undefined
+  const onWall = onWallOf(doc, shape)
   const pose = useMemo(() => shapePose(doc, shape), [doc, shape])
   const centre = useMemo(() => new Vector3(0, shape.size.y / 2, 0).applyMatrix4(pose), [pose, shape.size.y])
   const out = useMemo(() => new Vector3(0, 0, 1).transformDirection(pose), [pose])

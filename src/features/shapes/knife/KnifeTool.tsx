@@ -59,7 +59,7 @@ export function KnifeTool() {
   const face = useMemo(() => (outline ? faceOf(doc, outline.face) : cursor ? faceOf(doc, cursor.face) : null), [doc, outline, cursor])
   // The prism the held arrow would make, for its preview.
   const preview = useMemo(() => {
-    const result = push === null ? null : pushed(push, true)
+    const result = push === null || !face ? null : pushed(push, face.thickness)
     return outline && face && result ? knifePrism(doc, face, outline.points, result, 'knife-preview') : null
   }, [doc, outline, face, push])
   // The cut follows the push as it is held (SPEC v10 Q18).
@@ -82,7 +82,7 @@ export function KnifeTool() {
           centre={{ x: centre[0], y: centre[1], z: centre[2] }}
           out={{ x: face.out.x, y: 0, z: face.out.z }}
           value={0}
-          onWall
+          onWall={face.thickness}
           held={push}
           onDrag={(value) => useKnife.setState({ push: value })}
           onEnd={knifePush}

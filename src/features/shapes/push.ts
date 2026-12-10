@@ -1,11 +1,12 @@
 // Push (SPEC v10 Q16): one arrow out of a wall face sets a prism's depth by a signed value, out of the face for a
 // solid, into it for a cut. Pure, apart from the commit at the end.
-import { SHAPE_SIZE_MIN, WALL_THICKNESS } from '../../core/constants'
+import { SHAPE_SIZE_MIN } from '../../core/constants'
 import { useHouse } from '../../core/store'
-import type { FreeShape, Id, ShapeMode } from '../../core/types'
+import type { FreeShape, HouseDoc, Id, ShapeMode } from '../../core/types'
+import { wallThickness } from '../../core/wallFaces'
 import type { ValueRule } from '../../scene/arrowMath'
 import { formatMetres } from '../walls/label'
-import { THROUGH_DEPTH } from './wallSnap'
+import { throughDepth } from './wallSnap'
 
 /** the furthest a solid stands out of its face, metres; also how deep a cut on no wall can go */
 export const PUSH_OUT_MAX = 2
@@ -17,6 +18,8 @@ const PUSH_STEPS = { step: 0.01, fineStep: 0.001 } as const
 export interface Pushed {
   mode: ShapeMode
   /** metres, out of the face for a solid, into it for a cut */
+  /** right through the wall */
+  through?: boolean
   depth: number
 }
 
@@ -26,19 +29,29 @@ export interface Pushed {
  * it goes right through (a little past the far face, so the hole opens cleanly). `onWall` is false for a prism
  * that has been detached: there is no wall to go through.
  */
-export function pushed(value: number, onWall: boolean): Pushed | null {
+export function pushed(value: number, onWall: OnWall): Pushed | null {
   if (Math.abs(value) < SHAPE_SIZE_MIN) return null
   if (value > 0) return { mode: 'solid', depth: Math.min(value, PUSH_OUT_MAX) }
   const depth = -value
-  if (!onWall) return { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX) }
+  if (onWall === false) return { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX) }
+  const full = throughDepth(onWall)
   // The slack keeps a snapped 0.14 from missing the snap on float noise.
-  const through = depth >= THROUGH_DEPTH - THROUGH_SNAP - 1e-9
-  return { mode: 'cut', depth: through ? THROUGH_DEPTH : Math.min(depth, WALL_THICKNESS) }
+  const through = depth >= full - THROUGH_SNAP - 1e-9
+  return through ? { mode: 'cut', depth: full, through } : { mode: 'cut', depth: Math.min(depth, onWall) }
+}
+
+/** The thickness of the wall a prism is on (v12: each wall its own), or false on no wall. */
+export type OnWall = number | false
+
+/** What `pushed` takes for a shape: its wall's thickness while attached. */
+export const onWallOf = (doc: HouseDoc, shape: FreeShape): OnWall => {
+  const wall = shape.attach && doc.walls[shape.attach.wallId]
+  return wall ? wallThickness(wall) : false
 }
 
 /** How far the arrow goes: 2 m out; in, right through the wall, or 2 m for a prism on no wall. */
-export const pushRule = (onWall: boolean): ValueRule => ({
-  min: onWall ? -THROUGH_DEPTH : -PUSH_OUT_MAX,
+export const pushRule = (onWall: OnWall): ValueRule => ({
+  min: onWall !== false ? -throughDepth(onWall) : -PUSH_OUT_MAX,
   max: PUSH_OUT_MAX,
   ...PUSH_STEPS,
 })
@@ -50,7 +63,7 @@ export const pushValue = (shape: FreeShape): number => (shape.mode === 'solid' ?
 export function pushLabel(result: Pushed | null): string {
   if (!result) return 'Nothing'
   if (result.mode === 'solid') return `Out ${formatMetres(result.depth)}`
-  return result.depth === THROUGH_DEPTH ? 'Through' : `In ${formatMetres(result.depth)}`
+  return result.through ? 'Through' : `In ${formatMetres(result.depth)}`
 }
 
 /**
@@ -61,7 +74,7 @@ export function pushShape(id: Id, value: number): boolean {
   const house = useHouse.getState()
   const shape = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
   if (shape?.kind !== 'prism') return false
-  const result = pushed(value, shape.attach !== undefined)
+  const result = pushed(value, onWallOf(house.doc, shape))
   if (!result || (result.mode === shape.mode && result.depth === shape.size.z)) return false
   house.commit('Push', (draft) => {
     draft.shapes[id].mode = result.mode

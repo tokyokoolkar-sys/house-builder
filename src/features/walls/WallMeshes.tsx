@@ -5,6 +5,7 @@ import { SLAB_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { Id, Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
@@ -101,9 +102,9 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
 const MemoWallMesh = memo(WallMesh, (before, after) => JSON.stringify(before) === JSON.stringify(after))
 
 export function WallMeshes() {
-  const walls = useHouse((s) => s.doc.walls)
-  const openings = useHouse((s) => s.doc.openings)
-  const levels = useHouse((s) => s.doc.levels)
+  const walls = useView((v) => v.walls)
+  const openings = useView((v) => v.openings)
+  const levels = useView((v) => v.levels)
   const activeId = useUI((s) => s.activeLevelId)
   // Only walls and levels shape the bands; reading the doc here keeps other changes from recomputing them.
   const bands = useMemo(() => wallBands({ ...useHouse.getState().doc, walls, levels }, activeId), [walls, levels, activeId])

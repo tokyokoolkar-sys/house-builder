@@ -1,6 +1,7 @@
 // A Cut box placed over a wall drops into it (SPEC v10 Q13): along the wall, centred in its thickness and a little
 // deeper than it, so that it opens both faces, attached. Solids, and the other kinds, never snap to a wall.
 import { WALL_THICKNESS } from '../../core/constants'
+import { wallThickness } from '../../core/wallFaces'
 import { wallTop } from '../../core/levels'
 import { shapeStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
@@ -14,7 +15,9 @@ import { NEW_SHAPE_SIZE, newShape } from './shapeRules'
 /** a wall-snapped box reaches this far past each face of the wall, so the hole it opens keeps no skin */
 const FACE_CLEARANCE = 0.01
 /** how deep a box dropped into a wall is: right through it (rounded, so that it reads 0.17, not 0.16999999999999998) */
-export const THROUGH_DEPTH = Math.round((WALL_THICKNESS + 2 * FACE_CLEARANCE) * 1e9) / 1e9
+export const throughDepth = (thickness: number = WALL_THICKNESS) => Math.round((thickness + 2 * FACE_CLEARANCE) * 1e9) / 1e9
+/** today's wall: 0.17 */
+export const THROUGH_DEPTH = throughDepth()
 
 /** The nearest multiple of `step`, rounded to the nanometre so that 0.1 steps stay exact; never -0. */
 export const snapTo = (metres: number, step: number): number => Math.round(Math.round(metres / step) * step * 1e9) / 1e9 + 0
@@ -29,7 +32,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 export function wallSnapBox(doc: HouseDoc, hit: WallHit, id: Id, step: number): FreeShape | null {
   const wall = Object.hasOwn(doc.walls, hit.wallId) ? doc.walls[hit.wallId] : undefined
   if (!wall) return null
-  const size = { x: NEW_SHAPE_SIZE, y: NEW_SHAPE_SIZE, z: THROUGH_DEPTH }
+  const size = { x: NEW_SHAPE_SIZE, y: NEW_SHAPE_SIZE, z: throughDepth(wallThickness(wall)) }
   const length = arcLength(wall)
   // A wall shorter than the box holds it in its middle.
   const offset = length <= size.x ? length / 2 : clamp(snapTo(hit.along, step), size.x / 2, length - size.x / 2)

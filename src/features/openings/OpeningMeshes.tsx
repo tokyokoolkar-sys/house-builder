@@ -5,6 +5,7 @@ import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { COLOR_INVALID } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
@@ -248,8 +249,8 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
 }
 
 export function OpeningMeshes() {
-  const openings = useHouse((s) => s.doc.openings)
-  const walls = useHouse((s) => s.doc.walls)
+  const openings = useView((v) => v.openings)
+  const walls = useView((v) => v.walls)
   const selection = useUI((s) => s.selection)
   const tool = useUI((s) => s.tool)
 

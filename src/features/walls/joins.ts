@@ -1,6 +1,7 @@
 // How wall ends are cut where walls meet at any angle, straight or curved.
 // Everything here is on the x/z plane, seen from above.
 import { SLAB_THICKNESS, WALL_THICKNESS } from '../../core/constants'
+import { wallReach, wallSides, wallThickness } from '../../core/wallFaces'
 import { distance } from '../../core/geometry'
 import { levelBase, levelIndex, wallTop } from '../../core/levels'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
@@ -33,9 +34,10 @@ export interface Join {
 /** A number is v1's square end: that far past the end, or short of it when negative. */
 export type WallEnd = number | Join
 
-const HALF = WALL_THICKNESS / 2
-/** a mitred corner reaches at most this far past its junction, then is cut flat */
+/** a mitred corner of today's walls reaches at most this far past its junction, then is cut flat */
 export const MITRE_LIMIT = 2 * WALL_THICKNESS
+/** v12: the limit for a wall of any thickness: twice its own thickness */
+const mitreLimit = (wall: Wall) => 2 * wallThickness(wall)
 /** headings closer than this are the same */
 const SAME_HEADING = 1e-6
 
@@ -93,9 +95,19 @@ function sideOf(of: End, other: End): number {
 /** One long face of a wall as an endless line or whole circle. */
 type Face = { point: Vec2; dir: Vec2 } | Circle
 
+/**
+ * How far the face on `side` of `end` (the sign used by normalTo with end.out) lies from the line. Leaving
+ * from a, the left of a→b is side -1; leaving from b, the wall is walked backwards, so it is side +1.
+ */
+function halfOn(end: End, side: number): number {
+  const sides = wallSides(end.wall)
+  return (end.end === 0 ? side < 0 : side > 0) ? sides.left : sides.right
+}
+
 function face(end: End, side: number): Face {
   const normal = normalTo(end.out, side)
-  const point = { x: end.point.x + normal.x * HALF, z: end.point.z + normal.z * HALF }
+  const half = halfOn(end, side)
+  const point = { x: end.point.x + normal.x * half, z: end.point.z + normal.z * half }
   const arc = arcOf(end.wall)
   return arc ? { center: arc.center, radius: distance(point, arc.center) } : { point, dir: end.out }
 }
@@ -153,31 +165,70 @@ function mitre(end: End, other: End): Join {
   const turn = Math.atan2(Math.abs(cross(out, other.out)), dot(out, other.out))
   // Walls that set off together have no outer corner to fill.
   const cornered = turn > SAME_HEADING
-  const tip = cornered ? HALF / Math.tan(turn / 2) : 0
+  const halves = [halfOn(end, -side), halfOn(end, side), halfOn(other, side), halfOn(other, -side)]
+  const even = halves.every((h) => h === halves[0])
+  const outerHalf = halves[0]
+  const limit = mitreLimit(end.wall)
   const bisector = unit(minus(out, other.out))
-  join.reach = Math.min(tip, MITRE_LIMIT)
-  if (cornered) join.past.push(beyond(bisector, point, 0))
-  if (tip > MITRE_LIMIT) {
+  // v12: walls of different thickness, or off their lines, meet along the line through their outer corner
+  // and their inner one, as straight walls at the junction would; even walls keep the bisector, as before.
+  const outer = even || !cornered ? null : outerCorner(end, other, side)
+  const innerAtJunction = even || !cornered ? null : innerCorner(end, other, side)
+  const tip = !cornered ? 0 : outer ? Math.max(0, -dot(minus(outer, point), out)) : outerHalf / Math.tan(turn / 2)
+  join.reach = Math.min(tip, limit)
+  if (cornered) join.past.push(outer && innerAtJunction ? planeThrough(innerAtJunction, outer, inFront(end)) : beyond(bisector, point, 0))
+  if (tip > limit) {
     // Flat across the corner, where each outer face is at the limit.
     const outwards = unit({ x: -out.x - other.out.x, z: -out.z - other.out.z })
     const edge = normalTo(out, -side)
-    const corner = { x: -out.x * MITRE_LIMIT + edge.x * HALF, z: -out.z * MITRE_LIMIT + edge.z * HALF }
+    const corner = { x: -out.x * limit + edge.x * outerHalf, z: -out.z * limit + edge.z * outerHalf }
     join.past.push(beyond({ x: -outwards.x, z: -outwards.z }, point, -dot(outwards, corner)))
   }
 
   const inwards = { x: out.x + other.out.x, z: out.z + other.out.z }
   const meets = intersections(face(end, side), face(other, -side))
   const inner = nearestAhead(meets, point, (offset) => dot(offset, inwards) > 0)
-  if (inner && distance(inner, point) > TOLERANCE && distance(inner, point) <= Math.min(end.length, other.length) + HALF) {
+  const reach = wallReach(end.wall)
+  if (inner && distance(inner, point) > TOLERANCE && distance(inner, point) <= Math.min(end.length, other.length) + reach) {
     // The wall keeps its own side of that line, away from its neighbour.
-    join.planes.push(beyond(normalTo(unit(minus(inner, point)), -side), point, 0))
-    join.zone = distance(inner, point) + HALF
+    const from = innerAtJunction && outer ? outer : point
+    join.planes.push(innerAtJunction && outer ? planeThrough(outer, inner, inFront(end)) : beyond(normalTo(unit(minus(inner, point)), -side), point, 0))
+    join.zone = Math.max(distance(inner, point), distance(from, point)) + reach
   } else if (cornered) {
-    join.planes.push(beyond(bisector, point, 0))
-    join.zone = Math.min(tip, end.length) + HALF
+    join.planes.push(innerAtJunction && outer ? planeThrough(innerAtJunction, outer, inFront(end)) : beyond(bisector, point, 0))
+    join.zone = Math.min(Math.max(tip, outer ? distance(outer, point) : 0), end.length) + reach
   }
   return join
 }
+
+/** A point well inside the wall's own body, just along it from the junction. */
+function inFront(end: End): Vec2 {
+  const { left, right } = wallSides(end.wall)
+  // The body's middle line, a little along the wall.
+  const middle = (left - right) / 2
+  const normal = normalTo(end.out, end.end === 0 ? -1 : 1)
+  const step = Math.min(end.length / 2, wallThickness(end.wall))
+  return { x: end.point.x + end.out.x * step + normal.x * middle, z: end.point.z + end.out.z * step + normal.z * middle }
+}
+
+/** Where two faces' tangent lines at the junction cross; null when parallel. */
+function tangentsMeet(end: End, endSide: number, other: End, otherSide: number): Vec2 | null {
+  const at = (e: End, s: number) => {
+    const n = normalTo(e.out, s)
+    const h = halfOn(e, s)
+    return { point: { x: e.point.x + n.x * h, z: e.point.z + n.z * h }, dir: e.out }
+  }
+  const [p, q] = [at(end, endSide), at(other, otherSide)]
+  const denominator = cross(p.dir, q.dir)
+  if (Math.abs(denominator) < SAME_HEADING) return null
+  const t = cross(minus(q.point, p.point), q.dir) / denominator
+  return { x: p.point.x + p.dir.x * t, z: p.point.z + p.dir.z * t }
+}
+
+/** The outside corner of a mitre: where the two outer faces cross. */
+const outerCorner = (end: End, other: End, side: number) => tangentsMeet(end, -side, other, side)
+/** The inside corner of a mitre, at the junction's tangents. */
+const innerCorner = (end: End, other: End, side: number) => tangentsMeet(end, side, other, -side)
 
 /**
  * Where `end` may stand beside `other`: off the face that looks its way, or past
@@ -189,20 +240,22 @@ function buttAgainst(join: Join, end: End, other: End): Region[] {
   const near = face(other, side)
   // A face of the stem may meet it level with the junction, or a hair behind, but not far behind.
   const [p, q] = [1, -1].map((s) =>
-    nearestAhead(intersections(face(end, s), near), end.point, (offset) => dot(offset, end.out) > -2 * HALF),
+    nearestAhead(intersections(face(end, s), near), end.point, (offset) => dot(offset, end.out) > -2 * wallReach(end.wall)),
   )
   const normal = normalTo(other.out, side)
   // The straight face itself, or the chord of a curved one across this wall's width.
   if (p && q && distance(p, q) > TOLERANCE) {
-    const inside = { x: end.point.x + normal.x * 2 * HALF, z: end.point.z + normal.z * 2 * HALF }
+    const faceAt = halfOn(other, side)
+    const inside = { x: end.point.x + normal.x * 2 * faceAt + normal.x * 1e-3, z: end.point.z + normal.z * 2 * faceAt + normal.z * 1e-3 }
     const far = Math.max(distance(p, end.point), distance(q, end.point))
-    join.zone = Math.max(join.zone, Math.min(far, end.length) + HALF)
+    const reach = wallReach(end.wall)
+    join.zone = Math.max(join.zone, Math.min(far, end.length) + reach)
     const face = planeThrough(p, q, inside)
     // The face goes no further than its wall does.
-    return other.beyondFree && other.length < far + HALF ? [[face], [other.beyondFree]] : [[face]]
+    return other.beyondFree && other.length < far + wallReach(other.wall) ? [[face], [other.beyondFree]] : [[face]]
   }
-  join.zone = Math.max(join.zone, 2 * HALF)
-  return [[beyond(normal, end.point, HALF)]]
+  join.zone = Math.max(join.zone, 2 * Math.max(wallReach(end.wall), halfOn(other, side)))
+  return [[beyond(normal, end.point, halfOn(other, side))]]
 }
 
 /**

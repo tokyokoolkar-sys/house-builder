@@ -142,9 +142,9 @@ export function knifePush(value: number | null, released: boolean): void {
   useKnife.setState({ push: null })
   if (!outline?.closed) return
   if (value === null && !released) return
-  const result = value === null ? null : pushed(value, true)
   const { doc, commit } = useHouse.getState()
   const face = faceOf(doc, outline.face)
+  const result = value === null || !face ? null : pushed(value, face.thickness)
   resetKnife()
   if (!result || !face) return
   const id = crypto.randomUUID()

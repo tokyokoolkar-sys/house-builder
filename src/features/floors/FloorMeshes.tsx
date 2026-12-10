@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { GROUND_LEVEL_ID, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
@@ -189,6 +190,6 @@ function FloorView({ floor }: { floor: FloorShape }) {
 const StoredFloor = memo(FloorView, (before, after) => JSON.stringify(before.floor) === JSON.stringify(after.floor))
 
 export function StoredFloors() {
-  const floors = useHouse((s) => s.doc.floors)
+  const floors = useView((v) => v.floors)
   return Object.values(floors).map((floor) => <StoredFloor key={floor.id} floor={floor} />)
 }

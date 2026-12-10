@@ -10,6 +10,7 @@ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.j
 import { useLevelPlace } from '../../core/levels'
 import { pickData } from '../../core/pick'
 import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { FreeShape } from '../../core/types'
 import { isEditing, useUI } from '../../core/ui'
 import { metricUVs } from '../finishes/uv'
@@ -125,6 +126,6 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
 const MemoShapeMesh = memo(ShapeMesh, (before, after) => JSON.stringify(before.shape) === JSON.stringify(after.shape))
 
 export function ShapeMeshes() {
-  const shapes = useHouse((s) => s.doc.shapes)
+  const shapes = useView((v) => v.shapes)
   return Object.values(shapes).map((shape) => <MemoShapeMesh key={shape.id} shape={shape} />)
 }

@@ -1,10 +1,10 @@
 // The solid of one wall: v1's boxes where they will do, else prisms.
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, type Material } from 'three'
-import { WALL_THICKNESS } from '../../core/constants'
 import { pickData, type PartName } from '../../core/pick'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { Opening, Side, Wall, WallFinish } from '../../core/types'
+import { wallThickness } from '../../core/wallFaces'
 import { closedPrism } from '../shapes/cut/solids'
 import { useCutPrisms, wallSideOf } from '../shapes/cut/targets'
 import { useCutGeometry } from '../shapes/cut/useCut'
@@ -131,8 +131,8 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
 }
 
 /** A box of the wall with its texture laid in metres: along the wall from its a end, and up from its floor. */
-function boxGeometry({ from, to, bottom, top }: WallBox): BoxGeometry {
-  const geometry = new BoxGeometry(to - from, top - bottom, WALL_THICKNESS)
+function boxGeometry({ from, to, bottom, top }: WallBox, thickness: number): BoxGeometry {
+  const geometry = new BoxGeometry(to - from, top - bottom, thickness)
   const position = geometry.getAttribute('position')
   const normal = geometry.getAttribute('normal')
   const uv = geometry.getAttribute('uv')
@@ -161,19 +161,22 @@ interface WallBoxMeshProps {
 
 function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cutY }: WallBoxMeshProps) {
   const { from, to, bottom, top } = box
-  const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }), [from, to, bottom, top])
+  const thickness = wallThickness(wall)
+  // v12: a body off its line. The left side is the box's -z face, so an offset towards the left is -z.
+  const across = -(wall.offset ?? 0)
+  const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }, thickness), [from, to, bottom, top, thickness])
   useEffect(() => () => geometry.dispose(), [geometry])
   // Where the mesh stands in the house, as the groups below place it: at the wall's a end, turned along it.
   const world = new Matrix4()
     .makeTranslation(wall.a.x, cutY ?? 0, wall.a.z)
     .multiply(new Matrix4().makeRotationY(wallRotationY(wall)))
-    .multiply(new Matrix4().makeTranslation((from + to) / 2, (bottom + top) / 2, 0))
+    .multiply(new Matrix4().makeTranslation((from + to) / 2, (bottom + top) / 2, across))
   const shown = useCutGeometry(cutY === undefined ? null : `wall:${wall.id}:box:${from}:${to}:${bottom}:${top}`, geometry, world, {
     faceGroup: (cutter) => BOX_SIDE_FACE[wallSideOf(wall, cutter)],
   })
   return (
     <mesh
-      position={[(from + to) / 2, (bottom + top) / 2, 0]}
+      position={[(from + to) / 2, (bottom + top) / 2, across]}
       geometry={shown}
       material={faceFinishes(finish).map(material)}
       userData={names ? pickData({ parts: names }) : undefined}

@@ -85,6 +85,11 @@ interface Session {
 function levelOfSelection(doc: HouseDoc, one: Selection): Id | undefined {
   if (one.kind === 'room') return one.levelId
   if (one.kind === 'opening') return doc.walls[doc.openings[one.id]?.wallId]?.levelId
+  if (one.kind === 'repeat') {
+    // A repeat stands where its first member does (v12).
+    const first = doc.repeats[one.id]?.members[0]
+    return first && levelOfSelection(doc, first)
+  }
   return doc[`${one.kind}s`][one.id]?.levelId
 }
 

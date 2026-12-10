@@ -77,21 +77,27 @@ describe('the knife’s outline (Q15)', () => {
 
 describe('push (Q16)', () => {
   it('out makes a solid up to 2 m, in a cut up to the wall, and near the face nothing', () => {
-    expect(pushed(0.3, true)).toEqual({ mode: 'solid', depth: 0.3 })
-    expect(pushed(5, true)).toEqual({ mode: 'solid', depth: 2 })
-    expect(pushed(-0.1, true)).toEqual({ mode: 'cut', depth: 0.1 })
-    expect(pushed(0, true)).toBeNull()
-    expect(pushed(-0.04, true)).toBeNull()
+    expect(pushed(0.3, 0.15)).toEqual({ mode: 'solid', depth: 0.3 })
+    expect(pushed(5, 0.15)).toEqual({ mode: 'solid', depth: 2 })
+    expect(pushed(-0.1, 0.15)).toEqual({ mode: 'cut', depth: 0.1 })
+    expect(pushed(0, 0.15)).toBeNull()
+    expect(pushed(-0.04, 0.15)).toBeNull()
+  })
+
+  it('goes as deep as its own wall (v12)', () => {
+    expect(pushed(-0.5, 0.6)).toEqual({ mode: 'cut', depth: 0.5 })
+    expect(pushed(-0.6, 0.6)).toEqual({ mode: 'cut', depth: 0.62, through: true })
+    expect(pushRule(0.6).min).toBe(-0.62)
   })
 
   it('snaps to through within 3 cm of it', () => {
-    expect(pushed(-0.13, true)).toEqual({ mode: 'cut', depth: 0.13 })
-    for (const value of [-0.14, -0.15, -0.17, -1]) expect(pushed(value, true)).toEqual({ mode: 'cut', depth: THROUGH_DEPTH })
+    expect(pushed(-0.13, 0.15)).toEqual({ mode: 'cut', depth: 0.13 })
+    for (const value of [-0.14, -0.15, -0.17, -1]) expect(pushed(value, 0.15)).toEqual({ mode: 'cut', depth: THROUGH_DEPTH, through: true })
     expect(pushed(-0.5, false)).toEqual({ mode: 'cut', depth: 0.5 })
   })
 
   it('steps by a centimetre, a millimetre with Shift', () => {
-    expect(pushRule(true)).toEqual({ min: -0.17, max: 2, step: 0.01, fineStep: 0.001 })
+    expect(pushRule(0.15)).toEqual({ min: -0.17, max: 2, step: 0.01, fineStep: 0.001 })
   })
 
   describe('a selected prism', () => {

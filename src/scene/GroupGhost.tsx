@@ -4,7 +4,8 @@
 // when it cannot. It never takes the pointer.
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, DoubleSide, MeshBasicMaterial, type Matrix4 } from 'three'
-import { COLOR_INVALID, COLOR_POP, WALL_THICKNESS } from '../core/constants'
+import { COLOR_INVALID, COLOR_POP } from '../core/constants'
+import { wallThickness } from '../core/wallFaces'
 import { clipShapes, placedShape, placePoint, type Clip, type Placement } from '../core/group'
 import { levelBase, levelHeight, levelIndex } from '../core/levels'
 import { useHouse } from '../core/store'
@@ -53,7 +54,7 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
       const { base, height } = where(wall.levelId)
       const top = clip.wallTops[wall.id] ?? height
       const points = polyline(wall)
-      for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base, height: top, thickness: WALL_THICKNESS })
+      for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base, height: top, thickness: wallThickness(wall) })
     }
     for (const f of clip.floors) edges(f.nodes, where(f.levelId).base, Math.max(PLATE, f.height))
     for (const v of clip.voids) edges(v.nodes, where(v.levelId).base, PLATE)

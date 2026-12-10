@@ -1,5 +1,6 @@
 // The stair rules that need no three.js: where a stair may stand, and what the tool and cards turn input into.
-import { LOT_HALF, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, WALL_THICKNESS } from '../../core/constants'
+import { LOT_HALF, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN } from '../../core/constants'
+import { wallReach } from '../../core/wallFaces'
 import { segmentsIntersect } from '../../core/geometry'
 import { stairClimb } from '../../core/levels'
 import { clampToLot, shapeStep, snapToGrid } from '../../core/snap'
@@ -66,7 +67,7 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   const crosses = Object.values(doc.walls).some((wall) => {
     if (wall.levelId !== stair.levelId) return false
     const line = wallPolyline(wall)
-    return line.slice(1).some((b, i) => segmentToBox(line[i], b, box) < WALL_THICKNESS / 2 - EPSILON)
+    return line.slice(1).some((b, i) => segmentToBox(line[i], b, box) < wallReach(wall) - EPSILON)
   })
   return crosses ? 'crosses a wall' : null
 }

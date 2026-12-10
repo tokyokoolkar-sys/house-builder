@@ -3,7 +3,7 @@
 // wall's face, so a terrace or balcony meets the house's outer corner instead of stopping at the
 // wall's centre line, half a wall short. The saved points never change: only the mesh reads this.
 import { wallsOnLevel } from '../../core/levels'
-import { wallHalfThickness } from '../../core/wallFaces'
+import { faceToward, wallReach } from '../../core/wallFaces'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { offsetPolygon } from '../roofs/geometry'
@@ -51,9 +51,12 @@ function outsideSpan(p: Vec2, w: Wall): boolean {
  * (2 mm in), so the corner it shares with a grown edge lands at the wall's outer corner instead of in front of
  * it (user report 2026-12-10). Only next to a grown edge; elsewhere the edge stays, hidden in the wall.
  */
-function insetAlongWall(walls: readonly Wall[], a: Vec2, b: Vec2): number {
+function insetAlongWall(walls: readonly Wall[], a: Vec2, b: Vec2, outward?: Vec2): number {
   const under = walls.filter((w) => covers(w, a, b))
-  return under.length ? -(Math.max(...under.map(wallHalfThickness)) - SLAB_PROUD) : 0
+  // v12: the face on the floor's own side, which an uneven wall may hold nearer or farther than its middle.
+  const inward = outward && { x: -outward.x, z: -outward.z }
+  const face = (w: Wall) => (inward ? faceToward(w, inward) : wallReach(w))
+  return under.length ? -(Math.max(...under.map(face)) - SLAB_PROUD) : 0
 }
 
 /** True when some straight wall lies along part of edge a→b (collinear, overlapping by more than ON_WALL). */
@@ -95,7 +98,7 @@ export function edgeGrowth(walls: readonly Wall[], a: Vec2, b: Vec2, outward?: V
       // At an L corner the exposed face is the one away from the other wall: growing towards that wall would
       // line the floor up with the inner face and leave a strip past the corner.
       if (outward && walls.some((w) => w !== wall && leavesTowards(w, end, outward))) continue
-      grow = Math.max(grow, wallHalfThickness(wall) + SLAB_PROUD)
+      grow = Math.max(grow, (outward ? faceToward(wall, outward) : wallReach(wall)) + SLAB_PROUD)
     }
   }
   return grow
@@ -117,7 +120,7 @@ export function floorEdgeGrowth(doc: HouseDoc, levelId: Id, nodes: readonly Vec2
   const edge = (i: number) => [nodes[i], nodes[(i + 1) % count]] as const
   const grown = nodes.map((_, i) => edgeGrowth(walls, ...edge(i), outwardNormal(nodes, ...edge(i))))
   return grown.map((g, i) =>
-    g === 0 && (grown[(i - 1 + count) % count] > 0 || grown[(i + 1) % count] > 0) ? insetAlongWall(walls, ...edge(i)) : g,
+    g === 0 && (grown[(i - 1 + count) % count] > 0 || grown[(i + 1) % count] > 0) ? insetAlongWall(walls, ...edge(i), outwardNormal(nodes, ...edge(i))) : g,
   )
 }
 

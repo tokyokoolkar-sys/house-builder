@@ -2,10 +2,11 @@
 // new top shows as a ghost over (or inside) the wall; one commit on release, through its run.
 import { useMemo, useState } from 'react'
 import { BoxGeometry, Quaternion, Vector3 } from 'three'
-import { COLOR_POP, WALL_THICKNESS } from '../../core/constants'
+import { COLOR_POP } from '../../core/constants'
 import { useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Wall } from '../../core/types'
+import { wallThickness } from '../../core/wallFaces'
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
@@ -26,7 +27,10 @@ function Ghost({ wall, from, to }: { wall: Wall; from: number; to: number }) {
       const a = line[i]
       const length = Math.hypot(b.x - a.x, b.z - a.z)
       const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(a.z - b.z, b.x - a.x))
-      return { key: i, length, turn, middle: [(a.x + b.x) / 2, (a.z + b.z) / 2] as const }
+      // v12: over the body, which may sit off the line towards its left normal.
+      const shift = (wall.offset ?? 0) / (length || 1)
+      const middle = [(a.x + b.x) / 2 + (b.z - a.z) * shift, (a.z + b.z) / 2 - (b.x - a.x) * shift] as const
+      return { key: i, length, turn, middle }
     })
   }, [wall])
   const geometry = useMemo(() => new BoxGeometry(1, 1, 1), [])
@@ -39,7 +43,7 @@ function Ghost({ wall, from, to }: { wall: Wall; from: number; to: number }) {
           geometry={geometry}
           position={[middle[0], (low + high) / 2, middle[1]]}
           quaternion={turn}
-          scale={[Math.max(length, 1e-3), Math.max(high - low, 1e-3), WALL_THICKNESS * 1.02]}
+          scale={[Math.max(length, 1e-3), Math.max(high - low, 1e-3), wallThickness(wall) * 1.02]}
           renderOrder={9}
           raycast={noRaycast}
         >

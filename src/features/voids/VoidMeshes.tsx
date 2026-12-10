@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo } from 'react'
 import { DoubleSide } from 'three'
 import { FLOOR_Y, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
-import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { HoveredNode, Id, Vec2, Void } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
@@ -142,6 +142,6 @@ function VoidView({ shape }: { shape: Void }) {
 const StoredVoid = memo(VoidView, (before, after) => JSON.stringify(before.shape) === JSON.stringify(after.shape))
 
 export function StoredVoids() {
-  const voids = useHouse((s) => s.doc.voids)
+  const voids = useView((v) => v.voids)
   return Object.values(voids).map((shape) => <StoredVoid key={shape.id} shape={shape} />)
 }

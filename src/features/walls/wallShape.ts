@@ -1,7 +1,7 @@
 // A wall as boxes: around its openings' holes, and joined cleanly to its neighbours.
-import { WALL_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import type { Id, Opening, Side, Wall, WallFinish } from '../../core/types'
+import type { Id, Opening, Side, Vec2, Wall, WallFinish } from '../../core/types'
+import { faceToward } from '../../core/wallFaces'
 import { arcOf } from './arc'
 import { pointKey, TOLERANCE } from './planar'
 import { bendsWithWall, wallLength } from './wallMath'
@@ -111,6 +111,13 @@ export const alongX = ({ a, b }: Wall) => Math.abs(b.z - a.z) < TOLERANCE
 /** A v1 wall: straight and axis-aligned. */
 export const isSquare = (wall: Wall) => !arcOf(wall) && (alongX(wall) || Math.abs(wall.b.x - wall.a.x) < TOLERANCE)
 
+/** The direction straight on past this end of the wall, away from its body. */
+function away({ wall, end }: Member): Vec2 {
+  const [from, to] = end === 0 ? [wall.b, wall.a] : [wall.a, wall.b]
+  const length = Math.hypot(to.x - from.x, to.z - from.z) || 1
+  return { x: (to.x - from.x) / length, z: (to.z - from.z) / length }
+}
+
 /**
  * Walls are centred on their segment, so a corner would leave a notch and two
  * overlapping walls would flicker. Where only axis-aligned walls meet, one
@@ -120,15 +127,21 @@ export const isSquare = (wall: Wall) => !arcOf(wall) && (alongX(wall) || Math.ab
  */
 export function wallEnds(walls: readonly Wall[]): Map<Id, EndExtensions> {
   const result = new Map<Id, EndExtensions>(walls.map((wall) => [wall.id, [0, 0]]))
-  const half = WALL_THICKNESS / 2
   for (const meeting of junctionsOf(walls)) {
     if (!meeting.every((m) => isSquare(m.wall))) continue
     const x = meeting.filter((m) => alongX(m.wall))
     const z = meeting.filter((m) => !alongX(m.wall))
     if (!x.length || !z.length) continue
     const [through, butting] = z.length > x.length ? [z, x] : [x, z]
-    if (through.length === 1) result.get(through[0].wall.id)![through[0].end] = half
-    for (const m of butting) result.get(m.wall.id)![m.end] = -half
+    // v12: walls differ in thickness and may sit off their line, so each reach is the face that lies that way.
+    if (through.length === 1) {
+      const past = away(through[0])
+      result.get(through[0].wall.id)![through[0].end] = Math.max(...butting.map((m) => faceToward(m.wall, past)))
+    }
+    for (const m of butting) {
+      const into = away(m)
+      result.get(m.wall.id)![m.end] = -Math.max(...through.map((t) => faceToward(t.wall, { x: -into.x, z: -into.z })))
+    }
   }
   return result
 }

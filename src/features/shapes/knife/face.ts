@@ -2,7 +2,7 @@
 // its b end and from its floor to its top. Points on it are (along, up): x metres from the wall's a end, z metres up
 // from its floor. Pure.
 import type { Ray } from 'three'
-import { WALL_THICKNESS } from '../../../core/constants'
+import { wallSides, wallThickness } from '../../../core/wallFaces'
 import { levelBase, wallTop } from '../../../core/levels'
 import type { HouseDoc, Id, Side, Vec2 } from '../../../core/types'
 import { arcLength, arcOf, leftNormalAt, tangentAt } from '../../walls/arc'
@@ -28,6 +28,8 @@ export interface Face extends FaceRef {
   length: number
   /** metres from the floor to the wall's top */
   top: number
+  /** the wall's thickness (v12), how deep a cut can go */
+  thickness: number
 }
 
 /** The face of a straight wall; null when the wall is gone or curved (the knife works on straight walls only). */
@@ -37,7 +39,7 @@ export function faceOf(doc: HouseDoc, { wallId, side }: FaceRef): Face | null {
   const along = tangentAt(wall, 0)
   const left = leftNormalAt(wall, 0)
   const out = side === 'left' ? left : { x: -left.x + 0, z: -left.z + 0 }
-  const half = WALL_THICKNESS / 2
+  const half = wallSides(wall)[side]
   return {
     wallId,
     side,
@@ -46,6 +48,7 @@ export function faceOf(doc: HouseDoc, { wallId, side }: FaceRef): Face | null {
     out,
     length: arcLength(wall),
     top: wallTop(doc, wall),
+    thickness: wallThickness(wall),
   }
 }
 

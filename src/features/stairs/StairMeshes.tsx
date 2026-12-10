@@ -8,6 +8,7 @@ import { useLevelPlace } from '../../core/levels'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { stairDirection } from '../../core/stairs'
 import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { Stair, StairFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
@@ -169,6 +170,6 @@ function StairMesh({ stair }: { stair: Stair }) {
 const MemoStairMesh = memo(StairMesh, (before, after) => JSON.stringify(before.stair) === JSON.stringify(after.stair))
 
 export function StairMeshes() {
-  const stairs = useHouse((s) => s.doc.stairs)
+  const stairs = useView((v) => v.stairs)
   return Object.values(stairs).map((stair) => <MemoStairMesh key={stair.id} stair={stair} />)
 }

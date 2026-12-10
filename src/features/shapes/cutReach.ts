@@ -4,7 +4,7 @@ import { Box3, Vector3, type BufferGeometry } from 'three'
 import { SLAB_THICKNESS } from '../../core/constants'
 import { hasLevelAbove, levelBase, levelTop } from '../../core/levels'
 import type { FreeShape, HouseDoc } from '../../core/types'
-import { slabOutline, tallInto } from '../floors/slab'
+import { roomWalls, slabOutline, tallInto } from '../floors/slab'
 import { edgeSupports } from '../roofs/edgeSupports'
 import { roofGeometry } from '../roofs/roofGeometry'
 import { roomsFor } from '../walls/useRooms'
@@ -39,7 +39,7 @@ function slabBoxes(doc: HouseDoc): Box3[] {
     const tall = tallInto(doc, id)
     // A drawn floor of no height up here is a slab too; a platform stands on the level and cuts carve it.
     const drawn = Object.values(doc.floors).filter((floor) => floor.levelId === id && floor.height === 0)
-    const outlines = [...roomsFor(doc, id).map((room) => slabOutline(room.polygon, tall)), ...drawn.map((floor) => floor.nodes)]
+    const outlines = [...roomsFor(doc, id).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds))), ...drawn.map((floor) => floor.nodes)]
     return outlines.map((outline) =>
       new Box3().setFromPoints(outline.flatMap(({ x, z }) => [new Vector3(x, base - SLAB_THICKNESS, z), new Vector3(x, base, z)])),
     )
