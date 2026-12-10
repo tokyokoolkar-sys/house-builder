@@ -158,7 +158,8 @@ export function createGestures(view: View) {
     if (!tag) return { kind: 'box' }
     if (!picked) return null
     // A single opening, column or stair keeps its own drag (SPEC v8, rules settled in phase A).
-    const kindSlides = selected.length > 1 || ['wall', 'floor', 'void', 'roof'].includes(picked.kind)
+    // v12: a repeat slides whatever its members are.
+    const kindSlides = selected.length > 1 || selected[0]?.kind === 'repeat' || ['wall', 'floor', 'void', 'roof'].includes(picked.kind)
     const again =
       lastTap !== null &&
       press.timeStamp - lastTap.timeStamp < DOUBLE_MS &&

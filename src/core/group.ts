@@ -207,7 +207,10 @@ function placeStair(stair: Stair, placement: Placement): Stair {
   if (placement.mirror === 'x' && dir % 2 === 0) dir = 2 - dir
   if (placement.mirror === 'z' && dir % 2 === 1) dir = 4 - dir
   dir = mod(dir + (quarterTurns(placement.angle ?? 0) ?? 0), 4)
-  return { ...stair, at: placePoint(stair.at, placement), dir: dir as Stair['dir'] }
+  const placed: Stair = { ...stair, at: placePoint(stair.at, placement), dir: dir as Stair['dir'] }
+  // v12: a mirrored L, U or spiral turns the other way.
+  if (placement.mirror && stair.kind && stair.kind !== 'straight') placed.turn = (stair.turn ?? 'left') === 'left' ? 'right' : 'left'
+  return placed
 }
 
 /**

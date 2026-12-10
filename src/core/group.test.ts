@@ -79,6 +79,13 @@ describe('turning and mirroring', () => {
     expect(turned.doc.stairs.s).toMatchObject({ at: { x: 0, z: 1 }, dir: 1 })
   })
 
+  it('mirrors an L stair into one turning the other way (v12)', () => {
+    const doc = docWith({})
+    doc.stairs.s = { id: 's', levelId: 'ground', at: { x: 1, z: 0 }, dir: 0, width: 1, kind: 'l', turn: 'left', finish: { kind: 'wood', color: '#be9060' } }
+    const mirrored = ok(insertClip(doc, extractGroup(doc, [{ kind: 'stair', id: 's' }]).clip, { centre: { x: 0, z: 0 }, mirror: 'z' }, { replace: true }))
+    expect(mirrored.doc.stairs.s).toMatchObject({ dir: 0, turn: 'right' })
+  })
+
   it('turns a stair only in quarter turns', () => {
     const doc = docWith({})
     doc.stairs.s = { id: 's', levelId: 'ground', at: { x: 1, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } }
