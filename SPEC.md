@@ -620,7 +620,9 @@ No save format change: saves stay v7 and nothing in them moves. Measured on a te
    is built from `flushOutline`: an edge that carries on a straight wall's line from that wall's end (within
    1 cm) is drawn out by the wall's half thickness, so it meets the face. Edges along a wall stay. An end that
    sits inside another wall's span (a T) is not grown, nor one at an L corner whose growth would point towards
-   the other wall (it would line up with the inner face; review 2026-12-10). Handles, placing rules, voids and stair holes read the
+   the other wall (it would line up with the inner face; review 2026-12-10). An edge lying wholly along a
+   wall next to a grown edge comes back to 2 mm inside that wall's face, so the shared corner is the wall's
+   outer corner, not a stub in front of it (user report 2026-12-10). Handles, placing rules, voids and stair holes read the
    saved nodes. The v10 cut pipeline gets the flush outline (its cache key follows it).
 3. **No lip (Q6).** A flat drawn floor (height 0) that covers no room (`overlapsRoom` false) is drawn at
    `AUTO_FLOOR_Y - SLAB_PROUD` (a room corner on the floor's edge touches it, it does not cover it) (2 mm under the room floor, so where the room slab reaches under the wall to the
