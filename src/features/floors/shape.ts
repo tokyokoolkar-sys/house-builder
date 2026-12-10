@@ -3,6 +3,7 @@ import { GROUND_LEVEL_ID, MIN_SHAPE_NODES, SNAP_RADIUS } from '../../core/consta
 import { distance, isSimplePolygon, signedArea } from '../../core/geometry'
 import { clampToLot, shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { snapPlanPoint } from '../snapping'
 import { wallMidpoint } from '../walls'
 
 /** Closer than this, two points are the same spot. */
@@ -32,6 +33,21 @@ export function wallSnapTargets(doc: HouseDoc, levelId: Id = GROUND_LEVEL_ID): V
 export function snapFloorPoint(p: Vec2, endpoints: readonly Vec2[]): Vec2 {
   const snapped = snapToPoints(p, endpoints, SNAP_RADIUS) ?? snapToGrid(p, shapeStep())
   return clampToLot(snapped)
+}
+
+/**
+ * Where a floor or void point lands (SPEC v11 rule 1): an object catch in reach, else the grid, then the lot clamp.
+ * Used by drafting and by dragging a point; the drag passes its own shape in `exclude`, so it never snaps to itself.
+ */
+export function landNode(request: {
+  point: Vec2
+  y: number
+  levelId: Id
+  radius: number
+  ctrlKey?: boolean
+  exclude?: ReadonlySet<Id>
+}): Vec2 {
+  return clampToLot(snapPlanPoint({ ...request, profile: 'shapes', grid: (p) => snapToGrid(p, shapeStep()) }))
 }
 
 /** Why an outline cannot close; only meaningful when canClose is false. */

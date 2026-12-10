@@ -10,8 +10,9 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { clearSnapMark, eventSnapRadius } from '../snapping'
 import { handlePlaneY } from './platformGeometry'
-import { refusal, sameSpot, snapFloorPoint, wallSnapTargets } from './shape'
+import { landNode, refusal, sameSpot } from './shape'
 
 export interface NodeDrag {
   index: number
@@ -89,6 +90,7 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
       const end = (commit: boolean) => {
         window.removeEventListener('pointerup', onUp)
         session.current = null
+        clearSnapMark()
         const finished = active.current
         show(null)
         target.releasePointerCapture(event.pointerId)
@@ -109,9 +111,19 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
       }
       const { doc } = useHouse.getState()
       // The handles sit on the platform's top, so the drag moves on that plane (the level floor when flat).
-      level.constant = -handlePlaneY(doc, floor)
+      const planeY = handlePlaneY(doc, floor)
+      level.constant = -planeY
       if (!event.ray.intersectPlane(level, hit)) return
-      const point = snapFloorPoint({ x: hit.x, z: hit.z }, wallSnapTargets(doc, floor.levelId))
+      const at = { x: hit.x, z: hit.z }
+      // Its own corners are excluded: a point never snaps to the floor it is part of.
+      const point = landNode({
+        point: at,
+        y: planeY,
+        levelId: floor.levelId,
+        radius: eventSnapRadius(event, at, planeY),
+        ctrlKey: event.nativeEvent.ctrlKey,
+        exclude: new Set([floor.id]),
+      })
       if (sameSpot(point, held.point)) return
       const nodes = floor.nodes.map((node, i) => (i === index ? point : node))
       show({ index, point, nodes, valid: isSimplePolygon(nodes) })
