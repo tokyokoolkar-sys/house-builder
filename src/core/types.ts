@@ -90,6 +90,8 @@ export interface Stair {
   turn?: Side
   /** v12, l/u: the risers before the landing; absent = half of them, rounded down */
   split?: number
+  /** v12: a railing round the hole it cuts in the floor above; absent = none (stairs placed before v12) */
+  railing?: boolean
 }
 
 export interface Wall {

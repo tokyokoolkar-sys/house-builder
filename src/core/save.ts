@@ -440,6 +440,7 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
           kind: optional(f.kind, (v) => oneOf(v, STAIR_KINDS, `${path}.kind`)),
           turn: optional(f.turn, (v) => oneOf(v, SIDES, `${path}.turn`)),
           split: optional(f.split, (v) => integer(v, 1, 99, `${path}.split`)),
+          railing: optional(f.railing, (v) => boolean(v, `${path}.railing`)),
         })
       : {}),
   }
