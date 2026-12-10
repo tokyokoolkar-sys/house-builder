@@ -22,8 +22,8 @@ describe('flush floors (SPEC v11 Q6)', () => {
     const b = box(house(), pts([0, 3], [4, 3], [4, 5], [0, 5]))
     expect(b.minX).toBeCloseTo(-0.077, 9)
     expect(b.maxX).toBeCloseTo(4.077, 9)
-    // The edge along the wall stays on its line, hidden in the wall; the far edge stays put.
-    expect(b.minZ).toBeCloseTo(3, 9)
+    // The edge along the wall comes back to 2 mm inside its face (still hidden); the far edge stays put.
+    expect(b.minZ).toBeCloseTo(3.073, 9)
     expect(b.maxZ).toBeCloseTo(5, 9)
   })
 
@@ -60,12 +60,12 @@ describe('flush floors (SPEC v11 Q6)', () => {
     expect(edgeGrowth(walls, { x: 0.005, z: 3 }, { x: 0.005, z: 5 })).toBeCloseTo(0.077, 9)
   })
 
-  it('gives exact vertices: only the grown edges move, the corners slide along the edges beside them', () => {
+  it('gives exact vertices: the grown edges move out, the edge along the wall comes back to 2 mm inside its face', () => {
     const out = flushOutline(house(), 'ground', pts([0, 3], [4, 3], [4, 5], [0, 5]))
     const r = (v: number) => Math.round(v * 1e6) / 1e6
     expect(out.map((p) => [r(p.x), r(p.z)])).toEqual([
-      [-0.077, 3],
-      [4.077, 3],
+      [-0.077, 3.073],
+      [4.077, 3.073],
       [4.077, 5],
       [-0.077, 5],
     ])
@@ -123,5 +123,20 @@ describe('v11 review fixes', () => {
     const doc = house()
     const out = flushOutline(doc, 'ground', sq([[4, 3], [6, 3], [6, 5], [4, 5]]))
     expect(out.map(({ x, z }) => [+x.toFixed(3), +z.toFixed(3)])).toEqual([[4, 3], [6, 3], [6, 5], [4, 5]])
+  })
+})
+
+describe('a floor beside a wall that ends at the floor corner (user report 2026-12-10)', () => {
+  it('meets the outer corner instead of poking out in front of the wall', () => {
+    const doc = docWith({ n: [0, 0, 4, 0], e: [4, 0, 4, 3], s: [4, 3, 0, 3], w: [0, 3, 0, 0] })
+    const nodes = [{ x: 4, z: 0 }, { x: 6, z: 0 }, { x: 6, z: 3 }, { x: 4, z: 3 }]
+    const out = flushOutline(doc, 'ground', nodes).map(({ x, z }) => [+x.toFixed(3), +z.toFixed(3)])
+    expect(out).toEqual([[4.073, -0.077], [6, -0.077], [6, 3.077], [4.073, 3.077]])
+  })
+
+  it('leaves an edge only partly along a wall where it is', () => {
+    const doc = docWith({ e: [4, 0, 4, 3] })
+    const nodes = [{ x: 4, z: -1 }, { x: 6, z: -1 }, { x: 6, z: 3 }, { x: 4, z: 3 }]
+    expect(flushOutline(doc, 'ground', nodes)).toEqual(nodes)
   })
 })

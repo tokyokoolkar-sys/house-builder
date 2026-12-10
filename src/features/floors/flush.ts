@@ -34,6 +34,28 @@ function leavesTowards(w: Wall, p: Vec2, towards: Vec2): boolean {
   return far !== null && (far.x - p.x) * towards.x + (far.z - p.z) * towards.z > ON_WALL
 }
 
+/** True when straight wall w lies along all of edge a→b. */
+function covers(w: Wall, a: Vec2, b: Vec2): boolean {
+  return w.bulge === 0 && dist(w.a, w.b) > ON_WALL && offLine(a, w.a, w.b) <= ON_WALL && offLine(b, w.a, w.b) <= ON_WALL && !outsideSpan(a, w) && !outsideSpan(b, w)
+}
+
+/** True when p, on w's line, lies beyond either end of w by more than ON_WALL. */
+function outsideSpan(p: Vec2, w: Wall): boolean {
+  const length = dist(w.a, w.b)
+  const along = ((p.x - w.a.x) * (w.b.x - w.a.x) + (p.z - w.a.z) * (w.b.z - w.a.z)) / length
+  return along < -ON_WALL || along > length + ON_WALL
+}
+
+/**
+ * How far an edge lying wholly along a wall is pulled back: to just inside that wall's face on the floor's side
+ * (2 mm in), so the corner it shares with a grown edge lands at the wall's outer corner instead of in front of
+ * it (user report 2026-12-10). Only next to a grown edge; elsewhere the edge stays, hidden in the wall.
+ */
+function insetAlongWall(walls: readonly Wall[], a: Vec2, b: Vec2): number {
+  const under = walls.filter((w) => covers(w, a, b))
+  return under.length ? -(Math.max(...under.map(wallHalfThickness)) - SLAB_PROUD) : 0
+}
+
 /** True when some straight wall lies along part of edge a→b (collinear, overlapping by more than ON_WALL). */
 function alongAWall(walls: readonly Wall[], a: Vec2, b: Vec2): boolean {
   const length = dist(a, b)
@@ -91,10 +113,12 @@ function outwardNormal(nodes: readonly Vec2[], a: Vec2, b: Vec2): Vec2 | undefin
 /** Per edge of a floor's outline (edge i runs from node i to the next): how far it is drawn out. */
 export function floorEdgeGrowth(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[]): number[] {
   const walls = wallsOnLevel(doc, levelId)
-  return nodes.map((a, i) => {
-    const b = nodes[(i + 1) % nodes.length]
-    return edgeGrowth(walls, a, b, outwardNormal(nodes, a, b))
-  })
+  const count = nodes.length
+  const edge = (i: number) => [nodes[i], nodes[(i + 1) % count]] as const
+  const grown = nodes.map((_, i) => edgeGrowth(walls, ...edge(i), outwardNormal(nodes, ...edge(i))))
+  return grown.map((g, i) =>
+    g === 0 && (grown[(i - 1 + count) % count] > 0 || grown[(i + 1) % count] > 0) ? insetAlongWall(walls, ...edge(i)) : g,
+  )
 }
 
 /** The outline a floor's mesh is drawn from: its nodes, with every edge that carries on a wall drawn out to the face. */
