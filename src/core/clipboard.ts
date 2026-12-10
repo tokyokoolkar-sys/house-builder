@@ -21,9 +21,9 @@ const HEADER = { houseBuilderClip: 1, docVersion: 7 } as const
 const NOTHING = 'Nothing to paste'
 /** No wall is this tall, so no pasted door or window needs to be. */
 const MAX_PASTED_HEIGHT = 100
-const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms', 'shapes', 'attached'] as const
+const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms', 'shapes', 'attached', 'repeats'] as const
 /** Kinds a clip copied before they existed leaves out: none of them, then. */
-const NEWER_KINDS: readonly (typeof KINDS)[number][] = ['shapes', 'attached']
+const NEWER_KINDS: readonly (typeof KINDS)[number][] = ['shapes', 'attached', 'repeats']
 
 const leftOutMessage = (n: number) =>
   n === 1 ? "1 door or window left out: its wall wasn't selected" : `${n} doors and windows left out: their walls weren't selected`
@@ -141,6 +141,9 @@ function readClip(value: unknown): Clip | null {
   const attached = Object.values(doc.shapes).filter((shape) => attachedIds.has(shape.id))
   if (!attached.every(isAttached)) return null
   if (attached.length) clip.attached = attached
+  // Read as a save's repeats are: a member the clip lacks is left out, a repeat left with none is dropped (SPEC v12 rule 4).
+  const repeats = Object.values(doc.repeats)
+  if (repeats.length) clip.repeats = repeats
   const picked = Array.isArray(value.attachedSelected) ? value.attachedSelected.filter((id): id is Id => typeof id === 'string' && attachedIds.has(id)) : []
   if (picked.length) clip.attachedSelected = picked
   return clip

@@ -47,8 +47,8 @@ export function OptionsCard() {
       <section className="options-card" aria-label={`${panel.label} options`}>
         <EditHint />
         <h2>{panel.label}</h2>
-        {/* A room is drawn by its walls: it cannot be turned or duplicated alone. */}
-        {selectedKind === 'room' ? null : <CardRow />}
+        {/* A room is drawn by its walls: it cannot be turned or duplicated alone, nor repeated (SPEC v12 rule 1). */}
+        <CardRow keepOnly={selectedKind === 'room'} />
         <panel.Options />
       </section>
     )

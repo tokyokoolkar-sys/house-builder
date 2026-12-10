@@ -1,7 +1,145 @@
-// The copies a house's repeats make (SPEC v12, the repeat track). Phase A leaves this a stub: no copies yet.
-import type { HouseDoc } from '../../core/types'
+// The copies a house's repeats make (SPEC v12 rule 2). Copies of walls (with their openings), openings, floors,
+// roofs, stairs and voids join the house as shown under virtual ids; column and solid shape copies are drawn
+// instanced (RepeatCopies), so they are worked out here but left out of the view.
+import { arcLength } from '../walls/arc'
+import { cellStep, copyCells, HOUSE_COPY_MAX, stepLength } from './caps'
+import type { Column, FreeShape, HouseDoc, Id, Opening, Repeat, Step3, Vec2 } from '../../core/types'
+import { virtualId } from '../../core/virtual'
+
+/** How many copies of each repeat's lone doors and windows did not fit on their wall, by the view they were left out of. */
+const misses = new WeakMap<HouseDoc, Record<Id, number>>()
+
+const moved = (p: Vec2, step: Step3): Vec2 => ({ x: Math.round((p.x + step.x) * 1e6) / 1e6 + 0, z: Math.round((p.z + step.z) * 1e6) / 1e6 + 0 })
+
+/** Whether two spans of a wall share more than a hair. */
+const overlaps = (a: Opening, b: Opening) => Math.abs(a.offset - b.offset) < (a.width + b.width) / 2 - 1e-6
+
+/**
+ * Copy k of a lone door or window, k steps along its wall: null when it would leave the wall or overlap another
+ * opening on it (the stored ones and the copies already placed).
+ */
+function steppedOpening(view: HouseDoc, opening: Opening, along: number, id: Id): Opening | null {
+  const wall = view.walls[opening.wallId]
+  if (!wall) return null
+  const offset = Math.round((opening.offset + along) * 1e6) / 1e6
+  const half = opening.width / 2
+  if (offset - half < -1e-6 || offset + half > arcLength(wall) + 1e-6) return null
+  const copy: Opening = { ...structuredClone(opening), id, offset }
+  for (const other of Object.values(view.openings)) if (other.wallId === wall.id && overlaps(other, copy)) return null
+  return copy
+}
 
 /** The house with every repeat's copies added as ordinary objects under virtual ids (core/view). */
 export function expandRepeats(doc: HouseDoc): HouseDoc {
-  return doc
+  const repeats = Object.values(doc.repeats)
+  if (repeats.length === 0) return doc
+  const view: HouseDoc = {
+    ...doc,
+    walls: { ...doc.walls },
+    openings: { ...doc.openings },
+    floors: { ...doc.floors },
+    roofs: { ...doc.roofs },
+    stairs: { ...doc.stairs },
+    voids: { ...doc.voids },
+  }
+  const missed: Record<Id, number> = {}
+  // The house's copies drawn one by one; the card stops at the cap, this only keeps an odd file from drawing more.
+  let budget = HOUSE_COPY_MAX
+  for (const repeat of repeats) {
+    missed[repeat.id] = 0
+    const spacing = [stepLength(repeat.along), repeat.across ? stepLength(repeat.across) : 0]
+    // A member wall's openings, found once.
+    const carried = new Map<Id, Opening[]>()
+    for (const member of repeat.members) {
+      if (member.kind === 'wall') carried.set(member.id, Object.values(doc.openings).filter((o) => o.wallId === member.id))
+    }
+    for (const [i, j] of copyCells(repeat)) {
+      const step = cellStep(repeat, i, j)
+      const copyId = (id: Id) => virtualId(repeat.id, i, j, id)
+      for (const { kind, id } of repeat.members) {
+        if (budget <= 0) break
+        switch (kind) {
+          case 'wall': {
+            const wall = doc.walls[id]
+            if (!wall) break
+            const wallId = copyId(id)
+            view.walls[wallId] = { ...structuredClone(wall), id: wallId, a: moved(wall.a, step), b: moved(wall.b, step) }
+            budget -= 1
+            for (const o of carried.get(id) ?? []) {
+              view.openings[copyId(o.id)] = { ...structuredClone(o), id: copyId(o.id), wallId }
+              budget -= 1
+            }
+            break
+          }
+          case 'opening': {
+            const opening = doc.openings[id]
+            if (!opening) break
+            const copy = steppedOpening(view, opening, i * spacing[0] + j * spacing[1], copyId(id))
+            if (copy) {
+              view.openings[copy.id] = copy
+              budget -= 1
+            } else missed[repeat.id] += 1
+            break
+          }
+          case 'floor':
+          case 'void': {
+            const shape = doc[`${kind}s`][id]
+            if (!shape) break
+            const copy = { ...structuredClone(shape), id: copyId(id), nodes: shape.nodes.map((p) => moved(p, step)) }
+            ;(view[`${kind}s`] as Record<Id, typeof copy>)[copy.id] = copy
+            budget -= 1
+            break
+          }
+          case 'roof': {
+            const roof = doc.roofs[id]
+            if (!roof) break
+            view.roofs[copyId(id)] = { ...structuredClone(roof), id: copyId(id), nodes: roof.nodes.map((p) => moved(p, step)) }
+            budget -= 1
+            break
+          }
+          case 'stair': {
+            const stair = doc.stairs[id]
+            if (!stair) break
+            view.stairs[copyId(id)] = { ...structuredClone(stair), id: copyId(id), at: moved(stair.at, step) }
+            budget -= 1
+            break
+          }
+          // Columns and shapes are drawn instanced (instancedCopies).
+          case 'column':
+          case 'shape':
+            break
+        }
+      }
+    }
+  }
+  misses.set(view, missed)
+  return view
+}
+
+/** How many copies of a repeat's lone doors and windows did not fit on their wall, in a view expandRepeats made. */
+export const missedCopies = (view: HouseDoc, repeatId: Id): number => misses.get(view)?.[repeatId] ?? 0
+
+/** A repeat's column and solid shape copies: the members drawn instanced, and where each copy stands from its member. */
+export interface InstancedCopies {
+  steps: Step3[]
+  /** each step's (i, j), for the copies' ids */
+  cells: [number, number][]
+  columns: Column[]
+  /** solid shapes: members, and those attached to member walls */
+  shapes: FreeShape[]
+}
+
+export function instancedCopies(doc: HouseDoc, repeat: Repeat): InstancedCopies {
+  const columns: Column[] = []
+  const shapes: FreeShape[] = []
+  const walls = new Set<Id>()
+  for (const { kind, id } of repeat.members) {
+    if (kind === 'column' && doc.columns[id]) columns.push(doc.columns[id])
+    // A cut is not repeated (SPEC v12 rule 13); Repeat refuses one, but a file may hold it.
+    if (kind === 'shape' && doc.shapes[id]?.mode === 'solid') shapes.push(doc.shapes[id])
+    if (kind === 'wall') walls.add(id)
+  }
+  if (walls.size) for (const s of Object.values(doc.shapes)) if (s.attach && walls.has(s.attach.wallId) && s.mode === 'solid') shapes.push(s)
+  const cells = columns.length || shapes.length ? copyCells(repeat) : []
+  return { steps: cells.map(([i, j]) => cellStep(repeat, i, j)), cells, columns, shapes }
 }

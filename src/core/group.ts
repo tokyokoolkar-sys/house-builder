@@ -23,10 +23,13 @@ import type {
   Id,
   Level,
   Opening,
+  Repeat,
+  RepeatMember,
   RoofShape,
   RoomFinish,
   Selection,
   Stair,
+  Step3,
   Vec2,
   Void,
   Wall,
@@ -58,6 +61,8 @@ export interface Clip {
   wallTops: Record<Id, number>
   /** the custom colours its finishes use */
   customColors: string[]
+  /** v12: the selected repeats (SPEC v12 rule 4); their members are always in the clip */
+  repeats?: Repeat[]
 }
 
 /** The clip's free shapes; none in a clip that leaves them out. */
@@ -73,7 +78,12 @@ export interface Extracted {
 const has = <T>(record: Record<Id, T>, id: Id) => Object.hasOwn(record, id)
 
 /** Copies the selected objects out of the doc. */
-export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Extracted {
+export function extractGroup(doc: HouseDoc, picked: readonly Selection[]): Extracted {
+  // A selected repeat brings its members, and comes along itself (SPEC v12 rule 4).
+  const repeats = picked.flatMap((one) => (one.kind === 'repeat' && has(doc.repeats, one.id) ? [doc.repeats[one.id]] : []))
+  const selected = repeats.length
+    ? [...picked.filter((one) => one.kind !== 'repeat'), ...repeats.flatMap((r) => r.members.map(({ kind, id }): Selection => ({ kind, id })))]
+    : picked
   const ids = (kind: Selection['kind']) => new Set(selected.filter((s) => s.kind === kind).map((s) => s.id))
   const wallIds = ids('wall')
   const walls = [...wallIds].filter((id) => has(doc.walls, id)).map((id) => structuredClone(doc.walls[id]))
@@ -108,6 +118,7 @@ export function extractGroup(doc: HouseDoc, selected: readonly Selection[]): Ext
     }),
     wallTops: Object.fromEntries(walls.filter((w) => w.heightTo !== undefined || w.height !== undefined).map((w) => [w.id, wallTop(doc, w)])),
     customColors: [],
+    ...(repeats.length ? { repeats: repeats.map((r) => structuredClone(r)) } : {}),
   }
   const used = new Set(clipObjects(clip).map((o) => o.levelId))
   clip.levels = doc.levels.filter((level) => used.has(level.id)).map((level) => ({ ...level }))
@@ -243,6 +254,12 @@ export function placedShape(shape: FreeShape, placement: Placement): FreeShape {
   return placed
 }
 
+/** A repeat's step after the group's turn or mirror; up stays up. */
+export function placeStep(step: Step3, { mirror, angle }: Placement): Step3 {
+  const { x, z } = placePoint({ x: step.x, z: step.z }, { centre: { x: 0, z: 0 }, mirror, angle })
+  return { x, y: step.y, z }
+}
+
 export type InsertClipResult = { doc: HouseDoc; selected: Selection[] } | { error: string }
 
 export interface InsertOptions {
@@ -269,7 +286,14 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   }
   const next: HouseDoc = structuredClone(doc)
   const level = (id: Id) => options.levels?.[id] ?? id
-  const newId = (id: Id) => (options.freshIds ? crypto.randomUUID() : id)
+  // Each object's new id, by kind, so that a repeat can name its members' new ids.
+  const fresh = new Map<string, Id>()
+  const newId = (kind: RepeatMember['kind'], id: Id): Id => {
+    if (!options.freshIds) return id
+    const key = `${kind}:${id}`
+    if (!fresh.has(key)) fresh.set(key, crypto.randomUUID())
+    return fresh.get(key)!
+  }
 
   if (options.replace) {
     const ends: Vec2[] = []
@@ -291,7 +315,9 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   }
 
   const selected: Selection[] = []
-  const wallIds = new Map(clip.walls.map((wall) => [wall.id, newId(wall.id)]))
+  const wallIds = new Map(clip.walls.map((wall) => [wall.id, newId('wall', wall.id)]))
+  /** each clip wall's pieces once placed: a wall can be split or joined as it lands */
+  const wallPieces = new Map<Id, Id[]>()
   // Shapes go in before the walls, an attached one on its wall's new id, so that a wall placed after them finds them.
   const shapes: Selection[] = []
   for (const original of clipShapes(clip)) {
@@ -301,7 +327,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
       shapes.push({ kind: 'shape', id: original.id })
       continue
     }
-    const shape = placedShape({ ...structuredClone(original), id: newId(original.id), levelId: level(original.levelId) }, placement)
+    const shape = placedShape({ ...structuredClone(original), id: newId('shape', original.id), levelId: level(original.levelId) }, placement)
     // A free shape's centre stays on the lot (SPEC v10 Q23); an attached one stands where its wall has it.
     // Its wall is not in the clip (extractGroup sends those in `attached`): moved, it stays on its wall; a copy
     // comes off it, where the original stood (extractGroup wrote that place into it).
@@ -324,11 +350,11 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     }
     const openings = clip.openings
       .filter((o) => o.wallId === original.id)
-      .map((o) => ({ ...structuredClone(o), id: newId(o.id), wallId: id }))
+      .map((o) => ({ ...structuredClone(o), id: newId('opening', o.id), wallId: id }))
     const onWallOriginals = (clip.attached ?? []).filter((s) => s.attach.wallId === original.id)
     const onWallIds = onWallOriginals.map((s) => s.id)
     const onWall = onWallOriginals
-      .map((s): Attached => ({ ...structuredClone(s), id: newId(s.id), levelId: level(s.levelId), attach: { ...s.attach, wallId: id } }))
+      .map((s): Attached => ({ ...structuredClone(s), id: newId('shape', s.id), levelId: level(s.levelId), attach: { ...s.attach, wallId: id } }))
     const placed = placeWallShape(wall, openings, onWall, placement)
     for (const o of placed.openings) next.openings[o.id] = o
     for (const s of placed.shapes) next.shapes[s.id] = s
@@ -337,6 +363,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     shapes.push(...onWall.filter((_, i) => picked.has(onWallIds[i])).map((s) => ({ kind: 'shape' as const, id: s.id })))
     const pieces = placeWall(next, placed.wall)
     if ('error' in pieces) return pieces
+    wallPieces.set(original.id, pieces)
     selected.push(...pieces.map((piece) => ({ kind: 'wall' as const, id: piece })))
   }
   // They stand where their walls now are: moved, turned or mirrored with them.
@@ -347,7 +374,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     place: (one: HouseDoc[K][Id]) => HouseDoc[K][Id],
   ): string | null => {
     for (const original of clip[kind] as HouseDoc[K][Id][]) {
-      const one = place({ ...structuredClone(original), id: newId(original.id), levelId: level(original.levelId) })
+      const one = place({ ...structuredClone(original), id: newId(kind.slice(0, -1) as RepeatMember['kind'], original.id), levelId: level(original.levelId) })
       const points = 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
       if (!points.every(onLot)) return OFF_LOT
       ;(next[kind] as Record<Id, typeof one>)[one.id] = one
@@ -367,6 +394,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     add('rooms', (r) => ({ ...r, at: placePoint(r.at, placement) }))
   if (problem) return { error: problem }
   selected.push(...shapes)
+  placeRepeats(next, clip, placement, options, { wallPieces, fresh })
 
   for (const stair of Object.values(next.stairs)) {
     if (!selected.some((s) => s.kind === 'stair' && s.id === stair.id)) continue
@@ -377,4 +405,41 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
 
   const result = edited(doc, next)
   return 'error' in result ? result : { doc: next, selected }
+}
+
+/**
+ * The clip's repeats in their new place (SPEC v12 rule 4): their steps turned and mirrored with the group, their
+ * members renamed as the objects were (a wall by the pieces it landed as). A repeat whose members all stayed behind
+ * goes. Any other repeat of the house keeps a member wall that was split or joined as it moved.
+ */
+function placeRepeats(
+  next: HouseDoc,
+  clip: Clip,
+  placement: Placement,
+  options: InsertOptions,
+  { wallPieces, fresh }: { wallPieces: Map<Id, Id[]>; fresh: Map<string, Id> },
+): void {
+  const placed = (member: RepeatMember): RepeatMember[] => {
+    if (member.kind === 'wall' && wallPieces.has(member.id)) return wallPieces.get(member.id)!.map((id) => ({ kind: 'wall', id }))
+    const id = options.freshIds ? fresh.get(`${member.kind}:${member.id}`) : member.id
+    return id !== undefined && Object.hasOwn(next[`${member.kind}s`], id) ? [{ kind: member.kind, id }] : []
+  }
+  const own = new Set<Id>()
+  for (const original of clip.repeats ?? []) {
+    const id = options.freshIds ? crypto.randomUUID() : original.id
+    own.add(id)
+    const members = original.members.flatMap(placed)
+    if (members.length === 0) {
+      delete next.repeats[id]
+      continue
+    }
+    // Lone doors and windows step along their wall, whichever way it now runs.
+    const steps = original.members.every((m) => m.kind === 'opening') ? {} : { along: placeStep(original.along, placement), ...(original.across ? { across: placeStep(original.across, placement) } : {}) }
+    next.repeats[id] = { ...structuredClone(original), id, members, ...steps }
+  }
+  if (options.freshIds) return
+  for (const repeat of Object.values(next.repeats)) {
+    if (own.has(repeat.id) || !repeat.members.some((m) => m.kind === 'wall' && wallPieces.has(m.id))) continue
+    repeat.members = repeat.members.flatMap((m) => (m.kind === 'wall' && wallPieces.has(m.id) ? placed(m) : [m]))
+  }
 }

@@ -7,6 +7,7 @@ import { isSimplePolygon } from './geometry'
 import type { HouseDoc, Id, Selection, ShapeKind } from './types'
 import { useUI } from './ui'
 import { assertNoVirtual } from './virtual'
+import { dropMissingMembers } from '../features/repeat/members'
 
 interface HistoryEntry {
   /** what the commit did, e.g. "Delete wall" */
@@ -55,6 +56,24 @@ function dropWallDependents(draft: HouseDoc, wallId: Id): void {
   for (const shape of Object.values(draft.shapes)) if (shape.attach?.wallId === wallId) delete draft.shapes[shape.id]
 }
 
+/** A repeat goes with its members (SPEC v12 rule 3); walls take what they carry. */
+function dropRepeat(draft: HouseDoc, repeatId: Id): void {
+  const repeat = draft.repeats[repeatId]
+  if (!repeat) return
+  for (const { kind, id } of repeat.members) {
+    delete draft[`${kind}s`][id]
+    if (kind === 'wall') dropWallDependents(draft, id)
+  }
+  delete draft.repeats[repeatId]
+}
+
+/** Deletes one object: a wall with what it carries, a repeat with its members. Then a member gone leaves its repeat (rule 4). */
+function dropObject(draft: HouseDoc, { kind, id }: Selection): void {
+  if (kind === 'repeat') dropRepeat(draft, id)
+  else delete draft[`${kind}s`][id]
+  if (kind === 'wall') dropWallDependents(draft, id)
+}
+
 export const useHouse = create<HouseState>()((set, get) => ({
   doc: emptyDoc(),
   ...stacks([], []),
@@ -100,6 +119,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     get().commit('Delete wall', (draft) => {
       delete draft.walls[id]
       dropWallDependents(draft, id)
+      dropMissingMembers(draft)
     })
   },
 
@@ -151,10 +171,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
       const gone = selected.filter((one) => exists(doc, one))
       if (gone.length > 0) {
         get().commit(`Delete ${gone.length} objects`, (draft) => {
-          for (const { kind, id } of gone) {
-            delete draft[`${kind}s`][id]
-            if (kind === 'wall') dropWallDependents(draft, id)
-          }
+          for (const one of gone) dropObject(draft, one)
+          dropMissingMembers(draft)
         })
       }
       setSelection(null)
@@ -164,7 +182,12 @@ export const useHouse = create<HouseState>()((set, get) => ({
     const { kind, id } = selection
     if (exists(get().doc, selection)) {
       if (kind === 'wall') get().deleteWall(id)
-      else get().commit(`Delete ${kind}`, (draft) => void delete draft[`${kind}s`][id])
+      else {
+        get().commit(`Delete ${kind}`, (draft) => {
+          dropObject(draft, selection)
+          dropMissingMembers(draft)
+        })
+      }
     }
     setSelection(null)
   },
