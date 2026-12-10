@@ -128,10 +128,12 @@ describe('dirToward', () => {
 })
 
 describe('stepStairWidth', () => {
-  it('steps by 0.05 within 0.9..1.2 without float drift', () => {
+  it('steps by 0.05 within 0.6..2.0 (v12) without float drift', () => {
     expect(stepStairWidth(1, 1)).toBe(1.05)
     expect(stepStairWidth(1.05, 1)).toBe(1.1)
-    expect(stepStairWidth(1.2, 1)).toBe(1.2)
-    expect(stepStairWidth(0.9, -1)).toBe(0.9)
+    expect(stepStairWidth(1.2, 1)).toBe(1.25)
+    expect(stepStairWidth(2, 1)).toBe(2)
+    expect(stepStairWidth(0.9, -1)).toBe(0.85)
+    expect(stepStairWidth(0.6, -1)).toBe(0.6)
   })
 })

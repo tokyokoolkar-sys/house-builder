@@ -4,7 +4,6 @@ import { useHouse } from '../../core/store'
 import type { Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { docWith } from '../walls/testDocs'
-import { TOO_NARROW } from './fit'
 import { beginStairDrag, dragStairTo, endStairDrag, useStairDrag } from './stairDrag'
 
 // The drag listens on the window and captures the pointer on its element: both are stubbed, as in stairDrag.test.
@@ -43,11 +42,20 @@ describe('a stair drag fitted to walls (SPEC v11 Q11)', () => {
     expect(saved().at.x).toBeCloseTo(0.6, 9)
   })
 
-  it('a gap of 0.85 m refuses the drop, says so, and moves nothing', () => {
+  it('v12: a gap of 0.85 m narrows the stair to fit it', () => {
     start(0.85)
     dragStairTo({ x: 0.5, z: 0.1 }, { radius: 0.1 })
     endStairDrag(true)
-    expect(useUI.getState().toasts.map((t) => t.message)).toContain(TOO_NARROW)
+    expect(saved().width).toBeCloseTo(0.85, 9)
+    expect(saved().at.x).toBeCloseTo(0.5, 9)
+  })
+
+  it('v12: a gap of 0.5 m fits nothing, says nothing, and a drop across a wall moves nothing', () => {
+    start(0.5)
+    dragStairTo({ x: 0.5, z: 0.1 }, { radius: 0.1 })
+    expect(useStairDrag.getState().drag?.stair.width).toBe(1)
+    endStairDrag(true)
+    expect(useUI.getState().toasts).toEqual([])
     expect(saved().at).toEqual({ x: -2, z: 0 })
     expect(saved().width).toBe(1)
   })

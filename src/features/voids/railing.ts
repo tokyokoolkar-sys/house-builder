@@ -1,9 +1,10 @@
-// A void's railing as plain numbers: which stretches of its edges are open, and the posts, rail
+// A void's railing, and v12 a stair hole's, as plain numbers: which stretches of its edges are open, and the posts, rail
 // and glass along them. Pure, tested.
 import { WALL_THICKNESS } from '../../core/constants'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
-import { wallsOnLevel } from '../../core/levels'
-import type { HouseDoc, Vec2, Void, Wall } from '../../core/types'
+import { levelIndex, stairClimb, wallsOnLevel } from '../../core/levels'
+import { stairArrival, stairFootprint } from '../../core/stairs'
+import type { HouseDoc, Stair, Vec2, Void, Wall } from '../../core/types'
 import { wallReach } from '../../core/wallFaces'
 import { SLAB_PROUD, slabTest, stairHoles } from '../floors/slab'
 
@@ -132,6 +133,50 @@ export function voidRuns(doc: HouseDoc, shape: Void): Run[] {
   const below = index > 0 ? wallsOnLevel(doc, doc.levels[index - 1].id) : []
   const beyond = beyondWalls([...walls, ...below])
   return railingRuns(shape.nodes, walls).flatMap((run) => guarded(run, shape.nodes, floor, open, beyond))
+}
+
+/** closer than this, a point lies on an edge */
+const ON_EDGE = 1e-6
+
+function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x
+  const dz = b.z - a.z
+  const lengthSq = dx * dx + dz * dz
+  const t = lengthSq === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / lengthSq))
+  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t)
+}
+
+/** True when the run lies on one of these edges. */
+const onEdges = ([a, b]: Run, edges: readonly [Vec2, Vec2][]) =>
+  edges.some(([p, q]) => distanceToSegment(a, p, q) < ON_EDGE && distanceToSegment(b, p, q) < ON_EDGE)
+
+/**
+ * v12: where the railing round a stair's hole runs, on the level above: none while it is off, nor for a stair with
+ * no level above. As a void's railing, except along the edge where one arrives (the head of the last flight; a
+ * spiral's last tread).
+ */
+export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
+  if (!stair.railing) return []
+  const above = doc.levels[levelIndex(doc, stair.levelId) + 1]
+  if (!above) return []
+  const climb = stairClimb(doc, stair.levelId)
+  const nodes = stairFootprint(stair, climb)
+  const arrival = stairArrival(stair, climb)
+  const floor = slabTest(doc, above.id)
+  const others = [
+    ...Object.values(doc.stairs)
+      .filter((other) => other.levelId === stair.levelId && other.id !== stair.id)
+      .map((other) => stairFootprint(other, climb)),
+    ...Object.values(doc.voids)
+      .filter((v) => v.levelId === above.id)
+      .map((v) => v.nodes),
+  ]
+  const open = (p: Vec2) => others.some((hole) => pointInPolygon(p, hole))
+  const walls = wallsOnLevel(doc, above.id)
+  const beyond = beyondWalls([...walls, ...wallsOnLevel(doc, stair.levelId)])
+  return railingRuns(nodes, walls)
+    .filter((run) => !onEdges(run, arrival))
+    .flatMap((run) => guarded(run, nodes, floor, open, beyond))
 }
 
 /** A box lying along a run: its middle, its length, and the turn about y that points it there. */

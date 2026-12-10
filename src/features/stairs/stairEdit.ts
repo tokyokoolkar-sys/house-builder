@@ -1,7 +1,7 @@
 // The one-commit changes to stairs that a click or a card makes. Each is checked against the doc as it is now.
 import { stairDirection } from '../../core/stairs'
 import { useHouse } from '../../core/store'
-import type { Id, Stair } from '../../core/types'
+import type { Id, Side, Stair, StairKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { STAIR_REFUSED, stairProblem } from './stairRules'
 
@@ -31,12 +31,12 @@ export function widenSide(stair: Pick<Stair, 'at' | 'dir' | 'width'>, side: Stai
 }
 
 /** Commits a changed copy of a stair, or says why not. */
-function change(label: string, id: Id, patch: (stair: Stair) => Partial<Pick<Stair, 'dir' | 'width' | 'at'>>): void {
+function change(label: string, id: Id, patch: (stair: Stair) => Partial<Stair>): void {
   const { doc, commit } = useHouse.getState()
   const current = doc.stairs[id]
   if (!current) return
   const next: Stair = { ...current, ...patch(current) }
-  if (next.dir === current.dir && next.width === current.width && next.at.x === current.at.x && next.at.z === current.at.z) return
+  if (JSON.stringify(next) === JSON.stringify(current)) return
   if (stairProblem(doc, next)) {
     useUI.getState().toast(STAIR_REFUSED)
     return
@@ -45,6 +45,19 @@ function change(label: string, id: Id, patch: (stair: Stair) => Partial<Pick<Sta
 }
 
 export const editStairWidth = (id: Id, width: number) => change('Edit stair', id, () => ({ width }))
+
+/** v12: the card's Shape, Turn and "Landing after", one commit each; refused when the new outline cannot stand. */
+export const editStairKind = (id: Id, kind: StairKind) => change('Edit stair', id, () => ({ kind }))
+export const editStairTurn = (id: Id, turn: Side) => change('Edit stair', id, () => ({ turn }))
+export const editStairSplit = (id: Id, split: number) => change('Edit stair', id, () => ({ split }))
+
+/** v12: the railing round the stair's hole, on or off. The outline does not change, so nothing can refuse it. */
+export function setStairRailing(id: Id, railing: boolean): void {
+  const { doc, commit } = useHouse.getState()
+  const current = doc.stairs[id]
+  if (!current || (current.railing ?? false) === railing) return
+  commit('Edit stair', (draft) => void (draft.stairs[id].railing = railing))
+}
 
 /** The release of a side arrow: the stair wider or narrower on that side only. */
 export const editStairSide = (id: Id, side: StairSide, width: number) =>
