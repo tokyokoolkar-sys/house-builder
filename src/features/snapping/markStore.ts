@@ -9,9 +9,27 @@ interface MarkState {
   show: (hit: (SnapHit & { y: number }) | null) => void
 }
 
-export const useSnapMark = create<MarkState>()((set) => ({
+type Shown = MarkState['hit']
+
+/** Same catch, same place: tools call show every frame, and only a change should re-render the marker. */
+const sameHit = (p: Shown, q: Shown): boolean =>
+  p === q ||
+  (p !== null &&
+    q !== null &&
+    p.mark === q.mark &&
+    p.y === q.y &&
+    p.at.x === q.at.x &&
+    p.at.z === q.at.z &&
+    p.line?.[0].x === q.line?.[0].x &&
+    p.line?.[0].z === q.line?.[0].z &&
+    p.line?.[1].x === q.line?.[1].x &&
+    p.line?.[1].z === q.line?.[1].z)
+
+export const useSnapMark = create<MarkState>()((set, get) => ({
   hit: null,
-  show: (hit) => set({ hit }),
+  show: (hit) => {
+    if (!sameHit(get().hit, hit)) set({ hit })
+  },
 }))
 
 /** Whether a pointer event may snap to objects: the switch is on and Ctrl is not held (SPEC v11 Q4, Q8). */
