@@ -155,6 +155,9 @@ beforeEach(() => {
     selection: null,
     cutaway: 'up',
     toasts: [],
+    // The grid tests below; object snapping has its own tests, which switch it on. The test canvas is 100 px,
+    // so its snap reach is metres, not the 12 px of a real window.
+    objectSnap: false,
   })
   useCutStore.setState({ cut: new Set() })
 })
@@ -196,6 +199,22 @@ describe('drawing tools', () => {
       { x: 3, z: 3 },
       { x: -4, z: 1 },
     ])
+  })
+
+  it('ends a wall on a wall end in reach, off its 45° ray, with object snapping on', async () => {
+    useUI.setState({ objectSnap: true })
+    setUp('wall', docWith({ w: [4, 0, 4, 3] }))
+    await mount()
+    await drag([0, 0], [3.9, 3.2])
+    expect(walls().map((w) => w.b)).toContainEqual({ x: 4, z: 3 })
+  })
+
+  it('keeps the 45° ray with object snapping off', async () => {
+    useUI.setState({ objectSnap: false })
+    setUp('wall', docWith({ w: [4, 0, 4, 3] }))
+    await mount()
+    await drag([0, 0], [3.9, 3.2])
+    expect(walls().map((w) => w.b)).toContainEqual({ x: 4, z: 4 })
   })
 
   it('commits nothing for a press and release on one grid point', async () => {

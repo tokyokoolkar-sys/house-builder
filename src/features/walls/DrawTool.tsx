@@ -7,11 +7,13 @@ import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, WALL_THICKNESS } from '../..
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { clampToLot } from '../../core/snap'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { dragEnd, ghostLabel, segmentsFor, snapPoint, type DrawKind } from './drawing'
+import { clearSnapMark, snapPlanPoint, useSnapMark, useSnapRadius } from '../snapping'
+import { dragEnd, ghostLabel, segmentsFor, wallGrid, type Catch, type DrawKind } from './drawing'
 import { insertWalls } from './graph'
 import { LABEL_LIFT, labelStyle } from './label'
 import { samePoint } from './planar'
@@ -30,6 +32,18 @@ const noRaycast = () => null
 interface Drag {
   start: Vec2
   end: Vec2
+}
+
+/**
+ * Where a press at `point` lands (SPEC v11 rule 1): the object snap or the wall grid, then the lot. Also
+ * reports the catch, so a drag can tell an exact one from a line.
+ */
+function landOn(point: Vec2, radius: number, y: number, ctrlKey: boolean): { at: Vec2; caught: Catch | null } {
+  const at = clampToLot(
+    snapPlanPoint({ point, y, levelId: currentLevel().id, radius, ctrlKey, profile: 'walls', grid: wallGrid }),
+  )
+  const hit = useSnapMark.getState().hit
+  return { at, caught: hit ? { at, exact: hit.free !== true } : null }
 }
 
 function placeWalls(kind: DrawKind, { start, end }: Drag): void {
@@ -94,30 +108,46 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
   const current = useRef<Drag | null>(null)
   const marker = useRef<Mesh>(null)
   const { base } = useActiveLevel()
+  const radiusAt = useSnapRadius()
+  // The Ctrl state of the last pointer event, for the cursor dot, which is drawn between events.
+  const ctrl = useRef(false)
+  // Where a press at point lands, at the height of this tool's plane.
+  const land = (point: Vec2, ctrlKey: boolean) => landOn(point, radiusAt(point.x, base, point.z), base, ctrlKey)
+  // A wall on its 45° ray, with no exact catch, shows no marker: the end is not on the caught object.
+  const endAt = (point: Vec2, start: Vec2, free: boolean, ctrlKey: boolean): Vec2 => {
+    const { caught } = land(point, ctrlKey)
+    if (kind === 'wall' && !free && !caught?.exact) clearSnapMark()
+    return dragEnd(kind, start, point, free, caught)
+  }
+  // Clearing the marker goes with every change to the drag, so it never outlives the drag.
   const show = (next: Drag | null) => {
     current.current = next
     setDrag(next)
+    if (!next) clearSnapMark()
   }
 
   const pointer = useGroundPointer(base, {
-    onDown: (point) => {
-      const start = snapPoint(point)
+    onDown: (point, event) => {
+      ctrl.current = event.ctrlKey
+      const start = land(point, event.ctrlKey).at
       show({ start, end: start })
     },
     onMove: (point, event) => {
+      ctrl.current = event.ctrlKey
       const held = current.current
       if (!held) return
       // The release never reached us (the browser cancelled the pointer).
       if (!(event.buttons & 1)) return show(null)
-      const end = dragEnd(kind, held.start, point, event.shiftKey)
+      const end = endAt(point, held.start, event.shiftKey, event.ctrlKey)
       if (!samePoint(end, held.end)) show({ start: held.start, end })
     },
     // Also arrives with no drag in progress: after Esc, or a press that began elsewhere.
     onUp: (point, event) => {
       const held = current.current
       if (!held) return
+      const end = endAt(point, held.start, event.shiftKey, event.ctrlKey)
       show(null)
-      placeWalls(kind, { start: held.start, end: dragEnd(kind, held.start, point, event.shiftKey) })
+      placeWalls(kind, { start: held.start, end })
     },
   })
   useToolKey('Escape', () => show(null))
@@ -129,20 +159,28 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       if (event.button !== 0 || !held) return
       current.current = null
       setDrag(null)
+      clearSnapMark()
       placeWalls(kind, held)
     }
     window.addEventListener('pointerup', release)
     return () => window.removeEventListener('pointerup', release)
   }, [kind])
+  // The tool going away takes its marker with it.
+  useEffect(() => () => clearSnapMark(), [])
 
   useFrame(() => {
     const dot = marker.current
     if (!dot) return
     const point = pointer.current
+    const held = current.current
     dot.visible = point !== null
-    if (!point) return
-    const { x, z } = snapPoint(point)
-    dot.position.set(x, base + MARKER_Y, z)
+    if (!point) {
+      if (useSnapMark.getState().hit) clearSnapMark()
+      return
+    }
+    // During a drag the dot sits on the end the ghost shows; otherwise where a press would land.
+    const at = held ? held.end : land(point, ctrl.current).at
+    dot.position.set(at.x, base + MARKER_Y, at.z)
   })
 
   return (

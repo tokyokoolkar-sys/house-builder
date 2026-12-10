@@ -25,7 +25,7 @@ const editButton = () => html(<ActionCluster />).match(/<button[^>]*aria-label="
 const pressed = (markup: string) => [...markup.matchAll(/aria-pressed="true"[^>]*>([^<]*)</g)].map((match) => match[1])
 
 beforeEach(() => {
-  useUI.setState({ tool: 'select', editing: false, viewing: null, gridShown: true, gridSizes: { wall: 1, shape: 0.5 } })
+  useUI.setState({ tool: 'select', editing: false, viewing: null, gridShown: true, gridSizes: { wall: 1, shape: 0.5 }, objectSnap: true })
 })
 afterEach(() => leaveView())
 
@@ -55,7 +55,7 @@ describe('the grid popover', () => {
   it('shows the grid on and the default sizes chosen', () => {
     const markup = html(<GridPopover onClose={() => {}} />)
     expect(markup).toContain('Show grid')
-    expect(pressed(markup)).toEqual(['On', '1 m', '0.5 m'])
+    expect(pressed(markup)).toEqual(['On', 'On', '1 m', '0.5 m'])
     expect(markup.match(/>(0\.1|0\.25|0\.5|1) m</g)).toEqual(['>0.25 m<', '>0.5 m<', '>1 m<', '>0.1 m<', '>0.25 m<', '>0.5 m<'])
   })
 
@@ -63,6 +63,19 @@ describe('the grid popover', () => {
     useUI.getState().setGridSizes({ wall: 0.25 })
     useUI.getState().setGridSizes({ shape: 0.1 })
     useUI.getState().toggleGrid()
-    expect(pressed(html(<GridPopover onClose={() => {}} />))).toEqual(['Off', '0.25 m', '0.1 m'])
+    expect(pressed(html(<GridPopover onClose={() => {}} />))).toEqual(['Off', 'On', '0.25 m', '0.1 m'])
+  })
+
+  it('has the Snap to objects switch right after Show grid, on by default', () => {
+    const markup = html(<GridPopover onClose={() => {}} />)
+    expect(markup.indexOf('Snap to objects')).toBeGreaterThan(markup.indexOf('Show grid'))
+    expect(markup.indexOf('Snap to objects')).toBeLessThan(markup.indexOf('Walls'))
+    expect(pressed(markup)[1]).toBe('On')
+  })
+
+  it('shows the switch as Off once object snapping is turned off', () => {
+    useUI.getState().setObjectSnap(false)
+    expect(useUI.getState().objectSnap).toBe(false)
+    expect(pressed(html(<GridPopover onClose={() => {}} />))).toEqual(['On', 'Off', '1 m', '0.5 m'])
   })
 })
