@@ -88,7 +88,15 @@ checks and were found by the user. So:
   hole and railing; wall thickness per wall with Draw on Centre/Left/Right and window depth.
   Open: thinning a wall drawn Left or Right can move its outside face (the line must stay
   inside the body); a stair's hole is not checked against walls on the level above.
-- **Batches after that:** height freedom, standing inside, cut everywhere; typed sizes,
+- **v13 built (2026-12-11, not pushed):** height freedom. Levels start at any height
+  ("Starts at", list sorted by base); walls, columns and stairs stand on platforms and ride
+  with them ("Stands at", repeat Up); floors sink into the ground down to 1.2 m; a stair can
+  climb any height and lands on a platform; a stair's hole is checked against walls upstairs;
+  the thickness arrow points out. Save v9. Open: a new level always stacks on top, so a
+  half-level cannot go between two existing levels; a one-pixel grass seam shows at a pit's
+  rim; rotating or mirroring a platform leaves what stands on it; Break apart of a repeat
+  going straight up is refused; railings on raised edges.
+- **Batches after that:** standing inside, cut everywhere; typed sizes,
   measure, hide and lock; railings as placeable objects (A5).
 
 ## Steps
