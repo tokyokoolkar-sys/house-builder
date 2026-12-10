@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
+import { FLOOR_Y, SHAPE_GRID_STEP, SNAP_RADIUS } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import { snapToGrid, shapeStep } from '../../core/snap'
+import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import type { Vec2 } from '../../core/types'
 import type { Wall } from '../../core/types'
-import { addNode, canClose, closesShape, refusal, snapFloorPoint, wallSnapPoints } from './shape'
+import { docWith } from '../walls/testDocs'
+import { addNode, canClose, closesShape, landNode, refusal, snapFloorPoint, wallSnapPoints } from './shape'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -139,5 +143,47 @@ describe('wallSnapPoints', () => {
     const [, , mid] = points
     expect(mid.x).toBeCloseTo(2)
     expect(Math.abs(mid.z)).toBeCloseTo(1)
+  })
+})
+
+describe('landNode (SPEC v11 rule 1)', () => {
+  const wallDoc = () => docWith({ n: [0, 0, 4, 0] })
+  const floorDoc = () => {
+    const doc = docWith({})
+    doc.floors.f = {
+      id: 'f',
+      levelId: 'ground',
+      nodes: [at(5, 5), at(6, 5), at(6, 6)],
+      finish: DEFAULT_FINISH.floor('oak'),
+      height: 0,
+      sideFinish: { kind: 'plaster', color: 'chalk' },
+    }
+    return doc
+  }
+  const land = (point: Vec2, extra: Partial<Parameters<typeof landNode>[0]> = {}) =>
+    landNode({ point, y: FLOOR_Y, levelId: 'ground', radius: 0.3, ...extra })
+
+  afterEach(() => useUI.setState({ objectSnap: true }))
+
+  it('lands a point near a wall face on the face, 7.5 cm from the wall line', () => {
+    useHouse.getState().load(wallDoc())
+    expect(land(at(1, 0.08))).toEqual(at(1, 0.075))
+  })
+
+  it('takes the grid with Ctrl held, with the switch off, or with nothing in reach', () => {
+    useHouse.getState().load(wallDoc())
+    const grid = snapToGrid(at(1, 0.08), shapeStep())
+    expect(land(at(1, 0.08), { ctrlKey: true })).toEqual(grid)
+    useUI.setState({ objectSnap: false })
+    expect(land(at(1, 0.08))).toEqual(grid)
+    useUI.setState({ objectSnap: true })
+    expect(land(at(1, 2.2))).toEqual(snapToGrid(at(1, 2.2), shapeStep()))
+  })
+
+  it('never snaps a dragged floor to its own corners, but does to the others', () => {
+    useHouse.getState().load(floorDoc())
+    const point = at(5.3, 5.3)
+    expect(land(point, { radius: 0.5 })).toEqual(at(5, 5))
+    expect(land(point, { radius: 0.5, exclude: new Set(['f']) })).toEqual(snapToGrid(point, shapeStep()))
   })
 })

@@ -14,6 +14,8 @@ import {
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const GROUND = 'ground'
+/** A 0.3 m reach, as the wall-end snap always had. */
+const SNAP = { radius: 0.3, y: 0 }
 
 function docWithWall(a: Vec2, b: Vec2): HouseDoc {
   const doc = emptyDoc()
@@ -35,26 +37,26 @@ describe('snapColumnPoint', () => {
   it('snaps to a wall end within 0.3 m before the grid', () => {
     // The grid would give (1, 0); the wall end is about 0.28 m from the pointer.
     const doc = docWithWall(at(1.4, 0.4), at(5, 5))
-    expect(snapColumnPoint(at(1.2, 0.2), doc, GROUND)).toEqual(at(1.4, 0.4))
+    expect(snapColumnPoint(at(1.2, 0.2), doc, GROUND, 0.2, SNAP)).toEqual(at(1.4, 0.4))
   })
 
   it('also snaps to the far end of a wall', () => {
     const doc = docWithWall(at(-4, -4), at(1.4, 0.4))
-    expect(snapColumnPoint(at(1.2, 0.2), doc, GROUND)).toEqual(at(1.4, 0.4))
+    expect(snapColumnPoint(at(1.2, 0.2), doc, GROUND, 0.2, SNAP)).toEqual(at(1.4, 0.4))
   })
 
   it('falls back to the 0.5 m grid when the nearest wall end is outside the radius', () => {
     const doc = docWithWall(at(1.4, 0.4 + 0.35), at(5, 5))
-    expect(snapColumnPoint(at(1.2, 0.2), doc, GROUND)).toEqual(at(1, 0))
+    expect(snapColumnPoint(at(1.2, 0.2), doc, GROUND, 0.2, SNAP)).toEqual(at(1, 0))
   })
 
   it('rounds to the 0.5 m grid when there are no walls', () => {
-    expect(snapColumnPoint(at(0.74, -0.26), emptyDoc(), GROUND)).toEqual(at(0.5, -0.5))
-    expect(snapColumnPoint(at(0.76, 1.24), emptyDoc(), GROUND)).toEqual(at(1, 1))
+    expect(snapColumnPoint(at(0.74, -0.26), emptyDoc(), GROUND, 0.2, SNAP)).toEqual(at(0.5, -0.5))
+    expect(snapColumnPoint(at(0.76, 1.24), emptyDoc(), GROUND, 0.2, SNAP)).toEqual(at(1, 1))
   })
 
   it('clamps to the lot', () => {
-    expect(snapColumnPoint(at(15, -20), emptyDoc(), GROUND)).toEqual(at(12, -12))
+    expect(snapColumnPoint(at(15, -20), emptyDoc(), GROUND, 0.2, SNAP)).toEqual(at(12, -12))
   })
 })
 
@@ -103,12 +105,23 @@ describe('visibleHeight', () => {
 describe('columns on one level', () => {
   it('snaps only to wall ends on the given level', () => {
     const doc = docWithWall(at(1.4, 0.4), at(5, 5))
+    doc.levels.push({ id: 'upper', height: 3 })
     doc.walls.w1.levelId = 'upper'
-    expect(snapColumnPoint(at(1.2, 0.2), doc, GROUND)).toEqual(at(1, 0))
-    expect(snapColumnPoint(at(1.2, 0.2), doc, 'upper')).toEqual(at(1.4, 0.4))
+    expect(snapColumnPoint(at(1.2, 0.2), doc, GROUND, 0.2, SNAP)).toEqual(at(1, 0))
+    expect(snapColumnPoint(at(1.2, 0.2), doc, 'upper', 0.2, SNAP)).toEqual(at(1.4, 0.4))
   })
 
   it('stays whole under the down cutaway when it is on another level', () => {
     expect(visibleHeight(3, 'down', false)).toBe(3)
+  })
+})
+
+describe('a column beside a wall face (SPEC v11 Q2f)', () => {
+  it('stands with its side flush to the face, 0.2 m wide', () => {
+    // The wall lies along x at z = 0: its faces are 7.5 cm either side, so a 0.2 m column's centre sits 17.5 cm out.
+    const doc = docWithWall(at(0, 0), at(4, 0))
+    const flush = snapColumnPoint(at(2.05, 0.2), doc, GROUND, 0.2, SNAP)
+    expect(flush.x).toBeCloseTo(2, 9)
+    expect(flush.z).toBeCloseTo(0.175, 9)
   })
 })

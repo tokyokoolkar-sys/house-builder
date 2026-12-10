@@ -187,6 +187,8 @@ beforeEach(() => {
     hoveredNode: null,
     toasts: [],
     gridSizes: { wall: 1, shape: 0.5 },
+    // The grid tests below; the snapping tests switch it on. A 100 px test canvas has a reach of metres.
+    objectSnap: false,
   })
   useCutStore.setState({ cut: new Set() })
 })
@@ -571,5 +573,28 @@ describe('giving a drag up', () => {
     expect(labels()).toEqual([])
     expect(doc().walls.n.b).toEqual({ x: 0, z: -4 })
     expect(selectedIds()).toEqual(['n'])
+  })
+})
+
+describe('a dragged dot snaps to the objects (SPEC v11 rule 2)', () => {
+  beforeEach(() => useUI.setState({ objectSnap: true }))
+
+  it('lands on another wall end in reach, not on the grid point beside it', async () => {
+    await open(docWith({ n: [-6, -4, 0, -4], e: [0, -4, 0, 4], x: [3.4, -1.6, 8, -1.6] }), ['n', 'e'])
+    await pressDot(CORNER)
+    await pull(CORNER, [3.4, 2.4])
+    await release()
+    expect(doc().walls.n.b).toEqual({ x: 3.4, z: -1.6 })
+    expect(doc().walls.e.a).toEqual({ x: 3.4, z: -1.6 })
+  })
+
+  it('never catches the walls that move with it', async () => {
+    useUI.setState({ gridSizes: { wall: 0.25, shape: 0.5 } })
+    await open(corner(), ['n', 'e'])
+    await pressDot(CORNER)
+    // Beside the own guide of e (x = 0) and n (z = -4): a catch on x = 0 would slide the point to (0, -1.75).
+    await pull(CORNER, [0.25, 2.15])
+    await release()
+    expect(doc().walls.n.b).toEqual({ x: 0.25, z: -1.75 })
   })
 })

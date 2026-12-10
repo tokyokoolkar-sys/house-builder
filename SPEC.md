@@ -582,6 +582,67 @@ export interface FreeShape {
 - **History.** A commit that changes nothing records no undo step (for example, turning a shape its wall holds).
 - Faces a cut opens get box-projected uvs in metres, so brick and wood show inside a cut.
 
+## v11: object snapping and the connected house (grilled 2026-12-10, Q1–Q16 yes; Q15 corrected twice)
+
+No save format change: saves stay v7 and nothing in them moves. Measured on a test house before the spec
+(2026-12-10): walls 0.15 m, faces ±0.075 from the line; a terrace or balcony snapped to wall corners stopped
+0.075 short of the outer corner on each side; a balcony top sat 1 cm above the room floor behind it.
+
+### Phase A (orchestrator, tested pure functions)
+
+- `core/wallFaces.ts`: `wallHalfThickness(wall)` and `straightFaces(wall)`. Every new rule reads thickness
+  here, never `WALL_THICKNESS / 2`, so per-wall thickness (v12) changes one function.
+- `features/snapping`: `snapTargets(doc, levelId, { exclude })`, `pickSnap(p, targets, radius)`,
+  `metresPerPixel`, `SNAP_PIXELS = 12`, `useSnapRadius()`, `useSnapMark` + `SnapMarker` (its feature Layer),
+  `objectSnapAllowed(event)` (the switch `useUI.objectSnap` on, Ctrl not held).
+- `floors/flush.ts`: `flushOutline(doc, levelId, nodes)`, `edgeGrowth`, `overlapsRoom(rooms, nodes)`.
+- `walls/smooth.ts`: `smoothBends`, `snapBend`, `wallSmoothBends`, `roofEdgeSmoothBends`, `smoothWall`.
+- `stairs/fit.ts`: `fitStair(doc, stair, length, radius)`, `TOO_NARROW`.
+- `columns/columnSnap.ts`: `columnSnapTargets(doc, levelId, width)` (use with `pickSnap`).
+
+### Rules
+
+1. **Object snapping (Q4, Q7, Q8).** Targets: wall ends (dot), midpoints (triangle), both faces of straight
+   walls (short bar), the line through each straight wall (dashed guide), corners of floors, roofs and voids
+   (ring). A face is 7.5 cm from its wall's line, under 2 px at the usual zoom, so each tool gets one or the
+   other along a wall (`SnapProfile`): wall and room drawing and junction drags catch the wall lines (whole)
+   and no faces, because walls join on their lines; floors, voids, roofs and shapes catch faces along a wall
+   and the guide only past its ends. A catch on one line keeps the grid along that line (`resolveSnap`).
+   Every tool calls `snapPlanPoint` (one call: switch, Ctrl, targets, pick, grid, marker) and `clearSnapMark`
+   when its draft or drag ends; the marker also clears on a tool change. Reach 12 CSS px. Order: a point in reach wins (nearest; tie end > corner > mid); else where two
+   lines in reach cross; else the nearest line (face before guide). Object snaps win over the grid; with
+   nothing in reach the tool's grid applies as before, then the lot clamp. Objects being drawn or dragged
+   never snap to themselves. Holding Ctrl turns object snapping off for that pointer event; the grid popover
+   has a "Snap to objects" switch, on by default, not saved. Applies to: wall and room drawing, floor, void and
+   roof drafting, dragging their corner points, moving a free shape. The marker shows during the draft or drag
+   and clears when it ends or is cancelled. Alt stays the brush's, Shift stays the angle lock.
+2. **Flush floors (Q6).** A drawn floor's mesh (flat, platform top and sides, upper-level slab and its edge)
+   is built from `flushOutline`: an edge that carries on a straight wall's line from that wall's end (within
+   1 cm) is drawn out by the wall's half thickness, so it meets the face. Edges along a wall stay. An end that
+   sits inside another wall's span (a T) is not grown, nor one at an L corner whose growth would point towards
+   the other wall (it would line up with the inner face; review 2026-12-10). Handles, placing rules, voids and stair holes read the
+   saved nodes. The v10 cut pipeline gets the flush outline (its cache key follows it).
+3. **No lip (Q6).** A flat drawn floor (height 0) that covers no room (`overlapsRoom` false) is drawn at
+   `AUTO_FLOOR_Y - SLAB_PROUD` (a room corner on the floor's edge touches it, it does not cover it) (2 mm under the room floor, so where the room slab reaches under the wall to the
+   balcony the room floor wins and nothing flickers in a doorway); one that covers a room keeps `FLOOR_Y`.
+   Flush growth is half a wall plus `SLAB_PROUD`, so a grown side never shares a plane with a wall face; an
+   edge lying along a wall is never grown.
+4. **Roof base (Q9).** Already `levelTop + baseOffset`; only the card label changes: "Base height" becomes
+   "Above walls". Saves are untouched.
+5. **Stairs (Q11).** While placing or dragging a stair, `fitStair` with the snap reach: a side within reach of a
+   face parallel to the climb sits on it; an opposite face 0.9–1.2 m away sets the width and centres the stair;
+   nearer than 0.9 m the toast "Too narrow for a stair (min 0.9 m)" shows and the drop is refused; further than
+   1.2 m the width stays. Ctrl and the switch turn it off as for every object snap.
+6. **Columns (Q2f).** Column placing and dragging pick from `columnSnapTargets` (wall ends hold the centre; a
+   face holds one side flush; a corner, two) with the marker; then the grid.
+7. **Smooth curves (Q15).** Dragging a wall's bend sphere or a roof edge's bend handle catches the smooth bend
+   (tangent to the neighbour before or after) within the snap reach, with the marker (mark 'mid' at the
+   handle). Ctrl and the switch turn it off. The wall card in edit mode gets "Make smooth" (`smoothWall`): the
+   wall and the roof edges sitting on it take the smoothest bend, one commit, one undo step; disabled when there
+   is nothing to follow. The user's saved bend stays until they act.
+8. **Not reproduced:** the faint line through the user's roof (screenshot 2026-12-10); a top view of a copy of
+   the house shows a clean roof.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).

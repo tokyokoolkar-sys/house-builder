@@ -16,6 +16,7 @@ import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop
 import { stringerProfile, treadSpans } from './stairGeometry'
 import { stairProblem } from './stairRules'
 import { pickData } from '../../core/pick'
+import { eventSnapRadius } from '../snapping'
 
 const TREAD_THICKNESS = 0.04
 const STRINGER_WIDTH = 0.05
@@ -112,7 +113,9 @@ export function StairParts({ stair, height, base, look, pickable, ...handlers }:
 function StairMesh({ stair }: { stair: Stair }) {
   // While the stair is dragged, it is drawn where the drag has it.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
-  const invalid = useHouse((s) => drawn !== stair && stairProblem(s.doc, drawn) !== null)
+  // A gap too narrow for the stair refuses the move (SPEC v11 rule 5): it shows red before the release says so.
+  const refused = useStairDrag((s) => s.drag?.stair.id === stair.id && s.drag.refused === true)
+  const invalid = useHouse((s) => drawn !== stair && (refused || stairProblem(s.doc, drawn) !== null))
   const { base, climb: height, relation } = useLevelPlace(stair.levelId)
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')
@@ -141,7 +144,10 @@ function StairMesh({ stair }: { stair: Stair }) {
     if (!(event.buttons & 1)) return endStairDrag(false)
     if (!pastClickSlop(drag, event)) return
     gripPlane.constant = -drag.grip.y
-    if (event.ray.intersectPlane(gripPlane, hit)) dragStairTo({ x: hit.x, z: hit.z })
+    if (!event.ray.intersectPlane(gripPlane, hit)) return
+    const at = { x: hit.x, z: hit.z }
+    // SPEC v11 rule 5: the moved stair fits the gap it lands in, unless Ctrl or the switch says no.
+    dragStairTo(at, { radius: eventSnapRadius(event, at, drag.grip.y), ctrlKey: event.nativeEvent.ctrlKey })
   }
 
   return (

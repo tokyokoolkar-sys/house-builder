@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BufferAttribute, BufferGeometry } from 'three'
-import { AUTO_FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
+import { AUTO_FLOOR_Y, FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
+import { wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Id, Vec2 } from '../../core/types'
-import { slabHoles, slabTriangles, stairHoles } from './slab'
+import type { HouseDoc, Id, Vec2 } from '../../core/types'
+import type { Room } from '../walls/rooms'
+import { flushOutline, overlapsRoom } from './flush'
+import { SLAB_PROUD, slabHoles, slabTriangles, stairHoles } from './slab'
 import { floorTriangles } from './triangulate'
 
 export function floorGeometry(nodes: readonly Vec2[], y: number): BufferGeometry {
@@ -30,6 +33,38 @@ export function useFloorGeometry(nodes: readonly Vec2[], y: number): BufferGeome
   const geometry = useMemo(() => floorGeometry(outline, y), [outline, y])
   useEffect(() => () => geometry.dispose(), [geometry])
   return geometry
+}
+
+/**
+ * The height a flat drawn floor's top stands at (SPEC v11 rule 3). Over a room it keeps FLOOR_Y; a floor that
+ * covers no room (a terrace) sits 2 mm under the room floor, so it has no lip at the door.
+ */
+export function drawnFloorTop(rooms: readonly Room[], nodes: readonly Vec2[]): number {
+  return overlapsRoom(rooms, nodes) ? FLOOR_Y : AUTO_FLOOR_Y - SLAB_PROUD
+}
+
+/** The walls a flush outline depends on, as a string: the same walls give the same key. */
+const flushKey = (doc: HouseDoc, levelId: Id): string =>
+  JSON.stringify(wallsOnLevel(doc, levelId).map(({ id, a, b, bulge }) => [id, a.x, a.z, b.x, b.z, bulge]))
+
+/** The value made for this key, handed back as the same array until the key changes (derived state, kept in state). */
+function useKeyed<T>(key: string, make: () => T): T {
+  const [cache, setCache] = useState(() => ({ key, value: make() }))
+  if (cache.key === key) return cache.value
+  const next = { key, value: make() }
+  setCache(next)
+  return next.value
+}
+
+/**
+ * The outline a floor's meshes are built from (SPEC v11 rule 2): its nodes, with each edge that carries on a wall
+ * drawn out to the wall's face. The same coordinates and walls give the same array; it is recomputed only when
+ * either changes.
+ */
+export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[]): Vec2[] {
+  const walls = useHouse((s) => flushKey(s.doc, levelId))
+  // The walls the key covers are all the result depends on, so the current doc is read when it is made.
+  return useKeyed(`${floorKey(nodes)}#${walls}`, () => flushOutline(useHouse.getState().doc, levelId, nodes))
 }
 
 /** Groups: [0] the top, [1] the edge and underside. */

@@ -3,9 +3,11 @@ import { LOT_HALF, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, WALL_THICKNESS } from '../.
 import { segmentsIntersect } from '../../core/geometry'
 import { stairClimb } from '../../core/levels'
 import { clampToLot, shapeStep, snapToGrid } from '../../core/snap'
-import { stairFootprint } from '../../core/stairs'
-import type { HouseDoc, Stair, Vec2 } from '../../core/types'
+import { stairFootprint, stairLength } from '../../core/stairs'
+import type { HouseDoc, Id, Stair, Vec2 } from '../../core/types'
+import { objectSnapAllowed } from '../snapping'
 import { wallPolyline } from '../walls'
+import { fitStair } from './fit'
 
 export const STAIR_REFUSED = 'The stair would cross a wall or leave the lot'
 
@@ -67,6 +69,24 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
     return line.slice(1).some((b, i) => segmentToBox(line[i], b, box) < WALL_THICKNESS / 2 - EPSILON)
   })
   return crosses ? 'crosses a wall' : null
+}
+
+/**
+ * A stair standing at `at`, facing `dir` and `width` wide, fitted to the walls within `radius` (SPEC v11 Q11): the
+ * new foot and width, `{ error }` when the gap is too narrow, or null when nothing is caught. Ctrl or the switch
+ * off: null, the stair stays as it is.
+ */
+export function fitAt(
+  doc: HouseDoc,
+  levelId: Id,
+  at: Vec2,
+  dir: Stair['dir'],
+  width: number,
+  radius: number,
+  ctrlKey?: boolean,
+): Pick<Stair, 'at' | 'width'> | { error: string } | null {
+  if (!objectSnapAllowed({ ctrlKey })) return null
+  return fitStair(doc, { levelId, at, dir, width }, stairLength(stairClimb(doc, levelId)), radius)
 }
 
 /** Where a pointer puts a stair's foot: the points grid, on the lot. */

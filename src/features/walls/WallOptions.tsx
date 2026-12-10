@@ -5,10 +5,11 @@ import { setBand, setBandHeight, stepBand, wallBandPart, wallSidePart } from '..
 import { wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Side, Wall } from '../../core/types'
-import { useUI } from '../../core/ui'
+import { useEditing, useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { METRE_STEPS } from '../../scene/arrowMath'
+import { canMakeSmooth, makeSmooth } from './drawing'
 import { heightRange, heightText, setWallHeight, shownHeight, steppedHeight } from './wallHeight'
 import './walls.css'
 
@@ -61,11 +62,13 @@ function WallFinishes({ wall }: { wall: Wall }) {
 
 export function SelectedWallOptions() {
   const id = useUI((s) => (s.selection?.kind === 'wall' ? s.selection.id : undefined))
+  const editing = useEditing()
   const doc = useHouse((s) => s.doc)
   const wall = id ? doc.walls[id] : undefined
   if (!wall) return null
   const top = wallTop(doc, wall)
   const [min, max] = heightRange(doc, wall)
+  const canSmooth = canMakeSmooth(doc, wall)
   return (
     <div className="wall-height">
       <OptionGroup label="Height">
@@ -79,6 +82,18 @@ export function SelectedWallOptions() {
           onStep={(direction) => setWallHeight(wall.id, steppedHeight(doc, wall, direction))}
         />
       </OptionGroup>
+      {editing ? (
+        <OptionGroup label="Curve">
+          <OptionButton
+            selected={false}
+            disabled={!canSmooth}
+            title={canSmooth ? 'Bend the wall to follow the wall before or after it' : 'Nothing to follow, or already smooth'}
+            onClick={() => makeSmooth(wall.id)}
+          >
+            Make smooth
+          </OptionButton>
+        </OptionGroup>
+      ) : null}
       <WallFinishes key={wall.id} wall={wall} />
     </div>
   )

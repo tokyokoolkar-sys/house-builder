@@ -1,0 +1,148 @@
+// The connected house for drawn floors (SPEC v11 Q6). Pure.
+// A floor edge that carries on the line of a wall it touches at that wall's end is drawn out to the
+// wall's face, so a terrace or balcony meets the house's outer corner instead of stopping at the
+// wall's centre line, half a wall short. The saved points never change: only the mesh reads this.
+import { wallsOnLevel } from '../../core/levels'
+import { wallHalfThickness } from '../../core/wallFaces'
+import { pointInPolygon } from '../../core/geometry'
+import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { offsetPolygon } from '../roofs/geometry'
+import { SLAB_PROUD } from './slab'
+
+/** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6) */
+export const ON_WALL = 0.01
+
+const dist = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z)
+
+/** Distance from p to the infinite line through a and b (a ≠ b). */
+function offLine(p: Vec2, a: Vec2, b: Vec2): number {
+  return Math.abs((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)) / dist(a, b)
+}
+
+/** True when p lies on wall w strictly between its ends (a T junction there). */
+function insideSpan(p: Vec2, w: Wall): boolean {
+  if (w.bulge !== 0 || dist(w.a, w.b) === 0) return false
+  if (offLine(p, w.a, w.b) > ON_WALL) return false
+  const length = dist(w.a, w.b)
+  const along = ((p.x - w.a.x) * (w.b.x - w.a.x) + (p.z - w.a.z) * (w.b.z - w.a.z)) / length
+  return along > ON_WALL && along < length - ON_WALL
+}
+
+/** True when wall w has an end at p and runs from there to the side `towards` points at. */
+function leavesTowards(w: Wall, p: Vec2, towards: Vec2): boolean {
+  const far = dist(w.a, p) <= ON_WALL ? w.b : dist(w.b, p) <= ON_WALL ? w.a : null
+  return far !== null && (far.x - p.x) * towards.x + (far.z - p.z) * towards.z > ON_WALL
+}
+
+/** True when some straight wall lies along part of edge a→b (collinear, overlapping by more than ON_WALL). */
+function alongAWall(walls: readonly Wall[], a: Vec2, b: Vec2): boolean {
+  const length = dist(a, b)
+  const at = (p: Vec2) => ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / length
+  return walls.some((w) => {
+    if (w.bulge !== 0 || offLine(w.a, a, b) > ON_WALL || offLine(w.b, a, b) > ON_WALL) return false
+    const from = Math.max(0, Math.min(at(w.a), at(w.b)))
+    const to = Math.min(length, Math.max(at(w.a), at(w.b)))
+    return to - from > ON_WALL
+  })
+}
+
+/**
+ * How far edge a→b is drawn out past its line: a wall's half thickness plus SLAB_PROUD (2 mm, so the floor's
+ * side never shares a plane with the wall's face) when the edge carries on a straight wall's line from one of
+ * that wall's ends (touching it there and running away from it), else 0.
+ * Never grown: an edge that lies along a wall for part of its length (it is hidden in that wall), and an end
+ * that sits inside another wall's span (a partition meeting an outer wall in a T: no face is exposed there).
+ */
+export function edgeGrowth(walls: readonly Wall[], a: Vec2, b: Vec2, outward?: Vec2): number {
+  if (dist(a, b) <= ON_WALL || alongAWall(walls, a, b)) return 0
+  let grow = 0
+  for (const wall of walls) {
+    if (wall.bulge !== 0 || dist(wall.a, wall.b) <= ON_WALL) continue
+    if (offLine(a, wall.a, wall.b) > ON_WALL || offLine(b, wall.a, wall.b) > ON_WALL) continue
+    for (const [end, other] of [
+      [wall.a, wall.b],
+      [wall.b, wall.a],
+    ] as const) {
+      // The edge touches the wall at this end...
+      const touching = dist(a, end) <= ON_WALL ? b : dist(b, end) <= ON_WALL ? a : null
+      if (!touching) continue
+      // ...and runs away from the wall, not back along it.
+      const away = (touching.x - end.x) * (end.x - other.x) + (touching.z - end.z) * (end.z - other.z)
+      if (away <= 0) continue
+      if (walls.some((w) => w !== wall && insideSpan(end, w))) continue
+      // At an L corner the exposed face is the one away from the other wall: growing towards that wall would
+      // line the floor up with the inner face and leave a strip past the corner.
+      if (outward && walls.some((w) => w !== wall && leavesTowards(w, end, outward))) continue
+      grow = Math.max(grow, wallHalfThickness(wall) + SLAB_PROUD)
+    }
+  }
+  return grow
+}
+
+/** The unit normal of edge a→b pointing out of the outline (the side a point 2 cm off the middle is not inside). */
+function outwardNormal(nodes: readonly Vec2[], a: Vec2, b: Vec2): Vec2 | undefined {
+  const length = dist(a, b)
+  if (length === 0) return undefined
+  const n = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
+  const probe = { x: (a.x + b.x) / 2 + n.x * 0.02, z: (a.z + b.z) / 2 + n.z * 0.02 }
+  return pointInPolygon(probe, nodes) ? { x: -n.x, z: -n.z } : n
+}
+
+/** Per edge of a floor's outline (edge i runs from node i to the next): how far it is drawn out. */
+export function floorEdgeGrowth(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[]): number[] {
+  const walls = wallsOnLevel(doc, levelId)
+  return nodes.map((a, i) => {
+    const b = nodes[(i + 1) % nodes.length]
+    return edgeGrowth(walls, a, b, outwardNormal(nodes, a, b))
+  })
+}
+
+/** The outline a floor's mesh is drawn from: its nodes, with every edge that carries on a wall drawn out to the face. */
+export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[]): Vec2[] {
+  if (nodes.length < 3) return [...nodes]
+  const growth = floorEdgeGrowth(doc, levelId, nodes)
+  if (growth.every((g) => g === 0)) return [...nodes]
+  return offsetPolygon(nodes, growth)
+}
+
+/** Points just inside the outline beside each edge's midpoint (2 cm in), plus the centroid when it falls inside. */
+function insidePoints(nodes: readonly Vec2[]): Vec2[] {
+  const beside = nodes.flatMap((a, i) => {
+    const b = nodes[(i + 1) % nodes.length]
+    const length = dist(a, b) || 1
+    const n = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
+    const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
+    return [1, -1].map((s) => ({ x: mid.x + n.x * 0.02 * s, z: mid.z + n.z * 0.02 * s }))
+  })
+  const centroid = {
+    x: nodes.reduce((s, p) => s + p.x, 0) / nodes.length,
+    z: nodes.reduce((s, p) => s + p.z, 0) / nodes.length,
+  }
+  return [...beside, centroid].filter((p) => pointInPolygon(p, nodes))
+}
+
+/**
+ * True when a drawn floor covers part of a room (SPEC v11 Q6): then it keeps its lift above the room's own
+ * floor, so the two never flicker. A floor that covers no room (a terrace, a balcony) sits at the room
+ * floor's height instead, with no lip at the door.
+ */
+export function overlapsRoom(rooms: readonly { polygon: readonly Vec2[] }[], nodes: readonly Vec2[]): boolean {
+  if (nodes.length < 3) return false
+  const probes = insidePoints(nodes)
+  return rooms.some(
+    (room) => probes.some((p) => pointInPolygon(p, room.polygon)) || room.polygon.some((p) => strictlyInside(p, nodes)),
+  )
+}
+
+/** Distance from p to segment a–b. */
+function toSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const length2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2
+  const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / length2))
+  return dist(p, { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })
+}
+
+/** Inside the outline and not on its boundary: a room corner on a terrace's edge is touching, not covered. */
+function strictlyInside(p: Vec2, nodes: readonly Vec2[]): boolean {
+  if (nodes.some((a, i) => toSegment(p, a, nodes[(i + 1) % nodes.length]) <= ON_WALL)) return false
+  return pointInPolygon(p, nodes)
+}

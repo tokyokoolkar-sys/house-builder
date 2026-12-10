@@ -10,6 +10,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { clearSnapMark, useSnapRadius } from '../snapping'
 import { useRooms, type Room } from '../walls'
 import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapInHouse, straight } from './draft'
 import { sampleOutline } from './outline'
@@ -43,6 +44,7 @@ function addRoof(label: string, outline: { nodes: readonly Vec2[]; bulges: reado
 /** Closes the drafted outline into a roof. */
 function closeDraft(): void {
   const { nodes, setNodes } = useRoofDraft.getState()
+  clearSnapMark()
   if (addRoof('Add roof', { nodes, bulges: straight(nodes) })) setNodes([])
 }
 
@@ -53,11 +55,19 @@ function PointsTool() {
   const active = useActiveLevel()
   const top = active.base + active.height
   const height = top + choices.baseOffset
+  const radiusAt = useSnapRadius()
+  // The point the pointer lands on, snapped to objects first (SPEC v11 rule 1), on the plane the roof's base is on.
+  const snapAt = (point: Vec2, event: { nativeEvent: { ctrlKey: boolean } }): Vec2 =>
+    snapInHouse(point, useHouse.getState().doc, currentLevel().id, {
+      radius: radiusAt(point.x, height, point.z),
+      ctrlKey: event.nativeEvent.ctrlKey,
+      y: height,
+    })
 
   useGroundPointer(height, {
-    onMove: (point) => {
+    onMove: (point, event) => {
       // Only a change of snapped spot is worth a render; the pointer moves far more often than that.
-      const next = snapInHouse(point, useHouse.getState().doc, currentLevel().id)
+      const next = snapAt(point, event)
       const { cursor: current, setCursor } = useRoofDraft.getState()
       if (!current || !sameSpot(current, next)) setCursor(next)
     },
@@ -65,7 +75,7 @@ function PointsTool() {
       if (event.delta > CLICK_SLOP_PX) return
       const draft = useRoofDraft.getState()
       // Judged after snapping, so a click near the first node closes it the way the grid would place it.
-      const snapped = snapInHouse(point, useHouse.getState().doc, currentLevel().id)
+      const snapped = snapAt(point, event)
       if (closesShape(draft.nodes, snapped)) return closeDraft()
       if (onFirstNode(draft.nodes, snapped)) return
       draft.setNodes(addNode(draft.nodes, snapped))
@@ -76,6 +86,7 @@ function PointsTool() {
     const { nodes: current, setNodes } = useRoofDraft.getState()
     if (current.length === 0) return false
     setNodes([])
+    clearSnapMark()
     return true
   })
   useToolKey('Enter', () => {
@@ -94,6 +105,7 @@ function PointsTool() {
     () => () => {
       useRoofDraft.getState().setNodes([])
       useRoofDraft.getState().setCursor(null)
+      clearSnapMark()
     },
     [],
   )
