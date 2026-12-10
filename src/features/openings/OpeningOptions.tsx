@@ -2,10 +2,12 @@
 import { OPENING_PRESETS } from '../../core/constants'
 import { openingFramePart, openingLeafPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
-import type { Opening } from '../../core/types'
+import type { Opening, OpeningDepth, Side } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
-import { editOpening, editPlacingSpec, placedOf } from './edit'
+import { opposite, outsideSide } from '../walls/thickness'
+import { editOpening, editPlacingSpec, placedOf, setOpeningDepth } from './edit'
 import { overLimitText } from './limit'
 import { SpecControls } from './SpecControls'
 
@@ -29,10 +31,32 @@ function OpeningFinishes({ opening }: { opening: Opening }) {
   return <FinishPicker key={opening.id} parts={parts} />
 }
 
+/**
+ * Depth (SPEC v12 rule 12): Outside, Middle or Inside when exactly one side of the wall has a room; Left, Middle or
+ * Right otherwise. Outside is the side with no room.
+ */
+function DepthGroup({ opening, outside }: { opening: Opening; outside: Side | null }) {
+  const choices: [string, OpeningDepth][] = outside
+    ? [['Outside', outside], ['Middle', 'middle'], ['Inside', opposite(outside)]]
+    : [['Left', 'left'], ['Middle', 'middle'], ['Right', 'right']]
+  const current = opening.depth ?? 'middle'
+  return (
+    <OptionGroup label="Depth">
+      {choices.map(([label, depth]) => (
+        <OptionButton key={label} selected={current === depth} onClick={() => setOpeningDepth(opening.id, depth)}>
+          {label}
+        </OptionButton>
+      ))}
+    </OptionGroup>
+  )
+}
+
 export function SelectedOpeningOptions() {
   const id = useUI((s) => (s.selection?.kind === 'opening' ? s.selection.id : null))
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
   const warning = useHouse((s) => (opening ? overLimitText(s.doc, opening) : null))
+  const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
+  const outside = useHouse((s) => (wall ? outsideSide(s.doc, wall) : null))
   if (!opening) return null
   return (
     <>
@@ -46,6 +70,7 @@ export function SelectedOpeningOptions() {
         onPreset={(preset) => editOpening(opening.id, structuredClone(OPENING_PRESETS[preset]))}
         onChange={(spec) => editOpening(opening.id, spec)}
       />
+      {wall ? <DepthGroup key={opening.id} opening={opening} outside={outside} /> : null}
       <OpeningFinishes opening={opening} />
     </>
   )

@@ -82,7 +82,11 @@ interface RoomSlabProps {
 }
 
 function RoomSlab({ levelId, room, holes, top, tall }: RoomSlabProps) {
-  const outline = useMemo(() => slabOutline(room.polygon, tall), [room.polygon, tall])
+  const allWalls = useHouse((s) => s.doc.walls)
+  const outline = useMemo(
+    () => slabOutline(room.polygon, tall, room.wallIds.flatMap((id) => (allWalls[id] ? [allWalls[id]] : []))),
+    [room.polygon, room.wallIds, tall, allWalls],
+  )
   const pick = useRoomPick(levelId)
   const { floor } = useRoomLook(levelId, room)
   // The level's own edge finish, else the ceiling colour of the room below.

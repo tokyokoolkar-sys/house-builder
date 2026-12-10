@@ -645,6 +645,103 @@ No save format change: saves stay v7 and nothing in them moves. Measured on a te
 8. **Not reproduced:** the faint line through the user's roof (screenshot 2026-12-10); a top view of a copy of
    the house shows a clean roof.
 
+## v12: repeat and saved parts, stairs of any shape, wall thickness (grilled 2026-12-10, Q1–Q13 yes)
+
+From the drawing board round (ROADMAP, 2026-12-10). Save format v8: old saves load unchanged and look the same
+(checked by a geometry fingerprint of the four reference houses and the user's house: identical before and
+after phase A). Measured before the spec: a commit with 2,000 stored shapes took 285 ms and 2,000 meshes
+about 27 ms a render, while a pointer pick over them took 0.33 ms; so repeat copies are never stored, and
+column and shape copies are drawn instanced.
+
+### Phase A (orchestrator, done)
+
+- `core/wallFaces.ts`: `wallThickness`, `wallSides` (`{ left, right }` face distances from the line),
+  `wallReach`, `faceToward(wall, direction)`, `straightFaces`, `WALL_THICKNESS_MIN/MAX` (0.05, 0.6). Every
+  rule reads these; walls, joins (square ends and mitres), slabs, flat roof supports, railings, room
+  outlines, the stair crossing rule, shapes on faces and push depth already follow a wall's own thickness.
+- Types and save v8: `Wall.thickness?`, `Wall.offset?` (body middle off the line towards the left normal),
+  `Opening.depth?` (`'left' | 'middle' | 'right'`), `Stair.kind? turn? split? railing?`, `HouseDoc.repeats`
+  (`Repeat`: members, along, count, across?, acrossCount?), `SelectionKind` `'repeat'`.
+- `core/view.ts`: `houseView(doc)` and `useView(selector)`: the stored doc plus repeat copies (the expansion
+  is a stub in `features/repeat/expand.ts`). Mesh lists read it. `core/virtual.ts`: `virtualId`,
+  `virtualOf`, `assertNoVirtual` (dev builds throw if a copy is ever committed or saved).
+- A reversed wall keeps its body and frames in place (offset and depth swap sides); walls that differ in
+  thickness or offset never merge into one.
+
+### Rules: repeat and saved parts (Q2–Q5)
+
+1. **Make a repeat.** The card row gets "Repeat" for any selection of objects (one or many) that holds no
+   room, no cut shape and nothing already in a repeat; otherwise it is disabled with a title saying why.
+   It makes one `Repeat` of the selection (walls bring their openings, as groups do; an opening selected
+   alone repeats along its own wall), count 3, along +x, spacing = the selection's plan width along x but
+   at least 0.5 m, and selects the repeat. One commit "Repeat".
+2. **What a repeat is.** Its members stay ordinary objects; copies are worked out on every change of the
+   house (`expandRepeats`) and never stored. Copy (i, j) is each member moved by i·along + j·across (copy
+   (0, 0) is the member). Moving a member's original moves every copy; editing it (finish, size, height)
+   shows on every copy. Copies of walls, openings, floors, roofs, stairs and voids are drawn as those
+   objects are (walls with their openings cut, joined to each other); they are not part of rooms, slabs,
+   snapping or any placing rule. At most 200 such copies per house (the count field stops there, with a
+   toast); columns and solid shapes are drawn instanced, up to 5,000 copies a repeat. Repeated openings
+   step along their wall: a copy that would leave the wall or overlap another opening is not drawn, and the
+   card says how many did not fit.
+3. **Selecting.** Clicking any copy or any member selects the repeat (outline on all of it). The repeat's
+   card: Direction (→ x, ← x, ↓ z, ↑ z, Up; Along wall for an opening repeat), Spacing (0.05–24 m), Count
+   (1–1000), a "Grid" switch that adds a second Direction, Spacing and Count (total copies at most 5,000),
+   "Edit original" (selects the members, so they can be edited as usual), "Break apart" (every copy becomes
+   a stored object, one commit; refused with a toast above 2,000 objects), and the card row's Delete
+   (removes the repeat and its members). A pull arrow at the last copy along the first direction sets the
+   count by dragging (one commit on release).
+4. **Members leave.** Deleting a member removes it from its repeat; a repeat left with no members is
+   removed. Copying, duplicating or saving a selection with a repeat in it carries the repeat along.
+5. **Saved parts.** The card row gets "Save as part" for any selection: an inline name field in the card
+   (default "Part 1", "Part 2", ...) and Save. Parts live in this browser (`localStorage`
+   `house-builder:parts`: name, the clipboard text of the selection, saved time), shared by every house.
+   A "Parts" button in the top bar opens a list: each part with Place (starts placing it as a paste does,
+   commit "Place part") and Delete. Placing copies it into the house, so the house file never needs the
+   part list.
+
+### Rules: stairs (Q6–Q8)
+
+6. **Shapes.** Straight (as before), L (a quarter turn on a square landing), U (a half turn on a landing the
+   width of both flights) and spiral (round a 0.2 m post). The stair tool's card and a selected stair's card
+   get Shape (Straight, L, U, Spiral) and, for L, U and spiral, Turn (Left, Right, seen climbing). Risers
+   as today (`stairRisers`, at most 0.18 m each), treads 0.28 m. L and U: the landing comes after
+   `split` risers (default half, rounded down; the card shows it as "Landing after" a number of steps, 2 to
+   risers − 2), its top at split × rise; the second flight starts from the landing's side. Spiral: `at` is
+   the post's centre, `dir` the way the first tread points, 30° per tread, outer radius = 0.1 + width.
+7. **Width.** 0.6–2.0 m in steps of 0.05. Below 0.9 m the stair is placed, and its card shows "Narrower
+   than 0.9 m: fine for a loft, tight for a home". The v11 fit between faces uses the new range and drops
+   its refusal toast (a fit below 0.6 m leaves the width as it was).
+8. **The hole and its railing.** Every stair cuts its own footprint out of the slab above (as before, now
+   the real L, U or spiral outline). A stair placed from v12 on has `railing: true`: a railing runs round
+   its hole on the level above, with the void railing's look, except along the edge where the stair
+   arrives (the head of the last flight; for a spiral, the last tread's sector) and wherever a wall stands
+   or there is no floor beyond (as void railings). Stairs saved before v12 have no railing until switched
+   on in their card ("Railing" switch). Placing and moving follow the stair rules as before with the real
+   outline: it must stay on the lot and cross no wall.
+
+### Rules: wall thickness and window depth (Q9–Q12)
+
+9. **Thickness.** The wall tool's card and a selected wall's card get Thickness: picks 10, 15, 20, 30 cm
+   and a field 5–60 cm in 1 cm steps. A selected wall also gets a thickness arrow out of its outside face
+   (the face with no room; with rooms on both sides or neither, its left face), middle of the wall, half
+   way up; dragging it sets the thickness (1 cm steps, 1 mm with Shift), one commit "Wall thickness".
+10. **Which face stays.** Changing a wall's thickness keeps its outside face where it is (the side with no
+    room, found with the room outlines of its level) and grows or shrinks the wall inwards. With rooms on
+    both sides or neither it grows equally both ways (the offset stays).
+11. **Drawing by a face.** The wall tool's card gets "Draw on": Centre (as before), Left, Right of the line
+    as you draw it. Left puts the whole wall to the left of the drawn line (offset = +thickness/2), Right
+    to the right. New walls take the card's thickness and this offset. The drawing ghost shows the real
+    body.
+12. **Window and door depth.** The opening card gets Depth: Outside, Middle, Inside when exactly one side of
+    its wall has a room (Left, Middle, Right otherwise). Middle is today's frame, centred in the body. Outside
+    or Inside: the frame is 8 cm deep, standing 2 cm proud of that face; the glass and door leaf sit in it.
+    The hole's sides (reveals), top and sill wear the finish of the other face, the one the recess opens to.
+    Middle keeps today's chalk reveals.
+13. **Not in v12:** repeats that follow a curve, sharing parts as a file, winder stairs, gable and cone roofs
+    that follow a thick wall's face (they still sit as on a 15 cm wall), copies that count as walls for rooms
+    and slabs, repeating cut shapes, height freedom, walking inside, cutting slabs and roofs.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).

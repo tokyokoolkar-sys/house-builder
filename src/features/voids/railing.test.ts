@@ -1,9 +1,10 @@
 // Where a void's railing runs, and the posts, rail and glass it is made of.
 import { describe, expect, it } from 'vitest'
 import { WALL_THICKNESS } from '../../core/constants'
-import type { HouseDoc, Void, Wall } from '../../core/types'
+import { stairArrival } from '../../core/stairs'
+import type { HouseDoc, Stair, Void, Wall } from '../../core/types'
 import { SLAB_PROUD } from '../floors/slab'
-import { railingParts, railingRuns, voidRuns } from './railing'
+import { railingParts, railingRuns, stairRuns, voidRuns } from './railing'
 import { addWall, at, house, rect } from './testDocs'
 
 const wall = (x1: number, z1: number, x2: number, z2: number, bulge = 0): Wall => ({
@@ -228,5 +229,60 @@ describe('railingParts', () => {
 
   it('is empty without runs', () => {
     expect(railingParts([])).toEqual({ posts: [], rails: [], panels: [] })
+  })
+})
+
+describe('stairRuns (v12)', () => {
+  // On house()'s 3 m ground (climb 3.2 m: 9 risers, the landing, 9 more), 0.9 m wide, climbing +x and turning right
+  // (+z): the hole is x -2.5 … 0.64 and z -1.85 … 1.29, the second flight's head along z = 1.29.
+  const lStair: Stair = {
+    id: 'l',
+    levelId: 'ground',
+    at: at(-2.5, -1.4),
+    dir: 0,
+    width: 0.9,
+    finish: { kind: 'wood', color: '#be9060' },
+    kind: 'l',
+    turn: 'right',
+    railing: true,
+  }
+  const withStair = (stair: Stair) => {
+    const doc = house()
+    doc.stairs[stair.id] = stair
+    return doc
+  }
+
+  it('rails every edge of an L hole but the one you arrive along', () => {
+    const doc = withStair(lStair)
+    const runs = stairRuns(doc, lStair)
+    // Six edges, all inside the room upstairs, less the arrival.
+    expect(runs).toHaveLength(5)
+    const [[p, q]] = stairArrival(lStair, 3.2)
+    expect(p.z).toBeCloseTo(1.29)
+    expect(q.z).toBeCloseTo(1.29)
+    expect(runs.some(([a, b]) => Math.abs(a.z - 1.29) < 1e-6 && Math.abs(b.z - 1.29) < 1e-6)).toBe(false)
+  })
+
+  it('has none for a stair saved before v12, or switched off, or with no level above', () => {
+    const old: Stair = { ...lStair }
+    delete old.railing
+    expect(stairRuns(withStair(old), old)).toEqual([])
+    expect(stairRuns(withStair({ ...lStair, railing: false }), { ...lStair, railing: false })).toEqual([])
+    const upper = { ...lStair, levelId: 'l1' }
+    expect(stairRuns(withStair(upper), upper)).toEqual([])
+  })
+
+  it('stands none along a wall upstairs, as a void railing', () => {
+    // A wall upstairs along the hole's foot edge, x = -2.5.
+    const doc = addWall(withStair(lStair), 'up', 'l1', at(-2.5, -2), at(-2.5, 2))
+    const runs = stairRuns(doc, lStair)
+    expect(runs).toHaveLength(4)
+    expect(runs.some(([a, b]) => a.x === -2.5 && b.x === -2.5)).toBe(false)
+  })
+
+  it('rails a spiral round its circle, but not along its last tread', () => {
+    const spiral: Stair = { ...lStair, id: 'sp', kind: 'spiral', at: at(0, 0) }
+    // 24 sides, less the two of the last tread.
+    expect(stairRuns(withStair(spiral), spiral)).toHaveLength(22)
   })
 })

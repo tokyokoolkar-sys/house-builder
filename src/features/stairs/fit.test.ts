@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Stair } from '../../core/types'
 import { docWith } from '../walls/testDocs'
-import { fitStair, TOO_NARROW } from './fit'
+import { fitStair } from './fit'
 
 // Climbing +z (dir 1): right is -x. Walls run along z, so their faces are parallel to the climb.
 const stair = (x: number, width = 1): Pick<Stair, 'levelId' | 'at' | 'dir' | 'width'> => ({ levelId: 'ground', at: { x, z: 0 }, dir: 1, width })
@@ -15,20 +15,27 @@ describe('fitting a stair between walls (SPEC v11 Q11)', () => {
     expect(fitted).toEqual({ width: 1, at: { x: 0.575, z: 0 } })
   })
 
-  it('widens to fill a gap of 0.9–1.2 m, centred', () => {
+  it('widens to fill a gap of 0.6–2.0 m, centred', () => {
     // Faces at 0.075 and 1.125: a 1.05 m gap.
     const doc = docWith({ w: [0, -1, 0, 6], v: [1.2, -1, 1.2, 6] })
     expect(fitStair(doc, stair(0.6), RUN, 0.1)).toEqual({ width: 1.05, at: { x: 0.6, z: 0 } })
   })
 
-  it('a gap wider than 1.2 m leaves the width as it is, against the first wall', () => {
-    const doc = docWith({ w: [0, -1, 0, 6], v: [2, -1, 2, 6] })
+  it('v12: narrows to a gap of 0.8 m, and widens to one of 1.85 m', () => {
+    // Faces at 0.075 and 0.875; then at 0.075 and 1.925.
+    expect(fitStair(docWith({ w: [0, -1, 0, 6], v: [0.95, -1, 0.95, 6] }), stair(0.5), RUN, 0.1)).toEqual({ width: 0.8, at: { x: 0.475, z: 0 } })
+    expect(fitStair(docWith({ w: [0, -1, 0, 6], v: [2, -1, 2, 6] }), stair(0.6), RUN, 0.1)).toEqual({ width: 1.85, at: { x: 1, z: 0 } })
+  })
+
+  it('a gap wider than 2.0 m leaves the width as it is, against the first wall', () => {
+    const doc = docWith({ w: [0, -1, 0, 6], v: [2.5, -1, 2.5, 6] })
     expect(fitStair(doc, stair(0.6), RUN, 0.1)).toEqual({ width: 1, at: { x: 0.575, z: 0 } })
   })
 
-  it('a gap narrower than 0.9 m is refused', () => {
-    const doc = docWith({ w: [0, -1, 0, 6], v: [0.95, -1, 0.95, 6] })
-    expect(fitStair(doc, stair(0.5, 0.9), RUN, 0.1)).toEqual({ error: TOO_NARROW })
+  it('v12: a gap narrower than 0.6 m fits nothing and refuses nothing: the stair stays as it is', () => {
+    // Faces at 0.075 and 0.625: 0.55 m.
+    const doc = docWith({ w: [0, -1, 0, 6], v: [0.7, -1, 0.7, 6] })
+    expect(fitStair(doc, stair(0.5, 0.9), RUN, 0.1)).toBeNull()
   })
 
   it('a wall only beside the landing beyond the run, or across the climb, does not catch', () => {

@@ -47,6 +47,8 @@ import type {
   Opening,
   OpeningSpec,
   Panes,
+  Repeat,
+  RepeatMember,
   RoofShape,
   RoomFinish,
   ShapeAttach,
@@ -54,12 +56,15 @@ import type {
   ShapeTurn,
   Side,
   Stair,
+  Step3,
   Vec2,
   Void,
   Wall,
   WallFinish,
 } from './types'
 import { useUI } from './ui'
+import { assertNoVirtual } from './virtual'
+import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN } from './wallFaces'
 
 // Parsing. Every reader takes an unknown value and the path used in error messages.
 
@@ -95,6 +100,20 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], path: st
   if (!allowed.includes(value as T)) fail(path, `one of ${allowed.join(', ')}`)
   return value as T
 }
+
+/** Absent stays absent; present must pass `read`. For the optional fields of v8. */
+const optional = <T>(value: unknown, read: (value: unknown) => T): T | undefined => (value === undefined ? undefined : read(value))
+
+const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
+const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
+const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape'] as const
+/** v12: a repeat's counts each way, and all its copies together (members included) */
+export const REPEAT_COUNT_MAX = 1000
+export const REPEAT_TOTAL_MAX = 5000
+
+/** Leaves out the keys whose value is undefined, so an absent optional field stays absent. */
+const defined = <T extends object>(fields: T): T =>
+  Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as T
 
 function point(value: unknown, path: string): Vec2 {
   const p = object(value, path)
@@ -239,6 +258,14 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     b: point(f.b, `${path}.b`),
     bulge: number(f.bulge, `${path}.bulge`),
     ...wallSides(f, path, context.version),
+  }
+  // v8: a wall's own thickness, and its body off the line; held within the limits, faces never past the line.
+  if (context.version >= 8) {
+    const thickness = optional(f.thickness, (v) => number(v, `${path}.thickness`))
+    if (thickness !== undefined) read.thickness = Math.min(WALL_THICKNESS_MAX, Math.max(WALL_THICKNESS_MIN, thickness))
+    const offset = optional(f.offset, (v) => number(v, `${path}.offset`))
+    const half = (read.thickness ?? WALL_THICKNESS) / 2
+    if (offset !== undefined && offset !== 0) read.offset = Math.min(half, Math.max(-half, offset))
   }
   // v4: a tall wall reaches a level's top, or a height in metres; never both.
   if (context.version >= 4 && f.heightTo !== undefined) {
@@ -408,7 +435,48 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
     dir: integer(f.dir, 0, 3, `${path}.dir`) as Stair['dir'],
     width: number(f.width, `${path}.width`),
     finish: context.version >= 5 ? finish(f.finish, STAIR_FINISH_KINDS, `${path}.finish`) : DEFAULT_FINISH.stair(),
+    ...(context.version >= 8
+      ? defined({
+          kind: optional(f.kind, (v) => oneOf(v, STAIR_KINDS, `${path}.kind`)),
+          turn: optional(f.turn, (v) => oneOf(v, SIDES, `${path}.turn`)),
+          split: optional(f.split, (v) => integer(v, 1, 99, `${path}.split`)),
+          railing: optional(f.railing, (v) => boolean(v, `${path}.railing`)),
+        })
+      : {}),
   }
+}
+
+/** Since v8. A member that is gone, or already in an earlier repeat, is left out; a repeat left with none is dropped. */
+function repeats(doc: Fields, house: Omit<HouseDoc, 'repeats'>): Record<Id, Repeat> {
+  const taken = new Set<string>()
+  const step = (value: unknown, path: string): Step3 => {
+    const p = object(value, path)
+    return { x: number(p.x, `${path}.x`), y: number(p.y, `${path}.y`), z: number(p.z, `${path}.z`) }
+  }
+  const entries = Object.entries(object(doc.repeats, 'repeats')).flatMap(([key, value]) => {
+    const path = `repeats.${key}`
+    const f = object(value, path)
+    if (f.id !== key) fail(`${path}.id`, `"${key}"`)
+    if (!Array.isArray(f.members)) fail(`${path}.members`, 'a list')
+    const members = f.members.flatMap((item, i): RepeatMember[] => {
+      const m = object(item, `${path}.members.${i}`)
+      const kind = oneOf(m.kind, REPEAT_KINDS, `${path}.members.${i}.kind`)
+      if (typeof m.id !== 'string') fail(`${path}.members.${i}.id`, 'an id')
+      const tag = `${kind}:${m.id}`
+      if (taken.has(tag) || !Object.hasOwn(house[`${kind}s`], m.id)) return []
+      taken.add(tag)
+      return [{ kind, id: m.id }]
+    })
+    if (members.length === 0) return []
+    const count = integer(f.count, 1, REPEAT_COUNT_MAX, `${path}.count`)
+    const across = optional(f.across, (v) => step(v, `${path}.across`))
+    const acrossCount = optional(f.acrossCount, (v) => integer(v, 1, REPEAT_COUNT_MAX, `${path}.acrossCount`))
+    if ((across === undefined) !== (acrossCount === undefined)) fail(`${path}.across`, 'set together with acrossCount')
+    if (count * (acrossCount ?? 1) > REPEAT_TOTAL_MAX) fail(`${path}.count`, `at most ${REPEAT_TOTAL_MAX} copies in all`)
+    const repeat: Repeat = defined({ id: key, members, along: step(f.along, `${path}.along`), count, across, acrossCount })
+    return [[key, repeat] as const]
+  })
+  return Object.fromEntries(entries)
 }
 
 function room(f: Fields, id: string, path: string, context: Context): RoomFinish {
@@ -513,8 +581,8 @@ function customColors(value: unknown): string[] {
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
   const version = doc.version
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7)
-    fail('version', '1, 2, 3, 4, 5, 6 or 7')
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8)
+    fail('version', '1, 2, 3, 4, 5, 6, 7 or 8')
   const docLevels = levels(doc.levels, version)
   const context: Context = {
     version,
@@ -538,10 +606,11 @@ function readDoc(value: unknown): HouseDoc {
       ...spec,
       frame: version >= 5 ? finish(f.frame, TRIM_FINISH_KINDS, `${path}.frame`) : DEFAULT_FINISH.frame(spec.style),
       leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
+      ...(version >= 8 ? defined({ depth: optional(f.depth, (v) => oneOf(v, OPENING_DEPTHS, `${path}.depth`)) }) : {}),
     }
   })
-  const house: HouseDoc = {
-    version: 7,
+  const parts: Omit<HouseDoc, 'repeats'> = {
+    version: 8,
     levels: docLevels,
     walls,
     openings,
@@ -554,6 +623,7 @@ function readDoc(value: unknown): HouseDoc {
     shapes: version < 7 ? {} : shapes(doc, context, walls),
     customColors: version < 5 ? [] : customColors(doc.customColors),
   }
+  const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts) }
   settleShapes(house)
   return house
 }
@@ -599,6 +669,7 @@ export function initPersistence(storage: DocStorage): () => void {
     clearTimeout(timer)
     timer = undefined
     try {
+      if (import.meta.env.DEV) assertNoVirtual(useHouse.getState().doc)
       storage.setItem(STORAGE_KEY, JSON.stringify(useHouse.getState().doc))
     } catch {
       useUI.getState().toast('Could not save the house in this browser')
@@ -625,6 +696,7 @@ export function initPersistence(storage: DocStorage): () => void {
 // Export and import.
 
 export function exportDoc(): void {
+  if (import.meta.env.DEV) assertNoVirtual(useHouse.getState().doc)
   const json = JSON.stringify(useHouse.getState().doc, null, 2)
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
   const link = document.createElement('a')

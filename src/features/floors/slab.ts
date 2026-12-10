@@ -3,6 +3,7 @@
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
 import { ShapeUtils, Vector2 } from 'three'
 import { WALL_THICKNESS } from '../../core/constants'
+import { wallSides } from '../../core/wallFaces'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelIndex, stairClimb, wallsOnLevel } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
@@ -74,6 +75,35 @@ const chordsOf = (walls: readonly Wall[]): [Vec2, Vec2][] =>
     return points.slice(1).map((q, i): [Vec2, Vec2] => [points[i], q])
   })
 
+/**
+ * v12: how far the face of a wall lying along edge p→q is from its line, on the side `direction` points to
+ * (the farthest such face when several walls lie along it); `fallback` when none does.
+ */
+export function faceAlong(walls: readonly Wall[], p: Vec2, q: Vec2, direction: Vec2, fallback = WALL_THICKNESS / 2): number {
+  let face: number | null = null
+  for (const wall of walls) {
+    const points = polyline(wall)
+    const along = points.slice(1).some((b, i) => alongStretches(p, q, [[points[i], b]]).length > 0)
+    if (!along) continue
+    const [a, b] = [points[0], points.at(-1)!]
+    // The left normal of a→b, as in walls/arc.ts; a curved wall by its chord, which bows the same way.
+    const left = (b.z - a.z) * direction.x - (b.x - a.x) * direction.z > 0
+    const sides = wallSides(wall)
+    face = Math.max(face ?? 0, left ? sides.left : sides.right)
+  }
+  return face ?? fallback
+}
+
+/** Each edge's unit normal pointing out of the ring (edge i runs from ring[i] to the next). */
+function outwardNormals(ring: readonly Vec2[]): Vec2[] {
+  const way = Math.sign(signedArea(ring))
+  return ring.map((p, i) => {
+    const q = ring[(i + 1) % ring.length]
+    const length = distance(p, q) || 1
+    return { x: (way * (q.z - p.z)) / length, z: (-way * (q.x - p.x)) / length }
+  })
+}
+
 /** The stretches of the edge p→q, in metres from p, that run along one of these chords, merged and in order. */
 function alongStretches(p: Vec2, q: Vec2, chords: readonly [Vec2, Vec2][]): [number, number][] {
   const length = distance(p, q)
@@ -138,11 +168,21 @@ const tidyRing = (polygon: readonly Vec2[]) => polygon.filter((p, i) => distance
  * wall rising through the level (`tall`) it stops a hair inside that wall's inner face instead, so
  * the tall wall stands whole, its windows uncut; an edge only partly along one steps where it ends.
  */
-export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = []): Vec2[] {
-  const out = WALL_THICKNESS / 2 + SLAB_PROUD
+export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = [], walls: readonly Wall[] = []): Vec2[] {
   const { ring, along } = splitAlong(tidyRing(polygon), tall)
-  return grow(ring, (i) => (along[i] ? SLAB_PROUD - WALL_THICKNESS / 2 : out))
+  const normals = outwardNormals(ring)
+  const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
+  // v12: each edge to the face of its own wall (`walls`, the room's), which may be thicker or off its line.
+  return grow(ring, (i) => {
+    const n = normals[i]
+    return along[i]
+      ? SLAB_PROUD - faceAlong(tall, ...edge(i), { x: -n.x, z: -n.z })
+      : faceAlong(walls, ...edge(i), n) + SLAB_PROUD
+  })
 }
+
+/** The walls a room is bounded by, as stored (a room may name a wall that has since gone). */
+export const roomWalls = (doc: HouseDoc, ids: readonly Id[]): Wall[] => ids.flatMap((id) => (doc.walls[id] ? [doc.walls[id]] : []))
 
 /** The walls rising into this level from below, which its slabs stop short of. */
 export const tallInto = (doc: HouseDoc, levelId: Id): Wall[] => wallsOnLevel(doc, levelId).filter((wall) => wall.levelId !== levelId)
@@ -162,7 +202,7 @@ export function slabTest(doc: HouseDoc, levelId: Id): (p: Vec2) => boolean {
   if (levelIndex(doc, levelId) < 1) return () => false
   const holes = slabHoles(doc, levelId)
   const tall = tallInto(doc, levelId)
-  const outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall))
+  const outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds)))
   return (p) => !holes.some((hole) => pointInPolygon(p, hole)) && outlines.some((outline) => pointInPolygon(p, outline))
 }
 
@@ -187,7 +227,9 @@ export function slabHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
     .filter((v) => v.levelId === levelId)
     .map(({ nodes }) => {
       const { ring, along } = splitAlong(tidyRing(nodes), below)
-      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? WALL_THICKNESS / 2 + SLAB_PROUD : 0)) : tidyRing(nodes)
+      const normals = outwardNormals(ring)
+      const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
+      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) + SLAB_PROUD : 0)) : tidyRing(nodes)
     })
   return [...stairHoles(doc, levelId), ...voids]
 }

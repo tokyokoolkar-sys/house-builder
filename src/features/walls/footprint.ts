@@ -1,7 +1,7 @@
 // A wall as upright prisms, for walls a box cannot draw: curved ones and mitred ends.
-import { WALL_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import type { Opening, Vec2, Wall, WallFinish } from '../../core/types'
+import { wallReach, wallSides } from '../../core/wallFaces'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { arcLength, leftNormalAt, pointAt } from './arc'
 import type { HalfPlane, Join, Region, WallEnd } from './joins'
@@ -26,7 +26,6 @@ export interface Prism {
   top: number
 }
 
-const HALF = WALL_THICKNESS / 2
 const SLIVER = 1e-8
 
 /** The two face points `along` the wall; past an end it carries straight on. */
@@ -38,9 +37,10 @@ function section(wall: Wall, length: number, along: number): [left: Vec2, right:
   // The tangent is the left normal turned a quarter: (-n.z, n.x).
   const x = centre.x - normal.z * over
   const z = centre.z + normal.x * over
+  const { left, right } = wallSides(wall)
   return [
-    { x: x + normal.x * HALF, z: z + normal.z * HALF },
-    { x: x - normal.x * HALF, z: z - normal.z * HALF },
+    { x: x + normal.x * left, z: z + normal.z * left },
+    { x: x - normal.x * right, z: z - normal.z * right },
   ]
 }
 
@@ -94,7 +94,7 @@ function asJoin(end: WallEnd, wall: Wall, atB: boolean, length: number): Join {
     const point = atB ? wall.b : wall.a
     planes.push({ nx, nz, min: nx * point.x + nz * point.z - end })
   }
-  return { reach: Math.max(0, end), past: [], planes, unions: [], zone: Math.abs(end) + HALF }
+  return { reach: Math.max(0, end), past: [], planes, unions: [], zone: Math.abs(end) + wallReach(wall) }
 }
 
 /** Where a piece is sampled between its two points along the wall, ends included. */

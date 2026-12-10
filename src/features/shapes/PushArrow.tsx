@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import type { Point3 } from '../../scene/arrowMath'
 import { setCutDragging } from './cut/cutStore'
-import { pushed, pushLabel, pushRule } from './push'
+import { pushed, pushLabel, pushRule, type OnWall } from './push'
 
 export interface PushArrowProps {
   /** the outline's centre, on its face, in world metres */
@@ -14,7 +14,7 @@ export interface PushArrowProps {
   /** the value the prism stands at now: 0 for an outline not pushed yet, else its signed depth (push.ts) */
   value: number
   /** false for a prism on no wall, which a cut cannot go through */
-  onWall: boolean
+  onWall: OnWall
   /** every new value while held */
   onDrag: (value: number) => void
   /**

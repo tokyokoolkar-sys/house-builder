@@ -7,7 +7,7 @@ import { useHouse } from '../../core/store'
 import type { RoomSelection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { roomsFor } from '../walls/useRooms'
-import { insetRing, OUTLINE_INSET } from './outline'
+import { insetRing, outlineInset } from './outline'
 import { roomAt } from './roomFinish'
 
 /** the outline floats this far over the room's floor, above the nested floors */
@@ -20,14 +20,15 @@ const noRaycast = () => null
 function RoomOutline({ selection }: { selection: RoomSelection }) {
   const { levelId, at } = selection
   const room = useHouse((s) => roomAt(roomsFor(s.doc, levelId), at))
+  const walls = useHouse((s) => s.doc.walls)
   const { base, relation } = useLevelPlace(levelId)
   const points = useMemo(
     () => {
       if (!room) return null
-      const ring = insetRing(room.polygon, OUTLINE_INSET)
+      const ring = insetRing(room.polygon, outlineInset(room.wallIds.flatMap((id) => (walls[id] ? [walls[id]] : []))))
       return [...ring, ring[0]].map(({ x, z }) => [x, FLOOR_Y + OUTLINE_LIFT, z] as [number, number, number])
     },
-    [room],
+    [room, walls],
   )
   // Walls that moved or an undo can leave nothing around the point: the card goes with the outline.
   useEffect(() => {

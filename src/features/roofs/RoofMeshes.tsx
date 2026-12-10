@@ -4,6 +4,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { hasLevelAbove, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
@@ -82,6 +83,6 @@ function LevelRoof({ roof }: { roof: RoofShape }) {
 }
 
 export function RoofMeshes() {
-  const roofs = useHouse((s) => s.doc.roofs)
+  const roofs = useView((v) => v.roofs)
   return Object.values(roofs).map((roof) => <LevelRoof key={roof.id} roof={roof} />)
 }

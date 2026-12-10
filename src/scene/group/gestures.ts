@@ -85,6 +85,11 @@ interface Session {
 function levelOfSelection(doc: HouseDoc, one: Selection): Id | undefined {
   if (one.kind === 'room') return one.levelId
   if (one.kind === 'opening') return doc.walls[doc.openings[one.id]?.wallId]?.levelId
+  if (one.kind === 'repeat') {
+    // A repeat stands where its first member does (v12).
+    const first = doc.repeats[one.id]?.members[0]
+    return first && levelOfSelection(doc, first)
+  }
   return doc[`${one.kind}s`][one.id]?.levelId
 }
 
@@ -153,7 +158,8 @@ export function createGestures(view: View) {
     if (!tag) return { kind: 'box' }
     if (!picked) return null
     // A single opening, column or stair keeps its own drag (SPEC v8, rules settled in phase A).
-    const kindSlides = selected.length > 1 || ['wall', 'floor', 'void', 'roof'].includes(picked.kind)
+    // v12: a repeat slides whatever its members are.
+    const kindSlides = selected.length > 1 || selected[0]?.kind === 'repeat' || ['wall', 'floor', 'void', 'roof'].includes(picked.kind)
     const again =
       lastTap !== null &&
       press.timeStamp - lastTap.timeStamp < DOUBLE_MS &&

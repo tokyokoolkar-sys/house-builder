@@ -71,7 +71,9 @@ export interface Level {
   /** the edge of the slab this level stands on; absent = the ceiling of the room below. Never on the ground */
   slabEdge?: WallFinish
 }
-/** A straight stair that climbs exactly its own level's height. */
+/** v12: a stair's plan. l = a quarter turn on a landing, u = a half turn on a landing, spiral = round a post. */
+export type StairKind = 'straight' | 'l' | 'u' | 'spiral'
+/** A stair that climbs exactly its own level's height. */
 export interface Stair {
   id: Id
   levelId: Id
@@ -79,9 +81,17 @@ export interface Stair {
   at: Vec2
   /** which way it climbs: 0 = +x, 1 = +z, 2 = -x, 3 = -z */
   dir: 0 | 1 | 2 | 3
-  /** metres, 0.9..1.2 */
+  /** metres; v12: 0.6..2.0 (0.9..1.2 before) */
   width: number
   finish: StairFinish
+  /** v12: absent = 'straight' */
+  kind?: StairKind
+  /** v12, l/u/spiral: which way it turns, seen climbing; absent = 'left' */
+  turn?: Side
+  /** v12, l/u: the risers before the landing; absent = half of them, rounded down */
+  split?: number
+  /** v12: a railing round the hole it cuts in the floor above; absent = none (stairs placed before v12) */
+  railing?: boolean
 }
 
 export interface Wall {
@@ -102,6 +112,13 @@ export interface Wall {
    */
   heightTo?: Id
   height?: number
+  /** v12: metres, WALL_THICKNESS_MIN..MAX (core/wallFaces); absent = WALL_THICKNESS */
+  thickness?: number
+  /**
+   * v12: signed metres from the drawn line to the middle of the body, along the left normal of a→b;
+   * absent = 0, centred. Faces: left = thickness/2 + offset, right = thickness/2 - offset (core/wallFaces).
+   */
+  offset?: number
 }
 export interface Panes {
   /** 1..4 */
@@ -132,7 +149,13 @@ export interface Opening extends OpeningSpec {
   frame: TrimFinish
   /** the door leaf or leaves; kept, unused, while the fill is not a door */
   leaf: TrimFinish
+  /**
+   * v12: where the frame sits in the wall's depth: flush with the wall's left face, in the middle of its body,
+   * or flush with its right face (sides of a→b, as Wall.finish). Absent = 'middle', as before v12.
+   */
+  depth?: OpeningDepth
 }
+export type OpeningDepth = Side | 'middle'
 export interface FloorShape {
   id: Id
   levelId: Id
@@ -252,8 +275,35 @@ export interface FreeShape {
   attach?: ShapeAttach
 }
 
+/** v12: one member of a repeat, by kind and id (walls bring their openings, as groups do). */
+export interface RepeatMember {
+  kind: 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'shape'
+  id: Id
+}
+/** v12: metres on the plan (x, z) and up (y). */
+export interface Step3 {
+  x: number
+  y: number
+  z: number
+}
+/**
+ * v12: a live repeat. Its members stay ordinary objects of the house; the copies are not stored, they are
+ * worked out from the members whenever the house is shown (core/view). An object is in at most one repeat.
+ */
+export interface Repeat {
+  id: Id
+  members: RepeatMember[]
+  /** the step from one copy to the next along the first direction */
+  along: Step3
+  /** how many along the first direction, the members included; at least 1 */
+  count: number
+  /** a grid: the step and count in the second direction; absent = one row */
+  across?: Step3
+  acrossCount?: number
+}
+
 export interface HouseDoc {
-  version: 7
+  version: 8
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -266,6 +316,8 @@ export interface HouseDoc {
   rooms: Record<Id, RoomFinish>
   /** free shapes (SPEC v10): solids and cuts */
   shapes: Record<Id, FreeShape>
+  /** v12: live repeats of other objects */
+  repeats: Record<Id, Repeat>
   /** the custom colours last used, newest first, at most 8 ('#rrggbb') */
   customColors: string[]
 }
@@ -274,7 +326,7 @@ export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' |
 /** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */
 export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
 export type ShapeKind = 'floor' | 'roof' | 'void'
-export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape'
+export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape' | 'repeat'
 /** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
 export type FloorMode = 'floor' | 'void'
 /**

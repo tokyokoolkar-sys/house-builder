@@ -2,10 +2,12 @@
 // drawn there would be buried in the walls; it is drawn just clear of their inner faces instead.
 import { WALL_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
-import type { Vec2 } from '../../core/types'
+import type { Vec2, Wall } from '../../core/types'
+import { wallReach } from '../../core/wallFaces'
 
-/** how far in from the centre lines: half a wall, and two centimetres of floor */
-export const OUTLINE_INSET = WALL_THICKNESS / 2 + 0.02
+/** How far in from the centre lines: clear of the thickest of the room's walls (v12), and two centimetres of floor. */
+export const outlineInset = (walls: readonly Pick<Wall, 'thickness' | 'offset'>[]) =>
+  Math.max(WALL_THICKNESS / 2, ...walls.map(wallReach)) + 0.02
 /** A sharp corner's miter point would run far into the room; it stops at this many insets from the corner. */
 const MITER_LIMIT = 4
 

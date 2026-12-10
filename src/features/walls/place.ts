@@ -4,6 +4,7 @@ import { followWall, onWallAt, reversedOnWall, shapesOn } from '../shapes/attach
 import { arcLength, arcOf, liesAlong, tangentAt } from './arc'
 import { onLot, splitWall, splitWallsAlong, wallsMeeting } from './graph'
 import { pointKey, samePoint } from './planar'
+import { wallThickness } from '../../core/wallFaces'
 
 export const ALREADY = 'A wall already stands here'
 const BLOCKED = "Walls can't cross a door or window"
@@ -32,7 +33,11 @@ export function reversedWall(wall: Wall, openings: readonly Opening[]): { wall: 
     finish: { left: wall.finish.right, right: wall.finish.left },
   }
   if (wall.band) reversed.band = swapSides(wall.band)
-  return { wall: reversed, openings: openings.map((o) => ({ ...o, offset: length - o.offset, flip: !o.flip })) }
+  // v12: the body stays where it is, and so does each frame's face: left and right swap with the direction.
+  if (wall.offset) reversed.offset = -wall.offset
+  const otherSide = (o: Opening): Opening =>
+    o.depth === 'left' ? { ...o, depth: 'right' } : o.depth === 'right' ? { ...o, depth: 'left' } : o
+  return { wall: reversed, openings: openings.map((o) => otherSide({ ...o, offset: length - o.offset, flip: !o.flip })) }
 }
 
 /**
@@ -53,9 +58,10 @@ export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } 
   return pieces ?? { error: BLOCKED }
 }
 
+// v12: walls of another thickness, or off their lines differently, stay two walls.
 const sameFields = (p: Wall, q: Wall) =>
-  JSON.stringify([p.finish, p.band ?? null, p.height ?? null, p.heightTo ?? null]) ===
-  JSON.stringify([q.finish, q.band ?? null, q.height ?? null, q.heightTo ?? null])
+  JSON.stringify([p.finish, p.band ?? null, p.height ?? null, p.heightTo ?? null, wallThickness(p), p.offset ?? 0]) ===
+  JSON.stringify([q.finish, q.band ?? null, q.height ?? null, q.heightTo ?? null, wallThickness(q), q.offset ?? 0])
 
 /** Whether two walls meeting end to end at a point continue one line or one circle. */
 function continues(first: Wall, second: Wall): boolean {

@@ -10,11 +10,11 @@ import {
   OPENING_SNAP_STEP,
 } from '../../core/constants'
 import { levelHeight } from '../../core/levels'
-import type { HouseDoc, Id, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, Opening, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { bendsWithWall, flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
 import { openingTopFor, shownMetres } from './limit'
-import { FRAME_DEPTH } from './openingModel'
+import { frameDepth } from './openingModel'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
@@ -130,10 +130,11 @@ export function specProblem(
  * box by twice that bow keeps both wall faces inside it, so a ghost that does not
  * fit still shows on both sides instead of hiding in the wall. A bent opening follows the arc, so it has no bow.
  */
-export function ghostDepth(wall: Wall, offset: number, width: number, bends = false): number {
-  if (bends) return FRAME_DEPTH
+export function ghostDepth(wall: Wall, offset: number, width: number, bends = false, opening: Pick<Opening, 'depth'> = {}): number {
+  const depth = frameDepth(wall, opening)
+  if (bends) return depth
   const bow = distance(openingPlacement(wall, offset, width).center, wallPointAt(wall, offset))
-  return FRAME_DEPTH + 2 * bow
+  return depth + 2 * bow
 }
 
 /** Height of an opening's centre: where a drag reads the pointer. */

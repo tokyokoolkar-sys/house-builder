@@ -135,7 +135,13 @@ export const edited = (before: HouseDoc, after: HouseDoc): InsertResult =>
  * level (tall walls rising into it included) wherever they meet and never duplicating a
  * stretch of wall. Refused along a tall wall from below. The given doc is not touched.
  */
-export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GROUND_LEVEL_ID): InsertResult {
+export function insertWalls(
+  doc: HouseDoc,
+  segments: Segment[],
+  levelId: Id = GROUND_LEVEL_ID,
+  /** the thickness and body new walls take; none = a 15 cm wall centred (SPEC v12 rule 11) */
+  fields: Pick<Wall, 'thickness' | 'offset'> = {},
+): InsertResult {
   const next = workingCopy(doc)
   let added = false
 
@@ -157,7 +163,15 @@ export function insertWalls(doc: HouseDoc, segments: Segment[], levelId: Id = GR
       const piece = { a, b, bulge: subBulge(drawn, closestAlong(drawn, a), closestAlong(drawn, b)) }
       if (isCovered(piece, existing)) continue
       const id = crypto.randomUUID()
-      next.walls[id] = { id, levelId, a: { ...a }, b: { ...b }, bulge: piece.bulge, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() } }
+      next.walls[id] = {
+        id,
+        levelId,
+        a: { ...a },
+        b: { ...b },
+        bulge: piece.bulge,
+        finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() },
+        ...fields,
+      }
       added = true
     }
   }

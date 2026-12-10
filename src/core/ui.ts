@@ -173,6 +173,14 @@ interface UIState {
 
 let nextToastId = 1
 
+/**
+ * v12: what a selection becomes before it is made: a repeat's copy or member picks the repeat (SPEC v12 rule 3).
+ * core/pick sets it, which knows the house; until then a selection is taken as it is.
+ */
+export type SelectionLift = (next: Selection[], current: readonly Selection[]) => Selection[]
+let lift: SelectionLift = (next) => next
+export const setSelectionLift = (next: SelectionLift) => void (lift = next)
+
 // Always read this store through a selector, e.g. useUI((s) => s.tool): a bare
 // useUI() call re-renders on every change.
 export const useUI = create<UIState>()((set) => ({
@@ -235,8 +243,14 @@ export const useUI = create<UIState>()((set) => ({
   setObjectSnap: (objectSnap) => set({ objectSnap }),
   setEditing: (editing) => set({ editing }),
   toggleTopDown: () => set((s) => ({ topDown: !s.topDown })),
-  setSelection: (selection) => set({ selection, selected: selection ? [selection] : [] }),
-  setSelected: (selected) => set({ selected, selection: selected.length === 1 ? selected[0] : null }),
+  setSelection: (selection) => {
+    const [one = null] = selection ? lift([selection], useUI.getState().selected) : []
+    set({ selection: one, selected: one ? [one] : [] })
+  },
+  setSelected: (next) => {
+    const selected = lift(next, useUI.getState().selected)
+    set({ selected, selection: selected.length === 1 ? selected[0] : null })
+  },
   setHoveredNode: (hoveredNode) => set({ hoveredNode }),
   setOpeningPreset: (openingPreset) =>
     set({

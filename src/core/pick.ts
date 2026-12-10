@@ -5,7 +5,11 @@
 import type { Intersection, Object3D } from 'three'
 import { roomsFor } from '../features/walls/useRooms'
 import { pointInPolygon } from './geometry'
+import { inRepeat, liftSelection } from '../features/repeat/members'
+import { useHouse } from './store'
 import type { HouseDoc, Id, Selection } from './types'
+import { setSelectionLift } from './ui'
+import { virtualOf } from './virtual'
 
 /** The paintable parts of objects (SPEC v6 Q6). */
 export type PartName =
@@ -47,14 +51,21 @@ const KEY = 'pick'
 /** Spread into a mesh's or group's userData: `userData={pickData(tag)}`. */
 export const pickData = (tag: PickTag | PartTag) => ({ [KEY]: tag })
 
-/** The tag of the object a ray hit, from the hit mesh up through its parents; the nearest tag wins, and a part found below fills in a parent's tag. */
+/**
+ * The tag of the object a ray hit, from the hit mesh up through its parents; the nearest tag wins, and a part found
+ * below fills in a parent's tag. A repeat's copy (SPEC v12) answers as the member it copies, so the brush paints the
+ * member; selecting it selects the repeat (liftSelection, below).
+ */
 export function pickOf(object: Object3D | null): PickTag | null {
   let part: PartName | undefined
   for (let node = object; node; node = node.parent) {
     const tag = node.userData?.[KEY] as PickTag | PartTag | undefined
     if (!tag) continue
     part ??= tag.part
-    if ('selection' in tag || 'room' in tag) return part && !tag.part ? { ...tag, part } : tag
+    if (!('selection' in tag || 'room' in tag)) continue
+    const found = part && !tag.part ? { ...tag, part } : tag
+    const copy = 'selection' in found && found.selection.kind !== 'room' ? virtualOf(found.selection.id) : null
+    return copy && 'selection' in found ? { ...found, selection: { kind: found.selection.kind, id: copy.memberId } as Selection } : found
   }
   return null
 }
@@ -74,11 +85,17 @@ export function partOf(hit: Pick<Intersection, 'object' | 'face'>): PartName | u
   return undefined
 }
 
+// Whatever picks it (a click on a mesh, the box, Shift-click), a repeat's copy or member selects the repeat.
+setSelectionLift((next, current) => liftSelection(useHouse.getState().doc, next, current))
+
 /**
  * Whether two selections name the same object. A room is the same room when one of its level's
  * rooms holds both pinned points: an unedited room gets a fresh id on every click (SPEC v8).
  */
 export function sameSelection(doc: HouseDoc, p: Selection, q: Selection): boolean {
+  // A repeat is the same object as each of its members and copies (SPEC v12 rule 3).
+  if (p.kind === 'repeat' && q.kind !== 'repeat') return inRepeat(doc, q, p.id)
+  if (q.kind === 'repeat' && p.kind !== 'repeat') return inRepeat(doc, p, q.id)
   if (p.kind !== q.kind) return false
   if (p.kind !== 'room' || q.kind !== 'room') return p.id === q.id
   if (p.id === q.id) return true

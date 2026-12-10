@@ -40,9 +40,16 @@ export const PLATFORM_HEIGHT_STEP = 0.05
 /** v5 void railings */
 export const RAILING_HEIGHT = 1
 
-export const STAIR_WIDTH_MIN = 0.9
-export const STAIR_WIDTH_MAX = 1.2
+/** v12: 0.6..2.0 (0.9..1.2 before) */
+export const STAIR_WIDTH_MIN = 0.6
+export const STAIR_WIDTH_MAX = 2
 export const STAIR_WIDTH_DEFAULT = 1
+export const STAIR_WIDTH_STEP = 0.05
+/** v12: below this a stair is still placed, but its card warns it is tight for a home */
+export const STAIR_WIDTH_COMFORT = 0.9
+/** v12: a spiral stair's post, and the turn of each of its treads */
+export const STAIR_POST_RADIUS = 0.1
+export const STAIR_SPIRAL_STEP = Math.PI / 6
 /** the tallest one step may be; a stair has ceil(height / this) risers */
 export const STAIR_MAX_RISE = 0.18
 export const STAIR_TREAD = 0.28

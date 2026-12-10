@@ -9,6 +9,7 @@ import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { StairsLayer } from './StairsLayer'
+import { useStairSettings } from './stairSettings'
 
 // The tool's clicks through R3F's real event system, with a renderer that draws nothing (as WallsLayer.test).
 vi.mock('@react-three/drei', () => ({ Edges: () => null }))
@@ -105,6 +106,7 @@ beforeEach(async () => {
   vi.stubGlobal('window', new EventTarget())
   useHouse.getState().load(emptyDoc())
   useUI.getState().setTool('stair')
+  useStairSettings.setState({ width: 1, kind: 'straight', turn: 'left', split: undefined })
   await mount()
 })
 afterEach(async () => {
@@ -130,6 +132,14 @@ describe('the stair tool', () => {
         finish: { kind: 'wood', color: '#be9060' },
       },
     ])
+  })
+
+  it('v12: places the shape the card says, with a railing', async () => {
+    useStairSettings.setState({ kind: 'l', turn: 'right', width: 0.9 })
+    await click([-3, -2])
+    await click([3, -2])
+
+    expect(stairs()).toMatchObject([{ at: { x: -3, z: -2 }, dir: 0, width: 0.9, kind: 'l', turn: 'right', railing: true }])
   })
 
   it('drops the foot on Escape, so the next click sets a new one', async () => {

@@ -4,7 +4,7 @@
 // column drag pick from them with pickSnap, and fall back to the points grid.
 import { wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
-import { straightFaces, wallHalfThickness } from '../../core/wallFaces'
+import { straightFaces, wallReach } from '../../core/wallFaces'
 import type { SnapTarget } from '../snapping'
 
 /**
@@ -22,7 +22,7 @@ export function columnSnapTargets(doc: HouseDoc, levelId: Id, width: number): Sn
     if (!faces) continue
     const length = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z)
     const d = { x: (wall.b.x - wall.a.x) / length, z: (wall.b.z - wall.a.z) / length }
-    const reach = wallHalfThickness(wall) + out
+    const reach = wallReach(wall) + out
     faces.forEach(([a, b], i) => {
       // Left face first (see straightFaces): away from the wall is the left normal there, the right one after.
       const n = i === 0 ? { x: d.z, z: -d.x } : { x: -d.z, z: d.x }

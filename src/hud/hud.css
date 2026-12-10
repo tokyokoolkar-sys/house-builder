@@ -253,6 +253,37 @@ body {
   flex-wrap: nowrap;
 }
 
+/* Saved parts (SPEC v12 rule 5): a name, then Place and Delete. */
+.hud .parts-popover {
+  width: 300px;
+}
+
+.parts-popover .popover-row {
+  grid-template-columns: 1fr auto;
+}
+
+.parts-popover .popover-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.parts-popover .popover-row .option-row {
+  grid-column: 2;
+  flex-wrap: nowrap;
+}
+
+.parts-empty {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* "Save as part"'s name field, under the card row. */
+.part-name input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* Edit mode is lit in pop while on, as a chosen tool is (SPEC v9 Q2). */
 .hud .icon-button.edit-button[aria-pressed='true'] {
   background: var(--pop);

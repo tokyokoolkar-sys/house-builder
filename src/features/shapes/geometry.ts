@@ -2,7 +2,7 @@
 // closed and watertight, every seam sharing its vertices, because that is what the cut (manifold) needs.
 // Local frame: x = width, y = up, z = depth, centred on x and z, the bottom at y = 0.
 import { Box3, BufferAttribute, BufferGeometry, Matrix4, ShapeUtils, Vector2, Vector3 } from 'three'
-import { WALL_THICKNESS } from '../../core/constants'
+import { wallSides } from '../../core/wallFaces'
 import { levelBase } from '../../core/levels'
 import type { FreeShape, HouseDoc, ShapeTurn, Vec2 } from '../../core/types'
 import { arcLength, pointAt, tangentAt } from '../walls/arc'
@@ -148,11 +148,13 @@ function onWall(doc: HouseDoc, shape: FreeShape): { at: Vec2; yaw: number } | nu
   const tangent = tangentAt(wall, along)
   // Local +x along a→b puts local +z out of the wall's right side (the left normal is (t.z, -t.x)).
   const yaw = Math.atan2(-tangent.z, tangent.x)
-  if (shape.kind !== 'prism') return { at: centre, yaw }
+  // v12: a box in the wall sits in the middle of its body, which may lie off the line towards the left normal.
+  const middle = wall.offset ?? 0
+  if (shape.kind !== 'prism') return { at: { x: centre.x + tangent.z * middle, z: centre.z - tangent.x * middle }, yaw }
   // A prism stands on the face of its side, local +z out of it; on the left that is the wall turned round.
   const out = side === 'right' ? { x: -tangent.z, z: tangent.x } : { x: tangent.z, z: -tangent.x }
-  const half = WALL_THICKNESS / 2
-  return { at: { x: centre.x + out.x * half, z: centre.z + out.z * half }, yaw: side === 'right' ? yaw : yaw + Math.PI }
+  const face = wallSides(wall)[side]
+  return { at: { x: centre.x + out.x * face, z: centre.z + out.z * face }, yaw: side === 'right' ? yaw : yaw + Math.PI }
 }
 
 /** rotateY(yaw) · rotateX(pitch) · rotateZ(roll): how a shape's own frame is turned about its bottom centre. */

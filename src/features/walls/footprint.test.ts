@@ -115,6 +115,18 @@ describe('wallPrisms at junctions', () => {
     }
   })
 
+  it('meets a slanted right angle of two thicknesses in the line through both corners (v12)', () => {
+    const walls = build({ p: [-2, -2, 0, 0], q: [0, 0, 2, -2] })
+    walls[0].thickness = 0.3
+    const prisms = prismsOf(walls)
+    const [a, b] = [0.15 / Math.SQRT2, 0.075 / Math.SQRT2]
+    for (const id of ['p', 'q']) {
+      // Where the outer faces cross, and where the inner ones do.
+      expect(outline(prisms.get(id)!)).toContain(spot(b - a, a + b))
+      expect(outline(prisms.get(id)!)).toContain(spot(a - b, -a - b))
+    }
+  })
+
   it('meets an axis right angle in one shared mitre line', () => {
     const prisms = prismsOf(build({ x: [0, 0, 4, 0], z: [4, 0, 4, 3] }))
     // Both walls run to the outer and the inner corner of the square join.

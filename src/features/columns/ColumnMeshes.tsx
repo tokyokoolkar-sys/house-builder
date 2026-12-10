@@ -5,6 +5,7 @@ import { memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, CylinderGeometry, Mesh, Plane, Vector3 } from 'three'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { Column, ColumnSection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
@@ -100,7 +101,7 @@ function ColumnMesh({ column }: { column: Column }) {
 const MemoColumnMesh = memo(ColumnMesh, (before, after) => JSON.stringify(before.column) === JSON.stringify(after.column))
 
 export function ColumnMeshes() {
-  const columns = useHouse((s) => s.doc.columns)
+  const columns = useView((v) => v.columns)
   // The marker of a column drag clears when the drag ends, however it ends (release, Esc, tool change).
   const dragging = useColumnDrag((s) => s.drag !== null)
   useEffect(() => {

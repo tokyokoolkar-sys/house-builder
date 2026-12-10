@@ -4,8 +4,6 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Stair, Vec2 } from '../../core/types'
-import { useUI } from '../../core/ui'
-import { TOO_NARROW } from './fit'
 import { fitAt, snapStairFoot, stairProblem } from './stairRules'
 
 /** Where a drag's pointer sits for the stair to catch on walls: its reach in metres, and Ctrl (SPEC v11 Q11). */
@@ -29,8 +27,6 @@ export interface StairDrag {
   grip: { y: number; offset: Vec2 }
   /** set while a side arrow is at work: the stair is shown wider or narrower, and its body does not move */
   widening?: boolean
-  /** set while the stair would be fitted into a gap too narrow for it: release says so and moves nothing */
-  refused?: boolean
   /** the house the drag began on: a release after an undo or any other change commits nothing */
   doc: HouseDoc
 }
@@ -70,17 +66,15 @@ export function dragStairTo(point: Vec2, snap?: StairSnap): void {
   const width = doc.stairs[drag.stair.id]?.width ?? drag.stair.width
   let at = grid
   let nextWidth = width
-  let refused = false
   if (snap) {
-    const fitted = fitAt(doc, drag.stair.levelId, grid, drag.stair.dir, width, snap.radius, snap.ctrlKey)
-    if (fitted && 'error' in fitted) refused = true
-    else if (fitted) {
+    const fitted = fitAt(doc, drag.stair.levelId, grid, drag.stair.dir, width, snap.radius, snap.ctrlKey, drag.stair)
+    if (fitted) {
       at = fitted.at
       nextWidth = fitted.width
     }
   }
-  if (at.x === drag.stair.at.x && at.z === drag.stair.at.z && nextWidth === drag.stair.width && refused === !!drag.refused) return
-  useStairDrag.setState({ drag: { ...drag, stair: { ...drag.stair, at, width: nextWidth }, refused } })
+  if (at.x === drag.stair.at.x && at.z === drag.stair.at.z && nextWidth === drag.stair.width) return
+  useStairDrag.setState({ drag: { ...drag, stair: { ...drag.stair, at, width: nextWidth } } })
 }
 
 /** Shows the stair as a side arrow has it, until endStairDrag(false) drops it (the arrow commits through editStairSide). */
@@ -99,8 +93,6 @@ export function endStairDrag(commit: boolean): void {
   captured = null
   useStairDrag.setState({ drag: null })
   if (!commit || useHouse.getState().doc !== drag.doc) return
-  // A stair the gap cannot take is not moved, and the release says why (SPEC v11 Q11).
-  if (drag.refused) return useUI.getState().toast(TOO_NARROW)
   applyMove(drag.stair)
 }
 

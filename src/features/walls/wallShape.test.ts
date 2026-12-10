@@ -90,6 +90,16 @@ describe('wallEnds', () => {
     })
   })
 
+  it('reaches the faces of walls of their own thickness and offset (v12)', () => {
+    // x: 0.3 centred (0.15 each side). z: 0.4 with its body 0.1 towards its left (+x): 0.3 on +x, 0.1 on -x.
+    const x = { ...wall('x', [0, 0, 4, 0]), thickness: 0.3 }
+    const z = { ...wall('z', [0, 0, 0, 3]), thickness: 0.4, offset: 0.1 }
+    const result = Object.fromEntries(wallEnds([x, z]))
+    // x runs through to z's outer face (0.1 on -x); z stops at x's face towards it (0.15 on +z).
+    expect(result.x[0]).toBeCloseTo(0.1)
+    expect(result.z[0]).toBeCloseTo(-0.15)
+  })
+
   it('butts the stem of a T against the straight run', () => {
     expect(ends({ a: [0, 0, 0, 2], b: [0, 2, 0, 4], stem: [3, 2, 0, 2] })).toEqual({
       a: [0, 0],

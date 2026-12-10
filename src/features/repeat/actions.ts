@@ -1,0 +1,203 @@
+// What the card row's Repeat button and the repeat card do (SPEC v12 rules 1, 3), apart from the buttons.
+import { extractGroup, insertClip, IDENTITY, type Clip } from '../../core/group'
+import { clipPoints } from '../../core/groupActions'
+import { useHouse } from '../../core/store'
+import type { Column, FreeShape, HouseDoc, Id, Opening, Repeat, RepeatMember, Selection, Step3 } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { virtualId, virtualOf } from '../../core/virtual'
+import { isAttached, type Attached } from '../shapes/attach'
+import { BREAK_APART_MAX, countLimit, objectsPerCell, SPACING_DEFAULT_MIN, SPACING_MAX, copyCells } from './caps'
+import { expandRepeats, instancedCopies } from './expand'
+import { memberSelections, repeatOf } from './members'
+
+/** A new repeat's count (SPEC v12 rule 1). */
+export const REPEAT_COUNT_DEFAULT = 3
+
+/** Why the selection cannot be made a repeat, or null when it can (SPEC v12 rule 1). */
+export function repeatProblem(doc: HouseDoc, selected: readonly Selection[]): string | null {
+  if (selected.length === 0) return 'Select something to repeat'
+  if (selected.some((one) => one.kind === 'room')) return "A room can't be repeated: repeat its walls"
+  if (selected.some((one) => one.kind === 'shape' && doc.shapes[one.id]?.mode === 'cut')) return "A cut shape can't be repeated"
+  if (selected.some((one) => one.kind === 'repeat' || repeatOf(doc, one) !== null)) return 'Already in a repeat'
+  return null
+}
+
+/** The members a selection makes: a wall brings its openings and attached shapes, so those are not members of their own. */
+export function membersOf(doc: HouseDoc, selected: readonly Selection[]): RepeatMember[] {
+  const walls = new Set(selected.flatMap((one) => (one.kind === 'wall' && doc.walls[one.id] ? [one.id] : [])))
+  const members: RepeatMember[] = []
+  for (const one of selected) {
+    if (one.kind === 'room' || one.kind === 'repeat') continue
+    if (!Object.hasOwn(doc[`${one.kind}s`], one.id)) continue
+    if (one.kind === 'opening' && walls.has(doc.openings[one.id].wallId)) continue
+    if (one.kind === 'shape' && doc.shapes[one.id].attach && walls.has(doc.shapes[one.id].attach!.wallId)) continue
+    if (!members.some((m) => m.kind === one.kind && m.id === one.id)) members.push({ kind: one.kind, id: one.id })
+  }
+  return members
+}
+
+const tidy = (v: number) => Math.round(v * 100) / 100
+
+/** A new repeat's spacing: the selection's plan width along x (a lone opening's own width), at least 0.5 m. */
+export function defaultSpacing(doc: HouseDoc, members: readonly RepeatMember[]): number {
+  let width = 0
+  if (members.every((m) => m.kind === 'opening')) width = Math.max(...members.map((m) => doc.openings[m.id].width))
+  else {
+    const xs = clipPoints(extractGroup(doc, members.map(({ kind, id }) => ({ kind, id }))).clip).map((p) => p.x)
+    if (xs.length) width = Math.max(...xs) - Math.min(...xs)
+  }
+  return Math.min(SPACING_MAX, Math.max(SPACING_DEFAULT_MIN, tidy(width)))
+}
+
+/** Makes the selection a repeat, count 3 along +x, and selects it: one commit "Repeat". False, with a toast, when it cannot. */
+export function makeRepeat(): boolean {
+  const house = useHouse.getState()
+  const ui = useUI.getState()
+  const problem = repeatProblem(house.doc, ui.selected)
+  if (problem) {
+    ui.toast(problem)
+    return false
+  }
+  const members = membersOf(house.doc, ui.selected)
+  if (members.length === 0) return false
+  const id = crypto.randomUUID()
+  const repeat: Repeat = { id, members, along: { x: defaultSpacing(house.doc, members), y: 0, z: 0 }, count: REPEAT_COUNT_DEFAULT }
+  // A house near its cap of copies drawn one by one gets fewer.
+  const { max, why } = countLimit({ ...house.doc, repeats: { ...house.doc.repeats, [id]: repeat } }, repeat, 'count')
+  if (max < repeat.count) {
+    repeat.count = max
+    ui.toast(why)
+  }
+  house.commit('Repeat', (draft) => void (draft.repeats[id] = repeat))
+  useUI.getState().setSelection({ kind: 'repeat', id })
+  return true
+}
+
+/** A grid's second row count when the grid is switched on. */
+export const ACROSS_COUNT_DEFAULT = 2
+
+export type RepeatPatch = Partial<Pick<Repeat, 'along' | 'count' | 'across' | 'acrossCount'>>
+
+/**
+ * The repeat's change as one commit; none when nothing changes. A count is held to its caps, with a toast saying
+ * which (SPEC v12 rules 2, 3). `across: null` switches the grid off; an `across` on a row switches it on.
+ */
+export function editRepeat(id: Id, patch: Omit<RepeatPatch, 'across'> & { across?: Step3 | null }): void {
+  const house = useHouse.getState()
+  const current = house.doc.repeats[id]
+  if (!current) return
+  const next: Repeat = structuredClone(current)
+  if (patch.along) next.along = patch.along
+  if (patch.count !== undefined) next.count = Math.max(1, Math.round(patch.count))
+  if (patch.across === null) {
+    delete next.across
+    delete next.acrossCount
+  } else if (patch.across) {
+    next.acrossCount ??= ACROSS_COUNT_DEFAULT
+    next.across = patch.across
+  }
+  if (patch.acrossCount !== undefined && next.across) next.acrossCount = Math.max(1, Math.round(patch.acrossCount))
+  // The count just changed gives way first; then the other, should the pair still be too many.
+  const order: ('count' | 'acrossCount')[] = patch.count !== undefined ? ['count', 'acrossCount'] : ['acrossCount', 'count']
+  for (const which of order) {
+    if (which === 'acrossCount' && !next.across) continue
+    const { max, why } = countLimit(house.doc, next, which)
+    if (next[which]! > max) {
+      next[which] = max
+      useUI.getState().toast(why)
+    }
+  }
+  if (JSON.stringify(next) === JSON.stringify(current)) return
+  const label = Object.keys(patch).length === 1 && patch.count !== undefined ? 'Repeat count' : 'Edit repeat'
+  house.commit(label, (draft) => void (draft.repeats[id] = next))
+}
+
+/** "Edit original": selects the members, so they can be edited as usual (SPEC v12 rule 3). */
+export function editOriginal(id: Id): void {
+  const repeat = useHouse.getState().doc.repeats[id]
+  if (!repeat) return
+  // Set directly: the selection's lift would pick the repeat again for its members.
+  const selected = memberSelections(repeat)
+  useUI.setState({ selected, selection: selected.length === 1 ? selected[0] : null })
+}
+
+const moved = (p: { x: number; z: number }, s: Step3) => ({ x: Math.round((p.x + s.x) * 1e6) / 1e6 + 0, z: Math.round((p.z + s.z) * 1e6) / 1e6 + 0 })
+
+/**
+ * Break apart (SPEC v12 rule 3): every copy becomes a stored object with a new id (walls with their openings and
+ * attached shapes), put in as a paste is, and the repeat goes. One commit "Break apart"; refused with a toast above
+ * 2,000 objects or when the copies cannot stand where they are.
+ */
+export function breakApart(id: Id): boolean {
+  const house = useHouse.getState()
+  const { doc } = house
+  const repeat = doc.repeats[id]
+  if (!repeat) return false
+  const toast = useUI.getState().toast
+  if (copyCells(repeat).length * objectsPerCell(doc, repeat) > BREAK_APART_MAX) {
+    toast(`Break apart would make more than ${BREAK_APART_MAX.toLocaleString('en-GB')} objects`)
+    return false
+  }
+  const view = expandRepeats({ ...doc, repeats: { [id]: repeat } })
+  const ours = (key: Id) => virtualOf(key)?.repeatId === id
+  const ids = new Map<Id, Id>()
+  const fresh = (key: Id) => {
+    if (!ids.has(key)) ids.set(key, crypto.randomUUID())
+    return ids.get(key)!
+  }
+  const take = <T extends { id: Id }>(record: Record<Id, T>): T[] =>
+    Object.values(record).filter((one) => ours(one.id)).map((one) => ({ ...one, id: fresh(one.id) }))
+
+  const walls = take(view.walls)
+  const copiedWalls = new Set(Object.keys(view.walls).filter(ours))
+  // A lone door or window's copies stand on a stored wall, which is not in the clip: they go in after it.
+  const onStored: Opening[] = []
+  const openings: Opening[] = []
+  for (const o of Object.values(view.openings)) {
+    if (!ours(o.id)) continue
+    if (copiedWalls.has(o.wallId)) openings.push({ ...o, id: fresh(o.id), wallId: fresh(o.wallId) })
+    else onStored.push({ ...o, id: fresh(o.id) })
+  }
+  const { steps, cells, columns, shapes } = instancedCopies(doc, repeat)
+  const copiedColumns: Column[] = []
+  const copiedShapes: FreeShape[] = []
+  const attached: Attached[] = []
+  steps.forEach((step, k) => {
+    const [i, j] = cells[k]
+    for (const column of columns) copiedColumns.push({ ...structuredClone(column), id: crypto.randomUUID(), at: moved(column.at, step) })
+    for (const shape of shapes) {
+      const copy: FreeShape = { ...structuredClone(shape), id: crypto.randomUUID() }
+      if (isAttached(copy)) {
+        // It goes with its wall's copy, where the wall has it.
+        const wall = ids.get(virtualId(id, i, j, copy.attach.wallId))
+        if (wall) attached.push({ ...copy, attach: { ...copy.attach, wallId: wall } })
+        continue
+      }
+      copiedShapes.push({ ...copy, at: moved(shape.at, step), lift: Math.round((shape.lift + step.y) * 1e6) / 1e6 })
+    }
+  })
+  const clip: Clip = {
+    levels: doc.levels,
+    walls,
+    openings,
+    ...(attached.length ? { attached } : {}),
+    floors: take(view.floors),
+    roofs: take(view.roofs),
+    columns: copiedColumns,
+    stairs: take(view.stairs),
+    voids: take(view.voids),
+    rooms: [],
+    shapes: copiedShapes,
+    wallTops: {},
+    customColors: [],
+  }
+  const result = insertClip({ ...doc, repeats: Object.fromEntries(Object.entries(doc.repeats).filter(([key]) => key !== id)) }, clip, IDENTITY)
+  if ('error' in result) {
+    toast(result.error)
+    return false
+  }
+  for (const o of onStored) result.doc.openings[o.id] = o
+  house.commit('Break apart', (draft) => void Object.assign(draft, result.doc))
+  useUI.getState().setSelected([...memberSelections(repeat), ...result.selected, ...onStored.map((o): Selection => ({ kind: 'opening', id: o.id }))])
+  return true
+}

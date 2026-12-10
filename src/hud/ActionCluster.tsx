@@ -7,6 +7,7 @@ import type { CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
 import { toggleView, toggleViewRoofs } from '../features/view/view'
 import { OptionButton } from './controls'
+import { PartsPanel } from './PartsPanel'
 import {
   blurIcon,
   bulldozeIcon,
@@ -275,6 +276,26 @@ function ViewButtons() {
   )
 }
 
+/** Opens the saved parts (SPEC v12 rule 5). */
+function PartsButton() {
+  const { open, setOpen, root } = usePopover()
+  return (
+    <div className="popover-anchor" ref={root}>
+      <button
+        type="button"
+        className="icon-button cutaway-button"
+        aria-label="Parts"
+        aria-expanded={open}
+        title="Saved parts: place one again, in any house"
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">Parts</span>
+      </button>
+      {open && <PartsPanel onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
 const CLEAR_QUESTION = 'Clear the lot? Everything on every level goes. Undo brings it back.'
 
 function FileButtons() {
@@ -331,6 +352,9 @@ export function ActionCluster() {
       <EditButton />
       <HistoryButtons />
       <ViewButtons />
+      <div className="cluster-group">
+        <PartsButton />
+      </div>
       <FileButtons />
     </div>
   )

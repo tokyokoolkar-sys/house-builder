@@ -2,3 +2,13 @@
 .stair-hint {
   color: var(--ink-soft);
 }
+
+/* A stair narrower than a home's: still placed, so a soft amber wash rather than the red of a refusal. */
+.options-card .stair-warning {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgb(240 170 40 / 0.2);
+  color: var(--ink);
+  font-weight: 600;
+}

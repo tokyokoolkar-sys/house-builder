@@ -1,10 +1,13 @@
 // A wall as boxes: around its openings' holes, and joined cleanly to its neighbours.
-import { WALL_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import type { Id, Opening, Side, Wall, WallFinish } from '../../core/types'
+import type { Id, Opening, Side, Vec2, Wall, WallFinish } from '../../core/types'
+import { faceToward } from '../../core/wallFaces'
 import { arcOf } from './arc'
 import { pointKey, TOLERANCE } from './planar'
 import { bendsWithWall, wallLength } from './wallMath'
+
+/** The faces of a box round an opening's hole: +x and -x are its ends, top and bottom its sill and head (SPEC v12 rule 12). */
+export type RevealFace = 'plus' | 'minus' | 'top' | 'bottom'
 
 /** `from`/`to` are metres along the wall from a; `bottom`/`top` are heights. */
 export interface WallBox {
@@ -16,6 +19,8 @@ export interface WallBox {
   overOpening?: boolean
   /** over an opening that bends with the wall (glass): an arc band like the rest, not a flat chord */
   bent?: boolean
+  /** faces round an opening set Outside or Inside: each wears the finish of the side the recess opens to */
+  reveal?: Partial<Record<RevealFace, Side>>
 }
 
 /** How far a wall's mesh runs past its a and b ends; negative stops short. */
@@ -32,27 +37,41 @@ export function wallBoxes(
   splits: readonly number[] = [],
 ): WallBox[] {
   const boxes: WallBox[] = []
-  const add = (from: number, to: number, bottom: number, top: number, overOpening = false, bent = false) => {
+  const add = (
+    from: number,
+    to: number,
+    bottom: number,
+    top: number,
+    overOpening = false,
+    bent = false,
+    reveal: Partial<Record<RevealFace, Side>> = {},
+  ) => {
     const box: WallBox = { from, to, bottom: Math.max(floor, Math.min(bottom, cutHeight)), top: Math.min(top, cutHeight) }
     if (overOpening) box.overOpening = true
     if (bent) box.bent = true
+    if (Object.keys(reveal).length) box.reveal = reveal
     if (box.to - box.from > TOLERANCE && box.top - box.bottom > TOLERANCE) boxes.push(box)
   }
 
   const end = length + atB
   // Not "-atA", which would be -0 for a flush end.
   let cursor = 0 - atA
-  for (const { width, height, sill, offset, fill } of [...openings].sort((p, q) => p.offset - q.offset)) {
+  // The reveals of the box about to start at the cursor: the hole before it, when that one is set back.
+  let carried: Partial<Record<RevealFace, Side>> = {}
+  for (const { width, height, sill, offset, fill, depth } of [...openings].sort((p, q) => p.offset - q.offset)) {
     // Held inside what is left of the wall, in case a hand-edited file overlaps.
     const holeStart = Math.min(end, Math.max(cursor, offset - width / 2))
     const holeEnd = Math.min(end, Math.max(holeStart, offset + width / 2))
-    add(cursor, holeStart, 0, cutHeight)
+    // A recess opens to the other face, which its reveals wear.
+    const opensTo = depth === 'left' ? 'right' : depth === 'right' ? 'left' : null
+    add(cursor, holeStart, 0, cutHeight, false, false, { ...carried, ...(opensTo ? { plus: opensTo } : {}) })
     const bent = bendsWithWall({ fill })
-    add(holeStart, holeEnd, 0, sill, true, bent)
-    add(holeStart, holeEnd, sill + height, cutHeight, true, bent)
+    add(holeStart, holeEnd, 0, sill, true, bent, opensTo ? { top: opensTo } : {})
+    add(holeStart, holeEnd, sill + height, cutHeight, true, bent, opensTo ? { bottom: opensTo } : {})
+    carried = opensTo ? { minus: opensTo } : {}
     cursor = holeEnd
   }
-  add(cursor, end, 0, cutHeight)
+  add(cursor, end, 0, cutHeight, false, false, carried)
   return splits.length ? boxes.flatMap((box) => splitBox(box, splits)) : boxes
 }
 
@@ -111,6 +130,13 @@ export const alongX = ({ a, b }: Wall) => Math.abs(b.z - a.z) < TOLERANCE
 /** A v1 wall: straight and axis-aligned. */
 export const isSquare = (wall: Wall) => !arcOf(wall) && (alongX(wall) || Math.abs(wall.b.x - wall.a.x) < TOLERANCE)
 
+/** The direction straight on past this end of the wall, away from its body. */
+function away({ wall, end }: Member): Vec2 {
+  const [from, to] = end === 0 ? [wall.b, wall.a] : [wall.a, wall.b]
+  const length = Math.hypot(to.x - from.x, to.z - from.z) || 1
+  return { x: (to.x - from.x) / length, z: (to.z - from.z) / length }
+}
+
 /**
  * Walls are centred on their segment, so a corner would leave a notch and two
  * overlapping walls would flicker. Where only axis-aligned walls meet, one
@@ -120,15 +146,21 @@ export const isSquare = (wall: Wall) => !arcOf(wall) && (alongX(wall) || Math.ab
  */
 export function wallEnds(walls: readonly Wall[]): Map<Id, EndExtensions> {
   const result = new Map<Id, EndExtensions>(walls.map((wall) => [wall.id, [0, 0]]))
-  const half = WALL_THICKNESS / 2
   for (const meeting of junctionsOf(walls)) {
     if (!meeting.every((m) => isSquare(m.wall))) continue
     const x = meeting.filter((m) => alongX(m.wall))
     const z = meeting.filter((m) => !alongX(m.wall))
     if (!x.length || !z.length) continue
     const [through, butting] = z.length > x.length ? [z, x] : [x, z]
-    if (through.length === 1) result.get(through[0].wall.id)![through[0].end] = half
-    for (const m of butting) result.get(m.wall.id)![m.end] = -half
+    // v12: walls differ in thickness and may sit off their line, so each reach is the face that lies that way.
+    if (through.length === 1) {
+      const past = away(through[0])
+      result.get(through[0].wall.id)![through[0].end] = Math.max(...butting.map((m) => faceToward(m.wall, past)))
+    }
+    for (const m of butting) {
+      const into = away(m)
+      result.get(m.wall.id)![m.end] = -Math.max(...through.map((t) => faceToward(t.wall, { x: -into.x, z: -into.z })))
+    }
   }
   return result
 }
