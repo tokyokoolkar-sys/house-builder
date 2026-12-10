@@ -59,11 +59,11 @@ checks and were found by the user. So:
   rotate; dragging the object moves it. Edit mode (its own switch) holds the precise layer:
   corner points, edge bending, add a point, the free-rotation gizmo; later free shapes, cut,
   knife, push in or out (A4). A curved roof *surface* is later.
-- **v10 = free shapes, cut, knife, push in/out** (grilled 2026-12-09, Q1–Q24 yes; built and merged 2026-12-09, main c99123f, not pushed; rules in SPEC v10). Not in v10: cutting slabs and roofs, join/union, knife on curved walls, curved knife edges. Next, **v11**: the rest of A1 (typed sizes, measure, snapping to other objects, hide and lock)
-  plus the **connected house**: parts know their neighbours, stop at faces and join
-  flush, never overlap (the user's list of cases decides the rules). First case: stairs
-  snap their side to a wall's face and fit between two walls.
-- **v12**: railings as placeable objects with types (glass, steel bars, half wall, cable),
+- **v10 = free shapes, cut, knife, push in/out** (grilled 2026-12-09, Q1–Q24 yes; built and merged 2026-12-09, main c99123f, not pushed; rules in SPEC v10). Not in v10: cutting slabs and roofs, join/union, knife on curved walls, curved knife edges. v10 pushed 2026-12-10.
+- **v11 = object snapping and the connected house** (grilled 2026-12-10, Q1–Q16 yes; built and merged 2026-12-10, main c742634, not pushed; rules in SPEC v11). Snap to wall ends, midpoints, faces, guides and corners (Ctrl or the grid popover switch turns it off); terraces and balconies meet the wall faces with no lip; smooth curve bends and "Make smooth"; stairs fit between walls; columns flush to faces. Built by three Haiku Code Mode CLI workers.
+- **v12**: wall thickness per wall (A2), drawing by a face, window inset.
+- **v13**: the rest of A1: typed sizes, measure, hide and lock.
+- **v14**: railings as placeable objects with types (glass, steel bars, half wall, cable),
   stair handrails, balcony edges, parapets (A5), built on v11's snapping.
 
 ## Steps
