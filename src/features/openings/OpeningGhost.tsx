@@ -8,7 +8,7 @@ import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { OpeningSpec } from '../../core/types'
+import type { OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcOf, bendsWithWall, openingPlacement } from '../walls'
 import { useOpeningGhost } from './ghostStore'
@@ -16,7 +16,7 @@ import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { bentOpeningParts, bentVolume, type BentPart } from './bentOpening'
 import { bentGeometry } from './bentGeometry'
-import { openingParts, type OpeningPart } from './openingModel'
+import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { centreHeight, ghostDepth, specProblem } from './placement'
 import { fitToWall } from './spec'
 import { useResizePreview } from './resizeStore'
@@ -31,6 +31,8 @@ interface Shown {
   spec: OpeningSpec
   offset: number
   flip: boolean
+  /** where the frame stands across the wall, for an opening already on it (SPEC v12 rule 12) */
+  depth?: OpeningDepth
   /** the opening being changed, which must not block its own spot */
   ignoreId?: string
 }
@@ -47,7 +49,7 @@ function useShown(): Shown | null {
   if (resize) {
     const opening = doc.openings[resize.id]
     if (!opening) return null
-    return { wallId: opening.wallId, ...resize.placed, flip: opening.flip, ignoreId: opening.id }
+    return { wallId: opening.wallId, ...resize.placed, flip: opening.flip, depth: opening.depth, ignoreId: opening.id }
   }
   if (!ghost) return null
   const { wallId, offset, movingId } = ghost
@@ -60,7 +62,7 @@ function useShown(): Shown | null {
   const moving = doc.openings[movingId]
   // A press that has not moved yet is a click: no ghost, the opening stays put.
   if (!moving || moving.offset === offset) return null
-  return { wallId, offset, spec: moving, flip: moving.flip, ignoreId: movingId }
+  return { wallId, offset, spec: moving, flip: moving.flip, depth: moving.depth, ignoreId: movingId }
 }
 
 const tints = new Map<string, MeshBasicMaterial>()
@@ -108,10 +110,11 @@ export function OpeningGhost() {
   const wall = shown ? doc.walls[shown.wallId] : undefined
   if (!shown || !wall) return null
 
-  const { spec, offset, flip, ignoreId } = shown
+  const { spec, offset, flip, depth, ignoreId } = shown
   const valid = specProblem(doc, wall.id, spec, offset, ignoreId) === null
   const tint = valid ? COLOR_POP : COLOR_INVALID
-  const parts = openingParts(spec, flip).filter((part) =>
+  const site = openingSite(wall, { depth })
+  const parts = openingParts(spec, flip, site).filter((part) =>
     spec.fill === 'glass' ? part.material !== 'glass' : part.material === 'leaf' || part.material === 'brass',
   )
 
@@ -120,8 +123,8 @@ export function OpeningGhost() {
   const base = levelBase(doc, wall.levelId)
   if (bent) {
     // The translucent volume is the whole opening swept along the arc; the frame and bars show over it.
-    const volume = bentVolume(wall, spec, offset)
-    const frames = bentOpeningParts(wall, spec, offset).filter((part) => part.material === 'frame')
+    const volume = bentVolume(wall, spec, offset, site)
+    const frames = bentOpeningParts(wall, spec, offset, site).filter((part) => part.material === 'frame')
     return (
       <group name="opening-ghost" position={[0, base + centreHeight(spec), 0]}>
         <BentVolume part={volume} tint={tint} opacity={valid ? VALID_OPACITY : INVALID_OPACITY} />
@@ -136,8 +139,8 @@ export function OpeningGhost() {
   return (
     <group name="opening-ghost" position={[center.x, base, center.z]} rotation-y={rotationY}>
       <group position={[0, centreHeight(spec), 0]}>
-        <mesh raycast={noRaycast}>
-          <boxGeometry args={[spec.width, spec.height, ghostDepth(wall, offset, spec.width)]} />
+        <mesh position={[0, 0, site.frameZ]} raycast={noRaycast}>
+          <boxGeometry args={[spec.width, spec.height, ghostDepth(wall, offset, spec.width, false, { depth })]} />
           <meshBasicMaterial
             color={tint}
             transparent

@@ -6,13 +6,14 @@ import { COLOR_POP } from '../../core/constants'
 import { useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Wall } from '../../core/types'
-import { wallThickness } from '../../core/wallFaces'
+import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from '../../core/wallFaces'
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { formatMetres } from './label'
 import { heightRange, setWallHeight, wallHeightProblem } from './wallHeight'
-import { wallLength, wallPointAt, wallPolyline } from './wallMath'
+import { wallLeftNormalAt, wallLength, wallPointAt, wallPolyline } from './wallMath'
+import { outsideSide, setWallThickness, withThickness } from './thickness'
 
 const GHOST_OPACITY = 0.35
 /** where along the wall the height arrow stands, as a share of its length */
@@ -20,7 +21,7 @@ const ARROW_ALONG = 0.25
 const noRaycast = () => null
 
 /** One box per stretch of the wall, from `from` to `to` metres above its floor. */
-function Ghost({ wall, from, to }: { wall: Wall; from: number; to: number }) {
+function Ghost({ wall, from, to, thickness = wallThickness(wall), offset = wall.offset ?? 0 }: { wall: Wall; from: number; to: number; thickness?: number; offset?: number }) {
   const boxes = useMemo(() => {
     const line = wallPolyline(wall)
     return line.slice(1).map((b, i) => {
@@ -28,11 +29,11 @@ function Ghost({ wall, from, to }: { wall: Wall; from: number; to: number }) {
       const length = Math.hypot(b.x - a.x, b.z - a.z)
       const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(a.z - b.z, b.x - a.x))
       // v12: over the body, which may sit off the line towards its left normal.
-      const shift = (wall.offset ?? 0) / (length || 1)
+      const shift = offset / (length || 1)
       const middle = [(a.x + b.x) / 2 + (b.z - a.z) * shift, (a.z + b.z) / 2 - (b.x - a.x) * shift] as const
       return { key: i, length, turn, middle }
     })
-  }, [wall])
+  }, [wall, offset])
   const geometry = useMemo(() => new BoxGeometry(1, 1, 1), [])
   const [low, high] = from < to ? [from, to] : [to, from]
   return (
@@ -43,13 +44,59 @@ function Ghost({ wall, from, to }: { wall: Wall; from: number; to: number }) {
           geometry={geometry}
           position={[middle[0], (low + high) / 2, middle[1]]}
           quaternion={turn}
-          scale={[Math.max(length, 1e-3), Math.max(high - low, 1e-3), wallThickness(wall) * 1.02]}
+          scale={[Math.max(length, 1e-3), Math.max(high - low, 1e-3), thickness * 1.02]}
           renderOrder={9}
           raycast={noRaycast}
         >
           <meshBasicMaterial color={COLOR_POP} transparent opacity={GHOST_OPACITY} depthWrite={false} />
         </mesh>
       ))}
+    </>
+  )
+}
+
+/** Centimetres, as the thickness arrow's label reads. */
+const centimetres = (metres: number) => `${Math.round(metres * 100)} cm`
+const formatCentimetres = centimetres
+const THICKNESS_STEPS = { step: 0.01, fineStep: 0.001 } as const
+
+/**
+ * The thickness arrow (SPEC v12 rule 9): out of the wall's outside face (the one with no room; the left face
+ * when neither or both sides have one), halfway along and halfway up. It points into the wall, so dragging it in
+ * makes the wall thicker, and the outside face stays where it is (rule 10).
+ */
+function ThicknessArrow({ wall }: { wall: Wall }) {
+  const doc = useHouse((s) => s.doc)
+  const { base, relation } = useLevelPlace(wall.levelId)
+  // The thickness being dragged to, or null while nothing is held.
+  const [draft, setDraft] = useState<number | null>(null)
+  if (relation !== 'active') return null
+  const length = wallLength(wall)
+  const middle = wallPointAt(wall, length / 2)
+  const normal = wallLeftNormalAt(wall, length / 2)
+  const outside = outsideSide(doc, wall) ?? 'left'
+  const outward = outside === 'left' ? 1 : -1
+  const reach = wallSides(wall)[outside]
+  const top = wallTop(doc, wall)
+  const face = { x: middle.x + normal.x * outward * reach, z: middle.z + normal.z * outward * reach }
+  const held = draft === null ? null : withThickness(doc, wall, draft)
+  return (
+    <>
+      {draft !== null ? <Ghost wall={wall} from={base} to={base + top} thickness={draft} offset={held?.offset ?? 0} /> : null}
+      <ArrowHandle
+        name="thickness"
+        at={{ x: face.x, y: base + top / 2, z: face.z }}
+        direction={{ x: -normal.x * outward, y: 0, z: -normal.z * outward }}
+        value={wallThickness(wall)}
+        rule={{ min: WALL_THICKNESS_MIN, max: WALL_THICKNESS_MAX, ...THICKNESS_STEPS }}
+        format={formatCentimetres}
+        onDrag={(value) => setDraft(value)}
+        onEnd={(value) => {
+          setDraft(null)
+          if (value !== null) setWallThickness(wall.id, value)
+        }}
+        label="Change wall thickness"
+      />
     </>
   )
 }
@@ -99,5 +146,10 @@ function Arrow({ wall }: { wall: Wall }) {
 export function WallArrows() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'wall' ? s.selection.id : null))
   const wall = useHouse((s) => (id === null ? undefined : s.doc.walls[id]))
-  return wall ? <Arrow key={wall.id} wall={wall} /> : null
+  return wall ? (
+    <>
+      <Arrow key={wall.id} wall={wall} />
+      <ThicknessArrow key={`${wall.id}:thickness`} wall={wall} />
+    </>
+  ) : null
 }

@@ -3,7 +3,7 @@
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Id, Opening, OpeningSpec } from '../../core/types'
+import type { HouseDoc, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { overLimit } from './limit'
 import { FILL_LABELS, sizeProblem, specProblem } from './placement'
@@ -59,6 +59,18 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
 export function editOpening(id: Id, spec: OpeningSpec): void {
   const opening = useHouse.getState().doc.openings[id]
   if (opening) change('Edit', id, { spec, offset: opening.offset })
+}
+
+/** A change of depth from the selected opening's card (SPEC v12 rule 12): one commit, or none when it is the same. */
+export function setOpeningDepth(id: Id, depth: OpeningDepth): void {
+  const { doc, commit } = useHouse.getState()
+  const opening = doc.openings[id]
+  if (!opening || (opening.depth ?? 'middle') === depth) return
+  commit('Depth', (draft) => {
+    // Middle is the absent field, as it was before v12.
+    if (depth === 'middle') delete draft.openings[id].depth
+    else draft.openings[id].depth = depth
+  })
 }
 
 /** The release of a resize handle. */

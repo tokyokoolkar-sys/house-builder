@@ -8,6 +8,7 @@ import type { Opening, OpeningSpec, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
+import { wallSides } from '../../core/wallFaces'
 import { formatMetres } from '../walls/label'
 import { useWallCutHeight, wallLeftNormalAt, wallPointAt } from '../walls'
 import { hasSillArrow, withHead, withSill } from './arrowEdit'
@@ -15,7 +16,7 @@ import { isDragging } from './drag'
 import { placedOf, placedProblem, resizeOpening } from './edit'
 import { useOpeningGhost } from './ghostStore'
 import { openingTopFor } from './limit'
-import { FRAME_DEPTH } from './openingModel'
+import { frameCentre, frameDepth } from './openingModel'
 import { hiddenByCut } from './placement'
 import { useResizePreview } from './resizeStore'
 
@@ -31,7 +32,8 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
   // On the wall's own line (the arc, where it bows), not on the opening's chord, which lies behind it.
   const centre = wallPointAt(wall, offset)
   const normal = wallLeftNormalAt(wall, offset)
-  const lift = FRAME_DEPTH / 2 + FACE_GAP
+  // Clear of the frame's outside, and of the wall's left face when the frame stands on the other side.
+  const lift = Math.max(frameCentre(wall, opening) + frameDepth(wall, opening) / 2, wallSides(wall).left) + FACE_GAP
   const at = (y: number) => ({ x: centre.x + normal.x * lift, y: base + y, z: centre.z + normal.z * lift })
 
   /** Shows the spec as dragged, or says why not; the committed opening is the start of every move. */

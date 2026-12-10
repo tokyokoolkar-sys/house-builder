@@ -5,12 +5,15 @@ import { setBand, setBandHeight, stepBand, wallBandPart, wallSidePart } from '..
 import { wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Side, Wall } from '../../core/types'
+import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallThickness } from '../../core/wallFaces'
 import { useEditing, useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { canMakeSmooth, makeSmooth } from './drawing'
 import { heightRange, heightText, setWallHeight, shownHeight, steppedHeight } from './wallHeight'
+import { setWallThickness, THICKNESS_PICKS } from './thickness'
+import { type DrawOn, useWallSettings } from './wallSettings'
 import './walls.css'
 
 const SIDE_NAMES: Record<Side, string> = { left: 'Side A', right: 'Side B' }
@@ -60,6 +63,49 @@ function WallFinishes({ wall }: { wall: Wall }) {
   return <FinishPicker parts={parts} onPart={(key) => (key === 'left' || key === 'right') && setBandSide(key)} />
 }
 
+/** A thickness in centimetres, as the card shows it. */
+const centimetres = (metres: number) => `${Math.round(metres * 100)} cm`
+
+/** The thickness buttons and the field, for the tool's card and a selected wall's card (SPEC v12 rule 9). */
+function ThicknessGroup({ thickness, onChange }: { thickness: number; onChange: (metres: number) => void }) {
+  return (
+    <OptionGroup label="Thickness">
+      {THICKNESS_PICKS.map((pick) => (
+        <OptionButton key={pick} selected={Math.abs(pick - thickness) < 1e-9} onClick={() => onChange(pick)}>
+          {centimetres(pick)}
+        </OptionButton>
+      ))}
+      <NumberField
+        label="Thickness"
+        value={thickness}
+        rule={{ min: WALL_THICKNESS_MIN, max: WALL_THICKNESS_MAX, step: 0.01 }}
+        format={centimetres}
+        onCommit={onChange}
+      />
+    </OptionGroup>
+  )
+}
+
+const DRAW_ON_LABELS: Record<DrawOn, string> = { centre: 'Centre', left: 'Left', right: 'Right' }
+
+/** The wall tool's card: the thickness and which side of the drawn line the body stands (SPEC v12 rule 11). */
+export function WallToolOptions() {
+  const thickness = useWallSettings((s) => s.thickness)
+  const drawOn = useWallSettings((s) => s.drawOn)
+  return (
+    <div className="wall-height">
+      <ThicknessGroup thickness={thickness} onChange={(next) => useWallSettings.setState({ thickness: next })} />
+      <OptionGroup label="Draw on">
+        {(Object.keys(DRAW_ON_LABELS) as DrawOn[]).map((on) => (
+          <OptionButton key={on} selected={drawOn === on} onClick={() => useWallSettings.setState({ drawOn: on })}>
+            {DRAW_ON_LABELS[on]}
+          </OptionButton>
+        ))}
+      </OptionGroup>
+    </div>
+  )
+}
+
 export function SelectedWallOptions() {
   const id = useUI((s) => (s.selection?.kind === 'wall' ? s.selection.id : undefined))
   const editing = useEditing()
@@ -71,6 +117,7 @@ export function SelectedWallOptions() {
   const canSmooth = canMakeSmooth(doc, wall)
   return (
     <div className="wall-height">
+      <ThicknessGroup thickness={wallThickness(wall)} onChange={(next) => setWallThickness(wall.id, next)} />
       <OptionGroup label="Height">
         <NumberField
           label="Height"
