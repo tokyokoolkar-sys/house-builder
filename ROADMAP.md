@@ -88,7 +88,7 @@ checks and were found by the user. So:
   hole and railing; wall thickness per wall with Draw on Centre/Left/Right and window depth.
   Open: thinning a wall drawn Left or Right can move its outside face (the line must stay
   inside the body); a stair's hole is not checked against walls on the level above.
-- **v13 built (2026-12-11, not pushed):** height freedom. Levels start at any height
+- **v13 built (2026-12-11, pushed 2026-12-11):** height freedom. Levels start at any height
   ("Starts at", list sorted by base); walls, columns and stairs stand on platforms and ride
   with them ("Stands at", repeat Up); floors sink into the ground down to 1.2 m; a stair can
   climb any height and lands on a platform; a stair's hole is checked against walls upstairs;
