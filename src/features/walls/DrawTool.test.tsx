@@ -10,6 +10,7 @@ import { groundSubscribers } from '../../scene/groundPointer'
 import { drag, mount, send, unmount } from '../sizes/pointerHarness'
 import { useTypedSizeStore } from '../sizes/sizeStore'
 import { DrawTool } from './DrawTool'
+import { tangentAt } from './arc'
 import { wall as drawnWall } from './testDocs'
 import { useWallSettings } from './wallSettings'
 
@@ -212,6 +213,29 @@ describe('Curve walls (SPEC v19 rule 2)', () => {
     expect(drawn[0].b).toEqual({ x: 4, z: 4 })
     // A semicircle leaving east, bowing to the left of its chord.
     expect(drawn[0].bulge).toBeCloseTo(2, 6)
+    useWallSettings.setState({ curve: false })
+  })
+
+  it('ends a Curve drag on the grid, not on the 45° ray, and leaves the free end along the wall', async () => {
+    useHouse.getState().commit('wall', (draft) => {
+      draft.walls.w1 = levelWall('w1', [-2, -1, 0, -1])
+    })
+    useWallSettings.setState({ curve: true })
+    await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
+    // 3 m along and 1 m across from the wall's free end: (0, -1) to (3, 0).
+    await send('Down', [0, 0, -1], { buttons: 1 })
+    await send('Move', [3, 0, 0], { buttons: 1 })
+    await send('Up', [3, 0, 0])
+    const drawn = walls().filter((w) => w.id !== 'w1')
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0].a).toEqual({ x: 0, z: -1 })
+    expect(drawn[0].b).toEqual({ x: 3, z: 0 })
+    expect(Math.abs(drawn[0].bulge)).toBeGreaterThan(0.1)
+    // The arc leaves its start along the straight wall's direction (east).
+    const wallDir = { x: 1, z: 0 }
+    const leave = tangentAt(drawn[0], 0)
+    expect(leave.x).toBeCloseTo(wallDir.x, 6)
+    expect(leave.z).toBeCloseTo(wallDir.z, 6)
     useWallSettings.setState({ curve: false })
   })
 

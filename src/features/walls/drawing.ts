@@ -76,8 +76,15 @@ export function roomSegments(start: Vec2, end: Vec2): Segment[] {
 export const segmentsFor = (kind: DrawKind, start: Vec2, end: Vec2): Segment[] =>
   (kind === 'wall' ? wallSegments : roomSegments)(start, end)
 
+/** Degrees: how far from a whole quarter a turn may be and still count as one. */
+const QUARTER_TOLERANCE = 1e-6
+
 /** Whether a turn is a whole number of quarters: such a room is the axis-aligned one drawn since v1 (SPEC v19 rule 1). */
-const isQuarter = (turn: number): boolean => Math.abs(turn % 90) < 1e-9
+const isQuarter = (turn: number): boolean => {
+  // Float noise (89.9999999 for a house turned 90°) still counts as a quarter: within 1e-6° of a multiple of 90.
+  const remainder = ((turn % 90) + 90) % 90
+  return Math.min(remainder, 90 - remainder) < QUARTER_TOLERANCE
+}
 
 const dot = (p: Vec2, q: Vec2): number => p.x * q.x + p.z * q.z
 
@@ -165,7 +172,9 @@ export function wallTurnAt(doc: HouseDoc, levelId: Id, at: Vec2): number | null 
     if (wall.levelId !== levelId || arcOf(wall) || samePoint(wall.a, wall.b)) continue
     if (distance(pointAt(wall, closestAlong(wall, at)), at) > TOUCH) continue
     const degrees = (Math.atan2(wall.b.z - wall.a.z, wall.b.x - wall.a.x) * 180) / Math.PI
-    return (Math.round((((degrees % 90) + 90) % 90) * 1e9) / 1e9) % 90 + 0
+    // Folded into [0, 90); a wall within the quarter tolerance of 90° is a wall on 0°.
+    const folded = ((degrees % 90) + 90) % 90
+    return (folded > 90 - QUARTER_TOLERANCE ? 0 : folded) + 0
   }
   return null
 }
