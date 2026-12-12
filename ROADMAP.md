@@ -105,7 +105,13 @@ checks and were found by the user. So:
   a stair cannot climb through the floor above. Open: railings as objects; glass in holes;
   Break apart of a straight-up wall repeat stays refused (copies would sit inside the
   member); the pointer-lock and touch walking were not tried on real hardware.
-- **Batches after that:** railings as placeable objects (A5).
+- **v15 built (2026-12-12, grilled with the advisor for the user):** railings as placed objects
+  (bars, glass, solid parapets; tool N; "Railing on free edges" where the drop is over 0.6 m),
+  stair handrails (straight, L, U, spiral), hip roofs on any straight outline (straight skeleton),
+  shed and butterfly roofs, walls "Up to roof" with openings in the raised part. Save v11.
+- **Next:** v16 openings and facade (arched and round openings, corner windows, openings on curved
+  walls, louvres, screens and boards, joining shapes); v17 inside the rooms plus dormers and mansard;
+  v18 furniture; v19 site, drawing leftovers and nits; v20 scale and touch; then B, C and D.
 
 ## Steps
 
