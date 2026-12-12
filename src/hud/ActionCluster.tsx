@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { exportDoc, importFile } from '../core/save'
 import { useHouse } from '../core/store'
 import type { CameraMode, CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
+import { listFlagged } from '../core/visibility'
 import { chooseCameraMode } from '../features/view/cameraMode'
 import { toggleView, toggleViewRoofs } from '../features/view/view'
 import { OptionButton } from './controls'
+import { HiddenList } from './HiddenList'
 import { PartsPanel } from './PartsPanel'
 import {
   blurIcon,
@@ -339,6 +341,32 @@ function PartsButton() {
   )
 }
 
+/** Opens the hidden and locked list (SPEC v14 rule 15); shown only while there is one. Not in View mode: the editing cluster holds it. */
+function HiddenButton() {
+  const doc = useHouse((s) => s.doc)
+  const count = useMemo(() => listFlagged(doc).length, [doc])
+  const { open, setOpen, root } = usePopover()
+  useEffect(() => {
+    if (count === 0) setOpen(false)
+  }, [count, setOpen])
+  if (count === 0) return null
+  return (
+    <div className="popover-anchor" ref={root}>
+      <button
+        type="button"
+        className="icon-button cutaway-button"
+        aria-label="Hidden and locked"
+        aria-expanded={open}
+        title="Hidden and locked objects: show or unlock them"
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">Hidden {count}</span>
+      </button>
+      {open && <HiddenList onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
 const CLEAR_QUESTION = 'Clear the lot? Everything on every level goes. Undo brings it back.'
 
 function FileButtons() {
@@ -397,6 +425,7 @@ export function ActionCluster() {
       <ViewButtons />
       <div className="cluster-group">
         <PartsButton />
+        <HiddenButton />
       </div>
       <FileButtons />
     </div>

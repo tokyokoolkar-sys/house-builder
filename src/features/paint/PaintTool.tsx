@@ -14,7 +14,7 @@ import { useUI } from '../../core/ui'
 import { useHover } from '../../scene/highlight/hoverStore'
 import { meshesOf, partGeometry, pickHit } from '../../scene/highlight/pickMeshes'
 import { useCutStore } from '../walls/cutStore'
-import { partLabel, targetAt, type Target } from './brush'
+import { isLockedHit, partLabel, targetAt, type Target } from './brush'
 import { useBrush } from './brushStore'
 import { addToStroke, dropStroke, endStroke, pickUp, samples, type ScreenPoint } from './stroke'
 import './paint.css'
@@ -47,6 +47,8 @@ function useBrushPointer(): Target | null {
   const get = useThree((s) => s.get)
   /** where the stroke's pointer last was; null when no stroke is being made */
   const last = useRef<ScreenPoint | null>(null)
+  /** whether this stroke has already said the object under it is Locked */
+  const warned = useRef(false)
   // Escape gives the stroke up: the rest of the drag paints nothing.
   useToolKey('Escape', () => {
     last.current = null
@@ -55,27 +57,38 @@ function useBrushPointer(): Target | null {
   useEffect(() => {
     const raycaster = new Raycaster()
     const ndc = new Vector2()
-    const probe = ({ x, y }: ScreenPoint): Target | null => {
+    const probe = ({ x, y }: ScreenPoint, report = false): Target | null => {
       const box = element.getBoundingClientRect()
       const { camera, scene } = get()
       ndc.set(((x - box.left) / box.width) * 2 - 1, -((y - box.top) / box.height) * 2 + 1)
       raycaster.setFromCamera(ndc, camera)
       const hit = pickHit(raycaster, scene)
-      return hit && targetAt(useHouse.getState().doc, hit.tag, hit.part, hit.point)
+      if (!hit) return null
+      const doc = useHouse.getState().doc
+      // A locked object takes no paint (SPEC v14 rule 14); the stroke says so once.
+      if (isLockedHit(doc, hit.tag)) {
+        if (report && !warned.current) {
+          warned.current = true
+          useUI.getState().toast('Locked')
+        }
+        return null
+      }
+      return targetAt(doc, hit.tag, hit.part, hit.point)
     }
     const down = (event: PointerEvent) => {
       if (event.button !== 0) return
       const at = { x: event.clientX, y: event.clientY }
       if (event.altKey) return pickUp(probe(at))
       last.current = at
-      addToStroke(probe(at))
+      warned.current = false
+      addToStroke(probe(at, true))
     }
     const move = (event: PointerEvent) => {
       if (!last.current) return
       const at = { x: event.clientX, y: event.clientY }
       // The button is no longer down, so the release went unseen: the stroke ends where it was.
       if (!(event.buttons & 1)) return up(event)
-      for (const point of samples(last.current, at)) addToStroke(probe(point))
+      for (const point of samples(last.current, at)) addToStroke(probe(point, true))
       last.current = at
     }
     const up = (event: PointerEvent) => {

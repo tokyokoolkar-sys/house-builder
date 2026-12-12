@@ -6,6 +6,7 @@ import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { makeRepeat, repeatProblem } from '../features/repeat/actions'
 import { nextPartName, saveSelectionAsPart, useParts } from '../features/repeat/parts'
+import { toggleHidden, toggleLocked } from '../core/visibility'
 import { CARD_ACTIONS } from './cardActions'
 
 /** "Save as part"'s inline name field: Enter or Save keeps it, Escape or Cancel drops it. */
@@ -58,6 +59,28 @@ function KeepRow() {
   )
 }
 
+const ICON = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+
+/** An eye with a slash: Hide (SPEC v14 rule 1). */
+function EyeOffIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M17.9 17.9A10.8 10.8 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A10.9 10.9 0 0 1 12 5c7 0 11 7 11 7a18.4 18.4 0 0 1-2.2 3.2M1 1l22 22" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+    </svg>
+  )
+}
+
+/** A padlock: Lock (SPEC v14 rule 1). */
+function LockIcon() {
+  return (
+    <svg {...ICON}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  )
+}
+
 /** Actions, not choices: plain buttons in the options' look, with no pressed state. `keepOnly`: a room's card, which neither turns nor duplicates. */
 export function CardRow({ keepOnly = false }: { keepOnly?: boolean }) {
   const doc = useHouse((s) => s.doc)
@@ -81,6 +104,12 @@ export function CardRow({ keepOnly = false }: { keepOnly?: boolean }) {
               {label}
             </button>
           ))}
+          <button type="button" className="option-button" aria-label="Hide" title="Hide (H)" onClick={() => toggleHidden()}>
+            <EyeOffIcon />
+          </button>
+          <button type="button" className="option-button" aria-label="Lock" title="Lock (L)" onClick={() => toggleLocked()}>
+            <LockIcon />
+          </button>
         </div>
       )}
       <KeepRow />
