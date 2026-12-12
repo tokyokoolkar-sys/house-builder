@@ -31,3 +31,11 @@ The user's own standing choices for the run:
 - "Up to roof": any wall under a pitched roof of its level can rise to the roof's underside along its line (off by default); the roof stops drawing its own gable triangle only where such a wall runs along that end. Curved walls may be refused in v15.
 - Save v11; older saves load unchanged; fingerprints must match.
 - The neighbourhood challenge (D) is the last part of the roadmap, after C.
+- The Railing tool's key is `N` (R was taken by turning and the roof ridge); in the toolbar between Shape and Measure; tool labels go icon-only under 900 px.
+- "Railing on free edges" on a level's slab adds nothing in practice (rooms are closed by walls); use it on floors, platforms and flat roofs.
+- "Railing on free edges" only fences edges that drop more than 0.6 m (a 5 cm porch gets none); a roof edge counts as covered only by walls standing on the roof.
+- A shed's high side is picked with four buttons, "Edge 1" to "Edge 4" (named like "Overhang · edge N").
+- A butterfly roof also fills a strip over each eave wall up to the slope (its eaves are its high lines, so the roof would float otherwise).
+- An "Up to roof" wall only ever rises: its top is the higher of its own top and the roof's underside.
+- The new roof styles use the fixed slope thickness, like gable (no thickness field).
+- Hip roofs work on any straight-edged outline (no convex-only fallback was needed); an outline the skeleton can't solve disables Hip with a message.

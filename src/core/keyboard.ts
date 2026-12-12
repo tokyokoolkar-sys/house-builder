@@ -255,6 +255,10 @@ export function handleKeyDown(event: KeyPress): void {
       if (ui.tool === 'select' && ui.selected.length > 0) turnKey(event.shiftKey)
       else emitToolKey('R')
       break
+    // v15: N picks the railing tool (every number is taken); R is the select tool's turn and the roof's ridge.
+    case 'n':
+      if (tools.some((tool) => tool.id === 'railing')) ui.setTool('railing')
+      break
     case 'Backspace':
       event.preventDefault()
       if (!emitToolKey('Backspace')) deleteTarget()

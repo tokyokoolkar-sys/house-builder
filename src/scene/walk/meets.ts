@@ -2,7 +2,7 @@
 // surfaces it stands on, each a flat area on the plan between two heights in world metres. Hidden objects are left out
 // (rule 16): they neither show nor stop. Everything is read from the code that draws the house, so the walker meets
 // exactly what is on screen.
-import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
+import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, levelBase, levelIndex, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
@@ -15,6 +15,8 @@ import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floo
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
+import { stairRails } from '../../features/stairs/handrails'
+import { railingWalls } from '../../features/railings/railingGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
 import { wallBands } from '../../features/walls/joins'
@@ -34,6 +36,8 @@ const TREAD_THICKNESS = 0.04
 const LANDING_DEPTH = 0.2 + TREAD_THICKNESS
 /** sides of a round column or a stair post, seen from above */
 const ROUND_SIDES = 16
+/** the thinnest a handrail blocks, metres (its section is 0.04; the walker reads 0.05) */
+const MIN_RAIL = 0.05
 /** how far beside a wall's face an opening looks for the floor it opens onto */
 const FLOOR_PROBE = 0.1
 
@@ -103,6 +107,8 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
   const world = (points: StairLocal[]) => points.map((p) => stairPoint(stair, p))
   const surfaces: Solid[] = []
   const half = stair.width / 2
+  // v15: a handrail stops the walker from its treads up to its top, 0.05 wide (rule 11).
+  const handrails: Solid[] = []
   for (const flight of plan.flights) {
     // Along the flight from its foot, and across it: the flight's own frame, as FlightParts turns it.
     const across = { f: -flight.along.s, s: flight.along.f }
@@ -120,7 +126,23 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
     const corners = world([from, { f: to.f, s: from.s }, to, { f: from.f, s: to.s }])
     surfaces.push(solid(corners, base + top - LANDING_DEPTH, base + top))
   }
-  const blockers: Solid[] = []
+  // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11).
+  for (const rail of stairRails(stair, plan)) {
+    const h = MIN_RAIL / 2
+    for (let i = 0; i + 1 < rail.points.length; i++) {
+      const [a, b] = [rail.points[i], rail.points[i + 1]]
+      const length = Math.hypot(b.f - a.f, b.s - a.s) || 1
+      const [nf, ns] = [((-(b.s - a.s)) / length) * h, ((b.f - a.f) / length) * h]
+      const quad = world([
+        { f: a.f + nf, s: a.s + ns },
+        { f: b.f + nf, s: b.s + ns },
+        { f: b.f - nf, s: b.s - ns },
+        { f: a.f - nf, s: a.s - ns },
+      ])
+      handrails.push(solid(quad, base + Math.min(a.y, b.y) - HANDRAIL_HEIGHT, base + Math.max(a.y, b.y)))
+    }
+  }
+  const blockers: Solid[] = [...handrails]
   if (plan.spiral) {
     const { post, radius, treads } = plan.spiral
     for (const { angle, top } of treads) {
@@ -288,6 +310,12 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     const parts = stairParts(view, stair)
     surfaces.push(...parts.surfaces)
     blockers.push(...parts.blockers)
+  }
+  for (const railing of Object.values(view.railings)) {
+    if (isHidden(view, 'railing', railing) || levelIndex(view, railing.levelId) < 0) continue
+    // v15: a railing's every segment stops the walker from its foot to its top (rule 11).
+    const foot = levelBase(view, railing.levelId) + (railing.base ?? 0)
+    for (const outline of railingWalls(railing.nodes, railing.kind)) blockers.push(solid(outline, foot, foot + railing.height))
   }
   const walls = wallParts(view, surfaces, cuts)
   surfaces.push(...walls.steps)

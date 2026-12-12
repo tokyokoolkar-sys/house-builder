@@ -11,6 +11,7 @@ import { fieldsFor, withField, type FieldKey } from './fields'
 import { useRoofDraft, selectedEdgeOf } from './roofDraft'
 import { styleFits } from './roofGeometry'
 import { RoofFields } from './RoofFields'
+import { RailingOnFreeEdges } from '../railings/RailingOnFreeEdges'
 import { HighSide } from './HighSide'
 import { ROOF_STYLE_CHOICES } from './styleChoices'
 import { StyleLabel } from './styleIcons'
@@ -71,6 +72,8 @@ function Card({ roof }: { roof: RoofShape }) {
           : 'Drag the arrows to size the roof. Tab reshapes it point by point.'}
       </p>
       <FinishPicker key={roof.id} parts={finishParts(roof)} />
+      {/* v15: a flat roof's free edges take a railing; a pitched roof has no edge to stand on. */}
+      {roof.style === 'flat' ? <RailingOnFreeEdges kind="roof" id={roof.id} /> : null}
     </>
   )
 }

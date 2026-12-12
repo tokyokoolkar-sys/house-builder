@@ -77,6 +77,10 @@ export function standingOn(doc: HouseDoc, floor: FloorShape, from: number): Sele
     ...Object.values(doc.walls).filter((w) => on('wall', w)).map((w): Selection => ({ kind: 'wall', id: w.id })),
     ...Object.values(doc.columns).filter((c) => on('column', c)).map((c): Selection => ({ kind: 'column', id: c.id })),
     ...Object.values(doc.stairs).filter((s) => on('stair', s)).map((s): Selection => ({ kind: 'stair', id: s.id })),
+    // v15: a railing rides with a platform it stands on, as a column does (rule 4).
+    ...Object.values(doc.railings)
+      .filter((r) => r.levelId === floor.levelId && Math.abs((r.base ?? 0) - from) < 1e-9 && r.nodes.every((p) => holds(floor, p)))
+      .map((r): Selection => ({ kind: 'railing', id: r.id })),
   ]
 }
 
@@ -99,6 +103,7 @@ export function carryStanding(draft: HouseDoc, floorId: Id, from: number): void 
       // A wall that would lose its height, or whose doors and windows would stick out of its top, stays.
       if (!baseProblem(draft, 'wall', id, to)) putBase(draft.walls[id], to)
     } else if (kind === 'column') liftColumn(draft, draft.columns[id], to, COLUMN_HEIGHT_MIN)
+    else if (kind === 'railing') putBase(draft.railings[id], to)
     else carryStair(draft, draft.stairs[id], to)
   }
 }

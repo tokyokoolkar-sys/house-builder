@@ -75,6 +75,11 @@ export function houseBox(stored: HouseDoc): HouseBox {
     points.push({ x: column.at.x - half, z: column.at.z - half }, { x: column.at.x + half, z: column.at.z + half })
     top = Math.max(top, levelBase(doc, column.levelId) + bottomOf(column) + column.height)
   }
+  // v15: a railing's top is its level's floor, its base and its height.
+  for (const railing of Object.values(doc.railings)) {
+    points.push(...railing.nodes)
+    top = Math.max(top, levelBase(doc, railing.levelId) + (railing.base ?? 0) + railing.height)
+  }
   for (const stair of Object.values(doc.stairs)) {
     const rise = stairRise(doc, stair)
     points.push(...stairFootprint(stair, rise))
