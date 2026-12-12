@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../core/doc'
+import { docWith } from '../features/walls/testDocs'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { referenceHouses } from '../dev/referenceHouses'
@@ -65,5 +66,53 @@ describe('the level card', () => {
     const markup = html(<LevelPicker />)
     expect(markup).toContain('Wall height')
     expect(startsAt(markup)).toBeUndefined()
+  })
+})
+
+describe('the card: "Add level above" and the locked count', () => {
+  it('is enabled between two levels that have room', () => {
+    const built = emptyDoc()
+    built.levels.push({ id: 'l1', height: 2.7 })
+    useHouse.getState().load(built)
+    useLevelCard.setState({ open: { panel: 'card', levelId: 'ground' } })
+    const tag = /<button[^>]*level-add-above[^>]*>/.exec(html(<LevelPicker />))?.[0] ?? ''
+    expect(tag).not.toBe('')
+    expect(tag).not.toContain('disabled')
+  })
+
+  it('is disabled with the reason as its title when a side has less than 0.5 m', () => {
+    const built = emptyDoc()
+    built.levels.push({ id: 'l1', height: 2.7, base: 0.8 })
+    useHouse.getState().load(built)
+    useLevelCard.setState({ open: { panel: 'card', levelId: 'ground' } })
+    const markup = html(<LevelPicker />)
+    const tag = /<button[^>]*level-add-above[^>]*>Add level above<\/button>/.exec(markup)?.[0] ?? ''
+    expect(tag).toContain('disabled')
+    expect(tag).toContain('title="Ground and the level above need 0.5 m on each side of a new level"')
+  })
+})
+
+describe('the delete button with locked objects on the level', () => {
+  function levelWithWalls(locked: boolean) {
+    const built = docWith({ a: [0, 0, 4, 0], b: [0, 3, 4, 3] })
+    built.levels.push({ id: 'l1', height: 2.7 })
+    for (const wall of Object.values(built.walls)) {
+      wall.levelId = 'l1'
+      if (locked) wall.locked = true
+    }
+    useHouse.getState().load(built)
+    useUI.setState({ activeLevelId: 'l1' })
+    useLevelCard.setState({ open: { panel: 'card', levelId: 'l1' } })
+    return html(<LevelPicker />)
+  }
+
+  it('reads "Delete level · 2 locked" when two locked walls stand on it', () => {
+    expect(levelWithWalls(true)).toContain('Delete level · 2 locked')
+  })
+
+  it('reads "Delete level" when nothing on it is locked', () => {
+    const markup = levelWithWalls(false)
+    expect(markup).toContain('>Delete level</button>')
+    expect(markup).not.toContain('locked')
   })
 })

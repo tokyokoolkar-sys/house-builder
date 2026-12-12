@@ -2,7 +2,7 @@
 import { LOT_HALF, STAIR_CLIMB_MIN, STAIR_TREAD, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { wallSides } from '../../core/wallFaces'
 import { pointInPolygon, segmentsIntersect } from '../../core/geometry'
-import { levelAbove, stairRise, wallsOnLevel } from '../../core/levels'
+import { bottomOf, levelAbove, stairClimb, stairRise, wallsOnLevel } from '../../core/levels'
 import { clampToLot, shapeStep, snapToGrid } from '../../core/snap'
 import { stairFootprint, stairPlan } from '../../core/stairs'
 import type { HouseDoc, Id, Stair, Vec2, Wall } from '../../core/types'
@@ -17,6 +17,8 @@ export const STAIR_NARROW = 'Narrower than 0.9 m: fine for a loft, tight for a h
 export const STAIR_UPSTAIRS_WALL = 'A wall upstairs stands over this stair'
 /** v13: a stair whose bottom is at or above the floor it climbs to has no step to take. */
 export const STAIR_NO_ROOM = 'No room to climb: the stair would start above the floor it reaches'
+/** v14 rule 22: a stair never climbs past the floor of the level above. */
+export const STAIR_ABOVE_FLOOR = "A stair can't go through the floor above"
 
 /** The card's warning under Width, or null for a stair wide enough for a home. */
 export const stairWidthWarning = (width: number): string | null => (width < STAIR_WIDTH_COMFORT - EPSILON ? STAIR_NARROW : null)
@@ -57,6 +59,7 @@ function crossesOutline(wall: Wall, outline: Vec2[]): boolean {
 export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   const rise = stairRise(doc, stair)
   if (rise < STAIR_CLIMB_MIN - EPSILON) return STAIR_NO_ROOM
+  if (levelAbove(doc, stair.levelId) && rise > stairClimb(doc, stair.levelId) - bottomOf(stair) + EPSILON) return STAIR_ABOVE_FLOOR
   const footprint = stairFootprint(stair, rise)
   if (footprint.some((p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > LOT_HALF + EPSILON)) return 'off the lot'
 
