@@ -6,6 +6,7 @@ import { FinishPicker } from '../../hud/FinishPicker'
 import { GROUND_LEVEL_ID, SUNKEN_DEPTH_MAX } from '../../core/constants'
 import { HeightField } from './FloorControls'
 import { editFloorHeight } from './floorEdit'
+import { RailingOnFreeEdges } from '../railings/RailingOnFreeEdges'
 
 export function SelectedFloorOptions() {
   const id = useUI((s) => (s.selection?.kind === 'floor' ? s.selection.id : undefined))
@@ -19,6 +20,7 @@ export function SelectedFloorOptions() {
     <>
       <HeightField value={floor.height} min={min} onChange={(height) => editFloorHeight(floor.id, height)} />
       <FinishPicker key={floor.id} parts={parts} />
+      <RailingOnFreeEdges kind="floor" id={floor.id} />
     </>
   )
 }

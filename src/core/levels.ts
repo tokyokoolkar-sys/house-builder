@@ -82,7 +82,7 @@ export function hasLevelAbove(doc: HouseDoc, id: Id): boolean {
 /** How many walls, floors, roofs, columns, stairs, voids and shapes stand on this level. */
 export function levelContents(doc: HouseDoc, id: Id): number {
   const on = (items: Record<Id, { levelId: Id }>) => Object.values(items).filter((item) => item.levelId === id).length
-  return on(doc.walls) + on(doc.floors) + on(doc.roofs) + on(doc.columns) + on(doc.stairs) + on(doc.voids) + on(doc.shapes)
+  return on(doc.walls) + on(doc.floors) + on(doc.roofs) + on(doc.columns) + on(doc.railings) + on(doc.stairs) + on(doc.voids) + on(doc.shapes)
 }
 
 // Tall walls (v5). A wall stands on its own level and may rise through the levels above.
@@ -391,7 +391,7 @@ export function deleteLevel(id: Id): boolean {
     for (const opening of Object.values(draft.openings)) {
       if (!Object.hasOwn(draft.walls, opening.wallId)) delete draft.openings[opening.id]
     }
-    for (const kind of ['floors', 'roofs', 'columns', 'stairs', 'voids', 'shapes'] as const) {
+    for (const kind of ['floors', 'roofs', 'columns', 'railings', 'stairs', 'voids', 'shapes'] as const) {
       const items: Record<Id, { id: Id; levelId: Id }> = draft[kind]
       for (const item of Object.values(items)) {
         if (item.levelId === id) delete items[item.id]

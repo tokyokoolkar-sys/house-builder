@@ -15,6 +15,8 @@ import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floo
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
+import { flightRails, handrailSides } from '../../features/stairs/handrails'
+import { railingWalls } from '../../features/railings/railingGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
 import { wallBands } from '../../features/walls/joins'
@@ -33,6 +35,8 @@ const TREAD_THICKNESS = 0.04
 const LANDING_DEPTH = 0.2 + TREAD_THICKNESS
 /** sides of a round column or a stair post, seen from above */
 const ROUND_SIDES = 16
+/** the thinnest a handrail blocks, metres (its section is 0.04; the walker reads 0.05) */
+const MIN_RAIL = 0.05
 /** how far beside a wall's face an opening looks for the floor it opens onto */
 const FLOOR_PROBE = 0.1
 
@@ -102,6 +106,9 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
   const world = (points: StairLocal[]) => points.map((p) => stairPoint(stair, p))
   const surfaces: Solid[] = []
   const half = stair.width / 2
+  // v15: a handrail stops the walker from its treads up to its top, 0.05 wide (rule 11).
+  const handrails: Solid[] = []
+  const sides = handrailSides(stair.handrail)
   for (const flight of plan.flights) {
     // Along the flight from its foot, and across it: the flight's own frame, as FlightParts turns it.
     const across = { f: -flight.along.s, s: flight.along.f }
@@ -113,13 +120,23 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
       const tread = world([at(from, -half), at(to, -half), at(to, half), at(from, half)])
       surfaces.push(solid(tread, base + top - TREAD_THICKNESS, base + top))
     }
+    for (const rail of flightRails(flight, stair.width, sides)) {
+      const h = MIN_RAIL / 2
+      const quad = world([
+        at(rail.from.x, rail.from.z - h),
+        at(rail.to.x, rail.to.z - h),
+        at(rail.to.x, rail.to.z + h),
+        at(rail.from.x, rail.from.z + h),
+      ])
+      handrails.push(solid(quad, base + rail.posts[0].y, base + Math.max(rail.from.y, rail.to.y)))
+    }
   }
   if (plan.landing) {
     const { from, to, top } = plan.landing
     const corners = world([from, { f: to.f, s: from.s }, to, { f: from.f, s: to.s }])
     surfaces.push(solid(corners, base + top - LANDING_DEPTH, base + top))
   }
-  const blockers: Solid[] = []
+  const blockers: Solid[] = [...handrails]
   if (plan.spiral) {
     const { post, radius, treads } = plan.spiral
     for (const { angle, top } of treads) {
@@ -287,6 +304,12 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     const parts = stairParts(view, stair)
     surfaces.push(...parts.surfaces)
     blockers.push(...parts.blockers)
+  }
+  for (const railing of Object.values(view.railings)) {
+    if (isHidden(view, 'railing', railing) || levelIndex(view, railing.levelId) < 0) continue
+    // v15: a railing's every segment stops the walker from its foot to its top (rule 11).
+    const foot = levelBase(view, railing.levelId) + (railing.base ?? 0)
+    for (const outline of railingWalls(railing.nodes, railing.kind)) blockers.push(solid(outline, foot, foot + railing.height))
   }
   const walls = wallParts(view, surfaces, cuts)
   surfaces.push(...walls.steps)

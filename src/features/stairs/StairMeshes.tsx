@@ -17,6 +17,8 @@ import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
 import { flightProfile, flightTreads } from './stairGeometry'
+import { flightRails, handrailSides, HANDRAIL_POST, HANDRAIL_SECTION, type FlightRail, type HandrailSide } from './handrails'
+import { HANDRAIL_HEIGHT } from '../../core/constants'
 import { stairProblem } from './stairRules'
 import { reachesAbove } from './landing'
 import { pickData } from '../../core/pick'
@@ -69,7 +71,7 @@ function TreadGeometry({ size }: { size: [number, number, number] }) {
 
 interface StairPartsProps {
   /** its finish; a new stair's default when left out */
-  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split'>>
+  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split' | 'handrail'>>
   /** the metres it climbs from its bottom: stairRise (v13) */
   height: number
   /** where its bottom stands: the level's floor, plus the stair's bottom on a platform */
@@ -91,9 +93,32 @@ interface PieceProps {
   stringer: MeshStandardMaterial
 }
 
-/** One straight run of open-riser steps with a rail each side. Local +x climbs from its foot. */
-function FlightParts({ flight, width, ...piece }: PieceProps & { flight: StairFlight; width: number }) {
+/** The handrail of one flight, one side: its rail and a post at each end, in the stair's stringer finish. */
+function HandrailPiece({ rail, look, raycast, material }: { rail: FlightRail; look: StairLook; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+  const { from, to, posts } = rail
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const solid = look === 'solid'
+  return (
+    <>
+      <mesh position={[(from.x + to.x) / 2, (from.y + to.y) / 2, from.z]} rotation-z={Math.atan2(dy, dx)} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+        <boxGeometry args={[Math.hypot(dx, dy), HANDRAIL_SECTION, HANDRAIL_SECTION]} />
+        <StairMaterial look={look} material={material} />
+      </mesh>
+      {posts.map((p, i) => (
+        <mesh key={i} position={[p.x, p.y + HANDRAIL_HEIGHT / 2, p.z]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+          <boxGeometry args={[HANDRAIL_POST, HANDRAIL_HEIGHT, HANDRAIL_POST]} />
+          <StairMaterial look={look} material={material} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+/** One straight run of open-riser steps with a rail each side. Local +x climbs from its foot. v15: with its handrails. */
+function FlightParts({ flight, width, sides, ...piece }: PieceProps & { flight: StairFlight; width: number; sides: HandrailSide[] }) {
   const { look, raycast, tread, stringer } = piece
+  const handrails = useMemo(() => flightRails(flight, width, sides), [flight, width, sides])
   const climb = flight.top - flight.bottom
   const rails = useMemo(() => new Shape(flightProfile(flight.risers, climb).map((p) => new Vector2(p.along, p.up))), [flight.risers, climb])
   const solid = look === 'solid'
@@ -110,6 +135,9 @@ function FlightParts({ flight, width, ...piece }: PieceProps & { flight: StairFl
           <extrudeGeometry args={[rails, RAIL_EXTRUDE]} />
           <StairMaterial look={look} material={stringer} />
         </mesh>
+      ))}
+      {handrails.map((rail) => (
+        <HandrailPiece key={rail.side} rail={rail} look={look} raycast={raycast} material={stringer} />
       ))}
     </group>
   )
@@ -183,7 +211,7 @@ export function StairParts({ stair, height, base, look, pickable, ...handlers }:
   return (
     <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
       {plan.flights.map((flight, i) => (
-        <FlightParts key={i} flight={flight} width={stair.width} {...piece} />
+        <FlightParts key={i} flight={flight} width={stair.width} sides={handrailSides(stair.handrail)} {...piece} />
       ))}
       {plan.landing ? <LandingParts landing={plan.landing} {...piece} /> : null}
       {plan.spiral ? <SpiralParts spiral={plan.spiral} height={height} {...piece} /> : null}

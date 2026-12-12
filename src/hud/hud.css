@@ -609,6 +609,13 @@ body {
   }
 }
 
+/* v15: eleven tools no longer fit a toolbar of labels under 900 px: icons only, as the camera switch does under 1200 px. */
+@media (max-width: 899.98px) {
+  .tool-label {
+    display: none;
+  }
+}
+
 @media (max-width: 560px) {
   :root {
     --edge: 8px;

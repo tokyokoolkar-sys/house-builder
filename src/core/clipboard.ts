@@ -17,13 +17,14 @@ export type LoneOpening = OpeningSpec & Pick<Opening, 'flip' | 'frame' | 'leaf' 
 export type Parsed = { clip: Clip } | { opening: LoneOpening }
 
 /** Since v10 the clipboard can hold free shapes, which only a version 7 save has. */
-const HEADER = { houseBuilderClip: 1, docVersion: 7 } as const
+// v15: the clip carries railings, so it is written as a version 11 save's parts are (a clip is read the same way).
+const HEADER = { houseBuilderClip: 1, docVersion: 11 } as const
 const NOTHING = 'Nothing to paste'
 /** No wall is this tall, so no pasted door or window needs to be. */
 const MAX_PASTED_HEIGHT = 100
-const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms', 'shapes', 'attached', 'repeats'] as const
+const KINDS = ['walls', 'openings', 'floors', 'roofs', 'columns', 'railings', 'stairs', 'voids', 'rooms', 'shapes', 'attached', 'repeats'] as const
 /** Kinds a clip copied before they existed leaves out: none of them, then. */
-const NEWER_KINDS: readonly (typeof KINDS)[number][] = ['shapes', 'attached', 'repeats']
+const NEWER_KINDS: readonly (typeof KINDS)[number][] = ['shapes', 'attached', 'repeats', 'railings']
 
 const leftOutMessage = (n: number) =>
   n === 1 ? "1 door or window left out: its wall wasn't selected" : `${n} doors and windows left out: their walls weren't selected`
@@ -128,6 +129,7 @@ function readClip(value: unknown): Clip | null {
     floors: Object.values(doc.floors),
     roofs: Object.values(doc.roofs),
     columns: Object.values(doc.columns),
+    railings: Object.values(doc.railings),
     stairs: Object.values(doc.stairs),
     voids: Object.values(doc.voids),
     rooms: Object.values(doc.rooms),
@@ -135,7 +137,7 @@ function readClip(value: unknown): Clip | null {
     wallTops,
     customColors: doc.customColors,
   }
-  const standing = [clip.walls, clip.floors, clip.roofs, clip.columns, clip.stairs, clip.voids, clip.rooms, clipShapes(clip)].flat()
+  const standing = [clip.walls, clip.floors, clip.roofs, clip.columns, clip.railings ?? [], clip.stairs, clip.voids, clip.rooms, clipShapes(clip)].flat()
   if (standing.length === 0 || !standing.every((one) => levelIds.has(one.levelId))) return null
   // A shape listed as on a wall must still be on one of the clip's walls once read (the save drops a missing wall's attach).
   const attached = Object.values(doc.shapes).filter((shape) => attachedIds.has(shape.id))
@@ -237,7 +239,7 @@ export function duplicate(): void {
 /** Every object of every level; openings come along with their walls (SPEC v8 Q11). */
 export function selectAll(): void {
   const { doc } = useHouse.getState()
-  const of = (kind: 'wall' | 'floor' | 'void' | 'roof' | 'column' | 'stair' | 'shape'): Selection[] =>
+  const of = (kind: 'wall' | 'floor' | 'void' | 'roof' | 'column' | 'railing' | 'stair' | 'shape'): Selection[] =>
     Object.keys(doc[`${kind}s`]).map((id) => ({ kind, id }))
   useUI.getState().setSelected([
     ...of('wall'),
@@ -245,6 +247,7 @@ export function selectAll(): void {
     ...of('void'),
     ...of('roof'),
     ...of('column'),
+    ...of('railing'),
     ...of('stair'),
     ...Object.values(doc.rooms).map(({ id, levelId, at }): Selection => ({ kind: 'room', id, levelId, at })),
     ...of('shape'),

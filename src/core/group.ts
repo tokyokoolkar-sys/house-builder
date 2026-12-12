@@ -19,6 +19,7 @@ import { levelIndex, wallTop } from './levels'
 import type {
   ColorRef,
   Column,
+  Railing,
   FloorShape,
   FreeShape,
   HouseDoc,
@@ -54,6 +55,8 @@ export interface Clip {
   floors: FloorShape[]
   roofs: RoofShape[]
   columns: Column[]
+  /** v15: placed railings (SPEC v15 rule 12); a clip from before v15 has none */
+  railings?: Railing[]
   stairs: Stair[]
   voids: Void[]
   rooms: RoomFinish[]
@@ -113,6 +116,7 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
     floors: pick(doc.floors, 'floor'),
     roofs: pick(doc.roofs, 'roof'),
     columns: pick(doc.columns, 'column'),
+    railings: pick(doc.railings, 'railing'),
     stairs: pick(doc.stairs, 'stair'),
     voids: pick(doc.voids, 'void'),
     rooms: pick(doc.rooms, 'room'),
@@ -140,6 +144,7 @@ const clipObjects = (clip: Clip): { id: Id; levelId: Id }[] => [
   ...clip.floors,
   ...clip.roofs,
   ...clip.columns,
+  ...(clip.railings ?? []),
   ...clip.stairs,
   ...clip.voids,
   ...clip.rooms,
@@ -319,6 +324,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     for (const kind of ['floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms'] as const) {
       for (const one of clip[kind]) delete next[kind][one.id]
     }
+    // v15: railings are replaced as columns are (rule 12).
+    for (const one of clip.railings ?? []) delete next.railings[one.id]
     // A shape moved without its wall stays on it (below), so it stays in the house through the heal, which
     // re-homes it if its wall is joined into another.
     for (const shape of clipShapes(clip)) if (!(shape.attach && !options.freshIds)) delete next.shapes[shape.id]
@@ -380,11 +387,11 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   // They stand where their walls now are: moved, turned or mirrored with them.
   followWalls(next, carried)
 
-  const add = <K extends 'floors' | 'roofs' | 'columns' | 'stairs' | 'voids' | 'rooms'>(
+  const add = <K extends 'floors' | 'roofs' | 'columns' | 'stairs' | 'voids' | 'rooms' | 'railings'>(
     kind: K,
     place: (one: HouseDoc[K][Id]) => HouseDoc[K][Id],
   ): string | null => {
-    for (const original of clip[kind] as HouseDoc[K][Id][]) {
+    for (const original of (clip[kind] ?? []) as HouseDoc[K][Id][]) {
       const one = place({ ...structuredClone(original), id: newId(kind.slice(0, -1) as RepeatMember['kind'], original.id), levelId: level(original.levelId) })
       const points = 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
       if (!points.every(onLot)) return OFF_LOT
@@ -401,6 +408,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     add('voids', (v) => placeOutline(v, placement, [])) ??
     add('roofs', (r) => placeRoof(r, placement)) ??
     add('columns', (c) => ({ ...c, at: placePoint(c.at, placement) })) ??
+    add('railings', (r) => placeOutline(r, placement, [])) ??
     add('stairs', (s) => placeStair(s, placement)) ??
     add('rooms', (r) => ({ ...r, at: placePoint(r.at, placement) }))
   if (problem) return { error: problem }
