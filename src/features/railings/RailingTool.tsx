@@ -22,7 +22,7 @@ import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './raili
 import { railingSnap } from './railingSnap'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { useRailingSettings } from './railingSettings'
-import { clickSlop, doubleTap, tapAllowed } from '../../core/pointer'
+import { clickSlop, doubleTap, fromFinger, tapAllowed } from '../../core/pointer'
 
 const GHOST_OPACITY = 0.6
 const noRaycast = () => null
@@ -78,9 +78,9 @@ export function RailingTool() {
       // v20 rule 2: a touch a second finger joined was the camera's.
       if (event.delta > clickSlop() || !tapAllowed(event)) return
       ctrl.current = event.nativeEvent.ctrlKey
-      // The second press of a double-click finishes, at the point the first one set. A finger's double-tap may come
-      // with no count (v20 rule 1).
-      if (event.nativeEvent.detail >= 2 || doubleTap(event)) {
+      // The second press of a double-click finishes, at the point the first one set. A finger finishes on its
+      // double-tap alone (v20 rule 1): its count says nothing of how far apart the two taps were.
+      if (fromFinger(event) ? doubleTap(event) : event.nativeEvent.detail >= 2) {
         finishRailing(useRailingDraft.getState().points)
         return
       }

@@ -51,7 +51,7 @@ export function OrbitRig() {
     const element = controls?.domElement
     if (!controls || !element) return
     const canvas = get().gl.domElement
-    return gateOneFinger(element, controls, createView(get, () => canvas.getBoundingClientRect()))
+    return gateOneFinger(element, controls, createView(get, () => canvas.getBoundingClientRect()), canvas)
   }, [get])
 
   useFrame(({ camera }, delta) => {

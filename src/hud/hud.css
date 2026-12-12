@@ -53,6 +53,8 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* v20 20c: a quick double tap on a button (Back, Done) does not zoom the page; the canvas keeps its own none */
+  touch-action: manipulation;
 }
 
 .hud > * {

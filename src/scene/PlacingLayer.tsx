@@ -116,7 +116,8 @@ export function PlacingLayer() {
     let pressedLast: FirstPress | null = null
     let pressedBefore: FirstPress | null = null
     const fingerPress = (event: PointerEvent) => {
-      if (!fromFinger(event) || event.button !== 0) return
+      // Only a press on the canvas is half of a double-tap: a tap on the HUD between two is not one of them.
+      if (!fromFinger(event) || event.button !== 0 || event.target !== canvas) return
       pressedBefore = pressedLast
       pressedLast = now()
     }

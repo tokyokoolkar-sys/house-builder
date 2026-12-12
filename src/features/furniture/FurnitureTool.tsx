@@ -87,9 +87,10 @@ export function FurnitureTool() {
     onClick: (point, event) => {
       // v20 rule 2: a touch a second finger joined was the camera's.
       if (event.delta > clickSlop() || !tapAllowed(event)) return
-      if (!placeAt(point)) return
-      // A finger has no hover: once it has placed, nothing is shown until it presses again.
-      showGhost(fromFinger(event) ? null : point)
+      const placed = placeAt(point)
+      // A finger has no hover: placed or not, nothing is shown until it presses again.
+      if (fromFinger(event)) showGhost(null)
+      else if (placed) showGhost(point)
     },
     // v20 rule 7: a finger has no hover, so its ghost shows from the press and follows the finger; a drag places on
     // release, where the finger lifts (a tap places with its click, as a mouse's does).
@@ -104,7 +105,8 @@ export function FurnitureTool() {
       if (!from || !fromFinger(event)) return
       const dragged = Math.hypot(event.clientX - from.x, event.clientY - from.y) > clickSlop()
       if (dragged && tapAllowed(event)) placeAt(point)
-      if (dragged || !tapAllowed(event)) showGhost(null)
+      // Once a finger lifts nothing stays shown, whether it placed or not (as for openings and groups).
+      showGhost(null)
     },
   })
   return picked ? <FurnitureGhost pointer={pointer} /> : null

@@ -53,6 +53,7 @@ export const DOUBLE_TAP_PX = 24
 
 interface FingerEvent {
   type: string
+  target?: EventTarget | null
   pointerType: string
   pointerId: number
   isPrimary?: boolean
@@ -61,14 +62,28 @@ interface FingerEvent {
   timeStamp: number
 }
 
-/** the fingers down, by pointer id, with where each was pressed */
-const fingers = new Map<number, { x: number; y: number }>()
+/** the fingers down, by pointer id, with where each was pressed and whether that was on the tap surface */
+const fingers = new Map<number, { x: number; y: number; onSurface: boolean }>()
 /** a second finger landed while this touch was down: its drags were given up, and none of its releases is a tap */
 let spoiled = false
 /** the last plain tap, to pair with the next one */
 let lastTap: { x: number; y: number; at: number } | null = null
 /** the latest release was the second tap of a double-tap */
 let doubled = false
+/**
+ * The canvas, once the scene has mounted: only a press on it may be half of a double-tap, so a tap on the HUD (Back,
+ * say) and then one on the canvas are two single taps. None set (a test with no scene): every press may.
+ */
+let tapSurface: EventTarget | null = null
+
+/** Sets the element a double-tap's presses must land on. Returns the remover. */
+export function setTapSurface(surface: EventTarget): () => void {
+  tapSurface = surface
+  return () => {
+    if (tapSurface === surface) tapSurface = null
+  }
+}
+
 /** the cancels this module sends itself: not a finger lifting */
 const sent = new WeakSet<Event>()
 
@@ -104,7 +119,7 @@ function fingerDown(target: EventTarget, event: FingerEvent): void {
     fingers.clear()
     spoiled = false
   }
-  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY, onSurface: tapSurface === null || event.target === tapSurface })
   if (fingers.size < 2) return
   lastTap = null
   if (spoiled) return
@@ -120,7 +135,8 @@ function fingerUp(event: FingerEvent): void {
   doubled = false
   const tap =
     event.type === 'pointerup' && pressed !== undefined && !spoiled && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= CLICK_SLOP_TOUCH_PX
-  if (!tap) {
+  // A tap off the canvas pairs with nothing, and the next one on the canvas starts afresh.
+  if (!tap || !pressed.onSurface) {
     lastTap = null
     return
   }
