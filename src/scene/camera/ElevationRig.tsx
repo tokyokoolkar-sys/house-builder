@@ -21,7 +21,7 @@ const noPlace = () => null
 /** Elevation's camera framing the whole house from this side, its controls looking where it does. */
 function frameHouse(camera: OrthographicCamera, controls: Controls | null, box: HouseBox, side: ElevationSide, size: { width: number; height: number }): void {
   fitFrustum(camera, size.width, size.height)
-  const frame = elevationFrame(box, side, size.width / size.height)
+  const frame = elevationFrame(box, side, size.width / size.height, size.width)
   camera.up.set(0, 1, 0)
   camera.position.copy(frame.position)
   camera.lookAt(frame.target)

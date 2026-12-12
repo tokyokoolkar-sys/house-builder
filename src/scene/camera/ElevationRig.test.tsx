@@ -8,9 +8,9 @@ import { referenceHouses } from '../../dev/referenceHouses'
 import { chooseCameraMode, stepElevationSide } from '../../features/view/cameraMode'
 import { ElevationArrows } from '../../hud/ElevationArrows'
 import { CameraRig } from '../CameraRig'
-import { ELEVATION_FROM, ELEVATION_GROUND, elevationMarks, houseBox, markLabel } from './framing'
+import { ELEVATION_FROM, ELEVATION_GROUND, elevationFrame, elevationMarks, houseBox, MARK_LABEL_PX, markLabel } from './framing'
 import { resetOrbitMemory } from './orthoRig'
-import { controlsOf, mountRig, type RigRoot } from './rigHarness'
+import { controlsOf, mountRig, WIDTH, type RigRoot } from './rigHarness'
 
 let rig: RigRoot
 const cottage = referenceHouses().cottage
@@ -61,6 +61,20 @@ describe('the elevation rig', () => {
     }
     const ground = new Vector3(0, 0, 0).project(camera)
     expect(ground.y).toBeCloseTo(-1 + 2 * ELEVATION_GROUND, 6)
+  })
+
+  it.each([0, 1, 2, 3] as const)('keeps every level label and line end on screen from side %i', async (from) => {
+    await elevation()
+    await side(from)
+    const { camera } = rig.state()
+    camera.updateMatrixWorld()
+    const pixelX = (point: Vector3) => ((point.clone().project(camera).x + 1) / 2) * WIDTH
+    for (const level of elevationMarks(cottage, houseBox(cottage), from).levels) {
+      // The label is right-aligned at labelAt, so its left end is MARK_LABEL_PX further left.
+      expect(pixelX(level.labelAt) - MARK_LABEL_PX).toBeGreaterThanOrEqual(0)
+      expect(pixelX(level.from)).toBeGreaterThanOrEqual(0)
+      expect(pixelX(level.to)).toBeLessThanOrEqual(WIDTH)
+    }
   })
 
   it("shows the house whole: the top level's slice, roofs on", async () => {
@@ -125,6 +139,30 @@ describe('elevation marks', () => {
     const { levels } = elevationMarks(cottage, box, 1)
     expect(levels[0].from.z).toBeCloseTo(box.max.z + 1)
     expect(levels[0].to.z).toBeCloseTo(box.min.z - 1)
+  })
+
+  it.each([
+    [917, 1296],
+    [1600, 900],
+    [400, 800],
+  ])('leave room for the labels on a %i x %i screen, for a small house and a wide one', (width, height) => {
+    const small = { min: { x: -2, z: -2 }, max: { x: 2, z: 2 }, top: 6 }
+    const wide = { min: { x: -15, z: -4 }, max: { x: 15, z: 4 }, top: 4 }
+    for (const box of [small, wide, houseBox(cottage)]) {
+      for (const from of [0, 1, 2, 3] as const) {
+        const frame = elevationFrame(box, from, width / height, width)
+        const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 400)
+        camera.position.copy(frame.position)
+        camera.lookAt(frame.target)
+        camera.zoom = width / frame.width
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld()
+        for (const level of elevationMarks(cottage, box, from).levels) {
+          const x = ((level.labelAt.clone().project(camera).x + 1) / 2) * width
+          expect(x - MARK_LABEL_PX).toBeGreaterThanOrEqual(0)
+        }
+      }
+    }
   })
 
   it('write heights to one decimal', () => {

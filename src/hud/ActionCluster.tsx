@@ -251,14 +251,17 @@ function CameraSwitch() {
         <button
           key={one}
           type="button"
-          className="icon-button cutaway-button"
+          className="icon-button cutaway-button camera-button"
           aria-label={CAMERA_LABELS[one]}
           aria-pressed={mode === one}
           title={CAMERA_TITLES[one]}
           onClick={() => chooseCameraMode(one)}
         >
           {cameraIcons[one]}
-          <span aria-hidden="true">{CAMERA_LABELS[one]}</span>
+          {/* Hidden on narrow screens (hud.css), where the switch would run into the level picker. */}
+          <span className="camera-label" aria-hidden="true">
+            {CAMERA_LABELS[one]}
+          </span>
         </button>
       ))}
     </div>
