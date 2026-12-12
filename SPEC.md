@@ -1075,7 +1075,14 @@ Facts behind the scope (checked 2026-12-13): a drawn floor on the ground outside
 1. **A parapet stands on the slab's edge.** "Railing on free edges" on a flat roof lays its runs along the roof's drawn edge: the outline offset by each edge's overhang (`offsetOutline`), not the wall line. The drop is measured just outside that drawn edge. A roof with no overhang gives exactly what it gives today (the v15 and v19 houses' fingerprints are unchanged).
 2. **A parapet follows its roof.** A railing whose base equals the top of a flat roof under it (within 1 mm), with its nodes on that roof's drawn edge, is that roof's parapet. When the roof's top moves (its level's height, its `baseOffset`, its slab thickness), the parapet's base moves by the same amount in the same commit, as `carryStanding` carries what stands on a platform. Any other railing keeps its base.
 
-### 20b: scale (rules after measuring)
+### 20b: scale (measured 2026-12-13; no fix needed)
+
+Measured on `bigHouse()` (`src/dev/bigHouse.ts`: a 60 x 60 lot, two levels of 20 rooms, 98 walls, 98 openings, 120 furniture pieces, a stair, a flat roof, 240 m of picket fence, 20 plants; save 78 KB) on the production build (`vite preview`, port 5210, Chrome, 2560 x 1353):
+- load: page load event 0.11 s; parse 2 ms (node).
+- one commit and two frames (turn, undo): 22-36 ms; in node, commit + scene rerender 18-48 ms (wall thickness 43, level height 47).
+- Orbit drag frame: median 5.5 ms, p95 11 ms; Plan pan: 5.5 / 6 ms; idle 5.5 ms (the display's refresh).
+- 555 meshes, 19k triangles, 20 instanced.
+All inside the budget (load <= 3 s, commit <= 100 ms, drag frame <= 33 ms), so v20 changes no code for scale. A furniture drag's frames were not measured (a scripted drag did not grab the piece); its commit at the end is inside the commit figures.
 
 ### 20c: touch (rules after the audit)
 
