@@ -1,5 +1,5 @@
 // v18: what does not work in a room (SPEC v18 rule 10), worked out from the house alone: the bodies that clash with
-// another body, a wall, a column or a stair, and the zones (zones.ts) that something stands in. Nothing is ever blocked;
+// another body, a wall, a column, a stair or a doorway's passage, and the zones (zones.ts) that something stands in. Nothing is ever blocked;
 // this is only shown. Each test is done in the piece's own frame: the other outline is clipped to a rectangle of the
 // piece (its body or one zone), shrunk by FURNITURE_CONTACT, so things that only touch (snapped pieces, butted runs)
 // leave nothing and are not red.
@@ -34,7 +34,7 @@ export interface Clashes {
   dropped: Map<Id, Set<ZoneSide>>
 }
 
-/** a wall can drop a front or back zone flush against it; a passage never drops one */
+/** a wall can drop a front or back zone flush against it; a passage reddens bodies only */
 type ObstacleKind = 'wall' | 'solid' | 'passage'
 interface Box {
   x0: number
@@ -206,25 +206,27 @@ function computeClashes(doc: HouseDoc, levelId: Id): Clashes {
     return { piece, outline, box: boxOf(outline), bottom, top: bottom + piece.height, tuck: !!kindInfo(piece.kind).tuck }
   })
   const C = FURNITURE_CONTACT
-  // Bodies: against the building, and against each other where they also share heights (a wall cabinet over a run does not).
+  // Bodies: against the building and the doorways' passages (a wardrobe across a doorway, tuck pieces too), and against
+  // each other where they also share heights (a wall cabinet over a run does not).
   for (const body of bodies) {
     const { piece } = body
     const [w, d] = [piece.width / 2 - C, piece.depth / 2 - C]
     if (w <= 0 || d <= 0) continue
     const inner: Box = { x0: -w, x1: w, z0: -d, z1: d }
     const meets = (thing: { outline: Vec2[]; box: Box }) => boxesMeet(thing.box, body.box) && overlapIn(piece, thing.outline, inner) !== null
-    if (solids.some(meets)) result.bodies.add(piece.id)
+    if (solids.some(meets) || passages.some(meets)) result.bodies.add(piece.id)
     for (const other of bodies) {
       if (other === body || Math.min(body.top, other.top) - Math.max(body.bottom, other.bottom) <= C) continue
       if (meets(other)) result.bodies.add(piece.id)
     }
   }
-  // Zones: what stands in them: the building, the doorways' passages, and the other non-tuck bodies on the floor.
+  // Zones: what stands in them: the building and the other non-tuck bodies on the floor. Not a doorway's passage: a zone
+  // may share floor with a door's swing (a WC facing a door goes red only where its zone meets the door's wall).
   const standing = bodies.filter((b) => !b.tuck && b.bottom < ZONE_HEADROOM)
   for (const body of bodies) {
     const zones = localZones(body.piece)
     if (zones.length === 0) continue
-    const near: Obstacle[] = [...solids, ...passages, ...standing.filter((b) => b !== body).map((b) => ({ kind: 'solid' as const, outline: b.outline, box: b.box }))]
+    const near: Obstacle[] = [...solids, ...standing.filter((b) => b !== body).map((b) => ({ kind: 'solid' as const, outline: b.outline, box: b.box }))]
     for (const zone of zones) {
       const end = zone.side === 'front' || zone.side === 'back'
       // Shrunk by the contact along the body's side and at its outer side, but not at the body's side: the gap to what
@@ -250,9 +252,8 @@ function computeClashes(doc: HouseDoc, levelId: Id): Clashes {
         if (!inside) continue
         const gap = gapOf(inside)
         // A piece flush against something on a side needs no room there: that zone is dropped (SPEC v18 rule 10). A side
-        // zone is at fault only for a gap over SIDE_ZONE_SLACK; a front or back zone is dropped only flush to a wall. A
-        // doorway's passage is never something to stand against.
-        const flush = thing.kind !== 'passage' && (end ? thing.kind === 'wall' && gap <= C : gap <= SIDE_ZONE_SLACK)
+        // zone is at fault only for a gap over SIDE_ZONE_SLACK; a front or back zone is dropped only flush to a wall.
+        const flush = end ? thing.kind === 'wall' && gap <= C : gap <= SIDE_ZONE_SLACK
         if (flush) dropped = true
         else red = true
       }
