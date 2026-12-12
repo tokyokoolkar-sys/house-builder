@@ -2,10 +2,12 @@
 // Each beam is a centre line; its top is just under the roof's underside, read off roofSurfaceAt, so it follows the
 // roof's own numbers. Pure.
 import { levelTop } from '../../core/levels'
+import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Step3, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
 import { gableProfile } from './roofGeometry'
 import { roofSurfaceAt } from './surface'
+import { dormerFootprints } from './dormers'
 import { BEAM_STYLES } from './roofCeiling'
 
 /** One beam: its centre line's two ends in metres (x, up, z), and its width (size); its depth is twice that. */
@@ -21,9 +23,54 @@ const EPS = 1e-4
 export function beamsOf(doc: HouseDoc, roof: RoofShape): Beam[] {
   const set = roof.beams
   if (!set || roof.ceiling === 'flat' || !BEAM_STYLES.includes(roof.style)) return []
-  const rafters = rafterBeams(doc, roof, set.spacing, set.size)
+  // A beam stops at a dormer's footprint: what is inside it is the dormer's, not the roof's.
+  const footprints = dormerFootprints(roof)
+  const rafters = rafterBeams(doc, roof, set.spacing, set.size, footprints)
   if (roof.style !== 'gable') return rafters
-  return [...rafters, ridgeBeam(doc, roof, set.size)]
+  return [...rafters, ...ridgeBeams(doc, roof, set.size, footprints)]
+}
+
+/** The shortest piece of a beam left after a dormer takes its middle out (metres): shorter is dropped (SPEC v17 rule 12). */
+export const MIN_BEAM_PIECE = 0.2
+
+/**
+ * The parts of the plan segment a-b outside every footprint, in order from a. A segment that meets no footprint is
+ * kept whole; a piece shorter than MIN_BEAM_PIECE is dropped only where a footprint cut the segment.
+ */
+export function piecesOutside(a: Vec2, b: Vec2, footprints: readonly (readonly Vec2[])[]): [Vec2, Vec2][] {
+  const ts = [0, 1]
+  for (const polygon of footprints) {
+    polygon.forEach((c, i) => {
+      const t = segmentCrossing(a, b, c, polygon[(i + 1) % polygon.length])
+      if (t !== null) ts.push(t)
+    })
+  }
+  if (ts.length === 2) return [[a, b]]
+  const at = (t: number): Vec2 => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })
+  const sorted = [...new Set(ts)].sort((p, q) => p - q)
+  const pieces: [Vec2, Vec2][] = []
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const [t0, t1] = [sorted[i], sorted[i + 1]]
+    if (t1 - t0 < 1e-9) continue
+    const mid = at((t0 + t1) / 2)
+    if (footprints.some((polygon) => pointInPolygon(mid, polygon))) continue
+    const [p0, p1] = [at(t0), at(t1)]
+    if (Math.hypot(p1.x - p0.x, p1.z - p0.z) < MIN_BEAM_PIECE) continue
+    pieces.push([p0, p1])
+  }
+  return pieces
+}
+
+/** Where segment a-b crosses segment c-d, as a fraction along a-b, or null when they do not cross. */
+function segmentCrossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number | null {
+  const r = { x: b.x - a.x, z: b.z - a.z }
+  const s = { x: d.x - c.x, z: d.z - c.z }
+  const denom = r.x * s.z - r.z * s.x
+  if (Math.abs(denom) < 1e-12) return null
+  const ca = { x: c.x - a.x, z: c.z - a.z }
+  const t = (ca.x * s.z - ca.z * s.x) / denom
+  const u = (ca.x * r.z - ca.z * r.x) / denom
+  return t > 1e-9 && t < 1 - 1e-9 && u >= 0 && u <= 1 ? t : null
 }
 
 /** n positions, spacing apart and centred, so both ends have equal margins within a length. */
@@ -65,7 +112,7 @@ function rafterLines(roof: RoofShape, spacing: number): Line[] {
 }
 
 /** Each rafter: the stretch of every line over one slope, from the ridge (or valley) down to the outer wall face. */
-function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number): Beam[] {
+function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[]): Beam[] {
   const beams: Beam[] = []
   const inside = (p: Vec2) => roofSurfaceAt(doc, roof, p) !== null
   for (const line of rafterLines(roof, spacing)) {
@@ -82,7 +129,7 @@ function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: numb
       const a = i === 0 ? add(at(u0), scale(line.dir, insetOf(roof, at(u0)))) : at(u0)
       const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -insetOf(roof, at(u1)))) : at(u1)
       if (Math.hypot(b.x - a.x, b.z - a.z) < EPS) continue
-      beams.push(beamBetween(doc, roof, a, b, size))
+      for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(beamBetween(doc, roof, p, q, size))
     }
   }
   return beams
@@ -100,8 +147,8 @@ function edgeOf(inside: (u: number) => boolean, from: number, to: number): numbe
   return inner
 }
 
-/** The gable's ridge beam, from one rake's outer face to the other, under the ridge. */
-function ridgeBeam(doc: HouseDoc, roof: RoofShape, size: number): Beam {
+/** The gable's ridge beam, from one rake's outer face to the other, under the ridge, in the pieces no dormer takes. */
+function ridgeBeams(doc: HouseDoc, roof: RoofShape, size: number, footprints: readonly (readonly Vec2[])[]): Beam[] {
   const base = levelTop(doc, roof.levelId) + roof.baseOffset
   const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
   const ends = gableOverhangs(roof.nodes, frame, roof.overhangs).ends
@@ -109,7 +156,7 @@ function ridgeBeam(doc: HouseDoc, roof: RoofShape, size: number): Beam {
   const onRidge = (s: number) => add(add(frame.centre, scale(frame.across, ridgeAcross)), scale(frame.axis, s))
   const a = onRidge(-frame.halfAlong + ends[0])
   const b = onRidge(frame.halfAlong - ends[1])
-  return beamBetween(doc, roof, a, b, size)
+  return piecesOutside(a, b, footprints).map(([p, q]) => beamBetween(doc, roof, p, q, size))
 }
 
 /** A beam whose top is just under the roof's underside at both its plan ends. */

@@ -3,7 +3,7 @@
 import { useMemo, useEffect } from 'react'
 import { Mesh, type BufferGeometry } from 'three'
 import { levelTop, useLevelPlace } from '../../core/levels'
-import { DEFAULT_FINISH } from '../../core/finishes'
+import { DEFAULT_CEILING_FINISH } from '../../core/finishEdit'
 import { useView } from '../../core/view'
 import type { RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -22,7 +22,7 @@ function RoomRoofCeiling({ room, roof, y }: { room: Room; roof: RoofShape; y: nu
   return (
     <mesh
       geometry={geometry}
-      material={slabEdgeFor(roof.ceilingFinish ?? DEFAULT_FINISH.wall())}
+      material={slabEdgeFor(roof.ceilingFinish ?? DEFAULT_CEILING_FINISH)}
       position-y={y}
       receiveShadow
       // Measure reads it; the brush paints the card's finish, not the ceiling by itself (SPEC v17 rule 5 notes).
