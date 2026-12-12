@@ -1,13 +1,13 @@
 // Adding, changing, moving and deleting a roof's dormers (SPEC v17 rule 12): each one commit through commitRoof, refused
 // with a toast when the dormer would not fit.
 import { create } from 'zustand'
-import { DORMER_FRONT_DEFAULT, DORMER_WIDTH_DEFAULT, OPENING_PRESETS } from '../../core/constants'
+import { DORMER_FRONT_DEFAULT, DORMER_FRONT_MIN, DORMER_WIDTH_DEFAULT, DORMER_WIDTH_MIN, OPENING_PRESETS, ROOF_PITCH_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { Dormer, HouseDoc, Id, RoofShape, Vec2, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { commitRoof } from './edit'
-import { DORMER_MISFIT, fittedDormer, fittedDormers, roofFaces } from './dormers'
+import { DORMER_MISFIT, faceOfDormer, fittedDormer, fittedDormers, roofFaces } from './dormers'
 
 /** The roof whose next click places a dormer ("Add dormer" armed), or none. Not saved, not in history. */
 export const useDormerPlacing = create<{ roofId: Id | null }>()(() => ({ roofId: null }))
@@ -71,14 +71,71 @@ export function commitDormer(label: string, roof: RoofShape, dormer: Dormer): bo
   return true
 }
 
-/** The armed roof's click at a plan point: a new dormer there, and the placing ends; a misfit leaves it armed. */
+/** how far a size steps down while a dormer is shrunk to fit (m) */
+const SHRINK_STEP = 0.1
+/** a shed's slope stays at least this many degrees shallower than the face it runs back into */
+const SHED_UNDER_FACE = 10
+/**
+ * The shallowest a shed is made to fit: 5°, held at ROOF_PITCH_MIN, the shallowest pitch a save keeps for a dormer
+ * (one below it would be dropped on load).
+ */
+const SHED_PITCH_FLOOR = Math.max(5, ROOF_PITCH_MIN)
+
+/** From `from` down to `to` in SHRINK_STEP steps, `to` last; to the centimetre. */
+function downTo(from: number, to: number): number[] {
+  const out: number[] = []
+  for (let value = from; value > to + 1e-9; value = Math.round((value - SHRINK_STEP) * 100) / 100) out.push(value)
+  return [...out, to]
+}
+
+/**
+ * The dormer, or the largest smaller version of it that fits where it stands (v17 fix pass): its front height stepping
+ * down to DORMER_FRONT_MIN, then (with `widths`) its width down to DORMER_WIDTH_MIN; a shed's pitch at most its face's
+ * less SHED_UNDER_FACE, and at least SHED_PITCH_FLOOR. Null when none fits.
+ */
+export function fitDormer(roof: RoofShape, dormer: Dormer, { widths = true }: { widths?: boolean } = {}): Dormer | null {
+  const face = faceOfDormer(roofFaces(roof), dormer)
+  if (!face) return null
+  const facePitch = (Math.atan(Math.hypot(face.g.x, face.g.z)) * 180) / Math.PI
+  const pitched = (d: Dormer): Dormer =>
+    d.style === 'shed' ? { ...d, pitchDeg: Math.max(SHED_PITCH_FLOOR, Math.round(Math.min(d.pitchDeg, facePitch - SHED_UNDER_FACE) * 10) / 10) } : d
+  const fronts = downTo(Math.max(dormer.frontHeight, DORMER_FRONT_MIN), DORMER_FRONT_MIN).map((frontHeight) => ({ ...dormer, frontHeight }))
+  const narrower = widths ? downTo(Math.max(dormer.width, DORMER_WIDTH_MIN), DORMER_WIDTH_MIN).slice(1).map((width) => ({ ...dormer, frontHeight: DORMER_FRONT_MIN, width })) : []
+  for (const candidate of [...fronts, ...narrower].map(pitched)) if (withDormer(roof, candidate)) return candidate
+  return null
+}
+
+/**
+ * The armed roof's click at a plan point: a new dormer there, shrunk to fit if the default does not (fitDormer), and the
+ * placing ends; when none fits it says so and stays armed.
+ */
 export function placeDormerAt(roofId: Id, at: Vec2): boolean {
   const { doc } = useHouse.getState()
   const roof = doc.roofs[roofId]
   if (!roof) return false
-  const placed = commitDormer('Add dormer', roof, newDormer(doc, roof, at))
+  const fitted = fitDormer(roof, newDormer(doc, roof, at))
+  if (!fitted) {
+    useUI.getState().toast(DORMER_MISFIT)
+    return false
+  }
+  const placed = commitDormer('Add dormer', roof, fitted)
   if (placed) armDormer(null)
   return placed
+}
+
+/**
+ * The dormer in another style, as one commit. Made a shed, its pitch comes down below its face's (and its front, if
+ * that is not enough) so that it meets the roof (fitDormer, its width kept); else it says so.
+ */
+export function restyleDormer(roof: RoofShape, dormer: Dormer, style: Dormer['style']): boolean {
+  const next = { ...dormer, style }
+  if (style !== 'shed') return commitDormer('Change dormer style', roof, next)
+  const fitted = fitDormer(roof, next, { widths: false })
+  if (!fitted) {
+    useUI.getState().toast(DORMER_MISFIT)
+    return false
+  }
+  return commitDormer('Change dormer style', roof, fitted)
 }
 
 /** The roof without one dormer, as one commit. */
