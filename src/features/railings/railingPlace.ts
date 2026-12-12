@@ -5,6 +5,7 @@ import { levelBase, levelIndex } from '../../core/levels'
 import { standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Railing, RailingKind, Vec2, Wall } from '../../core/types'
 import { roofSurfaceAt } from '../roofs/surface'
+import { roomsFor } from '../walls/useRooms'
 import { railingRuns, type Run } from '../voids/railing'
 
 /** Closer than this, metres, a point lies on an edge: a railing run along a wall, or a railing, within 2 cm counts. */
@@ -107,12 +108,18 @@ export function freeRuns(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[]): Ve
   return chainRuns(runs)
 }
 
-/** A railing for each free run of a floor or flat roof: bars on a floor, solid on a flat roof; one commit's worth. */
+/** The slab a level stands on, as the rooms it is made of: a railing on each free run of their edges, bars, at the slab's top. */
+export function slabFreeEdgeRailings(doc: HouseDoc, levelId: Id, newId: () => Id): Railing[] {
+  return roomsFor(doc, levelId).flatMap((room) => freeRuns(doc, levelId, room.polygon).map((nodes) => railingOf(newId(), levelId, nodes, 'bars', 0)))
+}
+
+/** A railing for each free run of a floor, a flat roof or a level's slab: bars on a floor and a slab, solid on a flat roof; one commit's worth. */
 export function freeEdgeRailings(
   doc: HouseDoc,
-  source: { kind: 'floor'; id: Id } | { kind: 'roof'; id: Id },
+  source: { kind: 'floor'; id: Id } | { kind: 'roof'; id: Id } | { kind: 'slab'; levelId: Id },
   newId: () => Id,
 ): Railing[] {
+  if (source.kind === 'slab') return slabFreeEdgeRailings(doc, source.levelId, newId)
   if (source.kind === 'floor') {
     const floor = doc.floors[source.id]
     if (!floor) return []

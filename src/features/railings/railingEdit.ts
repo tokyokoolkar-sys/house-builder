@@ -37,7 +37,7 @@ export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number
 export const NO_FREE_EDGE = 'Every edge already has a railing or a wall'
 
 /** "Railing on free edges": one commit for every free run of the floor or flat roof; a toast when there is none. */
-export function addFreeEdgeRailings(source: { kind: 'floor' | 'roof'; id: Id }): boolean {
+export function addFreeEdgeRailings(source: { kind: 'floor' | 'roof'; id: Id } | { kind: 'slab'; levelId: Id }): boolean {
   const { doc, commit } = useHouse.getState()
   const railings = freeEdgeRailings(doc, source, () => crypto.randomUUID())
   if (railings.length === 0) {
