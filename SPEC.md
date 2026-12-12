@@ -888,6 +888,52 @@ Words: a **railing** is a placed object: a line of posts and rail, glass, or a l
 - A hip roof on an L-shaped outline; a shed roof with a wall "Up to roof" and a window in its raised part; a butterfly roof.
 - A v10 save loads unchanged; the six fingerprints match; checks green; a reviewer per wave.
 
+## v16: openings and facade (grilled with the advisor for the user, 2026-12-12, Q1–Q4 yes with changes; every rule here is "(advisor, for the user)")
+
+Words: an opening's **shape** is its outline on the wall: rect (as before), **arch** (straight jambs and a curved head), or **round** (a circle). An arch's **rise** is the head's height over its **springing** line (where the jambs end). A **corner window** is two openings that meet at the corner of two walls with no post between them. A **facade layer** is a set of louvres, a screen or boards standing just in front of one face of a wall. A **join** makes several solid shapes draw as one.
+
+### Save v12 and foundations (phase A)
+
+1. Types (`core/types.ts`):
+   - `OpeningShape = 'rect' | 'arch' | 'round'`. `OpeningSpec.shape?: OpeningShape` (absent = rect) and `OpeningSpec.rise?: number` (arch only, metres; absent = width / 2, a semicircle).
+   - `FacadeKind = 'louvreV' | 'louvreH' | 'screen' | 'boards'`. `Facade { kind: FacadeKind; gap: number /* metres from the face to the layer's back */; depth: number /* each member's depth out from the wall */; size: number /* each member's width (louvres, boards) or the panel's thickness (screen) */; spacing: number /* centre to centre (louvres, boards) or hole pitch (screen) */; finish: TrimFinish; overOpenings?: true /* louvres only: run across the wall's openings */ }`. `Wall.facade?: Partial<Record<Side, Facade>>` (absent = none), keyed by side like `finish`.
+   - `FreeShape.join?: Id` (absent = not joined; members of one join share the id).
+   - `HouseDoc.version: 12`.
+2. Constants: `ARCH_RISE_MIN = 0.05`; round openings `ROUND_MIN = 0.2`, `ROUND_MAX = 3`; corner windows `CORNER_ANGLE_MIN = 60`, `CORNER_ANGLE_MAX = 150` (degrees, the inside angle between the two walls); facade defaults and limits: gap 0..0.5 (default 0.05), depth 0.02..0.4 (0.1), size 0.02..0.3 (0.05), spacing size + 0.01 .. 1 (0.15).
+3. Save v12: versions 1–11 load unchanged (no shapes, no facades, no joins). `shape` other than the three is refused like a bad field; `rise` is pulled into ARCH_RISE_MIN..width/2; a round opening's height is set to its width; a facade's numbers are pulled into their limits and a bad kind drops that side's facade; a `join` held by fewer than two solid shapes on one level is dropped. A v12 save round-trips every new field. Saved parts follow `HouseDoc.version` as they do today.
+4. Every place that copies, splits, heals, mirrors or turns a wall carries `facade` the way it carries `finish` (a mirror that swaps the finish sides swaps the facade sides too). Copy, paste, duplicate and groups carry `join` with fresh join ids (a pasted copy of a joined set is its own join).
+
+### Opening shapes and curved openings (track O)
+
+5. **Shape on the opening card:** "Shape: Rect / Arch / Round" for every fill; "Rise" (− / + by 0.05, typed) shows for an arch. A round opening's width and height are one "Diameter" field, and its fill may be glass or none (a door fill switches it to rect first, one undo step, with a toast "Doors are rect or arch"). Changing shape keeps width, sill and the top where it can; the opening's limits (end margins, overlaps, wall top, `openingTopOver`) use its bounding box as today.
+6. **As drawn (Orbit, Plan, Elevation, cuts):** the hole in the wall is the shape (no square corner left above an arch); the frame follows the shape (an arch's head is a bent frame, a round frame is a ring); glass fills the shape, and bars and crossbars are clipped to it; a door leaf's head follows the arch. On a curved wall the shape is laid out in the wall's unrolled (along, up) frame and swept along the arc, like curved glass today.
+7. **Curved walls:** doors, double doors and bare holes on a curved wall follow the arc as glass does since v8 (their frame, leaf and the wall pieces beside them bent along the arc); `flatOpeningFits` no longer limits any fill. A door leaf on a curve is bent; it opens as today.
+8. **Walker:** an arch is a doorway only if its sill ≤ STEP_UP and its springing is ≥ WALKER_HEIGHT above the floor; a round opening is never a doorway. Other walker rules unchanged.
+
+### Corner windows (track O)
+
+9. **Derived, never stored.** Two openings form a corner window when: their walls are straight and meet at one shared end node with an inside angle in CORNER_ANGLE_MIN..CORNER_ANGLE_MAX; each opening's span ends exactly at that node (offset ± width/2 = 0 or the wall's length, within 1 mm); both are glass or both are none; both are rect; their sill and height are equal (within 1 mm); and their depths sit on the same side of the corner (both outside, both inside, or both middle). Wall ids may change on any junction edit; the pair is found again from the geometry every time.
+10. **As drawn:** no post and no wall body in the corner between sill and head (the corner block of the two walls' join is cut out there); the two panes run to the line where their planes cross and meet there (mitred), the frames' heads and sills mitre, and there is no upright frame member at the corner. Plan and Elevation show the same. The walker meets what is drawn.
+11. **Rules:** the end margin (`OPENING_END_MARGIN`) does not apply at the end that forms a corner window. A **"Corner"** button on a glass or bare rect opening's card (shown when its wall is straight and has a straight neighbour at an end in the angle range) extends the opening to that end and adds its twin on the neighbour with the same sill, height, fill, style and depth side, in one undo step ("Corner window"); refused with a toast if the twin would overlap another opening or break a limit. An edit to the sill or height of one applies to both while they form a corner window; deleting one leaves the other an ordinary window (its end margin is then only checked on its next edit).
+
+### Facade layer (track V)
+
+12. **Wall card, per side:** "Facade: None / Louvres ↕ / Louvres ↔ / Screen / Boards", then Gap, Depth, Size, Spacing (− / + and typed), finish, and "Over openings" for louvres. Sides are named the way the card names the finish sides today.
+13. **As drawn:** the layer stands `gap` in front of that face, along the face's whole length, from the wall's bottom (base) to its own top (an "Up to roof" wall: its own top in v16). *Louvres ↕*: vertical fins `size` wide and `depth` deep every `spacing`; *Louvres ↔*: horizontal fins the same way; *Boards*: horizontal boards `size` high, `depth` thick, every `spacing`; *Screen*: one panel `size` thick with round holes on a `spacing` grid (holes may be a texture with alpha test, not geometry). Members are instanced (one draw call per wall side). The layer skips the wall's openings (a clear rectangle around each opening's bounding box), except louvres with "Over openings" on. On a curved wall vertical fins stand along the arc and the other kinds follow it.
+14. **Follows its wall:** hidden, locked, copied, split, healed, mirrored, repeated and deleted with it. Paint paints it like a frame. Measure hits it; Plan and Elevation draw it.
+15. **Walker:** each run of the layer (between skipped openings, or the whole face with "Over openings") stops the walker as one box `gap + depth` deep from the face, from the wall's bottom to its top.
+
+### Joining shapes (track J)
+
+16. **"Join"** on the card when two or more solid free shapes on one level are selected (none in a repeat): one undo step that gives them one fresh `join` id and the first selected shape's finish. Cut shapes are never joined (the button stays off with "Cut shapes can't be joined" as its title).
+17. **Members** select together (clicking any member selects all of them), move, turn, copy and delete together, and draw as one manifold union with one finish (painting paints them all). Cut shapes cut the union as they cut solids. A failed union (manifold throws) draws the members apart with the red edge, as a failed cut does.
+18. **"Break apart"** on a joined shape's card removes the tag from every member (one undo step). Deleting members down to one drops the tag.
+
+### Checks for v16 (done criteria)
+
+- An arched front door and a round window on the user-house copy; a door and a bare hole on a curved wall; a corner window made with "Corner" and then edited (sill once, both follow) and split again by deleting one; louvres on one face and boards on another; two shapes joined and broken apart.
+- A v11 save loads unchanged; the seven fingerprints match (six houses and v15); a new reference house `v16` holds this version's objects and gets a baseline; checks green; a reviewer per wave.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
