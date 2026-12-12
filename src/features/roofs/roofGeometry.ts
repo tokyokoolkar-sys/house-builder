@@ -1,13 +1,14 @@
 // Roof meshes as geometry, built from the pure outline and frame.
 // The builders work on the x/z plane and lift the result into place; the
 // shape-to-world mapping is explained where the slab is turned flat.
+import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape, ShapeGeometry, ShapeUtils, Vector2, Vector3 } from 'three'
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
 import { uprightFaceUVs } from '../finishes/uv'
 import { circleOf, isStraightRectangle, offsetOutline, sampleOutline } from './outline'
-import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, shedPieces, type EndPiece, type EndStrip, type PitchedPieces, type SlopeFace } from './pitched'
+import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, type EndStrip, type PitchedPieces, type SlopeFace } from './pitched'
 
 /** the flat slab's thickness unless a roof says otherwise */
 export const FLAT_THICKNESS = ROOF_SLAB_DEFAULT
@@ -391,12 +392,18 @@ function distinct(ring: readonly Vec2[]): Vec2[] {
  * One slope of a shed, butterfly or hip roof as a closed solid: its outline lifted to the slope's plane on top, the
  * same `drop` lower underneath, and upright sides round it. The shingle runs along the slope and down it, as a gable's.
  */
-function slopeSolid(face: SlopeFace): Triangle[] {
+function slopeSolid(face: SlopeFace, holes: readonly Vec2[][] = []): Triangle[] {
   let ring = distinct(face.polygon)
   if (ring.length < 3) return []
-  let twice = 0
-  ring.forEach((a, i) => (twice += a.x * ring[(i + 1) % ring.length].z - ring[(i + 1) % ring.length].x * a.z))
-  if (twice < 0) ring = [...ring].reverse()
+  const twiceArea = (r: readonly Vec2[]) => {
+    let twice = 0
+    r.forEach((a, i) => (twice += a.x * r[(i + 1) % r.length].z - r[(i + 1) % r.length].x * a.z))
+    return twice
+  }
+  if (twiceArea(ring) < 0) ring = [...ring].reverse()
+  // v17: a hole (where a dormer stands) runs the other way round, so the outside of each of its edges is its right too.
+  const inner = holes.map(distinct).filter((hole) => hole.length >= 3).map((hole) => (twiceArea(hole) > 0 ? [...hole].reverse() : hole))
+  const corners = [...ring, ...inner.flat()]
   const topOf = (p: Vec2) => new Vector3(p.x, faceTop(face, p), p.z)
   const bottomOf = (p: Vec2) => new Vector3(p.x, faceTop(face, p) - face.drop, p.z)
   const tan = Math.hypot(face.g.x, face.g.z)
@@ -413,18 +420,20 @@ function slopeSolid(face: SlopeFace): Triangle[] {
   const triangles: Triangle[] = []
   for (const [a, b, c] of ShapeUtils.triangulateShape(
     ring.map((p) => new Vector2(p.x, p.z)),
-    [],
+    inner.map((hole) => hole.map((p) => new Vector2(p.x, p.z))),
   )) {
-    triangles.push({ corners: [topOf(ring[a]), topOf(ring[b]), topOf(ring[c])], outward: up, group: GABLE_SLOPES, uv })
-    triangles.push({ corners: [bottomOf(ring[a]), bottomOf(ring[b]), bottomOf(ring[c])], outward: up.clone().negate(), group: GABLE_SLOPES, uv })
+    triangles.push({ corners: [topOf(corners[a]), topOf(corners[b]), topOf(corners[c])], outward: up, group: GABLE_SLOPES, uv })
+    triangles.push({ corners: [bottomOf(corners[a]), bottomOf(corners[b]), bottomOf(corners[c])], outward: up.clone().negate(), group: GABLE_SLOPES, uv })
   }
-  ring.forEach((p, i) => {
-    const q = ring[(i + 1) % ring.length]
-    // Counter-clockwise on x/z, the outside of an edge is its right.
-    const outward = new Vector3(q.z - p.z, 0, -(q.x - p.x))
-    const [pt, qt, qb, pb] = [topOf(p), topOf(q), bottomOf(q), bottomOf(p)]
-    triangles.push({ corners: [pt, qt, qb], outward, group: GABLE_SLOPES, uv }, { corners: [pt, qb, pb], outward, group: GABLE_SLOPES, uv })
-  })
+  for (const loop of [ring, ...inner]) {
+    loop.forEach((p, i) => {
+      const q = loop[(i + 1) % loop.length]
+      // Counter-clockwise on x/z, the outside of an edge is its right.
+      const outward = new Vector3(q.z - p.z, 0, -(q.x - p.x))
+      const [pt, qt, qb, pb] = [topOf(p), topOf(q), bottomOf(q), bottomOf(p)]
+      triangles.push({ corners: [pt, qt, qb], outward, group: GABLE_SLOPES, uv }, { corners: [pt, qb, pb], outward, group: GABLE_SLOPES, uv })
+    })
+  }
   return triangles
 }
 
@@ -438,12 +447,69 @@ export function pitchedPiecesOf(roof: RoofShape, top = WALL_HEIGHT): PitchedPiec
   if (style === 'shed') return shedPieces(roof, build)
   if (style === 'butterfly') return butterflyPieces(roof, build)
   if (style === 'hip') return hipPieces(roof, build)
+  // v17: a mansard is a hip's faces broken at the break (SPEC v17 rule 11).
+  if (style === 'mansard') return mansardPieces(roof, build)
   return null
 }
 
 /** A shed, butterfly or hip roof's slopes and ends, each a closed solid, with the ends "up to roof" walls take left out. */
-function pitchedSolids(pieces: PitchedPieces, raised: readonly RaisedRun[] = []): { slopes: Triangle[][]; ends: GableEnd[] } {
-  return { slopes: pieces.faces.map(slopeSolid), ends: pieces.ends.flatMap((piece) => stripEnds(piece, raised)) }
+function pitchedSolids(pieces: PitchedPieces, raised: readonly RaisedRun[] = [], holes: readonly Vec2[][] = []): { slopes: Triangle[][]; ends: GableEnd[] } {
+  return { slopes: pieces.faces.flatMap((face) => holedSolids(face, holes)), ends: pieces.ends.flatMap((piece) => stripEnds(piece, raised)) }
+}
+
+const asRing = (points: readonly Vec2[]): Pair[] => [...points, points[0]].map((p): Pair => [p.x, p.z])
+const fromRing = (ring: readonly Pair[]): Vec2[] => ring.slice(0, -1).map(([x, z]) => ({ x, z }))
+
+/**
+ * v17: a slope with the footprints of the dormers standing on it taken out (SPEC v17 rule 12): each piece left a solid
+ * of its own, with upright sides round the holes. A slope no footprint reaches is the very slope it always was.
+ */
+function holedSolids(face: SlopeFace, holes: readonly Vec2[][]): Triangle[][] {
+  if (!holes.length) return [slopeSolid(face)]
+  const subject: Polygon = [asRing(face.polygon)]
+  const touching = holes.filter((hole) => polygonClipping.intersection(subject, [asRing(hole)]).length > 0)
+  if (!touching.length) return [slopeSolid(face)]
+  return polygonClipping
+    .difference(subject, ...touching.map((hole): Polygon => [asRing(hole)]))
+    .map(([outer, ...inner]) => slopeSolid({ ...face, polygon: fromRing(outer) }, inner.map(fromRing)))
+}
+
+/**
+ * v17: a gable's two slopes as plane faces (slope A on the -across side, then B), each its slab's top over the plan from
+ * its eave to the ridge, `drop` above its underside straight down: what a dormer stands on (SPEC v17 rule 12).
+ */
+export function gableSlopeFaces(roof: RoofShape, top = WALL_HEIGHT): SlopeFace[] {
+  const base = top + roof.baseOffset
+  const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+  const { centre, axis, across, halfAlong, halfAcross } = frame
+  const sides = gableOverhangs(roof.nodes, frame, roof.overhangs)
+  const { ridgeAcross, ridgeHeight: ridgeAbove } = gableProfile(halfAcross, roof.pitchDeg, roof.pitchDegB)
+  const ridgeHeight = base + ridgeAbove
+  const [v0, v1] = sides.ends.map((overhang) => halfAlong + reachFromOutline(overhang))
+  const at = (u: number, v: number): Vec2 => ({ x: centre.x + across.x * u + axis.x * v, z: centre.z + across.z * u + axis.z * v })
+  const offset = centre.x * across.x + centre.z * across.z
+  return ([-1, 1] as const).map((s, i) => {
+    const pitch = ((i === 0 ? roof.pitchDeg : roof.pitchDegB) * Math.PI) / 180
+    const tan = Math.tan(pitch)
+    const reach = halfAcross + reachFromOutline(sides.eaves[i])
+    // Its top is ridgeHeight at the ridge, falling `tan` per metre across, away from it.
+    const g = { x: -s * across.x * tan, z: -s * across.z * tan }
+    const h = ridgeHeight + s * (ridgeAcross + offset) * tan
+    const polygon = s < 0 ? [at(-reach, -v0), at(ridgeAcross, -v0), at(ridgeAcross, v1), at(-reach, v1)] : [at(ridgeAcross, -v0), at(reach, -v0), at(reach, v1), at(ridgeAcross, v1)]
+    return { polygon, h, g, drop: SLOPE_THICKNESS / Math.cos(pitch) }
+  })
+}
+
+/** v17: the plane faces a dormer can stand on: a gable's two slopes, a shed's, butterfly's, hip's or mansard's faces; null for a flat roof or a cone. */
+export function roofPlaneFaces(roof: RoofShape, top = WALL_HEIGHT): SlopeFace[] | null {
+  if (drawnStyle(roof) === 'gable') return gableSlopeFaces(roof, top)
+  return pitchedPiecesOf(roof, top)?.faces ?? null
+}
+
+/** v17: a gable whose slopes have dormers' footprints taken out: its slopes as plane slabs with holes, its ends as before. */
+function holedGable(roof: RoofShape, build: RoofBuild & { top: number }, holes: readonly Vec2[][]): { slopes: Triangle[][]; ends: GableEnd[] } {
+  const { ends } = gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
+  return { slopes: gableSlopeFaces(roof, build.top).flatMap((face) => holedSolids(face, holes)), ends }
 }
 
 /**
@@ -508,6 +574,8 @@ export function drawnStyle(roof: Pick<RoofShape, 'style' | 'nodes' | 'bulges'>):
   }
   // v15: a hip needs its skeleton; an outline that cannot carry one (a curve, two points together) draws flat.
   if (roof.style === 'hip') return hipFits(roof.nodes, roof.bulges) ? 'hip' : 'flat'
+  // v17: a mansard stands on any outline a hip does (SPEC v17 rule 11).
+  if (roof.style === 'mansard') return hipFits(roof.nodes, roof.bulges) ? 'mansard' : 'flat'
   return 'flat'
 }
 
@@ -534,13 +602,19 @@ export function roofGeometry(
   supports?: readonly number[],
   /** v15: the "up to roof" walls of the roof's level (raisedRuns); left out, none */
   raised?: readonly RaisedRun[],
+  /** v17: the plan footprints of the roof's dormers (dormerFootprints), taken out of its slopes; left out, none */
+  holes: readonly Vec2[][] = [],
 ): BufferGeometry {
   const style = drawnStyle(roof)
   const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, raised }
+  if (style === 'gable' && holes.length) {
+    const { slopes, ends } = holedGable(roof, build, holes)
+    return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])
+  }
   if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
   const pieces = pitchedPiecesOf(roof, top)
   if (pieces) {
-    const { slopes, ends } = pitchedSolids(pieces, raised)
+    const { slopes, ends } = pitchedSolids(pieces, raised, holes)
     return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])
   }
   if (style === 'cone') return coneRoofGeometry(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, build)
@@ -564,13 +638,25 @@ export interface RoofCutPiece {
  * the slope's finish; and its two ends, which are only a wall end's two faces, closed here along their outline
  * by faces that are not drawn, each opened in the end's finish.
  */
-export function roofCutPieces(roof: RoofShape, drawn: BufferGeometry, top = WALL_HEIGHT, raised?: readonly RaisedRun[]): RoofCutPiece[] {
+export function roofCutPieces(
+  roof: RoofShape,
+  drawn: BufferGeometry,
+  top = WALL_HEIGHT,
+  raised?: readonly RaisedRun[],
+  /** v17: the dormers' footprints, as roofGeometry takes them */
+  holes: readonly Vec2[][] = [],
+): RoofCutPiece[] {
   const style = drawnStyle(roof)
   if (style === 'flat') return [{ solid: drawn, faceGroup: SLAB_TRIM }]
   if (style === 'cone') return [{ solid: drawn, faceGroup: GABLE_SLOPES }]
   // v15: a shed, butterfly or hip is a solid per slope and one per strip of its ends, as a gable is.
   const pitched = pitchedPiecesOf(roof, top)
-  const { slopes, ends } = pitched ? pitchedSolids(pitched, raised) : gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, { ...roof, top, raised })
+  const gable = { ...roof, top, raised }
+  const { slopes, ends } = pitched
+    ? pitchedSolids(pitched, raised, holes)
+    : holes.length
+      ? holedGable(roof, gable, holes)
+      : gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, gable)
   return [
     ...slopes.map((slope) => ({ solid: buildGeometry(slope), faceGroup: GABLE_SLOPES })),
     ...ends.map((end) => ({ solid: uprightFaceUVs(buildGeometry([...end.faces, ...endClosing(end)]), GABLE_ENDS), faceGroup: GABLE_ENDS, hiddenGroup: GABLE_END_CLOSING })),
@@ -600,7 +686,7 @@ function endClosing({ outer, inner }: GableEnd): Triangle[] {
 export function styleFits(style: RoofStyle, nodes: readonly Vec2[], bulges: readonly number[]): boolean {
   if (style === 'flat') return true
   if (style === 'cone') return circleOf(nodes, bulges) !== null
-  if (style === 'hip') return hipFits(nodes, bulges)
+  if (style === 'hip' || style === 'mansard') return hipFits(nodes, bulges)
   // A gable, a shed and a butterfly all stand on a rectangle.
   return isStraightRectangle(nodes, bulges)
 }

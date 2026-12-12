@@ -64,15 +64,16 @@ describe('the roof styles on offer', () => {
       ['Flat', true],
       ['Gable', true],
       ['Hip', true],
+      ['Mansard', true],
       ['Shed', true],
       ['Butterfly', true],
       ['Cone', false],
     ])
   })
 
-  it('offers only flat and hip for an L', () => {
+  it('offers only flat, hip and mansard for an L', () => {
     select({ style: 'flat', nodes: [...rectangle.slice(0, 2), { x: 4, z: 1 }, { x: 2, z: 1 }, { x: 2, z: 3 }, { x: 0, z: 3 }], bulges: [0, 0, 0, 0, 0, 0], overhangs: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3] })
-    expect(styles(html(SelectedRoofOptions)).filter(([, can]) => can).map(([label]) => label)).toEqual(['Flat', 'Hip'])
+    expect(styles(html(SelectedRoofOptions)).filter(([, can]) => can).map(([label]) => label)).toEqual(['Flat', 'Hip', 'Mansard'])
   })
 
   it('shows a shed its High side, edge by edge, and the roof tool every style', () => {
@@ -83,6 +84,6 @@ describe('the roof styles on offer', () => {
     select({})
     expect(html(SelectedRoofOptions)).not.toContain('High side')
     useUI.setState({ tool: 'roof' } as never)
-    expect(styles(html(RoofOptions)).map(([label]) => label)).toEqual(['Flat', 'Gable', 'Hip', 'Shed', 'Butterfly', 'Cone'])
+    expect(styles(html(RoofOptions)).map(([label]) => label)).toEqual(['Flat', 'Gable', 'Hip', 'Mansard', 'Shed', 'Butterfly', 'Cone'])
   })
 })

@@ -1,5 +1,6 @@
 // What dragging each handle of a selected roof means. Pure: the components turn the
 // pointer into a ray or a point, and these say what the roof becomes.
+import { MANSARD_OVERHANG_MAX } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { levelTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
@@ -58,10 +59,11 @@ export const withBulge = (roof: RoofShape, index: number, bulge: number): RoofSh
 })
 
 /** The roof with edge `index`'s overhang changed; a cone has one overhang, so every edge takes it. */
-export const withOverhang = (roof: RoofShape, index: number, overhang: number): RoofShape => ({
-  ...roof,
-  overhangs: roof.overhangs.map((old, i) => (roof.style === 'cone' || i === index ? overhang : old)),
-})
+export const withOverhang = (roof: RoofShape, index: number, overhang: number): RoofShape => {
+  // v17: a mansard's overhang stays small, so the steep slope stays under the break (SPEC v17 rule 11).
+  const value = roof.style === 'mansard' ? Math.min(overhang, MANSARD_OVERHANG_MAX) : overhang
+  return { ...roof, overhangs: roof.overhangs.map((old, i) => (roof.style === 'cone' || i === index ? value : old)) }
+}
 
 /** The roof with one gable slope's pitch changed: side 0 is slope A (`pitchDeg`), 1 is slope B. */
 export const withSlopePitch = (roof: RoofShape, side: 0 | 1, pitchDeg: number): RoofShape =>

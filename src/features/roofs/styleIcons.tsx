@@ -3,12 +3,6 @@ import type { ReactNode } from 'react'
 import type { RoofStyle } from '../../core/types'
 import { Icon } from '../../hud/Icon'
 
-// A mansard's picture is the hip's until track R draws its own (SPEC v17 rule 11).
-const HIP_ICON = (
-  <Icon>
-    <path d="m3 12 5-6h8l5 6zM6 12v7h12v-7" />
-  </Icon>
-)
 
 const roofStyleIcons: Record<RoofStyle, ReactNode> = {
   flat: (
@@ -26,8 +20,17 @@ const roofStyleIcons: Record<RoofStyle, ReactNode> = {
       <path d="m4 13 8-9 8 9M6 13v6h12v-6" />
     </Icon>
   ),
-  hip: HIP_ICON,
-  mansard: HIP_ICON,
+  hip: (
+    <Icon>
+      <path d="m3 12 5-6h8l5 6zM6 12v7h12v-7" />
+    </Icon>
+  ),
+  // v17: steep sides up to the break, a shallow top above it.
+  mansard: (
+    <Icon>
+      <path d="m4 12 2-6 4-1h4l4 1 2 6zM6 12v7h12v-7" />
+    </Icon>
+  ),
   shed: (
     <Icon>
       <path d="m3 11 18-5M6 10.2V19h12V7.1" />
