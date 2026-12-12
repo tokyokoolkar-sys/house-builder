@@ -13,9 +13,7 @@ import { GroupGhost } from './GroupGhost'
 import { doubleClick, type FirstPress } from './placing/doubleClick'
 import { groupOffset } from './placing/offset'
 import { planPoint, rayAt } from './placing/ray'
-
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
+import { clickSlop } from '../core/pointer'
 
 interface Pointer {
   clientX: number
@@ -57,7 +55,7 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
       event.stopPropagation()
       if (event.type === 'pointerdown') down = event
       if (event.type !== 'click' || !down) return
-      if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > CLICK_SLOP_PX) return
+      if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > clickSlop()) return
       const at = offsetAt(event)
       if (at && commitClip(verb, clip, { centre: { x: 0, z: 0 }, offset: at }, { freshIds: true, levels })) cancelPlacing()
     }

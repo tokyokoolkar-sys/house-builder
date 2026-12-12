@@ -17,9 +17,8 @@ import { Railing } from './RailingMeshes'
 import { useVoidDrag, type NodeHandlers } from './useVoidDrag'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
+import { clickSlop } from '../../core/pointer'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const HANDLE_RADIUS = 0.16
 const HANDLE_HOVER_SCALE = 1.35
 const HANDLE_Y = FLOOR_Y + 0.02
@@ -33,7 +32,7 @@ const noRaycast = () => null
 function PickSurface({ id, nodes }: { id: Id; nodes: readonly Vec2[] }) {
   const geometry = useFloorGeometry(nodes, PICK_Y)
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     // The ground would otherwise clear the selection again.
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'void', id })

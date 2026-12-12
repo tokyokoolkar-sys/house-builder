@@ -49,6 +49,7 @@ export function Scene() {
   const content = useRef<Group>(null)
   return (
     <Canvas
+      className="scene-canvas"
       // 'percentage' is PCFShadowMap, which three softens with shadow.radius.
       shadows="percentage"
       dpr={[1, 1.75]}

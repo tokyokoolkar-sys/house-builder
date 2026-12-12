@@ -16,9 +16,8 @@ import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '
 import { curveLength, curvePointAt } from '../walls'
 import { bendFloorEdge, floorBulges } from './floorOutline'
 import { handlePlaneY } from './platformGeometry'
+import { clickSlop } from '../../core/pointer'
 
-/** a press that travelled no further than this is a click (or half a double-click), not a drag */
-const CLICK_SLOP_PX = 4
 export const BEND_LABEL = 'Bend floor edge'
 
 export interface EdgeBend {
@@ -101,7 +100,7 @@ export function useEdgeBend(floor: FloorShape, enabled: boolean) {
       if (!held || !now || held.index !== index) return
       event.stopPropagation()
       if (!(event.buttons & 1)) return now.end(false)
-      now.moved ||= Math.hypot(event.clientX - now.from.x, event.clientY - now.from.y) > CLICK_SLOP_PX
+      now.moved ||= Math.hypot(event.clientX - now.from.x, event.clientY - now.from.y) > clickSlop()
       if (!now.moved) return
       const { doc } = useHouse.getState()
       const y = handlePlaneY(doc, floor)

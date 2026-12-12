@@ -12,12 +12,13 @@ import { useUI } from '../../core/ui'
 import { useView } from '../../core/view'
 import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
-import { beginFurnitureDrag, CLICK_SLOP_PX, dragFurnitureTo, endFurnitureDrag, pastClickSlop, useFurnitureDrag } from './furnitureDrag'
+import { beginFurnitureDrag, dragFurnitureTo, endFurnitureDrag, pastClickSlop, useFurnitureDrag } from './furnitureDrag'
 import { furnitureGeometry } from './furnitureGeometry'
 import { pieceRaycast } from './furniturePick'
 import { isPlant, PLANT_MATERIAL } from './plants'
 import { defaultFurnitureFinish } from './furnitureKinds'
 import { furnitureLift, furnitureYaw } from './furniturePose'
+import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
 /** Re-levelled to the press's height on every move, so the grip stays where it was taken. */
@@ -40,7 +41,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const pickBody = useMemo(() => pieceRaycast(drawn), [drawn.kind, drawn.width, drawn.depth, drawn.height]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'furniture', id: piece.id })
   }

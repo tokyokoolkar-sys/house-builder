@@ -663,3 +663,8 @@ body {
   flex: 0 0 auto;
   min-width: 44px;
 }
+
+/* A finger on the scene drives the camera or a tool, never the page (SPEC v20 rule 9). */
+.scene-canvas {
+  touch-action: none;
+}

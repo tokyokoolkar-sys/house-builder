@@ -30,9 +30,8 @@ import { isOpeningRepeat } from './members'
 import { JoinCopies } from '../shapes/join/JoinCopies'
 import { useUnionedCopies } from '../shapes/join/unionedCopies'
 import { recordsOf } from '../../core/collections'
+import { clickSlop } from '../../core/pointer'
 
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 const noRaycast = () => null
 /** as ShapeMeshes: faces meeting at more than this show a hard edge */
 const CREASE_ANGLE = Math.PI / 6
@@ -52,7 +51,7 @@ function useCopyEvents(repeatId: Id, levelId: Id) {
   const tool = useUI((s) => s.tool)
   const live = (tool === 'select' || tool === 'paint') && place.relation !== 'above'
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'repeat', id: repeatId })
   }

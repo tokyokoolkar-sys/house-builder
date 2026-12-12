@@ -19,8 +19,7 @@ import { onWallOf, pushed, pushShape, pushValue } from './push'
 import { PushArrow } from './PushArrow'
 import { ShapeGhost } from './ShapeGhost'
 import { slid, slideGrip, type SlideGrip } from './slide'
-
-const CLICK_SLOP_PX = 4
+import { clickSlop } from '../../core/pointer'
 
 function PrismPush({ shape }: { shape: FreeShape }) {
   const doc = useHouse((s) => s.doc)
@@ -119,7 +118,7 @@ function SlideBody({ shape }: { shape: Attached }) {
     event.stopPropagation()
     if (!(event.buttons & 1) || useHouse.getState().doc !== current.doc) return current.end(false)
     if (!current.moved) {
-      if (Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) <= CLICK_SLOP_PX) return
+      if (Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) <= clickSlop()) return
       current.moved = true
       setCutDragging(true)
     }

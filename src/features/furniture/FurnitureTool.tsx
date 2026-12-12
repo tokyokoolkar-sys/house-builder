@@ -13,9 +13,7 @@ import { useFurnitureGhost } from './furnitureGhostStore'
 import { newFurniture, normalDeg } from './furnitureKinds'
 import { snapWithTurn, type TurnMemory } from './furniturePlace'
 import { pickFurniture, useFurnitureTool } from './furnitureToolStore'
-
-/** A left click that travelled further than this was a camera drag, not a placement. */
-const CLICK_SLOP_PX = 4
+import { clickSlop } from '../../core/pointer'
 
 /**
  * The tool's turn: `free` where no wall is in reach, `snap` the user's own turn from the facing a wall gives (kept
@@ -76,7 +74,7 @@ export function FurnitureTool() {
   const pointer = useGroundPointer(active.base, {
     onMove: (point) => showGhost(point),
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       const piece = ghostAt(point)
       if (!piece) return
       useHouse.getState().commit('Place furniture', (draft) => void (draft.furniture[piece.id] = piece))

@@ -29,9 +29,8 @@ import { WaterSurface } from './WaterSurface'
 import { waterLevel } from './water'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
+import { clickSlop } from '../../core/pointer'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const HANDLE_RADIUS = 0.16
 const HANDLE_HOVER_SCALE = 1.35
 /** the bend handle at an edge's middle: a sphere, as a roof edge's is */
@@ -202,7 +201,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
 
   // Under any other tool the floor stays silent, so the press reaches the ground.
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'floor', id: floor.id })
   }

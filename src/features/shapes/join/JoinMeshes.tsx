@@ -15,11 +15,12 @@ import { eventSnapRadius } from '../../snapping'
 import { wallMaterial } from '../../walls/materials'
 import { useCutGeometry } from '../cut/useCut'
 import { shapePose } from '../geometry'
-import { beginShapeMove, CLICK_SLOP_PX, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from '../shapeDrag'
+import { beginShapeMove, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from '../shapeDrag'
 import { needJoinLibrary, setJoinFailed, useJoinState } from './joinStore'
 import { keyOf, unionGroups } from './joins'
 import { displayGeometry } from './solidDraw'
 import { placedParts, unionOf } from './unionOf'
+import { clickSlop } from '../../../core/pointer'
 
 const noRaycast = () => null
 const IDENTITY = new Matrix4()
@@ -72,7 +73,7 @@ function JoinMesh({ join, members }: { join: Id; members: readonly FreeShape[] }
   const selection = { kind: 'shape', id: first.id } as const
   // A click on any member selects all of them (SPEC v16 rule 17), as a group selection does.
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelected(members.map((shape): Selection => ({ kind: 'shape', id: shape.id })))
   }

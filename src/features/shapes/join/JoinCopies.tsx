@@ -13,11 +13,11 @@ import { virtualId } from '../../../core/virtual'
 import { isHidden } from '../../../core/visibility'
 import { wallMaterial } from '../../walls/materials'
 import { useCutGeometry } from '../cut/useCut'
-import { CLICK_SLOP_PX } from '../shapeDrag'
 import { needJoinLibrary, setJoinFailed, useJoinState } from './joinStore'
 import { copyPoses, repeatCopyPlan, type RepeatJoin, type RepeatJoinCopy } from './repeatJoins'
 import { displayGeometry } from './solidDraw'
 import { placedParts, unionOf } from './unionOf'
+import { clickSlop } from '../../../core/pointer'
 
 const noRaycast = () => null
 const IDENTITY = new Matrix4()
@@ -54,7 +54,7 @@ function CopyUnion({ repeatId, group, copy }: { repeatId: Id; group: RepeatJoin;
   const live = tool === 'select' || tool === 'paint'
   // Selecting tools only; a click selects the repeat, as a copy's click does.
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'repeat', id: repeatId })
   }

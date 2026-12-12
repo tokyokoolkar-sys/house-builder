@@ -11,13 +11,12 @@ import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
 import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, pixelsPerMetre } from './handleLook'
+import { clickSlop } from '../core/pointer'
 
 /** how long an arrow is on screen, whatever the distance */
 export const ARROW_PX = 40
 /** how far clear of their object a roof's, a floor's and a void's handles start, on screen (gapPx) */
 export const HANDLE_GAP_PX = 14
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 /** the arrow in its own units (1 long: the two lengths add up to it), pointing up +y from its tail at the origin */
 const SHAFT_LENGTH = 0.58
 const SHAFT_RADIUS = 0.11
@@ -195,7 +194,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
     if (!(event.buttons & 1)) return current.end(false)
     // Undone, loaded or changed some other way mid-drag: the value it began from may not be there any more.
     if (useHouse.getState().doc !== current.doc) return current.end(false)
-    current.moved ||= Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) > CLICK_SLOP_PX
+    current.moved ||= Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) > clickSlop()
     if (!current.moved) return
     const t = alongLine(event.ray.origin, event.ray.direction, current.line.at, current.line.direction)
     if (t === null) return

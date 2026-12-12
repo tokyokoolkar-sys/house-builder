@@ -13,13 +13,12 @@ import { turnDegrees } from '../../scene/group/math'
 import { TurnRing } from '../../scene/group/TurnRing'
 import { angleOnRing, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing } from './rings'
 import { endShapeDrag, previewShape } from './shapeDrag'
+import { clickSlop, touchScale } from '../../core/pointer'
 
 /** how near the pointer has to be to a ring to take hold of it, as for the group's ring */
 const RING_REACH_PX = 8
 /** the ring is measured on screen as this many straight pieces */
 const RING_STEPS = 64
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 /**
  * Seen this edge-on or more (the cosine between the view and the ring's axis), a ring is close to a line on screen
  * and the pointer's point on its plane runs off to the horizon: it then turns by the pointer's travel along it.
@@ -104,7 +103,7 @@ function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
         const { size } = get()
         const pointer = onScreen(raycaster.ray.at(1, new Vector3()), camera, size)
         const near = pointer && nearestOnScreen(ring, basis, camera, size, pointer)
-        if (!near || near.pixels > RING_REACH_PX) return
+        if (!near || near.pixels > RING_REACH_PX * touchScale()) return
         intersects.push({ distance: near.pixels / 1e5, point: ringPoint(ring, basis, near.t), object: this })
       },
     [get, ring, basis],
@@ -167,7 +166,7 @@ function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
     if (!current) return
     // The button is no longer down (the release went unseen), or the house changed under the turn: give it up.
     if (!(event.buttons & 1) || useHouse.getState().doc !== current.doc) return current.end(false)
-    current.moved ||= Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) > CLICK_SLOP_PX
+    current.moved ||= Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) > clickSlop()
     if (!current.moved) return
     let angle: number
     if (current.tangent) {

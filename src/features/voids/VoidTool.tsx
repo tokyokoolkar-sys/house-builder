@@ -15,9 +15,8 @@ import { previewMaterial } from '../floors/materials'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from '../floors/shape'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { addVoid, GROUND_REFUSAL } from './voidEdits'
+import { clickSlop } from '../../core/pointer'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const NODE_RADIUS = 0.12
 const CURSOR_RADIUS = 0.07
 /** above the floors, so the preview is never hidden under them */
@@ -74,7 +73,7 @@ export function VoidTool() {
       ctrl.current = event.nativeEvent.ctrlKey
     },
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       // The ground has no slab to cut.
       if (currentLevel().index === 0) {
         useUI.getState().toast(GROUND_REFUSAL)

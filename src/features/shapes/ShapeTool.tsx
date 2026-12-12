@@ -21,9 +21,8 @@ import { ShapeGhost } from './ShapeGhost'
 import { newShape, placeShape } from './shapeRules'
 import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
 import { placeWallBox, placeWallPreset, wallPresetShape, wallSnapBox } from './wallSnap'
+import { clickSlop } from '../../core/pointer'
 
-/** A left click that travelled further than this was a camera drag, not a placement. */
-const CLICK_SLOP_PX = 4
 const GHOST_ID = 'shape-tool-ghost'
 
 /** Where the pointer is: over a wall of the active level (`y` from its floor), or over the ground, and its ray. */
@@ -120,7 +119,7 @@ export function ShapeTool() {
     show(placing(sample, active.id, tool.kind, tool.mode, standAt))
   }
   const click = (sample: Sample, travelled: number) => {
-    if (travelled > CLICK_SLOP_PX) return
+    if (travelled > clickSlop()) return
     const { kind: chosen, mode, preset } = useShapeTool.getState()
     if (preset) {
       if (sample.hit) placeWallPreset(sample.hit, preset)

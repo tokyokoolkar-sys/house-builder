@@ -19,11 +19,12 @@ import { useCutFailed } from './cut/cutStore'
 import { shapeCutKey } from './cut/targets'
 import { CUT_FAILED_EDGE, useCutGeometry } from './cut/useCut'
 import { shapeLocalGeometry, shapePose, type ShapeSolid } from './geometry'
-import { beginShapeMove, CLICK_SLOP_PX, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from './shapeDrag'
+import { beginShapeMove, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from './shapeDrag'
 import { eventSnapRadius } from '../snapping'
 import { displayGeometry } from './join/solidDraw'
 import { useJoinFailed, useJoinState } from './join/joinStore'
 import { keyOf, unionGroups } from './join/joins'
+import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
 /** a cut's ghost outlines only its real edges, not a curve's facets */
@@ -77,7 +78,7 @@ function ShapeMesh({ shape, joined }: { shape: FreeShape; joined: boolean }) {
   if (place.relation === 'above' || hidden || joined || (cut && !ghostShown)) return null
 
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'shape', id: shape.id })
   }

@@ -24,9 +24,8 @@ import { newRoof, roomAt, roofOutlineOfRoom } from './room'
 import { useRoofDraft } from './roofDraft'
 import { RoofPreview } from './RoofPreview'
 import { toolChoices, useToolChoices } from './toolChoices'
+import { clickSlop } from '../../core/pointer'
 
-/** A left click that travelled further than this was a drag, not a placement. */
-const CLICK_SLOP_PX = 4
 const NODE_RADIUS = 0.11
 const GUIDE_COLOR = '#5c4d3e'
 const noRaycast = () => null
@@ -88,7 +87,7 @@ function PointsTool() {
       if (!current || !sameSpot(current, next)) setCursor(next)
     },
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       const draft = useRoofDraft.getState()
       // Judged after snapping, so a click near the first node closes it the way the grid would place it.
       const snapped = snapAt(point, event)
@@ -211,7 +210,7 @@ function RoomTool() {
   // Rooms are picked on the plane of the active level's top, whatever the roof's base offset.
   const pointer = useGroundPointer(top, {
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       const room = roomAt(point, rooms)
       if (room) addRoof('Roof room', roofOutlineOfRoom(room.outline))
     },

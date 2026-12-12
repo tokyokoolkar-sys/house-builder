@@ -24,9 +24,8 @@ import { roomFloorHeights } from './platformGeometry'
 import { slabOutline, tallInto } from './slab'
 import { SlabMesh } from './SlabMesh'
 import { pickData } from '../../core/pick'
+import { clickSlop } from '../../core/pointer'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const noRaycast = () => null
 
 /** Each room's floor height above its level's floor: an inner room's a hair over the outer one's (roomFloorHeights). */
@@ -49,7 +48,7 @@ function useRoomPick(levelId: Id): RoomPick {
   // The measure tool reads its own rays against the floor (SPEC v14 rule 12); a click still selects only under select.
   const measuring = useUI((s) => s.tool === 'measure')
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     selectRoomAt(useHouse.getState().doc, levelId, { x: event.point.x, z: event.point.z })
   }

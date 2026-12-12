@@ -6,15 +6,13 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, Stair, Vec2 } from '../../core/types'
 import { withStanding } from './landing'
 import { fitAt, snapStairFoot, stairProblem } from './stairRules'
+import { clickSlop } from '../../core/pointer'
 
 /** Where a drag's pointer sits for the stair to catch on walls: its reach in metres, and Ctrl (SPEC v11 Q11). */
 export interface StairSnap {
   radius: number
   ctrlKey?: boolean
 }
-
-/** A left press that travelled no further than this is a click, not a drag. */
-export const CLICK_SLOP_PX = 4
 
 export interface StairDrag {
   /** the stair as it is drawn right now */
@@ -51,7 +49,7 @@ export function beginStairDrag(stair: Stair, press: ThreeEvent<PointerEvent>): v
 
 /** False until the pointer has travelled past the click slop: a press that barely moves is a click. */
 export function pastClickSlop(drag: StairDrag, event: { clientX: number; clientY: number }): boolean {
-  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > CLICK_SLOP_PX
+  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > clickSlop()
 }
 
 /**
