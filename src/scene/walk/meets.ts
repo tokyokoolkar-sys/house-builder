@@ -199,7 +199,8 @@ function wallParts(view: HouseDoc, surfaces: readonly Solid[], cuts: readonly Cu
     const doorways = (byWall.get(wall.id) ?? []).flatMap((opening) => doorwayOf(view, wall, opening, surfaces) ?? [])
     // The hole runs down to the wall's bottom; what is under a raised sill is a step instead.
     const holes = doorways.map(({ opening }) => ({ ...opening, sill: 0, height: opening.sill + opening.height }))
-    for (const doorway of doorways) if (doorway.opening.sill > 1e-6) steps.push(threshold(wall, bottom, doorway))
+    // The strip under a raised sill is wall on screen, cut as the wall is; what a cut leaves of it is still a step.
+    for (const doorway of doorways) if (doorway.opening.sill > 1e-6) steps.push(...cutSolid(threshold(wall, bottom, doorway), cuts))
     for (const band of bands.get(wall.id) ?? []) {
       for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom)) {
         for (const part of cutSolid(solid(prism.corners, bottom + prism.bottom, bottom + prism.top), cuts)) {

@@ -35,6 +35,20 @@ export interface CutPiece extends Solid {
   under?: true
 }
 
+/**
+ * The precision a cut is read to (m). The cutter's solid is float32, so a cut drawn to end on a wall face, at the floor,
+ * or WALKER_HEIGHT up reads a few nanometres off. Every number of a prism and of the clipper's pieces is snapped to
+ * this grid, and a piece thinner than it is no piece.
+ */
+export const CUT_GRID = 1e-6
+/** to the grid, as the nearest double to its decimal (so 1.8 reads 1.8, not 1.8000000000000003) */
+const PER_M = Math.round(1 / CUT_GRID)
+const snap = (v: number) => Math.round(v * PER_M) / PER_M + 0
+const snapped = (p: Vec2): Vec2 => ({ x: snap(p.x), z: snap(p.z) })
+
+/** How many times the clipper gave up on a solid and a cut (that solid was left whole); for tests and debugging. */
+export const cutFailures = { count: 0 }
+
 /** The convex hull of points on the plan (Andrew's monotone chain), counter-clockwise in x, z. */
 function hull(points: Vec2[]): Vec2[] {
   const sorted = [...points].sort((p, q) => p.x - q.x || p.z - q.z)
@@ -63,30 +77,55 @@ export function cutPrisms(doc: HouseDoc): CutPrism[] {
   found = cuttersFor(doc).flatMap((cutter) => {
     const position = cutter.geometry.getAttribute('position')
     const points: Vec2[] = []
-    for (let i = 0; i < position.count; i++) points.push({ x: position.getX(i), z: position.getZ(i) })
+    for (let i = 0; i < position.count; i++) points.push(snapped({ x: position.getX(i), z: position.getZ(i) }))
     const outline = hull(points)
     if (outline.length < 3) return []
     const { min, max } = cutter.box
-    return [{ outline, bottom: min.y, top: max.y, minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z }]
+    return [{ outline, bottom: snap(min.y), top: snap(max.y), minX: snap(min.x), maxX: snap(max.x), minZ: snap(min.z), maxZ: snap(max.z) }]
   })
   prisms.set(doc, found)
   return found
 }
 
-const ring = (points: readonly Vec2[]) => points.map((p): [number, number] => [p.x, p.z])
+const ring = (points: readonly Vec2[]) => points.map((p): [number, number] => [snap(p.x), snap(p.z)])
 const asPolygon = (solid: Solid): Polygon => [ring(solid.outline), ...solid.holes.map(ring)]
 const SLIVER = 1e-8
 
-/** The clipper's pieces as outlines with holes (its rings repeat their first point). */
+/**
+ * Whether a ring has width: its area over half its perimeter (a strip's width, near enough) is at least CUT_GRID. A
+ * film along an edge has next to no area however long it is, so area alone cannot tell it.
+ */
+function hasWidth(points: readonly Vec2[]): boolean {
+  if (points.length < 3) return false
+  let perimeter = 0
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length]
+    perimeter += Math.hypot(q.x - p.x, q.z - p.z)
+  })
+  const surface = Math.abs(signedArea(points))
+  return surface > SLIVER && (2 * surface) / perimeter >= CUT_GRID
+}
+
+/** The clipper's pieces as outlines with holes (its rings repeat their first point), snapped to the grid. */
 function pieces(result: MultiPolygon): { outline: Vec2[]; holes: Vec2[][] }[] {
-  const back = (r: [number, number][]) => r.slice(0, -1).map(([x, z]) => ({ x, z }))
+  const back = (r: [number, number][]) => {
+    const points: Vec2[] = []
+    for (const [x, z] of r.slice(0, -1)) {
+      const p = snapped({ x, z })
+      const last = points.at(-1)
+      if (!last || last.x !== p.x || last.z !== p.z) points.push(p)
+    }
+    if (points.length > 1 && points[0].x === points.at(-1)!.x && points[0].z === points.at(-1)!.z) points.pop()
+    return points
+  }
   return result
-    .map(([outer, ...inner]) => ({ outline: back(outer), holes: inner.map(back).filter((h) => Math.abs(signedArea(h)) > SLIVER) }))
-    .filter(({ outline }) => outline.length >= 3 && Math.abs(signedArea(outline)) > SLIVER)
+    .map(([outer, ...inner]) => ({ outline: back(outer), holes: inner.map(back).filter(hasWidth) }))
+    .filter(({ outline }) => hasWidth(outline))
 }
 
 const reaches = (s: Solid, c: CutPrism) => !(c.maxX <= s.minX || c.minX >= s.maxX || c.maxZ <= s.minZ || c.minZ >= s.maxZ)
-const EPS = 1e-9
+/** a piece less tall than this is none */
+const EPS = CUT_GRID
 
 /** One solid less one cut: the same solid when the cut misses it. */
 function cutOnce(solid: CutPiece, cut: CutPrism, rule: CutRule): CutPiece[] {
@@ -107,7 +146,8 @@ function cutOnce(solid: CutPiece, cut: CutPrism, rule: CutRule): CutPiece[] {
     beside = polygonClipping.difference(subject, knife)
     inside = polygonClipping.intersection(subject, knife)
   } catch {
-    // The clipper gave up on this pair: the solid stays whole rather than vanish.
+    // The clipper gave up on this pair: the solid stays whole rather than vanish, and it is counted.
+    cutFailures.count++
     return [solid]
   }
   const out: CutPiece[] = pieces(beside).map((p) => ({ ...area(p.outline, p.holes), bottom: solid.bottom, top: solid.top, ...(solid.under ? { under: true } : {}) }))

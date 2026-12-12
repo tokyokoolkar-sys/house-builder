@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { emptyDoc } from '../../core/doc'
-import { WALKER_RADIUS } from '../../core/constants'
+import { STEP_UP, WALKER_HEIGHT, WALKER_RADIUS } from '../../core/constants'
 import type { FreeShape, HouseDoc, Vec2 } from '../../core/types'
 import { arcLength, pointAt } from '../../features/walls/arc'
-import { cutSolid } from './cuts'
+import { cutPrisms, cutSolid } from './cuts'
+import { meetings } from './meets'
 import { area } from './plan'
 import { walkStep, walkWorld, type WalkInput, type WalkState } from './walker'
 
@@ -134,5 +135,75 @@ describe('the walker and cuts (SPEC v14 rule 10, "Cuts")', () => {
     const parts = cutSolid(solid, [far])
     expect(parts).toHaveLength(1)
     expect(parts[0]).toBe(solid)
+  })
+})
+
+describe('the walker and cuts: float noise and thresholds', () => {
+  /** An upper drawn floor with a 4 m wall on it along x at z 0. */
+  function upperWall(): HouseDoc {
+    const doc = upper()
+    doc.walls.u = { id: 'u', levelId: 'l1', a: { x: -2, z: 0 }, b: { x: 2, z: 0 }, bulge: 0, finish: { left: finish, right: finish } }
+    return doc
+  }
+  const atUpperWall = (doc: HouseDoc) => walk(doc, at(0, 3.2, 1.5, towards(0, -1)), forward, 3)
+
+  it('leaves no film of wall where a cut ends exactly on the wall face', () => {
+    const doc = house()
+    doc.walls.w = { ...doc.walls.w, a: { x: -5, z: 0.1 }, b: { x: 5, z: 0.1 } }
+    // Its +z face is the wall's at z 0.175, which its float32 solid reads a hair short of.
+    const holed = withCuts(doc, cut('f', { x: 0, z: (-1 + 0.175) / 2 }, { x: 6, y: 2.3, z: 1.175 }))
+    expect(walk(holed, at(0, 0, -1.5, towards(0, 1)), forward, 3).position.z).toBeGreaterThan(1)
+    expect(meetings(holed).blockers.filter((b) => b.maxZ - b.minZ < 1e-4 || b.maxX - b.minX < 1e-4)).toEqual([])
+  })
+
+  it('is a doorway when the cut is exactly WALKER_HEIGHT tall, on the ground and on an upper level', () => {
+    expect(atWall(withCuts(house(), doorCut(0, WALKER_HEIGHT))).position.z).toBeLessThan(-1)
+    const holed = withCuts(upperWall(), cut('t', { x: 0, z: 0 }, { x: 1.2, y: WALKER_HEIGHT, z: 1 }, 0, 'l1'))
+    let highest = 0
+    const end = walk(holed, at(0, 3.2, 1.5, towards(0, -1)), forward, 3, (s) => (highest = Math.max(highest, s.position.y)))
+    expect(end.position.z).toBeLessThan(-1)
+    expect(highest).toBeCloseTo(3.2, 9)
+  })
+
+  it('leaves no piece thinner than a micrometre', () => {
+    const holed = withCuts(upperWall(), cut('t', { x: 0, z: 0 }, { x: 1.2, y: WALKER_HEIGHT, z: 1 }, 0, 'l1'), doorCut(0, WALKER_HEIGHT))
+    const { blockers, surfaces } = meetings(holed)
+    expect([...blockers, ...surfaces].filter((s) => s.top - s.bottom < 1e-6 && s.top > s.bottom - 1)).toEqual([])
+  })
+
+  it('steps over what a cut lifted exactly STEP_UP leaves, on the ground and on an upper level', () => {
+    expect(atWall(withCuts(house(), doorCut(STEP_UP))).position.z).toBeLessThan(-1)
+    expect(atUpperWall(withCuts(upperWall(), cut('s', { x: 0, z: 0 }, { x: 1.2, y: 2.3, z: 1 }, STEP_UP, 'l1'))).position.z).toBeLessThan(-1)
+  })
+
+  it('cuts the threshold under a raised door as it cuts the wall', () => {
+    const doc = house()
+    doc.openings.o = { id: 'o', wallId: 'w', offset: 5, width: 1, height: 2.1, sill: 0.2, flip: false } as HouseDoc['openings'][string]
+    let plain = 0
+    walk(doc, at(0, 0, 1.5, towards(0, -1)), forward, 3, (s) => (plain = Math.max(plain, s.position.y)))
+    expect(plain).toBeCloseTo(0.2, 6)
+    let highest = 0
+    const end = walk(withCuts(doc, cut('t', { x: 0, z: 0 }, { x: 1.6, y: 2.5, z: 1 })), at(0, 0, 1.5, towards(0, -1)), forward, 3, (s) => (highest = Math.max(highest, s.position.y)))
+    expect(end.position.z).toBeLessThan(-1)
+    expect(highest).toBe(0)
+  })
+
+  it('snaps a prism to the micrometre', () => {
+    const [prism] = cutPrisms(withCuts(house(), doorCut(STEP_UP, WALKER_HEIGHT)))
+    expect([prism.bottom, prism.top, prism.minZ, prism.maxZ]).toEqual([STEP_UP, STEP_UP + WALKER_HEIGHT, -0.5, 0.5])
+  })
+
+  it('slides along a wall face past a small cut wholly inside the wall as it would without it', () => {
+    const slide = (doc: HouseDoc) => walk(doc, at(-2, 0, 0.33, towards(1, -0.05)), forward, 2.5).position
+    const holed = withCuts(house(), cut('c', { x: 0, z: 0 }, { x: 0.1, y: 2.3, z: 0.1 }))
+    expect(meetings(holed).blockers.some((b) => b.holes.length > 0)).toBe(true)
+    expect(slide(holed)).toEqual(slide(house()))
+  })
+
+  it('opens a wall where cuts meet it edge on edge: as thick as the wall, flush with a face, two sharing an edge', () => {
+    expect(atWall(withCuts(house(), cut('x', { x: 0, z: 0 }, { x: 1.2, y: 2.3, z: 0.15 }))).position.z).toBeLessThan(-1)
+    expect(atWall(withCuts(house(), cut('y', { x: 0, z: (1 - 0.075) / 2 }, { x: 1.2, y: 2.3, z: 1.075 }))).position.z).toBeLessThan(-1)
+    const two = withCuts(house(), cut('a', { x: -0.4, z: 0 }, { x: 0.8, y: 2.3, z: 1 }), cut('b', { x: 0.4, z: 0 }, { x: 0.8, y: 2.3, z: 1 }))
+    expect(atWall(two, 0).position.z).toBeLessThan(-1)
   })
 })
