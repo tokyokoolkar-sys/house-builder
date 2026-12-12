@@ -3,10 +3,9 @@
 // (oak and chalk when none). Under the select tool a click selects the room (v6).
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { Mesh } from 'three'
+import { Matrix4, Mesh, type BufferGeometry } from 'three'
 import { useShallow } from 'zustand/react/shallow'
-import { AUTO_FLOOR_Y, FLOOR_Y, GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
-import { signedArea } from '../../core/geometry'
+import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
 import { hasLevelAbove, levelTop, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall, WallFinish } from '../../core/types'
@@ -14,11 +13,13 @@ import { useUI } from '../../core/ui'
 import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
 import { useCutSheet } from '../shapes/cut/targets'
+import { useCutGeometry } from '../shapes/cut/useCut'
 import { useRooms, type Room } from '../walls'
-import { ceilingGeometry, holedFloorGeometry } from './ceilingGeometry'
+import { CEILING_REST, CEILING_SOLID_THICKNESS, ceilingGeometry, ceilingSolid, holedFloorGeometry } from './ceilingGeometry'
 import { pitsInRoom } from './groundPits'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
+import { roomFloorHeights } from './platformGeometry'
 import { slabOutline, tallInto } from './slab'
 import { SlabMesh } from './SlabMesh'
 import { pickData } from '../../core/pick'
@@ -27,20 +28,9 @@ import { pickData } from '../../core/pick'
 const CLICK_SLOP_PX = 4
 const noRaycast = () => null
 
-/**
- * A room inside a room is not a hole in the outer one (v1 has no holes), so
- * both floors cover the inner area. Smaller rooms sit a hair higher, so the
- * inner floor wins instead of flickering, and every step stays under FLOOR_Y.
- */
-const NEST_STEP = 0.0005
-const MAX_NEST = Math.floor((FLOOR_Y - AUTO_FLOOR_Y) / NEST_STEP) - 1
-
-/** Each room's floor height above its level's floor. */
+/** Each room's floor height above its level's floor: an inner room's a hair over the outer one's (roomFloorHeights). */
 function useNestedHeights(rooms: readonly Room[]): Map<string, number> {
-  return useMemo(() => {
-    const largestFirst = [...rooms].sort((p, q) => Math.abs(signedArea(q.polygon)) - Math.abs(signedArea(p.polygon)))
-    return new Map(largestFirst.map((room, rank) => [room.id, AUTO_FLOOR_Y + Math.min(rank, MAX_NEST) * NEST_STEP]))
-  }, [rooms])
+  return useMemo(() => roomFloorHeights(rooms), [rooms])
 }
 
 interface RoomPick {
@@ -75,8 +65,9 @@ function RoomFloor({ room, y }: { room: Room; y: number }) {
   const holed = useMemo(() => (pits.length > 0 ? holedFloorGeometry(room.polygon, pits, y) : null), [pits, room.polygon, y])
   useEffect(() => () => holed?.dispose(), [holed])
   const geometry = holed ?? plain
-  // A cut shape makes a pit in it (SPEC v10 Q22); the room is still a room, which only the walls decide.
-  const shown = useCutSheet(`room:${room.id}`, room.polygon, y, geometry, 0)
+  // A cut shape makes a pit in it (SPEC v10 Q22); the room is still a room, which only the walls decide. The sunken
+  // floors' holes stay open in what it carves.
+  const shown = useCutSheet(`room:${room.id}`, room.polygon, y, geometry, 0, pits)
   const pick = useRoomPick(GROUND_LEVEL_ID)
   const { floor } = useRoomLook(GROUND_LEVEL_ID, room)
   const tag = pickData({ room: { levelId: GROUND_LEVEL_ID, id: room.id }, part: 'floor' })
@@ -85,13 +76,15 @@ function RoomFloor({ room, y }: { room: Room; y: number }) {
 
 interface RoomSlabProps {
   levelId: Id
+  /** the level's floor, where the slabs' group stands */
+  base: number
   room: Room
   holes: Vec2[][]
   top: number
   tall: Wall[]
 }
 
-function RoomSlab({ levelId, room, holes, top, tall }: RoomSlabProps) {
+function RoomSlab({ levelId, base, room, holes, top, tall }: RoomSlabProps) {
   const allWalls = useHouse((s) => s.doc.walls)
   const outline = useMemo(
     () => slabOutline(room.polygon, tall, room.wallIds.flatMap((id) => (allWalls[id] ? [allWalls[id]] : []))),
@@ -103,7 +96,7 @@ function RoomSlab({ levelId, room, holes, top, tall }: RoomSlabProps) {
   const edge = useSlabEdge(levelId, room.polygon)
   // The edge and underside are one material, which the brush paints as the level's slab edge.
   const tag = pickData({ room: { levelId, id: room.id }, parts: ['floor', 'slabEdge'] })
-  return <SlabMesh outline={outline} holes={holes} top={top} material={floor} edge={edge} userData={tag} {...pick} />
+  return <SlabMesh outline={outline} holes={holes} top={top} base={base} material={floor} edge={edge} userData={tag} {...pick} />
 }
 
 /** How far a ceiling hangs below the slab's underside, so the two do not fight for the same pixels. */
@@ -117,9 +110,10 @@ function RoomCeiling({ levelId, room, ceiling, holes, above, nest }: { levelId: 
   const painting = useUI((s) => s.tool === 'paint')
   const geometry = useMemo(() => ceilingGeometry(room.polygon, holes), [room.polygon, holes])
   useEffect(() => () => geometry.dispose(), [geometry])
+  const shown = useCutCeiling(room, holes, above, geometry)
   return (
     <mesh
-      geometry={geometry}
+      geometry={shown}
       material={slabEdgeFor(ceiling)}
       position-y={above - SLAB_THICKNESS - CEILING_DROP - nest}
       receiveShadow
@@ -127,6 +121,27 @@ function RoomCeiling({ levelId, room, ceiling, holes, above, nest }: { levelId: 
       raycast={painting ? Mesh.prototype.raycast : noRaycast}
     />
   )
+}
+
+/**
+ * The ceiling with the holes cut shapes make in the slab over it (SPEC v14 rule 17): only a cut that passes right
+ * through the slab, from its top to its underside, opens it; one that only notches the slab's top leaves it whole.
+ * The cut is made with the ceiling's thin solid standing inside the slab, so it has the hole the slab has there
+ * (a cut that ends between the slab and the ceiling still opens it), and it comes back where the ceiling hangs.
+ * Only the downward face is drawn. The plain ceiling while nothing cuts it.
+ */
+function useCutCeiling(room: Room, holes: Vec2[][], above: number, plain: BufferGeometry): BufferGeometry {
+  const solid = useMemo(() => ceilingSolid(room.polygon, holes), [room.polygon, holes])
+  useEffect(() => () => solid.dispose(), [solid])
+  const underside = above - SLAB_THICKNESS
+  const inside = new Matrix4().makeTranslation(0, underside + (SLAB_THICKNESS - CEILING_SOLID_THICKNESS) / 2, 0)
+  const key = `ceiling:${JSON.stringify([room.polygon, holes])}`
+  return useCutGeometry(key, solid, inside, {
+    faceGroup: () => CEILING_REST,
+    hiddenGroup: CEILING_REST,
+    uncut: plain,
+    spans: [underside, above + AUTO_FLOOR_Y],
+  })
 }
 
 /** `nest` lowers an inner room's ceiling under the outer one's, as its floor sits above (NEST_STEP). */
@@ -181,6 +196,7 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
         <RoomSlab
           key={room.id}
           levelId={levelId}
+          base={base}
           room={room}
           holes={holes}
           top={heights.get(room.id)!}
