@@ -29,6 +29,7 @@ import { instancedCopies } from './expand'
 import { isOpeningRepeat } from './members'
 import { JoinCopies } from '../shapes/join/JoinCopies'
 import { useUnionedCopies } from '../shapes/join/unionedCopies'
+import { recordsOf } from '../../core/collections'
 
 /** a press that travelled no further than this is a click, not a drag */
 const CLICK_SLOP_PX = 4
@@ -140,9 +141,9 @@ function pullLine(doc: HouseDoc, repeat: Repeat): { at: Step3; direction: Step3 
     const t = tangentAt(wall, along)
     return { at: { x: p.x, y: levelBase(doc, wall.levelId) + opening.sill + opening.height + 0.3, z: p.z }, direction: { x: t.x, y: 0, z: t.z } }
   }
-  const member = repeat.members.find(({ kind, id }) => kind !== 'opening' && doc[`${kind}s`][id])
+  const member = repeat.members.find(({ kind, id }) => kind !== 'opening' && recordsOf(doc, kind)[id])
   if (!member) return null
-  const levelId = (doc[`${member.kind}s`] as Record<Id, { levelId: Id }>)[member.id].levelId
+  const levelId = (recordsOf(doc, member.kind) as Record<Id, { levelId: Id }>)[member.id].levelId
   const centre = clipCentre(extractGroup(doc, [{ kind: 'repeat', id: repeat.id }]).clip)
   return {
     at: { x: centre.x + last.x, y: levelBase(doc, levelId) + 1 + last.y, z: centre.z + last.z },

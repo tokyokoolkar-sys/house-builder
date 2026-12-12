@@ -9,6 +9,7 @@ import type { ElevationSide } from '../../core/ui'
 import { roofGeometry } from '../../features/roofs/roofGeometry'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { polyline } from '../../features/walls/arc'
+import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
 
 /** Plan shows at least this many metres across, and at most this many (SPEC v14 rule 7). */
 export const PLAN_MIN_WIDTH = 4
@@ -79,6 +80,11 @@ export function houseBox(stored: HouseDoc): HouseBox {
   for (const railing of Object.values(doc.railings)) {
     points.push(...railing.nodes)
     top = Math.max(top, levelBase(doc, railing.levelId) + (railing.base ?? 0) + railing.height)
+  }
+  // v18: a piece's body, from its foot to its top.
+  for (const piece of Object.values(doc.furniture)) {
+    points.push(...furnitureCorners(piece))
+    top = Math.max(top, furnitureFoot(doc, piece) + piece.height)
   }
   for (const stair of Object.values(doc.stairs)) {
     const rise = stairRise(doc, stair)

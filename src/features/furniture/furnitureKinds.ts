@@ -1,0 +1,124 @@
+// v18: the catalogue as data (SPEC v18 rules 4 and 5): per kind its label, room, default body and limits. A piece stores
+// its own sizes, so changing a row here never redraws an old house; it only changes what the tool places next.
+import { FURNITURE_HEIGHT_MAX, FURNITURE_SIZE_MAX, FURNITURE_SIZE_MIN } from '../../core/constants'
+import { NATURAL } from '../../core/finishes'
+import type { Furniture, FurnitureKind, Id, TrimFinish, Vec2 } from '../../core/types'
+
+export type FurnitureRoom = 'Bedroom' | 'Living' | 'Dining' | 'Kitchen' | 'Bath'
+/** the catalogue's groups, in the order the panel lists them */
+export const FURNITURE_ROOMS: readonly FurnitureRoom[] = ['Bedroom', 'Living', 'Dining', 'Kitchen', 'Bath']
+
+export type SizeLimits = [min: number, max: number]
+export interface KindInfo {
+  label: string
+  room: FurnitureRoom
+  /** the body's defaults, metres: across its front, front to back, and floor (plus base) to top */
+  width: number
+  depth: number
+  height: number
+  /** metres above the floor surface; absent = 0 */
+  base?: number
+  /** the card's range per size; a size without one takes FURNITURE_SIZE_MIN..MAX (height ..FURNITURE_HEIGHT_MAX) */
+  limits?: { width?: SizeLimits; depth?: SizeLimits; height?: SizeLimits }
+  /** sanitaryware: no size is edited */
+  fixed?: true
+  /** may stand in other pieces' zones (chairs, bedside tables, coffee tables) */
+  tuck?: true
+  /** comes in a left and a right hand (mirrored) */
+  handed?: true
+}
+
+// Beds are 0.45 m to the mattress top with a 1.0 m headboard: the body is the headboard's height.
+const bed = (label: string, width: number): KindInfo => ({ label, room: 'Bedroom', width, depth: 2, height: 1 })
+
+export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
+  'bed-single': bed('Single bed', 0.9),
+  'bed-double': bed('Double bed', 1.2),
+  'bed-queen': bed('Queen bed', 1.6),
+  'bed-king': bed('King bed', 1.8),
+  'bed-super-king': bed('Super king bed', 2),
+  'bedside-table': { label: 'Bedside table', room: 'Bedroom', width: 0.45, depth: 0.4, height: 0.5, tuck: true },
+  wardrobe: { label: 'Wardrobe', room: 'Bedroom', width: 1, depth: 0.6, height: 2.1, limits: { width: [0.5, 3] } },
+  desk: { label: 'Desk', room: 'Bedroom', width: 1.2, depth: 0.6, height: 0.75 },
+  'desk-chair': { label: 'Desk chair', room: 'Bedroom', width: 0.5, depth: 0.5, height: 0.9, tuck: true },
+  'sofa-2': { label: 'Sofa, 2 seats', room: 'Living', width: 1.6, depth: 0.9, height: 0.85 },
+  'sofa-3': { label: 'Sofa, 3 seats', room: 'Living', width: 2.1, depth: 0.9, height: 0.85 },
+  'sofa-l': { label: 'L-sofa', room: 'Living', width: 2.6, depth: 1.6, height: 0.85, handed: true },
+  armchair: { label: 'Armchair', room: 'Living', width: 0.85, depth: 0.85, height: 0.85 },
+  'coffee-table': { label: 'Coffee table', room: 'Living', width: 1.1, depth: 0.6, height: 0.4, tuck: true },
+  'tv-unit': { label: 'TV unit', room: 'Living', width: 1.8, depth: 0.45, height: 0.5, limits: { width: [1.2, 3] } },
+  bookshelf: { label: 'Bookshelf', room: 'Living', width: 0.8, depth: 0.35, height: 2, limits: { width: [0.4, 3] } },
+  'dining-table-4': { label: 'Table, 4 seats', room: 'Dining', width: 1.2, depth: 0.8, height: 0.75 },
+  'dining-table-6': { label: 'Table, 6 seats', room: 'Dining', width: 1.8, depth: 0.9, height: 0.75 },
+  'dining-table-round': { label: 'Round table', room: 'Dining', width: 1, depth: 1, height: 0.75 },
+  'dining-chair': { label: 'Dining chair', room: 'Dining', width: 0.45, depth: 0.5, height: 0.9, tuck: true },
+  'kitchen-run': { label: 'Kitchen run', room: 'Kitchen', width: 2.4, depth: 0.6, height: 0.9, limits: { width: [0.6, 6] }, handed: true },
+  'wall-cabinet': { label: 'Wall cabinet', room: 'Kitchen', width: 1.2, depth: 0.35, height: 0.75, base: 1.45, limits: { width: [0.3, 6] } },
+  'tall-unit': { label: 'Tall unit', room: 'Kitchen', width: 0.6, depth: 0.6, height: 2.1 },
+  fridge: { label: 'Fridge', room: 'Kitchen', width: 0.7, depth: 0.7, height: 1.9 },
+  island: { label: 'Island', room: 'Kitchen', width: 1.8, depth: 0.9, height: 0.9 },
+  wc: { label: 'WC', room: 'Bath', width: 0.4, depth: 0.7, height: 0.8, fixed: true },
+  // A basin is sanitaryware too, but its width is a vanity's: only the width is edited.
+  basin: { label: 'Basin', room: 'Bath', width: 0.6, depth: 0.45, height: 0.85, limits: { width: [0.6, 1.2], depth: [0.45, 0.45], height: [0.85, 0.85] } },
+  bath: { label: 'Bath', room: 'Bath', width: 1.7, depth: 0.75, height: 0.55, fixed: true },
+  shower: { label: 'Shower', room: 'Bath', width: 0.9, depth: 0.9, height: 2, fixed: true },
+  'washing-machine': { label: 'Washing machine', room: 'Bath', width: 0.6, depth: 0.6, height: 0.85 },
+}
+
+/** Every kind of the catalogue, in table order. */
+export const FURNITURE_KIND_IDS = Object.keys(FURNITURE_KINDS) as FurnitureKind[]
+
+export const isFurnitureKind = (kind: string): kind is FurnitureKind => Object.hasOwn(FURNITURE_KINDS, kind)
+
+/** What a saved kind this build does not know is taken as: a plain box any size. */
+const PLAIN_BOX: KindInfo = { label: 'Furniture', room: 'Living', width: 1, depth: 1, height: 1 }
+
+/** The row of a kind; a kind not in the table (a newer save) gets the plain box. */
+export function kindInfo(kind: string): KindInfo {
+  return isFurnitureKind(kind) ? FURNITURE_KINDS[kind] : PLAIN_BOX
+}
+
+export type FurnitureSize = 'width' | 'depth' | 'height'
+
+/** The range the card allows for one size of a kind: its own limits, else the save's. */
+export function sizeLimits(kind: string, size: FurnitureSize): SizeLimits {
+  const own = kindInfo(kind).limits?.[size]
+  if (own) return own
+  return [FURNITURE_SIZE_MIN, size === 'height' ? FURNITURE_HEIGHT_MAX : FURNITURE_SIZE_MAX]
+}
+
+/** Whether the card may change this size: never on fixed kinds, nor where the limits leave one value. */
+export function sizeEditable(kind: string, size: FurnitureSize): boolean {
+  if (kindInfo(kind).fixed) return false
+  const [min, max] = sizeLimits(kind, size)
+  return max > min
+}
+
+/** Degrees in [0, 360), never -0. */
+export function normalDeg(degrees: number): number {
+  const turned = ((degrees % 360) + 360) % 360
+  return turned + 0 === 360 ? 0 : turned + 0
+}
+
+/** The finish a piece is drawn with when it has none of its own: wood, and painted white in kitchens and bathrooms. */
+export function defaultFurnitureFinish(kind: string): TrimFinish {
+  const room = kindInfo(kind).room
+  return room === 'Bath' || room === 'Kitchen' ? { kind: 'painted', color: 'chalk' } : { kind: 'wood', color: NATURAL.trim.wood }
+}
+
+/** A new piece of a kind at its catalogue size, its body centred on `at`. */
+export function newFurniture(kind: FurnitureKind, at: Vec2, levelId: Id, rotationDeg = 0): Furniture {
+  const info = kindInfo(kind)
+  const piece: Furniture = {
+    id: crypto.randomUUID(),
+    levelId,
+    kind,
+    at: { x: at.x, z: at.z },
+    rotationDeg: normalDeg(rotationDeg),
+    width: info.width,
+    depth: info.depth,
+    height: info.height,
+  }
+  if (info.base) piece.base = info.base
+  return piece
+}

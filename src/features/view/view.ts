@@ -14,6 +14,7 @@ import { refParams } from '../../scene/refMode'
 import { useOpeningGhost } from '../openings/ghostStore'
 import { roomAt } from '../rooms/roomFinish'
 import { roomsFor } from '../walls/useRooms'
+import { recordsOf } from '../../core/collections'
 
 /** The column tool's height follows the active level, which the slice moves; this keeps the chosen one. */
 let columnHeight = 0
@@ -49,7 +50,7 @@ export function enterView(): void {
 }
 
 function stillThere(doc: HouseDoc, one: Selection): boolean {
-  if (one.kind !== 'room') return Object.hasOwn(doc[`${one.kind}s`], one.id)
+  if (one.kind !== 'room') return Object.hasOwn(recordsOf(doc, one.kind), one.id)
   return levelIndex(doc, one.levelId) >= 0 && roomAt(roomsFor(doc, one.levelId), one.at) !== undefined
 }
 

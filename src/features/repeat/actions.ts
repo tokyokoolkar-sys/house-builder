@@ -12,6 +12,7 @@ import { putBase } from '../../core/standing'
 import { isLocked, type VisKind } from '../../core/visibility'
 import { ALREADY } from '../walls/place'
 import { memberSelections, repeatOf } from './members'
+import { recordsOf } from '../../core/collections'
 
 /** v14 rule 20: a repeat's copies all stand straight above the member (no step across the plan). */
 const straightUp = (repeat: Repeat) => [repeat.along, repeat.across].every((step) => !step || (step.x === 0 && step.z === 0))
@@ -36,7 +37,7 @@ export function membersOf(doc: HouseDoc, selected: readonly Selection[]): Repeat
   const members: RepeatMember[] = []
   for (const one of selected) {
     if (one.kind === 'room' || one.kind === 'repeat') continue
-    if (!Object.hasOwn(doc[`${one.kind}s`], one.id)) continue
+    if (!Object.hasOwn(recordsOf(doc, one.kind), one.id)) continue
     if (one.kind === 'opening' && walls.has(doc.openings[one.id].wallId)) continue
     if (one.kind === 'shape' && doc.shapes[one.id].attach && walls.has(doc.shapes[one.id].attach!.wallId)) continue
     if (!members.some((m) => m.kind === one.kind && m.id === one.id)) members.push({ kind: one.kind, id: one.id })
@@ -128,7 +129,7 @@ export function editOriginal(id: Id): void {
   // selection filter would leave it out (SPEC v14 rule 2, rule 4).
   const doc = useHouse.getState().doc
   const selected = memberSelections(repeat).filter((one) => {
-    const thing = (doc[`${one.kind}s`] as Record<Id, { id: Id }>)[one.id]
+    const thing = (recordsOf(doc, one.kind) as Record<Id, { id: Id }>)[one.id]
     return !thing || !isLocked(doc, one.kind as VisKind, thing)
   })
   useUI.setState({ selected, selection: selected.length === 1 ? selected[0] : null })
@@ -210,6 +211,8 @@ export function breakApart(id: Id): boolean {
     voids: take(view.voids),
     rooms: [],
     shapes: copiedShapes,
+    // v18: furniture copies are in the view, as walls' and floors' are.
+    furniture: take(view.furniture),
     wallTops: {},
     customColors: [],
   }

@@ -1,6 +1,7 @@
 // The steps a repeat takes and the caps on its copies (SPEC v12 rules 2, 3). Pure.
 import { REPEAT_COUNT_MAX, REPEAT_TOTAL_MAX } from '../../core/save'
 import type { HouseDoc, Id, Repeat, RepeatMember, Step3 } from '../../core/types'
+import { recordsOf } from '../../core/collections'
 
 /** At most this many copies of walls, openings, floors, roofs, stairs and voids in a house: they are drawn one by one. */
 export const HOUSE_COPY_MAX = 200
@@ -42,7 +43,7 @@ export function cellStep(repeat: Repeat, i: number, j: number): Step3 {
 
 export const stepLength = (step: Step3): number => Math.hypot(step.x, step.y, step.z)
 
-const has = (doc: HouseDoc, { kind, id }: RepeatMember) => Object.hasOwn(doc[`${kind}s`], id)
+const has = (doc: HouseDoc, { kind, id }: RepeatMember) => Object.hasOwn(recordsOf(doc, kind), id)
 
 /** How many objects drawn one by one each copy of the repeat makes: walls with their openings, floors, roofs, stairs, voids, openings. */
 export function viewPerCell(doc: HouseDoc, repeat: Repeat): number {

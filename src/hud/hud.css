@@ -609,10 +609,16 @@ body {
   }
 }
 
-/* v15: eleven tools no longer fit a toolbar of labels under 900 px: icons only, as the camera switch does under 1200 px. */
-@media (max-width: 899.98px) {
+/* v15: eleven tools no longer fit a toolbar of labels under 900 px: icons only, as the camera switch does under 1200 px.
+   v18: thirteen tools at 60 px each (and the gaps) need 844 px, so icons only from 1000 px down, and narrower buttons
+   (13 × 52 + 12 × 4 + 16 = 740 px at 800 px wide). */
+@media (max-width: 999.98px) {
   .tool-label {
     display: none;
+  }
+
+  .tool-button {
+    min-width: 52px;
   }
 }
 

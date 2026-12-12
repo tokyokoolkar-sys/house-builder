@@ -1,0 +1,23 @@
+/* v18: the catalogue's groups wrap their buttons, so thirty kinds fit the card. */
+.furniture-catalogue .option-row {
+  flex-wrap: wrap;
+}
+
+.furniture-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* v18: a size a fixed kind does not let the card change, shown greyed */
+.furniture-fixed {
+  padding: 6px 4px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.furniture-kind {
+  margin: 0 0 4px;
+  font-weight: 600;
+}

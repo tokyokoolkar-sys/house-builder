@@ -17,6 +17,9 @@ import {
   PLATFORM_HEIGHT_MAX,
   RAILING_MAX,
   RAILING_MIN,
+  FURNITURE_HEIGHT_MAX,
+  FURNITURE_SIZE_MAX,
+  FURNITURE_SIZE_MIN,
   ROUND_MAX,
   ROUND_MIN,
   ROOF_OVERHANG,
@@ -72,6 +75,9 @@ import type {
   FloorFinishKind,
   FloorShape,
   FreeShape,
+  Furniture,
+  FurnitureKind,
+  FurnitureMark,
   HouseDoc,
   Id,
   Level,
@@ -99,6 +105,8 @@ import type {
 import { useUI } from './ui'
 import { assertNoVirtual } from './virtual'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN } from './wallFaces'
+import { recordsOf } from './collections'
+import { normalDeg } from '../features/furniture/furnitureKinds'
 
 // Parsing. Every reader takes an unknown value and the path used in error messages.
 
@@ -159,7 +167,7 @@ function standing(value: unknown, path: string): number | undefined {
 const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
 const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
 // v15: a railing may be a repeat member, as a column is (SPEC v15 rule 12).
-const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape', 'railing'] as const
+const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape', 'railing', 'furniture'] as const // v18: furniture
 /** v12: a repeat's counts each way, and all its copies together (members included) */
 export const REPEAT_COUNT_MAX = 1000
 export const REPEAT_TOTAL_MAX = 5000
@@ -716,7 +724,7 @@ function repeats(doc: Fields, house: Omit<HouseDoc, 'repeats'>, version: number)
       const kind = oneOf(m.kind, REPEAT_KINDS, `${path}.members.${i}.kind`)
       if (typeof m.id !== 'string') fail(`${path}.members.${i}.id`, 'an id')
       const tag = `${kind}:${m.id}`
-      if (taken.has(tag) || !Object.hasOwn(house[`${kind}s`], m.id)) return []
+      if (taken.has(tag) || !Object.hasOwn(recordsOf(house, kind), m.id)) return []
       taken.add(tag)
       return [{ kind, id: m.id }]
     })
@@ -835,6 +843,58 @@ function railings(doc: Fields, { levelIds, version }: Context): Record<Id, Raili
   return Object.fromEntries(entries)
 }
 
+/** v18 (since v14): a sink or hob along a kitchen run, its place pulled into the run; anything else is dropped. */
+function marks(value: unknown, width: number): FurnitureMark[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const read = value.flatMap((item): FurnitureMark[] => {
+    if (typeof item !== 'object' || item === null) return []
+    const { kind, at } = item as Fields
+    if ((kind !== 'sink' && kind !== 'hob') || typeof at !== 'number' || !Number.isFinite(at)) return []
+    return [{ kind, at: Math.min(width, Math.max(0, at)) }]
+  })
+  return read.length > 0 ? read : undefined
+}
+
+/**
+ * v18 (since v14), read field by field (SPEC v18 rule 2). A piece whose level is gone is dropped. Sizes out of range
+ * are pulled in, as are its centre (onto the lot) and its turn (to [0, 360)). A kind this build does not know is kept,
+ * and drawn as a plain box; a bad finish is dropped (the room's default is drawn).
+ */
+function furniture(doc: Fields, { levelIds, version }: Context): Record<Id, Furniture> {
+  const entries = Object.entries(object(doc.furniture, 'furniture')).flatMap(([key, value]) => {
+    const path = `furniture.${key}`
+    const f = object(value, path)
+    if (f.id !== key) fail(`${path}.id`, `"${key}"`)
+    if (typeof f.levelId !== 'string' || !levelIds.has(f.levelId)) return []
+    if (typeof f.kind !== 'string' || f.kind === '') fail(`${path}.kind`, 'the name of a kind')
+    const size = (name: 'width' | 'depth' | 'height', max: number) =>
+      Math.min(max, Math.max(FURNITURE_SIZE_MIN, number(f[name], `${path}.${name}`)))
+    const onLot = (v: number) => Math.min(LOT_HALF, Math.max(-LOT_HALF, v))
+    const at = point(f.at, `${path}.at`)
+    const width = size('width', FURNITURE_SIZE_MAX)
+    const base = optional(f.base, (v) => Math.max(0, number(v, `${path}.base`)))
+    const read: Furniture = {
+      id: key,
+      levelId: f.levelId,
+      kind: f.kind as FurnitureKind,
+      at: { x: onLot(at.x), z: onLot(at.z) },
+      rotationDeg: normalDeg(number(f.rotationDeg, `${path}.rotationDeg`)),
+      width,
+      depth: size('depth', FURNITURE_SIZE_MAX),
+      height: size('height', FURNITURE_HEIGHT_MAX),
+      ...defined({
+        mirrored: f.mirrored === true ? (true as const) : undefined,
+        base: base ? base : undefined,
+        finish: finishOrUndefined(f.finish, TRIM_FINISH_KINDS),
+        marks: f.kind === 'kitchen-run' ? marks(f.marks, width) : undefined,
+      }),
+      ...shownFlags(f, path, version),
+    }
+    return [[key, read] as const]
+  })
+  return Object.fromEntries(entries)
+}
+
 /**
  * v16: a join is one id on one level (SPEC v16 rule 17). An id held on two levels is two joins: the lowest level keeps
  * it, and every level above gets a fresh id, so the two never meet again.
@@ -905,6 +965,7 @@ function customColors(value: unknown): string[] {
  * Since v7 there are free shapes; older houses have none. Since v10 (SPEC v14) an object can be hidden or locked.
  * Since v12 (SPEC v16) openings have shapes and rises, walls facades, and shapes joins; older ones have none.
  * Since v13 (SPEC v17) roofs have a ceiling, beams, a mansard break and dormers, and walls a low height; older ones have none.
+ * Since v14 (SPEC v18) there is furniture; older houses have none.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -922,9 +983,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 10 &&
     version !== 11 &&
     version !== 12 &&
-    version !== 13
+    version !== 13 &&
+    version !== 14
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14')
   const docLevels = levels(doc.levels, version)
   // v13: the levels go up in order of their base, never two at one height.
   docLevels.forEach((level, i) => {
@@ -969,7 +1031,7 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 13,
+    version: 14,
     levels: docLevels,
     walls,
     openings,
@@ -981,6 +1043,7 @@ function readDoc(value: unknown): HouseDoc {
     rooms: version < 5 ? {} : collection(doc, 'rooms', read(room)),
     shapes: version < 7 ? {} : shapes(doc, context, walls),
     railings: version < 11 ? {} : railings(doc, context),
+    furniture: version < 14 ? {} : furniture(doc, context),
     customColors: version < 5 ? [] : customColors(doc.customColors),
   }
   const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts, version) }
