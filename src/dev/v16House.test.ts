@@ -37,12 +37,24 @@ describe('the v16 reference house', () => {
     expect(pairs[0].members.map((m) => m.wall.id).sort()).toEqual([front.id, right.id].sort())
   })
 
-  it('has a door and a bare hole on a curved garden wall', () => {
+  it('has a door, a bare hole, an arched window and a round window on a curved garden wall', () => {
     const curved = walls.find((w) => w.bulge !== 0)!
     expect(curved).toBeDefined()
     expect(curved.a.z).toBe(9)
     const holes = openings.filter((o) => o.wallId === curved.id)
-    expect(holes.map((o) => o.fill).sort()).toEqual(['door', 'none'])
+    expect(holes.map((o) => o.fill).sort()).toEqual(['door', 'glass', 'glass', 'none'])
+    const arched = holes.find((o) => o.shape === 'arch' && o.fill === 'glass')!
+    expect(arched).toMatchObject({ width: 1.2, height: 1.6, sill: 0.9 })
+    expect(arched.panes).toEqual({ across: 2, down: 2 })
+    expect(holes.find((o) => o.shape === 'round' && o.fill === 'glass')).toMatchObject({ width: 0.9, height: 0.9, sill: 1.4 })
+  })
+
+  it('has an arched double door in the left wall, under a screen on that wall', () => {
+    const left = walls.find((w) => w.a.x === -5 && w.b.x === -5)!
+    expect(openings.find((o) => o.fill === 'doubleDoor')).toMatchObject({ shape: 'arch', width: 1.6, height: 2.4, sill: 0, wallId: left.id })
+    const screens = Object.values(left.facade ?? {})
+    expect(screens.map((f) => f!.kind)).toEqual(['screen'])
+    expect(screens[0]).toMatchObject({ size: 0.03, spacing: 0.15 })
   })
 
   it('has louvres on the outside of the right wall, over no openings, and boards on the back wall', () => {
@@ -51,7 +63,7 @@ describe('the v16 reference house', () => {
     expect(louvres[0]).toMatchObject({ kind: 'louvreV' })
     expect(louvres[0]).not.toHaveProperty('overOpenings')
     const back = walls.find((w) => w.a.z === -3.5 && w.b.z === -3.5)!
-    expect(Object.values(back.facade ?? {}).map((f) => f!.kind)).toEqual(['boards'])
+    expect(Object.values(back.facade ?? {}).map((f) => f!.kind).sort()).toEqual(['boards', 'louvreH'])
   })
 
   it('has one join of two solid boxes, the planter', () => {
@@ -75,7 +87,8 @@ describe('the v16 reference house', () => {
     const world = walkWorld(doc)
     const outside = standAt(world, { x: 0, z: 6 })!
     const inside = walk({ ...outside, yaw: 0 }, 10)
-    expect(inside.position.z).toBeCloseTo(-3.5 + 0.075 + WALKER_RADIUS, 2)
+    // The louvres on the inside of the back wall (gap 0.05 + depth 0.08) stop the walker short of the wall's face.
+    expect(inside.position.z).toBeCloseTo(-3.5 + 0.075 + 0.05 + 0.08 + WALKER_RADIUS, 2)
     const stopped = standAt(world, { x: -2.5, z: 6 })!
     const held = walk({ ...stopped, yaw: 0 }, 10)
     expect(held.position.z).toBeCloseTo(3.5 + 0.075 + WALKER_RADIUS, 2)
