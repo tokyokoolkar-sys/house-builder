@@ -201,6 +201,8 @@ function StairMesh({ stair }: { stair: Stair }) {
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')
   const painting = useUI((s) => s.tool === 'paint')
+  // The measure tool reads its own rays against the stair (SPEC v14 rule 12); its clicks stay the select tool's.
+  const measuring = useUI((s) => s.tool === 'measure')
   const hidden = useIsHidden('stair', stair)
   if (relation === 'above' || hidden) return null
   // Any shown stair answers the select tool and the brush, whatever the active level.
@@ -238,7 +240,7 @@ function StairMesh({ stair }: { stair: Stair }) {
       height={height}
       base={base + bottomOf(drawn)}
       look={invalid ? 'invalid' : 'solid'}
-      pickable={live || painting}
+      pickable={live || painting || measuring}
       userData={pickData({ selection: { kind: 'stair', id: stair.id }, part: 'body' })}
       onClick={live ? select : undefined}
       onPointerDown={live ? press : undefined}
@@ -251,11 +253,12 @@ function StairMesh({ stair }: { stair: Stair }) {
 function HoleRailing({ stair, aboveId }: { stair: Stair; aboveId: Id }) {
   const { base, relation } = useLevelPlace(aboveId)
   const selecting = useUI((s) => s.tool === 'select')
-  const painting = useUI((s) => s.tool === 'paint')
+  // The brush paints it, and the measure tool's rays land on it (SPEC v14 rule 12).
+  const reading = useUI((s) => s.tool === 'paint' || s.tool === 'measure')
   if (relation === 'above') return null
   return (
     <group position-y={base} userData={pickData({ selection: { kind: 'stair', id: stair.id } })}>
-      <StairRailing stair={stair} pickable={relation === 'active' || selecting || painting} />
+      <StairRailing stair={stair} pickable={relation === 'active' || selecting || reading} />
     </group>
   )
 }

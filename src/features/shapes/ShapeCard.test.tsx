@@ -78,13 +78,11 @@ describe('the shape card', () => {
     expect(html()).toContain('>Detach</button>')
   })
 
-  it('says a cut leaves roofs and slabs whole only where it reaches one', () => {
+  it('no longer says a cut leaves roofs and slabs whole: it cuts them (SPEC v14 rule 17)', () => {
     // The upper slab hangs from 3 m to 3.2 m.
     select({ mode: 'cut', lift: 2.5 })
-    expect(html()).toContain(NOTE)
-    select({ mode: 'cut', lift: 0 })
     expect(html()).not.toContain(NOTE)
-    select({ lift: 2.5 })
+    select({ mode: 'cut', lift: 0 })
     expect(html()).not.toContain(NOTE)
   })
 })

@@ -96,8 +96,16 @@ checks and were found by the user. So:
   half-level cannot go between two existing levels; a one-pixel grass seam shows at a pit's
   rim; rotating or mirroring a platform leaves what stands on it; Break apart of a repeat
   going straight up is refused; railings on raised edges.
-- **Batches after that:** standing inside, cut everywhere; typed sizes,
-  measure, hide and lock; railings as placeable objects (A5).
+- **v14 built (2026-12-12, not pushed):** camera modes and more build items. Orbit and Plan
+  (flat drawing cut at 1.2 m, T) edit; Elevation (flat sides with level lines, ← →) and Walk
+  (eye height, collision, stairs, falls; floor-height glass is a sliding door) only look.
+  Typed sizes while drawing; Measure (M); Hide and Lock (H, L, a "Hidden" list; save v10);
+  cut shapes cut slabs, ceilings and roofs (skylights); "Add level above" puts a level
+  between two; rotate and mirror carry a platform's riders; the pit rim has no grass seam;
+  a stair cannot climb through the floor above. Open: railings as objects; glass in holes;
+  Break apart of a straight-up wall repeat stays refused (copies would sit inside the
+  member); the pointer-lock and touch walking were not tried on real hardware.
+- **Batches after that:** railings as placeable objects (A5).
 
 ## Steps
 

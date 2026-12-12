@@ -2,7 +2,7 @@
 // Mounted only while the tool is active; nothing is selected, changed or saved.
 import { Html, Line } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { COLOR_POP } from '../../core/constants'
 import { useActiveLevel } from '../../core/levels'
@@ -18,16 +18,46 @@ import { useMeasureStore, type MeasurePoint } from './measureStore'
 /** A press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
 const DOT_RADIUS = 0.07
-/** The catcher is the only thing at the ground; anything above it is the house. */
-const GROUND_EPS = 1e-6
 const noRaycast = () => null
+/** Only plain meshes are house surfaces; lines and points are drawn, never picked. */
+const SURFACE_TYPES = new Set(['Mesh', 'InstancedMesh'])
 
-/** The nearest point of the house under the ray, or null: the ground catcher lies under everything. */
-function houseHit(scene: THREE.Object3D, ray: THREE.Ray): THREE.Vector3 | null {
+/** Shown means every object above it is visible, so an invisible mesh is nothing. */
+function isShown(object: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false
+  return true
+}
+
+/** Whether the object is `root` or inside it: the measure tool's own parts, which it never measures against. */
+function isWithin(object: THREE.Object3D, root: THREE.Object3D | null): boolean {
+  if (!root) return false
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (o === root) return true
+  return false
+}
+
+/**
+ * The nearest house surface under the ray, or null. Candidates are the shown meshes of the scene, except the ground
+ * catcher the click came through and the measure tool's own parts. A mesh whose own raycast picks nothing (a helper, or
+ * a house part that its tool is not picking) adds no hit, as the scene's pickers expect. Sunken surfaces below the
+ * ground count: only the catcher is ground.
+ */
+function houseHit(scene: THREE.Object3D, camera: THREE.Camera, ray: THREE.Ray, ground: THREE.Object3D, own: THREE.Object3D | null): THREE.Vector3 | null {
+  const candidates: THREE.Object3D[] = []
+  scene.traverse((o) => {
+    if (SURFACE_TYPES.has(o.type) && o !== ground && isShown(o) && !isWithin(o, own)) candidates.push(o)
+  })
   const caster = new THREE.Raycaster()
   caster.ray.copy(ray)
-  const hit = caster.intersectObjects(scene.children, true).find((h) => h.point.y > GROUND_EPS)
+  caster.camera = camera
+  const hit = caster.intersectObjects(candidates, false)[0]
   return hit ? hit.point : null
+}
+
+/** What a pointer event brings: the ray, the object it was delivered to (the catcher), and the native event. */
+interface PointerLike {
+  ray: THREE.Ray
+  object: THREE.Object3D
+  nativeEvent: { ctrlKey: boolean }
 }
 
 const toTuple = (p: MeasurePoint): [number, number, number] => [p.x, p.y, p.z]
@@ -43,6 +73,9 @@ function Dot({ at }: { at: MeasurePoint }) {
 
 export function MeasureTool() {
   const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  // The tool's own parts, which the house test leaves out.
+  const own = useRef<THREE.Group>(null)
   const { base } = useActiveLevel()
   const radiusAt = useSnapRadius()
   const a = useMeasureStore((s) => s.a)
@@ -52,11 +85,12 @@ export function MeasureTool() {
 
   // The point a click or a hover lands on: the house under the pointer if there is one, else the active level's
   // plane. Its plan position then snaps as a wall's press does (Ctrl turns that off), and it keeps its height.
-  const resolve = (plane: Vec2, ray: THREE.Ray, ctrlKey: boolean): MeasurePoint => {
-    const hit = houseHit(scene, ray)
+  const resolve = (plane: Vec2, event: PointerLike): MeasurePoint => {
+    const { ray, object: ground, nativeEvent } = event
+    const hit = houseHit(scene, camera, ray, ground, own.current)
     const y = hit ? hit.y : base
     const spot = hit ? { x: hit.x, z: hit.z } : plane
-    const { at } = landOn(spot, radiusAt(spot.x, y, spot.z), y, ctrlKey)
+    const { at } = landOn(spot, radiusAt(spot.x, y, spot.z), y, nativeEvent.ctrlKey)
     return { x: at.x, y, z: at.z }
   }
 
@@ -64,11 +98,11 @@ export function MeasureTool() {
     onMove: (point, event) => {
       const { a: first, b: second } = useMeasureStore.getState()
       if (!first || second) return
-      setHover(resolve(point, event.ray, event.nativeEvent.ctrlKey))
+      setHover(resolve(point, event))
     },
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
-      useMeasureStore.getState().click(resolve(point, event.ray, event.nativeEvent.ctrlKey))
+      useMeasureStore.getState().click(resolve(point, event))
     },
   })
 
@@ -90,7 +124,7 @@ export function MeasureTool() {
 
   const to = b ?? (a ? hover : null)
   return (
-    <group>
+    <group ref={own}>
       {a ? <Dot at={a} /> : null}
       {b ? <Dot at={b} /> : null}
       {a && to ? (
