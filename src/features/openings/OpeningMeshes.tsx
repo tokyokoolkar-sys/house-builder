@@ -14,6 +14,7 @@ import { metricUVs } from '../finishes/uv'
 import { bentOpeningParts, type BentPart } from './bentOpening'
 import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
 import { openingParts, openingSite, type OpeningPart } from './openingModel'
+import { cornerCuts, type CornerCut } from './corner'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
 import { isDragging, releaseOffset } from './drag'
@@ -92,12 +93,12 @@ const brushPart = ({ material }: Pick<OpeningPart, 'material'>) =>
 /** A box part, its texture laid in metres. */
 function PartMesh({ part, material, inert }: { part: OpeningPart; material: MeshStandardMaterial; inert: boolean }) {
   const [x, y, z] = part.size
-  // v16: a shaped part's outline, as a key, so the geometry is made again only when it changes.
-  const outline = part.outline ? JSON.stringify(part.outline) : null
+  // v16: a shaped part's outline or a mitred part's slant, as a key, so the geometry is made again only when it changes.
+  const shaped = part.outline || part.slant ? JSON.stringify({ outline: part.outline, slant: part.slant }) : null
   const geometry = useMemo(
-    () => (outline === null ? metricUVs(new BoxGeometry(x, y, z)) : partGeometry({ ...part, outline: JSON.parse(outline) })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the outline key stands for the part
-    [x, y, z, outline],
+    () => (shaped === null ? metricUVs(new BoxGeometry(x, y, z)) : partGeometry({ ...part, ...JSON.parse(shaped) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the part
+    [x, y, z, shaped],
   )
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
@@ -155,9 +156,11 @@ interface OpeningMeshProps {
   wall: Wall
   tool: ToolId
   selected: boolean
+  /** v16: where it meets its twin, as one half of a corner window */
+  corner?: CornerCut
 }
 
-function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
+function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps) {
   const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
   const cutHeight = useWallCutHeight(wallId)
@@ -170,7 +173,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const bent = bendsWithWall(opening) && arcOf(wall) !== null
   // Where the frame stands across the wall: its face, and its depth (SPEC v12 rule 12).
   const site = useMemo(() => openingSite(wall, opening), [wall, opening])
-  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site)), [bent, opening, flip, site])
+  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site, corner)), [bent, opening, flip, site, corner])
   const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset, site, flip) : []), [bent, wall, opening, offset, site, flip])
   // Asked only of the selected one: a later change to the house may have left it too high.
   const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
@@ -264,8 +267,11 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
 export function OpeningMeshes() {
   const openings = useView((v) => v.openings)
   const walls = useView((v) => v.walls)
+  const levels = useView((v) => v.levels)
   const selection = useUI((s) => s.selection)
   const tool = useUI((s) => s.tool)
+  // v16: corner windows, found from the walls every time (SPEC v16 rule 9).
+  const corners = useMemo(() => cornerCuts({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
 
   return Object.values(openings).map((opening) => {
     const wall = walls[opening.wallId]
@@ -277,6 +283,7 @@ export function OpeningMeshes() {
         wall={wall}
         tool={tool}
         selected={selection?.kind === 'opening' && selection.id === opening.id}
+        corner={corners.get(opening.id)}
       />
     )
   })

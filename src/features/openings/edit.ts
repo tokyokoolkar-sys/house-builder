@@ -8,6 +8,9 @@ import { useUI } from '../../core/ui'
 import { overLimit } from './limit'
 import { FILL_LABELS, sizeProblem, specProblem } from './placement'
 import type { Placed } from './resize'
+import { pairOf, worldSill } from './corner'
+import { cornerWindow } from './cornerWindow'
+import { rounded } from './spec'
 
 /** An opening's size and place, without the rest of it. */
 export function placedOf({ width, height, sill, fill, style, panes, offset, shape, rise }: Opening): Placed {
@@ -48,6 +51,9 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   if (!opening || samePlaced(placedOf(opening), next)) return
   const problem = placedProblem(doc, id, next)
   if (problem) return useUI.getState().toast(problem)
+  // v16: a corner window's sill and head are one: the twin takes the same world change (SPEC v16 rule 11).
+  const twin = twinFollowing(doc, id, next)
+  if (twin && 'error' in twin) return useUI.getState().toast(twin.error)
   // A window whose style flips between classic and modern takes the new style's default frame, but only
   // while its frame is still the old style's default: a frame the user chose stays.
   const restyled = next.spec.fill === 'glass' && next.spec.style !== opening.style
@@ -59,6 +65,33 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
     if (next.spec.shape === undefined) delete draft.openings[id].shape
     if (next.spec.rise === undefined) delete draft.openings[id].rise
     if (restyled && keepsDefault) draft.openings[id].frame = DEFAULT_FINISH.frame(next.spec.style)
+    if (twin) Object.assign(draft.openings[twin.id], { sill: twin.sill, height: twin.height })
+  })
+}
+
+/**
+ * The twin of a corner window whose sill or height `next` changes, moved to the same world sill and height; or why
+ * it cannot follow; or null when the opening is in no pair or keeps its heights.
+ */
+export function twinFollowing(doc: HouseDoc, id: Id, next: Placed): { id: Id; sill: number; height: number } | { error: string } | null {
+  const opening = doc.openings[id]
+  const paired = opening ? pairOf(doc, id) : null
+  if (!paired || (next.spec.sill === opening.sill && next.spec.height === opening.height)) return null
+  const { own, twin } = paired
+  const sill = rounded(next.spec.sill + worldSill(doc, own.wall, 0) - worldSill(doc, twin.wall, 0))
+  const spec = { ...placedOf(twin.opening).spec, sill, height: next.spec.height }
+  const problem = placedProblem(doc, twin.opening.id, { spec, offset: twin.opening.offset })
+  return problem ? { error: problem } : { id: twin.opening.id, sill, height: next.spec.height }
+}
+
+/** The "Corner" button (SPEC v16 rule 11): one commit "Corner window", or a toast saying why not. */
+export function makeCornerWindow(id: Id): void {
+  const { doc, commit } = useHouse.getState()
+  const made = cornerWindow(doc, id)
+  if ('error' in made) return useUI.getState().toast(made.error)
+  commit('Corner window', (draft) => {
+    draft.openings[id] = structuredClone(made.opening)
+    draft.openings[made.twin.id] = structuredClone(made.twin)
   })
 }
 

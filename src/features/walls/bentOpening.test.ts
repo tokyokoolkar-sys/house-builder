@@ -6,7 +6,7 @@ import { arcOf } from './arc'
 import { wallPrisms } from './footprint'
 import { bendWall } from './graph'
 import { addOpening, docWith } from './testDocs'
-import { alongStations, bendsWithWall, flatOpeningFits, wallLength } from './wallMath'
+import { alongStations, bendsWithWall, wallLength } from './wallMath'
 import { wallBoxes } from './wallShape'
 
 const RADIUS = 6 / Math.PI
@@ -98,10 +98,6 @@ describe('wallPrisms over a bent opening', () => {
 })
 
 describe('what stops being asked of glass on a curve', () => {
-  it('still refuses a wide door on the curve', () => {
-    expect(flatOpeningFits(halfCircle(), 3, 5.8)).toBe(false)
-  })
-
   it('lets bendWall bend a wall holding glass as wide as the wall allows', () => {
     const flat = docWith({ w: [0, 0, 2 * RADIUS, 0] })
     // Straight, the wall is 3.82 m long: glass 3.6 m wide fits within the 0.1 m margins.
