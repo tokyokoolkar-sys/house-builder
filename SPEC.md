@@ -973,6 +973,45 @@ Words: a **flat ceiling** is a ceiling at the walls' top under a pitched roof; *
 - A mansard on a rectangle and on an L with an "Up to roof" wall following the break; a gable and a shed dormer on a gable roof and one on a mansard face, each walked up to.
 - A v12 save loads unchanged; the eight fingerprints match; a `v17` reference house gets a baseline; each changed card opened in the browser and its done-criteria pressed through real buttons; the user-house stair walk still works; a reviewer per wave (with a budget).
 
+## v18: furniture and fixtures (grilled with the advisor for the user, 2026-12-13; every rule here is "(advisor, for the user)")
+
+Words: a **piece** is one item of furniture or a fixture. Its **body** is its w × d × h box. A **zone** is the floor area a piece needs in front of or beside it to be used. **Tuck** pieces (chairs, bedside tables, coffee tables) may stand in other pieces' zones.
+
+Sources for sizes: Indonesian mattress widths 90 / 120 / 160 / 180 / 200 × 200 cm (single, double, queen, king, super king; e.g. pinhome.id, ruparupa.com, IKEA Indonesia); kitchen work aisle 1.07 m and walkway 0.91 m, 0.81 m behind a seated diner (NKBA Kitchen Planning Guidelines); WC front 0.61 m minimum, centre to side 0.45 m (dimensions.com toilet clearances); basin front 0.6 m. No source was found for bed sides and wardrobe fronts: 0.6 m is assumed for both.
+
+### Save v14 and foundations (phase A)
+
+1. Types: `Furniture { id; levelId; kind: FurnitureKind; at: Vec2 /* plan centre of the body */; rotationDeg; mirrored?: true; width; depth; height; base?: number /* above the floor surface under its centre; absent 0 */; finish?: TrimFinish; hidden?: true; locked?: true; marks?: { kind: 'sink' | 'hob'; at: number }[] /* kitchen run only: metres from its left end */ }`; `HouseDoc.furniture: Record<Id, Furniture>`; `version: 14`; selection kind and tool id `'furniture'`. Sizes are stored on every piece (a catalogue change never redraws an old house).
+2. Save v14: versions 1–13 load with `furniture: {}`. Sizes are clamped (0.05..6 m; height 0.05..3); `at` is clamped to the lot as other objects are; an unknown `kind` loads and is drawn as a plain box; a piece whose level is gone is dropped. Round-trips every field.
+3. The collection reaches every per-kind site the v15 railings reach (list in the phase A brief): empty doc, clipboard copy/paste and saved parts, group move/turn/mirror (mirror flips `mirrored`), repeat (copies, step lift), level delete cascade and per-level counts, hide/lock, visibility labels, virtual/repeat keys, standing (rides on a platform), camera framing, bulldoze check. Paint ignores furniture in v18.
+4. Phase A: the **kind table as data** (`furnitureKinds.ts`: per kind its label, room, default w/d/h and base, size limits, `fixed` (sizes not editable), `tuck`, `handed`); a **Furniture** tool (13th toolbar button, key F) whose catalogue panel lists the table by room and places the picked kind at the click as a plain box, without snapping; a `FurnitureLayer` drawing each piece as a plain box of its body; selection, move by drag, Delete, a card with Width / Depth / Height / Rotation fields (sizes greyed on fixed kinds). Own files, each with one owner later: the per-kind geometry (`furnitureGeometry.ts`, track C), the zones and clashes (`zones.ts` and its layer, track Z), the ghost, snaps and drag (`furniturePlace.ts`, `furnitureDrag.ts`, track P). Phase A adds the types first and follows every typecheck error (the scout's list of railings sites is the floor, not the ceiling). Its browser pass: place, select, move, copy-paste, Repeat ×3, box select, hide/lock, group turn and mirror, undo, cutaway `down`, delete level, save, reload.
+
+### Catalogue (track C)
+
+5. Kinds and default sizes (w × d × h, metres); sizes editable on box-like pieces, fixed on sanitaryware (WC, basin, bath, shower tray):
+   - Bedroom: bed single 0.9×2.0, double 1.2×2.0, queen 1.6×2.0, king 1.8×2.0, super king 2.0×2.0 (beds 0.45 high to the mattress top, headboard 1.0); bedside table 0.45×0.4×0.5; wardrobe 1.0×0.6×2.1 (width 0.5–3.0); desk 1.2×0.6×0.75; desk chair 0.5×0.5×0.9.
+   - Living: sofa 2-seat 1.6×0.9×0.85, 3-seat 2.1×0.9×0.85, L-sofa 2.6×1.6×0.85 (handed); armchair 0.85×0.85×0.85; coffee table 1.1×0.6×0.4; TV unit 1.8×0.45×0.5 (width 1.2–3.0); bookshelf 0.8×0.35×2.0 (width 0.4–3.0).
+   - Dining: table 4-seat 1.2×0.8×0.75, 6-seat 1.8×0.9×0.75, round 1.0 Ø×0.75; dining chair 0.45×0.5×0.9.
+   - Kitchen: run (length 0.6–6.0 × 0.6 × 0.9 top; sink and hob as marks along it); wall cabinet (its own kind: width 0.3–6.0 × 0.35 × 0.75, base 1.45); tall unit 0.6×0.6×2.1; fridge 0.7×0.7×1.9; island 1.8×0.9×0.9. Runs are straight; a corner is two runs butted.
+   - Bath: WC 0.4×0.7×0.8; basin 0.6×0.45×0.85 (vanity width 0.6–1.2); bath 1.7×0.75×0.55; shower 0.9×0.9×2.0 (a 5 cm tray and a glass screen on one side, both inside the body); washing machine 0.6×0.6×0.85.
+6. Track C owns geometry only. Geometry is a function of (kind, w, d, h, mirrored, marks): simple massing that reads at a glance and from above (pillows on beds, a bowl in the WC and basin, hob rings, cushions on sofas), boxes and rounded boxes/cylinders, merged into one geometry per piece and memoised by its inputs. Every part lies inside the body box. One `TrimFinish` per piece (painted / wood / metal plus colour: fabric reads as painted in a fabric colour, ceramic as painted white; no new finish kinds in v18). No new dependencies.
+
+### Placing (track P)
+
+7. The tool's catalogue panel lists kinds by room (Bedroom, Living, Dining, Kitchen, Bath). With a kind picked, a ghost follows the pointer on the active level's floor; a click places it. Snap: the body's back goes against the nearest straight wall face within 0.3 m (that wall's own thickness; low walls count) and the piece turns to face away from it; then a side snaps to a perpendicular wall face within 0.3 m (a bed in a corner). R / Shift+R turns the ghost or a selected piece 90°; the card's Rotation takes any angle. Dragging a placed piece uses the same snaps. Furniture is not attached: moving a wall leaves furniture where it is (a limit, in OBSTACLES). Furniture is inert outside Select and the Furniture tool.
+8. The base is the floor surface under the piece's centre (platforms and sunken floors) plus `base`.
+
+### Does the room work (track Z)
+
+9. Each kind has zones in its own frame (front unless noted): bed 0.6 on each long side and at the foot (single: one side); wardrobe 0.6; desk 0.75 (chair); sofa and armchair 0.45; dining table 0.81 all round where chairs go; kitchen run and island 0.9; fridge and tall unit 0.9 (the NKBA walkway; 1.07 would redden most small galleys); wall cabinet none; WC 0.61 front, and 0.25 each side; basin 0.6; bath 0.7 along one long side; shower 0.7 at the open side; washing machine 0.6; bookshelf and TV unit 0.6; tuck pieces none.
+10. A **Clearances** switch (off by default in every mode) shows all zones as faint floor patches; a piece's own zones always show while it is being placed or dragged. Red when: two bodies overlap in plan **and** in height (a wall cabinet over a run is not a clash); a body overlaps a wall, column or stair; a zone overlaps a wall, column, stair, another non-tuck body, or a door's passage (doors and bare holes with a sill at or below STEP_UP, not windows: opening width × 0.9 m on both sides of the wall; the opening type stores no hinge side). Not red: contact within 1 cm (snapped pieces, butted runs); a zone side flush to a wall (that side's zone is dropped); tuck pieces inside zones. The fault for a side zone is a gap over 5 cm but under the zone. Nothing is ever blocked: overlap is allowed, only shown.
+11. Plan view is the model seen from above: tops read (pillows, bowls, rings); pieces are not clipped at the plan cut (PLAN_CUT_HEIGHT cuts walls only), as columns are drawn whole today. Elevation draws pieces as they are. The walker meets each body as a blocker, except pieces no higher than STEP_UP, and never stands on furniture.
+
+### Checks for v18 (done criteria)
+
+- Phase A browser pass (rule 4). A v13 save loads unchanged; the nine fingerprints match; a `v18` reference house (a furnished flat: bedroom, kitchen run with marks and uppers, bathroom, dining, living) gets a baseline; the tests that pin the last reference-house key are updated (`v16House.test.ts` key list, `shapedHole.test.ts` skip list).
+- In the browser: every kind placed by a real click; wall and corner snap; R turn; drag; Clearances on: a bed in a corner shows no false red, a WC facing a door within 0.6 m shows red, a wall cabinet over a run is not red, two butted runs are not red; walk into the flat and meet a bed; Plan reads the pieces.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
