@@ -43,6 +43,17 @@ export const LEVEL_GAP_MIN = 0.5
 export const PLATFORM_HEIGHT_STEP = 0.05
 /** v5 void railings */
 export const RAILING_HEIGHT = 1
+/** v15: a railing's height, metres from its foot to its top: 0.3..1.5; RAILING_HEIGHT is the default */
+export const RAILING_MIN = 0.3
+export const RAILING_MAX = 1.5
+/** v15: a stair's handrail, metres over the line of its treads' nosings */
+export const HANDRAIL_HEIGHT = 0.9
+/** v15: the clear gap between a bars railing's vertical bars */
+export const RAILING_POST_GAP = 0.12
+/** v15: a solid railing's body, centred on its line */
+export const PARAPET_THICKNESS = 0.15
+/** v15: a glass railing's panel */
+export const GLASS_RAIL_THICKNESS = 0.02
 
 /** v12: 0.6..2.0 (0.9..1.2 before) */
 export const STAIR_WIDTH_MIN = 0.6
@@ -210,7 +221,7 @@ export const BAND_MAX = 2
 export const BAND_STEP = 0.1
 export const BAND_DEFAULT = 1
 
-export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable', 'cone']
+export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable', 'cone', 'hip', 'shed', 'butterfly'] // v15: the last three from v11
 export const ROOF_PITCH_MIN = 15
 export const ROOF_PITCH_MAX = 60
 export const ROOF_PITCH_DEFAULT = 35

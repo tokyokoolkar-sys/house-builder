@@ -322,7 +322,8 @@ export function drawnStyle(roof: RoofShape): RoofStyle {
   if (roof.style === 'cone') return circleOf(roof.nodes, roof.bulges) ? 'cone' : 'flat'
   // A gable off its rectangle (a node mid-drag) still draws as a gable, as it did in v1,
   // unless two neighbouring points are together: then it has no ridge direction.
-  if (roof.style === 'gable' && roof.nodes.length === 4) {
+  // v15 track F: hip, shed and butterfly are drawn, and their surfaces read, as a gable until track F replaces them.
+  if ((roof.style === 'gable' || roof.style === 'hip' || roof.style === 'shed' || roof.style === 'butterfly') && roof.nodes.length === 4) {
     return sampleOutline(roof.nodes, [0, 0, 0, 0]).length === 4 ? 'gable' : 'flat'
   }
   return 'flat'

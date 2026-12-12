@@ -29,6 +29,11 @@ export const toolIcons: Record<ToolId, ReactNode> = {
       <path d="m12 5 9 7-9 7-9-7zM7.5 8.5l9 7M16.5 8.5l-9 7" />
     </Icon>
   ),
+  railing: (
+    <Icon>
+      <path d="M4 9h16M4 15h16M7 9v10M12 9v10M17 9v10" />
+    </Icon>
+  ),
   roof: (
     <Icon>
       <path d="m3 13 9-8 9 8M6 11v8h12v-8" />

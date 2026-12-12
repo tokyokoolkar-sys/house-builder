@@ -5,7 +5,7 @@ import type { FreeShape, HouseDoc, Id, Opening, Repeat, Selection } from './type
 import { virtualOf } from './virtual'
 
 /** The kinds that can be hidden or locked, besides repeats; the same names as a repeat's members. */
-export type VisKind = 'wall' | 'opening' | 'floor' | 'void' | 'roof' | 'column' | 'stair' | 'shape'
+export type VisKind = 'wall' | 'opening' | 'floor' | 'void' | 'roof' | 'column' | 'stair' | 'shape' | 'railing'
 export type Flag = 'hidden' | 'locked'
 export interface Flagged {
   id: Id
@@ -14,9 +14,9 @@ export interface Flagged {
 }
 
 /** Every kind, in the order the list sorts them by. */
-export const KINDS: VisKind[] = ['wall', 'opening', 'floor', 'void', 'roof', 'column', 'stair', 'shape']
+export const KINDS: VisKind[] = ['wall', 'opening', 'floor', 'void', 'roof', 'column', 'stair', 'shape', 'railing']
 
-const FIELD: Record<VisKind, 'walls' | 'openings' | 'floors' | 'voids' | 'roofs' | 'columns' | 'stairs' | 'shapes'> = {
+const FIELD: Record<VisKind, 'walls' | 'openings' | 'floors' | 'voids' | 'roofs' | 'columns' | 'stairs' | 'shapes' | 'railings'> = {
   wall: 'walls',
   opening: 'openings',
   floor: 'floors',
@@ -25,6 +25,7 @@ const FIELD: Record<VisKind, 'walls' | 'openings' | 'floors' | 'voids' | 'roofs'
   column: 'columns',
   stair: 'stairs',
   shape: 'shapes',
+  railing: 'railings',
 }
 
 /** The stored objects of a kind. */
@@ -108,7 +109,7 @@ export function lockedWallChanged(before: HouseDoc, after: HouseDoc): boolean {
 
 /** How many objects a house holds, levels included: Clear the lot takes away whatever makes this differ. */
 export function objectCount(doc: HouseDoc): number {
-  const records = [doc.walls, doc.openings, doc.floors, doc.roofs, doc.columns, doc.stairs, doc.voids, doc.rooms, doc.shapes, doc.repeats]
+  const records = [doc.walls, doc.openings, doc.floors, doc.roofs, doc.columns, doc.stairs, doc.voids, doc.rooms, doc.shapes, doc.repeats, doc.railings]
   return doc.levels.length + records.reduce((n, items) => n + Object.keys(items).length, 0)
 }
 
