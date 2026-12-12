@@ -8,6 +8,11 @@ import { useUI } from '../../core/ui'
 import { armDormer, fitDormer, newDormer, placeDormerAt, restyleDormer, useDormerPlacing } from './dormerEdit'
 import { fittedDormers } from './dormers'
 import { roofFaceAt } from './surface'
+import { computeRooms } from '../walls'
+import { WALL_THICKNESS } from '../../core/constants'
+import { newRoof, roofOutlineOfRoom } from './room'
+import { reachFromOutline } from './roofGeometry'
+import { toolChoices } from './toolChoices'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const roofOf = (style: RoofShape['style'], nodes: Vec2[], patch: Partial<RoofShape> = {}): RoofShape => ({
@@ -106,13 +111,65 @@ describe('switching a dormer to a shed', () => {
     expect(fittedDormers(useHouse.getState().doc.roofs.r)).toHaveLength(1)
   })
 
-  it('says so when no shed meets the face, and keeps the gable', () => {
+  it('on a shallow face, comes down below 10° to meet it (SPEC v19 rule 3)', () => {
     load(mansard)
     expect(placeDormerAt('r', at(5, 1))).toBe(true)
     const roof = useHouse.getState().doc.roofs.r
-    // A 20° face leaves a shed at most 10°, below the 15° a save keeps.
-    expect(restyleDormer(roof, roof.dormers![0], 'shed')).toBe(false)
-    expect(dormers()[0].style).toBe('gable')
-    expect(toasts()).toContain("A dormer doesn't fit there")
+    // A 20° face leaves a shed at most 10°; lower pitches, down to 5°, are tried before the front shrinks.
+    expect(restyleDormer(roof, roof.dormers![0], 'shed')).toBe(true)
+    const [shed] = dormers()
+    expect(shed).toMatchObject({ style: 'shed', pitchDeg: 7, frontHeight: DORMER_FRONT_MIN, width: roof.dormers![0].width })
+    expect(fittedDormers(useHouse.getState().doc.roofs.r)).toHaveLength(1)
   })
+})
+
+describe('a shed that does not fit lowers its pitch before its front (SPEC v19 rule 3)', () => {
+  // A 45° gable, ridge at z = 4: a shed 1.3 m high from z = 2.33 runs back 1.65 m at 12° (to 3.98) and 1.69 m at 13° (past the ridge).
+  const gable = roofOf('gable', rect(8, 8), { pitchDeg: 45, pitchDegB: 45 })
+  const shed = { ...newDormer(emptyDoc(), gable, at(4, 2.33), 's'), style: 'shed' as const, pitchDeg: 25 }
+
+  it('keeps its front height and width and takes the highest pitch that fits', () => {
+    expect(fitDormer(gable, shed)).toMatchObject({ frontHeight: DORMER_FRONT_DEFAULT, width: DORMER_WIDTH_DEFAULT, pitchDeg: 12 })
+  })
+
+  it('shrinks its front only when even 5° does not fit', () => {
+    // From z = 2.8 even 5° (1.42 m back) runs past the ridge at 1.3 m high.
+    const fitted = fitDormer(gable, { ...shed, at: at(4, 2.8) })!
+    expect(fitted.frontHeight).toBeLessThan(DORMER_FRONT_DEFAULT)
+    expect(fitted.width).toBe(DORMER_WIDTH_DEFAULT)
+  })
+
+})
+
+describe('a dormer with its front out over the overhang (SPEC v19 rule 3)', () => {
+  /** A fresh roof the Room tool puts on an 8 × 6 m room of four walls, in a style, with the tool's own settings. */
+  function roofedHouse(style: RoofShape['style']) {
+    const doc = emptyDoc()
+    const corners = rect(8, 6)
+    corners.forEach((a, i) => {
+      const b = corners[(i + 1) % corners.length]
+      doc.walls[`w${i}`] = { id: `w${i}`, levelId: 'ground', a, b, bulge: 0, finish: { left: { kind: 'plaster', color: 'chalk' }, right: { kind: 'plaster', color: 'chalk' } } }
+    })
+    const [room] = computeRooms(doc)
+    doc.roofs.r = newRoof('r', roofOutlineOfRoom(room.outline), { ...toolChoices(), style, pitchDeg: 35, pitchDegB: 35 })
+    useHouse.getState().load(doc)
+    useUI.setState({ toasts: [] })
+    armDormer('r')
+    return doc.roofs.r
+  }
+
+  for (const style of ['gable', 'hip', 'mansard'] as const) {
+    it(`is placed on a ${style}, between the walls’ outer face and the eave`, () => {
+      const roof = roofedHouse(style)
+      // The walls' outer face is half a wall out from the room's edge at z = 0; the eave is the overhang further out.
+      const face = -WALL_THICKNESS / 2
+      const eave = -reachFromOutline(roof.overhangs[0])
+      const z = (face + eave) / 2
+      expect(z).toBeLessThan(face)
+      expect(placeDormerAt('r', at(4, z))).toBe(true)
+      expect(dormers()[0].at).toEqual(at(4, z))
+      expect(toasts()).not.toContain("A dormer doesn't fit there")
+      expect(fittedDormers(useHouse.getState().doc.roofs.r)).toHaveLength(1)
+    })
+  }
 })

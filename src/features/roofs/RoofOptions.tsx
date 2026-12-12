@@ -5,7 +5,7 @@ import { isRectangle } from './geometry'
 import { useRoofDraft, type RoofMode } from './roofDraft'
 import type { FieldKey } from './fields'
 import { RoofFields } from './RoofFields'
-import { useToolChoices } from './toolChoices'
+import { shownOverhang, useToolChoices } from './toolChoices'
 import { ROOF_STYLE_CHOICES } from './styleChoices'
 import { StyleLabel } from './styleIcons'
 import './roofs.css'
@@ -67,7 +67,7 @@ export function RoofOptions() {
       <RoofFields
         style={style}
         values={{
-          overhang: choices.overhang,
+          overhang: shownOverhang(choices),
           baseOffset: choices.baseOffset,
           slabThickness: choices.slabThickness,
           pitchDeg: choices.pitchDeg,

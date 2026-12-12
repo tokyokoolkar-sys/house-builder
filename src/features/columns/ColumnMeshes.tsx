@@ -9,7 +9,7 @@ import { useView } from '../../core/view'
 import type { Column, ColumnSection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
-import { metricUVs, roundUVs } from '../finishes/uv'
+import { axialRoundUVs, metricUVs } from '../finishes/uv'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
 import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
@@ -28,7 +28,8 @@ export function ColumnGeometry({ section, width, height }: { section: ColumnSect
   const geometry = useMemo(
     () =>
       section === 'round'
-        ? roundUVs(new CylinderGeometry(width / 2, width / 2, height, ROUND_SIDES), width, height)
+        ? // v19: the grain runs up a round column, not round it (axialRoundUVs).
+          axialRoundUVs(new CylinderGeometry(width / 2, width / 2, height, ROUND_SIDES), width, height)
         : metricUVs(new BoxGeometry(width, height, width)),
     [section, width, height],
   )
