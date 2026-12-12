@@ -3,6 +3,7 @@
 import type { Furniture, FurnitureKind, Vec2 } from '../../core/types'
 import { kindInfo } from './furnitureKinds'
 import { furniturePoint } from './furniturePose'
+import { isPlant } from './plants'
 
 /** Which side of the body a zone lies on, in the piece's frame as drawn (a mirrored piece's +x side is its 'right'). */
 export type ZoneSide = 'front' | 'back' | 'left' | 'right'
@@ -62,7 +63,8 @@ const ZONES: Partial<Record<FurnitureKind, Depths>> = {
 
 /** The zones of a piece in its own frame, mirror applied (x flipped), not yet turned. */
 export function localZones(piece: Pick<Furniture, 'kind' | 'width' | 'depth' | 'mirrored'>): LocalZone[] {
-  if (kindInfo(piece.kind).tuck) return []
+  // v19: plants need no room to be used (SPEC v19 rule 8).
+  if (kindInfo(piece.kind).tuck || isPlant(piece.kind)) return []
   const depths = (ZONES as Record<string, Depths | undefined>)[piece.kind]
   if (!depths) return []
   const [w, d] = [piece.width / 2, piece.depth / 2]

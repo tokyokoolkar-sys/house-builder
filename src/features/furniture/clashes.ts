@@ -13,6 +13,7 @@ import { wallSides } from '../../core/wallFaces'
 import { arcLength, leftNormalAt, pointAt, sampleCount } from '../walls/arc'
 import { kindInfo } from './furnitureKinds'
 import { furnitureCorners, furnitureLift } from './furniturePose'
+import { isPlant } from './plants'
 import { localRectOnPlan, localZones, type ZoneSide } from './zones'
 
 /** a door's passage reaches this far out from each face of its wall, metres (SPEC v18 rule 10) */
@@ -197,7 +198,8 @@ const add = (into: Map<Id, Set<ZoneSide>>, id: Id, side: ZoneSide) => into.set(i
 function computeClashes(doc: HouseDoc, levelId: Id): Clashes {
   const result: Clashes = { bodies: new Set(), zones: new Map(), dropped: new Map() }
   if (levelIndex(doc, levelId) < 0) return result
-  const pieces = Object.values(recordsOf(doc, 'furniture')).filter((piece) => piece.levelId === levelId && !isHidden(doc, 'furniture', piece))
+  // v19: plants are left out both ways (SPEC v19 rule 8): they redden nothing and nothing, a doorway either, reddens them.
+  const pieces = Object.values(recordsOf(doc, 'furniture')).filter((piece) => piece.levelId === levelId && !isHidden(doc, 'furniture', piece) && !isPlant(piece.kind))
   if (pieces.length === 0) return result
   const { solids, passages } = buildingOf(doc, levelId)
   const bodies: Body[] = pieces.map((piece) => {

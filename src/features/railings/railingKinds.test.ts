@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RAILING_FENCE_MAX, RAILING_MAX } from '../../core/constants'
-import { builtKind, FENCE_KINDS, isFence, RAILING_KINDS, railingMax } from './railingKinds'
+import { FENCE_KINDS, isFence, RAILING_KINDS, railingMax } from './railingKinds'
 import { clampRailingHeight, stepRailingHeight } from './railingSettings'
 
 describe('railing kinds (SPEC v19 rule 7)', () => {
@@ -23,8 +23,4 @@ describe('railing kinds (SPEC v19 rule 7)', () => {
     expect(stepRailingHeight(1.5, 1, 'glass')).toBe(1.5)
   })
 
-  it('builds a fence as the solid kind until the fences have their own geometry', () => {
-    for (const kind of FENCE_KINDS) expect(builtKind(kind)).toBe('solid')
-    expect(builtKind('glass')).toBe('glass')
-  })
 })

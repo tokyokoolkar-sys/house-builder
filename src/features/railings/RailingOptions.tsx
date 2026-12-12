@@ -15,7 +15,7 @@ const KINDS: { kind: RailingKind; label: string }[] = [
   { kind: 'bars', label: 'Bars' },
   { kind: 'glass', label: 'Glass' },
   { kind: 'solid', label: 'Solid' },
-  // v19: the fences (SPEC v19 rule 7); until the fences track builds them they draw as Solid does.
+  // v19: the fences (SPEC v19 rule 7), each with its own geometry (railingGeometry fenceBoxes), up to 1.8 m.
   { kind: 'picket', label: 'Picket' },
   { kind: 'slatted', label: 'Slatted' },
   { kind: 'panel', label: 'Panel' },

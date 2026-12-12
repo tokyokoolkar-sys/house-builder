@@ -20,6 +20,7 @@ import { flightTreads } from '../../features/stairs/stairGeometry'
 import { stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
+import { trunkSize } from '../../features/furniture/plants'
 import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms, type OpenEnd } from '../../features/walls/footprint'
@@ -468,7 +469,10 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     // v18: each piece stops the walker as its body, turned, unless it is no higher than a step; it is never stood on (rule 11).
     if (piece.height <= STEP_UP + 1e-9) continue
     const foot = furnitureFoot(view, piece)
-    blockers.push(solid(furnitureCorners(piece), foot, foot + piece.height))
+    // v19: a tree stops the walker by its trunk only, a square at its centre; a shrub or planter by its body (rule 8).
+    const trunk = trunkSize(piece.kind)
+    const outline = trunk === undefined ? furnitureCorners(piece) : furnitureCorners({ ...piece, width: Math.min(trunk, piece.width), depth: Math.min(trunk, piece.depth) })
+    blockers.push(solid(outline, foot, foot + piece.height))
   }
   const roofs = roofParts(view, cuts)
   surfaces.push(...roofs.surfaces)
