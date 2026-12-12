@@ -9,6 +9,7 @@ import { useUI } from './ui'
 import { assertNoVirtual } from './virtual'
 import { lockedLot, objectCount, selectableIn } from './lockFlags'
 import { dropMissingMembers } from '../features/repeat/members'
+import { settleJoins } from '../features/shapes/join/joins'
 
 interface HistoryEntry {
   /** what the commit did, e.g. "Delete wall" */
@@ -179,6 +180,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
         get().commit(`Delete ${gone.length} objects`, (draft) => {
           for (const one of gone) dropObject(draft, one)
           dropMissingMembers(draft)
+          // v16 rule 18: a join left with one member lets go of it in the same step.
+          settleJoins(draft)
         })
       }
       setSelection(null)
@@ -192,6 +195,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
         get().commit(`Delete ${kind}`, (draft) => {
           dropObject(draft, selection)
           dropMissingMembers(draft)
+          settleJoins(draft)
         })
       }
     }

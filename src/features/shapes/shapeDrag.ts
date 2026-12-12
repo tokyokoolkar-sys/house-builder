@@ -44,6 +44,8 @@ export interface ShapeDrag {
   doc: HouseDoc
   /** a move has said once that the shape must stay on the lot */
   toasted: boolean
+  /** a joined shape's move (SPEC v16 rule 17): every member as drawn, the dragged one included, all moved alike */
+  group?: FreeShape[]
 }
 
 const LABELS: Record<ShapeDragKind, string> = { move: 'Move shape', resize: 'Resize shape', turn: 'Turn shape' }
@@ -55,14 +57,14 @@ useShapeDrag.subscribe(({ drag }, before) => {
   if (drag === before.drag) return
   if (!drag) return setCutDragging(false)
   setCutDragging(true)
-  setCutPreview([drag.shape])
+  setCutPreview(drag.group ?? [drag.shape])
 })
 
 /** The element holding pointer capture for the move in progress. */
 let captured: { element: Element; pointerId: number } | null = null
 
 /** Starts moving a shape by its body and captures the pointer, so the moves keep coming wherever the cursor goes. */
-export function beginShapeMove(shape: FreeShape, press: ThreeEvent<PointerEvent>): void {
+export function beginShapeMove(shape: FreeShape, press: ThreeEvent<PointerEvent>, group?: readonly FreeShape[]): void {
   endShapeDrag(false)
   const element = press.target as Element
   element.setPointerCapture(press.pointerId)
@@ -71,7 +73,16 @@ export function beginShapeMove(shape: FreeShape, press: ThreeEvent<PointerEvent>
   window.addEventListener('pointerup', onRelease)
   const grip = { y: press.point.y, offset: { x: shape.at.x - press.point.x, z: shape.at.z - press.point.z } }
   useShapeDrag.setState({
-    drag: { id: shape.id, kind: 'move', shape: { ...shape }, start: { x: press.clientX, y: press.clientY }, grip, doc: useHouse.getState().doc, toasted: false },
+    drag: {
+      id: shape.id,
+      kind: 'move',
+      shape: { ...shape },
+      start: { x: press.clientX, y: press.clientY },
+      grip,
+      doc: useHouse.getState().doc,
+      toasted: false,
+      group: group?.map((member) => ({ ...member })),
+    },
   })
 }
 
@@ -100,12 +111,16 @@ export function moveShapeTo(point: Vec2, snap?: ShapeSnap): void {
     grid: (p) => snapToGrid(p, shapeStep()),
   })
   if (at.x === drag.shape.at.x && at.z === drag.shape.at.z) return
-  if (!onLot(at)) {
+  // A joined move carries every member by the same step; any one of them off the lot stops the whole move.
+  const dx = at.x - drag.shape.at.x
+  const dz = at.z - drag.shape.at.z
+  const group = drag.group?.map((member) => (member.id === drag.id ? { ...member, at } : { ...member, at: { x: member.at.x + dx, z: member.at.z + dz } }))
+  if (!onLot(at) || (group && !group.every((member) => onLot(member.at)))) {
     if (!drag.toasted) useUI.getState().toast(OFF_LOT)
     useShapeDrag.setState({ drag: { ...drag, toasted: true } })
     return
   }
-  useShapeDrag.setState({ drag: { ...drag, shape: { ...drag.shape, at } } })
+  useShapeDrag.setState({ drag: { ...drag, shape: { ...drag.shape, at }, group } })
 }
 
 /** Shows the shape as an arrow or a ring has it, until endShapeDrag ends it (true commits it). */
@@ -132,10 +147,13 @@ function onRelease(event: PointerEvent): void {
   if (event.button === 0) endShapeDrag(true)
 }
 
-/** One commit per drag; none when nothing changed, the shape is gone, or the house is not the one it began on. */
-function applyDrag({ id, kind, shape, doc }: ShapeDrag): void {
+/** One commit per drag; none when nothing changed, a shape is gone, or the house is not the one it began on. */
+function applyDrag({ kind, shape, doc, group }: ShapeDrag): void {
   const house = useHouse.getState()
-  const saved = house.doc.shapes[id]
-  if (!saved || house.doc !== doc || JSON.stringify(saved) === JSON.stringify(shape)) return
-  house.commit(LABELS[kind], (draft) => void (draft.shapes[id] = structuredClone(shape)))
+  const parts = group ?? [shape]
+  if (house.doc !== doc || parts.some((part) => !house.doc.shapes[part.id])) return
+  if (parts.every((part) => JSON.stringify(house.doc.shapes[part.id]) === JSON.stringify(part))) return
+  house.commit(LABELS[kind], (draft) => {
+    for (const part of parts) draft.shapes[part.id] = structuredClone(part)
+  })
 }
