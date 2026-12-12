@@ -257,3 +257,41 @@ describe('the walker', () => {
     expect(heightAt(world, 3, 3, Infinity)).toBe(0)
   })
 })
+
+describe('review fixes', () => {
+  /** An empty lot with one 10 m wall along x at z 0, this thick. */
+  function thinWall(thickness: number): WalkWorld {
+    const doc = emptyDoc()
+    const finish = DEFAULT_FINISH.wall()
+    doc.walls.w = { id: 'w', levelId: 'ground', a: { x: -5, z: 0 }, b: { x: 5, z: 0 }, bulge: 0, finish: { left: finish, right: finish }, thickness }
+    return walkWorld(doc)
+  }
+
+  it.each([0.05, 0.08])('does not run through a %s m wall in 0.1 s frames', (thickness) => {
+    const world = thinWall(thickness)
+    let state = at(0, 0, 2, towards(0, -1))
+    for (let i = 0; i < 30; i++) state = walkStep(world, state, { ...still, forward: true, run: true }, 0.1)
+    expect(state.position.z).toBeCloseTo(thickness / 2 + WALKER_RADIUS, 4)
+  })
+
+  it('stands clear of a wall when put exactly on its face', () => {
+    const world = thinWall(0.4)
+    const state = standAt(world, { x: 0, z: 0.2 }, STEP_UP)!
+    expect(Math.abs(state.position.z)).toBeGreaterThanOrEqual(0.2 + WALKER_RADIUS - 1e-9)
+  })
+
+  it('stands clear of a wall when put on its middle line', () => {
+    const world = thinWall(0.4)
+    const state = standAt(world, { x: 0, z: 0 }, STEP_UP)!
+    expect(Math.abs(state.position.z)).toBeGreaterThanOrEqual(0.2 + WALKER_RADIUS - 1e-9)
+  })
+
+  it('takes a frame of no known length as no time at all', () => {
+    const world = thinWall(0.15)
+    const state = at(1, 0, 2)
+    for (const dt of [Number.NaN, Infinity, -Infinity]) {
+      const next = walkStep(world, { ...state, falling: 1 }, { ...still, forward: true }, dt)
+      expect(next.position).toEqual(state.position)
+    }
+  })
+})
