@@ -9,7 +9,6 @@ export { useRooms } from './useRooms'
 export {
   alongStations,
   bendsWithWall,
-  flatOpeningFits,
   openingPlacement,
   wallClosestAlong,
   wallDirection,

@@ -138,6 +138,8 @@ export interface Wall {
   base?: number
   /** v15: the wall rises to the underside of the pitched roof above it; absent = it keeps its own height */
   toRoof?: true
+  /** v16: a facade layer on each face, keyed by side like `finish`; absent = none */
+  facade?: Partial<Record<Side, Facade>>
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -149,11 +151,17 @@ export interface Panes {
   /** 1..3 */
   down: number
 }
+/** v16: an opening's outline on the wall: a rectangle (as before), an arch (straight jambs, a curved head) or a circle. */
+export type OpeningShape = 'rect' | 'arch' | 'round'
 /** What an opening is, apart from where it sits. */
 export interface OpeningSpec {
   /** metres along the wall */
   width: number
   height: number
+  /** v16: absent = rect; a round opening's height is its width */
+  shape?: OpeningShape
+  /** v16: an arch's rise, metres from its springing line to the top of its head; absent = width / 2 (a semicircle). Arch only. */
+  rise?: number
   /** metres from the ground to the bottom of the hole; 0 for doors */
   sill: number
   fill: OpeningFill
@@ -183,6 +191,23 @@ export interface Opening extends OpeningSpec {
   locked?: true
 }
 export type OpeningDepth = Side | 'middle'
+/** v16: a facade layer's look: vertical louvres, horizontal louvres, a perforated screen, or boards. */
+export type FacadeKind = 'louvreV' | 'louvreH' | 'screen' | 'boards'
+/** v16: a layer standing just in front of one face of a wall (SPEC v16 rules 12–15). Lengths in metres. */
+export interface Facade {
+  kind: FacadeKind
+  /** metres from the face to the layer's back */
+  gap: number
+  /** each member's depth out from the wall */
+  depth: number
+  /** each member's width (louvres, boards) or the panel's thickness (screen) */
+  size: number
+  /** centre to centre (louvres, boards) or hole pitch (screen) */
+  spacing: number
+  finish: TrimFinish
+  /** louvres only: the layer runs across the wall's openings too */
+  overOpenings?: true
+}
 export interface FloorShape {
   id: Id
   levelId: Id
@@ -325,6 +350,8 @@ export interface ShapeAttach {
 export interface FreeShape {
   id: Id
   levelId: Id
+  /** v16: the join this shape belongs to: members of one join draw as one solid (SPEC v16 rule 16); absent = not joined */
+  join?: Id
   kind: FreeShapeKind
   mode: ShapeMode
   /** the footprint centre on the plan (for a prism: the outline centre on its wall face) */
@@ -377,7 +404,7 @@ export interface Repeat {
 }
 
 export interface HouseDoc {
-  version: 11
+  version: 12
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

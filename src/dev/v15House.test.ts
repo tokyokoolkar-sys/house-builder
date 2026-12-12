@@ -9,8 +9,8 @@ describe('the v15 reference house', () => {
   const houses = referenceHouses()
   const doc = houses.v15
 
-  it('comes last, after the older houses, and is built the same every time', () => {
-    expect(Object.keys(houses)).toEqual(['glass-box', 'cottage', 'split-level', 'turned', 'split-house', 'v15'])
+  it('comes after the older houses (newer versions follow it), and is built the same every time', () => {
+    expect(Object.keys(houses).slice(0, 6)).toEqual(['glass-box', 'cottage', 'split-level', 'turned', 'split-house', 'v15'])
     // Walls take fresh ids from insertWalls, as in every reference house; everything else has the file's counter ids.
     const counted = (house: typeof doc) =>
       JSON.stringify({ ...house, walls: Object.values(house.walls).map((wall) => ({ ...wall, id: '' })), openings: Object.values(house.openings).map((o) => ({ ...o, wallId: '' })) })

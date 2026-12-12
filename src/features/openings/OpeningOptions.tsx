@@ -7,7 +7,8 @@ import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { opposite, outsideSide } from '../walls/thickness'
-import { editOpening, editPlacingSpec, placedOf, setOpeningDepth } from './edit'
+import { cornerButtonEnd } from './cornerWindow'
+import { editOpening, editPlacingSpec, makeCornerWindow, placedOf, setOpeningDepth } from './edit'
 import { overLimitText } from './limit'
 import { SpecControls } from './SpecControls'
 
@@ -57,6 +58,8 @@ export function SelectedOpeningOptions() {
   const warning = useHouse((s) => (opening ? overLimitText(s.doc, opening) : null))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const outside = useHouse((s) => (wall ? outsideSide(s.doc, wall) : null))
+  // v16: rect glass or a bare hole next to a corner end can become a corner window (SPEC v16 rule 11).
+  const corner = useHouse((s) => (opening ? cornerButtonEnd(s.doc, opening.id) !== null : false))
   if (!opening) return null
   return (
     <>
@@ -71,6 +74,13 @@ export function SelectedOpeningOptions() {
         onChange={(spec) => editOpening(opening.id, spec)}
       />
       {wall ? <DepthGroup key={opening.id} opening={opening} outside={outside} /> : null}
+      {corner ? (
+        <OptionGroup label="Corner window">
+          <button type="button" className="option-button" onClick={() => makeCornerWindow(opening.id)}>
+            Corner
+          </button>
+        </OptionGroup>
+      ) : null}
       <OpeningFinishes opening={opening} />
     </>
   )

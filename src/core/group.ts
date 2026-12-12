@@ -5,11 +5,13 @@
 import { isHidden, isLocked, type Flagged } from './lockFlags'
 import { gableFrame } from '../features/roofs/geometry'
 import { followWalls, isAttached, mirroredOnWall, type Attached } from '../features/shapes/attach'
+import { keyOf } from '../features/shapes/join/joins'
 import { shapePlace } from '../features/shapes/geometry'
 import { wrapAngle } from '../features/shapes/rings'
 import { liftMax } from '../features/shapes/shapeRules'
 import { HOUSE_CAP_TEXT, HOUSE_COPY_MAX, houseCopies } from '../features/repeat/caps'
 import { stairProblem } from '../features/stairs/stairRules'
+import { heldToEnds } from '../features/openings/cornerEnd'
 import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
 import { healJoints, placeWall } from '../features/walls/place'
@@ -72,6 +74,33 @@ export interface Clip {
 
 /** The clip's free shapes; none in a clip that leaves them out. */
 export const clipShapes = (clip: Clip): FreeShape[] => clip.shapes ?? []
+
+/**
+ * v16 (SPEC v16 rule 4): the join a copy of a shape takes. The copies of one join share one new id, made when this is
+ * called; a shape whose join partners are not among `shapes` (the ones being copied) loses its join.
+ */
+export function copiedJoins(shapes: readonly FreeShape[]): (shape: FreeShape) => Id | undefined {
+  // A join is its level and id together (joins.ts): the same id on two levels is two joins, copied apart.
+  const counts = new Map<string, number>()
+  for (const shape of shapes) {
+    const key = keyOf(shape)
+    if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const fresh = new Map<string, Id>()
+  return (shape) => {
+    const key = keyOf(shape)
+    if (key === undefined || (counts.get(key) ?? 0) < 2) return undefined
+    if (!fresh.has(key)) fresh.set(key, crypto.randomUUID())
+    return fresh.get(key)
+  }
+}
+
+/** A copy with its join set, or with none when `join` is undefined. */
+export function withJoin<T extends FreeShape>(copy: T, join: Id | undefined): T {
+  if (join === undefined) delete copy.join
+  else copy.join = join
+  return copy
+}
 
 /** The objects in a group, by kind (walls also take their openings). */
 export interface Extracted {
@@ -242,13 +271,20 @@ function placeWallShape(
 ): { wall: Wall; openings: Opening[]; shapes: Attached[] } {
   const a = placePoint(wall.a, placement)
   const b = placePoint(wall.b, placement)
-  if (!placement.mirror) return { wall: { ...wall, a, b }, openings, shapes }
+  const length = arcLength(wall)
+  // v16: the placed points are rounded, so the length moves by a hair; an opening that ended at an end (a corner
+  // window) still ends exactly there.
+  const held = (placed: Wall, list: Opening[]) => heldToEnds(list, length, arcLength(placed))
+  if (!placement.mirror) {
+    const placed = { ...wall, a, b }
+    return { wall: placed, openings: held(placed, openings), shapes }
+  }
   // Mirroring flips the bulge's sense and the sides; drawing it b→a flips both back, so each face
   // keeps its finish. Openings measure from the other end; the leaves stay on their face.
-  const length = arcLength(wall)
+  const placed = { ...wall, a: b, b: a }
   return {
-    wall: { ...wall, a: b, b: a },
-    openings: openings.map((o) => ({ ...o, offset: length - o.offset })),
+    wall: placed,
+    openings: held(placed, openings.map((o) => ({ ...o, offset: length - o.offset }))),
     shapes: shapes.map((s) => mirroredOnWall(s, length)),
   }
 }
@@ -342,6 +378,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   const wallPieces = new Map<Id, Id[]>()
   // Shapes go in before the walls, an attached one on its wall's new id, so that a wall placed after them finds them.
   const shapes: Selection[] = []
+  // v16: a paste or duplicate gives its joins new ids (rule 4); a move keeps them.
+  const joinOf = options.freshIds ? copiedJoins([...clipShapes(clip), ...(clip.attached ?? [])]) : (shape: FreeShape) => shape.join
   for (const original of clipShapes(clip)) {
     if (original.attach && !options.freshIds) {
       // Moved without its wall, it stays on it as it was, or as the heal above re-homed it.
@@ -349,7 +387,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
       shapes.push({ kind: 'shape', id: original.id })
       continue
     }
-    const shape = placedShape({ ...structuredClone(original), id: newId('shape', original.id), levelId: level(original.levelId) }, placement)
+    const shape = withJoin(placedShape({ ...structuredClone(original), id: newId('shape', original.id), levelId: level(original.levelId) }, placement), joinOf(original))
     // A free shape's centre stays on the lot (SPEC v10 Q23); an attached one stands where its wall has it.
     // Its wall is not in the clip (extractGroup sends those in `attached`): moved, it stays on its wall; a copy
     // comes off it, where the original stood (extractGroup wrote that place into it).
@@ -376,7 +414,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     const onWallOriginals = (clip.attached ?? []).filter((s) => s.attach.wallId === original.id)
     const onWallIds = onWallOriginals.map((s) => s.id)
     const onWall = onWallOriginals
-      .map((s): Attached => ({ ...structuredClone(s), id: newId('shape', s.id), levelId: level(s.levelId), attach: { ...s.attach, wallId: id } }))
+      .map((s): Attached => withJoin({ ...structuredClone(s), id: newId('shape', s.id), levelId: level(s.levelId), attach: { ...s.attach, wallId: id } }, joinOf(s)))
     const placed = placeWallShape(wall, openings, onWall, placement)
     for (const o of placed.openings) next.openings[o.id] = o
     for (const s of placed.shapes) next.shapes[s.id] = s

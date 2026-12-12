@@ -1,7 +1,6 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import {
-  flatOpeningFits,
   openingPlacement,
   wallClosestAlong,
   wallDirection,
@@ -125,18 +124,6 @@ describe('curved walls', () => {
     expect(wallHit(tight, { x: 2, y: 1, z: -1.925 }).side).toBe('right')
     // Near a, between the chord and the arc: still inside the circle.
     expect(wallHit(tight, { x: 0.5, y: 1, z: -0.5 }).side).toBe('right')
-  })
-})
-
-describe('flatOpeningFits', () => {
-  it('always fits a straight wall', () => {
-    expect(flatOpeningFits(east, 2, 3.9)).toBe(true)
-  })
-
-  it('refuses an opening whose chord the arc bows more than 5 cm from', () => {
-    // On radius 2: a 0.8 m window bows 4.0 cm, a 0.9 m door 5.04 cm.
-    expect(flatOpeningFits(tight, 3, 0.8)).toBe(true)
-    expect(flatOpeningFits(tight, 3, 0.9)).toBe(false)
   })
 })
 

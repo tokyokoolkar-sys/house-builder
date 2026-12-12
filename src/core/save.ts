@@ -2,6 +2,7 @@ import {
   AUTOSAVE_DELAY_MS,
   COLUMN_SECTIONS,
   CUSTOM_COLORS_MAX,
+  FACADE_KINDS,
   FLOOR_FINISH_KINDS,
   FREE_SHAPE_KINDS,
   GROUND_LEVEL_ID,
@@ -9,12 +10,15 @@ import {
   MIN_SHAPE_NODES,
   OPENING_FILLS,
   OPENING_PRESETS,
+  OPENING_SHAPES,
   PANES_ACROSS_MAX,
   PANES_DOWN_MAX,
   LEVEL_GAP_MIN,
   PLATFORM_HEIGHT_MAX,
   RAILING_MAX,
   RAILING_MIN,
+  ROUND_MAX,
+  ROUND_MIN,
   ROOF_OVERHANG,
   ROOF_OVERHANG_MAX,
   ROOF_SLAB_DEFAULT,
@@ -38,11 +42,14 @@ import {
 import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
+import { archRise, facadeLimits } from './openingShape'
 import { bottomOf, levelAbove, levelBase, stackTop, stairClimb } from './levels'
 import { useHouse } from './store'
 import type {
   ColorRef,
   Column,
+  Facade,
+  FacadeKind,
   Finish,
   FloorFinishKind,
   FloorShape,
@@ -281,6 +288,22 @@ function slabbedHeight(height: number, wallLevelId: Id, levels: readonly Level[]
   return Math.round((height + slabs * SLAB_THICKNESS) * 1e6) / 1e6
 }
 
+/** v16: one facade layer, its numbers pulled into their limits; undefined when its kind is not one of FACADE_KINDS. */
+function facade(value: unknown, path: string): Facade | undefined {
+  const f = object(value, path)
+  if (!FACADE_KINDS.includes(f.kind as FacadeKind)) return undefined
+  const read: Facade = {
+    kind: f.kind as FacadeKind,
+    gap: number(f.gap, `${path}.gap`),
+    depth: number(f.depth, `${path}.depth`),
+    size: number(f.size, `${path}.size`),
+    spacing: number(f.spacing, `${path}.spacing`),
+    finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
+  }
+  if (optional(f.overOpenings, (v) => boolean(v, `${path}.overOpenings`))) read.overOpenings = true
+  return facadeLimits(read)
+}
+
 function wall(f: Fields, id: string, path: string, context: Context): Wall {
   const read: Wall = {
     id,
@@ -302,6 +325,17 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
   Object.assign(read, shownFlags(f, path, context.version))
   // v15: a wall up to the roof; false or absent is left out.
   if (context.version >= 11 && optional(f.toRoof, (v) => boolean(v, `${path}.toRoof`))) read.toRoof = true
+  // v16 (since v12): a facade layer per face; a side whose kind is not one of the four has none.
+  if (context.version >= 12 && f.facade !== undefined) {
+    const layers = object(f.facade, `${path}.facade`)
+    const facades: Partial<Record<Side, Facade>> = {}
+    for (const s of SIDES) {
+      if (layers[s] === undefined) continue
+      const layer = facade(layers[s], `${path}.facade.${s}`)
+      if (layer) facades[s] = layer
+    }
+    if (Object.keys(facades).length) read.facade = facades
+  }
   // v4: a tall wall reaches a level's top, or a height in metres; never both.
   if (context.version >= 4 && f.heightTo !== undefined) {
     if (typeof f.heightTo !== 'string' || !context.levelIds.has(f.heightTo)) fail(`${path}.heightTo`, 'the id of a level')
@@ -465,7 +499,7 @@ const V1_OPENING_KINDS = ['door', 'doubleDoor', 'windowSmall', 'windowTall'] as 
 /** v1 stored a fixed kind; v2 stores the size and fill that kind had. */
 function openingSpec(f: Fields, path: string, version: number): OpeningSpec {
   if (version === 1) return structuredClone(OPENING_PRESETS[oneOf(f.kind, V1_OPENING_KINDS, `${path}.kind`)])
-  return {
+  const spec: OpeningSpec = {
     width: number(f.width, `${path}.width`),
     height: number(f.height, `${path}.height`),
     sill: number(f.sill, `${path}.sill`),
@@ -473,6 +507,25 @@ function openingSpec(f: Fields, path: string, version: number): OpeningSpec {
     style: oneOf(f.style, WINDOW_STYLES, `${path}.style`),
     panes: panes(f.panes, `${path}.panes`),
   }
+  return version >= 12 ? openingShapeFields(f, path, spec) : spec
+}
+
+/**
+ * v16 (since v12): an opening's shape. A round one is a circle, its diameter (the width) pulled into its limits and its
+ * height set to it (a round door is read as a rectangle); an arch's rise is pulled into its limits, and absent stays absent (a semicircle). Other shapes
+ * keep no rise.
+ */
+function openingShapeFields(f: Fields, path: string, spec: OpeningSpec): OpeningSpec {
+  const shape = optional(f.shape, (v) => oneOf(v, OPENING_SHAPES, `${path}.shape`))
+  if (shape === undefined) return spec
+  if (shape === 'round') {
+    // A door is never round (SPEC v16 rule 5): one saved so is read as the rectangle it can be.
+    if (spec.fill === 'door' || spec.fill === 'doubleDoor') return spec
+    const width = Math.min(ROUND_MAX, Math.max(ROUND_MIN, spec.width))
+    return { ...spec, shape, width, height: width }
+  }
+  const rise = shape === 'arch' ? optional(f.rise, (v) => number(v, `${path}.rise`)) : undefined
+  return rise === undefined ? { ...spec, shape } : { ...spec, shape, rise: archRise({ ...spec, shape, rise }) }
 }
 
 function column(f: Fields, id: string, path: string, context: Context): Column {
@@ -607,6 +660,11 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     finish: wallFinish(f.finish, `${path}.finish`),
     ...shownFlags(f, path, version),
   }
+  // v16 (since v12): the join this shape is in; settleJoins (in shapes) drops one that cannot hold.
+  if (version >= 12 && f.join !== undefined) {
+    if (typeof f.join !== 'string') fail(`${path}.join`, 'a text id')
+    read.join = f.join
+  }
   // Only a prism has an outline; any other kind's is dropped.
   if (kind === 'prism') {
     const nodes = outline(f.outline, `${path}.outline`)
@@ -659,6 +717,45 @@ function railings(doc: Fields, { levelIds, version }: Context): Record<Id, Raili
   return Object.fromEntries(entries)
 }
 
+/**
+ * v16: a join is one id on one level (SPEC v16 rule 17). An id held on two levels is two joins: the lowest level keeps
+ * it, and every level above gets a fresh id, so the two never meet again.
+ */
+function splitJoins(shapes: FreeShape[], levelOrder: readonly Id[]): void {
+  const levelsOf = new Map<Id, Set<Id>>()
+  for (const shape of shapes) {
+    if (shape.join !== undefined) levelsOf.set(shape.join, (levelsOf.get(shape.join) ?? new Set<Id>()).add(shape.levelId))
+  }
+  const rank = (level: Id) => levelOrder.indexOf(level)
+  const fresh = new Map<string, Id>()
+  for (const [join, levels] of levelsOf) {
+    if (levels.size < 2) continue
+    const [, ...upper] = [...levels].sort((a, b) => rank(a) - rank(b))
+    for (const level of upper) fresh.set(JSON.stringify([join, level]), crypto.randomUUID())
+  }
+  for (const shape of shapes) {
+    if (shape.join === undefined) continue
+    const next = fresh.get(JSON.stringify([shape.join, shape.levelId]))
+    if (next !== undefined) shape.join = next
+  }
+}
+
+/**
+ * v16: a join is kept only where it makes a union: a cut never has one, and a join needs at least two solid members
+ * on its level. Otherwise it is dropped from every shape that holds it.
+ */
+function settleJoins(shapes: FreeShape[]): void {
+  const solids = new Map<string, number>()
+  const keyOf = (shape: FreeShape) => JSON.stringify([shape.levelId, shape.join])
+  for (const shape of shapes) {
+    if (shape.join !== undefined && shape.mode === 'solid') solids.set(keyOf(shape), (solids.get(keyOf(shape)) ?? 0) + 1)
+  }
+  for (const shape of shapes) {
+    if (shape.join === undefined) continue
+    if (shape.mode === 'cut' || (solids.get(keyOf(shape)) ?? 0) < 2) delete shape.join
+  }
+}
+
 /** Since v7. A shape whose level is gone is dropped rather than failing the whole house. */
 function shapes(doc: Fields, { levelIds, version }: Context, walls: Record<Id, Wall>): Record<Id, FreeShape> {
   const entries = Object.entries(object(doc.shapes, 'shapes')).flatMap(([key, value]) => {
@@ -668,7 +765,10 @@ function shapes(doc: Fields, { levelIds, version }: Context, walls: Record<Id, W
     if (typeof f.levelId !== 'string' || !levelIds.has(f.levelId)) return []
     return [[key, shape(f, key, f.levelId, path, walls, version)] as const]
   })
-  return Object.fromEntries(entries)
+  const read = Object.fromEntries(entries) as Record<Id, FreeShape>
+  splitJoins(Object.values(read), [...levelIds])
+  settleJoins(Object.values(read))
+  return read
 }
 
 function customColors(value: unknown): string[] {
@@ -685,6 +785,7 @@ function customColors(value: unknown): string[] {
  * since v5 each upper level stands a slab higher. Since v6 a roof has an overhang per edge and a
  * pitch for each gable slope; older roofs have the one overhang on every edge and one pitch.
  * Since v7 there are free shapes; older houses have none. Since v10 (SPEC v14) an object can be hidden or locked.
+ * Since v12 (SPEC v16) openings have shapes and rises, walls facades, and shapes joins; older ones have none.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -700,9 +801,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 8 &&
     version !== 9 &&
     version !== 10 &&
-    version !== 11
+    version !== 11 &&
+    version !== 12
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10 or 11')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12')
   const docLevels = levels(doc.levels, version)
   // v13: the levels go up in order of their base, never two at one height.
   docLevels.forEach((level, i) => {
@@ -737,7 +839,7 @@ function readDoc(value: unknown): HouseDoc {
     }
   })
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 11,
+    version: 12,
     levels: docLevels,
     walls,
     openings,

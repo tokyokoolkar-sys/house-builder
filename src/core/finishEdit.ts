@@ -85,6 +85,20 @@ export const wallSidePart = (id: Id, side: Side): FinishPart =>
     (wall, finish) => void (wall.finish[side] = finish as never),
   )
 
+/** v16: a side's facade layer finish; undefined (so no edit) while that side has no layer. */
+export const facadeSidePart = (id: Id, side: Side): FinishPart =>
+  part(
+    'Facade',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.walls, id),
+    (wall) => wall.facade?.[side]?.finish,
+    (wall, finish) => {
+      const layer = wall.facade?.[side]
+      if (layer) layer.finish = finish as never
+    },
+  )
+
 /** A side's lower band finish; undefined (so no edit) while that side has no band. */
 export const wallBandPart = (id: Id, side: Side): FinishPart =>
   part(

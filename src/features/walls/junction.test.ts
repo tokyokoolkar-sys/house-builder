@@ -163,11 +163,11 @@ describe('moveJunction: openings', () => {
     expect(moveJunction(doc, 'ground', at(0, 0), at(2.8, 0))).toEqual({ error: 'Too close to the wall end' })
   })
 
-  it('refuses a flat door that the tighter curve no longer holds', () => {
+  it('keeps a door on a curve made tighter, which it bends along (SPEC v16 rule 7)', () => {
     // 0.5 m of bow over 4 m is gentle; over 1.6 m the same bow is a tight circle.
     const doc = addOpening(docWith({ c: [0, 0, 4, 0] }), 'd', 'c', 1)
     doc.walls.c.bulge = 0.5
-    expect(moveJunction(doc, 'ground', at(4, 0), at(1.6, 0))).toEqual({ error: 'Too wide for this curve' })
+    expect(moveJunction(doc, 'ground', at(4, 0), at(1.6, 0))).toHaveProperty('doc')
   })
 
   it('does not refuse a wall for an opening that already stood above its top', () => {

@@ -1,5 +1,5 @@
 // What the card row's Repeat button and the repeat card do (SPEC v12 rules 1, 3), apart from the buttons.
-import { extractGroup, insertClip, IDENTITY, type Clip } from '../../core/group'
+import { copiedJoins, extractGroup, insertClip, IDENTITY, withJoin, type Clip } from '../../core/group'
 import { clipPoints } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
 import type { Column, FreeShape, HouseDoc, Id, Opening, Repeat, RepeatMember, Selection, Step3 } from '../../core/types'
@@ -177,9 +177,10 @@ export function breakApart(id: Id): boolean {
   const attached: Attached[] = []
   steps.forEach((step, k) => {
     const [i, j] = cells[k]
-
+    // v16 (rule 4): this copy's joins are its own; a shape whose partners are not all in the repeat loses its join.
+    const joinOf = copiedJoins(shapes)
     for (const shape of shapes) {
-      const copy: FreeShape = { ...structuredClone(shape), id: crypto.randomUUID() }
+      const copy: FreeShape = withJoin({ ...structuredClone(shape), id: crypto.randomUUID() }, joinOf(shape))
       if (isAttached(copy)) {
         // It goes with its wall's copy, where the wall has it.
         const wall = ids.get(virtualId(id, i, j, copy.attach.wallId))

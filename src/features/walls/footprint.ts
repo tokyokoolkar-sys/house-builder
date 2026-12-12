@@ -1,6 +1,7 @@
 // A wall as upright prisms, for walls a box cannot draw: curved ones and mitred ends.
 import { signedArea } from '../../core/geometry'
-import type { Opening, Vec2, Wall, WallFinish } from '../../core/types'
+import { openingShape } from '../../core/openingShape'
+import type { Opening, Side, Vec2, Wall, WallFinish } from '../../core/types'
 import { wallReach, wallSides } from '../../core/wallFaces'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { arcLength, leftNormalAt, pointAt } from './arc'
@@ -20,13 +21,20 @@ export interface Corner extends Vec2 {
   s?: number
   /** v15: the prism's top over this corner, where an "up to roof" wall's top slopes; missing, the prism's own top */
   top?: number
+  /** v16: the prism's bottom under this corner, over a shaped opening's curve; missing, the prism's own bottom */
+  bottom?: number
 }
 
 /** A convex outline (positive signedArea) held between two heights. */
 export interface Prism {
   corners: Corner[]
+  /** the lowest of its corners' bottoms */
   bottom: number
+  /** the highest of its corners' tops */
   top: number
+  /** v16: a recess's sill or head beside a shaped opening wears the finish of the side it opens to; missing, chalk */
+  topFace?: Side
+  bottomFace?: Side
 }
 
 const SLIVER = 1e-8
@@ -115,6 +123,8 @@ export function wallPrisms(
   floor = 0,
   /** v15: an "up to roof" wall's top (raisedTop), which the pieces reaching the top follow; left out, a flat top */
   raised?: readonly TopPoint[] | null,
+  /** v16: the heights, from the wall's bottom, over which an end's corner block is left out for a corner window */
+  open: readonly OpenEnd[] = [],
 ): Prism[] {
   const length = arcLength(wall)
   const atA = asJoin(ends[0], wall, false, length)
@@ -122,17 +132,32 @@ export function wallPrisms(
   const prisms: Prism[] = []
   // A raised wall is built up to its highest top, and each piece that reaches it is cut down to the line over it.
   const height = raised ? Math.max(cutHeight, ...raised.map((p) => p.top)) : cutHeight
+  // v16: a wall with a shaped opening is drawn only as prisms, so they wear the reveals the boxes would (SPEC v12 rule 12).
+  const reveals = openings.some((opening) => openingShape(opening) !== 'rect')
 
-  for (const box of wallBoxes(length, openings, height, [0, 0], floor, bandSplits(wall))) {
-    const along = stations(wall, box)
+  const boxes: Piece[] = wallBoxes(length, openings, height, [0, 0], floor, bandSplits(wall))
+  const blocks = cornerBlocks(boxes, length, floor, height, [atA.reach, atB.reach], open, bandSplits(wall))
+  for (const box of [...boxes, ...blocks]) {
+    // v16: a corner block is only the stretch past the wall's end; every other piece is sampled along the wall.
+    const along = box.block === 0 ? [-atA.reach, 0] : box.block === 1 ? [length, length + atB.reach] : stations(wall, box)
+    // v16: over or under a curve, each corner's bottom or top on the piece's line at its place along the wall.
+    const onLine = (line: [number, number] | undefined, s: number) => {
+      if (!line) return undefined
+      const t = box.to - box.from > 0 ? (Math.min(box.to, Math.max(box.from, s)) - box.from) / (box.to - box.from) : 0
+      return line[0] + (line[1] - line[0]) * t
+    }
+    const revealed = reveals ? (box.reveal ?? {}) : {}
+    const faces: Pick<Prism, 'topFace' | 'bottomFace'> = {}
+    if (revealed.top) faces.topFace = revealed.top
+    if (revealed.bottom) faces.bottomFace = revealed.bottom
     const sloped = raised && box.top >= height - TOLERANCE ? raised : null
     if (sloped) {
       // Every corner of the top inside the piece is a station, so each piece's top is one plane.
       along.push(...sloped.map((p) => p.s).filter((s) => s > box.from + TOLERANCE && s < box.to - TOLERANCE))
       along.sort((p, q) => p - q)
     }
-    if (box.from <= TOLERANCE && atA.reach > 0) along.unshift(-atA.reach)
-    if (box.to >= length - TOLERANCE && atB.reach > 0) along.push(length + atB.reach)
+    if (box.block === undefined && box.from <= TOLERANCE && atA.reach > 0) along.unshift(-atA.reach)
+    if (box.block === undefined && box.to >= length - TOLERANCE && atB.reach > 0) along.push(length + atB.reach)
 
     for (let i = 0; i + 1 < along.length; i++) {
       const [s0, s1] = [along[i], along[i + 1]]
@@ -140,9 +165,9 @@ export function wallPrisms(
       const [l1, r1] = section(wall, length, s1)
       let corners: Corner[] = [
         { ...l0, face: 'left', s: s0 },
-        { ...l1, face: i + 2 === along.length ? 'chalk' : null, s: s1 },
+        { ...l1, face: i + 2 === along.length ? (revealed.plus ?? 'chalk') : null, s: s1 },
         { ...r1, face: 'right', s: s1 },
-        { ...r0, face: i === 0 ? 'chalk' : null, s: s0 },
+        { ...r0, face: i === 0 ? (revealed.minus ?? 'chalk') : null, s: s0 },
       ]
       let planes: HalfPlane[]
       let unions: Region[][] = []
@@ -158,18 +183,73 @@ export function wallPrisms(
       for (const anyOf of unions) parts = parts.flatMap((part) => clipToAny(part, anyOf))
       for (const part of parts) {
         if (part.length < 3 || Math.abs(signedArea(part)) <= SLIVER) continue
-        if (!sloped) {
-          prisms.push({ corners: part, bottom: box.bottom, top: box.top })
+        if (!sloped && !box.bottomAt && !box.topAt) {
+          prisms.push({ corners: part, bottom: box.bottom, top: box.top, ...faces })
           continue
         }
-        const line = topLineAt(sloped, Math.min(length, Math.max(0, (s0 + s1) / 2)))
-        const corners = part.map((corner) => ({ ...corner, top: Math.max(box.bottom, Math.min(box.top, line(corner.s ?? 0))) }))
+        const line = sloped ? topLineAt(sloped, Math.min(length, Math.max(0, (s0 + s1) / 2))) : () => Infinity
+        const corners = part.map((corner) => {
+          const s = corner.s ?? 0
+          const bottom = onLine(box.bottomAt, s) ?? box.bottom
+          const top = Math.max(bottom, Math.min(onLine(box.topAt, s) ?? box.top, line(s)))
+          return { ...corner, top, ...(box.bottomAt ? { bottom } : {}) }
+        })
         const top = Math.max(...corners.map((corner) => corner.top))
-        if (top > box.bottom + TOLERANCE) prisms.push({ corners, bottom: box.bottom, top })
+        if (top > box.bottom + TOLERANCE) prisms.push({ corners, bottom: box.bottom, top, ...faces })
       }
     }
   }
   return prisms
+}
+
+/** v16: an end of the wall whose corner block is left out between two heights, for a corner window (SPEC v16 rule 10) */
+export interface OpenEnd {
+  /** 0 at a, 1 at b */
+  end: 0 | 1
+  bottom: number
+  top: number
+}
+
+/** A piece of the wall; `block` marks the stretch past one end that only fills the corner there. */
+type Piece = WallBox & { block?: 0 | 1 }
+
+/**
+ * v16: the corner block at each joined end where an opening's hole reaches the very end of the wall (a corner
+ * window's, SPEC v16 rules 10, 11): the stretch past the end is filled over the heights no piece reaching that end
+ * fills, except where the end is `open`. Cut at the bands' heights, as every piece is. None for a wall whose
+ * openings all stop short of its ends, so walls before v16 are drawn as they were.
+ */
+function cornerBlocks(
+  boxes: readonly WallBox[],
+  length: number,
+  floor: number,
+  height: number,
+  reach: readonly [number, number],
+  open: readonly OpenEnd[],
+  splits: readonly number[],
+): Piece[] {
+  const blocks: Piece[] = []
+  for (const end of [0, 1] as const) {
+    if (reach[end] <= 0) continue
+    const filled = [
+      ...boxes.filter((box) => (end === 0 ? box.from <= TOLERANCE : box.to >= length - TOLERANCE)).map((box): [number, number] => [box.bottom, box.top]),
+      ...open.filter((o) => o.end === end).map((o): [number, number] => [o.bottom, o.top]),
+    ].sort((p, q) => p[0] - q[0])
+    let low = floor
+    const gaps: [number, number][] = []
+    for (const [bottom, top] of filled) {
+      if (bottom > low + TOLERANCE) gaps.push([low, Math.min(bottom, height)])
+      low = Math.max(low, top)
+    }
+    if (height > low + TOLERANCE) gaps.push([low, height])
+    for (const [bottom, top] of gaps) {
+      if (top - bottom <= TOLERANCE) continue
+      const at = end === 0 ? 0 : length
+      const heights = [bottom, ...splits.filter((h) => h > bottom + TOLERANCE && h < top - TOLERANCE).sort((p, q) => p - q), top]
+      for (let i = 0; i + 1 < heights.length; i++) blocks.push({ from: at, to: at, bottom: heights[i], top: heights[i + 1], block: end })
+    }
+  }
+  return blocks
 }
 
 /** material order of the mesh built from prisms */
@@ -184,19 +264,22 @@ function* prismFaces(prisms: readonly Prism[]): Generator<{ face: Face; prism: P
   for (const prism of prisms) {
     const { corners, bottom, top } = prism
     const point = (i: number, y: number): Point => [corners[i].x, y, corners[i].z, corners[i].s ?? 0]
-    // v15: an "up to roof" piece's top slopes, each corner at its own height.
+    // v15: an "up to roof" piece's top slopes, each corner at its own height; v16: so may a piece's bottom over a curve.
     const high = (i: number): Point => point(i, corners[i].top ?? top)
+    const low = (i: number): Point => point(i, corners[i].bottom ?? bottom)
+    const topFace: Face = prism.topFace ?? 'chalk'
+    const bottomFace: Face = prism.bottomFace ?? 'chalk'
     // Top and bottom, wound to face up and down.
     for (let i = 1; i + 1 < corners.length; i++) {
-      yield { face: 'chalk', prism, points: [high(0), high(i + 1), high(i)] }
-      yield { face: 'chalk', prism, points: [point(0, bottom), point(i, bottom), point(i + 1, bottom)] }
+      yield { face: topFace, prism, points: [high(0), high(i + 1), high(i)] }
+      yield { face: bottomFace, prism, points: [low(0), low(i), low(i + 1)] }
     }
     for (let i = 0; i < corners.length; i++) {
       const { face } = corners[i]
       if (face === null) continue
       const next = (i + 1) % corners.length
-      yield { face, prism, points: [point(i, bottom), high(next), point(next, bottom)] }
-      yield { face, prism, points: [point(i, bottom), high(i), high(next)] }
+      yield { face, prism, points: [low(i), high(next), low(next)] }
+      yield { face, prism, points: [low(i), high(i), high(next)] }
     }
   }
 }

@@ -12,13 +12,20 @@ import { useHouse } from './store'
 import type { HouseDoc, Id, Opening, OpeningSpec, Selection, Wall } from './types'
 import { useUI } from './ui'
 
+/** v16: an opening's outline (shape and rise), kept only where it is set; a rectangle has neither. */
+const outlineOf = ({ shape, rise }: OpeningSpec): Pick<OpeningSpec, 'shape' | 'rise'> => ({
+  ...(shape !== undefined && { shape }),
+  ...(rise !== undefined && { rise }),
+})
+
 /** A door or window copied on its own: what it is, without where it sat (SPEC v8 Q24). */
 export type LoneOpening = OpeningSpec & Pick<Opening, 'flip' | 'frame' | 'leaf' | 'depth'>
 export type Parsed = { clip: Clip } | { opening: LoneOpening }
 
 /** Since v10 the clipboard can hold free shapes, which only a version 7 save has. */
 // v15: the clip carries railings, so it is written as a version 11 save's parts are (a clip is read the same way).
-const HEADER = { houseBuilderClip: 1, docVersion: 11 } as const
+// v16: and as a version 12 save's are (openings with shapes, walls with facades, shapes with joins).
+const HEADER = { houseBuilderClip: 1, docVersion: 12 } as const
 const NOTHING = 'Nothing to paste'
 /** No wall is this tall, so no pasted door or window needs to be. */
 const MAX_PASTED_HEIGHT = 100
@@ -36,7 +43,7 @@ export function copyText(doc: HouseDoc, selected: readonly Selection[]): { text:
     const found = doc.openings[first.id]
     if (!found) return null
     const { width, height, sill, fill, style, panes, flip, frame, leaf, depth } = found
-    const opening: LoneOpening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }) }
+    const opening: LoneOpening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }), ...outlineOf(found) }
     return { text: JSON.stringify({ ...HEADER, opening }), leftOut: 0 }
   }
   const { clip, leftOut } = extractGroup(doc, selected, { copy: true })
@@ -69,7 +76,7 @@ function readOpening(value: unknown): LoneOpening | null {
   const doc = checked({ ...emptyDoc(), walls: { w: wall }, openings: { o: { ...value, id: 'o', wallId: 'w', offset: 0.5 } } })
   if (!doc) return null
   const { width, height, sill, fill, style, panes, flip, frame, leaf, depth } = doc.openings.o
-  const opening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }) }
+  const opening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }), ...outlineOf(doc.openings.o) }
   // A save only checks that sizes are numbers; the tool should not hold one no wall could take.
   return sizeProblem(opening, Number.MAX_VALUE) === null && height < MAX_PASTED_HEIGHT ? opening : null
 }
@@ -204,13 +211,14 @@ function beginPlacing(clip: Clip, verb: string, leftOut: number): void {
 }
 
 /** A lone door or window goes to the opening tool, to be put on a wall (SPEC v8 Q24). */
-function holdOpening({ width, height, sill, fill, style, panes, flip, depth }: LoneOpening): void {
+function holdOpening({ width, height, sill, fill, style, panes, flip, depth, shape, rise }: LoneOpening): void {
   const ui = useUI.getState()
   cancelPlacing()
   ui.setTool('opening')
   // Never the glass wall preset, which would stretch the window to the wall's top.
   ui.setOpeningPreset(fill === 'door' || fill === 'doubleDoor' ? fill : 'windowSmall')
-  ui.setOpeningSpec({ width, height, sill, fill, style, panes })
+  // v16: the outline is set as it is, a rectangle's shape and rise cleared (the patch is merged).
+  ui.setOpeningSpec({ width, height, sill, fill, style, panes, shape, rise })
   // Depth, like flip, is read against the wall it lands on.
   useUI.setState({ openingFlip: flip, openingDepth: depth })
 }

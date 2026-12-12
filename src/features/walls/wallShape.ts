@@ -1,6 +1,7 @@
 // A wall as boxes: around its openings' holes, and joined cleanly to its neighbours.
 import { DEFAULT_FINISH } from '../../core/finishes'
-import type { Id, Opening, Side, Vec2, Wall, WallFinish } from '../../core/types'
+import { openingShape, shapeOutline } from '../../core/openingShape'
+import type { Id, Opening, OpeningSpec, Side, Vec2, Wall, WallFinish } from '../../core/types'
 import { faceToward } from '../../core/wallFaces'
 import { arcOf } from './arc'
 import { pointKey, TOLERANCE } from './planar'
@@ -21,10 +22,103 @@ export interface WallBox {
   bent?: boolean
   /** faces round an opening set Outside or Inside: each wears the finish of the side the recess opens to */
   reveal?: Partial<Record<RevealFace, Side>>
+  /**
+   * v16: a piece over a shaped opening's curve: its bottom at `from` and at `to`, a straight line between (SPEC v16
+   * rule 6). `bottom` is then the lower of the two.
+   */
+  bottomAt?: [atFrom: number, atTo: number]
+  /** v16: a piece under a round opening's lower half: its top at `from` and at `to`; `top` is then the higher */
+  topAt?: [atFrom: number, atTo: number]
 }
+
+/** One station across a shaped opening: x from its centre, and the hole's bottom and top there, from its sill. */
+export interface OutlineStation {
+  x: number
+  low: number
+  high: number
+}
+
+/** Station x's closer than this are one: the two halves of a circle reach the same x by different sums. */
+const SAME_X = 1e-9
+
+/**
+ * Where the hole's outline is sampled across the opening, left to right: every x the outline has a point at, with
+ * the hole's span there. Between two stations the outline's edges are straight, so pieces cut at these stations
+ * follow it exactly.
+ */
+export function outlineStations(spec: OpeningSpec): OutlineStation[] {
+  const outline = shapeOutline(spec)
+  const xs: number[] = []
+  for (const x of outline.map((p) => p.x).sort((p, q) => p - q)) if (!xs.length || x - xs[xs.length - 1] > SAME_X) xs.push(x)
+  return xs.map((x) => {
+    let low = Infinity
+    let high = -Infinity
+    outline.forEach((p, i) => {
+      const q = outline[(i + 1) % outline.length]
+      const heights = Math.abs(p.x - x) <= SAME_X ? [p.z] : (p.x - x) * (q.x - x) < 0 ? [p.z + ((q.z - p.z) * (x - p.x)) / (q.x - p.x)] : []
+      for (const z of heights) [low, high] = [Math.min(low, z), Math.max(high, z)]
+    })
+    return { x, low, high }
+  })
+}
+
+/** A piece whose bottom or top slopes from `from` to `to`; the lines are dropped where they are level. */
+function slopedBox(base: WallBox, from: number, to: number, b: [number, number], t: [number, number]): WallBox {
+  const box: WallBox = { ...base, from, to, bottom: Math.min(...b), top: Math.max(...t) }
+  delete box.bottomAt
+  delete box.topAt
+  if (Math.abs(b[0] - b[1]) > 1e-12) box.bottomAt = b
+  if (Math.abs(t[0] - t[1]) > 1e-12) box.topAt = t
+  return box
+}
+
+const lineOf = (box: WallBox, which: 'bottom' | 'top'): [number, number] =>
+  (which === 'bottom' ? box.bottomAt : box.topAt) ?? [box[which], box[which]]
+
+/**
+ * A sloped piece cut at height `h`: what lies below it and what lies above. It is first cut across where its bottom
+ * or top line crosses `h`, so that every part's corners clamped to one side of `h` still bound it exactly.
+ */
+function cutSloped(box: WallBox, h: number): [below: WallBox[], above: WallBox[]] {
+  const b = lineOf(box, 'bottom')
+  const t = lineOf(box, 'top')
+  const fractions = [0, 1]
+  for (const [p, q] of [b, t]) if ((p - h) * (q - h) < 0) fractions.push((h - p) / (q - p))
+  fractions.sort((p, q) => p - q)
+  const below: WallBox[] = []
+  const above: WallBox[] = []
+  const at = ([p, q]: [number, number], f: number) => p + (q - p) * f
+  for (let i = 0; i + 1 < fractions.length; i++) {
+    const [f0, f1] = [fractions[i], fractions[i + 1]]
+    const from = box.from + (box.to - box.from) * f0
+    const to = box.from + (box.to - box.from) * f1
+    if (to - from <= TOLERANCE) continue
+    const ends = (line: [number, number]): [number, number] => [at(line, f0), at(line, f1)]
+    const [bb, tt] = [ends(b), ends(t)]
+    const keep = (into: WallBox[], pick: (v: number) => number) => {
+      const [b2, t2] = [bb.map(pick) as [number, number], tt.map(pick) as [number, number]]
+      if (Math.max(t2[0] - b2[0], t2[1] - b2[1]) > TOLERANCE) into.push(slopedBox(box, from, to, b2, t2))
+    }
+    keep(below, (v) => Math.min(v, h))
+    keep(above, (v) => Math.max(v, h))
+  }
+  return [below, above]
+}
+
+const isSloped = (box: WallBox) => box.bottomAt !== undefined || box.topAt !== undefined
 
 /** How far a wall's mesh runs past its a and b ends; negative stops short. */
 export type EndExtensions = [atA: number, atB: number]
+
+/** the 1 mm of SPEC v16 rule 9 */
+const ON_END = 0.001
+
+/**
+ * A span edge within 1 mm of a wall end, on the end itself (SPEC v16 rule 9): a turn or a mirror rounds the wall's
+ * points, which can leave an opening that ended at the corner a hair short, and a sliver of wall there would fill
+ * the corner again.
+ */
+export const onEnd = (x: number, length: number): number => (Math.abs(x) <= ON_END ? 0 : Math.abs(x - length) <= ON_END ? length : x)
 
 export function wallBoxes(
   length: number,
@@ -58,16 +152,49 @@ export function wallBoxes(
   let cursor = 0 - atA
   // The reveals of the box about to start at the cursor: the hole before it, when that one is set back.
   let carried: Partial<Record<RevealFace, Side>> = {}
-  for (const { width, height, sill, offset, fill, depth } of [...openings].sort((p, q) => p.offset - q.offset)) {
+  // v16: a piece bordering a shaped opening's curve, held between the floor and the cut like any other.
+  const addSloped = (from: number, to: number, b: [number, number], t: [number, number], bent: boolean, reveal: Partial<Record<RevealFace, Side>>) => {
+    const base: WallBox = { from, to, bottom: 0, top: 0, overOpening: true }
+    if (bent) base.bent = true
+    if (Object.keys(reveal).length) base.reveal = reveal
+    if (to - from <= TOLERANCE) return
+    const [, overFloor] = cutSloped(slopedBox(base, from, to, b, t), floor)
+    for (const piece of overFloor) boxes.push(...cutSloped(piece, cutHeight)[0])
+  }
+
+  for (const opening of [...openings].sort((p, q) => p.offset - q.offset)) {
+    const { width, height, sill, offset, fill, depth } = opening
     // Held inside what is left of the wall, in case a hand-edited file overlaps.
-    const holeStart = Math.min(end, Math.max(cursor, offset - width / 2))
-    const holeEnd = Math.min(end, Math.max(holeStart, offset + width / 2))
+    // v16: an edge within 1 mm of a wall end is on it, so a turned corner window leaves no sliver there.
+    const holeStart = Math.min(end, Math.max(cursor, onEnd(offset - width / 2, length)))
+    const holeEnd = Math.min(end, Math.max(holeStart, onEnd(offset + width / 2, length)))
     // A recess opens to the other face, which its reveals wear.
     const opensTo = depth === 'left' ? 'right' : depth === 'right' ? 'left' : null
     add(cursor, holeStart, 0, cutHeight, false, false, { ...carried, ...(opensTo ? { plus: opensTo } : {}) })
     const bent = bendsWithWall({ fill })
-    add(holeStart, holeEnd, 0, sill, true, bent, opensTo ? { top: opensTo } : {})
-    add(holeStart, holeEnd, sill + height, cutHeight, true, bent, opensTo ? { bottom: opensTo } : {})
+    if (openingShape(opening) === 'rect') {
+      add(holeStart, holeEnd, 0, sill, true, bent, opensTo ? { top: opensTo } : {})
+      add(holeStart, holeEnd, sill + height, cutHeight, true, bent, opensTo ? { bottom: opensTo } : {})
+    } else {
+      // v16 (SPEC rule 6): the pieces bordering the curve are cut at its stations, each following it between two.
+      const stations = outlineStations(opening)
+      const underCurve = stations.some(({ low }) => low > TOLERANCE)
+      if (!underCurve) add(holeStart, holeEnd, 0, sill, true, bent, opensTo ? { top: opensTo } : {})
+      for (let i = 0; i + 1 < stations.length; i++) {
+        const [p, q] = [stations[i], stations[i + 1]]
+        const [s0, s1] = [offset + p.x, offset + q.x]
+        // Held to the hole's span, in case a hand-edited file overlaps.
+        const from = Math.max(s0, holeStart)
+        const to = Math.min(s1, holeEnd)
+        if (to - from <= TOLERANCE) continue
+        const line = (z0: number, z1: number): [number, number] => [
+          sill + z0 + ((z1 - z0) * (from - s0)) / (s1 - s0),
+          sill + z0 + ((z1 - z0) * (to - s0)) / (s1 - s0),
+        ]
+        if (underCurve) addSloped(from, to, [0, 0], line(p.low, q.low), bent, opensTo ? { top: opensTo } : {})
+        addSloped(from, to, line(p.high, q.high), [cutHeight, cutHeight], bent, opensTo ? { bottom: opensTo } : {})
+      }
+    }
     carried = opensTo ? { minus: opensTo } : {}
     cursor = holeEnd
   }
@@ -78,6 +205,17 @@ export function wallBoxes(
 /** The box cut at every height of `splits` that falls inside it; the same box when none does. */
 function splitBox(box: WallBox, splits: readonly number[]): WallBox[] {
   const heights = [...new Set(splits)].filter((h) => h > box.bottom + TOLERANCE && h < box.top - TOLERANCE).sort((p, q) => p - q)
+  if (isSloped(box)) {
+    // v16: each part's corners clamped to its side of the band's top (SPEC v16 rule 6).
+    let rest = [box]
+    const pieces: WallBox[] = []
+    for (const h of heights) {
+      const cut = rest.map((piece) => cutSloped(piece, h))
+      pieces.push(...cut.flatMap(([below]) => below))
+      rest = cut.flatMap(([, above]) => above)
+    }
+    return [...pieces, ...rest]
+  }
   const pieces: WallBox[] = []
   let bottom = box.bottom
   for (const top of [...heights, box.top]) {

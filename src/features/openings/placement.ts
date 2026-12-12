@@ -8,16 +8,26 @@ import {
   OPENING_END_MARGIN,
   OPENING_MIN_SIZE,
   OPENING_SNAP_STEP,
+  ROUND_MAX,
+  ROUND_MIN,
 } from '../../core/constants'
 import { levelHeight } from '../../core/levels'
 import type { HouseDoc, Id, Opening, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
-import { bendsWithWall, flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
+import { openingShape } from '../../core/openingShape'
+import { cornerEndAt, endsAtCorners } from './corner'
+import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
 import { openingTopOver, shownMetres } from './limit'
 import { frameDepth } from './openingModel'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
+
+/** v16: how far an opening may stand past a corner end and still end there (SPEC v16 rule 9: 1 mm) */
+const CORNER_SLACK = 0.001
+
+/** v16: the toast when a door fill turns a round opening into a rectangle, or a door is asked to be round */
+export const DOORS_ARE_RECT_OR_ARCH = 'Doors are rect or arch'
 
 /** the narrowest each door fill may be, metres */
 export const DOOR_MIN_WIDTH = { door: 0.6, doubleDoor: 1 }
@@ -65,10 +75,18 @@ export function hiddenByCut({ sill, height }: Pick<OpeningSpec, 'sill' | 'height
 }
 
 /** Why a hole of this size cannot be cut in any wall, or null when it can. `topLimit` is the highest the hole's top may reach. */
-export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit: number, keptTop = 0): string | null {
-  if (width < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm wide`
-  if (height < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm tall`
-  if (fill === 'door' || fill === 'doubleDoor') {
+export function sizeProblem(spec: OpeningSpec, topLimit: number, keptTop = 0): string | null {
+  const { width, height, sill, fill } = spec
+  const isDoor = fill === 'door' || fill === 'doubleDoor'
+  if (openingShape(spec) === 'round') {
+    // v16: one diameter, and never a door (SPEC v16 rules 2, 5).
+    if (isDoor) return DOORS_ARE_RECT_OR_ARCH
+    if (width < ROUND_MIN - EPSILON || width > ROUND_MAX + EPSILON) return `Round openings are ${ROUND_MIN * 100} cm to ${ROUND_MAX} m across`
+  } else {
+    if (width < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm wide`
+    if (height < OPENING_MIN_SIZE - EPSILON) return `At least ${OPENING_MIN_SIZE * 100} cm tall`
+  }
+  if (isDoor) {
     if (Math.abs(sill) > EPSILON) return 'Doors stand on the floor'
     if (height < DOOR_MIN_HEIGHT - EPSILON || height > DOOR_MAX_HEIGHT + EPSILON) {
       return `Doors are ${DOOR_MIN_HEIGHT} to ${DOOR_MAX_HEIGHT} m tall`
@@ -83,16 +101,17 @@ export function sizeProblem({ width, height, sill, fill }: OpeningSpec, topLimit
 }
 
 /** Why this wall cannot take a hole this wide at this offset, or null when it can. */
-function spanProblem(doc: HouseDoc, wallId: Id, { width, fill }: Pick<OpeningSpec, 'width' | 'fill'>, offset: number, ignoreId?: Id): string | null {
+function spanProblem(doc: HouseDoc, wallId: Id, spec: Pick<OpeningSpec, 'width' | 'fill' | 'shape'>, offset: number, ignoreId?: Id): string | null {
   const wall = doc.walls[wallId]
   if (!wall) return 'No wall there'
-  const span = spanOf(width, offset)
+  const span = spanOf(spec.width, offset)
   const length = wallLength(wall)
-  if (span.start < OPENING_END_MARGIN - EPSILON || span.end > length - OPENING_END_MARGIN + EPSILON) {
+  // v16: rect glass or a bare hole may run right up to a corner end (SPEC v16 rule 11), to the millimetre.
+  const margin = (end: 0 | 1) => (endsAtCorners(spec) && cornerEndAt(doc, wallId, end) ? -CORNER_SLACK : OPENING_END_MARGIN)
+  if (span.start < margin(0) - EPSILON || span.end > length - margin(1) + EPSILON) {
     return 'Too close to the wall end'
   }
-  // Glass bends with the curve; what stays flat must sit within 5 cm of it.
-  if (!bendsWithWall({ fill }) && !flatOpeningFits(wall, offset, width)) return 'Too wide for this curve'
+  // v16: every fill bends with a curve (SPEC v16 rule 7), so no curve is too tight for an opening.
 
   // Touching spans are fine.
   for (const other of Object.values(doc.openings)) {

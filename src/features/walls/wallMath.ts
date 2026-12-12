@@ -16,9 +16,6 @@ export interface WallHit {
   point: Vec2
 }
 
-/** how far a curve may bow away from the flat chord of an opening before the frame no longer sits in it */
-const MAX_OPENING_BOW = 0.05
-
 /** The arc length from a to b. */
 export const wallLength = (wall: Wall): number => arcLength(wall)
 
@@ -59,8 +56,14 @@ export const wallMidpoint = (wall: Wall): Vec2 => pointAt(wall, arcLength(wall) 
 /** a..b as the sampled segments a curve is drawn with; two points for a straight wall. */
 export const wallPolyline = (wall: Wall): Vec2[] => polyline(wall)
 
-/** Whether an opening is drawn bent along a curved wall (glass of either style) rather than as a flat chord (doors, bare holes). */
-export const bendsWithWall = (opening: Pick<OpeningSpec, 'fill'>): boolean => opening.fill === 'glass'
+/**
+ * Whether an opening is drawn bent along a curved wall rather than as a flat chord. v16: every fill is (SPEC v16
+ * rule 7); doors and bare holes were flat chords before.
+ */
+export function bendsWithWall(opening: Pick<OpeningSpec, 'fill'>): boolean {
+  void opening
+  return true
+}
 
 /**
  * Metres along the wall at which a piece from `from` to `to` is sampled on a curve, ends included:
@@ -73,15 +76,6 @@ export function alongStations(wall: Wall, from: number, to: number): number[] {
   const inner = Array.from({ length: count - 1 }, (_, i) => (length * (i + 1)) / count)
   // The same slack as the wall pieces, so a station that lands on an end is not repeated.
   return [from, ...inner.filter((s) => s > from + 1e-6 && s < to - 1e-6), to]
-}
-
-/** Whether a flat door or window of this width can sit on the wall: the arc must bow at most 5 cm from its chord. */
-export function flatOpeningFits(wall: Wall, _offset: number, width: number): boolean {
-  const arc = arcOf(wall)
-  // The same everywhere along a circle, so the offset does not matter.
-  if (!arc) return true
-  const halfAngle = Math.min(Math.PI, width / (2 * arc.radius))
-  return arc.radius * (1 - Math.cos(halfAngle)) <= MAX_OPENING_BOW
 }
 
 /**

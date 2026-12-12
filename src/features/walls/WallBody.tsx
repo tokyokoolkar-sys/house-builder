@@ -9,8 +9,9 @@ import { wallThickness } from '../../core/wallFaces'
 import { closedPrism } from '../shapes/cut/solids'
 import { useCutPrisms, wallSideOf } from '../shapes/cut/targets'
 import { useCutGeometry } from '../shapes/cut/useCut'
+import { openingShape } from '../../core/openingShape'
 import { arcOf } from './arc'
-import { prismSurfaces, wallPrisms, type Prism, type Surface } from './footprint'
+import { prismSurfaces, wallPrisms, type OpenEnd, type Prism, type Surface } from './footprint'
 import type { Band, WallEnd } from './joins'
 import { wallRotationY } from './wallMath'
 import { boxesFor, faceFinishes, finishesAt, type RevealFace, type WallBox } from './wallShape'
@@ -36,6 +37,8 @@ export interface WallBodyProps {
   section?: boolean
   /** v15: an "up to roof" wall's top (raisedTop), drawn instead of the flat one at `cutHeight`; always as prisms */
   raised?: readonly TopPoint[] | null
+  /** v16: the ends whose corner block is cut out for a corner window (SPEC v16 rule 10); always as prisms */
+  open?: readonly OpenEnd[]
 }
 
 /** Plan's cut tops: unlit, so the section reads as one flat dark fill whatever the light. */
@@ -132,8 +135,8 @@ function CutPrism({ wall, prism, y, names, mesh }: { wall: Wall; prism: Prism; y
   return <mesh geometry={shown} material={mesh.material} userData={mesh.userData} castShadow={mesh.shadows} receiveShadow={mesh.shadows} raycast={mesh.raycast} />
 }
 
-function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised }: WallBodyProps) {
-  const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor, raised), [wall, openings, cutHeight, ends, floor, raised])
+function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised, open }: WallBodyProps) {
+  const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor, raised, open), [wall, openings, cutHeight, ends, floor, raised, open])
   const { finishes, names } = useMemo(() => {
     const names = prismSurfaces(prisms, marked(wall)).map((surface) => MARKS[surface.finish.color] ?? null)
     return { finishes: names.map((name) => finishOf(wall, name)), names }
@@ -238,7 +241,9 @@ function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cut
 export function WallBody(props: WallBodyProps) {
   const { wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section } = props
   const [atA, atB] = ends
-  if (props.raised || arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
+  // v16: a shaped opening's hole follows its curve, which only prisms can draw (SPEC v16 rule 6).
+  const shaped = openings.some((opening) => openingShape(opening) !== 'rect')
+  if (props.raised || shaped || props.open?.length || arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
   return (
     <group position={[wall.a.x, 0, wall.a.z]} rotation-y={wallRotationY(wall)}>

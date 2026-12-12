@@ -2,6 +2,7 @@
 // the one commit of a stroke. The doc fields themselves are the cards' own (core/finishEdit).
 import {
   columnPart,
+  facadeSidePart,
   floorSidesPart,
   floorTopPart,
   openingFramePart,
@@ -26,6 +27,7 @@ import type { ColorRef, HouseDoc, Id, Selection, Vec2, WallFinish } from '../../
 import { slabEdgeFinish } from '../finishes/roomFinishes'
 import { roomPart } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomSelectionAt } from '../rooms/roomFinish'
+import { keyOf, membersOf } from '../shapes/join/joins'
 import { roomsFor } from '../walls/useRooms'
 
 export interface Brush {
@@ -52,6 +54,8 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
       if (part === 'sideA') return wallSidePart(id, 'left')
       if (part === 'sideB') return wallSidePart(id, 'right')
       if (part === 'bandA') return wallBandPart(id, 'left')
+      if (part === 'facadeA') return facadeSidePart(id, 'left')
+      if (part === 'facadeB') return facadeSidePart(id, 'right')
       return part === 'bandB' ? wallBandPart(id, 'right') : null
     case 'opening':
       if (part === 'door') return openingLeafPart(id)
@@ -138,6 +142,8 @@ const WALL_LABELS: Partial<Record<PartName, string>> = {
   sideB: 'Side B',
   bandA: 'Lower band A',
   bandB: 'Lower band B',
+  facadeA: 'Facade · Side A',
+  facadeB: 'Facade · Side B',
 }
 
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
@@ -149,7 +155,8 @@ export function partLabel(doc: HouseDoc, target: Target): string {
   const { selection, part } = target
   switch (selection.kind) {
     case 'wall':
-      return `Wall · ${WALL_LABELS[part]}`
+      // A facade layer's part is named by its own label (SPEC v16 rule 14).
+      return part.startsWith('facade') ? WALL_LABELS[part]! : `Wall · ${WALL_LABELS[part]}`
     case 'opening': {
       const fill = doc.openings[selection.id]?.fill
       return `${fill === 'glass' ? 'Window' : 'Door'} · ${capital(part)}`
@@ -173,9 +180,27 @@ export function painted(brush: Brush, current: AnyFinish, kinds: readonly string
   return { kind: keep ? current.kind : brush.kind, color: brush.color }
 }
 
+/** A joined shape's part is painted on every member of its join (SPEC v16 rule 17): their targets join the stroke's. */
+function withJoinMembers(doc: HouseDoc, targets: readonly Target[]): Target[] {
+  const out = [...targets]
+  for (const target of targets) {
+    if (!('selection' in target) || target.selection.kind !== 'shape') continue
+    const { id } = target.selection
+    const key = doc.shapes[id] && keyOf(doc.shapes[id])
+    if (key === undefined) continue
+    for (const member of membersOf(doc, key)) {
+      if (member.id === id) continue
+      const finish = finishPartFor(doc, { kind: 'shape', id: member.id }, target.part)
+      if (finish) out.push({ key: `shape:${member.id}:${target.part}`, part: target.part, selection: { kind: 'shape', id: member.id }, finish })
+    }
+  }
+  return out
+}
+
 /** Paints every part of a stroke in one commit, "Paint N parts" ("Paint 1 part"); nothing that would change = no commit. */
-export function paintStroke(targets: readonly Target[], brush: Brush): void {
+export function paintStroke(hits: readonly Target[], brush: Brush): void {
   const { doc, commit } = useHouse.getState()
+  const targets = withJoinMembers(doc, hits)
   const changes = new Map<string, { target: Target; finish: AnyFinish }>()
   // Two parts of one unpinned room must share one new record, so they share the first hit's selection.
   const rooms = new Map<string, Selection>()

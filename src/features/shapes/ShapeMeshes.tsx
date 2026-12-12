@@ -5,8 +5,7 @@
 // the select tool and the brush, as columns do.
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
-import { BufferAttribute, EdgesGeometry, LineBasicMaterial, Mesh, MeshBasicMaterial, Plane, Vector3, type BufferGeometry } from 'three'
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { EdgesGeometry, LineBasicMaterial, Mesh, MeshBasicMaterial, Plane, Vector3 } from 'three'
 import { useLevelPlace } from '../../core/levels'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
@@ -14,7 +13,6 @@ import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { FreeShape } from '../../core/types'
 import { isEditing, useUI } from '../../core/ui'
-import { metricUVs } from '../finishes/uv'
 import { refParams } from '../../scene/refMode'
 import { wallMaterial } from '../walls/materials'
 import { useCutFailed } from './cut/cutStore'
@@ -23,10 +21,11 @@ import { CUT_FAILED_EDGE, useCutGeometry } from './cut/useCut'
 import { shapeLocalGeometry, shapePose, type ShapeSolid } from './geometry'
 import { beginShapeMove, CLICK_SLOP_PX, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from './shapeDrag'
 import { eventSnapRadius } from '../snapping'
+import { displayGeometry } from './join/solidDraw'
+import { useJoinFailed, useJoinState } from './join/joinStore'
+import { keyOf, unionGroups } from './join/joins'
 
 const noRaycast = () => null
-/** faces meeting at more than this show a hard edge; a round shape's facets shade smooth */
-const CREASE_ANGLE = Math.PI / 6
 /** a cut's ghost outlines only its real edges, not a curve's facets */
 const GHOST_EDGE_ANGLE_DEG = 20
 const ghostMaterial = new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.15, depthWrite: false })
@@ -36,17 +35,12 @@ const ghostEdgeMaterial = new LineBasicMaterial({ color: '#ffffff' })
 const gripPlane = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
-/** The local solid as drawn: hard edges kept, a texture laid in metres. */
-function displayGeometry(solid: BufferGeometry): BufferGeometry {
-  const drawn = toCreasedNormals(solid, CREASE_ANGLE)
-  drawn.setAttribute('uv', new BufferAttribute(new Float32Array(drawn.getAttribute('position').count * 2), 2))
-  return metricUVs(drawn)
-}
 
 /** Everything the solid is built from, as a key: a move or a turn leaves it, so the solid is not built again for them. */
 const solidKey = ({ kind, mode, size, outline }: FreeShape) => JSON.stringify({ kind, mode, size, outline })
 
-function ShapeMesh({ shape }: { shape: FreeShape }) {
+/** `joined`: the shape is a member of a union that draws in its place (JoinMeshes), so it draws and picks nothing. */
+function ShapeMesh({ shape, joined }: { shape: FreeShape; joined: boolean }) {
   const place = useLevelPlace(shape.levelId)
   // While a drag or a handle changes it, the shape is drawn as the drag has it.
   const live = useShapeDrag((s) => (s.drag?.id === shape.id ? s.drag.shape : shape))
@@ -62,15 +56,17 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   // The measure tool reads its own rays against a solid (SPEC v14 rule 12; a cut's ghost is no surface); clicks stay the select tool's.
   const measuring = tool === 'measure' && place.relation !== 'above' && live.mode === 'solid'
 
+  // A join whose union could not be made draws its members apart, each with the red edge.
+  const apart = useJoinFailed(keyOf(shape))
   const pose = useMemo(() => shapePose(doc, live), [doc, live])
   const key = solidKey(live)
   const solid = useMemo(() => shapeLocalGeometry(JSON.parse(key) as ShapeSolid), [key])
   const drawn = useMemo(() => displayGeometry(solid), [solid])
-  const edges = useMemo(() => (live.mode === 'cut' ? new EdgesGeometry(solid, GHOST_EDGE_ANGLE_DEG) : null), [solid, live.mode])
+  const edges = useMemo(() => (live.mode === 'cut' || apart ? new EdgesGeometry(solid, GHOST_EDGE_ANGLE_DEG) : null), [solid, live.mode, apart])
   useEffect(() => () => solid.dispose(), [solid])
   useEffect(() => () => drawn.dispose(), [drawn])
   useEffect(() => () => edges?.dispose(), [edges])
-  const carved = useCutGeometry(shapeCutKey(live), drawn, pose)
+  const carved = useCutGeometry(joined ? null : shapeCutKey(live), drawn, pose)
   const failed = useCutFailed(shape.id)
   // v14: hidden itself, or with the wall it hangs on: nothing drawn, not even a cut's ghost. A cut still cuts.
   const hidden = useIsHidden('shape', shape)
@@ -78,7 +74,7 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   const cut = live.mode === 'cut'
   // View mode and reference pictures never show a cut (SPEC v10 Q10).
   const ghostShown = cut && (selected || tool === 'shape') && !viewing && !refParams()
-  if (place.relation === 'above' || hidden || (cut && !ghostShown)) return null
+  if (place.relation === 'above' || hidden || joined || (cut && !ghostShown)) return null
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -122,15 +118,23 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
         onPointerDown={selecting ? press : undefined}
         onPointerMove={selecting ? move : undefined}
       />
-      {edges ? <lineSegments geometry={edges} material={failed ? CUT_FAILED_EDGE : ghostEdgeMaterial} raycast={noRaycast} /> : null}
+      {edges ? <lineSegments geometry={edges} material={failed || apart ? CUT_FAILED_EDGE : ghostEdgeMaterial} raycast={noRaycast} /> : null}
     </group>
   )
 }
 
 // Compared by value: every commit clones the whole doc, so identities always change.
-const MemoShapeMesh = memo(ShapeMesh, (before, after) => JSON.stringify(before.shape) === JSON.stringify(after.shape))
+const MemoShapeMesh = memo(ShapeMesh, (before, after) => before.joined === after.joined && JSON.stringify(before.shape) === JSON.stringify(after.shape))
 
 export function ShapeMeshes() {
   const shapes = useView((v) => v.shapes)
-  return Object.values(shapes).map((shape) => <MemoShapeMesh key={shape.id} shape={shape} />)
+  // The members of every join whose union is drawn (the library is in and the union could be made).
+  const ready = useJoinState((s) => s.ready)
+  const failed = useJoinState((s) => s.failed)
+  const unioned = useMemo(() => {
+    const ids = new Set<string>()
+    if (ready) for (const [join, members] of unionGroups(shapes)) if (!failed[join]) for (const shape of members) ids.add(shape.id)
+    return ids
+  }, [shapes, ready, failed])
+  return Object.values(shapes).map((shape) => <MemoShapeMesh key={shape.id} shape={shape} joined={unioned.has(shape.id)} />)
 }

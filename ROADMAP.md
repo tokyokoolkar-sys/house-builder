@@ -109,8 +109,11 @@ checks and were found by the user. So:
   (bars, glass, solid parapets; tool N; "Railing on free edges" where the drop is over 0.6 m),
   stair handrails (straight, L, U, spiral), hip roofs on any straight outline (straight skeleton),
   shed and butterfly roofs, walls "Up to roof" with openings in the raised part. Save v11.
-- **Next:** v16 openings and facade (arched and round openings, corner windows, openings on curved
-  walls, louvres, screens and boards, joining shapes); v17 inside the rooms plus dormers and mansard;
+- **v16 built (2026-12-13, grilled with the advisor for the user):** arched and round openings (glass,
+  doors, holes), doors and bare holes bent on curved walls, corner windows (derived from two openings
+  meeting at a corner; a "Corner" button), a facade layer per wall face (vertical and horizontal
+  louvres, screens, boards), joining solid shapes into one union. Save v12.
+- **Next:** v17 inside the rooms plus dormers and mansard;
   v18 furniture; v19 site, drawing leftovers and nits; v20 scale and touch; then B, C and D.
 
 ## Steps
@@ -263,3 +266,7 @@ A challenge mode: build a house that fits its neighbourhood and its climate.
   and the prevailing wind direction, shown on the site so openings, overhangs and the plan
   can answer them.
 - Builds on the Site step (A11) and the Sun step (B3); details are grilled when it starts.
+
+## After the roadmap: Optical Glass House reference build (asked by the user, 2026-12-13)
+
+Once everything above is built, build the Optical Glass House (Hiroshima, Hiroshi Nakamura & NAP) in the builder as a reference house: the glass-block street screen with the garden court behind it, the house glazed onto the court, the rooms and light wells behind. Check its real dimensions and plan against published sources first (not from memory). The user checks it afterwards.

@@ -17,8 +17,11 @@ import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
 import { stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
+import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
-import { wallPrisms } from '../../features/walls/footprint'
+import { wallPrisms, type OpenEnd } from '../../features/walls/footprint'
+import { cornerPairs } from '../../features/openings/corner'
+import { openingShape, springing } from '../../core/openingShape'
 import { wallBands } from '../../features/walls/joins'
 import { raisedTop } from '../../features/walls/toRoof'
 import { circleOf } from '../../features/roofs/outline'
@@ -256,9 +259,11 @@ interface Doorway {
  * is wider than the body is left to the walls beside the hole, which stop a body that does not fit.
  */
 function doorwayOf(view: HouseDoc, wall: Wall, opening: Opening, surfaces: readonly Solid[]): Doorway | null {
+  // v16 (SPEC rule 8): a round opening is never a doorway, and an arch is one only if its jambs reach the walker's height.
+  if (openingShape(opening) === 'round') return null
   const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
   const sill = bottom + opening.sill
-  const head = sill + opening.height
+  const head = sill + springing(opening)
   const centre = pointAt(wall, opening.offset)
   const normal = leftNormalAt(wall, opening.offset)
   const sides = wallSides(wall)
@@ -299,16 +304,26 @@ function wallParts(view: HouseDoc, surfaces: readonly Solid[], cuts: readonly Cu
   for (const opening of Object.values(view.openings)) byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
   const blockers: Solid[] = []
   const steps: Solid[] = []
+  const doorwaysOf = new Map(Object.values(view.walls).map((wall) => [wall.id, (byWall.get(wall.id) ?? []).flatMap((opening) => doorwayOf(view, wall, opening, surfaces) ?? [])]))
+  // v16: a corner window whose two halves are both doorways leaves its corner open, as drawn (SPEC v16 rule 10).
+  const throughCorners = cornerPairs(view).filter(({ members }) =>
+    members.every(({ wall, opening }) => doorwaysOf.get(wall.id)?.some((d) => d.opening.id === opening.id)),
+  )
+  const openEnds = new Map<string, OpenEnd[]>()
+  for (const { members } of throughCorners) {
+    for (const { wall, end, opening } of members) openEnds.set(wall.id, [...(openEnds.get(wall.id) ?? []), { end, bottom: 0, top: opening.sill + opening.height }])
+  }
   for (const wall of Object.values(view.walls)) {
     if (isHidden(view, 'wall', wall)) continue
     const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
-    const doorways = (byWall.get(wall.id) ?? []).flatMap((opening) => doorwayOf(view, wall, opening, surfaces) ?? [])
+    const doorways = doorwaysOf.get(wall.id) ?? []
     // The hole runs down to the wall's bottom; what is under a raised sill is a step instead.
     const holes = doorways.map(({ opening }) => ({ ...opening, sill: 0, height: opening.sill + opening.height }))
     // The strip under a raised sill is wall on screen, cut as the wall is; what a cut leaves of it is still a step.
     for (const doorway of doorways) if (doorway.opening.sill > 1e-6) steps.push(...cutSolid(threshold(wall, bottom, doorway), cuts))
     for (const band of bands.get(wall.id) ?? []) {
-      for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom, band === bands.get(wall.id)?.at(-1) ? raisedTop(view, wall) : null)) {
+      const raised = band === bands.get(wall.id)?.at(-1) ? raisedTop(view, wall) : null
+      for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom, raised, openEnds.get(wall.id))) {
         for (const part of cutSolid(solid(prism.corners, bottom + prism.bottom, bottom + prism.top), cuts)) {
           if (part.under && part.top - bottom <= STEP_UP + 1e-9) steps.push(part)
           else blockers.push(part)
@@ -381,6 +396,22 @@ function bodies(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   return out
 }
 
+/**
+ * v16 rule 15: each run of a facade layer stops the walker as one box, gap + depth deep from its face, from the wall's
+ * bottom to its top (not cut by cut shapes: a known limit). Hidden walls have none.
+ */
+function facadeBlockers(view: HouseDoc): Solid[] {
+  const blockers: Solid[] = []
+  for (const wall of Object.values(view.walls)) {
+    if (isHidden(view, 'wall', wall)) continue
+    const base = levelBase(view, wall.levelId)
+    for (const side of ['left', 'right'] as const) {
+      for (const box of facadeWalkerBoxes(view, wall, side)) blockers.push(solid(box.corners, base + box.y0, base + box.y1))
+    }
+  }
+  return blockers
+}
+
 /** The house as the walker meets it: what stops the body, and what the feet stand on. */
 export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] } {
   const view = houseView(doc)
@@ -405,6 +436,6 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
   blockers.push(...roofs.blockers)
   const walls = wallParts(view, surfaces, cuts)
   surfaces.push(...walls.steps)
-  blockers.push(...walls.blockers, ...bodies(view, cuts))
+  blockers.push(...walls.blockers, ...facadeBlockers(view), ...bodies(view, cuts))
   return { blockers, surfaces }
 }
