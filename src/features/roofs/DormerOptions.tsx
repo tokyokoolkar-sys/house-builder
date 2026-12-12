@@ -2,7 +2,7 @@
 // puts one there (Escape cancels); then each dormer's sizes, style, pitch and window, and Delete. Every change is one
 // commit, refused with a toast when the dormer would not fit.
 import { useEffect, type FC } from 'react'
-import { DORMER_FRONT_MAX, DORMER_FRONT_MIN, DORMER_WIDTH_MAX, DORMER_WIDTH_MIN, ROOF_PITCH_MAX, ROOF_PITCH_MIN, WINDOW_STYLES } from '../../core/constants'
+import { DORMER_FRONT_MAX, DORMER_FRONT_MIN, DORMER_WIDTH_MAX, DORMER_WIDTH_MIN, DORMER_PITCH_MIN, ROOF_PITCH_MAX, WINDOW_STYLES } from '../../core/constants'
 import type { Dormer, RoofShape } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import type { FieldRule } from '../../hud/fieldValue'
@@ -13,7 +13,7 @@ import { degrees, metres } from './fields'
 
 const WIDTH_RULE: ValueRule = { min: DORMER_WIDTH_MIN, max: DORMER_WIDTH_MAX, ...METRE_STEPS }
 const FRONT_RULE: ValueRule = { min: DORMER_FRONT_MIN, max: DORMER_FRONT_MAX, ...METRE_STEPS }
-const PITCH_RULE: ValueRule = { min: ROOF_PITCH_MIN, max: ROOF_PITCH_MAX, ...DEGREE_STEPS }
+const PITCH_RULE: ValueRule = { min: DORMER_PITCH_MIN, max: ROOF_PITCH_MAX, ...DEGREE_STEPS }
 const ACROSS_RULE: FieldRule = { min: 1, max: 4, step: 1 }
 const DOWN_RULE: FieldRule = { min: 1, max: 3, step: 1 }
 const count = (value: number) => String(value)

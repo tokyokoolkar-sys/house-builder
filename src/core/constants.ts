@@ -286,6 +286,8 @@ export const DORMER_WIDTH_DEFAULT = 1.4
 export const DORMER_FRONT_MIN = 0.6
 export const DORMER_FRONT_MAX = 3
 export const DORMER_FRONT_DEFAULT = 1.3
+/** A dormer's own roof may be shallower than a main roof: a low shed dormer runs back at 5–14° (orchestrator, 2026-12-13). */
+export const DORMER_PITCH_MIN = 5
 export const DORMER_STYLES: readonly DormerStyle[] = ['gable', 'shed']
 
 export const COLUMN_SECTIONS: readonly ColumnSection[] = ['square', 'round']

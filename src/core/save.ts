@@ -53,6 +53,7 @@ import {
   MANSARD_PITCH_MAX,
   ROOF_PITCH_MAX,
   ROOF_PITCH_MIN,
+  DORMER_PITCH_MIN,
 } from './constants'
 import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
@@ -459,7 +460,7 @@ function dormer(value: unknown, path: string): Dormer | undefined {
   if (
     !within(f.width, DORMER_WIDTH_MIN, DORMER_WIDTH_MAX) ||
     !within(f.frontHeight, DORMER_FRONT_MIN, DORMER_FRONT_MAX) ||
-    !within(f.pitchDeg, ROOF_PITCH_MIN, ROOF_PITCH_MAX)
+    !within(f.pitchDeg, DORMER_PITCH_MIN, ROOF_PITCH_MAX)
   ) {
     return undefined
   }

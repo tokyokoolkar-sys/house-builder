@@ -1,7 +1,7 @@
 // Adding, changing, moving and deleting a roof's dormers (SPEC v17 rule 12): each one commit through commitRoof, refused
 // with a toast when the dormer would not fit.
 import { create } from 'zustand'
-import { DORMER_FRONT_DEFAULT, DORMER_FRONT_MIN, DORMER_WIDTH_DEFAULT, DORMER_WIDTH_MIN, OPENING_PRESETS, ROOF_PITCH_MIN } from '../../core/constants'
+import { DORMER_FRONT_DEFAULT, DORMER_FRONT_MIN, DORMER_WIDTH_DEFAULT, DORMER_WIDTH_MIN, OPENING_PRESETS, DORMER_PITCH_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { Dormer, HouseDoc, Id, RoofShape, Vec2, WallFinish } from '../../core/types'
@@ -79,7 +79,7 @@ const SHED_UNDER_FACE = 10
  * The shallowest a shed is made to fit: 5°, held at ROOF_PITCH_MIN, the shallowest pitch a save keeps for a dormer
  * (one below it would be dropped on load).
  */
-const SHED_PITCH_FLOOR = Math.max(5, ROOF_PITCH_MIN)
+const SHED_PITCH_FLOOR = DORMER_PITCH_MIN
 
 /** From `from` down to `to` in SHRINK_STEP steps, `to` last; to the centimetre. */
 function downTo(from: number, to: number): number[] {
