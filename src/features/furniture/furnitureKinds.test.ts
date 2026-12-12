@@ -101,3 +101,10 @@ describe('normalDeg', () => {
     expect(Object.is(normalDeg(input), want)).toBe(true)
   })
 })
+
+describe('defaultFurnitureFinish', () => {
+  it('gives the same object on every read (a store selector re-renders forever on a new one)', () => {
+    expect(defaultFurnitureFinish('bed-double')).toBe(defaultFurnitureFinish('bed-double'))
+    expect(defaultFurnitureFinish('wc')).toBe(defaultFurnitureFinish('wc'))
+  })
+})

@@ -101,9 +101,13 @@ export function normalDeg(degrees: number): number {
 }
 
 /** The finish a piece is drawn with when it has none of its own: wood, and painted white in kitchens and bathrooms. */
+// One object each, never rebuilt: the finish picker reads this through a store selector, and a new object on every
+// read makes React re-render forever (the v17 ceiling finish crash).
+const PAINTED_WHITE: TrimFinish = Object.freeze({ kind: 'painted', color: 'chalk' })
+const NATURAL_WOOD: TrimFinish = Object.freeze({ kind: 'wood', color: NATURAL.trim.wood })
 export function defaultFurnitureFinish(kind: string): TrimFinish {
   const room = kindInfo(kind).room
-  return room === 'Bath' || room === 'Kitchen' ? { kind: 'painted', color: 'chalk' } : { kind: 'wood', color: NATURAL.trim.wood }
+  return room === 'Bath' || room === 'Kitchen' ? PAINTED_WHITE : NATURAL_WOOD
 }
 
 /** A new piece of a kind at its catalogue size, its body centred on `at`. */
