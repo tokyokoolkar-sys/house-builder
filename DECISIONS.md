@@ -31,3 +31,6 @@ The user's own standing choices for the run:
 - "Up to roof": any wall under a pitched roof of its level can rise to the roof's underside along its line (off by default); the roof stops drawing its own gable triangle only where such a wall runs along that end. Curved walls may be refused in v15.
 - Save v11; older saves load unchanged; fingerprints must match.
 - The neighbourhood challenge (D) is the last part of the roadmap, after C.
+- The Railing tool's key is `N` (R was taken by turning and the roof ridge); in the toolbar between Shape and Measure; tool labels go icon-only under 900 px.
+- "Railing on free edges" on a level's slab adds nothing in practice (rooms are closed by walls); use it on floors, platforms and flat roofs.
+- "Railing on free edges" only fences edges that drop more than 0.6 m (a 5 cm porch gets none); a roof edge counts as covered only by walls standing on the roof.
