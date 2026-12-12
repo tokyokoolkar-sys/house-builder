@@ -95,10 +95,12 @@ The user's own standing choices for the run:
 - Parapets first, as their own track: a parapet stands on the slab's drawn edge; it follows its roof's top. Widened after the first build: any railing at the roof's top, on or inside its drawn outline, is its parapet. The drop is read outside the slab's visible rim, so roofs on walls up to 0.3 m thick find their free edges.
 - Scale: numbers before code. Budget: load <= 3 s, commit <= 100 ms, drag frame <= 33 ms. Measured on a 40-room house: everything inside, so no scale code. The heaviest drag measured (a 244-object Ctrl+A slide, dev build) peaks at 33 ms. Tablet speed goes on the user's end list.
 - Touch: tablets >= 768 px, finger only, no phones. Mouse behaviour unchanged; branch on pointerType.
-  - Buttons always shown on touch: Done, Back (remove last point) and Cancel while a drawing or placing is under way. The selection card already has Delete, Duplicate and Rotate.
-  - Sticky toggles stand in for modifier keys: Add to selection (Shift), Snap off (Ctrl), Pick colour (Alt, paint).
-  - Remove a point in edit mode: tap the node to pick it, then Delete.
-  - Placing: a tap places; press and drag shows the ghost and places it on release.
-  - One shared click-slop helper: about 10 px for touch, 4 px for mouse.
-  - Camera: two fingers always zoom and pan. One finger never moves the camera while a tool other than Select is armed. (Mine, to be confirmed by the advisor: with Select, one finger on empty ground turns the Orbit view and pans Plan and Elevation, since a tablet otherwise has no way to turn the view.)
+  - Buttons Done, Back and Cancel show whenever a drawing tool is armed, for everyone; mouse gestures unchanged. Cancel while placing. The selection card already has Delete, Duplicate and Rotate.
+  - Sticky toggles: Add (Shift, at the two selection sites only) and Pick (Alt, paint). No "No snap": snapping has its switch already.
+  - A second finger cancels the first finger's gesture; no stray points from a pinch.
+  - Remove a point in edit mode: tap the node to pick it (its own state, not hover), then Delete. A long-press does nothing.
+  - Placing: a tap places, from pointerdown; press and drag shows the ghost and places on release.
+  - One shared click-slop helper: 10 px for touch, 4 px for mouse. Handles and reach about double while the last pointer was touch.
+  - Camera: two fingers always zoom and pan. One finger never moves the camera with a tool other than Select armed or on an object or handle. Orbit with Select: one finger on empty ground turns the view. Plan and Elevation keep one-finger box select.
+  - Build order: the slop helper and a last-pointer store first, alone; then the HUD track and the camera and gesture track.
   - Deferred and logged: typed sizes, Shift-constrain, fine arrow steps, tooltips.

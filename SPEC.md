@@ -1080,30 +1080,38 @@ Facts behind the scope (checked 2026-12-13): a drawn floor on the ground outside
 
 Measured on `bigHouse()` (`src/dev/bigHouse.ts`: a 60 x 60 lot, two levels of 20 rooms, 98 walls, 98 openings, 120 furniture pieces, a stair, a flat roof, 240 m of picket fence, 20 plants; save 78 KB) on the production build (`vite preview`, port 5210, Chrome, 2560 x 1353):
 - load: page load event 0.11 s; parse 2 ms (node).
-- one commit and two frames (turn, undo): 22-36 ms; in node, commit + scene rerender 18-48 ms (wall thickness 43, level height 47).
+- in node, a commit and its undo with a scene rerender each: 18-48 ms per pair (wall thickness 43, level height 47).
 - Orbit drag frame: median 5.5 ms, p95 11 ms; Plan pan: 5.5 / 6 ms; idle 5.5 ms (the display's refresh).
 - 555 meshes, 19k triangles, 20 instanced.
-- Edit drags, dev build (port 5202, Chrome), presses aimed through the camera and the doc checked after: a furniture drag ran at a median of 11 ms and a p95 of 17 ms per frame, with a release commit of 36 ms. A Ctrl+A slide of 244 objects ran at 17 / 28 ms, max 33 ms; it was refused at release because the fence stands on the lot's edge.
+- Edit drags, dev build (port 5202, Chrome), presses aimed through the camera and the doc checked after: a furniture drag ran at a median of 11 ms and a p95 of 17 ms per frame, with a release commit of 36 ms. A group move of everything but the four fences (Ctrl+A, `Move 240 objects`), timed as `moveGroup` plus two frames on a production build: 34-57 ms (logic 9-17 ms, first frame 18-33 ms); its undo 21-25 ms. In the dev build the same move takes 58-116 ms, mostly React's dev overhead. A scripted press never started the group drag (its drag state stayed empty), so the slide's frame times are not measured.
 - The node commit figures are commit-plus-undo pairs with a scene rerender each.
 - Not measured: Walk start, a junction drag, the level arrow drag, and any tablet. These numbers are from a desktop with a 180 Hz display.
 All measured figures are inside the budget (load <= 3 s, commit <= 100 ms, drag frame <= 33 ms). v20 changes no code for scale; tablet speed is on the user's end list.
 
 ### 20c: touch (rules from the audit; advisor, for the user)
 
-Scope: tablets of 768 px and wider, finger only. A finger is a pointer event with `pointerType === 'touch'`. A mouse or pen behaves exactly as before v20. No phone layout.
+Scope: tablets of 768 px and wider, finger only. A finger is a pointer event with `pointerType === 'touch'`. A mouse or pen behaves exactly as before v20. No phone layout. A small store, `lastPointer`, holds the type of the last pointer pressed ('mouse' | 'pen' | 'touch'); rules 6 and 9 read it.
 
-1. **Slop.** One helper, `clickSlop(event)`, gives 10 px for touch and 4 px for anything else. Every `CLICK_SLOP_PX` site (32 files) uses it. Double-tap counts as a double-click (railing finish, the room double-click): within DOUBLE_MS and 24 px for touch.
-2. **Draft buttons.** While a drawing tool holds a draft (floor, wall/room, roof, void, shape knife, railing, measure), the HUD shows three buttons, on touch and mouse alike:
+1. **Slop.** One helper, `clickSlop(event)`, gives 10 px for touch and 4 px for anything else. Every `CLICK_SLOP_PX` site (32 files) uses it. A double-tap counts as a double-click (railing finish, the room double-click) within DOUBLE_MS and 24 px for touch.
+2. **A second finger cancels.** When a second finger lands, the first finger's gesture is cancelled as if Esc had been pressed for that gesture only: a drag returns to where it started, uncommitted, and no draft point is added. Neither release counts as a tap. Then the two fingers move the camera (rule 6).
+3. **Draft buttons.** While a drawing tool is armed (floor, wall or room, roof, void, shape knife, railing, measure), the HUD shows three buttons, for mouse and touch alike:
    - **Done**: Enter.
    - **Back**: Backspace. It removes the last point.
    - **Cancel**: Esc.
-   They emit the same tool keys (`emitToolKey`), so each tool keeps its own rules. Done is greyed when Enter would do nothing. While a group is being placed, a **Cancel** button does what Esc does there.
-3. **Sticky toggles.** Three toggles in the HUD stand for the modifier keys when held: **Add** (Shift: add to or take from the selection), **No snap** (Ctrl: snapping off) and, under the Paint tool, **Pick** (Alt: pick up a finish). A modifier read anywhere in src reads "key held or toggle on" through one helper, so a mouse user may use them too. Add and No snap stay on until tapped off; Pick turns itself off after one pick.
-4. **Points in edit mode.** A tap on a node picks it: it is drawn as hovered and stays so until another tap. The Delete key, and the card's Delete, remove the picked node, as a right-click on it does with a mouse.
-5. **Placing without hover.** With the Furniture tool, a group being placed (paste, duplicate, catalogue) and openings, a tap places the piece at the tapped point. A press then drag shows the ghost under the finger and places it on release. Nothing is shown before the finger is down.
-6. **Camera.** Two fingers always zoom and pan, in every view. One finger never moves the camera while any tool other than Select is armed, or when the press lands on an object or a handle. With Select, one finger on empty ground turns the Orbit view and pans Plan and Elevation. A touch box-select is then not available; the Add toggle covers multi-select.
-7. **Walk** keeps its v13 touch stick. Its hint line reads for touch when the last pointer was a finger.
-8. **Deferred, logged:** typed sizes, Shift-constrain while drawing, the fine arrow step, and title tooltips.
+   They emit the same tool keys (`emitToolKey`), so each tool keeps its own rules; a button that has nothing to do does nothing. While a group is being placed, a **Cancel** button does what Esc does there. Mouse gestures are unchanged.
+4. **Sticky toggles**, shown on the selection card and the Paint tool's options:
+   - **Add**: stands for Shift in `scene/group/gestures.ts` lines 170 and 229 only (add to or take from the selection). It stays on until tapped off.
+   - **Pick**: stands for Alt in `features/paint/PaintTool.tsx` line 81 (pick up a finish). It turns itself off after one pick.
+   No other modifier read changes: the keyboard shortcuts, Walk's key guards and the Shift steps stay as they are. Snapping already has its on-screen switch (Grid menu).
+5. **Points in edit mode.** A tap on a node picks it. It is drawn as hovered and kept in its own state, not hover, since touch fires `pointerout` after `pointerup`; another tap elsewhere clears it. The Delete key, and the card's Delete, remove the picked node, as a right-click on it does with a mouse. A long-press `contextmenu` must do nothing: no right-click action, no browser menu over the canvas.
+6. **Camera.** Two fingers always zoom and pan, in every view. One finger never moves the camera while any tool other than Select is armed, or when the press lands on an object or a handle. In Orbit with Select, one finger on empty ground turns the view (a touch box-select is then not available there; Add covers multi-select). In Plan and Elevation one finger on empty ground keeps the box select. three's OrbitControls reads `touches.ONE` at touch start, so the gate runs before its listener (a capturing listener, or setting `touches.ONE` per press). A test: a touch press on a handle or an object leaves the camera unmoved.
+7. **Taps without hover.** A tap sets its point from `pointerdown` (no move comes first). With the Furniture tool, a group being placed (paste, duplicate, catalogue) and openings, a tap places the piece at the tapped point; a press then drag shows the ghost under the finger and places on release. Nothing is shown before the finger is down.
+8. **Hit size.** While the last pointer was touch, handles, dots and the ring reach are about twice their mouse size (HANDLE_MIN_PX 16 -> 32, DOT_PX 14 -> 28, RING_REACH_PX 8 -> 16, ARROW_PX unchanged). The feel goes on the user's end list.
+9. **touch-action.** The canvas's wrapper has `touch-action: none` in CSS, not only from OrbitControls' inline style (Walk mounts no controls).
+10. **Walk** keeps its v13 touch stick. Its hint line reads for touch when the last pointer was a finger.
+11. **Deferred, logged:** typed sizes, Shift-constrain while drawing, the fine arrow step, and title tooltips.
+
+Tests use synthetic PointerEvents with `pointerType: 'touch'`. A made-up pointer id makes `setPointerCapture` throw (NotFoundError), so tests stub it.
 
 ## Out of scope (v9+)
 
