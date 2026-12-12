@@ -274,9 +274,10 @@ export function addLevel(): boolean {
 const betweenBase = (low: number, high: number): number => tidy(Math.round((low + high) / 2 / LEVEL_BASE_STEP) * LEVEL_BASE_STEP)
 
 /**
- * The stack with a new level between `id` and the level above it (rule 18): halfway between them, as tall as a wall but
- * never up into the level above. A stacked level above keeps its base, so it does not sink onto the new one. Its levels,
- * or the reason it cannot stand: a side under LEVEL_GAP_MIN, or a break of rule 6.
+ * The stack with a new level between `id` and the level above it (rule 18): halfway between them, as tall as a wall, or
+ * as the room under the level above when that is less, but never under LEVEL_HEIGHT_MIN. It may reach into the level above
+ * (a level may overlap the one right below it, v13 rule 6). A stacked level above keeps its base, so it does not move. Its
+ * levels, or the reason it cannot stand: a side under LEVEL_GAP_MIN, or a break of rule 6.
  */
 function betweenLevels(doc: HouseDoc, id: Id, newId: Id): { problem: string } | { level: Level; levels: Level[] } {
   const above = doc.levels[levelIndex(doc, id) + 1]
@@ -286,9 +287,11 @@ function betweenLevels(doc: HouseDoc, id: Id, newId: Id): { problem: string } | 
   if (base - low < LEVEL_GAP_MIN - 1e-9 || high - base < LEVEL_GAP_MIN - 1e-9) {
     return { problem: `${levelName(doc, id)} and the level above need ${LEVEL_GAP_MIN} m on each side of a new level` }
   }
-  const level: Level = { id: newId, height: Math.min(WALL_HEIGHT, tidy(high - base - SLAB_THICKNESS)), base }
+  const room = tidy(high - base - SLAB_THICKNESS)
+  const level: Level = { id: newId, height: Math.max(LEVEL_HEIGHT_MIN, Math.min(WALL_HEIGHT, room)), base }
+  // A stacked level above would move onto the new level's top, unless its base is pinned where it stands.
   const levels = doc.levels.map((one) =>
-    one.id === above.id && one.base === undefined && base + level.height + SLAB_THICKNESS < high - 1e-9 ? { ...one, base: high } : { ...one },
+    one.id === above.id && one.base === undefined && Math.abs(base + level.height + SLAB_THICKNESS - high) > 1e-9 ? { ...one, base: high } : { ...one },
   )
   levels.splice(levelIndex(doc, id) + 1, 0, level)
   const problem = stackProblem(doc, levels)

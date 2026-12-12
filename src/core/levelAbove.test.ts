@@ -31,7 +31,8 @@ describe('addLevelAbove between two levels', () => {
     expect(doc().levels[0].id).toBe('ground')
     expect(doc().levels[2].id).toBe('l1')
     expect(added.base).toBe(1.6)
-    expect(added.height).toBeCloseTo(1.4, 9)
+    // Level 1 keeps its base; the new level reaches into it (4.0 m against its 3.2 m floor), which v13 rule 6 allows.
+    expect(added.height).toBeCloseTo(2.4, 9)
     expect(levelBase(doc(), 'l1')).toBe(3.2)
     expect(useUI.getState().activeLevelId).toBe(added.id)
   })
@@ -52,6 +53,17 @@ describe('addLevelAbove between two levels', () => {
     expect(addLevelAbove('ground')).toBe(false)
     expect(toasts()).toEqual([expect.stringContaining('0.5 m')])
     expect(doc().levels).toHaveLength(2)
+  })
+
+  it('refuses when a level two above would be overlapped, with the reason from the stack check', () => {
+    // Level 2 starts at 4.1 m, above level 1's floor but under where a new level's top (4.0 m) plus its slab ends.
+    const built = emptyDoc()
+    built.levels.push({ id: 'l1', height: 2.7 }, { id: 'l2', height: 2.7, base: 4.1 })
+    house().load(built)
+    expect(addLevelAboveProblem(doc(), 'ground')).toContain('would be too close to the level under it')
+    expect(addLevelAbove('ground')).toBe(false)
+    expect(toasts()).toEqual([expect.stringContaining('would be too close to the level under it')])
+    expect(doc().levels).toHaveLength(3)
   })
 
   it('refuses at the cap of levels, as addLevel does', () => {
