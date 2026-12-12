@@ -6,13 +6,13 @@ import { useEffect, useMemo } from 'react'
 import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three'
 import { useActiveLevel } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
-import { standingBase } from '../../core/standing'
 import type { Furniture, HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useView } from '../../core/view'
 import { clashesOf } from './clashes'
 import { useClearances } from './clearancesStore'
 import { useFurnitureDrag } from './furnitureDrag'
+import { useFurnitureGhost } from './furnitureGhostStore'
 import { furnitureCorners, furnitureLift } from './furniturePose'
 import { zonesOf } from './zones'
 
@@ -53,16 +53,22 @@ function withDragged(view: HouseDoc, dragged: Furniture | null): HouseDoc {
   return { ...view, furniture: { ...view.furniture, [dragged.id]: dragged } }
 }
 
+/** The house with the furniture tool's ghost in it (not yet placed), so its zones show and clash before the click. */
+function withGhost(view: HouseDoc, ghost: Furniture | null): HouseDoc {
+  return ghost ? { ...view, furniture: { ...view.furniture, [ghost.id]: ghost } } : view
+}
+
 export function ZonesLayer() {
   const on = useClearances((s) => s.clearances)
   const active = useActiveLevel()
   const view = useView((v) => v)
   const dragged = useFurnitureDrag((s) => s.drag?.piece ?? null)
+  const ghost = useFurnitureGhost((s) => s.ghost)
   const selectedId = useUI((s) => (s.selection?.kind === 'furniture' ? s.selection.id : null))
 
   const drawn = useMemo(() => {
-    const shown = withDragged(view, dragged)
-    const own = new Set([dragged?.id, selectedId].filter((id): id is string => !!id))
+    const shown = withGhost(withDragged(view, dragged), ghost)
+    const own = new Set([dragged?.id, ghost?.id, selectedId].filter((id): id is string => !!id))
     if (!on && own.size === 0) return null
     const clashes = clashesOf(shown, active.id)
     const plain: { outline: { x: number; z: number }[]; y: number }[] = []
@@ -71,7 +77,7 @@ export function ZonesLayer() {
     for (const piece of Object.values(shown.furniture)) {
       if (piece.levelId !== active.id || isHidden(shown, 'furniture', piece)) continue
       if (!on && !own.has(piece.id)) continue
-      const floor = active.base + standingBase(shown, piece.levelId, piece.at)
+      const floor = active.base + furnitureLift(shown, { ...piece, base: 0 })
       const dropped = clashes.dropped.get(piece.id)
       const reds = clashes.zones.get(piece.id)
       for (const zone of zonesOf(piece)) {
@@ -84,7 +90,7 @@ export function ZonesLayer() {
       }
     }
     return { plain: quadsGeometry(plain), red: quadsGeometry(red), bodies: edgesGeometry(bodies) }
-  }, [on, view, dragged, selectedId, active.id, active.base])
+  }, [on, view, dragged, ghost, selectedId, active.id, active.base])
 
   useEffect(
     () => () => {

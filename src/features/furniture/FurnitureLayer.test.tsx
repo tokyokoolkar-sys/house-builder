@@ -213,8 +213,8 @@ describe('placing with snaps and turns (SPEC v18 rule 7)', () => {
     const ghost = useFurnitureGhost.getState().ghost!
     expect(ghost).toMatchObject({ kind: 'bed-double', rotationDeg: 180 })
     expect(ghost.at.z).toBeCloseTo(-1.075, 6)
-    // The ground's own catcher plane aside, the ghost is the one mesh.
-    const drawn = meshes().filter((mesh) => !(mesh.geometry instanceof THREE.PlaneGeometry))
+    // The ground's own catcher plane and the ghost's own zone patches (SPEC v18 rule 10) aside, the ghost is the one mesh.
+    const drawn = meshes().filter((mesh) => !(mesh.geometry instanceof THREE.PlaneGeometry) && !(mesh.material instanceof THREE.MeshBasicMaterial))
     expect(drawn).toHaveLength(1)
     expect((drawn[0].material as THREE.Material).transparent).toBe(true)
     await click([1, -1.2])
