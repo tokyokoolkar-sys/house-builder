@@ -5,11 +5,14 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { rotateGroup } from '../../core/groupActions'
 import { referenceHouses } from '../../dev/referenceHouses'
 import { arcLength, leftNormalAt, tangentAt } from '../walls/arc'
 import { wallPrisms, type Prism } from '../walls/footprint'
 import { wallJoins } from '../walls/joins'
 import { moveJunction } from '../walls/junction'
+import { insertWalls } from '../walls/graph'
+import { OPENING_END_MARGIN } from '../../core/constants'
 import { cornerCuts, cornerPairs, endOfSpan, openCornerEnds } from './corner'
 import { NO_CORNER_ROOM, cornerButtonEnd } from './cornerWindow'
 import { editOpening, makeCornerWindow, placedOf } from './edit'
@@ -277,5 +280,83 @@ describe('the corner end', () => {
     expect(endOfSpan(doc.walls.h, doc.openings.x)).toBe(1)
     expect(endOfSpan(doc.walls.v, doc.openings.y)).toBe(0)
     expect(arcLength(doc.walls.v)).toBeCloseTo(4)
+  })
+})
+
+/** Points on the corner's bisector, out to both face corners, for any L whose two walls share an end. */
+function jointPoints(doc: HouseDoc): Vec2[] {
+  const [h, v] = Object.values(doc.walls)
+  const shared = [h.a, h.b].find((p) => [v.a, v.b].some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 1e-3))!
+  const into = (w: Wall) => {
+    const far = Math.hypot(w.a.x - shared.x, w.a.z - shared.z) < 1e-3 ? w.b : w.a
+    const d = Math.hypot(far.x - shared.x, far.z - shared.z)
+    return { x: (far.x - shared.x) / d, z: (far.z - shared.z) / d }
+  }
+  const [u, w] = [into(h), into(v)]
+  const half = Math.acos(u.x * w.x + u.z * w.z) / 2
+  const size = Math.hypot(u.x + w.x, u.z + w.z)
+  const reach = WALL_THICKNESS / 2 / Math.sin(half)
+  return [0.2, 0.5, 0.8].flatMap((f) => [1, -1].map((s) => ({ x: shared.x + (s * (u.x + w.x) * reach * f) / size, z: shared.z + (s * (u.z + w.z) * reach * f) / size })))
+}
+const openCorner = (doc: HouseDoc) => jointPoints(doc).every((p) => [1.05, 1.6, 2.15].every((y) => !inPrism(prismsOf(doc), p, y)))
+
+describe('a corner window turned or a hair short (SPEC v16 rule 9: 1 mm)', () => {
+  beforeEach(() => useUI.setState({ toasts: [], selection: null, selected: [] }))
+
+  for (const angle of [Math.PI / 6, Math.PI / 7, 0.3]) {
+    it(`survives a turn by ${angle.toFixed(3)} rad: still a pair, ending at the corner, the corner open`, () => {
+      useHouse.getState().load(corner())
+      useUI.setState({ selected: ['h', 'v'].map((id) => ({ kind: 'wall' as const, id })) })
+      expect(rotateGroup(angle)).toBe(true)
+      const doc = useHouse.getState().doc
+      expect(cornerPairs(doc)).toHaveLength(1)
+      for (const o of Object.values(doc.openings)) {
+        const w = doc.walls[o.wallId]
+        const gap = Math.min(Math.abs(o.offset - o.width / 2), Math.abs(o.offset + o.width / 2 - arcLength(w)))
+        expect(gap).toBeLessThan(1e-9)
+      }
+      expect(openCorner(doc)).toBe(true)
+    })
+  }
+
+  it('opens the corner for a window 0.5 mm short of it, with no sliver of wall', () => {
+    const doc = corner()
+    doc.openings.x.offset -= 0.0005
+    expect(cornerPairs(doc)).toHaveLength(1)
+    expect(openCorner(doc)).toBe(true)
+  })
+})
+
+describe('a corner end that stops being one', () => {
+  beforeEach(() => useUI.setState({ toasts: [], selection: null, selected: [] }))
+  const span = (o: Opening) => [o.offset - o.width / 2, o.offset + o.width / 2].map((v) => Math.round(v * 1e6) / 1e6)
+
+  it('pulls the window back to the end margin when the neighbour is deleted, in the same step', () => {
+    const doc = corner()
+    useHouse.getState().load(doc)
+    useHouse.getState().deleteWall('v')
+    const after = useHouse.getState().doc
+    expect(span(after.openings.x)).toEqual([2.8, 4 - OPENING_END_MARGIN])
+    expect(specProblem(after, 'h', after.openings.x, after.openings.x.offset, 'x')).toBeNull()
+    expect(useHouse.getState().past).toHaveLength(1)
+    useHouse.getState().undo()
+    expect(useHouse.getState().doc).toEqual(doc)
+  })
+
+  it('pulls both windows back when a third wall is drawn into the corner', () => {
+    const result = insertWalls(corner(), [[P, { x: 4, z: -3 }]])
+    expect('doc' in result).toBe(true)
+    const doc = (result as { doc: HouseDoc }).doc
+    for (const o of Object.values(doc.openings)) {
+      expect(endOfSpan(doc.walls[o.wallId], o)).toBeNull()
+      expect(specProblem(doc, o.wallId, o, o.offset, o.id)).toBeNull()
+    }
+  })
+
+  it('moves a window along, its width kept, when shrinking it would take it under the minimum', () => {
+    const doc = corner(90, { h: { width: 0.35, offset: 4 - 0.175 } })
+    useHouse.getState().load(doc)
+    useHouse.getState().deleteWall('v')
+    expect(span(useHouse.getState().doc.openings.x)).toEqual([3.55, 3.9])
   })
 })

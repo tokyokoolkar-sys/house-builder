@@ -31,7 +31,7 @@ export const stepped = (value: number, direction: 1 | -1): number => rounded(val
  * the door limits: nobody picking "Door" on a window means a refusal. Any other
  * change is left as asked, for the rules to accept or refuse. v16: a shape in the
  * patch reshapes the spec (withShape), and an arch's rise is pulled back into its
- * limits after every edit.
+ * limits after every edit (an absent one stays absent: a semicircle).
  */
 export function patchSpec(spec: OpeningSpec, patch: Partial<OpeningSpec>): OpeningSpec {
   const { fill, shape } = patch
@@ -64,9 +64,12 @@ export function cardPatch(spec: OpeningSpec, patch: Partial<OpeningSpec>): { spe
   return { spec: patchSpec(spec, patch), toast: doorMakesRect(spec, patch) ? DOORS_ARE_RECT_OR_ARCH : null }
 }
 
-/** An arch's rise pulled back into its limits after its width or height changed; other shapes carry none. */
+/**
+ * An arch's rise pulled back into its limits after its width or height changed; other shapes carry none. An absent
+ * rise stays absent, so a semicircle stays one as it is widened, until the user sets a rise.
+ */
 function fitRise(spec: OpeningSpec): OpeningSpec {
-  if (openingShape(spec) !== 'arch') {
+  if (openingShape(spec) !== 'arch' || spec.rise === undefined) {
     if (spec.rise === undefined) return spec
     const rest = { ...spec }
     delete rest.rise

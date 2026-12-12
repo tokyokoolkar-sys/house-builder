@@ -1,30 +1,13 @@
 // v16: corner windows (SPEC v16 rules 9-11). Derived, never stored: every function here reads the walls' geometry
 // afresh, since a junction edit may give the walls new ids. Pure, so the card, the drawing and the walker agree.
-import { CORNER_ANGLE_MAX, CORNER_ANGLE_MIN } from '../../core/constants'
 import { bottomOf, levelBase } from '../../core/levels'
-import { openingShape } from '../../core/openingShape'
-import type { HouseDoc, Id, Opening, OpeningSpec, Side, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, Opening, Side, Vec2, Wall } from '../../core/types'
 import { arcLength, leftNormalAt, tangentAt } from '../walls/arc'
 import type { OpenEnd } from '../walls/footprint'
 import { frameCentre } from './openingModel'
+import { cornerEndAt, endOfSpan, endsAtCorners, intoWall, SAME, SLACK, type EndIndex } from './cornerEnd'
 
-/** ends, points and heights this close are the same (SPEC v16 rule 9: 1 mm) */
-const SAME = 0.001
-const SLACK = 1e-9
-
-/** 0 is a wall's a end, 1 its b end. */
-export type EndIndex = 0 | 1
-
-/** A wall end where exactly two straight walls meet at an inside angle in CORNER_ANGLE_MIN..CORNER_ANGLE_MAX. */
-export interface CornerEnd {
-  wallId: Id
-  end: EndIndex
-  point: Vec2
-  /** the other wall's end at the same point */
-  other: { wallId: Id; end: EndIndex }
-  /** the inside angle between the two walls, degrees */
-  angle: number
-}
+export { cornerEndAt, cornerEnds, endOfSpan, endsAtCorners, heldToEnds, intoWall, pullBackFromPlainEnds, type CornerEnd, type EndIndex } from './cornerEnd'
 
 /** Two openings that form a corner window at one corner end. */
 export interface CornerPair {
@@ -38,53 +21,6 @@ export interface CornerMember {
   wall: Wall
   end: EndIndex
 }
-
-const endPoint = (wall: Wall, end: EndIndex) => (end === 0 ? wall.a : wall.b)
-const near = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z) <= SAME + SLACK
-const straight = (wall: Wall) => Math.abs(wall.bulge) <= SLACK
-
-/** The direction from a wall's end into its body. */
-export function intoWall(wall: Wall, end: EndIndex): Vec2 {
-  const t = tangentAt(wall, end === 0 ? 0 : arcLength(wall))
-  return end === 0 ? t : { x: -t.x, z: -t.z }
-}
-
-/** The wall's end there, if it is a corner end; null otherwise. */
-export function cornerEndAt(doc: Pick<HouseDoc, 'walls'>, wallId: Id, end: EndIndex): CornerEnd | null {
-  const wall = doc.walls[wallId]
-  if (!wall || !straight(wall)) return null
-  const point = endPoint(wall, end)
-  const meeting: { wall: Wall; end: EndIndex }[] = []
-  for (const other of Object.values(doc.walls)) {
-    if (other.levelId !== wall.levelId) continue
-    if (near(other.a, point)) meeting.push({ wall: other, end: 0 })
-    else if (near(other.b, point)) meeting.push({ wall: other, end: 1 })
-  }
-  if (meeting.length !== 2) return null
-  const other = meeting.find((m) => m.wall.id !== wall.id)
-  if (!other || !straight(other.wall)) return null
-  const [p, q] = [intoWall(wall, end), intoWall(other.wall, other.end)]
-  const angle = (Math.acos(Math.max(-1, Math.min(1, p.x * q.x + p.z * q.z))) * 180) / Math.PI
-  if (angle < CORNER_ANGLE_MIN - 1e-6 || angle > CORNER_ANGLE_MAX + 1e-6) return null
-  return { wallId, end, point: { ...point }, other: { wallId: other.wall.id, end: other.end }, angle }
-}
-
-/** Both ends of a wall, each a corner end or null. */
-export const cornerEnds = (doc: Pick<HouseDoc, 'walls'>, wallId: Id): [CornerEnd | null, CornerEnd | null] => [
-  cornerEndAt(doc, wallId, 0),
-  cornerEndAt(doc, wallId, 1),
-]
-
-/** The end of its wall an opening's span ends at exactly (within 1 mm), or null. */
-export function endOfSpan(wall: Wall, { offset, width }: Pick<Opening, 'offset' | 'width'>): EndIndex | null {
-  if (Math.abs(offset - width / 2) <= SAME + SLACK) return 0
-  if (Math.abs(offset + width / 2 - arcLength(wall)) <= SAME + SLACK) return 1
-  return null
-}
-
-/** Whether an opening may end exactly at a corner end, as rect glass or a bare hole may (SPEC v16 rule 11). */
-export const endsAtCorners = (spec: Pick<OpeningSpec, 'fill' | 'shape'>): boolean =>
-  (spec.fill === 'glass' || spec.fill === 'none') && openingShape(spec as OpeningSpec) === 'rect'
 
 /** Metres above the lot of an opening's sill: its level's base, its wall's base, and its own sill. */
 export const worldSill = (doc: Pick<HouseDoc, 'levels'>, wall: Wall, sill: number): number => levelBase(doc, wall.levelId) + bottomOf(wall) + sill

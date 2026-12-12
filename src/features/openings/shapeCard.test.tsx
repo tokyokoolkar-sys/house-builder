@@ -1,4 +1,5 @@
 // v16: Shape, Rise and Diameter on the opening card (SPEC v16 rule 5).
+import { archRise } from '../../core/openingShape'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
@@ -92,7 +93,10 @@ describe('the Shape group', () => {
   it('makes an arch in one edit, keeping width, sill and top', () => {
     load(house())
     cardEdit({ shape: 'arch' })
-    expect(opening()).toMatchObject({ shape: 'arch', width: 1.2, height: 1.6, sill: 0.8, rise: 0.6 })
+    // v16 pass 3: a semicircle keeps no rise of its own (0.6, half the width, as drawn).
+    expect(opening()).toMatchObject({ shape: 'arch', width: 1.2, height: 1.6, sill: 0.8 })
+    expect(opening().rise).toBeUndefined()
+    expect(archRise(opening())).toBeCloseTo(0.6)
     expect(labels()).toEqual(['Edit window'])
     cardEdit({ shape: 'rect' })
     expect(opening().shape).toBeUndefined()
