@@ -827,7 +827,7 @@ Words: the **camera mode** is how the house is looked at: Orbit (today's camera)
 
 ### Small and loose ends (track L)
 
-18. A level card gets "Add level above": a new level between this one and the next (by base), starting halfway between, allowed only when there is at least `LEVEL_GAP_MIN` on each side (else the button is disabled with the reason as its title). "+" still adds on top (Q3).
+18. A level card gets "Add level above": a new level between this one and the next (by base), starting halfway between (rounded to 0.05 m), as tall as the room under the level above but never less than `LEVEL_HEIGHT_MIN` (it may reach into the level above, as v13 rule 6 lets a level overlap the one below it), allowed only when there is at least `LEVEL_GAP_MIN` on each side and the stack still keeps v13 rule 6 (else the button is disabled with the reason as its title). "+" still adds on top (Q3).
 19. Rotating or mirroring a lone platform carries what stands on it, as moving does (v13 rule 12).
 20. Break apart of a wall repeat whose copies stand straight above the member stays refused (the copies would stand inside the member wall), now with the reason "These copies stand inside the wall they repeat" instead of "A wall already stands here". (Changed 2026-12-12 while writing the brief: a raised copy keeps the member's top, so it overlaps it.)
 21. No grass line shows at a sunken floor's rim: the pit's sides reach up to the room floor's top.
