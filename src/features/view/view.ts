@@ -6,7 +6,7 @@ import { cancelPlacing } from '../../core/groupActions'
 import { levelIndex, levelOf } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
-import type { HouseDoc, Id, Selection } from '../../core/types'
+import type { CameraMode, HouseDoc, Id, Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { setLevelPanel } from '../../hud/levelCardStore'
 import { setHover } from '../../scene/highlight/hoverStore'
@@ -53,7 +53,11 @@ function stillThere(doc: HouseDoc, one: Selection): boolean {
   return levelIndex(doc, one.levelId) >= 0 && roomAt(roomsFor(doc, one.levelId), one.at) !== undefined
 }
 
-export function leaveView(): void {
+/**
+ * Back to editing, putting back what View mode borrowed. `next`, when given, is the camera mode to edit in, set in the
+ * same change (the switch's Orbit and Plan buttons, T): the camera rigs then see one change, not two in a row.
+ */
+export function leaveView(next?: CameraMode): void {
   const { viewing, cameraMode } = useUI.getState()
   if (!viewing) return
   // Nothing begun in view mode is carried out of it.
@@ -71,7 +75,7 @@ export function leaveView(): void {
     selected: kept,
     selection: kept.length === 1 ? kept[0] : null,
     // v14: the looking modes are View mode's; editing goes back to the camera it had (SPEC v14 rule 6).
-    cameraMode: cameraMode === 'elevation' || cameraMode === 'walk' ? (editingMode === 'plan' ? 'plan' : 'orbit') : cameraMode,
+    cameraMode: next ?? (cameraMode === 'elevation' || cameraMode === 'walk' ? (editingMode === 'plan' ? 'plan' : 'orbit') : cameraMode),
   })
   // Through the selection's own filter, which drops what was locked or hidden meanwhile (an undo while viewing).
   useUI.getState().setSelected(kept)
