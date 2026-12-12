@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_FINISH } from './finishes'
 import { emptyDoc } from './doc'
-import { builtReach, fittedLot, minLot, settleLot } from './minLot'
+import { builtReach, fittedLot, lotFloor, minLot, settleLot } from './minLot'
 import { parseDoc } from './save'
 import type { HouseDoc, Vec2, Wall } from './types'
 import { newFurniture } from '../features/furniture/furnitureKinds'
+import { newShape } from '../features/shapes/shapeRules'
 import { referenceHouses } from '../dev/referenceHouses'
 
 const wall = (id: string, a: Vec2, b: Vec2, bulge = 0): Wall => {
@@ -19,96 +20,101 @@ const withWall = (w: Wall, lot = { w: 24, d: 24 }): HouseDoc => {
   return doc
 }
 
-describe('minLot (SPEC v19 rule 4)', () => {
+describe('minLot (SPEC v19 rule 4): what the tools hold to the lot', () => {
   it('is the least lot on an empty house', () => {
     expect(builtReach(emptyDoc())).toEqual({ x: 0, z: 0 })
     expect(minLot(emptyDoc())).toEqual({ w: 10, d: 10 })
   })
 
-  it('is what is built plus 1 m each side, each way on its own', () => {
-    expect(minLot(withWall(wall('w', { x: -2, z: 0 }, { x: 9, z: 0 })))).toEqual({ w: 20, d: 10 })
-    expect(minLot(withWall(wall('w', { x: 0, z: -14.2 }, { x: 0, z: 3 })))).toEqual({ w: 10, d: 30.5 })
+  it('is the measured reach, both ways from 0, up to the half metre, with no margin', () => {
+    expect(minLot(withWall(wall('w', { x: -2, z: 0 }, { x: 9, z: 0 })))).toEqual({ w: 18, d: 10 })
+    expect(minLot(withWall(wall('w', { x: 0, z: -14.2 }, { x: 0, z: 3 })))).toEqual({ w: 10, d: 28.5 })
+    expect(minLot(withWall(wall('w', { x: -12, z: 0 }, { x: 12, z: 0 })))).toEqual({ w: 24, d: 10 })
   })
 
-  it('counts an arc wall by its bow, not its ends', () => {
-    // A half circle from (-6, 0) to (6, 0) bowing 6 m: it reaches z = ±6.
+  it('counts an arc wall by its bow, as the wall tool does', () => {
     const bent = withWall(wall('w', { x: -6, z: 0 }, { x: 6, z: 0 }, 6))
     expect(builtReach(bent).z).toBeCloseTo(6, 9)
-    expect(minLot(bent)).toEqual({ w: 14, d: 14 })
+    expect(minLot(bent)).toEqual({ w: 12, d: 12 })
   })
 
-  it('counts a piece of furniture by its body, turned', () => {
+  it('counts centres of columns, furniture and shapes, not their bodies', () => {
     const doc = emptyDoc()
-    doc.furniture.f = { ...newFurniture('tree', { x: 10, z: 0 }, 'ground'), id: 'f' }
-    expect(builtReach(doc).x).toBeCloseTo(12, 9)
-    expect(minLot(doc).w).toBe(26)
+    doc.columns.c = { id: 'c', levelId: 'ground', at: { x: 12, z: 12 }, section: 'square', width: 0.3, height: 3, finish: DEFAULT_FINISH.steel() }
+    doc.furniture.f = { ...newFurniture('sofa-3', { x: 12, z: 0 }, 'ground'), id: 'f' }
+    doc.shapes.s = newShape('s', 'ground', 'box', 'solid', { x: -12, z: 0 })
+    expect(builtReach(doc)).toEqual({ x: 12, z: 12 })
+    expect(minLot(doc)).toEqual({ w: 24, d: 24 })
   })
 
-  it('counts floors, roofs, columns, railings, stairs and shapes', () => {
+  it('counts floor, roof and railing points, not curves or overhangs', () => {
     const doc = emptyDoc()
-    doc.columns.c = { id: 'c', levelId: 'ground', at: { x: 0, z: 13 }, section: 'square', width: 0.4, height: 3, finish: DEFAULT_FINISH.steel() }
-    expect(builtReach(doc).z).toBeCloseTo(13.2, 9)
     doc.railings.r = { id: 'r', levelId: 'ground', nodes: [{ x: -15, z: 0 }, { x: -14, z: 0 }], kind: 'picket', height: 1.2, finish: DEFAULT_FINISH.steel() }
-    expect(builtReach(doc).x).toBe(15)
+    doc.floors.f = {
+      id: 'f',
+      levelId: 'ground',
+      nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }],
+      bulges: [0, 2, 0, 0],
+      finish: DEFAULT_FINISH.floor('lawn'),
+      height: 0,
+      sideFinish: DEFAULT_FINISH.wall(),
+    }
+    expect(builtReach(doc)).toEqual({ x: 15, z: 4 })
   })
 
-  it('counts a floor by its curved edges (v19 bulges)', () => {
-    const floorWith = (bulge: number): HouseDoc => {
-      const doc = emptyDoc()
-      doc.floors.f = {
-        id: 'f',
-        levelId: 'ground',
-        nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }],
-        ...(bulge ? { bulges: [0, bulge, 0, 0] } : {}),
-        finish: DEFAULT_FINISH.floor('lawn'),
-        height: 0,
-        sideFinish: DEFAULT_FINISH.wall(),
-      }
-      return doc
-    }
-    expect(builtReach(floorWith(0)).x).toBe(4)
-    // A half circle on the edge (4, 0) → (4, 4): one way it bows out to x = 6, the other in.
-    expect(Math.max(builtReach(floorWith(2)).x, builtReach(floorWith(-2)).x)).toBeCloseTo(6, 9)
+  it('leaves out repeat copies', () => {
+    const doc = withWall(wall('w', { x: 6, z: 0 }, { x: 8, z: 0 }))
+    doc.repeats.p = { id: 'p', members: [{ kind: 'wall', id: 'w' }], along: { x: 3, y: 0, z: 0 }, count: 4 }
+    expect(builtReach(doc).x).toBe(8)
   })
 })
 
 describe('settleLot: what the Lot card may set', () => {
-  it('holds each side in 10..60', () => {
+  it('holds each side in the smallest lot..60, on the 0.5 m steps', () => {
     expect(settleLot(emptyDoc(), { w: 4, d: 100 })).toEqual({ w: 10, d: 60 })
+    expect(settleLot(emptyDoc(), { w: 20.3, d: 31.26 })).toEqual({ w: 20.5, d: 31.5 })
   })
 
-  it('never goes below what is built plus its margin', () => {
+  it('never goes below what the tools hold to the lot', () => {
     const doc = withWall(wall('w', { x: -2, z: 0 }, { x: 9, z: 0 }), { w: 30, d: 30 })
-    expect(settleLot(doc, { w: 12, d: 12 })).toEqual({ w: 20, d: 12 })
+    expect(settleLot(doc, { w: 12, d: 12 })).toEqual({ w: 18, d: 12 })
   })
 
-  it('lets a lot already tighter than that keep its size, but not shrink', () => {
-    // Built to the 24 m lot's edge: the margin would ask for 26.
-    const doc = withWall(wall('w', { x: -12, z: 0 }, { x: 12, z: 0 }))
-    expect(minLot(doc).w).toBe(26)
-    expect(settleLot(doc, { w: 20, d: 24 })).toEqual({ w: 24, d: 24 })
-    expect(settleLot(doc, { w: 30, d: 24 })).toEqual({ w: 30, d: 24 })
+  it('sets a lot raised to 30 back to 24 for a house reaching 12', () => {
+    const doc = withWall(wall('w', { x: -12, z: 0 }, { x: 12, z: 0 }), { w: 30, d: 30 })
+    expect(settleLot(doc, { w: 24 })).toEqual({ w: 24, d: 30 })
+  })
+
+  it('ignores a side given as no number', () => {
+    const doc = withWall(wall('w', { x: 0, z: 0 }, { x: 3, z: 0 }), { w: 30, d: 30 })
+    expect(settleLot(doc, { w: Number.NaN })).toEqual({ w: 30, d: 30 })
+    expect(settleLot(doc, {})).toEqual({ w: 30, d: 30 })
+  })
+
+  it('has a lower bound never above the lot as it is', () => {
+    // An old house reaching past its 24 m lot: "Smallest" shows the lot, not more.
+    const doc = withWall(wall('w', { x: -15, z: 0 }, { x: 15, z: 0 }))
+    expect(minLot(doc).w).toBe(30)
+    expect(lotFloor(doc)).toEqual({ w: 24, d: 10 })
+    expect(settleLot(doc, { w: 20 })).toEqual({ w: 24, d: 24 })
   })
 })
 
-describe('fittedLot: the lot a loaded house gets', () => {
+describe('fittedLot: the lot a loaded v15 house gets', () => {
   it('keeps a lot what is built stays on, even to its edge', () => {
-    const doc = withWall(wall('w', { x: -12, z: 0 }, { x: 12, z: 0 }))
+    const doc = withWall(wall('w', { x: -12, z: 0 }, { x: 12, z: -12 }))
     expect(fittedLot(doc, doc.lot)).toEqual({ w: 24, d: 24 })
   })
 
-  it('grows a side what is built reaches past, to the smallest lot, at most 60', () => {
-    expect(fittedLot(withWall(wall('w', { x: 0, z: 0 }, { x: 9, z: 0 })), { w: 10, d: 10 })).toEqual({ w: 20, d: 10 })
+  it('grows a side a measured point lies strictly past, to the smallest lot, at most 60', () => {
+    expect(fittedLot(withWall(wall('w', { x: 0, z: 0 }, { x: 9, z: 0 })), { w: 10, d: 10 })).toEqual({ w: 18, d: 10 })
     expect(fittedLot(withWall(wall('w', { x: 0, z: 0 }, { x: 40, z: 0 })), { w: 10, d: 10 })).toEqual({ w: 60, d: 10 })
   })
 })
 
-describe('the ten reference houses (SPEC v19: every old house draws exactly as before)', () => {
-  const houses = Object.entries(referenceHouses())
-
-  it.each(houses)('%s fits the 24 m lot and comes back from a save unchanged, on it', (_name, house) => {
+describe('the reference houses (SPEC v19: every old house draws exactly as before)', () => {
+  it.each(Object.entries(referenceHouses()))('%s fits the 24 m lot and comes back from a v14 save unchanged, on it', (_name, house) => {
     expect(fittedLot(house, { w: 24, d: 24 })).toEqual({ w: 24, d: 24 })
-    // Saved as a version 14 file (no lot), as every house before v19 was.
     const old: Record<string, unknown> = { ...house, version: 14 }
     delete old.lot
     const read = parseDoc(JSON.stringify(old))

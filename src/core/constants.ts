@@ -27,8 +27,6 @@ export const LOT_MAX = 60
 export const LOT_DEFAULT = 24
 /** the Lot card's steppers */
 export const LOT_STEP = 0.5
-/** what the smallest lot leaves round what is built (SPEC v19 rule 4) */
-export const LOT_MARGIN = 1
 /** the depth of the lot's block of earth */
 export const LOT_DEPTH = 1.2
 

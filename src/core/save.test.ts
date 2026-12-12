@@ -1579,9 +1579,12 @@ describe('parseDoc on a version 14 house (SPEC v18): furniture', () => {
 
   it('pulls sizes, place and turn into range', () => {
     const doc = parsed(house({ f1: piece('f1', { width: 0.01, depth: 9, height: 4, at: { x: 40, z: -40 }, rotationDeg: -90, base: -1 }) }))
-    // v19: a centre past the lot grows the lot to fit (SPEC v19 rule 4), up to the 60 m lot; past that it is pulled in.
-    expect(doc.furniture.f1).toMatchObject({ width: 0.05, depth: 6, height: 3, at: { x: 30, z: -30 }, rotationDeg: 270 })
-    expect(doc.lot).toEqual({ w: 60, d: 60 })
+    expect(doc.furniture.f1).toMatchObject({ width: 0.05, depth: 6, height: 3, at: { x: 12, z: -12 }, rotationDeg: 270 })
+    // v19: a v14 file keeps the old clamp and the 24 m lot; in a v15 file the lot grows to fit, and past 60 m the centre is pulled in.
+    expect(doc.lot).toEqual({ w: 24, d: 24 })
+    const v15 = parsed(house({ f1: piece('f1', { at: { x: 40, z: -40 } }) }, 15))
+    expect(v15.furniture.f1.at).toEqual({ x: 30, z: -30 })
+    expect(v15.lot).toEqual({ w: 60, d: 60 })
     expect(doc.furniture.f1.base).toBeUndefined()
     expect(parsed(house({ f1: piece('f1', { rotationDeg: 720 }) })).furniture.f1.rotationDeg).toBe(0)
     // A wall cabinet stands at 1.45, so the base stops at the height limit, not a platform's.

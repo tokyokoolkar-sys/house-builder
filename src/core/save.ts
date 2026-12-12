@@ -825,7 +825,8 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
 
 /**
  * A saved shape out of its limits (SPEC v10 Q23) is pulled back in, as sizes are: lift 0..the top of the house,
- * a free shape's centre on the lot, an attached one within its wall's length.
+ * a free shape's centre on the lot (v19: the house's lot, already fitted; before v15 the 24 m lot), an attached one
+ * within its wall's length.
  */
 function settleShapes(doc: HouseDoc): void {
   const top = stackTop(doc)
@@ -889,8 +890,9 @@ function furniture(doc: Fields, { levelIds, version }: Context): Record<Id, Furn
     if (typeof f.kind !== 'string' || f.kind === '') fail(`${path}.kind`, 'the name of a kind')
     const size = (name: 'width' | 'depth' | 'height', max: number) =>
       Math.min(max, Math.max(FURNITURE_SIZE_MIN, number(f[name], `${path}.${name}`)))
-    // On the largest lot here; the lot grows to fit afterwards, so nothing moves because of the lot (SPEC v19 rule 4).
-    const onLot = (v: number) => Math.min(LOT_MAX / 2, Math.max(-LOT_MAX / 2, v))
+    // Before v15, onto the 24 m lot as ever; from v15 onto the largest lot (the lot grows to fit it afterwards, SPEC v19 rule 4).
+    const half = version < 15 ? LOT_DEFAULT / 2 : LOT_MAX / 2
+    const onLot = (v: number) => Math.min(half, Math.max(-half, v))
     const at = point(f.at, `${path}.at`)
     const width = size('width', FURNITURE_SIZE_MAX)
     const base = optional(f.base, (v) => Math.min(FURNITURE_HEIGHT_MAX, Math.max(0, number(v, `${path}.base`))))
@@ -902,7 +904,8 @@ function furniture(doc: Fields, { levelIds, version }: Context): Record<Id, Furn
       rotationDeg: normalDeg(number(f.rotationDeg, `${path}.rotationDeg`)),
       width,
       depth: size('depth', FURNITURE_SIZE_MAX),
-      height: size('height', furnitureHeightMax(f.kind)),
+      // v19: a tree's own maximum from v15; before, every kind stopped at FURNITURE_HEIGHT_MAX as it did.
+      height: size('height', version < 15 ? FURNITURE_HEIGHT_MAX : furnitureHeightMax(f.kind)),
       ...defined({
         mirrored: f.mirrored === true ? (true as const) : undefined,
         base: base ? base : undefined,
@@ -1081,8 +1084,10 @@ function readDoc(value: unknown): HouseDoc {
     lot: savedLot,
   }
   const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts, version) }
-  // Loading never moves an object because of the lot: a house reaching past its lot gets a lot that holds it.
-  house.lot = fittedLot(house, savedLot)
+  // v19: a file before v15 loads exactly as it did: on the 24 m lot, with the old clamps, never fitted. From v15,
+  // loading never moves an object because of the lot: a side a measured point lies past grows to hold it (up to
+  // LOT_MAX), and only then are free shapes' centres held to it (to ±30 m at most, as furniture's are when read).
+  if (version >= 15) house.lot = fittedLot(house, savedLot)
   settleShapes(house)
   return house
 }

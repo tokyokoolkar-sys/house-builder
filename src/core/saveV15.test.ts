@@ -5,6 +5,7 @@ import { DEFAULT_FINISH } from './finishes'
 import { parseDoc } from './save'
 import type { FloorShape, HouseDoc, Railing } from './types'
 import { newFurniture } from '../features/furniture/furnitureKinds'
+import { newShape } from '../features/shapes/shapeRules'
 
 const wall = (x: number) => {
   const finish = DEFAULT_FINISH.wall()
@@ -63,7 +64,7 @@ describe('the lot in the save', () => {
 
   it('grows a lot what is built reaches past, and never moves the object', () => {
     const doc = read({ ...emptyDoc(), walls: { w: wall(9) }, lot: { w: 10, d: 10 } })
-    expect(doc.lot).toEqual({ w: 20, d: 10 })
+    expect(doc.lot).toEqual({ w: 18, d: 10 })
     expect(doc.walls.w.b).toEqual({ x: 9, z: 0 })
   })
 
@@ -84,8 +85,8 @@ describe('the lot in the save', () => {
     const piece = { ...newFurniture('sofa-3', { x: 20, z: 0 }, 'ground'), id: 'p' }
     const doc = read({ ...emptyDoc(), furniture: { p: piece } })
     expect(doc.furniture.p.at).toEqual({ x: 20, z: 0 })
-    // Its body reaches 21.05 m; plus 1 m each side is 44.1, up to the half metre.
-    expect(doc.lot.w).toBe(44.5)
+    // Its centre is measured, not its body.
+    expect(doc.lot.w).toBe(40)
     expect(doc.lot.d).toBe(24)
   })
 })
@@ -135,5 +136,68 @@ describe('ground finishes, fences and plants in the save', () => {
     const doc = read({ ...emptyDoc(), furniture: { t: tree, s: shrub } })
     expect(doc.furniture.t.height).toBe(8)
     expect(doc.furniture.s.height).toBe(3)
+  })
+})
+
+describe('an old save (before v15) loads exactly as before (orchestrator, 2026-12-13)', () => {
+  const old = (doc: HouseDoc) => withoutLot({ ...doc, version: 14 })
+  const sameAs = (doc: HouseDoc) => ({ ...doc, version: 15, lot: { w: 24, d: 24 } })
+
+  it('a column at the corner (12, 12)', () => {
+    const doc = emptyDoc()
+    doc.columns.c = { id: 'c', levelId: 'ground', at: { x: 12, z: 12 }, section: 'square', width: 0.3, height: 3, finish: DEFAULT_FINISH.steel() }
+    expect(read(old(doc))).toEqual(sameAs(doc))
+  })
+
+  it('a 3-seat sofa at (12, 0)', () => {
+    const doc = emptyDoc()
+    doc.furniture.f = { ...newFurniture('sofa-3', { x: 12, z: 0 }, 'ground'), id: 'f' }
+    expect(read(old(doc))).toEqual(sameAs(doc))
+  })
+
+  it('a 1 m box at (12, 0)', () => {
+    const doc = emptyDoc()
+    doc.shapes.s = newShape('s', 'ground', 'box', 'solid', { x: 12, z: 0 })
+    expect(read(old(doc))).toEqual(sameAs(doc))
+  })
+
+  it('a wall (6, 0) → (8, 0) repeated every 3 m, 4 times', () => {
+    const doc = { ...emptyDoc(), walls: { w: { ...wall(8), a: { x: 6, z: 0 } } } }
+    doc.repeats.p = { id: 'p', members: [{ kind: 'wall', id: 'w' }], along: { x: 3, y: 0, z: 0 }, count: 4 }
+    expect(read(old(doc))).toEqual(sameAs(doc))
+  })
+
+  it('pulls a hand-edited sofa at x = 20 to 12, and a shape at x = 1e5 to 12, as the old clamps did', () => {
+    const doc = emptyDoc()
+    doc.furniture.f = { ...newFurniture('sofa-3', { x: 20, z: 0 }, 'ground'), id: 'f' }
+    doc.shapes.s = newShape('s', 'ground', 'box', 'solid', { x: 1e5, z: 0 })
+    const back = read(old(doc))
+    expect(back.lot).toEqual({ w: 24, d: 24 })
+    expect(back.furniture.f.at).toEqual({ x: 12, z: 0 })
+    expect(back.shapes.s.at).toEqual({ x: 12, z: 0 })
+  })
+})
+
+describe('a v15 save', () => {
+  it('does not grow the lot for content the tools allow at its edge', () => {
+    const doc = emptyDoc()
+    doc.columns.c = { id: 'c', levelId: 'ground', at: { x: 12, z: 12 }, section: 'square', width: 0.3, height: 3, finish: DEFAULT_FINISH.steel() }
+    doc.furniture.f = { ...newFurniture('sofa-3', { x: 12, z: 0 }, 'ground'), id: 'f' }
+    doc.shapes.s = newShape('s', 'ground', 'box', 'solid', { x: -12, z: 0 })
+    doc.walls.w = { ...wall(8), a: { x: 6, z: 0 } }
+    doc.repeats.p = { id: 'p', members: [{ kind: 'wall', id: 'w' }], along: { x: 3, y: 0, z: 0 }, count: 4 }
+    expect(read(doc)).toEqual(doc)
+  })
+
+  it('holds furniture and shapes past 30 m to ±30, on a lot grown to 60; walls past it stay where they are', () => {
+    const doc = emptyDoc()
+    doc.furniture.f = { ...newFurniture('sofa-3', { x: 40, z: 0 }, 'ground'), id: 'f' }
+    doc.shapes.s = newShape('s', 'ground', 'box', 'solid', { x: 0, z: -1e5 })
+    doc.walls.w = wall(45)
+    const back = read(doc)
+    expect(back.lot).toEqual({ w: 60, d: 60 })
+    expect(back.furniture.f.at).toEqual({ x: 30, z: 0 })
+    expect(back.shapes.s.at).toEqual({ x: 0, z: -30 })
+    expect(back.walls.w.b).toEqual({ x: 45, z: 0 })
   })
 })

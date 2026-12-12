@@ -22,13 +22,13 @@ describe('the Lot card (SPEC v19 rules 4 and 9)', () => {
     expect(house().doc.lot).toEqual({ w: 60, d: 10 })
   })
 
-  it('never makes the lot smaller than what is built plus 1 m', () => {
+  it('never makes the lot smaller than what the tools hold to it', () => {
     const doc = emptyDoc()
     const finish = DEFAULT_FINISH.wall()
     doc.walls.w = { id: 'w', levelId: 'ground', a: { x: -2, z: 0 }, b: { x: 9, z: 0 }, bulge: 0, finish: { left: finish, right: finish } }
     house().load(doc)
     setLotSize({ w: 10, d: 10 })
-    expect(house().doc.lot).toEqual({ w: 20, d: 10 })
+    expect(house().doc.lot).toEqual({ w: 18, d: 10 })
   })
 
   it('commits nothing when the lot would not change', () => {
@@ -47,5 +47,20 @@ describe('the Lot card (SPEC v19 rules 4 and 9)', () => {
     expect(stepLotSide(24, -1)).toBe(23.5)
     expect(stepLotSide(20.3, 1)).toBe(20.5)
     expect(stepLotSide(20.3, -1)).toBe(20)
+  })
+
+  it('rounds a typed side to the 0.5 m step, and ignores no number', () => {
+    setLotSize({ w: 31.3 })
+    expect(house().doc.lot).toEqual({ w: 31.5, d: 24 })
+    setLotSize({ w: Number.NaN, d: undefined })
+    expect(house().doc.lot).toEqual({ w: 31.5, d: 24 })
+  })
+
+  it('takes a doc without a lot as 24 × 24', () => {
+    const doc: Record<string, unknown> = { ...emptyDoc() }
+    delete doc.lot
+    house().load(doc as never)
+    setLotSize({ w: 30 })
+    expect(house().doc.lot).toEqual({ w: 30, d: 24 })
   })
 })

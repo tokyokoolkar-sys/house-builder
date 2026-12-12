@@ -1,40 +1,31 @@
-// v19: the smallest lot the house fits on (SPEC v19 rule 4): everything built, on every level, plus LOT_MARGIN round it.
-// Kept apart from core/lot, which every snapping and drawing reader imports, as this one reads the whole house.
-import { LOT_MARGIN } from './constants'
+// v19: the smallest lot the house fits on (SPEC v19 rule 4). It measures what the tools hold to the lot, not drawn
+// bodies: wall ends and an arc's bounds (walls/graph `onLot`), floor, roof and railing points, the centres of columns,
+// furniture and free shapes, and a stair's footprint corners (stairs/stairRules `stairProblem`). Repeat copies and roof
+// overhangs are left out, as no tool holds them to the lot. So whatever a tool could place on a lot never grows it.
+// Kept apart from core/lot, which every snapping reader imports, as this one reads the whole house.
+import { LOT_STEP } from './constants'
 import { levelIndex, stairRise } from './levels'
 import { ceilToLotStep, clampLotSide, lotOf } from './lot'
 import { stairFootprint } from './stairs'
 import type { HouseDoc, Lot, Vec2 } from './types'
-import { furnitureCorners } from '../features/furniture/furniturePose'
-import { expandRepeats } from '../features/repeat/expand'
-import { shapeCorners } from '../features/shapes/geometry'
 import { curveBounds, type Bounds } from '../features/walls/arc'
-
-/** The bounds of a closed outline, each edge bent by its bulge (absent = straight). */
-function outlineBounds(nodes: readonly Vec2[], bulges: readonly number[] | undefined): Bounds[] {
-  return nodes.map((a, i) => curveBounds({ a, b: nodes[(i + 1) % nodes.length], bulge: bulges?.[i] ?? 0 }))
-}
 
 const pointBounds = (p: Vec2): Bounds => ({ minX: p.x, maxX: p.x, minZ: p.z, maxZ: p.z })
 
-/**
- * How far what is built reaches from the lot's centre, each way: the largest |x| and |z| of every wall (its arc's
- * bulge too), floor and roof outline, column, stair, railing, piece of furniture and shape, with a repeat's copies.
- * { x: 0, z: 0 } on an empty lot.
- */
+/** How far what the tools hold to the lot reaches from its centre, each way; { x: 0, z: 0 } on an empty lot. */
 export function builtReach(doc: HouseDoc): { x: number; z: number } {
-  const house = Object.keys(doc.repeats).length > 0 ? expandRepeats(doc) : doc
   const boxes: Bounds[] = [
-    ...Object.values(house.walls).map((wall) => curveBounds(wall)),
-    ...Object.values(house.floors).flatMap((floor) => outlineBounds(floor.nodes, floor.bulges)),
-    ...Object.values(house.roofs).flatMap((roof) => outlineBounds(roof.nodes, roof.bulges)),
-    ...Object.values(house.columns).map(({ at, width }) => ({ minX: at.x - width / 2, maxX: at.x + width / 2, minZ: at.z - width / 2, maxZ: at.z + width / 2 })),
-    ...Object.values(house.stairs).flatMap((stair) =>
-      (levelIndex(house, stair.levelId) >= 0 ? stairFootprint(stair, stairRise(house, stair)) : [stair.at]).map(pointBounds),
+    ...Object.values(doc.walls).map((wall) => curveBounds(wall)),
+    ...Object.values(doc.floors).flatMap((floor) => floor.nodes.map(pointBounds)),
+    ...Object.values(doc.roofs).flatMap((roof) => roof.nodes.map(pointBounds)),
+    ...Object.values(doc.railings).flatMap((railing) => railing.nodes.map(pointBounds)),
+    ...Object.values(doc.columns).map((column) => pointBounds(column.at)),
+    ...Object.values(doc.furniture).map((piece) => pointBounds(piece.at)),
+    // An attached shape stands where its wall has it; the wall is measured.
+    ...Object.values(doc.shapes).flatMap((shape) => (shape.attach ? [] : [pointBounds(shape.at)])),
+    ...Object.values(doc.stairs).flatMap((stair) =>
+      (levelIndex(doc, stair.levelId) >= 0 ? stairFootprint(stair, stairRise(doc, stair)) : [stair.at]).map(pointBounds),
     ),
-    ...Object.values(house.railings).flatMap((railing) => railing.nodes.map(pointBounds)),
-    ...Object.values(house.furniture).flatMap((piece) => furnitureCorners(piece).map(pointBounds)),
-    ...Object.values(house.shapes).flatMap((shape) => shapeCorners(house, shape).map(({ x, z }) => pointBounds({ x, z }))),
   ]
   let x = 0
   let z = 0
@@ -45,30 +36,47 @@ export function builtReach(doc: HouseDoc): { x: number; z: number } {
   return { x, z }
 }
 
-/** The smallest lot for the house: what is built plus LOT_MARGIN on each side, up to the next 0.5 m, at least LOT_MIN. */
+/** The smallest lot for the house: the measured reach both ways from 0, up to the next 0.5 m, LOT_MIN..LOT_MAX. */
 export function minLot(doc: HouseDoc): Lot {
   const reach = builtReach(doc)
-  return { w: clampLotSide(ceilToLotStep(2 * (reach.x + LOT_MARGIN))), d: clampLotSide(ceilToLotStep(2 * (reach.z + LOT_MARGIN))) }
+  return { w: clampLotSide(ceilToLotStep(2 * reach.x)), d: clampLotSide(ceilToLotStep(2 * reach.z)) }
 }
 
 /**
- * The lot the Lot card may set (SPEC v19 rule 4): each side LOT_MIN..LOT_MAX, and never below the smallest lot. A lot
- * already tighter than that (a house built to the 24 m lot's edge before v19) may keep its size, but not shrink further.
+ * The Lot card's lower bound, per side: the smallest lot, but never more than the lot as it is (a saved lot may be
+ * off the 0.5 m steps, or an old house may reach past its 24 m lot), so "Smallest" is never bigger than the lot shown.
  */
-export function settleLot(doc: HouseDoc, want: Lot): Lot {
+export function lotFloor(doc: HouseDoc): Lot {
   const least = minLot(doc)
   const now = lotOf(doc)
-  return { w: clampLotSide(want.w, Math.min(least.w, now.w)), d: clampLotSide(want.d, Math.min(least.d, now.d)) }
+  return { w: Math.min(least.w, now.w), d: Math.min(least.d, now.d) }
+}
+
+/** A typed side on the 0.5 m steps; null for no number. */
+const stepped = (metres: number | undefined): number | null =>
+  typeof metres === 'number' && Number.isFinite(metres) ? Math.round(metres / LOT_STEP) * LOT_STEP : null
+
+/**
+ * The lot the Lot card sets (SPEC v19 rule 4): each side rounded to the 0.5 m step and held to lotFloor..LOT_MAX; a
+ * side given as no number (NaN, missing) stays as it is.
+ */
+export function settleLot(doc: HouseDoc, want: Partial<Lot>): Lot {
+  const now = lotOf(doc)
+  const floor = lotFloor(doc)
+  const side = (value: number | undefined, current: number, least: number) => {
+    const typed = stepped(value)
+    return typed === null ? current : clampLotSide(typed, least)
+  }
+  return { w: side(want.w, now.w, floor.w), d: side(want.d, now.d, floor.d) }
 }
 
 /**
- * The lot a loaded house gets (SPEC v19 rule 4: loading never moves an object because of the lot): a side that what is
- * built reaches past grows to the smallest lot's, capped at LOT_MAX. A side it stays within is kept as saved, even
- * closer than the margin, so every house saved before v19 keeps its 24 m lot.
+ * The lot a loaded v15 house gets (loading never moves an object because of the lot): a side some measured point lies
+ * strictly past grows to the smallest lot's, capped at LOT_MAX. Every other side is kept as saved.
  */
 export function fittedLot(doc: HouseDoc, lot: Lot): Lot {
   const reach = builtReach(doc)
   const least = minLot(doc)
-  const past = (r: number, side: number) => r > side / 2 + 1e-6
+  const past = (r: number, side: number) => r > side / 2 + 1e-9
   return { w: past(reach.x, lot.w) ? clampLotSide(least.w, lot.w) : lot.w, d: past(reach.z, lot.d) ? clampLotSide(least.d, lot.d) : lot.d }
 }

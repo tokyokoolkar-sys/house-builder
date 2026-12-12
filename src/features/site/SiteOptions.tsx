@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import { LOT_MAX, LOT_MIN, LOT_STEP } from '../../core/constants'
 import { lotOf } from '../../core/lot'
-import { minLot } from '../../core/minLot'
+import { lotFloor } from '../../core/minLot'
 import { useHouse } from '../../core/store'
 import { NumberField, OptionGroup } from '../../hud/controls'
 import { setLotSize, stepLotSide } from './lotEdit'
@@ -14,7 +14,7 @@ const formatSide = (value: number) => `${metres(value)} m`
 function LotCard() {
   const doc = useHouse((s) => s.doc)
   const lot = lotOf(doc)
-  const least = useMemo(() => minLot(doc), [doc])
+  const least = useMemo(() => lotFloor(doc), [doc])
   const rule = { min: LOT_MIN, max: LOT_MAX, step: LOT_STEP }
   return (
     <>
