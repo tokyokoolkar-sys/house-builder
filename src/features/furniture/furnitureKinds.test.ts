@@ -73,6 +73,13 @@ describe('the kind table (SPEC v18 rules 4 and 5)', () => {
     expect(defaultFurnitureFinish('wc')).toEqual({ kind: 'painted', color: 'chalk' })
     expect(defaultFurnitureFinish('bed-double').kind).toBe('wood')
   })
+
+  it('gives the same object on every read', () => {
+    expect(defaultFurnitureFinish('wc')).toBe(defaultFurnitureFinish('basin'))
+    expect(defaultFurnitureFinish('bed-double')).toBe(defaultFurnitureFinish('sofa-3'))
+    expect(Object.isFrozen(defaultFurnitureFinish('wc'))).toBe(true)
+    expect(Object.isFrozen(defaultFurnitureFinish('desk'))).toBe(true)
+  })
 })
 
 describe('newFurniture', () => {

@@ -1580,6 +1580,15 @@ describe('parseDoc on a version 14 house (SPEC v18): furniture', () => {
     expect(doc.furniture.f1).toMatchObject({ width: 0.05, depth: 6, height: 3, at: { x: 12, z: -12 }, rotationDeg: 270 })
     expect(doc.furniture.f1.base).toBeUndefined()
     expect(parsed(house({ f1: piece('f1', { rotationDeg: 720 }) })).furniture.f1.rotationDeg).toBe(0)
+    // A wall cabinet stands at 1.45, so the base stops at the height limit, not a platform's.
+    expect(parsed(house({ f1: piece('f1', { base: 1e9 }) })).furniture.f1.base).toBe(3)
+    expect(parsed(house({ f1: piece('f1', { base: 1.45 }) })).furniture.f1.base).toBe(1.45)
+  })
+
+  it('takes a furniture repeat member from v14 only: a v13 file naming one is refused', () => {
+    const repeats = { p: { id: 'p', members: [{ kind: 'furniture', id: 'f1' }], along: { x: 2, y: 0, z: 0 }, count: 2 } }
+    expect(parsed({ ...house({ f1: piece('f1') }), repeats }).repeats.p.members).toEqual([{ kind: 'furniture', id: 'f1' }])
+    expect(parseDoc(JSON.stringify({ ...house({ f1: piece('f1') }, 13), repeats }))).toBeInstanceOf(Error)
   })
 
   it('keeps only true flags, and drops a bad finish', () => {

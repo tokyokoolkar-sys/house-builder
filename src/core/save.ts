@@ -721,7 +721,8 @@ function repeats(doc: Fields, house: Omit<HouseDoc, 'repeats'>, version: number)
     if (!Array.isArray(f.members)) fail(`${path}.members`, 'a list')
     const members = f.members.flatMap((item, i): RepeatMember[] => {
       const m = object(item, `${path}.members.${i}`)
-      const kind = oneOf(m.kind, REPEAT_KINDS, `${path}.members.${i}.kind`)
+      // v18: a furniture member only from v14, when furniture came; a v13 file naming one is refused as before.
+      const kind = oneOf(m.kind, version >= 14 ? REPEAT_KINDS : REPEAT_KINDS.filter((k) => k !== 'furniture'), `${path}.members.${i}.kind`)
       if (typeof m.id !== 'string') fail(`${path}.members.${i}.id`, 'an id')
       const tag = `${kind}:${m.id}`
       if (taken.has(tag) || !Object.hasOwn(recordsOf(house, kind), m.id)) return []
@@ -872,7 +873,7 @@ function furniture(doc: Fields, { levelIds, version }: Context): Record<Id, Furn
     const onLot = (v: number) => Math.min(LOT_HALF, Math.max(-LOT_HALF, v))
     const at = point(f.at, `${path}.at`)
     const width = size('width', FURNITURE_SIZE_MAX)
-    const base = optional(f.base, (v) => Math.max(0, number(v, `${path}.base`)))
+    const base = optional(f.base, (v) => Math.min(FURNITURE_HEIGHT_MAX, Math.max(0, number(v, `${path}.base`))))
     const read: Furniture = {
       id: key,
       levelId: f.levelId,
