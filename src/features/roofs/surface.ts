@@ -22,17 +22,27 @@ export interface RoofSurface {
  * further), as RoofMeshes builds it. A shed, butterfly or hip roof reads off the slope faces it is built from (v15).
  */
 export function roofSurfaceAt(doc: HouseDoc, roof: RoofShape, p: Vec2): RoofSurface | null {
+  return roofSurfaces(doc, roof)(p)
+}
+
+/**
+ * roofSurfaceAt for one roof at many points: what does not depend on the point (a hip's skeleton, say) is worked out
+ * once. The walker samples a pitched roof's surfaces this way (v15).
+ */
+export function roofSurfaces(doc: HouseDoc, roof: RoofShape): (p: Vec2) => RoofSurface | null {
   const base = levelTop(doc, roof.levelId) + roof.baseOffset
   const style = drawnStyle(roof)
-  if (style === 'cone') return coneSurface(roof, base, p)
-  if (style === 'gable') return gableSurface(roof, base, p)
-  if (style !== 'flat') return pitchedSurface(roof, levelTop(doc, roof.levelId), p)
-  return flatSurface(doc, roof, base, p)
+  if (style === 'cone') return (p) => coneSurface(roof, base, p)
+  if (style === 'gable') return (p) => gableSurface(roof, base, p)
+  if (style !== 'flat') {
+    const pieces = pitchedPiecesOf(roof, levelTop(doc, roof.levelId))
+    return (p) => pitchedSurface(pieces, p)
+  }
+  return (p) => flatSurface(doc, roof, base, p)
 }
 
 /** A shed, butterfly or hip: the slope face over the point, its top on the face's plane and its underside `drop` below. */
-function pitchedSurface(roof: RoofShape, top: number, p: Vec2): RoofSurface | null {
-  const pieces = pitchedPiecesOf(roof, top)
+function pitchedSurface(pieces: ReturnType<typeof pitchedPiecesOf>, p: Vec2): RoofSurface | null {
   if (!pieces) return null
   let found: RoofSurface | null = null
   for (const face of pieces.faces) {
@@ -114,11 +124,19 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
   return inside.filter((t, i) => i === 0 || t - inside[i - 1] > 1e-9)
 }
 
-/** A flat slab: its top is its thickness above the base, its underside the base. */
-function flatSurface(doc: HouseDoc, roof: RoofShape, base: number, p: Vec2): RoofSurface | null {
+/**
+ * A flat roof's outline on the plan as RoofMeshes draws it: its nodes pushed out by each edge's overhang (from the face
+ * of what holds the edge up), and by HUNG_ROOF_PROUD more when a level stands on it. The walker stands on it (v15).
+ */
+export function flatRoofOutline(doc: HouseDoc, roof: RoofShape): Vec2[] {
   const supports = edgeSupports(doc, roof)
   const proud = hasLevelAbove(doc, roof.levelId) ? HUNG_ROOF_PROUD : 0
-  const outline = offsetOutline(roof.nodes, roof.bulges, roof.overhangs.map((overhang, i) => reachFromOutline(overhang, supports[i]) + proud))
+  return offsetOutline(roof.nodes, roof.bulges, roof.overhangs.map((overhang, i) => reachFromOutline(overhang, supports[i]) + proud))
+}
+
+/** A flat slab: its top is its thickness above the base, its underside the base. */
+function flatSurface(doc: HouseDoc, roof: RoofShape, base: number, p: Vec2): RoofSurface | null {
+  const outline = flatRoofOutline(doc, roof)
   if (outline.length < 3 || !pointInPolygon(p, outline)) return null
   return { top: base + roof.slabThickness, under: base }
 }

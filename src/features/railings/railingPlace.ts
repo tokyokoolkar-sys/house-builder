@@ -143,7 +143,8 @@ function dropsEnough(doc: HouseDoc, outline: readonly Vec2[], edgeTop: number, d
     const inside = pointInPolygon({ x: mid.x + normal.x * DROP_PROBE / 2, z: mid.z + normal.z * DROP_PROBE / 2 }, outline)
     const side = inside ? -1 : 1
     const probe = { x: mid.x + normal.x * DROP_PROBE * side, z: mid.z + normal.z * DROP_PROBE * side }
-    const under = Math.max(0, topUnder(surfaces, probe, Number.POSITIVE_INFINITY))
+    // What it drops to is below the edge: a slab or a flat roof overhead is no bottom (the walker stands on roofs, v15).
+    const under = Math.max(0, topUnder(surfaces, probe, edgeTop))
     return edgeTop - under > dropMin
   }
 }

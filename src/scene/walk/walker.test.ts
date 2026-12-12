@@ -179,7 +179,8 @@ describe('the split house', () => {
   })
 
   it('cannot climb out of the pit (0.4 m is more than a step)', () => {
-    const start = standAt(world, { x: -4, z: -1.75 })!
+    // As a click on the pit floor puts it there (the block's flat roof is the highest surface over it).
+    const start = standAt(world, { x: -4, z: -1.75 }, -0.4 + STEP_UP)!
     expect(start.position.y).toBeCloseTo(-0.4, 6)
     const end = walk(world, { ...start, yaw: towards(0, 1) }, forward, 3)
     expect(end.position.y).toBeCloseTo(-0.4, 6)
@@ -189,7 +190,8 @@ describe('the split house', () => {
   it("falls from the wing's open edge to the ground", () => {
     // The wing's east wall hidden: its edge is open.
     const open = walkWorld(withWalls(doc, (wall) => (along(wall, [6, -4], [6, 4]) ? { ...wall, hidden: true } : wall)))
-    const start = standAt(open, { x: 4, z: 0 })!
+    // As a click on the wing's floor puts it there, under the wing's flat roof.
+    const start = standAt(open, { x: 4, z: 0 }, 1.5 + STEP_UP)!
     expect(start.position.y).toBeCloseTo(1.5, 6)
     let state = { ...start, yaw: towards(1, 0) }
     let fell = false
