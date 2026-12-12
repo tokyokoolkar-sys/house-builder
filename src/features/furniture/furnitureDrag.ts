@@ -5,7 +5,7 @@ import { create } from 'zustand'
 import { clampToLot } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import type { Furniture, HouseDoc, Id, Vec2 } from '../../core/types'
-import { snapPlacement } from './furniturePlace'
+import { snapWithTurn, turnMemoryOf, type TurnMemory } from './furniturePlace'
 
 /** A left press that travelled no further than this is a click, not a drag. */
 export const CLICK_SLOP_PX = 4
@@ -20,6 +20,10 @@ export interface FurnitureDrag {
   grip: { y: number; offset: Vec2 }
   /** the house the drag began on: a release after an undo or any other change commits nothing */
   doc: HouseDoc
+  /** the turn it had before the drag: where no wall is in reach it keeps that */
+  rotationDeg: number
+  /** the user's own turn from the facing its wall gives, kept while it is dragged along that wall */
+  turn: TurnMemory
 }
 
 export const useFurnitureDrag = create<{ drag: FurnitureDrag | null }>()(() => ({ drag: null }))
@@ -40,6 +44,8 @@ export function beginFurnitureDrag(piece: Furniture, press: ThreeEvent<PointerEv
       start: { x: press.clientX, y: press.clientY },
       grip: { y: press.point.y, offset: { x: piece.at.x - press.point.x, z: piece.at.z - press.point.z } },
       doc: useHouse.getState().doc,
+      rotationDeg: piece.rotationDeg,
+      turn: turnMemoryOf(useHouse.getState().doc, piece),
     },
   })
 }
@@ -48,15 +54,20 @@ export function pastClickSlop(drag: FurnitureDrag, event: { clientX: number; cli
   return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > CLICK_SLOP_PX
 }
 
-/** The pointer is over `ground` (the plan point under it at the grip's height): the piece follows, through the snaps. */
+/**
+ * The pointer is over `ground` (the plan point under it at the grip's height): the piece follows, through the same
+ * snaps as the tool's ghost (SPEC v18 rule 7), its own size and never against itself.
+ */
 export function dragFurnitureTo(ground: Vec2): void {
   const { drag } = useFurnitureDrag.getState()
   if (!drag) return
   const point = clampToLot({ x: ground.x + drag.grip.offset.x, z: ground.z + drag.grip.offset.z })
-  const placed = snapPlacement(useHouse.getState().doc, drag.piece.levelId, drag.piece.kind, point, drag.piece.rotationDeg)
+  const { piece } = drag
+  const size = { width: piece.width, depth: piece.depth }
+  const { placed, memory } = snapWithTurn(useHouse.getState().doc, piece.levelId, piece.kind, point, drag.rotationDeg, drag.turn, piece.id, size)
   const at = clampToLot(placed.at)
-  if (at.x === drag.piece.at.x && at.z === drag.piece.at.z && placed.rotationDeg === drag.piece.rotationDeg) return
-  useFurnitureDrag.setState({ drag: { ...drag, piece: { ...drag.piece, at, rotationDeg: placed.rotationDeg } } })
+  if (at.x === piece.at.x && at.z === piece.at.z && placed.rotationDeg === piece.rotationDeg && memory === drag.turn) return
+  useFurnitureDrag.setState({ drag: { ...drag, turn: memory, piece: { ...piece, at, rotationDeg: placed.rotationDeg } } })
 }
 
 /** Ends the drag in progress. With commit, the dragged piece is saved if it moved; without, it goes back. */

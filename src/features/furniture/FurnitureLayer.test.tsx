@@ -9,6 +9,8 @@ import type { Furniture, HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
+import { docWith } from '../walls/testDocs'
+import { useFurnitureGhost } from './furnitureGhostStore'
 import { FurnitureLayer } from './FurnitureLayer'
 import { pickFurniture, useFurnitureTool } from './furnitureToolStore'
 
@@ -56,7 +58,7 @@ async function mount(withGround = true) {
 
 const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
 
-async function send(type: 'Down' | 'Up' | 'Click', [x, z]: [number, number]) {
+async function send(type: 'Down' | 'Up' | 'Click' | 'Move', [x, z]: [number, number], buttons?: number) {
   const { camera, scene, events: manager } = store.getState()
   scene.updateMatrixWorld(true)
   const ndc = new THREE.Vector3(x, 0, z).project(camera)
@@ -68,7 +70,7 @@ async function send(type: 'Down' | 'Up' | 'Click', [x, z]: [number, number]) {
       type: type.toLowerCase(),
       pointerId: 1,
       button: 0,
-      buttons: type === 'Down' ? 1 : 0,
+      buttons: buttons ?? (type === 'Down' ? 1 : 0),
       offsetX,
       offsetY,
       clientX: offsetX,
@@ -193,5 +195,61 @@ describe('the furniture tool (SPEC v18 rule 4)', () => {
     expect(useFurnitureTool.getState().picked).toBeNull()
     await click([0, 0])
     expect(pieces()).toEqual([])
+  })
+})
+
+
+describe('placing with snaps and turns (SPEC v18 rule 7)', () => {
+  // One wall along +x from (-4, 0) to (4, 0), faces at z = ±0.075.
+  beforeEach(async () => {
+    useHouse.getState().load(docWith({ n: [-4, 0, 4, 0] }))
+    useUI.getState().setTool('furniture')
+    await mount()
+  })
+
+  it('a ghost follows the pointer through the snap, and the click places exactly it', async () => {
+    pickFurniture('bed-double')
+    await send('Move', [1, -1.2])
+    const ghost = useFurnitureGhost.getState().ghost!
+    expect(ghost).toMatchObject({ kind: 'bed-double', rotationDeg: 180 })
+    expect(ghost.at.z).toBeCloseTo(-1.075, 6)
+    // The ground's own catcher plane aside, the ghost is the one mesh.
+    const drawn = meshes().filter((mesh) => !(mesh.geometry instanceof THREE.PlaneGeometry))
+    expect(drawn).toHaveLength(1)
+    expect((drawn[0].material as THREE.Material).transparent).toBe(true)
+    await click([1, -1.2])
+    expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Place furniture'])
+    const [placed] = pieces()
+    expect(placed.rotationDeg).toBe(ghost.rotationDeg)
+    expect(placed.at).toEqual(ghost.at)
+  })
+
+  it('R turns the ghost a quarter, against a wall and free; the turn holds against the wall', async () => {
+    pickFurniture('bed-double')
+    await send('Move', [1, 1])
+    await act(async () => void emitToolKey('R'))
+    let ghost = useFurnitureGhost.getState().ghost!
+    expect(ghost.rotationDeg).toBe(90)
+    // Turned, it lies along the wall: flush with its long side.
+    expect(ghost.at.z).toBeCloseTo(0.675, 6)
+    await click([2, 1])
+    expect(pieces()[0].rotationDeg).toBe(90)
+    // Far from the wall the free turn is its own: none yet, then a quarter.
+    await send('Move', [1, 3])
+    expect(useFurnitureGhost.getState().ghost!.rotationDeg).toBe(0)
+    await act(async () => void emitToolKey('R'))
+    ghost = useFurnitureGhost.getState().ghost!
+    expect(ghost.rotationDeg).toBe(90)
+    expect(ghost.at.x).toBeCloseTo(1, 6)
+    expect(ghost.at.z).toBeCloseTo(3, 6)
+  })
+
+  it('no ghost once the kind is put down', async () => {
+    pickFurniture('wc')
+    await send('Move', [1, 1])
+    expect(useFurnitureGhost.getState().ghost).not.toBeNull()
+    await act(async () => pickFurniture(null))
+    expect(useFurnitureGhost.getState().ghost).toBeNull()
+    expect(meshes().filter((mesh) => !(mesh.geometry instanceof THREE.PlaneGeometry))).toEqual([])
   })
 })
