@@ -1,7 +1,7 @@
 // v14 rule 3: rotating or mirroring a lone platform carries what stands on it, as a move does (SPEC v13 rule 12).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { referenceHouses } from '../dev/referenceHouses'
-import { mirrorGroup, rotateGroup } from './groupActions'
+import { canTurn, mirrorGroup, rotateGroup } from './groupActions'
 import { useHouse } from './store'
 import { useUI } from './ui'
 
@@ -21,6 +21,13 @@ beforeEach(() => {
   house().load(built)
   useUI.setState({ tool: 'select', selection: null, selected: [] })
   ui().setSelected([{ kind: 'floor', id: platform.id }])
+})
+
+describe('canTurn for a lone platform (v14 rule 3)', () => {
+  it('is true for a platform with a turnable rider, the same clip the turn takes', () => {
+    const { platform } = splitPlatform()
+    expect(canTurn(house().doc, [{ kind: 'floor', id: platform.id }])).toBe(true)
+  })
 })
 
 describe('a lone platform turned or mirrored', () => {
