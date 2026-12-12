@@ -1068,6 +1068,17 @@ Facts behind the scope (checked 2026-12-13): a drawn floor on the ground outside
 - 19a: all ten fingerprints unchanged; the four checks; a browser pass on 5202: a rotated room drawn by real drags at 15° and 30° and by R presses; a chain of three curve drags; the Overhang field under Mansard; the Niche chip; a dormer placed over the overhang on a fresh roof.
 - 19b: all ten fingerprints unchanged; the reviewer on phase A (the lot touches old houses); a browser pass at 60 × 60 and 10 × 40 with a real click in a far corner of each; a pool with a curved edge; a fence; a tree the walker stops at by its trunk; save and reload.
 
+## v20: parapet fixes, scale and touch (scoped with the advisor for the user, 2026-12-13; every rule here is "(advisor, for the user)")
+
+### 20a: parapets
+
+1. **A parapet stands on the slab's edge.** "Railing on free edges" on a flat roof lays its runs along the roof's drawn edge: the outline offset by each edge's overhang (`offsetOutline`), not the wall line. The drop is measured just outside that drawn edge. A roof with no overhang gives exactly what it gives today (the v15 and v19 houses' fingerprints are unchanged).
+2. **A parapet follows its roof.** A railing whose base equals the top of a flat roof under it (within 1 mm), with its nodes on that roof's drawn edge, is that roof's parapet. When the roof's top moves (its level's height, its `baseOffset`, its slab thickness), the parapet's base moves by the same amount in the same commit, as `carryStanding` carries what stands on a platform. Any other railing keeps its base.
+
+### 20b: scale (rules after measuring)
+
+### 20c: touch (rules after the audit)
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
