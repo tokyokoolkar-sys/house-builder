@@ -38,7 +38,7 @@ export function copyText(doc: HouseDoc, selected: readonly Selection[]): { text:
     const opening: LoneOpening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }) }
     return { text: JSON.stringify({ ...HEADER, opening }), leftOut: 0 }
   }
-  const { clip, leftOut } = extractGroup(doc, selected)
+  const { clip, leftOut } = extractGroup(doc, selected, { copy: true })
   if (isEmptyClip(clip)) {
     if (leftOut > 0) useUI.getState().toast(leftOutMessage(leftOut))
     return null

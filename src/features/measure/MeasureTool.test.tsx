@@ -1,4 +1,5 @@
 import { act } from 'react'
+import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
@@ -73,5 +74,31 @@ describe('measure tool', () => {
     expect(points().a).toBeNull()
     expect(points().b).toBeNull()
     expect(useHouse.getState().doc).toBe(before)
+  })
+})
+
+describe('measure tool: what counts as the house', () => {
+  it('a helper that cannot be picked is not the house, and needs no camera to be skipped', async () => {
+    // The raycast throws unless a camera is set, as the drei lines do; a helper like this must never be asked.
+    const helper = (
+      <mesh position={[0, 2, 0]} raycast={(raycaster: THREE.Raycaster) => { if (!raycaster.camera) throw new Error('Raycaster.camera needs to be set'); return null }}>
+        <boxGeometry args={[6, 0.1, 6]} />
+      </mesh>
+    )
+    await mount(<><GroundCatcher /><MeasureTool />{helper}</>)
+    await click([0, 0, 0])
+    expect(points().a!.y).toBeCloseTo(0, 9)
+  })
+
+  it('an invisible mesh is not the house', async () => {
+    await mount(<><GroundCatcher /><MeasureTool /><mesh visible={false} position={[0, 1, 0]}><boxGeometry args={[2, 0.1, 2]} /></mesh></>)
+    await click([0, 0, 0])
+    expect(points().a!.y).toBeCloseTo(0, 9)
+  })
+
+  it('a surface below the ground, a sunken floor\'s bottom, is measurable at its own height', async () => {
+    await mount(<><GroundCatcher /><MeasureTool /><mesh position={[5, -0.2, 0]}><boxGeometry args={[4, 0.1, 4]} /></mesh></>)
+    await click([5, -0.15, 0])
+    expect(points().a!.y).toBeCloseTo(-0.15, 3)
   })
 })

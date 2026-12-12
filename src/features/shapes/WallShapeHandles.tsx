@@ -1,5 +1,6 @@
 // What a shape selected alone in build mode has because of the knife and its wall: a prism's push arrow (SPEC v10
 // Q16), and an attached shape's body, which drags along the wall (Q14). Mounted under the select tool.
+import { useIsUnhandled } from '../../core/visibility'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Vector3 } from 'three'
@@ -168,6 +169,7 @@ export function WallShapeHandles() {
   const shape = useHouse((s) => (id ? s.doc.shapes[id] : undefined))
   const editing = useEditing()
   const viewing = useUI((s) => s.viewing !== null)
-  if (!shape || editing || viewing) return null
+  const unhandled = useIsUnhandled('shape', shape)
+  if (!shape || editing || viewing || unhandled) return null
   return <Handles key={shape.id} shape={shape} />
 }

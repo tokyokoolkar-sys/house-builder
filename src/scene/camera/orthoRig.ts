@@ -36,6 +36,12 @@ useUI.subscribe((s) => {
   mode = s.cameraMode
 })
 
+/**
+ * The orbit centre's Q/E height above the active level's floor, and the level it was set on. The orbit rig remounts
+ * on every mode change, so it lives here rather than in the rig: a visit to Plan or Elevation keeps it.
+ */
+export const orbitHeight: { level: string | null; offset: number } = { level: null, offset: 0 }
+
 let kept: KeptOrbit | null = null
 
 /** An editing mode's own view as it was when a looking mode (Walk, Elevation) took over: given back when it returns. */
@@ -108,6 +114,8 @@ export function resetOrbitMemory(): void {
   waiting = null
   resumable.clear()
   mode = previous = useUI.getState().cameraMode
+  orbitHeight.level = null
+  orbitHeight.offset = 0
 }
 
 /** Frustum sides in pixels, as R3F gives a default orthographic camera: the zoom is then pixels per metre. */

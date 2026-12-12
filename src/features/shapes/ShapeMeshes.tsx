@@ -59,6 +59,8 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   const viewing = useUI((s) => s.viewing !== null)
   const selecting = tool === 'select' && place.relation !== 'above'
   const painting = tool === 'paint' && place.relation !== 'above'
+  // The measure tool reads its own rays against a solid (SPEC v14 rule 12; a cut's ghost is no surface); clicks stay the select tool's.
+  const measuring = tool === 'measure' && place.relation !== 'above' && live.mode === 'solid'
 
   const pose = useMemo(() => shapePose(doc, live), [doc, live])
   const key = solidKey(live)
@@ -113,7 +115,7 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
         castShadow={!cut}
         receiveShadow={!cut}
         // Mesh.prototype.raycast is the default; the no-op keeps the shape out of other tools' picks.
-        raycast={selecting || painting ? Mesh.prototype.raycast : noRaycast}
+        raycast={selecting || painting || measuring ? Mesh.prototype.raycast : noRaycast}
         // A solid is one paintable part; a cut's finish is kept but never shown, so it has none.
         userData={pickData(cut ? { selection } : { selection, part: 'body' })}
         onClick={selecting ? select : undefined}

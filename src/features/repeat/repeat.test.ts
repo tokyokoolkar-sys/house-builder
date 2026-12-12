@@ -12,7 +12,7 @@ import { houseView } from '../../core/view'
 import { virtualId } from '../../core/virtual'
 import { partGeometry, selectionOf } from '../../scene/highlight/pickMeshes'
 import { addOpening, docWith } from '../walls/testDocs'
-import { breakApart, editOriginal, editRepeat, makeRepeat, repeatProblem } from './actions'
+import { breakApart, editOriginal, editRepeat, makeRepeat, repeatProblem, STACKED_COPIES } from './actions'
 import { countLimit, HOUSE_CAP_TEXT, HOUSE_COPY_MAX } from './caps'
 import { expandRepeats, instancedCopies, missedCopies } from './expand'
 
@@ -288,5 +288,31 @@ describe('the clipboard and groups', () => {
     expect(rotateGroup(Math.PI / 2)).toBe(true)
     expect(house().doc.repeats.r.along).toEqual({ x: 0, y: 0, z: 0.5 })
     expect(ui().selection).toEqual({ kind: 'repeat', id: 'r' })
+  })
+})
+
+describe('locked members and the Break apart message (SPEC v14 rules 2, 4, 20)', () => {
+  it('Edit original selects nothing when the member is locked', () => {
+    const doc = withRepeat(docWith({ a: [0, 0, 4, 0] }), repeatOf([{ kind: 'wall', id: 'a' }]))
+    doc.walls.a.locked = true
+    house().load(doc)
+    editOriginal('r')
+    expect(ui().selected).toEqual([])
+    expect(ui().selection).toBeNull()
+  })
+
+  it('Break apart of a wall whose copies stand straight above it says why it stays refused', () => {
+    // A copy raised 1 m keeps the member's top, so it overlaps the member.
+    house().load(withRepeat(docWith({ a: [0, 0, 4, 0] }), repeatOf([{ kind: 'wall', id: 'a' }], { along: { x: 0, y: 1, z: 0 }, count: 2 })))
+    expect(breakApart('r')).toBe(false)
+    expect(ui().toasts.map((toast) => toast.message)).toEqual([STACKED_COPIES])
+    expect(house().doc.repeats.r).toBeDefined()
+  })
+
+  it('Break apart of a wall repeat that steps sideways still breaks apart', () => {
+    // Copies 3 m along x from a 2 m wall: clear of it, and on the lot.
+    house().load(withRepeat(docWith({ a: [-8, 0, -6, 0] }), repeatOf([{ kind: 'wall', id: 'a' }], { along: { x: 3, y: 0, z: 0 }, count: 2 })))
+    expect(breakApart('r')).toBe(true)
+    expect(house().doc.repeats).toEqual({})
   })
 })

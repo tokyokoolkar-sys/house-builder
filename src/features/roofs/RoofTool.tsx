@@ -8,10 +8,9 @@ import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import { distance } from '../../core/geometry'
-import { clampToLot } from '../../core/snap'
 import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
-import { pointAlong } from '../sizes/typedSize'
+import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -75,7 +74,7 @@ function PointsTool() {
   const placeSized = (length: number) => {
     const draft = useRoofDraft.getState()
     const last = draft.nodes[draft.nodes.length - 1]
-    const at = clampToLot(pointAlong(last, draft.cursor ?? last, length))
+    const at = shortenToLot(last, pointAlong(last, draft.cursor ?? last, length))
     if (closesShape(draft.nodes, at)) closeDraft()
     else if (!onFirstNode(draft.nodes, at)) draft.setNodes(addNode(draft.nodes, at))
     clearTypedSize()

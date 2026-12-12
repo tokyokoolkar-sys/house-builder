@@ -21,6 +21,7 @@ import { rememberCustom, type FinishFamily } from '../../core/finishes'
 import { levelIndex } from '../../core/levels'
 import type { PartName, PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
+import { lockedIn } from '../../core/visibility'
 import type { ColorRef, HouseDoc, Id, Selection, Vec2, WallFinish } from '../../core/types'
 import { slabEdgeFinish } from '../finishes/roomFinishes'
 import { roomPart } from '../rooms/roomEdit'
@@ -100,6 +101,11 @@ function slabEdgeTarget(doc: HouseDoc, tag: PickTag): Target | null {
   if (!levelId) return null
   const finish = slabEdgePart(levelId, shown)
   return finish.read(doc) ? { key: `level:${levelId}:slabEdge`, part: 'slabEdge', levelId, finish } : null
+}
+
+/** Whether a hit lies on a locked object: the brush leaves its parts alone and says so (SPEC v14 rule 14). A room is never locked. */
+export function isLockedHit(doc: HouseDoc, tag: PickTag): boolean {
+  return !('room' in tag) && lockedIn(doc, tag.selection)
 }
 
 /** The part a hit names, or null when it is nothing the brush can paint. `at` is the hit point. */

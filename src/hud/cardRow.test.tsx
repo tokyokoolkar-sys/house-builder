@@ -9,6 +9,7 @@ import type { Selection, Stair } from '../core/types'
 import { useUI } from '../core/ui'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
+import { toggleHidden } from '../core/visibility'
 import { CardRow } from './CardRow'
 import { OptionsCard } from './OptionsCard'
 
@@ -155,5 +156,28 @@ describe('the options card', () => {
     expect(html(<OptionsCard />)).toMatch(/<p class="edit-hint">Edit mode · Tab to leave<\/p><h2>2 selected<\/h2>/)
     useUI.getState().setSelected([])
     expect(html(<OptionsCard />)).toMatch(/<p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Select<\/h2>/)
+  })
+})
+
+describe('the card row: Hide and Lock (SPEC v14 rule 1)', () => {
+  it('ends the first row with Hide and Lock, and a room\'s card has neither', () => {
+    const markup = html(<CardRow />)
+    expect(markup).toContain('aria-label="Hide"')
+    expect(markup).toContain('title="Hide (H)"')
+    expect(markup).toContain('aria-label="Lock"')
+    expect(markup).toContain('title="Lock (L)"')
+    expect(markup.indexOf('>Delete<')).toBeLessThan(markup.indexOf('aria-label="Hide"'))
+    expect(markup.indexOf('aria-label="Hide"')).toBeLessThan(markup.indexOf('aria-label="Lock"'))
+    expect(markup.indexOf('aria-label="Lock"')).toBeLessThan(markup.indexOf('>Repeat<'))
+    expect(html(<CardRow keepOnly />)).not.toContain('aria-label="Hide"')
+  })
+
+  it('Hide on a selected wall hides it in one commit and clears the selection', () => {
+    useUI.getState().setSelected([wallA])
+    const before = house().past.length
+    toggleHidden() // what the card's Hide button calls
+    expect(house().doc.walls.a.hidden).toBe(true)
+    expect(house().past).toHaveLength(before + 1)
+    expect(useUI.getState().selected).toEqual([])
   })
 })

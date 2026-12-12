@@ -3,7 +3,8 @@
 // Pure except the hook at the end, and tested.
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry } from 'three'
-import { FLOOR_Y, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from '../../core/constants'
+import { AUTO_FLOOR_Y, FLOOR_Y, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from '../../core/constants'
+import { pointInPolygon, signedArea } from '../../core/geometry'
 import { levelBase } from '../../core/levels'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 
@@ -107,11 +108,48 @@ export function usePlatformSides(nodes: readonly Vec2[], top: number): BufferGeo
   return geometry
 }
 
-/** The walls of a sunken floor's pit, from its top down to the lot's ground level (0), facing into the pit (v13). */
-export function usePitSides(nodes: readonly Vec2[], top: number): BufferGeometry {
-  const geometry = useMemo(() => platformSideGeometry(nodes, 0, top, true), [nodes, top])
+/**
+ * The walls of a sunken floor's pit, from its top up to `rim`, facing into the pit (v13): the lot's ground level
+ * (0), or in a room the room floor's top around it (SPEC v14 rule 21), so no ground shows between the two.
+ */
+export function usePitSides(nodes: readonly Vec2[], top: number, rim = 0): BufferGeometry {
+  const geometry = useMemo(() => platformSideGeometry(nodes, rim, top, true), [nodes, top, rim])
   useEffect(() => () => geometry.dispose(), [geometry])
   return geometry
+}
+
+/**
+ * A room inside a room is not a hole in the outer one (v1 has no holes), so both floors cover the inner area.
+ * Smaller rooms sit a hair higher, so the inner floor wins instead of flickering, and every step stays under FLOOR_Y.
+ */
+const NEST_STEP = 0.0005
+const MAX_NEST = Math.floor((FLOOR_Y - AUTO_FLOOR_Y) / NEST_STEP) - 1
+
+/** Each room's floor height above its level's floor, by its id: the larger the room, the lower. */
+export function roomFloorHeights(rooms: readonly { id: string; polygon: readonly Vec2[] }[]): Map<string, number> {
+  const largestFirst = [...rooms].sort((p, q) => Math.abs(signedArea(q.polygon)) - Math.abs(signedArea(p.polygon)))
+  return new Map(largestFirst.map((room, rank) => [room.id, AUTO_FLOOR_Y + Math.min(rank, MAX_NEST) * NEST_STEP]))
+}
+
+/** Inside the polygon or on its edge (the ray test alone counts a point on a +x or +z edge as outside). */
+function onOrInside(p: Vec2, polygon: readonly Vec2[]): boolean {
+  if (pointInPolygon(p, polygon)) return true
+  return polygon.some((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]
+    const [dx, dz] = [b.x - a.x, b.z - a.z]
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+    return Math.hypot(a.x + t * dx - p.x, a.z + t * dz - p.z) < 1e-6
+  })
+}
+
+/**
+ * Where a sunken floor's pit sides end at the top (SPEC v14 rule 21): the top of the room floor the pit lies in
+ * (the highest, where rooms nest), as the room floors open a hole for it (`pitsInRoom`); 0 outside every room.
+ */
+export function pitRim(rooms: readonly { id: string; polygon: readonly Vec2[] }[], outline: readonly Vec2[]): number {
+  const heights = roomFloorHeights(rooms)
+  const holding = rooms.filter((room) => outline.every((p) => onOrInside(p, room.polygon)))
+  return holding.reduce((rim, room) => Math.max(rim, heights.get(room.id) ?? 0), 0)
 }
 
 /** Steps a platform height by one 0.05 m stop, clamped to min..1.2 m (0..1.2 unless a sunken floor on the ground, v13). */

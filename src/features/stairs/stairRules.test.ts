@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Stair, Vec2, Wall } from '../../core/types'
-import { dirToward, snapStairFoot, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
+import { dirToward, snapStairFoot, STAIR_ABOVE_FLOOR, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -150,5 +150,19 @@ describe('stepStairWidth', () => {
     expect(stepStairWidth(2, 1)).toBe(2)
     expect(stepStairWidth(0.9, -1)).toBe(0.85)
     expect(stepStairWidth(0.6, -1)).toBe(0.6)
+  })
+})
+
+describe('stairProblem: a climb stops at the floor above (v14 rule 22)', () => {
+  it("refuses a climb past the floor above, with the reason", () => {
+    const built = emptyDoc()
+    built.levels.push({ id: 'up', height: 3 })
+    // The floor above is 3.2 m up from the ground here.
+    expect(stairProblem(built, { ...stair, climb: 3.5 })).toBe(STAIR_ABOVE_FLOOR)
+    expect(stairProblem(built, { ...stair, climb: 3.2 })).toBeNull()
+  })
+
+  it('takes no floor above to stop it on the top level', () => {
+    expect(stairProblem(emptyDoc(), { ...stair, climb: 3.5 })).not.toBe(STAIR_ABOVE_FLOOR)
   })
 })

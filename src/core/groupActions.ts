@@ -72,18 +72,27 @@ export const selectedClip = () => extractGroup(useHouse.getState().doc, useUI.ge
  */
 export const movingClip = (doc: HouseDoc, selected: readonly Selection[]): Clip => extractGroup(doc, withRiders(doc, selected)).clip
 
+/** A lone platform that moved, turned or mirrored with what stands on it stays the selection (SPEC v13 rule 12, v14 rule 3). */
+function keepPlatform(done: boolean, selected: readonly Selection[]): boolean {
+  if (done && selected.length === 1 && selected[0].kind === 'floor') useUI.getState().setSelected([...selected])
+  return done
+}
+
 /** Moves the group by `offset`, all or nothing. A lone platform stays the selection when it carried others. */
 export function moveGroup(offset: Vec2): boolean {
   const { selected } = useUI.getState()
   const moved = commitClip('Move', movingClip(useHouse.getState().doc, selected), { centre: { x: 0, z: 0 }, offset }, { replace: true })
-  if (moved && selected.length === 1 && selected[0].kind === 'floor') useUI.getState().setSelected([...selected])
-  return moved
+  return keepPlatform(moved, selected)
 }
 
-/** Turns the group about its footprint's centre; positive turns +x toward +z. */
+/**
+ * Turns the group about its footprint's centre; positive turns +x toward +z. A lone platform turns with what stands on it
+ * (SPEC v14 rule 3), as a move carries it.
+ */
 export function rotateGroup(angle: number): boolean {
-  const { clip } = selectedClip()
-  return commitClip('Rotate', clip, { centre: clipCentre(clip), angle }, { replace: true })
+  const { selected } = useUI.getState()
+  const clip = movingClip(useHouse.getState().doc, selected)
+  return keepPlatform(commitClip('Rotate', clip, { centre: clipCentre(clip), angle }, { replace: true }), selected)
 }
 
 /**
@@ -103,10 +112,11 @@ export const canTurnSelection = () => canTurn(useHouse.getState().doc, useUI.get
  */
 export const turnSelection = (way: 'left' | 'right') => rotateGroup(way === 'right' ? Math.PI / 2 : -Math.PI / 2)
 
-/** 'x' mirrors left↔right (across the line along z), 'z' front↔back. */
+/** 'x' mirrors left↔right (across the line along z), 'z' front↔back. A lone platform mirrors with what stands on it (v14 rule 3). */
 export function mirrorGroup(mirror: 'x' | 'z'): boolean {
-  const { clip } = selectedClip()
-  return commitClip('Mirror', clip, { centre: clipCentre(clip), mirror }, { replace: true })
+  const { selected } = useUI.getState()
+  const clip = movingClip(useHouse.getState().doc, selected)
+  return keepPlatform(commitClip('Mirror', clip, { centre: clipCentre(clip), mirror }, { replace: true }), selected)
 }
 
 /**

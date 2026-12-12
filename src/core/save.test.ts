@@ -1133,6 +1133,14 @@ describe('parseDoc, v10 (SPEC v14)', () => {
     expect(Object.hasOwn(read.stairs.s1, 'climb')).toBe(false)
   })
 
+  it('keeps a climb on the top level: no floor above, so nothing to reach (v14 rule 22)', () => {
+    // l2 is the top level, 2.7 m, so its stair's floor above does not exist: 3.6 m stays as it is.
+    const raw = { ...valid(), version: 10 } as unknown as Things
+    Object.assign(raw.stairs.s1, { levelId: 'l2', climb: 3.6 })
+    const read = parseDoc(JSON.stringify(raw)) as HouseDoc
+    expect(read.stairs.s1.climb).toBe(3.6)
+  })
+
   it('keeps a climb that reaches no further than the floor above', () => {
     const read = parseWith((raw) => Object.assign((raw as unknown as Things).stairs.s1, { base: 0.3, climb: 2.9 })) as HouseDoc
     expect(read.stairs.s1.climb).toBe(2.9)

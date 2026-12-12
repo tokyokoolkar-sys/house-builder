@@ -636,3 +636,17 @@ body {
     min-width: 44px;
   }
 }
+
+/* Hide and Lock: a row of their own under the first, so the first keeps its four buttons across a narrow card. */
+.card-row-flags {
+  flex-wrap: nowrap;
+}
+
+.card-row-flags + * {
+  margin-top: 12px;
+}
+
+.hud .card-row-flags .option-button {
+  flex: 0 0 auto;
+  min-width: 44px;
+}

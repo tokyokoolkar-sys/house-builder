@@ -817,7 +817,7 @@ Words: the **camera mode** is how the house is looked at: Orbit (today's camera)
 ### Hide and lock (track H)
 
 13. Every object card (and the group card) gets Hide and Lock switches; H and L toggle them for the selection. Hiding or locking clears the selection of that object. One commit each ("Hide", "Lock").
-14. Box select, select all, Bulldoze, delete and paste-over skip locked objects; tools that change an object in place (paint, the knife, dragging its handles) leave a locked one alone (paint and knife toast "Locked"); adding a window to a locked wall is allowed; a locked object cannot be moved by a group move. Deleting a level still deletes everything on it; while it holds locked objects its button reads "Delete level · n locked" (there is no confirm step). A platform still carries a locked rider. Duplicate and copy of a group never include locked or hidden objects.
+14. Box select, select all, Bulldoze, delete and paste-over skip locked objects; tools that change an object in place (paint, the knife, dragging its handles) leave a locked one alone (paint and knife toast "Locked"); adding a window to a locked wall is allowed; a wall drawn or pasted to meet a locked wall still splits it at the meeting point as walls always do, both pieces staying locked and in place (decided 2026-12-12: the locked wall does not move or change shape); a locked object cannot be moved by a group move. Deleting a level still deletes everything on it; while it holds locked objects its button reads "Delete level · n locked" (there is no confirm step). A platform still carries a locked rider. Duplicate and copy of a group never include locked or hidden objects.
 15. A "Hidden and locked" button in the top bar (shown only when there are any) opens a list: each entry with its kind and level and Show / Unlock; "Show all" and "Unlock all" at the top. It is the only way back to a hidden or locked object.
 16. Hidden objects stay hidden in every camera mode; locked ones look and block as normal (rule 10).
 
@@ -827,7 +827,7 @@ Words: the **camera mode** is how the house is looked at: Orbit (today's camera)
 
 ### Small and loose ends (track L)
 
-18. A level card gets "Add level above": a new level between this one and the next (by base), starting halfway between, allowed only when there is at least `LEVEL_GAP_MIN` on each side (else the button is disabled with the reason as its title). "+" still adds on top (Q3).
+18. A level card gets "Add level above": a new level between this one and the next (by base), starting halfway between (rounded to 0.05 m), as tall as the room under the level above but never less than `LEVEL_HEIGHT_MIN` (it may reach into the level above, as v13 rule 6 lets a level overlap the one below it), allowed only when there is at least `LEVEL_GAP_MIN` on each side and the stack still keeps v13 rule 6 (else the button is disabled with the reason as its title). "+" still adds on top (Q3).
 19. Rotating or mirroring a lone platform carries what stands on it, as moving does (v13 rule 12).
 20. Break apart of a wall repeat whose copies stand straight above the member stays refused (the copies would stand inside the member wall), now with the reason "These copies stand inside the wall they repeat" instead of "A wall already stands here". (Changed 2026-12-12 while writing the brief: a raised copy keeps the member's top, so it overlaps it.)
 21. No grass line shows at a sunken floor's rim: the pit's sides reach up to the room floor's top.
