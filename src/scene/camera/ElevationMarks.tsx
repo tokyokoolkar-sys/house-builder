@@ -9,7 +9,8 @@ const noRaycast = () => null
 // Over the house, as an elevation drawing's level lines are.
 const ON_TOP = 10
 const LABEL_STYLE = {
-  transform: 'translate(calc(-100% - 6px), -50%)',
+  // Right-aligned to the house's left face, a little above the line.
+  transform: 'translate(calc(-100% - 4px), calc(-100% - 2px))',
   color: MARK_COLOR,
   font: '600 12px/1 system-ui, sans-serif',
   whiteSpace: 'nowrap',
@@ -40,7 +41,7 @@ export function ElevationMarks({ box, side }: { box: HouseBox; side: ElevationSi
         <group key={index}>
           <Line points={[level.from, level.to]} color={MARK_COLOR} lineWidth={1} depthTest={false} renderOrder={ON_TOP} raycast={noRaycast} />
           {labels ? (
-            <Html position={level.from} style={LABEL_STYLE} zIndexRange={[5, 0]}>
+            <Html position={level.labelAt} style={LABEL_STYLE} zIndexRange={[5, 0]}>
               {level.label}
             </Html>
           ) : null}

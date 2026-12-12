@@ -21,6 +21,8 @@ export const ELEVATION_GROUND = 0.08
 const ELEVATION_DISTANCE = 150
 /** the level lines run this far past the house on each side */
 export const MARK_REACH = 1
+/** the room a level's label takes, in pixels, left of the house: Elevation's frame keeps it on screen */
+export const MARK_LABEL_PX = 56
 /** the ground line runs this far each way, past any frame the zoom allows */
 const GROUND_REACH = 400
 
@@ -110,12 +112,17 @@ export interface ElevationFrame {
 
 /**
  * The camera that frames the whole house from this side: the house with ELEVATION_MARGIN round it, the ground line
- * ELEVATION_GROUND up from the screen's bottom.
+ * ELEVATION_GROUND up from the screen's bottom. The side margins are also wide enough for the level lines' overhang
+ * and the labels left of the house (MARK_LABEL_PX on a screen `widthPx` wide).
  */
-export function elevationFrame(box: HouseBox, side: ElevationSide, aspect: number): ElevationFrame {
+export function elevationFrame(box: HouseBox, side: ElevationSide, aspect: number, widthPx: number): ElevationFrame {
   const [left, right] = alongRight(box, side)
   const span = right - left
-  const neededWidth = span * (1 + 2 * ELEVATION_MARGIN)
+  // A margin m holds the overhang and the label when m >= MARK_REACH + label * (span + 2m) / widthPx; solved for m.
+  // A wider frame (tall houses) only adds margin, and the label's metres grow slower than the margin does.
+  const label = MARK_LABEL_PX / widthPx
+  const markRoom = (MARK_REACH + label * span) / Math.max(1e-6, 1 - 2 * label)
+  const neededWidth = span + 2 * Math.max(span * ELEVATION_MARGIN, markRoom)
   // The house and its margin above it must fit in what is left over the ground line.
   const neededHeight = (box.top * (1 + ELEVATION_MARGIN)) / (1 - ELEVATION_GROUND)
   const width = Math.max(neededWidth, neededHeight * aspect)
@@ -134,8 +141,8 @@ export interface MarkLine {
 }
 
 export interface ElevationMarks {
-  /** one per level, ground first: its floor's height across the house, and its label at the left end */
-  levels: (MarkLine & { label: string })[]
+  /** one per level, ground first: its floor's height across the house, and its label, right-aligned at `labelAt` */
+  levels: (MarkLine & { label: string; labelAt: Vector3 })[]
   ground: MarkLine
 }
 
@@ -153,7 +160,8 @@ export function elevationMarks(doc: HouseDoc, box: HouseBox, side: ElevationSide
   return {
     levels: doc.levels.map((level, index) => {
       const base = levelBase(doc, level.id)
-      return { from: at(left - MARK_REACH, base), to: at(rightEnd + MARK_REACH, base), label: markLabel(index, base) }
+      // The label ends at the house's left face, above its line, so it stays inside the frame.
+      return { from: at(left - MARK_REACH, base), to: at(rightEnd + MARK_REACH, base), label: markLabel(index, base), labelAt: at(left, base) }
     }),
     ground: { from: at(middle - GROUND_REACH, 0), to: at(middle + GROUND_REACH, 0) },
   }
