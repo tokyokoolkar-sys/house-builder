@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { WALL_GRID_STEP } from '../../core/constants'
 import { useUI } from '../../core/ui'
+import { LOT_HALF } from '../../core/constants'
 import { dragEnd, ghostLabel, roomSegments, sizedDrag, snapPoint, wallSegments, type Catch } from './drawing'
 import { at, wall } from './testDocs'
 import { wallLeftNormal } from './wallMath'
@@ -189,5 +190,20 @@ describe('sizedDrag', () => {
     const drag = { start: { x: 0, z: 0 }, end: { x: 0, z: -3 } }
     expect(sizedDrag('wall', drag, null)).toBe(drag)
     expect(sizedDrag('wall', { start: { x: 10, z: 0 }, end: { x: 11, z: 0 } }, { a: 9 }).end.x).toBeLessThanOrEqual(12)
+  })
+})
+
+describe('sized drags at the lot edge', () => {
+  it('shortens a 30 degree wall to the lot edge along its own direction, never bending it', () => {
+    const angle = Math.PI / 6
+    const drag = sizedDrag('wall', { start: { x: 0, z: 0 }, end: { x: 3 * Math.cos(angle), z: 3 * Math.sin(angle) } }, { a: 999 })
+    expect(Math.max(Math.abs(drag.end.x), Math.abs(drag.end.z))).toBeCloseTo(LOT_HALF, 9)
+    expect(Math.atan2(drag.end.z, drag.end.x)).toBeCloseTo(angle, 9)
+  })
+})
+
+describe('room label', () => {
+  it('rounds an off-grid side like the other labels', () => {
+    expect(ghostLabel('room', { x: 0, z: 0 }, { x: 4.199999999999999, z: 3 })).toBe('4.2 × 3 m')
   })
 })
