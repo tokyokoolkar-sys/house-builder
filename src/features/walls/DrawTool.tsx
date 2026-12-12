@@ -8,6 +8,7 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { standingBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
+import { fingerCancelled, tapAllowed } from '../../core/pointer'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Wall } from '../../core/types'
 import { wallThickness } from '../../core/wallFaces'
@@ -197,6 +198,8 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
     onUp: (point, event) => {
       const held = current.current
       if (!held) return
+      // v20 rule 2: a release of a touch a second finger joined places nothing.
+      if (!tapAllowed(event)) return show(null)
       const end = endAt(point, held.start, event.shiftKey, event.ctrlKey)
       const placed = sizedDrag(useHouse.getState().doc, kind, { start: held.start, end }, currentTypedSize(), turnRef.current)
       show(null)
@@ -237,10 +240,22 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       current.current = null
       setDrag(null)
       clearSnapMark()
+      if (!tapAllowed(event)) return
       placeWalls(kind, sizedDrag(useHouse.getState().doc, kind, held, currentTypedSize(), turnRef.current), turnRef.current, tangent.current)
     }
+    // v20 rule 2: a second finger landing gives the drag up, placing nothing.
+    const cancel = (event: Event) => {
+      if (!fingerCancelled(event) || !current.current) return
+      current.current = null
+      setDrag(null)
+      clearSnapMark()
+    }
     window.addEventListener('pointerup', release)
-    return () => window.removeEventListener('pointerup', release)
+    window.addEventListener('pointercancel', cancel)
+    return () => {
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', cancel)
+    }
   }, [kind])
   // The Shift state of the last key, for R and Shift+R.
   useEffect(() => {

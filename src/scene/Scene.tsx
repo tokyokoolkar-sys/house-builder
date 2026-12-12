@@ -16,6 +16,7 @@ import { GroundCatcher } from './GroundCatcher'
 import { LevelArrows } from './LevelArrows'
 import { Lights } from './Lights'
 import { PointerTracker } from './PointerTracker'
+import { TouchGuard } from './TouchGuard'
 import { radialTexture } from './textures'
 
 /** A warm studio backdrop with no horizon line. */
@@ -75,6 +76,7 @@ export function Scene() {
       <EditingLayers />
       <ViewLock />
       <PointerTracker content={content} />
+      <TouchGuard />
       <Effects />
     </Canvas>
   )

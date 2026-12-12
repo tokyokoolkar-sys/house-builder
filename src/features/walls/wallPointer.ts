@@ -11,6 +11,10 @@ export interface WallPointerHandlers {
   onMove?: (hit: WallHit | null) => void
   /** left click on a wall; event.delta is how far the pointer travelled, in px */
   onClick?: (hit: WallHit, event: ThreeEvent<MouseEvent>) => void
+  /** v20 rule 7: a finger pressed on a wall (a finger has no hover, so the press is the first a tool hears of it) */
+  onDown?: (hit: WallHit, event: ThreeEvent<PointerEvent>) => void
+  /** v20 rule 7: a finger released over a wall */
+  onUp?: (hit: WallHit, event: ThreeEvent<PointerEvent>) => void
 }
 
 const subscribers = new Set<RefObject<WallPointerHandlers>>()
@@ -35,6 +39,20 @@ export function emitWallClick(hit: WallHit, event: ThreeEvent<MouseEvent>): void
   const seen = onActiveLevel(hit)
   if (!seen) return
   for (const { current } of [...subscribers]) current.onClick?.(seen, event)
+}
+
+/** A finger's press on a wall (v20 rule 7); a mouse's is never reported. */
+export function emitWallDown(hit: WallHit, event: ThreeEvent<PointerEvent>): void {
+  const seen = onActiveLevel(hit)
+  if (!seen) return
+  for (const { current } of [...subscribers]) current.onDown?.(seen, event)
+}
+
+/** A finger's release over a wall (v20 rule 7); a mouse's is never reported. */
+export function emitWallUp(hit: WallHit, event: ThreeEvent<PointerEvent>): void {
+  const seen = onActiveLevel(hit)
+  if (!seen) return
+  for (const { current } of [...subscribers]) current.onUp?.(seen, event)
 }
 
 /**

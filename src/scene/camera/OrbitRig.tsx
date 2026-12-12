@@ -1,6 +1,6 @@
 import { OrbitControls } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useRef, type ComponentRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from 'react'
 import { MOUSE, TOUCH, Vector3 } from 'three'
 import { activeLevel, stackTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -8,11 +8,12 @@ import { useUI } from '../../core/ui'
 import { heldKeys, startCameraKeys } from '../cameraKeys'
 import { clampOffset, clampTarget, levelFollowStep, planarMove, verticalMove } from '../cameraMove'
 import { maxDistance, MAX_POLAR, MIN_DISTANCE, MIN_POLAR } from '../cameraView'
+import { createView } from '../group/view'
+import { gateOneFinger } from './oneFinger'
 import { orbitHeight } from './orthoRig'
 
-// No LEFT entry and no one-finger touch: those draw and select, never move the camera.
+// No LEFT entry: the left button draws and selects, never moves the camera. One finger is set per press (gateOneFinger).
 const MOUSE_BUTTONS = { MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE }
-const TOUCHES = { TWO: TOUCH.DOLLY_PAN }
 const LOT_CENTRE = new Vector3()
 const VIEW_FORWARD = new Vector3()
 const SCREEN_UP = new Vector3()
@@ -40,6 +41,18 @@ export function OrbitRig() {
     if (typeof window === 'undefined') return
     return startCameraKeys()
   }, [])
+
+  // v20 rule 6: one finger on empty ground turns the view, with Select armed. The rig's own copy of the touches, as
+  // the gate changes ONE on every press.
+  const touches = useMemo(() => ({ TWO: TOUCH.DOLLY_PAN }), [])
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    const controls = controlsRef.current
+    const element = controls?.domElement
+    if (!controls || !element) return
+    const canvas = get().gl.domElement
+    return gateOneFinger(element, controls, createView(get, () => canvas.getBoundingClientRect()))
+  }, [get])
 
   useFrame(({ camera }, delta) => {
     const controls = controlsRef.current
@@ -99,7 +112,7 @@ export function OrbitRig() {
       makeDefault
       target={LOT_CENTRE}
       mouseButtons={MOUSE_BUTTONS}
-      touches={TOUCHES}
+      touches={touches}
       minDistance={MIN_DISTANCE}
       maxDistance={farthest}
       // Default 1 is 5% a notch; 2.5 gives 0.95^2.5 = 0.880, about 12%.

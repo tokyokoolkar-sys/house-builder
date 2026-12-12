@@ -44,6 +44,7 @@ export function enterView(): void {
     selection: null,
     selected: [],
     hoveredNode: null,
+    pickedNode: null,
     // A toast's button (undo a deleted level) would still edit the house.
     toasts: s.toasts.filter((toast) => !toast.action),
   }))

@@ -35,12 +35,14 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return element?.tagName === 'INPUT' || element?.tagName === 'TEXTAREA' || element?.isContentEditable === true
 }
 
-/** What Delete does once the active tool has passed on it: hovered node, else selection. */
+/** What Delete does once the active tool has passed on it: hovered node, else the node a finger picked, else selection. */
 function deleteTarget(): void {
-  const { hoveredNode } = useUI.getState()
+  const { hoveredNode, pickedNode } = useUI.getState()
   const house = useHouse.getState()
   const { selection } = useUI.getState()
-  if (hoveredNode) house.deleteShapeNode(hoveredNode.kind, hoveredNode.id, hoveredNode.index)
+  // v20 rule 5: a finger has no hover, so the node it tapped stands in for it.
+  const node = hoveredNode ?? (isEditing(useUI.getState()) ? pickedNode : null)
+  if (node) house.deleteShapeNode(node.kind, node.id, node.index)
   // A room is derived and cannot be removed: Delete puts it back to oak and chalk, or does nothing.
   else if (selection?.kind === 'room') resetRoom(selection)
   else house.deleteSelection()
@@ -77,6 +79,8 @@ function copyGroup(cut: boolean, write: (text: string) => void | Promise<void>):
     const walls = new Set(ui.selected.flatMap((one) => (one.kind === 'wall' ? [one.id] : [])))
     const lone = ui.selected.length === 1
     ui.setSelected(ui.selected.filter((one) => one.kind !== 'opening' || lone || walls.has(doc.openings[one.id]?.wallId)))
+    // A cut takes the objects, never a node a finger picked (which deleteSelection would take first).
+    ui.setPickedNode(null)
     useHouse.getState().deleteSelection()
   }
   const written = write(copy.text)

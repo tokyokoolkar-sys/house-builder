@@ -29,7 +29,7 @@ import { WaterSurface } from './WaterSurface'
 import { waterLevel } from './water'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, tappedNode } from '../../core/pointer'
 
 const HANDLE_RADIUS = 0.16
 const HANDLE_HOVER_SCALE = 1.35
@@ -60,13 +60,15 @@ interface HandleProps {
 }
 
 function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
-  const hovered = useUI((s) => isHovering(s.hoveredNode, floorId, index))
+  // v20 rule 5: the node a finger picked is drawn as hovered.
+  const hovered = useUI((s) => isHovering(s.hoveredNode ?? s.pickedNode, floorId, index))
 
-  // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover behind.
+  // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover (or pick) behind.
   useEffect(
     () => () => {
-      const { hoveredNode, setHoveredNode } = useUI.getState()
+      const { hoveredNode, setHoveredNode, pickedNode, setPickedNode } = useUI.getState()
       if (isHovering(hoveredNode, floorId, index)) setHoveredNode(null)
+      if (isHovering(pickedNode, floorId, index)) setPickedNode(null)
     },
     [floorId, index],
   )
@@ -88,8 +90,11 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
         const { hoveredNode, setHoveredNode } = useUI.getState()
         if (isHovering(hoveredNode, floorId, index)) setHoveredNode(null)
       }}
-      // The handle takes the click, so a selected floor is not deselected by it.
-      onClick={(event) => event.stopPropagation()}
+      // The handle takes the click, so a selected floor is not deselected by it. A finger's tap picks the node (v20 rule 5).
+      onClick={(event) => {
+        event.stopPropagation()
+        if (tappedNode(event)) useUI.getState().setPickedNode({ kind: 'floor', id: floorId, index })
+      }}
     >
       <circleGeometry args={[HANDLE_RADIUS, 24]} />
       {/* Transparent, as its rim is, so the rim draws first. */}
@@ -114,8 +119,7 @@ function BendHandle({ at, y, held, handlers }: { at: Vec2; y: number; held: bool
       onPointerDown={handlers.onPointerDown}
       onPointerMove={handlers.onPointerMove}
       onDoubleClick={handlers.onDoubleClick}
-      // The handle takes the click, so a selected floor is not deselected by it.
-      onClick={(event) => event.stopPropagation()}
+      onClick={handlers.onClick}
     >
       <sphereGeometry args={[BEND_RADIUS, 20, 14]} />
       <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />

@@ -17,7 +17,7 @@ import { Railing } from './RailingMeshes'
 import { useVoidDrag, type NodeHandlers } from './useVoidDrag'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, tappedNode } from '../../core/pointer'
 
 const HANDLE_RADIUS = 0.16
 const HANDLE_HOVER_SCALE = 1.35
@@ -48,13 +48,15 @@ const isHovering = (hovered: HoveredNode | null, id: Id, index: number) =>
   hovered?.kind === 'void' && hovered.id === id && hovered.index === index
 
 function Handle({ id, index, at, held, handlers }: { id: Id; index: number; at: Vec2; held: boolean; handlers: NodeHandlers }) {
-  const hovered = useUI((s) => isHovering(s.hoveredNode, id, index))
+  // v20 rule 5: the node a finger picked is drawn as hovered.
+  const hovered = useUI((s) => isHovering(s.hoveredNode ?? s.pickedNode, id, index))
 
-  // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover behind.
+  // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover (or pick) behind.
   useEffect(
     () => () => {
-      const { hoveredNode, setHoveredNode } = useUI.getState()
+      const { hoveredNode, setHoveredNode, pickedNode, setPickedNode } = useUI.getState()
       if (isHovering(hoveredNode, id, index)) setHoveredNode(null)
+      if (isHovering(pickedNode, id, index)) setPickedNode(null)
     },
     [id, index],
   )
@@ -76,8 +78,11 @@ function Handle({ id, index, at, held, handlers }: { id: Id; index: number; at: 
         const { hoveredNode, setHoveredNode } = useUI.getState()
         if (isHovering(hoveredNode, id, index)) setHoveredNode(null)
       }}
-      // The handle takes the click, so the selected void is not deselected by it.
-      onClick={(event) => event.stopPropagation()}
+      // The handle takes the click, so the selected void is not deselected by it. A finger's tap picks the node (v20 rule 5).
+      onClick={(event) => {
+        event.stopPropagation()
+        if (tappedNode(event)) useUI.getState().setPickedNode({ kind: 'void', id, index })
+      }}
     >
       <circleGeometry args={[HANDLE_RADIUS, 24]} />
       {/* Transparent, as its rim is, so the rim draws first. */}

@@ -82,6 +82,7 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
     draft.roofs[id].overhangs = insertAt(roof.overhangs, edge + 1, roof.overhangs[edge])
   })
   useUI.getState().setHoveredNode(null)
+  useUI.getState().setPickedNode(null)
   return true
 }
 

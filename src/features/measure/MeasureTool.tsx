@@ -14,7 +14,7 @@ import { landOn } from '../walls/landing'
 import { LABEL_LIFT, labelStyle } from '../walls/label'
 import { measureLabel } from './measure'
 import { useMeasureStore, type MeasurePoint } from './measureStore'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, tapAllowed } from '../../core/pointer'
 
 const DOT_RADIUS = 0.07
 const noRaycast = () => null
@@ -100,7 +100,8 @@ export function MeasureTool() {
       setHover(resolve(point, event))
     },
     onClick: (point, event) => {
-      if (event.delta > clickSlop()) return
+      // v20 rule 2: a touch a second finger joined was the camera's.
+      if (event.delta > clickSlop() || !tapAllowed(event)) return
       useMeasureStore.getState().click(resolve(point, event))
     },
   })

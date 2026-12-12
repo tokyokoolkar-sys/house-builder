@@ -6,7 +6,7 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, Stair, Vec2 } from '../../core/types'
 import { withStanding } from './landing'
 import { fitAt, snapStairFoot, stairProblem } from './stairRules'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, fingerCancelled } from '../../core/pointer'
 
 /** Where a drag's pointer sits for the stair to catch on walls: its reach in metres, and Ctrl (SPEC v11 Q11). */
 export interface StairSnap {
@@ -43,6 +43,8 @@ export function beginStairDrag(stair: Stair, press: ThreeEvent<PointerEvent>): v
   captured = { element, pointerId: press.pointerId }
   // On the window, so a release anywhere ends the drag, even above the horizon.
   window.addEventListener('pointerup', onRelease)
+  // v20 rule 2: a second finger landing gives the drag up.
+  window.addEventListener('pointercancel', onCancel)
   const grip = { y: press.point.y, offset: { x: stair.at.x - press.point.x, z: stair.at.z - press.point.z } }
   useStairDrag.setState({ drag: { stair: { ...stair }, start: { x: press.clientX, y: press.clientY }, grip, doc: useHouse.getState().doc } })
 }
@@ -90,6 +92,7 @@ export function endStairDrag(commit: boolean): void {
   const { drag } = useStairDrag.getState()
   if (!drag) return
   window.removeEventListener('pointerup', onRelease)
+  window.removeEventListener('pointercancel', onCancel)
   captured?.element.releasePointerCapture(captured.pointerId)
   captured = null
   useStairDrag.setState({ drag: null })
@@ -99,6 +102,10 @@ export function endStairDrag(commit: boolean): void {
 
 function onRelease(event: PointerEvent): void {
   if (event.button === 0) endStairDrag(true)
+}
+
+function onCancel(event: Event): void {
+  if (fingerCancelled(event)) endStairDrag(false)
 }
 
 /** Saves a moved stair as it stands there: its bottom and climb go with its foot and head (v13 rules 10, 17). */

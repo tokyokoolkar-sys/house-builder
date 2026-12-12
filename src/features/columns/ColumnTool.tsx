@@ -13,7 +13,7 @@ import { clearSnapMark, useSnapRadius } from '../snapping'
 import { ColumnGeometry } from './ColumnMeshes'
 import { placedColumn, snapColumnPoint, visibleHeight } from './columnRules'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, tapAllowed } from '../../core/pointer'
 
 const GHOST_OPACITY = 0.45
 const noRaycast = () => null
@@ -35,7 +35,8 @@ export function ColumnTool() {
       ctrlKey.current = event.nativeEvent.ctrlKey
     },
     onClick: (point, event) => {
-      if (event.delta > clickSlop()) return
+      // v20 rule 2: a touch a second finger joined was the camera's.
+      if (event.delta > clickSlop() || !tapAllowed(event)) return
       const { section, width, height } = useUI.getState().columnSettings
       const id = crypto.randomUUID()
       const levelId = currentLevel().id
