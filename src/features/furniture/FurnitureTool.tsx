@@ -1,35 +1,86 @@
-// v18: the furniture tool (SPEC v18 rule 4): with a kind picked in the catalogue, a click on the active level's floor
-// places one at the click, as one commit. Mounted only while the tool is active.
+// v18: the furniture tool (SPEC v18 rules 4 and 7): with a kind picked in the catalogue, a ghost of it follows the
+// pointer on the active level's floor through the wall and corner snaps, R / Shift+R turn it a quarter, and a click
+// places exactly the ghost, as one commit. Mounted only while the tool is active.
+import { useEffect } from 'react'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { clampToLot } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
+import type { Vec2 } from '../../core/types'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { newFurniture } from './furnitureKinds'
-import { snapPlacement } from './furniturePlace'
+import { FurnitureGhost } from './FurnitureGhost'
+import { useFurnitureGhost } from './furnitureGhostStore'
+import { newFurniture, normalDeg } from './furnitureKinds'
+import { snapWithTurn, type TurnMemory } from './furniturePlace'
 import { pickFurniture, useFurnitureTool } from './furnitureToolStore'
 
 /** A left click that travelled further than this was a camera drag, not a placement. */
 const CLICK_SLOP_PX = 4
 
+/**
+ * The tool's turn: `free` where no wall is in reach, `snap` the user's own turn from the facing a wall gives (kept
+ * while the ghost stays against that wall). Both start at 0 each time the tool is picked.
+ */
+let free = 0
+let snap: TurnMemory = { turnDeg: 0 }
+let last: Vec2 | null = null
+// The tool key route carries no Shift; the press itself does, and it is seen here before the keyboard handles R.
+let shiftHeld = false
+const noteShift = (event: KeyboardEvent) => void (shiftHeld = event.shiftKey)
+
+/** The piece a click at `point` places right now, and the turn memory as it stands there. */
+function ghostAt(point: Vec2) {
+  const kind = useFurnitureTool.getState().picked
+  if (!kind) return null
+  const levelId = currentLevel().id
+  const { placed, memory } = snapWithTurn(useHouse.getState().doc, levelId, kind, clampToLot(point), free, snap)
+  snap = memory
+  return newFurniture(kind, clampToLot(placed.at), levelId, placed.rotationDeg)
+}
+
+function showGhost(point: Vec2 | null): void {
+  last = point
+  useFurnitureGhost.setState({ ghost: point ? ghostAt(point) : null })
+}
+
 export function FurnitureTool() {
   const active = useActiveLevel()
+  const picked = useFurnitureTool((s) => s.picked)
+  useEffect(() => {
+    free = 0
+    snap = { turnDeg: 0 }
+    window.addEventListener('keydown', noteShift, true)
+    return () => {
+      window.removeEventListener('keydown', noteShift, true)
+      showGhost(null)
+    }
+  }, [])
+  // A new kind is shown at once where the pointer is; none picked, no ghost.
+  useEffect(() => showGhost(picked ? last : null), [picked])
   // Esc puts the picked kind down; with none picked it is the select tool's (nothing here).
   useToolKey('Escape', () => {
     if (!useFurnitureTool.getState().picked) return false
     pickFurniture(null)
     return true
   })
-  useGroundPointer(active.base, {
+  // R turns the ghost right a quarter, Shift+R left: from the snap's facing while it is against a wall.
+  useToolKey('R', () => {
+    if (!useFurnitureTool.getState().picked) return false
+    const step = shiftHeld ? -90 : 90
+    if (snap.back) snap = { ...snap, turnDeg: normalDeg(snap.turnDeg + step) }
+    else free = normalDeg(free + step)
+    if (last) showGhost(last)
+    return true
+  })
+  const pointer = useGroundPointer(active.base, {
+    onMove: (point) => showGhost(point),
     onClick: (point, event) => {
-      const kind = useFurnitureTool.getState().picked
-      if (!kind || event.delta > CLICK_SLOP_PX) return
-      const levelId = currentLevel().id
-      const { doc } = useHouse.getState()
-      const placed = snapPlacement(doc, levelId, kind, clampToLot(point), 0)
-      const piece = newFurniture(kind, clampToLot(placed.at), levelId, placed.rotationDeg)
+      if (event.delta > CLICK_SLOP_PX) return
+      const piece = ghostAt(point)
+      if (!piece) return
       useHouse.getState().commit('Place furniture', (draft) => void (draft.furniture[piece.id] = piece))
+      showGhost(point)
     },
   })
-  return null
+  return picked ? <FurnitureGhost pointer={pointer} /> : null
 }
