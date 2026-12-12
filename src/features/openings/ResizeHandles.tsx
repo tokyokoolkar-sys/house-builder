@@ -8,7 +8,7 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { handleColor } from '../../scene/handleLook'
+import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import {
   arcOf,
@@ -101,8 +101,8 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     // The scale is each mesh's own, so what can be picked grows with what is drawn.
     for (const mesh of group.children) {
       const depth = -mesh.getWorldPosition(seen).applyMatrix4(camera.matrixWorldInverse).z
-      const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / depth
-      mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / HANDLE_RADIUS / pixelsPerMetre))
+      const metre = pixelsPerMetre(camera, size.height, depth)
+      mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / HANDLE_RADIUS / metre))
     }
   })
 

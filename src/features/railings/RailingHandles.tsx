@@ -8,7 +8,7 @@ import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Railing, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { handleColor } from '../../scene/handleLook'
+import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
 import { commitRailingEdit, moveWhole, movePoint, useRailingEditDraft } from './railingDrag'
@@ -67,8 +67,8 @@ function RailingHandle({ railing, name, at, radius, label, drag }: HandleProps) 
     const node = mesh.current
     if (!node) return
     const depth = -seen.copy(node.position).applyMatrix4(camera.matrixWorldInverse).z
-    const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / depth
-    node.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / radius / pixelsPerMetre))
+    const metre = pixelsPerMetre(camera, size.height, depth)
+    node.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / radius / metre))
   })
 
   // Unmounting (deselect, tool switch) abandons a drag.

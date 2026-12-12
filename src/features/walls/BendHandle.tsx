@@ -9,7 +9,7 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Id, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { handleColor } from '../../scene/handleLook'
+import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { bendLabel, bulgeUnder } from './bend'
 import { useBendStore } from './bendStore'
@@ -130,8 +130,8 @@ export function BendHandle({ wall }: { wall: Wall }) {
     if (!mesh) return
     // How far in front of the camera, and what a metre there covers on screen.
     const depth = -seen.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse).z
-    const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / depth
-    mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / HANDLE_RADIUS / pixelsPerMetre))
+    const metre = pixelsPerMetre(camera, size.height, depth)
+    mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / HANDLE_RADIUS / metre))
   })
 
   useLayoutEffect(() => {

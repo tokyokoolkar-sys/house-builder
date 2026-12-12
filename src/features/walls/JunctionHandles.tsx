@@ -14,7 +14,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { GroupGhost } from '../../scene/GroupGhost'
-import { handleColor } from '../../scene/handleLook'
+import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { cutHeight, useCutStore } from './cutStore'
 import { wallGrid } from './drawing'
@@ -147,8 +147,8 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
     if (!mesh) return
     // How far in front of the camera, and what a metre there covers on screen.
     const depth = -seen.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse).z
-    const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / Math.max(depth, 1e-3)
-    mesh.scale.setScalar(DOT_PX / pixelsPerMetre)
+    const metre = pixelsPerMetre(camera, size.height, depth)
+    mesh.scale.setScalar(DOT_PX / metre)
   })
 
   // Unmounting (deselect, leaving edit mode, another level) abandons a drag.
