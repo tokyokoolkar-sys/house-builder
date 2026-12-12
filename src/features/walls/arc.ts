@@ -288,3 +288,23 @@ export function liesAlong(curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonl
     return isCovered({ a, b, bulge }, walls)
   })
 }
+
+/**
+ * The bulge of the arc that leaves `from` heading along `tangent` and ends at `to` (SPEC v19 rule 2): the circle
+ * touches the tangent at `from` and passes through `to`. Null when the arc would turn more than 180° (`to` lies
+ * behind the tangent); a straight run on along the tangent is 0. Its sign is the sign arcOf reads.
+ */
+export function tangentBulge(from: Vec2, tangent: Vec2, to: Vec2): number | null {
+  const dx = to.x - from.x
+  const dz = to.z - from.z
+  const chord = Math.hypot(dx, dz)
+  if (chord <= TOLERANCE) return 0
+  const cosine = (tangent.x * dx + tangent.z * dz) / chord
+  if (cosine < -1e-9) return null
+  // The angle between the tangent and the chord is half the arc's turn; the sagitta is chord/2 · tan(angle/2).
+  const angle = Math.acos(Math.min(1, Math.max(-1, cosine)))
+  const height = (chord / 2) * Math.tan(angle / 2)
+  // The centre lies on the normal at `from`, on the side the chord bends toward (the sign of its dot with the chord).
+  const towardCentre = -tangent.z * dx + tangent.x * dz
+  return Math.sign(towardCentre) * height
+}

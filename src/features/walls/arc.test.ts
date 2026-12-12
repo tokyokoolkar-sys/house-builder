@@ -3,6 +3,7 @@ import type { Vec2 } from '../../core/types'
 import {
   arcLength,
   arcOf,
+  tangentBulge,
   closestAlong,
   curveBounds,
   isCovered,
@@ -289,5 +290,42 @@ describe('curveBounds', () => {
 
   it('is the ends of a straight curve', () => {
     expect(curveBounds(curve(3, 4, -1, 2))).toEqual({ minX: -1, maxX: 3, minZ: 2, maxZ: 4 })
+  })
+})
+
+describe('tangentBulge (SPEC v19 rule 2)', () => {
+  it('bends a quarter circle that leaves along the tangent and ends at the far point', () => {
+    const bulge = tangentBulge(at(0, 0), at(1, 0), at(1, 1))
+    expect(bulge).toBeCloseTo(Math.SQRT1_2 * Math.tan(Math.PI / 8), 9)
+    // The arc it names is radius 1 and really leaves a along the tangent.
+    const arc = curve(0, 0, 1, 1, bulge!)
+    expect(arcOf(arc)!.radius).toBeCloseTo(1, 9)
+    close(tangentAt(arc, 0), 1, 0)
+    close(pointAt(arc, arcLength(arc)), 1, 1)
+  })
+
+  it('is 0 for a straight run on along the tangent', () => {
+    expect(tangentBulge(at(0, 0), at(1, 0), at(3, 0))).toBe(0)
+  })
+
+  it('turns the other way when the end is on the other side', () => {
+    const bulge = tangentBulge(at(0, 0), at(1, 0), at(1, -1))!
+    expect(bulge).toBeCloseTo(-Math.SQRT1_2 * Math.tan(Math.PI / 8), 9)
+    close(tangentAt(curve(0, 0, 1, -1, bulge), 0), 1, 0)
+  })
+
+  it('follows any tangent, not only the axes', () => {
+    const bulge = tangentBulge(at(0, 0), at(0, 1), at(-1, 1))!
+    expect(bulge).toBeCloseTo(Math.SQRT1_2 * Math.tan(Math.PI / 8), 9)
+    close(tangentAt(curve(0, 0, -1, 1, bulge), 0), 0, 1)
+  })
+
+  it('lays a semicircle when the end is square to the tangent', () => {
+    expect(tangentBulge(at(0, 0), at(1, 0), at(0, 2))).toBeCloseTo(1, 9)
+  })
+
+  it('gives null when the arc would turn more than 180°: the end lies behind the tangent', () => {
+    expect(tangentBulge(at(0, 0), at(1, 0), at(-1, 0.5))).toBeNull()
+    expect(tangentBulge(at(0, 0), at(1, 0), at(-2, 0))).toBeNull()
   })
 })
