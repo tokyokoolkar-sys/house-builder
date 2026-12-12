@@ -71,14 +71,15 @@ const MemoRoofMesh = memo(
     before.inert === after.inert,
 )
 
-/** A roof on a level above the active one is not drawn at all. */
+/** A roof on a level above the active one is not drawn at all, nor any roof in Plan (SPEC v14 rule 7). */
 function LevelRoof({ roof }: { roof: RoofShape }) {
   const place = useLevelPlace(roof.levelId)
   const underLevel = useHouse((s) => hasLevelAbove(s.doc, roof.levelId))
   // Below the active level a roof answers only the select tool and the brush.
   const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
   const hidden = useIsHidden('roof', roof)
-  if (place.relation === 'above' || hidden) return null
+  const plan = useUI((s) => s.cameraMode === 'plan')
+  if (place.relation === 'above' || hidden || plan) return null
   return (
     <MemoRoofMesh roof={roof} top={place.base + place.height} underLevel={underLevel} inert={place.relation === 'below' && !picking} />
   )
