@@ -63,7 +63,7 @@ export function placeWallBox(hit: WallHit): boolean {
  * the face, 0.8 m wide and 0.04 m thick, 0.25 m out, at 1.2 m. Both are attached to the face clicked.
  */
 export const NICHE = { width: 0.6, height: 0.8, sill: 0.9, depth: 0.2, clearance: 0.05 } as const
-export const SHELF = { width: 0.8, thickness: 0.04, depth: 0.25, height: 1.2 } as const
+export const SHELF = { width: 0.8, thickness: 0.05, depth: 0.25, height: 1.2 } as const
 export type ShapePreset = 'niche' | 'shelf'
 
 /** A niche's depth into a wall of this thickness (metres): never past the wall's middle, and always some wall left. */
