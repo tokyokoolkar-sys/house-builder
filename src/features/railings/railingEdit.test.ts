@@ -34,6 +34,18 @@ describe('railing commits', () => {
     expect(useHouse.getState().doc.railings.r.kind).toBe('glass')
   })
 
+  it('a kind change pulls the height into the new kind\'s range, one undo step (SPEC v19 rule 7)', () => {
+    editRailing('r', { kind: 'picket' })
+    editRailing('r', { height: 1.8 })
+    expect(useHouse.getState().doc.railings.r).toMatchObject({ kind: 'picket', height: 1.8 })
+    const steps = useHouse.getState().past.length
+    editRailing('r', { kind: 'bars' })
+    expect(useHouse.getState().doc.railings.r).toMatchObject({ kind: 'bars', height: 1.5 })
+    expect(useHouse.getState().past.length).toBe(steps + 1)
+    useHouse.getState().undo()
+    expect(useHouse.getState().doc.railings.r).toMatchObject({ kind: 'picket', height: 1.8 })
+  })
+
   it('finishes a railing through its points, needing two', () => {
     expect(finishRailing([{ x: 1, z: 1 }])).toBe(false)
     expect(finishRailing([{ x: 1, z: 1 }, { x: 3, z: 1 }])).toBe(true)

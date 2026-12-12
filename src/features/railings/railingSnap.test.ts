@@ -44,6 +44,17 @@ describe('railing points snap (SPEC v15 rule 6)', () => {
     expect(railingSnap({ x: 6.1, z: 1.05 }, GROUND_LEVEL_ID, { ...request, ctrlKey: true })).toEqual({ x: 6.1, z: 1.05 })
   })
 
+  it('v19: on a lot that is no multiple of the grid, a point near its edge or corner lands exactly on it', () => {
+    useHouse.getState().load({ ...emptyDoc(), lot: { w: 24.5, d: 24.5 } })
+    expect(railingSnap({ x: -12.1, z: -12.15 }, GROUND_LEVEL_ID, request)).toEqual({ x: -12.25, z: -12.25 })
+    expect(railingSnap({ x: 12.2, z: -12.1 }, GROUND_LEVEL_ID, request)).toEqual({ x: 12.25, z: -12.25 })
+    expect(railingSnap({ x: 3.3, z: -12.1 }, GROUND_LEVEL_ID, request)).toEqual({ x: 3.3, z: -12.25 })
+    // A non-square lot: its long side's edge too.
+    useHouse.getState().load({ ...emptyDoc(), lot: { w: 10.5, d: 40.5 } })
+    expect(railingSnap({ x: 5.1, z: 20.1 }, GROUND_LEVEL_ID, request)).toEqual({ x: 5.25, z: 20.25 })
+    expect(railingSnap({ x: -5.05, z: 7 }, GROUND_LEVEL_ID, request)).toEqual({ x: -5.25, z: 7 })
+  })
+
   it('a point with nothing near it is left as it is', () => {
     expect(railingSnap({ x: 2.2, z: 2.2 }, GROUND_LEVEL_ID, request)).toEqual({ x: 2.2, z: 2.2 })
   })

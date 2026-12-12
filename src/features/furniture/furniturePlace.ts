@@ -6,6 +6,7 @@ import type { FurnitureKind, HouseDoc, Id, Vec2 } from '../../core/types'
 import { straightFaces } from '../../core/wallFaces'
 import { kindInfo, normalDeg } from './furnitureKinds'
 import { furnitureCorners } from './furniturePose'
+import { isPlant } from './plants'
 
 export interface Placed {
   at: Vec2
@@ -81,6 +82,8 @@ export function snapPlacement(
   options: PlaceOptions = {},
 ): Placed {
   void ignoreId
+  // v19: a plant never snaps to a wall: it stands where it is put, turned as the user turned it (SPEC v19 rule 8).
+  if (isPlant(kind)) return { at: point, rotationDeg, snapped: {} }
   const size = options.size ?? kindInfo(kind)
   const turn = options.turnDeg ?? 0
   const faces = facesOf(doc, levelId)

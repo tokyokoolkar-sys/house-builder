@@ -13,5 +13,3 @@ export const isFence = (kind: RailingKind): boolean => FENCE_KINDS.includes(kind
 /** The tallest a railing of this kind may be, metres from its foot: fences RAILING_FENCE_MAX, the rest RAILING_MAX. */
 export const railingMax = (kind: RailingKind): number => (isFence(kind) ? RAILING_FENCE_MAX : RAILING_MAX)
 
-/** The kind a railing is built as: a fence draws as the solid kind until the fences track builds its own. */
-export const builtKind = (kind: RailingKind): RailingKind => (isFence(kind) ? 'solid' : kind)

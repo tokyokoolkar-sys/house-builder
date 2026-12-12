@@ -4,6 +4,7 @@ import { LOW_WALL_RAILING } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { pointInPolygon } from '../../core/geometry'
 import { levelBase, levelIndex, levelTop, wallTop } from '../../core/levels'
+import { lotSquare } from '../../core/lot'
 import { standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Railing, RailingKind, RoofShape, Vec2, Wall } from '../../core/types'
 import { walkWorld } from '../../scene/walk/walker'
@@ -29,9 +30,13 @@ const distanceToSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
   return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t)
 }
 
-/** The outlines a railing can snap to on a level: floors and platforms, and flat roofs (their nodes). */
+/**
+ * The outlines a railing can snap to on a level: floors and platforms, and flat roofs (their nodes); v19: and the lot's
+ * edge, so a fence can run exactly along it and meet at its corners whatever the lot's size and the grid step.
+ */
 export function snapOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
   return [
+    lotSquare(doc),
     ...Object.values(doc.floors).filter((f) => f.levelId === levelId).map((f) => floorOutline(f)),
     ...Object.values(doc.roofs).filter((r) => r.levelId === levelId && r.style === 'flat').map((r) => r.nodes),
   ]
@@ -66,7 +71,8 @@ export function snapRailingPoint(point: Vec2, doc: HouseDoc, levelId: Id, reach 
       const dz = b.z - a.z
       const lengthSq = dx * dx + dz * dz
       const t = lengthSq === 0 ? 0 : Math.min(1, Math.max(0, ((point.x - a.x) * dx + (point.z - a.z) * dz) / lengthSq))
-      edge = { x: a.x + dx * t, z: a.z + dz * t }
+      // Along an edge square to the axes the other coordinate is the point's own, exactly (no rounding off a lot's edge).
+      edge = dz === 0 ? { x: Math.min(Math.max(a.x, b.x), Math.max(Math.min(a.x, b.x), point.x)), z: a.z } : dx === 0 ? { x: a.x, z: Math.min(Math.max(a.z, b.z), Math.max(Math.min(a.z, b.z), point.z)) } : { x: a.x + dx * t, z: a.z + dz * t }
       edgeDistance = d
     })
   }

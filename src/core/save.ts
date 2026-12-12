@@ -860,7 +860,9 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
       // A height out of range is pulled back in, as sizes are; v19: a fence's range is its own.
       height: Math.min(railingMax(kind), Math.max(RAILING_MIN, number(f.height, `${path}.height`))),
       finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
-      ...defined({ base: standing(f.base, `${path}.base`, RAILING_BASE_MAX(levelHeight)) }),
+      // v19: a base past its bound (a parapet pasted onto a lower level, a level lowered under one) is pulled in to it, as
+      // the height is; below 0 is still refused.
+      ...defined({ base: standing(f.base === undefined ? undefined : Math.min(RAILING_BASE_MAX(levelHeight), number(f.base, `${path}.base`)), `${path}.base`, RAILING_BASE_MAX(levelHeight)) }),
       ...shownFlags(f, path, version),
     }
     return [[key, read] as const]
