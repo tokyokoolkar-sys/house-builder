@@ -1500,6 +1500,24 @@ describe('parseDoc on a version 13 house (SPEC v17)', () => {
     expect(doc.walls.w4).not.toHaveProperty('low')
   })
 
+  it('reads a mansard’s upper pitch back unchanged, and pulls it into 15..60', () => {
+    const r3 = roof('r3', 'mansard', { pitchDegUpper: 25 })
+    expect(parsed(house({ r3 })).roofs.r3).toEqual(r3)
+    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDegUpper: 80 }) })).roofs.r3.pitchDegUpper).toBe(60)
+    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDegUpper: 5 }) })).roofs.r3.pitchDegUpper).toBe(15)
+  })
+
+  it('drops an upper pitch on a roof that is not a mansard', () => {
+    expect(parsed(house({ r2: roof('r2', 'gable', { pitchDegUpper: 25 }) })).roofs.r2).not.toHaveProperty('pitchDegUpper')
+  })
+
+  it('reads a mansard’s lower pitch up to MANSARD_PITCH_MAX, and a gable’s as before', () => {
+    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDeg: 72 }) })).roofs.r3.pitchDeg).toBe(72)
+    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDeg: 80 }) })).roofs.r3.pitchDeg).toBe(75)
+    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDeg: 10 }) })).roofs.r3.pitchDeg).toBe(15)
+    expect(parsed(house({ r2: roof('r2', 'gable', { pitchDeg: 80 }) })).roofs.r2.pitchDeg).toBe(80)
+  })
+
   it('refuses a mansard in a version 12 house', () => {
     expect(parseDoc(JSON.stringify(house({ r3: roof('r3', 'mansard') }, lowWall(undefined), 12)))).toBeInstanceOf(Error)
   })

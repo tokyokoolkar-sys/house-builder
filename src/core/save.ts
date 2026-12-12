@@ -50,6 +50,7 @@ import {
   LOW_WALL_MIN,
   MANSARD_BREAK_MAX,
   MANSARD_BREAK_MIN,
+  MANSARD_PITCH_MAX,
   ROOF_PITCH_MAX,
   ROOF_PITCH_MIN,
 } from './constants'
@@ -498,6 +499,11 @@ function roofV13(f: Fields, path: string, style: RoofStyle): Partial<RoofShape> 
       style === 'mansard'
         ? optional(f.breakHeight, (v) => Math.min(MANSARD_BREAK_MAX, Math.max(MANSARD_BREAK_MIN, number(v, `${path}.breakHeight`))))
         : undefined,
+    // The upper slope's pitch is a mansard's only, pulled into the pitch limits.
+    pitchDegUpper:
+      style === 'mansard'
+        ? optional(f.pitchDegUpper, (v) => Math.min(ROOF_PITCH_MAX, Math.max(ROOF_PITCH_MIN, number(v, `${path}.pitchDegUpper`))))
+        : undefined,
   })
   const dormers = dormerList(f.dormers, `${path}.dormers`)
   if (dormers) read.dormers = dormers
@@ -553,7 +559,11 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
   const bulges = f.bulges.map((b, i) => number(b, `${bulgesPath}.${i}`))
   if (nodes.length === 2 && bulges.some((b) => b === 0)) fail(bulgesPath, 'two curved edges when there are only 2 points')
   const style = oneOf(f.style, roofStyles(version), `${path}.style`)
-  const pitchDeg = number(f.pitchDeg, `${path}.pitchDeg`)
+  // v17: a mansard's lower pitch may go up to MANSARD_PITCH_MAX, pulled into it; other styles read as before.
+  const pitchDeg =
+    style === 'mansard'
+      ? Math.min(MANSARD_PITCH_MAX, Math.max(ROOF_PITCH_MIN, number(f.pitchDeg, `${path}.pitchDeg`)))
+      : number(f.pitchDeg, `${path}.pitchDeg`)
   return {
     id,
     levelId: levelId(f, path, context),

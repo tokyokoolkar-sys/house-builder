@@ -300,6 +300,8 @@ export interface RoofShape {
   beams?: { spacing: number; size: number; finish: TrimFinish }
   /** v17 mansard: metres above the wall line where the steep lower slope breaks; absent = MANSARD_BREAK_DEFAULT */
   breakHeight?: number
+  /** v17 mansard: the upper slope's pitch, degrees, 15..60 (the lower one is pitchDeg); absent = MANSARD_UPPER_DEFAULT */
+  pitchDegUpper?: number
   /** v17: dormers standing out of the roof's faces (SPEC v17 rule 12); absent = none */
   dormers?: Dormer[]
   /** gable and cone: the slopes; flat: the top and underside */
