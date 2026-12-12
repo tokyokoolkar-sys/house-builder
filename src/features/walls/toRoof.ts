@@ -41,6 +41,36 @@ function underAt(doc: HouseDoc, wall: Wall, roofs: readonly RoofShape[], t: numb
   return under
 }
 
+/**
+ * The stations with, added, every place where two roofs' undersides cross along the wall. Between two stations each
+ * roof's underside is one straight line (or no roof there), so the lowest of them bends only where two lines cross.
+ */
+function withCrossings(doc: HouseDoc, wall: Wall, roofs: readonly RoofShape[], at: readonly number[]): number[] {
+  if (roofs.length < 2) return [...at]
+  const all = [...at]
+  for (let i = 1; i < at.length; i++) {
+    const [t0, t1] = [at[i - 1], at[i]]
+    const [q1, q3] = [t0 + (t1 - t0) / 4, t0 + (3 * (t1 - t0)) / 4]
+    // Each roof's line over the stretch, as its heights at the two ends.
+    const lines = roofs.flatMap((roof) => {
+      const [u1, u3] = [underAt(doc, wall, [roof], q1), underAt(doc, wall, [roof], q3)]
+      if (u1 === null || u3 === null) return []
+      const slope = (u3 - u1) / (q3 - q1)
+      return [[u1 - slope * (q1 - t0), u3 + slope * (t1 - q3)] as const]
+    })
+    for (let a = 0; a < lines.length; a++) {
+      for (let b = a + 1; b < lines.length; b++) {
+        const [d0, d1] = [lines[a][0] - lines[b][0], lines[a][1] - lines[b][1]]
+        if (d0 * d1 >= 0) continue
+        const t = t0 + (d0 / (d0 - d1)) * (t1 - t0)
+        if (t > t0 + SAME && t < t1 - SAME) all.push(t)
+      }
+    }
+  }
+  all.sort((p, q) => p - q)
+  return all.filter((t, i) => i === 0 || t - all[i - 1] > SAME)
+}
+
 /** True when a pitched roof of the wall's level covers some of its line: the card offers "Up to roof" then (rule 17). */
 export function roofCoversWall(doc: HouseDoc, wall: Wall): boolean {
   if (arcOf(wall)) return false
@@ -62,7 +92,8 @@ export function raisedTop(doc: HouseDoc, wall: Wall): TopPoint[] | null {
   if (!roofs.length) return null
   const own = wallTop(doc, wall) - bottomOf(wall)
   const length = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z)
-  const at = stations(doc, wall, roofs)
+  // v15: where two roofs' undersides cross, the lowest of them bends too.
+  const at = withCrossings(doc, wall, roofs, stations(doc, wall, roofs))
   const points: TopPoint[] = []
   const push = (s: number, top: number) => {
     const last = points.at(-1)

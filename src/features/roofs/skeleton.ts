@@ -3,6 +3,7 @@
 // at one pitch. Worked out by stepping the shrinking outline from one event to the next: an edge shrinking to nothing
 // (its two ends meet), or a reflex corner running into an edge across from it, which splits the outline in two. The
 // next event is found by trying every one, which is plenty for a roof's handful of edges and keeps it plain. Pure.
+import { isSimplePolygon } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 
 /** One edge's face: a ring that starts with the edge itself (node i, then node i + 1) and goes on round the face. */
@@ -247,9 +248,13 @@ function skeletonCcw(ring: readonly Vec2[]): SkeletonFace[] | null {
   if (outlines.length) return null
 
   const faces: SkeletonFace[] = []
+  // Seams are joined at this distance, and the faces are tidied at the same one, so the two agree.
+  const join = 1e-6 * size
   for (let edge = 0; edge < count; edge++) {
-    const face = chain(ring[edge], ring[(edge + 1) % count], seams[edge], 1e-6 * size)
-    if (!face) return null
+    const chained = chain(ring[edge], ring[(edge + 1) % count], seams[edge], join)
+    const face = chained && tidied(chained, join)
+    // A face that still crosses itself is a step that went wrong: no hip on such an outline.
+    if (!face || !isSimplePolygon(face)) return null
     faces.push({ edge, polygon: face })
   }
   // The faces must tile the outline: anything else is a step that went wrong.
@@ -257,6 +262,34 @@ function skeletonCcw(ring: readonly Vec2[]): SkeletonFace[] | null {
   if (faces.some((face) => area(face.polygon) < -1e-9 * size * size)) return null
   if (Math.abs(total - area(ring)) > 1e-6 * Math.max(1, area(ring))) return null
   return faces
+}
+
+/**
+ * A face's ring without repeated corners or spurs of no width (out to a point and straight back), both left by events
+ * closer together than `join`. The edge's own two corners stay first.
+ */
+function tidied(ring: readonly Vec2[], join: number): Vec2[] | null {
+  let out = [...ring]
+  for (let changed = true; changed && out.length >= 3; ) {
+    changed = false
+    for (let i = 0; i < out.length && out.length >= 3; i++) {
+      const prev = out[(i + out.length - 1) % out.length]
+      const p = out[i]
+      const next = out[(i + 1) % out.length]
+      const repeated = dist(p, next) <= join
+      // Out to p and straight back: prev and next on one line through p, both on the same side of it.
+      const back = sub(prev, p)
+      const on = sub(next, p)
+      const spur = Math.abs(cross(back, on)) <= join * Math.max(dist(prev, p), dist(next, p)) && dot(back, on) > 0
+      // Never one of the edge's own corners, which start the ring.
+      const drop = repeated ? (i + 1) % out.length : spur ? i : -1
+      if (drop < 0 || drop < 2) continue
+      out = out.filter((_, k) => k !== drop)
+      changed = true
+      i--
+    }
+  }
+  return out.length >= 3 ? out : null
 }
 
 /** The outline with the corners at `drop` taken out and `put` standing where index `at` was. */
