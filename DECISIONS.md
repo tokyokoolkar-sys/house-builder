@@ -84,3 +84,5 @@ The user's own standing choices for the run:
 - Slopes and ramps are not built in v19: the walker, blockers, cuts, fences, plants and the pointer plane all assume flat tops. Left open in ROADMAP.
 - Curved floor edges in 19b (pools and paths need them). Bézier walls are a Curve mode of tangent arcs, not a new wall type; not editable as one curve.
 - Rotated rooms: θ starts along the snapped wall; R / Shift+R ±15°.
+- 19a as built (advisor, for the user): the five worker readings accepted (room turn kept across drags; sides shorten one at a time; semicircle allowed; a Makes chip click disarms a preset; round column u along the axis, flat roof edge seam at the first corner); Curve drags end free (no ray lock); quarter-turn tolerance 1e-6°.
+- 19b additions (advisor, for the user): loading never moves an object because of the lot (the lot grows to fit); water is drawn only (stand on the pool bottom); floor bulges follow every roof-bulges site plus the floor-only readers; plants are vertex-coloured, picked by their mesh, and left out of clashes both ways.
