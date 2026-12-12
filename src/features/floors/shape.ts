@@ -1,7 +1,9 @@
 // Floor outline rules: where a node may go, when a shape may close. Pure, tested.
 import { GROUND_LEVEL_ID, MIN_SHAPE_NODES, SNAP_RADIUS } from '../../core/constants'
 import { distance, isSimplePolygon, signedArea } from '../../core/geometry'
-import { clampToLot, shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
+import { clampToLot, type HasLot } from '../../core/lot'
+import { shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
+import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { snapPlanPoint } from '../snapping'
 import { wallMidpoint } from '../walls'
@@ -30,9 +32,9 @@ export function wallSnapTargets(doc: HouseDoc, levelId: Id = GROUND_LEVEL_ID): V
  * Wall ends win over the grid, so a floor edge meets the walls exactly. The
  * clamp comes last: a wall end is always on the lot, but a grid point may not be.
  */
-export function snapFloorPoint(p: Vec2, endpoints: readonly Vec2[]): Vec2 {
+export function snapFloorPoint(lot: HasLot, p: Vec2, endpoints: readonly Vec2[]): Vec2 {
   const snapped = snapToPoints(p, endpoints, SNAP_RADIUS) ?? snapToGrid(p, shapeStep())
-  return clampToLot(snapped)
+  return clampToLot(lot, snapped)
 }
 
 /**
@@ -47,7 +49,8 @@ export function landNode(request: {
   ctrlKey?: boolean
   exclude?: ReadonlySet<Id>
 }): Vec2 {
-  return clampToLot(snapPlanPoint({ ...request, profile: 'shapes', grid: (p) => snapToGrid(p, shapeStep()) }))
+  // Like snapPlanPoint, this reads the house in the store: the lot is its.
+  return clampToLot(useHouse.getState().doc, snapPlanPoint({ ...request, profile: 'shapes', grid: (p) => snapToGrid(p, shapeStep()) }))
 }
 
 /** Why an outline cannot close; only meaningful when canClose is false. */

@@ -2,7 +2,8 @@
 // and where its points snap.
 import { SNAP_RADIUS } from '../../core/constants'
 import { distance } from '../../core/geometry'
-import { clampToLot, shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
+import { clampToLot, type HasLot } from '../../core/lot'
+import { shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
 import type { HouseDoc, Id, RoofShape, RoofStyle, Vec2, Wall } from '../../core/types'
 import { snapPlanPoint, snapTargets, type SnapTarget } from '../snapping'
 import { curveClosestAlong, curvePointAt, roofEdgeSmoothBends, snapBend, wallMidpoint, type Curve } from '../walls'
@@ -85,9 +86,9 @@ function snapToCurves(point: Vec2, curves: readonly Curve[]): Vec2 | null {
 }
 
 /** Snap points within 0.3 m, else the nearest curve within 0.3 m, else the points grid, always on the lot. */
-export function snapRoofPoint(point: Vec2, targets: readonly Vec2[], curves: readonly Curve[] = []): Vec2 {
+export function snapRoofPoint(lot: HasLot, point: Vec2, targets: readonly Vec2[], curves: readonly Curve[] = []): Vec2 {
   const snapped = snapToPoints(point, targets) ?? snapToCurves(point, curves) ?? snapToGrid(point, shapeStep())
-  return clampToLot(snapped)
+  return clampToLot(lot, snapped)
 }
 
 /** What a roof point's snap needs from the pointer: the reach there, Ctrl, the plane's height and the roof's own id. */
@@ -111,6 +112,7 @@ export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id, snap: RoofS
     .filter((column) => column.levelId === levelId)
     .map((column): SnapTarget => ({ kind: 'point', at: column.at, mark: 'end', owner: column.id }))
   return clampToLot(
+    doc,
     snapPlanPoint({
       point,
       y: snap.y,

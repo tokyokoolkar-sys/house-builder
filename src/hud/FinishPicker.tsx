@@ -23,12 +23,14 @@ interface TilesProps {
   /** a tile's own colour, where each should show its natural look (the floor tool) */
   colorFor?: (kind: string) => ColorRef
   onKind: (kind: string) => void
+  /** the row's heading; absent = "Finish" (v19: the floor tool's ground finishes have their own, "Ground") */
+  label?: string
 }
 
 /** The Finish row. A tile is the kind's pattern multiplied over the colour; a plain kind shows the colour alone. */
-export function FinishTiles({ family, kinds, kind, color, colorFor, onKind }: TilesProps) {
+export function FinishTiles({ family, kinds, kind, color, colorFor, onKind, label = 'Finish' }: TilesProps) {
   return (
-    <OptionGroup label="Finish">
+    <OptionGroup label={label}>
       <div className="finish-tiles">
         {kinds.map((option) => {
           const thumbnail = finishThumbnail(family, option)

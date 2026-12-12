@@ -1,7 +1,7 @@
 // What a drag with the wall or room tool means, before it touches the doc.
-import { LOT_HALF } from '../../core/constants'
 import { distance } from '../../core/geometry'
-import { clampToLot, snapToGrid, wallStep } from '../../core/snap'
+import { clampToLot, lotHalf, onLot as onTheLot, type HasLot } from '../../core/lot'
+import { snapToGrid, wallStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -14,7 +14,7 @@ import { arcLength, arcOf, closestAlong, pointAt, tangentAt, tangentBulge } from
 
 export type DrawKind = 'wall' | 'room'
 
-export const snapPoint = (p: Vec2): Vec2 => clampToLot(snapToGrid(p, wallStep()))
+export const snapPoint = (lot: HasLot, p: Vec2): Vec2 => clampToLot(lot, snapToGrid(p, wallStep()))
 
 /** The wall grid, the fallback of every wall-tool snap when no object is caught (SPEC v11 rule 1). */
 export const wallGrid = (p: Vec2): Vec2 => snapToGrid(p, wallStep())
@@ -25,12 +25,13 @@ export interface Catch {
   exact: boolean
 }
 
-/** Whole grid steps from `from` towards `direction` that stay on the lot. */
-const stepsInLot = (from: number, direction: number) =>
-  direction === 0 ? Infinity : Math.floor((LOT_HALF - from * direction) / wallStep() + 1e-9)
+/** Whole grid steps from `from` towards `direction` that stay on the lot, `half` its half-size on this axis. */
+const stepsInLot = (half: number, from: number, direction: number) =>
+  direction === 0 ? Infinity : Math.floor((half - from * direction) / wallStep() + 1e-9)
 
 /** The grid point on the nearest of the eight 45° rays from `start`, judged on the raw pointer. */
-function endOnRay(start: Vec2, pointer: Vec2): Vec2 {
+function endOnRay(lot: HasLot, start: Vec2, pointer: Vec2): Vec2 {
+  const half = lotHalf(lot)
   const dx = pointer.x - start.x
   const dz = pointer.z - start.z
   const angle = (Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) * Math.PI) / 4
@@ -39,7 +40,7 @@ function endOnRay(start: Vec2, pointer: Vec2): Vec2 {
   const sz = Math.round(Math.sin(angle)) + 0
   const step = wallStep()
   const nearest = Math.round((dx * sx + dz * sz) / ((sx * sx + sz * sz) * step))
-  const steps = Math.max(0, Math.min(nearest, stepsInLot(start.x, sx), stepsInLot(start.z, sz)))
+  const steps = Math.max(0, Math.min(nearest, stepsInLot(half.x, start.x, sx), stepsInLot(half.z, start.z, sz)))
   return { x: start.x + sx * steps * step + 0, z: start.z + sz * steps * step + 0 }
 }
 
@@ -49,10 +50,10 @@ function endOnRay(start: Vec2, pointer: Vec2): Vec2 {
  * is where a room or a free wall ends; a wall on its 45° ray takes an exact catch off the ray, and otherwise
  * keeps the ray lock.
  */
-export function dragEnd(kind: DrawKind, start: Vec2, pointer: Vec2, free = false, caught: Catch | null = null, turn = 0): Vec2 {
-  if (kind === 'room' && !isQuarter(turn)) return turnedEnd(start, pointer, turn)
-  if (kind === 'room' || free) return caught ? caught.at : snapPoint(pointer)
-  return caught?.exact ? caught.at : endOnRay(start, pointer)
+export function dragEnd(lot: HasLot, kind: DrawKind, start: Vec2, pointer: Vec2, free = false, caught: Catch | null = null, turn = 0): Vec2 {
+  if (kind === 'room' && !isQuarter(turn)) return turnedEnd(lot, start, pointer, turn)
+  if (kind === 'room' || free) return caught ? caught.at : snapPoint(lot, pointer)
+  return caught?.exact ? caught.at : endOnRay(lot, start, pointer)
 }
 
 export function wallSegments(start: Vec2, end: Vec2): Segment[] {
@@ -100,7 +101,6 @@ const offsetAlong = (from: Vec2, u: Vec2, a: number, v: Vec2, b: number): Vec2 =
   z: from.z + u.z * a + v.z * b,
 })
 
-const onLot = (p: Vec2): boolean => Math.abs(p.x) <= LOT_HALF + 1e-9 && Math.abs(p.z) <= LOT_HALF + 1e-9
 
 /** The largest t in [0, 1] with fits(t): fits(0) holds, and a shorter side fits wherever a longer one does. */
 function largestFit(fits: (t: number) => boolean): number {
@@ -120,9 +120,11 @@ function largestFit(fits: (t: number) => boolean): number {
  * The press corner is on the lot already; a side is cut, never bent. A side along v shrinks first when it is
  * too long even with no side along u, since then no side along u could fit.
  */
-export function fitSides(start: Vec2, u: Vec2, v: Vec2, p: number, q: number): { p: number; q: number } {
+export function fitSides(lot: HasLot, start: Vec2, u: Vec2, v: Vec2, p: number, q: number): { p: number; q: number } {
   const fits = (a: number, b: number): boolean =>
-    [offsetAlong(start, u, 0, v, 0), offsetAlong(start, u, a, v, 0), offsetAlong(start, u, a, v, b), offsetAlong(start, u, 0, v, b)].every(onLot)
+    [offsetAlong(start, u, 0, v, 0), offsetAlong(start, u, a, v, 0), offsetAlong(start, u, a, v, b), offsetAlong(start, u, 0, v, b)].every((corner) =>
+      onTheLot(lot, corner, 1e-9),
+    )
   const q0 = fits(0, q) ? q : q * largestFit((t) => fits(0, q * t))
   const p1 = p * largestFit((t) => fits(p * t, q0))
   return { p: p1, q: q0 * largestFit((t) => fits(p1, q0 * t)) }
@@ -135,20 +137,20 @@ const snapStep = (value: number, step: number): number => Math.round(Math.round(
  * The far corner of a turned room dragged to `pointer` (SPEC v19 rule 1): each side along u and v runs to the grid
  * step nearest the pointer's projection, then the sides are fitted to the lot.
  */
-export function turnedEnd(start: Vec2, pointer: Vec2, turn: number): Vec2 {
+export function turnedEnd(lot: HasLot, start: Vec2, pointer: Vec2, turn: number): Vec2 {
   const { u, v } = turnedAxes(turn)
   const d = { x: pointer.x - start.x, z: pointer.z - start.z }
   const step = wallStep()
-  const fit = fitSides(start, u, v, snapStep(dot(d, u), step), snapStep(dot(d, v), step))
-  return clampToLot(offsetAlong(start, u, fit.p, v, fit.q))
+  const fit = fitSides(lot, start, u, v, snapStep(dot(d, u), step), snapStep(dot(d, v), step))
+  return clampToLot(lot, offsetAlong(start, u, fit.p, v, fit.q))
 }
 
 /** A turned room with typed sides a along u and b along v (SPEC v19 rule 1), towards the side the drag's end is on. */
-export function turnedSized(start: Vec2, end: Vec2, a: number, b: number, turn: number): Vec2 {
+export function turnedSized(lot: HasLot, start: Vec2, end: Vec2, a: number, b: number, turn: number): Vec2 {
   const { u, v } = turnedAxes(turn)
   const d = { x: end.x - start.x, z: end.z - start.z }
-  const fit = fitSides(start, u, v, dot(d, u) < 0 ? -a : a, dot(d, v) < 0 ? -b : b)
-  return clampToLot(offsetAlong(start, u, fit.p, v, fit.q))
+  const fit = fitSides(lot, start, u, v, dot(d, u) < 0 ? -a : a, dot(d, v) < 0 ? -b : b)
+  return clampToLot(lot, offsetAlong(start, u, fit.p, v, fit.q))
 }
 
 /**
@@ -240,12 +242,18 @@ export function layOut(kind: DrawKind, start: Vec2, end: Vec2, turn: number, tan
  * and `b` (`a` again when none) along z, towards the side the drag's end is on. The end clamps to the lot like any end.
  * Without a size the drag stands.
  */
-export function sizedDrag(kind: DrawKind, drag: { start: Vec2; end: Vec2 }, size: TypedSize | null, turn = 0): { start: Vec2; end: Vec2 } {
+export function sizedDrag(
+  lot: HasLot,
+  kind: DrawKind,
+  drag: { start: Vec2; end: Vec2 },
+  size: TypedSize | null,
+  turn = 0,
+): { start: Vec2; end: Vec2 } {
   if (!size) return drag
-  if (kind === 'room' && !isQuarter(turn)) return { start: drag.start, end: turnedSized(drag.start, drag.end, size.a, size.b ?? size.a, turn) }
-  if (kind === 'room') return { start: drag.start, end: clampToLot(cornerAlong(drag.start, drag.end, size.a, size.b ?? size.a)) }
+  if (kind === 'room' && !isQuarter(turn)) return { start: drag.start, end: turnedSized(lot, drag.start, drag.end, size.a, size.b ?? size.a, turn) }
+  if (kind === 'room') return { start: drag.start, end: clampToLot(lot, cornerAlong(drag.start, drag.end, size.a, size.b ?? size.a)) }
   // A wall keeps its direction: a length past the lot edge is shortened along it, not bent to the corner.
-  return { start: drag.start, end: shortenToLot(drag.start, pointAlong(drag.start, drag.end, size.a)) }
+  return { start: drag.start, end: shortenToLot(lot, drag.start, pointAlong(drag.start, drag.end, size.a)) }
 }
 
 /** A room side in metres, rounded as the other labels are (2 decimals, no trailing zeros). */

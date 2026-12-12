@@ -26,7 +26,8 @@ type Controls = ComponentRef<typeof OrbitControls>
  * camera saw there. Returns the point it looks at.
  */
 function placePlan(camera: OrthographicCamera, kept: KeptOrbit | null, size: { width: number; height: number }): Vector3 {
-  const { base } = activeLevel(useHouse.getState().doc, useUI.getState().activeLevelId)
+  const { doc } = useHouse.getState()
+  const { base } = activeLevel(doc, useUI.getState().activeLevelId)
   const from = kept?.target ?? START_VIEW.target
   const distance = kept ? kept.position.distanceTo(kept.target) : START_VIEW.radius
   const fov = kept?.camera instanceof PerspectiveCamera ? kept.camera.fov : ORBIT_FOV
@@ -35,7 +36,7 @@ function placePlan(camera: OrthographicCamera, kept: KeptOrbit | null, size: { w
   camera.position.set(centre.x, base + PLAN_EYE, centre.z + PLAN_EYE * TOP_POLAR)
   camera.up.set(0, 1, 0)
   camera.lookAt(centre)
-  camera.zoom = planZoom(size.width, orbitWidth(distance, fov, size.width / size.height))
+  camera.zoom = planZoom(size.width, orbitWidth(distance, fov, size.width / size.height), doc)
   camera.updateProjectionMatrix()
   return centre
 }
@@ -85,7 +86,7 @@ export function PlanRig() {
     SCREEN_UP.set(0, 1, 0).applyQuaternion(shown.quaternion)
     const ground = planarMove(keys, VIEW_FORWARD, SCREEN_UP, delta)
     const centre = controls.target
-    const lot = clampTarget(centre.x + ground.x, centre.z + ground.z)
+    const lot = clampTarget(doc, centre.x + ground.x, centre.z + ground.z)
     const nextOffset = clampOffset(offset.current + verticalMove(keys, delta), base, stackTop(doc))
     const dy = nextOffset - offset.current
     offset.current = nextOffset
@@ -95,7 +96,8 @@ export function PlanRig() {
     if (move.lengthSq() !== 0) shiftView(shown, controls, move)
   })
 
-  const [minZoom, maxZoom] = planZoomLimits(size.width)
+  const lot = useHouse((s) => s.doc.lot)
+  const [minZoom, maxZoom] = planZoomLimits(size.width, { lot })
   return (
     <OrbitControls
       ref={controlsRef}

@@ -5,7 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Ray, Vector3 } from 'three'
 import { useActiveLevel } from '../../core/levels'
-import { onLot } from '../../core/pullEdge'
+import { onLot } from '../../core/lot'
 import { shapeStep, snapToGrid } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -57,7 +57,7 @@ function placing(
     return box && { shape: box, refused: false }
   }
   const at = standAt(sample)
-  return at && { shape: newShape(GHOST_ID, levelId, kind, mode, at), refused: !onLot(at) }
+  return at && { shape: newShape(GHOST_ID, levelId, kind, mode, at), refused: !onLot(doc, at) }
 }
 
 export function ShapeTool() {

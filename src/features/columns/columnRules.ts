@@ -7,7 +7,8 @@ import {
   WALL_CUT_HEIGHT,
 } from '../../core/constants'
 import { bottomOf } from '../../core/levels'
-import { shapeStep, snapToGrid, clampToLot } from '../../core/snap'
+import { clampToLot } from '../../core/lot'
+import { shapeStep, snapToGrid } from '../../core/snap'
 import { columnRoom, standingBase } from '../../core/standing'
 import type { Column, CutawayMode, HouseDoc, Id, Vec2 } from '../../core/types'
 import { snapPlanPoint } from '../snapping'
@@ -62,6 +63,7 @@ export interface ColumnSnap {
  */
 export function snapColumnPoint(point: Vec2, doc: HouseDoc, levelId: Id, width: number, snap: ColumnSnap): Vec2 {
   return clampToLot(
+    doc,
     snapPlanPoint({
       point,
       y: snap.y,

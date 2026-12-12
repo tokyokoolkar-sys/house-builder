@@ -13,7 +13,7 @@ import type { RoofShape, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { DEGREE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
-import { formatPull, PULL_RULE } from '../../scene/pullArrow'
+import { formatPull, pullRule } from '../../scene/pullArrow'
 import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
 import { curveLength, curvePointAt } from '../walls'
 import { formatMetres } from '../walls/label'
@@ -204,10 +204,10 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
           name={`side:${i}`}
           spec={spec}
           value={0}
-          rule={PULL_RULE}
+          rule={pullRule(doc)}
           format={formatPull}
           label="Resize roof"
-          apply={(from, pull) => pulledRoof(from, i, pull)}
+          apply={(from, pull) => pulledRoof(from, i, pull, useHouse.getState().doc)}
           onUse={remember(i)}
         />,
       )
@@ -223,10 +223,10 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
         name="radius"
         spec={radius}
         value={0}
-        rule={radiusPullRule}
+        rule={(from) => radiusPullRule(from, useHouse.getState().doc)}
         format={(pull, from) => `Radius ${formatMetres((coneRadius(from) ?? 0) + pull)}`}
         label="Resize roof"
-        apply={grownCone}
+        apply={(from, pull) => grownCone(from, pull, useHouse.getState().doc)}
       />,
     )
   }

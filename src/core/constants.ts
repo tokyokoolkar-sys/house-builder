@@ -20,9 +20,16 @@ import type {
   WindowStyle,
 } from './types'
 
-// World, in metres. The lot spans x and z in [-LOT_HALF, LOT_HALF].
-export const LOT_SIZE = 24
-export const LOT_HALF = LOT_SIZE / 2
+// World, in metres. v19: the lot's size is the doc's (`HouseDoc.lot`, read through core/lot): each side LOT_MIN..LOT_MAX,
+// centred on 0. A new house, and every save before v15, has LOT_DEFAULT × LOT_DEFAULT.
+export const LOT_MIN = 10
+export const LOT_MAX = 60
+export const LOT_DEFAULT = 24
+/** the Lot card's steppers */
+export const LOT_STEP = 0.5
+/** what the smallest lot leaves round what is built (SPEC v19 rule 4) */
+export const LOT_MARGIN = 1
+/** the depth of the lot's block of earth */
 export const LOT_DEPTH = 1.2
 
 /** a new level's height, and every level's before v4 */
@@ -49,6 +56,8 @@ export const RAILING_HEIGHT = 1
 /** v15: a railing's height, metres from its foot to its top: 0.3..1.5; RAILING_HEIGHT is the default */
 export const RAILING_MIN = 0.3
 export const RAILING_MAX = 1.5
+/** v19: a fence kind's height stops here instead (SPEC v19 rule 7); see railingMax */
+export const RAILING_FENCE_MAX = 1.8
 /** v15: a stair's handrail, metres over the line of its treads' nosings */
 export const HANDRAIL_HEIGHT = 0.9
 /** v15: the clear gap between a bars railing's vertical bars */
@@ -61,10 +70,16 @@ export const GLASS_RAIL_THICKNESS = 0.02
 export const FURNITURE_SIZE_MIN = 0.05
 export const FURNITURE_SIZE_MAX = 6
 export const FURNITURE_HEIGHT_MAX = 3
+/** v19: a tree's height stops here instead (SPEC v19 rule 8); see furnitureHeightMax */
+export const TREE_HEIGHT_MAX = 8
 /** v18: how far a piece's back or side reaches for a wall face (SPEC v18 rule 7) */
 export const FURNITURE_SNAP = 0.3
 /** v18: bodies this close are touching, not clashing (SPEC v18 rule 10) */
 export const FURNITURE_CONTACT = 0.01
+
+/** v12: a repeat's counts each way, and all its copies together (members included) */
+export const REPEAT_COUNT_MAX = 1000
+export const REPEAT_TOTAL_MAX = 5000
 
 /** v12: 0.6..2.0 (0.9..1.2 before) */
 export const STAIR_WIDTH_MIN = 0.6
@@ -245,6 +260,10 @@ export const FLOOR_FINISH_KINDS: readonly FloorFinishKind[] = [
   'carpet',
   'herringbone',
 ]
+/** v19: the ground finishes (SPEC v19 rule 5), listed under their own heading in the Floor tool */
+export const GROUND_FINISH_KINDS: readonly FloorFinishKind[] = ['lawn', 'gravel', 'paving', 'deck', 'water']
+/** every floor kind a save may name */
+export const ALL_FLOOR_FINISH_KINDS: readonly FloorFinishKind[] = [...FLOOR_FINISH_KINDS, ...GROUND_FINISH_KINDS]
 export const ROOF_FINISH_KINDS: readonly RoofFinishKind[] = ['shingle', 'metal', 'clayTile', 'membrane']
 export const TRIM_FINISH_KINDS: readonly TrimFinishKind[] = ['painted', 'wood', 'metal']
 export const STAIR_FINISH_KINDS: readonly StairFinishKind[] = ['wood', 'concrete', 'metal']

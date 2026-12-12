@@ -3,6 +3,7 @@ import {
   COLUMN_SECTIONS,
   CUSTOM_COLORS_MAX,
   FACADE_KINDS,
+  ALL_FLOOR_FINISH_KINDS,
   FLOOR_FINISH_KINDS,
   FREE_SHAPE_KINDS,
   GROUND_LEVEL_ID,
@@ -15,9 +16,10 @@ import {
   PANES_DOWN_MAX,
   LEVEL_GAP_MIN,
   PLATFORM_HEIGHT_MAX,
-  RAILING_MAX,
   RAILING_MIN,
   FURNITURE_HEIGHT_MAX,
+  LOT_DEFAULT,
+  LOT_MAX,
   FURNITURE_SIZE_MAX,
   FURNITURE_SIZE_MIN,
   ROUND_MAX,
@@ -37,7 +39,6 @@ import {
   STORAGE_KEY,
   TRIM_FINISH_KINDS,
   WALL_FINISH_KINDS,
-  LOT_HALF,
   WALL_HEIGHT,
   WALL_THICKNESS,
   WINDOW_STYLES,
@@ -57,6 +58,8 @@ import {
   ROOF_PITCH_MAX,
   ROOF_PITCH_MIN,
   DORMER_PITCH_MIN,
+  REPEAT_COUNT_MAX,
+  REPEAT_TOTAL_MAX,
 } from './constants'
 import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
@@ -81,6 +84,7 @@ import type {
   HouseDoc,
   Id,
   Level,
+  Lot,
   Opening,
   OpeningSpec,
   Panes,
@@ -106,7 +110,10 @@ import { useUI } from './ui'
 import { assertNoVirtual } from './virtual'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN } from './wallFaces'
 import { recordsOf } from './collections'
-import { normalDeg } from '../features/furniture/furnitureKinds'
+import { furnitureHeightMax, normalDeg } from '../features/furniture/furnitureKinds'
+import { RAILING_KINDS, RAILING_KINDS_V14, railingMax } from '../features/railings/railingKinds'
+import { clampLotSide, clampToLot } from './lot'
+import { fittedLot } from './minLot'
 
 // Parsing. Every reader takes an unknown value and the path used in error messages.
 
@@ -168,9 +175,8 @@ const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
 const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
 // v15: a railing may be a repeat member, as a column is (SPEC v15 rule 12).
 const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape', 'railing', 'furniture'] as const // v18: furniture
-/** v12: a repeat's counts each way, and all its copies together (members included) */
-export const REPEAT_COUNT_MAX = 1000
-export const REPEAT_TOTAL_MAX = 5000
+// v12's repeat caps live in constants since v19 (repeat/caps reads them, and the save now reads repeat/expand).
+export { REPEAT_COUNT_MAX, REPEAT_TOTAL_MAX }
 
 /** Leaves out the keys whose value is undefined, so an absent optional field stays absent. */
 const defined = <T extends object>(fields: T): T =>
@@ -391,16 +397,29 @@ function floorHeight(value: unknown, path: string, level: Id, version: number): 
   return height
 }
 
+/** v19 (save v15): a floor's bulges, one per edge as a roof's; written only when one is bent, so absent reads as straight. */
+function floorBulges(value: unknown, path: string, nodes: number): number[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length !== nodes) fail(path, 'a list with one number per point')
+  const bulges = value.map((b, i) => number(b, `${path}.${i}`))
+  return bulges.some((b) => b !== 0) ? bulges : undefined
+}
+
+/** v19: the ground finishes are read from v15 only. */
+const floorKinds = (version: number): readonly FloorFinishKind[] => (version >= 15 ? ALL_FLOOR_FINISH_KINDS : FLOOR_FINISH_KINDS)
+
 function floor(f: Fields, id: string, path: string, context: Context): FloorShape {
   const { version } = context
   const platform = version >= 4
+  const nodes = outline(f.nodes, `${path}.nodes`)
   return {
     id,
     levelId: levelId(f, path, context),
-    nodes: outline(f.nodes, `${path}.nodes`),
+    nodes,
+    ...(version >= 15 ? defined({ bulges: floorBulges(f.bulges, `${path}.bulges`, nodes.length) }) : {}),
     finish:
       version >= 5
-        ? finish(f.finish, FLOOR_FINISH_KINDS, `${path}.finish`)
+        ? finish(f.finish, floorKinds(version), `${path}.finish`)
         : DEFAULT_FINISH.floor(oneOf(f.material, OLD_FLOOR_MATERIALS, `${path}.material`)),
     // Before v4 every floor lay flat.
     height: platform ? floorHeight(f.height, `${path}.height`, levelId(f, path, context), version) : 0,
@@ -427,8 +446,7 @@ function voidShape(f: Fields, id: string, path: string, context: Context): Void 
 }
 
 /** A roof outline: at least 3 points, or 2 points joined by two curved edges (a round outline). */
-/** v15: a railing's kinds, and a stair's handrail sides; the new roof styles are read from v11 only. */
-const RAILING_KINDS: readonly RailingKind[] = ['bars', 'glass', 'solid']
+/** v15: a stair's handrail sides (a railing's kinds are in railings/railingKinds); the new roof styles are read from v11 only. */
 const HANDRAIL_SIDES = ['left', 'right', 'both'] as const
 const ROOF_STYLES_V10 = ['flat', 'gable', 'cone'] as const
 
@@ -746,7 +764,7 @@ function room(f: Fields, id: string, path: string, context: Context): RoomFinish
     id,
     levelId: levelId(f, path, context),
     at: point(f.at, `${path}.at`),
-    floor: finish(f.floor, FLOOR_FINISH_KINDS, `${path}.floor`),
+    floor: finish(f.floor, floorKinds(context.version), `${path}.floor`),
     ceiling: wallFinish(f.ceiling, `${path}.ceiling`),
   }
 }
@@ -811,10 +829,9 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
  */
 function settleShapes(doc: HouseDoc): void {
   const top = stackTop(doc)
-  const onLot = (v: number) => Math.min(LOT_HALF, Math.max(-LOT_HALF, v))
   for (const shape of Object.values(doc.shapes)) {
     shape.lift = Math.min(Math.max(0, top - levelBase(doc, shape.levelId)), Math.max(0, shape.lift))
-    shape.at = { x: onLot(shape.at.x), z: onLot(shape.at.z) }
+    shape.at = clampToLot(doc, shape.at)
     if (shape.attach) shape.attach.offset = Math.min(arcLength(doc.walls[shape.attach.wallId]), Math.max(0, shape.attach.offset))
   }
 }
@@ -828,13 +845,15 @@ function railings(doc: Fields, { levelIds, version }: Context): Record<Id, Raili
     if (typeof f.levelId !== 'string' || !levelIds.has(f.levelId)) return []
     if (!Array.isArray(f.nodes)) fail(`${path}.nodes`, 'a list of points')
     if (f.nodes.length < 2) return []
+    // v19: the fences are read from v15 only.
+    const kind: RailingKind = oneOf(f.kind, version >= 15 ? RAILING_KINDS : RAILING_KINDS_V14, `${path}.kind`)
     const read: Railing = {
       id: key,
       levelId: f.levelId,
       nodes: roofNodes(f.nodes, `${path}.nodes`),
-      kind: oneOf(f.kind, RAILING_KINDS, `${path}.kind`),
-      // A height out of range is pulled back in, as sizes are.
-      height: Math.min(RAILING_MAX, Math.max(RAILING_MIN, number(f.height, `${path}.height`))),
+      kind,
+      // A height out of range is pulled back in, as sizes are; v19: a fence's range is its own.
+      height: Math.min(railingMax(kind), Math.max(RAILING_MIN, number(f.height, `${path}.height`))),
       finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
       ...defined({ base: standing(f.base, `${path}.base`) }),
       ...shownFlags(f, path, version),
@@ -870,7 +889,8 @@ function furniture(doc: Fields, { levelIds, version }: Context): Record<Id, Furn
     if (typeof f.kind !== 'string' || f.kind === '') fail(`${path}.kind`, 'the name of a kind')
     const size = (name: 'width' | 'depth' | 'height', max: number) =>
       Math.min(max, Math.max(FURNITURE_SIZE_MIN, number(f[name], `${path}.${name}`)))
-    const onLot = (v: number) => Math.min(LOT_HALF, Math.max(-LOT_HALF, v))
+    // On the largest lot here; the lot grows to fit afterwards, so nothing moves because of the lot (SPEC v19 rule 4).
+    const onLot = (v: number) => Math.min(LOT_MAX / 2, Math.max(-LOT_MAX / 2, v))
     const at = point(f.at, `${path}.at`)
     const width = size('width', FURNITURE_SIZE_MAX)
     const base = optional(f.base, (v) => Math.min(FURNITURE_HEIGHT_MAX, Math.max(0, number(v, `${path}.base`))))
@@ -882,7 +902,7 @@ function furniture(doc: Fields, { levelIds, version }: Context): Record<Id, Furn
       rotationDeg: normalDeg(number(f.rotationDeg, `${path}.rotationDeg`)),
       width,
       depth: size('depth', FURNITURE_SIZE_MAX),
-      height: size('height', FURNITURE_HEIGHT_MAX),
+      height: size('height', furnitureHeightMax(f.kind)),
       ...defined({
         mirrored: f.mirrored === true ? (true as const) : undefined,
         base: base ? base : undefined,
@@ -950,6 +970,13 @@ function shapes(doc: Fields, { levelIds, version }: Context, walls: Record<Id, W
   return read
 }
 
+/** v19 (save v15): the lot's size; absent (and before v15) the 24 m lot; a side out of range is pulled into LOT_MIN..LOT_MAX. */
+function lot(value: unknown, version: number): Lot {
+  if (version < 15 || value === undefined) return { w: LOT_DEFAULT, d: LOT_DEFAULT }
+  const f = object(value, 'lot')
+  return { w: clampLotSide(number(f.w, 'lot.w')), d: clampLotSide(number(f.d, 'lot.d')) }
+}
+
 function customColors(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > CUSTOM_COLORS_MAX)
     fail('customColors', `a list of at most ${CUSTOM_COLORS_MAX} colours`)
@@ -967,6 +994,8 @@ function customColors(value: unknown): string[] {
  * Since v12 (SPEC v16) openings have shapes and rises, walls facades, and shapes joins; older ones have none.
  * Since v13 (SPEC v17) roofs have a ceiling, beams, a mansard break and dormers, and walls a low height; older ones have none.
  * Since v14 (SPEC v18) there is furniture; older houses have none.
+ * Since v15 (SPEC v19) the lot has a size, floors may have bulges, and there are ground finishes, fences and plants;
+ * older houses have the 24 m lot and none of them.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -985,9 +1014,12 @@ function readDoc(value: unknown): HouseDoc {
     version !== 11 &&
     version !== 12 &&
     version !== 13 &&
-    version !== 14
+    version !== 14 &&
+    version !== 15
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 or 14')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15')
+  // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
+  const savedLot = lot(doc.lot, version)
   const docLevels = levels(doc.levels, version)
   // v13: the levels go up in order of their base, never two at one height.
   docLevels.forEach((level, i) => {
@@ -1032,7 +1064,7 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 14,
+    version: 15,
     levels: docLevels,
     walls,
     openings,
@@ -1046,8 +1078,11 @@ function readDoc(value: unknown): HouseDoc {
     railings: version < 11 ? {} : railings(doc, context),
     furniture: version < 14 ? {} : furniture(doc, context),
     customColors: version < 5 ? [] : customColors(doc.customColors),
+    lot: savedLot,
   }
   const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts, version) }
+  // Loading never moves an object because of the lot: a house reaching past its lot gets a lot that holds it.
+  house.lot = fittedLot(house, savedLot)
   settleShapes(house)
   return house
 }

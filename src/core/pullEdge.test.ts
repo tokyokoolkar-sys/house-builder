@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { MIN_EDGE, OFF_LOT, onLot, outwardNormal, PULL_STOPPED, pullEdge, pullOutline } from './pullEdge'
+import { MIN_EDGE, OFF_LOT, outwardNormal, PULL_STOPPED, pullEdge, pullOutline } from './pullEdge'
+import { onLot } from './lot'
 import type { Vec2 } from './types'
+import { LOT_DEFAULT } from './constants'
+
+const LOT24 = { lot: { w: LOT_DEFAULT, d: LOT_DEFAULT } }
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const zeros = (nodes: readonly Vec2[]) => nodes.map(() => 0)
@@ -232,31 +236,31 @@ describe('which side is out', () => {
 
 describe('pullOutline', () => {
   it('gives the outline when it can be pulled', () => {
-    expect(pullOutline(RECT, zeros(RECT), 0, 1)).toEqual({ nodes: [at(0, -1), at(4, -1), at(4, 3), at(0, 3)], bulges: [0, 0, 0, 0] })
+    expect(pullOutline(RECT, zeros(RECT), 0, 1, LOT24)).toEqual({ nodes: [at(0, -1), at(4, -1), at(4, 3), at(0, 3)], bulges: [0, 0, 0, 0] })
   })
 
   it('says why not when it cannot', () => {
-    expect(pullOutline(RECT, zeros(RECT), 0, -3)).toBe(PULL_STOPPED)
+    expect(pullOutline(RECT, zeros(RECT), 0, -3, LOT24)).toBe(PULL_STOPPED)
   })
 
   it('stops a side at the edge of the lot, which is on it', () => {
     const edge = [at(8, 0), at(12, 0), at(12, 3), at(8, 3)]
-    expect(pullOutline(edge, zeros(edge), 1, 0)).not.toBe(OFF_LOT)
-    expect(pullOutline(edge, zeros(edge), 1, 0.05)).toBe(OFF_LOT)
-    expect(pullOutline(edge, zeros(edge), 1, -1)).toEqual({ nodes: [at(8, 0), at(11, 0), at(11, 3), at(8, 3)], bulges: [0, 0, 0, 0] })
+    expect(pullOutline(edge, zeros(edge), 1, 0, LOT24)).not.toBe(OFF_LOT)
+    expect(pullOutline(edge, zeros(edge), 1, 0.05, LOT24)).toBe(OFF_LOT)
+    expect(pullOutline(edge, zeros(edge), 1, -1, LOT24)).toEqual({ nodes: [at(8, 0), at(11, 0), at(11, 3), at(8, 3)], bulges: [0, 0, 0, 0] })
   })
 
   it('does not mind a corner it does not move being off the lot', () => {
     const far = [at(8, 0), at(14, 0), at(14, 3), at(8, 3)]
-    expect(pullOutline(far, zeros(far), 3, 1)).toEqual({ nodes: [at(7, 0), at(14, 0), at(14, 3), at(7, 3)], bulges: [0, 0, 0, 0] })
+    expect(pullOutline(far, zeros(far), 3, 1, LOT24)).toEqual({ nodes: [at(7, 0), at(14, 0), at(14, 3), at(7, 3)], bulges: [0, 0, 0, 0] })
   })
 })
 
 describe('onLot', () => {
   it('holds the lot, edges included', () => {
-    expect(onLot(at(12, -12))).toBe(true)
-    expect(onLot(at(0, 0))).toBe(true)
-    expect(onLot(at(12.01, 0))).toBe(false)
-    expect(onLot(at(0, -12.5))).toBe(false)
+    expect(onLot(LOT24, at(12, -12))).toBe(true)
+    expect(onLot(LOT24, at(0, 0))).toBe(true)
+    expect(onLot(LOT24, at(12.01, 0))).toBe(false)
+    expect(onLot(LOT24, at(0, -12.5))).toBe(false)
   })
 })

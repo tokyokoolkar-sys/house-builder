@@ -1,9 +1,14 @@
 import { Spherical, Vector3 } from 'three'
+import { LOT_DEFAULT } from '../core/constants'
+import { lotSpan, type HasLot } from '../core/lot'
 
 const DEG = Math.PI / 180
 
 export const MIN_DISTANCE = 6
 export const MAX_DISTANCE = 60
+
+/** v19: the farthest the orbit camera may stand, for this lot: MAX_DISTANCE on the 24 m lot or smaller, growing with a larger one. */
+export const maxDistance = (lot: HasLot): number => MAX_DISTANCE * Math.max(1, lotSpan(lot) / LOT_DEFAULT)
 export const MIN_POLAR = 10 * DEG
 export const MAX_POLAR = 80 * DEG
 /** "0" for a view straight down; exactly 0 would lose the azimuth. */

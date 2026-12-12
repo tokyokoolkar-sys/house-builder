@@ -65,6 +65,13 @@ export const toolIcons: Record<ToolId, ReactNode> = {
       <path d="M6 12V8h12v4M4 11h2v5h12v-5h2v6H4zM6 14h12M6 17v2M18 17v2" />
     </Icon>
   ),
+  // v19: a plot seen from above, its corner pegs, and a tree on it
+  site: (
+    <Icon>
+      <path d="M4 4h16v16H4zM4 4h.01M20 4h.01M4 20h.01M20 20h.01" />
+      <path d="M12 17v-3M9 11.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0z" />
+    </Icon>
+  ),
   // v14: a ruler laid on the slant, with its marks
   measure: (
     <Icon>

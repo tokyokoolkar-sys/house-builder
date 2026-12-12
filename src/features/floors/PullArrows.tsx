@@ -3,9 +3,10 @@
 // it is held the pulled outline shows as a translucent fill, and the release hands it to the owner as one commit.
 import { useRef, useState } from 'react'
 import { outwardNormal, pullOutline } from '../../core/pullEdge'
+import { useHouse } from '../../core/store'
 import type { Vec2 } from '../../core/types'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
-import { formatPull, PULL_RULE } from '../../scene/pullArrow'
+import { formatPull, pullRule } from '../../scene/pullArrow'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
 
@@ -38,6 +39,8 @@ export function PullArrows({ nodes, y, label, onCommit }: PullArrowsProps) {
   const began = useRef<readonly Vec2[] | null>(null)
   const shown = pulled ?? nodes
   const straight = nodes.map(() => 0)
+  // v19: the lot is the doc's; it never changes while an arrow is held.
+  const lot = useHouse((s) => s.doc.lot)
 
   return (
     <>
@@ -53,12 +56,12 @@ export function PullArrows({ nodes, y, label, onCommit }: PullArrowsProps) {
             direction={{ x: out.x, y: 0, z: out.z }}
             gapPx={HANDLE_GAP_PX}
             value={0}
-            rule={PULL_RULE}
+            rule={pullRule({ lot })}
             format={formatPull}
             label={label}
             onDrag={(distance) => {
               began.current ??= nodes
-              const result = pullOutline(began.current, straight, i, distance)
+              const result = pullOutline(began.current, straight, i, distance, { lot })
               if (typeof result === 'string') return result
               setPulled(result.nodes)
             }}
@@ -67,7 +70,7 @@ export function PullArrows({ nodes, y, label, onCommit }: PullArrowsProps) {
               began.current = null
               setPulled(null)
               if (distance === null || !from) return
-              const result = pullOutline(from, straight, i, distance)
+              const result = pullOutline(from, straight, i, distance, { lot })
               if (typeof result !== 'string') onCommit(from, result.nodes)
             }}
           />

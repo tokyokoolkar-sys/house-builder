@@ -36,7 +36,8 @@ export interface Finish<K extends string> {
   color: ColorRef
 }
 export type WallFinishKind = 'plaster' | 'brick' | 'wood' | 'stone' | 'concrete'
-export type FloorFinishKind = 'oak' | 'tile' | 'stone' | 'concrete' | 'carpet' | 'herringbone'
+/** v19: the last five are ground finishes (SPEC v19 rule 5), drawn on floors on the lot */
+export type FloorFinishKind = 'oak' | 'tile' | 'stone' | 'concrete' | 'carpet' | 'herringbone' | 'lawn' | 'gravel' | 'paving' | 'deck' | 'water'
 /** membrane is for flat roofs only */
 export type RoofFinishKind = 'shingle' | 'metal' | 'clayTile' | 'membrane'
 /** frames, door leaves, columns, railings */
@@ -219,6 +220,8 @@ export interface FloorShape {
   id: Id
   levelId: Id
   nodes: Vec2[]
+  /** v19: one per edge (edge i runs nodes[i] → nodes[i+1]), as Wall.bulge and RoofShape.bulges; absent = all straight */
+  bulges?: number[]
   /** the top */
   finish: FloorFinish
   /** a platform's height above its level's floor, 0..1.2 m; 0 = a flat floor as before v5; v13: down to -1.2 on the ground (sunken) */
@@ -314,7 +317,8 @@ export interface RoofShape {
   locked?: true
 }
 /** v15: a railing's look: bars (posts and vertical bars under a top rail), glass (a clear panel), or solid (a low wall). */
-export type RailingKind = 'bars' | 'glass' | 'solid'
+/** v19: picket, slatted, panel and wire are fences (SPEC v19 rule 7), up to RAILING_FENCE_MAX */
+export type RailingKind = 'bars' | 'glass' | 'solid' | 'picket' | 'slatted' | 'panel' | 'wire'
 /** v15: a railing placed along an open polyline on a level, as a column is placed: it stands on its level's floor. */
 export interface Railing {
   id: Id
@@ -364,6 +368,11 @@ export type FurnitureKind =
   | 'bath'
   | 'shower'
   | 'washing-machine'
+  // v19: plants, the Outdoor group (SPEC v19 rule 8)
+  | 'shrub'
+  | 'small-tree'
+  | 'tree'
+  | 'planter'
 /** v18: a sink or hob along a kitchen run, metres from its left end (SPEC v18 rule 5). */
 export interface FurnitureMark {
   kind: 'sink' | 'hob'
@@ -505,8 +514,14 @@ export interface Repeat {
   locked?: true
 }
 
+/** v19: the lot, metres, centred on 0: x in [-w/2, w/2], z in [-d/2, d/2]; each side LOT_MIN..LOT_MAX */
+export interface Lot {
+  w: number
+  d: number
+}
+
 export interface HouseDoc {
-  version: 14 // v18: furniture
+  version: 15 // v18: furniture; v19: the lot
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -527,9 +542,11 @@ export interface HouseDoc {
   furniture: Record<Id, Furniture>
   /** the custom colours last used, newest first, at most 8 ('#rrggbb') */
   customColors: string[]
+  /** v19 (save v15): the lot's size; absent in older saves = 24 × 24 */
+  lot: Lot
 }
 
-export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure' | 'railing' | 'furniture' // v15: railing; v18: furniture
+export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure' | 'railing' | 'furniture' | 'site' // v15: railing; v18: furniture; v19: site
 /** v14: how the house is looked at. Orbit and Plan edit; Elevation and Walk only look (in View mode). Not saved. */
 export type CameraMode = 'orbit' | 'plan' | 'elevation' | 'walk'
 /** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */

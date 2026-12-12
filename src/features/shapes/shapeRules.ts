@@ -2,7 +2,8 @@
 import { SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, levelBase, stackTop } from '../../core/levels'
-import { OFF_LOT, onLot } from '../../core/pullEdge'
+import { onLot } from '../../core/lot'
+import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import type { FreeShape, FreeShapeKind, HouseDoc, Id, ShapeMode, ShapeSize, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -34,7 +35,7 @@ export function newShape(id: Id, levelId: Id, kind: FreeShapeKind, mode: ShapeMo
  * toast. False when nothing was placed.
  */
 export function placeShape(at: Vec2, kind: FreeShapeKind, mode: ShapeMode): boolean {
-  if (!onLot(at)) {
+  if (!onLot(useHouse.getState().doc, at)) {
     useUI.getState().toast(OFF_LOT)
     return false
   }

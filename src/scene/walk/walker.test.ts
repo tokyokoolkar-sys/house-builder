@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { emptyDoc } from '../../core/doc'
-import { LOT_HALF, RUN_SPEED, STEP_UP, WALK_SPEED, WALKER_RADIUS } from '../../core/constants'
+import { RUN_SPEED, STEP_UP, WALK_SPEED, WALKER_RADIUS } from '../../core/constants'
 import type { FreeShape, HouseDoc, ShapeMode, Wall } from '../../core/types'
 import { referenceHouses } from '../../dev/referenceHouses'
 import { heightAt, MAX_PITCH, standAt, walkStep, walkWorld, type WalkInput, type WalkState, type WalkWorld } from './walker'
+import { LOT_DEFAULT } from '../../core/constants'
+
+const LOT_HALF = LOT_DEFAULT / 2
 
 const still: WalkInput = { forward: false, back: false, left: false, right: false, run: false, look: { dx: 0, dy: 0 } }
 const houses = referenceHouses()
