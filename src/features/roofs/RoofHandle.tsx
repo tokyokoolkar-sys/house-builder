@@ -11,11 +11,10 @@ import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { commitRoof } from './edit'
 import { useRoofDraft } from './roofDraft'
+import { clickSlop, touchScale } from '../../core/pointer'
 
 /** from far away a handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 
 const seen = new Vector3()
 const centre = new Vector3()
@@ -66,7 +65,7 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
     // How far in front of the camera, and what a metre there covers on screen.
     const depth = -seen.copy(handle.position).applyMatrix4(camera.matrixWorldInverse).z
     const metre = pixelsPerMetre(camera, size.height, depth)
-    handle.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / radius / metre))
+    handle.scale.setScalar(Math.max(1, HANDLE_MIN_PX * touchScale() / 2 / radius / metre))
   })
 
   // Unmounting (deselect, tool switch, cutaway) abandons a drag.
@@ -116,7 +115,7 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
     if (!held) return
     // The button is no longer down, so the release went unseen: abandon, commit nothing.
     if (!(event.buttons & 1)) return held.end(false)
-    held.moved ||= Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > CLICK_SLOP_PX
+    held.moved ||= Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > clickSlop()
     const { edit, setEdit } = useRoofDraft.getState()
     if (!held.moved || edit?.handle !== name) return
     const next = drag(event, edit.from)

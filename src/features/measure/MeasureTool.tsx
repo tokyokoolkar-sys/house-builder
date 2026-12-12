@@ -14,9 +14,8 @@ import { landOn } from '../walls/landing'
 import { LABEL_LIFT, labelStyle } from '../walls/label'
 import { measureLabel } from './measure'
 import { useMeasureStore, type MeasurePoint } from './measureStore'
+import { clickSlop } from '../../core/pointer'
 
-/** A press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const DOT_RADIUS = 0.07
 const noRaycast = () => null
 /** Only plain meshes are house surfaces; lines and points are drawn, never picked. */
@@ -101,7 +100,7 @@ export function MeasureTool() {
       setHover(resolve(point, event))
     },
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       useMeasureStore.getState().click(resolve(point, event))
     },
   })

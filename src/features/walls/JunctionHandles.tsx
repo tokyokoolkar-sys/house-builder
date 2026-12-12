@@ -22,13 +22,12 @@ import { junctionLabel, movedWalls, moveJunction, selectedJunctions, wallsEnding
 import { LABEL_LIFT, labelStyle } from './label'
 import { samePoint } from './planar'
 import { clearSnapMark, eventSnapRadius, snapPlanPoint } from '../snapping'
+import { clickSlop, touchScale } from '../../core/pointer'
 
 /** a dot is this many pixels across, whatever the distance */
 const DOT_PX = 14
 /** the dot in its own units: a sphere one across, which the frame loop sizes to DOT_PX */
 const DOT_RADIUS = 0.5
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 
 // The drag plane: the level's floor, moved to the dragged level before each use.
 const floor = new Plane(new Vector3(0, 1, 0), 0)
@@ -148,7 +147,7 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
     // How far in front of the camera, and what a metre there covers on screen.
     const depth = -seen.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse).z
     const metre = pixelsPerMetre(camera, size.height, depth)
-    mesh.scale.setScalar(DOT_PX / metre)
+    mesh.scale.setScalar(DOT_PX * touchScale() / metre)
   })
 
   // Unmounting (deselect, leaving edit mode, another level) abandons a drag.
@@ -203,7 +202,7 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
     if (!(event.buttons & 1)) return current.end(false)
     // Undone, loaded or changed some other way mid-drag: the point may not be there any more.
     if (useHouse.getState().doc !== current.doc) return current.end(false)
-    if (current.to === null && Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) <= CLICK_SLOP_PX) return
+    if (current.to === null && Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) <= clickSlop()) return
     floor.constant = -levelBase(current.doc, levelId)
     // A ray that misses the floor keeps the last point.
     if (!event.ray.intersectPlane(floor, hit)) return

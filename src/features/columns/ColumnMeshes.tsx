@@ -11,10 +11,11 @@ import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
 import { axialRoundUVs, metricUVs } from '../finishes/uv'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
-import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
+import { beginColumnDrag, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
+import { clickSlop } from '../../core/pointer'
 
 const ROUND_SIDES = 24
 const noRaycast = () => null
@@ -52,7 +53,7 @@ function ColumnMesh({ column }: { column: Column }) {
   const hidden = useIsHidden('column', column)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'column', id: column.id })
   }

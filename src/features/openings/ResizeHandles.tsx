@@ -27,12 +27,11 @@ import { frameCentre, frameDepth } from './openingModel'
 import { centreHeight, hiddenByCut } from './placement'
 import { resized, resizeEdges, type Edge } from './resize'
 import { useResizePreview } from './resizeStore'
+import { clickSlop, touchScale } from '../../core/pointer'
 
 const HANDLE_RADIUS = 0.09
 /** from far away a handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 /** below this |cos| between the view ray and the wall's normal, the wall's plane is seen too edge-on to read */
 const GRAZING = 0.35
 const EDGE_ON = 0.1
@@ -102,7 +101,7 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     for (const mesh of group.children) {
       const depth = -mesh.getWorldPosition(seen).applyMatrix4(camera.matrixWorldInverse).z
       const metre = pixelsPerMetre(camera, size.height, depth)
-      mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / HANDLE_RADIUS / metre))
+      mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX * touchScale() / 2 / HANDLE_RADIUS / metre))
     }
   })
 
@@ -161,7 +160,7 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     if (!held) return
     // The button is no longer down, so the release went unseen: abandon, commit nothing.
     if (!(event.buttons & 1)) return held.end(false)
-    held.dragging ||= Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > CLICK_SLOP_PX
+    held.dragging ||= Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > clickSlop()
     if (!held.dragging) return
     // A ray that misses the plane, or runs along it, keeps the last size.
     if (Math.abs(event.ray.direction.dot(held.plane.normal)) < EDGE_ON) return

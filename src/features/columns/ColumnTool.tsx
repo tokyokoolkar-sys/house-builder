@@ -13,9 +13,8 @@ import { clearSnapMark, useSnapRadius } from '../snapping'
 import { ColumnGeometry } from './ColumnMeshes'
 import { placedColumn, snapColumnPoint, visibleHeight } from './columnRules'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { clickSlop } from '../../core/pointer'
 
-/** A left click that travelled further than this was a camera drag, not a placement. */
-const CLICK_SLOP_PX = 4
 const GHOST_OPACITY = 0.45
 const noRaycast = () => null
 
@@ -36,7 +35,7 @@ export function ColumnTool() {
       ctrlKey.current = event.nativeEvent.ctrlKey
     },
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       const { section, width, height } = useUI.getState().columnSettings
       const id = crypto.randomUUID()
       const levelId = currentLevel().id

@@ -22,9 +22,8 @@ import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './raili
 import { railingSnap } from './railingSnap'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { useRailingSettings } from './railingSettings'
+import { clickSlop } from '../../core/pointer'
 
-/** A left click that travelled further than this was a camera drag, not a point. */
-const CLICK_SLOP_PX = 4
 const GHOST_OPACITY = 0.6
 const noRaycast = () => null
 const GHOST_MATERIAL = new MeshStandardMaterial({ color: COLOR_POP, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
@@ -76,7 +75,7 @@ export function RailingTool() {
       ctrl.current = event.nativeEvent.ctrlKey
     },
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       ctrl.current = event.nativeEvent.ctrlKey
       // The second press of a double-click finishes, at the point the first one set.
       if (event.nativeEvent.detail >= 2) {

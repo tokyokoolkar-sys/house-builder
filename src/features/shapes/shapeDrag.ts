@@ -11,15 +11,13 @@ import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, snapPlanPoint } from '../snapping'
+import { clickSlop } from '../../core/pointer'
 
 /** Where a move's pointer sits for the shape to catch on objects: its reach in metres, and Ctrl (SPEC v11 rule 1). */
 export interface ShapeSnap {
   radius: number
   ctrlKey?: boolean
 }
-
-/** A left press that travelled no further than this is a click, not a drag. */
-export const CLICK_SLOP_PX = 4
 
 export type ShapeDragKind = 'move' | 'resize' | 'turn'
 
@@ -89,7 +87,7 @@ export function beginShapeMove(shape: FreeShape, press: ThreeEvent<PointerEvent>
 
 /** False until the pointer has travelled past the click slop: a press that barely moves is a click. */
 export function pastClickSlop(drag: ShapeDrag, event: { clientX: number; clientY: number }): boolean {
-  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > CLICK_SLOP_PX
+  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > clickSlop()
 }
 
 /**

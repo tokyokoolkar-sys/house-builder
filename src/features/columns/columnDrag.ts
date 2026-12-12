@@ -4,9 +4,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { useHouse } from '../../core/store'
 import type { Column, HouseDoc, Id, Vec2 } from '../../core/types'
-
-/** A left press that travelled no further than this is a click, not a drag. */
-export const CLICK_SLOP_PX = 4
+import { clickSlop } from '../../core/pointer'
 
 export type ColumnDragKind = 'move' | 'height' | 'width'
 
@@ -62,7 +60,7 @@ export function beginColumnDrag(column: Column, kind: ColumnDragKind, press: Thr
 
 /** False until the pointer has travelled past the click slop: a press that barely moves is a click. */
 export function pastClickSlop(drag: ColumnDrag, event: { clientX: number; clientY: number }): boolean {
-  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > CLICK_SLOP_PX
+  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > clickSlop()
 }
 
 export function updateColumnDrag(column: Column): void {

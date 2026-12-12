@@ -15,7 +15,7 @@ import { StairRailing } from '../voids/RailingMeshes'
 import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
-import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
+import { beginStairDrag, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
 import { flightProfile, flightTreads } from './stairGeometry'
 import { HANDRAIL_POST, HANDRAIL_SECTION, stairRails, type RailPoint, type StairRail } from './handrails'
 import { HANDRAIL_HEIGHT } from '../../core/constants'
@@ -24,6 +24,7 @@ import { reachesAbove } from './landing'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
 import { eventSnapRadius } from '../snapping'
+import { clickSlop } from '../../core/pointer'
 
 const TREAD_THICKNESS = 0.04
 const STRINGER_WIDTH = 0.05
@@ -247,7 +248,7 @@ function StairMesh({ stair }: { stair: Stair }) {
   const live = selecting
 
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'stair', id: stair.id })
   }

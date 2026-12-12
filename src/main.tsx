@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { COLOR_POP } from './core/constants'
 import { initPersistence, parseDoc } from './core/save'
+import { initPointerKind } from './core/pointer'
 import { useHouse } from './core/store'
 import { useUI } from './core/ui'
 import { readRefParams, setRefParams } from './scene/refMode'
@@ -13,6 +14,8 @@ document.documentElement.style.setProperty('--pop', COLOR_POP)
 // user's own house in localStorage is never touched. Persistence is not even started.
 const ref = import.meta.env.DEV ? readRefParams(location.search) : null
 setRefParams(ref)
+// Every press notes its pointer kind, reference houses included (SPEC v20 20c).
+initPointerKind()
 if (ref) {
   useUI.setState({ focusBlur: false })
   void loadReference(ref.name)

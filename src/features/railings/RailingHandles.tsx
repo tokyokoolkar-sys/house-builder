@@ -13,11 +13,10 @@ import { HandleRim } from '../../scene/HandleRim'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
 import { commitRailingEdit, moveWhole, movePoint, useRailingEditDraft } from './railingDrag'
 import { railingSnap } from './railingSnap'
+import { clickSlop, touchScale } from '../../core/pointer'
 
 /** from far away a handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 const NODE_RADIUS = 0.07
 const RUN_RADIUS = 0.05
 
@@ -68,7 +67,7 @@ function RailingHandle({ railing, name, at, radius, label, drag }: HandleProps) 
     if (!node) return
     const depth = -seen.copy(node.position).applyMatrix4(camera.matrixWorldInverse).z
     const metre = pixelsPerMetre(camera, size.height, depth)
-    node.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / radius / metre))
+    node.scale.setScalar(Math.max(1, HANDLE_MIN_PX * touchScale() / 2 / radius / metre))
   })
 
   // Unmounting (deselect, tool switch) abandons a drag.
@@ -113,7 +112,7 @@ function RailingHandle({ railing, name, at, radius, label, drag }: HandleProps) 
     if (!active) return
     // The button is no longer down, so the release went unseen: abandon, commit nothing.
     if (!(event.buttons & 1)) return active.end(false)
-    active.moved ||= Math.hypot(event.clientX - active.from.x, event.clientY - active.from.y) > CLICK_SLOP_PX
+    active.moved ||= Math.hypot(event.clientX - active.from.x, event.clientY - active.from.y) > clickSlop()
     const { edit, setEdit } = useRailingEditDraft.getState()
     if (!active.moved || edit?.handle !== handle) return
     if (!event.ray.intersectPlane(level, hit)) return

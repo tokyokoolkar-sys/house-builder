@@ -13,15 +13,15 @@ import { roomSelectionAt } from '../../features/rooms/roomFinish'
 import { boxSelection, type Project } from './boxSelect'
 import { nearPath, rectOf, ringOf, snapOffset, turnAngle, turnDegrees, type Rect, type Ring, type Screen } from './math'
 import { recordsOf } from '../../core/collections'
+import { clickSlop, isTouch, touchScale } from '../../core/pointer'
 
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 /** how near the pointer has to be to the ring to take hold of it */
 const RING_REACH_PX = 8
 const RING_STEPS = 64
 /** a press this soon and this near after a click is the second of a double-click */
 const DOUBLE_MS = 500
-const DOUBLE_PX = 6
+/** how near a second press must be to the first to count as its double-click: a finger is less exact than a mouse */
+const doublePx = (): number => (isTouch() ? 24 : 6)
 
 /** What lies under a screen point. */
 export interface Under {
@@ -142,7 +142,7 @@ export function createGestures(view: View) {
       const a = (i / RING_STEPS) * Math.PI * 2
       return view.project({ x: ring.centre.x + ring.radius * Math.cos(a), y: ring.y, z: ring.centre.z + ring.radius * Math.sin(a) })
     })
-    return nearPath(at, path, RING_REACH_PX)
+    return nearPath(at, path, RING_REACH_PX * touchScale())
   }
 
   /** What a press means; null when it is none of ours. */
@@ -164,7 +164,7 @@ export function createGestures(view: View) {
     const again =
       lastTap !== null &&
       press.timeStamp - lastTap.timeStamp < DOUBLE_MS &&
-      Math.hypot(press.x - lastTap.x, press.y - lastTap.y) < DOUBLE_PX
+      Math.hypot(press.x - lastTap.x, press.y - lastTap.y) < doublePx()
     const levelId = levelOfSelection(doc, picked)
     const slides = member && kindSlides && !again && levelId && !isEmptyClip(groupClip(doc, selected)) ? { levelId } : null
     const toggle = press.shiftKey ? picked : null
@@ -262,7 +262,7 @@ export function createGestures(view: View) {
         return false
       }
       if (!session.moved) {
-        if (Math.hypot(event.x - session.from.x, event.y - session.from.y) <= CLICK_SLOP_PX) return false
+        if (Math.hypot(event.x - session.from.x, event.y - session.from.y) <= clickSlop()) return false
         session.moved = true
         swallow ||= session.intent.kind === 'box'
         session.live = session.intent.kind === 'box' ? null : begin(session)

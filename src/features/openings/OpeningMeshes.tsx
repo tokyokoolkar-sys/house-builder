@@ -29,9 +29,8 @@ import {
 } from './placeOpening'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
+import { clickSlop } from '../../core/pointer'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const INVALID_GLOW = 0.45
 const GLASS_OPACITY = 0.35
 // Drawn only, never picked: an opening on a level below the active one takes no pointer events.
@@ -199,7 +198,7 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
     if (useOpeningGhost.getState().ghost?.movingId === id) {
       // A resized opening can sit off the move grid, so a shaky click must not snap it.
       const from = pressedAt.current
-      if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= CLICK_SLOP_PX) return
+      if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= clickSlop()) return
       pressedAt.current = null
       const next = offsetUnderRay(wall, event.ray, base + centreHeight(opening))
       if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
@@ -213,7 +212,7 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
     if (blocks) event.stopPropagation()
     const action = openingClickAction(tool)
     if (action === 'select') {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       useUI.getState().setSelection({ kind: 'opening', id })
     } else if (action === 'place') {
       placeOpeningAt(wallId, alongEvent(wall, event))

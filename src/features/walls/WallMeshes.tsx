@@ -20,9 +20,8 @@ import { wallHit } from './wallMath'
 import { emitWallClick, emitWallMove } from './wallPointer'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
+import { clickSlop } from '../../core/pointer'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const NO_OPENINGS: Opening[] = []
 const NO_BANDS: Band[] = []
 const NO_OPEN: OpenEnd[] = []
@@ -61,7 +60,7 @@ function WallMesh({ wall, openings, bands, open }: WallMeshProps) {
   const raised = useMemo(() => JSON.parse(raisedKey) as TopPoint[] | null, [raisedKey])
 
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     useUI.getState().setSelection({ kind: 'wall', id: wall.id })
   }

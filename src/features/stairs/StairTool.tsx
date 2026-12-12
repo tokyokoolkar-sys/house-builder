@@ -12,11 +12,11 @@ import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { useSnapRadius } from '../snapping'
 import { StairParts } from './StairMeshes'
-import { CLICK_SLOP_PX } from './stairDrag'
 import { placeStair } from './stairEdit'
 import { withStanding } from './landing'
 import { dirToward, fitAt, snapStairFoot, stairProblem } from './stairRules'
 import { newStairShape, useStairSettings } from './stairSettings'
+import { clickSlop } from '../../core/pointer'
 
 const GHOST_FINISH = DEFAULT_FINISH.stair()
 const MARKER_RADIUS = 0.15
@@ -50,7 +50,7 @@ export function StairTool() {
       ctrlKey.current = event.nativeEvent.ctrlKey
     },
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       if (!foot) {
         lastDir.current = 0
         setFoot(snapStairFoot(useHouse.getState().doc, point))

@@ -22,9 +22,8 @@ import { useRoofDraft } from './roofDraft'
 import { joinGeometries, withoutGroup } from '../shapes/cut/solids'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
+import { clickSlop } from '../../core/pointer'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const noRaycast = () => null
 
 /**
@@ -62,7 +61,7 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const pieces = useRoofCutPieces(shown, top, underLevel, supports, raised, holes, geometry)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > CLICK_SLOP_PX) return
+    if (event.delta > clickSlop()) return
     event.stopPropagation()
     // v17: with "Add dormer" armed on this roof, the click places one there instead (SPEC v17 rule 12).
     if (useDormerPlacing.getState().roofId === roof.id) return void placeDormerAt(roof.id, { x: event.point.x, z: event.point.z })

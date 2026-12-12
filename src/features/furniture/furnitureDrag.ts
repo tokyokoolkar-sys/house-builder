@@ -6,9 +6,7 @@ import { clampToLot } from '../../core/lot'
 import { useHouse } from '../../core/store'
 import type { Furniture, HouseDoc, Id, Vec2 } from '../../core/types'
 import { snapWithTurn, turnMemoryOf, type TurnMemory } from './furniturePlace'
-
-/** A left press that travelled no further than this is a click, not a drag. */
-export const CLICK_SLOP_PX = 4
+import { clickSlop } from '../../core/pointer'
 
 export interface FurnitureDrag {
   id: Id
@@ -51,7 +49,7 @@ export function beginFurnitureDrag(piece: Furniture, press: ThreeEvent<PointerEv
 }
 
 export function pastClickSlop(drag: FurnitureDrag, event: { clientX: number; clientY: number }): boolean {
-  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > CLICK_SLOP_PX
+  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > clickSlop()
 }
 
 /**

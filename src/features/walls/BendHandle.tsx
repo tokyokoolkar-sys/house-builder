@@ -23,13 +23,12 @@ import { LABEL_LIFT, labelStyle } from './label'
 import { BandedWallBody } from './WallBody'
 import { wallMidpoint } from './wallMath'
 import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
+import { clickSlop, touchScale } from '../../core/pointer'
 
 const HANDLE_RADIUS = 0.18
 /** from far away the handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
 const PREVIEW_OPACITY = 0.4
-/** a press that travelled no further than this is a click, not a drag */
-const CLICK_SLOP_PX = 4
 
 // The drag plane: level with the handle, so the handle stays under the cursor.
 const level = new Plane(new Vector3(0, 1, 0), 0)
@@ -131,7 +130,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
     // How far in front of the camera, and what a metre there covers on screen.
     const depth = -seen.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse).z
     const metre = pixelsPerMetre(camera, size.height, depth)
-    mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX / 2 / HANDLE_RADIUS / metre))
+    mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX * touchScale() / 2 / HANDLE_RADIUS / metre))
   })
 
   useLayoutEffect(() => {
@@ -185,7 +184,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
     // The button is no longer down, so the release went unseen: abandon, commit nothing.
     if (!(event.buttons & 1)) return held.end(false)
     const travelled = Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y)
-    if (held.bulge === null && travelled <= CLICK_SLOP_PX) return
+    if (held.bulge === null && travelled <= clickSlop()) return
     // A ray that misses the plane keeps the last bulge.
     level.constant = -top
     if (!event.ray.intersectPlane(level, hit)) return

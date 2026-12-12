@@ -20,9 +20,8 @@ import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from './shape'
+import { clickSlop } from '../../core/pointer'
 
-/** A left press that travelled further than this was a drag, not a click. */
-const CLICK_SLOP_PX = 4
 const NODE_RADIUS = 0.12
 const CURSOR_RADIUS = 0.07
 /** above the floors, so the preview is never hidden under them */
@@ -103,7 +102,7 @@ export function FloorTool() {
       ctrl.current = event.nativeEvent.ctrlKey
     },
     onClick: (point, event) => {
-      if (event.delta > CLICK_SLOP_PX) return
+      if (event.delta > clickSlop()) return
       ctrl.current = event.nativeEvent.ctrlKey
       // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
       const snapped = snap(point, event.nativeEvent.ctrlKey)
