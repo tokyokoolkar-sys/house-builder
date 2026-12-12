@@ -5,6 +5,8 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { specProblem } from '../openings/placement'
+import { overLimit, overLimitText } from '../openings/limit'
+import { addOpening } from './testDocs'
 import { raisedRuns } from '../roofs/raised'
 import { GABLE_ENDS, roofGeometry } from '../roofs/roofGeometry'
 import { roofSurfaceAt } from '../roofs/surface'
@@ -166,6 +168,21 @@ describe('an opening in the raised part (SPEC v15 rule 18)', () => {
     // Under the ridge the wall reaches about 4.1 m; at the window's sides a little less.
     expect(lowestTopOver(top, 1.2, 1.8)).toBeGreaterThan(3.85)
     expect(specProblem(doc, 'e', window(3.1, 0.7), 1.5)).toBeNull()
+  })
+
+  it('reads no over-limit in the raised part; one poking above the roof line still does', () => {
+    const doc = raise(house(), 'e')
+    addOpening(doc, 'low', 'e', 1.5, 'windowSmall')
+    Object.assign(doc.openings.low, window(3.1, 0.7))
+    expect(overLimit(doc, doc.openings.low)).toBeNull()
+    expect(overLimitText(doc, doc.openings.low)).toBeNull()
+    Object.assign(doc.openings.low, window(3.4, 0.7))
+    expect(overLimit(doc, doc.openings.low)).toBeGreaterThan(3.8)
+    expect(overLimitText(doc, doc.openings.low)).toMatch(/^Too tall here/)
+    // Off the raise, the wall's own top rules again.
+    delete doc.walls.e.toRoof
+    Object.assign(doc.openings.low, window(3.1, 0.7))
+    expect(overLimit(doc, doc.openings.low)).toBe(WALL_HEIGHT)
   })
 
   it('is refused where it would poke above the roof line', () => {

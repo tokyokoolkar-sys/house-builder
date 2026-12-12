@@ -60,7 +60,7 @@ export type OpeningPreset = 'door' | 'doubleDoor' | 'windowSmall' | 'windowTall'
 export type OpeningFill = 'none' | 'door' | 'doubleDoor' | 'glass'
 /** glass only: wooden frame and ledge, or a thin black steel frame without a ledge */
 export type WindowStyle = 'classic' | 'modern'
-export type RoofStyle = 'flat' | 'gable' | 'cone' | 'hip' | 'shed' | 'butterfly' // v15: hip, shed and butterfly (track F draws them as a gable until then)
+export type RoofStyle = 'flat' | 'gable' | 'cone' | 'hip' | 'shed' | 'butterfly' // v15: hip, shed and butterfly (SPEC v15 rules 13–15)
 export type ColumnSection = 'square' | 'round'
 
 /** A storey. Levels stack in doc order, ground first; each stands on the top of the one below. */

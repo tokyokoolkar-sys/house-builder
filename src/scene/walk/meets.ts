@@ -18,6 +18,7 @@ import { flightTreads } from '../../features/stairs/stairGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
 import { wallBands } from '../../features/walls/joins'
+import { raisedTop } from '../../features/walls/toRoof'
 import { roomsFor } from '../../features/walls/useRooms'
 import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
 import { area, overlaps, type Area } from './plan'
@@ -202,7 +203,7 @@ function wallParts(view: HouseDoc, surfaces: readonly Solid[], cuts: readonly Cu
     // The strip under a raised sill is wall on screen, cut as the wall is; what a cut leaves of it is still a step.
     for (const doorway of doorways) if (doorway.opening.sill > 1e-6) steps.push(...cutSolid(threshold(wall, bottom, doorway), cuts))
     for (const band of bands.get(wall.id) ?? []) {
-      for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom)) {
+      for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom, band === bands.get(wall.id)?.at(-1) ? raisedTop(view, wall) : null)) {
         for (const part of cutSolid(solid(prism.corners, bottom + prism.bottom, bottom + prism.top), cuts)) {
           if (part.under && part.top - bottom <= STEP_UP + 1e-9) steps.push(part)
           else blockers.push(part)
