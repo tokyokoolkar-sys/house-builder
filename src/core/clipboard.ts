@@ -25,7 +25,8 @@ export type Parsed = { clip: Clip } | { opening: LoneOpening }
 /** Since v10 the clipboard can hold free shapes, which only a version 7 save has. */
 // v15: the clip carries railings, so it is written as a version 11 save's parts are (a clip is read the same way).
 // v16: and as a version 12 save's are (openings with shapes, walls with facades, shapes with joins).
-const HEADER = { houseBuilderClip: 1, docVersion: 12 } as const
+// v17: and as a version 13 save's are (roofs with ceilings, beams, mansard breaks and dormers, walls low).
+const HEADER = { houseBuilderClip: 1, docVersion: 13 } as const
 const NOTHING = 'Nothing to paste'
 /** No wall is this tall, so no pasted door or window needs to be. */
 const MAX_PASTED_HEIGHT = 100

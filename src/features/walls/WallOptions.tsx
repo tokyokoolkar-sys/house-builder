@@ -16,6 +16,7 @@ import { heightRange, heightText, setWallHeight, shownHeight, steppedHeight } fr
 import { setWallThickness, THICKNESS_PICKS } from './thickness'
 import { type DrawOn, useWallSettings } from './wallSettings'
 import { StandsAt } from './StandsAt'
+import { LowWallOptions } from './LowWallOptions'
 import { pitchedRoofsOf, roofCoversWall } from './toRoof'
 import { arcOf } from './arc'
 import { FACADE } from '../../core/constants'
@@ -201,6 +202,7 @@ export function SelectedWallOptions() {
           onStep={(direction) => setWallHeight(wall.id, steppedHeight(doc, wall, direction))}
         />
       </OptionGroup>
+      <LowWallOptions wall={wall} />
       <StandsAt value={bottomOf(wall)} onCommit={(base) => setBase('wall', wall.id, base)} />
       {/* v15: offered where a pitched roof of the wall's level covers it, and kept while on (SPEC v15 rule 17). */}
       {wall.toRoof || roofCoversWall(doc, wall) || (arcOf(wall) && pitchedRoofsOf(doc, wall).length > 0) ? (

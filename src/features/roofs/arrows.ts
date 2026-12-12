@@ -78,7 +78,7 @@ function eavePoint(roof: RoofShape, i: number, along: number, support?: number):
  */
 function eaveHeight(roof: RoofShape, base: number, x: number, z: number): number {
   const style = drawnStyle(roof)
-  if (style === 'shed' || style === 'butterfly' || style === 'hip') return pitchedEaveHeight(roof, base, { x, z })
+  if (style === 'shed' || style === 'butterfly' || style === 'hip' || style === 'mansard') return pitchedEaveHeight(roof, base, { x, z })
   if (style !== 'gable') return style === 'flat' ? base + roof.slabThickness : base
   const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
   const { ridgeAcross, ridgeHeight } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)

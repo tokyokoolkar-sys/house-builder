@@ -234,6 +234,8 @@ function placeOutline<T extends { nodes: Vec2[] }>(shape: T, placement: Placemen
 
 function placeRoof(roof: RoofShape, placement: Placement): RoofShape {
   const placed = placeOutline(roof, placement, ['bulges', 'overhangs'])
+  // v17: a dormer stands where the roof's plan puts it, so it moves, turns and mirrors with the roof.
+  if (roof.dormers) placed.dormers = roof.dormers.map((d) => ({ ...d, at: placePoint(d.at, placement) }))
   if (!placement.mirror) return placed
   // v15: a shed's high side follows its edge, which the mirror renumbers as it does the overhangs.
   if (roof.highEdge !== undefined) placed.highEdge = mod(-roof.highEdge, roof.nodes.length)
@@ -246,6 +248,12 @@ function placeRoof(roof: RoofShape, placement: Placement): RoofShape {
   const centre = placePoint(before.centre, { ...placement, offset: undefined })
   const faced = (sideA.x - centre.x) * -after.across.x + (sideA.z - centre.z) * -after.across.z
   return faced > 0 ? placed : { ...placed, pitchDeg: roof.pitchDegB, pitchDegB: roof.pitchDeg }
+}
+
+/** v17: a paste or duplicate gives each of its roof's dormers a new id, as the roof gets one; a move keeps them. */
+function withDormerIds(roof: RoofShape, fresh: boolean): RoofShape {
+  if (!fresh || !roof.dormers) return roof
+  return { ...roof, dormers: roof.dormers.map((d) => ({ ...d, id: crypto.randomUUID() })) }
 }
 
 function placeStair(stair: Stair, placement: Placement): Stair {
@@ -448,7 +456,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   const problem =
     add('floors', (f) => placeOutline(f, placement, [])) ??
     add('voids', (v) => placeOutline(v, placement, [])) ??
-    add('roofs', (r) => placeRoof(r, placement)) ??
+    add('roofs', (r) => withDormerIds(placeRoof(r, placement), options.freshIds === true)) ??
     add('columns', (c) => ({ ...c, at: placePoint(c.at, placement) })) ??
     // v15: a railing is an open line, so a mirror keeps its order of points (not a closed outline's winding).
     add('railings', (r) => ({ ...r, nodes: r.nodes.map((p) => placePoint(p, placement)) })) ??

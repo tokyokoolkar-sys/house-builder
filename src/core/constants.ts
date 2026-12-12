@@ -1,6 +1,7 @@
 import type {
   ColumnSection,
   CutawayMode,
+  DormerStyle,
   FloorFinishKind,
   FreeShapeKind,
   FacadeKind,
@@ -245,7 +246,7 @@ export const BAND_MAX = 2
 export const BAND_STEP = 0.1
 export const BAND_DEFAULT = 1
 
-export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable', 'cone', 'hip', 'shed', 'butterfly'] // v15: the last three from v11
+export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable', 'cone', 'hip', 'shed', 'butterfly', 'mansard'] // v15: the last three from v11; v17: mansard from v13
 export const ROOF_PITCH_MIN = 15
 export const ROOF_PITCH_MAX = 60
 export const ROOF_PITCH_DEFAULT = 35
@@ -257,6 +258,35 @@ export const ROOF_BASE_OFFSET_MAX = 1
 export const ROOF_SLAB_DEFAULT = 0.2
 export const ROOF_SLAB_MIN = 0.1
 export const ROOF_SLAB_MAX = 0.5
+// v17: inside the rooms, low walls, mansards and dormers (SPEC v17 rules 1–12). Lengths in metres.
+/** a low wall's top is at least this above its floor (rule 8) */
+export const LOW_WALL_MIN = 0.3
+/** a wall lower than this is not a wall for "Railing on free edges" (rule 10) */
+export const LOW_WALL_RAILING = 0.9
+/** beams under a pitched roof's underside: centre to centre, and the rafter's width (its depth is twice it) (rule 6) */
+export const BEAM_SPACING_MIN = 0.3
+export const BEAM_SPACING_MAX = 2
+export const BEAM_SPACING_DEFAULT = 0.6
+export const BEAM_SIZE_MIN = 0.04
+export const BEAM_SIZE_MAX = 0.3
+export const BEAM_SIZE_DEFAULT = 0.08
+/** a mansard: the steep lower slope's pitch, the shallow upper one's, and the break's height above the wall line (rule 11) */
+export const MANSARD_PITCH_MAX = 75
+export const MANSARD_LOWER_DEFAULT = 70
+export const MANSARD_UPPER_DEFAULT = 20
+export const MANSARD_BREAK_MIN = 0.3
+export const MANSARD_BREAK_MAX = 6
+export const MANSARD_BREAK_DEFAULT = 1.8
+/** a mansard's overhang is at most this, so the steep slope stays under the break (rule 11) */
+export const MANSARD_OVERHANG_MAX = 0.1
+/** a dormer's front width, and its front's height from the foot to the eave (rule 12) */
+export const DORMER_WIDTH_MIN = 0.6
+export const DORMER_WIDTH_MAX = 4
+export const DORMER_WIDTH_DEFAULT = 1.4
+export const DORMER_FRONT_MIN = 0.6
+export const DORMER_FRONT_MAX = 3
+export const DORMER_FRONT_DEFAULT = 1.3
+export const DORMER_STYLES: readonly DormerStyle[] = ['gable', 'shed']
 
 export const COLUMN_SECTIONS: readonly ColumnSection[] = ['square', 'round']
 export const COLUMN_WIDTH_DEFAULT = 0.2

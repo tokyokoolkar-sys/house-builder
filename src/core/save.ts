@@ -38,6 +38,20 @@ import {
   WALL_HEIGHT,
   WALL_THICKNESS,
   WINDOW_STYLES,
+  BEAM_SIZE_MAX,
+  BEAM_SIZE_MIN,
+  BEAM_SPACING_MAX,
+  BEAM_SPACING_MIN,
+  DORMER_FRONT_MAX,
+  DORMER_FRONT_MIN,
+  DORMER_STYLES,
+  DORMER_WIDTH_MAX,
+  DORMER_WIDTH_MIN,
+  LOW_WALL_MIN,
+  MANSARD_BREAK_MAX,
+  MANSARD_BREAK_MIN,
+  ROOF_PITCH_MAX,
+  ROOF_PITCH_MIN,
 } from './constants'
 import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
@@ -48,6 +62,8 @@ import { useHouse } from './store'
 import type {
   ColorRef,
   Column,
+  Dormer,
+  DormerStyle,
   Facade,
   FacadeKind,
   Finish,
@@ -65,6 +81,7 @@ import type {
   Repeat,
   RepeatMember,
   RoofShape,
+  RoofStyle,
   RoomFinish,
   ShapeAttach,
   ShapeSize,
@@ -344,6 +361,15 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     const height = number(f.height, `${path}.height`)
     read.height = context.version < 5 ? slabbedHeight(height, read.levelId, context.levels) : height
   }
+  // v17 (since v13): a low wall is lower than its level, so it takes no height, heightTo or toRoof; its top is pulled
+  // into LOW_WALL_MIN..its level's wall height.
+  if (context.version >= 13 && f.low !== undefined) {
+    const level = context.levels.find((l) => l.id === read.levelId)!
+    read.low = Math.min(level.height, Math.max(LOW_WALL_MIN, number(f.low, `${path}.low`)))
+    delete read.height
+    delete read.heightTo
+    delete read.toRoof
+  }
   return read
 }
 
@@ -403,6 +429,85 @@ function highEdge(value: unknown, path: string, edges: number): number | undefin
   return (value as number) < edges ? (value as number) : undefined
 }
 
+/** v17 (since v13): a value within [min, max] (with a hair's slack), as a dormer's or beam's size must be. */
+const within = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && value >= min - 1e-9 && value <= max + 1e-9
+
+/** v17: a finish read, or undefined when it is not one; a beam with a bad finish is dropped, not refused. */
+function finishOrUndefined<K extends string>(value: unknown, kinds: readonly K[]): Finish<K> | undefined {
+  try {
+    return finish(value, kinds, 'finish')
+  } catch {
+    return undefined
+  }
+}
+
+/** v17: a roof's beams, or none: a spacing, size or finish out of its limits drops the whole set. */
+function beams(value: unknown): RoofShape['beams'] | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const b = value as Fields
+  if (!within(b.spacing, BEAM_SPACING_MIN, BEAM_SPACING_MAX) || !within(b.size, BEAM_SIZE_MIN, BEAM_SIZE_MAX)) return undefined
+  const trim = finishOrUndefined(b.finish, TRIM_FINISH_KINDS)
+  return trim ? { spacing: b.spacing, size: b.size, finish: trim } : undefined
+}
+
+/** v17: one dormer; one whose id, style or size is not valid is dropped (SPEC v17 rule 3), not refused. */
+function dormer(value: unknown, path: string): Dormer | undefined {
+  const f = object(value, path)
+  if (typeof f.id !== 'string' || !DORMER_STYLES.includes(f.style as DormerStyle)) return undefined
+  if (
+    !within(f.width, DORMER_WIDTH_MIN, DORMER_WIDTH_MAX) ||
+    !within(f.frontHeight, DORMER_FRONT_MIN, DORMER_FRONT_MAX) ||
+    !within(f.pitchDeg, ROOF_PITCH_MIN, ROOF_PITCH_MAX)
+  ) {
+    return undefined
+  }
+  return {
+    id: f.id,
+    at: point(f.at, `${path}.at`),
+    width: f.width,
+    frontHeight: f.frontHeight,
+    style: f.style as DormerStyle,
+    pitchDeg: f.pitchDeg,
+    windowStyle: oneOf(f.windowStyle, WINDOW_STYLES, `${path}.windowStyle`),
+    panes: panes(f.panes, `${path}.panes`),
+    finish: wallFinish(f.finish, `${path}.finish`),
+    roofFinish: finish(f.roofFinish, ROOF_FINISH_KINDS, `${path}.roofFinish`),
+  }
+}
+
+/** v17: a roof's dormers that are valid; a roof with none has no key. */
+function dormerList(value: unknown, path: string): Dormer[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) fail(path, 'a list')
+  const kept = value.flatMap((item, i) => {
+    const one = dormer(item, `${path}.${i}`)
+    return one ? [one] : []
+  })
+  return kept.length ? kept : undefined
+}
+
+/** v17 (since v13): a roof's ceiling, its finish, beams, mansard break and dormers; each is left out when absent or not valid. */
+function roofV13(f: Fields, path: string, style: RoofStyle): Partial<RoofShape> {
+  const read: Partial<RoofShape> = defined({
+    ceiling: f.ceiling === 'flat' ? ('flat' as const) : undefined,
+    ceilingFinish: optional(f.ceilingFinish, (v) => wallFinish(v, `${path}.ceilingFinish`)),
+    beams: beams(f.beams),
+    // A break is only a mansard's; pulled into its limits, as a height is.
+    breakHeight:
+      style === 'mansard'
+        ? optional(f.breakHeight, (v) => Math.min(MANSARD_BREAK_MAX, Math.max(MANSARD_BREAK_MIN, number(v, `${path}.breakHeight`))))
+        : undefined,
+  })
+  const dormers = dormerList(f.dormers, `${path}.dormers`)
+  if (dormers) read.dormers = dormers
+  return read
+}
+
+/** v17: the styles a save of each version may name; mansard is from v13, as the others came in v10 and v11. */
+const ROOF_STYLES_V12: readonly RoofStyle[] = ROOF_STYLES.filter((style) => style !== 'mansard')
+const roofStyles = (version: number): readonly RoofStyle[] => (version >= 13 ? ROOF_STYLES : version >= 11 ? ROOF_STYLES_V12 : ROOF_STYLES_V10)
+
 /** Since v5 a roof's slopes and ends have finishes; before, the look every roof had. */
 function roofFinishes(
   f: Fields,
@@ -447,7 +552,7 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
   if (!Array.isArray(f.bulges) || f.bulges.length !== nodes.length) fail(bulgesPath, 'a list with one number per point')
   const bulges = f.bulges.map((b, i) => number(b, `${bulgesPath}.${i}`))
   if (nodes.length === 2 && bulges.some((b) => b === 0)) fail(bulgesPath, 'two curved edges when there are only 2 points')
-  const style = oneOf(f.style, version >= 11 ? ROOF_STYLES : ROOF_STYLES_V10, `${path}.style`)
+  const style = oneOf(f.style, roofStyles(version), `${path}.style`)
   const pitchDeg = number(f.pitchDeg, `${path}.pitchDeg`)
   return {
     id,
@@ -464,6 +569,8 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
     ...roofFinishes(f, path, version, style),
     // v15: a shed's high edge, from v11.
     ...(version >= 11 ? defined({ highEdge: highEdge(f.highEdge, `${path}.highEdge`, nodes.length) }) : {}),
+    // v17: a ceiling, beams, a mansard's break and dormers, from v13.
+    ...(version >= 13 ? roofV13(f, path, style) : {}),
     ...shownFlags(f, path, version),
   }
 }
@@ -786,6 +893,7 @@ function customColors(value: unknown): string[] {
  * pitch for each gable slope; older roofs have the one overhang on every edge and one pitch.
  * Since v7 there are free shapes; older houses have none. Since v10 (SPEC v14) an object can be hidden or locked.
  * Since v12 (SPEC v16) openings have shapes and rises, walls facades, and shapes joins; older ones have none.
+ * Since v13 (SPEC v17) roofs have a ceiling, beams, a mansard break and dormers, and walls a low height; older ones have none.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -802,9 +910,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 9 &&
     version !== 10 &&
     version !== 11 &&
-    version !== 12
+    version !== 12 &&
+    version !== 13
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 or 13')
   const docLevels = levels(doc.levels, version)
   // v13: the levels go up in order of their base, never two at one height.
   docLevels.forEach((level, i) => {
@@ -839,7 +948,7 @@ function readDoc(value: unknown): HouseDoc {
     }
   })
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 12,
+    version: 13,
     levels: docLevels,
     walls,
     openings,

@@ -43,7 +43,7 @@ export function fieldsFor(style: RoofStyle): (FieldSpec & { key: FieldKey })[] {
   const keys: FieldKey[] =
     style === 'flat'
       ? ['overhang', 'baseOffset', 'slabThickness']
-      : style === 'cone' || style === 'shed' || style === 'hip'
+      : style === 'cone' || style === 'shed' || style === 'hip' || style === 'mansard'
         ? ['overhang', 'baseOffset', 'pitchDeg']
         : ['overhang', 'baseOffset', 'pitchDeg', 'pitchDegB']
   return keys.map((key) => ({
