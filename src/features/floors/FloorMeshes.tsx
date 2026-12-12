@@ -136,6 +136,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const selected = useUI((s) => s.selection?.kind === 'floor' && s.selection.id === floor.id)
   const selecting = useUI((s) => s.tool === 'select') && relation !== 'above'
   const painting = useUI((s) => s.tool === 'paint')
+  // The measure tool reads its own rays against the floor (SPEC v14 rule 12); the floor's clicks stay the select tool's.
+  const measuring = useUI((s) => s.tool === 'measure') && relation !== 'above'
   const holes = useStairHoles(floor.levelId)
   const rooms = useRooms(floor.levelId)
   // Chalk (SlabMesh's own) until the level's slab edge is set.
@@ -171,7 +173,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const surface: Surface = {
     onClick: selecting ? select : undefined,
     // Always passed, so that an inert floor can become pickable again.
-    raycast: selecting || painting ? Mesh.prototype.raycast : noRaycast,
+    raycast: selecting || painting || measuring ? Mesh.prototype.raycast : noRaycast,
   }
 
   return (

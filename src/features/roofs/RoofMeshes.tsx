@@ -111,8 +111,8 @@ const MemoRoofMesh = memo(
 function LevelRoof({ roof }: { roof: RoofShape }) {
   const place = useLevelPlace(roof.levelId)
   const underLevel = useHouse((s) => hasLevelAbove(s.doc, roof.levelId))
-  // Below the active level a roof answers only the select tool and the brush.
-  const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
+  // Below the active level a roof answers only the select tool, the brush, and the measure tool's rays (SPEC v14 rule 12).
+  const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint' || s.tool === 'measure')
   const hidden = useIsHidden('roof', roof)
   const plan = useUI((s) => s.cameraMode === 'plan')
   if (place.relation === 'above' || hidden || plan) return null
