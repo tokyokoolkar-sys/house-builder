@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { Railing } from '../../core/types'
 import { commitRailingEdit, moveWhole, movePoint, useRailingEditDraft } from './railingDrag'
@@ -11,7 +12,7 @@ const railing: Railing = {
   nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 2 }],
   kind: 'bars',
   height: 1,
-  finish: { kind: 'steel', color: 'graphite' } as Railing['finish'],
+  finish: DEFAULT_FINISH.steel(),
 }
 
 beforeEach(() => {

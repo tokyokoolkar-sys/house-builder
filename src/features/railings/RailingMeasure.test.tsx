@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
@@ -19,7 +20,7 @@ beforeEach(() => {
   useHouse.getState().load({
     ...emptyDoc(),
     railings: {
-      r: { id: 'r', levelId: GROUND_LEVEL_ID, nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }], kind: 'solid', height: 1, finish: { kind: 'steel', color: 'graphite' } as never },
+      r: { id: 'r', levelId: GROUND_LEVEL_ID, nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }], kind: 'solid', height: 1, finish: DEFAULT_FINISH.steel() },
     },
   })
   useUI.setState({ tool: 'measure', editing: false, selection: null, toasts: [], objectSnap: false })
