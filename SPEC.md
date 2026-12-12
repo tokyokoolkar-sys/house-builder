@@ -922,13 +922,15 @@ Words: an opening's **shape** is its outline on the wall: rect (as before), **ar
 12. **Wall card, per side:** "Facade: None / Louvres ↕ / Louvres ↔ / Screen / Boards", then Gap, Depth, Size, Spacing (− / + and typed), finish, and "Over openings" for louvres. Sides are named the way the card names the finish sides today.
 13. **As drawn:** the layer stands `gap` in front of that face, along the face's whole length, from the wall's bottom (base) to its own top (an "Up to roof" wall: its own top in v16). *Louvres ↕*: vertical fins `size` wide and `depth` deep every `spacing`; *Louvres ↔*: horizontal fins the same way; *Boards*: horizontal boards `size` high, `depth` thick, every `spacing`; *Screen*: one panel `size` thick with round holes on a `spacing` grid (holes may be a texture with alpha test, not geometry). Members are instanced (one draw call per wall side). The layer skips the wall's openings (a clear rectangle around each opening's bounding box), except louvres with "Over openings" on. On a curved wall vertical fins stand along the arc and the other kinds follow it.
 14. **Follows its wall:** hidden, locked, copied, split, healed, mirrored, repeated and deleted with it. Paint paints it like a frame. Measure hits it; Plan and Elevation draw it.
-15. **Walker:** each run of the layer (between skipped openings, or the whole face with "Over openings") stops the walker as one box `gap + depth` deep from the face, from the wall's bottom to its top.
+15. **Walker:** each run of the layer (between skipped openings, or the whole face with "Over openings") stops the walker as one box `gap + depth` deep from the face (a screen: `gap + size`, its panel's thickness), from the wall's bottom to its top.
 
 ### Joining shapes (track J)
 
 16. **"Join"** on the card when two or more solid free shapes on one level are selected (none in a repeat): one undo step that gives them one fresh `join` id and the first selected shape's finish. Cut shapes are never joined (the button stays off with "Cut shapes can't be joined" as its title).
 17. **Members** select together (clicking any member selects all of them), move, turn, copy, delete, hide and lock together, and draw as one manifold union with one finish (painting paints them all). Cut shapes cut the union as they cut solids. A failed union (manifold throws) draws the members apart with the red edge, as a failed cut does. Setting a member to Cut takes it out of the join. The walker and Measure use the members as they are.
 18. **"Break apart"** on a joined shape's card removes the tag from every member (one undo step). Deleting members down to one drops the tag.
+
+Decided after review (advisor, for the user): an edit that makes an end stop being a corner end (a wall deleted, a wall drawn into the corner, a heal) pulls every opening that ended there back to OPENING_END_MARGIN in the same commit; an opening within 1 mm of a wall end counts as ending exactly there (a group turn's rounding never brings the corner post back); an arch with no stored rise stays a semicircle when resized until Rise is edited; a round door in a file loads as rect; a join is identified by (id, level).
 
 Known limits for the user's end test: a facade layer has no return round a corner, cut shapes do not cut it, and it runs past T-junctions.
 
