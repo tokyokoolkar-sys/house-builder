@@ -1,5 +1,6 @@
-// The saved railings. Under the select tool a click selects one; under the measure tool its parts can be hit. Each
-// railing is drawn with one InstancedMesh per part: steel (posts, bars, top rail), glass, and a solid body.
+// The saved railings, copies included (a repeat's copies are in the view). Under the select tool a click selects one; under
+// the measure tool its parts can be hit. Each railing's parts are drawn as InstancedMeshes, one per part and size, so a
+// textured finish lays its texture in metres (SPEC v15 rule 7, as columns do).
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Euler, Vector3 } from 'three'
@@ -8,51 +9,69 @@ import { pickData } from '../../core/pick'
 import { useView } from '../../core/view'
 import type { Railing } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { surfaceMaterial } from '../finishes/materials'
 import { useIsHidden } from '../../core/visibility'
+import { surfaceMaterial } from '../finishes/materials'
+import { metricUVs } from '../finishes/uv'
 import { railingBoxes, type RailingBox } from './railingGeometry'
 
 const noRaycast = () => null
-const UNIT = new BoxGeometry(1, 1, 1)
 /** the clear glass the openings use */
 const GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, transparent: true, opacity: 0.35, depthWrite: false })
 const MATRIX = new Matrix4()
 const QUAT = new Quaternion()
 const EULER = new Euler()
 const POS = new Vector3()
-const SCALE = new Vector3()
+const UNIT = new Vector3(1, 1, 1)
 
-interface PartProps {
+/** The boxes of one part that share a size: one InstancedMesh, with its geometry laid in metres. */
+interface SizedGroup {
+  key: string
+  length: number
+  height: number
+  thickness: number
   boxes: RailingBox[]
-  part: RailingBox['part']
+}
+
+function groupBySize(boxes: readonly RailingBox[]): SizedGroup[] {
+  const groups = new Map<string, SizedGroup>()
+  for (const b of boxes) {
+    const key = [b.length, b.height, b.thickness].map((v) => v.toFixed(6)).join('|')
+    const group = groups.get(key) ?? { key, length: b.length, height: b.height, thickness: b.thickness, boxes: [] }
+    group.boxes.push(b)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+interface SizedProps {
+  group: SizedGroup
   base: number
   material: MeshStandardMaterial
   pickable: boolean
   railingId: string
+  part: RailingBox['part']
 }
 
-/** One part of a railing: every box of that part as an instance. */
-function RailingPart({ boxes, part, base, material, pickable, railingId }: PartProps) {
-  const list = useMemo(() => boxes.filter((b) => b.part === part), [boxes, part])
+/** Every box of one size, as instances of one geometry. */
+function SizedInstances({ group, base, material, pickable, railingId, part }: SizedProps) {
   const ref = useRef<InstancedMesh>(null)
+  const geometry = useMemo(() => metricUVs(new BoxGeometry(group.length, group.height, group.thickness)), [group.length, group.height, group.thickness])
+  useLayoutEffect(() => () => geometry.dispose(), [geometry])
   useLayoutEffect(() => {
     const mesh = ref.current
     if (!mesh) return
-    list.forEach((b, i) => {
+    group.boxes.forEach((b, i) => {
       QUAT.setFromEuler(EULER.set(0, b.yaw, 0))
       POS.set(b.x, base + b.y, b.z)
-      SCALE.set(b.length, b.height, b.thickness)
-      mesh.setMatrixAt(i, MATRIX.compose(POS, QUAT, SCALE))
+      mesh.setMatrixAt(i, MATRIX.compose(POS, QUAT, UNIT))
     })
     mesh.instanceMatrix.needsUpdate = true
     mesh.computeBoundingSphere()
-  }, [list, base])
-  if (list.length === 0) return null
+  }, [group, base])
   return (
     <instancedMesh
-      key={list.length}
       ref={ref}
-      args={[UNIT, material, list.length]}
+      args={[geometry, material, group.boxes.length]}
       castShadow={part !== 'glass'}
       receiveShadow
       raycast={pickable ? undefined : noRaycast}
@@ -73,11 +92,18 @@ function RailingView({ railing, pickable, selecting }: { railing: Railing; picka
   }
   if (place.relation === 'above' || hidden) return null
   const steel = surfaceMaterial('trim', railing.finish)
+  const parts: { part: RailingBox['part']; material: MeshStandardMaterial }[] = [
+    { part: 'steel', material: steel },
+    { part: 'glass', material: GLASS },
+    { part: 'body', material: steel },
+  ]
   return (
     <group onClick={selecting ? select : undefined}>
-      <RailingPart boxes={boxes} part="steel" base={base} material={steel} pickable={pickable} railingId={railing.id} />
-      <RailingPart boxes={boxes} part="glass" base={base} material={GLASS} pickable={pickable} railingId={railing.id} />
-      <RailingPart boxes={boxes} part="body" base={base} material={steel} pickable={pickable} railingId={railing.id} />
+      {parts.map(({ part, material }) =>
+        groupBySize(boxes.filter((b) => b.part === part)).map((group) => (
+          <SizedInstances key={part + group.key} group={group} base={base} material={material} pickable={pickable} railingId={railing.id} part={part} />
+        )),
+      )}
     </group>
   )
 }
@@ -98,4 +124,3 @@ export function RailingMeshes() {
     </>
   )
 }
-
