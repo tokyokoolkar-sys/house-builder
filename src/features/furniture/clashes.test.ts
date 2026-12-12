@@ -29,17 +29,34 @@ describe('clashesOf', () => {
     expect([...clashesOf(doc, 'ground').dropped.get('bed')!]).toEqual(['left'])
   })
 
-  it('reds a WC front zone facing a door 0.5 m away, and one 0.7 m away only for the door', () => {
-    // The WC stands in the door's passage, so its side zones are red too.
+  it('reds a WC front zone 0.4 m from the door wall, for the wall it meets', () => {
+    // Its zone (0.61) reaches into the wall; its body also stands in the door's passage (0.9 out from the face).
     const doc = addOpening(room(), 'door', 'n', 2)
-    put(doc, 'wc', 'wc', { x: 2, z: 2.925 - 0.5 - 0.35 })
-    expect(red(doc).zones.wc).toContain('front')
-    const far = addOpening(room(), 'door', 'n', 2)
-    put(far, 'wc', 'wc', { x: 2, z: 2.925 - 0.7 - 0.35 })
-    expect(red(far).zones.wc).toContain('front')
+    put(doc, 'wc', 'wc', { x: 2, z: 2.925 - 0.4 - 0.35 })
+    expect(red(doc).zones.wc).toEqual(['front'])
+    expect(red(doc).bodies).toEqual(['wc'])
+    // The same without the door: the wall alone makes the zone red.
     const noDoor = room()
-    put(noDoor, 'wc', 'wc', { x: 2, z: 2.925 - 0.7 - 0.35 })
-    expect(red(noDoor)).toEqual(clear)
+    put(noDoor, 'wc', 'wc', { x: 2, z: 2.925 - 0.4 - 0.35 })
+    expect(red(noDoor)).toEqual({ bodies: [], zones: { wc: ['front'] } })
+  })
+
+  it('does not red a WC whose front zone is in a door passage but meets no wall', () => {
+    // Its front 0.95 m from the door wall: the body is clear of the passage (0.9), the zone reaches into it, not the wall.
+    const doc = addOpening(room(), 'door', 'n', 2)
+    put(doc, 'wc', 'wc', { x: 2, z: 2.925 - 0.95 - 0.35 })
+    expect(red(doc)).toEqual(clear)
+  })
+
+  it('reds a wardrobe standing in a doorway passage, tuck pieces too, but not by a window', () => {
+    const doc = addOpening(room(), 'door', 'n', 2)
+    put(doc, 'wardrobe', 'wardrobe', { x: 2, z: 2.925 - 0.3 }, { rotationDeg: 180 })
+    put(doc, 'chair', 'dining-chair', { x: 2, z: 2.925 - 0.25 - 0.6 })
+    expect(red(doc).bodies).toEqual(['chair', 'wardrobe'])
+    // A window wall has no passage.
+    const window = addOpening(room(), 'window', 'n', 2, 'windowSmall')
+    put(window, 'wardrobe', 'wardrobe', { x: 2, z: 2.925 - 0.3 }, { rotationDeg: 180 })
+    expect(red(window)).toEqual(clear)
   })
 
   it('takes a wall cabinet over a run as no clash', () => {
