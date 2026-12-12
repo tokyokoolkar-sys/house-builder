@@ -142,7 +142,8 @@ describe('the smallest lot', () => {
 
 describe('old houses', () => {
   it('draw every floor from exactly the outline they had: nodes, flush outline, pits and lot reach', () => {
-    for (const [name, doc] of Object.entries(referenceHouses()) as [string, HouseDoc][]) {
+    // v19 is new and holds bent floor edges (SPEC v19 rule 6); it is not an old house, and its own tests are in dev/v19House.test.
+    for (const [name, doc] of Object.entries(referenceHouses()).filter(([name]) => name !== 'v19') as [string, HouseDoc][]) {
       for (const f of Object.values(doc.floors)) {
         expect(floorOutline(f), name).toBe(f.nodes)
         expect(drawnOutline(doc, f), name).toEqual(flushOutline(doc, f.levelId, f.nodes))

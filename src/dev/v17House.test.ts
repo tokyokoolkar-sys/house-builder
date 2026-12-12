@@ -13,10 +13,9 @@ describe('the v17 reference house', () => {
   const beamed = roofs.find((r) => r.beams)!
   const ceiled = roofs.find((r) => r.ceiling === 'flat')!
 
-  it('comes right before v18, the last', () => {
+  it('comes right before v18', () => {
     const keys = Object.keys(referenceHouses())
-    expect(keys.at(-2)).toBe('v17')
-    expect(keys.at(-1)).toBe('v18')
+    expect(keys[keys.indexOf('v17') + 1]).toBe('v18')
   })
 
   it('saves and loads as the same document', () => {
@@ -43,14 +42,14 @@ describe('the v17 reference house', () => {
     expect(fittedDormers(beamed)).toHaveLength(1)
   })
 
-  it('has beams on house B’s gable, and none on the open ceiling of house C', () => {
+  it('has beams on house B�?Ts gable, and none on the open ceiling of house C', () => {
     expect(beamed).toMatchObject({ style: 'gable', beams: { spacing: 0.6, size: 0.08 } })
     expect(beamed.beams!.finish.kind).toBe('wood')
     expect(beamed.ceiling).toBeUndefined()
     expect(ceiled.beams).toBeUndefined()
   })
 
-  it('has a flat ceiling in wood on house C’s gable', () => {
+  it('has a flat ceiling in wood on house C�?Ts gable', () => {
     expect(ceiled).toMatchObject({ style: 'gable', ceiling: 'flat', ceilingFinish: { kind: 'wood' } })
   })
 
