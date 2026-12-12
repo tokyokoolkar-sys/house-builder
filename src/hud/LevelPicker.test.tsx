@@ -110,6 +110,17 @@ describe('the delete button with locked objects on the level', () => {
     expect(levelWithWalls(true)).toContain('Delete level · 2 locked')
   })
 
+  it('v18: counts a locked railing and a locked piece of furniture too', () => {
+    const built = emptyDoc()
+    built.levels.push({ id: 'l1', height: 2.7 })
+    built.railings.r = { id: 'r', levelId: 'l1', nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }], kind: 'bars', height: 1, finish: { kind: 'metal', color: 'ink' }, locked: true }
+    built.furniture.f = { id: 'f', levelId: 'l1', kind: 'desk', at: { x: 1, z: 1 }, rotationDeg: 0, width: 1.2, depth: 0.6, height: 0.75, locked: true }
+    useHouse.getState().load(built)
+    useUI.setState({ activeLevelId: 'l1' })
+    useLevelCard.setState({ open: { panel: 'card', levelId: 'l1' } })
+    expect(html(<LevelPicker />)).toContain('Delete level · 2 locked')
+  })
+
   it('reads "Delete level" when nothing on it is locked', () => {
     const markup = levelWithWalls(false)
     expect(markup).toContain('>Delete level</button>')

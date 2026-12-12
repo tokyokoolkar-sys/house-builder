@@ -25,6 +25,7 @@ import {
   undoIcon,
   viewIcon,
 } from './icons'
+import { ClearancesSwitch } from '../features/furniture/ClearancesSwitch'
 
 const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', roofOff: 'Roof off', cutaway: 'Cut', down: 'Down' }
 const CUTAWAY_NAMES: Record<CutawayMode, string> = {
@@ -313,6 +314,8 @@ function ViewButtons() {
           {cutawayIcons[cutaway]}
           <span aria-hidden="true">{CUTAWAY_LABELS[cutaway]}</span>
         </button>
+        {/* v18: the Clearances switch (track Z) */}
+        <ClearancesSwitch />
         <BlurButton />
         <GridButton />
         <ViewModeButton />

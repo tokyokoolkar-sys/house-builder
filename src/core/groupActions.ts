@@ -1,5 +1,6 @@
 // The group's actions (SPEC v8 Q13–Q18), shared by the gizmo, the group card and the clipboard.
 import { create } from 'zustand'
+import { furnitureCorners } from '../features/furniture/furniturePose'
 import { shapePlanCorners } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
 import { clipShapes, extractGroup, insertClip, isEmptyClip, type Clip, type InsertOptions, type Placement } from './group'
@@ -32,6 +33,8 @@ export function clipPoints(clip: Clip): Vec2[] {
     ...clip.stairs.flatMap((s) => stairCorners(clip, s)),
     ...clip.rooms.map((r) => r.at),
     ...clipShapes(clip).flatMap(shapePlanCorners),
+    // v18: a piece's body corners.
+    ...(clip.furniture ?? []).flatMap((f) => furnitureCorners(f)),
   ]
 }
 

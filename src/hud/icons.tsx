@@ -59,6 +59,12 @@ export const toolIcons: Record<ToolId, ReactNode> = {
       <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5zM4 8.5l8 4.5 8-4.5M12 13v7" />
     </Icon>
   ),
+  // v18: a sofa seen from the front: back, seat and arms, on short legs
+  furniture: (
+    <Icon>
+      <path d="M6 12V8h12v4M4 11h2v5h12v-5h2v6H4zM6 14h12M6 17v2M18 17v2" />
+    </Icon>
+  ),
   // v14: a ruler laid on the slant, with its marks
   measure: (
     <Icon>

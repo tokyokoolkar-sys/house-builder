@@ -5,7 +5,7 @@
 import { DEFAULT_FINISH } from '../core/finishes'
 import { emptyDoc } from '../core/doc'
 import { OPENING_PRESETS, ROOF_SLAB_DEFAULT, SHAPE_SIZE_MIN, WALL_HEIGHT } from '../core/constants'
-import type { Facade, FreeShape, HouseDoc, Id, OpeningPreset, RoofStyle, Side, Stair, Vec2 } from '../core/types'
+import type { Facade, Furniture, FurnitureKind, FreeShape, HouseDoc, Id, OpeningPreset, RoofStyle, Side, Stair, Vec2 } from '../core/types'
 import { levelBase } from '../core/levels'
 import { freeEdgeRailings } from '../features/railings/railingPlace'
 import { newRoof } from '../features/roofs/room'
@@ -16,6 +16,7 @@ import { insertWalls, type Segment } from '../features/walls/graph'
 import { fitDormer, newDormer } from '../features/roofs/dormerEdit'
 import { wallPresetShape } from '../features/shapes/wallSnap'
 import { samePoint } from '../features/walls/planar'
+import { newFurniture } from '../features/furniture/furnitureKinds'
 
 let counter = 0
 /** Stable ids, so a rebuilt house diffs cleanly against the committed one. */
@@ -423,8 +424,89 @@ function v17House(): HouseDoc {
   return doc
 }
 
+/** The wall of that level running through point p (not at its end), and where along it p is, 0..1 from its a end. */
+function wallThrough(doc: HouseDoc, levelId: Id, p: Vec2): { id: Id; along: number } {
+  for (const wall of Object.values(doc.walls)) {
+    if (wall.levelId !== levelId) continue
+    const [dx, dz] = [wall.b.x - wall.a.x, wall.b.z - wall.a.z]
+    const t = ((p.x - wall.a.x) * dx + (p.z - wall.a.z) * dz) / (dx * dx + dz * dz)
+    if (t <= 0 || t >= 1) continue
+    if (Math.hypot(wall.a.x + t * dx - p.x, wall.a.z + t * dz - p.z) < 1e-6) return { id: wall.id, along: t }
+  }
+  throw new Error(`no wall through ${p.x},${p.z}`)
+}
+
+/** A door (sill 0) in the wall through p, its middle at p. */
+function doorAt(doc: HouseDoc, levelId: Id, p: Vec2): void {
+  const { id, along } = wallThrough(doc, levelId, p)
+  opening(doc, id, 'door', along)
+}
+
+/** A piece of furniture at a catalogue size, its body centred on `at`, with an id from the counter (so a rebuilt house is the same). */
+function furniture(doc: HouseDoc, levelId: Id, kind: FurnitureKind, at: Vec2, rotationDeg: number, patch: Partial<Furniture> = {}): void {
+  const piece = { ...newFurniture(kind, at, levelId, rotationDeg), id: nextId('furniture'), ...patch }
+  doc.furniture[piece.id] = piece
+}
+
+/**
+ * v18 (SPEC v18): a furnished flat on one level, 10 × 8 m under a flat roof, inside the lot. Rooms are the bedroom (north
+ * west), the bathroom (south west), the kitchen-dining (north east) and the living room (south east), with a door between
+ * each pair that meets and the front door in the living room. Every piece's back is flush with its wall's inner face
+ * (the walls are 15 cm, so the face is 7.5 cm from the wall line); the rotation is the piece's own, where +z is its front.
+ * The rooms are clean on Clearances: no body or zone is red. Pieces: the bed, bedside tables, wardrobe; the WC, basin,
+ * shower, washing machine; the kitchen run (sink and hob marks) with its wall cabinet and fridge; a 6-seat table with six
+ * chairs (one at 30°); the 3-seat sofa in a fabric colour, a mirrored L-sofa, the coffee table, the TV unit and the bookshelf.
+ */
+function v18House(): HouseDoc {
+  let doc = emptyDoc()
+  const g = doc.levels[0].id
+  const box = rect(-5, -4, 5, 4)
+  doc = walls(doc, loop(box), g)
+  // The long partition first; the two that end on it split it at their ends (T junctions).
+  doc = walls(doc, [[{ x: -0.5, z: -4 }, { x: -0.5, z: 4 }]], g)
+  doc = walls(doc, [[{ x: -5, z: 0.5 }, { x: -0.5, z: 0.5 }]], g)
+  doc = walls(doc, [[{ x: -0.5, z: -0.5 }, { x: 5, z: -0.5 }]], g)
+  // Doors: bedroom to kitchen-dining, bathroom to living, kitchen-dining to living, and the front door.
+  doorAt(doc, g, { x: -0.5, z: -1.6 })
+  doorAt(doc, g, { x: -0.5, z: 3.5 })
+  doorAt(doc, g, { x: 4.3, z: -0.5 })
+  doorAt(doc, g, { x: 2, z: 4 })
+  roof(doc, g, box, 'flat', 0.3)
+
+  // Bedroom: the queen bed's head against the west wall, a bedside table either side of it, the wardrobe on the north wall.
+  furniture(doc, g, 'bed-queen', { x: -3.925, z: -1.75 }, 270)
+  furniture(doc, g, 'bedside-table', { x: -4.725, z: -2.975 }, 270)
+  furniture(doc, g, 'bedside-table', { x: -4.725, z: -0.525 }, 270)
+  furniture(doc, g, 'wardrobe', { x: -1.9, z: -3.625 }, 0)
+  // Bathroom: the shower in the north west corner, the basin on the west wall, the WC on the south wall (nothing in front
+  // of it within 0.61 m), the washing machine on the north wall.
+  furniture(doc, g, 'shower', { x: -4.475, z: 1.025 }, 270)
+  furniture(doc, g, 'basin', { x: -4.7, z: 2.6 }, 270)
+  furniture(doc, g, 'wc', { x: -3, z: 3.575 }, 180)
+  furniture(doc, g, 'washing-machine', { x: -2.6, z: 0.875 }, 0)
+  // Kitchen-dining: the fridge butted to the partition, the 3.0 m run with its sink and hob, the wall cabinet over it.
+  furniture(doc, g, 'fridge', { x: -0.075, z: -3.575 }, 0)
+  furniture(doc, g, 'kitchen-run', { x: 1.775, z: -3.625 }, 0, { width: 3, marks: [{ kind: 'sink', at: 0.9 }, { kind: 'hob', at: 2 }] })
+  furniture(doc, g, 'wall-cabinet', { x: 1.775, z: -3.75 }, 0, { width: 2.4 })
+  furniture(doc, g, 'dining-table-6', { x: 2.3, z: -1.95 }, 0)
+  for (const x of [1.6, 2.3]) {
+    furniture(doc, g, 'dining-chair', { x, z: -2.75 }, 0)
+    furniture(doc, g, 'dining-chair', { x, z: -1.25 }, 180)
+  }
+  furniture(doc, g, 'dining-chair', { x: 3, z: -2.75 }, 30)
+  furniture(doc, g, 'dining-chair', { x: 3, z: -1.25 }, 180)
+  // Living: the mirrored L-sofa on the west partition, the 3-seat sofa on the north wall in a fabric colour, the coffee table
+  // in front of it, the TV unit on the east wall and the bookshelf beside it.
+  furniture(doc, g, 'sofa-l', { x: 0.375, z: 1.7 }, 270, { mirrored: true })
+  furniture(doc, g, 'sofa-3', { x: 2.7, z: 0.025 }, 0, { finish: { kind: 'painted', color: '#7d8c7a' } })
+  furniture(doc, g, 'coffee-table', { x: 2.7, z: 1.25 }, 0)
+  furniture(doc, g, 'tv-unit', { x: 4.7, z: 1.5 }, 90)
+  furniture(doc, g, 'bookshelf', { x: 4.75, z: 3.3 }, 90)
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House() }
 }

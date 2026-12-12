@@ -83,6 +83,9 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
     case 'railing':
       // v15 track R: a railing's parts are not painted yet.
       return null
+    case 'furniture':
+      // v18 rule 3: paint ignores furniture.
+      return null
     case 'shape':
       // A solid is one part; a cut's finish is never shown, so the brush leaves it (SPEC v10 Q21).
       return part === 'body' && doc.shapes[id]?.mode === 'solid' ? shapePart(id) : null

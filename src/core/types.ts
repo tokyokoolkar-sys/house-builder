@@ -332,6 +332,70 @@ export interface Railing {
   /** v14: drawn, but never selectable; absent = unlocked */
   locked?: true
 }
+/** v18: every catalogue kind (SPEC v18 rule 5); a saved kind not in this list still loads and is drawn as a plain box. */
+export type FurnitureKind =
+  | 'bed-single'
+  | 'bed-double'
+  | 'bed-queen'
+  | 'bed-king'
+  | 'bed-super-king'
+  | 'bedside-table'
+  | 'wardrobe'
+  | 'desk'
+  | 'desk-chair'
+  | 'sofa-2'
+  | 'sofa-3'
+  | 'sofa-l'
+  | 'armchair'
+  | 'coffee-table'
+  | 'tv-unit'
+  | 'bookshelf'
+  | 'dining-table-4'
+  | 'dining-table-6'
+  | 'dining-table-round'
+  | 'dining-chair'
+  | 'kitchen-run'
+  | 'wall-cabinet'
+  | 'tall-unit'
+  | 'fridge'
+  | 'island'
+  | 'wc'
+  | 'basin'
+  | 'bath'
+  | 'shower'
+  | 'washing-machine'
+/** v18: a sink or hob along a kitchen run, metres from its left end (SPEC v18 rule 5). */
+export interface FurnitureMark {
+  kind: 'sink' | 'hob'
+  at: number
+}
+/** v18: one piece of furniture or a fixture: a w × d × h body standing on the floor under its centre (SPEC v18 rule 1). */
+export interface Furniture {
+  id: Id
+  levelId: Id
+  kind: FurnitureKind
+  /** the plan centre of the body */
+  at: Vec2
+  /** degrees about the vertical, [0, 360) */
+  rotationDeg: number
+  /** v18: drawn mirrored left to right (handed pieces); absent = as built */
+  mirrored?: true
+  /** metres, FURNITURE_SIZE_MIN..FURNITURE_SIZE_MAX; sizes are stored on every piece, so a catalogue change never redraws an old house */
+  width: number
+  depth: number
+  /** metres, FURNITURE_SIZE_MIN..FURNITURE_HEIGHT_MAX */
+  height: number
+  /** metres above the floor surface under its centre; absent = 0 */
+  base?: number
+  /** absent = the default of its room (furnitureKinds) */
+  finish?: TrimFinish
+  /** v14: not drawn; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
+  /** kitchen run only: its sink and hob */
+  marks?: FurnitureMark[]
+}
 export interface Column {
   id: Id
   levelId: Id
@@ -412,7 +476,7 @@ export interface FreeShape {
 
 /** v12: one member of a repeat, by kind and id (walls bring their openings, as groups do). */
 export interface RepeatMember {
-  kind: 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'shape' | 'railing'
+  kind: 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'shape' | 'railing' | 'furniture' // v18: furniture
   id: Id
 }
 /** v12: metres on the plan (x, z) and up (y). */
@@ -442,7 +506,7 @@ export interface Repeat {
 }
 
 export interface HouseDoc {
-  version: 13
+  version: 14 // v18: furniture
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -459,17 +523,19 @@ export interface HouseDoc {
   repeats: Record<Id, Repeat>
   /** v15: placed railings */
   railings: Record<Id, Railing>
+  /** v18: furniture and fixtures */
+  furniture: Record<Id, Furniture>
   /** the custom colours last used, newest first, at most 8 ('#rrggbb') */
   customColors: string[]
 }
 
-export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure' | 'railing' // v15: railing
+export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure' | 'railing' | 'furniture' // v15: railing; v18: furniture
 /** v14: how the house is looked at. Orbit and Plan edit; Elevation and Walk only look (in View mode). Not saved. */
 export type CameraMode = 'orbit' | 'plan' | 'elevation' | 'walk'
 /** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */
 export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
 export type ShapeKind = 'floor' | 'roof' | 'void'
-export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape' | 'repeat' | 'railing' // v15: railing
+export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape' | 'repeat' | 'railing' | 'furniture' // v15: railing; v18: furniture
 /** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
 export type FloorMode = 'floor' | 'void'
 /**

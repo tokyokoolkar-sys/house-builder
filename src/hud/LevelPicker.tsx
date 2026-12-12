@@ -63,6 +63,9 @@ function levelLockedCount(doc: HouseDoc, id: Id): number {
     ['column', doc.columns],
     ['stair', doc.stairs],
     ['shape', doc.shapes],
+    // v18: railings were missing; furniture is new.
+    ['railing', doc.railings],
+    ['furniture', doc.furniture],
   ]
   let count = 0
   for (const [kind, items] of groups) {
