@@ -9,14 +9,13 @@ import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import { distance } from '../../core/geometry'
-import { clampToLot } from '../../core/snap'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
-import { pointAlong } from '../sizes/typedSize'
+import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
@@ -93,7 +92,7 @@ export function FloorTool() {
   useTypedSize(nodes.length > 0)
   const placeSized = (length: number) => {
     const last = nodes[nodes.length - 1]
-    const at = clampToLot(pointAlong(last, cursor ?? last, length))
+    const at = shortenToLot(last, pointAlong(last, cursor ?? last, length))
     if (closesShape(nodes, at)) close()
     else setNodes(addNode(nodes, at))
     clearTypedSize()
