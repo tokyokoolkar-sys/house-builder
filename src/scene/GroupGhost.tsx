@@ -12,7 +12,7 @@ import { useHouse } from '../core/store'
 import type { Id, Vec2 } from '../core/types'
 import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
-import { furniturePoint } from '../features/furniture/furniturePose'
+import { furnitureLift, furniturePoint } from '../features/furniture/furniturePose'
 
 const noRaycast = () => null
 const PLATE = 0.04
@@ -75,7 +75,9 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
     for (const f of clip.furniture ?? []) {
       const from = furniturePoint(f, { x: -f.width / 2, z: 0 })
       const to = furniturePoint(f, { x: f.width / 2, z: 0 })
-      out.push({ from: at(from), to: at(to), bottom: where(f.levelId).base + (f.base ?? 0), height: f.height, thickness: f.depth })
+      // It stands on the platform under its centre where it lands, plus its base.
+      const landed = { ...f, levelId: levels?.[f.levelId] ?? f.levelId, at: at(f.at) }
+      out.push({ from: at(from), to: at(to), bottom: where(f.levelId).base + furnitureLift(doc, landed), height: f.height, thickness: f.depth })
     }
     return out
   }, [clip, placement, levels, doc])
