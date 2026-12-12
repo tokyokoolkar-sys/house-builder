@@ -4,7 +4,6 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { BufferGeometry, Matrix4, Mesh, Plane, Vector3 } from 'three'
-import { unionGeometry } from '../../../core/csg'
 import { useLevelPlace } from '../../../core/levels'
 import { pickData } from '../../../core/pick'
 import { useHouse } from '../../../core/store'
@@ -15,11 +14,12 @@ import { useIsHidden } from '../../../core/visibility'
 import { eventSnapRadius } from '../../snapping'
 import { wallMaterial } from '../../walls/materials'
 import { useCutGeometry } from '../cut/useCut'
-import { shapeLocalGeometry, shapePose, type ShapeSolid } from '../geometry'
+import { shapePose } from '../geometry'
 import { beginShapeMove, CLICK_SLOP_PX, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from '../shapeDrag'
 import { needJoinLibrary, setJoinFailed, useJoinState } from './joinStore'
 import { unionGroups } from './joins'
 import { displayGeometry } from './solidDraw'
+import { placedParts, unionOf } from './unionOf'
 
 const noRaycast = () => null
 const IDENTITY = new Matrix4()
@@ -32,25 +32,7 @@ const hit = new Vector3()
 
 /** Each member as its solid and pose, in world space, as JSON: the union is made again only when one of them changes. */
 function placedMembers(doc: HouseDoc, members: readonly FreeShape[]): string {
-  return JSON.stringify(
-    members.map((shape) => [JSON.stringify({ kind: shape.kind, mode: shape.mode, size: shape.size, outline: shape.outline } satisfies ShapeSolid), shapePose(doc, shape).elements]),
-  )
-}
-
-/** The union of placed members (see placedMembers), or the reason it could not be made. */
-function unionOf(placed: string): BufferGeometry | Error {
-  const parts: BufferGeometry[] = []
-  try {
-    for (const [solid, elements] of JSON.parse(placed) as [string, number[]][]) {
-      const local = shapeLocalGeometry(JSON.parse(solid) as ShapeSolid)
-      parts.push(local.applyMatrix4(new Matrix4().fromArray(elements)))
-    }
-    return unionGeometry(parts)
-  } catch (error) {
-    return error instanceof Error ? error : new Error(String(error))
-  } finally {
-    for (const part of parts) part.dispose()
-  }
+  return placedParts(members.map((shape) => ({ shape, elements: shapePose(doc, shape).elements })))
 }
 
 function JoinMesh({ join, members }: { join: Id; members: readonly FreeShape[] }) {
