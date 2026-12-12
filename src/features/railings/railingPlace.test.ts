@@ -48,6 +48,16 @@ describe('freeRuns', () => {
   })
 })
 
+describe('freeRuns: a run through the first corner is one run', () => {
+  it('a 4 x 3 outline with a wall on edge 1 only: free edges 2, 3 and 0 come back as one run', () => {
+    const outline = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 3 }, { x: 0, z: 3 }]
+    const wall: Wall = { id: 'w', levelId: GROUND_LEVEL_ID, a: { x: 4, z: 0 }, b: { x: 4, z: 3 }, bulge: 0, finish: { left: { kind: 'plaster', color: 'chalk' }, right: { kind: 'plaster', color: 'chalk' } } }
+    const runs = freeRuns(houseWith(floorOf(outline), { walls: { w: wall } }), GROUND_LEVEL_ID, outline)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toEqual([{ x: 4, z: 3 }, { x: 0, z: 3 }, { x: 0, z: 0 }, { x: 4, z: 0 }])
+  })
+})
+
 describe('freeEdgeRailings', () => {
   it('adds bars on a platform, at the platform top', () => {
     const doc = houseWith(floorOf(square(4), 1.2))

@@ -94,6 +94,15 @@ export function chainRuns(runs: readonly Run[]): Vec2[][] {
     if (last && end && Math.hypot(end.x - a.x, end.z - a.z) < 1e-6) last.push(b)
     else chains.push([a, b])
   }
+  // A run that wraps round the outline's first corner (its last edge meets its first) joins the first chain: one railing.
+  while (chains.length > 1) {
+    const first = chains[0]
+    const last = chains[chains.length - 1]
+    const end = last[last.length - 1]
+    if (Math.hypot(end.x - first[0].x, end.z - first[0].z) >= 1e-6) break
+    chains.pop()
+    chains[0] = [...last, ...first.slice(1)]
+  }
   return chains
 }
 

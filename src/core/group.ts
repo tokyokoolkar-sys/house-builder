@@ -412,7 +412,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     add('voids', (v) => placeOutline(v, placement, [])) ??
     add('roofs', (r) => placeRoof(r, placement)) ??
     add('columns', (c) => ({ ...c, at: placePoint(c.at, placement) })) ??
-    add('railings', (r) => placeOutline(r, placement, [])) ??
+    // v15: a railing is an open line, so a mirror keeps its order of points (not a closed outline's winding).
+    add('railings', (r) => ({ ...r, nodes: r.nodes.map((p) => placePoint(p, placement)) })) ??
     add('stairs', (s) => placeStair(s, placement)) ??
     add('rooms', (r) => ({ ...r, at: placePoint(r.at, placement) }))
   if (problem) return { error: problem }
