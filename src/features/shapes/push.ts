@@ -6,6 +6,7 @@ import type { FreeShape, HouseDoc, Id, ShapeMode } from '../../core/types'
 import { wallThickness } from '../../core/wallFaces'
 import type { ValueRule } from '../../scene/arrowMath'
 import { formatMetres } from '../walls/label'
+import { settleJoins } from './join/joins'
 import { throughDepth } from './wallSnap'
 
 /** the furthest a solid stands out of its face, metres; also how deep a cut on no wall can go */
@@ -79,6 +80,8 @@ export function pushShape(id: Id, value: number): boolean {
   house.commit('Push', (draft) => {
     draft.shapes[id].mode = result.mode
     draft.shapes[id].size = { ...shape.size, z: result.depth }
+    // v16 rule 17: a cut leaves its join, and a partner left alone lets go too, in the same step.
+    settleJoins(draft)
   })
   return true
 }

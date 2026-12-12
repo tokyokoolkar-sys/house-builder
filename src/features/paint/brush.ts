@@ -2,6 +2,7 @@
 // the one commit of a stroke. The doc fields themselves are the cards' own (core/finishEdit).
 import {
   columnPart,
+  facadeSidePart,
   floorSidesPart,
   floorTopPart,
   openingFramePart,
@@ -53,6 +54,8 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
       if (part === 'sideA') return wallSidePart(id, 'left')
       if (part === 'sideB') return wallSidePart(id, 'right')
       if (part === 'bandA') return wallBandPart(id, 'left')
+      if (part === 'facadeA') return facadeSidePart(id, 'left')
+      if (part === 'facadeB') return facadeSidePart(id, 'right')
       return part === 'bandB' ? wallBandPart(id, 'right') : null
     case 'opening':
       if (part === 'door') return openingLeafPart(id)
@@ -139,6 +142,8 @@ const WALL_LABELS: Partial<Record<PartName, string>> = {
   sideB: 'Side B',
   bandA: 'Lower band A',
   bandB: 'Lower band B',
+  facadeA: 'Facade · Side A',
+  facadeB: 'Facade · Side B',
 }
 
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
@@ -150,7 +155,8 @@ export function partLabel(doc: HouseDoc, target: Target): string {
   const { selection, part } = target
   switch (selection.kind) {
     case 'wall':
-      return `Wall · ${WALL_LABELS[part]}`
+      // A facade layer's part is named by its own label (SPEC v16 rule 14).
+      return part.startsWith('facade') ? WALL_LABELS[part]! : `Wall · ${WALL_LABELS[part]}`
     case 'opening': {
       const fill = doc.openings[selection.id]?.fill
       return `${fill === 'glass' ? 'Window' : 'Door'} · ${capital(part)}`

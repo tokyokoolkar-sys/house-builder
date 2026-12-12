@@ -17,6 +17,9 @@ export type PartName =
   | 'sideB'
   | 'bandA'
   | 'bandB'
+  /** v16: a wall's facade layer on side A or side B (SPEC v16 rule 14) */
+  | 'facadeA'
+  | 'facadeB'
   | 'slopes'
   | 'ends'
   | 'door'
