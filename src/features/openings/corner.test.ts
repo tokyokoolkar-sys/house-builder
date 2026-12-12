@@ -86,8 +86,10 @@ describe('cornerPairs', () => {
     expect(cornerPairs(corner(90, { wall: { base: 0.5 } }))).toEqual([])
   })
 
-  it('finds none in the reference houses, so they draw as before', () => {
-    for (const doc of Object.values(referenceHouses())) {
+  it('finds none in the houses older than v16, so they draw as before', () => {
+    // The v16 reference house holds a corner window on purpose.
+    for (const [name, doc] of Object.entries(referenceHouses())) {
+      if (name === 'v16') continue
       expect(cornerPairs(doc)).toEqual([])
       expect(openCornerEnds(doc).size).toBe(0)
     }
