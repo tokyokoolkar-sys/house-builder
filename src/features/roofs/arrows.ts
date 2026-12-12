@@ -9,7 +9,9 @@ import { curveLength, curvePointAt } from '../walls'
 import { tangentAt } from '../walls/arc'
 import { gableEdgeSlot, gableFrame } from './geometry'
 import { circleOf, edgeOf } from './outline'
-import { drawnStyle, gableProfile, reachFromOutline } from './roofGeometry'
+import { faceTop } from './pitched'
+import { pointInPolygon } from '../../core/geometry'
+import { drawnStyle, gableProfile, pitchedPiecesOf, reachFromOutline } from './roofGeometry'
 
 /** Where an arrow's tail sits and the way it points (unit). */
 export interface ArrowSpec {
@@ -72,16 +74,27 @@ function eavePoint(roof: RoofShape, i: number, along: number, support?: number):
 /**
  * How high the roof's outer edge is over the point (x, z) of its eave line: a flat roof's is the top of the slab,
  * a cone's its base, a gable's the top of its slope, which falls from the ridge at that slope's own pitch (so an
- * eave is level, and an end's rake is not).
+ * eave is level, and an end's rake is not). A shed's, butterfly's or hip's is the top of the slope face it is on (v15).
  */
 function eaveHeight(roof: RoofShape, base: number, x: number, z: number): number {
   const style = drawnStyle(roof)
+  if (style === 'shed' || style === 'butterfly' || style === 'hip') return pitchedEaveHeight(roof, base, { x, z })
   if (style !== 'gable') return style === 'flat' ? base + roof.slabThickness : base
   const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
   const { ridgeAcross, ridgeHeight } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)
   const across = (x - frame.centre.x) * frame.across.x + (z - frame.centre.z) * frame.across.z
   const pitch = across < ridgeAcross ? roof.pitchDeg : roof.pitchDegB
   return base + ridgeHeight - Math.abs(across - ridgeAcross) * Math.tan(rad(pitch))
+}
+
+/** The top of the slope face under a point of the eave line, found a hair in from it, towards the roof's middle. */
+function pitchedEaveHeight(roof: RoofShape, base: number, p: Vec2): number {
+  const faces = pitchedPiecesOf(roof, base - roof.baseOffset)?.faces ?? []
+  const middle = centreOf(roof)
+  const span = Math.hypot(middle.x - p.x, middle.z - p.z) || 1
+  const inside = { x: p.x + ((middle.x - p.x) / span) * 1e-4, z: p.z + ((middle.z - p.z) / span) * 1e-4 }
+  const face = faces.find((f) => pointInPolygon(inside, f.polygon)) ?? faces[0]
+  return face ? faceTop(face, p) : base
 }
 
 /**

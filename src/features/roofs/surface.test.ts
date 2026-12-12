@@ -116,11 +116,38 @@ describe('roofSurfaceAt', () => {
     expectMatchesMesh(ground(), roof)
   })
 
-  it('reads a hip, shed or butterfly roof as the gable it is drawn as, until track F', () => {
+  it.each([0, 1, 2, 3])('matches a shed whose high side is edge %i', (highEdge) => {
+    const roof = roofOf(rectangle, { style: 'shed', highEdge, pitchDeg: 20, overhangs: [0.3, 0.1, 0.5, 0.2] })
+    expect(drawnStyle(roof)).toBe('shed')
+    expectMatchesMesh(ground(), roof)
+  })
+
+  it.each([
+    ['ridge along the first edge, equal pitches', true, 20, 20],
+    ['ridge along the second edge, unequal pitches', false, 15, 30],
+  ])('matches a butterfly, %s', (_name, ridgeAlongFirstEdge, pitchDeg, pitchDegB) => {
+    const roof = roofOf(rectangle, { style: 'butterfly', ridgeAlongFirstEdge, pitchDeg, pitchDegB })
+    expect(drawnStyle(roof)).toBe('butterfly')
+    // Across the valley, where the two slopes meet.
+    const valley = [1.9, 1.98, 2.02, 2.1].map((x) => at(x, 1.5))
+    expectMatchesMesh(ground(), roof, ridgeAlongFirstEdge ? valley.map(({ x, z }) => at(2, z - 1.5 + x - 0.5)) : valley)
+  })
+
+  it.each([
+    ['rectangle', rectangle, [0.3, 0.3, 0.3, 0.3]],
+    ['rectangle with uneven overhangs', rectangle, [0.1, 0.5, 0.3, 0]],
+    ['L', [at(0, 0), at(6, 0), at(6, 2), at(2, 2), at(2, 6), at(0, 6)], [0.3, 0.3, 0.3, 0.3, 0.3, 0.3]],
+    ['pentagon', [at(0, 0), at(5, -0.5), at(6.5, 2.5), at(3, 5), at(-0.8, 3)], [0.2, 0.4, 0.3, 0.3, 0.1]],
+  ])('matches a hip roof on a %s', (_name, nodes, overhangs) => {
+    const roof = roofOf(nodes, { style: 'hip', pitchDeg: 30, overhangs })
+    expect(drawnStyle(roof)).toBe('hip')
+    expectMatchesMesh(ground(), roof)
+  })
+
+  it('reads a hip roof on a level above with its base offset', () => {
     const doc = ground()
-    const gable = roofOf(rectangle, { style: 'gable', pitchDeg: 30, pitchDegB: 40 })
-    for (const style of ['hip', 'shed', 'butterfly'] as const) {
-      expect(roofSurfaceAt(doc, { ...gable, style, highEdge: 1 }, at(2, 1.5))).toEqual(roofSurfaceAt(doc, gable, at(2, 1.5)))
-    }
+    doc.levels.push({ id: 'upper', height: 2.7 })
+    const roof = roofOf(rectangle, { style: 'hip', levelId: 'upper', baseOffset: 0.4 })
+    expectMatchesMesh(doc, roof)
   })
 })

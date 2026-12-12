@@ -321,8 +321,8 @@ function PointHandles({ roof, shown, base }: { roof: RoofShape; shown: RoofShape
       {shown.nodes.map((_, index) => (
         <NodeHandle key={index} roof={roof} shown={shown} base={base} index={index} />
       ))}
-      {/* A gable's edges stay straight. */}
-      {shown.style === 'gable'
+      {/* A gable's edges stay straight, and so do a shed's, a butterfly's and a hip's (v15). */}
+      {shown.style !== 'flat' && shown.style !== 'cone'
         ? null
         : shown.nodes.map((_, index) => {
             const edge = edgeOf(shown.nodes, shown.bulges, index)
