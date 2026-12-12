@@ -7,6 +7,7 @@ import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import type { Segment } from './graph'
 import { formatMetres } from './label'
+import { cornerAlong, pointAlong, type TypedSize } from '../sizes/typedSize'
 import { samePoint } from './planar'
 import { smoothestBend, smoothWall, snapBend, wallSmoothBends } from './smooth'
 
@@ -72,6 +73,20 @@ export function roomSegments(start: Vec2, end: Vec2): Segment[] {
 
 export const segmentsFor = (kind: DrawKind, start: Vec2, end: Vec2): Segment[] =>
   (kind === 'wall' ? wallSegments : roomSegments)(start, end)
+
+/**
+ * A drag with a typed size (SPEC v14 rule 11): a wall takes `a` along the drag's direction; a room takes `a` along x
+ * and `b` (`a` again when none) along z, towards the side the drag's end is on. The end clamps to the lot like any end.
+ * Without a size the drag stands.
+ */
+export function sizedDrag(kind: DrawKind, drag: { start: Vec2; end: Vec2 }, size: TypedSize | null): { start: Vec2; end: Vec2 } {
+  if (!size) return drag
+  const raw =
+    kind === 'room'
+      ? cornerAlong(drag.start, drag.end, size.a, size.b ?? size.a)
+      : pointAlong(drag.start, drag.end, size.a)
+  return { start: drag.start, end: clampToLot(raw) }
+}
 
 export function ghostLabel(kind: DrawKind, start: Vec2, end: Vec2): string {
   if (kind === 'room') return `${Math.abs(end.x - start.x)} × ${Math.abs(end.z - start.z)} m`

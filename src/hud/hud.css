@@ -589,6 +589,18 @@ body {
   }
 }
 
+/* v14: under 1200 px the camera switch's four labels would push the top bar into the level picker: icons only
+   (each button keeps its aria-label and title). */
+@media (max-width: 1199.98px) {
+  .camera-label {
+    display: none;
+  }
+
+  .hud .camera-button {
+    min-width: 44px;
+  }
+}
+
 /* The card would run into the centred toolbar: lift it above. */
 @media (max-width: 1100px) {
   .options-card {
