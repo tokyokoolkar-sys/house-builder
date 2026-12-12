@@ -2,6 +2,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
+import { currentLevel } from '../../core/levels'
 import { emitToolKey, emitTypedKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
@@ -9,6 +10,9 @@ import { groundSubscribers } from '../../scene/groundPointer'
 import { drag, mount, send, unmount } from '../sizes/pointerHarness'
 import { useTypedSizeStore } from '../sizes/sizeStore'
 import { DrawTool } from './DrawTool'
+import { tangentAt } from './arc'
+import { wall as drawnWall } from './testDocs'
+import { useWallSettings } from './wallSettings'
 
 // The labels are DOM, which there is none of in these tests.
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
@@ -136,5 +140,130 @@ describe('typed sizes in the room tool', () => {
     const zs = walls().flatMap((w) => [w.a.z, w.b.z])
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, 5])
     expect([Math.min(...zs), Math.max(...zs)]).toEqual([0, 5])
+  })
+})
+
+describe('turning a room with R (SPEC v19 rule 1)', () => {
+  it('draws a room turned 15°, its sides 3 and 2 m along its own axes', async () => {
+    useUI.setState({ tool: 'room' })
+    await mount(<><GroundCatcher /><DrawTool kind="room" /></>)
+    await act(async () => void emitToolKey('R'))
+    await send('Down', [0, 0, 0], { buttons: 1 })
+    // 3 m along 15° and 2 m a quarter turn on, read back from the pointer.
+    const u = [Math.cos(Math.PI / 12), Math.sin(Math.PI / 12)]
+    const v = [-u[1], u[0]]
+    await send('Move', [3 * u[0] + 2 * v[0], 0, 3 * u[1] + 2 * v[1]], { buttons: 1 })
+    await send('Up', [3 * u[0] + 2 * v[0], 0, 3 * u[1] + 2 * v[1]])
+    expect(walls()).toHaveLength(4)
+    expect(walls().map((w) => Math.round(length(w) * 1e6) / 1e6).sort()).toEqual([2, 2, 3, 3])
+    for (const w of walls()) {
+      const along = ((w.b.x - w.a.x) * u[0] + (w.b.z - w.a.z) * u[1]) / length(w)
+      expect(Math.abs(Math.abs(along) - 1) < 1e-6 || Math.abs(along) < 1e-6).toBe(true)
+    }
+  })
+
+  it('starts a room along the wall its press corner lies on', async () => {
+    const levelId = currentLevel().id
+    // A wall at 30° ending at the origin: the room's press corner is its end.
+    useHouse.getState().commit('wall', (draft) => {
+      draft.walls.w1 = { ...drawnWall('w1', [-5 * Math.sqrt(3), -5, 0, 0]), levelId }
+    })
+    useUI.setState({ tool: 'room' })
+    await mount(<><GroundCatcher /><DrawTool kind="room" /></>)
+    await send('Down', [0, 0, 0], { buttons: 1 })
+    // 3 m along 30° and 2 m a quarter turn on.
+    await send('Move', [1.6, 0, 3.2], { buttons: 1 })
+    await send('Up', [1.6, 0, 3.2])
+    // Turned 30°, so the new room's sides are along the wall and across it: no side runs on x or z.
+    const drawn = walls().filter((w) => w.id !== 'w1')
+    expect(drawn).toHaveLength(4)
+    expect(drawn.every((w) => Math.abs(w.a.z - w.b.z) > 1e-6 && Math.abs(w.a.x - w.b.x) > 1e-6)).toBe(true)
+  })
+
+  it('starts again at 0 when the tool is picked again', async () => {
+    useUI.setState({ tool: 'room' })
+    await mount(<><GroundCatcher /><DrawTool kind="room" /></>)
+    await act(async () => void emitToolKey('R'))
+    await unmount()
+    await mount(<><GroundCatcher /><DrawTool kind="room" /></>)
+    await send('Down', [0, 0, 0], { buttons: 1 })
+    await send('Move', [3, 0, 2], { buttons: 1 })
+    await send('Up', [3, 0, 2])
+    // Unturned again: an axis room, its sides on x and z.
+    expect(walls()).toHaveLength(4)
+    expect(walls().every((w) => w.a.x === w.b.x || w.a.z === w.b.z)).toBe(true)
+  })
+})
+
+describe('Curve walls (SPEC v19 rule 2)', () => {
+  const levelWall = (id: string, ends: [number, number, number, number]) => ({ ...drawnWall(id, ends), levelId: currentLevel().id })
+
+  it('lays an arc that continues a wall from its free end', async () => {
+    useHouse.getState().commit('wall', (draft) => {
+      draft.walls.w1 = levelWall('w1', [0, 0, 4, 0])
+    })
+    useWallSettings.setState({ curve: true })
+    await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
+    await send('Down', [4, 0, 0], { buttons: 1 })
+    await send('Move', [4, 0, 4], { buttons: 1 })
+    await send('Up', [4, 0, 4])
+    const drawn = walls().filter((w) => w.id !== 'w1')
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0].a).toEqual({ x: 4, z: 0 })
+    expect(drawn[0].b).toEqual({ x: 4, z: 4 })
+    // A semicircle leaving east, bowing to the left of its chord.
+    expect(drawn[0].bulge).toBeCloseTo(2, 6)
+    useWallSettings.setState({ curve: false })
+  })
+
+  it('ends a Curve drag on the grid, not on the 45° ray, and leaves the free end along the wall', async () => {
+    useHouse.getState().commit('wall', (draft) => {
+      draft.walls.w1 = levelWall('w1', [-2, -1, 0, -1])
+    })
+    useWallSettings.setState({ curve: true })
+    await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
+    // 3 m along and 1 m across from the wall's free end: (0, -1) to (3, 0).
+    await send('Down', [0, 0, -1], { buttons: 1 })
+    await send('Move', [3, 0, 0], { buttons: 1 })
+    await send('Up', [3, 0, 0])
+    const drawn = walls().filter((w) => w.id !== 'w1')
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0].a).toEqual({ x: 0, z: -1 })
+    expect(drawn[0].b).toEqual({ x: 3, z: 0 })
+    expect(Math.abs(drawn[0].bulge)).toBeGreaterThan(0.1)
+    // The arc leaves its start along the straight wall's direction (east).
+    const wallDir = { x: 1, z: 0 }
+    const leave = tangentAt(drawn[0], 0)
+    expect(leave.x).toBeCloseTo(wallDir.x, 6)
+    expect(leave.z).toBeCloseTo(wallDir.z, 6)
+    useWallSettings.setState({ curve: false })
+  })
+
+  it('lays a straight wall from anywhere else, even with Curve on', async () => {
+    useHouse.getState().commit('wall', (draft) => {
+      draft.walls.w1 = levelWall('w1', [0, 0, 4, 0])
+    })
+    useWallSettings.setState({ curve: true })
+    await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
+    await drag([8, 0, 8], [8, 0, 4])
+    const drawn = walls().filter((w) => w.id !== 'w1')
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0].bulge).toBe(0)
+    useWallSettings.setState({ curve: false })
+  })
+
+  it('lays nothing and says so when the arc would turn more than 180°', async () => {
+    useHouse.getState().commit('wall', (draft) => {
+      draft.walls.w1 = levelWall('w1', [0, 0, 4, 0])
+    })
+    useWallSettings.setState({ curve: true })
+    useUI.setState({ toasts: [] })
+    await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
+    await send('Down', [4, 0, 0], { buttons: 1 })
+    await send('Move', [2, 0, 0], { buttons: 1 })
+    await send('Up', [2, 0, 0])
+    expect(walls()).toHaveLength(1)
+    expect(JSON.stringify(useUI.getState().toasts)).toContain('Too sharp for a curve')
+    useWallSettings.setState({ curve: false })
   })
 })

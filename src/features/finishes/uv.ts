@@ -1,5 +1,5 @@
 // Texture coordinates in metres for surfaces the geometry builders leave without usable ones.
-import { BufferAttribute, Vector3, type BufferGeometry } from 'three'
+import { BufferAttribute, Vector2, Vector3, type BufferGeometry, type ExtrudeGeometry, type UVGenerator } from 'three'
 
 /**
  * Lays a texture on the upright faces of the geometry (or of one material group): u runs along the face
@@ -64,6 +64,56 @@ export function metricUVs(geometry: BufferGeometry): BufferGeometry {
   }
   uv.needsUpdate = true
   return geometry
+}
+
+/**
+ * v19: a column's cylinder laid so a grain (drawn along u) runs up it: on its round side u is metres up the axis and v
+ * metres round the girth. Its two end discs keep roundUVs' coordinates.
+ */
+export function axialRoundUVs(geometry: BufferGeometry, diameter: number, height: number): BufferGeometry {
+  roundUVs(geometry, diameter, height)
+  const uv = geometry.getAttribute('uv')
+  const normal = geometry.getAttribute('normal')
+  for (let i = 0; i < uv.count; i++) {
+    if (Math.abs(normal.getY(i)) > 0.5) continue
+    uv.setXY(i, uv.getY(i), uv.getX(i))
+  }
+  uv.needsUpdate = true
+  return geometry
+}
+
+const spot = (x: number, y: number) => `${x.toFixed(6)},${y.toFixed(6)}`
+
+/**
+ * v19: texture coordinates for an extruded outline (an ExtrudeGeometry's UVGenerator). Its top and bottom are laid by
+ * their shape coordinates, as three's own generator does; each side runs u along the outline, in metres round it from
+ * its first corner, and v across the side (1 less the depth, as three's), so an edge at 45° shows the pattern at the
+ * same scale as one along an axis. Three's own lays u by x or y alone, which a slanting edge stretches.
+ */
+export function outlineRunUVs(outline: readonly Vector2[]): UVGenerator {
+  const around = new Map<string, number>()
+  let run = 0
+  outline.forEach((p, i) => {
+    if (!around.has(spot(p.x, p.y))) around.set(spot(p.x, p.y), run)
+    run += p.distanceTo(outline[(i + 1) % outline.length])
+  })
+  const perimeter = run
+  const at = (vertices: ArrayLike<number>, i: number) => ({ x: vertices[i * 3], y: vertices[i * 3 + 1], z: vertices[i * 3 + 2] })
+  return {
+    generateTopUV(_geometry: ExtrudeGeometry, vertices: number[], a: number, b: number, c: number) {
+      return [a, b, c].map((i) => new Vector2(vertices[i * 3], vertices[i * 3 + 1]))
+    },
+    generateSideWallUV(_geometry: ExtrudeGeometry, vertices: number[], a: number, b: number, c: number, d: number) {
+      // a and d stand over one corner of the outline, b and c over the next one round.
+      const [pa, pb, pc, pd] = [a, b, c, d].map((i) => at(vertices, i))
+      const length = Math.hypot(pb.x - pa.x, pb.y - pa.y)
+      const ua = around.get(spot(pa.x, pa.y)) ?? 0
+      const known = around.get(spot(pb.x, pb.y)) ?? ua + length
+      // Across the outline's first corner the run starts again: the side's far end is a whole perimeter on (or back).
+      const ub = [known, known + perimeter, known - perimeter].reduce((best, u) => (Math.abs(Math.abs(u - ua) - length) < Math.abs(Math.abs(best - ua) - length) ? u : best))
+      return [new Vector2(ua, 1 - pa.z), new Vector2(ub, 1 - pb.z), new Vector2(ub, 1 - pc.z), new Vector2(ua, 1 - pd.z)]
+    },
+  }
 }
 
 /** A cylinder's own 0..1 coordinates stretched to its girth and height in metres. */

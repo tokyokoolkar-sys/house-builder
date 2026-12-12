@@ -8,7 +8,7 @@ import { useHouse } from '../../core/store'
 import type { LowerBand, Opening, Side, Wall, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
-import { arcLength } from './arc'
+import { arcLength, arcOf } from './arc'
 import { prismSurfaces, prismTriangles, wallPrisms } from './footprint'
 import { bandSplits, finishesAt, wallBoxes } from './wallShape'
 import { addOpening, docWith, wall as plainWall } from './testDocs'
@@ -124,8 +124,11 @@ describe('a curved wall with a band', () => {
     const w = curve({ left: band(1) })
     const sage = surfaces(w).find((s) => key(s.finish) === key(SAGE))!
     const us = sage.uvs.filter((_, i) => i % 2 === 0)
-    // From one end of the arc to the other, not the chord.
-    expect(Math.max(...us)).toBeCloseTo(arcLength(w), 2)
+    // From one end of the arc to the other, not the chord; v19: along each face's own arc, at its own radius, so the
+    // longest run is the outer face's (sage is on both faces).
+    const arc = arcOf(w)!
+    const radii = sage.positions.flatMap((_, i) => (i % 3 === 0 ? [Math.hypot(sage.positions[i] - arc.center.x, sage.positions[i + 2] - arc.center.z)] : []))
+    expect(Math.max(...us)).toBeCloseTo((arcLength(w) * Math.max(...radii)) / arc.radius, 2)
     expect(arcLength(w)).toBeGreaterThan(4.5)
     expect(Math.min(...us)).toBeCloseTo(0, 1)
     const vs = sage.uvs.filter((_, i) => i % 2 === 1)

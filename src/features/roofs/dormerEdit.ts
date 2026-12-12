@@ -77,6 +77,8 @@ const SHRINK_STEP = 0.1
 const SHED_UNDER_FACE = 10
 /** The shallowest a shed is made to fit: DORMER_PITCH_MIN (5°), the shallowest dormer pitch a save keeps. */
 const SHED_PITCH_FLOOR = DORMER_PITCH_MIN
+/** how far a shed's pitch steps down while it is made to fit (degrees) */
+const SHED_PITCH_STEP = 1
 
 /** From `from` down to `to` in SHRINK_STEP steps, `to` last; to the centimetre. */
 function downTo(from: number, to: number): number[] {
@@ -85,20 +87,30 @@ function downTo(from: number, to: number): number[] {
   return [...out, to]
 }
 
+/** From `from` down to `to` in SHED_PITCH_STEP steps, `to` last; to the tenth of a degree. */
+function pitchesDownTo(from: number, to: number): number[] {
+  const out: number[] = []
+  for (let pitch = from; pitch > to + 1e-9; pitch = Math.round((pitch - SHED_PITCH_STEP) * 10) / 10) out.push(pitch)
+  return [...out, to]
+}
+
 /**
  * The dormer, or the largest smaller version of it that fits where it stands (v17 fix pass): its front height stepping
  * down to DORMER_FRONT_MIN, then (with `widths`) its width down to DORMER_WIDTH_MIN; a shed's pitch at most its face's
- * less SHED_UNDER_FACE, and at least SHED_PITCH_FLOOR. Null when none fits.
+ * less SHED_UNDER_FACE, and at least SHED_PITCH_FLOOR. A shed tries each lower pitch, a degree at a time, before its
+ * size gives way (SPEC v19 rule 3): a flatter roof keeps the window it was given. Null when none fits.
  */
 export function fitDormer(roof: RoofShape, dormer: Dormer, { widths = true }: { widths?: boolean } = {}): Dormer | null {
   const face = faceOfDormer(roofFaces(roof), dormer)
   if (!face) return null
   const facePitch = (Math.atan(Math.hypot(face.g.x, face.g.z)) * 180) / Math.PI
-  const pitched = (d: Dormer): Dormer =>
-    d.style === 'shed' ? { ...d, pitchDeg: Math.max(SHED_PITCH_FLOOR, Math.round(Math.min(d.pitchDeg, facePitch - SHED_UNDER_FACE) * 10) / 10) } : d
+  const pitches = (d: Dormer): Dormer[] =>
+    d.style === 'shed'
+      ? pitchesDownTo(Math.max(SHED_PITCH_FLOOR, Math.round(Math.min(d.pitchDeg, facePitch - SHED_UNDER_FACE) * 10) / 10), SHED_PITCH_FLOOR).map((pitchDeg) => ({ ...d, pitchDeg }))
+      : [d]
   const fronts = downTo(Math.max(dormer.frontHeight, DORMER_FRONT_MIN), DORMER_FRONT_MIN).map((frontHeight) => ({ ...dormer, frontHeight }))
   const narrower = widths ? downTo(Math.max(dormer.width, DORMER_WIDTH_MIN), DORMER_WIDTH_MIN).slice(1).map((width) => ({ ...dormer, frontHeight: DORMER_FRONT_MIN, width })) : []
-  for (const candidate of [...fronts, ...narrower].map(pitched)) if (withDormer(roof, candidate)) return candidate
+  for (const size of [...fronts, ...narrower]) for (const candidate of pitches(size)) if (withDormer(roof, candidate)) return candidate
   return null
 }
 

@@ -4,7 +4,7 @@ import { openingShape } from '../../core/openingShape'
 import type { Opening, Side, Vec2, Wall, WallFinish } from '../../core/types'
 import { wallReach, wallSides } from '../../core/wallFaces'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { arcLength, leftNormalAt, pointAt } from './arc'
+import { arcLength, arcOf, leftNormalAt, pointAt } from './arc'
 import type { HalfPlane, Join, Region, WallEnd } from './joins'
 import { TOLERANCE } from './planar'
 import { alongStations } from './wallMath'
@@ -308,6 +308,10 @@ export interface Surface {
 export function prismSurfaces(prisms: readonly Prism[], wall: Wall): Surface[] {
   const surfaces = new Map<string, Surface>()
   const end = DEFAULT_FINISH.wall()
+  // v19: on a curved wall `s` is metres along its middle line; a face's own metres are as many radians at its own
+  // radius, so each corner's u is scaled by how far it stands from the centre (a pattern stretched by no more than float noise).
+  const arc = arcOf(wall)
+  const along = (x: number, z: number, s: number) => (arc ? (s * Math.hypot(x - arc.center.x, z - arc.center.z)) / arc.radius : s)
   for (const { face, prism, points } of prismFaces(prisms)) {
     const finish = face === 'chalk' ? end : finishesAt(wall, prism.top)[face]
     const key = `${finish.kind}:${finish.color}`
@@ -316,7 +320,7 @@ export function prismSurfaces(prisms: readonly Prism[], wall: Wall): Surface[] {
     // Only the faces that wear a pattern need coordinates; the chalk's are never read.
     for (const [x, y, z, s] of points) {
       surface.positions.push(x, y, z)
-      surface.uvs.push(s, y)
+      surface.uvs.push(face === 'chalk' ? s : along(x, z, s), y)
     }
   }
   return [...surfaces.values()]
