@@ -1083,9 +1083,27 @@ Measured on `bigHouse()` (`src/dev/bigHouse.ts`: a 60 x 60 lot, two levels of 20
 - one commit and two frames (turn, undo): 22-36 ms; in node, commit + scene rerender 18-48 ms (wall thickness 43, level height 47).
 - Orbit drag frame: median 5.5 ms, p95 11 ms; Plan pan: 5.5 / 6 ms; idle 5.5 ms (the display's refresh).
 - 555 meshes, 19k triangles, 20 instanced.
-All inside the budget (load <= 3 s, commit <= 100 ms, drag frame <= 33 ms), so v20 changes no code for scale. A furniture drag's frames were not measured (a scripted drag did not grab the piece); its commit at the end is inside the commit figures.
+- Edit drags, dev build (port 5202, Chrome), presses aimed through the camera and the doc checked after: a furniture drag ran at a median of 11 ms and a p95 of 17 ms per frame, with a release commit of 36 ms. A Ctrl+A slide of 244 objects ran at 17 / 28 ms, max 33 ms; it was refused at release because the fence stands on the lot's edge.
+- The node commit figures are commit-plus-undo pairs with a scene rerender each.
+- Not measured: Walk start, a junction drag, the level arrow drag, and any tablet. These numbers are from a desktop with a 180 Hz display.
+All measured figures are inside the budget (load <= 3 s, commit <= 100 ms, drag frame <= 33 ms). v20 changes no code for scale; tablet speed is on the user's end list.
 
-### 20c: touch (rules after the audit)
+### 20c: touch (rules from the audit; advisor, for the user)
+
+Scope: tablets of 768 px and wider, finger only. A finger is a pointer event with `pointerType === 'touch'`. A mouse or pen behaves exactly as before v20. No phone layout.
+
+1. **Slop.** One helper, `clickSlop(event)`, gives 10 px for touch and 4 px for anything else. Every `CLICK_SLOP_PX` site (32 files) uses it. Double-tap counts as a double-click (railing finish, the room double-click): within DOUBLE_MS and 24 px for touch.
+2. **Draft buttons.** While a drawing tool holds a draft (floor, wall/room, roof, void, shape knife, railing, measure), the HUD shows three buttons, on touch and mouse alike:
+   - **Done**: Enter.
+   - **Back**: Backspace. It removes the last point.
+   - **Cancel**: Esc.
+   They emit the same tool keys (`emitToolKey`), so each tool keeps its own rules. Done is greyed when Enter would do nothing. While a group is being placed, a **Cancel** button does what Esc does there.
+3. **Sticky toggles.** Three toggles in the HUD stand for the modifier keys when held: **Add** (Shift: add to or take from the selection), **No snap** (Ctrl: snapping off) and, under the Paint tool, **Pick** (Alt: pick up a finish). A modifier read anywhere in src reads "key held or toggle on" through one helper, so a mouse user may use them too. Add and No snap stay on until tapped off; Pick turns itself off after one pick.
+4. **Points in edit mode.** A tap on a node picks it: it is drawn as hovered and stays so until another tap. The Delete key, and the card's Delete, remove the picked node, as a right-click on it does with a mouse.
+5. **Placing without hover.** With the Furniture tool, a group being placed (paste, duplicate, catalogue) and openings, a tap places the piece at the tapped point. A press then drag shows the ghost under the finger and places it on release. Nothing is shown before the finger is down.
+6. **Camera.** Two fingers always zoom and pan, in every view. One finger never moves the camera while any tool other than Select is armed, or when the press lands on an object or a handle. With Select, one finger on empty ground turns the Orbit view and pans Plan and Elevation. A touch box-select is then not available; the Add toggle covers multi-select.
+7. **Walk** keeps its v13 touch stick. Its hint line reads for touch when the last pointer was a finger.
+8. **Deferred, logged:** typed sizes, Shift-constrain while drawing, the fine arrow step, and title tooltips.
 
 ## Out of scope (v9+)
 

@@ -90,3 +90,15 @@ The user's own standing choices for the run:
 - Hotfix (advisor, for the user): a railing's base may reach its level's highest roof top (level height + 1 + 0.5); an unreadable saved house is kept under `house-builder:doc-unreadable`.
 - 19b tracks as built (advisor, for the user): a floor's bend handle is in edit mode (Tab), as a roof's; a railing base past its bound is pulled in on load, never refused; railing points snap to the lot's edges and corners on every level; a Site ground pick switches the Floor tool out of Void mode; Water picked off the ground arms height 0 (no sunk floor off the ground); a plant has no Finish, no zones, no wall snap, is picked by its mesh, is left out of clashes, and a tree blocks the walker by its trunk only.
 - v20 adds two fixes found in v19b (advisor, for the user): "Railing on free edges" finds no edge on a flat roof with the default 0.3 m overhang (it reads the drop under the slab's underside), so the button does nothing on an ordinary roof; a parapet does not follow its roof when the level's height changes.
+
+## v20 (advisor, for the user, 2026-12-13)
+- Parapets first, as their own track: a parapet stands on the slab's drawn edge; it follows its roof's top. Widened after the first build: any railing at the roof's top, on or inside its drawn outline, is its parapet. The drop is read outside the slab's visible rim, so roofs on walls up to 0.3 m thick find their free edges.
+- Scale: numbers before code. Budget: load <= 3 s, commit <= 100 ms, drag frame <= 33 ms. Measured on a 40-room house: everything inside, so no scale code. The heaviest drag measured (a 244-object Ctrl+A slide, dev build) peaks at 33 ms. Tablet speed goes on the user's end list.
+- Touch: tablets >= 768 px, finger only, no phones. Mouse behaviour unchanged; branch on pointerType.
+  - Buttons always shown on touch: Done, Back (remove last point) and Cancel while a drawing or placing is under way. The selection card already has Delete, Duplicate and Rotate.
+  - Sticky toggles stand in for modifier keys: Add to selection (Shift), Snap off (Ctrl), Pick colour (Alt, paint).
+  - Remove a point in edit mode: tap the node to pick it, then Delete.
+  - Placing: a tap places; press and drag shows the ghost and places it on release.
+  - One shared click-slop helper: about 10 px for touch, 4 px for mouse.
+  - Camera: two fingers always zoom and pan. One finger never moves the camera while a tool other than Select is armed. (Mine, to be confirmed by the advisor: with Select, one finger on empty ground turns the Orbit view and pans Plan and Elevation, since a tablet otherwise has no way to turn the view.)
+  - Deferred and logged: typed sizes, Shift-constrain, fine arrow steps, tooltips.
