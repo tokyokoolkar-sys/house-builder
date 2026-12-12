@@ -23,7 +23,7 @@ import { beginShapeMove, CLICK_SLOP_PX, endShapeDrag, moveShapeTo, pastClickSlop
 import { eventSnapRadius } from '../snapping'
 import { displayGeometry } from './join/solidDraw'
 import { useJoinFailed, useJoinState } from './join/joinStore'
-import { unionGroups } from './join/joins'
+import { keyOf, unionGroups } from './join/joins'
 
 const noRaycast = () => null
 /** a cut's ghost outlines only its real edges, not a curve's facets */
@@ -57,7 +57,7 @@ function ShapeMesh({ shape, joined }: { shape: FreeShape; joined: boolean }) {
   const measuring = tool === 'measure' && place.relation !== 'above' && live.mode === 'solid'
 
   // A join whose union could not be made draws its members apart, each with the red edge.
-  const apart = useJoinFailed(shape.join)
+  const apart = useJoinFailed(keyOf(shape))
   const pose = useMemo(() => shapePose(doc, live), [doc, live])
   const key = solidKey(live)
   const solid = useMemo(() => shapeLocalGeometry(JSON.parse(key) as ShapeSolid), [key])

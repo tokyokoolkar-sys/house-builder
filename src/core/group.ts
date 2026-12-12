@@ -5,6 +5,7 @@
 import { isHidden, isLocked, type Flagged } from './lockFlags'
 import { gableFrame } from '../features/roofs/geometry'
 import { followWalls, isAttached, mirroredOnWall, type Attached } from '../features/shapes/attach'
+import { keyOf } from '../features/shapes/join/joins'
 import { shapePlace } from '../features/shapes/geometry'
 import { wrapAngle } from '../features/shapes/rings'
 import { liftMax } from '../features/shapes/shapeRules'
@@ -78,13 +79,18 @@ export const clipShapes = (clip: Clip): FreeShape[] => clip.shapes ?? []
  * called; a shape whose join partners are not among `shapes` (the ones being copied) loses its join.
  */
 export function copiedJoins(shapes: readonly FreeShape[]): (shape: FreeShape) => Id | undefined {
-  const counts = new Map<Id, number>()
-  for (const shape of shapes) if (shape.join !== undefined) counts.set(shape.join, (counts.get(shape.join) ?? 0) + 1)
-  const fresh = new Map<Id, Id>()
+  // A join is its level and id together (joins.ts): the same id on two levels is two joins, copied apart.
+  const counts = new Map<string, number>()
+  for (const shape of shapes) {
+    const key = keyOf(shape)
+    if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const fresh = new Map<string, Id>()
   return (shape) => {
-    if (shape.join === undefined || (counts.get(shape.join) ?? 0) < 2) return undefined
-    if (!fresh.has(shape.join)) fresh.set(shape.join, crypto.randomUUID())
-    return fresh.get(shape.join)
+    const key = keyOf(shape)
+    if (key === undefined || (counts.get(key) ?? 0) < 2) return undefined
+    if (!fresh.has(key)) fresh.set(key, crypto.randomUUID())
+    return fresh.get(key)
   }
 }
 

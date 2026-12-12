@@ -6,6 +6,7 @@ import { virtualId } from '../../../core/virtual'
 import type { FreeShape, HouseDoc, Id, Repeat, Step3 } from '../../../core/types'
 import { copyCells, cellStep } from '../../repeat/caps'
 import { shapePose } from '../geometry'
+import { keyOf } from './joins'
 
 export interface RepeatJoinCopy {
   /** the union's key: the copy's virtual id for this join */
@@ -15,7 +16,8 @@ export interface RepeatJoinCopy {
 }
 
 export interface RepeatJoin {
-  join: Id
+  /** the join's key (its level and id, joins.ts) */
+  key: string
   /** the repeat's members of the join, two or more */
   members: FreeShape[]
   /** one per copy step, in copyCells' order (the original is not among them) */
@@ -24,19 +26,20 @@ export interface RepeatJoin {
 
 /** The joins a repeat copies with two or more of their members, solid and free, in the order the members are listed. */
 export function repeatJoins(doc: HouseDoc, repeat: Repeat): RepeatJoin[] {
-  const byJoin = new Map<Id, FreeShape[]>()
+  const byJoin = new Map<string, FreeShape[]>()
   for (const { kind, id } of repeat.members) {
     const shape = kind === 'shape' ? doc.shapes[id] : undefined
-    if (!shape || shape.join === undefined || shape.mode !== 'solid' || shape.attach) continue
-    byJoin.set(shape.join, [...(byJoin.get(shape.join) ?? []), shape])
+    const key = shape && keyOf(shape)
+    if (!shape || key === undefined || shape.mode !== 'solid' || shape.attach) continue
+    byJoin.set(key, [...(byJoin.get(key) ?? []), shape])
   }
   const cells = copyCells(repeat)
   return [...byJoin]
     .filter(([, members]) => members.length >= 2)
-    .map(([join, members]) => ({
-      join,
+    .map(([key, members]) => ({
+      key,
       members,
-      copies: cells.map(([i, j]) => ({ key: virtualId(repeat.id, i, j, join), cell: [i, j] as [number, number], step: cellStep(repeat, i, j) })),
+      copies: cells.map(([i, j]) => ({ key: virtualId(repeat.id, i, j, key), cell: [i, j] as [number, number], step: cellStep(repeat, i, j) })),
     }))
 }
 

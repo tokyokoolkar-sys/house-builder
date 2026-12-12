@@ -1,7 +1,7 @@
 // The join card's actions (SPEC v16 rules 16 and 18): one undo step each, on the selection as it is.
 import { useHouse } from '../../../core/store'
 import { useUI } from '../../../core/ui'
-import { breakableJoin, expandJoins, joinBlock, shapesSelected } from './joins'
+import { breakableJoin, expandJoins, joinBlock, keyOf, shapesSelected } from './joins'
 
 /**
  * "Join": one fresh join id on every selected shape (and every member of their joins), each with the first selected
@@ -28,7 +28,7 @@ export function breakApart(): boolean {
   const join = breakableJoin(doc, useUI.getState().selected)
   if (join === null) return false
   commit('Break apart', (draft) => {
-    for (const shape of Object.values(draft.shapes)) if (shape.join === join) delete shape.join
+    for (const shape of Object.values(draft.shapes)) if (keyOf(shape) === join) delete shape.join
   })
   return true
 }
