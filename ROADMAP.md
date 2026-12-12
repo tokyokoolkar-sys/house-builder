@@ -263,3 +263,7 @@ A challenge mode: build a house that fits its neighbourhood and its climate.
   and the prevailing wind direction, shown on the site so openings, overhangs and the plan
   can answer them.
 - Builds on the Site step (A11) and the Sun step (B3); details are grilled when it starts.
+
+## After the roadmap: Optical Glass House reference build (asked by the user, 2026-12-13)
+
+Once everything above is built, build the Optical Glass House (Hiroshima, Hiroshi Nakamura & NAP) in the builder as a reference house: the glass-block street screen with the garden court behind it, the house glazed onto the court, the rooms and light wells behind. Check its real dimensions and plan against published sources first (not from memory). The user checks it afterwards.
