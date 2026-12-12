@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { wallTop } from '../../core/levels'
+import { setLevelHeight, wallTop } from '../../core/levels'
+import { extractGroup, insertClip } from '../../core/group'
+import { healJoints } from './place'
 import { freeRuns } from '../railings/railingPlace'
 import { wallPrisms } from './footprint'
 import { wallBands, type Band } from './joins'
@@ -141,5 +143,52 @@ describe('everything else follows (rule 10)', () => {
     expect(freeRuns(house(walls), 'ground', square)).toEqual([])
     expect(freeRuns(house(walls, { s: 1 }), 'ground', square)).toEqual([])
     expect(freeRuns(house(walls, { s: 0.6 }), 'ground', square)).toEqual([[at(0, 0), at(4, 0)]])
+  })
+})
+
+describe('a low wall never heals into another wall (reviewer)', () => {
+  it('stays apart from a full wall, or a low wall of another height, on one line', () => {
+    for (const low of [{ a: 1.1 }, { a: 1.1, b: 0.6 }] as Record<Id, number>[]) {
+      const doc = house({ a: [0, 0, 4, 0], b: [4, 0, 8, 0] }, low)
+      healJoints(doc, [at(4, 0)])
+      expect(Object.keys(doc.walls).sort()).toEqual(['a', 'b'])
+    }
+    const same = house({ a: [0, 0, 4, 0], b: [4, 0, 8, 0] }, { a: 1.1, b: 1.1 })
+    healJoints(same, [at(4, 0)])
+    expect(Object.values(same.walls).map((w) => w.low)).toEqual([1.1])
+  })
+
+  it('an "up to roof" wall stays apart from a plain one', () => {
+    const doc = house({ a: [0, 0, 4, 0], b: [4, 0, 8, 0] })
+    doc.walls.a.toRoof = true
+    healJoints(doc, [at(4, 0)])
+    expect(Object.keys(doc.walls).sort()).toEqual(['a', 'b'])
+  })
+
+  it('moving the stem of a T off a low arm leaves the low arm low and the full arm full', () => {
+    const doc = house({ a: [0, 0, 4, 0], b: [4, 0, 8, 0], s: [4, 0, 4, 3], n: [0, 5, 8, 5] }, { a: 1.1 })
+    const { clip } = extractGroup(doc, [{ kind: 'wall', id: 's' }] as never)
+    const moved = insertClip(doc, clip, { centre: { x: 4, z: 1.5 }, offset: { x: 1, z: 0 } }, { replace: true })
+    if ('error' in moved) throw new Error(moved.error)
+    const along = Object.values(moved.doc.walls).filter((w) => w.a.z === 0 && w.b.z === 0)
+    // whatever splits the move makes, the line is low up to x = 4 and full past it
+    for (const w of along) {
+      const middle = (w.a.x + w.b.x) / 2
+      expect(wallTop(moved.doc, w)).toBe(middle < 4 ? 1.1 : 2.7)
+    }
+  })
+})
+
+describe('lowering the level (reviewer)', () => {
+  beforeEach(() => useUI.setState({ toasts: [], activeLevelId: 'ground' }))
+
+  it('makes a low wall no lower than the new height a full wall, in the same commit', () => {
+    useHouse.getState().load(house({ p: [0, 0, 4, 0], q: [0, 2, 4, 2] }, { p: 2.5, q: 1.1 }))
+    expect(setLevelHeight('ground', 2.5)).toBe(true)
+    expect(doc().walls.p.low).toBeUndefined()
+    expect(doc().walls.q.low).toBe(1.1)
+    expect(labels()).toHaveLength(1)
+    useHouse.getState().undo()
+    expect(doc().walls.p.low).toBe(2.5)
   })
 })

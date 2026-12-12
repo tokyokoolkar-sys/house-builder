@@ -455,7 +455,11 @@ export function setLevelHeight(id: Id, height: number): boolean {
     useUI.getState().toast(problem)
     return false
   }
-  commit(`Set ${levelName(doc, id)} height`, (draft) => void (draft.levels[index].height = next))
+  commit(`Set ${levelName(doc, id)} height`, (draft) => {
+    draft.levels[index].height = next
+    // v17: a low wall no lower than its level's new height is a full wall (SPEC v17 rule 1: low is under the level's).
+    for (const wall of Object.values(draft.walls)) if (wall.levelId === id && wall.low !== undefined && wall.low >= next - 1e-9) delete wall.low
+  })
   return true
 }
 
