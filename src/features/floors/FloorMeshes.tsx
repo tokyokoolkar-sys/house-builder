@@ -1,7 +1,7 @@
 // Floors the user made: meshes, and while one is selected its outline and, in edit mode, its node handles.
 import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
-import { memo, useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { BufferGeometry, Mesh } from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import { GROUND_LEVEL_ID, HANDLE_COLOR } from '../../core/constants'
@@ -21,6 +21,12 @@ import { floorMaterial, previewMaterial } from './materials'
 import { pitRim, platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
+import { useEdgeBend, type BendHandlers } from './useEdgeBend'
+import { floorBulges, floorOutline, isCurvedFloor } from './floorOutline'
+import { edgeOf } from '../roofs/outline'
+import { arcLength, pointAt } from '../walls/arc'
+import { WaterSurface } from './WaterSurface'
+import { waterLevel } from './water'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
 
@@ -28,6 +34,8 @@ import { useIsHidden } from '../../core/visibility'
 const CLICK_SLOP_PX = 4
 const HANDLE_RADIUS = 0.16
 const HANDLE_HOVER_SCALE = 1.35
+/** the bend handle at an edge's middle: a sphere, as a roof edge's is */
+const BEND_RADIUS = 0.11
 /** handles and the outline sit this far above the floor's top */
 const HANDLE_LIFT = 0.02
 const OUTLINE_LIFT = 0.015
@@ -92,6 +100,31 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
   )
 }
 
+/** The sphere at an edge's middle (v19): drag to bend the edge, double-click to straighten it. */
+function BendHandle({ at, y, held, handlers }: { at: Vec2; y: number; held: boolean; handlers: BendHandlers }) {
+  const [hovered, setHovered] = useState(false)
+  return (
+    <mesh
+      position={[at.x, y, at.z]}
+      renderOrder={10}
+      onPointerOver={(event) => {
+        event.stopPropagation()
+        setHovered(true)
+      }}
+      onPointerOut={() => setHovered(false)}
+      onPointerDown={handlers.onPointerDown}
+      onPointerMove={handlers.onPointerMove}
+      onDoubleClick={handlers.onDoubleClick}
+      // The handle takes the click, so a selected floor is not deselected by it.
+      onClick={(event) => event.stopPropagation()}
+    >
+      <sphereGeometry args={[BEND_RADIUS, 20, 14]} />
+      <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
+      <HandleRim shape="sphere" radius={BEND_RADIUS} renderOrder={10} />
+    </mesh>
+  )
+}
+
 /**
  * A platform: its top in the floor's material, its sides in the wall paint, both from the level floor up.
  * Casts and receives shadows; picked on either face. Where a cut shape overlaps it, one carved solid instead.
@@ -148,11 +181,16 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
   const editing = useEditing()
   const { drag, handlersFor } = useNodeDrag(floor, selecting && editing)
-  const nodes = drag ? drag.nodes : floor.nodes
+  const { bend, handlersFor: bendHandlersFor } = useEdgeBend(floor, selecting && editing)
+  // v19: what is drawn is the outline with its curves (floorOutline): the nodes themselves while every edge is straight.
+  const shape = drag ? { nodes: drag.nodes, bulges: drag.bulges } : bend ? bend.floor : floor
+  const points = shape.nodes
+  const nodes = floorOutline(shape)
+  const curved = isCurvedFloor(shape)
   // Handles and the outline sit at the platform's top, or FLOOR_Y for a flat floor, as they always did.
   const top = platformTop(floor.height, rank)
   // Every mesh is built from the flush outline: edges on a wall's line reach its face (SPEC v11 rule 2).
-  const flushed = useFlushedOutline(floor.levelId, nodes)
+  const flushed = useFlushedOutline(floor.levelId, nodes, curved)
   // A flat floor covering no room sits a hair under the room floor, with no lip (SPEC v11 rule 3).
   const sheetTop = floor.height === 0 ? drawnFloorTop(rooms, nodes) : top
   const geometry = useFloorGeometry(flushed, sheetTop)
@@ -189,16 +227,25 @@ function FloorView({ floor }: { floor: FloorShape }) {
       ) : (
         <SlabMesh outline={flushed} holes={holes} top={sheetTop} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
       )}
-      {drag ? (
-        <mesh geometry={geometry} material={previewMaterial(!drag.valid)} position-y={PREVIEW_LIFT} raycast={noRaycast} />
+      {drag || bend ? (
+        <mesh geometry={geometry} material={previewMaterial(drag ? !drag.valid : bend?.refused !== null)} position-y={PREVIEW_LIFT} raycast={noRaycast} />
       ) : null}
+      {/* v19 (SPEC rule 5): a sunken water floor holds water 5 cm under its rim; drawn only, never picked or walked. */}
+      {waterLevel(floor, sheetTop) !== null ? <WaterSurface outline={flushed} floor={floor} bottom={sheetTop} /> : null}
       {selected && selecting ? (
         <>
           <Line points={outline} color={HANDLE_COLOR} lineWidth={3} raycast={noRaycast} />
           {editing
-            ? nodes.map((node, index) => (
+            ? points.map((node, index) => (
                 <Handle key={index} floorId={floor.id} index={index} at={node} y={top + HANDLE_LIFT} held={drag?.index === index} handlers={handlersFor(index)} />
               ))
+            : null}
+          {editing && !drag
+            ? points.map((_, index) => {
+                const edge = edgeOf(shape.nodes, floorBulges(shape), index)
+                const middle = pointAt(edge, arcLength(edge) / 2)
+                return <BendHandle key={`edge:${index}`} at={middle} y={top + HANDLE_LIFT} held={bend?.index === index} handlers={bendHandlersFor(index)} />
+              })
             : null}
         </>
       ) : null}

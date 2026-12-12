@@ -10,7 +10,7 @@ import { pointInPolygon } from '../../core/geometry'
 import { houseView } from '../../core/view'
 import { isHidden } from '../../core/visibility'
 import { wallSides } from '../../core/wallFaces'
-import { flushOutline } from '../../features/floors/flush'
+import { drawnOutline } from '../../features/floors/flush'
 import { pitsOf } from '../../features/floors/groundPits'
 import { lotSquare } from '../../core/lot'
 import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floors/slab'
@@ -95,7 +95,7 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
     const holes = upper ? slabHoles(view, floor.levelId) : []
     const bottom = upper ? base - SLAB_THICKNESS : base
     const rule: CutRule = upper && floor.height === 0 ? { kind: 'slab', floor: base, top: base } : PLAIN
-    out.push(...cut(flushOutline(view, floor.levelId, floor.nodes), bottom, base + floor.height, holes, rule))
+    out.push(...cut(drawnOutline(view, floor), bottom, base + floor.height, holes, rule))
   }
   for (const level of view.levels.slice(1)) {
     const base = levelBase(view, level.id)

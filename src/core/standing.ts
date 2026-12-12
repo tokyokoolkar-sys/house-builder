@@ -1,6 +1,7 @@
 // v13 (SPEC rules 10–12): walls, columns and stairs stand on platforms, and go up and down with them.
 import { COLUMN_HEIGHT_MIN, PLATFORM_HEIGHT_MAX, STAIR_CLIMB_MIN } from './constants'
 import { arcLength, pointAt } from '../features/walls/arc'
+import { floorOutline } from '../features/floors/floorOutline'
 import { pointInPolygon } from './geometry'
 import { bottomOf, levelHeight, stairClimb, wallTop } from './levels'
 import { useHouse } from './store'
@@ -24,9 +25,11 @@ export function footOf(kind: 'wall' | 'column' | 'stair', thing: Wall | Column |
 
 /** Whether a platform's outline holds the point (its edges included, so a wall on the rim still stands on it). */
 function holds(floor: FloorShape, p: Vec2): boolean {
-  if (pointInPolygon(p, floor.nodes)) return true
-  return floor.nodes.some((a, i) => {
-    const b = floor.nodes[(i + 1) % floor.nodes.length]
+  // v19: a curved edge holds by its curve (SPEC v19 rule 6).
+  const outline = floorOutline(floor)
+  if (pointInPolygon(p, outline)) return true
+  return outline.some((a, i) => {
+    const b = outline[(i + 1) % outline.length]
     const [dx, dz] = [b.x - a.x, b.z - a.z]
     const length = Math.hypot(dx, dz)
     if (length === 0) return false

@@ -3,6 +3,7 @@
 // insertClip, so they share every rule: walls join what they land on, the joints they leave are
 // healed, and a change is all or nothing. Free shapes go along since v10 (Q21).
 import { isHidden, isLocked, type Flagged } from './lockFlags'
+import { floorOutline } from '../features/floors/floorOutline'
 import { gableFrame } from '../features/roofs/geometry'
 import { followWalls, isAttached, mirroredOnWall, type Attached } from '../features/shapes/attach'
 import { keyOf } from '../features/shapes/join/joins'
@@ -472,7 +473,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     const single = (kind === 'furniture' ? 'furniture' : kind.slice(0, -1)) as Exclude<Selection['kind'], 'room' | 'repeat'>
     for (const original of (clip[kind] ?? []) as HouseDoc[K][Id][]) {
       const one = place({ ...structuredClone(original), id: newId(single as RepeatMember['kind'], original.id), levelId: level(original.levelId) })
-      const points = 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
+      // v19: a floor stays on the lot by its curve, not just its points.
+      const points = kind === 'floors' ? floorOutline(one as FloorShape) : 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
       if (!points.every((p) => onLot(doc, p))) return OFF_LOT
       ;(next[kind] as Record<Id, typeof one>)[one.id] = one
       if (kind === 'rooms') {

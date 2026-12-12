@@ -6,6 +6,7 @@ import { pointInPolygon } from '../../core/geometry'
 import { bottomOf, levelAbove, levelBase, stairClimb, stairRise } from '../../core/levels'
 import { stairArrival } from '../../core/stairs'
 import type { FloorShape, HouseDoc, Id, Stair, Vec2 } from '../../core/types'
+import { floorOutline } from '../floors/floorOutline'
 
 const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6
 /** closer than this, the stair's top is the floor above */
@@ -13,7 +14,7 @@ const REACH = 0.01
 
 /** The platforms of this level that lie under a point: drawn floors raised above the level floor. */
 export function platformsAt(doc: HouseDoc, levelId: Id, p: Vec2): FloorShape[] {
-  return Object.values(doc.floors).filter((floor) => floor.levelId === levelId && floor.height > 0 && pointInPolygon(p, floor.nodes))
+  return Object.values(doc.floors).filter((floor) => floor.levelId === levelId && floor.height > 0 && pointInPolygon(p, floorOutline(floor)))
 }
 
 /** The stair's head: the middle of its arrival edges, where one steps off onto the floor above; null for none. */

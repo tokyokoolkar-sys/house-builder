@@ -5,14 +5,22 @@ import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { storedBulges } from './floorOutline'
 import { platformTop } from './platformGeometry'
 import { PullArrows } from './PullArrows'
 
 /** One commit, unless the floor is gone or is no longer the outline the pull began on. */
-function resizeFloor(id: Id, began: readonly Vec2[], nodes: Vec2[]): void {
+function resizeFloor(id: Id, began: readonly Vec2[], nodes: Vec2[], bulges: number[]): void {
   const { doc, commit } = useHouse.getState()
   if (!Object.hasOwn(doc.floors, id) || JSON.stringify(doc.floors[id].nodes) !== JSON.stringify(began)) return
-  commit('Resize floor', (draft) => void (draft.floors[id].nodes = nodes))
+  commit('Resize floor', (draft) => {
+    const floor = draft.floors[id]
+    floor.nodes = nodes
+    // v19: the neighbours' bends are held to their new chords, as a roof's are (core/pullEdge); none kept when all are 0.
+    const stored = storedBulges(bulges)
+    if (stored) floor.bulges = stored
+    else delete floor.bulges
+  })
 }
 
 function Arrows({ floor }: { floor: FloorShape }) {
@@ -22,9 +30,10 @@ function Arrows({ floor }: { floor: FloorShape }) {
   return (
     <PullArrows
       nodes={floor.nodes}
+      bulges={floor.bulges}
       y={base + platformTop(floor.height, 0)}
       label="Resize floor"
-      onCommit={(began, nodes) => resizeFloor(floor.id, began, nodes)}
+      onCommit={(began, nodes, bulges) => resizeFloor(floor.id, began, nodes, bulges)}
     />
   )
 }

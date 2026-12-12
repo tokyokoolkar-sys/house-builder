@@ -8,6 +8,7 @@ import { standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Railing, RailingKind, RoofShape, Vec2, Wall } from '../../core/types'
 import { walkWorld } from '../../scene/walk/walker'
 import { topUnder } from '../../scene/walk/meets'
+import { floorOutline } from '../floors/floorOutline'
 import { roofSurfaceAt } from '../roofs/surface'
 import { roomsFor } from '../walls/useRooms'
 import { railingRuns, type Run } from '../voids/railing'
@@ -31,7 +32,7 @@ const distanceToSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
 /** The outlines a railing can snap to on a level: floors and platforms, and flat roofs (their nodes). */
 export function snapOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
   return [
-    ...Object.values(doc.floors).filter((f) => f.levelId === levelId).map((f) => f.nodes),
+    ...Object.values(doc.floors).filter((f) => f.levelId === levelId).map((f) => floorOutline(f)),
     ...Object.values(doc.roofs).filter((r) => r.levelId === levelId && r.style === 'flat').map((r) => r.nodes),
   ]
 }
@@ -199,8 +200,8 @@ export function freeEdgeRailings(
     if (!floor) return []
     const base = Math.max(0, floor.height)
     const top = levelBase(doc, floor.levelId) + floor.height
-    const keep = dropsEnough(doc, floor.nodes, top, dropMin)
-    return freeRuns(doc, floor.levelId, floor.nodes, { keep }).map((nodes) => railingOf(newId(), floor.levelId, nodes, 'bars', base))
+    const keep = dropsEnough(doc, floorOutline(floor), top, dropMin)
+    return freeRuns(doc, floor.levelId, floorOutline(floor), { keep }).map((nodes) => railingOf(newId(), floor.levelId, nodes, 'bars', base))
   }
   const roof = doc.roofs[source.id]
   if (!roof || roof.style !== 'flat') return []

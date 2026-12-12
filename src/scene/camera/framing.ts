@@ -8,6 +8,7 @@ import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { houseView } from '../../core/view'
 import type { ElevationSide } from '../../core/ui'
+import { floorOutline } from '../../features/floors/floorOutline'
 import { roofGeometry } from '../../features/roofs/roofGeometry'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { polyline } from '../../features/walls/arc'
@@ -73,7 +74,7 @@ export function houseBox(stored: HouseDoc): HouseBox {
     top = Math.max(top, levelBase(doc, wall.levelId) + wallTop(doc, wall))
   }
   for (const floor of Object.values(doc.floors)) {
-    points.push(...floor.nodes)
+    points.push(...floorOutline(floor))
     top = Math.max(top, levelBase(doc, floor.levelId) + floor.height)
   }
   for (const column of Object.values(doc.columns)) {

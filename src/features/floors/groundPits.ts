@@ -5,7 +5,7 @@ import { GROUND_LEVEL_ID } from '../../core/constants'
 import { lotOf, lotSquare, type HasLot } from '../../core/lot'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { pointInPolygon } from '../../core/geometry'
-import { flushOutline } from './flush'
+import { drawnOutline } from './flush'
 import { grow, slabTriangles } from './slab'
 
 /** A sunken floor: its outline as the floor is drawn (flushed to the walls), and its depth (the floor's height, below 0). */
@@ -23,7 +23,7 @@ export const PIT_WALL_GAP = 0.002
 export function pitsOf(doc: HouseDoc): Pit[] {
   return Object.values(doc.floors)
     .filter((floor) => floor.levelId === GROUND_LEVEL_ID && floor.height < 0)
-    .map((floor) => ({ outline: flushOutline(doc, floor.levelId, floor.nodes), depth: floor.height }))
+    .map((floor) => ({ outline: drawnOutline(doc, floor), depth: floor.height }))
 }
 
 /** A piece of one of the lot's bands, between two heights, with the holes that go through it. */
