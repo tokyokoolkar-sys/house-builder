@@ -2,6 +2,7 @@
 import type { ThreeElements } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { Matrix4 } from 'three'
+import { AUTO_FLOOR_Y } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { FloorFinish, Vec2, WallFinish } from '../../core/types'
 import { uprightFaceUVs } from '../finishes/uv'
@@ -32,7 +33,9 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, top, base, ..
   const laid = useMemo(() => uprightFaceUVs(geometry, EDGE), [geometry])
   // A cut shape passing through it opens a hole (SPEC v14 rule 17); the slab is a closed solid as it is drawn.
   const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}`
-  const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE })
+  // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
+  const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
+  const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE, floor })
   return (
     <mesh {...mesh} geometry={shown} material={[floorMaterial(material), slabEdgeFor(edge)]} castShadow receiveShadow />
   )

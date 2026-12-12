@@ -177,6 +177,21 @@ describe('a cut through a roof (SPEC v14 rule 17)', () => {
     expect(useCutState.getState().failed.size).toBe(0)
   })
 
+  it('keeps normals and uvs on every face of a gable cut in one slope only', async () => {
+    const doc = docWith({})
+    doc.roofs.r = roofOver('gable')
+    await load(doc)
+    const uncut = roofMesh().geometry
+    await commit((draft) => void (draft.shapes.c = cutBox({ x: 0, z: -1 }, { x: 0.6, y: 3, z: 0.6 }, 2.5)))
+    const geometry = roofMesh().geometry
+    expect(geometry).not.toBe(uncut)
+    const count = geometry.getAttribute('position').count
+    for (const name of ['normal', 'uv']) {
+      expect(uncut.getAttribute(name)).toBeDefined()
+      expect(geometry.getAttribute(name)?.count).toBe(count)
+    }
+  })
+
   it('opens a gable’s end wall', async () => {
     const doc = docWith({})
     doc.roofs.r = roofOver('gable')

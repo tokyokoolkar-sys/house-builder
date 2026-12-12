@@ -52,5 +52,43 @@ export function cuttersFor(doc: HouseDoc, levelId?: Id): readonly Cutter[] {
   return levelId === undefined ? all : all.filter((cutter) => cutter.shape.levelId === levelId)
 }
 
+/** How close (m) to a level's floor a cutter's end counts as at it, when a slab is cut (SPEC v14 rule 17). */
+export const FLOOR_SKIN = 0.002
+
+/** each cutter's solid stretched up to a height, by the height, so a stretched cutter is the same object while its solid is */
+const raised = new WeakMap<BufferGeometry, Map<number, Cutter>>()
+
+/** The cutter with every corner at or above `from` lifted to `to`: its top stretched up, the rest as it is. */
+function raisedCutter(cutter: Cutter, from: number, to: number): Cutter {
+  const known = raised.get(cutter.geometry) ?? new Map<number, Cutter>()
+  raised.set(cutter.geometry, known)
+  const key = Math.round(from * 1e6) * 1e6 + Math.round(to * 1e6)
+  const found = known.get(key)
+  if (found) return found
+  const geometry = cutter.geometry.clone()
+  const position = geometry.getAttribute('position')
+  for (let i = 0; i < position.count; i++) if (position.getY(i) >= from) position.setY(i, to)
+  position.needsUpdate = true
+  geometry.computeBoundingBox()
+  const made: Cutter = { ...cutter, geometry, box: geometry.boundingBox!.clone() }
+  known.set(key, made)
+  return made
+}
+
+/**
+ * The cutters a slab is cut by, reading its top as the level's floor `floor` (its top stands a hair over it,
+ * `top`, world heights): one standing on the floor (its bottom at or above it, less FLOOR_SKIN) does not reach
+ * the slab under it, so a doorway leaves no notch; one ending at the floor (its top within FLOOR_SKIN of it, or
+ * between it and the slab's top) goes through to the top, leaving no skin. Others as they are.
+ */
+export function slabCutters(cutters: readonly Cutter[], floor: number, top: number): Cutter[] {
+  return cutters.flatMap((cutter) => {
+    const { min, max } = cutter.box
+    if (min.y >= floor - FLOOR_SKIN) return []
+    if (max.y >= floor - FLOOR_SKIN && max.y <= top + FLOOR_SKIN) return [raisedCutter(cutter, floor - FLOOR_SKIN, top + 0.01)]
+    return [cutter]
+  })
+}
+
 /** The cutters whose bounds meet `box`: the only ones worth cutting a target with. */
 export const cuttersTouching = (cutters: readonly Cutter[], box: Box3): Cutter[] => cutters.filter((cutter) => cutter.box.intersectsBox(box))
