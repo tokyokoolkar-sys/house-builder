@@ -6,6 +6,7 @@ import type { RoofShape, RoofStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { asMansard } from './mansard'
+import { removedDormersMessage, withFittingDormers } from './dormers'
 
 const same = (a: RoofShape, b: RoofShape) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -19,9 +20,12 @@ export function commitRoof(label: string, from: RoofShape, to: RoofShape): void 
   if (!current || !same(current, from) || same(from, to)) return
   const problem = closingError(to.nodes, to.style, to.bulges)
   if (problem) return useUI.getState().toast(problem)
+  // v17: dormers the edit leaves without a face to stand on go in the same step (SPEC v17 rule 12).
+  const { roof: fitted, removed } = withFittingDormers(to)
   useHouse.getState().commit(label, (draft) => {
-    draft.roofs[from.id] = structuredClone(to)
+    draft.roofs[from.id] = structuredClone(fitted)
   })
+  if (removed) useUI.getState().toast(removedDormersMessage(removed))
 }
 
 const sameFinish = (a: { kind: string; color: string }, b: { kind: string; color: string }) =>
