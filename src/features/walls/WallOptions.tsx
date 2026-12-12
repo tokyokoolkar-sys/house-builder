@@ -1,7 +1,7 @@
 // The selected wall's card: how high it rises, and what its sides and lower band are made of.
 import { useState } from 'react'
 import { BAND_MAX, BAND_MIN, BAND_STEP } from '../../core/constants'
-import { setBand, setBandHeight, stepBand, wallBandPart, wallSidePart } from '../../core/finishEdit'
+import { facadeSidePart, setBand, setBandHeight, stepBand, wallBandPart, wallSidePart } from '../../core/finishEdit'
 import { bottomOf, wallTop } from '../../core/levels'
 import { setBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
@@ -18,6 +18,9 @@ import { type DrawOn, useWallSettings } from './wallSettings'
 import { StandsAt } from './StandsAt'
 import { pitchedRoofsOf, roofCoversWall } from './toRoof'
 import { arcOf } from './arc'
+import { FACADE } from '../../core/constants'
+import type { FacadeKind, Facade } from '../../core/types'
+import { FACADE_STEP, setFacadeKind, setFacadeNumber, setFacadeOverOpenings, stepFacade, type FacadeNumber, isLouvre } from '../facade/facadeEdit'
 import { setToRoof } from './toRoofEdit'
 import './walls.css'
 
@@ -52,6 +55,64 @@ function BandControls({ wall, side }: { wall: Wall; side: Side }) {
   )
 }
 
+/** v16 (rule 12): the facade layer's kind, numbers and "over openings" for one side, under the part switch. */
+const FACADE_KINDS_SHOWN: [FacadeKind | null, string][] = [
+  [null, 'None'],
+  ['louvreV', 'Louvres ↕'],
+  ['louvreH', 'Louvres ↔'],
+  ['screen', 'Screen'],
+  ['boards', 'Boards'],
+]
+const FACADE_NUMBERS: { key: FacadeNumber; label: string }[] = [
+  { key: 'gap', label: 'Gap' },
+  { key: 'depth', label: 'Depth' },
+  { key: 'size', label: 'Size' },
+  { key: 'spacing', label: 'Spacing' },
+]
+
+function FacadeControls({ wall, side }: { wall: Wall; side: Side }) {
+  const facade: Facade | undefined = wall.facade?.[side]
+  return (
+    <>
+      <OptionGroup label={`Facade · ${SIDE_NAMES[side]}`}>
+        {FACADE_KINDS_SHOWN.map(([kind, label]) => (
+          <OptionButton key={label} selected={(facade?.kind ?? null) === kind} onClick={() => setFacadeKind(wall.id, side, kind)}>
+            {label}
+          </OptionButton>
+        ))}
+      </OptionGroup>
+      {facade
+        ? FACADE_NUMBERS.map(({ key, label }) => (
+            <OptionGroup key={key} label={label}>
+              <NumberField
+                label={label}
+                value={facade[key]}
+                rule={{
+                  min: key === 'spacing' ? facade.size + FACADE.spacing.overSize : FACADE[key].min,
+                  max: key === 'spacing' ? FACADE.spacing.max : FACADE[key].max,
+                  step: FACADE_STEP,
+                }}
+                format={(value) => `${value.toFixed(2)} m`}
+                onCommit={(value) => setFacadeNumber(wall.id, side, key, value)}
+                onStep={(direction) => stepFacade(wall.id, side, key, direction)}
+              />
+            </OptionGroup>
+          ))
+        : null}
+      {facade && isLouvre(facade.kind) ? (
+        <OptionGroup label="Over openings">
+          <OptionButton selected={facade.overOpenings === true} onClick={() => setFacadeOverOpenings(wall.id, side, true)}>
+            On
+          </OptionButton>
+          <OptionButton selected={facade.overOpenings !== true} onClick={() => setFacadeOverOpenings(wall.id, side, false)}>
+            Off
+          </OptionButton>
+        </OptionGroup>
+      ) : null}
+    </>
+  )
+}
+
 function WallFinishes({ wall }: { wall: Wall }) {
   // The band belongs to the side last chosen in the part switch; Side A until another is.
   const [bandSide, setBandSide] = useState<Side>('left')
@@ -63,6 +124,12 @@ function WallFinishes({ wall }: { wall: Wall }) {
       label: 'Lower band',
       part: wall.band?.[bandSide] ? wallBandPart(wall.id, bandSide) : undefined,
       header: <BandControls wall={wall} side={bandSide} />,
+    },
+    {
+      key: 'facade',
+      label: 'Facade',
+      part: wall.facade?.[bandSide] ? facadeSidePart(wall.id, bandSide) : undefined,
+      header: <FacadeControls wall={wall} side={bandSide} />,
     },
   ]
   return <FinishPicker parts={parts} onPart={(key) => (key === 'left' || key === 'right') && setBandSide(key)} />

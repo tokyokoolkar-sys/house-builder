@@ -6,6 +6,7 @@ import { BendHandle } from './BendHandle'
 import { cutWallIds } from './cutaway'
 import { setCutWalls } from './cutStore'
 import { DrawTool } from './DrawTool'
+import { FacadeLayer } from '../facade/FacadeLayer'
 import { JunctionHandles } from './JunctionHandles'
 import { WallArrows } from './WallArrows'
 import { WallMeshes } from './WallMeshes'
@@ -38,6 +39,7 @@ export function WallsLayer() {
     <>
       <CutawayTracker />
       <WallMeshes />
+      <FacadeLayer />
       <SelectedWallHandle />
       <JunctionHandles />
       <WallArrows />
