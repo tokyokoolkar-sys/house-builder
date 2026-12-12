@@ -1,6 +1,6 @@
 // The floor tool: click to place nodes, close on the first node or Enter.
 // Mounted only while the tool is active, and per level, so leaving either drops a half-drawn shape.
-import { Line } from '@react-three/drei'
+import { Html, Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID, MIN_SHAPE_NODES } from '../../core/constants'
@@ -8,10 +8,16 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
+import { distance } from '../../core/geometry'
+import { clampToLot } from '../../core/snap'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { clearSnapMark, useSnapRadius } from '../snapping'
+import { SizeBox } from '../sizes/SizeBox'
+import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
+import { pointAlong } from '../sizes/typedSize'
+import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from './shape'
@@ -83,6 +89,16 @@ export function FloorTool() {
     clearSnapMark()
   }
 
+  // A typed size places the next node from the last one, towards the cursor (SPEC v14 rule 11).
+  useTypedSize(nodes.length > 0)
+  const placeSized = (length: number) => {
+    const last = nodes[nodes.length - 1]
+    const at = clampToLot(pointAlong(last, cursor ?? last, length))
+    if (closesShape(nodes, at)) close()
+    else setNodes(addNode(nodes, at))
+    clearTypedSize()
+  }
+
   const pointer = useGroundPointer(base, {
     onMove: (_point, event) => {
       ctrl.current = event.nativeEvent.ctrlKey
@@ -111,19 +127,27 @@ export function FloorTool() {
     setCursor(next)
   })
 
-  // A key the tool has nothing to do with falls through: the handler returns false.
+  // A key the tool has nothing to do with falls through: the handler returns false. A typed size is
+  // taken first (SPEC v14 rule 11).
   useToolKey('Escape', () => {
+    if (sizeKey('Escape')) return true
     if (!nodes.length) return false
     setNodes([])
     clearSnapMark()
     return true
   })
   useToolKey('Enter', () => {
+    const size = currentTypedSize()
+    if (size && nodes.length > 0) {
+      placeSized(size.a)
+      return true
+    }
     if (nodes.length < MIN_SHAPE_NODES) return false
     close()
     return true
   })
   useToolKey('Backspace', () => {
+    if (sizeKey('Backspace')) return true
     if (!nodes.length) return false
     setNodes(nodes.slice(0, -1))
     return true
@@ -131,6 +155,8 @@ export function FloorTool() {
 
   const color = invalid ? COLOR_INVALID : COLOR_POP
   const outline = cursor ? [...nodes, cursor] : nodes
+  // Where the typed size shows: at the cursor, else at the last node.
+  const tip = cursor ?? nodes.at(-1) ?? null
 
   return (
     <group position-y={base}>
@@ -147,6 +173,16 @@ export function FloorTool() {
         <Dot key={i} at={node} radius={NODE_RADIUS} color={color} />
       ))}
       {cursor ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
+      {/* The length of each side drawn, the last one to the cursor (SPEC v14 rule 11). */}
+      {outline.slice(1).map((to, i) => {
+        const from = outline[i]
+        return (
+          <Html key={i} position={[(from.x + to.x) / 2, FLOOR_Y + LABEL_LIFT, (from.z + to.z) / 2]} center zIndexRange={[0, 0]} style={labelStyle}>
+            {formatMetres(distance(from, to))}
+          </Html>
+        )
+      })}
+      {tip ? <SizeBox at={tip} y={FLOOR_Y} /> : null}
     </group>
   )
 }
