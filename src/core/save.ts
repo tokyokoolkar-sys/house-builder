@@ -718,6 +718,29 @@ function railings(doc: Fields, { levelIds, version }: Context): Record<Id, Raili
 }
 
 /**
+ * v16: a join is one id on one level (SPEC v16 rule 17). An id held on two levels is two joins: the lowest level keeps
+ * it, and every level above gets a fresh id, so the two never meet again.
+ */
+function splitJoins(shapes: FreeShape[], levelOrder: readonly Id[]): void {
+  const levelsOf = new Map<Id, Set<Id>>()
+  for (const shape of shapes) {
+    if (shape.join !== undefined) levelsOf.set(shape.join, (levelsOf.get(shape.join) ?? new Set<Id>()).add(shape.levelId))
+  }
+  const rank = (level: Id) => levelOrder.indexOf(level)
+  const fresh = new Map<string, Id>()
+  for (const [join, levels] of levelsOf) {
+    if (levels.size < 2) continue
+    const [, ...upper] = [...levels].sort((a, b) => rank(a) - rank(b))
+    for (const level of upper) fresh.set(JSON.stringify([join, level]), crypto.randomUUID())
+  }
+  for (const shape of shapes) {
+    if (shape.join === undefined) continue
+    const next = fresh.get(JSON.stringify([shape.join, shape.levelId]))
+    if (next !== undefined) shape.join = next
+  }
+}
+
+/**
  * v16: a join is kept only where it makes a union: a cut never has one, and a join needs at least two solid members
  * on its level. Otherwise it is dropped from every shape that holds it.
  */
@@ -743,6 +766,7 @@ function shapes(doc: Fields, { levelIds, version }: Context, walls: Record<Id, W
     return [[key, shape(f, key, f.levelId, path, walls, version)] as const]
   })
   const read = Object.fromEntries(entries) as Record<Id, FreeShape>
+  splitJoins(Object.values(read), [...levelIds])
   settleJoins(Object.values(read))
   return read
 }

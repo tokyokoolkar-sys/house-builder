@@ -3,7 +3,7 @@ import { emptyDoc } from '../../../core/doc'
 import { liftSelection } from '../../repeat/members'
 import { newShape } from '../shapeRules'
 import type { FreeShape, HouseDoc, Selection } from '../../../core/types'
-import { breakableJoin, expandJoins, joinBlock, membersOf, settleJoins, shapesSelected, unionGroups, CUT_NOT_JOINABLE, LEVELS_NOT_JOINABLE, REPEAT_NOT_JOINABLE, WALL_NOT_JOINABLE } from './joins'
+import { breakableJoin, expandJoins, joinBlock, joinKey, membersOf, settleJoins, shapesSelected, unionGroups, CUT_NOT_JOINABLE, LEVELS_NOT_JOINABLE, REPEAT_NOT_JOINABLE, WALL_NOT_JOINABLE } from './joins'
 
 const solid = (id: string, join?: string, extra: Partial<FreeShape> = {}): FreeShape => ({
   ...newShape(id, 'ground', 'box', 'solid', { x: 0, z: 0 }),
@@ -60,15 +60,15 @@ describe('selecting and expanding joins (SPEC v16 rule 17)', () => {
 
   it('finds the members of a join and of a breakable selection', () => {
     const doc = house([solid('a', 'j'), solid('b', 'j'), solid('c')])
-    expect(membersOf(doc, 'j').map((shape) => shape.id)).toEqual(['a', 'b'])
-    expect(breakableJoin(doc, pick('a', 'b'))).toBe('j')
+    expect(membersOf(doc, joinKey('ground', 'j')).map((shape) => shape.id)).toEqual(['a', 'b'])
+    expect(breakableJoin(doc, pick('a', 'b'))).toBe(joinKey('ground', 'j'))
     expect(breakableJoin(doc, pick('a'))).toBeNull()
     expect(breakableJoin(doc, pick('a', 'c'))).toBeNull()
   })
 
   it('makes unions only of joins with two or more solid free members', () => {
     const doc = house([solid('a', 'j'), solid('b', 'j'), solid('c', 'k'), solid('d', 'l', { mode: 'cut' }), solid('e', 'm', { attach: { wallId: 'w', offset: 0, side: 'left' } }), solid('f', 'm')])
-    expect([...unionGroups(doc.shapes).keys()]).toEqual(['j'])
+    expect([...unionGroups(doc.shapes).keys()]).toEqual([joinKey('ground', 'j')])
     expect(shapesSelected(doc, [])).toBeNull()
   })
 })

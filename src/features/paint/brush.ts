@@ -27,7 +27,7 @@ import type { ColorRef, HouseDoc, Id, Selection, Vec2, WallFinish } from '../../
 import { slabEdgeFinish } from '../finishes/roomFinishes'
 import { roomPart } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomSelectionAt } from '../rooms/roomFinish'
-import { membersOf } from '../shapes/join/joins'
+import { keyOf, membersOf } from '../shapes/join/joins'
 import { roomsFor } from '../walls/useRooms'
 
 export interface Brush {
@@ -186,9 +186,9 @@ function withJoinMembers(doc: HouseDoc, targets: readonly Target[]): Target[] {
   for (const target of targets) {
     if (!('selection' in target) || target.selection.kind !== 'shape') continue
     const { id } = target.selection
-    const join = doc.shapes[id]?.join
-    if (join === undefined) continue
-    for (const member of membersOf(doc, join)) {
+    const key = doc.shapes[id] && keyOf(doc.shapes[id])
+    if (key === undefined) continue
+    for (const member of membersOf(doc, key)) {
       if (member.id === id) continue
       const finish = finishPartFor(doc, { kind: 'shape', id: member.id }, target.part)
       if (finish) out.push({ key: `shape:${member.id}:${target.part}`, part: target.part, selection: { kind: 'shape', id: member.id }, finish })

@@ -6,6 +6,7 @@ import { shapeLocalGeometry } from '../geometry'
 import { newShape } from '../shapeRules'
 import { shapePose } from '../geometry'
 import { copyPoses, repeatJoins } from './repeatJoins'
+import { joinKey } from './joins'
 
 beforeAll(async () => {
   await loadManifold()
@@ -26,7 +27,7 @@ describe('a repeat of a joined set (SPEC v16 rule 17)', () => {
   it('has one union per copy step, keyed apart from the originals and from each other', () => {
     const { doc, repeat } = house()
     const [join] = repeatJoins(doc, repeat)
-    expect(join.join).toBe('j')
+    expect(join.key).toBe(joinKey('ground', 'j'))
     expect(join.copies).toHaveLength(3)
     const keys = join.copies.map((copy) => copy.key)
     expect(new Set(keys).size).toBe(3)
