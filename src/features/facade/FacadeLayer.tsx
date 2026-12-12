@@ -2,7 +2,7 @@
 // screen's panels are one mesh each, since each carries its hole texture repeated to its own size. Hidden, locked
 // and cut like the wall it stands on.
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BoxGeometry, CanvasTexture, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three'
+import { BoxGeometry, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three'
 import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { pickData } from '../../core/pick'
 import { useView } from '../../core/view'
@@ -13,27 +13,11 @@ import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
 import { useWallCutHeight } from '../walls/cutStore'
 import { facadeMembers, type FacadeMember } from './facadeGeometry'
+import { screenMaterial } from './screenMaterial'
 
 const SIDES: Side[] = ['left', 'right']
 const UNIT_BOX = new BoxGeometry(1, 1, 1)
 const noRaycast = () => null
-/** A screen hole's radius as a share of its cell. */
-const HOLE_SHARE = 0.3
-
-/** One tile of a screen's holes: a round hole in the middle of a white cell; the holes are transparent. */
-function holeTexture(): CanvasTexture {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 64
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, 64, 64)
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.beginPath()
-  ctx.arc(32, 32, 64 * HOLE_SHARE, 0, Math.PI * 2)
-  ctx.fill()
-  return new CanvasTexture(canvas)
-}
-
 /** A member's size and place: its length along its first edge, its thickness across the other, centred on its height. */
 function placeOf({ corners, y0, y1 }: FacadeMember) {
   const cx = corners.reduce((sum, p) => sum + p.x, 0) / 4
@@ -73,15 +57,14 @@ function Instances({ members, finish, part, raycast }: { members: FacadeMember[]
 /** One screen panel: its holes are an alpha-tested texture repeated once per spacing. */
 function ScreenPanel({ member, finish, spacing, part, raycast }: { member: FacadeMember; finish: TrimFinish; spacing: number; part: PartName; raycast: Mesh['raycast'] }) {
   const { position, turn, length, height, thickness } = placeOf(member)
-  const material = useMemo(() => {
-    const base = surfaceMaterial('trim', finish)
-    const holes = holeTexture()
-    holes.repeat.set(length / spacing, height / spacing)
-    base.alphaMap = holes
-    base.alphaTest = 0.5
-    return base
-  }, [finish, length, height, spacing])
-  useLayoutEffect(() => () => material.alphaMap?.dispose(), [material])
+  const material = useMemo(() => screenMaterial(finish, length, height, spacing), [finish, length, height, spacing])
+  useLayoutEffect(
+    () => () => {
+      material.alphaMap?.dispose()
+      material.dispose()
+    },
+    [material],
+  )
   return (
     <mesh position={position} quaternion={turn} scale={[length, height, thickness]} raycast={raycast} material={material} geometry={UNIT_BOX} userData={pickData({ part })} />
   )
