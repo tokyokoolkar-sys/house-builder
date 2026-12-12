@@ -2,7 +2,7 @@
 // stands the walker there; then WASD or the arrows walk, the mouse looks (with the pointer locked, or by dragging
 // where it cannot be), and on a touch screen the left half is a stick and the right half looks. The walking itself is
 // walk/walker.ts; this only feeds it the input and puts the camera at its eyes.
-import { useFrame, useStore, type RootStore } from '@react-three/fiber'
+import { useFrame, useStore } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PerspectiveCamera, Quaternion, Vector2, Vector3, type Camera } from 'three'
 import { EYE_HEIGHT, STEP_UP } from '../../core/constants'
@@ -12,6 +12,7 @@ import { setViewSlice, toggleViewRoofs } from '../../features/view/view'
 import { heldKeys, startCameraKeys } from '../cameraKeys'
 import { notePointerLock, resetPointerLock } from '../walk/pointerLock'
 import { pointUnder } from '../walk/pointUnder'
+import { keepOrbit, restoreOrbit, type KeptOrbit } from './orthoRig'
 import { standAt, walkStep, walkWorld, type WalkInput } from '../walk/walker'
 import { START_WALK, stickKeys, useWalk } from '../walk/walkStore'
 
@@ -21,11 +22,12 @@ export const WALK_FOV = 70
 const WALK_NEAR = 0.05
 
 
-/** The orbit view as Walk found it, put back on leaving (rule 9). */
-interface OrbitView {
+/** The camera as Walk found it (the orbit camera, wherever the mode before left it), put back on leaving. */
+interface Found {
   position: Vector3
   quaternion: Quaternion
-  target: Vector3 | null
+  /** the orbit view kept when Orbit was last left: Walk faces the way it looked, and leaving to Orbit gives it back */
+  orbit: KeptOrbit | null
 }
 
 type Held = Record<'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', boolean>
@@ -39,27 +41,11 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /** The yaw that looks the way the orbit camera looked (from it towards its target), level. */
-function facing(view: OrbitView, camera: Camera): number {
-  const look = view.target ? view.target.clone().sub(view.position) : camera.getWorldDirection(new Vector3())
+function facing(found: Found, camera: Camera): number {
+  const look = found.orbit ? found.orbit.target.clone().sub(found.orbit.position) : camera.getWorldDirection(new Vector3())
   if (Math.hypot(look.x, look.z) < 1e-9) return 0
   // Yaw 0 looks along -z.
   return Math.atan2(-look.x, -look.z)
-}
-
-/** Once the next rig's orbit controls appear, they take the target Walk found (rule 9: the orbit view as it was). */
-function restoreOrbit(store: RootStore, view: OrbitView): void {
-  const { target } = view
-  if (!target) return
-  const unsubscribe = store.subscribe((state) => {
-    const controls = state.controls as { target?: Vector3; update?: () => void } | null
-    if (!controls?.target) return
-    unsubscribe()
-    // Plan and Elevation have cameras of their own; only Orbit takes the view back.
-    if (useUI.getState().cameraMode !== 'orbit') return
-    controls.target.copy(target)
-    state.camera.position.copy(view.position)
-    controls.update?.()
-  })
 }
 
 export function WalkRig() {
@@ -70,11 +56,11 @@ export function WalkRig() {
   // Pixels looked since the last frame, from the mouse or a finger.
   const look = useRef({ dx: 0, dy: 0 })
   const arrows = useRef<Held>({ ...NO_ARROWS })
-  // Taken while the orbit rig's controls are still the default ones: this rig mounts before they go.
-  const [orbit] = useState<OrbitView>(() => {
-    const { camera, controls } = store.getState()
-    const target = (controls as { target?: Vector3 } | null)?.target
-    return { position: camera.position.clone(), quaternion: camera.quaternion.clone(), target: target ? target.clone() : null }
+  // Taken at the first render: from Orbit its controls are still the default ones then (keepOrbit keeps that view);
+  // from Plan, the orbit view kept when Orbit was left stays as it is.
+  const [orbit] = useState<Found>(() => {
+    const state = store.getState()
+    return { position: state.camera.position.clone(), quaternion: state.camera.quaternion.clone(), orbit: keepOrbit(state) }
   })
 
   useEffect(() => {
@@ -107,7 +93,8 @@ export function WalkRig() {
       }
       useWalk.setState({ ...START_WALK })
       resetPointerLock()
-      restoreOrbit(store, orbit)
+      // Leaving to Orbit gives back the orbit view kept when Orbit was last left; Plan gives back its own (orthoRig).
+      if (useUI.getState().cameraMode === 'orbit') restoreOrbit(store)
     }
   }, [store, orbit])
 

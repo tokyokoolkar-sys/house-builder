@@ -2,7 +2,7 @@
 // camera while the mode is on, and the orbit view kept on leaving Orbit, put back exactly on coming back to it.
 import { useStore, type RootState } from '@react-three/fiber'
 import { useLayoutEffect, useState } from 'react'
-import { OrthographicCamera, PerspectiveCamera, Vector3, type Camera } from 'three'
+import { OrthographicCamera, PerspectiveCamera, Quaternion, Vector3, type Camera } from 'three'
 import type { CameraMode } from '../../core/types'
 import { useUI } from '../../core/ui'
 
@@ -36,7 +36,32 @@ useUI.subscribe((s) => {
   mode = s.cameraMode
 })
 
+/**
+ * The orbit centre's Q/E height above the active level's floor, and the level it was set on. The orbit rig remounts
+ * on every mode change, so it lives here rather than in the rig: a visit to Plan or Elevation keeps it.
+ */
+export const orbitHeight: { level: string | null; offset: number } = { level: null, offset: 0 }
+
 let kept: KeptOrbit | null = null
+
+/** An editing mode's own view as it was when a looking mode (Walk, Elevation) took over: given back when it returns. */
+interface ResumedView {
+  position: Vector3
+  quaternion: Quaternion
+  zoom: number
+  target: Vector3 | null
+}
+const isLooking = (m: CameraMode) => m === 'walk' || m === 'elevation'
+const resumable = new Map<CameraMode, ResumedView>()
+
+/** Keeps this rig's view when a looking mode takes over from it (leaving that gives back the mode it came from). */
+function keepOwn(own: CameraMode, camera: OrthographicCamera, state: RootState): void {
+  resumable.delete(own)
+  if (isLooking(own) || !isLooking(useUI.getState().cameraMode)) return
+  const { controls } = state
+  const target = hasTarget(controls) && controls.object === camera ? controls.target.clone() : null
+  resumable.set(own, { position: camera.position.clone(), quaternion: camera.quaternion.clone(), zoom: camera.zoom, target })
+}
 // A restore still waiting for the orbit rig's controls; stopped when another starts.
 let waiting: (() => void) | null = null
 
@@ -87,7 +112,10 @@ export function resetOrbitMemory(): void {
   kept = null
   waiting?.()
   waiting = null
+  resumable.clear()
   mode = previous = useUI.getState().cameraMode
+  orbitHeight.level = null
+  orbitHeight.offset = 0
 }
 
 /** Frustum sides in pixels, as R3F gives a default orthographic camera: the zoom is then pixels per metre. */
@@ -102,7 +130,7 @@ export function fitFrustum(camera: OrthographicCamera, width: number, height: nu
 /**
  * An orthographic camera, the default while `own` is the camera mode. It hands the default back the moment the
  * mode changes (before the next rig renders, so its controls are made for the right camera), and when it unmounts.
- * Coming back to Orbit puts the kept orbit view back.
+ * Coming back to Orbit puts the kept orbit view back; coming back from Walk or Elevation puts this mode's own view back.
  */
 export function useOrthoCamera<T>(
   own: CameraMode,
@@ -115,7 +143,18 @@ export function useOrthoCamera<T>(
     const orbit = keepOrbit(state)
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 400)
     fitFrustum(camera, state.size.width, state.size.height)
-    return { camera, placed: place(camera, orbit, state.size), before: orbit?.camera ?? state.camera }
+    const placed = place(camera, orbit, state.size)
+    // Back from Walk or Elevation, this mode's view comes back as it was; from anywhere else it is placed afresh.
+    const resumed = isLooking(previous) ? resumable.get(own) : undefined
+    resumable.delete(own)
+    if (resumed) {
+      camera.position.copy(resumed.position)
+      camera.quaternion.copy(resumed.quaternion)
+      camera.zoom = resumed.zoom
+      camera.updateProjectionMatrix()
+      if (resumed.target && placed instanceof Vector3) placed.copy(resumed.target)
+    }
+    return { camera, placed, before: orbit?.camera ?? state.camera }
   })
 
   useLayoutEffect(() => {
@@ -125,6 +164,7 @@ export function useOrthoCamera<T>(
     const handBack = () => {
       if (handedBack) return
       handedBack = true
+      keepOwn(own, camera, store.getState())
       if (store.getState().camera === camera) store.getState().set({ camera: before as RootState['camera'] })
       if (useUI.getState().cameraMode === 'orbit') restoreOrbit(store)
     }

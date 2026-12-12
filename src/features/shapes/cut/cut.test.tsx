@@ -344,7 +344,7 @@ describe('a cut through a floor (SPEC v10 Q17, Q22)', () => {
     expect(partHit([-5, 0.25, 1.5], [5, 0.25, 1.5])).toBe('sides')
   })
 
-  it('leaves the slab of an upper room whole', async () => {
+  it('opens the slab of an upper room (SPEC v14 rule 17; v10 left it whole)', async () => {
     const doc = docWith({ n: [-2, -2, 2, -2], e: [2, -2, 2, 2], s: [2, 2, -2, 2], w: [-2, 2, -2, -2] })
     doc.levels.push({ id: 'l1', height: 3 })
     for (const wall of Object.values(doc.walls)) wall.levelId = 'l1'
@@ -352,7 +352,8 @@ describe('a cut through a floor (SPEC v10 Q17, Q22)', () => {
     doc.shapes.c = cutBox('c', { x: 0, z: 0 }, { x: 1, y: 1, z: 1 }, 2.8)
     await act(async () => useUI.setState({ activeLevelId: 'l1' }))
     await load(doc)
-    expect(ray([0, 6, 0], [0, 0, 0])).toBe('room')
+    expect(ray([0, 6, 0], [0, 0, 0])).toBeNull()
+    expect(ray([1.5, 6, 1.5], [1.5, 0, 1.5])).toBe('room')
   })
 
   it('makes a pit in a room’s floor, and the room is still a room', async () => {
