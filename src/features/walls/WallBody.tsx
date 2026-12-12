@@ -9,6 +9,7 @@ import { wallThickness } from '../../core/wallFaces'
 import { closedPrism } from '../shapes/cut/solids'
 import { useCutPrisms, wallSideOf } from '../shapes/cut/targets'
 import { useCutGeometry } from '../shapes/cut/useCut'
+import { openingShape } from '../../core/openingShape'
 import { arcOf } from './arc'
 import { prismSurfaces, wallPrisms, type Prism, type Surface } from './footprint'
 import type { Band, WallEnd } from './joins'
@@ -238,7 +239,9 @@ function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cut
 export function WallBody(props: WallBodyProps) {
   const { wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section } = props
   const [atA, atB] = ends
-  if (props.raised || arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
+  // v16: a shaped opening's hole follows its curve, which only prisms can draw (SPEC v16 rule 6).
+  const shaped = openings.some((opening) => openingShape(opening) !== 'rect')
+  if (props.raised || shaped || arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
   return (
     <group position={[wall.a.x, 0, wall.a.z]} rotation-y={wallRotationY(wall)}>

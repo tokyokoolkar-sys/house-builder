@@ -437,11 +437,8 @@ describe('bendWall', () => {
     })
   })
 
-  it('refuses a curve too tight for a flat opening, but not for a narrower one', () => {
-    const door = addOpening(flat(), 'o', 'w', 2)
-    expect(bendWall(door, 'w', 2)).toEqual({
-      error: 'That curve is too tight for a flat door or window',
-    })
+  it('bends a wall holding a door or a window, which follow the curve (SPEC v16 rule 7)', () => {
+    expect(bendWall(addOpening(flat(), 'o', 'w', 2), 'w', 2)).toHaveProperty('doc')
     expect(bendWall(addOpening(flat(), 'o', 'w', 2, 'windowSmall'), 'w', 2)).toHaveProperty('doc')
   })
 

@@ -9,11 +9,14 @@ import {
   PANES_DOWN_MAX,
   WINDOW_STYLES,
 } from '../../core/constants'
-import type { OpeningFill, OpeningPreset, OpeningSpec, WindowStyle } from '../../core/types'
+import { ARCH_RISE_MIN, OPENING_SHAPES, ROUND_MAX, ROUND_MIN } from '../../core/constants'
+import { archRise, openingShape } from '../../core/openingShape'
+import type { OpeningFill, OpeningPreset, OpeningShape, OpeningSpec, WindowStyle } from '../../core/types'
+import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FILL_LABELS, OPENING_LABELS } from './placement'
 import { METRE_STEPS } from '../../scene/arrowMath'
-import { patchSpec, presetOf, stepped } from './spec'
+import { cardPatch, diameterPatch, presetOf, rounded, stepped } from './spec'
 import './openings.css'
 
 const icon = (children: ReactNode) => (
@@ -39,6 +42,12 @@ const SIZES = [
   { key: 'sill', label: 'Sill', min: 0, max: 6 },
 ] as const
 
+const SHAPE_LABELS: Record<OpeningShape, string> = { rect: 'Rect', arch: 'Arch', round: 'Round' }
+/** v16: one press of the rise stepper (SPEC v16 rule 5) */
+const RISE_STEP = 0.05
+
+const metres = (value: number) => `${Number(value.toFixed(2))} m`
+
 const upTo = (max: number) => Array.from({ length: max }, (_, i) => i + 1)
 
 interface SpecControlsProps {
@@ -50,7 +59,18 @@ interface SpecControlsProps {
 
 export function SpecControls({ spec, onPreset, onChange }: SpecControlsProps) {
   const preset = presetOf(spec)
-  const change = (patch: Partial<OpeningSpec>) => onChange(patchSpec(spec, patch))
+  const shape = openingShape(spec)
+  const change = (patch: Partial<OpeningSpec>) => {
+    // v16: a door fill turns a round opening into a rectangle in the same edit, and says so (SPEC v16 rule 5).
+    const asked = cardPatch(spec, patch)
+    if (asked.toast) useUI.getState().toast(asked.toast)
+    if (asked.spec !== spec) onChange(asked.spec)
+  }
+  const reshape = (next: OpeningShape) => {
+    if (next !== shape) change({ shape: next })
+  }
+  // A round opening's width and height are one diameter.
+  const sizes = shape === 'round' ? SIZES.filter(({ key }) => key === 'sill') : SIZES
   return (
     <div className="opening-spec">
       <OptionGroup label="Preset">
@@ -78,19 +98,50 @@ export function SpecControls({ spec, onPreset, onChange }: SpecControlsProps) {
           ))}
         </div>
       </OptionGroup>
-      {SIZES.map(({ key, label, min, max }) => (
+      <OptionGroup label="Shape">
+        {OPENING_SHAPES.map((option) => (
+          <OptionButton key={option} selected={shape === option} onClick={() => reshape(option)}>
+            {SHAPE_LABELS[option]}
+          </OptionButton>
+        ))}
+      </OptionGroup>
+      {shape === 'round' ? (
+        <OptionGroup label="Diameter">
+          <NumberField
+            label="Diameter"
+            value={spec.width}
+            rule={{ min: ROUND_MIN, max: ROUND_MAX, step: METRE_STEPS.step }}
+            format={metres}
+            onCommit={(value) => change(diameterPatch(value))}
+            onStep={(direction) => change(diameterPatch(stepped(spec.width, direction)))}
+          />
+        </OptionGroup>
+      ) : null}
+      {sizes.map(({ key, label, min, max }) => (
         <OptionGroup key={key} label={label}>
           <NumberField
             label={label}
             value={spec[key]}
             rule={{ min, max, step: METRE_STEPS.step }}
-            format={(value) => `${Number(value.toFixed(2))} m`}
+            format={metres}
             onCommit={(value) => change({ [key]: value })}
             // A tenth a press, from wherever an arrow left it.
             onStep={(direction) => change({ [key]: stepped(spec[key], direction) })}
           />
         </OptionGroup>
       ))}
+      {shape === 'arch' ? (
+        <OptionGroup label="Rise">
+          <NumberField
+            label="Rise"
+            value={archRise(spec)}
+            rule={{ min: ARCH_RISE_MIN, max: Math.min(spec.width / 2, spec.height), step: RISE_STEP }}
+            format={metres}
+            onCommit={(value) => change({ rise: value })}
+            onStep={(direction) => change({ rise: rounded(archRise(spec) + direction * RISE_STEP) })}
+          />
+        </OptionGroup>
+      ) : null}
       {spec.fill === 'glass' ? (
         <>
           <OptionGroup label="Style">
