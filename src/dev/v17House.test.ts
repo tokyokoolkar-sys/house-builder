@@ -42,14 +42,14 @@ describe('the v17 reference house', () => {
     expect(fittedDormers(beamed)).toHaveLength(1)
   })
 
-  it('has beams on house B�?Ts gable, and none on the open ceiling of house C', () => {
+  it('has beams on house B’s gable, and none on the open ceiling of house C', () => {
     expect(beamed).toMatchObject({ style: 'gable', beams: { spacing: 0.6, size: 0.08 } })
     expect(beamed.beams!.finish.kind).toBe('wood')
     expect(beamed.ceiling).toBeUndefined()
     expect(ceiled.beams).toBeUndefined()
   })
 
-  it('has a flat ceiling in wood on house C�?Ts gable', () => {
+  it('has a flat ceiling in wood on house C’s gable', () => {
     expect(ceiled).toMatchObject({ style: 'gable', ceiling: 'flat', ceilingFinish: { kind: 'wood' } })
   })
 

@@ -151,7 +151,7 @@ function splitLevel(): HouseDoc {
   return doc
 }
 
-/** A small gabled room turned 15A���������������������������: no wall is square to the grid (corners, mitres, the gable frame). */
+/** A small gabled room turned 15°: no wall is square to the grid (corners, mitres, the gable frame). */
 function turned(): HouseDoc {
   let doc = emptyDoc()
   const g = doc.levels[0].id
@@ -315,12 +315,12 @@ function planter(doc: HouseDoc, levelId: Id): void {
 }
 
 /**
- * v16 (SPEC v16): a 10 A- 7 m box under a flat roof. On the front (z = 3.5, the corner at x = 5): an arched door in the
- * middle, an arched glass window with 2 A- 2 panes, a round glass window, and a corner window at the corner whose twin
+ * v16 (SPEC v16): a 10 × 7 m box under a flat roof. On the front (z = 3.5, the corner at x = 5): an arched door in the
+ * middle, an arched glass window with 2 × 2 panes, a round glass window, and a corner window at the corner whose twin
  * is on the right wall. Louvres up the outside of the right wall, boards up the outside of the back wall. In the garden
  * (z = 9) a curved wall with a door and a bare hole, and a planter of two joined boxes.
  * Then (SPEC v16 rules 6, 7, 12, 13): a screen on the outside of the left wall with an arched double door in it, horizontal
- * louvres inside the back wall, and on the curved wall an arched glass window (2 A- 2 panes) and a round glass window.
+ * louvres inside the back wall, and on the curved wall an arched glass window (2 × 2 panes) and a round glass window.
  */
 function v16House(): HouseDoc {
   let doc = emptyDoc()
@@ -363,12 +363,12 @@ function v16House(): HouseDoc {
 }
 
 /**
- * v17 (SPEC v17): three small houses on the lot, each showing a v17 feature. The lot is A���������������������������12 m, so they sit inside it.
- * A (10 A- 7 m): an inner wall across it, low (1.1 m), and a second low wall (0.9 m) running off the bottom wall to it;
+ * v17 (SPEC v17): three small houses on the lot, each showing a v17 feature. The lot is ±12 m, so they sit inside it.
+ * A (10 × 7 m): an inner wall across it, low (1.1 m), and a second low wall (0.9 m) running off the bottom wall to it;
  * a mansard with a gable dormer on its steep lower slope and a shed dormer on the same slope, nearer the eave; a door,
  * windows and a niche.
- * B (8 A- 6 m): a gable roof with beams, a gable dormer, and a shelf on the side wall.
- * C (6 A- 5 m): a gable roof with a flat ceiling in wood.
+ * B (8 × 6 m): a gable roof with beams, a gable dormer, and a shelf on the side wall.
+ * C (6 × 5 m): a gable roof with a flat ceiling in wood.
  */
 function v17House(): HouseDoc {
   let doc = emptyDoc()
@@ -449,13 +449,13 @@ function furniture(doc: HouseDoc, levelId: Id, kind: FurnitureKind, at: Vec2, ro
 }
 
 /**
- * v18 (SPEC v18): a furnished flat on one level, 10 A- 8 m under a flat roof, inside the lot. Rooms are the bedroom (north
+ * v18 (SPEC v18): a furnished flat on one level, 10 × 8 m under a flat roof, inside the lot. Rooms are the bedroom (north
  * west), the bathroom (south west), the kitchen-dining (north east) and the living room (south east), with a door between
  * each pair that meets and the front door in the living room. Every piece's back is flush with its wall's inner face
  * (the walls are 15 cm, so the face is 7.5 cm from the wall line); the rotation is the piece's own, where +z is its front.
  * The rooms are clean on Clearances: no body or zone is red. Pieces: the bed, bedside tables, wardrobe; the WC, basin,
  * shower, washing machine; the kitchen run (sink and hob marks) with its wall cabinet and fridge; a 6-seat table with six
- * chairs (one at 30A���������������������������); the 3-seat sofa in a fabric colour, a mirrored L-sofa, the coffee table, the TV unit and the bookshelf.
+ * chairs (one at 30°); the 3-seat sofa in a fabric colour, a mirrored L-sofa, the coffee table, the TV unit and the bookshelf.
  */
 function v18House(): HouseDoc {
   let doc = emptyDoc()

@@ -42,7 +42,7 @@ function LotCard() {
         />
       </OptionGroup>
       <p className="column-hint">
-        Smallest: {metres(least.w)} A- {metres(least.d)} m
+        Smallest: {metres(least.w)} × {metres(least.d)} m
       </p>
     </>
   )

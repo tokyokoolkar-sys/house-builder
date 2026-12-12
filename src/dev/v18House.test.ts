@@ -32,7 +32,7 @@ describe('the v18 reference house', () => {
     expect(mirrored.map((p) => p.kind)).toEqual(['sofa-l'])
   })
 
-  it('has pieces at angles that are not a multiple of 90A�, and one with its own finish', () => {
+  it('has pieces at angles that are not a multiple of 90°, and one with its own finish', () => {
     expect(pieces.some((p) => p.rotationDeg % 90 !== 0)).toBe(true)
     expect(pieces.filter((p) => p.finish)).toHaveLength(1)
   })
