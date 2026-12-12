@@ -93,7 +93,7 @@ function nameOf(kind: VisKind, thing: Flagged): string {
     return fill === 'glass' ? 'Window' : fill === 'none' ? 'Opening' : 'Door'
   }
   if (kind === 'shape') return (thing as FreeShape).mode === 'solid' ? 'Solid' : 'Cut'
-  return { wall: 'Wall', floor: 'Floor', void: 'Hole', roof: 'Roof', column: 'Column', stair: 'Stair' }[kind]
+  return { wall: 'Wall', floor: 'Floor', void: 'Hole', roof: 'Roof', column: 'Column', stair: 'Stair', railing: 'Railing' }[kind]
 }
 
 /**
