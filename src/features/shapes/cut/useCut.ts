@@ -29,6 +29,11 @@ export interface CutTargetOptions {
   hiddenGroup?: number
   /** what is drawn while nothing cuts it, when that is not the solid itself (a floor's flat sheet) */
   uncut?: BufferGeometry
+  /**
+   * Only cutters whose bounds reach from at or below the first height to at or above the second (world space):
+   * a ceiling takes only the cuts that pass right through the slab over it (SPEC v14 rule 17).
+   */
+  spans?: readonly [number, number]
 }
 
 interface Carved {
@@ -79,7 +84,7 @@ function carve(key: string, geometry: BufferGeometry, world: Matrix4, cutters: r
  * what it shows, even one that is itself being dragged.
  */
 export function useCutGeometry(targetKey: string | null, geometry: BufferGeometry, world: Matrix4, options: CutTargetOptions = {}): BufferGeometry {
-  const { faceGroup, hiddenGroup, uncut = geometry } = options
+  const { faceGroup, hiddenGroup, uncut = geometry, spans } = options
   // As text: callers make a new matrix every render.
   const live = { targetKey, geometry, place: JSON.stringify(world.elements) }
   // While degraded (SPEC v10 Q18) the cut goes on reading the solid as it last was, so a dragged one is not cut anew.
@@ -88,7 +93,12 @@ export function useCutGeometry(targetKey: string | null, geometry: BufferGeometr
   if (!degraded && (last.targetKey !== targetKey || last.geometry !== geometry || last.place !== live.place)) setLast(live)
   const { targetKey: key, geometry: solid, place } = degraded ? last : live
   const box = useMemo(() => (key === null ? null : worldBox(solid, new Matrix4().fromArray(JSON.parse(place)))), [key, solid, place])
-  const cutters = useCuttersTouching(box)
+  const touching = useCuttersTouching(box)
+  const [low, high] = spans ?? [null, null]
+  const cutters = useMemo(
+    () => (low === null || high === null ? touching : touching.filter((cutter) => cutter.box.min.y <= low && cutter.box.max.y >= high)),
+    [touching, low, high],
+  )
   const ready = useCutState((s) => s.ready)
   const groups = cutters.map((cutter) => faceGroup?.(cutter) ?? 0).join(',')
   const wanted = cutters.length > 0

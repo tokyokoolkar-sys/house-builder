@@ -5,6 +5,7 @@ import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape, ShapeGe
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
+import { uprightFaceUVs } from '../finishes/uv'
 import { circleOf, isStraightRectangle, offsetOutline, sampleOutline } from './outline'
 
 /** the flat slab's thickness unless a roof says otherwise */
@@ -142,8 +143,26 @@ export function gableRoofGeometry(
   nodes: readonly Vec2[],
   pitchDeg: number,
   ridgeAlongFirstEdge: boolean,
-  { overhangs = nodes.map(() => ROOF_OVERHANG), pitchDegB = pitchDeg, baseOffset = 0, top = WALL_HEIGHT }: RoofBuild = {},
+  build: RoofBuild = {},
 ): BufferGeometry {
+  const { slopes, ends } = gablePieces(nodes, pitchDeg, ridgeAlongFirstEdge, build)
+  return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])
+}
+
+/** One gable end: its two faces (outside, then inside), and its outline on each, in order round it. */
+interface GableEnd {
+  faces: Triangle[]
+  outer: Vector3[]
+  inner: Vector3[]
+}
+
+/** A gable's triangles as the closed solids they make: each slope a thin box, each end the faces of a wall's end. */
+function gablePieces(
+  nodes: readonly Vec2[],
+  pitchDeg: number,
+  ridgeAlongFirstEdge: boolean,
+  { overhangs = nodes.map(() => ROOF_OVERHANG), pitchDegB = pitchDeg, baseOffset = 0, top = WALL_HEIGHT }: RoofBuild = {},
+): { slopes: [Triangle[], Triangle[]]; ends: GableEnd[] } {
   const base = top + baseOffset
   const frame = gableFrame(nodes, pitchDeg, ridgeAlongFirstEdge, base)
   const { centre, axis, across, halfAlong, halfAcross } = frame
@@ -165,7 +184,8 @@ export function gableRoofGeometry(
   const acrossV = new Vector3(across.x, 0, across.z)
   const centreV = new Vector3(centre.x, 0, centre.z)
 
-  const triangles: Triangle[] = []
+  const slopes: [Triangle[], Triangle[]] = [[], []]
+  let triangles: Triangle[] = slopes[0]
   const quad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3, outward: Vector3, group: number, uv: Triangle['uv']) => {
     triangles.push({ corners: [a, b, c], outward, group, uv }, { corners: [a, c, d], outward, group, uv })
   }
@@ -173,6 +193,7 @@ export function gableRoofGeometry(
 
   for (const s of [-1, 1]) {
     const side = s < 0 ? 0 : 1
+    triangles = slopes[side]
     const sin = Math.sin(pitches[side])
     const cos = Math.cos(pitches[side])
     const tan = Math.tan(pitches[side])
@@ -210,8 +231,12 @@ export function gableRoofGeometry(
   const halfWall = WALL_THICKNESS / 2
   const wide = halfAcross + halfWall
   const [apexA, apexB] = pitches.map((pitch) => ridgeHeight - SLOPE_THICKNESS / Math.cos(pitch))
+  const ends: GableEnd[] = []
   for (const s of [-1, 1]) {
     const outward = axisV.clone().multiplyScalar(s)
+    const end: GableEnd = { faces: [], outer: [], inner: [] }
+    ends.push(end)
+    triangles = end.faces
     for (const [along, facing] of [
       [s * (halfAlong + halfWall), outward],
       [s * (halfAlong - halfWall), outward.clone().negate()],
@@ -219,6 +244,10 @@ export function gableRoofGeometry(
       const left = point(-wide, along, base)
       const right = point(wide, along, base)
       const uv = () => [0, 0] as [number, number]
+      // Round the end: along the base, up slope B's underside to the ridge, and down slope A's.
+      const ring = Math.abs(apexA - apexB) < 1e-9 ? [left, right, point(ridgeAcross, along, apexA)] : [left, right, point(ridgeAcross, along, apexB), point(ridgeAcross, along, apexA)]
+      if (facing === outward) end.outer = ring
+      else end.inner = ring
       if (Math.abs(apexA - apexB) < 1e-9) {
         triangles.push({ corners: [left, right, point(ridgeAcross, along, apexA)], outward: facing, group: GABLE_ENDS, uv })
         continue
@@ -234,7 +263,7 @@ export function gableRoofGeometry(
     }
   }
 
-  return buildGeometry(triangles)
+  return { slopes, ends }
 }
 
 /**
@@ -318,6 +347,53 @@ export function roofGeometry(roof: RoofShape, top = WALL_HEIGHT, underLevel = fa
   if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
   if (style === 'cone') return coneRoofGeometry(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, build)
   return flatRoofGeometry(roof.nodes, build)
+}
+
+/** A group that only closes a gable end's solid for a cut, never drawn (SPEC v14 rule 17). */
+export const GABLE_END_CLOSING = 2
+
+/** One closed solid of a roof, cut on its own: the faces a cut opens take `faceGroup`; `hiddenGroup` is never drawn. */
+export interface RoofCutPiece {
+  solid: BufferGeometry
+  faceGroup: number
+  hiddenGroup?: number
+}
+
+/**
+ * A roof's geometry as the closed solids a cut needs (SPEC v14 rule 17), in world space as roofGeometry draws it.
+ * A flat roof and a cone are one solid as drawn; the opened faces take a flat roof's edge (its trim) and a cone's
+ * slope. A gable is four: its two slopes, which overlap at the ridge and so cannot be one solid, each opened in
+ * the slope's finish; and its two ends, which are only a wall end's two faces, closed here along their outline
+ * by faces that are not drawn, each opened in the end's finish.
+ */
+export function roofCutPieces(roof: RoofShape, drawn: BufferGeometry, top = WALL_HEIGHT): RoofCutPiece[] {
+  const style = drawnStyle(roof)
+  if (style === 'flat') return [{ solid: drawn, faceGroup: SLAB_TRIM }]
+  if (style === 'cone') return [{ solid: drawn, faceGroup: GABLE_SLOPES }]
+  const { slopes, ends } = gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, { ...roof, top })
+  return [
+    ...slopes.map((slope) => ({ solid: buildGeometry(slope), faceGroup: GABLE_SLOPES })),
+    ...ends.map((end) => ({ solid: uprightFaceUVs(buildGeometry([...end.faces, ...endClosing(end)]), GABLE_ENDS), faceGroup: GABLE_ENDS, hiddenGroup: GABLE_END_CLOSING })),
+  ]
+}
+
+/** The faces that close a gable end between its outer and inner faces, one quad per edge of its outline, facing out. */
+function endClosing({ outer, inner }: GableEnd): Triangle[] {
+  const centre = outer.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(outer.length)
+  const through = inner[0].clone().sub(outer[0])
+  const uv = () => [0, 0] as [number, number]
+  return outer.flatMap((p, i) => {
+    const j = (i + 1) % outer.length
+    const q = outer[j]
+    // Inner rings run the same way round: both go left, right, then up to the ridge.
+    const [pIn, qIn] = [inner[i], inner[j]]
+    const outward = q.clone().sub(p).cross(through)
+    if (outward.dot(p.clone().sub(centre)) < 0) outward.negate()
+    return [
+      { corners: [p, q, qIn], outward, group: GABLE_END_CLOSING, uv },
+      { corners: [p, qIn, pIn], outward, group: GABLE_END_CLOSING, uv },
+    ] as Triangle[]
+  })
 }
 
 /** True when a style can be chosen for this outline at all. */

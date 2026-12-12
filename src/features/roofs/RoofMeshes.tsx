@@ -1,5 +1,5 @@
 // The saved roofs. A click selects one in the select tool; otherwise they stay out of the way.
-import { Mesh } from 'three'
+import { Matrix4, Mesh } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { hasLevelAbove, useLevelPlace } from '../../core/levels'
@@ -10,9 +10,11 @@ import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { uprightFaceUVs } from '../finishes/uv'
 import { edgeSupports } from './edgeSupports'
-import { drawnStyle, GABLE_ENDS, roofGeometry } from './roofGeometry'
+import { useCutPieces, type CutPiece } from '../shapes/cut/targets'
+import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry } from './roofGeometry'
 import { roofMaterialsFor } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
+import { withoutGroup } from '../shapes/cut/solids'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
 
@@ -40,6 +42,7 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
     return drawnStyle(shown) === 'gable' ? uprightFaceUVs(built, GABLE_ENDS) : built
   }, [shown, top, underLevel, supports])
   useEffect(() => () => geometry.dispose(), [geometry])
+  const shownGeometry = useCutRoof(shown, top, underLevel, supports, geometry)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -49,7 +52,7 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
 
   return (
     <mesh
-      geometry={geometry}
+      geometry={shownGeometry}
       material={drawnStyle(shown) === 'flat' ? materials.slab : [materials.slope, materials.ends]}
       castShadow
       receiveShadow
@@ -59,6 +62,39 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
       onClick={selecting && !inert ? select : undefined}
     />
   )
+}
+
+/** the roofs stand in the house as they are built: their geometry is in world space */
+const IN_PLACE = new Matrix4()
+
+/**
+ * The roof with what cut shapes passing through it take out (SPEC v14 rule 17), each of its closed solids cut on
+ * its own; the opened faces take the finish its eave's edge shows. `geometry` itself while nothing cuts it.
+ */
+function useCutRoof(roof: RoofShape, top: number, underLevel: boolean, supports: string, geometry: ReturnType<typeof roofGeometry>) {
+  const key = `roof:${JSON.stringify([roof, top, underLevel, supports])}`
+  const pieces = useMemo(
+    () =>
+      roofCutPieces(roof, geometry, top).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
+        key: `${key}#${i}`,
+        solid,
+        faceGroup,
+        hiddenGroup,
+        // An end is drawn as its two faces alone.
+        uncut: hiddenGroup === undefined ? undefined : withoutGroup(solid, hiddenGroup),
+      })),
+    [roof, geometry, top, key],
+  )
+  useEffect(
+    () => () => {
+      for (const piece of pieces) {
+        if (piece.solid !== geometry) piece.solid.dispose()
+        piece.uncut?.dispose()
+      }
+    },
+    [pieces, geometry],
+  )
+  return useCutPieces(geometry, pieces, IN_PLACE)
 }
 
 // Compared by value: every commit clones the whole doc, so identities always change.
