@@ -98,6 +98,14 @@ export const lockedIn = (doc: HouseDoc, one: Selection): boolean => selectionFla
 /** Whether a selection can be selected at all (SPEC v14 rules 2 and 14): neither locked nor hidden. */
 export const selectableIn = (doc: HouseDoc, one: Selection): boolean => !selectionFlag(doc, one, 'locked') && !selectionFlag(doc, one, 'hidden')
 
+/** The message for a change that would move, split, join or remove a locked wall (SPEC v14 rule 14). */
+export const LOCKED = 'Locked'
+
+/** Whether a change moved, split, joined or removed a wall that was locked in the house before. */
+export function lockedWallChanged(before: HouseDoc, after: HouseDoc): boolean {
+  return Object.values(before.walls).some((wall) => isLocked(before, 'wall', wall) && JSON.stringify(after.walls[wall.id]) !== JSON.stringify(wall))
+}
+
 /** How many objects a house holds, levels included: Clear the lot takes away whatever makes this differ. */
 export function objectCount(doc: HouseDoc): number {
   const records = [doc.walls, doc.openings, doc.floors, doc.roofs, doc.columns, doc.stairs, doc.voids, doc.rooms, doc.shapes, doc.repeats]

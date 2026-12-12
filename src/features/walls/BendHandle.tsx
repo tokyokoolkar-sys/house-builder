@@ -16,6 +16,8 @@ import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
 import { smoothCatch } from './drawing'
 import { bendWall } from './graph'
+import { LOCKED, lockedWallChanged } from '../../core/lockFlags'
+import type { HouseDoc } from '../../core/types'
 import { wallBands } from './joins'
 import { LABEL_LIFT, labelStyle } from './label'
 import { BandedWallBody } from './WallBody'
@@ -49,9 +51,15 @@ function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection
   for (const found of own) intersects.push({ ...found, distance: 0 })
 }
 
+/** A bend that would move, split, join or remove a locked wall is refused "Locked" (SPEC v14 rule 14). */
+function bendOf(doc: HouseDoc, wallId: Id, bulge: number) {
+  const result = bendWall(doc, wallId, bulge)
+  return 'doc' in result && lockedWallChanged(doc, result.doc) ? { error: LOCKED } : result
+}
+
 /** Bends or straightens the wall as one undo step, or says why it cannot. */
 function applyBend(wallId: Id, bulge: number): void {
-  const result = bendWall(useHouse.getState().doc, wallId, bulge)
+  const result = bendOf(useHouse.getState().doc, wallId, bulge)
   if ('error' in result) useUI.getState().toast(result.error)
   if (!('doc' in result)) return
   useHouse.getState().commit('Bend wall', (draft) => {
@@ -66,7 +74,7 @@ function applyBend(wallId: Id, bulge: number): void {
 /** The wall as it would stand with the new bulge, red where it may not. */
 function Preview({ wall, cutHeight }: { wall: Wall; cutHeight: number }) {
   const doc = useHouse((s) => s.doc)
-  const invalid = useMemo(() => 'error' in bendWall(doc, wall.id, wall.bulge), [doc, wall])
+  const invalid = useMemo(() => 'error' in bendOf(doc, wall.id, wall.bulge), [doc, wall])
   const openings = useMemo(() => Object.values(doc.openings).filter((o) => o.wallId === wall.id), [doc, wall.id])
   // Only the selected wall of the active level has a handle, so its own level is the active one.
   const bands = useMemo(
