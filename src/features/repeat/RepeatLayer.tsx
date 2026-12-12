@@ -27,6 +27,8 @@ import { editRepeat } from './actions'
 import { cellStep, countLimit, stepLength } from './caps'
 import { instancedCopies } from './expand'
 import { isOpeningRepeat } from './members'
+import { JoinCopies } from '../shapes/join/JoinCopies'
+import { useUnionedCopies } from '../shapes/join/unionedCopies'
 
 /** a press that travelled no further than this is a click, not a drag */
 const CLICK_SLOP_PX = 4
@@ -188,6 +190,8 @@ export function RepeatLayer() {
   const doc = useHouse((s) => s.doc)
   const tool = useUI((s) => s.tool)
   const copies = useMemo(() => Object.values(doc.repeats).map((repeat) => ({ repeat, ...instancedCopies(doc, repeat) })), [doc])
+  // v16 rule 17: a member whose copies are drawn as unions (JoinCopies) has no copies of its own here.
+  const unioned = useUnionedCopies(doc)
   return (
     <>
       {copies.flatMap(({ repeat, steps, cells, columns, columnCopies, shapes }) => {
@@ -202,9 +206,10 @@ export function RepeatLayer() {
             if (own.steps.length === 0 || isHidden(doc, 'column', column)) return []
             return [<ColumnCopies key={`${repeat.id}/${column.id}/${own.steps.length}`} repeatId={repeat.id} steps={own.steps} first={own.cells[0]} column={column} />]
           }),
-          ...shapes.filter((shape) => !isHidden(doc, 'shape', shape)).map((shape) => <ShapeCopies key={`${repeat.id}/${shape.id}/${steps.length}`} {...shared} shape={shape} doc={doc} />),
+          ...shapes.filter((shape) => !isHidden(doc, 'shape', shape) && !unioned.has(`${repeat.id}/${shape.id}`)).map((shape) => <ShapeCopies key={`${repeat.id}/${shape.id}/${steps.length}`} {...shared} shape={shape} doc={doc} />),
         ]
       })}
+      <JoinCopies />
       {tool === 'select' ? <SelectedRepeat /> : null}
     </>
   )

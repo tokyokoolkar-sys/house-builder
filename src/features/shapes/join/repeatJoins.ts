@@ -45,3 +45,27 @@ export function copyPoses(doc: HouseDoc, join: RepeatJoin, copy: RepeatJoinCopy)
   const { x, y, z } = copy.step
   return join.members.map((member) => new Matrix4().makeTranslation(x, y, z).multiply(shapePose(doc, member)))
 }
+
+/**
+ * What the repeats draw as unions (SPEC v16 rule 17): each copy of every join with members in a repeat, once the cut
+ * library is in. `unions` are mounted for all of them (a union that failed draws nothing but stays, so it is not
+ * made again and again). `unioned` holds "repeat/member" for each member whose copies the unions draw: a member whose
+ * join failed, or whose copies are none, keeps its copies drawn one by one, as before.
+ */
+export interface CopyPlan {
+  unions: { repeatId: Id; group: RepeatJoin; copy: RepeatJoinCopy }[]
+  unioned: Set<string>
+}
+
+export function repeatCopyPlan(doc: HouseDoc, ready: boolean, failed: Readonly<Record<Id, true>>): CopyPlan {
+  const plan: CopyPlan = { unions: [], unioned: new Set() }
+  if (!ready) return plan
+  for (const repeat of Object.values(doc.repeats)) {
+    for (const group of repeatJoins(doc, repeat)) {
+      for (const copy of group.copies) plan.unions.push({ repeatId: repeat.id, group, copy })
+      if (group.copies.length === 0 || group.copies.some((copy) => failed[copy.key] === true)) continue
+      for (const member of group.members) plan.unioned.add(`${repeat.id}/${member.id}`)
+    }
+  }
+  return plan
+}
