@@ -6,6 +6,7 @@ import { OFF_LOT, onLot } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import type { FreeShape, FreeShapeKind, HouseDoc, Id, ShapeMode, ShapeSize, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { settleJoins } from './join/joins'
 
 /** A new shape's every size, in metres (a sphere's diameter). */
 export const NEW_SHAPE_SIZE = 1
@@ -64,7 +65,23 @@ function editShape(id: Id, change: (shape: FreeShape) => FreeShape): boolean {
   return true
 }
 
-export const setShapeMode = (id: Id, mode: ShapeMode) => editShape(id, (shape) => ({ ...shape, mode }))
+/**
+ * Solid or cut, one commit. A cut takes no part in a join: its join goes, and a join left with one solid member goes
+ * too, in the same commit (SPEC v16 rule 17).
+ */
+export function setShapeMode(id: Id, mode: ShapeMode): boolean {
+  const house = useHouse.getState()
+  const current = house.doc.shapes[id]
+  if (!current) return false
+  const next: FreeShape = { ...current, mode }
+  if (mode === 'cut') delete next.join
+  if (JSON.stringify(next) === JSON.stringify(current)) return false
+  house.commit('Edit shape', (draft) => {
+    draft.shapes[id] = next
+    settleJoins(draft)
+  })
+  return true
+}
 
 /** Each given size, held to the limits. */
 export const setShapeSize = (id: Id, patch: Partial<ShapeSize>) =>
