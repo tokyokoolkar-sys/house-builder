@@ -138,6 +138,11 @@ export const useHouse = create<HouseState>()((set, get) => ({
       useUI.getState().toast('Gable roofs need exactly 4 points')
       return false
     }
+    // v15: a shed and a butterfly stand on the same rectangle (SPEC v15 rules 13, 14).
+    if (roof?.style === 'shed' || roof?.style === 'butterfly') {
+      useUI.getState().toast(`${roof.style === 'shed' ? 'Shed' : 'Butterfly'} roofs need exactly 4 points`)
+      return false
+    }
     // Any deletion leaves a straight edge, which is no part of a circle.
     if (roof?.style === 'cone') {
       useUI.getState().toast("A cone roof can't lose a point")

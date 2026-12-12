@@ -157,6 +157,62 @@ describe('turning and mirroring', () => {
   }
 })
 
+describe('turning and mirroring v15 roofs', () => {
+  const nodes: Vec2[] = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 3 }, { x: 0, z: 3 }]
+  const roofDoc = (style: 'shed' | 'butterfly', patch: Partial<HouseDoc['roofs'][string]> = {}) => {
+    const doc = docWith({})
+    doc.roofs.r = {
+      ...newRoof('r', { nodes, bulges: [0, 0, 0, 0] }, { levelId: 'ground', style, pitchDeg: 20, pitchDegB: 40, ridgeAlongFirstEdge: true, overhang: 0.3, baseOffset: 0, slabThickness: 0.2 }),
+      ...patch,
+    }
+    return doc
+  }
+  const place = (doc: HouseDoc, placement: Placement) =>
+    ok(insertClip(doc, extractGroup(doc, [{ kind: 'roof', id: 'r' }]).clip, placement, { replace: true })).doc.roofs.r
+  /** The middle of a shed's high edge. */
+  const highMiddle = (r: HouseDoc['roofs'][string]) => {
+    const i = r.highEdge ?? 0
+    const [a, b] = [r.nodes[i], r.nodes[(i + 1) % r.nodes.length]]
+    return { x: (a.x + b.x) / 2 + 0, z: (a.z + b.z) / 2 + 0 }
+  }
+
+  it("moves a shed's high side to the mirrored edge", () => {
+    // The high side is edge 1, along x = 4.
+    const doc = roofDoc('shed', { highEdge: 1 })
+    expect(highMiddle(doc.roofs.r)).toEqual({ x: 4, z: 1.5 })
+    // Mirrored across x about x = 2, it is the edge along x = 0; across z it stays along x = 4.
+    expect(highMiddle(place(doc, { centre: { x: 2, z: 1.5 }, mirror: 'x' }))).toEqual({ x: 0, z: 1.5 })
+    expect(highMiddle(place(doc, { centre: { x: 2, z: 1.5 }, mirror: 'z' }))).toEqual({ x: 4, z: 1.5 })
+    // High side on edge 0 (left out), mirrored across z: the edge at z = 3.
+    expect(highMiddle(place(roofDoc('shed'), { centre: { x: 2, z: 1.5 }, mirror: 'z' }))).toEqual({ x: 2, z: 3 })
+  })
+
+  it("keeps a shed's high side on the same edge when turned", () => {
+    const turned = place(roofDoc('shed', { highEdge: 1 }), { centre: { x: 2, z: 1.5 }, angle: Math.PI / 2 })
+    expect(turned.highEdge).toBe(1)
+    const p = placePoint({ x: 4, z: 1.5 }, { centre: { x: 2, z: 1.5 }, angle: Math.PI / 2 })
+    expect(highMiddle(turned).x).toBeCloseTo(p.x, 9)
+    expect(highMiddle(turned).z).toBeCloseTo(p.z, 9)
+  })
+
+  it("keeps each butterfly slope's pitch on its mirrored side, as a gable's", () => {
+    const doc = roofDoc('butterfly')
+    const slopeA = (r: HouseDoc['roofs'][string]) => {
+      const f = gableFrame(r.nodes, r.pitchDeg, r.ridgeAlongFirstEdge, 0)
+      return { x: Math.sign(-f.across.x) + 0, z: Math.sign(-f.across.z) + 0 }
+    }
+    const pitchFacing = (r: HouseDoc['roofs'][string], side: Vec2) => {
+      const a = slopeA(r)
+      return a.x === side.x && a.z === side.z ? r.pitchDeg : r.pitchDegB
+    }
+    const before = slopeA(doc.roofs.r)
+    // Mirrored across z, slope A's side (20°) is the mirror of where it was.
+    const mirrored = place(doc, { centre: { x: 2, z: 1.5 }, mirror: 'z' })
+    expect(pitchFacing(mirrored, { x: before.x, z: -before.z + 0 })).toBe(20)
+    expect([mirrored.pitchDeg, mirrored.pitchDegB].sort()).toEqual([20, 40])
+  })
+})
+
 describe('pasting', () => {
   it('gives every object a new id and leaves the original', () => {
     const doc = room()

@@ -38,18 +38,18 @@ const FIELDS: Record<FieldKey, FieldSpec> = {
   pitchDegB: { label: 'Pitch B', rule: PITCH_RULE, format: degrees },
 }
 
-/** The fields a style's card shows, in order; a gable's two pitches are A and B. */
+/** The fields a style's card shows, in order; a gable's two pitches are A and B, and so are a butterfly's. */
 export function fieldsFor(style: RoofStyle): (FieldSpec & { key: FieldKey })[] {
   const keys: FieldKey[] =
     style === 'flat'
       ? ['overhang', 'baseOffset', 'slabThickness']
-      : style === 'cone'
+      : style === 'cone' || style === 'shed' || style === 'hip'
         ? ['overhang', 'baseOffset', 'pitchDeg']
         : ['overhang', 'baseOffset', 'pitchDeg', 'pitchDegB']
   return keys.map((key) => ({
     key,
     ...FIELDS[key],
-    label: style === 'gable' && key === 'pitchDeg' ? 'Pitch A' : FIELDS[key].label,
+    label: (style === 'gable' || style === 'butterfly') && key === 'pitchDeg' ? 'Pitch A' : FIELDS[key].label,
   }))
 }
 
@@ -59,7 +59,8 @@ export function withField(roof: RoofShape, key: FieldKey, value: number, edge: n
     case 'overhang':
       return withOverhang(roof, edge, value)
     case 'pitchDeg':
-      return roof.style === 'gable' ? withSlopePitch(roof, 0, value) : withConePitch(roof, value)
+      // A shed and a hip have one pitch, as a cone has: B follows it.
+      return roof.style === 'gable' || roof.style === 'butterfly' ? withSlopePitch(roof, 0, value) : withConePitch(roof, value)
     case 'pitchDegB':
       return withSlopePitch(roof, 1, value)
     default:

@@ -13,7 +13,7 @@ import { levelHeight } from '../../core/levels'
 import type { HouseDoc, Id, Opening, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { bendsWithWall, flatOpeningFits, openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
-import { openingTopFor, shownMetres } from './limit'
+import { openingTopOver, shownMetres } from './limit'
 import { frameDepth } from './openingModel'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
@@ -120,7 +120,9 @@ export function specProblem(
   // The top limit is the wall's own top (limit.ts).
   const wall = doc.walls[wallId]
   // Without a wall only the size rules matter here; spanProblem says the wall is gone.
-  const topLimit = wall ? openingTopFor(doc, wall) : levelHeight(doc, GROUND_LEVEL_ID)
+  // v15: an "up to roof" wall's top is the roof's underside over the opening's width (SPEC v15 rule 18).
+  const { start, end } = spanOf(spec.width, offset)
+  const topLimit = wall ? openingTopOver(doc, wall, start, end) : levelHeight(doc, GROUND_LEVEL_ID)
   return sizeProblem(spec, topLimit, keptTop) ?? spanProblem(doc, wallId, spec, offset, ignoreId)
 }
 
