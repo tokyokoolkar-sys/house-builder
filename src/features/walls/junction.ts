@@ -1,6 +1,7 @@
 // Dragging a wall junction (SPEC v9 Q12): every wall of the level that ends at one point moves that end
 // with it, then lands the way a moved group does, so it joins and splits what it now touches and is
 // refused wherever drawing it there would be.
+import { LOCKED, lockedIn, lockedWallChanged } from '../../core/lockFlags'
 import { distance } from '../../core/geometry'
 import type { FreeShape, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { specProblem } from '../openings/placement'
@@ -92,7 +93,19 @@ export function selectedJunctions(doc: HouseDoc, levelId: Id, wallIds: readonly 
  * touch and are split by it, and the joints they left behind heal.
  * The given doc is not touched; the caller writes the result as one commit.
  */
+/**
+ * Moves the corner at `from` to `to`, or says why not. A locked wall never moves, nor is split, joined or removed:
+ * a corner it shares is refused "Locked" (SPEC v14 rule 14).
+ */
 export function moveJunction(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: HouseDoc } | { error: string } {
+  if (samePoint(from, to)) return { doc }
+  if (wallsEndingAt(doc, levelId, from).some(({ wallId }) => lockedIn(doc, { kind: 'wall', id: wallId }))) return { error: LOCKED }
+  const result = moveUnlocked(doc, levelId, from, to)
+  if ('doc' in result && lockedWallChanged(doc, result.doc)) return { error: LOCKED }
+  return result
+}
+
+function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: HouseDoc } | { error: string } {
   if (samePoint(from, to)) return { doc }
   const ending = wallsEndingAt(doc, levelId, from)
   if (ending.length === 0) return { error: NO_WALL }
