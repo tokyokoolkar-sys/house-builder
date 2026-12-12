@@ -53,6 +53,7 @@ import {
   MANSARD_PITCH_MAX,
   ROOF_PITCH_MAX,
   ROOF_PITCH_MIN,
+  DORMER_PITCH_MIN,
 } from './constants'
 import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
@@ -459,7 +460,7 @@ function dormer(value: unknown, path: string): Dormer | undefined {
   if (
     !within(f.width, DORMER_WIDTH_MIN, DORMER_WIDTH_MAX) ||
     !within(f.frontHeight, DORMER_FRONT_MIN, DORMER_FRONT_MAX) ||
-    !within(f.pitchDeg, ROOF_PITCH_MIN, ROOF_PITCH_MAX)
+    !within(f.pitchDeg, DORMER_PITCH_MIN, ROOF_PITCH_MAX)
   ) {
     return undefined
   }
@@ -957,6 +958,16 @@ function readDoc(value: unknown): HouseDoc {
       ...shownFlags(f, path, version),
     }
   })
+  // v17: a low wall is never lower than an opening's head on it; pulled up to its level's height, it is a full wall.
+  for (const opening of Object.values(openings)) {
+    const wall = walls[opening.wallId]
+    if (wall.low === undefined) continue
+    const head = (wall.base ?? 0) + opening.sill + opening.height
+    if (head <= wall.low) continue
+    const level = docLevels.find((l) => l.id === wall.levelId)!
+    if (head >= level.height - 1e-9) delete wall.low
+    else wall.low = Math.round(head * 1e6) / 1e6
+  }
   const parts: Omit<HouseDoc, 'repeats'> = {
     version: 13,
     levels: docLevels,

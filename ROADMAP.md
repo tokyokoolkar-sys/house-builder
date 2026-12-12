@@ -113,8 +113,10 @@ checks and were found by the user. So:
   doors, holes), doors and bare holes bent on curved walls, corner windows (derived from two openings
   meeting at a corner; a "Corner" button), a facade layer per wall face (vertical and horizontal
   louvres, screens, boards), joining solid shapes into one union. Save v12.
-- **Next:** v17 inside the rooms plus dormers and mansard;
-  v18 furniture; v19 site, drawing leftovers and nits; v20 scale and touch; then B, C and D.
+- **v17 (2026-12-13):** inside the rooms: Ceiling Open / Flat under pitched roofs, exposed beams (gable, shed,
+  butterfly), low walls (0.3 m up to the level height; the taller wall stays whole above), Niche and Shelf presets;
+  mansard roofs (two slopes with a break); gable and shed dormers that shrink to fit where placed. Save v13.
+- **Next:** v18 furniture; v19 site, drawing leftovers and nits; v20 scale and touch; then B, C and D.
 
 ## Steps
 

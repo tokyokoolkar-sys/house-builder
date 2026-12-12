@@ -4,6 +4,7 @@ import type { Id, RoofShape, Vec2 } from '../../core/types'
 import { curveLength, curvePointAt, type Room } from '../walls'
 import { edgeOf, pointInPolygon } from './outline'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { asMansard } from './mansard'
 
 /** The room under the point; where rooms nest, the smallest. */
 export function roomAt(point: Vec2, rooms: readonly Room[]): Room | null {
@@ -38,7 +39,7 @@ export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges' | 'slopes
 
 export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, choices: NewRoofChoices): RoofShape {
   const { levelId, style, pitchDeg, pitchDegB, ridgeAlongFirstEdge, overhang, baseOffset, slabThickness } = choices
-  return {
+  const roof: RoofShape = {
     id,
     levelId,
     nodes: outline.nodes.map((p) => ({ x: p.x, z: p.z })),
@@ -54,4 +55,6 @@ export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: reado
     slopes: DEFAULT_FINISH.slopes(style === 'flat'),
     ends: DEFAULT_FINISH.ends(style === 'flat'),
   }
+  // v17: a new mansard starts at its own pitches and break, its overhangs held small (SPEC v17 rule 11).
+  return style === 'mansard' ? asMansard(roof) : roof
 }

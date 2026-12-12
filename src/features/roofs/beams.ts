@@ -1,0 +1,226 @@
+// The beams under a pitched roof's underside (SPEC v17 rule 6): rafters down each slope and a ridge beam on a gable.
+// Each beam is a centre line; its top is just under the roof's underside, read off roofSurfaceAt, so it follows the
+// roof's own numbers. Pure.
+import { levelTop } from '../../core/levels'
+import { pointInPolygon } from '../../core/geometry'
+import type { HouseDoc, RoofShape, Step3, Vec2 } from '../../core/types'
+import { gableFrame, gableOverhangs } from './geometry'
+import { gableProfile } from './roofGeometry'
+import { roofSurfaceAt } from './surface'
+import { dormerFootprints } from './dormers'
+import { BEAM_STYLES } from './roofCeiling'
+
+/** One beam: its centre line's two ends in metres (x, up, z), and its width (size); its depth is twice that. */
+export interface Beam {
+  a: Step3
+  b: Step3
+  size: number
+}
+
+const EPS = 1e-4
+
+/** Beam centres for the roof's beams, or none: no beams without them, under a flat ceiling, or on another style. */
+export function beamsOf(doc: HouseDoc, roof: RoofShape): Beam[] {
+  const set = roof.beams
+  if (!set || roof.ceiling === 'flat' || !BEAM_STYLES.includes(roof.style)) return []
+  // A beam stops at a dormer's footprint: what is inside it is the dormer's, not the roof's.
+  const footprints = dormerFootprints(roof)
+  const rafters = rafterBeams(doc, roof, set.spacing, set.size, footprints)
+  if (roof.style !== 'gable') return rafters
+  return [...rafters, ...ridgeBeams(doc, roof, set.size, footprints)]
+}
+
+/** The shortest piece of a beam left after a dormer takes its middle out (metres): shorter is dropped (SPEC v17 rule 12). */
+export const MIN_BEAM_PIECE = 0.2
+
+/**
+ * The parts of the plan segment a-b outside every footprint, in order from a. A segment that meets no footprint is
+ * kept whole; a piece shorter than MIN_BEAM_PIECE is dropped only where a footprint cut the segment.
+ */
+export function piecesOutside(a: Vec2, b: Vec2, footprints: readonly (readonly Vec2[])[]): [Vec2, Vec2][] {
+  const ts = [0, 1]
+  for (const polygon of footprints) {
+    polygon.forEach((c, i) => {
+      const t = segmentCrossing(a, b, c, polygon[(i + 1) % polygon.length])
+      if (t !== null) ts.push(t)
+    })
+  }
+  if (ts.length === 2) return [[a, b]]
+  const at = (t: number): Vec2 => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })
+  const sorted = [...new Set(ts)].sort((p, q) => p - q)
+  const pieces: [Vec2, Vec2][] = []
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const [t0, t1] = [sorted[i], sorted[i + 1]]
+    if (t1 - t0 < 1e-9) continue
+    const mid = at((t0 + t1) / 2)
+    if (footprints.some((polygon) => pointInPolygon(mid, polygon))) continue
+    const [p0, p1] = [at(t0), at(t1)]
+    if (Math.hypot(p1.x - p0.x, p1.z - p0.z) < MIN_BEAM_PIECE) continue
+    pieces.push([p0, p1])
+  }
+  return pieces
+}
+
+/** Where segment a-b crosses segment c-d, as a fraction along a-b, or null when they do not cross. */
+function segmentCrossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number | null {
+  const r = { x: b.x - a.x, z: b.z - a.z }
+  const s = { x: d.x - c.x, z: d.z - c.z }
+  const denom = r.x * s.z - r.z * s.x
+  if (Math.abs(denom) < 1e-12) return null
+  const ca = { x: c.x - a.x, z: c.z - a.z }
+  const t = (ca.x * s.z - ca.z * s.x) / denom
+  const u = (ca.x * r.z - ca.z * r.x) / denom
+  return t > 1e-9 && t < 1 - 1e-9 && u >= 0 && u <= 1 ? t : null
+}
+
+/** n positions, spacing apart and centred, so both ends have equal margins within a length. */
+export function centredPositions(length: number, spacing: number): number[] {
+  const n = Math.floor(length / spacing + 1e-9)
+  return Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * spacing)
+}
+
+/**
+ * A line a rafter runs along: `origin` plus `dir` times u. `split` is the u where the two slopes meet (a gable's
+ * ridge, a butterfly's valley), or none for a shed's single slope; `reach` is a u well outside the roof.
+ */
+interface Line {
+  origin: Vec2
+  dir: Vec2
+  split?: number
+  reach: number
+}
+
+/** The lines the rafters run along: across a gable or butterfly (split at the ridge or valley), down a shed's fall. */
+function rafterLines(roof: RoofShape, spacing: number): Line[] {
+  const nodes = roof.nodes
+  const centre = meanOf(nodes)
+  const reach = Math.max(1, ...nodes.map((p) => Math.hypot(p.x - centre.x, p.z - centre.z))) * 2 + 1
+  if (roof.style === 'shed') {
+    const k = roof.highEdge ?? 0
+    const n = nodes.length
+    const a = nodes[k]
+    const b = nodes[(k + 1) % n]
+    const along = unit(sub(b, a))
+    const fall = unit(sub(meanOf([nodes[(k + 2) % n], nodes[(k + 3) % n]]), meanOf([a, b])))
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    return centredPositions(length, spacing).map((s) => ({ origin: add(centre, scale(along, s)), dir: fall, reach }))
+  }
+  const frame = gableFrame(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, 0)
+  // A gable's ridge sits at its own profile's across; a butterfly's valley on the centre line.
+  const split = roof.style === 'gable' ? gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB).ridgeAcross : 0
+  return centredPositions(2 * frame.halfAlong, spacing).map((s) => ({ origin: add(frame.centre, scale(frame.axis, s)), dir: frame.across, split, reach }))
+}
+
+/** Each rafter: the stretch of every line over one slope, from the ridge (or valley) down to the outer wall face. */
+function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[]): Beam[] {
+  const beams: Beam[] = []
+  const inside = (p: Vec2) => roofSurfaceAt(doc, roof, p) !== null
+  for (const line of rafterLines(roof, spacing)) {
+    const at = (u: number): Vec2 => add(line.origin, scale(line.dir, u))
+    if (!inside(at(0))) continue
+    // The roof is one run along the line: find its two outline ends by halving between inside and outside.
+    const lo = edgeOf((u) => inside(at(u)), 0, -line.reach)
+    const hi = edgeOf((u) => inside(at(u)), 0, line.reach)
+    const cuts = [lo, ...(line.split !== undefined && line.split > lo && line.split < hi ? [line.split] : []), hi]
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const u0 = cuts[i]
+      const u1 = cuts[i + 1]
+      // An outline end moves in to the wall's outer face: the eave's overhang, the edge's own line being the wall's.
+      const a = i === 0 ? add(at(u0), scale(line.dir, insetOf(roof, at(u0)))) : at(u0)
+      const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -insetOf(roof, at(u1)))) : at(u1)
+      if (Math.hypot(b.x - a.x, b.z - a.z) < EPS) continue
+      for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(beamBetween(doc, roof, p, q, size))
+    }
+  }
+  return beams
+}
+
+/** Where along a line the inside run ends: `from` is inside, `to` outside; halved down to the edge. */
+function edgeOf(inside: (u: number) => boolean, from: number, to: number): number {
+  let inner = from
+  let outer = to
+  for (let i = 0; i < 48; i++) {
+    const mid = (inner + outer) / 2
+    if (inside(mid)) inner = mid
+    else outer = mid
+  }
+  return inner
+}
+
+/** The gable's ridge beam, from one rake's outer face to the other, under the ridge, in the pieces no dormer takes. */
+function ridgeBeams(doc: HouseDoc, roof: RoofShape, size: number, footprints: readonly (readonly Vec2[])[]): Beam[] {
+  const base = levelTop(doc, roof.levelId) + roof.baseOffset
+  const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+  const ends = gableOverhangs(roof.nodes, frame, roof.overhangs).ends
+  const { ridgeAcross } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)
+  const onRidge = (s: number) => add(add(frame.centre, scale(frame.across, ridgeAcross)), scale(frame.axis, s))
+  const a = onRidge(-frame.halfAlong + ends[0])
+  const b = onRidge(frame.halfAlong - ends[1])
+  return piecesOutside(a, b, footprints).map(([p, q]) => beamBetween(doc, roof, p, q, size))
+}
+
+/** A beam whose top is just under the roof's underside at both its plan ends. */
+function beamBetween(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2, size: number): Beam {
+  const under = (p: Vec2) => roofSurfaceAt(doc, roof, p)?.under ?? 0
+  return {
+    a: { x: a.x, y: under(a) - size, z: a.z },
+    b: { x: b.x, y: under(b) - size, z: b.z },
+    size,
+  }
+}
+
+/** How far an outline point lies out from the wall's outer face: the overhang of the nearest edge. */
+function insetOf(roof: RoofShape, p: Vec2): number {
+  const n = roof.nodes.length
+  let best = 0
+  let bestDistance = Infinity
+  for (let i = 0; i < n; i++) {
+    const d = distanceToSegment(p, roof.nodes[i], roof.nodes[(i + 1) % n])
+    if (d < bestDistance) {
+      bestDistance = d
+      best = i
+    }
+  }
+  return roof.overhangs[best] ?? 0
+}
+
+/** The matrix that draws the box of a beam: its width across, its depth up, its length along the centre line. */
+export function beamMatrix(beam: Beam): number[] {
+  const z = { x: beam.b.x - beam.a.x, y: beam.b.y - beam.a.y, z: beam.b.z - beam.a.z }
+  const len = Math.hypot(z.x, z.y, z.z)
+  const zn = { x: z.x / len, y: z.y / len, z: z.z / len }
+  // Across: level, perpendicular to the beam. Depth: perpendicular to both.
+  const x = unitV(cross(zn, { x: 0, y: 1, z: 0 }))
+  const y = cross(zn, x)
+  const mid = { x: (beam.a.x + beam.b.x) / 2, y: (beam.a.y + beam.b.y) / 2, z: (beam.a.z + beam.b.z) / 2 }
+  return [
+    x.x * beam.size, x.y * beam.size, x.z * beam.size, 0,
+    y.x * 2 * beam.size, y.y * 2 * beam.size, y.z * 2 * beam.size, 0,
+    zn.x * len, zn.y * len, zn.z * len, 0,
+    mid.x, mid.y, mid.z, 1,
+  ]
+}
+
+const add = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x + b.x, z: a.z + b.z })
+const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, z: a.z - b.z })
+const scale = (a: Vec2, k: number): Vec2 => ({ x: a.x * k, z: a.z * k })
+const unit = (a: Vec2): Vec2 => {
+  const len = Math.hypot(a.x, a.z)
+  return { x: a.x / len, z: a.z / len }
+}
+const meanOf = (points: readonly Vec2[]): Vec2 => scale(points.reduce((s, p) => add(s, p), { x: 0, z: 0 }), 1 / points.length)
+function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const d = sub(b, a)
+  const len2 = d.x * d.x + d.z * d.z
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * d.x + (p.z - a.z) * d.z) / len2))
+  return Math.hypot(p.x - (a.x + d.x * t), p.z - (a.z + d.z * t))
+}
+const cross = (u: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }) => ({
+  x: u.y * v.z - u.z * v.y,
+  y: u.z * v.x - u.x * v.z,
+  z: u.x * v.y - u.y * v.x,
+})
+const unitV = (u: { x: number; y: number; z: number }) => {
+  const len = Math.hypot(u.x, u.y, u.z)
+  return { x: u.x / len, y: u.y / len, z: u.z / len }
+}

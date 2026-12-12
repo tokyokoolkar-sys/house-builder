@@ -6,6 +6,7 @@ import {
   LEVEL_HEIGHT_MAX,
   LEVEL_HEIGHT_MIN,
   LEVEL_HEIGHT_STEP,
+  LOW_WALL_MIN,
   MAX_LEVELS,
   SLAB_THICKNESS,
   WALL_HEIGHT,
@@ -96,9 +97,11 @@ export const stackTop = (doc: HouseDoc): number => Math.max(...doc.levels.map((l
  * `heightTo` a level above reaches that level's top; `height` is taken as given. Either way never
  * lower than its level's wall height nor above the top of the stack. A `heightTo` that is not a
  * level above the wall's own (deleted, or below) counts as not set.
+ * v17: a low wall stops at its own top, `low`, below its level's (SPEC v17 rule 8); it is never tall.
  */
 export function wallTop(doc: HouseDoc, wall: Wall): number {
   const own = levelHeight(doc, wall.levelId)
+  if (wall.low !== undefined) return tidy(Math.min(own, Math.max(LOW_WALL_MIN, wall.low)))
   const base = levelBase(doc, wall.levelId)
   let top = own
   if (wall.heightTo !== undefined) {
@@ -452,7 +455,11 @@ export function setLevelHeight(id: Id, height: number): boolean {
     useUI.getState().toast(problem)
     return false
   }
-  commit(`Set ${levelName(doc, id)} height`, (draft) => void (draft.levels[index].height = next))
+  commit(`Set ${levelName(doc, id)} height`, (draft) => {
+    draft.levels[index].height = next
+    // v17: a low wall no lower than its level's new height is a full wall (SPEC v17 rule 1: low is under the level's).
+    for (const wall of Object.values(draft.walls)) if (wall.levelId === id && wall.low !== undefined && wall.low >= next - 1e-9) delete wall.low
+  })
   return true
 }
 

@@ -163,7 +163,7 @@ function wallFingerprint(): string {
   const round = (_: string, v: unknown) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)
   for (const [name, doc] of Object.entries(referenceHouses()) as [string, HouseDoc][]) {
     // The v16 house holds shaped openings on purpose; the houses before it must not change.
-    if (name === 'v16') continue
+    if (name === 'v16' || name === 'v17') continue
     feed(name)
     const bands = wallBands(doc, doc.levels.at(-1)!.id)
     for (const wall of Object.values(doc.walls)) {

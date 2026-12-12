@@ -6,6 +6,8 @@ export const ROOF_STYLE_CHOICES: { style: RoofStyle; label: string; needs?: stri
   { style: 'flat', label: 'Flat' },
   { style: 'gable', label: 'Gable', needs: 'needs 4 straight edges in a rectangle' },
   { style: 'hip', label: 'Hip', needs: 'needs straight edges' },
+  // v17: a mansard stands on any outline a hip does (SPEC v17 rule 11).
+  { style: 'mansard', label: 'Mansard', needs: 'needs straight edges' },
   { style: 'shed', label: 'Shed', needs: 'needs 4 straight edges in a rectangle' },
   { style: 'butterfly', label: 'Butterfly', needs: 'needs 4 straight edges in a rectangle' },
   { style: 'cone', label: 'Cone', needs: 'needs a round outline' },

@@ -1,9 +1,12 @@
 // The one way a change to an existing roof reaches the document.
+import { ROOF_PITCH_MAX } from '../../core/constants'
 import { DEFAULT_FINISH, NATURAL, withKind } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { RoofShape, RoofStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
+import { asMansard } from './mansard'
+import { removedDormersMessage, withFittingDormers } from './dormers'
 
 const same = (a: RoofShape, b: RoofShape) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -17,9 +20,12 @@ export function commitRoof(label: string, from: RoofShape, to: RoofShape): void 
   if (!current || !same(current, from) || same(from, to)) return
   const problem = closingError(to.nodes, to.style, to.bulges)
   if (problem) return useUI.getState().toast(problem)
+  // v17: dormers the edit leaves without a face to stand on go in the same step (SPEC v17 rule 12).
+  const { roof: fitted, removed } = withFittingDormers(to)
   useHouse.getState().commit(label, (draft) => {
-    draft.roofs[from.id] = structuredClone(to)
+    draft.roofs[from.id] = structuredClone(fitted)
   })
+  if (removed) useUI.getState().toast(removedDormersMessage(removed))
 }
 
 const sameFinish = (a: { kind: string; color: string }, b: { kind: string; color: string }) =>
@@ -45,5 +51,17 @@ export function restyled(roof: RoofShape, style: RoofStyle): RoofShape {
   const ends = sameFinish(roof.ends, DEFAULT_FINISH.ends(wasFlat)) ? DEFAULT_FINISH.ends(flat) : roof.ends
   // A cone has one overhang, so every edge takes the largest; its one pitch is slope A's, and B follows.
   const overhangs = style === 'cone' ? roof.overhangs.map(() => Math.max(...roof.overhangs)) : roof.overhangs
-  return { ...roof, style, slopes, ends, overhangs, pitchDegB: style === 'cone' ? roof.pitchDeg : roof.pitchDegB }
+  const next: RoofShape = { ...roof, style, slopes, ends, overhangs, pitchDegB: style === 'cone' ? roof.pitchDeg : roof.pitchDegB }
+  if (style === 'mansard' && roof.style !== 'mansard') return asMansard(next)
+  if (style !== 'mansard' && roof.style === 'mansard') return fromMansard(next)
+  return next
+}
+
+/** v17: a mansard turned into another style: its break and upper pitch go, and its lower pitch comes into the usual range. */
+function fromMansard(roof: RoofShape): RoofShape {
+  const rest = { ...roof }
+  delete rest.breakHeight
+  delete rest.pitchDegUpper
+  const pitchDeg = Math.min(roof.pitchDeg, ROOF_PITCH_MAX)
+  return { ...rest, pitchDeg, pitchDegB: Math.min(roof.pitchDegB, ROOF_PITCH_MAX) }
 }

@@ -20,7 +20,7 @@ import { knifeBackspace, knifeClick, knifeEnter, knifeEscape, knifeHover, resetK
 import { ShapeGhost } from './ShapeGhost'
 import { newShape, placeShape } from './shapeRules'
 import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
-import { placeWallBox, wallSnapBox } from './wallSnap'
+import { placeWallBox, placeWallPreset, wallPresetShape, wallSnapBox } from './wallSnap'
 
 /** A left click that travelled further than this was a camera drag, not a placement. */
 const CLICK_SLOP_PX = 4
@@ -111,12 +111,21 @@ export function ShapeTool() {
 
   const hover = (sample: Sample) => {
     const tool = useShapeTool.getState()
+    // v17: a preset is only placed on a wall's face, so it shows only over one.
+    if (tool.preset) {
+      const shape = sample.hit ? wallPresetShape(useHouse.getState().doc, sample.hit, GHOST_ID, tool.preset) : null
+      return show(shape ? { shape, refused: false } : null)
+    }
     if (tool.kind === 'knife') return knifeHover(sample)
     show(placing(sample, active.id, tool.kind, tool.mode, standAt))
   }
   const click = (sample: Sample, travelled: number) => {
     if (travelled > CLICK_SLOP_PX) return
-    const { kind: chosen, mode } = useShapeTool.getState()
+    const { kind: chosen, mode, preset } = useShapeTool.getState()
+    if (preset) {
+      if (sample.hit) placeWallPreset(sample.hit, preset)
+      return
+    }
     if (chosen === 'knife') return knifeClick(sample)
     if (sample.hit && snapsIntoWalls(chosen, mode)) {
       placeWallBox(sample.hit)

@@ -9,6 +9,7 @@ import { edgeSupports } from './edgeSupports'
 import { circleOf, offsetOutline } from './outline'
 import { faceTop } from './pitched'
 import { drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
+import { faceUnder, roofFaces, type RoofFace } from './dormers'
 
 /** Metres above the ground: the roof's upper surface and its underside, straight above a point. */
 export interface RoofSurface {
@@ -23,6 +24,15 @@ export interface RoofSurface {
  */
 export function roofSurfaceAt(doc: HouseDoc, roof: RoofShape, p: Vec2): RoofSurface | null {
   return roofSurfaces(doc, roof)(p)
+}
+
+/**
+ * v17: the plane face of the roof under a plan point (SPEC v17 rule 12): its plane, the way down it on the plan and its
+ * outline. Null off the roof, on a crease (where two faces meet), and on a flat roof or a cone. A mansard's faces are
+ * two planes each, below and above the break. Dormers are not faces: they stand on them.
+ */
+export function roofFaceAt(doc: HouseDoc, roof: RoofShape, p: Vec2): RoofFace | null {
+  return faceUnder(roofFaces(roof, levelTop(doc, roof.levelId)), p)
 }
 
 /**

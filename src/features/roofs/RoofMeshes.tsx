@@ -1,21 +1,25 @@
 // The saved roofs. A click selects one in the select tool; otherwise they stay out of the way.
-import { Matrix4, Mesh } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, type Material } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { hasLevelAbove, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
-import type { RoofShape } from '../../core/types'
+import type { RoofShape, Vec2 } from '../../core/types'
+import { dormerFootprints } from './dormers'
+import { placeDormerAt, useDormerPlacing } from './dormerEdit'
+import { RoofDormers } from './RoofDormers'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { uprightFaceUVs } from '../finishes/uv'
 import { edgeSupports } from './edgeSupports'
-import { useCutPieces, type CutPiece } from '../shapes/cut/targets'
-import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, type RaisedRun } from './roofGeometry'
+import { MAX_PIECES, useCutPieces, type CutPiece } from '../shapes/cut/targets'
+import { useCuttersTouching } from '../shapes/cut/useCut'
+import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, warnOnce, type RaisedRun } from './roofGeometry'
 import { raisedRuns } from './raised'
 import { roofMaterialsFor } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
-import { withoutGroup } from '../shapes/cut/solids'
+import { joinGeometries, withoutGroup } from '../shapes/cut/solids'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
 
@@ -39,48 +43,134 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const supports = useHouse((s) => JSON.stringify(edgeSupports(s.doc, shown)))
   // v15: the "up to roof" walls that take the place of the roof's ends (SPEC v15 rule 19), as a key too.
   const raised = useHouse((s) => JSON.stringify(raisedRuns(s.doc, shown)))
+  // v17: where the roof's dormers stand, taken out of its slopes (SPEC v17 rule 12), as a key too.
+  const holes = useMemo(() => JSON.stringify(dormerFootprints(shown)), [shown])
   // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
   const geometry = useMemo(() => {
-    const built = roofGeometry(shown, top, underLevel, JSON.parse(supports) as number[], JSON.parse(raised) as RaisedRun[])
-    const style = drawnStyle(shown)
-    return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
-  }, [shown, top, underLevel, supports, raised])
+    const build = () => {
+      const built = roofGeometry(shown, top, underLevel, JSON.parse(supports) as number[], JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][])
+      const style = drawnStyle(shown)
+      return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
+    }
+    try {
+      return build()
+    } catch (error) {
+      return fallbackGeometry(shown, top, error)
+    }
+  }, [shown, top, underLevel, supports, raised, holes])
   useEffect(() => () => geometry.dispose(), [geometry])
-  const shownGeometry = useCutRoof(shown, top, underLevel, supports, raised, geometry)
+  const pieces = useRoofCutPieces(shown, top, underLevel, supports, raised, holes, geometry)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
     event.stopPropagation()
+    // v17: with "Add dormer" armed on this roof, the click places one there instead (SPEC v17 rule 12).
+    if (useDormerPlacing.getState().roofId === roof.id) return void placeDormerAt(roof.id, { x: event.point.x, z: event.point.z })
     useUI.getState().setSelection({ kind: 'roof', id: roof.id })
   }
 
+  const look: MeshLook = {
+    material: drawnStyle(shown) === 'flat' ? materials.slab : [materials.slope, materials.ends],
+    castShadow: true,
+    receiveShadow: true,
+    // Only the select tool takes clicks here; under the roof tool they fall through to the ground.
+    raycast: inert ? noRaycast : Mesh.prototype.raycast,
+    userData: pickData({ selection: { kind: 'roof', id: roof.id }, parts: ['slopes', 'ends'] }),
+    onClick: selecting && !inert ? select : undefined,
+  }
+  // v17: a mansard has more solids than one cut target takes (MAX_PIECES), and so may a hip; they are cut a few at a time.
+  const body = pieces.length <= MAX_PIECES ? <CutWhole geometry={geometry} pieces={pieces} look={look} /> : <CutInChunks geometry={geometry} pieces={pieces} look={look} />
+  if (!shown.dormers?.length) return body
   return (
-    <mesh
-      geometry={shownGeometry}
-      material={drawnStyle(shown) === 'flat' ? materials.slab : [materials.slope, materials.ends]}
-      castShadow
-      receiveShadow
-      // Only the select tool takes clicks here; under the roof tool they fall through to the ground.
-      raycast={inert ? noRaycast : Mesh.prototype.raycast}
-      userData={pickData({ selection: { kind: 'roof', id: roof.id }, parts: ['slopes', 'ends'] })}
-      onClick={selecting && !inert ? select : undefined}
-    />
+    <>
+      {body}
+      <RoofDormers roof={roof} shown={shown} top={top} inert={inert} onClick={look.onClick} />
+    </>
   )
+}
+
+/** What every mesh of a roof is drawn with, whichever way it is cut. */
+interface MeshLook {
+  material: Material | Material[]
+  castShadow: boolean
+  receiveShadow: boolean
+  raycast: Mesh['raycast']
+  userData: Record<string, unknown>
+  onClick?: (event: ThreeEvent<MouseEvent>) => void
+}
+
+/** A roof of at most MAX_PIECES solids: one mesh, its solids cut together as useCutPieces does. */
+function CutWhole({ geometry, pieces, look }: { geometry: BufferGeometry; pieces: readonly CutPiece[]; look: MeshLook }) {
+  return <mesh geometry={useCutPieces(geometry, pieces, IN_PLACE)} {...look} />
+}
+
+/**
+ * v17: a roof of more solids: drawn whole, as one mesh, while no cut reaches it; else in meshes of up to MAX_PIECES
+ * solids each, every solid cut on its own, so none is left out.
+ */
+function CutInChunks({ geometry, pieces, look }: { geometry: BufferGeometry; pieces: readonly CutPiece[]; look: MeshLook }) {
+  const box = useMemo(() => {
+    geometry.computeBoundingBox()
+    return geometry.boundingBox!.clone()
+  }, [geometry])
+  const touching = useCuttersTouching(box)
+  const chunks = useMemo(() => Array.from({ length: Math.ceil(pieces.length / MAX_PIECES) }, (_, i) => pieces.slice(i * MAX_PIECES, (i + 1) * MAX_PIECES)), [pieces])
+  if (!touching.length) return <mesh geometry={geometry} {...look} />
+  return chunks.map((chunk, i) => <CutChunk key={i} pieces={chunk} look={look} />)
+}
+
+function CutChunk({ pieces, look }: { pieces: readonly CutPiece[]; look: MeshLook }) {
+  const whole = useMemo(() => joinGeometries(pieces.map((piece) => piece.uncut ?? piece.solid)), [pieces])
+  useEffect(() => () => whole.dispose(), [whole])
+  return <mesh geometry={useCutPieces(whole, pieces, IN_PLACE)} {...look} />
+}
+
+/**
+ * The last guard (v17): a roof whose geometry throws is drawn as its plain hip, or as nothing when that throws too, and
+ * the console says so; never an uncaught error that blanks the app.
+ */
+function fallbackGeometry(roof: RoofShape, top: number, error: unknown): BufferGeometry {
+  warnOnce(`Roof ${roof.id} could not be built; it is drawn as a plain hip, or not at all`, error)
+  try {
+    const plain = { ...roof, style: 'hip' as const }
+    delete plain.dormers
+    return roofGeometry(plain, top)
+  } catch {
+    return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(0), 3))
+  }
+}
+
+/** The roof's cut solids, or none (it is drawn uncut) when they cannot be made. */
+function cutPiecesOrNone(...args: Parameters<typeof roofCutPieces>): ReturnType<typeof roofCutPieces> {
+  try {
+    return roofCutPieces(...args)
+  } catch (error) {
+    warnOnce(`Roof ${args[0].id} could not be made into solids for a cut; it is drawn uncut`, error)
+    return []
+  }
 }
 
 /** the roofs stand in the house as they are built: their geometry is in world space */
 const IN_PLACE = new Matrix4()
 
 /**
- * The roof with what cut shapes passing through it take out (SPEC v14 rule 17), each of its closed solids cut on
- * its own; the opened faces take the finish its eave's edge shows. `geometry` itself while nothing cuts it.
+ * The roof's closed solids as cut shapes passing through it cut them (SPEC v14 rule 17), each on its own; the opened
+ * faces take the finish its eave's edge shows. A flat roof and a cone are one solid, `geometry` itself.
  */
-function useCutRoof(roof: RoofShape, top: number, underLevel: boolean, supports: string, raised: string, geometry: ReturnType<typeof roofGeometry>) {
+function useRoofCutPieces(
+  roof: RoofShape,
+  top: number,
+  underLevel: boolean,
+  supports: string,
+  raised: string,
+  holes: string,
+  geometry: ReturnType<typeof roofGeometry>,
+): CutPiece[] {
   // The raised walls join the key only when there are some, so a roof without them keeps the key it always had.
   const key = `roof:${JSON.stringify(raised === '[]' ? [roof, top, underLevel, supports] : [roof, top, underLevel, supports, raised])}`
   const pieces = useMemo(
     () =>
-      roofCutPieces(roof, geometry, top, JSON.parse(raised) as RaisedRun[]).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
+      cutPiecesOrNone(roof, geometry, top, JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][]).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
         key: `${key}#${i}`,
         solid,
         faceGroup,
@@ -88,7 +178,7 @@ function useCutRoof(roof: RoofShape, top: number, underLevel: boolean, supports:
         // An end is drawn as its two faces alone.
         uncut: hiddenGroup === undefined ? undefined : withoutGroup(solid, hiddenGroup),
       })),
-    [roof, geometry, top, raised, key],
+    [roof, geometry, top, raised, holes, key],
   )
   useEffect(
     () => () => {
@@ -99,7 +189,7 @@ function useCutRoof(roof: RoofShape, top: number, underLevel: boolean, supports:
     },
     [pieces, geometry],
   )
-  return useCutPieces(geometry, pieces, IN_PLACE)
+  return pieces
 }
 
 // Compared by value: every commit clones the whole doc, so identities always change.

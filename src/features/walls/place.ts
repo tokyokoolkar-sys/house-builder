@@ -61,10 +61,10 @@ export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } 
 }
 
 // v12: walls of another thickness, or off their lines differently, stay two walls; v13: so do walls of two bottoms;
-// v16: and walls with other facade layers.
-const sameFields = (p: Wall, q: Wall) =>
-  JSON.stringify([p.finish, p.band ?? null, p.height ?? null, p.heightTo ?? null, wallThickness(p), p.offset ?? 0, p.base ?? 0, p.facade ?? null]) ===
-  JSON.stringify([q.finish, q.band ?? null, q.height ?? null, q.heightTo ?? null, wallThickness(q), q.offset ?? 0, q.base ?? 0, q.facade ?? null])
+// v16: and walls with other facade layers; v17: and walls of two low tops, or one up to the roof and one not.
+const healKey = (w: Wall) =>
+  JSON.stringify([w.finish, w.band ?? null, w.height ?? null, w.heightTo ?? null, wallThickness(w), w.offset ?? 0, w.base ?? 0, w.facade ?? null, w.low ?? null, w.toRoof ?? false])
+const sameFields = (p: Wall, q: Wall) => healKey(p) === healKey(q)
 
 /** Whether two walls meeting end to end at a point continue one line or one circle. */
 function continues(first: Wall, second: Wall): boolean {
