@@ -20,3 +20,14 @@ The user's own standing choices for the run:
 - "Delete level · n locked" on the button.
 - An added level may reach into the level above.
 - The walker meets what cuts leave.
+
+## v15: safety and roof freedom (advisor, for the user, 2026-12-12)
+
+- Scope: railings (placeable, stair handrails, parapets), roof styles hip, shed and butterfly, walls "Up to roof". Dormers, mansard, joining shapes and openings (A9) wait for v16. If the hip roof's straight skeleton fails, hip ships for convex outlines only (logged in OBSTACLES.md).
+- Railing: one new object, a polyline on a level standing on what is under it; kinds bars, glass, solid (a parapet); 1.0 m by default (0.3–1.5 m); drawn with a Railing tool or placed in one step by "Railing on free edges" on a floor, platform or flat roof (a one-off: the railings don't follow later floor edits). Railings ride platforms like columns, can be hidden, locked, copied and repeated, and always stop the walker.
+- Stair handrails: none / left / right / both, 0.9 m over the nosing, following flights, landings and spirals; they stop the walker sideways. Default none.
+- Parapet = a solid railing; "Railing on free edges" on a flat roof makes solid ones.
+- Roof styles: shed (one slope, high side by edge), hip (one pitch on every edge, straight skeleton, any simple polygon; curved edges refused), butterfly (two slopes falling to a valley). Shed and butterfly reuse the per-side pitches.
+- "Up to roof": any wall under a pitched roof of its level can rise to the roof's underside along its line (off by default); the roof stops drawing its own gable triangle only where such a wall runs along that end. Curved walls may be refused in v15.
+- Save v11; older saves load unchanged; fingerprints must match.
+- The neighbourhood challenge (D) is the last part of the roadmap, after C.

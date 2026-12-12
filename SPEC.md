@@ -838,6 +838,56 @@ Words: the **camera mode** is how the house is looked at: Orbit (today's camera)
 
 Placeable railings and railings on raised edges; glass in cut holes; editing in Walk or Elevation; typed angles; a section view at a chosen height; a walker that crouches, jumps or opens doors.
 
+## v15: safety and roof freedom (grilled with the advisor for the user, 2026-12-12, Q1–Q8 yes; every rule here is "(advisor, for the user)")
+
+Words: a **railing** is a placed object: a line of posts and rail, glass, or a low solid wall (a **parapet**), along a polyline on a level. A **handrail** is a stair's own rail. A **pitched** roof is any roof that is not flat. A wall **up to roof** rises from its foot to the underside of the pitched roof above it.
+
+### Save v11 and foundations (phase A)
+
+1. Types (`core/types.ts`):
+   - `RailingKind = 'bars' | 'glass' | 'solid'`.
+   - `Railing { id; levelId; nodes: Vec2[] /* ≥ 2, an open polyline */; kind: RailingKind; height: number /* metres, RAILING_MIN..RAILING_MAX */; finish: TrimFinish; base?: number /* v13 rule: metres above its level's floor where it stands; absent = 0 */; hidden?: true; locked?: true }`.
+   - `HouseDoc.railings: Record<Id, Railing>`; `HouseDoc.version: 11`.
+   - `Stair.handrail?: 'left' | 'right' | 'both'` (absent = none).
+   - `Wall.toRoof?: true` (absent = the wall keeps its height).
+   - `RoofStyle` gains `'hip' | 'shed' | 'butterfly'`. `RoofShape.highEdge?: number` (shed: the edge whose side is high; absent = 0).
+   - `SelectionKind` gains `'railing'`; `ToolId` gains `'railing'`; visibility and lock kinds gain `'railing'`.
+2. Constants: `RAILING_MIN = 0.3`, `RAILING_MAX = 1.5` (`RAILING_HEIGHT = 1` stays the default), `HANDRAIL_HEIGHT = 0.9` (over the treads' nosing), `RAILING_POST_GAP = 0.12` (clear gap between bars), `PARAPET_THICKNESS = 0.15`, `GLASS_RAIL_THICKNESS = 0.02`.
+3. Save v11: versions 1–10 load unchanged (`railings: {}`, no handrails, no `toRoof`). A railing with fewer than 2 nodes, or a height out of range, is pulled into range or dropped the way other objects are (follow the save.ts pattern). A v11 save round-trips every new field. `emptyDoc()` has `railings: {}`.
+4. Every place that walks every record of the doc (copy/paste, duplicate, delete, groups, clear the lot, level delete and level move, houseView, ids, bounds, `objectCount`, `framing.houseBox`, hide/lock lists) knows railings; railings ride platforms (v13) and repeats like columns do.
+5. `features/roofs/surface.ts`: `roofSurfaceAt(doc, roof, p): { top: number; under: number } | null`, world heights of the roof's upper surface and underside straight above plan point `p` (null outside the roof's outline). Phase A implements it for flat, gable and cone exactly as RoofMeshes draws them; the roof track adds the new styles. It is the one source of truth for "up to roof" walls, the walker and Measure.
+
+### Railings and handrails (track R)
+
+6. **Railing tool** (key `R` if free, else the next free letter; its button joins the bottom toolbar, which must still fit at 800 px wide: icon-only labels below the existing breakpoint if needed). Click points, double-click or Enter ends, Esc cancels; typed sizes work as for walls. Points snap to the edges and corners of floors, platforms, slabs and flat roofs of the active level (and to object snapping, v11). The railing stands on the highest walkable surface under its first point at most on its level (v13 "Stands at").
+7. **Kinds, as drawn:** *bars*: a post at each node and every ≤ 1.0 m between, vertical bars with a clear gap of RAILING_POST_GAP, a top rail; *glass*: posts at the nodes, a glass panel (the clear glass material) between, a top rail; *solid*: a wall-like body PARAPET_THICKNESS thick, centred on the line, with the trim finish's colour. Height measured from its foot.
+8. **Card:** kind, height (− / + by 0.05, typed), finish, Hide, Lock, Delete, Duplicate. Node handles move points (like roof nodes); dragging the line moves it.
+9. **"Railing on free edges"** on the card of a floor, platform, flat roof or a level's slab: one undo step that adds one railing per run of free edges (edges not along a wall of that level, nor along a void's own railing): bars by default, solid on a flat roof. A one-off: the railings don't follow later edits. Pressed again it adds nothing where a railing already runs along an edge.
+10. **Stair card: "Handrail: none / left / right / both"**, seen climbing. The handrail follows each flight's side at HANDRAIL_HEIGHT over the nosing line, across landings, round the outside of a spiral, with a post at each end; trim finish of the stair.
+11. **Walker:** every railing and handrail stops the walker (a body from its foot to its top, whatever its height). Measure hits them. Plan cuts and Elevation draw them.
+12. Hide, lock, copy, paste, duplicate, repeat, groups and Delete work on railings as on columns.
+
+### Roof styles (track F)
+
+13. **Shed:** one plane, lowest along the edge opposite `highEdge` and rising at `pitchDeg` towards `highEdge`. Rectangles only, like gable (`isRectangle`); the card picks the high side ("High side" control, or an arrow on the edge).
+14. **Butterfly:** like gable (rectangles, ridge axis by `ridgeAlongFirstEdge`, slopes A and B by `pitchDeg`/`pitchDegB`) but the two slopes fall *inward* to a valley on the centre line.
+15. **Hip:** every edge slopes up at `pitchDeg` from its eave; the faces meet along the outline's **straight skeleton** (any simple polygon of straight edges, concave too: L, T and U plans; curved edges refused with "A hip roof needs straight edges"). Overhangs per edge as today (the eave moves out, the slopes keep their pitch). Fallback, decided ahead: if the skeleton is not right after three worker reports, hip ships for convex outlines only, refuses the rest with "Hip roofs need a convex outline for now", and OBSTACLES.md says so.
+16. All three: overhang per edge, thickness, base offset, finishes per side, cuts (v14), Measure, Plan (hidden like other roofs) and Elevation work as for gable. `roofSurfaceAt` covers them. The Roof tool's style buttons and the roof card's style switch offer them (`restyled`).
+
+### Walls up to the roof (track F)
+
+17. A wall's card shows **"Up to roof"** when a pitched roof of its level covers some of its line. On, the wall's top follows `roofSurfaceAt(...).under` along its line (sampled finely enough that the top is straight between roof creases), from its foot; where no roof covers it, it keeps its own height. Off by default. Curved walls may be refused in v15 ("Up to roof needs a straight wall for now").
+18. Openings, cuts, finishes and bands work on the raised part; an opening may be placed in it (its top must stay under the wall's top there).
+19. The roof stops drawing its own gable/shed end triangle exactly where an "up to roof" wall runs along that end; elsewhere the triangle stays.
+20. The walker, Measure, Plan and Elevation take the raised wall as drawn.
+
+### Checks for v15 (done criteria, on a copy of the user's house)
+
+- A railing on the free edges of the terrace and of a flat roof (solid there); the walker stops at both.
+- A stair with "both" handrails; the v14 stair walk (porch → front glass → stair → upstairs → back down → out) still works.
+- A hip roof on an L-shaped outline; a shed roof with a wall "Up to roof" and a window in its raised part; a butterfly roof.
+- A v10 save loads unchanged; the six fingerprints match; checks green; a reviewer per wave.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).

@@ -240,7 +240,13 @@ wax and curtains, not facades.
 - **Real displacement:** moves the actual geometry, so needs very dense meshes; normal
   maps and POM instead.
 
-# D. Neighbourhood challenge (end of the roadmap; asked by the user 2026-12-12)
+# C. Presenting the work
+
+What an architect needs to show their work: a 2D plan view with dimensions, room names
+and areas, a reference image to trace over (a sketch or plot plan), and more than one
+saved project (today one house in browser storage, plus export and import).
+
+# D. Neighbourhood challenge (last; asked by the user 2026-12-12)
 
 A challenge mode: build a house that fits its neighbourhood and its climate.
 - **Roads:** one or more streets past the lot, straight or meeting at a junction.
@@ -251,9 +257,3 @@ A challenge mode: build a house that fits its neighbourhood and its climate.
   and the prevailing wind direction, shown on the site so openings, overhangs and the plan
   can answer them.
 - Builds on the Site step (A11) and the Sun step (B3); details are grilled when it starts.
-
-# C. Presenting the work (last)
-
-What an architect needs to show their work: a 2D plan view with dimensions, room names
-and areas, a reference image to trace over (a sketch or plot plan), and more than one
-saved project (today one house in browser storage, plus export and import).
