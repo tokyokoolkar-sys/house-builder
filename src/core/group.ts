@@ -2,6 +2,7 @@
 // and putting them back as if drawn there. Move, rotate, mirror, paste and duplicate all go through
 // insertClip, so they share every rule: walls join what they land on, the joints they leave are
 // healed, and a change is all or nothing. Free shapes go along since v10 (Q21).
+import { isHidden, isLocked, type Flagged } from './lockFlags'
 import { gableFrame } from '../features/roofs/geometry'
 import { followWalls, isAttached, mirroredOnWall, type Attached } from '../features/shapes/attach'
 import { shapePlace } from '../features/shapes/geometry'
@@ -78,8 +79,14 @@ export interface Extracted {
 
 const has = <T>(record: Record<Id, T>, id: Id) => Object.hasOwn(record, id)
 
+export interface ExtractOptions {
+  /** copy and duplicate: a locked or hidden opening or attached shape stays behind (SPEC v14 rule 14); a move keeps it */
+  copy?: boolean
+}
+
 /** Copies the selected objects out of the doc. */
-export function extractGroup(doc: HouseDoc, picked: readonly Selection[]): Extracted {
+export function extractGroup(doc: HouseDoc, picked: readonly Selection[], options: ExtractOptions = {}): Extracted {
+  const kept = (kind: 'opening' | 'shape', thing: Flagged) => !options.copy || !(isLocked(doc, kind, thing) || isHidden(doc, kind, thing))
   // A selected repeat brings its members, and comes along itself (SPEC v12 rule 4).
   const repeats = picked.flatMap((one) => (one.kind === 'repeat' && has(doc.repeats, one.id) ? [doc.repeats[one.id]] : []))
   const selected = repeats.length
@@ -88,10 +95,10 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[]): Extra
   const ids = (kind: Selection['kind']) => new Set(selected.filter((s) => s.kind === kind).map((s) => s.id))
   const wallIds = ids('wall')
   const walls = [...wallIds].filter((id) => has(doc.walls, id)).map((id) => structuredClone(doc.walls[id]))
-  const openings = Object.values(doc.openings).filter((o) => wallIds.has(o.wallId)).map((o) => structuredClone(o))
+  const openings = Object.values(doc.openings).filter((o) => wallIds.has(o.wallId) && kept('opening', o)).map((o) => structuredClone(o))
   // An attached shape travels with its wall, selected or not; selected without it, it stays on its wall.
   const attached = Object.values(doc.shapes)
-    .filter((s): s is Attached => isAttached(s) && wallIds.has(s.attach.wallId))
+    .filter((s): s is Attached => isAttached(s) && wallIds.has(s.attach.wallId) && kept('shape', s))
     .map((s) => structuredClone(s))
   const selectedShapes = ids('shape')
   const leftOut = [...ids('opening')].filter((id) => has(doc.openings, id) && !wallIds.has(doc.openings[id].wallId)).length

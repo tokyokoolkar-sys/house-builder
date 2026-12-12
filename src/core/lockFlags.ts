@@ -98,6 +98,12 @@ export const lockedIn = (doc: HouseDoc, one: Selection): boolean => selectionFla
 /** Whether a selection can be selected at all (SPEC v14 rules 2 and 14): neither locked nor hidden. */
 export const selectableIn = (doc: HouseDoc, one: Selection): boolean => !selectionFlag(doc, one, 'locked') && !selectionFlag(doc, one, 'hidden')
 
+/** How many objects a house holds, levels included: Clear the lot takes away whatever makes this differ. */
+export function objectCount(doc: HouseDoc): number {
+  const records = [doc.walls, doc.openings, doc.floors, doc.roofs, doc.columns, doc.stairs, doc.voids, doc.rooms, doc.shapes, doc.repeats]
+  return doc.levels.length + records.reduce((n, items) => n + Object.keys(items).length, 0)
+}
+
 /**
  * What Clear the lot keeps (SPEC v14 rule 4): every locked object, the wall a locked opening stands in, and the
  * levels up to the highest level holding a kept object (a level stands on the one below). `empty` is the house the
@@ -109,8 +115,8 @@ export function lockedLot(doc: HouseDoc, empty: HouseDoc): HouseDoc | null {
   if (kept.length === 0) return null
   // An opening's wall stands under it, so it stays even when the wall is not locked itself.
   for (const [kind, thing] of [...kept]) {
-    if (kind !== 'opening') continue
-    const wallId = (thing as Opening).wallId
+    const wallId = kind === 'opening' ? (thing as Opening).wallId : kind === 'shape' ? (thing as FreeShape).attach?.wallId : undefined
+    if (wallId === undefined) continue
     const wall: Flagged | undefined = Object.hasOwn(doc.walls, wallId) ? doc.walls[wallId] : undefined
     if (wall && !kept.some(([k, t]) => k === 'wall' && t.id === wall.id)) kept.push(['wall', wall])
   }
