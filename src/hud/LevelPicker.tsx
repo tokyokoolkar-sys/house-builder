@@ -6,6 +6,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { LEVEL_HEIGHT_MAX, LEVEL_HEIGHT_MIN, LEVEL_HEIGHT_STEP, MAX_LEVELS } from '../core/constants'
 import {
   addLevel,
+  addLevelAbove,
+  addLevelAboveProblem,
   deleteLevel,
   LEVEL_BASE_STEP,
   levelBase,
@@ -16,8 +18,9 @@ import {
   useActiveLevel,
 } from '../core/levels'
 import { useHouse } from '../core/store'
-import type { Id } from '../core/types'
+import type { HouseDoc, Id } from '../core/types'
 import { useUI } from '../core/ui'
+import { isLocked, type VisKind } from '../core/visibility'
 import { SlabEdgeRow } from '../features/floors/SlabEdgeRow'
 import { METRE_STEPS } from '../scene/arrowMath'
 import { NumberField, OptionGroup } from './controls'
@@ -47,9 +50,36 @@ function StartsAt({ id }: { id: Id }) {
   )
 }
 
+/**
+ * How many locked objects stand on a level (SPEC v14 rule 14). A locked repeat counts each of its members there, since
+ * each one is locked through it; an opening or an attached shape counts with its wall, as isLocked gives it.
+ */
+function levelLockedCount(doc: HouseDoc, id: Id): number {
+  const groups: [VisKind, Record<Id, { id: Id; levelId: Id }>][] = [
+    ['wall', doc.walls],
+    ['floor', doc.floors],
+    ['void', doc.voids],
+    ['roof', doc.roofs],
+    ['column', doc.columns],
+    ['stair', doc.stairs],
+    ['shape', doc.shapes],
+  ]
+  let count = 0
+  for (const [kind, items] of groups) {
+    for (const thing of Object.values(items)) if (thing.levelId === id && isLocked(doc, kind, thing)) count++
+  }
+  for (const opening of Object.values(doc.openings)) {
+    if (doc.walls[opening.wallId]?.levelId === id && isLocked(doc, 'opening', opening)) count++
+  }
+  return count
+}
+
 function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
   const name = useHouse((s) => levelName(s.doc, id))
   const { index, height } = useActiveLevel()
+  // Why "Add level above" is refused here, or null when it can be used (SPEC v14 rule 18).
+  const addProblem = useHouse((s) => addLevelAboveProblem(s.doc, id))
+  const locked = useHouse((s) => levelLockedCount(s.doc, id))
   return (
     <section className="level-card" aria-label={`${name} options`}>
       <h2>{name}</h2>
@@ -67,6 +97,18 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
       <SlabEdgeRow levelId={id} />
       <button
         type="button"
+        className="option-button level-add-above"
+        disabled={addProblem !== null}
+        title={addProblem ?? 'Add a level between this one and the level above'}
+        onClick={() => {
+          setLevelPanel(null)
+          addLevelAbove(id)
+        }}
+      >
+        Add level above
+      </button>
+      <button
+        type="button"
         className="option-button level-delete"
         disabled={index === 0}
         title={index === 0 ? 'The ground level stays' : undefined}
@@ -76,7 +118,7 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
           onDeleted()
         }}
       >
-        Delete level
+        {locked > 0 ? `Delete level · ${locked} locked` : 'Delete level'}
       </button>
     </section>
   )

@@ -268,6 +268,64 @@ export function addLevel(): boolean {
   return true
 }
 
+// Adding between two levels (v14 rule 18).
+
+/** Halfway between two bases, to LEVEL_BASE_STEP: where a level added above a level starts. */
+const betweenBase = (low: number, high: number): number => tidy(Math.round((low + high) / 2 / LEVEL_BASE_STEP) * LEVEL_BASE_STEP)
+
+/**
+ * The stack with a new level between `id` and the level above it (rule 18): halfway between them, as tall as a wall but
+ * never up into the level above. A stacked level above keeps its base, so it does not sink onto the new one. Its levels,
+ * or the reason it cannot stand: a side under LEVEL_GAP_MIN, or a break of rule 6.
+ */
+function betweenLevels(doc: HouseDoc, id: Id, newId: Id): { problem: string } | { level: Level; levels: Level[] } {
+  const above = doc.levels[levelIndex(doc, id) + 1]
+  const low = levelBase(doc, id)
+  const high = levelBase(doc, above.id)
+  const base = betweenBase(low, high)
+  if (base - low < LEVEL_GAP_MIN - 1e-9 || high - base < LEVEL_GAP_MIN - 1e-9) {
+    return { problem: `${levelName(doc, id)} and the level above need ${LEVEL_GAP_MIN} m on each side of a new level` }
+  }
+  const level: Level = { id: newId, height: Math.min(WALL_HEIGHT, tidy(high - base - SLAB_THICKNESS)), base }
+  const levels = doc.levels.map((one) =>
+    one.id === above.id && one.base === undefined && base + level.height + SLAB_THICKNESS < high - 1e-9 ? { ...one, base: high } : { ...one },
+  )
+  levels.splice(levelIndex(doc, id) + 1, 0, level)
+  const problem = stackProblem(doc, levels)
+  return problem ? { problem } : { level, levels }
+}
+
+/** Why "Add level above" cannot be used on this level, as the button's title says, or null (rule 18). */
+export function addLevelAboveProblem(doc: HouseDoc, id: Id): string | null {
+  if (levelIndex(doc, id) < 0) return 'No such level'
+  if (doc.levels.length >= MAX_LEVELS) return `A house has at most ${MAX_LEVELS} levels`
+  if (!levelAbove(doc, id)) return null
+  const plan = betweenLevels(doc, id, 'new level')
+  return 'problem' in plan ? plan.problem : null
+}
+
+/**
+ * "Add level above" (rule 18): a level between this one and the level above it, or on top of the stack when this is the
+ * top one (as addLevel). The new level becomes active. False, and a toast saying why, when it cannot be added.
+ */
+export function addLevelAbove(id: Id): boolean {
+  const { doc, commit } = useHouse.getState()
+  const problem = addLevelAboveProblem(doc, id)
+  if (problem) {
+    useUI.getState().toast(problem)
+    return false
+  }
+  if (!levelAbove(doc, id)) return addLevel()
+  const plan = betweenLevels(doc, id, crypto.randomUUID())
+  if ('problem' in plan) {
+    useUI.getState().toast(plan.problem)
+    return false
+  }
+  commit('Add level', (draft) => void (draft.levels = plan.levels))
+  useUI.getState().setActiveLevel(plan.level.id)
+  return true
+}
+
 /**
  * Removes a level and everything on it (and its walls' openings) in one commit; the levels above drop down.
  * The ground cannot be deleted. A level that had anything on it leaves a toast that offers to undo.

@@ -1,6 +1,7 @@
 // The stair cards (SPEC v12 rules 6–8): Shape, Turn, "Landing after", Width and its warning, Railing.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -82,5 +83,26 @@ describe("the stair tool's card", () => {
     expect(markup).toContain('Turn')
     expect(markup).toContain('Landing after')
     expect(markup).toContain(STAIR_NARROW)
+  })
+})
+
+describe('the Climb field stops at the room to the floor above (v14 rule 22)', () => {
+  it('cannot go past the floor above: the stair already climbs to it, so "Larger" is off', () => {
+    const doc = emptyDoc()
+    doc.levels.push({ id: 'up', height: 3 })
+    doc.stairs.s = { id: 's', levelId: 'ground', at: { x: -2.5, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } }
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', selection: { kind: 'stair', id: 's' }, activeLevelId: 'ground' })
+    const markup = html('selected')
+    expect(markup).toContain('aria-label="Climb"')
+    expect(/aria-label="Larger climb"[^>]*disabled/.test(markup)).toBe(true)
+  })
+
+  it('on the top level the room is no stop: "Larger" is still on at the same climb', () => {
+    const doc = emptyDoc()
+    doc.stairs.s = { id: 's', levelId: 'ground', at: { x: -2.5, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } }
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', selection: { kind: 'stair', id: 's' }, activeLevelId: 'ground' })
+    expect(/aria-label="Larger climb"[^>]*disabled/.test(html('selected'))).toBe(false)
   })
 })

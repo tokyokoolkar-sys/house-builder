@@ -9,7 +9,14 @@ import { isAttached, type Attached } from '../shapes/attach'
 import { BREAK_APART_MAX, countLimit, objectsPerCell, SPACING_DEFAULT_MIN, SPACING_MAX, copyCells } from './caps'
 import { expandRepeats, instancedCopies, raisedColumnBase } from './expand'
 import { putBase } from '../../core/standing'
+import { isLocked, type VisKind } from '../../core/visibility'
+import { ALREADY } from '../walls/place'
 import { memberSelections, repeatOf } from './members'
+
+/** v14 rule 20: a repeat's copies all stand straight above the member (no step across the plan). */
+const straightUp = (repeat: Repeat) => [repeat.along, repeat.across].every((step) => !step || (step.x === 0 && step.z === 0))
+/** v14 rule 20: why Break apart stays refused when the copies would stand inside the wall they repeat. */
+export const STACKED_COPIES = 'These copies stand inside the wall they repeat'
 
 /** A new repeat's count (SPEC v12 rule 1). */
 export const REPEAT_COUNT_DEFAULT = 3
@@ -117,8 +124,13 @@ export function editRepeat(id: Id, patch: Omit<RepeatPatch, 'across'> & { across
 export function editOriginal(id: Id): void {
   const repeat = useHouse.getState().doc.repeats[id]
   if (!repeat) return
-  // Set directly: the selection's lift would pick the repeat again for its members.
-  const selected = memberSelections(repeat)
+  // Set directly: the selection's lift would pick the repeat again for its members. A locked member is left out, as the
+  // selection filter would leave it out (SPEC v14 rule 2, rule 4).
+  const doc = useHouse.getState().doc
+  const selected = memberSelections(repeat).filter((one) => {
+    const thing = (doc[`${one.kind}s`] as Record<Id, { id: Id }>)[one.id]
+    return !thing || !isLocked(doc, one.kind as VisKind, thing)
+  })
   useUI.setState({ selected, selection: selected.length === 1 ? selected[0] : null })
 }
 
@@ -202,7 +214,8 @@ export function breakApart(id: Id): boolean {
   }
   const result = insertClip({ ...doc, repeats: Object.fromEntries(Object.entries(doc.repeats).filter(([key]) => key !== id)) }, clip, IDENTITY)
   if ('error' in result) {
-    toast(result.error)
+    // A copy straight above its member lands on the member's wall line, which the wall tool calls "already here" (rule 20).
+    toast(result.error === ALREADY && straightUp(repeat) ? STACKED_COPIES : result.error)
     return false
   }
   for (const o of onStored) result.doc.openings[o.id] = o

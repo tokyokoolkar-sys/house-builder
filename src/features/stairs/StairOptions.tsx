@@ -1,7 +1,7 @@
 // The stair cards: the tool's card sets the next stair's shape and width; a selected stair's card edits that stair.
 import { STAIR_CLIMB_MIN, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { stairPart } from '../../core/finishEdit'
-import { bottomOf, stairClimb, stairRise, useActiveLevel } from '../../core/levels'
+import { bottomOf, levelAbove, stairClimb, stairRise, useActiveLevel } from '../../core/levels'
 import { stairKind, stairSplit, stairSplitRange } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { Side, StairKind } from '../../core/types'
@@ -128,12 +128,16 @@ function ClimbField({ climb, max, onCommit }: { climb: number; max: number; onCo
   )
 }
 
+/** v14 rule 22: the Climb maximum of a stair on the top level, where no floor stops it (the spec's 4 m). */
+const CLIMB_WITHOUT_LEVEL_ABOVE = 4
+
 /** The card of a selected stair. */
 export function SelectedStairOptions() {
   const id = useUI((s) => (s.selection?.kind === 'stair' ? s.selection.id : undefined))
   const stair = useHouse((s) => (id ? s.doc.stairs[id] : undefined))
   const climb = useHouse((s) => (stair ? stairRise(s.doc, stair) : 0))
   const room = useHouse((s) => (stair ? stairClimb(s.doc, stair.levelId) - bottomOf(stair) : 0))
+  const hasAbove = useHouse((s) => (stair ? levelAbove(s.doc, stair.levelId) !== null : false))
   if (!stair) return null
   // A stair saved before v12 has no railing until switched on here.
   const railing = stair.railing ?? false
@@ -148,7 +152,8 @@ export function SelectedStairOptions() {
         onTurn={(turn) => editStairTurn(stair.id, turn)}
         onSplit={(split) => editStairSplit(stair.id, split)}
       />
-      <ClimbField climb={climb} max={room} onCommit={(next) => editStairClimb(stair.id, next)} />
+      {/* Up to the floor above (v14 rule 22); on the top level, the spec's 4 m, but never less than the stair has now. */}
+      <ClimbField climb={climb} max={hasAbove ? room : Math.max(CLIMB_WITHOUT_LEVEL_ABOVE, climb)} onCommit={(next) => editStairClimb(stair.id, next)} />
       <WidthField width={stair.width} onChange={(next) => editStairWidth(stair.id, next)} />
       <OptionGroup label="Railing">
         <OptionButton selected={railing} onClick={() => setStairRailing(stair.id, true)}>
