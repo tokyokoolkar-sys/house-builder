@@ -3,10 +3,11 @@
 import { LOW_WALL_RAILING } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { pointInPolygon } from '../../core/geometry'
-import { levelBase, levelIndex, levelTop, wallTop } from '../../core/levels'
+import { levelBase, levelIndex, wallTop } from '../../core/levels'
 import { lotSquare } from '../../core/lot'
+import { parapetEdge, roofTop, wallsOutToEdge } from '../../core/parapets'
 import { standingBase } from '../../core/standing'
-import type { HouseDoc, Id, Railing, RailingKind, RoofShape, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, Railing, RailingKind, Vec2, Wall } from '../../core/types'
 import { walkWorld } from '../../scene/walk/walker'
 import { topUnder } from '../../scene/walk/meets'
 import { floorOutline } from '../floors/floorOutline'
@@ -124,10 +125,8 @@ const DROP_PROBE = 0.1
 /** A wall stands on a roof when its level's floor is this near the roof's top, metres. */
 const ON_ROOF = 0.05
 
-/** The top of a roof's surface (its flat slab), metres above the ground: where the level above's floor is. */
-export function roofTop(doc: HouseDoc, roof: RoofShape): number {
-  return levelTop(doc, roof.levelId) + roof.baseOffset + roof.slabThickness
-}
+// v20: roofTop moved next to the parapet rules, which read it too.
+export { roofTop } from '../../core/parapets'
 
 /**
  * The walls that cover a roof's edges: those standing on the roof, of the levels whose floor is at its top. A roof's own
@@ -212,9 +211,13 @@ export function freeEdgeRailings(
   const roof = doc.roofs[source.id]
   if (!roof || roof.style !== 'flat') return []
   const top = roofTop(doc, roof)
-  const keep = dropsEnough(doc, roof.nodes, top, dropMin)
-  return freeRuns(doc, roof.levelId, roof.nodes, { walls: wallsOnRoof(doc, top), keep }).map((nodes) => {
-    const surface = roofSurfaceAt(doc, roof, nodes[0])?.top ?? levelBase(doc, roof.levelId)
+  // v20: the runs go along the slab's drawn edge, the overhang's, and the drop is read just outside it (SPEC v20 rule 1);
+  // with no overhang that edge is the nodes, as before. A wall on the roof along the wall line covers the edge outside it.
+  const edge = parapetEdge(roof)
+  const keep = dropsEnough(doc, edge, top, dropMin)
+  return freeRuns(doc, roof.levelId, edge, { walls: wallsOutToEdge(roof, wallsOnRoof(doc, top)), keep }).map((nodes) => {
+    // A run on the drawn edge can sit right on the slab's rim; its top is the roof's top all the same.
+    const surface = roofSurfaceAt(doc, roof, nodes[0])?.top ?? roofTop(doc, roof)
     return railingOf(newId(), roof.levelId, nodes, 'solid', Math.max(0, surface - levelBase(doc, roof.levelId)))
   })
 }

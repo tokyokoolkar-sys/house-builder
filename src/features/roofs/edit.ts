@@ -1,6 +1,7 @@
 // The one way a change to an existing roof reaches the document.
 import { ROOF_PITCH_MAX } from '../../core/constants'
 import { DEFAULT_FINISH, NATURAL, withKind } from '../../core/finishes'
+import { carryParapets, roofTopOnLevel } from '../../core/parapets'
 import { useHouse } from '../../core/store'
 import type { RoofShape, RoofStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -22,8 +23,11 @@ export function commitRoof(label: string, from: RoofShape, to: RoofShape): void 
   if (problem) return useUI.getState().toast(problem)
   // v17: dormers the edit leaves without a face to stand on go in the same step (SPEC v17 rule 12).
   const { roof: fitted, removed } = withFittingDormers(to)
+  const before = roofTopOnLevel(useHouse.getState().doc, from)
   useHouse.getState().commit(label, (draft) => {
     draft.roofs[from.id] = structuredClone(fitted)
+    // v20: a change of its base offset or thickness moves its parapets with its top (SPEC v20 rule 2).
+    carryParapets(draft, from.id, before, from)
   })
   if (removed) useUI.getState().toast(removedDormersMessage(removed))
 }

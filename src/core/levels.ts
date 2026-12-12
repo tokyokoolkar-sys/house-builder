@@ -13,6 +13,7 @@ import {
 } from './constants'
 import { dropMissingMembers } from '../features/repeat/members'
 import { liesAlong } from '../features/walls/arc'
+import { carryParapets, roofTopOnLevel } from './parapets'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Level, Stair, Wall } from './types'
 import { useUI } from './ui'
@@ -455,8 +456,13 @@ export function setLevelHeight(id: Id, height: number): boolean {
     useUI.getState().toast(problem)
     return false
   }
+  // v20: the level's flat roofs' tops move with its height, and their parapets with them (SPEC v20 rule 2).
+  const roofTops = Object.values(doc.roofs)
+    .filter((roof) => roof.levelId === id)
+    .map((roof) => [roof.id, roofTopOnLevel(doc, roof)] as const)
   commit(`Set ${levelName(doc, id)} height`, (draft) => {
     draft.levels[index].height = next
+    for (const [roofId, before] of roofTops) carryParapets(draft, roofId, before)
     // v17: a low wall no lower than its level's new height is a full wall (SPEC v17 rule 1: low is under the level's).
     for (const wall of Object.values(draft.walls)) if (wall.levelId === id && wall.low !== undefined && wall.low >= next - 1e-9) delete wall.low
   })
