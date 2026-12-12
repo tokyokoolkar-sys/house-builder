@@ -75,3 +75,12 @@ The user's own standing choices for the run:
 - Plan draws pieces whole from above (no separate symbol layer); the walker is blocked by bodies above STEP_UP; Paint ignores furniture in v18; finishes are existing TrimFinish kinds plus colour.
 - Split: phase A (stronger worker: types, save, every per-kind site, kind table, plain-box tool and layer, card) reviewed before the tracks; then C geometry (Haiku), P placing (Opus), Z zones and walker (Opus); reference house v18.
 - During the build (advisor, for the user, 2026-12-13): run 2.4 m and wall cabinet 1.2 m default widths; `base` 0..3 m; save drops a bad finish or marks; mirroring in the layer; the turn rule (snap decides facing, R adds a remembered turn per back wall); Z's readings of rule 10; **door passages redden bodies, not zones** (the first rule reddened a WC 1.18 m from the door wall); pieces picked by their body box; the ghost shows its zones.
+
+## v19 (advisor, for the user, 2026-12-13)
+
+- Two pushes: 19a drawing leftovers and nits (no save change), then 19b site (save v15), cut after 19a merges because removing the lot constants touches the drawing tools.
+- Lot size moves into the doc (10–60 m a side, default 24 × 24, never smaller than what is built + 1 m).
+- Ground areas are drawn floors with ground finishes (tested: floors outside the walls already work at 0, +0.3 and −0.6 m); no new collection. Fences are railing kinds (to 1.8 m); plants are furniture kinds with stated exceptions (no zones, no wall snap, trees to 8 m, trunk-only blocking, fixed colours).
+- Slopes and ramps are not built in v19: the walker, blockers, cuts, fences, plants and the pointer plane all assume flat tops. Left open in ROADMAP.
+- Curved floor edges in 19b (pools and paths need them). Bézier walls are a Curve mode of tangent arcs, not a new wall type; not editable as one curve.
+- Rotated rooms: θ starts along the snapped wall; R / Shift+R ±15°.

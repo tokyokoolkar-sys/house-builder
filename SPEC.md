@@ -1020,6 +1020,38 @@ Sources for sizes: Indonesian mattress widths 90 / 120 / 160 / 180 / 200 × 200 
 - Phase A browser pass (rule 4). A v13 save loads unchanged; the nine fingerprints match; a `v18` reference house (a furnished flat: bedroom, kitchen run with marks and uppers, bathroom, dining, living) gets a baseline; the tests that pin the last reference-house key are updated (`v16House.test.ts` key list, `shapedHole.test.ts` skip list).
 - In the browser: every kind placed by a real click; wall and corner snap; R turn; drag; Clearances on: a bed in a corner shows no false red, a WC facing a door within 0.6 m shows red, a wall cabinet over a run is not red, two butted runs are not red; walk into the flat and meet a bed; Plan reads the pieces.
 
+## v19: drawing leftovers, nits and site (scoped with the advisor for the user, 2026-12-13; every rule here is "(advisor, for the user)")
+
+Two pushes. **19a** (drawing and nits) changes no save format and leaves all ten fingerprints unchanged; it is merged and pushed first. **19b** (site, save v15) is cut from main after 19a merges.
+
+Facts behind the scope (checked 2026-12-13): a drawn floor on the ground outside the walls already works at 0, +0.3 and −0.6 m (rooms unchanged, flush outline unchanged, the −0.6 one cuts the lot as a pit, standing reads 0.3, the walker gets its surface, save round-trips); a railing is a free polyline and draws on bare ground by real clicks; the walker's solids have flat tops only; `bulges` exist only on roofs; the Room tool (`walls/DrawTool.tsx`, kind `room`) has no R key handler; `RAILING_MAX` is 1.5 m; `FURNITURE_HEIGHT_MAX` is 3 m.
+
+### 19a rules
+
+1. **Rotated rooms.** The Room tool's rectangle has a turn θ. Its sides run along u = (cos θ, sin θ) and v = u turned 90°, from the press corner to the drag end projected onto u and v; the four walls keep the winding `roomSegments` gives today, whatever θ is. θ starts at 0; when the press corner snapped onto a straight wall (or its end), θ starts along that wall. R turns the rectangle being drawn by +15°, Shift+R by −15° (positive turns +x toward +z, as everywhere); θ is remembered until the tool closes. Corners snap to the grid only at θ = 0 or a multiple of 90°; otherwise the press corner snaps as today and the sizes snap to the grid step along u and v. Typed sizes: a along u, b along v. All four corners stay on the lot (the end is pulled in along u and v, never bent). The ghost and its "a × b m" label show the turned rectangle.
+2. **Curve mode for walls.** The Wall tool gets an option **Curve** (off by default, remembered while the app is open). With Curve on, a drag that starts on the free end of an existing wall (an end with no other wall) lays an arc wall that leaves that end tangent to the wall it continues (the bulge `wallSmoothBends` / `smoothestBend` gives for that join, or the tangent-arc bulge computed in `walls/arc.ts`'s sign convention); a drag that starts anywhere else lays a straight wall as today. Chained drags therefore lay a smooth chain of arcs. A drag whose tangent arc would turn more than 180° lays nothing and toasts "Too sharp for a curve". Afterwards each arc is an ordinary wall (not editable as one curve: recorded limit).
+3. **Nits.**
+   - The Roof tool's Overhang field shows the overhang the new roof will get (0.1 m while Mansard is chosen).
+   - The Niche preset (a cut) leaves "Makes: Solid" unhighlighted; the highlighted "Makes" chip always matches what the armed preset makes.
+   - A dormer may be placed with its front out over the roof's overhang (between the outer wall face and the eave), where today it says it does not fit. Edit-time only: every dormer in a saved house draws exactly as before.
+   - A shed dormer that does not fit first tries a lower shed pitch (down to 5°) before its front height shrinks. Edit-time only.
+   - Texture nits (A13): a flat roof's edge pattern runs along diagonal edges instead of stretching; wood grain on a round column runs along the column, not round it; patterns on a curved wall stretch by no more than 0.5% (today about 3%). These change UVs only; each gets a unit test on the UVs. Positions do not change (all fingerprints stay).
+
+### 19b rules (save v15)
+
+4. **The lot in the doc.** `lot: { w, d }`, centred on 0; each side 10–60 m; absent in an old save = 24 × 24, and every old house draws exactly as before (all fingerprints). The lot can't be made smaller than what is built (every wall, floor, roof, column, stair, railing, piece of furniture and shape footprint) plus 1 m. Every place that reads `LOT_SIZE` / `LOT_HALF` / the 24 m lot today reads the doc's lot instead (clamps, snapping, catch plane, grid, lot block and its bands, pits, shadow camera, camera limits, typed sizes, Plan framing). A **Lot** card (in the Site tool, below) edits w and d with steppers and typed values.
+5. **Ground areas are drawn floors.** Lawn, gravel, paving, deck and water become floor finishes (water: a sunk floor with a flat water surface 5 cm below its rim). The Floor tool draws them anywhere on the lot, as today. No new collection.
+6. **Curved edges on drawn floors.** `FloorShape.bulges` (one per edge, same meaning and sign as `Wall.bulge` and `RoofShape.bulges`; absent in old saves = all 0). Every reader of a floor's outline goes through one helper that turns bulges into points (as roofs do); a curved edge never flushes to a wall (`flush.ts` already skips curves). Edges are bent with the same edge-drag handle roofs use.
+7. **Fences are railing kinds**: picket, slatted, solid panel, wire. Fence kinds go up to 1.8 m (a per-kind maximum; other kinds keep 1.5). Drawn with the Railing tool on bare ground.
+8. **Plants are furniture kinds** in an **Outdoor** group: shrub, small tree, tree, planter. Exceptions to v18's rules, each stated: plants have no clearance zones; they do not snap to walls (they place at the pointer, R still turns); trees may be up to 8 m tall (a per-kind maximum; other kinds keep 3 m); the walker is blocked by a tree's trunk only (a 0.3 m square), by a shrub's or planter's whole body; plants have fixed colours (green foliage, brown trunk, terracotta planter), not a trim finish.
+9. **Site tool.** A toolbar button (key to be picked from free keys) whose panel holds the Lot card and quick picks that arm the Floor tool with a ground finish, the Railing tool with a fence kind, and the Furniture tool on the Outdoor group.
+10. **Not building in v19:** slopes and ramps (the walker's solids have flat tops; blockers, cuts, fences, plants and the pointer plane all assume a flat top: recorded in DECISIONS, open in ROADMAP), a heightfield, sculpting, a lot-wide tilt, anything outside the lot (roads and neighbours are D).
+
+### Checks for v19
+
+- 19a: all ten fingerprints unchanged; the four checks; a browser pass on 5202: a rotated room drawn by real drags at 15° and 30° and by R presses; a chain of three curve drags; the Overhang field under Mansard; the Niche chip; a dormer placed over the overhang on a fresh roof.
+- 19b: all ten fingerprints unchanged; the reviewer on phase A (the lot touches old houses); a browser pass at 60 × 60 and 10 × 40 with a real click in a far corner of each; a pool with a curved edge; a fence; a tree the walker stops at by its trunk; save and reload.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
