@@ -291,8 +291,8 @@ function gablePieces(
   return { slopes, ends: kept }
 }
 
-/** A plan line an "up to roof" wall stands on: its two ends. */
-export type RaisedRun = readonly [Vec2, Vec2]
+/** A plan line an "up to roof" wall stands on: its two ends, and how far its body reaches off the line (none if left out). */
+export type RaisedRun = readonly [Vec2, Vec2, number?]
 
 /** how far (m) off an end's line an "up to roof" wall may stand and still take its place (SPEC v15 rule 19) */
 export const RAISED_REACH = 0.02
@@ -312,11 +312,13 @@ export function coverOf(piece: EndPiece, raised: readonly RaisedRun[]): [number,
   const high = Math.max(...piece.strips.map((strip) => strip.to))
   const [first, last] = [at(a), at(b)].sort((p, q) => p - q)
   const cover: [number, number][] = []
-  for (const [p, q] of raised) {
-    if (off(p) > RAISED_REACH || off(q) > RAISED_REACH) continue
+  for (const [p, q, body = 0] of raised) {
+    // The wall takes the end where its body stands on the edge's line: centred on it, or flush with a face.
+    const reach = RAISED_REACH + body
+    if (off(p) > reach || off(q) > reach) continue
     let [from, to] = [at(p), at(q)].sort((m, n) => m - n)
-    if (from <= first + RAISED_REACH) from = low
-    if (to >= last - RAISED_REACH) to = high
+    if (from <= first + reach) from = low
+    if (to >= last - reach) to = high
     from = Math.max(from, low)
     to = Math.min(to, high)
     if (to > from) cover.push([from, to])

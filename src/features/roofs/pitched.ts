@@ -258,9 +258,31 @@ export function hipPieces(roof: Pick<RoofShape, 'nodes' | 'bulges' | 'overhangs'
       z: (before.inward.x * after.eave - after.inward.x * before.eave) / det,
     }
   })
+  // Two neighbouring faces' planes meet on the line from their corner that halves the angle between their edges (each
+  // rises at the pitch from its own edge's line). Out over the eaves the seam carries on along that line until it
+  // leaves the eave outline, so the faces meet there with no step even where the two overhangs differ.
+  const seams = nodes.map((node, k) => {
+    const before = lines[(k + count - 1) % count]
+    const after = lines[k]
+    const corner = { point: eaveCorners[k], onAfter: true, alsoCorner: false }
+    const out = scale(add(before.inward, after.inward), -1)
+    if (Math.abs(cross(before.inward, after.inward)) < 1e-9 || length(out) < 1e-9) return corner
+    const d = unit(out)
+    const hit = (line: (typeof lines)[number]) => (line.eave - dot(line.inward, node)) / dot(line.inward, d)
+    const [tBefore, tAfter] = [hit(before), hit(after)]
+    if (!(tBefore > 0 && tAfter > 0) || Math.abs(tBefore - tAfter) < SAME_POINT) return corner
+    // A convex corner's eaves are left where the first of the two lines is crossed, a reflex one's at the last.
+    const convex = cross(before.dir, after.dir) * way > 0
+    const onAfter = convex ? tAfter < tBefore : tAfter > tBefore
+    return { point: add(node, scale(d, onAfter ? tAfter : tBefore)), onAfter, alsoCorner: true }
+  })
   const faces = skeleton.map(({ edge, polygon }): SlopeFace => {
     const [first, ...rest] = polygon
-    const outline = [eaveCorners[edge], eaveCorners[(edge + 1) % count], ...rest, first]
+    const [start, end] = [seams[edge], seams[(edge + 1) % count]]
+    // This face (the "after" one at its start corner) keeps the eave corner when the seam leaves on the line before it.
+    const head = start.alsoCorner && !start.onAfter ? [start.point, eaveCorners[edge]] : [start.point]
+    const tail = end.alsoCorner && end.onAfter ? [eaveCorners[(edge + 1) % count], end.point] : [end.point]
+    const outline = [...head, ...tail, ...rest, first]
     return { polygon: outline, ...rising(lines[edge].a, lines[edge].inward, roof.pitchDeg, base, thickness) }
   })
   return { faces, ends: [] }
