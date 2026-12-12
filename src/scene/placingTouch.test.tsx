@@ -6,7 +6,7 @@ import { act } from 'react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cancelPlacing, selectedClip, startPlacing, usePlacing } from '../core/groupActions'
-import { forgetFingers, initPointerKind, useLastPointer } from '../core/pointer'
+import { forgetFingers, initPointerKind, setTapSurface, useLastPointer } from '../core/pointer'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { rect } from '../features/voids/testDocs'
@@ -152,6 +152,27 @@ describe('a double-tap in edit mode (rule 1)', () => {
     expect(useHouse.getState().doc.floors.f.nodes).toHaveLength(4)
     await tap('touch', [0, -2])
     expect(useHouse.getState().doc.floors.f.nodes).toHaveLength(5)
+  })
+
+  it('adds nothing for a HUD tap then a canvas tap, however soon and near', async () => {
+    const stopSurface = setTapSurface(canvas)
+    const doc = docWith({})
+    doc.floors.f = { id: 'f', levelId: 'ground', nodes: rect(-2, -2, 2, 2), height: 0, finish: { kind: 'oak', color: 'oak' } as never, sideFinish: { kind: 'plaster', color: 'chalk' } as never }
+    useHouse.getState().load(doc)
+    useUI.getState().setSelection({ kind: 'floor', id: 'f' })
+    useUI.setState({ editing: true })
+    useLastPointer.setState({ kind: 'touch' })
+    // A tap on a HUD button over the same spot, then one on the canvas.
+    const at = pixel(0, -2)
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      const event = new Event(type)
+      const fields = { pointerType: 'touch', pointerId: 1, isPrimary: true, button: 0, buttons: 0, clientX: at.x, clientY: at.y, detail: 1, target: new EventTarget() }
+      for (const [key, value] of Object.entries(fields)) Object.defineProperty(event, key, { value })
+      await act(async () => void window.dispatchEvent(event))
+    }
+    await tap('touch', [0, -2])
+    expect(useHouse.getState().doc.floors.f.nodes).toHaveLength(4)
+    stopSurface()
   })
 
   it('adds nothing for two mouse clicks with no double-click', async () => {

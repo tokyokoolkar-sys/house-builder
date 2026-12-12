@@ -9,7 +9,8 @@ import { emitToolKey, subscribeToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
-import { DRAFT_BUTTONS, DRAFT_TOOLS } from './draftKeys'
+import { TurnButton } from './DraftButtons'
+import { DRAFT_BUTTONS, DRAFT_TOOLS, TURN_BUTTON, TURN_TOOLS } from './draftKeys'
 import { OptionsCard } from './OptionsCard'
 
 /** A server render reads each store's first state, so the current one is poured into that object for the render. */
@@ -58,6 +59,37 @@ describe('draft buttons', () => {
     unsubscribe.forEach((undo) => undo())
     expect(heard).toEqual(['Enter', 'Backspace', 'Escape'])
     expect(DRAFT_BUTTONS.map(({ label }) => label)).toEqual(['Done', 'Back', 'Cancel'])
+  })
+})
+
+describe('Turn (R) for a finger', () => {
+  it('is shown for opening, furniture, roof, wall and room, and nowhere else', () => {
+    expect([...TURN_TOOLS].sort()).toEqual(['furniture', 'opening', 'roof', 'room', 'wall'])
+    for (const tool of TURN_TOOLS) expect(card(tool).filter((label) => label === 'Turn'), tool).toHaveLength(1)
+    for (const tool of ['select', 'floor', 'shape', 'railing', 'measure', 'paint', 'column', 'stair', 'site'] as const) {
+      expect(card(tool), tool).not.toContain('Turn')
+    }
+  })
+
+  it('sits with the draft buttons for wall and roof, and alone for the others', () => {
+    useUI.setState({ tool: 'wall' })
+    expect(html(<OptionsCard />)).toMatch(/aria-label="Cancel"[^]*?aria-label="Turn"/)
+    expect(card('opening')).not.toContain('Done')
+    expect(card('room')).not.toContain('Done')
+  })
+
+  it("emits 'R', with the title the keyboard key gives", () => {
+    const heard: string[] = []
+    const unsubscribe = subscribeToolKey('R', () => void heard.push('R'))
+    // The button's own click, as the card renders it: the row holds one key button, which draws a <button>.
+    const key = (TurnButton() as ReactElement<{ children: ReactElement<{ button: typeof TURN_BUTTON }> }>).props.children
+    const button = (key.type as (props: { button: typeof TURN_BUTTON }) => ReactElement<{ onClick: () => void }>)(key.props)
+    button.props.onClick()
+    unsubscribe()
+    expect(heard).toEqual(['R'])
+    expect(TURN_BUTTON).toEqual({ key: 'R', label: 'Turn', title: 'Turn (R)' })
+    useUI.setState({ tool: 'furniture' })
+    expect(html(<OptionsCard />)).toContain('title="Turn (R)"')
   })
 })
 

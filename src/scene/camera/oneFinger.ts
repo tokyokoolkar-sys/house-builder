@@ -22,15 +22,16 @@ interface OneFingerControls {
 /**
  * Sets what one finger does for each press, before the controls hear it: three's OrbitControls reads `touches.ONE`
  * in its own pointerdown listener on `element`, and a capturing listener there runs first, the press's target (the
- * canvas) being inside it. A mouse or pen press leaves the controls alone. Returns the remover.
+ * canvas) being inside it. Only a press on the canvas itself may turn: a label drawn over the scene sits inside the
+ * wrapper too, and a press there is the label's. A mouse or pen press leaves the controls alone. Returns the remover.
  */
-export function gateOneFinger(element: EventTarget, controls: OneFingerControls, view: View): () => void {
+export function gateOneFinger(element: EventTarget, controls: OneFingerControls, view: View, canvas: EventTarget = element): () => void {
   const press = (event: Event) => {
     const { pointerType, clientX, clientY } = event as PointerEvent
     if (pointerType !== 'touch') return
     // A second finger's press is the two fingers' (TWO): the first finger's choice stands.
     if (touchesDown() > 1) return
-    if (fingerTurns(view, { x: clientX, y: clientY })) controls.touches.ONE = TOUCH.ROTATE
+    if (event.target === canvas && fingerTurns(view, { x: clientX, y: clientY })) controls.touches.ONE = TOUCH.ROTATE
     else delete controls.touches.ONE
   }
   element.addEventListener('pointerdown', press, { capture: true })

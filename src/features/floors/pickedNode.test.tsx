@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { onWindow } from '../../core/fingerTestKit'
 import { handleKeyDown } from '../../core/keyboard'
+import { fingerEvent, onWindow as fingerOnWindow } from '../../core/fingerTestKit'
 import { forgetFingers, initPointerKind, useLastPointer } from '../../core/pointer'
+import { CARD_ACTIONS } from '../../hud/cardActions'
+import { guardTouch } from '../../scene/fingerGuards'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -98,6 +101,56 @@ describe('a finger picks a node (rule 5)', () => {
     act(() => useUI.getState().setHoveredNode({ kind: 'floor', id: 'f', index: 3 }))
     act(() => press('Delete'))
     expect(nodes()).toEqual([[-2, -2], [2, -2], [2, 2]])
+  })
+})
+
+describe('the pick and the mouse (v20 review)', () => {
+  it('is let go when a mouse presses, so the card\'s Delete deletes the floor as before v20', async () => {
+    await tap(NODE, 'touch')
+    expect(useUI.getState().pickedNode).not.toBeNull()
+    // A mouse press on the canvas, told to the window first as the page does.
+    const down = Object.assign(new Event('pointerdown'), { pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 50, clientY: 50 })
+    await act(async () => void window.dispatchEvent(down))
+    await rig.send('Down', [0, 0.03, 0], 1)
+    expect(useUI.getState().pickedNode).toBeNull()
+    act(() => useHouse.getState().deleteSelection())
+    expect(useHouse.getState().doc.floors.f).toBeUndefined()
+  })
+})
+
+describe("a finger's tap on the card's Delete (v20 review)", () => {
+  it('keeps the pick through the HUD tap, so the floor loses the node and stays', async () => {
+    // The guard listens on an element over both the canvas and the HUD here, so the HUD's click passes it too.
+    const canvas = new EventTarget()
+    const stopGuard = guardTouch(window, canvas)
+    await tap(NODE, 'touch')
+    expect(useUI.getState().pickedNode).toEqual({ kind: 'floor', id: 'f', index: 1 })
+    // The finger lands on the Delete button, lifts, and the browser sends the button its click.
+    const button = new EventTarget()
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      const event = fingerEvent(type, 1, 80, 10)
+      Object.defineProperty(event, 'target', { value: button })
+      Object.defineProperty(event, 'detail', { value: 1 })
+      await act(async () => void window.dispatchEvent(event))
+    }
+    expect(useUI.getState().pickedNode).toEqual({ kind: 'floor', id: 'f', index: 1 })
+    act(() => CARD_ACTIONS.find((action) => action.label === 'Delete')!.run())
+    expect(useHouse.getState().doc.floors.f).toBeDefined()
+    expect(nodes()).toEqual([[-2, -2], [2, 2], [-2, 2]])
+    stopGuard()
+  })
+
+  it('is let go by a finger tap on the canvas away from any node', async () => {
+    const canvas = new EventTarget()
+    const stopGuard = guardTouch(window, canvas)
+    await tap(NODE, 'touch')
+    fingerOnWindow('pointerdown', 1, 50, 50)
+    fingerOnWindow('pointerup', 1, 50, 50)
+    const click = fingerEvent('click', 1, 50, 50)
+    Object.defineProperty(click, 'target', { value: canvas })
+    await act(async () => void window.dispatchEvent(click))
+    expect(useUI.getState().pickedNode).toBeNull()
+    stopGuard()
   })
 })
 

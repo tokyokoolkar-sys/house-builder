@@ -2,8 +2,8 @@ import { usePlacing } from '../core/groupActions'
 import type { ToolId } from '../core/types'
 import { useEditing, useUI } from '../core/ui'
 import { CardRow } from './CardRow'
-import { DraftButtons, PlacingCancel } from './DraftButtons'
-import { DRAFT_TOOLS } from './draftKeys'
+import { DraftButtons, PlacingCancel, TurnButton } from './DraftButtons'
+import { DRAFT_TOOLS, TURN_TOOLS } from './draftKeys'
 import { GroupCard } from './GroupCard'
 import { AddToggle } from './StickyToggles'
 import { selectionPanel, tools } from './tools'
@@ -67,13 +67,17 @@ export function OptionsCard() {
     )
   }
   const { Options } = tool
+  const drafts = DRAFT_TOOLS.includes(tool.id)
+  // R turns the tool's draft (v20 20c): with the draft buttons where there are some, else on its own.
+  const turns = TURN_TOOLS.includes(tool.id)
   return (
     <section className="options-card" aria-label={`${tool.label} options`}>
       <EditHint />
       {cancel}
       <h2>{tool.label}</h2>
       {Options ? <Options /> : <p>{HINTS[tool.id]}</p>}
-      {DRAFT_TOOLS.includes(tool.id) ? <DraftButtons /> : null}
+      {drafts ? <DraftButtons turn={turns} /> : null}
+      {turns && !drafts ? <TurnButton /> : null}
       {tool.id === 'select' ? <AddToggle /> : null}
     </section>
   )

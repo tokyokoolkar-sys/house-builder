@@ -6,6 +6,11 @@ import type { ToolId } from '../core/types'
 /** The tools whose drawing a finger has to finish or undo by button. */
 export const DRAFT_TOOLS: readonly ToolId[] = ['wall', 'floor', 'roof', 'shape', 'railing', 'measure']
 
+/** The tools whose R turns what is being placed or drawn: a finger has no R, so the card shows Turn (v20 20c). */
+export const TURN_TOOLS: readonly ToolId[] = ['opening', 'furniture', 'roof', 'wall', 'room']
+
+export const TURN_BUTTON: { key: ToolKey; label: string; title: string } = { key: 'R', label: 'Turn', title: 'Turn (R)' }
+
 export const DRAFT_BUTTONS: readonly { key: ToolKey; label: string; title: string }[] = [
   { key: 'Enter', label: 'Done', title: 'Done (Enter)' },
   { key: 'Backspace', label: 'Back', title: 'Back: remove the last point (Backspace)' },

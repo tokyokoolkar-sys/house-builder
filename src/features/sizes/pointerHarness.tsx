@@ -80,11 +80,13 @@ export interface PointerOptions {
   buttons?: number
   shiftKey?: boolean
   ctrlKey?: boolean
+  /** the click count a browser gives (none unless asked for) */
+  detail?: number
 }
 
 /** Sends one DOM pointer event aimed at a world point. */
 export async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, options: PointerOptions = {}): Promise<void> {
-  const { buttons = 0, shiftKey = false, ctrlKey = false } = options
+  const { buttons = 0, shiftKey = false, ctrlKey = false, detail } = options
   const { camera, scene: root3, events: manager } = live().getState()
   root3.updateMatrixWorld(true)
   const ndc = new THREE.Vector3(x, y, z).project(camera)
@@ -101,6 +103,7 @@ export async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: Wo
       buttons,
       shiftKey,
       ctrlKey,
+      ...(detail === undefined ? {} : { detail }),
       offsetX,
       offsetY,
       clientX: offsetX,

@@ -12,6 +12,7 @@ import { dropMissingMembers } from '../features/repeat/members'
 import { settleJoins } from '../features/shapes/join/joins'
 import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 import { recordsOf } from './collections'
+import { useLastPointer } from './pointer'
 
 interface HistoryEntry {
   /** what the commit did, e.g. "Delete wall" */
@@ -260,3 +261,14 @@ function refilterSelection(doc: HouseDoc): void {
   const kept = ui.selected.filter((one) => selectableIn(doc, one))
   if (kept.length !== ui.selected.length) ui.setSelected(kept)
 }
+
+// v20 rule 5: a picked node is a finger's, on the object it was picked on. Once a mouse or pen presses, or the selection
+// moves to another object, it is let go, so it never wins the Delete key or the card's Delete over what the mouse chose.
+useLastPointer.subscribe((state, previous) => {
+  if (state.kind !== previous.kind && state.kind !== 'touch' && useUI.getState().pickedNode) useUI.getState().setPickedNode(null)
+})
+const selectionKey = (state: { selection: Selection | null; selected: Selection[] }) => JSON.stringify([state.selection, state.selected])
+useUI.subscribe((state, previous) => {
+  if (!state.pickedNode || (state.selection === previous.selection && state.selected === previous.selected)) return
+  if (selectionKey(state) !== selectionKey(previous)) state.setPickedNode(null)
+})

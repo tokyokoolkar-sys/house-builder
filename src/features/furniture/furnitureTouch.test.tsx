@@ -68,6 +68,17 @@ describe('the furniture tool under a finger', () => {
     expect(ghost()).toBeNull()
   })
 
+  it('hides the ghost when a finger lifts, even with no click to follow (nothing placed)', async () => {
+    useLastPointer.setState({ kind: 'touch' })
+    onWindow('pointerdown', 1)
+    await send('Down', [3, 0, -2], { buttons: 1 })
+    expect(ghost()).not.toBeNull()
+    onWindow('pointerup', 1)
+    await send('Up', [3, 0, -2])
+    expect(pieces()).toHaveLength(0)
+    expect(ghost()).toBeNull()
+  })
+
   it('places nothing for a pinch', async () => {
     useLastPointer.setState({ kind: 'touch' })
     onWindow('pointerdown', 1)

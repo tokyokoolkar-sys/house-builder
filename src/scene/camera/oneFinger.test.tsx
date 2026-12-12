@@ -118,7 +118,7 @@ async function run(seconds: number) {
 const controls = () => state().controls as unknown as { touches: { ONE?: THREE.TOUCH; TWO?: THREE.TOUCH } }
 
 /** A pointer event of this kind at a pixel. */
-function pointer(type: string, kind: 'touch' | 'mouse', x: number, y: number, buttons: number) {
+function pointer(type: string, kind: 'touch' | 'mouse', x: number, y: number, buttons: number, on: object = element) {
   const event = new Event(type)
   const fields = {
     pointerType: kind,
@@ -132,7 +132,7 @@ function pointer(type: string, kind: 'touch' | 'mouse', x: number, y: number, bu
     pageY: y,
     offsetX: x,
     offsetY: y,
-    target: element,
+    target: on,
   }
   // Own fields over the event's getters (target among them), as a browser's event would carry them.
   for (const [key, value] of Object.entries(fields)) Object.defineProperty(event, key, { value })
@@ -140,10 +140,11 @@ function pointer(type: string, kind: 'touch' | 'mouse', x: number, y: number, bu
 }
 
 /** A press there and a drag 40 px to the right, as one finger (or the mouse's left button) would. */
-async function drag(kind: 'touch' | 'mouse', x: number, y: number) {
+async function drag(kind: 'touch' | 'mouse', x: number, y: number, on?: object) {
   useLastPointer.setState({ kind })
   state().scene.updateMatrixWorld(true)
-  await act(async () => element.press(pointer('pointerdown', kind, x, y, 1)))
+  // The press may land on something inside the wrapper other than the canvas (a label drawn over the scene).
+  await act(async () => element.press(pointer('pointerdown', kind, x, y, 1, on)))
   for (let step = 1; step <= 4; step++) await act(async () => void element.ownerDocument.dispatchEvent(pointer('pointermove', kind, x + step * 10, y, 1)))
   await act(async () => void element.ownerDocument.dispatchEvent(pointer('pointerup', kind, x + 40, y, 0)))
   await run(0.5)
@@ -196,6 +197,14 @@ describe('one finger in Orbit', () => {
     await mount('orbit')
     const before = state().camera.position.clone()
     await drag('touch', 10, 10)
+    expect(controls().touches.ONE).toBeUndefined()
+    expect(state().camera.position.distanceTo(before)).toBeLessThan(1e-6)
+  })
+
+  it('leaves one finger unset for a press on a label inside the wrapper, even over empty ground', async () => {
+    await mount('orbit')
+    const before = state().camera.position.clone()
+    await drag('touch', 10, 10, { tagName: 'DIV' })
     expect(controls().touches.ONE).toBeUndefined()
     expect(state().camera.position.distanceTo(before)).toBeLessThan(1e-6)
   })
