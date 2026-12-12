@@ -3,8 +3,8 @@
 // its base. Under the select tool a click selects one and a press on a selected one drags it; the measure tool lands on
 // them; every other tool goes through them to what is behind.
 import type { ThreeEvent } from '@react-three/fiber'
-import { memo, useEffect } from 'react'
-import { Mesh, Plane, Vector3 } from 'three'
+import { memo, useEffect, useMemo } from 'react'
+import { Plane, Vector3 } from 'three'
 import { useLevelPlace } from '../../core/levels'
 import { pickData } from '../../core/pick'
 import type { Furniture } from '../../core/types'
@@ -14,6 +14,7 @@ import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
 import { beginFurnitureDrag, CLICK_SLOP_PX, dragFurnitureTo, endFurnitureDrag, pastClickSlop, useFurnitureDrag } from './furnitureDrag'
 import { furnitureGeometry } from './furnitureGeometry'
+import { bodyRaycast } from './furniturePick'
 import { defaultFurnitureFinish } from './furnitureKinds'
 import { furnitureLift, furnitureYaw } from './furniturePose'
 
@@ -33,6 +34,8 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const hidden = useIsHidden('furniture', piece)
   const selecting = tool === 'select' && place.relation !== 'above'
   const measuring = tool === 'measure' && place.relation !== 'above'
+  // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece.
+  const pickBody = useMemo(() => bodyRaycast(drawn), [drawn.width, drawn.depth, drawn.height]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -68,7 +71,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
       material={surfaceMaterial('trim', drawn.finish ?? defaultFurnitureFinish(drawn.kind))}
       castShadow
       receiveShadow
-      raycast={selecting || measuring ? Mesh.prototype.raycast : noRaycast}
+      raycast={selecting || measuring ? pickBody : noRaycast}
       userData={pickData({ selection: { kind: 'furniture', id: piece.id }, part: 'body' })}
       onClick={selecting ? select : undefined}
       onPointerDown={selecting ? press : undefined}
