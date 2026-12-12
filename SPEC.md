@@ -1055,6 +1055,14 @@ Facts behind the scope (checked 2026-12-13): a drawn floor on the ground outside
 9. **Site tool.** A toolbar button (key to be picked from free keys) whose panel holds the Lot card and quick picks that arm the Floor tool with a ground finish, the Railing tool with a fence kind, and the Furniture tool on the Outdoor group.
 10. **Not building in v19:** slopes and ramps (the walker's solids have flat tops; blockers, cuts, fences, plants and the pointer plane all assume a flat top: recorded in DECISIONS, open in ROADMAP), a heightfield, sculpting, a lot-wide tilt, anything outside the lot (roads and neighbours are D).
 
+### 19b as built (advisor, for the user)
+
+- The floor's bend handle is in edit mode (Tab), as the roof's is; build mode keeps the side arrows at edge middles.
+- A railing base past its bound loads pulled in to the bound (as height is), never refused.
+- Railing points snap to the lot's edges and corners, on every level.
+- A Site quick pick arms its tool: a ground finish arms the Floor tool (Water also arms height -1.2 on the ground, the rest 0), a fence kind the Railing tool, a plant the Furniture tool.
+- The v19 reference house sits on a 30 x 40 lot; its flat roof has no overhang, because `freeEdgeRailings` finds no parapet edge under an overhang (a 0.2 m drop, below its minimum).
+
 ### Checks for v19
 
 - 19a: all ten fingerprints unchanged; the four checks; a browser pass on 5202: a rotated room drawn by real drags at 15° and 30° and by R presses; a chain of three curve drags; the Overhang field under Mansard; the Niche chip; a dormer placed over the overhang on a fresh roof.
