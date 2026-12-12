@@ -3,9 +3,10 @@
 // (rule 16): they neither show nor stop. Everything is read from the code that draws the house, so the walker meets
 // exactly what is on screen.
 import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
-import { bottomOf, levelBase, levelIndex, stairRise } from '../../core/levels'
+import { bottomOf, levelBase, levelIndex, levelTop, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
-import type { Column, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
+import type { Column, Dormer, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
+import { pointInPolygon } from '../../core/geometry'
 import { houseView } from '../../core/view'
 import { isHidden } from '../../core/visibility'
 import { wallSides } from '../../core/wallFaces'
@@ -27,6 +28,7 @@ import { raisedTop } from '../../features/walls/toRoof'
 import { circleOf } from '../../features/roofs/outline'
 import { drawnStyle } from '../../features/roofs/roofGeometry'
 import { flatRoofOutline, roofSurfaces } from '../../features/roofs/surface'
+import { DORMER_WALL, dormerParts, dormerPoint, fittedDormers, type DormerShape } from '../../features/roofs/dormers'
 import { roomsFor } from '../../features/walls/useRooms'
 import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
 import { area, overlaps, type Area } from './plan'
@@ -194,13 +196,39 @@ function roofParts(view: HouseDoc, cuts: readonly CutPrism[]): { surfaces: Solid
       if (outline.length >= 3 && flat) surfaces.push(...cutSolid(solid(outline, flat.under, flat.top), cuts))
       continue
     }
-    for (const cell of pitchedCells(roof, style, at)) blockers.push(...cutSolid(cell, cuts))
+    // v17: where a dormer stands the roof is cut away; the dormer stops the walker as its own boxes (SPEC v17 rule 12).
+    const dormers = fittedDormers(roof, levelTop(view, roof.levelId))
+    const holes = dormers.map(({ shape }) => shape.footprint)
+    for (const cell of pitchedCells(roof, style, at, holes)) blockers.push(...cutSolid(cell, cuts))
+    for (const { dormer, shape } of dormers) blockers.push(...dormerBodies(dormer, shape))
   }
   return { surfaces, blockers }
 }
 
+/**
+ * v17: a dormer as the walker meets it: each cheek and the front a box from the main roof's underside to its top, and
+ * its roof a box over its footprint from under its eave to its highest point.
+ */
+function dormerBodies(dormer: Dormer, shape: DormerShape): Solid[] {
+  const parts = dormerParts(dormer, shape)
+  const bottom = shape.foot - shape.face.drop
+  const half = dormer.width / 2
+  const at = (k: number, s: number) => dormerPoint(dormer, shape, k, s)
+  const out: Solid[] = parts.walls.slice(0, 2).map(({ outline, through }) => {
+    const [front, , back] = outline
+    const plan = [front, back].map((p) => ({ x: p.x, z: p.z }))
+    return solid([plan[0], plan[1], { x: plan[1].x + through.x, z: plan[1].z + through.z }, { x: plan[0].x + through.x, z: plan[0].z + through.z }], bottom, Math.max(...outline.map((p) => p.y)))
+  })
+  const roofTop = Math.max(...parts.roofs.flatMap((slab) => slab.top.map((p) => p.y)))
+  const frontTop = shape.ridge ? shape.ridge.height : shape.eave
+  out.push(solid([at(0, -half), at(0, half), at(DORMER_WALL, half), at(DORMER_WALL, -half)], bottom, frontTop))
+  const roofDrop = Math.max(...parts.roofs.map((slab) => slab.drop))
+  out.push(solid(shape.footprint, shape.eave - roofDrop, roofTop))
+  return out
+}
+
 /** A pitched roof in squares, each a body; squares side by side in a row at one height are joined. */
-function pitchedCells(roof: HouseDoc['roofs'][string], style: string, at: ReturnType<typeof roofSurfaces>): Solid[] {
+function pitchedCells(roof: HouseDoc['roofs'][string], style: string, at: ReturnType<typeof roofSurfaces>, holes: readonly Vec2[][] = []): Solid[] {
   let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
   const circle = style === 'cone' ? circleOf(roof.nodes, roof.bulges) : null
   const points = circle ? [circle.center] : roof.nodes
@@ -218,7 +246,9 @@ function pitchedCells(roof: HouseDoc['roofs'][string], style: string, at: Return
     }
     for (let i = 0; i < nx; i++) {
       const xa = x0 + i * ROOF_CELL
-      const centre = at({ x: xa + ROOF_CELL / 2, z: za + ROOF_CELL / 2 })
+      const middle = { x: xa + ROOF_CELL / 2, z: za + ROOF_CELL / 2 }
+      // v17: a square whose middle is where a dormer cut the roof away is no roof (SPEC v17 rule 12).
+      const centre = holes.some((hole) => pointInPolygon(middle, hole)) ? null : at(middle)
       if (!centre) {
         close()
         continue

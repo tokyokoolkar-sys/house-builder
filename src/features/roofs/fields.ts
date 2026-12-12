@@ -1,6 +1,7 @@
 // The values of a roof as card fields and arrows: which a style has, their ranges and labels, and
 // what changing one does to the roof. Pure.
 import {
+  MANSARD_OVERHANG_MAX,
   ROOF_BASE_OFFSET_MAX,
   ROOF_OVERHANG_MAX,
   ROOF_PITCH_MAX,
@@ -19,6 +20,7 @@ export const OVERHANG_RULE: ValueRule = { min: 0, max: ROOF_OVERHANG_MAX, ...MET
 export const BASE_RULE: ValueRule = { min: -ROOF_BASE_OFFSET_MAX, max: ROOF_BASE_OFFSET_MAX, ...METRE_STEPS }
 export const THICKNESS_RULE: ValueRule = { min: ROOF_SLAB_MIN, max: ROOF_SLAB_MAX, ...METRE_STEPS }
 export const PITCH_RULE: ValueRule = { min: ROOF_PITCH_MIN, max: ROOF_PITCH_MAX, ...DEGREE_STEPS }
+export const MANSARD_OVERHANG_RULE: ValueRule = { min: 0, max: MANSARD_OVERHANG_MAX, ...METRE_STEPS }
 
 export const metres = (value: number): string => `${value.toFixed(2)} m`
 /** whole degrees read whole; a Shift-dragged tenth reads as one */
@@ -43,12 +45,17 @@ export function fieldsFor(style: RoofStyle): (FieldSpec & { key: FieldKey })[] {
   const keys: FieldKey[] =
     style === 'flat'
       ? ['overhang', 'baseOffset', 'slabThickness']
-      : style === 'cone' || style === 'shed' || style === 'hip' || style === 'mansard'
-        ? ['overhang', 'baseOffset', 'pitchDeg']
-        : ['overhang', 'baseOffset', 'pitchDeg', 'pitchDegB']
+      : style === 'mansard'
+        ? // v17: a mansard's pitches and break are on its own card (MansardOptions), its lower pitch going steeper.
+          ['overhang', 'baseOffset']
+        : style === 'cone' || style === 'shed' || style === 'hip'
+          ? ['overhang', 'baseOffset', 'pitchDeg']
+          : ['overhang', 'baseOffset', 'pitchDeg', 'pitchDegB']
   return keys.map((key) => ({
     key,
     ...FIELDS[key],
+    // v17: a mansard's overhang stays small, so the steep slope stays under the break (SPEC v17 rule 11).
+    ...(style === 'mansard' && key === 'overhang' ? { rule: MANSARD_OVERHANG_RULE } : {}),
     label: (style === 'gable' || style === 'butterfly') && key === 'pitchDeg' ? 'Pitch A' : FIELDS[key].label,
   }))
 }

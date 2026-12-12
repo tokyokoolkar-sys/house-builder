@@ -3,7 +3,9 @@
 // gable's ends do). roofGeometry builds meshes and cut solids from them, and surface.ts reads heights off them, so
 // the two cannot drift apart. Every slope's underside passes through the outer top line of the wall under its eave,
 // as a gable's does (gableLift): its top is `drop` above that, rising at the pitch. Pure.
-import { WALL_THICKNESS } from '../../core/constants'
+import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
+import { ShapeUtils, Vector2 } from 'three'
+import { MANSARD_BREAK_DEFAULT, MANSARD_UPPER_DEFAULT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { gableEdgeSlot, gableFrame, gableOverhangs, type GableFrame } from './geometry'
 import { straightSkeleton } from './skeleton'
@@ -16,7 +18,15 @@ export interface SlopeFace {
   g: Vec2
   /** straight down from its top to its underside: the slab's thickness across the slope, over cos(pitch) */
   drop: number
+  /**
+   * v17: which plane of the roof it lies on, when several faces share one (a mansard's slope parts, split where the
+   * slope breaks); left out, a plane of its own, numbered by its place in the list (planeOf).
+   */
+  plane?: number
 }
+
+/** The plane a face lies on: faces with the same number are parts of one plane face (SPEC v17 rule 12). */
+export const planeOf = (face: SlopeFace, index: number): number => face.plane ?? index
 
 /** A stretch of an end piece between two places along it; its top runs straight between the heights at each end. */
 export interface EndStrip {
@@ -286,4 +296,120 @@ export function hipPieces(roof: Pick<RoofShape, 'nodes' | 'bulges' | 'overhangs'
     return { polygon: outline, ...rising(lines[edge].a, lines[edge].inward, roof.pitchDeg, base, thickness) }
   })
   return { faces, ends: [] }
+}
+
+
+/**
+ * A mansard (SPEC v17 rule 11): a hip's faces, each rising at the lower pitch from its eave up to the break, where the
+ * underside stands `breakHeight` above the base, and at the upper pitch above it. Heights are measured from the wall
+ * line as a hip's are, so the overhangs never move the break, and an overhang continues the lower slope. Every face
+ * breaks at the same height, so the upper parts meet each other along the skeleton's seams with no step; the upper
+ * parts keep the lower slope's drop, so the two undersides meet at the break too. A face is not convex, so it is
+ * triangulated, each triangle split at the break, and the pieces on each side joined again. Null when the outline
+ * cannot carry a hip.
+ */
+export function mansardPieces(
+  roof: Pick<RoofShape, 'nodes' | 'bulges' | 'overhangs' | 'pitchDeg' | 'pitchDegUpper' | 'breakHeight'>,
+  build: PitchedBuild,
+): PitchedPieces | null {
+  const key = JSON.stringify([roof.nodes, roof.bulges, roof.overhangs.map(build.reach), roof.pitchDeg, roof.pitchDegUpper, roof.breakHeight, build.base, build.thickness])
+  if (mansardCache.has(key)) return mansardCache.get(key)!
+  const pieces = mansardOf(roof, build)
+  if (mansardCache.size >= HIP_CACHE_SIZE) mansardCache.delete(mansardCache.keys().next().value!)
+  mansardCache.set(key, pieces)
+  return pieces
+}
+
+/** The last few mansards worked out: the split is asked for on every draw and by every wall up to the roof. */
+const mansardCache = new Map<string, PitchedPieces | null>()
+
+function mansardOf(
+  roof: Pick<RoofShape, 'nodes' | 'bulges' | 'overhangs' | 'pitchDeg' | 'pitchDegUpper' | 'breakHeight'>,
+  build: PitchedBuild,
+): PitchedPieces | null {
+  const hip = hipPieces(roof, build)
+  if (!hip) return null
+  const breakAt = roof.breakHeight ?? MANSARD_BREAK_DEFAULT
+  const tanUpper = Math.tan(rad(roof.pitchDegUpper ?? MANSARD_UPPER_DEFAULT))
+  const faces: SlopeFace[] = []
+  hip.faces.forEach((face, i) => {
+    const tanLower = length(face.g)
+    const inward = scale(face.g, 1 / tanLower)
+    // The edge's own line is inward·x = line: rising() put the underside on the base HALF_WALL outside it.
+    const line = HALF_WALL - (face.h - build.base - face.drop) / tanLower
+    // The underside reaches the break this far in from the wall's outer face.
+    const split = line - HALF_WALL + breakAt / tanLower
+    const upper: Pick<SlopeFace, 'h' | 'g' | 'drop'> = {
+      g: scale(inward, tanUpper),
+      h: build.base + face.drop + breakAt + (HALF_WALL - line - breakAt / tanLower) * tanUpper,
+      drop: face.drop,
+    }
+    const [below, above] = splitAt(face.polygon, inward, split)
+    for (const polygon of below) faces.push({ ...face, polygon, plane: 2 * i })
+    for (const polygon of above) faces.push({ polygon, ...upper, plane: 2 * i + 1 })
+  })
+  return { faces, ends: [] }
+}
+
+/** closer than this (m), two corners of a split face are one */
+const SPLIT_SAME = 1e-7
+
+/**
+ * A face's outline parted by the line inward·x = value: the parts on the low side (less) and the high side. The
+ * outline is triangulated first, each triangle (convex) clipped to each side, and each side's triangles joined.
+ */
+function splitAt(polygon: readonly Vec2[], inward: Vec2, value: number): [Vec2[][], Vec2[][]] {
+  const ring = polygon.filter((p, i) => length(sub(p, polygon[(i + polygon.length - 1) % polygon.length])) > SPLIT_SAME)
+  const levels = ring.map((p) => dot(inward, p) - value)
+  // A face wholly on one side stays as it is.
+  if (levels.every((level) => level <= SPLIT_SAME)) return [[[...polygon]], []]
+  if (levels.every((level) => level >= -SPLIT_SAME)) return [[], [[...polygon]]]
+  const triangles = ShapeUtils.triangulateShape(
+    ring.map((p) => new Vector2(p.x, p.z)),
+    [],
+  ).map((corners) => corners.map((k) => ring[k]))
+  const side = (sign: 1 | -1): Vec2[][] => {
+    const parts: Polygon[] = triangles.flatMap((triangle) => {
+      const clipped = clipTriangle(triangle, inward, value, sign)
+      return clipped.length >= 3 ? [[[...clipped, clipped[0]].map((p): Pair => [p.x, p.z])]] : []
+    })
+    if (!parts.length) return []
+    const [first, ...rest] = parts
+    return polygonClipping
+      .union(first, ...rest)
+      .map(([outer]) => tidyRing(outer.slice(0, -1).map(([x, z]) => ({ x, z }))))
+      .filter((part) => part.length >= 3)
+  }
+  return [side(-1), side(1)]
+}
+
+/** The part of a convex ring on one side of inward·x = value: sign -1 keeps the low side, 1 the high side. */
+function clipTriangle(ring: readonly Vec2[], inward: Vec2, value: number, sign: 1 | -1): Vec2[] {
+  const out: Vec2[] = []
+  const level = (p: Vec2) => sign * (dot(inward, p) - value)
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length]
+    const [lp, lq] = [level(p), level(q)]
+    if (lp >= 0) out.push(p)
+    if ((lp > 0 && lq < 0) || (lp < 0 && lq > 0)) out.push(add(p, scale(sub(q, p), lp / (lp - lq))))
+  })
+  return out
+}
+
+/** A ring without repeated corners, nor corners in a straight line with their neighbours. */
+function tidyRing(ring: readonly Vec2[]): Vec2[] {
+  let out = [...ring]
+  for (let changed = true; changed && out.length >= 3; ) {
+    changed = false
+    for (let i = 0; i < out.length; i++) {
+      const [prev, p, next] = [out[(i + out.length - 1) % out.length], out[i], out[(i + 1) % out.length]]
+      const straightOn = Math.abs(cross(sub(p, prev), sub(next, p))) <= SPLIT_SAME * Math.max(length(sub(p, prev)), length(sub(next, p)), 1e-9)
+      if (length(sub(p, prev)) <= SPLIT_SAME || straightOn) {
+        out = out.filter((_, k) => k !== i)
+        changed = true
+        break
+      }
+    }
+  }
+  return out
 }
