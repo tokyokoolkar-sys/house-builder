@@ -3,8 +3,10 @@ import type {
   CutawayMode,
   FloorFinishKind,
   FreeShapeKind,
+  FacadeKind,
   OpeningFill,
   OpeningPreset,
+  OpeningShape,
   OpeningSpec,
   RoofStyle,
   ShapeMode,
@@ -160,6 +162,28 @@ export const OPENING_SIZE_STEP = 0.1
 export const OPENING_MIN_SIZE = 0.3
 export const DOOR_MIN_HEIGHT = 1.9
 export const DOOR_MAX_HEIGHT = 2.6
+/** v16: an opening's outline: rect (as before), arch, or round (a circle) */
+export const OPENING_SHAPES: readonly OpeningShape[] = ['rect', 'arch', 'round']
+/** v16: an arch's rise is at least this, metres (a flat head would be a lintel) */
+export const ARCH_RISE_MIN = 0.05
+/** v16: a round opening's diameter, metres */
+export const ROUND_MIN = 0.2
+export const ROUND_MAX = 3
+/** v16: a corner window's inside angle between its two walls, degrees; outside this range no corner counts */
+export const CORNER_ANGLE_MIN = 60
+export const CORNER_ANGLE_MAX = 150
+/** v16: the facade layer's kinds, and its limits in metres (spacing's least is size + overSize) */
+export const FACADE_KINDS: readonly FacadeKind[] = ['louvreV', 'louvreH', 'screen', 'boards']
+export const FACADE = {
+  /** the air between the face and the layer's back */
+  gap: { min: 0, max: 0.5, default: 0.05 },
+  /** each member's depth out from the wall */
+  depth: { min: 0.02, max: 0.4, default: 0.1 },
+  /** each member's width, or a screen's thickness */
+  size: { min: 0.02, max: 0.3, default: 0.05 },
+  /** centre to centre, or a screen's hole pitch; never less than size + overSize */
+  spacing: { max: 1, default: 0.15, overSize: 0.01 },
+} as const
 export const PANES_ACROSS_MAX = 4
 export const PANES_DOWN_MAX = 3
 
