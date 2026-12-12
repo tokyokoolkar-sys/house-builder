@@ -1073,7 +1073,8 @@ Facts behind the scope (checked 2026-12-13): a drawn floor on the ground outside
 ### 20a: parapets
 
 1. **A parapet stands on the slab's edge.** "Railing on free edges" on a flat roof lays its runs along the roof's drawn edge: the outline offset by each edge's overhang (`offsetOutline`), not the wall line. The drop is measured just outside that drawn edge. A roof with no overhang gives exactly what it gives today (the v15 and v19 houses' fingerprints are unchanged).
-2. **A parapet follows its roof.** A railing whose base equals the top of a flat roof under it (within 1 mm), with its nodes on that roof's drawn edge, is that roof's parapet. When the roof's top moves (its level's height, its `baseOffset`, its slab thickness), the parapet's base moves by the same amount in the same commit, as `carryStanding` carries what stands on a platform. Any other railing keeps its base.
+2. **A parapet follows its roof.** A railing on the roof's level whose base equals the top of a flat roof (within 1 mm) and whose every node lies on or inside that roof's drawn outline (within 1 mm; the outline with its overhangs) is that roof's parapet: one at the wall line, one set in from the edge, and one whose roof later gained an overhang all count. When the roof's top moves (its level's height, its `baseOffset`, its slab thickness), the parapet's base moves by the same amount in the same commit, as `carryStanding` carries what stands on a platform. Any other railing keeps its base. (Widened by the advisor after the first build, for the user.)
+3. **Thick walls.** The drop is read just outside the slab's visible rim (the roof mesh's outline, `flatRoofOutline`, which adds the support's reach to the overhang), so a roof on walls up to 0.3 m thick finds its free edges; the parapet's nodes stay on the drawn edge of rule 1 (the v15 and v19 fingerprints hold).
 
 ### 20b: scale (measured 2026-12-13; no fix needed)
 
