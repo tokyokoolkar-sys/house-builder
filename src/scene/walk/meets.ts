@@ -2,7 +2,7 @@
 // surfaces it stands on, each a flat area on the plan between two heights in world metres. Hidden objects are left out
 // (rule 16): they neither show nor stop. Everything is read from the code that draws the house, so the walker meets
 // exactly what is on screen.
-import { GROUND_LEVEL_ID, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
+import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, levelBase, levelIndex, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
@@ -19,6 +19,7 @@ import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
 import { wallBands } from '../../features/walls/joins'
 import { roomsFor } from '../../features/walls/useRooms'
+import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
 import { area, overlaps, type Area } from './plan'
 
 /** Something between two heights (world metres) over an area of the plan. */
@@ -59,8 +60,15 @@ const ring = (centre: Vec2, radius: number): Vec2[] =>
 
 // Surfaces.
 
-/** The lot with the sunken floors' holes, each pit's own floor, drawn floors and platforms, and the slabs of upper levels. */
-function floorSurfaces(view: HouseDoc): Solid[] {
+/**
+ * The lot with the sunken floors' holes, each pit's own floor, drawn floors and platforms, and the slabs of upper levels,
+ * less what cut shapes take out of them as the screen does: the lot and the pits are never cut; platforms and ground
+ * floors take every cut they meet (useCutPlatform, useCutSheet); an upper level's flat floor and its rooms' slabs are
+ * slabs (SlabMesh: slabCutters, read at the level's floor).
+ */
+function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
+  const cut = (outline: readonly Vec2[], bottom: number, top: number, holes: readonly Vec2[][], rule: CutRule) =>
+    cutSolid(solid(outline, bottom, top, holes), cuts, rule)
   const pits = pitsOf(view)
   const out: Solid[] = [solid(LOT_SQUARE, -LOT_DEPTH, 0, pits.map((pit) => pit.outline))]
   // A pit's floor stays with the lot even when its floor is hidden: the hole is the ground's.
@@ -71,14 +79,16 @@ function floorSurfaces(view: HouseDoc): Solid[] {
     const upper = floor.levelId !== GROUND_LEVEL_ID
     const holes = upper ? slabHoles(view, floor.levelId) : []
     const bottom = upper ? base - SLAB_THICKNESS : base
-    out.push(solid(flushOutline(view, floor.levelId, floor.nodes), bottom, base + floor.height, holes))
+    const rule: CutRule = upper && floor.height === 0 ? { kind: 'slab', floor: base, top: base } : PLAIN
+    out.push(...cut(flushOutline(view, floor.levelId, floor.nodes), bottom, base + floor.height, holes, rule))
   }
   for (const level of view.levels.slice(1)) {
     const base = levelBase(view, level.id)
     const holes = slabHoles(view, level.id)
     const tall = tallInto(view, level.id)
     for (const room of roomsFor(view, level.id)) {
-      out.push(solid(slabOutline(room.polygon, tall, roomWalls(view, room.wallIds)), base - SLAB_THICKNESS, base, holes))
+      const rule: CutRule = { kind: 'slab', floor: base, top: base + AUTO_FLOOR_Y }
+      out.push(...cut(slabOutline(room.polygon, tall, roomWalls(view, room.wallIds)), base - SLAB_THICKNESS, base, holes, rule))
     }
   }
   return out
@@ -172,8 +182,12 @@ function threshold(wall: Wall, bottom: number, { opening, sill }: Doorway): Soli
   return solid([l0, l1, r1, r0], bottom, sill)
 }
 
-/** Every wall's body as drawn (thickness, offset, curves, joins), parted only where a doorway (a door, or glass at floor height) lets the walker through. */
-function wallParts(view: HouseDoc, surfaces: readonly Solid[]): { blockers: Solid[]; steps: Solid[] } {
+/**
+ * Every wall's body as drawn (thickness, offset, curves, joins), parted where a doorway (a door, or glass at floor
+ * height) lets the walker through, and less what cut shapes take out of each of its prisms (useCutPrisms: each prism
+ * meets every cut whose bounds reach it). What a cut leaves under it, at most STEP_UP over the wall's foot, is a step.
+ */
+function wallParts(view: HouseDoc, surfaces: readonly Solid[], cuts: readonly CutPrism[]): { blockers: Solid[]; steps: Solid[] } {
   const bands = wallBands(view, view.levels.at(-1)!.id)
   const byWall = new Map<string, Opening[]>()
   for (const opening of Object.values(view.openings)) byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
@@ -188,7 +202,10 @@ function wallParts(view: HouseDoc, surfaces: readonly Solid[]): { blockers: Soli
     for (const doorway of doorways) if (doorway.opening.sill > 1e-6) steps.push(threshold(wall, bottom, doorway))
     for (const band of bands.get(wall.id) ?? []) {
       for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom)) {
-        blockers.push(solid(prism.corners, bottom + prism.bottom, bottom + prism.top))
+        for (const part of cutSolid(solid(prism.corners, bottom + prism.bottom, bottom + prism.top), cuts)) {
+          if (part.under && part.top - bottom <= STEP_UP + 1e-9) steps.push(part)
+          else blockers.push(part)
+        }
       }
     }
   }
@@ -231,13 +248,16 @@ function shapeBody(corners: { x: number; y: number; z: number }[], step: Step3 |
   )
 }
 
-/** Columns and solid shapes, stored ones and a repeat's copies (drawn instanced, so not in the view). */
-function bodies(view: HouseDoc): Solid[] {
+/**
+ * Columns and solid shapes, stored ones and a repeat's copies (drawn instanced, so not in the view). Only a stored solid
+ * shape is cut (ShapeMeshes); columns and a repeat's copies are drawn uncut.
+ */
+function bodies(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   const out: Solid[] = []
   for (const column of Object.values(view.columns)) if (!isHidden(view, 'column', column)) out.push(columnBody(view, column, null))
   for (const shape of Object.values(view.shapes)) {
     if (shape.mode === 'cut' || isHidden(view, 'shape', shape)) continue
-    out.push(shapeBody(shapeCorners(view, shape), null))
+    out.push(...cutSolid(shapeBody(shapeCorners(view, shape), null), cuts))
   }
   for (const repeat of Object.values(view.repeats)) {
     const copies = instancedCopies(view, repeat)
@@ -257,7 +277,9 @@ function bodies(view: HouseDoc): Solid[] {
 /** The house as the walker meets it: what stops the body, and what the feet stand on. */
 export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] } {
   const view = houseView(doc)
-  const surfaces = floorSurfaces(view)
+  // The cutters are the stored house's (the cut store's), hidden cut shapes too: a hidden cut still cuts.
+  const cuts = cutPrisms(doc)
+  const surfaces = floorSurfaces(view, cuts)
   const blockers: Solid[] = []
   for (const stair of Object.values(view.stairs)) {
     if (isHidden(view, 'stair', stair) || levelIndex(view, stair.levelId) < 0) continue
@@ -265,8 +287,8 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     surfaces.push(...parts.surfaces)
     blockers.push(...parts.blockers)
   }
-  const walls = wallParts(view, surfaces)
+  const walls = wallParts(view, surfaces, cuts)
   surfaces.push(...walls.steps)
-  blockers.push(...walls.blockers, ...bodies(view))
+  blockers.push(...walls.blockers, ...bodies(view, cuts))
   return { blockers, surfaces }
 }

@@ -1,0 +1,129 @@
+// What cut shapes leave (SPEC v14 rule 10, "Cuts", added 2026-12-12): each cut is a vertical prism, its plan outline
+// (the hull round its solid seen from above; cut shapes are convex) between its lowest and highest point. A walker
+// solid the prism reaches loses that space: what stays beside it keeps its full height, and what stays inside the
+// outline under and over the cut keeps the heights it had there. The pieces are clipped as polygons, so every edge
+// a piece has is an edge of real material, never one in open air.
+import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
+import { signedArea } from '../../core/geometry'
+import type { HouseDoc, Vec2 } from '../../core/types'
+import { cuttersFor, FLOOR_SKIN } from '../../features/shapes/cut/cutters'
+import { area } from './plan'
+import type { Solid } from './meets'
+
+/** A cut shape as the walker meets it. */
+export interface CutPrism {
+  outline: Vec2[]
+  bottom: number
+  top: number
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+}
+
+/**
+ * How a target takes the cuts, as its mesh does on screen. 'plain': every cut whose bounds meet it (walls, platforms,
+ * solid shapes, ground floors). A slab (an upper floor, its top read as the level's floor `floor`, standing a hair
+ * over it at `top`): a cut standing on the floor leaves it whole, and one ending at the floor goes through to the top
+ * (slabCutters).
+ */
+export type CutRule = { kind: 'plain' } | { kind: 'slab'; floor: number; top: number }
+export const PLAIN: CutRule = { kind: 'plain' }
+
+/** A piece of a cut solid; `under` when it is what stays inside a cut's outline, under the cut. */
+export interface CutPiece extends Solid {
+  under?: true
+}
+
+/** The convex hull of points on the plan (Andrew's monotone chain), counter-clockwise in x, z. */
+function hull(points: Vec2[]): Vec2[] {
+  const sorted = [...points].sort((p, q) => p.x - q.x || p.z - q.z)
+  const cross = (o: Vec2, a: Vec2, b: Vec2) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x)
+  const half = (list: Vec2[]) => {
+    const out: Vec2[] = []
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 1e-12) out.pop()
+      out.push(p)
+    }
+    out.pop()
+    return out
+  }
+  return [...half(sorted), ...half([...sorted].reverse())]
+}
+
+const prisms = new WeakMap<HouseDoc, CutPrism[]>()
+
+/**
+ * The house's cut shapes as prisms: exactly the cutters the screen cuts with (every cut shape of the stored house,
+ * hidden ones too, as the cut store has them; repeats never copy a cut).
+ */
+export function cutPrisms(doc: HouseDoc): CutPrism[] {
+  let found = prisms.get(doc)
+  if (found) return found
+  found = cuttersFor(doc).flatMap((cutter) => {
+    const position = cutter.geometry.getAttribute('position')
+    const points: Vec2[] = []
+    for (let i = 0; i < position.count; i++) points.push({ x: position.getX(i), z: position.getZ(i) })
+    const outline = hull(points)
+    if (outline.length < 3) return []
+    const { min, max } = cutter.box
+    return [{ outline, bottom: min.y, top: max.y, minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z }]
+  })
+  prisms.set(doc, found)
+  return found
+}
+
+const ring = (points: readonly Vec2[]) => points.map((p): [number, number] => [p.x, p.z])
+const asPolygon = (solid: Solid): Polygon => [ring(solid.outline), ...solid.holes.map(ring)]
+const SLIVER = 1e-8
+
+/** The clipper's pieces as outlines with holes (its rings repeat their first point). */
+function pieces(result: MultiPolygon): { outline: Vec2[]; holes: Vec2[][] }[] {
+  const back = (r: [number, number][]) => r.slice(0, -1).map(([x, z]) => ({ x, z }))
+  return result
+    .map(([outer, ...inner]) => ({ outline: back(outer), holes: inner.map(back).filter((h) => Math.abs(signedArea(h)) > SLIVER) }))
+    .filter(({ outline }) => outline.length >= 3 && Math.abs(signedArea(outline)) > SLIVER)
+}
+
+const reaches = (s: Solid, c: CutPrism) => !(c.maxX <= s.minX || c.minX >= s.maxX || c.maxZ <= s.minZ || c.minZ >= s.maxZ)
+const EPS = 1e-9
+
+/** One solid less one cut: the same solid when the cut misses it. */
+function cutOnce(solid: CutPiece, cut: CutPrism, rule: CutRule): CutPiece[] {
+  if (!reaches(solid, cut)) return [solid]
+  const { bottom } = cut
+  let { top } = cut
+  if (rule.kind === 'slab') {
+    // A cut standing on the floor does not reach the slab; one ending at the floor goes right through it.
+    if (bottom >= rule.floor - FLOOR_SKIN) return [solid]
+    if (top >= rule.floor - FLOOR_SKIN && top <= rule.top + FLOOR_SKIN) top = Infinity
+  }
+  if (top <= solid.bottom + EPS || bottom >= solid.top - EPS) return [solid]
+  const subject = asPolygon(solid)
+  const knife: Polygon = [ring(cut.outline)]
+  let beside: MultiPolygon
+  let inside: MultiPolygon
+  try {
+    beside = polygonClipping.difference(subject, knife)
+    inside = polygonClipping.intersection(subject, knife)
+  } catch {
+    // The clipper gave up on this pair: the solid stays whole rather than vanish.
+    return [solid]
+  }
+  const out: CutPiece[] = pieces(beside).map((p) => ({ ...area(p.outline, p.holes), bottom: solid.bottom, top: solid.top, ...(solid.under ? { under: true } : {}) }))
+  for (const p of pieces(inside)) {
+    if (bottom > solid.bottom + EPS) out.push({ ...area(p.outline, p.holes), bottom: solid.bottom, top: bottom, under: true })
+    if (top < solid.top - EPS) out.push({ ...area(p.outline, p.holes), bottom: top, top: solid.top, ...(solid.under ? { under: true } : {}) })
+  }
+  return out
+}
+
+/** What the cuts leave of a solid, taken as `rule` says; the solid itself, alone, when none reaches it. */
+export function cutSolid(solid: Solid, cuts: readonly CutPrism[], rule: CutRule = PLAIN): CutPiece[] {
+  let parts: CutPiece[] = [solid]
+  for (const cut of cuts) {
+    if (!reaches(solid, cut)) continue
+    parts = parts.flatMap((part) => cutOnce(part, cut, rule))
+  }
+  return parts
+}
