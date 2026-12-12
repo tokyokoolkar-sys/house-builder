@@ -11,7 +11,7 @@ import type { HouseDoc, Id, Railing, RailingKind, Vec2, Wall } from '../../core/
 import { walkWorld } from '../../scene/walk/walker'
 import { topUnder } from '../../scene/walk/meets'
 import { floorOutline } from '../floors/floorOutline'
-import { roofSurfaceAt } from '../roofs/surface'
+import { flatRoofOutline, roofSurfaceAt } from '../roofs/surface'
 import { roomsFor } from '../walls/useRooms'
 import { railingRuns, type Run } from '../voids/railing'
 
@@ -138,10 +138,32 @@ export function wallsOnRoof(doc: HouseDoc, top: number): Wall[] {
 }
 
 /**
+ * How far from `from`, along the unit direction `way`, the ray first leaves the ring: 0 when it starts outside it.
+ * A flat roof's visible rim lies this far out from a point of its drawn edge (SPEC v20 rule 3).
+ */
+export function reachToRim(from: Vec2, way: Vec2, ring: readonly Vec2[]): number {
+  if (ring.length < 3 || !pointInPolygon({ x: from.x + way.x * 1e-6, z: from.z + way.z * 1e-6 }, ring)) return 0
+  let nearest = Infinity
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]
+    const ex = b.x - a.x
+    const ez = b.z - a.z
+    const den = way.x * ez - way.z * ex
+    if (Math.abs(den) < 1e-12) return
+    const t = ((a.x - from.x) * ez - (a.z - from.z) * ex) / den
+    const s = ((a.x - from.x) * way.z - (a.z - from.z) * way.x) / den
+    if (t > 1e-9 && s >= -1e-9 && s <= 1 + 1e-9) nearest = Math.min(nearest, t)
+  })
+  return Number.isFinite(nearest) ? nearest : 0
+}
+
+/**
  * Whether a run of an outline drops more than RAILING_DROP_MIN below `edgeTop`: the highest walkable surface a
  * step outside its middle (the walker's surfaces; the ground at 0 when nothing is there) is the bottom it drops to.
+ * v20: `rim`, a flat roof's mesh outline, which reaches past its drawn edge (the support's reach): the step is taken
+ * outside the rim, or the probe would land on the roof's own slab (SPEC v20 rule 3).
  */
-function dropsEnough(doc: HouseDoc, outline: readonly Vec2[], edgeTop: number, dropMin: number): (run: Run) => boolean {
+function dropsEnough(doc: HouseDoc, outline: readonly Vec2[], edgeTop: number, dropMin: number, rim?: readonly Vec2[]): (run: Run) => boolean {
   const { surfaces } = walkWorld(doc)
   return ([a, b]) => {
     const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
@@ -152,7 +174,11 @@ function dropsEnough(doc: HouseDoc, outline: readonly Vec2[], edgeTop: number, d
     const normal = { x: dz / length, z: -dx / length }
     const inside = pointInPolygon({ x: mid.x + normal.x * DROP_PROBE / 2, z: mid.z + normal.z * DROP_PROBE / 2 }, outline)
     const side = inside ? -1 : 1
-    const probe = { x: mid.x + normal.x * DROP_PROBE * side, z: mid.z + normal.z * DROP_PROBE * side }
+    const out = { x: normal.x * side, z: normal.z * side }
+    // Read straight out along the edge's normal, as far as the rim and a probe's step past it. The rim and the drawn
+    // edge are not matched edge by edge: their arcs can be sampled differently, a ray finds the rim whatever its nodes.
+    const reach = (rim ? reachToRim(mid, out, rim) : 0) + DROP_PROBE
+    const probe = { x: mid.x + out.x * reach, z: mid.z + out.z * reach }
     // What it drops to is below the edge: a slab or a flat roof overhead is no bottom (the walker stands on roofs, v15).
     const under = Math.max(0, topUnder(surfaces, probe, edgeTop))
     return edgeTop - under > dropMin
@@ -214,7 +240,8 @@ export function freeEdgeRailings(
   // v20: the runs go along the slab's drawn edge, the overhang's, and the drop is read just outside it (SPEC v20 rule 1);
   // with no overhang that edge is the nodes, as before. A wall on the roof along the wall line covers the edge outside it.
   const edge = parapetEdge(roof)
-  const keep = dropsEnough(doc, edge, top, dropMin)
+  // v20: the drop is read outside the slab's visible rim, which reaches past the drawn edge (SPEC v20 rule 3).
+  const keep = dropsEnough(doc, edge, top, dropMin, flatRoofOutline(doc, roof))
   return freeRuns(doc, roof.levelId, edge, { walls: wallsOutToEdge(roof, wallsOnRoof(doc, top)), keep }).map((nodes) => {
     // A run on the drawn edge can sit right on the slab's rim; its top is the roof's top all the same.
     const surface = roofSurfaceAt(doc, roof, nodes[0])?.top ?? roofTop(doc, roof)
