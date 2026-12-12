@@ -1,4 +1,112 @@
-// v18: the zones and clashes drawn on the floor (SPEC v18 rule 10). Track Z owns this file; phase A draws nothing.
+// v18: the zones and clashes drawn on the floor (SPEC v18 rule 10). With the Clearances switch on, every zone on the
+// active level shows as a faint patch just over the floor, red where something stands in it, and a red body gets a red
+// outline. Whatever the switch, the piece being dragged and the selected piece show their own zones (phase A has no
+// ghost state to read for a piece being placed).
+import { useEffect, useMemo } from 'react'
+import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three'
+import { useActiveLevel } from '../../core/levels'
+import { isHidden } from '../../core/lockFlags'
+import { standingBase } from '../../core/standing'
+import type { Furniture, HouseDoc } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { useView } from '../../core/view'
+import { clashesOf } from './clashes'
+import { useClearances } from './clearancesStore'
+import { useFurnitureDrag } from './furnitureDrag'
+import { furnitureCorners, furnitureLift } from './furniturePose'
+import { zonesOf } from './zones'
+
+/** how far over the floor surface the patches lie, metres: clear of it, under anything standing on it */
+const PATCH_LIFT = 0.004
+const ZONE_COLOR = '#4a90c2'
+const RED = '#d43c2f'
+const noRaycast = () => null
+
+/** One geometry of flat quads (each four points at one height), two triangles each. */
+function quadsGeometry(quads: { outline: { x: number; z: number }[]; y: number }[]): BufferGeometry {
+  const positions: number[] = []
+  for (const { outline: [a, b, c, d], y } of quads) {
+    for (const p of [a, b, c, a, c, d]) positions.push(p.x, y, p.z)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  return geometry
+}
+
+/** The twelve edges of each red body, as line pairs. */
+function edgesGeometry(boxes: { corners: { x: number; z: number }[]; bottom: number; top: number }[]): BufferGeometry {
+  const positions: number[] = []
+  for (const { corners, bottom, top } of boxes) {
+    for (let i = 0; i < 4; i++) {
+      const [a, b] = [corners[i], corners[(i + 1) % 4]]
+      positions.push(a.x, bottom, a.z, b.x, bottom, b.z, a.x, top, a.z, b.x, top, b.z, a.x, bottom, a.z, a.x, top, a.z)
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  return geometry
+}
+
+/** The house with the dragged piece where the drag has it, so its zones and clashes follow it. */
+function withDragged(view: HouseDoc, dragged: Furniture | null): HouseDoc {
+  if (!dragged || !view.furniture[dragged.id]) return view
+  return { ...view, furniture: { ...view.furniture, [dragged.id]: dragged } }
+}
+
 export function ZonesLayer() {
-  return null
+  const on = useClearances((s) => s.clearances)
+  const active = useActiveLevel()
+  const view = useView((v) => v)
+  const dragged = useFurnitureDrag((s) => s.drag?.piece ?? null)
+  const selectedId = useUI((s) => (s.selection?.kind === 'furniture' ? s.selection.id : null))
+
+  const drawn = useMemo(() => {
+    const shown = withDragged(view, dragged)
+    const own = new Set([dragged?.id, selectedId].filter((id): id is string => !!id))
+    if (!on && own.size === 0) return null
+    const clashes = clashesOf(shown, active.id)
+    const plain: { outline: { x: number; z: number }[]; y: number }[] = []
+    const red: typeof plain = []
+    const bodies: { corners: { x: number; z: number }[]; bottom: number; top: number }[] = []
+    for (const piece of Object.values(shown.furniture)) {
+      if (piece.levelId !== active.id || isHidden(shown, 'furniture', piece)) continue
+      if (!on && !own.has(piece.id)) continue
+      const floor = active.base + standingBase(shown, piece.levelId, piece.at)
+      const dropped = clashes.dropped.get(piece.id)
+      const reds = clashes.zones.get(piece.id)
+      for (const zone of zonesOf(piece)) {
+        if (dropped?.has(zone.side)) continue
+        ;(reds?.has(zone.side) ? red : plain).push({ outline: zone.outline, y: floor + PATCH_LIFT })
+      }
+      if (clashes.bodies.has(piece.id)) {
+        const bottom = active.base + furnitureLift(shown, piece)
+        bodies.push({ corners: furnitureCorners(piece), bottom, top: bottom + piece.height })
+      }
+    }
+    return { plain: quadsGeometry(plain), red: quadsGeometry(red), bodies: edgesGeometry(bodies) }
+  }, [on, view, dragged, selectedId, active.id, active.base])
+
+  useEffect(
+    () => () => {
+      drawn?.plain.dispose()
+      drawn?.red.dispose()
+      drawn?.bodies.dispose()
+    },
+    [drawn],
+  )
+
+  if (!drawn) return null
+  return (
+    <group>
+      <mesh geometry={drawn.plain} raycast={noRaycast} renderOrder={1}>
+        <meshBasicMaterial color={ZONE_COLOR} transparent opacity={0.22} depthWrite={false} side={DoubleSide} />
+      </mesh>
+      <mesh geometry={drawn.red} raycast={noRaycast} renderOrder={1}>
+        <meshBasicMaterial color={RED} transparent opacity={0.38} depthWrite={false} side={DoubleSide} />
+      </mesh>
+      <lineSegments geometry={drawn.bodies} raycast={noRaycast}>
+        <lineBasicMaterial color={RED} />
+      </lineSegments>
+    </group>
+  )
 }
