@@ -2,7 +2,7 @@
 // under other tools they neither react nor block, so whatever is behind gets the event.
 import type { ThreeEvent } from '@react-three/fiber'
 import { Fragment, memo, useEffect, useMemo } from 'react'
-import { BoxGeometry, ExtrudeGeometry, Mesh, Plane, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
+import { BoxGeometry, ExtrudeGeometry, Mesh, Plane, Quaternion, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, STAIR_SPIRAL_STEP } from '../../core/constants'
 import { bottomOf, levelIndex, stairRise, useLevelPlace } from '../../core/levels'
 import { DEFAULT_FINISH } from '../../core/finishes'
@@ -17,6 +17,8 @@ import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { beginStairDrag, CLICK_SLOP_PX, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
 import { flightProfile, flightTreads } from './stairGeometry'
+import { HANDRAIL_POST, HANDRAIL_SECTION, stairRails, type RailPoint, type StairRail } from './handrails'
+import { HANDRAIL_HEIGHT } from '../../core/constants'
 import { stairProblem } from './stairRules'
 import { reachesAbove } from './landing'
 import { pickData } from '../../core/pick'
@@ -69,7 +71,7 @@ function TreadGeometry({ size }: { size: [number, number, number] }) {
 
 interface StairPartsProps {
   /** its finish; a new stair's default when left out */
-  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split'>>
+  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split' | 'handrail'>>
   /** the metres it climbs from its bottom: stairRise (v13) */
   height: number
   /** where its bottom stands: the level's floor, plus the stair's bottom on a platform */
@@ -89,6 +91,39 @@ interface PieceProps {
   raycast: Mesh['raycast']
   tread: MeshStandardMaterial
   stringer: MeshStandardMaterial
+}
+
+/** A handrail's straight piece between two of its points, and a post at each point; in the stair's own frame. */
+function RailSegment({ a, b, look, raycast, material }: { a: RailPoint; b: RailPoint; look: StairLook; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+  const dir = new Vector3(b.f - a.f, b.y - a.y, b.s - a.s)
+  const length = dir.length()
+  if (length < 1e-6) return null
+  const turn = new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), dir.normalize())
+  const solid = look === 'solid'
+  return (
+    <mesh position={[(a.f + b.f) / 2, (a.y + b.y) / 2, (a.s + b.s) / 2]} quaternion={turn} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+      <TreadGeometry size={[length, HANDRAIL_SECTION, HANDRAIL_SECTION]} />
+      <StairMaterial look={look} material={material} />
+    </mesh>
+  )
+}
+
+/** One handrail (SPEC v15 rule 10): its pieces along the stair and a post at each point, from the tread up to the rail. */
+function StairRailMesh({ rail, look, raycast, material }: { rail: StairRail; look: StairLook; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+  const solid = look === 'solid'
+  return (
+    <>
+      {rail.points.slice(1).map((p, i) => (
+        <RailSegment key={i} a={rail.points[i]} b={p} look={look} raycast={raycast} material={material} />
+      ))}
+      {rail.points.map((p, i) => (
+        <mesh key={'post' + i} position={[p.f, p.y - HANDRAIL_HEIGHT / 2, p.s]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+          <TreadGeometry size={[HANDRAIL_POST, HANDRAIL_HEIGHT, HANDRAIL_POST]} />
+          <StairMaterial look={look} material={material} />
+        </mesh>
+      ))}
+    </>
+  )
 }
 
 /** One straight run of open-riser steps with a rail each side. Local +x climbs from its foot. */
@@ -187,6 +222,9 @@ export function StairParts({ stair, height, base, look, pickable, ...handlers }:
       ))}
       {plan.landing ? <LandingParts landing={plan.landing} {...piece} /> : null}
       {plan.spiral ? <SpiralParts spiral={plan.spiral} height={height} {...piece} /> : null}
+      {stairRails(stair, plan).map((rail) => (
+        <StairRailMesh key={rail.side} rail={rail} look={look} raycast={raycast} material={stringer} />
+      ))}
     </group>
   )
 }

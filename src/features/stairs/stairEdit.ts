@@ -64,6 +64,18 @@ export function setStairRailing(id: Id, railing: boolean): void {
   commit('Edit stair', (draft) => void (draft.stairs[id].railing = railing))
 }
 
+/** v15: which flights carry a handrail, seen climbing; none is left out of the stair. One commit, none when unchanged. */
+export function setStairHandrail(id: Id, handrail: NonNullable<Stair['handrail']> | 'none'): void {
+  const { doc, commit } = useHouse.getState()
+  const current = doc.stairs[id]
+  const next = handrail === 'none' ? undefined : handrail
+  if (!current || current.handrail === next) return
+  commit('Handrail', (draft) => {
+    if (next === undefined) delete draft.stairs[id].handrail
+    else draft.stairs[id].handrail = next
+  })
+}
+
 /** The release of a side arrow: the stair wider or narrower on that side only. */
 export const editStairSide = (id: Id, side: StairSide, width: number) =>
   change('Edit stair', id, (stair) => widenSide(stair, side, width))

@@ -17,7 +17,7 @@ export function virtualOf(id: Id): { repeatId: Id; along: number; across: number
 
 /** Throws when a doc about to be stored holds a virtual id: a copy must never be saved (dev only). */
 export function assertNoVirtual(doc: HouseDoc): void {
-  for (const key of ['walls', 'openings', 'floors', 'roofs', 'columns', 'stairs', 'voids', 'rooms', 'shapes', 'repeats'] as const) {
+  for (const key of ['walls', 'openings', 'floors', 'roofs', 'columns', 'railings', 'stairs', 'voids', 'rooms', 'shapes', 'repeats'] as const) {
     for (const id of Object.keys(doc[key])) {
       if (id.includes(VIRTUAL_MARK)) throw new Error(`A repeat's copy (${key}.${id}) was about to be stored`)
     }

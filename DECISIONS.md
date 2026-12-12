@@ -31,3 +31,22 @@ The user's own standing choices for the run:
 - "Up to roof": any wall under a pitched roof of its level can rise to the roof's underside along its line (off by default); the roof stops drawing its own gable triangle only where such a wall runs along that end. Curved walls may be refused in v15.
 - Save v11; older saves load unchanged; fingerprints must match.
 - The neighbourhood challenge (D) is the last part of the roadmap, after C.
+- The Railing tool's key is `N` (R was taken by turning and the roof ridge); in the toolbar between Shape and Measure; tool labels go icon-only under 900 px.
+- "Railing on free edges" on a level's slab adds nothing in practice (rooms are closed by walls); use it on floors, platforms and flat roofs.
+- "Railing on free edges" only fences edges that drop more than 0.6 m (a 5 cm porch gets none); a roof edge counts as covered only by walls standing on the roof.
+- A shed's high side is picked with four buttons, "Edge 1" to "Edge 4" (named like "Overhang · edge N").
+- A butterfly roof also fills a strip over each eave wall up to the slope (its eaves are its high lines, so the roof would float otherwise).
+- An "Up to roof" wall only ever rises: its top is the higher of its own top and the roof's underside.
+- The new roof styles use the fixed slope thickness, like gable (no thickness field).
+- Hip roofs work on any straight-edged outline (no convex-only fallback was needed); an outline the skeleton can't solve disables Hip with a message.
+- The walker stands on flat roofs (cut as the screen cuts them); pitched roofs stay non-walkable.
+
+## v16: openings and facade (advisor, for the user, 2026-12-12)
+
+- Scope: opening shapes, corner windows, openings in curved walls, a facade layer per wall face, joining solid shapes. Three tracks: openings, facade, join. Join is the first thing cut if a track slips.
+- Opening shapes: rect, arch (with a rise, so segmental to semicircular) and round. No pointed arch (the user asked for simple and modern).
+- An arch is a doorway for the walker only if its straight part (sill to springing) clears WALKER_HEIGHT; a round opening never is.
+- Corner windows are derived, not stored: two openings that each end at the shared corner of two straight walls (60–150°), both glass or both bare, with equal sill and height, form one (no corner post, the glass meets). A "Corner" button extends an opening to the corner and adds its twin in one undo step; a sill or height edit on one applies to both; deleting one leaves an ordinary window.
+- Facade layer: keyed by side like finishes (both faces may carry one); kinds vertical louvres, horizontal louvres, screen, boards; depth, spacing, member size, finish; it skips openings except louvres with "over openings" on; it follows its wall for hide, lock, copy and split; the walker meets it as one box per run of the layer's depth; on an "Up to roof" wall it may stop at the wall's own top in v16.
+- Joining: `join?: Id` on solid shapes; members select, move and copy together and draw as one union with one finish; Break apart removes the tag; cut shapes cannot join; a failed union draws the members apart with the red edge.
+- Save v12; old saves load unchanged; fingerprints match, plus a new reference house per version holding that version's objects.

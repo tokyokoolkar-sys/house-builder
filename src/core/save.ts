@@ -13,6 +13,8 @@ import {
   PANES_DOWN_MAX,
   LEVEL_GAP_MIN,
   PLATFORM_HEIGHT_MAX,
+  RAILING_MAX,
+  RAILING_MIN,
   ROOF_OVERHANG,
   ROOF_OVERHANG_MAX,
   ROOF_SLAB_DEFAULT,
@@ -51,6 +53,8 @@ import type {
   Opening,
   OpeningSpec,
   Panes,
+  Railing,
+  RailingKind,
   Repeat,
   RepeatMember,
   RoofShape,
@@ -128,7 +132,8 @@ function standing(value: unknown, path: string): number | undefined {
 
 const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
 const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
-const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape'] as const
+// v15: a railing may be a repeat member, as a column is (SPEC v15 rule 12).
+const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape', 'railing'] as const
 /** v12: a repeat's counts each way, and all its copies together (members included) */
 export const REPEAT_COUNT_MAX = 1000
 export const REPEAT_TOTAL_MAX = 5000
@@ -295,6 +300,8 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
   }
   if (context.version >= 9) Object.assign(read, defined({ base: standing(f.base, `${path}.base`) }))
   Object.assign(read, shownFlags(f, path, context.version))
+  // v15: a wall up to the roof; false or absent is left out.
+  if (context.version >= 11 && optional(f.toRoof, (v) => boolean(v, `${path}.toRoof`))) read.toRoof = true
   // v4: a tall wall reaches a level's top, or a height in metres; never both.
   if (context.version >= 4 && f.heightTo !== undefined) {
     if (typeof f.heightTo !== 'string' || !context.levelIds.has(f.heightTo)) fail(`${path}.heightTo`, 'the id of a level')
@@ -350,6 +357,18 @@ function voidShape(f: Fields, id: string, path: string, context: Context): Void 
 }
 
 /** A roof outline: at least 3 points, or 2 points joined by two curved edges (a round outline). */
+/** v15: a railing's kinds, and a stair's handrail sides; the new roof styles are read from v11 only. */
+const RAILING_KINDS: readonly RailingKind[] = ['bars', 'glass', 'solid']
+const HANDRAIL_SIDES = ['left', 'right', 'both'] as const
+const ROOF_STYLES_V10 = ['flat', 'gable', 'cone'] as const
+
+/** v15: a roof's high edge (shed): an index into its nodes. A whole number past its edges is left out, as an out-of-range size is pulled in. */
+function highEdge(value: unknown, path: string, edges: number): number | undefined {
+  if (value === undefined) return undefined
+  if (!Number.isInteger(value)) fail(path, 'a whole number')
+  return (value as number) < edges ? (value as number) : undefined
+}
+
 /** Since v5 a roof's slopes and ends have finishes; before, the look every roof had. */
 function roofFinishes(
   f: Fields,
@@ -394,7 +413,7 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
   if (!Array.isArray(f.bulges) || f.bulges.length !== nodes.length) fail(bulgesPath, 'a list with one number per point')
   const bulges = f.bulges.map((b, i) => number(b, `${bulgesPath}.${i}`))
   if (nodes.length === 2 && bulges.some((b) => b === 0)) fail(bulgesPath, 'two curved edges when there are only 2 points')
-  const style = oneOf(f.style, ROOF_STYLES, `${path}.style`)
+  const style = oneOf(f.style, version >= 11 ? ROOF_STYLES : ROOF_STYLES_V10, `${path}.style`)
   const pitchDeg = number(f.pitchDeg, `${path}.pitchDeg`)
   return {
     id,
@@ -409,6 +428,8 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
     baseOffset: number(f.baseOffset, `${path}.baseOffset`),
     slabThickness: number(f.slabThickness, `${path}.slabThickness`),
     ...roofFinishes(f, path, version, style),
+    // v15: a shed's high edge, from v11.
+    ...(version >= 11 ? defined({ highEdge: highEdge(f.highEdge, `${path}.highEdge`, nodes.length) }) : {}),
     ...shownFlags(f, path, version),
   }
 }
@@ -494,6 +515,8 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
           }),
         })
       : {}),
+    // v15: a handrail on one side or both, seen climbing; absent = none.
+    ...(context.version >= 11 ? defined({ handrail: optional(f.handrail, (v) => oneOf(v, HANDRAIL_SIDES, `${path}.handrail`)) }) : {}),
     ...shownFlags(f, path, context.version),
   }
   // v14 (Q23, rule 22): a climb that would take the stair's top past the floor above is cut down to reach it: left out.
@@ -611,6 +634,31 @@ function settleShapes(doc: HouseDoc): void {
   }
 }
 
+/** v15 (since v11). A railing whose level is gone is dropped, and one with fewer than 2 points; the rest is read as a column is. */
+function railings(doc: Fields, { levelIds, version }: Context): Record<Id, Railing> {
+  const entries = Object.entries(object(doc.railings, 'railings')).flatMap(([key, value]) => {
+    const path = `railings.${key}`
+    const f = object(value, path)
+    if (f.id !== key) fail(`${path}.id`, `"${key}"`)
+    if (typeof f.levelId !== 'string' || !levelIds.has(f.levelId)) return []
+    if (!Array.isArray(f.nodes)) fail(`${path}.nodes`, 'a list of points')
+    if (f.nodes.length < 2) return []
+    const read: Railing = {
+      id: key,
+      levelId: f.levelId,
+      nodes: roofNodes(f.nodes, `${path}.nodes`),
+      kind: oneOf(f.kind, RAILING_KINDS, `${path}.kind`),
+      // A height out of range is pulled back in, as sizes are.
+      height: Math.min(RAILING_MAX, Math.max(RAILING_MIN, number(f.height, `${path}.height`))),
+      finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
+      ...defined({ base: standing(f.base, `${path}.base`) }),
+      ...shownFlags(f, path, version),
+    }
+    return [[key, read] as const]
+  })
+  return Object.fromEntries(entries)
+}
+
 /** Since v7. A shape whose level is gone is dropped rather than failing the whole house. */
 function shapes(doc: Fields, { levelIds, version }: Context, walls: Record<Id, Wall>): Record<Id, FreeShape> {
   const entries = Object.entries(object(doc.shapes, 'shapes')).flatMap(([key, value]) => {
@@ -651,9 +699,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 7 &&
     version !== 8 &&
     version !== 9 &&
-    version !== 10
+    version !== 10 &&
+    version !== 11
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9 or 10')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10 or 11')
   const docLevels = levels(doc.levels, version)
   // v13: the levels go up in order of their base, never two at one height.
   docLevels.forEach((level, i) => {
@@ -688,7 +737,7 @@ function readDoc(value: unknown): HouseDoc {
     }
   })
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 10,
+    version: 11,
     levels: docLevels,
     walls,
     openings,
@@ -699,6 +748,7 @@ function readDoc(value: unknown): HouseDoc {
     voids: version < 4 ? {} : collection(doc, 'voids', read(voidShape)),
     rooms: version < 5 ? {} : collection(doc, 'rooms', read(room)),
     shapes: version < 7 ? {} : shapes(doc, context, walls),
+    railings: version < 11 ? {} : railings(doc, context),
     customColors: version < 5 ? [] : customColors(doc.customColors),
   }
   const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts, version) }

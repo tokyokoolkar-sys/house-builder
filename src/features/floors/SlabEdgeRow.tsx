@@ -6,6 +6,7 @@ import { useHouse } from '../../core/store'
 import type { Id } from '../../core/types'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
+import { SlabRailingOnFreeEdges } from '../railings/RailingOnFreeEdges'
 import { levelSlabEdgePart } from './slabEdge'
 
 /** Nothing for the ground level, which stands on no slab. */
@@ -21,6 +22,7 @@ export function SlabEdgeRow({ levelId }: { levelId: Id }) {
         </OptionButton>
       </OptionGroup>
       <FinishPicker key={levelId} parts={[{ key: 'slabEdge', label: 'Slab edge', part: levelSlabEdgePart(levelId) }]} />
+      <SlabRailingOnFreeEdges levelId={levelId} />
     </>
   )
 }

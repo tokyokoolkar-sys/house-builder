@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
 import { SLAB_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { bottomOf, useLevelPlace } from '../../core/levels'
+import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { Id, Opening, Wall } from '../../core/types'
@@ -13,6 +13,7 @@ import { usePlanSectioned, useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
 import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
+import { raisedTop, type TopPoint } from './toRoof'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallMove } from './wallPointer'
 import { pickData } from '../../core/pick'
@@ -45,6 +46,14 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
   const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'shape'))
   // v14: a hidden wall draws nothing; it still joins, makes rooms and holds up slabs (bands are worked out from all).
   const hidden = useIsHidden('wall', wall)
+  // v15: an "up to roof" wall's top, as a key; only drawn while the wall is shown whole (not cut, not in Plan).
+  const raisedKey = useHouse((s) => {
+    const own = s.doc.walls[wall.id]
+    if (!own?.toRoof) return 'null'
+    const full = wallTop(s.doc, own) - bottomOf(own)
+    return cutHeight >= full - 1e-6 ? JSON.stringify(raisedTop(s.doc, own)) : 'null'
+  })
+  const raised = useMemo(() => JSON.parse(raisedKey) as TopPoint[] | null, [raisedKey])
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -85,6 +94,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
         cutY={base + bottom}
         section={section}
+        raised={raised}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
           Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}

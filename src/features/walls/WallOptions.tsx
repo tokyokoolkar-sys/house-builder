@@ -16,6 +16,9 @@ import { heightRange, heightText, setWallHeight, shownHeight, steppedHeight } fr
 import { setWallThickness, THICKNESS_PICKS } from './thickness'
 import { type DrawOn, useWallSettings } from './wallSettings'
 import { StandsAt } from './StandsAt'
+import { pitchedRoofsOf, roofCoversWall } from './toRoof'
+import { arcOf } from './arc'
+import { setToRoof } from './toRoofEdit'
 import './walls.css'
 
 const SIDE_NAMES: Record<Side, string> = { left: 'Side A', right: 'Side B' }
@@ -132,6 +135,14 @@ export function SelectedWallOptions() {
         />
       </OptionGroup>
       <StandsAt value={bottomOf(wall)} onCommit={(base) => setBase('wall', wall.id, base)} />
+      {/* v15: offered where a pitched roof of the wall's level covers it, and kept while on (SPEC v15 rule 17). */}
+      {wall.toRoof || roofCoversWall(doc, wall) || (arcOf(wall) && pitchedRoofsOf(doc, wall).length > 0) ? (
+        <OptionGroup label="Roof">
+          <OptionButton selected={Boolean(wall.toRoof)} title="The wall's top follows the roof's underside" onClick={() => setToRoof(wall.id, !wall.toRoof)}>
+            Up to roof
+          </OptionButton>
+        </OptionGroup>
+      ) : null}
       {editing ? (
         <OptionGroup label="Curve">
           <OptionButton

@@ -37,6 +37,7 @@ Then open <http://localhost:5190>. Your house is saved in the browser as you wor
 |---|---|
 | `1`–`0` | Tools: Select, Wall, Room, Door & window, Floor, Roof, Paint, Column, Stair, Shape |
 | `M` | Measure between two points |
+| `N` | Railing tool (click points, double-click or `Enter` to finish) |
 | Left drag / click | Use the current tool |
 | Right drag | Orbit the camera |
 | Middle drag | Pan |

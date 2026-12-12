@@ -31,6 +31,24 @@ const remove = (index: number) => useHouse.getState().deleteShapeNode('roof', 'r
 
 beforeEach(() => useUI.setState({ toasts: [], selection: null, hoveredNode: null }))
 
+describe('deleting a point of a v15 roof (SPEC v15 rules 13, 14)', () => {
+  it.each([
+    ['shed', 'Shed roofs need exactly 4 points'],
+    ['butterfly', 'Butterfly roofs need exactly 4 points'],
+  ] as const)('is refused on a %s roof, as on a gable', (style, message) => {
+    load({ style })
+    expect(remove(0)).toBe(false)
+    expect(roofNow().nodes).toHaveLength(4)
+    expect(messages()).toContain(message)
+  })
+
+  it('is allowed on a hip roof, which takes any straight outline', () => {
+    load({ style: 'hip', nodes: [at(0, 0), at(4, 0), at(4, 4), at(2, 5), at(0, 4)], bulges: [0, 0, 0, 0, 0], overhangs: [0.3, 0.3, 0.3, 0.3, 0.3] })
+    expect(remove(3)).toBe(true)
+    expect(roofNow().nodes).toHaveLength(4)
+  })
+})
+
 describe('deleting a roof point', () => {
   it('leaves a roof of at least 3 points', () => {
     load({})

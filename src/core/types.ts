@@ -60,7 +60,7 @@ export type OpeningPreset = 'door' | 'doubleDoor' | 'windowSmall' | 'windowTall'
 export type OpeningFill = 'none' | 'door' | 'doubleDoor' | 'glass'
 /** glass only: wooden frame and ledge, or a thin black steel frame without a ledge */
 export type WindowStyle = 'classic' | 'modern'
-export type RoofStyle = 'flat' | 'gable' | 'cone'
+export type RoofStyle = 'flat' | 'gable' | 'cone' | 'hip' | 'shed' | 'butterfly' // v15: hip, shed and butterfly (SPEC v15 rules 13–15)
 export type ColumnSection = 'square' | 'round'
 
 /** A storey. Levels stack in doc order, ground first; each stands on the top of the one below. */
@@ -101,6 +101,8 @@ export interface Stair {
   base?: number
   /** v13: metres from its bottom to its top; absent = up to the next level's floor (core/levels `stairRise`) */
   climb?: number
+  /** v15: which flights carry a handrail, seen climbing; absent = none */
+  handrail?: 'left' | 'right' | 'both'
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -134,6 +136,8 @@ export interface Wall {
   offset?: number
   /** v13: metres above its level's floor where its bottom is (on a platform); absent = 0. Its top stays `wallTop`. */
   base?: number
+  /** v15: the wall rises to the underside of the pitched roof above it; absent = it keeps its own height */
+  toRoof?: true
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -235,10 +239,31 @@ export interface RoofShape {
   baseOffset: number
   /** flat only: the slab's thickness, 0.1..0.5 */
   slabThickness: number
+  /** v15 shed only: the edge whose side is the high one (an index into nodes); absent = 0 */
+  highEdge?: number
   /** gable and cone: the slopes; flat: the top and underside */
   slopes: RoofFinish
   /** gable: the end walls; flat: the edge (fascia); cone: unused */
   ends: WallFinish
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
+}
+/** v15: a railing's look: bars (posts and vertical bars under a top rail), glass (a clear panel), or solid (a low wall). */
+export type RailingKind = 'bars' | 'glass' | 'solid'
+/** v15: a railing placed along an open polyline on a level, as a column is placed: it stands on its level's floor. */
+export interface Railing {
+  id: Id
+  levelId: Id
+  /** at least 2 points, an open polyline */
+  nodes: Vec2[]
+  kind: RailingKind
+  /** metres from its foot to its top, RAILING_MIN..RAILING_MAX */
+  height: number
+  finish: TrimFinish
+  /** v13: metres above its level's floor where it stands (on a platform); absent = 0 */
+  base?: number
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -322,7 +347,7 @@ export interface FreeShape {
 
 /** v12: one member of a repeat, by kind and id (walls bring their openings, as groups do). */
 export interface RepeatMember {
-  kind: 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'shape'
+  kind: 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'shape' | 'railing'
   id: Id
 }
 /** v12: metres on the plan (x, z) and up (y). */
@@ -352,7 +377,7 @@ export interface Repeat {
 }
 
 export interface HouseDoc {
-  version: 10
+  version: 11
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -367,17 +392,19 @@ export interface HouseDoc {
   shapes: Record<Id, FreeShape>
   /** v12: live repeats of other objects */
   repeats: Record<Id, Repeat>
+  /** v15: placed railings */
+  railings: Record<Id, Railing>
   /** the custom colours last used, newest first, at most 8 ('#rrggbb') */
   customColors: string[]
 }
 
-export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure'
+export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure' | 'railing' // v15: railing
 /** v14: how the house is looked at. Orbit and Plan edit; Elevation and Walk only look (in View mode). Not saved. */
 export type CameraMode = 'orbit' | 'plan' | 'elevation' | 'walk'
 /** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */
 export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
 export type ShapeKind = 'floor' | 'roof' | 'void'
-export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape' | 'repeat'
+export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape' | 'repeat' | 'railing' // v15: railing
 /** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
 export type FloorMode = 'floor' | 'void'
 /**

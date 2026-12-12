@@ -2,7 +2,7 @@
 // surfaces it stands on, each a flat area on the plan between two heights in world metres. Hidden objects are left out
 // (rule 16): they neither show nor stop. Everything is read from the code that draws the house, so the walker meets
 // exactly what is on screen.
-import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
+import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, levelBase, levelIndex, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
@@ -15,9 +15,15 @@ import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floo
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
+import { stairRails } from '../../features/stairs/handrails'
+import { railingWalls } from '../../features/railings/railingGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
 import { wallBands } from '../../features/walls/joins'
+import { raisedTop } from '../../features/walls/toRoof'
+import { circleOf } from '../../features/roofs/outline'
+import { drawnStyle } from '../../features/roofs/roofGeometry'
+import { flatRoofOutline, roofSurfaces } from '../../features/roofs/surface'
 import { roomsFor } from '../../features/walls/useRooms'
 import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
 import { area, overlaps, type Area } from './plan'
@@ -33,6 +39,8 @@ const TREAD_THICKNESS = 0.04
 const LANDING_DEPTH = 0.2 + TREAD_THICKNESS
 /** sides of a round column or a stair post, seen from above */
 const ROUND_SIDES = 16
+/** the thinnest a handrail blocks, metres (its section is 0.04; the walker reads 0.05) */
+const MIN_RAIL = 0.05
 /** how far beside a wall's face an opening looks for the floor it opens onto */
 const FLOOR_PROBE = 0.1
 
@@ -102,6 +110,8 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
   const world = (points: StairLocal[]) => points.map((p) => stairPoint(stair, p))
   const surfaces: Solid[] = []
   const half = stair.width / 2
+  // v15: a handrail stops the walker from its treads up to its top, 0.05 wide (rule 11).
+  const handrails: Solid[] = []
   for (const flight of plan.flights) {
     // Along the flight from its foot, and across it: the flight's own frame, as FlightParts turns it.
     const across = { f: -flight.along.s, s: flight.along.f }
@@ -119,7 +129,23 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
     const corners = world([from, { f: to.f, s: from.s }, to, { f: from.f, s: to.s }])
     surfaces.push(solid(corners, base + top - LANDING_DEPTH, base + top))
   }
-  const blockers: Solid[] = []
+  // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11).
+  for (const rail of stairRails(stair, plan)) {
+    const h = MIN_RAIL / 2
+    for (let i = 0; i + 1 < rail.points.length; i++) {
+      const [a, b] = [rail.points[i], rail.points[i + 1]]
+      const length = Math.hypot(b.f - a.f, b.s - a.s) || 1
+      const [nf, ns] = [((-(b.s - a.s)) / length) * h, ((b.f - a.f) / length) * h]
+      const quad = world([
+        { f: a.f + nf, s: a.s + ns },
+        { f: b.f + nf, s: b.s + ns },
+        { f: b.f - nf, s: b.s - ns },
+        { f: a.f - nf, s: a.s - ns },
+      ])
+      handrails.push(solid(quad, base + Math.min(a.y, b.y) - HANDRAIL_HEIGHT, base + Math.max(a.y, b.y)))
+    }
+  }
+  const blockers: Solid[] = [...handrails]
   if (plan.spiral) {
     const { post, radius, treads } = plan.spiral
     for (const { angle, top } of treads) {
@@ -132,6 +158,86 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
     blockers.push(solid(ring(stair.at, STAIR_POST_RADIUS), base, base + rise))
   }
   return { surfaces, blockers }
+}
+
+// Roofs.
+
+/** the side of the squares a pitched roof is read in, metres */
+export const ROOF_CELL = 0.25
+/** how far past its nodes a gable's, shed's, butterfly's or hip's eave may reach, metres (overhang 1 and more) */
+const ROOF_REACH = 1.5
+/** cells in a row this close in height are one body */
+const ROOF_MERGE = 0.02
+
+/**
+ * The roofs as the walker meets them (SPEC v15, decided for the user): a flat roof's top is a surface, its outline as
+ * drawn (overhang included) from its underside to its top; a pitched roof is never stood on, but stops the walker where
+ * it is in the way. It is read in ROOF_CELL squares, each a body from the lowest underside to the highest top that
+ * roofSurfaceAt gives at its corners, edge middles and centre (a square counts when its centre is under the roof).
+ * Roofs are cut as RoofMeshes cuts them: by every cutter whose bounds reach them (useCutPieces, no slab rule).
+ */
+function roofParts(view: HouseDoc, cuts: readonly CutPrism[]): { surfaces: Solid[]; blockers: Solid[] } {
+  const surfaces: Solid[] = []
+  const blockers: Solid[] = []
+  for (const roof of Object.values(view.roofs)) {
+    if (isHidden(view, 'roof', roof) || levelIndex(view, roof.levelId) < 0) continue
+    const style = drawnStyle(roof)
+    const at = roofSurfaces(view, roof)
+    if (style === 'flat') {
+      const outline = flatRoofOutline(view, roof)
+      const height = outline.length >= 3 ? at(outline.reduce((c, p) => ({ x: c.x + p.x / outline.length, z: c.z + p.z / outline.length }), { x: 0, z: 0 })) : null
+      // A flat roof's surfaces are the same everywhere; read them off its first node when its centre is off it (an L).
+      const flat = height ?? at(roof.nodes[0])
+      if (outline.length >= 3 && flat) surfaces.push(...cutSolid(solid(outline, flat.under, flat.top), cuts))
+      continue
+    }
+    for (const cell of pitchedCells(roof, style, at)) blockers.push(...cutSolid(cell, cuts))
+  }
+  return { surfaces, blockers }
+}
+
+/** A pitched roof in squares, each a body; squares side by side in a row at one height are joined. */
+function pitchedCells(roof: HouseDoc['roofs'][string], style: string, at: ReturnType<typeof roofSurfaces>): Solid[] {
+  let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
+  const circle = style === 'cone' ? circleOf(roof.nodes, roof.bulges) : null
+  const points = circle ? [circle.center] : roof.nodes
+  const reach = circle ? circle.radius + ROOF_REACH : ROOF_REACH
+  for (const p of points) [x0, x1, z0, z1] = [Math.min(x0, p.x - reach), Math.max(x1, p.x + reach), Math.min(z0, p.z - reach), Math.max(z1, p.z + reach)]
+  const out: Solid[] = []
+  const nx = Math.ceil((x1 - x0) / ROOF_CELL)
+  const nz = Math.ceil((z1 - z0) / ROOF_CELL)
+  for (let j = 0; j < nz; j++) {
+    const za = z0 + j * ROOF_CELL
+    let run: { from: number; to: number; bottom: number; top: number } | null = null
+    const close = () => {
+      if (run) out.push(solid([{ x: run.from, z: za }, { x: run.to, z: za }, { x: run.to, z: za + ROOF_CELL }, { x: run.from, z: za + ROOF_CELL }], run.bottom, run.top))
+      run = null
+    }
+    for (let i = 0; i < nx; i++) {
+      const xa = x0 + i * ROOF_CELL
+      const centre = at({ x: xa + ROOF_CELL / 2, z: za + ROOF_CELL / 2 })
+      if (!centre) {
+        close()
+        continue
+      }
+      let [bottom, top] = [centre.under, centre.top]
+      for (const u of [0, 0.5, 1]) {
+        for (const v of [0, 0.5, 1]) {
+          const s = at({ x: xa + u * ROOF_CELL, z: za + v * ROOF_CELL })
+          if (s) [bottom, top] = [Math.min(bottom, s.under), Math.max(top, s.top)]
+        }
+      }
+      const current = run as { from: number; to: number; bottom: number; top: number } | null
+      if (current && Math.abs(current.bottom - bottom) <= ROOF_MERGE && Math.abs(current.top - top) <= ROOF_MERGE) {
+        run = { ...current, to: xa + ROOF_CELL, bottom: Math.min(current.bottom, bottom), top: Math.max(current.top, top) }
+      } else {
+        close()
+        run = { from: xa, to: xa + ROOF_CELL, bottom, top }
+      }
+    }
+    close()
+  }
+  return out
 }
 
 // Bodies.
@@ -202,7 +308,7 @@ function wallParts(view: HouseDoc, surfaces: readonly Solid[], cuts: readonly Cu
     // The strip under a raised sill is wall on screen, cut as the wall is; what a cut leaves of it is still a step.
     for (const doorway of doorways) if (doorway.opening.sill > 1e-6) steps.push(...cutSolid(threshold(wall, bottom, doorway), cuts))
     for (const band of bands.get(wall.id) ?? []) {
-      for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom)) {
+      for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom, band === bands.get(wall.id)?.at(-1) ? raisedTop(view, wall) : null)) {
         for (const part of cutSolid(solid(prism.corners, bottom + prism.bottom, bottom + prism.top), cuts)) {
           if (part.under && part.top - bottom <= STEP_UP + 1e-9) steps.push(part)
           else blockers.push(part)
@@ -288,6 +394,15 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     surfaces.push(...parts.surfaces)
     blockers.push(...parts.blockers)
   }
+  for (const railing of Object.values(view.railings)) {
+    if (isHidden(view, 'railing', railing) || levelIndex(view, railing.levelId) < 0) continue
+    // v15: a railing's every segment stops the walker from its foot to its top (rule 11).
+    const foot = levelBase(view, railing.levelId) + (railing.base ?? 0)
+    for (const outline of railingWalls(railing.nodes, railing.kind)) blockers.push(solid(outline, foot, foot + railing.height))
+  }
+  const roofs = roofParts(view, cuts)
+  surfaces.push(...roofs.surfaces)
+  blockers.push(...roofs.blockers)
   const walls = wallParts(view, surfaces, cuts)
   surfaces.push(...walls.steps)
   blockers.push(...walls.blockers, ...bodies(view, cuts))

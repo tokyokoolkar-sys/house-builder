@@ -25,6 +25,13 @@ export function commitRoof(label: string, from: RoofShape, to: RoofShape): void 
 const sameFinish = (a: { kind: string; color: string }, b: { kind: string; color: string }) =>
   a.kind === b.kind && a.color === b.color
 
+/** A shed with its high side on edge `edge` (SPEC v15 rule 13); edge 0 is left out, as a save does (absent = 0). */
+export function withHighEdge(roof: RoofShape, edge: number): RoofShape {
+  const rest = { ...roof }
+  delete rest.highEdge
+  return edge === 0 ? rest : { ...rest, highEdge: edge }
+}
+
 /**
  * The roof in another style. Finishes still at the old style's defaults take the new style's (a flat
  * roof's membrane and dark edge, a pitched roof's shingle and chalk ends), as v1–v5 drew them; chosen
