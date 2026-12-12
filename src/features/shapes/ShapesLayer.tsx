@@ -7,6 +7,7 @@ import { useToolKey } from '../../core/toolKeys'
 import { useEditing, useUI } from '../../core/ui'
 import { ShapeArrows } from './ShapeArrows'
 import { endShapeDrag, useShapeDrag } from './shapeDrag'
+import { JoinMeshes } from './join/JoinMeshes'
 import { ShapeMeshes } from './ShapeMeshes'
 import { ShapeRings } from './ShapeRings'
 import { ShapeTool } from './ShapeTool'
@@ -47,6 +48,7 @@ export function ShapesLayer() {
   return (
     <>
       <ShapeMeshes />
+      <JoinMeshes />
       {tool === 'select' ? <SelectedShape /> : null}
       {tool === 'select' ? <WallShapeHandles /> : null}
       {tool === 'shape' ? <ShapeTool /> : null}

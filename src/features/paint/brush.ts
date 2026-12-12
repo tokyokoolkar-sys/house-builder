@@ -26,6 +26,7 @@ import type { ColorRef, HouseDoc, Id, Selection, Vec2, WallFinish } from '../../
 import { slabEdgeFinish } from '../finishes/roomFinishes'
 import { roomPart } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomSelectionAt } from '../rooms/roomFinish'
+import { membersOf } from '../shapes/join/joins'
 import { roomsFor } from '../walls/useRooms'
 
 export interface Brush {
@@ -173,9 +174,27 @@ export function painted(brush: Brush, current: AnyFinish, kinds: readonly string
   return { kind: keep ? current.kind : brush.kind, color: brush.color }
 }
 
+/** A joined shape's part is painted on every member of its join (SPEC v16 rule 17): their targets join the stroke's. */
+function withJoinMembers(doc: HouseDoc, targets: readonly Target[]): Target[] {
+  const out = [...targets]
+  for (const target of targets) {
+    if (!('selection' in target) || target.selection.kind !== 'shape') continue
+    const { id } = target.selection
+    const join = doc.shapes[id]?.join
+    if (join === undefined) continue
+    for (const member of membersOf(doc, join)) {
+      if (member.id === id) continue
+      const finish = finishPartFor(doc, { kind: 'shape', id: member.id }, target.part)
+      if (finish) out.push({ key: `shape:${member.id}:${target.part}`, part: target.part, selection: { kind: 'shape', id: member.id }, finish })
+    }
+  }
+  return out
+}
+
 /** Paints every part of a stroke in one commit, "Paint N parts" ("Paint 1 part"); nothing that would change = no commit. */
-export function paintStroke(targets: readonly Target[], brush: Brush): void {
+export function paintStroke(hits: readonly Target[], brush: Brush): void {
   const { doc, commit } = useHouse.getState()
+  const targets = withJoinMembers(doc, hits)
   const changes = new Map<string, { target: Target; finish: AnyFinish }>()
   // Two parts of one unpinned room must share one new record, so they share the first hit's selection.
   const rooms = new Map<string, Selection>()

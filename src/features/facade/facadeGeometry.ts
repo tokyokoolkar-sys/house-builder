@@ -1,0 +1,163 @@
+// The facade layer's geometry (SPEC v16 rules 13 and 15): where each louvre, board or screen panel stands, in the
+// wall's own frame, and the boxes the walker meets. Pure: no three.js, no store.
+// Heights are metres above the wall's level floor, as wallTop gives them; a point is (along, out) from the face.
+import { bottomOf, wallTop } from '../../core/levels'
+import { facadeLimits } from '../../core/openingShape'
+import type { Facade, HouseDoc, Side, Vec2, Wall } from '../../core/types'
+import { wallSides } from '../../core/wallFaces'
+import { arcLength, arcOf, leftNormalAt, pointAt } from '../walls/arc'
+
+/** The clear space a layer keeps around each opening's bounding box, metres. */
+export const FACADE_CLEAR = 0.05
+/** On a curve, a horizontal member is broken into straight pieces no longer than this, metres. */
+export const CURVE_PIECE = 0.25
+
+/** One piece of the layer: a plan quadrilateral (corners in order round it) from y0 up to y1, floor-relative. */
+export interface FacadeMember {
+  kind: 'fin' | 'bar' | 'panel'
+  corners: [Vec2, Vec2, Vec2, Vec2]
+  y0: number
+  y1: number
+}
+
+/** A rectangle in the wall's (along, height) frame. */
+interface Rect {
+  s0: number
+  s1: number
+  y0: number
+  y1: number
+}
+
+const SIGN: Record<Side, 1 | -1> = { left: 1, right: -1 }
+const LOUVRE = new Set(['louvreV', 'louvreH'])
+
+/** The point `along` metres from a and `out` metres beyond the wall's face on `side`. */
+function facePoint(wall: Wall, side: Side, along: number, out: number): Vec2 {
+  const sides = wallSides(wall)
+  const reach = SIGN[side] * ((side === 'left' ? sides.left : sides.right) + out)
+  const p = pointAt(wall, along)
+  const n = leftNormalAt(wall, along)
+  return { x: p.x + n.x * reach, z: p.z + n.z * reach }
+}
+
+/** The openings of a wall as rectangles in its frame, each grown by the clear space. */
+export function openingClears(doc: HouseDoc, wall: Wall): Rect[] {
+  const bottom = bottomOf(wall)
+  return Object.values(doc.openings)
+    .filter((opening) => opening.wallId === wall.id)
+    .map((opening) => ({
+      s0: opening.offset - opening.width / 2 - FACADE_CLEAR,
+      s1: opening.offset + opening.width / 2 + FACADE_CLEAR,
+      y0: bottom + opening.sill - FACADE_CLEAR,
+      y1: bottom + opening.sill + opening.height + FACADE_CLEAR,
+    }))
+}
+
+/** Whether a kind over the openings is cut around them: every kind but louvres with "over openings" on. */
+export const skipsOpenings = (facade: Facade): boolean => !(LOUVRE.has(facade.kind) && facade.overOpenings === true)
+
+/** The rectangle `box` less `hole`, as up to four pieces (left, right, below, above). */
+function subtract(box: Rect, hole: Rect): Rect[] {
+  if (box.s1 <= hole.s0 || box.s0 >= hole.s1 || box.y1 <= hole.y0 || box.y0 >= hole.y1) return [box]
+  const out: Rect[] = []
+  if (box.s0 < hole.s0) out.push({ ...box, s1: hole.s0 })
+  if (box.s1 > hole.s1) out.push({ ...box, s0: hole.s1 })
+  const s0 = Math.max(box.s0, hole.s0)
+  const s1 = Math.min(box.s1, hole.s1)
+  if (box.y0 < hole.y0) out.push({ s0, s1, y0: box.y0, y1: Math.min(box.y1, hole.y0) })
+  if (box.y1 > hole.y1) out.push({ s0, s1, y0: Math.max(box.y0, hole.y1), y1: box.y1 })
+  return out
+}
+
+function without(rect: Rect, holes: readonly Rect[]): Rect[] {
+  return holes.reduce<Rect[]>((pieces, hole) => pieces.flatMap((piece) => subtract(piece, hole)), [rect])
+}
+
+/** A straight wall's length, or a curve's arc length; the along range is [0, length]. */
+const lengthOf = (wall: Wall) => arcLength(wall)
+
+/** Breaks [from, to] into pieces no longer than CURVE_PIECE on a curve; one piece on a straight wall. */
+function alongPieces(wall: Wall, from: number, to: number): [number, number][] {
+  if (!arcOf(wall)) return [[from, to]]
+  const count = Math.max(1, Math.ceil((to - from) / CURVE_PIECE - 1e-9))
+  return Array.from({ length: count }, (_, i) => [from + ((to - from) * i) / count, from + ((to - from) * (i + 1)) / count])
+}
+
+/**
+ * The layer's along runs: the whole face, less each opening's clear span where the layer skips openings.
+ * The walker stops at each run (rule 15).
+ */
+export function facadeRuns(doc: HouseDoc, wall: Wall, facade: Facade): [number, number][] {
+  const length = lengthOf(wall)
+  const clears = skipsOpenings(facade) ? openingClears(doc, wall) : []
+  let runs: [number, number][] = [[0, length]]
+  for (const clear of clears) {
+    runs = runs.flatMap(([from, to]) => {
+      const out: [number, number][] = []
+      if (from < clear.s0) out.push([from, Math.min(to, clear.s0)])
+      if (to > clear.s1) out.push([Math.max(from, clear.s1), to])
+      return out.length ? out : []
+    })
+  }
+  return runs.filter(([from, to]) => to - from > 1e-9)
+}
+
+/** The layer's members on one face of a wall, from its bottom to its top (or to `cutTop`, floor-relative). */
+export function facadeMembers(doc: HouseDoc, wall: Wall, side: Side, cutTop = Infinity): FacadeMember[] {
+  const stored = wall.facade?.[side]
+  if (!stored) return []
+  const facade = facadeLimits(stored)
+  const length = lengthOf(wall)
+  const bottom = bottomOf(wall)
+  const top = Math.min(wallTop(doc, wall), cutTop)
+  if (top <= bottom) return []
+  const holes = skipsOpenings(facade) ? openingClears(doc, wall) : []
+  const { gap, size, spacing } = facade
+  const out = gap + (facade.kind === 'screen' ? size : facade.depth)
+  const members: FacadeMember[] = []
+  const emit = (kind: FacadeMember['kind'], rect: Rect) => {
+    for (const piece of without(rect, holes)) {
+      if (piece.s1 - piece.s0 <= 1e-9 || piece.y1 - piece.y0 <= 1e-9) continue
+      members.push({
+        kind,
+        corners: [facePoint(wall, side, piece.s0, gap), facePoint(wall, side, piece.s1, gap), facePoint(wall, side, piece.s1, out), facePoint(wall, side, piece.s0, out)],
+        y0: piece.y0,
+        y1: piece.y1,
+      })
+    }
+  }
+  if (facade.kind === 'louvreV') {
+    // Fins centred every spacing, the first half a spacing from the face's start; each whole inside the face.
+    for (let centre = spacing / 2; centre + size / 2 <= length + 1e-9; centre += spacing) {
+      emit('fin', { s0: centre - size / 2, s1: centre + size / 2, y0: bottom, y1: top })
+    }
+  } else if (facade.kind === 'louvreH') {
+    for (let centre = bottom + spacing / 2; centre + size / 2 <= top + 1e-9; centre += spacing) {
+      for (const [s0, s1] of alongPieces(wall, 0, length)) emit('bar', { s0, s1, y0: centre - size / 2, y1: centre + size / 2 })
+    }
+  } else if (facade.kind === 'boards') {
+    // Boards from the bottom up, each whole under the top: a gap of spacing - size between them.
+    for (let low = bottom; low + size <= top + 1e-9; low += spacing) {
+      for (const [s0, s1] of alongPieces(wall, 0, length)) emit('bar', { s0, s1, y0: low, y1: low + size })
+    }
+  } else {
+    for (const [s0, s1] of alongPieces(wall, 0, length)) emit('panel', { s0, s1, y0: bottom, y1: top })
+  }
+  return members
+}
+
+/** The boxes the walker meets from one face's layer: one per run, `gap + depth` deep from the face, bottom to top (rule 15). */
+export function facadeWalkerBoxes(doc: HouseDoc, wall: Wall, side: Side): { corners: [Vec2, Vec2, Vec2, Vec2]; y0: number; y1: number }[] {
+  const stored = wall.facade?.[side]
+  if (!stored) return []
+  const facade = facadeLimits(stored)
+  const bottom = bottomOf(wall)
+  const top = wallTop(doc, wall)
+  if (top <= bottom) return []
+  const out = facade.gap + facade.depth
+  return facadeRuns(doc, wall, facade).map(([from, to]) => ({
+    corners: [facePoint(wall, side, from, 0), facePoint(wall, side, to, 0), facePoint(wall, side, to, out), facePoint(wall, side, from, out)],
+    y0: bottom,
+    y1: top,
+  }))
+}
