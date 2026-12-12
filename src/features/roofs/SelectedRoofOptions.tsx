@@ -12,6 +12,9 @@ import { useRoofDraft, selectedEdgeOf } from './roofDraft'
 import { styleFits } from './roofGeometry'
 import { RoofFields } from './RoofFields'
 import { RailingOnFreeEdges } from '../railings/RailingOnFreeEdges'
+import { DormerOptions } from './DormerOptions'
+import { MansardOptions } from './MansardOptions'
+import { RoofCeilingOptions } from './RoofCeilingOptions'
 import { HighSide } from './HighSide'
 import { ROOF_STYLE_CHOICES } from './styleChoices'
 import { StyleLabel } from './styleIcons'
@@ -20,7 +23,7 @@ import './roofs.css'
 /** Slopes always; ends only where a roof has them (a cone and a hip have none). */
 function finishParts(roof: RoofShape): PickerPart[] {
   const parts: PickerPart[] = [{ key: 'slopes', label: 'Slopes', part: roofSlopesPart(roof.id, roof.style) }]
-  if (roof.style !== 'cone' && roof.style !== 'hip') parts.push({ key: 'ends', label: 'Ends', part: roofEndsPart(roof.id) })
+  if (roof.style !== 'cone' && roof.style !== 'hip' && roof.style !== 'mansard') parts.push({ key: 'ends', label: 'Ends', part: roofEndsPart(roof.id) })
   return parts
 }
 
@@ -74,6 +77,10 @@ function Card({ roof }: { roof: RoofShape }) {
       <FinishPicker key={roof.id} parts={finishParts(roof)} />
       {/* v15: a flat roof's free edges take a railing; a pitched roof has no edge to stand on. */}
       {roof.style === 'flat' ? <RailingOnFreeEdges kind="roof" id={roof.id} /> : null}
+      {/* v17: the ceiling and beams, the mansard's break and the dormers (SPEC v17 rules 5–12). */}
+      <RoofCeilingOptions roof={roof} />
+      <MansardOptions roof={roof} />
+      <DormerOptions roof={roof} />
     </>
   )
 }

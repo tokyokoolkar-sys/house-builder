@@ -54,8 +54,9 @@ export function closingError(nodes: readonly Vec2[], style: RoofStyle, bulges: r
   // v15 (SPEC rules 13–15): a shed and a butterfly stand on a rectangle as a gable does; a hip on straight edges.
   if (style === 'shed' && !isStraightRectangle(nodes, bulges)) return SHED_MESSAGE
   if (style === 'butterfly' && !isStraightRectangle(nodes, bulges)) return BUTTERFLY_MESSAGE
-  if (style === 'hip' && bulges.some((bulge) => bulge !== 0)) return HIP_CURVE_MESSAGE
-  if (style === 'hip' && !hipFits(nodes, bulges)) return HIP_MESSAGE
+  // v17: a mansard is a hip until track R draws it (SPEC v17 rule 11).
+  if ((style === 'hip' || style === 'mansard') && bulges.some((bulge) => bulge !== 0)) return HIP_CURVE_MESSAGE
+  if ((style === 'hip' || style === 'mansard') && !hipFits(nodes, bulges)) return HIP_MESSAGE
   return null
 }
 

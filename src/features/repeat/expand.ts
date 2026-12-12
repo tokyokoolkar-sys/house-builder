@@ -140,7 +140,9 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
           case 'roof': {
             const roof = doc.roofs[id]
             if (!roof) break
-            view.roofs[copyId(id)] = { ...structuredClone(roof), id: copyId(id), nodes: roof.nodes.map((p) => moved(p, step)) }
+            // v17: a copy's dormers move with it, and get ids of their own (as its other objects do).
+            const dormers = roof.dormers?.map((d) => ({ ...structuredClone(d), id: copyId(d.id), at: moved(d.at, step) }))
+            view.roofs[copyId(id)] = { ...structuredClone(roof), id: copyId(id), nodes: roof.nodes.map((p) => moved(p, step)), ...(dormers ? { dormers } : {}) }
             budget -= 1
             break
           }

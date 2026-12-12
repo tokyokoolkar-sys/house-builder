@@ -60,7 +60,9 @@ export type OpeningPreset = 'door' | 'doubleDoor' | 'windowSmall' | 'windowTall'
 export type OpeningFill = 'none' | 'door' | 'doubleDoor' | 'glass'
 /** glass only: wooden frame and ledge, or a thin black steel frame without a ledge */
 export type WindowStyle = 'classic' | 'modern'
-export type RoofStyle = 'flat' | 'gable' | 'cone' | 'hip' | 'shed' | 'butterfly' // v15: hip, shed and butterfly (SPEC v15 rules 13–15)
+export type RoofStyle = 'flat' | 'gable' | 'cone' | 'hip' | 'shed' | 'butterfly' | 'mansard' // v15: hip, shed and butterfly (SPEC v15 rules 13–15); v17: mansard (SPEC v17 rule 11)
+/** v17: a dormer's roof and front: a gable or a shed (SPEC v17 rule 12) */
+export type DormerStyle = 'gable' | 'shed'
 export type ColumnSection = 'square' | 'round'
 
 /** A storey. Levels stack in doc order, ground first; each stands on the top of the one below. */
@@ -138,6 +140,11 @@ export interface Wall {
   base?: number
   /** v15: the wall rises to the underside of the pitched roof above it; absent = it keeps its own height */
   toRoof?: true
+  /**
+   * v17: a low wall's top, metres from its level's floor, LOW_WALL_MIN..its level's wall height (SPEC v17 rule 8).
+   * Exclusive with height, heightTo and toRoof; absent = as before.
+   */
+  low?: number
   /** v16: a facade layer on each face, keyed by side like `finish`; absent = none */
   facade?: Partial<Record<Side, Facade>>
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
@@ -239,6 +246,25 @@ export interface Void {
   /** v14: drawn, but never selectable; absent = unlocked */
   locked?: true
 }
+/** v17: a small structure standing out of a pitched roof's face, with a front window and its own roof (SPEC v17 rule 12). */
+export interface Dormer {
+  id: Id
+  /** the plan point of the front's middle, on the roof's face */
+  at: Vec2
+  /** metres across the front */
+  width: number
+  /** metres from the front's foot to its eave */
+  frontHeight: number
+  style: DormerStyle
+  /** the dormer's own roof's pitch, degrees */
+  pitchDeg: number
+  windowStyle: WindowStyle
+  panes: Panes
+  /** the front's wall, and the cheeks' */
+  finish: WallFinish
+  /** the dormer's own roof */
+  roofFinish: RoofFinish
+}
 export interface RoofShape {
   id: Id
   /** the level whose wall tops the roof sits on */
@@ -266,6 +292,18 @@ export interface RoofShape {
   slabThickness: number
   /** v15 shed only: the edge whose side is the high one (an index into nodes); absent = 0 */
   highEdge?: number
+  /** v17: 'flat' = a ceiling at the walls' top under the pitched roof (SPEC v17 rule 5); absent = open, the room open to the underside */
+  ceiling?: 'flat'
+  /** v17: the ceiling's finish; absent = plaster */
+  ceilingFinish?: WallFinish
+  /** v17: rafters under the underside of a gable, shed or butterfly (SPEC v17 rule 6); absent = none */
+  beams?: { spacing: number; size: number; finish: TrimFinish }
+  /** v17 mansard: metres above the wall line where the steep lower slope breaks; absent = MANSARD_BREAK_DEFAULT */
+  breakHeight?: number
+  /** v17 mansard: the upper slope's pitch, degrees, 15..60 (the lower one is pitchDeg); absent = MANSARD_UPPER_DEFAULT */
+  pitchDegUpper?: number
+  /** v17: dormers standing out of the roof's faces (SPEC v17 rule 12); absent = none */
+  dormers?: Dormer[]
   /** gable and cone: the slopes; flat: the top and underside */
   slopes: RoofFinish
   /** gable: the end walls; flat: the edge (fascia); cone: unused */
@@ -404,7 +442,7 @@ export interface Repeat {
 }
 
 export interface HouseDoc {
-  version: 12
+  version: 13
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
