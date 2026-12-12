@@ -50,6 +50,8 @@ const MAX_DT = 0.1
 const FOOT_SLACK = 0.01
 /** how many times a move is pushed out of what it ran into: enough for a corner */
 const SLIDE_PASSES = 3
+/** the most one sub-step moves: well under the body's radius, so no step carries it past a thin wall */
+const SUB_STEP = WALKER_RADIUS / 2
 /** standAt looks this far round a point inside a body, on a grid this fine */
 const SEARCH_REACH = 2
 const SEARCH_STEP = 0.05
@@ -108,12 +110,14 @@ function slide(stoppers: readonly Solid[], from: Vec2, to: Vec2): Vec2 {
 const onLot = (v: number) => Math.max(-(LOT_HALF - WALKER_RADIUS), Math.min(LOT_HALF - WALKER_RADIUS, v))
 
 /**
- * One frame of walking, `dt` seconds long (at most 0.1): turns by `input.look` (pitch held within ±80°), moves at
+ * One frame of walking, `dt` seconds long (at most 0.1; a non-finite one counts as 0), moved in sub-steps of at most
+ * half the body's radius: turns by `input.look` (pitch held within ±80°), moves at
  * WALK_SPEED or RUN_SPEED along the yaw, slides along what it walks into, keeps inside the lot, steps up at most
  * STEP_UP onto the highest surface under the body and falls (9.8 m/s²) when there is none. Pure: a new state.
  */
 export function walkStep(world: WalkWorld, state: WalkState, input: WalkInput, dt: number): WalkState {
-  const step = Math.min(MAX_DT, Math.max(0, dt))
+  // A frame of no known length (NaN, a clock gone wrong) moves nothing, rather than poisoning the walker for good.
+  const step = Number.isFinite(dt) ? Math.min(MAX_DT, Math.max(0, dt)) : 0
   const yaw = state.yaw - input.look.dx * LOOK_PER_PIXEL
   const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, state.pitch - input.look.dy * LOOK_PER_PIXEL))
   let feet = state.position.y
@@ -127,9 +131,15 @@ export function walkStep(world: WalkWorld, state: WalkState, input: WalkInput, d
     // Yaw 0 looks along -z; right of that is +x.
     const dx = (-Math.sin(yaw) * ahead + Math.cos(yaw) * aside) * metres
     const dz = (-Math.cos(yaw) * ahead - Math.sin(yaw) * aside) * metres
-    const moved = slide(stops(world, feet), { x, z }, { x: x + dx, z: z + dz })
-    x = moved.x
-    z = moved.z
+    // In sub-steps shorter than half the body, each slid on its own: one long step could land past a thin wall,
+    // and be pushed out on its far side.
+    const stoppers = stops(world, feet)
+    const parts = Math.max(1, Math.ceil(Math.hypot(dx, dz) / SUB_STEP))
+    for (let i = 0; i < parts; i++) {
+      const moved = slide(stoppers, { x, z }, { x: x + dx / parts, z: z + dz / parts })
+      x = moved.x
+      z = moved.z
+    }
   }
   x = onLot(x)
   z = onLot(z)

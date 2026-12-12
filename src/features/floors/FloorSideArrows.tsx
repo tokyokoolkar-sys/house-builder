@@ -1,5 +1,6 @@
 // The selected drawn floor's side arrows (SPEC v9 Q4, Q5), platforms included: one out from the middle of each
 // edge on the floor's top. The pull follows the floor's outline rules (it may not cross itself or leave the lot).
+import { useIsUnhandled } from '../../core/visibility'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Id, Vec2 } from '../../core/types'
@@ -32,5 +33,6 @@ function Arrows({ floor }: { floor: FloorShape }) {
 export function FloorSideArrows() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'floor' ? s.selection.id : null))
   const floor = useHouse((s) => (id === null ? undefined : s.doc.floors[id]))
-  return floor ? <Arrows key={floor.id} floor={floor} /> : null
+  const unhandled = useIsUnhandled('floor', floor)
+  return floor && !unhandled ? <Arrows key={floor.id} floor={floor} /> : null
 }
