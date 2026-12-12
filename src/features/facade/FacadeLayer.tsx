@@ -5,7 +5,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, CanvasTexture, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three'
 import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { pickData } from '../../core/pick'
-import { useHouse } from '../../core/store'
+import { useView } from '../../core/view'
 import type { Side, TrimFinish, Wall } from '../../core/types'
 import type { PartName } from '../../core/pick'
 import { useUI } from '../../core/ui'
@@ -95,7 +95,8 @@ function WallFacades({ wall }: { wall: Wall }) {
   const active = relation === 'active'
   const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
   const selecting = useUI((s) => s.tool === 'select')
-  const doc = useHouse((s) => s.doc)
+  // The house as shown: a repeat's copies have their own walls in it (SPEC v12), and each copy draws its layer.
+  const doc = useView((v) => v)
   const cutTop = bottomOf(wall) + cutHeight
   const layers = useMemo(
     () => SIDES.flatMap((side) => {
@@ -128,7 +129,7 @@ function WallFacades({ wall }: { wall: Wall }) {
 
 /** Every wall's facade layers; mounted beside the walls. */
 export function FacadeLayer() {
-  const walls = useHouse((s) => s.doc.walls)
+  const walls = useView((v) => v.walls)
   return (
     <>
       {Object.values(walls)
