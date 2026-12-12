@@ -27,6 +27,7 @@ import {
   placeOpeningAt,
 } from './placeOpening'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -173,6 +174,8 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   const resizing = useResizePreview((s) => s.preview?.id === id)
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
   const hidden = dragging || resizing || hiddenByCut(opening, cutHeight)
+  // v14: hidden itself, or with its wall: nothing drawn. Its hole stays cut in the wall.
+  const gone = useIsHidden('opening', opening)
 
   // Under select, opening and paint an opening takes the pointer, so the wall or ground behind does not also react.
   // Under the other tools it lets the event through, so the wall or ground behind gets it.
@@ -226,7 +229,7 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
     pressedOn.current = null
   }
 
-  if (place.relation === 'above') return null
+  if (place.relation === 'above' || gone) return null
   return (
     <group
       position={bent ? [0, base, 0] : [center.x, base, center.z]}

@@ -16,6 +16,7 @@ import { BandedWallBody, WallBody } from './WallBody'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallMove } from './wallPointer'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -40,6 +41,8 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
   const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
   // Under any other tool the walls stay silent, so that drawing passes through to the ground.
   const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'shape'))
+  // v14: a hidden wall draws nothing; it still joins, makes rooms and holds up slabs (bands are worked out from all).
+  const hidden = useIsHidden('wall', wall)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -56,7 +59,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
     emitWallClick(wallHit(wall, event.point), event)
   }
 
-  if (relation === 'above') return null
+  if (relation === 'above' || hidden) return null
   // v13: a wall on a platform stands on it; its openings and bands count from there (SPEC v13 rule 11).
   const bottom = bottomOf(wall)
   return (

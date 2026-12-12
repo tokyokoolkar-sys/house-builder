@@ -14,6 +14,7 @@ import { useHouse } from '../../core/store'
 import type { Column, FreeShape, HouseDoc, Id, Repeat, Step3, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { virtualId } from '../../core/virtual'
+import { isHidden } from '../../core/visibility'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { ColumnGeometry } from '../columns/ColumnMeshes'
 import { visibleHeight } from '../columns/columnRules'
@@ -179,7 +180,8 @@ function SelectedRepeat() {
   const repeat = useHouse((s) => (id ? s.doc.repeats[id] : undefined))
   const editing = useEditing()
   const viewing = useUI((s) => s.viewing !== null)
-  return repeat && !editing && !viewing ? <PullArrow repeat={repeat} /> : null
+  // v14: a hidden repeat shows no arrow either.
+  return repeat && !repeat.hidden && !editing && !viewing ? <PullArrow repeat={repeat} /> : null
 }
 
 export function RepeatLayer() {
@@ -196,10 +198,11 @@ export function RepeatLayer() {
           // v13: each column with its own copies, those that cannot go up left out.
           ...columns.flatMap((column, k) => {
             const own = columnCopies[k]
-            if (own.steps.length === 0) return []
+            // v14: copies of a hidden member (or of a hidden repeat) are not drawn.
+            if (own.steps.length === 0 || isHidden(doc, 'column', column)) return []
             return [<ColumnCopies key={`${repeat.id}/${column.id}/${own.steps.length}`} repeatId={repeat.id} steps={own.steps} first={own.cells[0]} column={column} />]
           }),
-          ...shapes.map((shape) => <ShapeCopies key={`${repeat.id}/${shape.id}/${steps.length}`} {...shared} shape={shape} doc={doc} />),
+          ...shapes.filter((shape) => !isHidden(doc, 'shape', shape)).map((shape) => <ShapeCopies key={`${repeat.id}/${shape.id}/${steps.length}`} {...shared} shape={shape} doc={doc} />),
         ]
       })}
       {tool === 'select' ? <SelectedRepeat /> : null}

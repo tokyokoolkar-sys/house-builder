@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { CutawayMode, ToolId } from '../core/types'
+import type { CameraMode, CutawayMode, ToolId } from '../core/types'
 import { Icon } from './Icon'
 
 export const toolIcons: Record<ToolId, ReactNode> = {
@@ -52,6 +52,42 @@ export const toolIcons: Record<ToolId, ReactNode> = {
   shape: (
     <Icon>
       <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5zM4 8.5l8 4.5 8-4.5M12 13v7" />
+    </Icon>
+  ),
+  // v14: a ruler laid on the slant, with its marks
+  measure: (
+    <Icon>
+      <path d="M3 15.5 15.5 3 21 8.5 8.5 21zM7 11.5l2 2M10 8.5l1.5 1.5M13 5.5l2 2M5.5 14.5 7 16" />
+    </Icon>
+  ),
+}
+
+/** v14: the camera modes' switch (SPEC v14 rule 3) */
+export const cameraIcons: Record<CameraMode, ReactNode> = {
+  // a house with the orbit's path round it
+  orbit: (
+    <Icon>
+      <path d="M8 16v-4l4-3 4 3v4z" />
+      <path d="M3.5 13.5C3.5 9.5 7.3 6.5 12 6.5s8.5 3 8.5 7M18.5 11.5l2 2 2-2" />
+    </Icon>
+  ),
+  // a floor plan: walls seen from above, a door's gap
+  plan: (
+    <Icon>
+      <path d="M4 4h16v16h-7M9 20H4V4M12 4v6M12 14v6" />
+    </Icon>
+  ),
+  // a house front and the ground line
+  elevation: (
+    <Icon>
+      <path d="M6 19v-8l6-5 6 5v8M3 19h18M10.5 19v-4h3v4" />
+    </Icon>
+  ),
+  // a walking figure
+  walk: (
+    <Icon>
+      <circle cx="12.5" cy="4.5" r="1.8" />
+      <path d="M12 8 10 14l-3 6M10.5 12l4.5 2.5 1.5 5.5M11.5 9l-3.5 2.5M12 8l3 2.5h2.5" />
     </Icon>
   ),
 }

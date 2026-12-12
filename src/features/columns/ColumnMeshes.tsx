@@ -14,6 +14,7 @@ import { clearSnapMark, eventSnapRadius } from '../snapping'
 import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 const ROUND_SIDES = 24
 const noRaycast = () => null
@@ -45,6 +46,7 @@ function ColumnMesh({ column }: { column: Column }) {
   const selecting = useUI((s) => s.tool === 'select') && place.relation !== 'above'
   const painting = useUI((s) => s.tool === 'paint') && place.relation !== 'above'
   const height = visibleHeight(drawn.height, cutaway, place.relation === 'active')
+  const hidden = useIsHidden('column', column)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -78,7 +80,7 @@ function ColumnMesh({ column }: { column: Column }) {
     updateColumnDrag({ ...drag.column, at })
   }
 
-  if (place.relation === 'above') return null
+  if (place.relation === 'above' || hidden) return null
   return (
     <mesh
       // v13: a column on a platform stands on it.

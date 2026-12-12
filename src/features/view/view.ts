@@ -53,7 +53,7 @@ function stillThere(doc: HouseDoc, one: Selection): boolean {
 }
 
 export function leaveView(): void {
-  const { viewing } = useUI.getState()
+  const { viewing, cameraMode } = useUI.getState()
   if (!viewing) return
   // Nothing begun in view mode is carried out of it.
   cancelPlacing()
@@ -69,6 +69,8 @@ export function leaveView(): void {
     cutaway,
     selected: kept,
     selection: kept.length === 1 ? kept[0] : null,
+    // v14: the looking modes are View mode's; editing goes back to the orbit view (SPEC v14 rule 6).
+    cameraMode: cameraMode === 'elevation' || cameraMode === 'walk' ? 'orbit' : cameraMode,
   })
   useUI.getState().setColumnSettings({ height: columnHeight })
 }
