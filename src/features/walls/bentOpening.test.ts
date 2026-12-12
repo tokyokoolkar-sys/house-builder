@@ -25,11 +25,11 @@ const opening = (preset: OpeningPreset, offset: number, patch: Partial<Opening> 
 })
 
 describe('bendsWithWall', () => {
-  it('is true for glass of either style, false for doors and holes', () => {
+  it('is true for every fill since v16 (SPEC v16 rule 7)', () => {
     expect(bendsWithWall({ fill: 'glass' })).toBe(true)
-    expect(bendsWithWall({ fill: 'door' })).toBe(false)
-    expect(bendsWithWall({ fill: 'doubleDoor' })).toBe(false)
-    expect(bendsWithWall({ fill: 'none' })).toBe(false)
+    expect(bendsWithWall({ fill: 'door' })).toBe(true)
+    expect(bendsWithWall({ fill: 'doubleDoor' })).toBe(true)
+    expect(bendsWithWall({ fill: 'none' })).toBe(true)
   })
 })
 
@@ -60,9 +60,9 @@ describe('wallBoxes over a bent opening', () => {
     expect(boxes.filter((b) => !b.overOpening).some((b) => b.bent)).toBe(false)
   })
 
-  it('leaves the pieces over a door flat', () => {
+  it('bends the pieces over a door too (SPEC v16 rule 7)', () => {
     const boxes = wallBoxes(6, [opening('door', 3)], WALL_HEIGHT, [0, 0])
-    expect(boxes.some((b) => b.bent)).toBe(false)
+    expect(boxes.filter((b) => b.overOpening).every((b) => b.bent)).toBe(true)
   })
 })
 
@@ -85,11 +85,15 @@ describe('wallPrisms over a bent opening', () => {
     }
   })
 
-  it('keeps one flat chord over a door-sized hole as today', () => {
+  it('follows the arc over a door-sized bare hole too (SPEC v16 rule 7)', () => {
     const wall = halfCircle()
     const hole = opening('door', 3, { fill: 'none', width: 0.9, sill: 0.5, height: 1 })
     const prisms = wallPrisms(wall, [hole], WALL_HEIGHT, [0, 0])
-    expect(prisms.filter((p) => p.top <= 0.5 + 1e-9)).toHaveLength(1)
+    const below = prisms.filter((p) => p.top <= 0.5 + 1e-9)
+    expect(below.length).toBeGreaterThan(1)
+    for (const prism of below) {
+      for (const r of radii(wall, prism)) expect(Math.abs(r - RADIUS)).toBeLessThanOrEqual(WALL_THICKNESS / 2 + 1e-6)
+    }
   })
 })
 
@@ -105,8 +109,8 @@ describe('what stops being asked of glass on a curve', () => {
     Object.assign(flat.openings.g, { width: 3.6, sill: 0.5, height: 1 })
     const bent = bendWall(flat, 'w', RADIUS * 0.5)
     expect(bent).toHaveProperty('doc')
-    // The same hole as a door-like fill is still refused by the curve rule.
+    // v16: the same hole as a bare hole bends with it too (SPEC v16 rule 7).
     Object.assign(flat.openings.g, { fill: 'none' })
-    expect(bendWall(flat, 'w', RADIUS * 0.5)).toHaveProperty('error')
+    expect(bendWall(flat, 'w', RADIUS * 0.5)).toHaveProperty('doc')
   })
 })

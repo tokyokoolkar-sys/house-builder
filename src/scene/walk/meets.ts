@@ -20,6 +20,7 @@ import { railingWalls } from '../../features/railings/railingGeometry'
 import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
+import { openingShape, springing } from '../../core/openingShape'
 import { wallBands } from '../../features/walls/joins'
 import { raisedTop } from '../../features/walls/toRoof'
 import { circleOf } from '../../features/roofs/outline'
@@ -257,9 +258,11 @@ interface Doorway {
  * is wider than the body is left to the walls beside the hole, which stop a body that does not fit.
  */
 function doorwayOf(view: HouseDoc, wall: Wall, opening: Opening, surfaces: readonly Solid[]): Doorway | null {
+  // v16 (SPEC rule 8): a round opening is never a doorway, and an arch is one only if its jambs reach the walker's height.
+  if (openingShape(opening) === 'round') return null
   const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
   const sill = bottom + opening.sill
-  const head = sill + opening.height
+  const head = sill + springing(opening)
   const centre = pointAt(wall, opening.offset)
   const normal = leftNormalAt(wall, opening.offset)
   const sides = wallSides(wall)

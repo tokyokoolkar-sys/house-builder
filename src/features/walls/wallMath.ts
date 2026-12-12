@@ -59,8 +59,14 @@ export const wallMidpoint = (wall: Wall): Vec2 => pointAt(wall, arcLength(wall) 
 /** a..b as the sampled segments a curve is drawn with; two points for a straight wall. */
 export const wallPolyline = (wall: Wall): Vec2[] => polyline(wall)
 
-/** Whether an opening is drawn bent along a curved wall (glass of either style) rather than as a flat chord (doors, bare holes). */
-export const bendsWithWall = (opening: Pick<OpeningSpec, 'fill'>): boolean => opening.fill === 'glass'
+/**
+ * Whether an opening is drawn bent along a curved wall rather than as a flat chord. v16: every fill is (SPEC v16
+ * rule 7); doors and bare holes were flat chords before.
+ */
+export function bendsWithWall(opening: Pick<OpeningSpec, 'fill'>): boolean {
+  void opening
+  return true
+}
 
 /**
  * Metres along the wall at which a piece from `from` to `to` is sampled on a curve, ends included:

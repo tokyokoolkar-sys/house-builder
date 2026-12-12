@@ -633,17 +633,15 @@ describe('bend handle', () => {
     expect(doc().walls.w.bulge).toBe(2)
   })
 
-  it('shows red over a bend that cannot be, and reverts it with a reason', async () => {
-    // A half circle of radius 2 curves too much for a 0.9 m door.
+  it('bends a wall holding a door, which follows the curve (SPEC v16 rule 7)', async () => {
+    // A half circle of radius 2 once curved too much for a flat 0.9 m door.
     await select(addOpening(docWith({ w: [-2, 0, 2, 0] }), 'door', 'w', 2))
-    await pull([0, -6])
-    expect(previewColours()).toEqual(['#e5484d'])
-    await letGo([0, 0, -6])
-    expect(doc().walls.w.bulge).toBe(0)
-    expect(labels()).toEqual([])
-    expect(useUI.getState().toasts.map((t) => t.message)).toEqual([
-      'That curve is too tight for a flat door or window',
-    ])
+    await pull([0, -2])
+    expect(previewColours()).toEqual([COLOR_POP])
+    await letGo()
+    expect(doc().walls.w.bulge).toBe(2)
+    expect(labels()).toEqual(['Bend wall'])
+    expect(useUI.getState().toasts).toEqual([])
   })
 
   it('refuses a bend that closes a corner too far', async () => {

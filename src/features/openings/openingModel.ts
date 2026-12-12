@@ -1,6 +1,7 @@
 // The parts that make up each opening, as boxes. Pure data, so the layout is testable;
 // OpeningMeshes turns each part into a mesh.
 import { WALL_THICKNESS } from '../../core/constants'
+import { archRise, openingShape, shapeOutline, springing } from '../../core/openingShape'
 import type { Opening, OpeningSpec, Wall } from '../../core/types'
 import { wallSides, wallThickness } from '../../core/wallFaces'
 
@@ -10,10 +11,17 @@ export type Vec3Tuple = [number, number, number]
 
 export interface OpeningPart {
   material: PartMaterial
+  /** a box's size; for a part with an `outline`, the box round it */
   size: Vec3Tuple
-  /** relative to the opening's centre: x along the wall, y up, z across it */
+  /** relative to the opening's centre: x along the wall, y up, z across it; for an `outline`, the middle of its box */
   position: Vec3Tuple
   castShadow: boolean
+  /**
+   * v16: a part that is no box (an arch's head, a ring, shaped glass, a leaf under an arch): a convex outline of x and
+   * y, counter-clockwise seen from +z and relative to the opening's centre, standing `size[2]` deep about
+   * `position[2]` (SPEC v16 rule 6).
+   */
+  outline?: [x: number, y: number][]
 }
 
 /** Width of the frame members (jambs, head, sill rail). */
@@ -120,6 +128,7 @@ export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite
   const parts: OpeningPart[] = []
   // A bare hole: the wall's cut faces are all there is.
   if (fill === 'none') return parts
+  if (openingShape(spec) !== 'rect') return shapedParts(spec, flip, site)
   // Style is a matter of glass: a door keeps its own frame whatever the spec says.
   const modern = fill === 'glass' && style === 'modern'
   const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
@@ -185,6 +194,190 @@ export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite
     for (let i = 1; i < panes.across; i++) {
       frame([barWidth, innerH, MULLION_DEPTH], [-innerW / 2 + (innerW * i) / panes.across, 0, across])
     }
+  }
+  return parts
+}
+
+// v16: arched and round openings (SPEC v16 rule 6). Their frames, glass and leaves follow the hole's outline.
+
+type Point2 = [x: number, y: number]
+
+const signedArea2 = (points: readonly Point2[]) =>
+  points.reduce((sum, [x, y], i) => {
+    const [nx, ny] = points[(i + 1) % points.length]
+    return sum + x * ny - nx * y
+  }, 0) / 2
+
+/** The outline wound counter-clockwise, as a part's outline must be. */
+const counterClockwise = (points: Point2[]): Point2[] => (signedArea2(points) < 0 ? [...points].reverse() : points)
+
+/** The part of a convex outline inside another convex, counter-clockwise one (Sutherland and Hodgman). */
+export function clipConvex(subject: readonly Point2[], clipper: readonly Point2[]): Point2[] {
+  let kept = [...subject]
+  clipper.forEach(([ax, ay], i) => {
+    const [bx, by] = clipper[(i + 1) % clipper.length]
+    if (Math.hypot(bx - ax, by - ay) < 1e-12) return
+    const side = ([x, y]: Point2) => (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+    const input = kept
+    kept = []
+    input.forEach((p, j) => {
+      const q = input[(j + 1) % input.length]
+      const [dp, dq] = [side(p), side(q)]
+      if (dp >= -1e-12) kept.push(p)
+      if ((dp >= -1e-12) !== (dq >= -1e-12)) {
+        const t = dp / (dp - dq)
+        kept.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
+      }
+    })
+  })
+  return kept
+}
+
+/** A rectangle's outline, counter-clockwise. */
+const rectangle = (x0: number, x1: number, y0: number, y1: number): Point2[] => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+]
+
+/** An arch's head circle, in the opening's own frame from its sill (as shapeOutline lays it out). */
+function archCircle(spec: OpeningSpec): { cz: number; radius: number } {
+  const half = spec.width / 2
+  const rise = archRise(spec)
+  const radius = (half * half + rise * rise) / (2 * rise)
+  return { cz: springing(spec) + rise - radius, radius }
+}
+
+/**
+ * The hole's outline `inset` in from its sides and head, and `bottom` up from its sill, centred on the opening's
+ * middle: the curves stay concentric with the hole's, so a frame between the two is one width all round.
+ */
+export function insetOutline(spec: OpeningSpec, inset: number, bottom: number): Point2[] {
+  const { width: w, height: h } = spec
+  const shape = openingShape(spec)
+  let inner: OpeningSpec
+  if (shape === 'round') {
+    inner = { ...spec, width: w - 2 * inset, height: w - 2 * inset }
+    bottom = inset
+  } else if (shape === 'arch') {
+    const { radius } = archCircle(spec)
+    const half = w / 2 - inset
+    const r = radius - inset
+    inner = { ...spec, width: 2 * half, height: h - inset - bottom, rise: r - Math.sqrt(Math.max(0, r * r - half * half)) }
+  } else {
+    inner = { ...spec, width: w - 2 * inset, height: h - inset - bottom }
+  }
+  return shapeOutline(inner).map((p): Point2 => [p.x, p.z + bottom - h / 2])
+}
+
+/** A part standing on an outline; its size and position are the box round it. */
+function outlinePart(material: PartMaterial, outline: Point2[], z: number, depth: number, castShadow = true): OpeningPart {
+  const xs = outline.map(([x]) => x)
+  const ys = outline.map(([, y]) => y)
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  return { material, size: [x1 - x0, y1 - y0, depth], position: [(x0 + x1) / 2, (y0 + y1) / 2, z], castShadow, outline: counterClockwise(outline) }
+}
+
+/**
+ * The band of frame along a curved run of the outline (`curve`, in order along it), `width` in towards `centre`:
+ * one convex quad per step, so it bends as the head does.
+ */
+function bentBand(curve: readonly Point2[], centre: Point2, radius: number, width: number): Point2[][] {
+  const inward = ([x, y]: Point2): Point2 => [centre[0] + ((x - centre[0]) * (radius - width)) / radius, centre[1] + ((y - centre[1]) * (radius - width)) / radius]
+  const quads: Point2[][] = []
+  for (let i = 0; i + 1 < curve.length; i++) quads.push([curve[i], curve[i + 1], inward(curve[i + 1]), inward(curve[i])])
+  return quads
+}
+
+function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite): OpeningPart[] {
+  const { width: w, height: h, fill, style, panes } = spec
+  const parts: OpeningPart[] = []
+  const shape = openingShape(spec)
+  const modern = fill === 'glass' && style === 'modern'
+  const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
+  const depth = site.frameDepth
+  const across = site.frameZ
+  const isDoor = fill === 'door' || fill === 'doubleDoor'
+  const frame = (size: Vec3Tuple, position: Vec3Tuple) => parts.push({ material: 'frame', size, position, castShadow: true })
+  const outline = shapeOutline(spec).map((p): Point2 => [p.x, p.z - h / 2])
+
+  if (shape === 'round') {
+    // A ring: the whole circle, a frame's width deep in.
+    const ring = [...outline, outline[0]]
+    for (const quad of bentBand(ring, [0, 0], w / 2, frameWidth)) parts.push(outlinePart('frame', quad, across, depth))
+  } else {
+    // Straight jambs up to the springing, then a head bent along the arch.
+    const spring = springing(spec)
+    if (spring > 1e-6) {
+      frame([frameWidth, spring, depth], [-(w / 2 - frameWidth / 2), -h / 2 + spring / 2, across])
+      frame([frameWidth, spring, depth], [w / 2 - frameWidth / 2, -h / 2 + spring / 2, across])
+    }
+    const { cz, radius } = archCircle(spec)
+    const head = outline.filter(([, y]) => y >= spring - h / 2 - 1e-9)
+    // From the right springing round to the left one, as the outline runs.
+    const start = head.findIndex(([x, y]) => Math.abs(x - w / 2) < 1e-9 && Math.abs(y - (spring - h / 2)) < 1e-9)
+    const ordered = start > 0 ? [...head.slice(start), ...head.slice(0, start)] : head
+    for (const quad of bentBand(ordered, [0, cz - h / 2], radius, frameWidth)) parts.push(outlinePart('frame', quad, across, depth))
+  }
+
+  const face = flip ? 1 : -1
+  const leafZ = flip ? site.leafZ.right : site.leafZ.left
+  const handleZ = leafZ + face * (LEAF_THICKNESS / 2 + HANDLE_SIZE[2] / 2)
+  const leafBottom = -h / 2 + LEAF_GAP
+  const handleY = -h / 2 + HANDLE_HEIGHT
+
+  if (isDoor) {
+    // Each leaf is its share of the doorway, its head cut to the arch inside the frame.
+    const under = insetOutline(spec, FRAME_WIDTH, 0)
+    const leaf = (x0: number, x1: number) => {
+      const shaped = clipConvex(rectangle(x0, x1, leafBottom, h / 2), under)
+      if (shaped.length >= 3) parts.push(outlinePart('leaf', shaped, leafZ, LEAF_THICKNESS))
+    }
+    if (fill === 'door') {
+      const leafWidth = w - 2 * FRAME_WIDTH - 2 * LEAF_GAP
+      leaf(-leafWidth / 2, leafWidth / 2)
+      const hand = flip ? -1 : 1
+      parts.push({ material: 'brass', size: HANDLE_SIZE, position: [hand * (leafWidth / 2 - HANDLE_EDGE_INSET), handleY, handleZ], castShadow: true })
+    } else {
+      const leafWidth = (w - 2 * FRAME_WIDTH - 2 * LEAF_GAP - LEAF_GAP) / 2
+      for (const side of [-1, 1]) {
+        const x = side * (leafWidth / 2 + LEAF_GAP / 2)
+        leaf(x - leafWidth / 2, x + leafWidth / 2)
+        parts.push({ material: 'brass', size: HANDLE_SIZE, position: [side * HANDLE_CENTRE_OFFSET, handleY, handleZ], castShadow: true })
+      }
+    }
+    return parts
+  }
+
+  // Windows. An arch has a bottom rail as a rectangle does; a ring needs none.
+  if (shape === 'arch') frame([w - 2 * frameWidth, frameWidth, depth], [0, -h / 2 + frameWidth / 2, across])
+  if (!modern) {
+    // The classic ledge stays under the sill, whatever the shape.
+    parts.push({
+      material: 'frame',
+      size: [w + 2 * LEDGE_OVERHANG, LEDGE_HEIGHT, site.ledge.depth],
+      position: [0, -h / 2 - LEDGE_HEIGHT / 2, site.ledge.z],
+      castShadow: true,
+    })
+  }
+  const glass = insetOutline(spec, frameWidth, frameWidth)
+  parts.push(outlinePart('glass', glass, across, GLASS_THICKNESS, false))
+  // Bars where a rectangle would have them, each cut to the glass.
+  const innerW = w - 2 * frameWidth
+  const innerH = h - 2 * frameWidth
+  const barWidth = modern ? STEEL_BAR_WIDTH : MULLION_HEIGHT
+  const bar = (x0: number, x1: number, y0: number, y1: number) => {
+    const shaped = clipConvex(rectangle(x0, x1, y0, y1), glass)
+    if (shaped.length >= 3 && Math.abs(signedArea2(shaped)) > 1e-9) parts.push(outlinePart('frame', shaped, across, MULLION_DEPTH))
+  }
+  for (let i = 1; i < panes.down; i++) {
+    const y = -innerH / 2 + (innerH * i) / panes.down
+    bar(-innerW / 2, innerW / 2, y - barWidth / 2, y + barWidth / 2)
+  }
+  for (let i = 1; i < panes.across; i++) {
+    const x = -innerW / 2 + (innerW * i) / panes.across
+    bar(x - barWidth / 2, x + barWidth / 2, -innerH / 2, innerH / 2)
   }
   return parts
 }

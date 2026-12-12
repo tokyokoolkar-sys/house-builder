@@ -3,6 +3,7 @@
 import type { OpeningSpec, Wall } from '../../core/types'
 import { alongStations, wallLeftNormalAt, wallPointAt, wallTangentAt } from '../walls'
 import { DEFAULT_SITE, openingParts, type OpeningPart, type OpeningSite, type PartMaterial } from './openingModel'
+import { profileMesh } from './profileMesh'
 
 /** A part as triangles in the world's x/z, y relative to the opening's centre. Normals are smooth along the arc. */
 export interface BentPart {
@@ -23,6 +24,7 @@ type Vec3 = [number, number, number]
  */
 function sweep(wall: Wall, part: OpeningPart, offset: number): BentPart {
   const { material, size, position, castShadow } = part
+  if (part.outline) return sweepOutline(wall, part, offset)
   const out: BentPart = { material, positions: [], normals: [], uvs: [], indices: [], castShadow }
   const [from, to] = [offset + position[0] - size[0] / 2, offset + position[0] + size[0] / 2]
   const [y0, y1] = [position[1] - size[1] / 2, position[1] + size[1] / 2]
@@ -87,12 +89,28 @@ function sweep(wall: Wall, part: OpeningPart, offset: number): BentPart {
   return out
 }
 
+/** v16: a part standing on an outline (an arch's head, shaped glass, a leaf under an arch), bent the same way. */
+function sweepOutline(wall: Wall, part: OpeningPart, offset: number): BentPart {
+  const xs = (part.outline ?? []).map(([x]) => x)
+  const stations = alongStations(wall, offset + Math.min(...xs), offset + Math.max(...xs)).map((s) => s - offset)
+  return profileMesh(
+    part,
+    (x, y, z) => {
+      const p = wallPointAt(wall, offset + x)
+      const n = wallLeftNormalAt(wall, offset + x)
+      // Local +z points toward the wall's right face, so it is minus the left normal.
+      return [p.x - n.x * z, y, p.z - n.z * z]
+    },
+    stations,
+  )
+}
+
 /**
- * The parts of a glass opening (frame, glass, ledge, bars) bent along `wall` around `offset`, in the order
- * openingParts lists them. On a straight wall they are that opening's boxes to the vertex.
+ * The parts of an opening (frame, glass, ledge, bars; v16: a door's leaves and handles too) bent along `wall` around
+ * `offset`, in the order openingParts lists them. On a straight wall they are that opening's boxes to the vertex.
  */
-export function bentOpeningParts(wall: Wall, spec: OpeningSpec, offset: number, site: OpeningSite = DEFAULT_SITE): BentPart[] {
-  return openingParts(spec, false, site).map((part) => sweep(wall, part, offset))
+export function bentOpeningParts(wall: Wall, spec: OpeningSpec, offset: number, site: OpeningSite = DEFAULT_SITE, flip = false): BentPart[] {
+  return openingParts(spec, flip, site).map((part) => sweep(wall, part, offset))
 }
 
 /** The whole opening as one bent box, frame depth through the wall: what the ghost shades. */
