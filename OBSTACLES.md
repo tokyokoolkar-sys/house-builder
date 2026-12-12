@@ -49,3 +49,12 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - **For the user's end test (looks):** furniture shapes and finishes; clearance zones (green / red patches); a WC within the door's 0.9 m passage now shows a red body as well as a red front zone (never seen on screen).
 - **Nits for v19:** zones overlapping each other are not a fault (by the rules), which may surprise.
 - **Not re-reviewed:** tracks C, P, Z and the reference house were not given to the reviewer (only phase A was). The orchestrator read only the walker hunk of Z (`meets.ts`); the rest is checked by the workers' tests and the browser pass above.
+
+## v19a (2026-12-13): drawing leftovers and nits
+
+- **Built:** track D (Haiku): rotated rooms (R / Shift+R ±15°, θ starts along a pressed wall) and the Wall tool's Curve mode (tangent arcs, `tangentBulge` in `arc.ts`). Track N (Opus): Overhang field under Mansard, Niche chip, shed pitch before shrinking, flat roof edge, round column grain and curved wall UVs.
+- **Browser pass on 5202 (real clicks and keys):** a room after R R drew at 30° (5 × 1 m); Shift+R Shift+R back to 0° (2 × 2 m on the grid); a room pressed on the 30° wall started along it (3 × 2 m, sharing the edge); Curve: straight, then a quarter arc (bulge 0.5858, end tangent exactly (0, 1)), then a straight tangent continuation; a drag behind the tangent refused with "Too sharp for a curve". The Overhang field reads 0.10 m under Mansard; Niche highlights Cut. A dormer placed by a click at z −3.30 on the cottage (outer wall face −3.075, overhang 0.4) fits: the "dormer over the overhang" nit was already gone (the worker found the same; only tests added).
+- **Fingerprints:** all ten unchanged; checks: typecheck 0, lint 0, 3689 tests, build OK.
+- **Readings the workers chose:** the room's turn is kept across drags until the tool closes (a press on a wall sets it); sides too long for the lot shorten one at a time; a semicircle curve is allowed; a Makes chip click disarms the preset; round column grain: u along the axis (the grain texture runs along u); the flat roof edge's u restarts at the outline's first corner (a seam may show).
+- **For the user's end test (looks):** the new UVs (flat roof edges on diagonals, round column grain, curved wall patterns); the Curve ghost (its label shows the chord, not the arc length).
+- **Not reviewed:** neither 19a track went to the reviewer (UV-only and drawing-tool changes, positions unchanged).
