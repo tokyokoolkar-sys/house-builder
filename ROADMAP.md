@@ -96,7 +96,7 @@ checks and were found by the user. So:
   half-level cannot go between two existing levels; a one-pixel grass seam shows at a pit's
   rim; rotating or mirroring a platform leaves what stands on it; Break apart of a repeat
   going straight up is refused; railings on raised edges.
-- **v14 built (2026-12-12, not pushed):** camera modes and more build items. Orbit and Plan
+- **v14 built (2026-12-12, pushed 2026-12-12):** camera modes and more build items. Orbit and Plan
   (flat drawing cut at 1.2 m, T) edit; Elevation (flat sides with level lines, ← →) and Walk
   (eye height, collision, stairs, falls; floor-height glass is a sliding door) only look.
   Typed sizes while drawing; Measure (M); Hide and Lock (H, L, a "Hidden" list; save v10);
