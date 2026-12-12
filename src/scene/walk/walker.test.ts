@@ -125,6 +125,40 @@ describe('the cottage', () => {
   })
 })
 
+describe('glass at floor height (SPEC v14 rule 10, changed 2026-12-12)', () => {
+  /** The cottage with its small front window (x = 2.5, z = 3) made into this glass. */
+  function glazed(sill: number) {
+    const openings = Object.fromEntries(
+      Object.values(houses.cottage.openings).map((o) => [o.id, o.sill === 1.2 && o.height === 0.8 ? { ...o, sill, height: 2.4, width: 1.8, fill: 'glass' as const } : o]),
+    )
+    return walkWorld({ ...houses.cottage, openings })
+  }
+
+  it('walks through glass at sill 0, 2.4 high and 1.8 wide: a sliding door', () => {
+    const world = glazed(0)
+    const end = walk(world, onGround(world, 2.5, 0, towards(0, 1)), forward, 5)
+    expect(end.position.z).toBeGreaterThan(5)
+  })
+
+  it('is stopped by the same glass at sill 0.9: a window', () => {
+    const world = glazed(0.9)
+    const end = walk(world, onGround(world, 2.5, 0, towards(0, 1)), forward, 5)
+    expect(end.position.z).toBeCloseTo(3 - 0.075 - WALKER_RADIUS, 4)
+  })
+
+  it('walks through a wall of full-height glass across the whole wall: a sliding wall', () => {
+    const doc = houses['glass-box']
+    // The glass box's south wall (z = -3, 8 m long) glazed from end to end, floor to top.
+    const south = Object.values(doc.walls).find((w) => along(w, [-4, -3], [4, -3]))!
+    const openings = Object.fromEntries(
+      Object.values(doc.openings).map((o) => [o.id, o.wallId === south.id ? { ...o, sill: 0, offset: 4, width: 8 } : o]),
+    )
+    const world = walkWorld({ ...doc, openings })
+    const end = walk(world, onGround(world, 0, 0, towards(0, -1)), forward, 5)
+    expect(end.position.z).toBeLessThan(-4)
+  })
+})
+
 describe('the split house', () => {
   const doc = houses['split-house']
   const world = walkWorld(doc)

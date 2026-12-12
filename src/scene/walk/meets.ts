@@ -4,7 +4,7 @@
 // exactly what is on screen.
 import { GROUND_LEVEL_ID, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, levelBase, levelIndex, stairRise } from '../../core/levels'
-import { stairArrival, stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
+import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
 import { houseView } from '../../core/view'
 import { isHidden } from '../../core/visibility'
@@ -34,8 +34,6 @@ const LANDING_DEPTH = 0.2 + TREAD_THICKNESS
 const ROUND_SIDES = 16
 /** how far beside a wall's face an opening looks for the floor it opens onto */
 const FLOOR_PROBE = 0.1
-/** how far a stair's arrival may lie from an opening that it leads through */
-const ARRIVAL_REACH = 1
 
 const solid = (outline: readonly Vec2[], bottom: number, top: number, holes: readonly Vec2[][] = []): Solid => ({
   ...area(outline, holes),
@@ -128,15 +126,6 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
 
 // Bodies.
 
-/** Where a stair arrives on the floor above, for an opening that it leads through. */
-function arrivals(view: HouseDoc, stairs: readonly Stair[]): { at: Vec2; height: number }[] {
-  return stairs.flatMap((stair) => {
-    const rise = stairRise(view, stair)
-    const height = levelBase(view, stair.levelId) + bottomOf(stair) + rise
-    return stairArrival(stair, rise).map(([a, b]) => ({ at: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, height }))
-  })
-}
-
 interface Doorway {
   opening: Opening
   /** world metres: the floor the doorway opens onto, and its sill */
@@ -145,11 +134,12 @@ interface Doorway {
 }
 
 /**
- * Whether the walker fits through this opening: its sill at most STEP_UP over the floor beside it (either side of the
- * wall), its top at least WALKER_HEIGHT over that floor. Glass stops it, unless the opening is where a stair arrives
- * (the way up into a split level's wing is such an opening) or the glass is hidden.
+ * Whether the walker fits through this opening (SPEC v14 rule 10, as changed 2026-12-12): its sill at most STEP_UP over
+ * the floor beside it (either side of the wall), its top at least WALKER_HEIGHT over that floor, whatever fills it: glass
+ * at floor height is a sliding door. Windows, with their sill higher than a step on both sides, still stop it. That it
+ * is wider than the body is left to the walls beside the hole, which stop a body that does not fit.
  */
-function doorwayOf(view: HouseDoc, wall: Wall, opening: Opening, surfaces: readonly Solid[], ways: ReturnType<typeof arrivals>): Doorway | null {
+function doorwayOf(view: HouseDoc, wall: Wall, opening: Opening, surfaces: readonly Solid[]): Doorway | null {
   const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
   const sill = bottom + opening.sill
   const head = sill + opening.height
@@ -163,8 +153,6 @@ function doorwayOf(view: HouseDoc, wall: Wall, opening: Opening, surfaces: reado
     if (sill - top <= STEP_UP + 1e-9 && head - top >= WALKER_HEIGHT - 1e-9) floor = Math.max(floor, top)
   }
   if (floor === -Infinity) return null
-  const glass = opening.fill === 'glass' && !isHidden(view, 'opening', opening)
-  if (glass && !ways.some((way) => Math.abs(way.height - floor) <= STEP_UP && Math.hypot(way.at.x - centre.x, way.at.z - centre.z) <= ARRIVAL_REACH)) return null
   return { opening, floor, sill }
 }
 
@@ -184,10 +172,9 @@ function threshold(wall: Wall, bottom: number, { opening, sill }: Doorway): Soli
   return solid([l0, l1, r1, r0], bottom, sill)
 }
 
-/** Every wall's body as drawn (thickness, offset, curves, joins), parted only where a doorway lets the walker through. */
+/** Every wall's body as drawn (thickness, offset, curves, joins), parted only where a doorway (a door, or glass at floor height) lets the walker through. */
 function wallParts(view: HouseDoc, surfaces: readonly Solid[]): { blockers: Solid[]; steps: Solid[] } {
   const bands = wallBands(view, view.levels.at(-1)!.id)
-  const ways = arrivals(view, Object.values(view.stairs).filter((stair) => !isHidden(view, 'stair', stair)))
   const byWall = new Map<string, Opening[]>()
   for (const opening of Object.values(view.openings)) byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
   const blockers: Solid[] = []
@@ -195,7 +182,7 @@ function wallParts(view: HouseDoc, surfaces: readonly Solid[]): { blockers: Soli
   for (const wall of Object.values(view.walls)) {
     if (isHidden(view, 'wall', wall)) continue
     const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
-    const doorways = (byWall.get(wall.id) ?? []).flatMap((opening) => doorwayOf(view, wall, opening, surfaces, ways) ?? [])
+    const doorways = (byWall.get(wall.id) ?? []).flatMap((opening) => doorwayOf(view, wall, opening, surfaces) ?? [])
     // The hole runs down to the wall's bottom; what is under a raised sill is a step instead.
     const holes = doorways.map(({ opening }) => ({ ...opening, sill: 0, height: opening.sill + opening.height }))
     for (const doorway of doorways) if (doorway.opening.sill > 1e-6) steps.push(threshold(wall, bottom, doorway))
