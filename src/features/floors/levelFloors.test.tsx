@@ -13,6 +13,9 @@ import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
 import { isMesh, mountScene, worldBox, type Rig } from '../walls/testRig'
 import { FloorsLayer } from './FloorsLayer'
+
+// The floor tool's length labels are DOM; these tests have none.
+vi.mock('@react-three/drei', async (importOriginal) => ({ ...(await importOriginal<typeof import('@react-three/drei')>()), Html: () => null }))
 import { floorMaterial } from './materials'
 import { wallSnapTargets } from './shape'
 import { SLAB_PROUD } from './slab'

@@ -589,9 +589,9 @@ describe('v14 keys', () => {
     expect(useUI.getState().selection).toBeNull()
   })
 
-  it('does nothing on M while no measure tool is registered', () => {
+  it('picks the measure tool on M, now that the measure feature is registered', () => {
     press('m')
-    expect(useUI.getState().tool).toBe('select')
+    expect(useUI.getState().tool).toBe('measure')
   })
 
   it('turns the elevation with the arrows, wrapping', () => {

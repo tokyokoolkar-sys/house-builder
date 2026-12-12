@@ -8,14 +8,17 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { standingBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
-import { clampToLot } from '../../core/snap'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Wall } from '../../core/types'
 import { wallThickness } from '../../core/wallFaces'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { clearSnapMark, snapPlanPoint, useSnapMark, useSnapRadius } from '../snapping'
-import { dragEnd, ghostLabel, segmentsFor, wallGrid, type Catch, type DrawKind } from './drawing'
+import { SizeBox } from '../sizes/SizeBox'
+import { currentTypedSize, sizeKey, useTypedSize, useTypedSizeStore } from '../sizes/sizeStore'
+import { parseSize } from '../sizes/typedSize'
+import { clearSnapMark, useSnapMark, useSnapRadius } from '../snapping'
+import { dragEnd, ghostLabel, segmentsFor, sizedDrag, type DrawKind } from './drawing'
+import { landOn } from './landing'
 import { insertWalls } from './graph'
 import { LABEL_LIFT, labelStyle } from './label'
 import { samePoint } from './planar'
@@ -36,18 +39,6 @@ const noRaycast = () => null
 interface Drag {
   start: Vec2
   end: Vec2
-}
-
-/**
- * Where a press at `point` lands (SPEC v11 rule 1): the object snap or the wall grid, then the lot. Also
- * reports the catch, so a drag can tell an exact one from a line.
- */
-function landOn(point: Vec2, radius: number, y: number, ctrlKey: boolean): { at: Vec2; caught: Catch | null } {
-  const at = clampToLot(
-    snapPlanPoint({ point, y, levelId: currentLevel().id, radius, ctrlKey, profile: 'walls', grid: wallGrid }),
-  )
-  const hit = useSnapMark.getState().hit
-  return { at, caught: hit ? { at, exact: hit.free !== true } : null }
 }
 
 /** The thickness and body the wall tool gives new walls; the room tool's walls are 15 cm and centred (SPEC v12 rule 11). */
@@ -108,6 +99,8 @@ function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
       >
         {ghostLabel(kind, start, end)}
       </Html>
+      {/* The typed size, by the end the ghost shows (SPEC v14 rule 11). */}
+      <SizeBox at={end} y={height} />
     </group>
   )
 }
@@ -122,6 +115,11 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
   const radiusAt = useSnapRadius()
   // The Ctrl state of the last pointer event, for the cursor dot, which is drawn between events.
   const ctrl = useRef(false)
+  // A typed size takes the drag's length (SPEC v14 rule 11). The text is read here so each key redraws the ghost.
+  const typed = useTypedSizeStore((s) => s.text)
+  const size = useMemo(() => parseSize(typed), [typed])
+  const shown = drag ? sizedDrag(kind, drag, size) : null
+  useTypedSize(drag !== null)
   // Where a press at point lands, at the height of this tool's plane.
   const land = (point: Vec2, ctrlKey: boolean) => landOn(point, radiusAt(point.x, base, point.z), base, ctrlKey)
   // A wall on its 45° ray, with no exact catch, shows no marker: the end is not on the caught object.
@@ -157,11 +155,27 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       const held = current.current
       if (!held) return
       const end = endAt(point, held.start, event.shiftKey, event.ctrlKey)
+      const placed = sizedDrag(kind, { start: held.start, end }, currentTypedSize())
       show(null)
-      placeWalls(kind, { start: held.start, end })
+      placeWalls(kind, placed)
     },
   })
-  useToolKey('Escape', () => show(null))
+  // Escape takes a typed size first; the drag is cancelled by the next one (SPEC v14 rule 11).
+  useToolKey('Escape', () => {
+    if (sizeKey('Escape')) return true
+    show(null)
+  })
+  useToolKey('Backspace', () => sizeKey('Backspace'))
+  // Enter places the drag with its typed size, as a release does. Without a drag or a size it does nothing.
+  useToolKey('Enter', () => {
+    const held = current.current
+    const typedSize = currentTypedSize()
+    if (!held || !typedSize) return false
+    const placed = sizedDrag(kind, held, typedSize)
+    show(null)
+    placeWalls(kind, placed)
+    return true
+  })
   // A release that points above the horizon misses the ground, so onUp never
   // runs; the window hears it, after the canvas has had its turn.
   useEffect(() => {
@@ -171,7 +185,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       current.current = null
       setDrag(null)
       clearSnapMark()
-      placeWalls(kind, held)
+      placeWalls(kind, sizedDrag(kind, held, currentTypedSize()))
     }
     window.addEventListener('pointerup', release)
     return () => window.removeEventListener('pointerup', release)
@@ -190,7 +204,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       return
     }
     // During a drag the dot sits on the end the ghost shows; otherwise where a press would land.
-    const at = held ? held.end : land(point, ctrl.current).at
+    const at = held ? sizedDrag(kind, held, currentTypedSize()).end : land(point, ctrl.current).at
     dot.position.set(at.x, base + MARKER_Y, at.z)
   })
 
@@ -201,7 +215,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
         {/* Drawn over walls, so the grid point stays visible behind them. */}
         <meshBasicMaterial color={COLOR_POP} transparent depthTest={false} />
       </mesh>
-      {drag ? <Ghost kind={kind} {...drag} /> : null}
+      {shown ? <Ghost kind={kind} {...shown} /> : null}
     </>
   )
 }
