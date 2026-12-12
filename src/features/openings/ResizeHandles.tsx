@@ -17,6 +17,7 @@ import {
   useWallCutHeight,
   wallClosestAlong,
   wallLeftNormalAt,
+  wallLength,
   wallPointAt,
 } from '../walls'
 import { placedOf, resizeOpening } from './edit'
@@ -169,7 +170,7 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     // A height is measured from the level's floor, not the lot's.
     const at = alongWall ? wallClosestAlong(wall, { x: hit.x, z: hit.z }) : hit.y - base
     // Always from the committed opening, so each move stands on its own.
-    useResizePreview.setState({ preview: { id: opening.id, placed: resized(placedOf(opening), held.edge, at) } })
+    useResizePreview.setState({ preview: { id: opening.id, placed: resized(placedOf(opening), held.edge, at, wallLength(wall)) } })
   }
 
   const spots: Record<Edge, [x: number, y: number, z: number]> = bent

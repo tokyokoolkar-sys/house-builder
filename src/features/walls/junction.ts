@@ -4,6 +4,7 @@
 import { LOCKED, lockedIn, lockedWallChanged } from '../../core/lockFlags'
 import { distance } from '../../core/geometry'
 import type { FreeShape, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
+import { endOfSpan } from '../openings/corner'
 import { specProblem } from '../openings/placement'
 import { followWalls, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength } from './arc'
@@ -88,7 +89,7 @@ export function selectedJunctions(doc: HouseDoc, levelId: Id, wallIds: readonly 
  * The doc with the junction at `from` moved to `to`, or the first reason it cannot be. Every wall of
  * `levelId` ending there moves that end, selected or not; each keeps its finishes, bands and height
  * fields, and its bulge as far as the new chord allows. An opening keeps its distance from the wall's
- * other end, and so does an attached shape (held within the wall's length). The walls then land by
+ * other end (v16: one that ended at the moved end keeps ending there), and so does an attached shape (held within the wall's length). The walls then land by
  * placeWall, which is insertWalls' rule for a wall that keeps every field: they split what they now
  * touch and are split by it, and the joints they left behind heal.
  * The given doc is not touched; the caller writes the result as one commit.
@@ -124,7 +125,10 @@ function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: 
     const shift = end === 'a' ? arcLength(wall) - arcLength(old) : 0
     for (const opening of Object.values(doc.openings)) {
       if (opening.wallId !== wallId) continue
-      carried.push({ ...structuredClone(opening), offset: opening.offset + shift })
+      // v16: one whose span ended at the moved end still ends there, as a corner window does (SPEC v16 rule 11).
+      const stuck = endOfSpan(old, opening) === (end === 'a' ? 0 : 1)
+      const offset = !stuck ? opening.offset + shift : end === 'a' ? opening.width / 2 : arcLength(wall) - opening.width / 2
+      carried.push({ ...structuredClone(opening), offset })
       delete next.openings[opening.id]
     }
     for (const shape of shapesOn(doc, wallId)) {
