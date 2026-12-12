@@ -277,6 +277,11 @@ function outsideSide(doc: HouseDoc, wallId: Id): Side {
   return n.x * mid.x + n.z * mid.z > 0 ? 'left' : 'right'
 }
 
+/** The face of a wall that looks in towards the middle of the house: the other one from its outside. */
+function insideSide(doc: HouseDoc, wallId: Id): Side {
+  return outsideSide(doc, wallId) === 'left' ? 'right' : 'left'
+}
+
 /** The position along a wall (0..1 from its a end) of a point `dist` metres in from `corner`, one of the wall's ends. */
 function alongFrom(doc: HouseDoc, wallId: Id, corner: Vec2, dist: number): number {
   const wall = doc.walls[wallId]
@@ -311,6 +316,8 @@ function planter(doc: HouseDoc, levelId: Id): void {
  * middle, an arched glass window with 2 × 2 panes, a round glass window, and a corner window at the corner whose twin
  * is on the right wall. Louvres up the outside of the right wall, boards up the outside of the back wall. In the garden
  * (z = 9) a curved wall with a door and a bare hole, and a planter of two joined boxes.
+ * Then (SPEC v16 rules 6, 7, 12, 13): a screen on the outside of the left wall with an arched double door in it, horizontal
+ * louvres inside the back wall, and on the curved wall an arched glass window (2 × 2 panes) and a round glass window.
  */
 function v16House(): HouseDoc {
   let doc = emptyDoc()
@@ -339,6 +346,16 @@ function v16House(): HouseDoc {
 
   planter(doc, g)
   roof(doc, g, box, 'flat', 0.6)
+
+  // The left wall: a screen on its outside face, and an arched double door in the middle of it (the screen skips the door).
+  const left = wallBetween(doc, g, box[3], box[0])
+  facade(doc, left, outsideSide(doc, left), { kind: 'screen', gap: 0.05, depth: 0.1, size: 0.03, spacing: 0.15, finish: DEFAULT_FINISH.frame('modern') })
+  opening(doc, left, 'doubleDoor', 0.5, { shape: 'arch', height: 2.4 })
+  // Horizontal louvres on the inside face of the back wall, the side the boards are not on.
+  facade(doc, back, insideSide(doc, back), { kind: 'louvreH', gap: 0.05, depth: 0.08, size: 0.05, spacing: 0.15, finish: DEFAULT_FINISH.frame('classic') })
+  // The garden wall's added windows, between its door and its bare hole.
+  opening(doc, wall.id, 'windowSmall', 0.5, { shape: 'arch', width: 1.2, height: 1.6, sill: 0.9, panes: { across: 2, down: 2 } })
+  opening(doc, wall.id, 'windowSmall', 0.9, { shape: 'round', width: 0.9, height: 0.9, sill: 1.4, style: 'modern' })
   return doc
 }
 
