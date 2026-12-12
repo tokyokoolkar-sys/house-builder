@@ -37,6 +37,17 @@ describe('addLevelAbove between two levels', () => {
     expect(useUI.getState().activeLevelId).toBe(added.id)
   })
 
+  it('rounds an odd room down to the height step (0.1 m)', () => {
+    // Ground 3 m; level 1 starts at 6.15 m, so the room under it is 2.85 m: the new level is 2.8 m tall, not 2.85.
+    const built = emptyDoc()
+    built.levels.push({ id: 'l1', height: 2.7, base: 6.15 })
+    house().load(built)
+    expect(addLevelAbove('ground')).toBe(true)
+    const added = doc().levels[1]
+    expect(added.base).toBe(3.1)
+    expect(added.height).toBeCloseTo(2.8, 9)
+  })
+
   it('is one undo step', () => {
     house().load(userHouse())
     addLevelAbove('ground')

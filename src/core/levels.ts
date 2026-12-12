@@ -5,6 +5,7 @@ import {
   LEVEL_GAP_MIN,
   LEVEL_HEIGHT_MAX,
   LEVEL_HEIGHT_MIN,
+  LEVEL_HEIGHT_STEP,
   MAX_LEVELS,
   SLAB_THICKNESS,
   WALL_HEIGHT,
@@ -287,8 +288,9 @@ function betweenLevels(doc: HouseDoc, id: Id, newId: Id): { problem: string } | 
   if (base - low < LEVEL_GAP_MIN - 1e-9 || high - base < LEVEL_GAP_MIN - 1e-9) {
     return { problem: `${levelName(doc, id)} and the level above need ${LEVEL_GAP_MIN} m on each side of a new level` }
   }
-  const room = tidy(high - base - SLAB_THICKNESS)
-  const level: Level = { id: newId, height: Math.max(LEVEL_HEIGHT_MIN, Math.min(WALL_HEIGHT, room)), base }
+  // The room rounded down to the height step, so the new level's height is one the height field can show.
+  const room = tidy(Math.floor(tidy(high - base - SLAB_THICKNESS) / LEVEL_HEIGHT_STEP + 1e-9) * LEVEL_HEIGHT_STEP)
+  const level: Level = { id: newId, height: tidy(Math.max(LEVEL_HEIGHT_MIN, Math.min(WALL_HEIGHT, room))), base }
   // A stacked level above would move onto the new level's top, unless its base is pinned where it stands.
   const levels = doc.levels.map((one) =>
     one.id === above.id && one.base === undefined && Math.abs(base + level.height + SLAB_THICKNESS - high) > 1e-9 ? { ...one, base: high } : { ...one },

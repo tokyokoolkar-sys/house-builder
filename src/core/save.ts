@@ -36,7 +36,7 @@ import {
 import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
-import { bottomOf, levelBase, stackTop, stairClimb } from './levels'
+import { bottomOf, levelAbove, levelBase, stackTop, stairClimb } from './levels'
 import { useHouse } from './store'
 import type {
   ColorRef,
@@ -496,8 +496,9 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
       : {}),
     ...shownFlags(f, path, context.version),
   }
-  // v14 (Q23): a climb that would take the stair's top past the floor above is cut down to reach it: left out.
-  if (read.climb !== undefined) {
+  // v14 (Q23, rule 22): a climb that would take the stair's top past the floor above is cut down to reach it: left out.
+  // On the top level there is no floor above, so nothing is cut (as stairProblem allows).
+  if (read.climb !== undefined && levelAbove({ levels: context.levels } as unknown as HouseDoc, read.levelId)) {
     const reach = stairClimb({ levels: context.levels } as unknown as HouseDoc, read.levelId)
     if (bottomOf(read) + read.climb > reach + 1e-6) delete read.climb
   }
