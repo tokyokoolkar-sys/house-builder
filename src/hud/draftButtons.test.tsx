@@ -1,0 +1,73 @@
+// The draft buttons on the options card (SPEC v20 20c rule 3), and Cancel while a group is placed.
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { ReactElement } from 'react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cancelPlacing, usePlacing } from '../core/groupActions'
+import { useHouse } from '../core/store'
+import type { Selection, ToolId } from '../core/types'
+import { emitToolKey, subscribeToolKey } from '../core/toolKeys'
+import { useUI } from '../core/ui'
+import { addOpening, docWith } from '../features/walls/testDocs'
+import { CARD_ACTIONS } from './cardActions'
+import { DRAFT_BUTTONS, DRAFT_TOOLS } from './draftKeys'
+import { OptionsCard } from './OptionsCard'
+
+/** A server render reads each store's first state, so the current one is poured into that object for the render. */
+function html(element: ReactElement): string {
+  const stores = [useUI, useHouse, usePlacing] as const
+  const restore = stores.map((store) => {
+    const first = store.getInitialState() as object
+    const saved = { ...first }
+    Object.assign(first, store.getState())
+    return () => Object.assign(first, saved)
+  })
+  const markup = renderToStaticMarkup(element)
+  restore.forEach((undo) => undo())
+  return markup
+}
+const labels = (markup: string) => [...markup.matchAll(/aria-label="([^"]*)"/g)].map(([, label]) => label)
+
+const wallA: Selection = { kind: 'wall', id: 'a' }
+const run = (name: string) => CARD_ACTIONS.find((action) => (action.name ?? action.label) === name)!.run()
+
+beforeEach(() => {
+  useHouse.getState().load(addOpening(docWith({ a: [0, 0, 4, 0], b: [0, 4, 4, 4] }), 'door', 'a', 2))
+  useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', toasts: [], selection: null, selected: [] })
+})
+afterEach(() => cancelPlacing())
+
+const card = (tool: ToolId) => {
+  useUI.setState({ tool })
+  return labels(html(<OptionsCard />))
+}
+
+describe('draft buttons', () => {
+  it('shows Done, Back and Cancel under the drawing tools, and nothing under the others', () => {
+    for (const tool of DRAFT_TOOLS) expect(card(tool), tool).toEqual(expect.arrayContaining(['Done', 'Back', 'Cancel']))
+    for (const tool of ['select', 'paint', 'furniture', 'site'] as const) expect(card(tool), tool).not.toContain('Done')
+  })
+
+  it('names the drawing tools the brief lists', () => {
+    expect([...DRAFT_TOOLS].sort()).toEqual(['floor', 'measure', 'railing', 'roof', 'shape', 'wall'])
+  })
+
+  it('emits the key each button is for, which the tools already listen to', () => {
+    const heard: string[] = []
+    const unsubscribe = DRAFT_BUTTONS.map(({ key }) => subscribeToolKey(key, () => void heard.push(key)))
+    for (const { key } of DRAFT_BUTTONS) emitToolKey(key)
+    unsubscribe.forEach((undo) => undo())
+    expect(heard).toEqual(['Enter', 'Backspace', 'Escape'])
+    expect(DRAFT_BUTTONS.map(({ label }) => label)).toEqual(['Done', 'Back', 'Cancel'])
+  })
+})
+
+describe('Cancel while placing', () => {
+  it('is shown only while a group is being placed', () => {
+    useUI.getState().setSelected([wallA])
+    expect(card('select')).not.toContain('Cancel placing')
+    run('Duplicate')
+    expect(card('select')).toContain('Cancel placing')
+    cancelPlacing()
+    expect(card('select')).not.toContain('Cancel placing')
+  })
+})

@@ -7,6 +7,7 @@ import type { PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { Selection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { useStickyKeys } from '../../core/stickyKeys'
 import { addOpening, docWith } from '../../features/walls/testDocs'
 import { createGestures, useGroupDrag, type Gestures, type Pointer, type Under } from './gestures'
 import type { Screen } from './math'
@@ -59,6 +60,20 @@ beforeEach(() => {
   })
 })
 afterEach(() => gestures.dispose())
+
+describe('Add, the sticky Shift (SPEC v20 20c rule 4)', () => {
+  afterEach(() => useStickyKeys.getState().setAdd(false))
+
+  it('toggles an object into the selection without Shift while Add is on', () => {
+    select(wall('a'))
+    under = on(wall('b'))
+    useStickyKeys.getState().setAdd(true)
+    expect(drag(at(2, 4))).toMatchObject({ down: true, click: true })
+    expect(selected()).toEqual(['wall:a', 'wall:b'])
+    drag(at(2, 4))
+    expect(selected()).toEqual(['wall:a'])
+  })
+})
 
 describe('Shift-click', () => {
   it('adds an object to the group and takes it out again, and no one else hears it', () => {

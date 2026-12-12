@@ -9,6 +9,7 @@ import { sameSelection, type PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
 import { isEditing, useUI } from '../../core/ui'
+import { addHeld } from '../../core/stickyKeys'
 import { roomSelectionAt } from '../../features/rooms/roomFinish'
 import { boxSelection, type Project } from './boxSelect'
 import { nearPath, rectOf, ringOf, snapOffset, turnAngle, turnDegrees, type Rect, type Ring, type Screen } from './math'
@@ -167,7 +168,7 @@ export function createGestures(view: View) {
       Math.hypot(press.x - lastTap.x, press.y - lastTap.y) < doublePx()
     const levelId = levelOfSelection(doc, picked)
     const slides = member && kindSlides && !again && levelId && !isEmptyClip(groupClip(doc, selected)) ? { levelId } : null
-    const toggle = press.shiftKey ? picked : null
+    const toggle = addHeld(press) ? picked : null
     return slides || toggle ? { kind: 'object', slides, toggle } : null
   }
 
@@ -226,7 +227,7 @@ export function createGestures(view: View) {
     const { doc } = useHouse.getState()
     const { activeLevelId, selected, setSelected } = useUI.getState()
     const found = boxSelection(doc, activeLevel(doc, activeLevelId).id, rectOf(from, event), view.project)
-    if (!event.shiftKey) return setSelected(found)
+    if (!addHeld(event)) return setSelected(found)
     const added = found.filter((one) => !selected.some((other) => sameSelection(doc, one, other)))
     if (added.length > 0) setSelected([...selected, ...added])
   }

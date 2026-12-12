@@ -9,6 +9,7 @@ import { usePlacing } from '../../core/groupActions'
 import { pickOf } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
+import { pickHeld, useStickyKeys } from '../../core/stickyKeys'
 import type { HouseDoc, Id } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useHover } from '../../scene/highlight/hoverStore'
@@ -78,7 +79,11 @@ function useBrushPointer(): Target | null {
     const down = (event: PointerEvent) => {
       if (event.button !== 0) return
       const at = { x: event.clientX, y: event.clientY }
-      if (event.altKey) return pickUp(probe(at))
+      if (pickHeld(event)) {
+        // Pick turns itself off after one pick (SPEC v20 20c rule 4).
+        useStickyKeys.getState().setPick(false)
+        return pickUp(probe(at))
+      }
       last.current = at
       warned.current = false
       addToStroke(probe(at, true))

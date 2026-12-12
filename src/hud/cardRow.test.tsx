@@ -47,9 +47,9 @@ beforeEach(() => {
 afterEach(() => cancelPlacing())
 
 describe('the card row', () => {
-  it('holds rotate left, rotate right, duplicate and delete, in that order, then repeat and save as part (v12)', () => {
+  it('holds rotate left, rotate right, duplicate and delete, in that order, then repeat, save as part (v12) and Add (v20)', () => {
     const row = buttons(html(<CardRow />))
-    expect(row.map((b) => b.text)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part'])
+    expect(row.map((b) => b.text)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Add'])
     expect(row[0].attributes).toContain('aria-label="Rotate left"')
     expect(row[1].attributes).toContain('aria-label="Rotate right"')
     expect(row.some((b) => b.attributes.includes('disabled'))).toBe(false)
@@ -145,7 +145,7 @@ describe('the options card', () => {
     useUI.getState().setSelected([wallA, wallB])
     const markup = html(<OptionsCard />)
     expect(markup).toContain('<h2>2 selected</h2>')
-    expect(texts(markup)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Mirror ←→', 'Mirror ↑↓'])
+    expect(texts(markup)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Add', 'Mirror ←→', 'Mirror ↑↓'])
   })
 
   it('says edit mode is on above whatever it shows', () => {
