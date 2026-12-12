@@ -117,7 +117,7 @@ checks and were found by the user. So:
   butterfly), low walls (0.3 m up to the level height; the taller wall stays whole above), Niche and Shelf presets;
   mansard roofs (two slopes with a break); gable and shed dormers that shrink to fit where placed. Save v13.
 - **v18 built (2026-12-13):** furniture and fixtures (30 kinds at real sizes, wall and corner snapping, clearance zones with a Clearances switch, walker blocked by furniture), save v14.
-- **Next:** v19 site, drawing leftovers and nits; v20 scale and touch; then B, C and D.
+- **Next:** v20 scale and touch, plus two parapet fixes found in v19b (the free-edge button finds nothing under a roof overhang; a parapet does not follow its roof when the level height changes); then B, C and D.
 
 ## Steps
 
