@@ -165,9 +165,20 @@ const DRAW_ON_LABELS: Record<DrawOn, string> = { centre: 'Centre', left: 'Left',
 export function WallToolOptions() {
   const thickness = useWallSettings((s) => s.thickness)
   const drawOn = useWallSettings((s) => s.drawOn)
+  const curve = useWallSettings((s) => s.curve)
   return (
     <div className="wall-height">
       <ThicknessGroup thickness={thickness} onChange={(next) => useWallSettings.setState({ thickness: next })} />
+      {/* SPEC v19 rule 2: a drag from a wall's free end lays an arc that continues it. */}
+      <OptionGroup label="Curve">
+        <OptionButton
+          selected={curve}
+          title="Start a drag on a wall's free end to lay an arc that carries on from it"
+          onClick={() => useWallSettings.setState({ curve: !curve })}
+        >
+          Curve
+        </OptionButton>
+      </OptionGroup>
       <OptionGroup label="Draw on">
         {(Object.keys(DRAW_ON_LABELS) as DrawOn[]).map((on) => (
           <OptionButton key={on} selected={drawOn === on} onClick={() => useWallSettings.setState({ drawOn: on })}>

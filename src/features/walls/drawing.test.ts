@@ -2,8 +2,24 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { WALL_GRID_STEP } from '../../core/constants'
 import { useUI } from '../../core/ui'
 import { LOT_HALF } from '../../core/constants'
-import { dragEnd, ghostLabel, roomSegments, sizedDrag, snapPoint, wallSegments, type Catch } from './drawing'
-import { at, wall } from './testDocs'
+import type { Vec2 } from '../../core/types'
+import {
+  curveSegments,
+  dragEnd,
+  freeEndAt,
+  ghostLabel,
+  layOut,
+  roomSegments,
+  roomSegmentsTurned,
+  sizedDrag,
+  snapPoint,
+  turnedAxes,
+  turnedEnd,
+  wallSegments,
+  wallTurnAt,
+  type Catch,
+} from './drawing'
+import { at, docWith, wall } from './testDocs'
 import { wallLeftNormal } from './wallMath'
 
 describe('snapPoint', () => {
@@ -205,5 +221,121 @@ describe('sized drags at the lot edge', () => {
 describe('room label', () => {
   it('rounds an off-grid side like the other labels', () => {
     expect(ghostLabel('room', { x: 0, z: 0 }, { x: 4.199999999999999, z: 3 })).toBe('4.2 × 3 m')
+  })
+})
+
+const signedArea = (segments: ReturnType<typeof roomSegments>) =>
+  segments.reduce((sum, [a, b]) => sum + (a.x * b.z - b.x * a.z), 0) / 2
+
+/** The far corner of a turned room whose sides are p along u and q along v from `from`. */
+const turnedCorner = (from: Vec2, turn: number, p: number, q: number): Vec2 => {
+  const { u, v } = turnedAxes(turn)
+  return { x: from.x + u.x * p + v.x * q, z: from.z + u.z * p + v.z * q }
+}
+
+describe('turned rooms (SPEC v19 rule 1)', () => {
+  it('keeps the winding of the axis room at every turn', () => {
+    const axis = Math.sign(signedArea(roomSegments(at(0, 0), at(3, 2))))
+    for (const turn of [0, 15, 90, 200, 345]) {
+      const sides = roomSegmentsTurned(at(0, 0), turnedCorner(at(0, 0), turn, 3, 2), turn)
+      expect(sides).toHaveLength(4)
+      expect(Math.sign(signedArea(sides))).toBe(axis)
+    }
+  })
+
+  it('draws the same four sides as before at a quarter turn', () => {
+    expect(roomSegmentsTurned(at(0, 0), at(4, 3), 0)).toEqual(roomSegments(at(0, 0), at(4, 3)))
+    expect(roomSegmentsTurned(at(0, 0), at(4, 3), 90)).toEqual(roomSegments(at(0, 0), at(4, 3)))
+  })
+
+  it('runs every side along u or v', () => {
+    const { u, v } = turnedAxes(30)
+    for (const [a, b] of roomSegmentsTurned(at(0, 0), turnedCorner(at(0, 0), 30, 3, 2), 30)) {
+      const length = Math.hypot(b.x - a.x, b.z - a.z)
+      const along = ((b.x - a.x) * u.x + (b.z - a.z) * u.z) / length
+      const across = ((b.x - a.x) * v.x + (b.z - a.z) * v.z) / length
+      expect(Math.max(Math.abs(along), Math.abs(across))).toBeCloseTo(1, 9)
+    }
+  })
+
+  it('snaps the sides to the grid along u and v, not the corner to the grid', () => {
+    const end = turnedEnd(at(0, 0), turnedCorner(at(0, 0), 15, 3.2, 1.9), 15)
+    expect(end.x).toBeCloseTo(turnedCorner(at(0, 0), 15, 3, 2).x, 9)
+    expect(end.z).toBeCloseTo(turnedCorner(at(0, 0), 15, 3, 2).z, 9)
+  })
+
+  it('pulls the far corner in along its sides so that every corner stays on the lot', () => {
+    const start = at(10, 0)
+    const end = turnedEnd(start, at(40, 2), 30)
+    for (const [a, b] of roomSegmentsTurned(start, end, 30)) {
+      for (const p of [a, b]) {
+        expect(Math.abs(p.x)).toBeLessThanOrEqual(LOT_HALF + 1e-6)
+        expect(Math.abs(p.z)).toBeLessThanOrEqual(LOT_HALF + 1e-6)
+      }
+    }
+  })
+
+  it('labels a turned room by its own sides', () => {
+    expect(ghostLabel('room', at(0, 0), turnedCorner(at(0, 0), 30, 3, 2), 30)).toBe('3 × 2 m')
+    expect(ghostLabel('room', at(0, 0), turnedCorner(at(0, 0), 30, -3, -2), 30)).toBe('3 × 2 m')
+  })
+
+  it('types sizes along u and v, with the room on the side the drag is', () => {
+    const turnedSized = sizedDrag('room', { start: at(0, 0), end: turnedCorner(at(0, 0), 30, 5, 5) }, { a: 4, b: 2 }, 30)
+    expect(turnedSized.end.x).toBeCloseTo(turnedCorner(at(0, 0), 30, 4, 2).x, 9)
+    expect(turnedSized.end.z).toBeCloseTo(turnedCorner(at(0, 0), 30, 4, 2).z, 9)
+  })
+
+  it('turns a room along a wall its press corner lies on, folded into [0, 90)', () => {
+    const doc = docWith({ w1: [0, 0, 10 * Math.cos(Math.PI / 6), 10 * Math.sin(Math.PI / 6)] })
+    expect(wallTurnAt(doc, 'ground', at(0, 0))).toBeCloseTo(30, 9)
+    expect(wallTurnAt(doc, 'ground', at(4, 4 * Math.tan(Math.PI / 6)))).toBeCloseTo(30, 9)
+    // A wall running on z is an axis room already.
+    expect(wallTurnAt(docWith({ w1: [0, 0, 0, 5] }), 'ground', at(0, 2))).toBe(0)
+    // Off the wall, nothing turns.
+    expect(wallTurnAt(doc, 'ground', at(9, 0))).toBeNull()
+  })
+
+  it('lays every drag as today at quarter turns', () => {
+    expect(layOut('room', at(0, 0), at(4, 3), 0, null)).toEqual(roomSegments(at(0, 0), at(4, 3)))
+    expect(layOut('wall', at(0, 0), at(4, 3), 0, null)).toEqual(wallSegments(at(0, 0), at(4, 3)))
+  })
+})
+
+describe('Curve walls (SPEC v19 rule 2)', () => {
+  it('lays one arc that leaves the start along the tangent', () => {
+    const sides = curveSegments(at(4, 0), at(4, 4), at(1, 0))
+    expect(sides).toHaveLength(1)
+    expect(sides![0][0]).toEqual(at(4, 0))
+    expect(sides![0][1]).toEqual(at(4, 4))
+    // A semicircle on the left of the tangent.
+    expect(sides![0][2]).toBeCloseTo(2, 9)
+  })
+
+  it('lays nothing from a point to itself', () => {
+    expect(curveSegments(at(4, 0), at(4, 0), at(1, 0))).toEqual([])
+  })
+
+  it('lays nothing when the arc would turn more than 180°', () => {
+    expect(curveSegments(at(4, 0), at(2, 0), at(1, 0))).toBeNull()
+  })
+
+  it('lays a straight wall when the drag runs on along the tangent', () => {
+    expect(layOut('wall', at(4, 0), at(8, 0), 0, at(1, 0))).toEqual([[at(4, 0), at(8, 0), 0]])
+  })
+
+  it('finds a wall end that nothing else meets, with the way the wall heads out of it', () => {
+    const doc = docWith({ w1: [0, 0, 4, 0] })
+    expect(freeEndAt(doc, 'ground', at(4.1, 0.05), 0.3)).toEqual({ at: at(4, 0), tangent: at(1, 0) })
+    expect(freeEndAt(doc, 'ground', at(-0.1, 0), 0.3)).toEqual({ at: at(0, 0), tangent: at(-1, 0) })
+    // Not in reach, and not on another level.
+    expect(freeEndAt(doc, 'ground', at(2, 0), 0.3)).toBeNull()
+    expect(freeEndAt(doc, 'upper', at(4, 0), 0.3)).toBeNull()
+  })
+
+  it('skips an end that another wall meets', () => {
+    const doc = docWith({ w1: [0, 0, 4, 0], w2: [4, 0, 4, 3] })
+    expect(freeEndAt(doc, 'ground', at(4, 0), 0.3)).toBeNull()
+    expect(freeEndAt(doc, 'ground', at(4, 3), 0.3)).toEqual({ at: at(4, 3), tangent: at(0, 1) })
   })
 })

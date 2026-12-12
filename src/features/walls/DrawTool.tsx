@@ -17,9 +17,9 @@ import { SizeBox } from '../sizes/SizeBox'
 import { currentTypedSize, sizeKey, useTypedSize, useTypedSizeStore } from '../sizes/sizeStore'
 import { parseSize } from '../sizes/typedSize'
 import { clearSnapMark, useSnapMark, useSnapRadius } from '../snapping'
-import { dragEnd, ghostLabel, segmentsFor, sizedDrag, type DrawKind } from './drawing'
+import { dragEnd, freeEndAt, ghostLabel, layOut, sizedDrag, wallTurnAt, type DrawKind } from './drawing'
 import { landOn } from './landing'
-import { insertWalls } from './graph'
+import { insertWalls, type Segment } from './graph'
 import { LABEL_LIFT, labelStyle } from './label'
 import { samePoint } from './planar'
 import { wallRotationY } from './wallMath'
@@ -32,9 +32,18 @@ const GHOST_OPACITY = 0.4
 const GHOST_SWELL = 0.01
 const MARKER_RADIUS = 0.11
 const MARKER_Y = 0.05
+/** R turns a room this many degrees, Shift+R the other way (SPEC v19 rule 1). */
+const TURN_STEP = 15
 
 /** Ghosts and the marker are only drawn, never picked. */
 const noRaycast = () => null
+
+/** Kept in [0, 360). */
+const normalDeg = (degrees: number) => ((degrees % 360) + 360) % 360
+
+/** Shift is not in the tool key route, so the window hears it on the press, as the furniture tool does. */
+let shiftHeld = false
+const noteShift = (event: KeyboardEvent) => void (shiftHeld = event.shiftKey)
 
 interface Drag {
   start: Vec2
@@ -44,9 +53,12 @@ interface Drag {
 /** The thickness and body the wall tool gives new walls; the room tool's walls are 15 cm and centred (SPEC v12 rule 11). */
 const fieldsFor = (kind: DrawKind) => (kind === 'wall' ? drawnFields(useWallSettings.getState()) : {})
 
-function placeWalls(kind: DrawKind, { start, end }: Drag): void {
+function placeWalls(kind: DrawKind, { start, end }: Drag, turn: number, tangent: Vec2 | null): void {
+  const segments = layOut(kind, start, end, turn, tangent)
+  // A curve that would turn more than 180° lays nothing (SPEC v19 rule 2).
+  if (!segments) return useUI.getState().toast('Too sharp for a curve')
   // v13: a drawn wall stands on the platform under its middle (SPEC v13 rule 10).
-  const result = insertWalls(useHouse.getState().doc, segmentsFor(kind, start, end), currentLevel().id, fieldsFor(kind), { stand: true })
+  const result = insertWalls(useHouse.getState().doc, segments, currentLevel().id, fieldsFor(kind), { stand: true })
   if ('error' in result) useUI.getState().toast(result.error)
   if (!('doc' in result)) return
   useHouse.getState().commit(kind === 'wall' ? 'Draw wall' : 'Draw room', (draft) => {
@@ -59,16 +71,16 @@ function placeWalls(kind: DrawKind, { start, end }: Drag): void {
 }
 
 /** The walls to be, standing on the active level at its height. */
-function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
+function Ghost({ kind, start, end, turn, segments }: Drag & { kind: DrawKind; turn: number; segments: Segment[] }) {
   const doc = useHouse((s) => s.doc)
   const { id: levelId, base, height } = useActiveLevel()
   const fields = fieldsFor(kind)
   const invalid = useMemo(
-    () => 'error' in insertWalls(doc, segmentsFor(kind, start, end), levelId, fields),
-    [doc, kind, start, end, levelId, fields],
+    () => 'error' in insertWalls(doc, segments, levelId, fields),
+    [doc, segments, levelId, fields],
   )
-  const sides = segmentsFor(kind, start, end).map(
-    ([a, b], i): Wall => ({ id: String(i), levelId, a, b, bulge: 0, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() }, ...fields }),
+  const sides = segments.map(
+    ([a, b, bulge = 0], i): Wall => ({ id: String(i), levelId, a, b, bulge, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() }, ...fields }),
   )
   if (sides.length === 0) return null
   const ends = wallEnds(sides)
@@ -97,7 +109,7 @@ function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
         zIndexRange={[0, 0]}
         style={labelStyle}
       >
-        {ghostLabel(kind, start, end)}
+        {ghostLabel(kind, start, end, turn)}
       </Html>
       {/* The typed size, by the end the ghost shows (SPEC v14 rule 11). */}
       <SizeBox at={end} y={height} />
@@ -105,20 +117,34 @@ function Ghost({ kind, start, end }: Drag & { kind: DrawKind }) {
   )
 }
 
-/** Mounted only while its tool is active, so a tool change drops any drag. */
+/** Mounted only while its tool is active, so a tool change drops any drag and the room's turn starts again at 0. */
 export function DrawTool({ kind }: { kind: DrawKind }) {
   const [drag, setDrag] = useState<Drag | null>(null)
   // Events can outrun renders, so the handlers read the ref; the state is what is drawn.
   const current = useRef<Drag | null>(null)
+  // The room's turn in degrees (SPEC v19 rule 1), remembered until the tool closes.
+  const [turn, setTurnState] = useState(0)
+  const turnRef = useRef(0)
+  const setTurn = (next: number) => {
+    turnRef.current = next
+    setTurnState(next)
+  }
+  // The tangent a Curve drag leaves its free wall end along; null for a straight drag (SPEC v19 rule 2).
+  const tangent = useRef<Vec2 | null>(null)
+  // The same tangent as state, for the ghost to draw from.
+  const [tangentShown, setTangentShown] = useState<Vec2 | null>(null)
   const marker = useRef<Mesh>(null)
   const { base } = useActiveLevel()
   const radiusAt = useSnapRadius()
   // The Ctrl state of the last pointer event, for the cursor dot, which is drawn between events.
   const ctrl = useRef(false)
+  // The last raw pointer point, so an R press can turn a drag in progress.
+  const lastPointer = useRef<Vec2 | null>(null)
   // A typed size takes the drag's length (SPEC v14 rule 11). The text is read here so each key redraws the ghost.
   const typed = useTypedSizeStore((s) => s.text)
   const size = useMemo(() => parseSize(typed), [typed])
-  const shown = drag ? sizedDrag(kind, drag, size) : null
+  const shown = drag ? sizedDrag(kind, drag, size, turn) : null
+  const laid = shown ? layOut(kind, shown.start, shown.end, turn, tangentShown) : null
   useTypedSize(drag !== null)
   // Where a press at point lands, at the height of this tool's plane.
   const land = (point: Vec2, ctrlKey: boolean) => landOn(point, radiusAt(point.x, base, point.z), base, ctrlKey)
@@ -126,7 +152,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
   const endAt = (point: Vec2, start: Vec2, free: boolean, ctrlKey: boolean): Vec2 => {
     const { caught } = land(point, ctrlKey)
     if (kind === 'wall' && !free && !caught?.exact) clearSnapMark()
-    return dragEnd(kind, start, point, free, caught)
+    return dragEnd(kind, start, point, free, caught, turnRef.current)
   }
   // Clearing the marker goes with every change to the drag, so it never outlives the drag.
   const show = (next: Drag | null) => {
@@ -138,11 +164,25 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
   const pointer = useGroundPointer(base, {
     onDown: (point, event) => {
       ctrl.current = event.ctrlKey
-      const start = land(point, event.ctrlKey).at
+      lastPointer.current = point
+      const doc = useHouse.getState().doc
+      const levelId = currentLevel().id
+      const landed = land(point, event.ctrlKey).at
+      // With Curve on, a press on a wall's free end starts there, leaving along the wall (SPEC v19 rule 2).
+      const free = kind === 'wall' && useWallSettings.getState().curve ? freeEndAt(doc, levelId, landed, radiusAt(point.x, base, point.z)) : null
+      tangent.current = free?.tangent ?? null
+      setTangentShown(tangent.current)
+      // A room whose press corner lies on a straight wall starts turned along it (SPEC v19 rule 1).
+      if (kind === 'room') {
+        const along = wallTurnAt(doc, levelId, landed)
+        if (along !== null) setTurn(along)
+      }
+      const start = free ? free.at : landed
       show({ start, end: start })
     },
     onMove: (point, event) => {
       ctrl.current = event.ctrlKey
+      lastPointer.current = point
       const held = current.current
       if (!held) return
       // The release never reached us (the browser cancelled the pointer).
@@ -155,9 +195,9 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       const held = current.current
       if (!held) return
       const end = endAt(point, held.start, event.shiftKey, event.ctrlKey)
-      const placed = sizedDrag(kind, { start: held.start, end }, currentTypedSize())
+      const placed = sizedDrag(kind, { start: held.start, end }, currentTypedSize(), turnRef.current)
       show(null)
-      placeWalls(kind, placed)
+      placeWalls(kind, placed, turnRef.current, tangent.current)
     },
   })
   // Escape takes a typed size first; the drag is cancelled by the next one (SPEC v14 rule 11).
@@ -171,9 +211,18 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
     const held = current.current
     const typedSize = currentTypedSize()
     if (!held || !typedSize) return false
-    const placed = sizedDrag(kind, held, typedSize)
+    const placed = sizedDrag(kind, held, typedSize, turnRef.current)
     show(null)
-    placeWalls(kind, placed)
+    placeWalls(kind, placed, turnRef.current, tangent.current)
+    return true
+  })
+  // R turns a room a step (SPEC v19 rule 1); a drag in progress turns with it. Walls take no R.
+  useToolKey('R', () => {
+    if (kind !== 'room') return false
+    setTurn(normalDeg(turnRef.current + (shiftHeld ? -TURN_STEP : TURN_STEP)))
+    const held = current.current
+    const pointer = lastPointer.current
+    if (held && pointer) show({ start: held.start, end: endAt(pointer, held.start, false, ctrl.current) })
     return true
   })
   // A release that points above the horizon misses the ground, so onUp never
@@ -185,11 +234,16 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       current.current = null
       setDrag(null)
       clearSnapMark()
-      placeWalls(kind, sizedDrag(kind, held, currentTypedSize()))
+      placeWalls(kind, sizedDrag(kind, held, currentTypedSize(), turnRef.current), turnRef.current, tangent.current)
     }
     window.addEventListener('pointerup', release)
     return () => window.removeEventListener('pointerup', release)
   }, [kind])
+  // The Shift state of the last key, for R and Shift+R.
+  useEffect(() => {
+    window.addEventListener('keydown', noteShift, true)
+    return () => window.removeEventListener('keydown', noteShift, true)
+  }, [])
   // The tool going away takes its marker with it.
   useEffect(() => () => clearSnapMark(), [])
 
@@ -204,7 +258,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       return
     }
     // During a drag the dot sits on the end the ghost shows; otherwise where a press would land.
-    const at = held ? sizedDrag(kind, held, currentTypedSize()).end : land(point, ctrl.current).at
+    const at = held ? sizedDrag(kind, held, currentTypedSize(), turnRef.current).end : land(point, ctrl.current).at
     dot.position.set(at.x, base + MARKER_Y, at.z)
   })
 
@@ -215,7 +269,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
         {/* Drawn over walls, so the grid point stays visible behind them. */}
         <meshBasicMaterial color={COLOR_POP} transparent depthTest={false} />
       </mesh>
-      {shown ? <Ghost kind={kind} {...shown} /> : null}
+      {shown && laid ? <Ghost kind={kind} {...shown} turn={turn} segments={laid} /> : null}
     </>
   )
 }

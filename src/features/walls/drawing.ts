@@ -10,6 +10,7 @@ import { formatMetres } from './label'
 import { cornerAlong, pointAlong, shortenToLot, type TypedSize } from '../sizes/typedSize'
 import { samePoint } from './planar'
 import { smoothestBend, smoothWall, snapBend, wallSmoothBends } from './smooth'
+import { arcLength, arcOf, closestAlong, pointAt, tangentAt, tangentBulge } from './arc'
 
 export type DrawKind = 'wall' | 'room'
 
@@ -48,7 +49,8 @@ function endOnRay(start: Vec2, pointer: Vec2): Vec2 {
  * is where a room or a free wall ends; a wall on its 45° ray takes an exact catch off the ray, and otherwise
  * keeps the ray lock.
  */
-export function dragEnd(kind: DrawKind, start: Vec2, pointer: Vec2, free = false, caught: Catch | null = null): Vec2 {
+export function dragEnd(kind: DrawKind, start: Vec2, pointer: Vec2, free = false, caught: Catch | null = null, turn = 0): Vec2 {
+  if (kind === 'room' && !isQuarter(turn)) return turnedEnd(start, pointer, turn)
   if (kind === 'room' || free) return caught ? caught.at : snapPoint(pointer)
   return caught?.exact ? caught.at : endOnRay(start, pointer)
 }
@@ -74,13 +76,164 @@ export function roomSegments(start: Vec2, end: Vec2): Segment[] {
 export const segmentsFor = (kind: DrawKind, start: Vec2, end: Vec2): Segment[] =>
   (kind === 'wall' ? wallSegments : roomSegments)(start, end)
 
+/** Whether a turn is a whole number of quarters: such a room is the axis-aligned one drawn since v1 (SPEC v19 rule 1). */
+const isQuarter = (turn: number): boolean => Math.abs(turn % 90) < 1e-9
+
+const dot = (p: Vec2, q: Vec2): number => p.x * q.x + p.z * q.z
+
+/** The two sides of a room turned `turn` degrees (SPEC v19 rule 1): u along its first side, v a quarter turn on from it. */
+export function turnedAxes(turn: number): { u: Vec2; v: Vec2 } {
+  const radians = (turn * Math.PI) / 180
+  return { u: { x: Math.cos(radians), z: Math.sin(radians) }, v: { x: -Math.sin(radians), z: Math.cos(radians) } }
+}
+
+/** The point `a` metres along u and `b` along v from `from`. */
+const offsetAlong = (from: Vec2, u: Vec2, a: number, v: Vec2, b: number): Vec2 => ({
+  x: from.x + u.x * a + v.x * b,
+  z: from.z + u.z * a + v.z * b,
+})
+
+const onLot = (p: Vec2): boolean => Math.abs(p.x) <= LOT_HALF + 1e-9 && Math.abs(p.z) <= LOT_HALF + 1e-9
+
+/** The largest t in [0, 1] with fits(t): fits(0) holds, and a shorter side fits wherever a longer one does. */
+function largestFit(fits: (t: number) => boolean): number {
+  if (fits(1)) return 1
+  let low = 0
+  let high = 1
+  for (let i = 0; i < 60; i++) {
+    const mid = (low + high) / 2
+    if (fits(mid)) low = mid
+    else high = mid
+  }
+  return low
+}
+
+/**
+ * A turned room's sides, shortened along their own axes until all four corners are on the lot (SPEC v19 rule 1).
+ * The press corner is on the lot already; a side is cut, never bent. A side along v shrinks first when it is
+ * too long even with no side along u, since then no side along u could fit.
+ */
+export function fitSides(start: Vec2, u: Vec2, v: Vec2, p: number, q: number): { p: number; q: number } {
+  const fits = (a: number, b: number): boolean =>
+    [offsetAlong(start, u, 0, v, 0), offsetAlong(start, u, a, v, 0), offsetAlong(start, u, a, v, b), offsetAlong(start, u, 0, v, b)].every(onLot)
+  const q0 = fits(0, q) ? q : q * largestFit((t) => fits(0, q * t))
+  const p1 = p * largestFit((t) => fits(p * t, q0))
+  return { p: p1, q: q0 * largestFit((t) => fits(p1, q0 * t)) }
+}
+
+/** A grid step's multiple, rounded to the nanometre as snapToGrid rounds (so 0.1 m steps give 0.3, not 0.30000000000000004). */
+const snapStep = (value: number, step: number): number => Math.round(Math.round(value / step) * step * 1e9) / 1e9 + 0
+
+/**
+ * The far corner of a turned room dragged to `pointer` (SPEC v19 rule 1): each side along u and v runs to the grid
+ * step nearest the pointer's projection, then the sides are fitted to the lot.
+ */
+export function turnedEnd(start: Vec2, pointer: Vec2, turn: number): Vec2 {
+  const { u, v } = turnedAxes(turn)
+  const d = { x: pointer.x - start.x, z: pointer.z - start.z }
+  const step = wallStep()
+  const fit = fitSides(start, u, v, snapStep(dot(d, u), step), snapStep(dot(d, v), step))
+  return clampToLot(offsetAlong(start, u, fit.p, v, fit.q))
+}
+
+/** A turned room with typed sides a along u and b along v (SPEC v19 rule 1), towards the side the drag's end is on. */
+export function turnedSized(start: Vec2, end: Vec2, a: number, b: number, turn: number): Vec2 {
+  const { u, v } = turnedAxes(turn)
+  const d = { x: end.x - start.x, z: end.z - start.z }
+  const fit = fitSides(start, u, v, dot(d, u) < 0 ? -a : a, dot(d, v) < 0 ? -b : b)
+  return clampToLot(offsetAlong(start, u, fit.p, v, fit.q))
+}
+
+/**
+ * A turned room's four sides, wound the way roomSegments winds them: the corners run counter-clockwise in the
+ * turned frame, and a turn is a rotation, so every turn keeps that winding. A quarter turn is roomSegments itself.
+ */
+export function roomSegmentsTurned(start: Vec2, end: Vec2, turn: number): Segment[] {
+  if (isQuarter(turn)) return roomSegments(start, end)
+  const { u, v } = turnedAxes(turn)
+  const d = { x: end.x - start.x, z: end.z - start.z }
+  const [p0, p1] = [Math.min(0, dot(d, u)), Math.max(0, dot(d, u))]
+  const [q0, q1] = [Math.min(0, dot(d, v)), Math.max(0, dot(d, v))]
+  if (p1 - p0 < 1e-9 || q1 - q0 < 1e-9) return []
+  const corners = [offsetAlong(start, u, p0, v, q0), offsetAlong(start, u, p1, v, q0), offsetAlong(start, u, p1, v, q1), offsetAlong(start, u, p0, v, q1)]
+  return corners.map((corner, i) => [corner, corners[(i + 1) % corners.length]])
+}
+
+/** The turn a room starts with when its press corner lies on a straight wall (SPEC v19 rule 1): that wall's direction, folded into [0, 90). */
+export function wallTurnAt(doc: HouseDoc, levelId: Id, at: Vec2): number | null {
+  for (const wall of Object.values(doc.walls)) {
+    if (wall.levelId !== levelId || arcOf(wall) || samePoint(wall.a, wall.b)) continue
+    if (distance(pointAt(wall, closestAlong(wall, at)), at) > TOUCH) continue
+    const degrees = (Math.atan2(wall.b.z - wall.a.z, wall.b.x - wall.a.x) * 180) / Math.PI
+    return (Math.round((((degrees % 90) + 90) % 90) * 1e9) / 1e9) % 90 + 0
+  }
+  return null
+}
+
+/** Within this many metres a wall touches a point, the tolerance of the free-end test. */
+const TOUCH = 0.01
+
+/** Whether another wall on the level runs through or ends at `point`. */
+const meetsOther = (point: Vec2, wall: Wall, walls: readonly Wall[]): boolean =>
+  walls.some((other) => other.id !== wall.id && distance(pointAt(other, closestAlong(other, point)), point) <= TOUCH)
+
+/** A wall's free end and the way the wall heads out of it: the tangent a curve leaves along (SPEC v19 rule 2). */
+export interface FreeEnd {
+  at: Vec2
+  tangent: Vec2
+}
+
+/**
+ * The free end nearest `at` within `radius` (an end no other wall on the level meets), with the tangent its wall
+ * heads out along, or null. A chained curve starts on the arc just laid, so its end is free too.
+ */
+export function freeEndAt(doc: HouseDoc, levelId: Id, at: Vec2, radius: number): FreeEnd | null {
+  const walls = Object.values(doc.walls).filter((wall) => wall.levelId === levelId)
+  let best: FreeEnd | null = null
+  let bestDistance = radius
+  for (const wall of walls) {
+    if (samePoint(wall.a, wall.b)) continue
+    for (const end of ['a', 'b'] as const) {
+      const point = wall[end]
+      const d = distance(point, at)
+      if (d > bestDistance || meetsOther(point, wall, walls)) continue
+      // Out of the b end the wall heads along its tangent there; out of the a end, backwards along its tangent at a.
+      const tangent = end === 'b' ? tangentAt(wall, arcLength(wall)) : tangentAt(wall, 0)
+      best = { at: { ...point }, tangent: end === 'b' ? { ...tangent } : { x: -tangent.x + 0, z: -tangent.z + 0 } }
+      bestDistance = d
+    }
+  }
+  return best
+}
+
+/**
+ * The walls a Curve drag lays (SPEC v19 rule 2): one arc leaving `start` along `tangent`, or null when that arc would
+ * turn more than 180°. A drag that ends where it starts lays nothing.
+ */
+export function curveSegments(start: Vec2, end: Vec2, tangent: Vec2): Segment[] | null {
+  if (samePoint(start, end)) return []
+  const bulge = tangentBulge(start, tangent, end)
+  return bulge === null ? null : [[start, end, bulge]]
+}
+
+/**
+ * What a drag lays (SPEC v19 rules 1, 2): a turned room, a Curve arc from a free wall end, or the straight wall or
+ * room as before. Null when a curve would turn too sharply: nothing is laid.
+ */
+export function layOut(kind: DrawKind, start: Vec2, end: Vec2, turn: number, tangent: Vec2 | null): Segment[] | null {
+  if (kind === 'room') return roomSegmentsTurned(start, end, turn)
+  if (tangent) return curveSegments(start, end, tangent)
+  return wallSegments(start, end)
+}
+
 /**
  * A drag with a typed size (SPEC v14 rule 11): a wall takes `a` along the drag's direction; a room takes `a` along x
  * and `b` (`a` again when none) along z, towards the side the drag's end is on. The end clamps to the lot like any end.
  * Without a size the drag stands.
  */
-export function sizedDrag(kind: DrawKind, drag: { start: Vec2; end: Vec2 }, size: TypedSize | null): { start: Vec2; end: Vec2 } {
+export function sizedDrag(kind: DrawKind, drag: { start: Vec2; end: Vec2 }, size: TypedSize | null, turn = 0): { start: Vec2; end: Vec2 } {
   if (!size) return drag
+  if (kind === 'room' && !isQuarter(turn)) return { start: drag.start, end: turnedSized(drag.start, drag.end, size.a, size.b ?? size.a, turn) }
   if (kind === 'room') return { start: drag.start, end: clampToLot(cornerAlong(drag.start, drag.end, size.a, size.b ?? size.a)) }
   // A wall keeps its direction: a length past the lot edge is shortened along it, not bent to the corner.
   return { start: drag.start, end: shortenToLot(drag.start, pointAlong(drag.start, drag.end, size.a)) }
@@ -89,7 +242,13 @@ export function sizedDrag(kind: DrawKind, drag: { start: Vec2; end: Vec2 }, size
 /** A room side in metres, rounded as the other labels are (2 decimals, no trailing zeros). */
 const side = (metres: number): string => String(Number(Math.abs(metres).toFixed(2)))
 
-export function ghostLabel(kind: DrawKind, start: Vec2, end: Vec2): string {
+export function ghostLabel(kind: DrawKind, start: Vec2, end: Vec2, turn = 0): string {
+  if (kind === 'room' && !isQuarter(turn)) {
+    // The sides along u and v, which are the room's own sizes.
+    const { u, v } = turnedAxes(turn)
+    const d = { x: end.x - start.x, z: end.z - start.z }
+    return `${side(dot(d, u))} × ${side(dot(d, v))} m`
+  }
   if (kind === 'room') return `${side(end.x - start.x)} × ${side(end.z - start.z)} m`
   const length = formatMetres(distance(start, end))
   if (start.x === end.x || start.z === end.z) return length
