@@ -33,6 +33,8 @@ export function reversedWall(wall: Wall, openings: readonly Opening[]): { wall: 
     finish: { left: wall.finish.right, right: wall.finish.left },
   }
   if (wall.band) reversed.band = swapSides(wall.band)
+  // v16: a facade layer stays on its physical face, as the finish does.
+  if (wall.facade) reversed.facade = swapSides(wall.facade)
   // v12: the body stays where it is, and so does each frame's face: left and right swap with the direction.
   if (wall.offset) reversed.offset = -wall.offset
   const otherSide = (o: Opening): Opening =>
@@ -58,10 +60,11 @@ export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } 
   return pieces ?? { error: BLOCKED }
 }
 
-// v12: walls of another thickness, or off their lines differently, stay two walls; v13: so do walls of two bottoms.
+// v12: walls of another thickness, or off their lines differently, stay two walls; v13: so do walls of two bottoms;
+// v16: and walls with other facade layers.
 const sameFields = (p: Wall, q: Wall) =>
-  JSON.stringify([p.finish, p.band ?? null, p.height ?? null, p.heightTo ?? null, wallThickness(p), p.offset ?? 0, p.base ?? 0]) ===
-  JSON.stringify([q.finish, q.band ?? null, q.height ?? null, q.heightTo ?? null, wallThickness(q), q.offset ?? 0, q.base ?? 0])
+  JSON.stringify([p.finish, p.band ?? null, p.height ?? null, p.heightTo ?? null, wallThickness(p), p.offset ?? 0, p.base ?? 0, p.facade ?? null]) ===
+  JSON.stringify([q.finish, q.band ?? null, q.height ?? null, q.heightTo ?? null, wallThickness(q), q.offset ?? 0, q.base ?? 0, q.facade ?? null])
 
 /** Whether two walls meeting end to end at a point continue one line or one circle. */
 function continues(first: Wall, second: Wall): boolean {

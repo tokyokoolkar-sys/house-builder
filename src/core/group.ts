@@ -73,6 +73,28 @@ export interface Clip {
 /** The clip's free shapes; none in a clip that leaves them out. */
 export const clipShapes = (clip: Clip): FreeShape[] => clip.shapes ?? []
 
+/**
+ * v16 (SPEC v16 rule 4): the join a copy of a shape takes. The copies of one join share one new id, made when this is
+ * called; a shape whose join partners are not among `shapes` (the ones being copied) loses its join.
+ */
+export function copiedJoins(shapes: readonly FreeShape[]): (shape: FreeShape) => Id | undefined {
+  const counts = new Map<Id, number>()
+  for (const shape of shapes) if (shape.join !== undefined) counts.set(shape.join, (counts.get(shape.join) ?? 0) + 1)
+  const fresh = new Map<Id, Id>()
+  return (shape) => {
+    if (shape.join === undefined || (counts.get(shape.join) ?? 0) < 2) return undefined
+    if (!fresh.has(shape.join)) fresh.set(shape.join, crypto.randomUUID())
+    return fresh.get(shape.join)
+  }
+}
+
+/** A copy with its join set, or with none when `join` is undefined. */
+export function withJoin<T extends FreeShape>(copy: T, join: Id | undefined): T {
+  if (join === undefined) delete copy.join
+  else copy.join = join
+  return copy
+}
+
 /** The objects in a group, by kind (walls also take their openings). */
 export interface Extracted {
   clip: Clip
@@ -342,6 +364,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   const wallPieces = new Map<Id, Id[]>()
   // Shapes go in before the walls, an attached one on its wall's new id, so that a wall placed after them finds them.
   const shapes: Selection[] = []
+  // v16: a paste or duplicate gives its joins new ids (rule 4); a move keeps them.
+  const joinOf = options.freshIds ? copiedJoins([...clipShapes(clip), ...(clip.attached ?? [])]) : (shape: FreeShape) => shape.join
   for (const original of clipShapes(clip)) {
     if (original.attach && !options.freshIds) {
       // Moved without its wall, it stays on it as it was, or as the heal above re-homed it.
@@ -349,7 +373,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
       shapes.push({ kind: 'shape', id: original.id })
       continue
     }
-    const shape = placedShape({ ...structuredClone(original), id: newId('shape', original.id), levelId: level(original.levelId) }, placement)
+    const shape = withJoin(placedShape({ ...structuredClone(original), id: newId('shape', original.id), levelId: level(original.levelId) }, placement), joinOf(original))
     // A free shape's centre stays on the lot (SPEC v10 Q23); an attached one stands where its wall has it.
     // Its wall is not in the clip (extractGroup sends those in `attached`): moved, it stays on its wall; a copy
     // comes off it, where the original stood (extractGroup wrote that place into it).
@@ -376,7 +400,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     const onWallOriginals = (clip.attached ?? []).filter((s) => s.attach.wallId === original.id)
     const onWallIds = onWallOriginals.map((s) => s.id)
     const onWall = onWallOriginals
-      .map((s): Attached => ({ ...structuredClone(s), id: newId('shape', s.id), levelId: level(s.levelId), attach: { ...s.attach, wallId: id } }))
+      .map((s): Attached => withJoin({ ...structuredClone(s), id: newId('shape', s.id), levelId: level(s.levelId), attach: { ...s.attach, wallId: id } }, joinOf(s)))
     const placed = placeWallShape(wall, openings, onWall, placement)
     for (const o of placed.openings) next.openings[o.id] = o
     for (const s of placed.shapes) next.shapes[s.id] = s
