@@ -17,6 +17,7 @@ import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
 import { stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
+import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
 import { wallBands } from '../../features/walls/joins'
@@ -381,6 +382,22 @@ function bodies(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   return out
 }
 
+/**
+ * v16 rule 15: each run of a facade layer stops the walker as one box, gap + depth deep from its face, from the wall's
+ * bottom to its top (not cut by cut shapes: a known limit). Hidden walls have none.
+ */
+function facadeBlockers(view: HouseDoc): Solid[] {
+  const blockers: Solid[] = []
+  for (const wall of Object.values(view.walls)) {
+    if (isHidden(view, 'wall', wall)) continue
+    const base = levelBase(view, wall.levelId)
+    for (const side of ['left', 'right'] as const) {
+      for (const box of facadeWalkerBoxes(view, wall, side)) blockers.push(solid(box.corners, base + box.y0, base + box.y1))
+    }
+  }
+  return blockers
+}
+
 /** The house as the walker meets it: what stops the body, and what the feet stand on. */
 export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] } {
   const view = houseView(doc)
@@ -405,6 +422,6 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
   blockers.push(...roofs.blockers)
   const walls = wallParts(view, surfaces, cuts)
   surfaces.push(...walls.steps)
-  blockers.push(...walls.blockers, ...bodies(view, cuts))
+  blockers.push(...walls.blockers, ...facadeBlockers(view), ...bodies(view, cuts))
   return { blockers, surfaces }
 }
