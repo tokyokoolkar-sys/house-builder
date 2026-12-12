@@ -3,7 +3,7 @@
 import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_FINISH_KINDS, STAIR_FINISH_KINDS, TRIM_FINISH_KINDS, WALL_FINISH_KINDS } from './constants'
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
 import { useHouse } from './store'
-import type { ColorRef, Finish, HouseDoc, Id, RoofStyle, Side } from './types'
+import type { ColorRef, Finish, HouseDoc, Id, RoofStyle, Side, WallFinish } from './types'
 
 /** A finish as the cards handle it: any family's kind is a string here. */
 export type AnyFinish = Finish<string>
@@ -179,6 +179,12 @@ export const roofEndsPart = (id: Id): FinishPart =>
     (roof, finish) => void (roof.ends = finish as never),
   )
 
+/**
+ * The ceiling's finish until one is picked. One object, never changed: a picker reads its part from the store as a
+ * selector, and a read that returned a new object each time would re-render it without end (React's cached-snapshot error).
+ */
+export const DEFAULT_CEILING_FINISH: WallFinish = DEFAULT_FINISH.wall()
+
 /** v17: a flat ceiling under a pitched roof (SPEC v17 rule 5); its finish is plaster until one is picked. */
 export const roofCeilingPart = (id: Id): FinishPart =>
   part(
@@ -186,7 +192,7 @@ export const roofCeilingPart = (id: Id): FinishPart =>
     'wall',
     WALL_FINISH_KINDS,
     (doc) => own(doc.roofs, id),
-    (roof) => roof.ceilingFinish ?? DEFAULT_FINISH.wall(),
+    (roof) => roof.ceilingFinish ?? DEFAULT_CEILING_FINISH,
     (roof, finish) => void (roof.ceilingFinish = finish as never),
   )
 
