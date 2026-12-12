@@ -938,8 +938,9 @@ describe('persistence', () => {
     const storage = memoryStorage('{oops')
     const stop = initPersistence(storage)
     expect(useHouse.getState().doc).toEqual(emptyDoc())
-    expect(messages()).toEqual(['Saved house could not be read'])
-    expect(storage.setItem).not.toHaveBeenCalled()
+    // Hotfix: the unreadable text is copied aside first (core/parapet.test.ts); the house itself is not written.
+    expect(messages()).toEqual(['Saved house could not be read: a copy was kept'])
+    expect(storage.setItem).not.toHaveBeenCalledWith('house-builder:doc', expect.anything())
     stop()
   })
 

@@ -15,6 +15,7 @@ import {
   PANES_DOWN_MAX,
   LEVEL_GAP_MIN,
   PLATFORM_HEIGHT_MAX,
+  RAILING_BASE_MAX,
   RAILING_MAX,
   RAILING_MIN,
   FURNITURE_HEIGHT_MAX,
@@ -35,6 +36,7 @@ import {
   STAIR_FINISH_KINDS,
   SUNKEN_DEPTH_MAX,
   STORAGE_KEY,
+  UNREADABLE_STORAGE_KEY,
   TRIM_FINISH_KINDS,
   WALL_FINISH_KINDS,
   LOT_HALF,
@@ -157,10 +159,10 @@ function shownFlags(f: Fields, path: string, version: number): { hidden?: true; 
 }
 
 /** v13: a bottom above the floor (wall, column, stair): 0 < base <= PLATFORM_HEIGHT_MAX; 0 is never stored */
-function standing(value: unknown, path: string): number | undefined {
+function standing(value: unknown, path: string, max = PLATFORM_HEIGHT_MAX): number | undefined {
   if (value === undefined) return undefined
   const base = number(value, path)
-  if (base < 0 || base > PLATFORM_HEIGHT_MAX + 1e-9) fail(path, `0 to ${PLATFORM_HEIGHT_MAX} metres`)
+  if (base < 0 || base > max + 1e-9) fail(path, `0 to ${Math.round(max * 1e6) / 1e6} metres`)
   return base === 0 ? undefined : base
 }
 
@@ -820,7 +822,7 @@ function settleShapes(doc: HouseDoc): void {
 }
 
 /** v15 (since v11). A railing whose level is gone is dropped, and one with fewer than 2 points; the rest is read as a column is. */
-function railings(doc: Fields, { levelIds, version }: Context): Record<Id, Railing> {
+function railings(doc: Fields, { levels, levelIds, version }: Context): Record<Id, Railing> {
   const entries = Object.entries(object(doc.railings, 'railings')).flatMap(([key, value]) => {
     const path = `railings.${key}`
     const f = object(value, path)
@@ -828,6 +830,8 @@ function railings(doc: Fields, { levelIds, version }: Context): Record<Id, Raili
     if (typeof f.levelId !== 'string' || !levelIds.has(f.levelId)) return []
     if (!Array.isArray(f.nodes)) fail(`${path}.nodes`, 'a list of points')
     if (f.nodes.length < 2) return []
+    // A parapet on a flat roof stands on the roof's top, above any platform: it may be as high as a roof of its level.
+    const levelHeight = levels.find((l) => l.id === f.levelId)!.height
     const read: Railing = {
       id: key,
       levelId: f.levelId,
@@ -836,7 +840,7 @@ function railings(doc: Fields, { levelIds, version }: Context): Record<Id, Raili
       // A height out of range is pulled back in, as sizes are.
       height: Math.min(RAILING_MAX, Math.max(RAILING_MIN, number(f.height, `${path}.height`))),
       finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
-      ...defined({ base: standing(f.base, `${path}.base`) }),
+      ...defined({ base: standing(f.base, `${path}.base`, RAILING_BASE_MAX(levelHeight)) }),
       ...shownFlags(f, path, version),
     }
     return [[key, read] as const]
@@ -1075,12 +1079,26 @@ type DocStorage = Pick<Storage, 'getItem' | 'setItem'>
  * Loads the saved house, then saves 300 ms after every change.
  * Call once, before the first render. Returns a function that stops saving.
  */
+/**
+ * A saved house this build cannot read is copied aside before anything can save over it; only the first such copy is
+ * kept, so a later unreadable one never replaces it.
+ */
+function keepUnreadable(storage: DocStorage, saved: string): void {
+  try {
+    const kept = storage.getItem(UNREADABLE_STORAGE_KEY)
+    if (kept === null || kept === '') storage.setItem(UNREADABLE_STORAGE_KEY, saved)
+    useUI.getState().toast('Saved house could not be read: a copy was kept')
+  } catch {
+    useUI.getState().toast('Saved house could not be read')
+  }
+}
+
 export function initPersistence(storage: DocStorage): () => void {
   try {
     const saved = storage.getItem(STORAGE_KEY)
     if (saved !== null) {
       const doc = parseDoc(saved)
-      if (doc instanceof Error) useUI.getState().toast('Saved house could not be read')
+      if (doc instanceof Error) keepUnreadable(storage, saved)
       else useHouse.getState().load(doc)
     }
   } catch {
