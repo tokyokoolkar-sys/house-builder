@@ -11,6 +11,7 @@ import { isEditing, useUI } from './ui'
 import { toggleHidden, toggleLocked } from './visibility'
 import { stepElevationSide, togglePlan } from '../features/view/cameraMode'
 import { enterView, leaveView, stepViewSlice } from '../features/view/view'
+import { escapeFreesPointer } from '../scene/walk/pointerLock'
 import { tools } from '../hud/tools'
 
 type KeyPress = Pick<
@@ -178,7 +179,11 @@ function viewKey(key: string, event: KeyPress): void {
   }
   switch (key) {
     case 'v':
+      leaveView()
+      break
     case 'Escape':
+      // v14: in Walk, the Esc that freed the pointer only frees it; the next one leaves (SPEC v14 rule 9).
+      if (ui.cameraMode === 'walk' && escapeFreesPointer()) break
       leaveView()
       break
     case 'PageUp':
