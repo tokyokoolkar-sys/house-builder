@@ -1,0 +1,47 @@
+// A repeat's copies of a join (SPEC v16 rule 17 with a repeat): the members of the repeat that share a join are one union
+// per copy step, each keyed by the copy's virtual id (repeat, step and join), so a copy never unions with the originals
+// or with another step. Pure; the copies' poses are the instanced ones (RepeatLayer: step, then the member's own pose).
+import { Matrix4 } from 'three'
+import { virtualId } from '../../../core/virtual'
+import type { FreeShape, HouseDoc, Id, Repeat, Step3 } from '../../../core/types'
+import { copyCells, cellStep } from '../../repeat/caps'
+import { shapePose } from '../geometry'
+
+export interface RepeatJoinCopy {
+  /** the union's key: the copy's virtual id for this join */
+  key: Id
+  cell: [number, number]
+  step: Step3
+}
+
+export interface RepeatJoin {
+  join: Id
+  /** the repeat's members of the join, two or more */
+  members: FreeShape[]
+  /** one per copy step, in copyCells' order (the original is not among them) */
+  copies: RepeatJoinCopy[]
+}
+
+/** The joins a repeat copies with two or more of their members, solid and free, in the order the members are listed. */
+export function repeatJoins(doc: HouseDoc, repeat: Repeat): RepeatJoin[] {
+  const byJoin = new Map<Id, FreeShape[]>()
+  for (const { kind, id } of repeat.members) {
+    const shape = kind === 'shape' ? doc.shapes[id] : undefined
+    if (!shape || shape.join === undefined || shape.mode !== 'solid' || shape.attach) continue
+    byJoin.set(shape.join, [...(byJoin.get(shape.join) ?? []), shape])
+  }
+  const cells = copyCells(repeat)
+  return [...byJoin]
+    .filter(([, members]) => members.length >= 2)
+    .map(([join, members]) => ({
+      join,
+      members,
+      copies: cells.map(([i, j]) => ({ key: virtualId(repeat.id, i, j, join), cell: [i, j] as [number, number], step: cellStep(repeat, i, j) })),
+    }))
+}
+
+/** A copy's members as world matrices: the step moves each member's own pose, as RepeatLayer places its instanced copies. */
+export function copyPoses(doc: HouseDoc, join: RepeatJoin, copy: RepeatJoinCopy): Matrix4[] {
+  const { x, y, z } = copy.step
+  return join.members.map((member) => new Matrix4().makeTranslation(x, y, z).multiply(shapePose(doc, member)))
+}
