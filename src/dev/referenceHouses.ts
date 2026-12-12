@@ -4,7 +4,7 @@
 // and write each doc to reference/<name>.json.
 import { DEFAULT_FINISH } from '../core/finishes'
 import { emptyDoc } from '../core/doc'
-import { OPENING_PRESETS, ROOF_SLAB_DEFAULT, WALL_HEIGHT } from '../core/constants'
+import { OPENING_PRESETS, ROOF_SLAB_DEFAULT, SHAPE_SIZE_MIN, WALL_HEIGHT } from '../core/constants'
 import type { Facade, FreeShape, HouseDoc, Id, OpeningPreset, RoofStyle, Side, Stair, Vec2 } from '../core/types'
 import { levelBase } from '../core/levels'
 import { freeEdgeRailings } from '../features/railings/railingPlace'
@@ -13,6 +13,8 @@ import { roofSurfaceAt } from '../features/roofs/surface'
 import { stairProblem } from '../features/stairs/stairRules'
 import { arcLength, leftNormalAt } from '../features/walls/arc'
 import { insertWalls, type Segment } from '../features/walls/graph'
+import { fitDormer, newDormer } from '../features/roofs/dormerEdit'
+import { wallPresetShape } from '../features/shapes/wallSnap'
 import { samePoint } from '../features/walls/planar'
 
 let counter = 0
@@ -359,8 +361,70 @@ function v16House(): HouseDoc {
   return doc
 }
 
+/**
+ * v17 (SPEC v17): three small houses on the lot, each showing a v17 feature. The lot is ±12 m, so they sit inside it.
+ * A (10 × 7 m): an inner wall across it, low (1.1 m), and a second low wall (0.9 m) running off the bottom wall to it;
+ * a mansard with a gable dormer on its steep lower slope and a shed dormer on the same slope, nearer the eave; a door,
+ * windows and a niche.
+ * B (8 × 6 m): a gable roof with beams, a gable dormer, and a shelf on the side wall.
+ * C (6 × 5 m): a gable roof with a flat ceiling in wood.
+ */
+function v17House(): HouseDoc {
+  let doc = emptyDoc()
+  const g = doc.levels[0].id
+  // A: the box, then the inner wall and the low wall off the bottom wall (the T junctions split the walls they meet).
+  const a = rect(-11, -6, -1, 1)
+  doc = walls(doc, loop(a), g)
+  doc = walls(doc, [[{ x: -11, z: -2.5 }, { x: -1, z: -2.5 }]], g)
+  doc = walls(doc, [[{ x: -5, z: -6 }, { x: -5, z: -2.5 }]], g)
+  for (const wall of Object.values(doc.walls)) {
+    if (wall.a.z === -2.5 && wall.b.z === -2.5) doc.walls[wall.id].low = 1.1
+    if (wall.a.x === -5 && wall.b.x === -5) doc.walls[wall.id].low = 0.9
+  }
+  const back = wallBetween(doc, g, a[2], a[3])
+  opening(doc, back, 'door', 0.5)
+  opening(doc, wallBetween(doc, g, { x: -5, z: -6 }, { x: -1, z: -6 }), 'windowSmall', 0.5)
+  opening(doc, wallBetween(doc, g, { x: -11, z: -6 }, { x: -11, z: -2.5 }), 'windowTall', 0.5)
+  // A niche in the back wall, its sill at 0.9 m, cut from the inside.
+  const niche = wallPresetShape(doc, { wallId: back, along: 8, y: 1.2, side: insideSide(doc, back), point: { x: -9, z: 0.9 } }, nextId('shape'), 'niche')
+  if (!niche) throw new Error('v17 house A: no niche')
+  doc.shapes[niche.id] = niche
+  // The roof: a mansard, with a gable dormer on the steep lower slope and a shed on the same slope, nearer the eave.
+  const mansard = roof(doc, g, a, 'mansard', 0.1, 70)
+  doc.roofs[mansard] = { ...doc.roofs[mansard], breakHeight: 1.8, pitchDegUpper: 20 }
+  const gable = fitDormer(doc.roofs[mansard], newDormer(doc, doc.roofs[mansard], { x: -6, z: -4.8 }, nextId('dormer')))
+  if (!gable) throw new Error('v17 house A: the gable dormer does not fit')
+  const withGable = { ...doc.roofs[mansard], dormers: [gable] }
+  const shed = fitDormer(withGable, { ...newDormer(doc, withGable, { x: -9, z: -5.7 }, nextId('dormer')), style: 'shed', pitchDeg: 10, width: 1, frontHeight: 0.6 })
+  if (!shed) throw new Error('v17 house A: the shed dormer does not fit')
+  doc.roofs[mansard] = { ...withGable, dormers: [gable, shed] }
+
+  // B: a gable with beams, a gable dormer, and a shelf on its side wall.
+  const b = rect(1, -6, 9, 0)
+  doc = walls(doc, loop(b), g)
+  opening(doc, wallBetween(doc, g, b[0], b[1]), 'windowSmall', 0.5)
+  const side = wallBetween(doc, g, b[1], b[2])
+  const shelf = wallPresetShape(doc, { wallId: side, along: 3, y: 1.2, side: insideSide(doc, side), point: { x: 9, z: -3 } }, nextId('shape'), 'shelf')
+  if (!shelf) throw new Error('v17 house B: no shelf')
+  // The preset's shelf is SHELF.thickness (4 cm), under the 5 cm a saved shape may be; saved shapes load at 5 cm, so this one is 5 cm.
+  doc.shapes[shelf.id] = { ...shelf, size: { ...shelf.size, y: SHAPE_SIZE_MIN } }
+  const beamed = roof(doc, g, b, 'gable', 0.3, 35)
+  doc.roofs[beamed] = { ...doc.roofs[beamed], beams: { spacing: 0.6, size: 0.08, finish: DEFAULT_FINISH.leaf() } }
+  const dormer = fitDormer(doc.roofs[beamed], newDormer(doc, doc.roofs[beamed], { x: 5, z: -4.5 }, nextId('dormer')))
+  if (!dormer) throw new Error('v17 house B: the dormer does not fit')
+  doc.roofs[beamed] = { ...doc.roofs[beamed], dormers: [dormer] }
+
+  // C: a gable with a flat ceiling in wood.
+  const c = rect(1, 2, 7, 7)
+  doc = walls(doc, loop(c), g)
+  opening(doc, wallBetween(doc, g, c[0], c[1]), 'windowSmall', 0.5)
+  const ceiled = roof(doc, g, c, 'gable', 0.3, 35)
+  doc.roofs[ceiled] = { ...doc.roofs[ceiled], ceiling: 'flat', ceilingFinish: { kind: 'wood', color: '#b98a5e' } }
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House() }
 }
