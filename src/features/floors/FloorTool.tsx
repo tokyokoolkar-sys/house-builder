@@ -92,7 +92,7 @@ export function FloorTool() {
   useTypedSize(nodes.length > 0)
   const placeSized = (length: number) => {
     const last = nodes[nodes.length - 1]
-    const at = shortenToLot(last, pointAlong(last, cursor ?? last, length))
+    const at = shortenToLot(useHouse.getState().doc, last, pointAlong(last, cursor ?? last, length))
     if (closesShape(nodes, at)) close()
     else setNodes(addNode(nodes, at))
     clearTypedSize()

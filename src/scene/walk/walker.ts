@@ -1,7 +1,8 @@
 // The walker (SPEC v14 rules 5, 9 and 10): the person whose eyes the Walk camera is. Everything here is pure: plain
 // numbers in, plain numbers out, no three.js objects, so a step can be tested without a scene and runs the same in
 // every frame.
-import { LOT_HALF, RUN_SPEED, STEP_UP, WALK_SPEED, WALKER_HEIGHT, WALKER_RADIUS } from '../../core/constants'
+import { RUN_SPEED, STEP_UP, WALK_SPEED, WALKER_HEIGHT, WALKER_RADIUS } from '../../core/constants'
+import { lotHalf } from '../../core/lot'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { meetings, topUnder, type Solid } from './meets'
 import { pushOut } from './plan'
@@ -38,6 +39,8 @@ export interface WalkInput {
 export interface WalkWorld {
   blockers: Solid[]
   surfaces: Solid[]
+  /** v19: the lot's half-size each way, which the walker keeps inside */
+  half: { x: number; z: number }
 }
 
 /** radians turned per pixel of pointer movement */
@@ -62,7 +65,7 @@ const worlds = new WeakMap<HouseDoc, WalkWorld>()
 export function walkWorld(doc: HouseDoc): WalkWorld {
   let world = worlds.get(doc)
   if (!world) {
-    world = meetings(doc)
+    world = { ...meetings(doc), half: lotHalf(doc) }
     worlds.set(doc, world)
   }
   return world
@@ -107,7 +110,8 @@ function slide(stoppers: readonly Solid[], from: Vec2, to: Vec2): Vec2 {
   return deepest(stoppers, p) && !deepest(stoppers, from) ? from : p
 }
 
-const onLot = (v: number) => Math.max(-(LOT_HALF - WALKER_RADIUS), Math.min(LOT_HALF - WALKER_RADIUS, v))
+/** v inside a lot `half` wide that way, the body's radius in from its edge */
+const onLot = (v: number, half: number) => Math.max(-(half - WALKER_RADIUS), Math.min(half - WALKER_RADIUS, v))
 
 /**
  * One frame of walking, `dt` seconds long (at most 0.1; a non-finite one counts as 0), moved in sub-steps of at most
@@ -141,8 +145,8 @@ export function walkStep(world: WalkWorld, state: WalkState, input: WalkInput, d
       z = moved.z
     }
   }
-  x = onLot(x)
-  z = onLot(z)
+  x = onLot(x, world.half.x)
+  z = onLot(z, world.half.z)
 
   let falling = state.falling
   const top = heightAt(world, x, z, feet + STEP_UP, WALKER_RADIUS)
@@ -166,13 +170,14 @@ const freeAt = (world: WalkWorld, p: Vec2, feet: number) => deepest(stops(world,
  * to 2 m round it. Null off the lot. The yaw is the caller's.
  */
 export function standAt(world: WalkWorld, point: Vec2, below = Infinity): WalkState | null {
-  if (Math.abs(point.x) > LOT_HALF || Math.abs(point.z) > LOT_HALF) return null
+  const { half } = world
+  if (Math.abs(point.x) > half.x || Math.abs(point.z) > half.z) return null
   const stand = (p: Vec2): WalkState | null => {
     const feet = heightAt(world, p.x, p.z, below)
     const y = feet === -Infinity ? 0 : feet
     return freeAt(world, p, y) ? { position: { x: p.x, y, z: p.z }, yaw: 0, pitch: 0, falling: 0 } : null
   }
-  const start = { x: onLot(point.x), z: onLot(point.z) }
+  const start = { x: onLot(point.x, half.x), z: onLot(point.z, half.z) }
   const here = stand(start)
   if (here) return here
   const reach = Math.round(SEARCH_REACH / SEARCH_STEP)
@@ -185,7 +190,7 @@ export function standAt(world: WalkWorld, point: Vec2, below = Infinity): WalkSt
   around.sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z))
   for (const offset of around) {
     const p = { x: start.x + offset.x, z: start.z + offset.z }
-    if (Math.abs(p.x) > LOT_HALF - WALKER_RADIUS || Math.abs(p.z) > LOT_HALF - WALKER_RADIUS) continue
+    if (Math.abs(p.x) > half.x - WALKER_RADIUS || Math.abs(p.z) > half.z - WALKER_RADIUS) continue
     const found = stand(p)
     if (found) return found
   }

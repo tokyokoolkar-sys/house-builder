@@ -357,6 +357,11 @@ const BUILDERS: Record<FurnitureKind, Builder> = {
   bath,
   shower,
   'washing-machine': washingMachine,
+  // v19: plants draw as plain boxes until the plants track builds them
+  shrub: plainBox,
+  'small-tree': plainBox,
+  tree: plainBox,
+  planter: plainBox,
 }
 
 /** the drawn body of a piece of a kind, in its own frame (see massing.ts) */

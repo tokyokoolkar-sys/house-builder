@@ -5,7 +5,7 @@ import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
-import { clampToLot } from '../../core/snap'
+import { clampToLot } from '../../core/lot'
 import { IDENTITY, type Clip } from '../../core/group'
 import { usePlacing } from '../../core/groupActions'
 import { bottomOf, levelBase, useActiveLevel, wallTop } from '../../core/levels'
@@ -213,6 +213,7 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
     // Shift or not, the nearest grid point, or an object caught: with several walls here there is no ray to lock to.
     // The walls that move with the point never catch it (SPEC v11 rule 2).
     const next = clampToLot(
+      current.doc,
       snapPlanPoint({
         point: candidate,
         y: base + top,

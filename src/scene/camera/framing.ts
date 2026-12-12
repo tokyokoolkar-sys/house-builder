@@ -1,6 +1,8 @@
 // The sums behind Plan and Elevation's cameras (SPEC v14 rules 7 and 8): how wide Plan starts, what the whole house
 // takes up, how Elevation frames it from each side, and where its level marks go.
 import { Box3, Vector3 } from 'three'
+import { LOT_DEFAULT } from '../../core/constants'
+import { lotSpan, type HasLot } from '../../core/lot'
 import { bottomOf, hasLevelAbove, levelBase, levelTop, stairRise, wallTop } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Vec2 } from '../../core/types'
@@ -36,14 +38,17 @@ export function orbitWidth(distance: number, fovDeg: number, aspect: number): nu
   return 2 * distance * Math.tan((fovDeg * Math.PI) / 360) * aspect
 }
 
-/** Plan's zoom (pixels per metre) for this width across, held between PLAN_MIN_WIDTH and PLAN_MAX_WIDTH. */
-export function planZoom(widthPx: number, metres: number): number {
-  const [min, max] = planZoomLimits(widthPx)
+/** v19: the most Plan shows across for this lot: PLAN_MAX_WIDTH on the 24 m lot or smaller, growing with a larger one. */
+export const planMaxWidth = (lot: HasLot): number => PLAN_MAX_WIDTH * Math.max(1, lotSpan(lot) / LOT_DEFAULT)
+
+/** Plan's zoom (pixels per metre) for this width across, held between PLAN_MIN_WIDTH and planMaxWidth. */
+export function planZoom(widthPx: number, metres: number, lot: HasLot): number {
+  const [min, max] = planZoomLimits(widthPx, lot)
   return Math.min(max, Math.max(min, widthPx / metres))
 }
 
-/** The zoom range that keeps Plan between PLAN_MIN_WIDTH and PLAN_MAX_WIDTH across. */
-export const planZoomLimits = (widthPx: number): [min: number, max: number] => [widthPx / PLAN_MAX_WIDTH, widthPx / PLAN_MIN_WIDTH]
+/** The zoom range that keeps Plan between PLAN_MIN_WIDTH and planMaxWidth across. */
+export const planZoomLimits = (widthPx: number, lot: HasLot): [min: number, max: number] => [widthPx / planMaxWidth(lot), widthPx / PLAN_MIN_WIDTH]
 
 /** The whole house as a box: every level's walls, roofs, floors, columns, stairs and shapes, from the ground up. */
 export interface HouseBox {

@@ -1,12 +1,12 @@
 // v18: the catalogue as data (SPEC v18 rules 4 and 5): per kind its label, room, default body and limits. A piece stores
 // its own sizes, so changing a row here never redraws an old house; it only changes what the tool places next.
-import { FURNITURE_HEIGHT_MAX, FURNITURE_SIZE_MAX, FURNITURE_SIZE_MIN } from '../../core/constants'
+import { FURNITURE_HEIGHT_MAX, FURNITURE_SIZE_MAX, FURNITURE_SIZE_MIN, TREE_HEIGHT_MAX } from '../../core/constants'
 import { NATURAL } from '../../core/finishes'
 import type { Furniture, FurnitureKind, Id, TrimFinish, Vec2 } from '../../core/types'
 
-export type FurnitureRoom = 'Bedroom' | 'Living' | 'Dining' | 'Kitchen' | 'Bath'
-/** the catalogue's groups, in the order the panel lists them */
-export const FURNITURE_ROOMS: readonly FurnitureRoom[] = ['Bedroom', 'Living', 'Dining', 'Kitchen', 'Bath']
+export type FurnitureRoom = 'Bedroom' | 'Living' | 'Dining' | 'Kitchen' | 'Bath' | 'Outdoor'
+/** the catalogue's groups, in the order the panel lists them; v19: Outdoor holds the plants (SPEC v19 rule 8) */
+export const FURNITURE_ROOMS: readonly FurnitureRoom[] = ['Bedroom', 'Living', 'Dining', 'Kitchen', 'Bath', 'Outdoor']
 
 export type SizeLimits = [min: number, max: number]
 export interface KindInfo {
@@ -26,6 +26,10 @@ export interface KindInfo {
   tuck?: true
   /** comes in a left and a right hand (mirrored) */
   handed?: true
+  /** v19: a plant, for outside (SPEC v19 rule 8): the exceptions to v18's rules are the plants track's */
+  outdoor?: true
+  /** v19: the tallest it may be, metres; absent = FURNITURE_HEIGHT_MAX (the save and the card both stop here) */
+  heightMax?: number
 }
 
 // Beds are 0.45 m to the mattress top with a 1.0 m headboard: the body is the headboard's height.
@@ -63,6 +67,11 @@ export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
   bath: { label: 'Bath', room: 'Bath', width: 1.7, depth: 0.75, height: 0.55, fixed: true },
   shower: { label: 'Shower', room: 'Bath', width: 0.9, depth: 0.9, height: 2, fixed: true },
   'washing-machine': { label: 'Washing machine', room: 'Bath', width: 0.6, depth: 0.6, height: 0.85 },
+  // v19: plants. A tree's body is its canopy's box; trees may grow to TREE_HEIGHT_MAX.
+  shrub: { label: 'Shrub', room: 'Outdoor', width: 0.8, depth: 0.8, height: 0.9, outdoor: true },
+  'small-tree': { label: 'Small tree', room: 'Outdoor', width: 1.5, depth: 1.5, height: 3, outdoor: true, heightMax: TREE_HEIGHT_MAX },
+  tree: { label: 'Tree', room: 'Outdoor', width: 4, depth: 4, height: 6, outdoor: true, heightMax: TREE_HEIGHT_MAX },
+  planter: { label: 'Planter', room: 'Outdoor', width: 0.8, depth: 0.4, height: 0.5, outdoor: true },
 }
 
 /** Every kind of the catalogue, in table order. */
@@ -80,11 +89,14 @@ export function kindInfo(kind: string): KindInfo {
 
 export type FurnitureSize = 'width' | 'depth' | 'height'
 
+/** v19: the tallest a piece of this kind may be (SPEC v19 rule 8): trees TREE_HEIGHT_MAX, the rest FURNITURE_HEIGHT_MAX. */
+export const furnitureHeightMax = (kind: string): number => kindInfo(kind).heightMax ?? FURNITURE_HEIGHT_MAX
+
 /** The range the card allows for one size of a kind: its own limits, else the save's. */
 export function sizeLimits(kind: string, size: FurnitureSize): SizeLimits {
   const own = kindInfo(kind).limits?.[size]
   if (own) return own
-  return [FURNITURE_SIZE_MIN, size === 'height' ? FURNITURE_HEIGHT_MAX : FURNITURE_SIZE_MAX]
+  return [FURNITURE_SIZE_MIN, size === 'height' ? furnitureHeightMax(kind) : FURNITURE_SIZE_MAX]
 }
 
 /** Whether the card may change this size: never on fixed kinds, nor where the limits leave one value. */

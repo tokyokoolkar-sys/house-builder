@@ -8,6 +8,9 @@ import type { Vec2 } from '../../core/types'
 import type { Wall } from '../../core/types'
 import { docWith } from '../walls/testDocs'
 import { addNode, canClose, closesShape, landNode, refusal, snapFloorPoint, wallSnapPoints } from './shape'
+import { LOT_DEFAULT } from '../../core/constants'
+
+const LOT24 = { lot: { w: LOT_DEFAULT, d: LOT_DEFAULT } }
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -17,22 +20,22 @@ describe('snapFloorPoint', () => {
   it('prefers a wall endpoint within the radius over the grid', () => {
     // The grid would give (1, 0); the wall end is 0.28 m away, inside the 0.3 m radius.
     const endpoint = at(1.4, 0.4)
-    expect(snapFloorPoint(at(1.2, 0.2), [endpoint])).toEqual(endpoint)
+    expect(snapFloorPoint(LOT24, at(1.2, 0.2), [endpoint])).toEqual(endpoint)
   })
 
   it('falls back to the grid when the nearest wall end is outside the radius', () => {
     const farEnd = at(1.4, 0.4 + SNAP_RADIUS + 0.05)
-    expect(snapFloorPoint(at(1.2, 0.2), [farEnd])).toEqual(at(1, 0))
+    expect(snapFloorPoint(LOT24, at(1.2, 0.2), [farEnd])).toEqual(at(1, 0))
   })
 
   it('rounds to the shape grid', () => {
     expect(SHAPE_GRID_STEP).toBe(0.5)
-    expect(snapFloorPoint(at(0.74, -0.26), [])).toEqual(at(0.5, -0.5))
-    expect(snapFloorPoint(at(0.76, 1.24), [])).toEqual(at(1, 1.0))
+    expect(snapFloorPoint(LOT24, at(0.74, -0.26), [])).toEqual(at(0.5, -0.5))
+    expect(snapFloorPoint(LOT24, at(0.76, 1.24), [])).toEqual(at(1, 1.0))
   })
 
   it('clamps to the lot', () => {
-    expect(snapFloorPoint(at(15, -20), [])).toEqual(at(12, -12))
+    expect(snapFloorPoint(LOT24, at(15, -20), [])).toEqual(at(12, -12))
   })
 
   describe('with another points size (SPEC v9 Q15)', () => {
@@ -40,14 +43,14 @@ describe('snapFloorPoint', () => {
 
     it('rounds to tenths, cleanly, and to quarters', () => {
       useUI.getState().setGridSizes({ shape: 0.1 })
-      expect(snapFloorPoint(at(0.31, -0.68), [])).toEqual(at(0.3, -0.7))
+      expect(snapFloorPoint(LOT24, at(0.31, -0.68), [])).toEqual(at(0.3, -0.7))
       useUI.getState().setGridSizes({ shape: 0.25 })
-      expect(snapFloorPoint(at(0.31, -0.68), [])).toEqual(at(0.25, -0.75))
+      expect(snapFloorPoint(LOT24, at(0.31, -0.68), [])).toEqual(at(0.25, -0.75))
     })
 
     it('still prefers a wall end within the radius', () => {
       useUI.getState().setGridSizes({ shape: 0.1 })
-      expect(snapFloorPoint(at(1.2, 0.2), [at(1.4, 0.4)])).toEqual(at(1.4, 0.4))
+      expect(snapFloorPoint(LOT24, at(1.2, 0.2), [at(1.4, 0.4)])).toEqual(at(1.4, 0.4))
     })
   })
 })

@@ -1,5 +1,5 @@
 // The steps a repeat takes and the caps on its copies (SPEC v12 rules 2, 3). Pure.
-import { REPEAT_COUNT_MAX, REPEAT_TOTAL_MAX } from '../../core/save'
+import { REPEAT_COUNT_MAX, REPEAT_TOTAL_MAX } from '../../core/constants'
 import type { HouseDoc, Id, Repeat, RepeatMember, Step3 } from '../../core/types'
 import { recordsOf } from '../../core/collections'
 

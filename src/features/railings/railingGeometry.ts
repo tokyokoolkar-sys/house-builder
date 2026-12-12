@@ -2,6 +2,7 @@
 // walker stops at the same segments, so the two always agree. Heights are metres above the railing's base.
 import { GLASS_RAIL_THICKNESS, PARAPET_THICKNESS, RAILING_POST_GAP } from '../../core/constants'
 import type { Railing, Vec2 } from '../../core/types'
+import { builtKind } from './railingKinds'
 
 /** A post is at each node and at least every this many metres between (a bays limit). */
 export const POST_MAX_GAP = 1.0
@@ -43,7 +44,7 @@ export function railingSegments(nodes: readonly Vec2[]): [Vec2, Vec2][] {
 
 /** How thick a railing's kind is, never under MIN_BLOCKER_THICKNESS. */
 export function railingThickness(kind: Railing['kind']): number {
-  const own = kind === 'solid' ? PARAPET_THICKNESS : kind === 'glass' ? GLASS_RAIL_THICKNESS : POST_SIZE
+  const own = builtKind(kind) === 'solid' ? PARAPET_THICKNESS : kind === 'glass' ? GLASS_RAIL_THICKNESS : POST_SIZE
   return Math.max(own, MIN_BLOCKER_THICKNESS)
 }
 
@@ -79,7 +80,7 @@ export function railingBoxes(railing: Pick<Railing, 'nodes' | 'kind' | 'height'>
       const mid = at((from + to) / 2, side)
       return { part, x: mid.x, y: (y0 + y1) / 2, z: mid.z, length: to - from, height: y1 - y0, thickness, yaw: run.yaw }
     }
-    if (railing.kind === 'solid') {
+    if (builtKind(railing.kind) === 'solid') {
       out.push(box('body', 0, run.length, 0, top, PARAPET_THICKNESS))
       continue
     }

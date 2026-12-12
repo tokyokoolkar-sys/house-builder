@@ -58,6 +58,12 @@ export const NATURAL: {
     concrete: '#c8bfae',
     carpet: '#a99f91',
     herringbone: '#be9060',
+    // v19: the ground finishes; plain colours until they get patterns of their own (deck has the oak grain)
+    lawn: '#6e9a4b',
+    gravel: '#cfccc4',
+    paving: '#a89a88',
+    deck: '#a97c52',
+    water: '#4f8fbf',
   },
   roof: {
     shingle: '#9c5b3e',

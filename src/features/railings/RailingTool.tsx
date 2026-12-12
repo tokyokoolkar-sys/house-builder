@@ -11,6 +11,7 @@ import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
+import { useHouse } from '../../core/store'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useGroundPointer } from '../../scene/groundPointer'
@@ -79,7 +80,7 @@ export function RailingTool() {
   useTypedSize(points.length > 0)
   const placeSized = (length: number) => {
     const last = points[points.length - 1]
-    addPoint(shortenToLot(last, pointAlong(last, cursor ?? last, length)))
+    addPoint(shortenToLot(useHouse.getState().doc, last, pointAlong(last, cursor ?? last, length)))
     clearTypedSize()
   }
 

@@ -472,6 +472,8 @@ const FLOOR_PATTERNS: Record<string, Pattern | null> = {
   concrete: { size: FLOOR_SIZE, tile: 1, draw: drawConcreteFloor, headroom: FLOOR_HEADROOM },
   carpet: { size: 256, tile: 1, draw: drawCarpet },
   herringbone: { size: 256, tile: 0.4, draw: drawHerringbone },
+  // v19: ground finishes; lawn, gravel, paving and water are plain colours for now
+  deck: { size: FLOOR_SIZE, tile: 1, draw: drawOak, headroom: FLOOR_HEADROOM },
 }
 
 const ROOF_PATTERNS: Record<string, Pattern | null> = {

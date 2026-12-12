@@ -1,5 +1,5 @@
 // Typed sizes (SPEC v14 rule 11): what the keys a drawing takes mean, as plain metres. Pure, tested.
-import { LOT_HALF } from '../../core/constants'
+import { lotHalf, type HasLot } from '../../core/lot'
 import type { Vec2 } from '../../core/types'
 
 /** A typed size in metres: `a` alone, or `a` by `b` (a room's two sides). */
@@ -74,14 +74,15 @@ export function cornerAlong(start: Vec2, pointer: Vec2, a: number, b: number): V
  * The end of a run from `from` to `to`, shortened along that same line until it is on the lot (SPEC v14 rule 11:
  * a length runs along the drag's direction, so it never bends). `from` is on the lot already.
  */
-export function shortenToLot(from: Vec2, to: Vec2): Vec2 {
+export function shortenToLot(lot: HasLot, from: Vec2, to: Vec2): Vec2 {
+  const half = lotHalf(lot)
   let t = 1
   for (const axis of ['x', 'z'] as const) {
     const d = to[axis] - from[axis]
     if (d === 0) continue
-    const edge = d > 0 ? LOT_HALF : -LOT_HALF
+    const edge = d > 0 ? half[axis] : -half[axis]
     t = Math.min(t, Math.max(0, (edge - from[axis]) / d))
   }
-  const clamp = (v: number) => Math.min(LOT_HALF, Math.max(-LOT_HALF, v))
-  return { x: clamp(from.x + (to.x - from.x) * t), z: clamp(from.z + (to.z - from.z) * t) }
+  const clamp = (v: number, h: number) => Math.min(h, Math.max(-h, v))
+  return { x: clamp(from.x + (to.x - from.x) * t, half.x), z: clamp(from.z + (to.z - from.z) * t, half.z) }
 }

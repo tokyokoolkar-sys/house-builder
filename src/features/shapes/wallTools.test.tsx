@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { Mesh, MeshBasicMaterial, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COLOR_INVALID, COLOR_POP, LOT_HALF } from '../../core/constants'
+import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
 import { handleKeyDown, handleRightClick } from '../../core/keyboard'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
@@ -16,6 +16,9 @@ import { CURVED, resetKnife, useKnife } from './knife/knifeStore'
 import { ShapesLayer } from './ShapesLayer'
 import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
 import { wallSnapBox } from './wallSnap'
+import { LOT_DEFAULT } from '../../core/constants'
+
+const LOT_HALF = LOT_DEFAULT / 2
 
 // drei's Html and Line need a page and a real renderer.
 vi.mock('@react-three/drei', () => ({

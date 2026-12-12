@@ -15,7 +15,6 @@ import { heldToEnds } from '../features/openings/cornerEnd'
 import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
 import { healJoints, placeWall } from '../features/walls/place'
-import { LOT_HALF } from './constants'
 import { rememberCustom } from './finishes'
 import { levelIndex, wallTop } from './levels'
 import type {
@@ -41,6 +40,7 @@ import type {
   Wall,
 } from './types'
 import { recordsOf } from './collections'
+import { onLot } from './lot'
 import { normalDeg } from '../features/furniture/furnitureKinds'
 
 /** What a group holds: whole objects, as stored. The clipboard's text is this, with a header. */
@@ -363,7 +363,6 @@ export interface InsertOptions {
 
 const OFF_LOT = 'Everything must stay on the lot'
 export const QUARTER_ONLY = 'Stairs and square columns turn in quarter turns'
-const onLot = (p: Vec2) => Math.abs(p.x) <= LOT_HALF + 1e-6 && Math.abs(p.z) <= LOT_HALF + 1e-6
 
 /**
  * Puts the clip into the doc at its new place, in one go (SPEC v8 Q10, Q25). Gives the new doc and
@@ -428,7 +427,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     // Its wall is not in the clip (extractGroup sends those in `attached`): moved, it stays on its wall; a copy
     // comes off it, where the original stood (extractGroup wrote that place into it).
     if (shape.attach && options.freshIds) delete shape.attach
-    if (!shape.attach && !onLot(shape.at)) return { error: OFF_LOT }
+    if (!shape.attach && !onLot(doc, shape.at)) return { error: OFF_LOT }
     // Pasted onto a higher level it may stand over the top of the house: it is lowered to it (SPEC v10 Q23).
     shape.lift = Math.min(shape.lift, liftMax(next, shape))
     next.shapes[shape.id] = shape
@@ -474,7 +473,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     for (const original of (clip[kind] ?? []) as HouseDoc[K][Id][]) {
       const one = place({ ...structuredClone(original), id: newId(single as RepeatMember['kind'], original.id), levelId: level(original.levelId) })
       const points = 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
-      if (!points.every(onLot)) return OFF_LOT
+      if (!points.every((p) => onLot(doc, p))) return OFF_LOT
       ;(next[kind] as Record<Id, typeof one>)[one.id] = one
       if (kind === 'rooms') {
         const room = one as RoomFinish
@@ -484,7 +483,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     return null
   }
   const problem =
-    add('floors', (f) => placeOutline(f, placement, [])) ??
+    // v19: a floor's bulges, when it has any, follow its edges as a roof's do.
+    add('floors', (f) => placeOutline(f, placement, f.bulges ? ['bulges'] : [])) ??
     add('voids', (v) => placeOutline(v, placement, [])) ??
     add('roofs', (r) => withDormerIds(placeRoof(r, placement), options.freshIds === true)) ??
     add('columns', (c) => ({ ...c, at: placePoint(c.at, placement) })) ??

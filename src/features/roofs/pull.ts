@@ -1,7 +1,7 @@
 // What the new handles of a selected roof do to it (SPEC v9 Q5, Q6, Q10). Pure: the components turn the pointer
 // into a value, and these say what the roof becomes, or why it cannot be.
-import { LOT_SIZE } from '../../core/constants'
-import { OFF_LOT, onLot, pullOutline, tidy } from '../../core/pullEdge'
+import { lotSpan, onLot, type HasLot } from '../../core/lot'
+import { OFF_LOT, pullOutline, tidy } from '../../core/pullEdge'
 import type { RoofShape } from '../../core/types'
 import { METRE_STEPS, type ValueRule } from '../../scene/arrowMath'
 import { CONE_MESSAGE, closingError } from './draft'
@@ -17,8 +17,8 @@ export const CONE_SMALL_MESSAGE = `A cone needs a radius of at least ${CONE_RADI
  * outline rules are `pullOutline`'s and the lot's, then the roof's own: a gable pulled this way stays a
  * rectangle, since its sides meet at right angles. Overhangs and bulges stay with their edges.
  */
-export function pulledRoof(from: RoofShape, index: number, distance: number): RoofShape | string {
-  const pulled = pullOutline(from.nodes, from.bulges, index, distance)
+export function pulledRoof(from: RoofShape, index: number, distance: number, lot: HasLot): RoofShape | string {
+  const pulled = pullOutline(from.nodes, from.bulges, index, distance, lot)
   if (typeof pulled === 'string') return pulled
   const next: RoofShape = { ...from, nodes: pulled.nodes, bulges: pulled.bulges }
   return closingError(next.nodes, next.style, next.bulges) ?? next
@@ -31,15 +31,15 @@ export function coneRadius(roof: RoofShape): number | null {
 }
 
 /** The pull a cone's radius arrow allows: in as far as the least radius (not at all for a smaller cone), out to the lot's size. */
-export function radiusPullRule(cone: RoofShape): ValueRule {
-  return { min: Math.min(0, CONE_RADIUS_MIN - (coneRadius(cone) ?? 0)), max: LOT_SIZE, ...METRE_STEPS }
+export function radiusPullRule(cone: RoofShape, lot: HasLot): ValueRule {
+  return { min: Math.min(0, CONE_RADIUS_MIN - (coneRadius(cone) ?? 0)), max: lotSpan(lot), ...METRE_STEPS }
 }
 
 /**
  * The cone with its radius grown by `pull` metres (shrunk, when negative), or why it cannot be: every node
  * moves out from the circle's centre by the same factor, and so does every bulge, so it stays a circle.
  */
-export function grownCone(from: RoofShape, pull: number): RoofShape | string {
+export function grownCone(from: RoofShape, pull: number, lot: HasLot): RoofShape | string {
   const circle = drawnStyle(from) === 'cone' ? circleOf(from.nodes, from.bulges) : null
   if (!circle) return CONE_MESSAGE
   if (pull === 0) return from
@@ -48,7 +48,7 @@ export function grownCone(from: RoofShape, pull: number): RoofShape | string {
   const factor = radius / circle.radius
   const { center } = circle
   const nodes = from.nodes.map(({ x, z }) => ({ x: tidy(center.x + (x - center.x) * factor), z: tidy(center.z + (z - center.z) * factor) }))
-  if (!nodes.every(onLot)) return OFF_LOT
+  if (!nodes.every((p) => onLot(lot, p))) return OFF_LOT
   const next: RoofShape = { ...from, nodes, bulges: from.bulges.map((bulge) => tidy(bulge * factor)) }
   return closingError(next.nodes, next.style, next.bulges) ?? next
 }

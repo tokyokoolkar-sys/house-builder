@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { LOT_SIZE } from '../../core/constants'
+import { LOT_DEFAULT } from '../../core/constants'
 import { referenceHouses } from '../../dev/referenceHouses'
 import { groundPieces, holedGeometry, PIT_FLOOR_GAP, pitsOf, type Pit } from './groundPits'
+
+const LOT24 = { lot: { w: LOT_DEFAULT, d: LOT_DEFAULT } }
 
 const square = (x0: number, z0: number, x1: number, z1: number) => [
   { x: x0, z: z0 },
@@ -56,7 +58,7 @@ describe('groundPieces', () => {
 describe('holedGeometry', () => {
   it('has its top face with the pit taken out of the lot', () => {
     const [piece] = groundPieces(0, -0.22, [pit(-0.4)])
-    const positions = holedGeometry(piece).getAttribute('position').array as Float32Array
+    const positions = holedGeometry(piece, LOT24).getAttribute('position').array as Float32Array
     // Top faces lie at y = 0: their area in x, z, half the sum of each triangle's cross product.
     let area = 0
     for (let i = 0; i < positions.length; i += 9) {
@@ -64,7 +66,7 @@ describe('holedGeometry', () => {
       const [ax, az, bx, bz, cx, cz] = [positions[i], positions[i + 2], positions[i + 3], positions[i + 5], positions[i + 6], positions[i + 8]]
       area += Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) / 2
     }
-    const lot = LOT_SIZE * LOT_SIZE
+    const lot = LOT_DEFAULT * LOT_DEFAULT
     // The pit is 2 m square, plus the 2 mm of wall gap all round.
     expect(area).toBeGreaterThan(lot - 4.02)
     expect(area).toBeLessThan(lot - 3.9)
@@ -72,7 +74,7 @@ describe('holedGeometry', () => {
 
   it('has a uv for every corner, across the lot', () => {
     const [piece] = groundPieces(-0.22, -0.5, [pit(-0.4)])
-    const geometry = holedGeometry(piece)
+    const geometry = holedGeometry(piece, LOT24)
     const count = geometry.getAttribute('position').count
     expect(geometry.getAttribute('uv').count).toBe(count)
     const uv = geometry.getAttribute('uv').array as Float32Array

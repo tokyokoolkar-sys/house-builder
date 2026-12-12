@@ -1,7 +1,8 @@
 // Pulling one side of a closed outline out or in (SPEC v9 Q5): the side moves parallel to itself and its two
 // neighbours stretch or shrink along their own lines to meet it. Pure; roofs, floors and voids all use it.
 import { isSimpleOutline, sampleOutline } from '../features/roofs/outline'
-import { LOT_HALF, MIN_SHAPE_NODES } from './constants'
+import { MIN_SHAPE_NODES } from './constants'
+import { onLot, type HasLot } from './lot'
 import { signedArea } from './geometry'
 import type { Vec2 } from './types'
 
@@ -103,9 +104,6 @@ export function pullEdge(
   return isSimpleOutline(moved, newBulges) ? { nodes: moved, bulges: newBulges } : null
 }
 
-/** Whether the point is on the lot; its edge is on it. */
-export const onLot = (p: Vec2): boolean => Math.abs(p.x) <= LOT_HALF + 1e-6 && Math.abs(p.z) <= LOT_HALF + 1e-6
-
 /**
  * `pullEdge` for a drag: the pulled outline, or the reason the pull stops. Only the pulled edge's two ends
  * move, so only they are held to the lot.
@@ -115,8 +113,9 @@ export function pullOutline(
   bulges: readonly number[],
   index: number,
   distance: number,
+  lot: HasLot,
 ): { nodes: Vec2[]; bulges: number[] } | string {
   const pulled = pullEdge(nodes, bulges, index, distance)
   if (!pulled) return PULL_STOPPED
-  return [index, (index + 1) % nodes.length].every((i) => onLot(pulled.nodes[i])) ? pulled : OFF_LOT
+  return [index, (index + 1) % nodes.length].every((i) => onLot(lot, pulled.nodes[i])) ? pulled : OFF_LOT
 }

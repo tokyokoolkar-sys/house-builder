@@ -1,7 +1,7 @@
 // The card of a selected repeat (SPEC v12 rule 3): its directions, spacings and counts, a grid switch, Edit original
 // and Break apart. The card row above it holds Delete. One commit per change.
 import { useMemo } from 'react'
-import { REPEAT_COUNT_MAX } from '../../core/save'
+import { REPEAT_COUNT_MAX } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { Id, Repeat, Step3 } from '../../core/types'
 import { useUI } from '../../core/ui'

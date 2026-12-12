@@ -2,7 +2,7 @@
 // more than 0.5 m off the wall's line it comes away. Pure.
 import { Plane, Vector3, type Ray } from 'three'
 import { bottomOf, levelBase, wallTop } from '../../core/levels'
-import { onLot } from '../../core/pullEdge'
+import { onLot } from '../../core/lot'
 import { snapToGrid } from '../../core/snap'
 import type { FreeShape, HouseDoc, Vec2, Wall } from '../../core/types'
 import { arcLength, arcOf, closestAlong, leftNormalAt, pointAt } from '../walls/arc'
@@ -86,7 +86,7 @@ export function slid(doc: HouseDoc, shape: Attached, grip: SlideGrip, ray: Ray, 
     point = { x: hit.x, z: hit.z }
     if (offLine(wall, point) > DETACH_DISTANCE) {
       const stands = snapToGrid(steep ? { x: point.x + grip.plan.x, z: point.z + grip.plan.z } : point, step)
-      return onLot(stands) ? { ...freed(doc, shape), at: stands } : null
+      return onLot(doc, stands) ? { ...freed(doc, shape), at: stands } : null
     }
   }
 

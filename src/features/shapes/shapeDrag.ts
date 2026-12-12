@@ -3,7 +3,8 @@
 // switch, or a house that changed since the press drops it.
 import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
-import { OFF_LOT, onLot } from '../../core/pullEdge'
+import { onLot } from '../../core/lot'
+import { OFF_LOT } from '../../core/pullEdge'
 import { shapeStep, snapToGrid } from '../../core/snap'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { useHouse } from '../../core/store'
@@ -115,7 +116,8 @@ export function moveShapeTo(point: Vec2, snap?: ShapeSnap): void {
   const dx = at.x - drag.shape.at.x
   const dz = at.z - drag.shape.at.z
   const group = drag.group?.map((member) => (member.id === drag.id ? { ...member, at } : { ...member, at: { x: member.at.x + dx, z: member.at.z + dz } }))
-  if (!onLot(at) || (group && !group.every((member) => onLot(member.at)))) {
+  const { doc } = useHouse.getState()
+  if (!onLot(doc, at) || (group && !group.every((member) => onLot(doc, member.at)))) {
     if (!drag.toasted) useUI.getState().toast(OFF_LOT)
     useShapeDrag.setState({ drag: { ...drag, toasted: true } })
     return

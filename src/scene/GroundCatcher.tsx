@@ -1,10 +1,11 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { Plane, Vector3, type Ray } from 'three'
-import { LOT_HALF } from '../core/constants'
+import { onLot as onTheLot } from '../core/lot'
+import { useHouse } from '../core/store'
 import type { Vec2 } from '../core/types'
 import { groundSubscribers, type GroundSubscriber } from './groundPointer'
 
-// Much wider than the lot: a ray that crosses y = 3 over the lot can reach the
+// Much wider than the lot (v19: the largest is 60 m): a ray that crosses y = 3 over the lot can reach the
 // ground far outside it, and a drag may be released off the lot.
 const CATCHER_SIZE = 400
 /** lets the lot edge itself be picked despite rounding */
@@ -18,7 +19,8 @@ function pointAtHeight(ray: Ray, height: number): Vec2 | null {
   return ray.intersectPlane(plane, hit) ? { x: hit.x, z: hit.z } : null
 }
 
-const onLot = (p: Vec2) => Math.max(Math.abs(p.x), Math.abs(p.z)) <= LOT_HALF + EDGE_SLACK
+// Read at the event: the lot is the doc's (v19).
+const onLot = (p: Vec2) => onTheLot(useHouse.getState().doc, p, EDGE_SLACK)
 
 function dispatch(ray: Ray, visit: (subscriber: GroundSubscriber, point: Vec2) => void): void {
   for (const subscriber of [...groundSubscribers]) {

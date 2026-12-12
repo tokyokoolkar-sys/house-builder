@@ -1,4 +1,4 @@
-import { LOT_HALF, SNAP_RADIUS } from './constants'
+import { SNAP_RADIUS } from './constants'
 import { distance } from './geometry'
 import type { Vec2 } from './types'
 import { useUI } from './ui'
@@ -31,8 +31,4 @@ export function snapToPoints(p: Vec2, points: readonly Vec2[], radius = SNAP_RAD
   return best ? { x: best.x, z: best.z } : null
 }
 
-const clampAxis = (v: number) => Math.min(LOT_HALF, Math.max(-LOT_HALF, v))
-
-export function clampToLot(p: Vec2): Vec2 {
-  return { x: clampAxis(p.x), z: clampAxis(p.z) }
-}
+// v19: clampToLot is core/lot's, given the doc.

@@ -7,7 +7,7 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { heldKeys, startCameraKeys } from '../cameraKeys'
 import { clampOffset, clampTarget, levelFollowStep, planarMove, verticalMove } from '../cameraMove'
-import { MAX_DISTANCE, MAX_POLAR, MIN_DISTANCE, MIN_POLAR } from '../cameraView'
+import { maxDistance, MAX_POLAR, MIN_DISTANCE, MIN_POLAR } from '../cameraView'
 import { orbitHeight } from './orthoRig'
 
 // No LEFT entry and no one-finger touch: those draw and select, never move the camera.
@@ -61,7 +61,7 @@ export function OrbitRig() {
     SCREEN_UP.set(0, 1, 0).applyQuaternion(camera.quaternion)
     const ground = planarMove(keys, VIEW_FORWARD, SCREEN_UP, delta)
     const target = controls.target
-    const lot = clampTarget(target.x + ground.x, target.z + ground.z)
+    const lot = clampTarget(doc, target.x + ground.x, target.z + ground.z)
     const dx = lot.x - target.x
     const dz = lot.z - target.z
 
@@ -91,6 +91,8 @@ export function OrbitRig() {
     }
   })
 
+  // v19: a larger lot lets the camera back off further, to see all of it.
+  const farthest = useHouse((s) => maxDistance(s.doc))
   return (
     <OrbitControls
       ref={controlsRef}
@@ -99,7 +101,7 @@ export function OrbitRig() {
       mouseButtons={MOUSE_BUTTONS}
       touches={TOUCHES}
       minDistance={MIN_DISTANCE}
-      maxDistance={MAX_DISTANCE}
+      maxDistance={farthest}
       // Default 1 is 5% a notch; 2.5 gives 0.95^2.5 = 0.880, about 12%.
       zoomSpeed={2.5}
       // Pan slides along the ground, so the orbit centre stays on it.

@@ -11,7 +11,8 @@ import { houseView } from '../../core/view'
 import { isHidden } from '../../core/visibility'
 import { wallSides } from '../../core/wallFaces'
 import { flushOutline } from '../../features/floors/flush'
-import { LOT_SQUARE, pitsOf } from '../../features/floors/groundPits'
+import { pitsOf } from '../../features/floors/groundPits'
+import { lotSquare } from '../../core/lot'
 import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floors/slab'
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
@@ -84,7 +85,7 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   const cut = (outline: readonly Vec2[], bottom: number, top: number, holes: readonly Vec2[][], rule: CutRule) =>
     cutSolid(solid(outline, bottom, top, holes), cuts, rule)
   const pits = pitsOf(view)
-  const out: Solid[] = [solid(LOT_SQUARE, -LOT_DEPTH, 0, pits.map((pit) => pit.outline))]
+  const out: Solid[] = [solid(lotSquare(view), -LOT_DEPTH, 0, pits.map((pit) => pit.outline))]
   // A pit's floor stays with the lot even when its floor is hidden: the hole is the ground's.
   for (const pit of pits) out.push(solid(pit.outline, -LOT_DEPTH, pit.depth))
   for (const floor of Object.values(view.floors)) {

@@ -1,3 +1,6 @@
+import { LOT_DEFAULT } from '../core/constants'
+import { lotReach } from '../core/lot'
+import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 
 /** Sky and grass: the fill the user signed off for Orbit, Plan and Elevation, where no underside is seen. */
@@ -10,30 +13,36 @@ export const GRASS = '#7f8a62'
 export const INDOOR_GROUND = '#c9bfae'
 export const HEMI_INTENSITY = 1.35
 
-// The shadow camera must cover the lot seen along the sun: its half-diagonal is 17 m.
+// The shadow camera must cover the lot seen along the sun: the 24 m lot's half-diagonal is 17 m. v19: on another lot
+// the extent, the sun's distance and the shadow camera's depth all scale with its half-diagonal (the same on 24 m).
 const SHADOW_EXTENT = 19
+const SUN_AT = [-17, 17, 11] as const
+const SHADOW_FAR = 60
+const DEFAULT_REACH = Math.hypot(LOT_DEFAULT / 2, LOT_DEFAULT / 2)
 
 /** A warm low sun with soft shadows, filled from sky and grass. */
 export function Lights() {
   const walking = useUI((s) => s.cameraMode === 'walk')
+  const scale = useHouse((s) => lotReach(s.doc) / DEFAULT_REACH)
+  const extent = SHADOW_EXTENT * scale
   return (
     <>
       <hemisphereLight args={[SKY, walking ? INDOOR_GROUND : GRASS, HEMI_INTENSITY]} />
       <directionalLight
         color="#ffd4a0"
         intensity={2.5}
-        position={[-17, 17, 11]}
+        position={[SUN_AT[0] * scale, SUN_AT[1] * scale, SUN_AT[2] * scale]}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-radius={5}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
-        shadow-camera-left={-SHADOW_EXTENT}
-        shadow-camera-right={SHADOW_EXTENT}
-        shadow-camera-top={SHADOW_EXTENT}
-        shadow-camera-bottom={-SHADOW_EXTENT}
+        shadow-camera-left={-extent}
+        shadow-camera-right={extent}
+        shadow-camera-top={extent}
+        shadow-camera-bottom={-extent}
         shadow-camera-near={1}
-        shadow-camera-far={60}
+        shadow-camera-far={SHADOW_FAR * scale}
       />
     </>
   )

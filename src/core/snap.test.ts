@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { clampToLot, snapToGrid, snapToPoints } from './snap'
+import { snapToGrid, snapToPoints } from './snap'
+import { clampToLot } from './lot'
+import { LOT_DEFAULT } from './constants'
+
+const LOT24 = { lot: { w: LOT_DEFAULT, d: LOT_DEFAULT } }
 
 describe('snapToGrid', () => {
   it('rounds x and z to the step', () => {
@@ -36,10 +40,10 @@ describe('snapToPoints', () => {
 
 describe('clampToLot', () => {
   it('leaves exactly 12 and -12 alone', () => {
-    expect(clampToLot({ x: 12, z: -12 })).toEqual({ x: 12, z: -12 })
+    expect(clampToLot(LOT24, { x: 12, z: -12 })).toEqual({ x: 12, z: -12 })
   })
 
   it('pulls values beyond the lot back to its edge', () => {
-    expect(clampToLot({ x: 12.001, z: -40 })).toEqual({ x: 12, z: -12 })
+    expect(clampToLot(LOT24, { x: 12.001, z: -40 })).toEqual({ x: 12, z: -12 })
   })
 })

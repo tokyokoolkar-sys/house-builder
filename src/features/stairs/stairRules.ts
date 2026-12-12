@@ -1,9 +1,10 @@
 // The stair rules that need no three.js: where a stair may stand, and what the tool and cards turn input into.
-import { LOT_HALF, STAIR_CLIMB_MIN, STAIR_TREAD, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
+import { STAIR_CLIMB_MIN, STAIR_TREAD, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { wallSides } from '../../core/wallFaces'
 import { pointInPolygon, segmentsIntersect } from '../../core/geometry'
 import { bottomOf, levelAbove, stairClimb, stairRise, wallsOnLevel } from '../../core/levels'
-import { clampToLot, shapeStep, snapToGrid } from '../../core/snap'
+import { clampToLot, onLot, type HasLot } from '../../core/lot'
+import { shapeStep, snapToGrid } from '../../core/snap'
 import { stairFootprint, stairPlan } from '../../core/stairs'
 import type { HouseDoc, Id, Stair, Vec2, Wall } from '../../core/types'
 import { objectSnapAllowed } from '../snapping'
@@ -61,7 +62,7 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   if (rise < STAIR_CLIMB_MIN - EPSILON) return STAIR_NO_ROOM
   if (levelAbove(doc, stair.levelId) && rise > stairClimb(doc, stair.levelId) - bottomOf(stair) + EPSILON) return STAIR_ABOVE_FLOOR
   const footprint = stairFootprint(stair, rise)
-  if (footprint.some((p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > LOT_HALF + EPSILON)) return 'off the lot'
+  if (!footprint.every((p) => onLot(doc, p, EPSILON))) return 'off the lot'
 
   if (Object.values(doc.walls).some((wall) => wall.levelId === stair.levelId && crossesOutline(wall, footprint))) return 'crosses a wall'
   // The hole it cuts in the floor above must be clear of that level's walls (rule 18).
@@ -99,7 +100,7 @@ export function fitAt(
 }
 
 /** Where a pointer puts a stair's foot: the points grid, on the lot. */
-export const snapStairFoot = (point: Vec2): Vec2 => clampToLot(snapToGrid(point, shapeStep()))
+export const snapStairFoot = (lot: HasLot, point: Vec2): Vec2 => clampToLot(lot, snapToGrid(point, shapeStep()))
 
 /** The 90 degree direction nearest to foot→point; the x axis wins a tie, and `last` stays while the two coincide. */
 export function dirToward(foot: Vec2, point: Vec2, last: Stair['dir']): Stair['dir'] {

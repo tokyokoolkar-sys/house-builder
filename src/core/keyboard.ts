@@ -263,6 +263,10 @@ export function handleKeyDown(event: KeyPress): void {
     case 'f':
       if (tools.some((tool) => tool.id === 'furniture')) ui.setTool('furniture')
       break
+    // v19: O picks the site tool (SPEC v19 rule 9).
+    case 'o':
+      if (tools.some((tool) => tool.id === 'site')) ui.setTool('site')
+      break
     case 'Backspace':
       event.preventDefault()
       if (!emitToolKey('Backspace')) deleteTarget()

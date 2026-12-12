@@ -3,7 +3,7 @@
 // places exactly the ghost, as one commit. Mounted only while the tool is active.
 import { useEffect } from 'react'
 import { currentLevel, useActiveLevel } from '../../core/levels'
-import { clampToLot } from '../../core/snap'
+import { clampToLot } from '../../core/lot'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
@@ -33,9 +33,10 @@ function ghostAt(point: Vec2) {
   const kind = useFurnitureTool.getState().picked
   if (!kind) return null
   const levelId = currentLevel().id
-  const { placed, memory } = snapWithTurn(useHouse.getState().doc, levelId, kind, clampToLot(point), free, snap)
+  const { doc } = useHouse.getState()
+  const { placed, memory } = snapWithTurn(doc, levelId, kind, clampToLot(doc, point), free, snap)
   snap = memory
-  return newFurniture(kind, clampToLot(placed.at), levelId, placed.rotationDeg)
+  return newFurniture(kind, clampToLot(doc, placed.at), levelId, placed.rotationDeg)
 }
 
 function showGhost(point: Vec2 | null): void {
