@@ -1,19 +1,23 @@
-// The railing tool (SPEC v15 rule 6): click points along an edge; a double-click or Enter finishes, Esc drops the points,
-// Backspace takes the last one back. Points snap to the corners and edges of the level's floors and flat roofs.
-// Mounted only while the tool is active.
+// The railing tool (SPEC v15 rules 6 and 14): click points along an edge; a double-click or Enter finishes, Esc drops the
+// points, Backspace takes the last one back. A typed length (Wall's keys) puts the next point that far along from the last,
+// towards the cursor. Points snap to what the object snap catches, then to the corners and edges of the level's floors and
+// flat roofs. Mounted only while the tool is active.
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { COLOR_POP } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
-import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { clearSnapMark, useSnapRadius } from '../snapping'
+import { SizeBox } from '../sizes/SizeBox'
+import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
+import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { railingBoxes } from './railingGeometry'
-import { snapRailingPoint } from './railingPlace'
 import { finishRailing } from './railingEdit'
 import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './railingDraft'
+import { railingSnap } from './railingSnap'
 import { useRailingSettings } from './railingSettings'
 
 /** A left click that travelled further than this was a camera drag, not a point. */
@@ -49,44 +53,79 @@ export function RailingTool() {
   const points = useRailingDraft((s) => s.points)
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const active = useActiveLevel()
-  // Ctrl is read from the last pointer move, as the column tool reads it.
+  const radiusAt = useSnapRadius()
+  // Ctrl turns object snapping off; the frame loop has no event, so it reads the last move's.
+  const ctrl = useRef(false)
+  const snap = (point: Vec2, ctrlKey: boolean) =>
+    railingSnap(point, currentLevel().id, { y: active.base, radius: radiusAt(point.x, active.base, point.z), ctrlKey })
+
   const pointer = useGroundPointer(active.base, {
+    onMove: (_point, event) => {
+      ctrl.current = event.nativeEvent.ctrlKey
+    },
     onClick: (point, event) => {
       if (event.delta > CLICK_SLOP_PX) return
-      const levelId = currentLevel().id
+      ctrl.current = event.nativeEvent.ctrlKey
       // The second press of a double-click finishes, at the point the first one set.
       if (event.nativeEvent.detail >= 2) {
         finishRailing(useRailingDraft.getState().points)
         return
       }
-      addPoint(snapRailingPoint(point, useHouse.getState().doc, levelId))
+      addPoint(snap(point, event.nativeEvent.ctrlKey))
     },
   })
 
+  // A typed length places the next point from the last one, towards the cursor (SPEC v14 rule 11).
+  useTypedSize(points.length > 0)
+  const placeSized = (length: number) => {
+    const last = points[points.length - 1]
+    addPoint(shortenToLot(last, pointAlong(last, cursor ?? last, length)))
+    clearTypedSize()
+  }
+
   useToolKey('Enter', () => {
-    if (useRailingDraft.getState().points.length === 0) return false
+    const size = currentTypedSize()
+    if (size && points.length > 0) {
+      placeSized(size.a)
+      return true
+    }
+    if (points.length === 0) return false
     finishRailing(useRailingDraft.getState().points)
     return true
   })
   useToolKey('Escape', () => {
-    if (useRailingDraft.getState().points.length === 0) return false
+    if (sizeKey('Escape')) return true
+    if (points.length === 0) return false
     clearPoints()
     return true
   })
   useToolKey('Backspace', () => {
-    if (useRailingDraft.getState().points.length === 0) return false
+    if (sizeKey('Backspace')) return true
+    if (points.length === 0) return false
     removeLastPoint()
     return true
   })
-  useEffect(() => () => clearPoints(), [])
+  useEffect(() => {
+    return () => {
+      clearPoints()
+      clearSnapMark()
+    }
+  }, [])
 
   // The cursor's spot is read per frame: moves stop at the HUD and off the lot.
   useFrame(() => {
     const point = pointer.current
     const inCanvas = useUI.getState().pointerWorld !== null
-    const next = inCanvas && point ? snapRailingPoint(point, useHouse.getState().doc, currentLevel().id) : null
+    const next = inCanvas && point ? snap(point, ctrl.current) : null
     setCursor((last) => (next === null ? (last === null ? last : null) : last && last.x === next.x && last.z === next.z ? last : next))
   })
 
-  return <Ghost points={points} cursor={cursor} />
+  // The typed length shows where the next point would go: at the cursor, else at the last point.
+  const tip = cursor ?? points.at(-1) ?? null
+  return (
+    <>
+      <Ghost points={points} cursor={cursor} />
+      {tip ? <SizeBox at={tip} y={active.base} /> : null}
+    </>
+  )
 }
