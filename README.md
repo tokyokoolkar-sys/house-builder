@@ -40,7 +40,7 @@ Then open <http://localhost:5190>. Your house is saved in the browser as you wor
 | Right drag | Orbit the camera |
 | Middle drag | Pan |
 | Scroll | Zoom |
-| `T` | Top-down view |
+| `T` | Plan view (flat, from above; again for Orbit) |
 | `W` `A` `S` `D` | Slide the camera across the lot (`Shift` to move faster) |
 | `Q` / `E` | Lower / raise the camera (`Shift` to move faster) |
 | `C` | Cycle wall cutaway |

@@ -10,7 +10,9 @@ export const isLookingMode = (mode: CameraMode): boolean => mode === 'elevation'
 
 /** Switches to this camera mode, entering or leaving View mode with it. The mode already active does nothing. */
 export function chooseCameraMode(mode: CameraMode): void {
-  if (useUI.getState().cameraMode === mode) return
+  const { cameraMode, viewing } = useUI.getState()
+  // Plan pressed in View mode (entered with V from Plan) still leaves View mode.
+  if (cameraMode === mode && !(viewing && !isLookingMode(mode))) return
   if (isLookingMode(mode)) {
     if (!useUI.getState().viewing) enterView()
     // Reference pictures have no View mode, so no looking mode either.

@@ -1,6 +1,7 @@
 // The solid of one wall: v1's boxes where they will do, else prisms.
 import { useEffect, useMemo } from 'react'
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, type Material } from 'three'
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, type Material } from 'three'
+import { PLAN_SECTION_COLOR } from '../../core/constants'
 import { pickData, type PartName } from '../../core/pick'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { Opening, Side, Wall, WallFinish } from '../../core/types'
@@ -30,6 +31,37 @@ export interface WallBodyProps {
   raycast?: Mesh['raycast']
   /** the height above the lot of the group the body is drawn in: given, the cut shapes overlapping it carve it (SPEC v10 Q17) */
   cutY?: number
+  /** v14: Plan cuts this body at `cutHeight`: its cut top is a flat fill in the section colour (SPEC v14 rule 7) */
+  section?: boolean
+}
+
+/** Plan's cut tops: unlit, so the section reads as one flat dark fill whatever the light. */
+const SECTION_MATERIAL = new MeshBasicMaterial({ color: PLAN_SECTION_COLOR })
+// A cap laid over a prism's own top, pulled towards the camera so it wins the depth test there.
+const SECTION_CAP_MATERIAL = new MeshBasicMaterial({ color: PLAN_SECTION_COLOR, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+const SAME_HEIGHT = 1e-6
+const noRaycast = () => null
+
+/** The tops of the prisms that reach the cut, as one flat geometry wound to face up. */
+function sectionCaps(prisms: readonly Prism[], cutHeight: number): BufferGeometry {
+  const positions: number[] = []
+  for (const { corners, top } of prisms) {
+    if (top < cutHeight - SAME_HEIGHT) continue
+    // A fan, as the prism's own top is built.
+    for (let i = 1; i + 1 < corners.length; i++) {
+      for (const corner of [corners[0], corners[i + 1], corners[i]]) positions.push(corner.x, top, corner.z)
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  return geometry
+}
+
+/** Plan's section over a prism-built wall: a cap of its own, so the prisms' shared chalk (ends and top) is left alone. */
+function SectionCaps({ prisms, cutHeight }: { prisms: readonly Prism[]; cutHeight: number }) {
+  const geometry = useMemo(() => sectionCaps(prisms, cutHeight), [prisms, cutHeight])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return <mesh geometry={geometry} material={SECTION_CAP_MATERIAL} raycast={noRaycast} />
 }
 
 // Always passed to the meshes, never left undefined, so that an inert wall can become pickable again.
@@ -97,7 +129,7 @@ function CutPrism({ wall, prism, y, names, mesh }: { wall: Wall; prism: Prism; y
   return <mesh geometry={shown} material={mesh.material} userData={mesh.userData} castShadow={mesh.shadows} receiveShadow={mesh.shadows} raycast={mesh.raycast} />
 }
 
-function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY }: WallBodyProps) {
+function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section }: WallBodyProps) {
   const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor), [wall, openings, cutHeight, ends, floor])
   const { finishes, names } = useMemo(() => {
     const names = prismSurfaces(prisms, marked(wall)).map((surface) => MARKS[surface.finish.color] ?? null)
@@ -122,6 +154,7 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
         receiveShadow={shadows}
         raycast={raycast}
       />
+      {section ? <SectionCaps prisms={prisms} cutHeight={cutHeight} /> : null}
       {cutY === undefined
         ? null
         : // Keyed by place: reshaping the wall must not remount them, which would forget a failed cut and tell it again.
@@ -148,6 +181,8 @@ function boxGeometry({ from, to, bottom, top }: WallBox, thickness: number): Box
 const BOX_SIDE_FACE: Record<Side, number> = { right: 4, left: 5 }
 /** the BoxGeometry face of each reveal (see WallBox.reveal) */
 const REVEAL_FACE: Record<RevealFace, number> = { plus: 0, minus: 1, top: 2, bottom: 3 }
+/** the BoxGeometry face that is the box's top */
+const BOX_TOP_FACE = 2
 
 interface WallBoxMeshProps {
   wall: Wall
@@ -159,14 +194,19 @@ interface WallBoxMeshProps {
   raycast: Mesh['raycast']
   /** see WallBodyProps */
   cutY?: number
+  /** v14: this box's top is Plan's cut (see WallBodyProps) */
+  section?: boolean
 }
 
-function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cutY }: WallBoxMeshProps) {
+function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cutY, section }: WallBoxMeshProps) {
   const { from, to, bottom, top } = box
   const thickness = wallThickness(wall)
   // The faces round a recess wear the finish of the side it opens to, at this height (bands included).
   const faces = faceFinishes(finish)
   for (const [face, side] of Object.entries(box.reveal ?? {}) as [RevealFace, Side][]) faces[REVEAL_FACE[face]] = finish[side]
+  const materials = faces.map(material)
+  // v14: Plan's cut top (the box's +y face) is the section fill; the sides keep their finish.
+  if (section) materials[BOX_TOP_FACE] = SECTION_MATERIAL
   // v12: a body off its line. The left side is the box's -z face, so an offset towards the left is -z.
   const across = -(wall.offset ?? 0)
   const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }, thickness), [from, to, bottom, top, thickness])
@@ -183,7 +223,7 @@ function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cut
     <mesh
       position={[(from + to) / 2, (bottom + top) / 2, across]}
       geometry={shown}
-      material={faces.map(material)}
+      material={materials}
       userData={names ? pickData({ parts: names }) : undefined}
       castShadow={shadows}
       receiveShadow={shadows}
@@ -193,7 +233,7 @@ function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cut
 }
 
 export function WallBody(props: WallBodyProps) {
-  const { wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY } = props
+  const { wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section } = props
   const [atA, atB] = ends
   if (arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
@@ -211,6 +251,7 @@ export function WallBody(props: WallBodyProps) {
           shadows={shadows}
           raycast={raycast}
           cutY={cutY}
+          section={section && box.top >= cutHeight - SAME_HEIGHT}
         />
       ))}
     </group>
@@ -218,7 +259,7 @@ export function WallBody(props: WallBodyProps) {
 }
 
 /** The whole wall up to `cutHeight`, one body for each stretch of height whose ends are cut alike. */
-export function BandedWallBody({ bands, cutHeight, ...props }: Omit<WallBodyProps, 'ends' | 'floor'> & { bands: readonly Band[] }) {
+export function BandedWallBody({ bands, cutHeight, section, ...props }: Omit<WallBodyProps, 'ends' | 'floor'> & { bands: readonly Band[] }) {
   return bands
     .filter((band) => band.bottom < cutHeight)
     .map((band) => (
@@ -228,6 +269,8 @@ export function BandedWallBody({ bands, cutHeight, ...props }: Omit<WallBodyProp
         floor={band.bottom}
         cutHeight={Math.min(cutHeight, band.top)}
         ends={band.ends}
+        // Only the stretch the cut ends is cut; a lower one's top is under the next stretch.
+        section={section && band.top >= cutHeight - SAME_HEIGHT}
       />
     ))
 }

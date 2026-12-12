@@ -66,7 +66,8 @@ export interface Viewing {
   slice: Id
   /** whether roofs are shown */
   roofs: boolean
-  was: { tool: ToolId; activeLevelId: Id; cutaway: CutawayMode; selected: Selection[] }
+  /** v14: `cameraMode` is the editing camera (orbit or plan) to go back to */
+  was: { tool: ToolId; activeLevelId: Id; cutaway: CutawayMode; selected: Selection[]; cameraMode?: CameraMode }
 }
 
 interface UIState {

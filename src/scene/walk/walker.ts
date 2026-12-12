@@ -1,7 +1,10 @@
-// The walker (SPEC v14 rules 5 and 10): the person whose eyes the Walk camera is. Phase A gives the interface; the
-// Walk track gives the behaviour. Everything here is pure: plain numbers in, plain numbers out, no three.js objects,
-// so a step can be tested without a scene and run the same in every frame.
+// The walker (SPEC v14 rules 5, 9 and 10): the person whose eyes the Walk camera is. Everything here is pure: plain
+// numbers in, plain numbers out, no three.js objects, so a step can be tested without a scene and runs the same in
+// every frame.
+import { LOT_HALF, RUN_SPEED, STEP_UP, WALK_SPEED, WALKER_HEIGHT, WALKER_RADIUS } from '../../core/constants'
 import type { HouseDoc, Vec2 } from '../../core/types'
+import { meetings, topUnder, type Solid } from './meets'
+import { pushOut } from './plan'
 
 /** Where the walker is and where it looks. */
 export interface WalkState {
@@ -9,13 +12,13 @@ export interface WalkState {
   position: { x: number; y: number; z: number }
   /** radians round the vertical, 0 looking towards -z (as a camera's yaw) */
   yaw: number
-  /** radians up (+) or down (-); the Walk track keeps it within ±80° (rule 9) */
+  /** radians up (+) or down (-), held within ±80° */
   pitch: number
   /** metres per second downward while falling (9.8 m/s², rule 10); 0 standing */
   falling: number
 }
 
-/** What the walker is told in one frame: the keys held, and how far the mouse (or the right half of a screen) looked. */
+/** What the walker is told in one frame: the keys held, and how far the mouse (or a finger) looked. */
 export interface WalkInput {
   forward: boolean
   back: boolean
@@ -23,44 +26,160 @@ export interface WalkInput {
   right: boolean
   /** Shift: RUN_SPEED in place of WALK_SPEED */
   run: boolean
-  /** radians to turn: dx round the vertical, dy up and down */
+  /** pixels the pointer moved this frame: dx turns round the vertical, dy up and down (LOOK_PER_PIXEL each) */
   look: { dx: number; dy: number }
 }
 
 /**
- * The house as the walker meets it, built once per doc (rule 10). The Walk track fills it: the wall bodies (curved
- * too, at their thickness and bottom/top) with their doors as gaps where the body fits through, columns and solid
- * shapes (never cuts), the surfaces the feet can stand on (the lot and sunken floors, platforms, slabs under rooms and
- * drawn floors, stair treads), and the lot's edge. Hidden objects are left out: they neither show nor stop.
+ * The house as the walker meets it, built once per doc (rule 10): the bodies that stop it (wall bodies as drawn, parted
+ * at doorways; columns; solid shapes; a spiral's post) and the surfaces the feet stand on (the lot and its sunken
+ * floors, platforms and drawn floors, slabs under upper rooms, stair treads and landings). Hidden objects are left out.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- filled by the Walk track
-export interface WalkWorld {}
+export interface WalkWorld {
+  blockers: Solid[]
+  surfaces: Solid[]
+}
 
-/** Track W: what the walker meets in this house. The stub knows nothing, so nothing stops the walker. */
+/** radians turned per pixel of pointer movement */
+export const LOOK_PER_PIXEL = 0.0025
+export const MAX_PITCH = (80 * Math.PI) / 180
+const GRAVITY = 9.8
+/** the longest frame stepped at once: a stalled tab must not throw the walker through a wall */
+const MAX_DT = 0.1
+/** a body this close to a height still counts as on it */
+const FOOT_SLACK = 0.01
+/** how many times a move is pushed out of what it ran into: enough for a corner */
+const SLIDE_PASSES = 3
+/** standAt looks this far round a point inside a body, on a grid this fine */
+const SEARCH_REACH = 2
+const SEARCH_STEP = 0.05
+
+const worlds = new WeakMap<HouseDoc, WalkWorld>()
+
+/** What the walker meets in this house, worked out once per doc. */
 export function walkWorld(doc: HouseDoc): WalkWorld {
-  void doc
-  return {}
+  let world = worlds.get(doc)
+  if (!world) {
+    world = meetings(doc)
+    worlds.set(doc, world)
+  }
+  return world
 }
 
 /**
- * Track W: one frame of walking, `dt` seconds long. Turns by `input.look` (pitch held within ±80°), moves at
- * WALK_SPEED or RUN_SPEED along the yaw, slides along a wall it walks into, steps up at most STEP_UP onto the highest
- * surface under the feet, is stopped by higher ones and the lot's edge, and falls to the next surface down when there
- * is none within STEP_UP. A walker that starts inside a body is pushed to the nearest free point. Pure: a new state.
- * The stub stands still.
+ * The highest surface top under (x, z) that is at most `below` (world metres), or -Infinity with none. With a radius,
+ * under any part of a body that wide: a body stands on a ledge while any of it is over the ledge.
+ */
+export const heightAt = (world: WalkWorld, x: number, z: number, below: number, radius = 0): number =>
+  topUnder(world.surfaces, { x, z }, below, radius)
+
+/** What stops a body with its feet here: bodies in its height, and surfaces too high to step onto (a step too high is a wall). */
+function stops(world: WalkWorld, feet: number): Solid[] {
+  const head = feet + WALKER_HEIGHT
+  const low = feet + FOOT_SLACK
+  return [
+    ...world.blockers.filter((b) => b.bottom < head && b.top > low),
+    ...world.surfaces.filter((s) => s.top > feet + STEP_UP + 1e-9 && s.bottom < head),
+  ]
+}
+
+/** The deepest way out of whatever the body at p overlaps, or null when it is clear. */
+function deepest(stoppers: readonly Solid[], p: Vec2): { x: number; z: number; depth: number } | null {
+  let best: { x: number; z: number; depth: number } | null = null
+  for (const stopper of stoppers) {
+    const out = pushOut(stopper, p, WALKER_RADIUS)
+    if (out && out.depth > 1e-9 && (!best || out.depth > best.depth)) best = out
+  }
+  return best
+}
+
+/** The move from `from` to `to`, with what runs into a body taken off and what runs along it kept. */
+function slide(stoppers: readonly Solid[], from: Vec2, to: Vec2): Vec2 {
+  let p = to
+  for (let pass = 0; pass < SLIDE_PASSES; pass++) {
+    const out = deepest(stoppers, p)
+    if (!out) return p
+    p = { x: p.x + out.x * (out.depth + 1e-6), z: p.z + out.z * (out.depth + 1e-6) }
+  }
+  // Still in something after the passes: stay put, unless the start was no better.
+  return deepest(stoppers, p) && !deepest(stoppers, from) ? from : p
+}
+
+const onLot = (v: number) => Math.max(-(LOT_HALF - WALKER_RADIUS), Math.min(LOT_HALF - WALKER_RADIUS, v))
+
+/**
+ * One frame of walking, `dt` seconds long (at most 0.1): turns by `input.look` (pitch held within ±80°), moves at
+ * WALK_SPEED or RUN_SPEED along the yaw, slides along what it walks into, keeps inside the lot, steps up at most
+ * STEP_UP onto the highest surface under the body and falls (9.8 m/s²) when there is none. Pure: a new state.
  */
 export function walkStep(world: WalkWorld, state: WalkState, input: WalkInput, dt: number): WalkState {
-  void world
-  void input
-  void dt
-  return state
+  const step = Math.min(MAX_DT, Math.max(0, dt))
+  const yaw = state.yaw - input.look.dx * LOOK_PER_PIXEL
+  const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, state.pitch - input.look.dy * LOOK_PER_PIXEL))
+  let feet = state.position.y
+  let { x, z } = state.position
+
+  const ahead = (input.forward ? 1 : 0) - (input.back ? 1 : 0)
+  const aside = (input.right ? 1 : 0) - (input.left ? 1 : 0)
+  if (ahead !== 0 || aside !== 0) {
+    const length = Math.hypot(ahead, aside)
+    const metres = ((input.run ? RUN_SPEED : WALK_SPEED) * step) / length
+    // Yaw 0 looks along -z; right of that is +x.
+    const dx = (-Math.sin(yaw) * ahead + Math.cos(yaw) * aside) * metres
+    const dz = (-Math.cos(yaw) * ahead - Math.sin(yaw) * aside) * metres
+    const moved = slide(stops(world, feet), { x, z }, { x: x + dx, z: z + dz })
+    x = moved.x
+    z = moved.z
+  }
+  x = onLot(x)
+  z = onLot(z)
+
+  let falling = state.falling
+  const top = heightAt(world, x, z, feet + STEP_UP, WALKER_RADIUS)
+  if (top === -Infinity || top >= feet - FOOT_SLACK) {
+    if (top !== -Infinity) feet = top
+    falling = 0
+  } else {
+    falling += GRAVITY * step
+    feet = Math.max(top, feet - falling * step)
+    if (feet === top) falling = 0
+  }
+  return { position: { x, y: feet, z }, yaw, pitch, falling }
 }
 
+/** Whether a body standing with its feet on `feet` at p overlaps nothing that stops it. */
+const freeAt = (world: WalkWorld, p: Vec2, feet: number) => deepest(stops(world, feet), p) === null
+
 /**
- * Track W: where a click on the plan puts the walker (rule 9): its feet on the highest walkable surface under the
- * point, or null when the point is off the lot or inside a body. The stub stands it on the ground, looking along -z.
+ * Where a click puts the walker (rule 9): its feet on the highest surface at the point that is at most `below`
+ * (Infinity: the highest of all); a point inside a body is moved to the nearest free point, searched on a 0.05 m grid up
+ * to 2 m round it. Null off the lot. The yaw is the caller's.
  */
-export function standAt(world: WalkWorld, point: Vec2): WalkState | null {
-  void world
-  return { position: { x: point.x, y: 0, z: point.z }, yaw: 0, pitch: 0, falling: 0 }
+export function standAt(world: WalkWorld, point: Vec2, below = Infinity): WalkState | null {
+  if (Math.abs(point.x) > LOT_HALF || Math.abs(point.z) > LOT_HALF) return null
+  const stand = (p: Vec2): WalkState | null => {
+    const feet = heightAt(world, p.x, p.z, below)
+    const y = feet === -Infinity ? 0 : feet
+    return freeAt(world, p, y) ? { position: { x: p.x, y, z: p.z }, yaw: 0, pitch: 0, falling: 0 } : null
+  }
+  const start = { x: onLot(point.x), z: onLot(point.z) }
+  const here = stand(start)
+  if (here) return here
+  const reach = Math.round(SEARCH_REACH / SEARCH_STEP)
+  const around: Vec2[] = []
+  for (let i = -reach; i <= reach; i++) {
+    for (let j = -reach; j <= reach; j++) {
+      if ((i !== 0 || j !== 0) && Math.hypot(i, j) <= reach) around.push({ x: i * SEARCH_STEP, z: j * SEARCH_STEP })
+    }
+  }
+  around.sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z))
+  for (const offset of around) {
+    const p = { x: start.x + offset.x, z: start.z + offset.z }
+    if (Math.abs(p.x) > LOT_HALF - WALKER_RADIUS || Math.abs(p.z) > LOT_HALF - WALKER_RADIUS) continue
+    const found = stand(p)
+    if (found) return found
+  }
+  // Nowhere free near: stand where clicked, and let walking push it out.
+  const feet = heightAt(world, start.x, start.z, below)
+  return { position: { x: start.x, y: feet === -Infinity ? 0 : feet, z: start.z }, yaw: 0, pitch: 0, falling: 0 }
 }
