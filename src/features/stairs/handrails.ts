@@ -2,7 +2,7 @@
 // frame, as FlightParts turns it: x climbs from the flight's foot, y is up from the stair's base, z is across, +z the
 // climber's right. Landings and spiral posts are not railed yet: a handrail stops at the flights.
 import { HANDRAIL_HEIGHT } from '../../core/constants'
-import type { StairFlight } from '../../core/stairs'
+import type { StairFlight, StairPlan } from '../../core/stairs'
 import type { Stair } from '../../core/types'
 import { flightTreads } from './stairGeometry'
 
@@ -56,4 +56,79 @@ export function flightRails(flight: Pick<StairFlight, 'risers' | 'bottom' | 'top
       ],
     }
   })
+}
+
+/** A spiral's rail is sampled at most this far apart round the post, radians. */
+export const SPIRAL_SAMPLE = (10 * Math.PI) / 180
+
+/** A rail point in the stair's own frame: f and s on plan, y up from the stair's base. */
+export interface RailPoint {
+  f: number
+  y: number
+  s: number
+}
+/**
+ * One handrail, as one polyline the whole way up: "left" and "right" along the flights (the climber's sides, across
+ * the landings too); "outer" and "inner" round a spiral (outer for any handrail, inner for "both"). Posts stand at
+ * each point, from the tread up to the rail.
+ */
+export interface StairRail {
+  side: 'left' | 'right' | 'outer' | 'inner'
+  points: RailPoint[]
+}
+
+/** The flight's point at `along` and across `side`, in the stair's frame (as StairParts and meets place them). */
+function flightPoint(flight: Pick<StairFlight, 'at' | 'along'>, along: number, side: number): RailPoint {
+  const across = { f: -flight.along.s, s: flight.along.f }
+  return {
+    f: flight.at.f + flight.along.f * along + across.f * side,
+    y: 0,
+    s: flight.at.s + flight.along.s * along + across.s * side,
+  }
+}
+
+/**
+ * A stair's handrails in its own frame (SPEC v15 rule 10): each side runs along every flight at HANDRAIL_HEIGHT over
+ * the nosings, and carries on across each landing to the next flight, so an L or U stays one rail. A spiral's rail
+ * follows its outer edge, sampled every SPIRAL_SAMPLE radians, and "both" adds the inner one round the post.
+ */
+export function stairRails(stair: Pick<Stair, 'width' | 'handrail'>, plan: StairPlan): StairRail[] {
+  const sides = handrailSides(stair.handrail)
+  if (sides.length === 0) return []
+  if (plan.spiral) {
+    const { post, radius, treads } = plan.spiral
+    const outer = pathRound(treads, radius - HANDRAIL_INSET)
+    const rails: StairRail[] = [{ side: 'outer', points: outer }]
+    if (stair.handrail === 'both') rails.push({ side: 'inner', points: pathRound(treads, post + HANDRAIL_INSET) })
+    return rails
+  }
+  return sides.map((side) => {
+    const points = plan.flights.flatMap((flight) => {
+      const spans = flightTreads(flight)
+      const first = spans[0]
+      const last = spans[spans.length - 1]
+      const z = sideZ(side, stair.width)
+      const start = { ...flightPoint(flight, first.from, z), y: first.top + HANDRAIL_HEIGHT }
+      const end = { ...flightPoint(flight, last.to, z), y: last.top + HANDRAIL_HEIGHT }
+      return [start, end]
+    })
+    return { side, points }
+  })
+}
+
+/** The rail round a spiral at radius r: a point per tread and sample between, each at its tread's height. */
+function pathRound(treads: { angle: number; top: number }[], r: number): RailPoint[] {
+  const points: RailPoint[] = []
+  treads.forEach((tread, i) => {
+    const next = treads[i + 1]
+    const steps = next ? Math.max(1, Math.ceil(Math.abs(next.angle - tread.angle) / SPIRAL_SAMPLE)) : 1
+    const count = next ? steps : 1
+    for (let k = 0; k < count; k++) {
+      const t = k / steps
+      const angle = tread.angle + (next ? (next.angle - tread.angle) * t : 0)
+      const top = tread.top + (next ? (next.top - tread.top) * t : 0)
+      points.push({ f: r * Math.cos(angle), y: top + HANDRAIL_HEIGHT, s: r * Math.sin(angle) })
+    }
+  })
+  return points
 }

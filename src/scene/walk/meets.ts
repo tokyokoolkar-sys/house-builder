@@ -2,7 +2,7 @@
 // surfaces it stands on, each a flat area on the plan between two heights in world metres. Hidden objects are left out
 // (rule 16): they neither show nor stop. Everything is read from the code that draws the house, so the walker meets
 // exactly what is on screen.
-import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
+import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, levelBase, levelIndex, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
@@ -15,7 +15,7 @@ import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floo
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
-import { flightRails, handrailSides } from '../../features/stairs/handrails'
+import { stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
@@ -108,7 +108,6 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
   const half = stair.width / 2
   // v15: a handrail stops the walker from its treads up to its top, 0.05 wide (rule 11).
   const handrails: Solid[] = []
-  const sides = handrailSides(stair.handrail)
   for (const flight of plan.flights) {
     // Along the flight from its foot, and across it: the flight's own frame, as FlightParts turns it.
     const across = { f: -flight.along.s, s: flight.along.f }
@@ -120,21 +119,27 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
       const tread = world([at(from, -half), at(to, -half), at(to, half), at(from, half)])
       surfaces.push(solid(tread, base + top - TREAD_THICKNESS, base + top))
     }
-    for (const rail of flightRails(flight, stair.width, sides)) {
-      const h = MIN_RAIL / 2
-      const quad = world([
-        at(rail.from.x, rail.from.z - h),
-        at(rail.to.x, rail.to.z - h),
-        at(rail.to.x, rail.to.z + h),
-        at(rail.from.x, rail.from.z + h),
-      ])
-      handrails.push(solid(quad, base + rail.posts[0].y, base + Math.max(rail.from.y, rail.to.y)))
-    }
   }
   if (plan.landing) {
     const { from, to, top } = plan.landing
     const corners = world([from, { f: to.f, s: from.s }, to, { f: from.f, s: to.s }])
     surfaces.push(solid(corners, base + top - LANDING_DEPTH, base + top))
+  }
+  // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11).
+  for (const rail of stairRails(stair, plan)) {
+    const h = MIN_RAIL / 2
+    for (let i = 0; i + 1 < rail.points.length; i++) {
+      const [a, b] = [rail.points[i], rail.points[i + 1]]
+      const length = Math.hypot(b.f - a.f, b.s - a.s) || 1
+      const [nf, ns] = [((-(b.s - a.s)) / length) * h, ((b.f - a.f) / length) * h]
+      const quad = world([
+        { f: a.f + nf, s: a.s + ns },
+        { f: b.f + nf, s: b.s + ns },
+        { f: b.f - nf, s: b.s - ns },
+        { f: a.f - nf, s: a.s - ns },
+      ])
+      handrails.push(solid(quad, base + Math.min(a.y, b.y) - HANDRAIL_HEIGHT, base + Math.max(a.y, b.y)))
+    }
   }
   const blockers: Solid[] = [...handrails]
   if (plan.spiral) {
