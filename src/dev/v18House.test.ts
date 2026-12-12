@@ -10,8 +10,10 @@ describe('the v18 reference house', () => {
   const pieces = Object.values(doc.furniture)
   const kinds = new Set(pieces.map((p) => p.kind))
 
-  it('comes last, after v17', () => {
-    expect(Object.keys(referenceHouses()).at(-1)).toBe('v18')
+  it('comes after v17, and v19 comes after it', () => {
+    const keys = Object.keys(referenceHouses())
+    expect(keys[keys.indexOf('v17') + 1]).toBe('v18')
+    expect(keys.at(-1)).toBe('v19')
   })
 
   it('saves and loads as the same document', () => {

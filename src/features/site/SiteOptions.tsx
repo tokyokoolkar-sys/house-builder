@@ -1,11 +1,14 @@
-// v19: the Site tool's card (SPEC v19 rule 9): the Lot card, and (track S) the quick picks.
+// v19: the Site tool's card (SPEC v19 rule 9): the Lot card, and the quick picks that arm the Floor, Railing and
+// Furniture tools.
 import { useMemo } from 'react'
+import { FURNITURE_KINDS } from '../furniture/furnitureKinds'
 import { LOT_MAX, LOT_MIN, LOT_STEP } from '../../core/constants'
 import { lotOf } from '../../core/lot'
 import { lotFloor } from '../../core/minLot'
 import { useHouse } from '../../core/store'
-import { NumberField, OptionGroup } from '../../hud/controls'
+import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { setLotSize, stepLotSide } from './lotEdit'
+import { armFence, armGround, armPlant, FENCE_PICKS, GROUND_PICKS, PLANT_PICKS } from './quickPicks'
 
 const metres = (value: number) => String(Number(value.toFixed(2)))
 const formatSide = (value: number) => `${metres(value)} m`
@@ -45,12 +48,40 @@ function LotCard() {
   )
 }
 
+/** The quick picks (SPEC v19 rule 9): one row of buttons per group, a press arms its tool. */
+function QuickPicks() {
+  return (
+    <>
+      <OptionGroup label="Ground">
+        {GROUND_PICKS.map(({ kind, label }) => (
+          <OptionButton key={kind} selected={false} onClick={() => armGround(kind)}>
+            {label}
+          </OptionButton>
+        ))}
+      </OptionGroup>
+      <OptionGroup label="Fences">
+        {FENCE_PICKS.map(({ kind, label }) => (
+          <OptionButton key={kind} selected={false} onClick={() => armFence(kind)}>
+            {label}
+          </OptionButton>
+        ))}
+      </OptionGroup>
+      <OptionGroup label="Plants">
+        {PLANT_PICKS.map(({ kind }) => (
+          <OptionButton key={kind} selected={false} onClick={() => armPlant(kind)}>
+            {FURNITURE_KINDS[kind].label}
+          </OptionButton>
+        ))}
+      </OptionGroup>
+    </>
+  )
+}
+
 export function SiteOptions() {
   return (
     <>
       <LotCard />
-      {/* Track S: the quick picks go here (a ground finish arms the Floor tool, a fence kind the Railing tool, the
-          Outdoor group the Furniture tool; SPEC v19 rule 9). */}
+      <QuickPicks />
     </>
   )
 }

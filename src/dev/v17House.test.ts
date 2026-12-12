@@ -13,10 +13,9 @@ describe('the v17 reference house', () => {
   const beamed = roofs.find((r) => r.beams)!
   const ceiled = roofs.find((r) => r.ceiling === 'flat')!
 
-  it('comes right before v18, the last', () => {
+  it('comes right before v18', () => {
     const keys = Object.keys(referenceHouses())
-    expect(keys.at(-2)).toBe('v17')
-    expect(keys.at(-1)).toBe('v18')
+    expect(keys[keys.indexOf('v17') + 1]).toBe('v18')
   })
 
   it('saves and loads as the same document', () => {
