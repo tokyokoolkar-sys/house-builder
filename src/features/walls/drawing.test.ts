@@ -339,3 +339,27 @@ describe('Curve walls (SPEC v19 rule 2)', () => {
     expect(freeEndAt(doc, 'ground', at(4, 3), 0.3)).toEqual({ at: at(4, 3), tangent: at(0, 1) })
   })
 })
+
+describe('quarter-turn tolerance (1e-6°)', () => {
+  it('draws a room turned within the tolerance of a quarter as the axis room', () => {
+    expect(roomSegmentsTurned(at(0, 0), at(4, 3), 90 - 1e-7)).toEqual(roomSegments(at(0, 0), at(4, 3)))
+    expect(roomSegmentsTurned(at(0, 0), at(4, 3), 360 - 1e-7)).toEqual(roomSegments(at(0, 0), at(4, 3)))
+    expect(dragEnd('room', at(0, 0), at(3.2, 1.8), false, null, 270 + 1e-7)).toEqual(at(3, 2))
+  })
+
+  it('still turns a room by a turn outside the tolerance', () => {
+    expect(roomSegmentsTurned(at(0, 0), at(4, 3), 1e-5)).not.toEqual(roomSegments(at(0, 0), at(4, 3)))
+  })
+
+  it('folds a wall within the tolerance of 90° onto 0°', () => {
+    const angle = ((90 - 1e-7) * Math.PI) / 180
+    const doc = docWith({ w1: [0, 0, 10 * Math.cos(angle), 10 * Math.sin(angle)] })
+    expect(wallTurnAt(doc, 'ground', at(0, 0))).toBe(0)
+  })
+
+  it('keeps a wall 1e-5° off 90° as a turn', () => {
+    const angle = ((90 - 1e-5) * Math.PI) / 180
+    const doc = docWith({ w1: [0, 0, 10 * Math.cos(angle), 10 * Math.sin(angle)] })
+    expect(wallTurnAt(doc, 'ground', at(0, 0))).toBeCloseTo(90 - 1e-5, 6)
+  })
+})

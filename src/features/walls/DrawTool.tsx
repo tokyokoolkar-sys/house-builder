@@ -149,8 +149,10 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
   // Where a press at point lands, at the height of this tool's plane.
   const land = (point: Vec2, ctrlKey: boolean) => landOn(point, radiusAt(point.x, base, point.z), base, ctrlKey)
   // A wall on its 45° ray, with no exact catch, shows no marker: the end is not on the caught object.
-  const endAt = (point: Vec2, start: Vec2, free: boolean, ctrlKey: boolean): Vec2 => {
+  // A Curve drag from a free end ends on the grid or an object catch, never on the 45° ray (SPEC v19 rule 2).
+  const endAt = (point: Vec2, start: Vec2, shift: boolean, ctrlKey: boolean): Vec2 => {
     const { caught } = land(point, ctrlKey)
+    const free = shift || tangent.current !== null
     if (kind === 'wall' && !free && !caught?.exact) clearSnapMark()
     return dragEnd(kind, start, point, free, caught, turnRef.current)
   }
