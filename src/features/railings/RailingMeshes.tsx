@@ -13,6 +13,7 @@ import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { railingBoxes, type RailingBox } from './railingGeometry'
+import { useRailingEditDraft } from './railingDrag'
 
 const noRaycast = () => null
 /** the clear glass the openings use */
@@ -113,13 +114,15 @@ const MemoRailing = memo(RailingView, (before, after) => JSON.stringify(before.r
 
 export function RailingMeshes() {
   const railings = useView((v) => v.railings)
+  // A handle's drag is drawn where it has the railing, until release.
+  const edit = useRailingEditDraft((s) => s.edit)
   const tool = useUI((s) => s.tool)
   const selecting = tool === 'select'
   const pickable = selecting || tool === 'measure'
   return (
     <>
       {Object.values(railings).map((railing) => (
-        <MemoRailing key={railing.id} railing={railing} pickable={pickable} selecting={selecting} />
+        <MemoRailing key={railing.id} railing={edit?.railing.id === railing.id ? edit.railing : railing} pickable={pickable} selecting={selecting} />
       ))}
     </>
   )

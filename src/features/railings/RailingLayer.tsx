@@ -1,5 +1,6 @@
-// Renders the railings and, while the railing tool is on, its drawing.
+// Renders the railings, the selected one's handles, and, while the railing tool is on, its drawing.
 import { useUI } from '../../core/ui'
+import { RailingHandles } from './RailingHandles'
 import { RailingMeshes } from './RailingMeshes'
 import { RailingTool } from './RailingTool'
 
@@ -8,6 +9,7 @@ export function RailingLayer() {
   return (
     <>
       <RailingMeshes />
+      {tool === 'select' ? <RailingHandles /> : null}
       {tool === 'railing' ? <RailingTool /> : null}
     </>
   )
