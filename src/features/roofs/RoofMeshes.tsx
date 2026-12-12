@@ -1,5 +1,5 @@
 // The saved roofs. A click selects one in the select tool; otherwise they stay out of the way.
-import { Matrix4, Mesh, type BufferGeometry, type Material } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, type Material } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { hasLevelAbove, useLevelPlace } from '../../core/levels'
@@ -15,7 +15,7 @@ import { uprightFaceUVs } from '../finishes/uv'
 import { edgeSupports } from './edgeSupports'
 import { MAX_PIECES, useCutPieces, type CutPiece } from '../shapes/cut/targets'
 import { useCuttersTouching } from '../shapes/cut/useCut'
-import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, type RaisedRun } from './roofGeometry'
+import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, warnOnce, type RaisedRun } from './roofGeometry'
 import { raisedRuns } from './raised'
 import { roofMaterialsFor } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
@@ -47,9 +47,16 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const holes = useMemo(() => JSON.stringify(dormerFootprints(shown)), [shown])
   // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
   const geometry = useMemo(() => {
-    const built = roofGeometry(shown, top, underLevel, JSON.parse(supports) as number[], JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][])
-    const style = drawnStyle(shown)
-    return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
+    const build = () => {
+      const built = roofGeometry(shown, top, underLevel, JSON.parse(supports) as number[], JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][])
+      const style = drawnStyle(shown)
+      return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
+    }
+    try {
+      return build()
+    } catch (error) {
+      return fallbackGeometry(shown, top, error)
+    }
   }, [shown, top, underLevel, supports, raised, holes])
   useEffect(() => () => geometry.dispose(), [geometry])
   const pieces = useRoofCutPieces(shown, top, underLevel, supports, raised, holes, geometry)
@@ -118,6 +125,31 @@ function CutChunk({ pieces, look }: { pieces: readonly CutPiece[]; look: MeshLoo
   return <mesh geometry={useCutPieces(whole, pieces, IN_PLACE)} {...look} />
 }
 
+/**
+ * The last guard (v17): a roof whose geometry throws is drawn as its plain hip, or as nothing when that throws too, and
+ * the console says so; never an uncaught error that blanks the app.
+ */
+function fallbackGeometry(roof: RoofShape, top: number, error: unknown): BufferGeometry {
+  warnOnce(`Roof ${roof.id} could not be built; it is drawn as a plain hip, or not at all`, error)
+  try {
+    const plain = { ...roof, style: 'hip' as const }
+    delete plain.dormers
+    return roofGeometry(plain, top)
+  } catch {
+    return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(0), 3))
+  }
+}
+
+/** The roof's cut solids, or none (it is drawn uncut) when they cannot be made. */
+function cutPiecesOrNone(...args: Parameters<typeof roofCutPieces>): ReturnType<typeof roofCutPieces> {
+  try {
+    return roofCutPieces(...args)
+  } catch (error) {
+    warnOnce(`Roof ${args[0].id} could not be made into solids for a cut; it is drawn uncut`, error)
+    return []
+  }
+}
+
 /** the roofs stand in the house as they are built: their geometry is in world space */
 const IN_PLACE = new Matrix4()
 
@@ -138,7 +170,7 @@ function useRoofCutPieces(
   const key = `roof:${JSON.stringify(raised === '[]' ? [roof, top, underLevel, supports] : [roof, top, underLevel, supports, raised])}`
   const pieces = useMemo(
     () =>
-      roofCutPieces(roof, geometry, top, JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][]).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
+      cutPiecesOrNone(roof, geometry, top, JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][]).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
         key: `${key}#${i}`,
         solid,
         faceGroup,

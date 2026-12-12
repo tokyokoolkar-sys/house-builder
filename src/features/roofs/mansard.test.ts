@@ -195,7 +195,9 @@ describe('a mansard cut and walked (SPEC v17 rule 11)', () => {
     house.roofs.r = mansard(rect)
     const roof = house.roofs.r
     const pieces = roofCutPieces(roof, roofGeometry(roof, WALL_HEIGHT), WALL_HEIGHT)
-    expect(pieces).toHaveLength(8)
+    // A solid per piece of each face's split (v17 fix pass 2: the triangles cut at the break are not joined again).
+    expect(pieces).toHaveLength(pitchedPiecesOf(roof, WALL_HEIGHT)!.faces.length)
+    expect(pieces.length).toBeGreaterThanOrEqual(8)
     expect(pieces.every((piece) => piece.faceGroup === GABLE_SLOPES)).toBe(true)
     let worst = 0
     let seen = 0

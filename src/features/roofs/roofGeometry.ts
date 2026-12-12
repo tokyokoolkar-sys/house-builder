@@ -467,11 +467,27 @@ const fromRing = (ring: readonly Pair[]): Vec2[] => ring.slice(0, -1).map(([x, z
 function holedSolids(face: SlopeFace, holes: readonly Vec2[][]): Triangle[][] {
   if (!holes.length) return [slopeSolid(face)]
   const subject: Polygon = [asRing(face.polygon)]
-  const touching = holes.filter((hole) => polygonClipping.intersection(subject, [asRing(hole)]).length > 0)
-  if (!touching.length) return [slopeSolid(face)]
-  return polygonClipping
-    .difference(subject, ...touching.map((hole): Polygon => [asRing(hole)]))
-    .map(([outer, ...inner]) => slopeSolid({ ...face, polygon: fromRing(outer) }, inner.map(fromRing)))
+  try {
+    const touching = holes.filter((hole) => polygonClipping.intersection(subject, [asRing(hole)]).length > 0)
+    if (!touching.length) return [slopeSolid(face)]
+    return polygonClipping
+      .difference(subject, ...touching.map((hole): Polygon => [asRing(hole)]))
+      .map(([outer, ...inner]) => slopeSolid({ ...face, polygon: fromRing(outer) }, inner.map(fromRing)))
+  } catch (error) {
+    // The clipper gave up on this slope: it is drawn whole, without the dormers' cut, rather than not at all.
+    warnOnce('A roof slope could not be cut where its dormers stand; it is drawn whole', error)
+    return [slopeSolid(face)]
+  }
+}
+
+/** What the console has been told already, so a redraw does not say it again. */
+const warned = new Set<string>()
+
+/** Tells the console once about something drawn other than it should be (never a blank app). */
+export function warnOnce(message: string, error?: unknown): void {
+  if (warned.has(message)) return
+  warned.add(message)
+  console.warn(message, error)
 }
 
 /**
