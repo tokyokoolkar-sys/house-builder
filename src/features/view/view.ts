@@ -22,7 +22,8 @@ export function enterView(): void {
   const ui = useUI.getState()
   // Reference pictures have no view mode; entering twice would remember view mode's own state.
   if (ui.viewing || refParams()) return
-  const was = { tool: ui.tool, activeLevelId: ui.activeLevelId, cutaway: ui.cutaway, selected: ui.selected }
+  // v14: the editing camera (orbit or plan) comes back on leaving.
+  const was = { tool: ui.tool, activeLevelId: ui.activeLevelId, cutaway: ui.cutaway, selected: ui.selected, cameraMode: ui.cameraMode }
   columnHeight = ui.columnSettings.height
   cancelPlacing()
   // A drag under way is given up, as Escape gives it up.
@@ -58,7 +59,7 @@ export function leaveView(): void {
   // Nothing begun in view mode is carried out of it.
   cancelPlacing()
   const { doc } = useHouse.getState()
-  const { tool, activeLevelId, cutaway, selected } = viewing.was
+  const { tool, activeLevelId, cutaway, selected, cameraMode: editingMode = 'orbit' } = viewing.was
   const kept = selected.filter((one) => stillThere(doc, one))
   // All at once: setTool and setActiveLevel would each clear the selection being restored.
   useUI.setState({
@@ -69,9 +70,11 @@ export function leaveView(): void {
     cutaway,
     selected: kept,
     selection: kept.length === 1 ? kept[0] : null,
-    // v14: the looking modes are View mode's; editing goes back to the orbit view (SPEC v14 rule 6).
-    cameraMode: cameraMode === 'elevation' || cameraMode === 'walk' ? 'orbit' : cameraMode,
+    // v14: the looking modes are View mode's; editing goes back to the camera it had (SPEC v14 rule 6).
+    cameraMode: cameraMode === 'elevation' || cameraMode === 'walk' ? (editingMode === 'plan' ? 'plan' : 'orbit') : cameraMode,
   })
+  // Through the selection's own filter, which drops what was locked or hidden meanwhile (an undo while viewing).
+  useUI.getState().setSelected(kept)
   useUI.getState().setColumnSettings({ height: columnHeight })
 }
 

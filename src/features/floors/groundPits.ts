@@ -3,6 +3,7 @@
 import { BufferAttribute, BufferGeometry } from 'three'
 import { GROUND_LEVEL_ID, LOT_HALF, LOT_SIZE } from '../../core/constants'
 import type { HouseDoc, Vec2 } from '../../core/types'
+import { pointInPolygon } from '../../core/geometry'
 import { flushOutline } from './flush'
 import { grow, slabTriangles } from './slab'
 
@@ -77,4 +78,26 @@ export function holedGeometry(piece: GroundPiece): BufferGeometry {
   geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
   geometry.computeVertexNormals()
   return geometry
+}
+
+/** Inside the polygon or on its edge: the ray test alone counts a point on a +x or +z edge as outside. */
+function onOrInside(p: Vec2, polygon: readonly Vec2[]): boolean {
+  if (pointInPolygon(p, polygon)) return true
+  return polygon.some((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+    return Math.hypot(a.x + t * dx - p.x, a.z + t * dz - p.z) < 1e-6
+  })
+}
+
+/**
+ * The outlines of the sunken floors lying in a room (edges on its walls' line included), which open holes in its
+ * floor (v14 review of v13). A pit that crosses the room's edge is left out: its part in the room stays covered.
+ */
+export function pitsInRoom(doc: HouseDoc, polygon: readonly Vec2[]): Vec2[][] {
+  return pitsOf(doc)
+    .map((pit) => pit.outline)
+    .filter((outline) => outline.every((p) => onOrInside(p, polygon)))
 }
