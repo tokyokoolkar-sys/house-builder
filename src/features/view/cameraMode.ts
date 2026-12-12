@@ -17,7 +17,11 @@ export function chooseCameraMode(mode: CameraMode): void {
     if (!useUI.getState().viewing) enterView()
     // Reference pictures have no View mode, so no looking mode either.
     if (!useUI.getState().viewing) return
-  } else if (useUI.getState().viewing) leaveView()
+  } else if (useUI.getState().viewing) {
+    // One change: leaving View mode straight into the chosen mode, never through the one it would put back.
+    leaveView(mode)
+    return
+  }
   useUI.getState().setCameraMode(mode)
 }
 
@@ -25,8 +29,7 @@ export function chooseCameraMode(mode: CameraMode): void {
 export function togglePlan(): void {
   const { viewing, cameraMode } = useUI.getState()
   if (viewing) {
-    leaveView()
-    chooseCameraMode('plan')
+    leaveView('plan')
     return
   }
   chooseCameraMode(cameraMode === 'plan' ? 'orbit' : 'plan')
