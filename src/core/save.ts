@@ -958,6 +958,16 @@ function readDoc(value: unknown): HouseDoc {
       ...shownFlags(f, path, version),
     }
   })
+  // v17: a low wall is never lower than an opening's head on it; pulled up to its level's height, it is a full wall.
+  for (const opening of Object.values(openings)) {
+    const wall = walls[opening.wallId]
+    if (wall.low === undefined) continue
+    const head = (wall.base ?? 0) + opening.sill + opening.height
+    if (head <= wall.low) continue
+    const level = docLevels.find((l) => l.id === wall.levelId)!
+    if (head >= level.height - 1e-9) delete wall.low
+    else wall.low = Math.round(head * 1e6) / 1e6
+  }
   const parts: Omit<HouseDoc, 'repeats'> = {
     version: 13,
     levels: docLevels,

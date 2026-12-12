@@ -1467,6 +1467,18 @@ describe('parseDoc on a version 13 house (SPEC v17)', () => {
     expect(wall).not.toHaveProperty('toRoof')
   })
 
+  it('pulls a low wall up to the highest opening head on it, and makes it a full wall when that reaches its level', () => {
+    const withOpening = (low: number, sill: number, height: number) => {
+      const raw = house({}, lowWall(low))
+      const [first] = Object.values(raw.openings) as Record<string, unknown>[]
+      return { ...raw, openings: { ...raw.openings, o4: { ...first, id: 'o4', wallId: 'w4', offset: 2, sill, height } } }
+    }
+    // a 2.1 m door on a 1.0 low wall of a 3 m level
+    expect(parsed(withOpening(1, 0, 2.1)).walls.w4.low).toBe(2.1)
+    expect(parsed(withOpening(1, 0.2, 0.6)).walls.w4.low).toBe(1)
+    expect(parsed(withOpening(1, 1, 2)).walls.w4).not.toHaveProperty('low')
+  })
+
   it('drops a dormer of a style other than gable or shed, or one out of its size limits, and keeps the rest', () => {
     const r3 = roof('r3', 'mansard', { dormers: [dormer('d1', 'eyebrow'), dormer('d2', 'gable', { width: 9 }), dormer('d3', 'shed')] })
     expect(parsed(house({ r3 })).roofs.r3.dormers?.map((d) => d.id)).toEqual(['d3'])
