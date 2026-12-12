@@ -7,6 +7,7 @@ import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { pickData } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { Side, TrimFinish, Wall } from '../../core/types'
+import type { PartName } from '../../core/pick'
 import { useUI } from '../../core/ui'
 import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
@@ -48,8 +49,11 @@ function placeOf({ corners, y0, y1 }: FacadeMember) {
   }
 }
 
+/** The brush's name for a side's layer: a member picks its side's part of the wall. */
+const partOf = (side: Side): PartName => (side === 'left' ? 'facadeA' : 'facadeB')
+
 /** Louvres or boards: every member of one side as one instanced draw call. */
-function Instances({ members, finish, raycast }: { members: FacadeMember[]; finish: TrimFinish; raycast: Mesh['raycast'] }) {
+function Instances({ members, finish, part, raycast }: { members: FacadeMember[]; finish: TrimFinish; part: PartName; raycast: Mesh['raycast'] }) {
   const material = useMemo(() => surfaceMaterial('trim', finish), [finish])
   const ref = useRef<InstancedMesh>(null)
   useLayoutEffect(() => {
@@ -63,11 +67,11 @@ function Instances({ members, finish, raycast }: { members: FacadeMember[]; fini
     mesh.computeBoundingSphere()
   }, [members])
   // Keyed by count: an instanced mesh's count cannot change in place.
-  return <instancedMesh key={members.length} ref={ref} args={[UNIT_BOX, material, members.length]} raycast={raycast} />
+  return <instancedMesh key={members.length} ref={ref} args={[UNIT_BOX, material, members.length]} raycast={raycast} userData={pickData({ part })} />
 }
 
 /** One screen panel: its holes are an alpha-tested texture repeated once per spacing. */
-function ScreenPanel({ member, finish, spacing, raycast }: { member: FacadeMember; finish: TrimFinish; spacing: number; raycast: Mesh['raycast'] }) {
+function ScreenPanel({ member, finish, spacing, part, raycast }: { member: FacadeMember; finish: TrimFinish; spacing: number; part: PartName; raycast: Mesh['raycast'] }) {
   const { position, turn, length, height, thickness } = placeOf(member)
   const material = useMemo(() => {
     const base = surfaceMaterial('trim', finish)
@@ -79,7 +83,7 @@ function ScreenPanel({ member, finish, spacing, raycast }: { member: FacadeMembe
   }, [finish, length, height, spacing])
   useLayoutEffect(() => () => material.alphaMap?.dispose(), [material])
   return (
-    <mesh position={position} quaternion={turn} scale={[length, height, thickness]} raycast={raycast} material={material} geometry={UNIT_BOX} />
+    <mesh position={position} quaternion={turn} scale={[length, height, thickness]} raycast={raycast} material={material} geometry={UNIT_BOX} userData={pickData({ part })} />
   )
 }
 
@@ -113,9 +117,9 @@ function WallFacades({ wall }: { wall: Wall }) {
     >
       {layers.map(({ side, layer, members }) => {
         if (members.length === 0) return null
-        if (layer.kind !== 'screen') return <Instances key={side} members={members} finish={layer.finish} raycast={raycast} />
+        if (layer.kind !== 'screen') return <Instances key={side} members={members} finish={layer.finish} part={partOf(side)} raycast={raycast} />
         return members.map((member, i) => (
-          <ScreenPanel key={`${side}:${i}`} member={member} finish={layer.finish} spacing={layer.spacing} raycast={raycast} />
+          <ScreenPanel key={`${side}:${i}`} member={member} finish={layer.finish} spacing={layer.spacing} part={partOf(side)} raycast={raycast} />
         ))
       })}
     </group>

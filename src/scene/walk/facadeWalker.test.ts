@@ -31,6 +31,14 @@ describe('the facade layer as the walker meets it (SPEC v16 rule 15)', () => {
     expect(layerBlockers(doc)).toHaveLength(1)
   })
 
+  it("a screen's box is gap + size deep, its panel's real thickness", () => {
+    const doc = docWith({ w: [0, 0, 4, 0] })
+    doc.walls.w.facade = { left: { ...louvreV, kind: 'screen' } }
+    const [box] = layerBlockers(doc)
+    // size is 0.05 here, so 0.05 + 0.05 = 0.1 beyond the 0.075 face.
+    expect(box.minZ).toBeCloseTo(-(0.075 + 0.1), 6)
+  })
+
   it('the layer box stands gap + depth out from the face, from the wall bottom to its top', () => {
     const doc = docWith({ w: [0, 0, 4, 0] })
     doc.walls.w.facade = { left: louvreV }
