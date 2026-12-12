@@ -59,8 +59,8 @@ function RailingHandle({ railing, name, at, radius, label, drag }: HandleProps) 
   const mesh = useRef<Mesh>(null)
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
-  const held = useRailingEditDraft((s) => s.edit?.handle === handle)
   const handle = `${railing.id}/${name}`
+  const held = useRailingEditDraft((s) => s.edit?.handle === handle)
 
   // The scale is the mesh's own, so what can be picked grows with what is drawn.
   useFrame(({ camera, size }) => {
