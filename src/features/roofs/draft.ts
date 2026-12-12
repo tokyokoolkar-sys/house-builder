@@ -7,6 +7,7 @@ import type { HouseDoc, Id, RoofShape, RoofStyle, Vec2, Wall } from '../../core/
 import { snapPlanPoint, snapTargets, type SnapTarget } from '../snapping'
 import { curveClosestAlong, curvePointAt, roofEdgeSmoothBends, snapBend, wallMidpoint, type Curve } from '../walls'
 import { circleOf, isSimpleOutline, isStraightRectangle } from './outline'
+import { hipFits } from './pitched'
 
 const EPSILON = 1e-9
 
@@ -14,6 +15,10 @@ export const CROSSING_MESSAGE = "A roof can't cross itself"
 export const GABLE_MESSAGE = 'Gable roofs need a rectangle of 4 points'
 export const CONE_MESSAGE = 'Cone roofs need a round outline'
 export const TWO_POINT_MESSAGE = 'A roof of 2 points needs both edges curved'
+export const SHED_MESSAGE = 'Shed roofs need a rectangle of 4 points'
+export const BUTTERFLY_MESSAGE = 'Butterfly roofs need a rectangle of 4 points'
+export const HIP_CURVE_MESSAGE = 'A hip roof needs straight edges'
+export const HIP_MESSAGE = "A hip roof can't be worked out for this outline"
 
 /** A click on the same spot as the last node adds nothing, so the same array comes back. */
 export function addNode(nodes: readonly Vec2[], point: Vec2): Vec2[] {
@@ -46,6 +51,11 @@ export function closingError(nodes: readonly Vec2[], style: RoofStyle, bulges: r
   if (!isSimpleOutline(nodes, bulges)) return CROSSING_MESSAGE
   if (style === 'gable' && !isStraightRectangle(nodes, bulges)) return GABLE_MESSAGE
   if (style === 'cone' && !circleOf(nodes, bulges)) return CONE_MESSAGE
+  // v15 (SPEC rules 13–15): a shed and a butterfly stand on a rectangle as a gable does; a hip on straight edges.
+  if (style === 'shed' && !isStraightRectangle(nodes, bulges)) return SHED_MESSAGE
+  if (style === 'butterfly' && !isStraightRectangle(nodes, bulges)) return BUTTERFLY_MESSAGE
+  if (style === 'hip' && bulges.some((bulge) => bulge !== 0)) return HIP_CURVE_MESSAGE
+  if (style === 'hip' && !hipFits(nodes, bulges)) return HIP_MESSAGE
   return null
 }
 

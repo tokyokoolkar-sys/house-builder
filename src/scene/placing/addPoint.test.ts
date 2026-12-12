@@ -58,6 +58,18 @@ beforeEach(() => {
   useUI.setState({ toasts: [] })
 })
 
+describe('a point on a v15 roof (SPEC v15 rules 13, 14)', () => {
+  it.each([
+    ['shed', 'Shed roofs need exactly 4 points'],
+    ['butterfly', 'Butterfly roofs need exactly 4 points'],
+  ] as const)('is refused on a %s roof', (style, message) => {
+    useHouse.getState().load({ ...house(), roofs: { ...house().roofs, r: roof('r', square, [0, 0, 0, 0], style) } })
+    expect(addShapePoint('roof', 'r', { x: 4.2, z: 1 })).toBe(true)
+    expect(house().roofs.r.nodes).toHaveLength(4)
+    expect(messages()).toContain(message)
+  })
+})
+
 describe('a point on a shape', () => {
   it('goes on a straight roof edge, both halves keeping its overhang, in one undo step', () => {
     expect(addShapePoint('roof', 'flat', { x: 4.2, z: 1 })).toBe(true)

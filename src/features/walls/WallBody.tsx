@@ -14,6 +14,7 @@ import { prismSurfaces, wallPrisms, type Prism, type Surface } from './footprint
 import type { Band, WallEnd } from './joins'
 import { wallRotationY } from './wallMath'
 import { boxesFor, faceFinishes, finishesAt, type RevealFace, type WallBox } from './wallShape'
+import type { TopPoint } from './toRoof'
 
 export interface WallBodyProps {
   wall: Wall
@@ -33,6 +34,8 @@ export interface WallBodyProps {
   cutY?: number
   /** v14: Plan cuts this body at `cutHeight`: its cut top is a flat fill in the section colour (SPEC v14 rule 7) */
   section?: boolean
+  /** v15: an "up to roof" wall's top (raisedTop), drawn instead of the flat one at `cutHeight`; always as prisms */
+  raised?: readonly TopPoint[] | null
 }
 
 /** Plan's cut tops: unlit, so the section reads as one flat dark fill whatever the light. */
@@ -129,8 +132,8 @@ function CutPrism({ wall, prism, y, names, mesh }: { wall: Wall; prism: Prism; y
   return <mesh geometry={shown} material={mesh.material} userData={mesh.userData} castShadow={mesh.shadows} receiveShadow={mesh.shadows} raycast={mesh.raycast} />
 }
 
-function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section }: WallBodyProps) {
-  const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor), [wall, openings, cutHeight, ends, floor])
+function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised }: WallBodyProps) {
+  const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor, raised), [wall, openings, cutHeight, ends, floor, raised])
   const { finishes, names } = useMemo(() => {
     const names = prismSurfaces(prisms, marked(wall)).map((surface) => MARKS[surface.finish.color] ?? null)
     return { finishes: names.map((name) => finishOf(wall, name)), names }
@@ -235,7 +238,7 @@ function WallBoxMesh({ wall, box, finish, material, names, shadows, raycast, cut
 export function WallBody(props: WallBodyProps) {
   const { wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section } = props
   const [atA, atB] = ends
-  if (arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
+  if (props.raised || arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
 
   return (
     <group position={[wall.a.x, 0, wall.a.z]} rotation-y={wallRotationY(wall)}>
@@ -259,10 +262,10 @@ export function WallBody(props: WallBodyProps) {
 }
 
 /** The whole wall up to `cutHeight`, one body for each stretch of height whose ends are cut alike. */
-export function BandedWallBody({ bands, cutHeight, section, ...props }: Omit<WallBodyProps, 'ends' | 'floor'> & { bands: readonly Band[] }) {
+export function BandedWallBody({ bands, cutHeight, section, raised, ...props }: Omit<WallBodyProps, 'ends' | 'floor'> & { bands: readonly Band[] }) {
   return bands
     .filter((band) => band.bottom < cutHeight)
-    .map((band) => (
+    .map((band, i, shown) => (
       <WallBody
         key={band.bottom}
         {...props}
@@ -271,6 +274,8 @@ export function BandedWallBody({ bands, cutHeight, section, ...props }: Omit<Wal
         ends={band.ends}
         // Only the stretch the cut ends is cut; a lower one's top is under the next stretch.
         section={section && band.top >= cutHeight - SAME_HEIGHT}
+        // v15: the top stretch rises to the roof.
+        raised={i === shown.length - 1 && band.top >= cutHeight - SAME_HEIGHT ? raised : undefined}
       />
     ))
 }

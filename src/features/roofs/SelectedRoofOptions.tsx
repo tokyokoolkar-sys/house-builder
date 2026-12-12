@@ -2,7 +2,7 @@
 // is one commit, like an arrow dragged and let go.
 import { roofEndsPart, roofSlopesPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
-import type { RoofShape, RoofStyle } from '../../core/types'
+import type { RoofShape } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
@@ -12,18 +12,15 @@ import { useRoofDraft, selectedEdgeOf } from './roofDraft'
 import { styleFits } from './roofGeometry'
 import { RoofFields } from './RoofFields'
 import { RailingOnFreeEdges } from '../railings/RailingOnFreeEdges'
+import { HighSide } from './HighSide'
+import { ROOF_STYLE_CHOICES } from './styleChoices'
+import { StyleLabel } from './styleIcons'
 import './roofs.css'
 
-const STYLES: { style: RoofStyle; label: string; needs?: string }[] = [
-  { style: 'flat', label: 'Flat' },
-  { style: 'gable', label: 'Gable', needs: 'needs 4 straight edges in a rectangle' },
-  { style: 'cone', label: 'Cone', needs: 'needs a round outline' },
-]
-
-/** Slopes always; ends only where a roof has them (a cone has none). */
+/** Slopes always; ends only where a roof has them (a cone and a hip have none). */
 function finishParts(roof: RoofShape): PickerPart[] {
   const parts: PickerPart[] = [{ key: 'slopes', label: 'Slopes', part: roofSlopesPart(roof.id, roof.style) }]
-  if (roof.style !== 'cone') parts.push({ key: 'ends', label: 'Ends', part: roofEndsPart(roof.id) })
+  if (roof.style !== 'cone' && roof.style !== 'hip') parts.push({ key: 'ends', label: 'Ends', part: roofEndsPart(roof.id) })
   return parts
 }
 
@@ -40,7 +37,7 @@ function Card({ roof }: { roof: RoofShape }) {
   return (
     <>
       <OptionGroup label="Style">
-        {STYLES.map(({ style, label, needs }) => {
+        {ROOF_STYLE_CHOICES.map(({ style, label, needs }) => {
           const fits = styleFits(style, roof.nodes, roof.bulges)
           return (
             <OptionButton
@@ -50,11 +47,12 @@ function Card({ roof }: { roof: RoofShape }) {
               title={fits ? undefined : needs}
               onClick={() => commitRoof('Change roof style', roof, restyled(roof, style))}
             >
-              {label}
+              <StyleLabel style={style} label={label} />
             </OptionButton>
           )
         })}
       </OptionGroup>
+      {roof.style === 'shed' ? <HighSide roof={roof} /> : null}
       <RoofFields
         style={roof.style}
         values={{

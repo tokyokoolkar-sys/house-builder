@@ -25,6 +25,7 @@ import type { RoofShape, RoofStyle } from '../../core/types'
 vi.mock('@react-three/drei', () => ({ Html: () => null, Edges: () => null, Line: () => null }))
 
 const square: Vec2[] = [{ x: -2, z: -2 }, { x: 2, z: -2 }, { x: 2, z: 2 }, { x: -2, z: 2 }]
+const L_PLAN: Vec2[] = [{ x: -3, z: -3 }, { x: 3, z: -3 }, { x: 3, z: -1 }, { x: -1, z: -1 }, { x: -1, z: 3 }, { x: -3, z: 3 }]
 
 function roofOver(style: RoofStyle, patch: Partial<RoofShape> = {}): RoofShape {
   const nodes = style === 'cone' ? [{ x: -2, z: 0 }, { x: 2, z: 0 }] : square
@@ -46,6 +47,12 @@ describe('a roof as the solids a cut needs (SPEC v14 rule 17)', () => {
     ['gable with uneven pitches', roofOver('gable', { pitchDegB: 50 })],
     ['cone', roofOver('cone')],
     ['flat with a curved edge', roofOver('flat', { bulges: [0, 1, 0, 0] })],
+    // v15 (SPEC v15 rule 16)
+    ['shed', roofOver('shed', { highEdge: 1 })],
+    ['butterfly with uneven pitches', roofOver('butterfly', { pitchDeg: 20, pitchDegB: 40 })],
+    ['hip', roofOver('hip')],
+    ['hip with uneven overhangs', roofOver('hip', { overhangs: [0, 0.5, 0.2, 0.3] })],
+    ['hip on an L', roofOver('hip', { nodes: L_PLAN, bulges: L_PLAN.map(() => 0), overhangs: L_PLAN.map(() => 0.3) })],
   ])('makes every piece of a %s roof a closed solid', (_, roof) => {
     const drawn = roofGeometry(roof)
     for (const { solid } of roofCutPieces(roof, drawn)) {
@@ -64,6 +71,15 @@ describe('a roof as the solids a cut needs (SPEC v14 rule 17)', () => {
       [GABLE_ENDS, GABLE_END_CLOSING],
       [GABLE_ENDS, GABLE_END_CLOSING],
     ])
+  })
+
+  it('closes what is left of a gable end that an "up to roof" wall partly takes (SPEC v15 rule 19)', () => {
+    const roof = roofOver('gable')
+    // The ridge runs along x; the end on x = 2 loses its first half.
+    const raised = [[{ x: 2, z: -2 }, { x: 2, z: 0 }]] as const
+    const pieces = roofCutPieces(roof, roofGeometry(roof, undefined, false, undefined, raised), undefined, raised)
+    expect(pieces.length).toBeGreaterThanOrEqual(4)
+    for (const { solid } of pieces) expect(solidInfo(solid)).not.toBeInstanceOf(Error)
   })
 
   it('cuts every roof of the reference houses as a closed solid', () => {

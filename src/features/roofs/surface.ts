@@ -7,7 +7,8 @@ import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
 import { edgeSupports } from './edgeSupports'
 import { circleOf, offsetOutline } from './outline'
-import { drawnStyle, gableProfile, HUNG_ROOF_PROUD, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
+import { faceTop } from './pitched'
+import { drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
 
 /** Metres above the ground: the roof's upper surface and its underside, straight above a point. */
 export interface RoofSurface {
@@ -18,14 +19,99 @@ export interface RoofSurface {
 /**
  * The roof's surfaces above `p`, or null when `p` is outside the roof's outline (overhang included). The base is the
  * level top plus the roof's base offset, and a flat roof with a level above it hangs (its edge reaches HUNG_ROOF_PROUD
- * further), as RoofMeshes builds it. A hip, shed or butterfly roof reads as a gable until track F adds its own.
+ * further), as RoofMeshes builds it. A shed, butterfly or hip roof reads off the slope faces it is built from (v15).
  */
 export function roofSurfaceAt(doc: HouseDoc, roof: RoofShape, p: Vec2): RoofSurface | null {
   const base = levelTop(doc, roof.levelId) + roof.baseOffset
   const style = drawnStyle(roof)
   if (style === 'cone') return coneSurface(roof, base, p)
   if (style === 'gable') return gableSurface(roof, base, p)
+  if (style !== 'flat') return pitchedSurface(roof, levelTop(doc, roof.levelId), p)
   return flatSurface(doc, roof, base, p)
+}
+
+/** A shed, butterfly or hip: the slope face over the point, its top on the face's plane and its underside `drop` below. */
+function pitchedSurface(roof: RoofShape, top: number, p: Vec2): RoofSurface | null {
+  const pieces = pitchedPiecesOf(roof, top)
+  if (!pieces) return null
+  let found: RoofSurface | null = null
+  for (const face of pieces.faces) {
+    if (!pointInPolygon(p, face.polygon)) continue
+    const high = faceTop(face, p)
+    found = found ? { top: Math.max(found.top, high), under: Math.min(found.under, high - face.drop) } : { top: high, under: high - face.drop }
+  }
+  return found
+}
+
+/**
+ * Where along the line from a to b (as fractions, 0 to 1, ends included, in order) the roof's underside may bend or
+ * the roof may start or stop: between two of these it is one straight line, or none. A wall "up to roof" samples its
+ * top at these (SPEC v15 rule 17), so its top is exact.
+ */
+export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): number[] {
+  const style = drawnStyle(roof)
+  const base = levelTop(doc, roof.levelId) + roof.baseOffset
+  const found = [0, 1]
+  const d = { x: b.x - a.x, z: b.z - a.z }
+  const cross = (u: Vec2, v: Vec2) => u.x * v.z - u.z * v.x
+  // Where the line crosses a side of a face, or a straight line `normal·x = value`.
+  const side = (p: Vec2, q: Vec2) => {
+    const e = { x: q.x - p.x, z: q.z - p.z }
+    const den = cross(d, e)
+    if (Math.abs(den) < 1e-12) return
+    const ap = { x: p.x - a.x, z: p.z - a.z }
+    const t = cross(ap, e) / den
+    const u = cross(ap, d) / den
+    if (u >= -1e-9 && u <= 1 + 1e-9) found.push(t)
+  }
+  const line = (normal: Vec2, value: number) => {
+    const [da, db] = [normal.x * a.x + normal.z * a.z - value, normal.x * b.x + normal.z * b.z - value]
+    if (da !== db) found.push(da / (da - db))
+  }
+  if (style === 'gable') {
+    const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+    const { centre, axis, across, halfAlong, halfAcross } = frame
+    const sides = gableOverhangs(roof.nodes, frame, roof.overhangs)
+    const { ridgeAcross, ridgeHeight } = gableProfile(halfAcross, roof.pitchDeg, roof.pitchDegB)
+    const sections = [
+      slopeSection(-1, roof.pitchDeg, halfAcross + reachFromOutline(sides.eaves[0]), ridgeAcross, base + ridgeHeight),
+      slopeSection(1, roof.pitchDegB, halfAcross + reachFromOutline(sides.eaves[1]), ridgeAcross, base + ridgeHeight),
+    ]
+    // Across the roof the slabs' sections bend at their corners and where their outlines cross.
+    const acrossAt = new Set<number>(sections.flat().map(([u]) => u))
+    const edges = sections.flatMap((section) => section.map((p, i) => [p, section[(i + 1) % section.length]] as const))
+    for (const [[u0, h0], [u1, h1]] of edges) {
+      for (const [[w0, k0], [w1, k1]] of edges) {
+        const den = (u1 - u0) * (k1 - k0) - (h1 - h0) * (w1 - w0)
+        if (Math.abs(den) < 1e-12) continue
+        const t = ((w0 - u0) * (k1 - k0) - (k0 - h0) * (w1 - w0)) / den
+        const s = ((w0 - u0) * (h1 - h0) - (k0 - h0) * (u1 - u0)) / den
+        if (t >= 0 && t <= 1 && s >= 0 && s <= 1) acrossAt.add(u0 + (u1 - u0) * t)
+      }
+    }
+    const offset = centre.x * across.x + centre.z * across.z
+    for (const u of acrossAt) line(across, offset + u)
+    const reachAlong = sides.ends.map((overhang) => halfAlong + reachFromOutline(overhang))
+    const along0 = centre.x * axis.x + centre.z * axis.z
+    line(axis, along0 - reachAlong[0])
+    line(axis, along0 + reachAlong[1])
+  } else if (style === 'cone') {
+    const circle = circleOf(roof.nodes, roof.bulges)
+    if (circle) {
+      const radius = circle.radius + reachFromOutline(Math.max(...roof.overhangs))
+      const f = { x: a.x - circle.center.x, z: a.z - circle.center.z }
+      const [qa, qb, qc] = [d.x * d.x + d.z * d.z, 2 * (f.x * d.x + f.z * d.z), f.x * f.x + f.z * f.z - radius * radius]
+      const disc = qb * qb - 4 * qa * qc
+      if (qa > 0 && disc > 0) found.push((-qb - Math.sqrt(disc)) / (2 * qa), (-qb + Math.sqrt(disc)) / (2 * qa))
+      // The cone's underside is its flat base disc: nothing bends inside it.
+    }
+  } else if (style !== 'flat') {
+    for (const face of pitchedPiecesOf(roof, levelTop(doc, roof.levelId))?.faces ?? []) {
+      face.polygon.forEach((p, i) => side(p, face.polygon[(i + 1) % face.polygon.length]))
+    }
+  }
+  const inside = found.filter((t) => t >= 0 && t <= 1).sort((p, q) => p - q)
+  return inside.filter((t, i) => i === 0 || t - inside[i - 1] > 1e-9)
 }
 
 /** A flat slab: its top is its thickness above the base, its underside the base. */

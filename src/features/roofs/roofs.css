@@ -1,3 +1,14 @@
 .roof-hint {
   color: var(--ink-soft);
 }
+
+.roof-style {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.roof-style svg {
+  width: 16px;
+  height: 16px;
+}

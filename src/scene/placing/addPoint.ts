@@ -45,7 +45,17 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   const found = best as { edge: number; along: number; at: Vec2 } | null
   if (!found || shape.nodes.some((node) => distance(node, found.at) < NODE_REACH)) return false
 
-  const refusal = roof?.style === 'gable' ? 'Gable roofs need exactly 4 points' : roof?.style === 'cone' ? "A cone roof can't gain a point" : null
+  // v15: a shed and a butterfly stand on a rectangle, as a gable does.
+  const refusal =
+    roof?.style === 'gable'
+      ? 'Gable roofs need exactly 4 points'
+      : roof?.style === 'shed'
+        ? 'Shed roofs need exactly 4 points'
+        : roof?.style === 'butterfly'
+          ? 'Butterfly roofs need exactly 4 points'
+          : roof?.style === 'cone'
+            ? "A cone roof can't gain a point"
+            : null
   if (refusal) {
     useUI.getState().toast(refusal)
     return true

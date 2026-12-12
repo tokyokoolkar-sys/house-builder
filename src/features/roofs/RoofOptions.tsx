@@ -6,6 +6,8 @@ import { useRoofDraft, type RoofMode } from './roofDraft'
 import type { FieldKey } from './fields'
 import { RoofFields } from './RoofFields'
 import { useToolChoices } from './toolChoices'
+import { ROOF_STYLE_CHOICES } from './styleChoices'
+import { StyleLabel } from './styleIcons'
 import './roofs.css'
 
 function chooseMode(mode: RoofMode): void {
@@ -28,10 +30,16 @@ export function RoofOptions() {
   const mode = useRoofDraft((s) => s.mode)
   const nodes = useRoofDraft((s) => s.nodes)
   const { style } = choices
-  // A drawn gable needs its four points to be a rectangle: more points, or four that are
-  // not, rule it out. In Room mode the room under the pointer decides, with a red preview.
+  // A drawn gable (and a shed or butterfly, v15) needs its four points to be a rectangle: more points, or four that
+  // are not, rule it out. In Room mode the room under the pointer decides, with a red preview.
   const gableBlocked = mode === 'points' && (nodes.length > 4 || (nodes.length === 4 && !isRectangle(nodes)))
   const coneBlocked = mode === 'points'
+  const blocked = (choice: (typeof ROOF_STYLE_CHOICES)[number]['style']): string | undefined =>
+    choice === 'cone' && coneBlocked
+      ? 'needs a round room: use Room mode'
+      : (choice === 'gable' || choice === 'shed' || choice === 'butterfly') && gableBlocked
+        ? 'needs 4 points in a rectangle'
+        : undefined
 
   return (
     <>
@@ -44,25 +52,17 @@ export function RoofOptions() {
         </OptionButton>
       </OptionGroup>
       <OptionGroup label="Style">
-        <OptionButton selected={style === 'flat'} onClick={() => useUI.getState().setRoofStyle('flat')}>
-          Flat
-        </OptionButton>
-        <OptionButton
-          selected={style === 'gable'}
-          disabled={gableBlocked}
-          title={gableBlocked ? 'needs 4 points in a rectangle' : undefined}
-          onClick={() => useUI.getState().setRoofStyle('gable')}
-        >
-          Gable
-        </OptionButton>
-        <OptionButton
-          selected={style === 'cone'}
-          disabled={coneBlocked}
-          title={coneBlocked ? 'needs a round room: use Room mode' : undefined}
-          onClick={() => useUI.getState().setRoofStyle('cone')}
-        >
-          Cone
-        </OptionButton>
+        {ROOF_STYLE_CHOICES.map(({ style: choice, label }) => (
+          <OptionButton
+            key={choice}
+            selected={style === choice}
+            disabled={blocked(choice) !== undefined}
+            title={blocked(choice)}
+            onClick={() => useUI.getState().setRoofStyle(choice)}
+          >
+            <StyleLabel style={choice} label={label} />
+          </OptionButton>
+        ))}
       </OptionGroup>
       <RoofFields
         style={style}
@@ -75,7 +75,8 @@ export function RoofOptions() {
         }}
         onChange={setSetting}
       />
-      {style === 'gable' ? <p className="roof-hint">R turns the ridge</p> : null}
+      {style === 'gable' || style === 'butterfly' ? <p className="roof-hint">R turns the ridge</p> : null}
+      {style === 'shed' ? <p className="roof-hint">The high side is edge 1; change it on the roof's card</p> : null}
       <p>
         {mode === 'room' ? 'Click inside a closed room to roof it.' : 'Click to set points. Enter closes the shape.'}
       </p>

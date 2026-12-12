@@ -11,7 +11,8 @@ import { closingError } from './draft'
 import { uprightFaceUVs } from '../finishes/uv'
 import { edgeSupports } from './edgeSupports'
 import { useCutPieces, type CutPiece } from '../shapes/cut/targets'
-import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry } from './roofGeometry'
+import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, type RaisedRun } from './roofGeometry'
+import { raisedRuns } from './raised'
 import { roofMaterialsFor } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
 import { withoutGroup } from '../shapes/cut/solids'
@@ -36,13 +37,16 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const materials = roofMaterialsFor(shown, invalid ? 'invalid' : 'solid')
   // What holds up each edge, as a key: walls and columns come and go without the roof changing.
   const supports = useHouse((s) => JSON.stringify(edgeSupports(s.doc, shown)))
-  // The gable's end walls come without texture coordinates: lay their pattern in metres.
+  // v15: the "up to roof" walls that take the place of the roof's ends (SPEC v15 rule 19), as a key too.
+  const raised = useHouse((s) => JSON.stringify(raisedRuns(s.doc, shown)))
+  // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
   const geometry = useMemo(() => {
-    const built = roofGeometry(shown, top, underLevel, JSON.parse(supports) as number[])
-    return drawnStyle(shown) === 'gable' ? uprightFaceUVs(built, GABLE_ENDS) : built
-  }, [shown, top, underLevel, supports])
+    const built = roofGeometry(shown, top, underLevel, JSON.parse(supports) as number[], JSON.parse(raised) as RaisedRun[])
+    const style = drawnStyle(shown)
+    return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
+  }, [shown, top, underLevel, supports, raised])
   useEffect(() => () => geometry.dispose(), [geometry])
-  const shownGeometry = useCutRoof(shown, top, underLevel, supports, geometry)
+  const shownGeometry = useCutRoof(shown, top, underLevel, supports, raised, geometry)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -71,11 +75,12 @@ const IN_PLACE = new Matrix4()
  * The roof with what cut shapes passing through it take out (SPEC v14 rule 17), each of its closed solids cut on
  * its own; the opened faces take the finish its eave's edge shows. `geometry` itself while nothing cuts it.
  */
-function useCutRoof(roof: RoofShape, top: number, underLevel: boolean, supports: string, geometry: ReturnType<typeof roofGeometry>) {
-  const key = `roof:${JSON.stringify([roof, top, underLevel, supports])}`
+function useCutRoof(roof: RoofShape, top: number, underLevel: boolean, supports: string, raised: string, geometry: ReturnType<typeof roofGeometry>) {
+  // The raised walls join the key only when there are some, so a roof without them keeps the key it always had.
+  const key = `roof:${JSON.stringify(raised === '[]' ? [roof, top, underLevel, supports] : [roof, top, underLevel, supports, raised])}`
   const pieces = useMemo(
     () =>
-      roofCutPieces(roof, geometry, top).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
+      roofCutPieces(roof, geometry, top, JSON.parse(raised) as RaisedRun[]).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
         key: `${key}#${i}`,
         solid,
         faceGroup,
@@ -83,7 +88,7 @@ function useCutRoof(roof: RoofShape, top: number, underLevel: boolean, supports:
         // An end is drawn as its two faces alone.
         uncut: hiddenGroup === undefined ? undefined : withoutGroup(solid, hiddenGroup),
       })),
-    [roof, geometry, top, key],
+    [roof, geometry, top, raised, key],
   )
   useEffect(
     () => () => {

@@ -205,7 +205,11 @@ function placeOutline<T extends { nodes: Vec2[] }>(shape: T, placement: Placemen
 
 function placeRoof(roof: RoofShape, placement: Placement): RoofShape {
   const placed = placeOutline(roof, placement, ['bulges', 'overhangs'])
-  if (roof.style !== 'gable' || !placement.mirror) return placed
+  if (!placement.mirror) return placed
+  // v15: a shed's high side follows its edge, which the mirror renumbers as it does the overhangs.
+  if (roof.highEdge !== undefined) placed.highEdge = mod(-roof.highEdge, roof.nodes.length)
+  // A butterfly's slopes are a gable's turned over: each keeps its pitch on its mirrored side the same way.
+  if (roof.style !== 'gable' && roof.style !== 'butterfly') return placed
   // Each slope keeps its pitch on its mirrored side: compare where slope A faces before and after.
   const before = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, 0)
   const after = gableFrame(placed.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, 0)
