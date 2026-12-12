@@ -7,7 +7,7 @@ import type { Dormer, RoofShape } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import type { FieldRule } from '../../hud/fieldValue'
 import { DEGREE_STEPS, METRE_STEPS, type ValueRule } from '../../scene/arrowMath'
-import { armDormer, commitDormer, deleteDormer, useDormerPlacing } from './dormerEdit'
+import { armDormer, commitDormer, deleteDormer, restyleDormer, useDormerPlacing } from './dormerEdit'
 import { roofFaces } from './dormers'
 import { degrees, metres } from './fields'
 
@@ -33,7 +33,7 @@ function DormerRow({ roof, dormer, index }: { roof: RoofShape; dormer: Dormer; i
       </OptionGroup>
       <OptionGroup label="Style">
         {(['gable', 'shed'] as const).map((style) => (
-          <OptionButton key={style} selected={dormer.style === style} onClick={() => change('style', { style })}>
+          <OptionButton key={style} selected={dormer.style === style} onClick={() => restyleDormer(roof, dormer, style)}>
             {STYLE_LABELS[style]}
           </OptionButton>
         ))}
