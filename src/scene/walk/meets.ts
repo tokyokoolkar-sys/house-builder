@@ -18,6 +18,7 @@ import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
 import { stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
+import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
 import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms, type OpenEnd } from '../../features/walls/footprint'
@@ -460,6 +461,13 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     // v15: a railing's every segment stops the walker from its foot to its top (rule 11).
     const foot = levelBase(view, railing.levelId) + (railing.base ?? 0)
     for (const outline of railingWalls(railing.nodes, railing.kind)) blockers.push(solid(outline, foot, foot + railing.height))
+  }
+  for (const piece of Object.values(view.furniture)) {
+    if (isHidden(view, 'furniture', piece) || levelIndex(view, piece.levelId) < 0) continue
+    // v18: each piece stops the walker as its body, turned, unless it is no higher than a step; it is never stood on (rule 11).
+    if (piece.height <= STEP_UP + 1e-9) continue
+    const foot = furnitureFoot(view, piece)
+    blockers.push(solid(furnitureCorners(piece), foot, foot + piece.height))
   }
   const roofs = roofParts(view, cuts)
   surfaces.push(...roofs.surfaces)
