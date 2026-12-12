@@ -1,0 +1,51 @@
+// v15 track R: the one-commit changes a railing takes, from its tool, its card and its button. Plain functions, so the
+// components beside them export components only.
+import { useHouse } from '../../core/store'
+import type { Id, RailingKind, Vec2 } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { currentLevel } from '../../core/levels'
+import { clearPoints } from './railingDraft'
+import { clampRailingHeight, useRailingSettings } from './railingSettings'
+import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
+
+/** Writes the railing through the points: a railing needs two. Returns whether it was written. */
+export function finishRailing(points: readonly Vec2[]): boolean {
+  if (points.length < 2) return false
+  const { doc, commit } = useHouse.getState()
+  const levelId = currentLevel().id
+  const { kind, height } = useRailingSettings.getState()
+  const id = crypto.randomUUID()
+  const railing = railingOf(id, levelId, [...points], kind, railingBaseAt(doc, levelId, points[0]), height)
+  commit('Railing', (draft) => void (draft.railings[id] = railing))
+  clearPoints()
+  return true
+}
+
+/** One commit per change; none when the value is already so. */
+export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number }): void {
+  const { doc, commit } = useHouse.getState()
+  const current = doc.railings[id]
+  if (!current) return
+  const next = { kind: patch.kind ?? current.kind, height: clampRailingHeight(patch.height ?? current.height) }
+  if (next.kind === current.kind && next.height === current.height) return
+  commit('Edit railing', (draft) => {
+    draft.railings[id].kind = next.kind
+    draft.railings[id].height = next.height
+  })
+}
+
+export const NO_FREE_EDGE = 'Every edge already has a railing or a wall'
+
+/** "Railing on free edges": one commit for every free run of the floor or flat roof; a toast when there is none. */
+export function addFreeEdgeRailings(source: { kind: 'floor' | 'roof'; id: Id } | { kind: 'slab'; levelId: Id }): boolean {
+  const { doc, commit } = useHouse.getState()
+  const railings = freeEdgeRailings(doc, source, () => crypto.randomUUID())
+  if (railings.length === 0) {
+    useUI.getState().toast(NO_FREE_EDGE)
+    return false
+  }
+  commit('Railing on free edges', (draft) => {
+    for (const railing of railings) draft.railings[railing.id] = railing
+  })
+  return true
+}

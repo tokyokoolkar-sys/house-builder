@@ -35,8 +35,7 @@ export function membersOf(doc: HouseDoc, selected: readonly Selection[]): Repeat
   const walls = new Set(selected.flatMap((one) => (one.kind === 'wall' && doc.walls[one.id] ? [one.id] : [])))
   const members: RepeatMember[] = []
   for (const one of selected) {
-    // v15: a railing is not a repeat member yet (it joins repeats with the rest of rule 4).
-    if (one.kind === 'room' || one.kind === 'repeat' || one.kind === 'railing') continue
+    if (one.kind === 'room' || one.kind === 'repeat') continue
     if (!Object.hasOwn(doc[`${one.kind}s`], one.id)) continue
     if (one.kind === 'opening' && walls.has(doc.openings[one.id].wallId)) continue
     if (one.kind === 'shape' && doc.shapes[one.id].attach && walls.has(doc.shapes[one.id].attach!.wallId)) continue

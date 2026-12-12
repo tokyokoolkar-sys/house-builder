@@ -4,14 +4,21 @@ import { stairPart } from '../../core/finishEdit'
 import { bottomOf, levelAbove, stairClimb, stairRise, useActiveLevel } from '../../core/levels'
 import { stairKind, stairSplit, stairSplitRange } from '../../core/stairs'
 import { useHouse } from '../../core/store'
-import type { Side, StairKind } from '../../core/types'
+import type { Side, Stair, StairKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
-import { editStairClimb, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairRailing } from './stairEdit'
+import { editStairClimb, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairHandrail, setStairRailing } from './stairEdit'
 import { stairWidthWarning, stepStairWidth } from './stairRules'
 import { useStairSettings } from './stairSettings'
 import './stairs.css'
+
+const HANDRAIL_CHOICES: { value: NonNullable<Stair['handrail']> | 'none'; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+  { value: 'both', label: 'Both' },
+]
 
 const STAIR_SHAPES: readonly { kind: StairKind; label: string }[] = [
   { kind: 'straight', label: 'Straight' },
@@ -162,6 +169,14 @@ export function SelectedStairOptions() {
         <OptionButton selected={!railing} onClick={() => setStairRailing(stair.id, false)}>
           Off
         </OptionButton>
+      </OptionGroup>
+      {/* v15 rule 10: the handrail, seen climbing; none, left, right or both. */}
+      <OptionGroup label="Handrail">
+        {HANDRAIL_CHOICES.map(({ value, label }) => (
+          <OptionButton key={value} selected={(stair.handrail ?? 'none') === value} onClick={() => setStairHandrail(stair.id, value)}>
+            {label}
+          </OptionButton>
+        ))}
       </OptionGroup>
       <FinishPicker key={stair.id} parts={[{ key: 'stair', label: 'Stair', part: stairPart(stair.id) }]} />
     </>
