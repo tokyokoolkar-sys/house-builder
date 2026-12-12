@@ -14,6 +14,7 @@ import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
 import { useCutSheet } from '../shapes/cut/targets'
 import { useCutGeometry } from '../shapes/cut/useCut'
+import { FLOOR_SKIN } from '../shapes/cut/cutters'
 import { useRooms, type Room } from '../walls'
 import { CEILING_REST, CEILING_SOLID_THICKNESS, ceilingGeometry, ceilingSolid, holedFloorGeometry } from './ceilingGeometry'
 import { pitsInRoom } from './groundPits'
@@ -45,13 +46,15 @@ interface RoomPick {
 function useRoomPick(levelId: Id): RoomPick {
   const selecting = useUI((s) => s.tool === 'select')
   const painting = useUI((s) => s.tool === 'paint')
+  // The measure tool reads its own rays against the floor (SPEC v14 rule 12); a click still selects only under select.
+  const measuring = useUI((s) => s.tool === 'measure')
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
     event.stopPropagation()
     selectRoomAt(useHouse.getState().doc, levelId, { x: event.point.x, z: event.point.z })
   }
   // Always passed, so that an inert floor can become pickable again.
-  return { onClick: selecting ? select : undefined, raycast: selecting || painting ? Mesh.prototype.raycast : noRaycast }
+  return { onClick: selecting ? select : undefined, raycast: selecting || painting || measuring ? Mesh.prototype.raycast : noRaycast }
 }
 
 function RoomFloor({ room, y }: { room: Room; y: number }) {
@@ -107,7 +110,8 @@ const CEILING_DROP = 0.004
  * underside. Only the brush picks it. `above` is the floor of the level over the room.
  */
 function RoomCeiling({ levelId, room, ceiling, holes, above, nest }: { levelId: Id; room: Room; ceiling: WallFinish; holes: Vec2[][]; above: number; nest: number }) {
-  const painting = useUI((s) => s.tool === 'paint')
+  // The brush paints it; the measure tool's rays land on it (SPEC v14 rule 12).
+  const painting = useUI((s) => s.tool === 'paint' || s.tool === 'measure')
   const geometry = useMemo(() => ceilingGeometry(room.polygon, holes), [room.polygon, holes])
   useEffect(() => () => geometry.dispose(), [geometry])
   const shown = useCutCeiling(room, holes, above, geometry)
@@ -140,7 +144,8 @@ function useCutCeiling(room: Room, holes: Vec2[][], above: number, plain: Buffer
     faceGroup: () => CEILING_REST,
     hiddenGroup: CEILING_REST,
     uncut: plain,
-    spans: [underside, above + AUTO_FLOOR_Y],
+    // Through the slab: below its underside, and up to its top, read as the level's floor (any room's, nested too).
+    spans: [underside, above - FLOOR_SKIN],
   })
 }
 

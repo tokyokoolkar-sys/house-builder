@@ -156,6 +156,40 @@ describe('a cut through a level’s slab (SPEC v14 rule 17)', () => {
     expect(partMeshes('ceiling')[0].geometry).toBe(whole)
   })
 
+  it('leaves the slab as it was under a doorway-like cut standing on the level-1 floor', async () => {
+    await load(twoStoreys())
+    const [slab, ceiling] = [partMeshes('slabEdge')[0].geometry, partMeshes('ceiling')[0].geometry]
+    // On level 1 at lift 0: its bottom is the level's floor, a hair under the slab's top.
+    await commit((draft) => void (draft.shapes.c = cutBox('c', { x: 0, z: 0 }, { x: 1, y: 2, z: 1 }, 0, 'l1')))
+    expect(partMeshes('slabEdge')[0].geometry).toBe(slab)
+    expect(partMeshes('ceiling')[0].geometry).toBe(ceiling)
+  })
+
+  it('opens the slab right through under a cut whose top ends at the level’s floor, skin and all', async () => {
+    await load(twoStoreys())
+    const [slabTop, ceilingArea] = [areaFacing(partMeshes('slabEdge')[0], 1, [0]), areaFacing(partMeshes('ceiling')[0], -1)]
+    // From the ground, 2.5 m up to 3.2 m: the level's floor, under the slab's top.
+    await commit((draft) => void (draft.shapes.c = cutBox('c', { x: 0, z: 0 }, { x: 1, y: 0.7, z: 1 }, 2.5)))
+    expect(areaFacing(partMeshes('slabEdge')[0], 1, [0])).toBeCloseTo(slabTop - 1, 3)
+    expect(areaFacing(partMeshes('ceiling')[0], -1)).toBeCloseTo(ceilingArea - 1, 3)
+    expect(useCutState.getState().failed.size).toBe(0)
+  })
+
+  it('opens a nested room’s slab and the ceiling under it through, though its top stands a nest step higher', async () => {
+    const doc = twoStoreys()
+    // A smaller room inside the upper one: its slab's top is a nest step over the outer one's.
+    for (const [id, ends] of Object.entries({ a: [-1, -1, 1, -1], b: [1, -1, 1, 1], c: [1, 1, -1, 1], d: [-1, 1, -1, -1] } as Record<string, [number, number, number, number]>)) {
+      doc.walls[`in-${id}`] = { ...docWith({ [id]: ends }).walls[id], id: `in-${id}`, levelId: 'l1' }
+    }
+    await load(doc)
+    const slabs = () => partMeshes('slabEdge').map((mesh) => areaFacing(mesh, 1, [0]))
+    const before = slabs()
+    await commit((draft) => void (draft.shapes.c = cutBox('c', { x: 0, z: 0 }, { x: 0.5, y: 0.7, z: 0.5 }, 2.5)))
+    // Both slabs over the box lose its section (the outer room's slab covers the inner one's area too).
+    expect(slabs().map((area, i) => before[i] - area).every((lost) => Math.abs(lost - 0.25) < 1e-3)).toBe(true)
+    expect(useCutState.getState().failed.size).toBe(0)
+  })
+
   it('cuts a drawn floor’s slab on an upper level', async () => {
     const doc = twoStoreys()
     doc.floors.f = {
