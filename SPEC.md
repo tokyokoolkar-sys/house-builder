@@ -939,6 +939,40 @@ Known limits for the user's end test: a facade layer has no return round a corne
 - An arched front door and a round window on the user-house copy; a door and a bare hole on a curved wall; a corner window made with "Corner" and then edited (sill once, both follow) and split again by deleting one; louvres on one face and boards on another; two shapes joined and broken apart.
 - A v11 save loads unchanged; the seven fingerprints match (six houses and v15); a new reference house `v16` holds this version's objects and gets a baseline; checks green; a reviewer per wave.
 
+## v17: inside the rooms, mansard and dormers (grilled with the advisor for the user, 2026-12-13; every rule here is "(advisor, for the user)")
+
+Words: a **flat ceiling** is a ceiling at the walls' top under a pitched roof; **open** is today's look (the room open to the roof's underside). A **low wall** is lower than its level's wall height. A **mansard** roof has two slopes on every side: steep up to a **break**, shallow above it. A **dormer** is a small structure standing out of a pitched roof face, with a front window and its own roof.
+
+### Save v13 and foundations (phase A)
+
+1. Types: `RoofShape.ceiling?: 'flat'` (absent = open) and `RoofShape.ceilingFinish?: WallFinish`; `RoofShape.beams?: { spacing: number; size: number; finish: TrimFinish }` (absent = none); `RoofStyle` gains `'mansard'` with `RoofShape.breakHeight?: number` (metres above the wall line; absent = MANSARD_BREAK_DEFAULT); `Dormer { id; at: Vec2 /* plan point of the front's middle */; width; frontHeight; style: 'gable' | 'shed'; pitchDeg; windowStyle: WindowStyle; panes: Panes; finish: WallFinish; roofFinish: RoofFinish (use the roof's finish type) }` and `RoofShape.dormers?: Dormer[]`; `Wall.low?: number` (metres, LOW_WALL_MIN..level height; exclusive with `height`, `heightTo` and `toRoof`); `HouseDoc.version: 13`.
+2. Constants: `LOW_WALL_MIN = 0.3`, `LOW_WALL_RAILING = 0.9` (a wall lower than this is not a wall for "Railing on free edges"), `BEAM_SPACING_DEFAULT = 0.6`, `BEAM_SIZE_DEFAULT = 0.08`, `MANSARD_PITCH_MAX = 75`, `MANSARD_LOWER_DEFAULT = 70`, `MANSARD_UPPER_DEFAULT = 20`, `MANSARD_BREAK_DEFAULT = 1.8`, `MANSARD_OVERHANG_MAX = 0.1`, `DORMER_WIDTH_DEFAULT = 1.4`, `DORMER_FRONT_DEFAULT = 1.3`.
+3. Save v13: versions 1–12 load unchanged. A `low` together with height/heightTo/toRoof keeps `low` and drops the others; numbers are pulled into their limits; a bad dormer (style, sizes) is dropped. Dormers' validity on their face is not checked on load (the roofs track's draw skips an invalid one and says so in the console). A v13 save round-trips every new field.
+4. Phase A mounts three empty components in the roof card (`RoofCeilingOptions`, `MansardOptions`, `DormerOptions`) and one in the wall card (`LowWallOptions`), each in its own file, so tracks never edit the cards' shared lines.
+
+### Inside the rooms (track I)
+
+5. **Ceiling: Open / Flat** on a pitched roof's card. Flat: each room of the level under it whose outline lies wholly inside the roof's outline gets a ceiling at its walls' top, drawn by the per-room ceiling path (`AutoFloors` `ceilingFloor`), with the roof's `ceilingFinish` (default plaster, paintable). It hides when its roof hides or when the cutaway shows a lid; the walker never stands on it; Measure hits it.
+6. **Beams** on a gable, shed or butterfly roof's card while the ceiling is Open: rafters `size` × 2·`size` deep under the underside every `spacing` across the slope, a ridge beam on gables, each rafter stopping at the outer wall face; instanced; paintable; hidden with the roof. Not on hip, mansard or cone in v17.
+7. **Niche and Shelf presets** in the shape tool only if they work by hand first (an attached cut box makes a niche in a 30 cm wall; an attached solid box makes a shelf). Niche depth is at most the wall's thickness − 5 cm. If either does not work by hand, that preset is left out and OBSTACLES says why.
+
+### Low walls (track W)
+
+8. **Wall card "Height"** may go below the level height to LOW_WALL_MIN, stored as `low`; above the level height it is today's `height`/`heightTo`. Lowering below any opening's head on the wall is refused with a toast.
+9. **Joins:** where a low wall meets a taller one, they join up to the low top; above it the taller wall is drawn as if the low one were absent (its end or face is whole), the way a tall wall is drawn in stretches. A low wall's top is a chalk face.
+10. Low walls still split rooms and still carry slabs' edges as today; a wall under LOW_WALL_RAILING is not a wall for "Railing on free edges"; the walker meets a low wall as drawn (and steps over one at most STEP_UP high); plan cut and Elevation show it as drawn.
+
+### Mansard and dormers (track R)
+
+11. **Mansard** (a roof style; any straight outline the hip takes): the hip's straight-skeleton faces are kept; over each face the height above its eave line at inward distance `d` is `d·tan(lower)` up to the break (`breakHeight` above the wall line), then `breakHeight + (d − breakHeight / tan(lower))·tan(upper)`. Faces are triangulated before being split at the break; the break line is a crease (`roofCreases`), so "Up to roof" walls follow it. Card: "Break" height, "Lower pitch" (up to MANSARD_PITCH_MAX), "Upper pitch". Switching to mansard pulls overhangs to at most MANSARD_OVERHANG_MAX. Fallback: rectangles only after three failed reports.
+12. **Dormers:** "Add dormer" on a pitched roof's card, then a click on a roof face places one at the click (`at`); handles move it along and up the face, and size it. `roofFaceAt(doc, roof, p)` gives the plane face (and its downslope direction) under a plan point. A dormer is valid when its whole plan footprint lies in one plane face, clear of other dormers; a roof edit that breaks this removes the dormer in the same commit with a toast. Drawn: two cheeks, a front wall filled by a window of its style and panes, and its own roof (gable: two slopes at `pitchDeg` with the ridge running into the main roof; shed: one slope back into the main roof); the main roof is cut where the dormer stands (an internal cutter on its own roof only). The walker meets each dormer as its own box; `roofSurfaceAt` ignores dormers. Drawn from the view (repeats and copies show them).
+
+### Checks for v17 (done criteria)
+
+- On a copy of the user's house: a flat ceiling under a pitched roof; beams on a gable; a 1.1 m low wall between two rooms (still two rooms, the full wall's end whole above it).
+- A mansard on a rectangle and on an L with an "Up to roof" wall following the break; a gable and a shed dormer on a gable roof and one on a mansard face, each walked up to.
+- A v12 save loads unchanged; the eight fingerprints match; a `v17` reference house gets a baseline; each changed card opened in the browser and its done-criteria pressed through real buttons; the user-house stair walk still works; a reviewer per wave (with a budget).
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
