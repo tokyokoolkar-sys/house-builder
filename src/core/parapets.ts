@@ -2,7 +2,7 @@
 // Pure maths on the doc; the level height setter and the roof edits call carryParapets inside their commits.
 import { offsetOutline } from '../features/roofs/outline'
 import { levelBase, levelTop } from './levels'
-import { signedArea } from './geometry'
+import { pointInPolygon, signedArea } from './geometry'
 import { putBase } from './standing'
 import type { HouseDoc, Id, RoofShape, Vec2, Wall } from './types'
 
@@ -73,16 +73,20 @@ const distanceToSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
 const onRing = (p: Vec2, ring: readonly Vec2[]): boolean =>
   ring.some((a, i) => distanceToSegment(p, a, ring[(i + 1) % ring.length]) <= PARAPET_FIT)
 
+/** Whether the point lies on or inside the closed ring (on it within PARAPET_FIT). */
+const onOrInside = (p: Vec2, ring: readonly Vec2[]): boolean => onRing(p, ring) || (ring.length >= 3 && pointInPolygon(p, ring))
+
 /**
  * A flat roof's parapets (rule 2): the railings of its level whose base is its top above the level's base (`top`, given
- * so a commit can ask with the top it had before) and whose every node lies on its drawn edge.
+ * so a commit can ask with the top it had before) and whose every node lies on or inside its drawn edge. v20, widened:
+ * one at the wall line under an overhang, or set in from the edge, stands on the roof all the same.
  */
 export function parapetsOf(doc: HouseDoc, roof: RoofShape, top = roofTopOnLevel(doc, roof)): Id[] {
   if (roof.style !== 'flat') return []
   const edge = parapetEdge(roof)
   if (edge.length < 2) return []
   return Object.values(doc.railings)
-    .filter((r) => r.levelId === roof.levelId && Math.abs((r.base ?? 0) - top) <= PARAPET_FIT && r.nodes.every((p) => onRing(p, edge)))
+    .filter((r) => r.levelId === roof.levelId && Math.abs((r.base ?? 0) - top) <= PARAPET_FIT && r.nodes.every((p) => onOrInside(p, edge)))
     .map((r) => r.id)
 }
 

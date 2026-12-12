@@ -4,6 +4,7 @@ import { SLAB_THICKNESS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { referenceHouses } from '../../dev/referenceHouses'
+import { parapetsOf } from '../../core/parapets'
 import { freeEdgeRailings } from './railingPlace'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
@@ -100,5 +101,49 @@ describe('a parapet stands on the slab edge (SPEC v20 rule 1)', () => {
     const others = Object.fromEntries(Object.entries(doc.railings).filter(([, r]) => !stored.includes(r)))
     const made = freeEdgeRailings({ ...doc, railings: others }, { kind: 'roof', id: roof.id }, () => 'new')
     expect(made.map(({ nodes, base, kind, height }) => ({ nodes, base, kind, height }))).toEqual(stored.map(({ nodes, base, kind, height }) => ({ nodes, base, kind, height })))
+  })
+})
+
+describe('a roof on thick walls finds its free edges (SPEC v20 rule 3)', () => {
+  /** The house with every wall this thick and its flat roofs' overhangs set; the parapets it holds are taken off. */
+  function thick(name: string, thickness: number | undefined, overhang: number): { doc: HouseDoc; roofs: RoofShape[] } {
+    const doc = structuredClone(referenceHouses()[name])
+    if (thickness !== undefined) for (const wall of Object.values(doc.walls)) wall.thickness = thickness
+    const roofs = Object.values(doc.roofs).filter((r) => r.style === 'flat')
+    for (const roof of roofs) roof.overhangs = roof.overhangs.map(() => overhang)
+    for (const roof of roofs) for (const id of parapetsOf(doc, roof)) delete doc.railings[id]
+    return { doc, roofs }
+  }
+  const nodeCounts = ({ doc, roofs }: { doc: HouseDoc; roofs: RoofShape[] }) => roofs.map((roof) => parapets(doc, roof).map((r) => r.nodes.length))
+
+  const houses = ['glass-box', 'split-level', 'split-house', 'v16', 'v18', 'v19']
+  for (const name of houses) {
+    for (const overhang of [0, 0.3]) {
+      it.each([0.15, 0.2, 0.25, 0.3])(`the ${name} house, overhang ${overhang}, walls %s m: one run on each flat roof, as with the default walls`, (thickness) => {
+        const usual = nodeCounts(thick(name, undefined, overhang))
+        expect(usual.every((runs) => runs.length === 1)).toBe(true)
+        expect(nodeCounts(thick(name, thickness, overhang))).toEqual(usual)
+      })
+    }
+  }
+
+  it('the runs stay on the drawn edge: the rim only moves where the drop is read', () => {
+    const usual = thick('glass-box', undefined, 0.3)
+    const walled = thick('glass-box', 0.3, 0.3)
+    expect(parapets(walled.doc, walled.roofs[0]).map((r) => r.nodes)).toEqual(parapets(usual.doc, usual.roofs[0]).map((r) => r.nodes))
+  })
+
+  it('an edge over a lower roof that drops less than 0.6 m still gets no run on 0.3 m walls', () => {
+    const high = flatRoof('high', [at(0, 0), at(4, 0), at(4, 4), at(0, 4)], { overhangs: [0.3, 0.3, 0.3, 0.3] })
+    const low = flatRoof('low', [at(4, 0), at(8, 0), at(8, 4), at(4, 4)], { baseOffset: -0.3 })
+    const template = Object.values(referenceHouses().cottage.walls)[0]
+    const corners = high.nodes
+    const walls = Object.fromEntries(
+      corners.map((a, i) => [`w${i}`, { ...structuredClone(template), id: `w${i}`, levelId: 'ground', a, b: corners[(i + 1) % 4], bulge: 0, thickness: 0.3, offset: undefined, heightTo: undefined, height: undefined }]),
+    )
+    const doc: HouseDoc = { ...emptyDoc(), walls, roofs: { high, low } }
+    const made = parapets(doc, high)
+    expect(made).toHaveLength(1)
+    expectNodes(made[0].nodes, [at(4.3, 4.3), at(-0.3, 4.3), at(-0.3, -0.3), at(4.3, -0.3)])
   })
 })
