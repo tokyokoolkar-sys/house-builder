@@ -46,3 +46,24 @@ describe('the Hidden and locked list', () => {
     expect(markup).toContain('aria-label="Unlock Wall · Ground"')
   })
 })
+
+import { escapeCloses, outsidePress } from './listDismiss'
+describe('closing the list (SPEC v14 rule 15)', () => {
+  it('a press outside its anchor closes it; a press inside does not', () => {
+    const anchor = { contains: (node: unknown) => node === 'inside' }
+    expect(outsidePress(anchor, 'outside')).toBe(true)
+    expect(outsidePress(anchor, 'inside')).toBe(false)
+    expect(outsidePress(null, 'outside')).toBe(false)
+  })
+
+  it('Escape closes it and stops there; other keys do nothing', () => {
+    let closed = 0
+    let stopped = 0
+    expect(escapeCloses({ key: 'Escape', stopPropagation: () => void stopped++ }, () => void closed++)).toBe(true)
+    expect(closed).toBe(1)
+    expect(stopped).toBe(1)
+    expect(escapeCloses({ key: 'a', stopPropagation: () => void stopped++ }, () => void closed++)).toBe(false)
+    expect(closed).toBe(1)
+    expect(stopped).toBe(1)
+  })
+})

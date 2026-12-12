@@ -6,7 +6,7 @@ import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { makeRepeat, repeatProblem } from '../features/repeat/actions'
 import { nextPartName, saveSelectionAsPart, useParts } from '../features/repeat/parts'
-import { toggleHidden, toggleLocked } from '../core/visibility'
+import { selectionHidden, selectionLocked, toggleHidden, toggleLocked } from '../core/visibility'
 import { CARD_ACTIONS } from './cardActions'
 
 /** "Save as part"'s inline name field: Enter or Save keeps it, Escape or Cancel drops it. */
@@ -87,6 +87,9 @@ export function CardRow({ keepOnly = false }: { keepOnly?: boolean }) {
   const selected = useUI((s) => s.selected)
   // A door or window alone turns with its wall, so its card offers no turn.
   const turnable = useMemo(() => canTurn(doc, selected), [doc, selected])
+  // Hide and Lock show pressed while all of the selection has the flag.
+  const hiddenNow = selected.length > 0 && selected.every((one) => selectionHidden(one))
+  const lockedNow = selected.length > 0 && selected.every((one) => selectionLocked(one))
   return (
     <>
       {keepOnly ? null : (
@@ -104,10 +107,14 @@ export function CardRow({ keepOnly = false }: { keepOnly?: boolean }) {
               {label}
             </button>
           ))}
-          <button type="button" className="option-button" aria-label="Hide" title="Hide (H)" onClick={() => toggleHidden()}>
+        </div>
+      )}
+      {keepOnly ? null : (
+        <div className="option-row card-row-flags">
+          <button type="button" className="option-button" aria-label="Hide" aria-pressed={hiddenNow} title="Hide (H)" onClick={() => toggleHidden()}>
             <EyeOffIcon />
           </button>
-          <button type="button" className="option-button" aria-label="Lock" title="Lock (L)" onClick={() => toggleLocked()}>
+          <button type="button" className="option-button" aria-label="Lock" aria-pressed={lockedNow} title="Lock (L)" onClick={() => toggleLocked()}>
             <LockIcon />
           </button>
         </div>
