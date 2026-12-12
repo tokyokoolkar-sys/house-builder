@@ -16,8 +16,11 @@ import { useFurnitureGhost } from './furnitureGhostStore'
 import { furnitureCorners, furnitureLift } from './furniturePose'
 import { zonesOf } from './zones'
 
-/** how far over the floor surface the patches lie, metres: clear of it, under anything standing on it */
-const PATCH_LIFT = 0.004
+/**
+ * How far over the level's floor the patches lie, metres: above the floor drawings (room floors sit 1 cm up, their
+ * outlines 1.5 cm), under anything standing on the floor. At 4 mm they were hidden under a room's floor.
+ */
+const PATCH_LIFT = 0.025
 const ZONE_COLOR = '#4a90c2'
 const RED = '#d43c2f'
 const noRaycast = () => null
