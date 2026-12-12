@@ -9,6 +9,7 @@ import { setSelectableFilter, useUI } from './ui'
 import { virtualOf } from './virtual'
 
 export { isHidden, isLocked, lockedIn, lockedLot, selectableIn } from './lockFlags'
+export type { VisKind } from './lockFlags'
 
 /** For a mesh layer: whether this object (stored or a copy, from the house as shown) draws nothing. */
 export const useIsHidden = (kind: VisKind, thing: Flagged): boolean => useView((view) => isHidden(view, kind, thing))
