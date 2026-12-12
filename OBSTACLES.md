@@ -75,3 +75,11 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - **The user's house was never hit by the parapet bug:** its copy in `reference/local` parsed in every fingerprint run.
 - **v20 nit:** a parapet does not follow its roof when the level's height changes (cottage: level 3.0 → 3.3 puts the roof top at 3.5 while the parapet stays at 3.2; at 2.7 it floats 0.3 m above the roof).
 - **For the user's end test (looks):** shadows and textures on a 60 m lot.
+
+## v19b tracks F and K (2026-12-13)
+
+- **Merge:** `railingPlace.ts` conflicted (K added the lot's edges as railing snap targets, F routed floor outlines through `floorOutline`); both kept. Checks after both merges: typecheck 0, lint 0, 3858 tests, build OK; all ten fingerprints unchanged.
+- **Accepted reading (F):** the floor's bend handle is in edit mode (Tab), as the roof's is, not in build mode as the brief said; build mode has the floor's side arrows at the edge middles.
+- **Browser pass, by real clicks on 5202:** a floor drawn on bare ground, finish Water, height typed -1.2: a blue pool with its rim; Tab, then a drag on the edge-middle handle bent the edge (bulge 0.5, one step "Bend floor edge"), the curve drawn in Orbit and Plan. A picket fence drawn with the Railing tool; a tree placed by the Furniture tool; a click on the ground beside the trunk (inside the tree's box) selects nothing, a click on the trunk selects the tree, whose card has no Finish; a fence typed to 1.8 m and switched to Bars becomes 1.5 ("Edit railing").
+- **Railings drawn in a session could not be clicked until a reload (since v15).** `RailingMeshes.tsx` passed `raycast={pickable ? undefined : noRaycast}`; R3F leaves the old no-op in place when a prop becomes undefined, so a railing mounted under the Railing tool stayed unpickable under Select. Fixed by the orchestrator (one line: the prototype raycast is given back, as columns do) with a test that fails before and passes after; re-checked live: a railing drawn, then selected by a click with no reload.
+- **For the user's end test (looks):** the ground textures (lawn, gravel, paving, deck), the water colour and transparency, picket tops, plant shapes and colours.

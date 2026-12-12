@@ -44,7 +44,9 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
       args={[geometry, material, group.boxes.length]}
       castShadow={part !== 'glass'}
       receiveShadow
-      raycast={pickable ? undefined : noRaycast}
+      // The default must be given back, not left undefined: undefined leaves the no-op on, so a railing drawn under
+      // the Railing tool could not be clicked until a reload.
+      raycast={pickable ? InstancedMesh.prototype.raycast : noRaycast}
       userData={pickable && part !== 'glass' ? pickData({ selection: { kind: 'railing', id: railingId }, part: 'body' }) : undefined}
     />
   )
