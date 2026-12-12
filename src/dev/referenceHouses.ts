@@ -5,13 +5,13 @@
 import { DEFAULT_FINISH } from '../core/finishes'
 import { emptyDoc } from '../core/doc'
 import { OPENING_PRESETS, ROOF_SLAB_DEFAULT, WALL_HEIGHT } from '../core/constants'
-import type { HouseDoc, Id, OpeningPreset, RoofStyle, Stair, Vec2 } from '../core/types'
+import type { Facade, FreeShape, HouseDoc, Id, OpeningPreset, RoofStyle, Side, Stair, Vec2 } from '../core/types'
 import { levelBase } from '../core/levels'
 import { freeEdgeRailings } from '../features/railings/railingPlace'
 import { newRoof } from '../features/roofs/room'
 import { roofSurfaceAt } from '../features/roofs/surface'
 import { stairProblem } from '../features/stairs/stairRules'
-import { arcLength } from '../features/walls/arc'
+import { arcLength, leftNormalAt } from '../features/walls/arc'
 import { insertWalls, type Segment } from '../features/walls/graph'
 import { samePoint } from '../features/walls/planar'
 
@@ -269,8 +269,81 @@ function v15House(): HouseDoc {
   return doc
 }
 
+/** The face of a wall that looks away from the middle of the house (the origin): its outside. */
+function outsideSide(doc: HouseDoc, wallId: Id): Side {
+  const wall = doc.walls[wallId]
+  const n = leftNormalAt(wall, arcLength(wall) / 2)
+  const mid = { x: (wall.a.x + wall.b.x) / 2, z: (wall.a.z + wall.b.z) / 2 }
+  return n.x * mid.x + n.z * mid.z > 0 ? 'left' : 'right'
+}
+
+/** The position along a wall (0..1 from its a end) of a point `dist` metres in from `corner`, one of the wall's ends. */
+function alongFrom(doc: HouseDoc, wallId: Id, corner: Vec2, dist: number): number {
+  const wall = doc.walls[wallId]
+  if (!samePoint(wall.a, corner) && !samePoint(wall.b, corner)) throw new Error(`wall ${wallId} does not end at ${corner.x},${corner.z}`)
+  const length = arcLength(wall)
+  return (samePoint(wall.a, corner) ? dist : length - dist) / length
+}
+
+/** A layer on one face of a wall (SPEC v16 rules 12-13). */
+function facade(doc: HouseDoc, wallId: Id, side: Side, layer: Facade): void {
+  const wall = doc.walls[wallId]
+  const sides: Partial<Record<Side, Facade>> = { ...wall.facade }
+  sides[side] = layer
+  wall.facade = sides
+}
+
+/** Two overlapping solid boxes, one join: they draw as one solid (SPEC v16 rule 16). */
+function planter(doc: HouseDoc, levelId: Id): void {
+  const join = nextId('join')
+  const parts: [Vec2, FreeShape['size']][] = [
+    [{ x: -5, z: 6 }, { x: 3, y: 0.6, z: 1.2 }],
+    [{ x: -4.2, z: 6 }, { x: 1.2, y: 0.9, z: 2.4 }],
+  ]
+  for (const [at, size] of parts) {
+    const id = nextId('shape')
+    doc.shapes[id] = { id, levelId, join, kind: 'box', mode: 'solid', at, lift: 0, size, rotation: { yaw: 0, pitch: 0, roll: 0 }, finish: DEFAULT_FINISH.wall('sage') }
+  }
+}
+
+/**
+ * v16 (SPEC v16): a 10 × 7 m box under a flat roof. On the front (z = 3.5, the corner at x = 5): an arched door in the
+ * middle, an arched glass window with 2 × 2 panes, a round glass window, and a corner window at the corner whose twin
+ * is on the right wall. Louvres up the outside of the right wall, boards up the outside of the back wall. In the garden
+ * (z = 9) a curved wall with a door and a bare hole, and a planter of two joined boxes.
+ */
+function v16House(): HouseDoc {
+  let doc = emptyDoc()
+  const g = doc.levels[0].id
+  const box = rect(-5, -3.5, 5, 3.5)
+  doc = walls(doc, loop(box), g)
+  const corner = { x: 5, z: 3.5 }
+  const front = wallBetween(doc, g, box[2], box[3])
+  const right = wallBetween(doc, g, box[1], box[2])
+  opening(doc, front, 'door', alongFrom(doc, front, corner, 5), { shape: 'arch', width: 1, height: 2.4, sill: 0 })
+  opening(doc, front, 'windowSmall', alongFrom(doc, front, corner, 3), { shape: 'arch', width: 1.2, height: 1.6, sill: 0.9, style: 'classic', panes: { across: 2, down: 2 } })
+  opening(doc, front, 'windowSmall', alongFrom(doc, front, corner, 7.5), { shape: 'round', width: 0.9, height: 0.9, sill: 1.4, style: 'modern' })
+  // The corner window: each opening ends at the corner, both glass, the same sill, head and depth side.
+  const corners = { width: 1.5, height: 1.5, sill: 0.9, style: 'modern' as const }
+  opening(doc, front, 'windowSmall', alongFrom(doc, front, corner, 0.75), corners)
+  opening(doc, right, 'windowSmall', alongFrom(doc, right, corner, 0.75), corners)
+  facade(doc, right, outsideSide(doc, right), { kind: 'louvreV', gap: 0.05, depth: 0.1, size: 0.05, spacing: 0.15, finish: DEFAULT_FINISH.frame('classic') })
+  const back = wallBetween(doc, g, box[0], box[1])
+  facade(doc, back, outsideSide(doc, back), { kind: 'boards', gap: 0.05, depth: 0.04, size: 0.15, spacing: 0.2, finish: DEFAULT_FINISH.leaf() })
+
+  // The garden: a curved wall with a door and a bare hole.
+  doc = walls(doc, [[{ x: -8, z: 9 }, { x: 8, z: 9 }, 0.8]], g)
+  const wall = Object.values(doc.walls).find((w) => w.bulge !== 0)!
+  opening(doc, wall.id, 'door', 0.3)
+  opening(doc, wall.id, 'windowSmall', 0.7, { fill: 'none', width: 0.9, height: 1.5, sill: 0 })
+
+  planter(doc, g)
+  roof(doc, g, box, 'flat', 0.6)
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House() }
 }
