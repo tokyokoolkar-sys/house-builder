@@ -16,7 +16,7 @@ import { placeStair } from './stairEdit'
 import { withStanding } from './landing'
 import { dirToward, fitAt, snapStairFoot, stairProblem } from './stairRules'
 import { newStairShape, useStairSettings } from './stairSettings'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, tapAllowed } from '../../core/pointer'
 
 const GHOST_FINISH = DEFAULT_FINISH.stair()
 const MARKER_RADIUS = 0.15
@@ -50,7 +50,8 @@ export function StairTool() {
       ctrlKey.current = event.nativeEvent.ctrlKey
     },
     onClick: (point, event) => {
-      if (event.delta > clickSlop()) return
+      // v20 rule 2: a touch a second finger joined was the camera's.
+      if (event.delta > clickSlop() || !tapAllowed(event)) return
       if (!foot) {
         lastDir.current = 0
         setFoot(snapStairFoot(useHouse.getState().doc, point))

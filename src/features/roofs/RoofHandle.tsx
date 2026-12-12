@@ -11,7 +11,7 @@ import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { commitRoof } from './edit'
 import { useRoofDraft } from './roofDraft'
-import { clickSlop, touchScale } from '../../core/pointer'
+import { clickSlop, doubleTap, fromFinger, tappedNode, touchScale } from '../../core/pointer'
 
 /** from far away a handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
@@ -50,9 +50,13 @@ interface RoofHandleProps {
   drag: (event: ThreeEvent<PointerEvent>, from: RoofShape) => RoofShape | null
   onDoubleClick?: () => void
   onHover?: (over: boolean) => void
+  /** v20 rule 5: a finger tapped the handle */
+  onTap?: () => void
+  /** v20 rule 5: drawn as hovered (the node a finger picked) */
+  lit?: boolean
 }
 
-export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover }: RoofHandleProps) {
+export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover, onTap, lit = false }: RoofHandleProps) {
   const mesh = useRef<Mesh>(null)
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -141,15 +145,21 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
         setHovered(false)
         onHover?.(false)
       }}
-      // Otherwise the ground behind hears the click and drops the selection.
-      onClick={(event) => event.stopPropagation()}
+      // Otherwise the ground behind hears the click and drops the selection. A finger's double-tap is its double-click
+      // (v20 rule 1).
+      onClick={(event) => {
+        event.stopPropagation()
+        if (tappedNode(event)) onTap?.()
+        if (doubleTap(event)) onDoubleClick?.()
+      }}
       onDoubleClick={(event) => {
         event.stopPropagation()
-        onDoubleClick?.()
+        // A finger's double-tap was taken by its second tap, above.
+        if (!fromFinger(event)) onDoubleClick?.()
       }}
     >
       <sphereGeometry args={[radius, 20, 14]} />
-      <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
+      <meshBasicMaterial color={handleColor(hovered || held || lit)} transparent depthTest={false} depthWrite={false} />
       <HandleRim shape="sphere" radius={radius} renderOrder={10} />
     </mesh>
   )

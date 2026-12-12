@@ -17,10 +17,10 @@ import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
 import { raisedTop, type TopPoint } from './toRoof'
 import { wallHit } from './wallMath'
-import { emitWallClick, emitWallMove } from './wallPointer'
+import { emitWallClick, emitWallDown, emitWallMove, emitWallUp } from './wallPointer'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, fromFinger } from '../../core/pointer'
 
 const NO_OPENINGS: Opening[] = []
 const NO_BANDS: Band[] = []
@@ -73,6 +73,13 @@ function WallMesh({ wall, openings, bands, open }: WallMeshProps) {
     event.stopPropagation()
     emitWallClick(wallHit(wall, event.point), event)
   }
+  // v20 rule 7: a finger has no hover, so its press and release are reported too. A mouse's go on as before.
+  const press = (event: ThreeEvent<PointerEvent>) => {
+    if (event.button === 0 && fromFinger(event)) emitWallDown(wallHit(wall, event.point), event)
+  }
+  const release = (event: ThreeEvent<PointerEvent>) => {
+    if (event.button === 0 && fromFinger(event)) emitWallUp(wallHit(wall, event.point), event)
+  }
 
   if (relation === 'above' || hidden) return null
   // v13: a wall on a platform stands on it; its openings and bands count from there (SPEC v13 rule 11).
@@ -86,6 +93,8 @@ function WallMesh({ wall, openings, bands, open }: WallMeshProps) {
       onClick={selecting ? select : pointing ? pick : undefined}
       onPointerMove={pointing ? hover : undefined}
       onPointerOut={pointing ? () => emitWallMove(null) : undefined}
+      onPointerDown={pointing ? press : undefined}
+      onPointerUp={pointing ? release : undefined}
     >
       <BandedWallBody
         wall={wall}

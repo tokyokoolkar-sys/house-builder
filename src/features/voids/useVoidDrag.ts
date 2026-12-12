@@ -7,6 +7,7 @@ import { Plane, Vector3 } from 'three'
 import { isSimplePolygon } from '../../core/geometry'
 import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { fingerCancelled } from '../../core/pointer'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -74,6 +75,7 @@ export function useVoidDrag(shape: Void) {
 
       const end = (commit: boolean) => {
         window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onCancel)
         session.current = null
         clearSnapMark()
         const finished = active.current
@@ -83,6 +85,11 @@ export function useVoidDrag(shape: Void) {
       }
       const onUp = () => end(true)
       window.addEventListener('pointerup', onUp)
+      // v20 rule 2: a second finger landing gives the drag up.
+      const onCancel = (cancel: Event) => {
+        if (fingerCancelled(cancel)) end(false)
+      }
+      window.addEventListener('pointercancel', onCancel)
       session.current = end
     },
     onPointerMove: (event) => {

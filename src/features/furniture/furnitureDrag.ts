@@ -6,7 +6,7 @@ import { clampToLot } from '../../core/lot'
 import { useHouse } from '../../core/store'
 import type { Furniture, HouseDoc, Id, Vec2 } from '../../core/types'
 import { snapWithTurn, turnMemoryOf, type TurnMemory } from './furniturePlace'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, fingerCancelled } from '../../core/pointer'
 
 export interface FurnitureDrag {
   id: Id
@@ -35,6 +35,8 @@ export function beginFurnitureDrag(piece: Furniture, press: ThreeEvent<PointerEv
   captured = { element, pointerId: press.pointerId }
   // On the window, so a release anywhere ends the drag.
   window.addEventListener('pointerup', onRelease)
+  // v20 rule 2: a second finger landing gives the drag up.
+  window.addEventListener('pointercancel', onCancel)
   useFurnitureDrag.setState({
     drag: {
       id: piece.id,
@@ -74,6 +76,7 @@ export function endFurnitureDrag(commit: boolean): void {
   const { drag } = useFurnitureDrag.getState()
   if (!drag) return
   window.removeEventListener('pointerup', onRelease)
+  window.removeEventListener('pointercancel', onCancel)
   captured?.element.releasePointerCapture(captured.pointerId)
   captured = null
   useFurnitureDrag.setState({ drag: null })
@@ -82,6 +85,10 @@ export function endFurnitureDrag(commit: boolean): void {
 
 function onRelease(event: PointerEvent): void {
   if (event.button === 0) endFurnitureDrag(true)
+}
+
+function onCancel(event: Event): void {
+  if (fingerCancelled(event)) endFurnitureDrag(false)
 }
 
 /** One commit per drag, and none when nothing changed. */

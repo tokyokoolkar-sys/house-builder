@@ -24,7 +24,12 @@ export function notePointer(event: { pointerType: string }): void {
 export function initPointerKind(target: EventTarget = window): () => void {
   const onDown = (event: Event) => notePointer(event as PointerEvent)
   target.addEventListener('pointerdown', onDown, { capture: true })
-  return () => target.removeEventListener('pointerdown', onDown, { capture: true })
+  // v20 rule 2: the fingers are counted from the same place.
+  const stopFingers = watchFingers(target)
+  return () => {
+    target.removeEventListener('pointerdown', onDown, { capture: true })
+    stopFingers()
+  }
 }
 
 export const isTouch = (): boolean => useLastPointer.getState().kind === 'touch'
@@ -38,3 +43,144 @@ export const clickSlop = (): number => (isTouch() ? CLICK_SLOP_TOUCH_PX : CLICK_
 /** handles, dots and rings are about twice as big to reach for a finger */
 export const touchScale = (): number => (isTouch() ? 2 : 1)
 export const useTouchScale = (): number => useLastPointer((s) => (s.kind === 'touch' ? 2 : 1))
+
+// Fingers (SPEC v20 20c rules 1 and 2). A finger is tracked from its press to its release, on the window's capturing
+// phase, so every handler after that can ask what the fingers are doing. With a mouse or pen none of this is read.
+
+/** a second tap this soon after the first and this near it is a double-tap */
+export const DOUBLE_TAP_MS = 500
+export const DOUBLE_TAP_PX = 24
+
+interface FingerEvent {
+  type: string
+  pointerType: string
+  pointerId: number
+  isPrimary?: boolean
+  clientX: number
+  clientY: number
+  timeStamp: number
+}
+
+/** the fingers down, by pointer id, with where each was pressed */
+const fingers = new Map<number, { x: number; y: number }>()
+/** a second finger landed while this touch was down: its drags were given up, and none of its releases is a tap */
+let spoiled = false
+/** the last plain tap, to pair with the next one */
+let lastTap: { x: number; y: number; at: number } | null = null
+/** the latest release was the second tap of a double-tap */
+let doubled = false
+/** the cancels this module sends itself: not a finger lifting */
+const sent = new WeakSet<Event>()
+
+const isFinger = (event: { pointerType?: string }): boolean => event.pointerType === 'touch'
+
+/** How many fingers are down. */
+export const touchesDown = (): number => fingers.size
+
+/** Forgets every finger: for tests. */
+export function forgetFingers(): void {
+  fingers.clear()
+  spoiled = false
+  lastTap = null
+  doubled = false
+}
+
+/**
+ * A pointercancel for one finger, sent to the window only. Every drag that listens there ends uncommitted, as if
+ * the release had gone unseen; the camera controls and R3F listen on the canvas and never hear it, so the two
+ * fingers go on to move the camera.
+ */
+function giveUp(target: EventTarget, pointerId: number): void {
+  const init = { pointerId, pointerType: 'touch', isPrimary: false, button: 0, buttons: 0 }
+  const cancel = typeof PointerEvent === 'function' ? new PointerEvent('pointercancel', init) : Object.assign(new Event('pointercancel'), init)
+  sent.add(cancel)
+  target.dispatchEvent(cancel)
+}
+
+function fingerDown(target: EventTarget, event: FingerEvent): void {
+  if (!isFinger(event)) return
+  // The primary finger starts a touch of its own: anything still listed was lost on the way (a release never seen).
+  if (fingers.size === 0 || event.isPrimary === true) {
+    fingers.clear()
+    spoiled = false
+  }
+  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+  if (fingers.size < 2) return
+  lastTap = null
+  if (spoiled) return
+  spoiled = true
+  // The first finger's gesture is given up before anyone hears the second land.
+  for (const id of fingers.keys()) if (id !== event.pointerId) giveUp(target, id)
+}
+
+function fingerUp(event: FingerEvent): void {
+  if (!isFinger(event) || sent.has(event as unknown as Event)) return
+  const pressed = fingers.get(event.pointerId)
+  fingers.delete(event.pointerId)
+  doubled = false
+  const tap =
+    event.type === 'pointerup' && pressed !== undefined && !spoiled && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= CLICK_SLOP_TOUCH_PX
+  if (!tap) {
+    lastTap = null
+    return
+  }
+  const pair = lastTap !== null && event.timeStamp - lastTap.at < DOUBLE_TAP_MS && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < DOUBLE_TAP_PX
+  doubled = pair
+  // A third tap starts a new pair rather than finishing a second double-tap.
+  lastTap = pair ? null : { x: event.clientX, y: event.clientY, at: event.timeStamp }
+}
+
+/**
+ * Watches the fingers on the window: presses and releases on the capturing phase, so the counts are right before any
+ * other handler runs, and a second finger's press once more after everyone has seen it, so a drag that the second
+ * finger itself started (on a handle, say) is given up too. Returns the remover.
+ */
+function watchFingers(target: EventTarget): () => void {
+  const down = (event: Event) => fingerDown(target, event as unknown as FingerEvent)
+  const up = (event: Event) => fingerUp(event as unknown as FingerEvent)
+  const after = (event: Event) => {
+    const press = event as unknown as FingerEvent
+    if (isFinger(press) && fingers.size >= 2) giveUp(target, press.pointerId)
+  }
+  target.addEventListener('pointerdown', down, { capture: true })
+  target.addEventListener('pointerup', up, { capture: true })
+  target.addEventListener('pointercancel', up, { capture: true })
+  target.addEventListener('pointerdown', after)
+  return () => {
+    target.removeEventListener('pointerdown', down, { capture: true })
+    target.removeEventListener('pointerup', up, { capture: true })
+    target.removeEventListener('pointercancel', up, { capture: true })
+    target.removeEventListener('pointerdown', after)
+  }
+}
+
+/** An event as the app's handlers get it: a DOM event, or R3F's, which carries the DOM one as nativeEvent. */
+type Pressed = object | null | undefined
+
+type Typed = { pointerType?: string; nativeEvent?: { pointerType?: string } }
+
+/** Whether an event came from a finger. Without a pointer type (an older browser's click) the last press says. */
+export function fromFinger(event?: Pressed): boolean {
+  const typed = event as Typed | null | undefined
+  const type = typed?.nativeEvent?.pointerType ?? typed?.pointerType
+  return type ? type === 'touch' : isTouch()
+}
+
+/**
+ * Whether a tap may add a point, place or select (rule 2): not when a second finger landed during the touch it ends,
+ * for that touch was the camera's. A mouse or pen click always may.
+ */
+export const tapAllowed = (event?: Pressed): boolean => !fromFinger(event) || !spoiled
+
+/**
+ * Whether this tap is the second of a double-tap (rule 1): two finger taps within DOUBLE_TAP_MS and DOUBLE_TAP_PX.
+ * A finger's taps may come with no detail count, so this stands in for detail >= 2 and for dblclick. Never for a mouse.
+ */
+export const doubleTap = (event?: Pressed): boolean => fromFinger(event) && doubled && !spoiled
+
+/** A finger's tap on a node handle, which picks the node (rule 5): a tap, not a drag, and not a pinch's. */
+export const tappedNode = (event: NonNullable<Pressed> & { delta: number }): boolean =>
+  fromFinger(event) && tapAllowed(event) && event.delta <= clickSlop()
+
+/** A pointercancel a finger sent (ours when a second finger lands, or the browser's): a drag listening for it gives up. */
+export const fingerCancelled = (event: Event): boolean => isFinger(event as PointerEvent)

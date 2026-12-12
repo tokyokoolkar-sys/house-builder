@@ -111,6 +111,17 @@ function currentRing(): Ring | null {
   return ringOf(doc, groupClip(doc, selected))
 }
 
+/** Whether a screen point is near enough the turning ring to take hold of it; false when there is no ring. */
+export function ringUnder(view: View, at: Screen): boolean {
+  const ring = currentRing()
+  if (!ring) return false
+  const path = Array.from({ length: RING_STEPS + 1 }, (_, i) => {
+    const a = (i / RING_STEPS) * Math.PI * 2
+    return view.project({ x: ring.centre.x + ring.radius * Math.cos(a), y: ring.y, z: ring.centre.z + ring.radius * Math.sin(a) })
+  })
+  return nearPath(at, path, RING_REACH_PX * touchScale())
+}
+
 export function createGestures(view: View) {
   let session: Session | null = null
   /** the click that follows a press we took is not for the objects or the ground */
@@ -136,15 +147,7 @@ export function createGestures(view: View) {
   }
   const watching = [useHouse.subscribe(check), useUI.subscribe(check), usePlacing.subscribe(check)]
 
-  const onRing = (at: Screen): boolean => {
-    const ring = currentRing()
-    if (!ring) return false
-    const path = Array.from({ length: RING_STEPS + 1 }, (_, i) => {
-      const a = (i / RING_STEPS) * Math.PI * 2
-      return view.project({ x: ring.centre.x + ring.radius * Math.cos(a), y: ring.y, z: ring.centre.z + ring.radius * Math.sin(a) })
-    })
-    return nearPath(at, path, RING_REACH_PX * touchScale())
-  }
+  const onRing = (at: Screen): boolean => ringUnder(view, at)
 
   /** What a press means; null when it is none of ours. */
   const intentOf = (press: Pointer): Intent | null => {
@@ -157,7 +160,8 @@ export function createGestures(view: View) {
     // A lone opening, column, stair or shape keeps its own drag, also where its small ring passes over it.
     const ownDrag = member && selected.length === 1 && ['opening', 'column', 'stair', 'shape'].includes(picked.kind)
     if (!(ownDrag && !press.shiftKey) && onRing(press)) return { kind: 'turn' }
-    if (!tag) return { kind: 'box' }
+    // v20 rule 6: in Orbit one finger on empty ground turns the view, so it draws no box there.
+    if (!tag) return isTouch() && useUI.getState().cameraMode === 'orbit' ? null : { kind: 'box' }
     if (!picked) return null
     // A single opening, column or stair keeps its own drag (SPEC v8, rules settled in phase A).
     // v12: a repeat slides whatever its members are.

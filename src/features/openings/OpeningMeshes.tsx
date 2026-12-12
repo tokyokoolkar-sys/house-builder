@@ -29,7 +29,7 @@ import {
 } from './placeOpening'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, fingerCancelled } from '../../core/pointer'
 
 const INVALID_GLOW = 0.45
 const GLASS_OPACITY = 0.35
@@ -192,6 +192,9 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
   const pressedAt = useRef<{ x: number; y: number } | null>(null)
   // The house as the drag's press found it.
   const pressedOn = useRef<HouseDoc | null>(null)
+  // v20 rule 2: takes away the listener that gives the drag up when a second finger lands.
+  const unwatch = useRef<(() => void) | null>(null)
+  useEffect(() => () => unwatch.current?.(), [])
 
   const onMove = (event: ThreeEvent<PointerEvent>) => {
     if (blocks) event.stopPropagation()
@@ -227,11 +230,28 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
     pressedAt.current = { x: event.clientX, y: event.clientY }
     pressedOn.current = useHouse.getState().doc
     useOpeningGhost.getState().show({ wallId, offset, movingId: id })
+    unwatch.current?.()
+    const target = event.target as Element
+    const pointerId = event.pointerId
+    const cancel = (lost: Event) => {
+      if (!fingerCancelled(lost)) return
+      unwatch.current?.()
+      if (useOpeningGhost.getState().ghost?.movingId !== id) return
+      target.releasePointerCapture(pointerId)
+      pressedOn.current = null
+      useOpeningGhost.getState().hide()
+    }
+    window.addEventListener('pointercancel', cancel)
+    unwatch.current = () => {
+      window.removeEventListener('pointercancel', cancel)
+      unwatch.current = null
+    }
   }
 
   const releaseDrag = (event: ThreeEvent<PointerEvent>) => {
     if (useOpeningGhost.getState().ghost?.movingId !== id) return
     event.stopPropagation()
+    unwatch.current?.()
     ;(event.target as Element).releasePointerCapture(event.pointerId)
     finishMove(id, pressedOn.current)
     pressedOn.current = null

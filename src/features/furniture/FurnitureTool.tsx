@@ -13,7 +13,7 @@ import { useFurnitureGhost } from './furnitureGhostStore'
 import { newFurniture, normalDeg } from './furnitureKinds'
 import { snapWithTurn, type TurnMemory } from './furniturePlace'
 import { pickFurniture, useFurnitureTool } from './furnitureToolStore'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, fromFinger, tapAllowed } from '../../core/pointer'
 
 /**
  * The tool's turn: `free` where no wall is in reach, `snap` the user's own turn from the facing a wall gives (kept
@@ -41,6 +41,17 @@ function showGhost(point: Vec2 | null): void {
   last = point
   useFurnitureGhost.setState({ ghost: point ? ghostAt(point) : null })
 }
+
+/** Places the piece a click at `point` places: exactly the ghost there, as one commit. */
+function placeAt(point: Vec2): boolean {
+  const piece = ghostAt(point)
+  if (!piece) return false
+  useHouse.getState().commit('Place furniture', (draft) => void (draft.furniture[piece.id] = piece))
+  return true
+}
+
+/** v20 rule 7: where a finger pressed on the floor, until it lifts. */
+let pressed: { x: number; y: number } | null = null
 
 export function FurnitureTool() {
   const active = useActiveLevel()
@@ -74,11 +85,26 @@ export function FurnitureTool() {
   const pointer = useGroundPointer(active.base, {
     onMove: (point) => showGhost(point),
     onClick: (point, event) => {
-      if (event.delta > clickSlop()) return
-      const piece = ghostAt(point)
-      if (!piece) return
-      useHouse.getState().commit('Place furniture', (draft) => void (draft.furniture[piece.id] = piece))
+      // v20 rule 2: a touch a second finger joined was the camera's.
+      if (event.delta > clickSlop() || !tapAllowed(event)) return
+      if (!placeAt(point)) return
+      // A finger has no hover: once it has placed, nothing is shown until it presses again.
+      showGhost(fromFinger(event) ? null : point)
+    },
+    // v20 rule 7: a finger has no hover, so its ghost shows from the press and follows the finger; a drag places on
+    // release, where the finger lifts (a tap places with its click, as a mouse's does).
+    onDown: (point, event) => {
+      if (!fromFinger(event)) return
+      pressed = { x: event.clientX, y: event.clientY }
       showGhost(point)
+    },
+    onUp: (point, event) => {
+      const from = pressed
+      pressed = null
+      if (!from || !fromFinger(event)) return
+      const dragged = Math.hypot(event.clientX - from.x, event.clientY - from.y) > clickSlop()
+      if (dragged && tapAllowed(event)) placeAt(point)
+      if (dragged || !tapAllowed(event)) showGhost(null)
     },
   })
   return picked ? <FurnitureGhost pointer={pointer} /> : null

@@ -11,7 +11,7 @@ import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, snapPlanPoint } from '../snapping'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, fingerCancelled } from '../../core/pointer'
 
 /** Where a move's pointer sits for the shape to catch on objects: its reach in metres, and Ctrl (SPEC v11 rule 1). */
 export interface ShapeSnap {
@@ -70,6 +70,8 @@ export function beginShapeMove(shape: FreeShape, press: ThreeEvent<PointerEvent>
   captured = { element, pointerId: press.pointerId }
   // On the window, so a release anywhere ends the drag, even above the horizon.
   window.addEventListener('pointerup', onRelease)
+  // v20 rule 2: a second finger landing gives the drag up.
+  window.addEventListener('pointercancel', onCancel)
   const grip = { y: press.point.y, offset: { x: shape.at.x - press.point.x, z: shape.at.z - press.point.z } }
   useShapeDrag.setState({
     drag: {
@@ -137,6 +139,7 @@ export function endShapeDrag(commit: boolean): void {
   const { drag } = useShapeDrag.getState()
   if (!drag) return
   window.removeEventListener('pointerup', onRelease)
+  window.removeEventListener('pointercancel', onCancel)
   captured?.element.releasePointerCapture(captured.pointerId)
   captured = null
   useShapeDrag.setState({ drag: null })
@@ -145,6 +148,10 @@ export function endShapeDrag(commit: boolean): void {
 
 function onRelease(event: PointerEvent): void {
   if (event.button === 0) endShapeDrag(true)
+}
+
+function onCancel(event: Event): void {
+  if (fingerCancelled(event)) endShapeDrag(false)
 }
 
 /** One commit per drag; none when nothing changed, a shape is gone, or the house is not the one it began on. */

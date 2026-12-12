@@ -21,7 +21,7 @@ import { ShapeGhost } from './ShapeGhost'
 import { newShape, placeShape } from './shapeRules'
 import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
 import { placeWallBox, placeWallPreset, wallPresetShape, wallSnapBox } from './wallSnap'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, tapAllowed } from '../../core/pointer'
 
 const GHOST_ID = 'shape-tool-ghost'
 
@@ -147,7 +147,8 @@ export function ShapeTool() {
 
   useGroundPointer(active.base, {
     onMove: (point, event) => hover({ hit: null, ground: point, ray: event.ray, ctrlKey: event.nativeEvent.ctrlKey }),
-    onClick: (point, event) => click({ hit: null, ground: point, ray: event.ray, ctrlKey: event.nativeEvent.ctrlKey }, event.delta),
+    // v20 rule 2: a touch a second finger joined was the camera's.
+    onClick: (point, event) => tapAllowed(event) && click({ hit: null, ground: point, ray: event.ray, ctrlKey: event.nativeEvent.ctrlKey }, event.delta),
   })
   // Over a wall the walls take the pointer, so the ground does not hear it.
   useWallPointer(true, {
@@ -157,7 +158,7 @@ export function ShapeTool() {
       show(null)
       if (!useKnife.getState().outline) useKnife.setState({ cursor: null })
     },
-    onClick: (hit, event) => click({ hit, ground: null, ray: event.ray }, event.delta),
+    onClick: (hit, event) => tapAllowed(event) && click({ hit, ground: null, ray: event.ray }, event.delta),
   })
 
   // Moves stop at the HUD and off the canvas: there, nothing would be placed, so nothing is shown.

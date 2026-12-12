@@ -667,4 +667,6 @@ body {
 /* A finger on the scene drives the camera or a tool, never the page (SPEC v20 rule 9). */
 .scene-canvas {
   touch-action: none;
+  /* v20 rule 5: a long press shows no browser callout over the canvas (iOS) */
+  -webkit-touch-callout: none;
 }

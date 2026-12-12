@@ -113,6 +113,11 @@ interface UIState {
   selected: Selection[]
   hoveredNode: HoveredNode | null
   /**
+   * v20 rule 5: the node a finger tapped, in edit mode. Drawn as hovered and deleted by Delete, as the hovered one is; kept
+   * apart from hover, which a finger loses as it lifts (touch sends pointerout after pointerup).
+   */
+  pickedNode: HoveredNode | null
+  /**
    * World point under the cursor, or null when the cursor is off the canvas.
    * The same Vector3 is mutated in place as the cursor moves, so read it with
    * useUI.getState() inside useFrame; subscribing will not report movement.
@@ -167,6 +172,7 @@ interface UIState {
   /** Selects exactly these objects. */
   setSelected: (selected: Selection[]) => void
   setHoveredNode: (hoveredNode: HoveredNode | null) => void
+  setPickedNode: (pickedNode: HoveredNode | null) => void
   /** Also resets openingSpec to the preset's. */
   setOpeningPreset: (preset: OpeningPreset) => void
   setOpeningSpec: (patch: Partial<OpeningSpec>) => void
@@ -223,6 +229,7 @@ export const useUI = create<UIState>()((set) => ({
   selection: null,
   selected: [],
   hoveredNode: null,
+  pickedNode: null,
   pointerWorld: null,
 
   openingPreset: 'door',
@@ -252,9 +259,9 @@ export const useUI = create<UIState>()((set) => ({
   // Selection and hover belong to the tool that made them; carrying them over
   // would let Del remove something the new tool does not highlight. Edit mode is the select tool's.
   setTool: (tool) =>
-    set((s) => (s.tool === tool ? s : { tool, editing: false, selection: null, selected: [], hoveredNode: null })),
+    set((s) => (s.tool === tool ? s : { tool, editing: false, selection: null, selected: [], hoveredNode: null, pickedNode: null })),
   setActiveLevel: (activeLevelId) =>
-    set((s) => (s.activeLevelId === activeLevelId ? s : { activeLevelId, selection: null, selected: [], hoveredNode: null })),
+    set((s) => (s.activeLevelId === activeLevelId ? s : { activeLevelId, selection: null, selected: [], hoveredNode: null, pickedNode: null })),
   setCutaway: (cutaway) => set({ cutaway }),
   cycleCutaway: () =>
     set((s) => ({
@@ -278,6 +285,7 @@ export const useUI = create<UIState>()((set) => ({
     set({ selected, selection: selected.length === 1 ? selected[0] : null })
   },
   setHoveredNode: (hoveredNode) => set({ hoveredNode }),
+  setPickedNode: (pickedNode) => set({ pickedNode }),
   setOpeningPreset: (openingPreset) =>
     set({
       openingPreset,

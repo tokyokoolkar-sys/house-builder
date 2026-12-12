@@ -1,14 +1,15 @@
 import { useToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
 import { useGroundPointer } from '../scene/groundPointer'
-import { clickSlop } from '../core/pointer'
+import { clickSlop, tapAllowed } from '../core/pointer'
 
 const clearSelection = () => useUI.getState().setSelection(null)
 
 function SelectController() {
   useGroundPointer(0, {
     onClick: (_point, event) => {
-      if (event.delta <= clickSlop()) clearSelection()
+      // v20 rule 2: a touch a second finger joined was the camera's.
+      if (event.delta <= clickSlop() && tapAllowed(event)) clearSelection()
     },
   })
   // In edit mode Escape leaves the mode and keeps the selection (SPEC v9 Q2): the key handler does that.

@@ -23,7 +23,7 @@ import { LABEL_LIFT, labelStyle } from './label'
 import { BandedWallBody } from './WallBody'
 import { wallMidpoint } from './wallMath'
 import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
-import { clickSlop, touchScale } from '../../core/pointer'
+import { clickSlop, doubleTap, fromFinger, touchScale } from '../../core/pointer'
 
 const HANDLE_RADIUS = 0.18
 /** from far away the handle grows, to stay this many pixels across */
@@ -221,11 +221,15 @@ export function BendHandle({ wall }: { wall: Wall }) {
           setHovered(true)
         }}
         onPointerOut={() => setHovered(false)}
-        // Otherwise the ground behind hears the click and drops the selection.
-        onClick={(event) => event.stopPropagation()}
+        // Otherwise the ground behind hears the click and drops the selection. A finger's double-tap straightens (v20 rule 1).
+        onClick={(event) => {
+          event.stopPropagation()
+          if (doubleTap(event)) applyBend(wall.id, 0)
+        }}
         onDoubleClick={(event) => {
           event.stopPropagation()
-          applyBend(wall.id, 0)
+          // A finger's double-tap was taken by its second tap, above.
+          if (!fromFinger(event)) applyBend(wall.id, 0)
         }}
       >
         <sphereGeometry args={[HANDLE_RADIUS, 24, 16]} />

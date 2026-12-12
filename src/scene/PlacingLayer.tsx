@@ -13,7 +13,7 @@ import { GroupGhost } from './GroupGhost'
 import { doubleClick, type FirstPress } from './placing/doubleClick'
 import { groupOffset } from './placing/offset'
 import { planPoint, rayAt } from './placing/ray'
-import { clickSlop } from '../core/pointer'
+import { clickSlop, doubleTap, fromFinger, isTouch, tapAllowed } from '../core/pointer'
 
 interface Pointer {
   clientX: number
@@ -41,10 +41,14 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
       // The same object while the snapped spot stays, so validity is not worked out again.
       if (next) setOffset((was) => (was && was.x === next.x && was.z === next.z ? was : next))
     }
-    // After Ctrl+V the pointer may not move for a while.
-    if (last.current) follow(last.current)
+    // After Ctrl+V the pointer may not move for a while. A finger has no hover: nothing shows before it presses.
+    if (last.current && !isTouch()) follow(last.current)
 
     let down: Pointer | null = null
+    const place = (pointer: Pointer) => {
+      const at = offsetAt(pointer)
+      if (at && commitClip(verb, clip, { centre: { x: 0, z: 0 }, offset: at }, { freshIds: true, levels })) cancelPlacing()
+    }
     const onEvent = (event: MouseEvent) => {
       if (event.type === 'pointermove') {
         if (event.target === canvas) follow(event)
@@ -54,10 +58,20 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
       if (event.target !== canvas || event.button !== 0) return
       event.stopPropagation()
       if (event.type === 'pointerdown') down = event
+      // v20 rule 7: a finger's press shows the group under it, and a finger dragged places where it lifts; a tap
+      // places with its click, as a mouse's does. Once it lifts, nothing stays shown.
+      if (event.type === 'pointerdown' && fromFinger(event)) follow(event)
+      if (event.type === 'pointerup' && fromFinger(event) && down) {
+        const dragged = Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > clickSlop()
+        if (dragged && tapAllowed(event)) place(event)
+        setOffset(null)
+        return
+      }
       if (event.type !== 'click' || !down) return
       if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > clickSlop()) return
-      const at = offsetAt(event)
-      if (at && commitClip(verb, clip, { centre: { x: 0, z: 0 }, offset: at }, { freshIds: true, levels })) cancelPlacing()
+      // v20 rule 2: a touch a second finger joined was the camera's.
+      if (!tapAllowed(event)) return
+      place(event)
     }
     const types = ['pointermove', 'pointerdown', 'pointerup', 'click', 'dblclick'] as const
     for (const type of types) window.addEventListener(type, onEvent, true)
@@ -83,25 +97,45 @@ export function PlacingLayer() {
     const { gl } = get()
     const canvas = gl.domElement
     let first: FirstPress | null = null
+    const now = (): FirstPress => ({ selection: useUI.getState().selection, doc: useHouse.getState().doc, placing: usePlacing.getState().placing !== null })
     const move = ({ clientX, clientY, shiftKey }: PointerEvent) => void (last.current = { clientX, clientY, shiftKey })
     // What stood before the first of the two clicks: they select, deselect or place on their own.
     const press = (event: MouseEvent) => {
-      if (event.detail !== 1) return
-      first = { selection: useUI.getState().selection, doc: useHouse.getState().doc, placing: usePlacing.getState().placing !== null }
+      // A finger's taps are followed below (v20 rule 1).
+      if (event.detail !== 1 || isTouch()) return
+      first = now()
     }
     // In the bubble phase, after the meshes: a handle's own double-click (straighten) has run by now.
     const twice = (event: MouseEvent) => {
-      if (event.target !== canvas || event.button !== 0 || event.shiftKey || !first) return
+      if (event.target !== canvas || event.button !== 0 || event.shiftKey || !first || isTouch()) return
       const { camera, scene } = get()
       doubleClick(first, rayAt(event, canvas, camera), scene)
+    }
+    // v20 rule 1: a finger's double-tap is its double-click. A tap's press cannot tell whether it is the first of two,
+    // so the last two presses are kept: on the second tap, the one before it stood before the first.
+    let pressedLast: FirstPress | null = null
+    let pressedBefore: FirstPress | null = null
+    const fingerPress = (event: PointerEvent) => {
+      if (!fromFinger(event) || event.button !== 0) return
+      pressedBefore = pressedLast
+      pressedLast = now()
+    }
+    const tapped = (event: MouseEvent) => {
+      if (event.target !== canvas || event.button !== 0 || !pressedBefore || !doubleTap(event)) return
+      const { camera, scene } = get()
+      doubleClick(pressedBefore, rayAt(event, canvas, camera), scene)
     }
     window.addEventListener('pointermove', move, true)
     window.addEventListener('mousedown', press, true)
     window.addEventListener('dblclick', twice)
+    window.addEventListener('pointerdown', fingerPress, true)
+    window.addEventListener('click', tapped)
     return () => {
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('mousedown', press, true)
       window.removeEventListener('dblclick', twice)
+      window.removeEventListener('pointerdown', fingerPress, true)
+      window.removeEventListener('click', tapped)
     }
   }, [get])
 

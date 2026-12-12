@@ -6,6 +6,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
 import { useHouse } from '../../core/store'
+import { fingerCancelled } from '../../core/pointer'
 import { useToolKey } from '../../core/toolKeys'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -94,6 +95,7 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
 
       const end = (commit: boolean) => {
         window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onCancel)
         session.current = null
         clearSnapMark()
         const finished = active.current
@@ -103,6 +105,11 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
       }
       const onUp = () => end(true)
       window.addEventListener('pointerup', onUp)
+      // v20 rule 2: a second finger landing gives the drag up.
+      const onCancel = (cancel: Event) => {
+        if (fingerCancelled(cancel)) end(false)
+      }
+      window.addEventListener('pointercancel', onCancel)
       session.current = { end }
     },
     onPointerMove: (event) => {

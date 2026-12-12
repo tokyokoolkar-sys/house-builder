@@ -16,7 +16,7 @@ import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '
 import { curveLength, curvePointAt } from '../walls'
 import { bendFloorEdge, floorBulges } from './floorOutline'
 import { handlePlaneY } from './platformGeometry'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, doubleTap, fingerCancelled, fromFinger } from '../../core/pointer'
 
 export const BEND_LABEL = 'Bend floor edge'
 
@@ -32,6 +32,8 @@ export interface BendHandlers {
   onPointerDown: (event: ThreeEvent<PointerEvent>) => void
   onPointerMove: (event: ThreeEvent<PointerEvent>) => void
   onDoubleClick: (event: ThreeEvent<MouseEvent>) => void
+  /** v20 rule 1: takes the click, and a finger's double-tap straightens as a double-click does */
+  onClick: (event: ThreeEvent<MouseEvent>) => void
 }
 
 const level = new Plane(new Vector3(0, 1, 0), 0)
@@ -69,6 +71,11 @@ export function useEdgeBend(floor: FloorShape, enabled: boolean) {
     setBend(next)
   }
 
+  const straighten = (index: number) => {
+    const straight = bendFloorEdge(floor, index, 0, useHouse.getState().doc)
+    if (typeof straight !== 'string') commitBend(floor, straight)
+  }
+
   const handlersFor = (index: number): BendHandlers => ({
     onPointerDown: (event) => {
       if (event.button !== 0) return
@@ -79,6 +86,7 @@ export function useEdgeBend(floor: FloorShape, enabled: boolean) {
       const pressedOn = useHouse.getState().doc
       const end = (commit: boolean) => {
         window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onCancel)
         const held = session.current
         session.current = null
         clearSnapMark()
@@ -91,6 +99,11 @@ export function useEdgeBend(floor: FloorShape, enabled: boolean) {
       }
       const onUp = () => end(true)
       window.addEventListener('pointerup', onUp)
+      // v20 rule 2: a second finger landing gives the drag up.
+      const onCancel = (cancel: Event) => {
+        if (fingerCancelled(cancel)) end(false)
+      }
+      window.addEventListener('pointercancel', onCancel)
       session.current = { end, from: { x: event.clientX, y: event.clientY }, moved: false }
       active.current = { index, floor, refused: null }
     },
@@ -120,11 +133,15 @@ export function useEdgeBend(floor: FloorShape, enabled: boolean) {
       }
       show({ index, floor: result, refused: null })
     },
-    // Straightens the edge, as a roof's does.
+    // Straightens the edge, as a roof's does. A finger's double-tap was taken by its second tap's click.
     onDoubleClick: (event) => {
       event.stopPropagation()
-      const straight = bendFloorEdge(floor, index, 0, useHouse.getState().doc)
-      if (typeof straight !== 'string') commitBend(floor, straight)
+      if (!fromFinger(event)) straighten(index)
+    },
+    // The handle takes the click, so a selected floor is not deselected by it.
+    onClick: (event) => {
+      event.stopPropagation()
+      if (doubleTap(event)) straighten(index)
     },
   })
 

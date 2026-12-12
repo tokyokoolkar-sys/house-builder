@@ -9,7 +9,7 @@ import { useEffect } from 'react'
 import { Plane, Vector3 } from 'three'
 import { MIN_SHAPE_NODES } from '../../core/constants'
 import { useHouse } from '../../core/store'
-import type { RoofShape, Vec2 } from '../../core/types'
+import type { HoveredNode, RoofShape, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { DEGREE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
@@ -99,10 +99,22 @@ function clearHover(id: string, index: number): void {
   if (hoveredNode?.kind === 'roof' && hoveredNode.id === id && hoveredNode.index === index) setHoveredNode(null)
 }
 
+const isRoofNode = (node: HoveredNode | null, id: string, index: number) => node?.kind === 'roof' && node.id === id && node.index === index
+
 function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: RoofShape; base: number; index: number }) {
   const { id } = roof
-  // R3F sends no pointer-out for an object that is removed (hidden, deselected, deleted), so clear it here.
-  useEffect(() => () => clearHover(id, index), [id, index])
+  // R3F sends no pointer-out for an object that is removed (hidden, deselected, deleted), so clear it here; a finger's
+  // pick with it (v20 rule 5).
+  useEffect(
+    () => () => {
+      clearHover(id, index)
+      const { pickedNode, setPickedNode } = useUI.getState()
+      if (isRoofNode(pickedNode, id, index)) setPickedNode(null)
+    },
+    [id, index],
+  )
+  // v20 rule 5: the node a finger picked is drawn as hovered.
+  const picked = useUI((s) => isRoofNode(s.pickedNode, id, index))
   const p = shown.nodes[index]
   return (
     <RoofHandle
@@ -113,6 +125,8 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
       label="Move roof point"
       drag={dragNode(index)}
       onHover={(over) => (over ? useUI.getState().setHoveredNode({ kind: 'roof', id, index }) : clearHover(id, index))}
+      onTap={() => useUI.getState().setPickedNode({ kind: 'roof', id, index })}
+      lit={picked}
     />
   )
 }

@@ -4,7 +4,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { useHouse } from '../../core/store'
 import type { Column, HouseDoc, Id, Vec2 } from '../../core/types'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, fingerCancelled } from '../../core/pointer'
 
 export type ColumnDragKind = 'move' | 'height' | 'width'
 
@@ -49,6 +49,8 @@ export function beginColumnDrag(column: Column, kind: ColumnDragKind, press: Thr
   captured = { element, pointerId: press.pointerId }
   // On the window, so a release anywhere ends the drag, even above the horizon.
   window.addEventListener('pointerup', onRelease)
+  // v20 rule 2: a second finger landing gives the drag up.
+  window.addEventListener('pointercancel', onCancel)
   const grip: ColumnGrip | null =
     kind === 'move'
       ? { y: press.point.y, offset: { x: column.at.x - press.point.x, z: column.at.z - press.point.z } }
@@ -72,6 +74,7 @@ export function endColumnDrag(commit: boolean): void {
   const { drag } = useColumnDrag.getState()
   if (!drag) return
   window.removeEventListener('pointerup', onRelease)
+  window.removeEventListener('pointercancel', onCancel)
   captured?.element.releasePointerCapture(captured.pointerId)
   captured = null
   useColumnDrag.setState({ drag: null })
@@ -80,6 +83,10 @@ export function endColumnDrag(commit: boolean): void {
 
 function onRelease(event: PointerEvent): void {
   if (event.button === 0) endColumnDrag(true)
+}
+
+function onCancel(event: Event): void {
+  if (fingerCancelled(event)) endColumnDrag(false)
 }
 
 /** One commit per drag, and none when nothing changed. */

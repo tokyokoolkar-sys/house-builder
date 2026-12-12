@@ -5,7 +5,7 @@ import { GROUND_LEVEL_ID, HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
 import { emptyDoc } from './doc'
 import { isSimplePolygon } from './geometry'
 import type { HouseDoc, Id, Selection, ShapeKind } from './types'
-import { useUI } from './ui'
+import { isEditing, useUI } from './ui'
 import { assertNoVirtual } from './virtual'
 import { lockedLot, objectCount, selectableIn } from './lockFlags'
 import { dropMissingMembers } from '../features/repeat/members'
@@ -102,6 +102,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     const entry = past.at(-1)
     if (!entry) return
     useUI.getState().setHoveredNode(null)
+    useUI.getState().setPickedNode(null)
     set({ doc: entry.doc, ...stacks(past.slice(0, -1), [...future, { label: entry.label, doc }]) })
   },
 
@@ -110,11 +111,12 @@ export const useHouse = create<HouseState>()((set, get) => ({
     const entry = future.at(-1)
     if (!entry) return
     useUI.getState().setHoveredNode(null)
+    useUI.getState().setPickedNode(null)
     set({ doc: entry.doc, ...stacks([...past, { label: entry.label, doc }], future.slice(0, -1)) })
   },
 
   load: (doc) => {
-    useUI.setState({ selection: null, selected: [], hoveredNode: null })
+    useUI.setState({ selection: null, selected: [], hoveredNode: null, pickedNode: null })
     set({ doc: structuredClone(doc), ...stacks([], []) })
   },
 
@@ -179,12 +181,20 @@ export const useHouse = create<HouseState>()((set, get) => ({
         else delete floor.bulges
       }
     })
-    // The indices after this one have shifted, so the old hover is wrong.
+    // The indices after this one have shifted, so the old hover (and the finger's pick) is wrong.
     useUI.getState().setHoveredNode(null)
+    useUI.getState().setPickedNode(null)
     return true
   },
 
   deleteSelection: () => {
+    // v20 rule 5: a node a finger picked in edit mode goes first, as the hovered one does under the Delete key. The
+    // card's Delete comes here; only a finger ever picks one.
+    const { pickedNode } = useUI.getState()
+    if (pickedNode && isEditing(useUI.getState())) {
+      get().deleteShapeNode(pickedNode.kind, pickedNode.id, pickedNode.index)
+      return
+    }
     const { selection, selected, setSelection } = useUI.getState()
     // A group goes in one commit; a wall takes its openings with it (SPEC v8 Q18).
     if (selected.length > 1) {

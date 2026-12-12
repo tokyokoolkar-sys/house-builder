@@ -20,7 +20,7 @@ import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from './shape'
-import { clickSlop } from '../../core/pointer'
+import { clickSlop, tapAllowed } from '../../core/pointer'
 
 const NODE_RADIUS = 0.12
 const CURSOR_RADIUS = 0.07
@@ -102,7 +102,8 @@ export function FloorTool() {
       ctrl.current = event.nativeEvent.ctrlKey
     },
     onClick: (point, event) => {
-      if (event.delta > clickSlop()) return
+      // v20 rule 2: a touch a second finger joined was the camera's.
+      if (event.delta > clickSlop() || !tapAllowed(event)) return
       ctrl.current = event.nativeEvent.ctrlKey
       // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
       const snapped = snap(point, event.nativeEvent.ctrlKey)
