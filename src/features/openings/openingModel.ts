@@ -3,6 +3,7 @@
 import { WALL_THICKNESS } from '../../core/constants'
 import { archRise, openingShape, shapeOutline, springing } from '../../core/openingShape'
 import type { Opening, OpeningSpec, Wall } from '../../core/types'
+import type { CornerCut } from './corner'
 import { wallSides, wallThickness } from '../../core/wallFaces'
 
 /** frame and leaf take the opening's own finishes; the handles are brass and the glass clear */
@@ -16,6 +17,11 @@ export interface OpeningPart {
   /** relative to the opening's centre: x along the wall, y up, z across it; for an `outline`, the middle of its box */
   position: Vec3Tuple
   castShadow: boolean
+  /**
+   * v16: a box whose ends are cut on a slant, for a corner window's mitre: each end (at -x, then at +x) moves this
+   * many metres along x for each metre across (z) from the box's middle. Missing, both ends are square.
+   */
+  slant?: [start: number, end: number]
   /**
    * v16: a part that is no box (an arch's head, a ring, shaped glass, a leaf under an arch): a convex outline of x and
    * y, counter-clockwise seen from +z and relative to the opening's centre, standing `size[2]` deep about
@@ -123,12 +129,14 @@ export const DEFAULT_SITE: OpeningSite = {
  * hand). Frames are symmetric, so flip does not change them. The site says where
  * across the wall they stand (openingSite); left out, a frame centred in a 15 cm wall.
  */
-export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite = DEFAULT_SITE): OpeningPart[] {
+export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite = DEFAULT_SITE, corner?: CornerCut): OpeningPart[] {
   const { width: w, height: h, fill, style, panes } = spec
   const parts: OpeningPart[] = []
   // A bare hole: the wall's cut faces are all there is.
   if (fill === 'none') return parts
   if (openingShape(spec) !== 'rect') return shapedParts(spec, flip, site)
+  // v16: one half of a corner window, mitred to its twin (SPEC v16 rule 10).
+  if (corner && fill === 'glass') return cornerParts(spec, site, corner)
   // Style is a matter of glass: a door keeps its own frame whatever the spec says.
   const modern = fill === 'glass' && style === 'modern'
   const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
@@ -378,6 +386,45 @@ function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite): Openi
   for (let i = 1; i < panes.across; i++) {
     const x = -innerW / 2 + (innerW * i) / panes.across
     bar(x - barWidth / 2, x + barWidth / 2, -innerH / 2, innerH / 2)
+  }
+  return parts
+}
+
+/**
+ * v16: a rect window that is one half of a corner window (SPEC v16 rule 10): no jamb at the corner; its head, bottom
+ * rail, ledge, glass and crossbars run to the mitre plane (`cut`), where its twin's meet them; the bars across share
+ * the glass as it now runs.
+ */
+function cornerParts(spec: OpeningSpec, site: OpeningSite, cut: CornerCut): OpeningPart[] {
+  const { width: w, height: h, style, panes } = spec
+  const parts: OpeningPart[] = []
+  const modern = style === 'modern'
+  const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
+  const depth = site.frameDepth
+  const across = site.frameZ
+  const { at } = cut
+  /** the mitre's x at a depth z across the wall */
+  const mitreAt = (z: number) => cut.x + cut.slope * (z - cut.z)
+  /** a member from `far` (on the side away from the corner) to the mitre, its corner end slanted along it */
+  const run = (material: PartMaterial, far: number, y: number, tall: number, z: number, deep: number, castShadow = true) => {
+    const end = mitreAt(z)
+    const [x0, x1] = at === 1 ? [far, end] : [end, far]
+    parts.push({ material, size: [x1 - x0, tall, deep], position: [(x0 + x1) / 2, y, z], castShadow, slant: at === 1 ? [0, cut.slope] : [cut.slope, 0] })
+  }
+  const inner = -at * (w / 2 - frameWidth)
+
+  // The one jamb, at the far end.
+  parts.push({ material: 'frame', size: [frameWidth, h, depth], position: [-at * (w / 2 - frameWidth / 2), 0, across], castShadow: true })
+  run('frame', inner, h / 2 - frameWidth / 2, frameWidth, across, depth)
+  run('frame', inner, -h / 2 + frameWidth / 2, frameWidth, across, depth)
+  if (!modern) run('frame', -at * (w / 2 + LEDGE_OVERHANG), -h / 2 - LEDGE_HEIGHT / 2, LEDGE_HEIGHT, site.ledge.z, site.ledge.depth)
+  const innerH = h - 2 * frameWidth
+  run('glass', inner, 0, innerH, across, GLASS_THICKNESS, false)
+  const barWidth = modern ? STEEL_BAR_WIDTH : MULLION_HEIGHT
+  for (let i = 1; i < panes.down; i++) run('frame', inner, -innerH / 2 + (innerH * i) / panes.down, barWidth, across, MULLION_DEPTH)
+  const innerW = Math.abs(mitreAt(across) - inner)
+  for (let i = 1; i < panes.across; i++) {
+    parts.push({ material: 'frame', size: [barWidth, innerH, MULLION_DEPTH], position: [inner + (at * innerW * i) / panes.across, 0, across], castShadow: true })
   }
   return parts
 }

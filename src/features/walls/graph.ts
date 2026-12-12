@@ -8,7 +8,6 @@ import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { followWall, followWalls, freed, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, pointAt, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
-import { bendsWithWall, flatOpeningFits } from './wallMath'
 import { asOneLevel, junctionsOf, type Member } from './wallShape'
 
 export { liesAlong }
@@ -20,7 +19,6 @@ export type InsertResult = { doc: HouseDoc } | { error: string } | { unchanged: 
 export const BLOCKED = "Walls can't cross a door or window"
 const TOO_FAR = 'A wall can bow into a half circle at most'
 const NO_ROOM = 'A door or window would no longer fit on the wall'
-const TOO_TIGHT = 'That curve is too tight for a flat door or window'
 const OFF_LOT = 'Walls must stay on the lot'
 const SWALLOWED = "A door or window can't be merged into another wall"
 const SHARP = "Walls can't meet at less than 30°"
@@ -212,12 +210,11 @@ export function insertWalls(
 function openingTrouble(bent: Wall, openings: readonly Opening[]): string | null {
   const length = arcLength(bent)
   // Offsets stay put, so openings that were clear of each other still are.
-  for (const { width, offset, fill } of openings) {
+  for (const { width, offset } of openings) {
     const start = offset - width / 2
     const end = offset + width / 2
+    // v16: every fill bends with the wall (SPEC v16 rule 7), so no curve is too tight for one.
     if (start < OPENING_END_MARGIN - TOLERANCE || end > length - OPENING_END_MARGIN + TOLERANCE) return NO_ROOM
-    // Glass bends with the wall, so only what stays flat has to fit the curve.
-    if (!bendsWithWall({ fill }) && !flatOpeningFits(bent, offset, width)) return TOO_TIGHT
   }
   return null
 }

@@ -18,7 +18,29 @@ export function bentGeometry({ positions, normals, uvs, indices }: BentPart): Bu
 export function partGeometry(part: OpeningPart): BufferGeometry {
   if (part.outline) return bentGeometry(profileMesh(part))
   const [x, y, z] = part.size
-  return metricUVs(new BoxGeometry(x, y, z))
+  const box = metricUVs(new BoxGeometry(x, y, z))
+  return part.slant ? slanted(box, part.slant) : box
+}
+
+/** v16: a box with its two x ends cut on a slant (OpeningPart.slant), its end faces' normals turned to match. */
+function slanted(box: BufferGeometry, [start, end]: [number, number]): BufferGeometry {
+  const position = box.getAttribute('position')
+  const normal = box.getAttribute('normal')
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const z = position.getZ(i)
+    position.setX(i, x + (x > 0 ? end : start) * z)
+    const nx = normal.getX(i)
+    if (Math.abs(nx) > 0.5) {
+      // The face x - s z = constant looks along (1, 0, -s), outwards.
+      const s = nx > 0 ? end : start
+      const length = Math.hypot(1, s)
+      normal.setXYZ(i, nx / length, 0, (-s * Math.sign(nx)) / length)
+    }
+  }
+  position.needsUpdate = true
+  normal.needsUpdate = true
+  return box
 }
 
 /** Where a flat part's mesh stands: a box at its middle; an outline's points are already the opening's own. */
