@@ -2,6 +2,7 @@
 // screen. Openings are never taken: they travel with their wall. A free shape is taken by the corners of the
 // box round it where it stands (SPEC v10 Q21).
 import { bottomOf, levelBase, levelTop, stairRise } from '../../core/levels'
+import { selectableIn } from '../../core/lockFlags'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
 import { shapeCorners } from '../../features/shapes/geometry'
@@ -44,5 +45,6 @@ export function boxSelection(doc: HouseDoc, levelId: Id, rect: Rect, project: Pr
   for (const room of Object.values(doc.rooms)) {
     if (room.levelId === levelId && inside([room.at])) found.push({ kind: 'room', id: room.id, levelId, at: { ...room.at } })
   }
-  return found
+  // A locked or hidden object is never taken (SPEC v14 rules 2 and 14).
+  return found.filter((one) => selectableIn(doc, one))
 }

@@ -1,4 +1,5 @@
 // The handles on a selected opening's edges: drag one to resize the hole.
+import { useIsUnhandled } from '../../core/visibility'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Group, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
@@ -229,7 +230,8 @@ export function ResizeHandles() {
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const cutHeight = useWallCutHeight(opening?.wallId ?? '')
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
-  if (!opening || !wall || moving || hiddenByCut(opening, cutHeight)) return null
+  const unhandled = useIsUnhandled('opening', opening)
+  if (!opening || !wall || moving || unhandled || hiddenByCut(opening, cutHeight)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Handles key={opening.id} opening={opening} wall={wall} />
 }

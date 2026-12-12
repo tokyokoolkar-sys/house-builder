@@ -3,8 +3,9 @@
 import type { Ray } from 'three'
 import { create } from 'zustand'
 import { shapeStep } from '../../../core/snap'
+import { lockedIn } from '../../../core/lockFlags'
 import { useHouse } from '../../../core/store'
-import type { Vec2 } from '../../../core/types'
+import type { Id, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { arcOf } from '../../walls/arc'
 import type { WallHit } from '../../walls/wallMath'
@@ -75,9 +76,12 @@ export function knifeStep(cursor: KnifeCursor): KnifeStep {
   return canAdd(face, points, cursor.at) ? 'add' : 'refused'
 }
 
+/** Whether the knife leaves this wall alone: a locked wall takes no cut (SPEC v14 rule 14). */
+const lockedWall = (wallId: Id | undefined): boolean => wallId !== undefined && lockedIn(useHouse.getState().doc, { kind: 'wall', id: wallId })
+
 export function knifeHover(sample: KnifeSample): void {
   if (useKnife.getState().outline?.closed) return
-  const cursor = knifePoint(sample)
+  const cursor = lockedWall(sample.hit?.wallId) ? null : knifePoint(sample)
   const was = useKnife.getState().cursor
   const same = cursor && was && samePoint(cursor.at, was.at) && cursor.face.wallId === was.face.wallId && cursor.face.side === was.face.side
   if (!same && (cursor || was)) useKnife.setState({ cursor })
@@ -92,6 +96,8 @@ function close(): void {
 export function knifeClick(sample: KnifeSample): void {
   const { outline } = useKnife.getState()
   if (outline?.closed) return
+  // A click on a locked wall does nothing, and says so (SPEC v14 rule 14).
+  if (lockedWall(outline?.face.wallId ?? sample.hit?.wallId)) return useUI.getState().toast('Locked')
   const wall = !outline && sample.hit ? useHouse.getState().doc.walls[sample.hit.wallId] : undefined
   if (wall && arcOf(wall)) return useUI.getState().toast(CURVED)
   const cursor = knifePoint(sample)

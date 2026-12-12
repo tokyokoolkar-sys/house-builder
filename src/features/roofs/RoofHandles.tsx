@@ -3,6 +3,7 @@
 // (SPEC v9 Q4–Q6, Q10, Q11): a side arrow on every edge (not a cone's: it has a radius arrow), a top arrow
 // (a gable's pitch, a flat roof's thickness, a cone's pitch) and a wedge on each edge's eave for its overhang
 // (a cone has the one). The base height has no arrow (SPEC v9 Q4): the card keeps it.
+import { useIsUnhandled } from '../../core/visibility'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { Plane, Vector3 } from 'three'
@@ -362,5 +363,6 @@ function Handles({ roof }: { roof: RoofShape }) {
 export function RoofHandles() {
   const selectedId = useUI((s) => (s.selection?.kind === 'roof' ? s.selection.id : null))
   const roof = useHouse((s) => (selectedId ? s.doc.roofs[selectedId] : undefined))
-  return roof ? <Handles key={roof.id} roof={roof} /> : null
+  const unhandled = useIsUnhandled('roof', roof)
+  return roof && !unhandled ? <Handles key={roof.id} roof={roof} /> : null
 }

@@ -1,5 +1,6 @@
 // The selected wall's height arrow (SPEC v7 Q2): up, from its top a quarter of the way along. While held, the wall's
 // new top shows as a ghost over (or inside) the wall; one commit on release, through its run.
+import { useIsUnhandled } from '../../core/visibility'
 import { useMemo, useState } from 'react'
 import { BoxGeometry, Quaternion, Vector3 } from 'three'
 import { COLOR_POP } from '../../core/constants'
@@ -149,7 +150,8 @@ function Arrow({ wall }: { wall: Wall }) {
 export function WallArrows() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'wall' ? s.selection.id : null))
   const wall = useHouse((s) => (id === null ? undefined : s.doc.walls[id]))
-  return wall ? (
+  const unhandled = useIsUnhandled('wall', wall)
+  return wall && !unhandled ? (
     <>
       <Arrow key={wall.id} wall={wall} />
       <ThicknessArrow key={`${wall.id}:thickness`} wall={wall} />
