@@ -291,6 +291,120 @@ function drawConcreteFloor(g: CanvasRenderingContext2D): void {
   neutralize(g, size, hex('#c8bfae'))
 }
 
+// ---- v19 ground finishes (SPEC v19 rule 5): neutral greys like the others, so the finish colour tints them ----
+
+/** Grass: a light ground under thousands of short blades, some darker, some catching the light. */
+function drawLawn(g: CanvasRenderingContext2D, size: number): void {
+  const random = mulberry32(61)
+  g.fillStyle = grey(226)
+  g.fillRect(0, 0, size, size)
+  g.lineCap = 'round'
+  for (let i = 0; i < 5200; i++) {
+    const x = random() * size
+    const y = random() * size
+    const length = 3 + random() * 6
+    const lean = (random() - 0.5) * 0.9
+    const light = random() < 0.35
+    g.strokeStyle = light ? grey(255, 0.55) : grey(150 + random() * 60, 0.35 + random() * 0.3)
+    g.lineWidth = 0.8 + random() * 1.2
+    wrapped(size, (dx, dy) => {
+      g.beginPath()
+      g.moveTo(x + dx, y + dy)
+      g.lineTo(x + dx + Math.sin(lean) * length, y + dy - Math.cos(lean) * length)
+      g.stroke()
+    })
+  }
+}
+
+/** Gravel: small round stones of many greys, packed over a darker bed. */
+function drawGravel(g: CanvasRenderingContext2D, size: number): void {
+  const random = mulberry32(67)
+  g.fillStyle = grey(170)
+  g.fillRect(0, 0, size, size)
+  for (let i = 0; i < 2600; i++) {
+    const x = random() * size
+    const y = random() * size
+    const rx = 2.5 + random() * 3.5
+    const ry = rx * (0.6 + random() * 0.4)
+    const turn = random() * Math.PI
+    const shade = 200 + random() * 55
+    wrapped(size, (dx, dy) => {
+      g.fillStyle = grey(shade * 0.78)
+      g.beginPath()
+      g.ellipse(x + dx + 0.8, y + dy + 1, rx, ry, turn, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = grey(shade)
+      g.beginPath()
+      g.ellipse(x + dx, y + dy, rx, ry, turn, 0, Math.PI * 2)
+      g.fill()
+    })
+  }
+}
+
+/** Paving: 0.5 x 0.25 m slabs in a running bond, each a little different, with sand-coloured joints. */
+function drawPaving(g: CanvasRenderingContext2D): void {
+  const size = FLOOR_SIZE
+  const random = mulberry32(71)
+  const rows = 4
+  const perRow = 2
+  const rowH = size / rows
+  const slabW = size / perRow
+  g.fillStyle = grey(150)
+  g.fillRect(0, 0, size, size)
+  for (let row = 0; row < rows; row++) {
+    const offset = row % 2 ? slabW / 2 : 0
+    for (let col = -1; col <= perRow; col++) {
+      const x = col * slabW + offset
+      const y = row * rowH
+      g.fillStyle = grey(212 + random() * 30)
+      g.fillRect(x + 3, y + 3, slabW - 6, rowH - 6)
+      // A few flecks of aggregate on each slab.
+      for (let k = 0; k < 90; k++) {
+        g.fillStyle = grey(180 + random() * 60, 0.4)
+        g.fillRect(x + 4 + random() * (slabW - 8), y + 4 + random() * (rowH - 8), 2, 2)
+      }
+    }
+  }
+  neutralize(g, size, [216, 216, 216])
+}
+
+/** Decking: the oak's grain on wider boards (three to the metre), with open gaps between them. */
+function drawDeck(g: CanvasRenderingContext2D): void {
+  const size = FLOOR_SIZE
+  const random = mulberry32(73)
+  const boards = 3
+  const height = size / boards
+  for (let row = 0; row < boards; row++) {
+    const top = row * height
+    g.fillStyle = `hsl(${28 + random() * 6} 42% ${50 + random() * 8}%)`
+    g.fillRect(0, top, size, height)
+    g.strokeStyle = 'rgb(120 78 40 / 0.22)'
+    g.lineWidth = 1.4
+    for (let line = 0; line < 10; line++) {
+      const y0 = top + height * (0.1 + random() * 0.8)
+      const amplitude = height * 0.06 * random()
+      const phase = random() * Math.PI * 2
+      const waves = 1 + (line % 2)
+      wrapped(size, (dx) => {
+        g.beginPath()
+        for (let x = 0; x <= size; x += 8) {
+          const y = y0 + Math.sin((x / size) * Math.PI * 2 * waves + phase) * amplitude
+          if (x === 0) g.moveTo(x + dx, y)
+          else g.lineTo(x + dx, y)
+        }
+        g.stroke()
+      })
+    }
+    const joint = random() * size
+    g.fillStyle = 'rgb(70 44 22 / 0.55)'
+    wrapped(size, (dx) => g.fillRect(joint + dx, top, 2, height))
+    // The gap between boards: dark, and wider than a floor's joint.
+    g.fillStyle = 'rgb(40 26 14 / 0.85)'
+    g.fillRect(0, top, size, 5)
+  }
+  neutralize(g, size, hex('#be9060'))
+}
+
 /** Pile: a dense, fine, low-contrast noise. */
 function drawCarpet(g: CanvasRenderingContext2D, size: number): void {
   const random = mulberry32(47)
@@ -472,8 +586,11 @@ const FLOOR_PATTERNS: Record<string, Pattern | null> = {
   concrete: { size: FLOOR_SIZE, tile: 1, draw: drawConcreteFloor, headroom: FLOOR_HEADROOM },
   carpet: { size: 256, tile: 1, draw: drawCarpet },
   herringbone: { size: 256, tile: 0.4, draw: drawHerringbone },
-  // v19: ground finishes; lawn, gravel, paving and water are plain colours for now
-  deck: { size: FLOOR_SIZE, tile: 1, draw: drawOak, headroom: FLOOR_HEADROOM },
+  // v19: ground finishes (SPEC v19 rule 5). Water is drawn plain: its pool shows a water surface over it.
+  lawn: { size: 256, tile: 0.5, draw: drawLawn },
+  gravel: { size: 256, tile: 0.5, draw: drawGravel },
+  paving: { size: FLOOR_SIZE, tile: 1, draw: drawPaving, headroom: FLOOR_HEADROOM },
+  deck: { size: FLOOR_SIZE, tile: 1.2, draw: drawDeck, headroom: FLOOR_HEADROOM },
 }
 
 const ROOF_PATTERNS: Record<string, Pattern | null> = {

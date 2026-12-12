@@ -4,6 +4,9 @@ import { wallsOnLevel } from '../../core/levels'
 import { straightFaces } from '../../core/wallFaces'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
 import { wallMidpoint } from '../walls'
+import { arcLength, pointAt } from '../walls/arc'
+import { floorBulges } from '../floors/floorOutline'
+import { edgeOf } from '../roofs/outline'
 
 /** Snapping reaches this far on screen, in CSS pixels (SPEC v11 Q4). */
 export const SNAP_PIXELS = 12
@@ -69,6 +72,14 @@ export function snapTargets(doc: HouseDoc, levelId: Id, options: TargetOptions =
   for (const shape of shapes) {
     if (shape.levelId !== levelId || skip.has(shape.id)) continue
     for (const at of shape.nodes) targets.push({ kind: 'point', at, mark: 'corner', owner: shape.id })
+  }
+  // v19: a floor's curved edge offers its middle, as a curved wall does (its corners are its nodes still).
+  for (const floor of Object.values(doc.floors)) {
+    if (floor.levelId !== levelId || skip.has(floor.id) || !floor.bulges) continue
+    floor.nodes.forEach((_, i) => {
+      const edge = edgeOf(floor.nodes, floorBulges(floor), i)
+      if (edge.bulge !== 0) targets.push({ kind: 'point', at: pointAt(edge, arcLength(edge) / 2), mark: 'mid', owner: floor.id })
+    })
   }
   return targets
 }

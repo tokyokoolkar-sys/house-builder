@@ -10,6 +10,7 @@ import { clipShapes, placedShape, placePoint, type Clip, type Placement } from '
 import { bottomOf, levelBase, levelHeight, levelIndex } from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Id, Vec2 } from '../core/types'
+import { floorOutline } from '../features/floors/floorOutline'
 import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
 import { furnitureLift, furniturePoint } from '../features/furniture/furniturePose'
@@ -59,7 +60,7 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
       const points = polyline(wall)
       for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base + bottom, height: top - bottom, thickness: wallThickness(wall) })
     }
-    for (const f of clip.floors) edges(f.nodes, where(f.levelId).base, Math.max(PLATE, f.height))
+    for (const f of clip.floors) edges(floorOutline(f), where(f.levelId).base, Math.max(PLATE, f.height))
     for (const v of clip.voids) edges(v.nodes, where(v.levelId).base, PLATE)
     for (const r of clip.roofs) {
       const { base, height } = where(r.levelId)

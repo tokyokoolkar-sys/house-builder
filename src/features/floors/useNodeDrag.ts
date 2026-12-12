@@ -5,12 +5,12 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
-import { isSimplePolygon } from '../../core/geometry'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
+import { isFloorOutline, moveFloorNode } from './floorOutline'
 import { handlePlaneY } from './platformGeometry'
 import { landNode, refusal, sameSpot } from './shape'
 
@@ -20,6 +20,8 @@ export interface NodeDrag {
   point: Vec2
   /** the whole outline with the node moved */
   nodes: Vec2[]
+  /** v19: its bulges, the two edges at the node held as a roof's are (floorOutline `moveFloorNode`); absent = all straight */
+  bulges?: number[]
   valid: boolean
 }
 
@@ -70,7 +72,10 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
     if (sameSpot(held.point, floor.nodes[held.index])) return
     if (!Object.hasOwn(useHouse.getState().doc.floors, floor.id)) return
     useHouse.getState().commit('Move floor point', (draft) => {
-      draft.floors[floor.id].nodes = held.nodes
+      const target = draft.floors[floor.id]
+      target.nodes = held.nodes
+      if (held.bulges) target.bulges = held.bulges
+      else delete target.bulges
     })
   }
 
@@ -83,7 +88,7 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
 
       const target = event.target as Element
       target.setPointerCapture(event.pointerId)
-      active.current = { index, point: floor.nodes[index], nodes: floor.nodes, valid: true }
+      active.current = { index, point: floor.nodes[index], nodes: floor.nodes, bulges: floor.bulges, valid: true }
       // An undo or any other change while held leaves the outline it was dragging behind: the release commits nothing.
       const pressedOn = useHouse.getState().doc
 
@@ -125,8 +130,8 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
         exclude: new Set([floor.id]),
       })
       if (sameSpot(point, held.point)) return
-      const nodes = floor.nodes.map((node, i) => (i === index ? point : node))
-      show({ index, point, nodes, valid: isSimplePolygon(nodes) })
+      const moved = moveFloorNode(floor, index, point, doc)
+      show({ index, point, nodes: moved.nodes, bulges: moved.bulges, valid: isFloorOutline(moved) })
     },
   })
 

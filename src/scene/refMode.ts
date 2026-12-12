@@ -5,6 +5,7 @@ import { GROUND_LEVEL_ID } from '../core/constants'
 import { signedArea } from '../core/geometry'
 import { levelBase, wallTop } from '../core/levels'
 import type { HouseDoc, Vec2 } from '../core/types'
+import { floorOutline } from '../features/floors/floorOutline'
 import { polyline } from '../features/walls/arc'
 import { roomsFor } from '../features/walls/useRooms'
 
@@ -51,7 +52,7 @@ interface Bounds {
 function houseBounds(doc: HouseDoc): Bounds {
   const points: Vec2[] = [
     ...Object.values(doc.walls).flatMap((wall) => polyline(wall)),
-    ...Object.values(doc.floors).flatMap((f) => f.nodes),
+    ...Object.values(doc.floors).flatMap((f) => floorOutline(f)),
     ...Object.values(doc.roofs).flatMap((r) => r.nodes),
     ...Object.values(doc.columns).map((c) => c.at),
     ...Object.values(doc.stairs).map((s) => s.at),

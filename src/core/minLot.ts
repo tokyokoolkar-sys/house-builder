@@ -9,6 +9,7 @@ import { ceilToLotStep, clampLotSide, lotOf } from './lot'
 import { stairFootprint } from './stairs'
 import type { HouseDoc, Lot, Vec2 } from './types'
 import { curveBounds, type Bounds } from '../features/walls/arc'
+import { floorEdgeBounds } from '../features/floors/floorOutline'
 
 const pointBounds = (p: Vec2): Bounds => ({ minX: p.x, maxX: p.x, minZ: p.z, maxZ: p.z })
 
@@ -16,7 +17,8 @@ const pointBounds = (p: Vec2): Bounds => ({ minX: p.x, maxX: p.x, minZ: p.z, max
 export function builtReach(doc: HouseDoc): { x: number; z: number } {
   const boxes: Bounds[] = [
     ...Object.values(doc.walls).map((wall) => curveBounds(wall)),
-    ...Object.values(doc.floors).flatMap((floor) => floor.nodes.map(pointBounds)),
+    // v19: a floor's bent edge counts by its curve (floorEdgeBounds: a straight edge's box is its two nodes).
+    ...Object.values(doc.floors).flatMap((floor) => floorEdgeBounds(floor)),
     ...Object.values(doc.roofs).flatMap((roof) => roof.nodes.map(pointBounds)),
     ...Object.values(doc.railings).flatMap((railing) => railing.nodes.map(pointBounds)),
     ...Object.values(doc.columns).map((column) => pointBounds(column.at)),
