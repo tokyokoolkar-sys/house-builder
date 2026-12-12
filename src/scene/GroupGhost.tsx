@@ -12,6 +12,7 @@ import { useHouse } from '../core/store'
 import type { Id, Vec2 } from '../core/types'
 import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
+import { furniturePoint } from '../features/furniture/furniturePose'
 
 const noRaycast = () => null
 const PLATE = 0.04
@@ -70,6 +71,12 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
     }
     for (const c of clip.columns) post(c.at, where(c.levelId).base + bottomOf(c), c.height)
     for (const s of clip.stairs) post(s.at, where(s.levelId).base + bottomOf(s), PLATE * 3)
+    // v18: a piece as its body, across its width and as deep as it is (placePoint is applied by `at`).
+    for (const f of clip.furniture ?? []) {
+      const from = furniturePoint(f, { x: -f.width / 2, z: 0 })
+      const to = furniturePoint(f, { x: f.width / 2, z: 0 })
+      out.push({ from: at(from), to: at(to), bottom: where(f.levelId).base + (f.base ?? 0), height: f.height, thickness: f.depth })
+    }
     return out
   }, [clip, placement, levels, doc])
 

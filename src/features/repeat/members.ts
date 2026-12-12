@@ -2,6 +2,7 @@
 import type { HouseDoc, Id, Repeat, RepeatMember, Selection } from '../../core/types'
 import { virtualOf } from '../../core/virtual'
 import { expandJoins } from '../shapes/join/joins'
+import { recordsOf } from '../../core/collections'
 
 const lookups = new WeakMap<HouseDoc, Map<string, Id>>()
 
@@ -86,9 +87,10 @@ export const isOpeningRepeat = (repeat: Pick<Repeat, 'members'>): boolean => rep
  * stairs, voids and lone openings keep their level's floor.
  */
 export const canGoUp = (repeat: Pick<Repeat, 'members'>): boolean =>
-  repeat.members.every((m) => m.kind === 'shape' || m.kind === 'wall' || m.kind === 'column')
+  // v18: furniture goes up by its base (a stack of wall cabinets).
+  repeat.members.every((m) => m.kind === 'shape' || m.kind === 'wall' || m.kind === 'column' || m.kind === 'furniture')
 
-const has = (doc: HouseDoc, { kind, id }: RepeatMember) => Object.hasOwn(doc[`${kind}s`], id)
+const has = (doc: HouseDoc, { kind, id }: RepeatMember) => Object.hasOwn(recordsOf(doc, kind), id)
 
 /** Leaves out members that are gone; a repeat left with none goes (SPEC v12 rule 4). Changes `draft` in place. */
 export function dropMissingMembers(draft: HouseDoc): void {

@@ -7,6 +7,7 @@ import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { polyline } from '../../features/walls/arc'
+import { furnitureCorners, furnitureLift } from '../../features/furniture/furniturePose'
 import type { Point3 } from '../arrowMath'
 import { allInside, type Rect, type Screen } from './math'
 
@@ -42,6 +43,8 @@ export function boxSelection(doc: HouseDoc, levelId: Id, rect: Rect, project: Pr
   // v13: a stair on a platform is inside the box at its bottom, and rises as far as its own rise.
   take('stair', doc.stairs, (stair) => inside(stairFootprint(stair, stairRise(doc, stair)), base + bottomOf(stair)))
   take('shape', doc.shapes, (shape) => allInside(rect, shapeCorners(doc, shape).map(project)))
+  // v18: a piece by its body's corners, at its foot.
+  take('furniture', doc.furniture, (piece) => inside(furnitureCorners(piece), base + furnitureLift(doc, piece)))
   for (const room of Object.values(doc.rooms)) {
     if (room.levelId === levelId && inside([room.at])) found.push({ kind: 'room', id: room.id, levelId, at: { ...room.at } })
   }

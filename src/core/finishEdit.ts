@@ -3,6 +3,7 @@
 import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_FINISH_KINDS, STAIR_FINISH_KINDS, TRIM_FINISH_KINDS, WALL_FINISH_KINDS } from './constants'
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
 import { useHouse } from './store'
+import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
 import type { ColorRef, Finish, HouseDoc, Id, RoofStyle, Side, WallFinish } from './types'
 
 /** A finish as the cards handle it: any family's kind is a string here. */
@@ -238,6 +239,22 @@ export const railingPart = (id: Id): FinishPart =>
     (shape) => shape.railingFinish,
     (shape, finish) => void (shape.railingFinish = finish as never),
   )
+
+/**
+ * v18: a piece of furniture, all of it one part. A piece with no finish of its own is drawn in its room's default
+ * (furnitureKinds), which the card shows; the first pick stores one.
+ */
+export const furniturePart = (id: Id): FinishPart => ({
+  ...part(
+    'Furniture',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.furniture, id),
+    (piece) => piece.finish ?? defaultFurnitureFinish(piece.kind),
+    (piece, finish) => void (piece.finish = finish as never),
+  ),
+  unset: (doc) => own(doc.furniture, id)?.finish === undefined,
+})
 
 /** A free shape, all of it one part (SPEC v10 Q21): a solid wears it; a cut keeps it unused. */
 export const shapePart = (id: Id): FinishPart =>

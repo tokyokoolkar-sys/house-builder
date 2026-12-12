@@ -1,6 +1,7 @@
 import type { FeatureDef } from '../core/types'
 import { columnsFeature } from './columns'
 import { floorsFeature } from './floors'
+import { furnitureFeature } from './furniture'
 import { measureFeature } from './measure'
 import { openingsFeature } from './openings'
 import { paintFeature } from './paint'
@@ -29,5 +30,7 @@ export const features: readonly FeatureDef[] = [
   shapesFeature,
   repeatFeature,
   snappingFeature,
+  // v18: the furniture tool's button comes before Measure, which stays last.
+  furnitureFeature,
   measureFeature,
 ]

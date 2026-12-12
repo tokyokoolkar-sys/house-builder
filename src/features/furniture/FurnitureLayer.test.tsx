@@ -1,0 +1,197 @@
+import { createRoot, events, extend, type ReconcilerRoot } from '@react-three/fiber'
+import { act } from 'react'
+import * as THREE from 'three'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyDoc } from '../../core/doc'
+import { useHouse } from '../../core/store'
+import { emitToolKey } from '../../core/toolKeys'
+import type { Furniture, HouseDoc } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { GroundCatcher } from '../../scene/GroundCatcher'
+import { groundSubscribers } from '../../scene/groundPointer'
+import { FurnitureLayer } from './FurnitureLayer'
+import { pickFurniture, useFurnitureTool } from './furnitureToolStore'
+
+// The layer and the tool's clicks through R3F's real event system, with a renderer that draws nothing (as StairsLayer.test).
+vi.mock('@react-three/drei', () => ({ Edges: () => null }))
+extend(THREE as unknown as Parameters<typeof extend>[0])
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
+
+const SIZE = 100
+const canvas = { width: SIZE, height: SIZE, style: {}, addEventListener: () => {}, removeEventListener: () => {} } as unknown as HTMLCanvasElement
+const renderer = () => ({
+  domElement: canvas,
+  render: () => {},
+  setSize: () => {},
+  setPixelRatio: () => {},
+  shadowMap: {},
+  xr: { addEventListener: () => {}, removeEventListener: () => {}, setAnimationLoop: () => {} },
+  renderLists: { dispose: () => {} },
+  forceContextLoss: () => {},
+})
+
+let root: ReconcilerRoot<HTMLCanvasElement>
+let store: ReturnType<ReconcilerRoot<HTMLCanvasElement>['render']>
+
+async function mount(withGround = true) {
+  root = createRoot(canvas)
+  await root.configure({
+    gl: renderer as never,
+    events,
+    frameloop: 'never',
+    size: { width: SIZE, height: SIZE, top: 0, left: 0 },
+    camera: { position: [0, 20, 0], up: [0, 0, -1] },
+  })
+  await act(async () => {
+    store = root.render(
+      <>
+        {withGround ? <GroundCatcher /> : null}
+        <FurnitureLayer />
+      </>,
+    )
+  })
+  store.getState().camera.lookAt(0, 0, 0)
+  store.getState().camera.updateMatrixWorld()
+}
+
+const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
+
+async function send(type: 'Down' | 'Up' | 'Click', [x, z]: [number, number]) {
+  const { camera, scene, events: manager } = store.getState()
+  scene.updateMatrixWorld(true)
+  const ndc = new THREE.Vector3(x, 0, z).project(camera)
+  const offsetX = ((ndc.x + 1) / 2) * SIZE
+  const offsetY = ((1 - ndc.y) / 2) * SIZE
+  await act(async () => {
+    const name = type === 'Click' ? ('onClick' as const) : (`onPointer${type}` as const)
+    manager.handlers![name]({
+      type: type.toLowerCase(),
+      pointerId: 1,
+      button: 0,
+      buttons: type === 'Down' ? 1 : 0,
+      offsetX,
+      offsetY,
+      clientX: offsetX,
+      clientY: offsetY,
+      target,
+      stopPropagation: () => {},
+      preventDefault: () => {},
+    } as unknown as PointerEvent)
+  })
+}
+
+async function click(at: [number, number]) {
+  await send('Down', at)
+  await send('Up', at)
+  await send('Click', at)
+}
+
+const meshes = () => {
+  const found: THREE.Mesh[] = []
+  store.getState().scene.traverse((node) => {
+    if (node instanceof THREE.Mesh) found.push(node)
+  })
+  return found
+}
+const bed = (more: Partial<Furniture> = {}): Furniture => ({
+  id: 'b',
+  levelId: 'ground',
+  kind: 'bed-double',
+  at: { x: 1, z: -1 },
+  rotationDeg: 90,
+  width: 1.2,
+  depth: 2,
+  height: 1,
+  ...more,
+})
+const load = (doc: HouseDoc) => act(async () => useHouse.getState().load(doc))
+const pieces = () => Object.values(useHouse.getState().doc.furniture)
+
+beforeEach(() => {
+  vi.stubGlobal('window', new EventTarget())
+  useHouse.getState().load(emptyDoc())
+  useUI.setState({ tool: 'select', activeLevelId: 'ground', selection: null, selected: [] })
+  pickFurniture(null)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  groundSubscribers.clear()
+  vi.unstubAllGlobals()
+})
+
+describe('the furniture layer (SPEC v18 rule 4)', () => {
+  it('draws nothing for a house with no furniture', async () => {
+    await mount(false)
+    expect(meshes()).toEqual([])
+    expect(store.getState().scene.children.length).toBe(0)
+  })
+
+  it('draws one mesh for one piece: its body, turned, standing on its floor', async () => {
+    await mount(false)
+    await load({ ...emptyDoc(), furniture: { b: bed() } })
+    const [mesh, ...rest] = meshes()
+    expect(rest).toEqual([])
+    expect(mesh.position.toArray()).toEqual([1, 0, -1])
+    expect(mesh.rotation.y).toBeCloseTo(-Math.PI / 2, 9)
+    expect(mesh.scale.x).toBe(1)
+    mesh.geometry.computeBoundingBox()
+    const box = mesh.geometry.boundingBox!
+    expect(box.min.toArray().map((v) => +v.toFixed(6))).toEqual([-0.6, 0, -1])
+    expect(box.max.toArray().map((v) => +v.toFixed(6))).toEqual([0.6, 1, 1])
+    expect(mesh.userData.pick).toEqual({ selection: { kind: 'furniture', id: 'b' }, part: 'body' })
+  })
+
+  it('mirrors a mirrored piece, lifts one by its base, and hides a hidden one', async () => {
+    await mount(false)
+    await load({ ...emptyDoc(), furniture: { b: bed({ mirrored: true, base: 0.3 }), h: bed({ id: 'h', hidden: true }) } })
+    const [mesh, ...rest] = meshes()
+    expect(rest).toEqual([])
+    expect(mesh.scale.x).toBe(-1)
+    expect(mesh.position.y).toBeCloseTo(0.3, 9)
+  })
+
+  it('leaves out the pieces of a level above the active one', async () => {
+    await mount(false)
+    const doc = emptyDoc()
+    doc.levels.push({ id: 'l1', height: 3 })
+    doc.furniture.b = bed({ levelId: 'l1' })
+    await load(doc)
+    expect(meshes()).toEqual([])
+    await act(async () => useUI.setState({ activeLevelId: 'l1' }))
+    expect(meshes()).toHaveLength(1)
+    expect(meshes()[0].position.y).toBeCloseTo(3.2, 9)
+  })
+})
+
+describe('the furniture tool (SPEC v18 rule 4)', () => {
+  beforeEach(async () => {
+    useUI.getState().setTool('furniture')
+    await mount()
+  })
+
+  it('places nothing before a kind is picked', async () => {
+    await click([1, 1])
+    expect(pieces()).toEqual([])
+  })
+
+  it('places the picked kind at the click, one commit each, and keeps the pick', async () => {
+    pickFurniture('desk')
+    await click([1.37, -2.11])
+    await click([-3, 2])
+    expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Place furniture', 'Place furniture'])
+    const placed = pieces().sort((a, b) => b.at.x - a.at.x)
+    expect(placed).toHaveLength(2)
+    expect(placed[0]).toMatchObject({ kind: 'desk', levelId: 'ground', rotationDeg: 0, width: 1.2, depth: 0.6, height: 0.75 })
+    expect(placed[0].at.x).toBeCloseTo(1.37, 1)
+    expect(placed[0].at.z).toBeCloseTo(-2.11, 1)
+    expect(useFurnitureTool.getState().picked).toBe('desk')
+  })
+
+  it('Esc puts the picked kind down', async () => {
+    pickFurniture('wc')
+    await act(async () => void emitToolKey('Escape'))
+    expect(useFurnitureTool.getState().picked).toBeNull()
+    await click([0, 0])
+    expect(pieces()).toEqual([])
+  })
+})

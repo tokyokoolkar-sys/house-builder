@@ -57,6 +57,14 @@ export const RAILING_POST_GAP = 0.12
 export const PARAPET_THICKNESS = 0.15
 /** v15: a glass railing's panel */
 export const GLASS_RAIL_THICKNESS = 0.02
+/** v18: a piece's width and depth, metres (SPEC v18 rule 2); its height stops at FURNITURE_HEIGHT_MAX */
+export const FURNITURE_SIZE_MIN = 0.05
+export const FURNITURE_SIZE_MAX = 6
+export const FURNITURE_HEIGHT_MAX = 3
+/** v18: how far a piece's back or side reaches for a wall face (SPEC v18 rule 7) */
+export const FURNITURE_SNAP = 0.3
+/** v18: bodies this close are touching, not clashing (SPEC v18 rule 10) */
+export const FURNITURE_CONTACT = 0.01
 
 /** v12: 0.6..2.0 (0.9..1.2 before) */
 export const STAIR_WIDTH_MIN = 0.6

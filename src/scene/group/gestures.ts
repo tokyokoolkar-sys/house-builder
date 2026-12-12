@@ -12,6 +12,7 @@ import { isEditing, useUI } from '../../core/ui'
 import { roomSelectionAt } from '../../features/rooms/roomFinish'
 import { boxSelection, type Project } from './boxSelect'
 import { nearPath, rectOf, ringOf, snapOffset, turnAngle, turnDegrees, type Rect, type Ring, type Screen } from './math'
+import { recordsOf } from '../../core/collections'
 
 /** a press that travelled no further than this is a click, not a drag */
 const CLICK_SLOP_PX = 4
@@ -90,7 +91,7 @@ function levelOfSelection(doc: HouseDoc, one: Selection): Id | undefined {
     const first = doc.repeats[one.id]?.members[0]
     return first && levelOfSelection(doc, first)
   }
-  return doc[`${one.kind}s`][one.id]?.levelId
+  return recordsOf(doc, one.kind)[one.id]?.levelId
 }
 
 let cache: { doc: HouseDoc; selected: Selection[]; clip: Clip } | null = null

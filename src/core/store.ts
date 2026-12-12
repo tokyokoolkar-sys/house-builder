@@ -11,6 +11,7 @@ import { lockedLot, objectCount, selectableIn } from './lockFlags'
 import { dropMissingMembers } from '../features/repeat/members'
 import { settleJoins } from '../features/shapes/join/joins'
 import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
+import { recordsOf } from './collections'
 
 interface HistoryEntry {
   /** what the commit did, e.g. "Delete wall" */
@@ -51,7 +52,7 @@ const stacks = (past: HistoryEntry[], future: HistoryEntry[]) => ({
   canRedo: future.length > 0,
 })
 
-const exists = (doc: HouseDoc, { kind, id }: Selection) => Object.hasOwn(doc[`${kind}s`], id)
+const exists = (doc: HouseDoc, { kind, id }: Selection) => Object.hasOwn(recordsOf(doc, kind), id)
 
 /** What goes with a deleted wall: its openings, and the shapes attached to it (SPEC v10 Q14). */
 function dropWallDependents(draft: HouseDoc, wallId: Id): void {
@@ -64,7 +65,7 @@ function dropRepeat(draft: HouseDoc, repeatId: Id): void {
   const repeat = draft.repeats[repeatId]
   if (!repeat) return
   for (const { kind, id } of repeat.members) {
-    delete draft[`${kind}s`][id]
+    delete recordsOf(draft, kind)[id]
     if (kind === 'wall') dropWallDependents(draft, id)
   }
   delete draft.repeats[repeatId]
@@ -73,7 +74,7 @@ function dropRepeat(draft: HouseDoc, repeatId: Id): void {
 /** Deletes one object: a wall with what it carries, a repeat with its members. Then a member gone leaves its repeat (rule 4). */
 function dropObject(draft: HouseDoc, { kind, id }: Selection): void {
   if (kind === 'repeat') dropRepeat(draft, id)
-  else delete draft[`${kind}s`][id]
+  else delete recordsOf(draft, kind)[id]
   if (kind === 'wall') dropWallDependents(draft, id)
 }
 

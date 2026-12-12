@@ -21,6 +21,7 @@ import { levelIndex, wallTop } from './levels'
 import type {
   ColorRef,
   Column,
+  Furniture,
   Railing,
   FloorShape,
   FreeShape,
@@ -39,6 +40,8 @@ import type {
   Void,
   Wall,
 } from './types'
+import { recordsOf } from './collections'
+import { normalDeg } from '../features/furniture/furnitureKinds'
 
 /** What a group holds: whole objects, as stored. The clipboard's text is this, with a header. */
 export interface Clip {
@@ -70,6 +73,8 @@ export interface Clip {
   customColors: string[]
   /** v12: the selected repeats (SPEC v12 rule 4); their members are always in the clip */
   repeats?: Repeat[]
+  /** v18: furniture (SPEC v18 rule 3); a clip from before v18 has none */
+  furniture?: Furniture[]
 }
 
 /** The clip's free shapes; none in a clip that leaves them out. */
@@ -146,6 +151,7 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
     roofs: pick(doc.roofs, 'roof'),
     columns: pick(doc.columns, 'column'),
     railings: pick(doc.railings, 'railing'),
+    furniture: pick(doc.furniture, 'furniture'),
     stairs: pick(doc.stairs, 'stair'),
     voids: pick(doc.voids, 'void'),
     rooms: pick(doc.rooms, 'room'),
@@ -178,6 +184,7 @@ const clipObjects = (clip: Clip): { id: Id; levelId: Id }[] => [
   ...clip.voids,
   ...clip.rooms,
   ...clipShapes(clip),
+  ...(clip.furniture ?? []),
 ]
 
 export const isEmptyClip = (clip: Clip) => clipObjects(clip).length === 0
@@ -318,6 +325,25 @@ export function placedShape(shape: FreeShape, placement: Placement): FreeShape {
   return placed
 }
 
+/**
+ * v18: a piece in its new place. Its centre moves as a point does and a turn adds to its rotation (both turn +x toward
+ * +z). A mirror flips `mirrored` and mirrors its turn: across x the rotation is negated, front to back it is half a turn
+ * minus it (as a shape's yaw is).
+ */
+export function placedFurniture(piece: Furniture, { mirror, angle = 0, ...rest }: Placement): Furniture {
+  const turned = mirror === 'x' ? -piece.rotationDeg : mirror === 'z' ? 180 - piece.rotationDeg : piece.rotationDeg
+  const placed: Furniture = {
+    ...piece,
+    at: placePoint(piece.at, { mirror, angle, ...rest }),
+    rotationDeg: normalDeg(Math.round((turned + (angle * 180) / Math.PI) * 1e6) / 1e6),
+  }
+  if (mirror) {
+    if (piece.mirrored) delete placed.mirrored
+    else placed.mirrored = true
+  }
+  return placed
+}
+
 /** A repeat's step after the group's turn or mirror; up stays up. */
 export function placeStep(step: Step3, { mirror, angle }: Placement): Step3 {
   const { x, z } = placePoint({ x: step.x, z: step.z }, { centre: { x: 0, z: 0 }, mirror, angle })
@@ -374,6 +400,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     }
     // v15: railings are replaced as columns are (rule 12).
     for (const one of clip.railings ?? []) delete next.railings[one.id]
+    // v18: and so is furniture.
+    for (const one of clip.furniture ?? []) delete next.furniture[one.id]
     // A shape moved without its wall stays on it (below), so it stays in the house through the heal, which
     // re-homes it if its wall is joined into another.
     for (const shape of clipShapes(clip)) if (!(shape.attach && !options.freshIds)) delete next.shapes[shape.id]
@@ -437,19 +465,21 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   // They stand where their walls now are: moved, turned or mirrored with them.
   followWalls(next, carried)
 
-  const add = <K extends 'floors' | 'roofs' | 'columns' | 'stairs' | 'voids' | 'rooms' | 'railings'>(
+  const add = <K extends 'floors' | 'roofs' | 'columns' | 'stairs' | 'voids' | 'rooms' | 'railings' | 'furniture'>(
     kind: K,
     place: (one: HouseDoc[K][Id]) => HouseDoc[K][Id],
   ): string | null => {
+    // v18: furniture's field is its kind's name; every other field is its kind's plural.
+    const single = (kind === 'furniture' ? 'furniture' : kind.slice(0, -1)) as Exclude<Selection['kind'], 'room' | 'repeat'>
     for (const original of (clip[kind] ?? []) as HouseDoc[K][Id][]) {
-      const one = place({ ...structuredClone(original), id: newId(kind.slice(0, -1) as RepeatMember['kind'], original.id), levelId: level(original.levelId) })
+      const one = place({ ...structuredClone(original), id: newId(single as RepeatMember['kind'], original.id), levelId: level(original.levelId) })
       const points = 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
       if (!points.every(onLot)) return OFF_LOT
       ;(next[kind] as Record<Id, typeof one>)[one.id] = one
       if (kind === 'rooms') {
         const room = one as RoomFinish
         selected.push({ kind: 'room', id: room.id, levelId: room.levelId, at: room.at })
-      } else selected.push({ kind: kind.slice(0, -1) as Exclude<Selection['kind'], 'room'>, id: one.id })
+      } else selected.push({ kind: single, id: one.id })
     }
     return null
   }
@@ -461,6 +491,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     // v15: a railing is an open line, so a mirror keeps its order of points (not a closed outline's winding).
     add('railings', (r) => ({ ...r, nodes: r.nodes.map((p) => placePoint(p, placement)) })) ??
     add('stairs', (s) => placeStair(s, placement)) ??
+    add('furniture', (f) => placedFurniture(f, placement)) ??
     add('rooms', (r) => ({ ...r, at: placePoint(r.at, placement) }))
   if (problem) return { error: problem }
   selected.push(...shapes)
@@ -495,7 +526,7 @@ function placeRepeats(
   const placed = (member: RepeatMember): RepeatMember[] => {
     if (member.kind === 'wall' && wallPieces.has(member.id)) return wallPieces.get(member.id)!.map((id) => ({ kind: 'wall', id }))
     const id = options.freshIds ? fresh.get(`${member.kind}:${member.id}`) : member.id
-    return id !== undefined && Object.hasOwn(next[`${member.kind}s`], id) ? [{ kind: member.kind, id }] : []
+    return id !== undefined && Object.hasOwn(recordsOf(next, member.kind), id) ? [{ kind: member.kind, id }] : []
   }
   const own = new Set<Id>()
   for (const original of clip.repeats ?? []) {

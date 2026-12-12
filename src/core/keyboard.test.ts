@@ -105,6 +105,13 @@ describe('shortcuts', () => {
     expect(useUI.getState().tool).toBe('shape')
   })
 
+  it('v18: picks the furniture tool with F', () => {
+    press('f')
+    expect(useUI.getState().tool).toBe('furniture')
+    press('F', { shiftKey: true })
+    expect(useUI.getState().tool).toBe('furniture')
+  })
+
   it('undoes with Ctrl+Z and redoes with Ctrl+Y or Ctrl+Shift+Z', () => {
     useHouse.getState().deleteSelection()
     const present = () => floors().g !== undefined

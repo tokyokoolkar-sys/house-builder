@@ -1,0 +1,88 @@
+// v18: the pieces of the house as shown, repeat copies included (SPEC v18 rule 4). Each is one mesh of its geometry
+// (furnitureGeometry), turned by its rotation, mirrored by `mirrored` and standing on the floor under its centre plus
+// its base. Under the select tool a click selects one and a press on a selected one drags it; the measure tool lands on
+// them; every other tool goes through them to what is behind.
+import type { ThreeEvent } from '@react-three/fiber'
+import { memo, useEffect } from 'react'
+import { Mesh, Plane, Vector3 } from 'three'
+import { useLevelPlace } from '../../core/levels'
+import { pickData } from '../../core/pick'
+import type { Furniture } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { useView } from '../../core/view'
+import { useIsHidden } from '../../core/visibility'
+import { surfaceMaterial } from '../finishes/materials'
+import { beginFurnitureDrag, CLICK_SLOP_PX, dragFurnitureTo, endFurnitureDrag, pastClickSlop, useFurnitureDrag } from './furnitureDrag'
+import { furnitureGeometry } from './furnitureGeometry'
+import { defaultFurnitureFinish } from './furnitureKinds'
+import { furnitureLift, furnitureYaw } from './furniturePose'
+
+const noRaycast = () => null
+/** Re-levelled to the press's height on every move, so the grip stays where it was taken. */
+const gripPlane = new Plane(new Vector3(0, 1, 0), 0)
+const hit = new Vector3()
+
+function FurnitureMesh({ piece }: { piece: Furniture }) {
+  // While the piece is dragged, it is drawn where the drag has it.
+  const drawn = useFurnitureDrag((s) => (s.drag?.id === piece.id ? s.drag.piece : piece))
+  const place = useLevelPlace(piece.levelId)
+  // The platform under its centre, as the house is shown (a platform's copy holds a piece's copy).
+  const lift = useView((view) => furnitureLift(view, drawn))
+  const tool = useUI((s) => s.tool)
+  const selected = useUI((s) => s.selection?.kind === 'furniture' && s.selection.id === piece.id)
+  const hidden = useIsHidden('furniture', piece)
+  const selecting = tool === 'select' && place.relation !== 'above'
+  const measuring = tool === 'measure' && place.relation !== 'above'
+
+  const select = (event: ThreeEvent<MouseEvent>) => {
+    if (event.delta > CLICK_SLOP_PX) return
+    event.stopPropagation()
+    useUI.getState().setSelection({ kind: 'furniture', id: piece.id })
+  }
+  // Only a selected piece moves; a press on another selects it on click.
+  const press = (event: ThreeEvent<PointerEvent>) => {
+    if (event.button !== 0 || !selected) return
+    event.stopPropagation()
+    beginFurnitureDrag(piece, event)
+  }
+  const move = (event: ThreeEvent<PointerEvent>) => {
+    const { drag } = useFurnitureDrag.getState()
+    if (!drag || drag.id !== piece.id) return
+    event.stopPropagation()
+    // The button is no longer down, so the release went unseen: give the drag up, commit nothing.
+    if (!(event.buttons & 1)) return endFurnitureDrag(false)
+    if (!pastClickSlop(drag, event)) return
+    gripPlane.constant = -drag.grip.y
+    if (!event.ray.intersectPlane(gripPlane, hit)) return
+    dragFurnitureTo({ x: hit.x, z: hit.z })
+  }
+
+  if (place.relation === 'above' || hidden) return null
+  return (
+    <mesh
+      position={[drawn.at.x, place.base + lift, drawn.at.z]}
+      rotation={[0, furnitureYaw(drawn), 0]}
+      // three.js draws a mesh scaled by -1 with its faces' winding turned, so its outside stays outside.
+      scale={[drawn.mirrored ? -1 : 1, 1, 1]}
+      geometry={furnitureGeometry(drawn)}
+      material={surfaceMaterial('trim', drawn.finish ?? defaultFurnitureFinish(drawn.kind))}
+      castShadow
+      receiveShadow
+      raycast={selecting || measuring ? Mesh.prototype.raycast : noRaycast}
+      userData={pickData({ selection: { kind: 'furniture', id: piece.id }, part: 'body' })}
+      onClick={selecting ? select : undefined}
+      onPointerDown={selecting ? press : undefined}
+      onPointerMove={selecting ? move : undefined}
+    />
+  )
+}
+
+// Compared by value: every commit clones the whole doc, so identities always change.
+const MemoFurnitureMesh = memo(FurnitureMesh, (before, after) => JSON.stringify(before.piece) === JSON.stringify(after.piece))
+
+export function FurnitureMeshes() {
+  const furniture = useView((v) => v.furniture)
+  // A drag in progress is dropped when the meshes go (a level or tool change unmounts nothing here, the layer does).
+  useEffect(() => () => endFurnitureDrag(false), [])
+  return Object.values(furniture).map((piece) => <MemoFurnitureMesh key={piece.id} piece={piece} />)
+}

@@ -81,6 +81,10 @@ export function standingOn(doc: HouseDoc, floor: FloorShape, from: number): Sele
     ...Object.values(doc.railings)
       .filter((r) => r.levelId === floor.levelId && Math.abs((r.base ?? 0) - from) < 1e-9 && r.nodes.every((p) => holds(floor, p)))
       .map((r): Selection => ({ kind: 'railing', id: r.id })),
+    // v18: a piece stands on the highest platform under its centre (its base counts from there), so it rides that one.
+    ...Object.values(doc.furniture)
+      .filter((f) => f.levelId === floor.levelId && holds(floor, f.at) && standingBase(doc, f.levelId, f.at) <= tidy(floor.height) + 1e-9)
+      .map((f): Selection => ({ kind: 'furniture', id: f.id })),
   ]
 }
 
@@ -104,6 +108,8 @@ export function carryStanding(draft: HouseDoc, floorId: Id, from: number): void 
       if (!baseProblem(draft, 'wall', id, to)) putBase(draft.walls[id], to)
     } else if (kind === 'column') liftColumn(draft, draft.columns[id], to, COLUMN_HEIGHT_MIN)
     else if (kind === 'railing') putBase(draft.railings[id], to)
+    // v18: a piece's base counts from the floor under it, so it is lifted with it already.
+    else if (kind === 'furniture') continue
     else carryStair(draft, draft.stairs[id], to)
   }
 }
