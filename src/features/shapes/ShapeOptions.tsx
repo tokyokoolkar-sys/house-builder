@@ -10,6 +10,10 @@ import { METRE_STEPS } from '../../scene/arrowMath'
 import { detachShape } from './attach'
 import { liftMax, ROUND_KINDS, setShapeDiameter, setShapeLift, setShapeMode, setShapeSize } from './shapeRules'
 import { SHAPE_TOOL_KINDS, useShapeTool, type ShapeToolKind } from './shapeToolStore'
+import type { ShapePreset } from './wallSnap'
+
+/** v17 rule 7: the presets the card offers (a niche and a shelf). */
+const PRESET_TOOL_CHOICES: readonly ShapePreset[] = ['niche', 'shelf']
 import './shapes.css'
 
 const KIND_LABELS: Record<ShapeToolKind, string> = {
@@ -38,21 +42,41 @@ function ModeButtons({ mode, onChange }: { mode: ShapeMode; onChange: (mode: Sha
   )
 }
 
+const PRESET_LABELS: Record<ShapePreset, string> = { niche: 'Niche', shelf: 'Shelf' }
+const PRESET_HINTS: Record<ShapePreset, string> = {
+  niche: 'Click a wall face: a niche 0.6 m wide, its sill 0.9 m up, cut into the wall.',
+  shelf: 'Click a wall face: a shelf 0.8 m wide, 1.2 m up, standing out from it.',
+}
+
 /** The tool's card: what the next click places. */
 export function ShapeOptions() {
   const kind = useShapeTool((s) => s.kind)
   const mode = useShapeTool((s) => s.mode)
+  const preset = useShapeTool((s) => s.preset)
   return (
     <>
+      <OptionGroup label="Preset">
+        {PRESET_TOOL_CHOICES.map((one) => (
+          <OptionButton
+            key={one}
+            selected={preset === one}
+            onClick={() => useShapeTool.getState().setPreset(preset === one ? null : one)}
+          >
+            {PRESET_LABELS[one]}
+          </OptionButton>
+        ))}
+      </OptionGroup>
       <OptionGroup label="Shape">
         {SHAPE_TOOL_KINDS.map((one) => (
-          <OptionButton key={one} selected={kind === one} onClick={() => useShapeTool.getState().setKind(one)}>
+          <OptionButton key={one} selected={!preset && kind === one} onClick={() => useShapeTool.getState().setKind(one)}>
             {KIND_LABELS[one]}
           </OptionButton>
         ))}
       </OptionGroup>
       <ModeButtons mode={mode} onChange={(next) => useShapeTool.getState().setMode(next)} />
-      <p className="shape-hint">{kind === 'knife' ? KNIFE_HINT : 'Click to place a 1 m shape. Snaps to the points grid.'}</p>
+      <p className="shape-hint">
+        {preset ? PRESET_HINTS[preset] : kind === 'knife' ? KNIFE_HINT : 'Click to place a 1 m shape. Snaps to the points grid.'}
+      </p>
     </>
   )
 }

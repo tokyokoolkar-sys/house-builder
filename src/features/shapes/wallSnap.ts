@@ -5,7 +5,7 @@ import { wallThickness } from '../../core/wallFaces'
 import { bottomOf, wallTop } from '../../core/levels'
 import { shapeStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
-import type { FreeShape, HouseDoc, Id } from '../../core/types'
+import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcLength } from '../walls/arc'
 import type { WallHit } from '../walls/wallMath'
@@ -53,6 +53,53 @@ export function placeWallBox(hit: WallHit): boolean {
   if (!box) return false
   useHouse.getState().commit('Add shape', (draft) => {
     draft.shapes[id] = box
+  })
+  useUI.getState().setSelection({ kind: 'shape', id })
+  return true
+}
+/**
+ * v17 rule 7: the shape tool's presets. A Niche is a cut prism on a wall's face, 0.6 m wide and 0.8 m tall with its sill
+ * at 0.9 m, and no deeper than NICHE.depth or the wall's thickness less NICHE.clearance. A Shelf is a solid prism on
+ * the face, 0.8 m wide and 0.04 m thick, 0.25 m out, at 1.2 m. Both are attached to the face clicked.
+ */
+export const NICHE = { width: 0.6, height: 0.8, sill: 0.9, depth: 0.2, clearance: 0.05 } as const
+export const SHELF = { width: 0.8, thickness: 0.04, depth: 0.25, height: 1.2 } as const
+export type ShapePreset = 'niche' | 'shelf'
+
+/** A niche's depth into a wall of this thickness (metres): never past the wall's middle, and always some wall left. */
+export const nicheDepth = (thickness: number): number => Math.max(0.01, Math.min(NICHE.depth, thickness - NICHE.clearance))
+
+/** The preset's prism on the clicked face of a wall, its place along the wall snapped; null when the wall is not in the house. */
+export function wallPresetShape(doc: HouseDoc, hit: WallHit, id: Id, preset: ShapePreset): FreeShape | null {
+  const wall = Object.hasOwn(doc.walls, hit.wallId) ? doc.walls[hit.wallId] : undefined
+  if (!wall) return null
+  const niche = preset === 'niche'
+  const width = niche ? NICHE.width : SHELF.width
+  const height = niche ? NICHE.height : SHELF.thickness
+  const outline: Vec2[] = [
+    { x: -width / 2, z: 0 },
+    { x: width / 2, z: 0 },
+    { x: width / 2, z: height },
+    { x: -width / 2, z: height },
+  ]
+  const length = arcLength(wall)
+  const offset = length <= width ? length / 2 : Math.min(length - width / 2, Math.max(width / 2, snapTo(hit.along, shapeStep())))
+  return followWall(doc, {
+    ...newShape(id, wall.levelId, 'prism', niche ? 'cut' : 'solid', { x: 0, z: 0 }),
+    lift: niche ? NICHE.sill : SHELF.height,
+    size: { x: width, y: height, z: niche ? nicheDepth(wallThickness(wall)) : SHELF.depth },
+    outline,
+    attach: { wallId: wall.id, offset, side: hit.side },
+  })
+}
+
+/** A click of a preset on a wall face: the shape placed, one "Add shape" commit, then selected. */
+export function placeWallPreset(hit: WallHit, preset: ShapePreset): boolean {
+  const id = crypto.randomUUID()
+  const shape = wallPresetShape(useHouse.getState().doc, hit, id, preset)
+  if (!shape) return false
+  useHouse.getState().commit('Add shape', (draft) => {
+    draft.shapes[id] = shape
   })
   useUI.getState().setSelection({ kind: 'shape', id })
   return true
