@@ -1,10 +1,11 @@
 // The heights a selected wall can take (v5 tall walls): from its level's wall height up to the
 // top of the stack, in tenths of a metre, stopping exactly at every level top on the way.
-import { SLAB_THICKNESS, WALL_HEIGHT_STEP } from '../../core/constants'
+// v17: and down to LOW_WALL_MIN below it, as a low wall (SPEC v17 rule 8).
+import { LOW_WALL_MIN, SLAB_THICKNESS, WALL_HEIGHT_STEP } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcOf } from './arc'
 import { raiseWall } from './graph'
@@ -24,9 +25,9 @@ function stops(doc: HouseDoc, wall: Wall): { levelId: Id; height: number }[] {
     .sort((p, q) => p.height - q.height)
 }
 
-/** The lowest and highest the wall can be: its level's wall height, and up to the top of the stack. */
+/** The lowest and highest the wall can be: v17 LOW_WALL_MIN (a low wall), and up to the top of the stack. */
 export const heightRange = (doc: HouseDoc, wall: Wall): [min: number, max: number] => [
-  levelHeight(doc, wall.levelId),
+  Math.min(LOW_WALL_MIN, levelHeight(doc, wall.levelId)),
   tidy(stackTop(doc) - levelBase(doc, wall.levelId)),
 ]
 
@@ -69,30 +70,39 @@ export const shownHeight = (metres: number): string =>
 export function heightText(doc: HouseDoc, wall: Wall): string {
   const top = wallTop(doc, wall)
   const metres = shownHeight(top)
-  if (top <= levelHeight(doc, wall.levelId) + SAME) return `Level · ${metres}`
+  const own = levelHeight(doc, wall.levelId)
+  if (top < own - SAME) return `Low · ${metres}`
+  if (top <= own + SAME) return `Level · ${metres}`
   const stop = stopAt(doc, wall, top)
   return stop ? `${levelName(doc, stop.levelId)} top · ${metres}` : metres
 }
 
-/** The tall fields that stand for a height: none at the level's own, the level on a stop, else metres. */
-function fieldsFor(doc: HouseDoc, wall: Wall, height: number): Pick<Wall, 'height' | 'heightTo'> {
+/** The fields that stand for a height: v17 `low` under the level's own, none at it, the level on a stop, else metres. */
+function fieldsFor(doc: HouseDoc, wall: Wall, height: number): Pick<Wall, 'height' | 'heightTo' | 'low'> {
   const [min, max] = heightRange(doc, wall)
+  const own = levelHeight(doc, wall.levelId)
   const held = tidy(Math.min(max, Math.max(min, height)))
-  if (held <= min + SAME) return {}
+  if (held < own - SAME) return { low: held }
+  if (held <= own + SAME) return {}
   const stop = stopAt(doc, wall, held)
   return stop ? { heightTo: stop.levelId } : { height: held }
 }
 
 /** Why the wall cannot be this tall for its own openings, as a toast says it, or null when it can. */
 function heightProblem(doc: HouseDoc, wall: Wall, top: number): string | null {
-  const reach = Math.max(
-    0,
-    ...Object.values(doc.openings)
-      .filter((opening) => opening.wallId === wall.id)
-      .map((opening) => tidy(opening.sill + opening.height)),
-  )
-  return reach > top + SAME ? `An opening reaches ${reach.toFixed(1)} m; lower it first` : null
+  const heads = Object.values(doc.openings)
+    .filter((opening) => opening.wallId === wall.id)
+    .map((opening) => ({ opening, reach: tidy(opening.sill + opening.height) }))
+  const highest = heads.reduce<{ opening: Opening; reach: number } | null>((best, head) => (!best || head.reach > best.reach ? head : best), null)
+  if (!highest || highest.reach <= top + SAME) return null
+  const metres = highest.reach.toFixed(1)
+  // v17: lowered under its level's top, the toast names the opening in the way (SPEC v17 rule 8).
+  if (top < levelHeight(doc, wall.levelId) - SAME) return `${OPENING_NAMES[highest.opening.fill]} reaches ${metres} m; lower it first`
+  return `An opening reaches ${metres} m; lower it first`
 }
+
+/** How a toast names an opening by what fills it. */
+const OPENING_NAMES: Record<Opening['fill'], string> = { door: 'A door', doubleDoor: 'A double door', glass: 'A window', none: 'An opening' }
 
 const sameEnd = (p: Vec2, q: Vec2) => Math.abs(p.x - q.x) <= SAME && Math.abs(p.z - q.z) <= SAME
 
@@ -127,7 +137,7 @@ export function wallRun(doc: HouseDoc, id: Id): Wall[] {
       const meeting = ends(own, p)
       if (meeting.length !== 2 || ends(above, p).length === 0) continue
       const next = meeting.find((other) => other.id !== wall.id)!
-      if (run.has(next.id) || !oneCurve(wall, next) || next.height !== start.height || next.heightTo !== start.heightTo) continue
+      if (run.has(next.id) || !oneCurve(wall, next) || next.height !== start.height || next.heightTo !== start.heightTo || next.low !== start.low) continue
       run.set(next.id, next)
       queue.push(next)
     }
@@ -140,10 +150,10 @@ function planWallHeight(doc: HouseDoc, id: Id, height: number): { doc: HouseDoc 
   const wall = doc.walls[id]
   if (!wall) return null
   const fields = fieldsFor(doc, wall, height)
-  if (fields.height === wall.height && fields.heightTo === wall.heightTo) return null
+  if (fields.height === wall.height && fields.heightTo === wall.heightTo && fields.low === wall.low) return null
   let next = doc
   for (const piece of wallRun(doc, id)) {
-    const problem = heightProblem(doc, piece, wallTop(doc, { ...piece, height: fields.height, heightTo: fields.heightTo }))
+    const problem = heightProblem(doc, piece, wallTop(doc, { ...piece, height: fields.height, heightTo: fields.heightTo, low: fields.low }))
     if (problem) return { error: problem }
     const result = raiseWall(next, piece.id, fields)
     if ('error' in result) return { error: result.error }

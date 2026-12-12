@@ -280,12 +280,15 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
  * meet, as drawing it there would, so every junction stays a wall end; a junction too sharp, or a
  * split inside an opening, is refused. The given doc is not touched.
  */
-export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height' | 'heightTo'>): InsertResult {
+export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height' | 'heightTo' | 'low'>): InsertResult {
   const wall = doc.walls[wallId]
   if (!wall) return { unchanged: true }
   const changed: Wall = { ...wall }
   delete changed.height
   delete changed.heightTo
+  delete changed.low
+  // v17: a low wall stops under its level's top, so it cannot also follow the roof (SPEC v17 rule 1).
+  if (fields.low !== undefined) delete changed.toRoof
   Object.assign(changed, fields)
 
   const next = workingCopy(doc)
