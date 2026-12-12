@@ -9,6 +9,7 @@ import { BufferAttribute, EdgesGeometry, LineBasicMaterial, Mesh, MeshBasicMater
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useLevelPlace } from '../../core/levels'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { FreeShape } from '../../core/types'
@@ -58,6 +59,8 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   const viewing = useUI((s) => s.viewing !== null)
   const selecting = tool === 'select' && place.relation !== 'above'
   const painting = tool === 'paint' && place.relation !== 'above'
+  // The measure tool reads its own rays against a solid (SPEC v14 rule 12; a cut's ghost is no surface); clicks stay the select tool's.
+  const measuring = tool === 'measure' && place.relation !== 'above' && live.mode === 'solid'
 
   const pose = useMemo(() => shapePose(doc, live), [doc, live])
   const key = solidKey(live)
@@ -69,11 +72,13 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   useEffect(() => () => edges?.dispose(), [edges])
   const carved = useCutGeometry(shapeCutKey(live), drawn, pose)
   const failed = useCutFailed(shape.id)
+  // v14: hidden itself, or with the wall it hangs on: nothing drawn, not even a cut's ghost. A cut still cuts.
+  const hidden = useIsHidden('shape', shape)
 
   const cut = live.mode === 'cut'
   // View mode and reference pictures never show a cut (SPEC v10 Q10).
   const ghostShown = cut && (selected || tool === 'shape') && !viewing && !refParams()
-  if (place.relation === 'above' || (cut && !ghostShown)) return null
+  if (place.relation === 'above' || hidden || (cut && !ghostShown)) return null
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -110,7 +115,7 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
         castShadow={!cut}
         receiveShadow={!cut}
         // Mesh.prototype.raycast is the default; the no-op keeps the shape out of other tools' picks.
-        raycast={selecting || painting ? Mesh.prototype.raycast : noRaycast}
+        raycast={selecting || painting || measuring ? Mesh.prototype.raycast : noRaycast}
         // A solid is one paintable part; a cut's finish is kept but never shown, so it has none.
         userData={pickData(cut ? { selection } : { selection, part: 'body' })}
         onClick={selecting ? select : undefined}

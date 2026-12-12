@@ -6,9 +6,13 @@ import { canTurnSelection, cancelPlacing, turnSelection, usePlacing } from './gr
 import { stepActiveLevel } from './levels'
 import { useHouse } from './store'
 import { resetRoom } from '../features/rooms/roomEdit'
-import { emitToolKey } from './toolKeys'
+import { emitToolKey, emitTypedKey } from './toolKeys'
 import { isEditing, useUI } from './ui'
+import { toggleHidden, toggleLocked } from './visibility'
+import { stepElevationSide, togglePlan } from '../features/view/cameraMode'
 import { enterView, leaveView, stepViewSlice } from '../features/view/view'
+import { escapeFreesPointer } from '../scene/walk/pointerLock'
+import { tools } from '../hud/tools'
 
 type KeyPress = Pick<
   KeyboardEvent,
@@ -17,6 +21,12 @@ type KeyPress = Pick<
 
 /** The tool a number key picks: 1 to 9 the first nine, 0 the tenth (SPEC v10 Q5). */
 const toolForKey = (key: string) => (/^[0-9]$/.test(key) ? TOOL_IDS[(Number(key) + 9) % 10] : undefined)
+
+/** v14: the keys a size is typed with (SPEC v14 rule 11), offered to the drawing tools before anything else. */
+const TYPED_KEY = /^[0-9.xcm]$/
+
+/** M picks the measure tool once a feature has registered it (SPEC v14 rule 12). */
+const hasMeasure = () => tools.some((tool) => tool.id === 'measure')
 
 const asElement = (target: EventTarget | null) => target as Partial<HTMLElement> | null
 
@@ -169,7 +179,11 @@ function viewKey(key: string, event: KeyPress): void {
   }
   switch (key) {
     case 'v':
+      leaveView()
+      break
     case 'Escape':
+      // v14: in Walk, the Esc that freed the pointer only frees it; the next one leaves (SPEC v14 rule 9).
+      if (ui.cameraMode === 'walk' && escapeFreesPointer()) break
       leaveView()
       break
     case 'PageUp':
@@ -181,10 +195,17 @@ function viewKey(key: string, event: KeyPress): void {
       stepViewSlice(-1)
       break
     case 't':
-      ui.toggleTopDown()
+      togglePlan()
       break
     case 'b':
       ui.toggleFocusBlur()
+      break
+    // v14: Elevation turns to the next side round the house; in Walk the arrows walk (the rig's own keys).
+    case 'ArrowLeft':
+    case 'ArrowRight':
+      if (ui.cameraMode !== 'elevation') break
+      event.preventDefault()
+      stepElevationSide(key === 'ArrowLeft' ? -1 : 1)
       break
   }
 }
@@ -207,6 +228,9 @@ export function handleKeyDown(event: KeyPress): void {
 
   // Holding a key down repeats undo and redo only.
   if (event.repeat) return
+
+  // A drawing with points takes the keys of a typed size first (SPEC v14 rule 11): then they do nothing else.
+  if (TYPED_KEY.test(key) && emitTypedKey(key)) return
 
   const ui = useUI.getState()
   const tool = toolForKey(key)
@@ -248,7 +272,16 @@ export function handleKeyDown(event: KeyPress): void {
       stepActiveLevel(-1)
       break
     case 't':
-      ui.toggleTopDown()
+      togglePlan()
+      break
+    case 'h':
+      if (ui.selected.length > 0) toggleHidden()
+      break
+    case 'l':
+      if (ui.selected.length > 0) toggleLocked()
+      break
+    case 'm':
+      if (hasMeasure()) ui.setTool('measure')
       break
     case 'c':
       ui.cycleCutaway()

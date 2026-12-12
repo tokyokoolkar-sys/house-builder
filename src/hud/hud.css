@@ -589,6 +589,18 @@ body {
   }
 }
 
+/* v14: under 1200 px the camera switch's four labels would push the top bar into the level picker: icons only
+   (each button keeps its aria-label and title). */
+@media (max-width: 1199.98px) {
+  .camera-label {
+    display: none;
+  }
+
+  .hud .camera-button {
+    min-width: 44px;
+  }
+}
+
 /* The card would run into the centred toolbar: lift it above. */
 @media (max-width: 1100px) {
   .options-card {
@@ -623,4 +635,18 @@ body {
   .hud .cutaway-button {
     min-width: 44px;
   }
+}
+
+/* Hide and Lock: a row of their own under the first, so the first keeps its four buttons across a narrow card. */
+.card-row-flags {
+  flex-wrap: nowrap;
+}
+
+.card-row-flags + * {
+  margin-top: 12px;
+}
+
+.hud .card-row-flags .option-button {
+  flex: 0 0 auto;
+  min-width: 44px;
 }

@@ -7,6 +7,7 @@ import { isSimplePolygon } from './geometry'
 import type { HouseDoc, Id, Selection, ShapeKind } from './types'
 import { useUI } from './ui'
 import { assertNoVirtual } from './virtual'
+import { lockedLot, objectCount, selectableIn } from './lockFlags'
 import { dropMissingMembers } from '../features/repeat/members'
 
 interface HistoryEntry {
@@ -194,10 +195,18 @@ export const useHouse = create<HouseState>()((set, get) => ({
 
   clearLot: () => {
     if (isLotEmpty(get().doc)) return false
-    get().commit('Clear the lot', (draft) => void Object.assign(draft, emptyDoc(), { customColors: draft.customColors }))
+    // Locked objects, and what they stand on, stay (SPEC v14 rule 4).
+    const kept = lockedLot(get().doc, emptyDoc())
+    // Only locked objects would be left, and nothing would go: there is no step to commit.
+    if (kept && objectCount(kept) === objectCount(get().doc)) {
+      useUI.getState().toast('Only locked objects are left')
+      return false
+    }
+    get().commit('Clear the lot', (draft) => void Object.assign(draft, kept ?? emptyDoc(), { customColors: draft.customColors }))
     const ui = useUI.getState()
     ui.setActiveLevel(GROUND_LEVEL_ID)
     ui.setSelection(null)
+    if (kept) ui.toast('Locked objects were kept')
     return true
   },
 }))
@@ -207,4 +216,13 @@ useHouse.subscribe((state) => {
   const { selected, setSelected } = useUI.getState()
   const kept = selected.filter((one) => exists(state.doc, one))
   if (kept.length !== selected.length) setSelected(kept)
+  refilterSelection(state.doc)
 })
+
+/** A locked or hidden object lets go of the selection, whatever changed the house: undo, redo, a lock made elsewhere (SPEC v14 rule 8). */
+function refilterSelection(doc: HouseDoc): void {
+  const ui = useUI.getState()
+  if (ui.selected.length === 0) return
+  const kept = ui.selected.filter((one) => selectableIn(doc, one))
+  if (kept.length !== ui.selected.length) ui.setSelected(kept)
+}

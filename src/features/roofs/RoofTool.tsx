@@ -1,12 +1,17 @@
 // The roof tool. Points mode: click to place nodes at the roof's base height; Enter
 // or a click on the first node closes the shape. Room mode: click a room to roof it.
-import { Line } from '@react-three/drei'
+import { Html, Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
+import { distance } from '../../core/geometry'
+import { SizeBox } from '../sizes/SizeBox'
+import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
+import { pointAlong, shortenToLot } from '../sizes/typedSize'
+import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
@@ -64,6 +69,17 @@ function PointsTool() {
       y: height,
     })
 
+  // A typed size places the next corner from the last, towards the cursor (SPEC v14 rule 11).
+  useTypedSize(nodes.length > 0)
+  const placeSized = (length: number) => {
+    const draft = useRoofDraft.getState()
+    const last = draft.nodes[draft.nodes.length - 1]
+    const at = shortenToLot(last, pointAlong(last, draft.cursor ?? last, length))
+    if (closesShape(draft.nodes, at)) closeDraft()
+    else if (!onFirstNode(draft.nodes, at)) draft.setNodes(addNode(draft.nodes, at))
+    clearTypedSize()
+  }
+
   useGroundPointer(height, {
     onMove: (point, event) => {
       // Only a change of snapped spot is worth a render; the pointer moves far more often than that.
@@ -83,6 +99,7 @@ function PointsTool() {
   })
 
   useToolKey('Escape', () => {
+    if (sizeKey('Escape')) return true
     const { nodes: current, setNodes } = useRoofDraft.getState()
     if (current.length === 0) return false
     setNodes([])
@@ -90,11 +107,18 @@ function PointsTool() {
     return true
   })
   useToolKey('Enter', () => {
-    if (useRoofDraft.getState().nodes.length < 3) return false
+    const draft = useRoofDraft.getState()
+    const size = currentTypedSize()
+    if (size && draft.nodes.length > 0) {
+      placeSized(size.a)
+      return true
+    }
+    if (draft.nodes.length < 3) return false
     closeDraft()
     return true
   })
   useToolKey('Backspace', () => {
+    if (sizeKey('Backspace')) return true
     const { nodes: current, setNodes } = useRoofDraft.getState()
     if (current.length === 0) return false
     setNodes(current.slice(0, -1))
@@ -126,8 +150,19 @@ function PointsTool() {
     () => points.map((p): [number, number, number][] => [[p.x, 0, p.z], [p.x, height, p.z]]),
     [points, height],
   )
+  // The typed size shows at the cursor, else at the last corner; each side has its length (SPEC v14 rule 11).
+  const tip = cursor ?? nodes.at(-1) ?? null
   return (
     <group>
+      {points.slice(1).map((to, i) => {
+        const from = points[i]
+        return (
+          <Html key={i} position={[(from.x + to.x) / 2, height + LABEL_LIFT, (from.z + to.z) / 2]} center zIndexRange={[0, 0]} style={labelStyle}>
+            {formatMetres(distance(from, to))}
+          </Html>
+        )
+      })}
+      {tip ? <SizeBox at={tip} y={height} /> : null}
       {preview ? <RoofPreview roof={preview} invalid={invalid} top={top} /> : null}
       {path.length > 1 ? <Line points={path} color={colour} lineWidth={2} raycast={noRaycast} /> : null}
       {guides.map((guide, i) => (

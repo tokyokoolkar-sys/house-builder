@@ -1,9 +1,12 @@
 // An upper level's floor as a solid: its material on top, and an edge and underside in a wall finish (chalk unless told).
 import type { ThreeElements } from '@react-three/fiber'
 import { useMemo } from 'react'
+import { Matrix4 } from 'three'
+import { AUTO_FLOOR_Y } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { FloorFinish, Vec2, WallFinish } from '../../core/types'
 import { uprightFaceUVs } from '../finishes/uv'
+import { useCutGeometry } from '../shapes/cut/useCut'
 import { useSlabGeometry } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
 
@@ -15,16 +18,25 @@ type SlabMeshProps = Omit<ThreeElements['mesh'], 'geometry' | 'material'> & {
   edge?: WallFinish
   /** how far above the level's floor the top stands */
   top?: number
+  /** the level's floor, where the group holding the slab stands: cut shapes carve the slab there; left out, never cut */
+  base?: number
 }
 
 const CHALK = DEFAULT_FINISH.wall()
+/** the slab's groups: its top, and its edge and underside, whose finish the sides of a cut hole take */
+const EDGE = 1
 
 /** Measured from its level's floor, so it goes in a group at the level's base. */
-export function SlabMesh({ outline, holes, material, edge = CHALK, top, ...mesh }: SlabMeshProps) {
+export function SlabMesh({ outline, holes, material, edge = CHALK, top, base, ...mesh }: SlabMeshProps) {
   const geometry = useSlabGeometry(outline, holes, top)
   // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
-  const laid = useMemo(() => uprightFaceUVs(geometry, 1), [geometry])
+  const laid = useMemo(() => uprightFaceUVs(geometry, EDGE), [geometry])
+  // A cut shape passing through it opens a hole (SPEC v14 rule 17); the slab is a closed solid as it is drawn.
+  const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}`
+  // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
+  const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
+  const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE, floor })
   return (
-    <mesh {...mesh} geometry={laid} material={[floorMaterial(material), slabEdgeFor(edge)]} castShadow receiveShadow />
+    <mesh {...mesh} geometry={shown} material={[floorMaterial(material), slabEdgeFor(edge)]} castShadow receiveShadow />
   )
 }

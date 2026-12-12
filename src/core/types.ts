@@ -101,6 +101,10 @@ export interface Stair {
   base?: number
   /** v13: metres from its bottom to its top; absent = up to the next level's floor (core/levels `stairRise`) */
   climb?: number
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
 }
 
 export interface Wall {
@@ -130,6 +134,10 @@ export interface Wall {
   offset?: number
   /** v13: metres above its level's floor where its bottom is (on a platform); absent = 0. Its top stays `wallTop`. */
   base?: number
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
 }
 export interface Panes {
   /** 1..4 */
@@ -165,6 +173,10 @@ export interface Opening extends OpeningSpec {
    * or flush with its right face (sides of a→b, as Wall.finish). Absent = 'middle', as before v12.
    */
   depth?: OpeningDepth
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
 }
 export type OpeningDepth = Side | 'middle'
 export interface FloorShape {
@@ -177,6 +189,10 @@ export interface FloorShape {
   height: number
   /** a platform's sides */
   sideFinish: WallFinish
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
 }
 /** A hole cut in an upper level's floor slab, so the level below shows through (a double-height space). */
 export interface Void {
@@ -189,6 +205,10 @@ export interface Void {
   railing: boolean
   /** the railing's posts and rail; the glass stays clear */
   railingFinish: TrimFinish
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
 }
 export interface RoofShape {
   id: Id
@@ -219,6 +239,10 @@ export interface RoofShape {
   slopes: RoofFinish
   /** gable: the end walls; flat: the edge (fascia); cone: unused */
   ends: WallFinish
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
 }
 export interface Column {
   id: Id
@@ -233,6 +257,10 @@ export interface Column {
   finish: TrimFinish
   /** v13: metres above its level's floor where it stands (on a platform); absent = 0 */
   base?: number
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
 }
 /**
  * The finish of an automatic (wall-enclosed) room. Rooms are derived, so it is pinned by a point:
@@ -286,6 +314,10 @@ export interface FreeShape {
   outline?: Vec2[]
   /** set while attached to a wall; `at` and `rotation.yaw` then follow the wall (see shapePose) */
   attach?: ShapeAttach
+  /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
+  hidden?: true
+  /** v14: drawn, but never selectable; absent = unlocked */
+  locked?: true
 }
 
 /** v12: one member of a repeat, by kind and id (walls bring their openings, as groups do). */
@@ -313,10 +345,14 @@ export interface Repeat {
   /** a grid: the step and count in the second direction; absent = one row */
   across?: Step3
   acrossCount?: number
+  /** v14: every member and copy not drawn; absent = shown */
+  hidden?: true
+  /** v14: no member or copy selectable (SPEC v14 Q21); absent = unlocked */
+  locked?: true
 }
 
 export interface HouseDoc {
-  version: 9
+  version: 10
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -335,7 +371,9 @@ export interface HouseDoc {
   customColors: string[]
 }
 
-export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape'
+export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure'
+/** v14: how the house is looked at. Orbit and Plan edit; Elevation and Walk only look (in View mode). Not saved. */
+export type CameraMode = 'orbit' | 'plan' | 'elevation' | 'walk'
 /** up: all shown; roofOff: roofs hidden; cutaway: near walls of the active level low; down: active level's walls low */
 export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
 export type ShapeKind = 'floor' | 'roof' | 'void'

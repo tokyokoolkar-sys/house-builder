@@ -9,13 +9,14 @@ import { useView } from '../../core/view'
 import type { Id, Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
-import { useWallCutHeight } from './cutStore'
+import { usePlanSectioned, useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
 import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallMove } from './wallPointer'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -31,6 +32,8 @@ interface WallMeshProps {
 
 function WallMesh({ wall, openings, bands }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
+  // v14: Plan's cut, whose top is drawn in the section colour.
+  const section = usePlanSectioned(wall.id)
   const { base, relation } = useLevelPlace(wall.levelId)
   // Any shown wall answers the select tool; the building tools see only the active level's walls.
   const active = relation === 'active'
@@ -40,6 +43,8 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
   const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
   // Under any other tool the walls stay silent, so that drawing passes through to the ground.
   const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'shape'))
+  // v14: a hidden wall draws nothing; it still joins, makes rooms and holds up slabs (bands are worked out from all).
+  const hidden = useIsHidden('wall', wall)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -56,7 +61,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
     emitWallClick(wallHit(wall, event.point), event)
   }
 
-  if (relation === 'above') return null
+  if (relation === 'above' || hidden) return null
   // v13: a wall on a platform stands on it; its openings and bands count from there (SPEC v13 rule 11).
   const bottom = bottomOf(wall)
   return (
@@ -79,6 +84,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         shadows
         raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
         cutY={base + bottom}
+        section={section}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
           Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}

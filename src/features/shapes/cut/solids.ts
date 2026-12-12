@@ -87,6 +87,37 @@ export function closedPrism(prism: Prism): Prism {
   return { ...prism, corners }
 }
 
+/**
+ * Unindexed geometries joined in one, in order, each keeping its material groups (a geometry with none is all
+ * group 0). Only the attributes every one of them has are kept.
+ */
+export function joinGeometries(parts: readonly BufferGeometry[]): BufferGeometry {
+  const flat = parts.map((part) => (part.getIndex() ? part.toNonIndexed() : part))
+  const names = Object.keys(flat[0]?.attributes ?? {}).filter((name) => flat.every((part) => part.getAttribute(name)))
+  const joined = new BufferGeometry()
+  for (const name of names) {
+    const itemSize = flat[0].getAttribute(name).itemSize
+    const values = new Float32Array(flat.reduce((sum, part) => sum + part.getAttribute(name).count * itemSize, 0))
+    let at = 0
+    for (const part of flat) {
+      const { array } = part.getAttribute(name) as BufferAttribute
+      values.set(array as Float32Array, at)
+      at += array.length
+    }
+    joined.setAttribute(name, new BufferAttribute(values, itemSize))
+  }
+  let start = 0
+  flat.forEach((part, i) => {
+    const count = part.getAttribute('position').count
+    const groups = part.groups.length ? part.groups : [{ start: 0, count, materialIndex: 0 }]
+    for (const group of groups) joined.addGroup(start + group.start, group.count, group.materialIndex ?? 0)
+    start += count
+    // An unindexed copy made here is no one else's.
+    if (part !== parts[i]) part.dispose()
+  })
+  return joined
+}
+
 /** A copy of an unindexed geometry without the faces of one material group. */
 export function withoutGroup(geometry: BufferGeometry, hidden: number): BufferGeometry {
   const kept = geometry.groups.filter(({ materialIndex }) => materialIndex !== hidden)

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { WALL_GRID_STEP } from '../../core/constants'
 import { useUI } from '../../core/ui'
-import { dragEnd, ghostLabel, roomSegments, snapPoint, wallSegments, type Catch } from './drawing'
+import { LOT_HALF } from '../../core/constants'
+import { dragEnd, ghostLabel, roomSegments, sizedDrag, snapPoint, wallSegments, type Catch } from './drawing'
 import { at, wall } from './testDocs'
 import { wallLeftNormal } from './wallMath'
 
@@ -168,5 +169,41 @@ describe('a wall end with an object caught (SPEC v11 rule 1)', () => {
   it('falls back to the grid for Shift or a room with no catch', () => {
     expect(dragEnd('wall', at(0, 0), at(3.2, 1.8), true, null)).toEqual(at(3, 2))
     expect(dragEnd('room', at(0, 0), at(3.2, 1.8), false, null)).toEqual(at(3, 2))
+  })
+})
+
+describe('sizedDrag', () => {
+  it('takes a wall to the typed length along the drag', () => {
+    const drag = sizedDrag('wall', { start: { x: 0, z: 0 }, end: { x: 0, z: -3 } }, { a: 4.2 })
+    expect(drag.start).toEqual({ x: 0, z: 0 })
+    expect(drag.end.x).toBeCloseTo(0, 12)
+    expect(drag.end.z).toBeCloseTo(-4.2, 12)
+  })
+
+  it('takes a room to a by b, and a plain size to a square, towards the pointer', () => {
+    expect(sizedDrag('room', { start: { x: 0, z: 0 }, end: { x: 2, z: 2 } }, { a: 4, b: 3 }).end).toEqual({ x: 4, z: 3 })
+    expect(sizedDrag('room', { start: { x: 0, z: 0 }, end: { x: 2, z: 2 } }, { a: 5 }).end).toEqual({ x: 5, z: 5 })
+    expect(sizedDrag('room', { start: { x: 0, z: 0 }, end: { x: -2, z: -1 } }, { a: 4, b: 3 }).end).toEqual({ x: -4, z: -3 })
+  })
+
+  it('stands without a size, and clamps to the lot', () => {
+    const drag = { start: { x: 0, z: 0 }, end: { x: 0, z: -3 } }
+    expect(sizedDrag('wall', drag, null)).toBe(drag)
+    expect(sizedDrag('wall', { start: { x: 10, z: 0 }, end: { x: 11, z: 0 } }, { a: 9 }).end.x).toBeLessThanOrEqual(12)
+  })
+})
+
+describe('sized drags at the lot edge', () => {
+  it('shortens a 30 degree wall to the lot edge along its own direction, never bending it', () => {
+    const angle = Math.PI / 6
+    const drag = sizedDrag('wall', { start: { x: 0, z: 0 }, end: { x: 3 * Math.cos(angle), z: 3 * Math.sin(angle) } }, { a: 999 })
+    expect(Math.max(Math.abs(drag.end.x), Math.abs(drag.end.z))).toBeCloseTo(LOT_HALF, 9)
+    expect(Math.atan2(drag.end.z, drag.end.x)).toBeCloseTo(angle, 9)
+  })
+})
+
+describe('room label', () => {
+  it('rounds an off-grid side like the other labels', () => {
+    expect(ghostLabel('room', { x: 0, z: 0 }, { x: 4.199999999999999, z: 3 })).toBe('4.2 × 3 m')
   })
 })

@@ -1,16 +1,20 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { exportDoc, importFile } from '../core/save'
 import { useHouse } from '../core/store'
-import type { CutawayMode } from '../core/types'
+import type { CameraMode, CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
+import { listFlagged } from '../core/visibility'
+import { chooseCameraMode } from '../features/view/cameraMode'
 import { toggleView, toggleViewRoofs } from '../features/view/view'
 import { OptionButton } from './controls'
+import { HiddenList } from './HiddenList'
 import { PartsPanel } from './PartsPanel'
 import {
   blurIcon,
   bulldozeIcon,
+  cameraIcons,
   cutawayIcons,
   editIcon,
   exportIcon,
@@ -231,6 +235,41 @@ function EditButton() {
   )
 }
 
+const CAMERA_MODES: readonly CameraMode[] = ['orbit', 'plan', 'elevation', 'walk']
+const CAMERA_LABELS: Record<CameraMode, string> = { orbit: 'Orbit', plan: 'Plan', elevation: 'Elevation', walk: 'Walk' }
+const CAMERA_TITLES: Record<CameraMode, string> = {
+  orbit: 'Orbit: turn round the house and build',
+  plan: 'Plan: look straight down and build (T)',
+  elevation: 'Elevation: the house from one side, to look at',
+  walk: 'Walk: stand inside the house and walk round it',
+}
+
+/** The camera modes (SPEC v14 rule 3): Orbit and Plan edit, Elevation and Walk take you into View mode. */
+function CameraSwitch() {
+  const mode = useUI((s) => s.cameraMode)
+  return (
+    <div className="cluster-group" role="group" aria-label="Camera">
+      {CAMERA_MODES.map((one) => (
+        <button
+          key={one}
+          type="button"
+          className="icon-button cutaway-button camera-button"
+          aria-label={CAMERA_LABELS[one]}
+          aria-pressed={mode === one}
+          title={CAMERA_TITLES[one]}
+          onClick={() => chooseCameraMode(one)}
+        >
+          {cameraIcons[one]}
+          {/* Hidden on narrow screens (hud.css), where the switch would run into the level picker. */}
+          <span className="camera-label" aria-hidden="true">
+            {CAMERA_LABELS[one]}
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /** Enters view mode, and is the way out of it (V). */
 function ViewModeButton() {
   const viewing = useUI((s) => s.viewing !== null)
@@ -245,34 +284,40 @@ function ViewModeButton() {
 function ViewingButtons() {
   const roofs = useUI((s) => s.viewing?.roofs ?? true)
   return (
-    <div className="cluster-group">
-      <ViewModeButton />
-      <button type="button" className="icon-button" aria-label="Roofs" aria-pressed={roofs} title="Show the roofs" onClick={toggleViewRoofs}>
-        {toolIcons.roof}
-      </button>
-      <BlurButton />
-    </div>
+    <>
+      <CameraSwitch />
+      <div className="cluster-group">
+        <ViewModeButton />
+        <button type="button" className="icon-button" aria-label="Roofs" aria-pressed={roofs} title="Show the roofs" onClick={toggleViewRoofs}>
+          {toolIcons.roof}
+        </button>
+        <BlurButton />
+      </div>
+    </>
   )
 }
 
 function ViewButtons() {
   const cutaway = useUI((s) => s.cutaway)
   return (
-    <div className="cluster-group">
-      <button
-        type="button"
-        className="icon-button cutaway-button"
-        aria-label={`Cutaway mode: ${CUTAWAY_NAMES[cutaway]}`}
-        title="Cycle cutaway mode (C)"
-        onClick={() => useUI.getState().cycleCutaway()}
-      >
-        {cutawayIcons[cutaway]}
-        <span aria-hidden="true">{CUTAWAY_LABELS[cutaway]}</span>
-      </button>
-      <BlurButton />
-      <GridButton />
-      <ViewModeButton />
-    </div>
+    <>
+      <CameraSwitch />
+      <div className="cluster-group">
+        <button
+          type="button"
+          className="icon-button cutaway-button"
+          aria-label={`Cutaway mode: ${CUTAWAY_NAMES[cutaway]}`}
+          title="Cycle cutaway mode (C)"
+          onClick={() => useUI.getState().cycleCutaway()}
+        >
+          {cutawayIcons[cutaway]}
+          <span aria-hidden="true">{CUTAWAY_LABELS[cutaway]}</span>
+        </button>
+        <BlurButton />
+        <GridButton />
+        <ViewModeButton />
+      </div>
+    </>
   )
 }
 
@@ -292,6 +337,32 @@ function PartsButton() {
         <span aria-hidden="true">Parts</span>
       </button>
       {open && <PartsPanel onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+/** Opens the hidden and locked list (SPEC v14 rule 15); shown only while there is one. Not in View mode: the editing cluster holds it. */
+function HiddenButton() {
+  const doc = useHouse((s) => s.doc)
+  const count = useMemo(() => listFlagged(doc).length, [doc])
+  const { open, setOpen, root } = usePopover()
+  useEffect(() => {
+    if (count === 0) setOpen(false)
+  }, [count, setOpen])
+  if (count === 0) return null
+  return (
+    <div className="popover-anchor" ref={root}>
+      <button
+        type="button"
+        className="icon-button cutaway-button"
+        aria-label="Hidden and locked"
+        aria-expanded={open}
+        title="Hidden and locked objects: show or unlock them"
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">Hidden {count}</span>
+      </button>
+      {open && <HiddenList onClose={() => setOpen(false)} />}
     </div>
   )
 }
@@ -354,6 +425,7 @@ export function ActionCluster() {
       <ViewButtons />
       <div className="cluster-group">
         <PartsButton />
+        <HiddenButton />
       </div>
       <FileButtons />
     </div>

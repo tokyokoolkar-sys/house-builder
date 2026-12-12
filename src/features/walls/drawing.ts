@@ -7,6 +7,7 @@ import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import type { Segment } from './graph'
 import { formatMetres } from './label'
+import { cornerAlong, pointAlong, shortenToLot, type TypedSize } from '../sizes/typedSize'
 import { samePoint } from './planar'
 import { smoothestBend, smoothWall, snapBend, wallSmoothBends } from './smooth'
 
@@ -73,8 +74,23 @@ export function roomSegments(start: Vec2, end: Vec2): Segment[] {
 export const segmentsFor = (kind: DrawKind, start: Vec2, end: Vec2): Segment[] =>
   (kind === 'wall' ? wallSegments : roomSegments)(start, end)
 
+/**
+ * A drag with a typed size (SPEC v14 rule 11): a wall takes `a` along the drag's direction; a room takes `a` along x
+ * and `b` (`a` again when none) along z, towards the side the drag's end is on. The end clamps to the lot like any end.
+ * Without a size the drag stands.
+ */
+export function sizedDrag(kind: DrawKind, drag: { start: Vec2; end: Vec2 }, size: TypedSize | null): { start: Vec2; end: Vec2 } {
+  if (!size) return drag
+  if (kind === 'room') return { start: drag.start, end: clampToLot(cornerAlong(drag.start, drag.end, size.a, size.b ?? size.a)) }
+  // A wall keeps its direction: a length past the lot edge is shortened along it, not bent to the corner.
+  return { start: drag.start, end: shortenToLot(drag.start, pointAlong(drag.start, drag.end, size.a)) }
+}
+
+/** A room side in metres, rounded as the other labels are (2 decimals, no trailing zeros). */
+const side = (metres: number): string => String(Number(Math.abs(metres).toFixed(2)))
+
 export function ghostLabel(kind: DrawKind, start: Vec2, end: Vec2): string {
-  if (kind === 'room') return `${Math.abs(end.x - start.x)} × ${Math.abs(end.z - start.z)} m`
+  if (kind === 'room') return `${side(end.x - start.x)} × ${side(end.z - start.z)} m`
   const length = formatMetres(distance(start, end))
   if (start.x === end.x || start.z === end.z) return length
   // Counter-clockwise from +x seen from above (as rotation.y turns), folded onto 0–179°.

@@ -35,12 +35,13 @@ Then open <http://localhost:5190>. Your house is saved in the browser as you wor
 
 | Input | Action |
 |---|---|
-| `1`–`9` | Tools: Select, Wall, Room, Door & window, Floor, Roof, Paint, Column, Stair |
+| `1`–`0` | Tools: Select, Wall, Room, Door & window, Floor, Roof, Paint, Column, Stair, Shape |
+| `M` | Measure between two points |
 | Left drag / click | Use the current tool |
 | Right drag | Orbit the camera |
 | Middle drag | Pan |
 | Scroll | Zoom |
-| `T` | Top-down view |
+| `T` | Plan view (flat, from above; again for Orbit) |
 | `W` `A` `S` `D` | Slide the camera across the lot (`Shift` to move faster) |
 | `Q` / `E` | Lower / raise the camera (`Shift` to move faster) |
 | `C` | Cycle wall cutaway |
@@ -48,5 +49,10 @@ Then open <http://localhost:5190>. Your house is saved in the browser as you wor
 | `Delete` | Delete the selection |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Esc` | Cancel the current drawing |
+| Digits, `.`, `x` while drawing | Type a size (`4.2` for a wall, `4x3` for a room); `Enter` places it |
+| `H` / `L` | Hide / lock the selection (the "Hidden" list in the top bar brings them back) |
+| `V` | View mode (look only); the top bar also has Elevation and Walk |
+| `←` / `→` | Elevation: turn to the next side of the house |
+| Walk: click a floor, then `W` `A` `S` `D` or arrows | Walk at eye height (`Shift` to run); drag or click to look; `Esc` to leave |
 
 The design decisions for each version are in [SPEC.md](SPEC.md).

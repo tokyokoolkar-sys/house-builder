@@ -18,10 +18,11 @@ import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
 import { drawnFloorTop, useFlushedOutline, useFloorGeometry, useStairHoles } from './floorGeometry'
 import { floorMaterial, previewMaterial } from './materials'
-import { platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
+import { pitRim, platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -112,9 +113,12 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
   )
 }
 
-/** A sunken floor's pit walls: from the floor's top up to the ground, facing in, in the wall paint (v13 rule 16). */
-function PitSides({ nodes, top, floor, surface }: { nodes: readonly Vec2[]; top: number; floor: FloorShape; surface: Surface }) {
-  const built = usePitSides(nodes, top)
+/**
+ * A sunken floor's pit walls: from the floor's top up to the ground, facing in, in the wall paint (v13 rule 16);
+ * in a room, up to the room floor's top around the pit, so no strip of grass shows at its rim (SPEC v14 rule 21).
+ */
+function PitSides({ nodes, top, floor, surface, rim }: { nodes: readonly Vec2[]; top: number; floor: FloorShape; surface: Surface; rim: number }) {
+  const built = usePitSides(nodes, top, rim)
   const sides = useMemo(() => uprightFaceUVs(built), [built])
   return <mesh geometry={sides} material={wallMaterial(floor.sideFinish)} castShadow receiveShadow userData={pickData({ part: 'sides' })} {...surface} />
 }
@@ -132,11 +136,15 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const selected = useUI((s) => s.selection?.kind === 'floor' && s.selection.id === floor.id)
   const selecting = useUI((s) => s.tool === 'select') && relation !== 'above'
   const painting = useUI((s) => s.tool === 'paint')
+  // The measure tool reads its own rays against the floor (SPEC v14 rule 12); the floor's clicks stay the select tool's.
+  const measuring = useUI((s) => s.tool === 'measure') && relation !== 'above'
   const holes = useStairHoles(floor.levelId)
   const rooms = useRooms(floor.levelId)
   // Chalk (SlabMesh's own) until the level's slab edge is set.
   const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
   const rank = useHouse((s) => platformRank(s.doc, floor.id))
+  // v14: a hidden floor draws nothing, outline and points included.
+  const hidden = useIsHidden('floor', floor)
   // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
   const editing = useEditing()
   const { drag, handlersFor } = useNodeDrag(floor, selecting && editing)
@@ -148,6 +156,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // A flat floor covering no room sits a hair under the room floor, with no lip (SPEC v11 rule 3).
   const sheetTop = floor.height === 0 ? drawnFloorTop(rooms, nodes) : top
   const geometry = useFloorGeometry(flushed, sheetTop)
+  const rim = useMemo(() => (floor.height < 0 ? pitRim(rooms, flushed) : 0), [floor.height, rooms, flushed])
   const outline = useMemo(
     () => [...nodes, nodes[0]].map(({ x, z }) => [x, top + OUTLINE_LIFT, z] as [number, number, number]),
     [nodes, top],
@@ -160,11 +169,11 @@ function FloorView({ floor }: { floor: FloorShape }) {
     useUI.getState().setSelection({ kind: 'floor', id: floor.id })
   }
 
-  if (relation === 'above') return null
+  if (relation === 'above' || hidden) return null
   const surface: Surface = {
     onClick: selecting ? select : undefined,
     // Always passed, so that an inert floor can become pickable again.
-    raycast: selecting || painting ? Mesh.prototype.raycast : noRaycast,
+    raycast: selecting || painting || measuring ? Mesh.prototype.raycast : noRaycast,
   }
 
   return (
@@ -175,10 +184,10 @@ function FloorView({ floor }: { floor: FloorShape }) {
         <>
           <GroundFloor nodes={flushed} top={sheetTop} geometry={geometry} floor={floor} surface={surface} />
           {/* A sunken floor (v13): its pit's walls go down from its top to the ground, and the ground has the hole. */}
-          {floor.height < 0 ? <PitSides nodes={flushed} top={sheetTop} floor={floor} surface={surface} /> : null}
+          {floor.height < 0 ? <PitSides nodes={flushed} top={sheetTop} floor={floor} surface={surface} rim={rim} /> : null}
         </>
       ) : (
-        <SlabMesh outline={flushed} holes={holes} top={sheetTop} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
+        <SlabMesh outline={flushed} holes={holes} top={sheetTop} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
       )}
       {drag ? (
         <mesh geometry={geometry} material={previewMaterial(!drag.valid)} position-y={PREVIEW_LIFT} raycast={noRaycast} />

@@ -1,0 +1,109 @@
+import { OrbitControls } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useRef, type ComponentRef } from 'react'
+import { MOUSE, TOUCH, Vector3 } from 'three'
+import { activeLevel, stackTop } from '../../core/levels'
+import { useHouse } from '../../core/store'
+import { useUI } from '../../core/ui'
+import { heldKeys, startCameraKeys } from '../cameraKeys'
+import { clampOffset, clampTarget, levelFollowStep, planarMove, verticalMove } from '../cameraMove'
+import { MAX_DISTANCE, MAX_POLAR, MIN_DISTANCE, MIN_POLAR } from '../cameraView'
+import { orbitHeight } from './orthoRig'
+
+// No LEFT entry and no one-finger touch: those draw and select, never move the camera.
+const MOUSE_BUTTONS = { MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE }
+const TOUCHES = { TWO: TOUCH.DOLLY_PAN }
+const LOT_CENTRE = new Vector3()
+const VIEW_FORWARD = new Vector3()
+const SCREEN_UP = new Vector3()
+
+type Controls = ComponentRef<typeof OrbitControls>
+
+/**
+ * The Orbit camera mode (SPEC v14 rule 3): today's camera, orbiting the lot centre. The orbit centre rises and
+ * falls with the active level's floor, carrying the camera with it. (The top-down toggle it had is Plan's now.)
+ */
+export function OrbitRig() {
+  const controlsRef = useRef<Controls>(null)
+  // How far the orbit centre sits above the active level's floor, set by Q and E, is orbitHeight: it outlives this
+  // rig, which remounts on every camera mode change.
+
+  useLayoutEffect(() => {
+    const controls = controlsRef.current
+    if (!controls) return
+    controls.minPolarAngle = MIN_POLAR
+    controls.maxPolarAngle = MAX_POLAR
+  }, [])
+
+  useEffect(() => {
+    // The app's test renders this in node, which has no window to listen to.
+    if (typeof window === 'undefined') return
+    return startCameraKeys()
+  }, [])
+
+  useFrame(({ camera }, delta) => {
+    const controls = controlsRef.current
+    if (!controls) return
+    const { activeLevelId } = useUI.getState()
+    const doc = useHouse.getState().doc
+    const { base } = activeLevel(doc, activeLevelId)
+
+    // A new level starts at its own floor: the follow below then glides the orbit centre there.
+    if (orbitHeight.level !== activeLevelId) {
+      orbitHeight.level = activeLevelId
+      orbitHeight.offset = 0
+    }
+
+    const keys = heldKeys()
+    // Ground motion follows the view. The screen's up direction, not world up, is the fallback
+    // when the view looks straight down.
+    camera.getWorldDirection(VIEW_FORWARD)
+    SCREEN_UP.set(0, 1, 0).applyQuaternion(camera.quaternion)
+    const ground = planarMove(keys, VIEW_FORWARD, SCREEN_UP, delta)
+    const target = controls.target
+    const lot = clampTarget(target.x + ground.x, target.z + ground.z)
+    const dx = lot.x - target.x
+    const dz = lot.z - target.z
+
+    // Moves the orbit centre and camera by the same amount, so the view keeps its angle and distance.
+    const nextOffset = clampOffset(orbitHeight.offset + verticalMove(keys, delta), base, stackTop(doc))
+    const dy = nextOffset - orbitHeight.offset
+    orbitHeight.offset = nextOffset
+
+    if (dx !== 0 || dz !== 0 || dy !== 0) {
+      target.x += dx
+      target.z += dz
+      target.y += dy
+      camera.position.x += dx
+      camera.position.z += dz
+      camera.position.y += dy
+      controls.update()
+    }
+
+    // Follow the active level: target and camera move up together, so the view's angle and
+    // distance stay as they are. The offset keeps keys from being pulled back to the floor.
+    const gap = base + orbitHeight.offset - controls.target.y
+    if (gap !== 0) {
+      const step = levelFollowStep(gap, delta)
+      controls.target.y += step
+      camera.position.y += step
+      controls.update()
+    }
+  })
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      target={LOT_CENTRE}
+      mouseButtons={MOUSE_BUTTONS}
+      touches={TOUCHES}
+      minDistance={MIN_DISTANCE}
+      maxDistance={MAX_DISTANCE}
+      // Default 1 is 5% a notch; 2.5 gives 0.95^2.5 = 0.880, about 12%.
+      zoomSpeed={2.5}
+      // Pan slides along the ground, so the orbit centre stays on it.
+      screenSpacePanning={false}
+    />
+  )
+}

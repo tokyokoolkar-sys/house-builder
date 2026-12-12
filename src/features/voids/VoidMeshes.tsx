@@ -16,6 +16,7 @@ import { previewMaterial } from '../floors/materials'
 import { Railing } from './RailingMeshes'
 import { useVoidDrag, type NodeHandlers } from './useVoidDrag'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -127,7 +128,9 @@ function VoidView({ shape }: { shape: Void }) {
   const selecting = useUI((s) => s.tool === 'select') && relation !== 'above'
   const painting = useUI((s) => s.tool === 'paint')
   const selected = useUI((s) => s.selection?.kind === 'void' && s.selection.id === shape.id)
-  if (relation === 'above') return null
+  // v14: a hidden void draws no railing and takes no click; its hole is still cut (by the slabs).
+  const hidden = useIsHidden('void', shape)
+  if (relation === 'above' || hidden) return null
   return (
     <group position-y={base} userData={pickData({ selection: { kind: 'void', id: shape.id } })}>
       <Railing shape={shape} pickable={relation === 'active' || selecting || painting} />

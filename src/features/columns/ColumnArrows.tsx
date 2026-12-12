@@ -1,6 +1,7 @@
 // The selected column's two arrows (SPEC v7 Q2): up on top for the height, and out from its +x side face for the
 // width, which grows by twice the pull because a column is symmetric. The drag shows through the column drag
 // store (the column is drawn where the drag has it) and commits once, as the old handles did.
+import { useIsUnhandled } from '../../core/visibility'
 import { COLUMN_HEIGHT_MIN, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN } from '../../core/constants'
 import { bottomOf, levelBase } from '../../core/levels'
 import { columnHeightMax } from './columnRules'
@@ -63,5 +64,6 @@ function Arrows({ column }: { column: Column }) {
 /** Mounted under the select tool only, for the active level's selected column. */
 export function ColumnArrows({ column }: { column: Column }) {
   const active = useUI((s) => s.activeLevelId === column.levelId)
-  return active ? <Arrows column={column} /> : null
+  const unhandled = useIsUnhandled('column', column)
+  return active && !unhandled ? <Arrows column={column} /> : null
 }

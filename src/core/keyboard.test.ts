@@ -3,8 +3,9 @@ import { emptyDoc } from './doc'
 import { handleClipboard, handleKeyDown, handleRightClick } from './keyboard'
 import { cancelPlacing, usePlacing } from './groupActions'
 import { useHouse } from './store'
-import { subscribeToolKey } from './toolKeys'
+import { subscribeToolKey, subscribeTypedKey } from './toolKeys'
 import { useUI } from './ui'
+import { chooseCameraMode } from '../features/view/cameraMode'
 import { leaveView } from '../features/view/view'
 
 function press(key: string, extra: Partial<Parameters<typeof handleKeyDown>[0]> = {}) {
@@ -59,6 +60,8 @@ beforeEach(() => {
     selection: { kind: 'floor', id: 'g' },
     hoveredNode: null,
     toasts: [],
+    cameraMode: 'orbit',
+    elevationSide: 0,
   })
 })
 afterEach(() => unsubscribe())
@@ -114,13 +117,13 @@ describe('shortcuts', () => {
     expect(present()).toBe(false)
   })
 
-  it('toggles top-down with T, cycles cutaway with C and toggles blur with B', () => {
-    useUI.setState({ topDown: false, cutaway: 'up', focusBlur: true })
+  it('toggles Plan with T, cycles cutaway with C and toggles blur with B', () => {
+    useUI.setState({ cameraMode: 'orbit', cutaway: 'up', focusBlur: true })
     press('t')
     press('c')
     press('b')
-    const { topDown, cutaway, focusBlur } = useUI.getState()
-    expect([topDown, cutaway, focusBlur]).toEqual([true, 'roofOff', false])
+    const { cameraMode, cutaway, focusBlur } = useUI.getState()
+    expect([cameraMode, cutaway, focusBlur]).toEqual(['plan', 'roofOff', false])
     press('c')
     expect(useUI.getState().cutaway).toBe('cutaway')
     press('c')
@@ -267,12 +270,20 @@ describe('view mode', () => {
     expect(viewing()).toBe(true)
   })
 
-  it('still looks around with T and B; G does nothing, as view mode shows no grid', () => {
-    useUI.setState({ topDown: false, focusBlur: false, gridShown: true })
+  it('still toggles blur with B; G does nothing, as view mode shows no grid', () => {
+    useUI.setState({ focusBlur: false, gridShown: true })
     press('v')
-    for (const key of ['t', 'b', 'g']) press(key)
-    const { topDown, focusBlur, gridShown } = useUI.getState()
-    expect([topDown, focusBlur, gridShown]).toEqual([true, true, true])
+    for (const key of ['b', 'g']) press(key)
+    const { focusBlur, gridShown } = useUI.getState()
+    expect([focusBlur, gridShown]).toEqual([true, true])
+    expect(viewing()).toBe(true)
+  })
+
+  it('leaves for Plan with T (SPEC v14 rule 7)', () => {
+    press('v')
+    press('t')
+    expect(viewing()).toBe(false)
+    expect(useUI.getState().cameraMode).toBe('plan')
   })
 })
 
@@ -513,5 +524,90 @@ describe('R under the select tool', () => {
     press('r')
     cancelPlacing()
     expect(useHouse.getState().canUndo).toBe(false)
+  })
+})
+
+describe('v14 keys', () => {
+  const wall = {
+    id: 'w',
+    levelId: 'ground',
+    a: { x: 0, z: 0 },
+    b: { x: 4, z: 0 },
+    bulge: 0,
+    finish: { left: { kind: 'plaster', color: 'chalk' }, right: { kind: 'plaster', color: 'chalk' } },
+  } as const
+  beforeEach(() => {
+    const doc = emptyDoc()
+    doc.walls.w = structuredClone(wall)
+    useHouse.getState().load(doc)
+  })
+  afterEach(() => leaveView())
+
+  it('gives a typed size its keys first: a taken key switches no tool and cycles no cutaway', () => {
+    const typed: string[] = []
+    unsubscribe = subscribeTypedKey((char) => {
+      typed.push(char)
+      return true
+    })
+    useUI.setState({ cutaway: 'up' })
+    for (const key of ['3', '.', 'x', 'c', 'm']) press(key)
+    expect(typed).toEqual(['3', '.', 'x', 'c', 'm'])
+    expect(useUI.getState().tool).toBe('select')
+    expect(useUI.getState().cutaway).toBe('up')
+  })
+
+  it('still switches tools with a number no drawing takes', () => {
+    unsubscribe = subscribeTypedKey(() => false)
+    press('3')
+    expect(useUI.getState().tool).toBe('room')
+  })
+
+  it('toggles Orbit and Plan with T, staying in editing', () => {
+    press('t')
+    expect(useUI.getState().cameraMode).toBe('plan')
+    expect(useUI.getState().viewing).toBeNull()
+    press('t')
+    expect(useUI.getState().cameraMode).toBe('orbit')
+  })
+
+  it('hides the selected wall with H in one commit, and lets go of it', () => {
+    useUI.getState().setSelection({ kind: 'wall', id: 'w' })
+    press('h')
+    expect(useHouse.getState().doc.walls.w.hidden).toBe(true)
+    expect(useHouse.getState().past).toHaveLength(1)
+    expect(useHouse.getState().past[0].label).toBe('Hide')
+    expect(useUI.getState().selected).toEqual([])
+  })
+
+  it('locks the selected wall with L; nothing selected, H and L do nothing', () => {
+    press('h')
+    press('l')
+    expect(useHouse.getState().canUndo).toBe(false)
+    useUI.getState().setSelection({ kind: 'wall', id: 'w' })
+    press('l')
+    expect(useHouse.getState().doc.walls.w.locked).toBe(true)
+    expect(useUI.getState().selection).toBeNull()
+  })
+
+  it('picks the measure tool on M, now that the measure feature is registered', () => {
+    press('m')
+    expect(useUI.getState().tool).toBe('measure')
+  })
+
+  it('turns the elevation with the arrows, wrapping', () => {
+    chooseCameraMode('elevation')
+    press('ArrowRight')
+    expect(useUI.getState().elevationSide).toBe(1)
+    press('ArrowLeft')
+    press('ArrowLeft')
+    expect(useUI.getState().elevationSide).toBe(3)
+  })
+
+  it.each(['walk', 'elevation'] as const)('goes back to orbit editing on Esc from %s', (mode) => {
+    chooseCameraMode(mode)
+    expect(useUI.getState().viewing).not.toBeNull()
+    press('Escape')
+    expect(useUI.getState().viewing).toBeNull()
+    expect(useUI.getState().cameraMode).toBe('orbit')
   })
 })

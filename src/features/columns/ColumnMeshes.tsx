@@ -14,6 +14,7 @@ import { clearSnapMark, eventSnapRadius } from '../snapping'
 import { beginColumnDrag, CLICK_SLOP_PX, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 const ROUND_SIDES = 24
 const noRaycast = () => null
@@ -44,7 +45,10 @@ function ColumnMesh({ column }: { column: Column }) {
   const place = useLevelPlace(column.levelId)
   const selecting = useUI((s) => s.tool === 'select') && place.relation !== 'above'
   const painting = useUI((s) => s.tool === 'paint') && place.relation !== 'above'
+  // v14 rule 12: the measure tool lands on a column's faces; its clicks still select nothing (handlers are select-only).
+  const measuring = useUI((s) => s.tool === 'measure') && place.relation !== 'above'
   const height = visibleHeight(drawn.height, cutaway, place.relation === 'active')
+  const hidden = useIsHidden('column', column)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -78,7 +82,7 @@ function ColumnMesh({ column }: { column: Column }) {
     updateColumnDrag({ ...drag.column, at })
   }
 
-  if (place.relation === 'above') return null
+  if (place.relation === 'above' || hidden) return null
   return (
     <mesh
       // v13: a column on a platform stands on it.
@@ -87,7 +91,7 @@ function ColumnMesh({ column }: { column: Column }) {
       castShadow
       receiveShadow
       // Mesh.prototype.raycast is the default; the no-op keeps the column out of other tools' picks.
-      raycast={selecting || painting ? Mesh.prototype.raycast : noRaycast}
+      raycast={selecting || painting || measuring ? Mesh.prototype.raycast : noRaycast}
       userData={pickData({ selection: { kind: 'column', id: column.id }, part: 'body' })}
       onClick={selecting ? select : undefined}
       onPointerDown={selecting ? press : undefined}

@@ -16,6 +16,7 @@ const HINTS: Record<ToolId, string> = {
   column: 'Click to place a steel column.',
   stair: 'Click to place a stair foot, then click the way it climbs.',
   shape: 'Click to place a shape.',
+  measure: 'Click two points to measure between them',
 }
 
 /** Says edit mode is on, over whatever the card shows (SPEC v9 Q2). */

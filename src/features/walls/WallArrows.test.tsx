@@ -87,3 +87,24 @@ describe('wallHeightProblem', () => {
     expect(wallHeightProblem(doc, 'w', 3)).toBeNull()
   })
 })
+
+describe('a hidden or locked wall (SPEC v14 rules 6 and 14)', () => {
+  it('shows its arrows while it is shown', async () => {
+    await open()
+    expect(arrowCentre(rig, 'height')).toBeDefined()
+  })
+
+  it('draws no arrows once it is hidden, even while it is selected', async () => {
+    const doc = house()
+    doc.walls.w.hidden = true
+    await open(doc)
+    expect(arrowCentre(rig, 'height')).toBeUndefined()
+  })
+
+  it('draws no arrows once it is locked, and so offers no drag', async () => {
+    const doc = house()
+    doc.walls.w.locked = true
+    await open(doc)
+    expect(arrowCentre(rig, 'height')).toBeUndefined()
+  })
+})
