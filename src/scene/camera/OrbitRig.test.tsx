@@ -98,10 +98,19 @@ describe('the orbit rig', () => {
 })
 
 describe('the camera rig', () => {
-  it.each<CameraMode>(['orbit', 'plan', 'elevation', 'walk'])('has a working camera in %s', async (mode) => {
+  it.each<CameraMode>(['orbit', 'plan', 'elevation'])('has a working camera in %s', async (mode) => {
     useUI.setState({ cameraMode: mode })
     await act(async () => void root.render(<CameraRig />))
     await run(0.1)
     expect(state().controls).not.toBeNull()
+  })
+
+  // v14 track W: Walk looks through the walker's eyes, with no orbit controls (SPEC v14 rule 9).
+  it('has the walker camera in walk', async () => {
+    useUI.setState({ cameraMode: 'walk' })
+    await act(async () => void root.render(<CameraRig />))
+    await run(0.1)
+    expect(state().controls).toBeNull()
+    expect((state().camera as THREE.PerspectiveCamera).fov).toBe(70)
   })
 })

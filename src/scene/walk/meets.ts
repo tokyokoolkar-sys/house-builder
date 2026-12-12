@@ -1,0 +1,285 @@
+// What the walker meets (SPEC v14 rule 10), worked out from the house as shown: the bodies that stop it and the
+// surfaces it stands on, each a flat area on the plan between two heights in world metres. Hidden objects are left out
+// (rule 16): they neither show nor stop. Everything is read from the code that draws the house, so the walker meets
+// exactly what is on screen.
+import { GROUND_LEVEL_ID, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
+import { bottomOf, levelBase, levelIndex, stairRise } from '../../core/levels'
+import { stairArrival, stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
+import type { Column, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
+import { houseView } from '../../core/view'
+import { isHidden } from '../../core/visibility'
+import { wallSides } from '../../core/wallFaces'
+import { flushOutline } from '../../features/floors/flush'
+import { LOT_SQUARE, pitsOf } from '../../features/floors/groundPits'
+import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floors/slab'
+import { instancedCopies } from '../../features/repeat/expand'
+import { shapeCorners } from '../../features/shapes/geometry'
+import { flightTreads } from '../../features/stairs/stairGeometry'
+import { leftNormalAt, pointAt } from '../../features/walls/arc'
+import { wallPrisms } from '../../features/walls/footprint'
+import { wallBands } from '../../features/walls/joins'
+import { roomsFor } from '../../features/walls/useRooms'
+import { area, overlaps, type Area } from './plan'
+
+/** Something between two heights (world metres) over an area of the plan. */
+export interface Solid extends Area {
+  bottom: number
+  top: number
+}
+
+/** as StairMeshes draws them */
+const TREAD_THICKNESS = 0.04
+const LANDING_DEPTH = 0.2 + TREAD_THICKNESS
+/** sides of a round column or a stair post, seen from above */
+const ROUND_SIDES = 16
+/** how far beside a wall's face an opening looks for the floor it opens onto */
+const FLOOR_PROBE = 0.1
+/** how far a stair's arrival may lie from an opening that it leads through */
+const ARRIVAL_REACH = 1
+
+const solid = (outline: readonly Vec2[], bottom: number, top: number, holes: readonly Vec2[][] = []): Solid => ({
+  ...area(outline, holes),
+  bottom,
+  top,
+})
+
+/** The highest top under the point that is at most `below`, or -Infinity. */
+export function topUnder(surfaces: readonly Solid[], p: Vec2, below: number, radius = 0): number {
+  let best = -Infinity
+  for (const surface of surfaces) {
+    if (surface.top > below + 1e-9 || surface.top <= best) continue
+    if (overlaps(surface, p, radius)) best = surface.top
+  }
+  return best
+}
+
+const ring = (centre: Vec2, radius: number): Vec2[] =>
+  Array.from({ length: ROUND_SIDES }, (_, i) => {
+    const angle = (i / ROUND_SIDES) * 2 * Math.PI
+    return { x: centre.x + radius * Math.cos(angle), z: centre.z + radius * Math.sin(angle) }
+  })
+
+// Surfaces.
+
+/** The lot with the sunken floors' holes, each pit's own floor, drawn floors and platforms, and the slabs of upper levels. */
+function floorSurfaces(view: HouseDoc): Solid[] {
+  const pits = pitsOf(view)
+  const out: Solid[] = [solid(LOT_SQUARE, -LOT_DEPTH, 0, pits.map((pit) => pit.outline))]
+  // A pit's floor stays with the lot even when its floor is hidden: the hole is the ground's.
+  for (const pit of pits) out.push(solid(pit.outline, -LOT_DEPTH, pit.depth))
+  for (const floor of Object.values(view.floors)) {
+    if (floor.height < 0 || isHidden(view, 'floor', floor)) continue
+    const base = levelBase(view, floor.levelId)
+    const upper = floor.levelId !== GROUND_LEVEL_ID
+    const holes = upper ? slabHoles(view, floor.levelId) : []
+    const bottom = upper ? base - SLAB_THICKNESS : base
+    out.push(solid(flushOutline(view, floor.levelId, floor.nodes), bottom, base + floor.height, holes))
+  }
+  for (const level of view.levels.slice(1)) {
+    const base = levelBase(view, level.id)
+    const holes = slabHoles(view, level.id)
+    const tall = tallInto(view, level.id)
+    for (const room of roomsFor(view, level.id)) {
+      out.push(solid(slabOutline(room.polygon, tall, roomWalls(view, room.wallIds)), base - SLAB_THICKNESS, base, holes))
+    }
+  }
+  return out
+}
+
+/** One surface per tread and landing, laid out as StairMeshes draws them; a spiral's post stops the walker. */
+function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers: Solid[] } {
+  const rise = stairRise(view, stair)
+  const plan = stairPlan(stair, rise)
+  const base = levelBase(view, stair.levelId) + bottomOf(stair)
+  const world = (points: StairLocal[]) => points.map((p) => stairPoint(stair, p))
+  const surfaces: Solid[] = []
+  const half = stair.width / 2
+  for (const flight of plan.flights) {
+    // Along the flight from its foot, and across it: the flight's own frame, as FlightParts turns it.
+    const across = { f: -flight.along.s, s: flight.along.f }
+    const at = (along: number, side: number): StairLocal => ({
+      f: flight.at.f + flight.along.f * along + across.f * side,
+      s: flight.at.s + flight.along.s * along + across.s * side,
+    })
+    for (const { from, to, top } of flightTreads(flight)) {
+      const tread = world([at(from, -half), at(to, -half), at(to, half), at(from, half)])
+      surfaces.push(solid(tread, base + top - TREAD_THICKNESS, base + top))
+    }
+  }
+  if (plan.landing) {
+    const { from, to, top } = plan.landing
+    const corners = world([from, { f: to.f, s: from.s }, to, { f: from.f, s: to.s }])
+    surfaces.push(solid(corners, base + top - LANDING_DEPTH, base + top))
+  }
+  const blockers: Solid[] = []
+  if (plan.spiral) {
+    const { post, radius, treads } = plan.spiral
+    for (const { angle, top } of treads) {
+      // A wedge round the post, its middle at `angle` from +f towards +s (SpiralParts).
+      const arc = (r: number, steps: number[]) => steps.map((k): StairLocal => ({ f: r * Math.cos(angle + k), s: r * Math.sin(angle + k) }))
+      const h = STAIR_SPIRAL_STEP / 2
+      const wedge = world([...arc(radius, [-h, -h / 2, 0, h / 2, h]), ...arc(post, [h, -h])])
+      surfaces.push(solid(wedge, base + top - TREAD_THICKNESS, base + top))
+    }
+    blockers.push(solid(ring(stair.at, STAIR_POST_RADIUS), base, base + rise))
+  }
+  return { surfaces, blockers }
+}
+
+// Bodies.
+
+/** Where a stair arrives on the floor above, for an opening that it leads through. */
+function arrivals(view: HouseDoc, stairs: readonly Stair[]): { at: Vec2; height: number }[] {
+  return stairs.flatMap((stair) => {
+    const rise = stairRise(view, stair)
+    const height = levelBase(view, stair.levelId) + bottomOf(stair) + rise
+    return stairArrival(stair, rise).map(([a, b]) => ({ at: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, height }))
+  })
+}
+
+interface Doorway {
+  opening: Opening
+  /** world metres: the floor the doorway opens onto, and its sill */
+  floor: number
+  sill: number
+}
+
+/**
+ * Whether the walker fits through this opening: its sill at most STEP_UP over the floor beside it (either side of the
+ * wall), its top at least WALKER_HEIGHT over that floor. Glass stops it, unless the opening is where a stair arrives
+ * (the way up into a split level's wing is such an opening) or the glass is hidden.
+ */
+function doorwayOf(view: HouseDoc, wall: Wall, opening: Opening, surfaces: readonly Solid[], ways: ReturnType<typeof arrivals>): Doorway | null {
+  const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
+  const sill = bottom + opening.sill
+  const head = sill + opening.height
+  const centre = pointAt(wall, opening.offset)
+  const normal = leftNormalAt(wall, opening.offset)
+  const sides = wallSides(wall)
+  let floor = -Infinity
+  for (const reach of [sides.left + FLOOR_PROBE, -(sides.right + FLOOR_PROBE)]) {
+    const beside = { x: centre.x + normal.x * reach, z: centre.z + normal.z * reach }
+    const top = topUnder(surfaces, beside, sill + STEP_UP)
+    if (sill - top <= STEP_UP + 1e-9 && head - top >= WALKER_HEIGHT - 1e-9) floor = Math.max(floor, top)
+  }
+  if (floor === -Infinity) return null
+  const glass = opening.fill === 'glass' && !isHidden(view, 'opening', opening)
+  if (glass && !ways.some((way) => Math.abs(way.height - floor) <= STEP_UP && Math.hypot(way.at.x - centre.x, way.at.z - centre.z) <= ARRIVAL_REACH)) return null
+  return { opening, floor, sill }
+}
+
+/** The strip of wall under a raised doorway: a step to stand on rather than a body. */
+function threshold(wall: Wall, bottom: number, { opening, sill }: Doorway): Solid {
+  const sides = wallSides(wall)
+  const edge = (along: number): [Vec2, Vec2] => {
+    const c = pointAt(wall, along)
+    const n = leftNormalAt(wall, along)
+    return [
+      { x: c.x + n.x * sides.left, z: c.z + n.z * sides.left },
+      { x: c.x - n.x * sides.right, z: c.z - n.z * sides.right },
+    ]
+  }
+  const [l0, r0] = edge(opening.offset - opening.width / 2)
+  const [l1, r1] = edge(opening.offset + opening.width / 2)
+  return solid([l0, l1, r1, r0], bottom, sill)
+}
+
+/** Every wall's body as drawn (thickness, offset, curves, joins), parted only where a doorway lets the walker through. */
+function wallParts(view: HouseDoc, surfaces: readonly Solid[]): { blockers: Solid[]; steps: Solid[] } {
+  const bands = wallBands(view, view.levels.at(-1)!.id)
+  const ways = arrivals(view, Object.values(view.stairs).filter((stair) => !isHidden(view, 'stair', stair)))
+  const byWall = new Map<string, Opening[]>()
+  for (const opening of Object.values(view.openings)) byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
+  const blockers: Solid[] = []
+  const steps: Solid[] = []
+  for (const wall of Object.values(view.walls)) {
+    if (isHidden(view, 'wall', wall)) continue
+    const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
+    const doorways = (byWall.get(wall.id) ?? []).flatMap((opening) => doorwayOf(view, wall, opening, surfaces, ways) ?? [])
+    // The hole runs down to the wall's bottom; what is under a raised sill is a step instead.
+    const holes = doorways.map(({ opening }) => ({ ...opening, sill: 0, height: opening.sill + opening.height }))
+    for (const doorway of doorways) if (doorway.opening.sill > 1e-6) steps.push(threshold(wall, bottom, doorway))
+    for (const band of bands.get(wall.id) ?? []) {
+      for (const prism of wallPrisms(wall, holes, band.top, band.ends, band.bottom)) {
+        blockers.push(solid(prism.corners, bottom + prism.bottom, bottom + prism.top))
+      }
+    }
+  }
+  return { blockers, steps }
+}
+
+const moved = (p: Vec2, step: Step3 | null): Vec2 => (step ? { x: p.x + step.x, z: p.z + step.z } : p)
+
+function columnBody(view: HouseDoc, column: Column, step: Step3 | null): Solid {
+  const at = moved(column.at, step)
+  const bottom = levelBase(view, column.levelId) + bottomOf(column) + (step?.y ?? 0)
+  const half = column.width / 2
+  const outline =
+    column.section === 'round'
+      ? ring(at, half)
+      : [
+          { x: at.x - half, z: at.z - half },
+          { x: at.x + half, z: at.z - half },
+          { x: at.x + half, z: at.z + half },
+          { x: at.x - half, z: at.z + half },
+        ]
+  return solid(outline, bottom, bottom + column.height)
+}
+
+/** A solid shape's footprint: the box round it on plan, from its bottom to its top. */
+function shapeBody(corners: { x: number; y: number; z: number }[], step: Step3 | null): Solid {
+  const xs = corners.map((c) => c.x + (step?.x ?? 0))
+  const zs = corners.map((c) => c.z + (step?.z ?? 0))
+  const ys = corners.map((c) => c.y + (step?.y ?? 0))
+  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
+  return solid(
+    [
+      { x: x0, z: z0 },
+      { x: x1, z: z0 },
+      { x: x1, z: z1 },
+      { x: x0, z: z1 },
+    ],
+    Math.min(...ys),
+    Math.max(...ys),
+  )
+}
+
+/** Columns and solid shapes, stored ones and a repeat's copies (drawn instanced, so not in the view). */
+function bodies(view: HouseDoc): Solid[] {
+  const out: Solid[] = []
+  for (const column of Object.values(view.columns)) if (!isHidden(view, 'column', column)) out.push(columnBody(view, column, null))
+  for (const shape of Object.values(view.shapes)) {
+    if (shape.mode === 'cut' || isHidden(view, 'shape', shape)) continue
+    out.push(shapeBody(shapeCorners(view, shape), null))
+  }
+  for (const repeat of Object.values(view.repeats)) {
+    const copies = instancedCopies(view, repeat)
+    copies.columns.forEach((column, i) => {
+      if (isHidden(view, 'column', column)) return
+      for (const step of copies.columnCopies[i].steps) out.push(columnBody(view, column, step))
+    })
+    for (const shape of copies.shapes) {
+      if (isHidden(view, 'shape', shape)) continue
+      const corners = shapeCorners(view, shape)
+      for (const step of copies.steps) out.push(shapeBody(corners, step))
+    }
+  }
+  return out
+}
+
+/** The house as the walker meets it: what stops the body, and what the feet stand on. */
+export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] } {
+  const view = houseView(doc)
+  const surfaces = floorSurfaces(view)
+  const blockers: Solid[] = []
+  for (const stair of Object.values(view.stairs)) {
+    if (isHidden(view, 'stair', stair) || levelIndex(view, stair.levelId) < 0) continue
+    const parts = stairParts(view, stair)
+    surfaces.push(...parts.surfaces)
+    blockers.push(...parts.blockers)
+  }
+  const walls = wallParts(view, surfaces)
+  surfaces.push(...walls.steps)
+  blockers.push(...walls.blockers, ...bodies(view))
+  return { blockers, surfaces }
+}
