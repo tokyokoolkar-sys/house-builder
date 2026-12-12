@@ -1,6 +1,7 @@
 import type { FeatureDef } from '../core/types'
 import { columnsFeature } from './columns'
 import { floorsFeature } from './floors'
+import { measureFeature } from './measure'
 import { openingsFeature } from './openings'
 import { paintFeature } from './paint'
 import { repeatFeature } from './repeat'
@@ -26,4 +27,5 @@ export const features: readonly FeatureDef[] = [
   shapesFeature,
   repeatFeature,
   snappingFeature,
+  measureFeature,
 ]
