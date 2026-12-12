@@ -11,6 +11,8 @@ import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { usePlanSectioned, useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
+import type { OpenEnd } from './footprint'
+import { openCornerEnds } from '../openings/corner'
 import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
 import { raisedTop, type TopPoint } from './toRoof'
@@ -23,15 +25,18 @@ import { useIsHidden } from '../../core/visibility'
 const CLICK_SLOP_PX = 4
 const NO_OPENINGS: Opening[] = []
 const NO_BANDS: Band[] = []
+const NO_OPEN: OpenEnd[] = []
 const noRaycast = () => null
 
 interface WallMeshProps {
   wall: Wall
   openings: Opening[]
   bands: Band[]
+  /** v16: the ends cut out for a corner window */
+  open: OpenEnd[]
 }
 
-function WallMesh({ wall, openings, bands }: WallMeshProps) {
+function WallMesh({ wall, openings, bands, open }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
   // v14: Plan's cut, whose top is drawn in the section colour.
   const section = usePlanSectioned(wall.id)
@@ -95,6 +100,7 @@ function WallMesh({ wall, openings, bands }: WallMeshProps) {
         cutY={base + bottom}
         section={section}
         raised={raised}
+        open={open}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
           Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}
@@ -126,6 +132,8 @@ export function WallMeshes() {
   const activeId = useUI((s) => s.activeLevelId)
   // Only walls and levels shape the bands; reading the doc here keeps other changes from recomputing them.
   const bands = useMemo(() => wallBands({ ...useHouse.getState().doc, walls, levels }, activeId), [walls, levels, activeId])
+  // v16: corner windows, found again from the walls and openings every time they change (SPEC v16 rule 9).
+  const openEnds = useMemo(() => openCornerEnds({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
   const openingsByWall = useMemo(() => {
     const byWall = new Map<Id, Opening[]>()
     for (const opening of Object.values(openings)) {
@@ -140,6 +148,7 @@ export function WallMeshes() {
       wall={wall}
       openings={openingsByWall.get(wall.id) ?? NO_OPENINGS}
       bands={bands.get(wall.id) ?? NO_BANDS}
+      open={openEnds.get(wall.id) ?? NO_OPEN}
     />
   ))
 }

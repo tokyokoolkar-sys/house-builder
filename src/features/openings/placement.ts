@@ -15,12 +15,16 @@ import { levelHeight } from '../../core/levels'
 import type { HouseDoc, Id, Opening, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { openingShape } from '../../core/openingShape'
+import { cornerEndAt, endsAtCorners } from './corner'
 import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
 import { openingTopOver, shownMetres } from './limit'
 import { frameDepth } from './openingModel'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
+
+/** v16: how far an opening may stand past a corner end and still end there (SPEC v16 rule 9: 1 mm) */
+const CORNER_SLACK = 0.001
 
 /** v16: the toast when a door fill turns a round opening into a rectangle, or a door is asked to be round */
 export const DOORS_ARE_RECT_OR_ARCH = 'Doors are rect or arch'
@@ -97,12 +101,14 @@ export function sizeProblem(spec: OpeningSpec, topLimit: number, keptTop = 0): s
 }
 
 /** Why this wall cannot take a hole this wide at this offset, or null when it can. */
-function spanProblem(doc: HouseDoc, wallId: Id, { width }: Pick<OpeningSpec, 'width'>, offset: number, ignoreId?: Id): string | null {
+function spanProblem(doc: HouseDoc, wallId: Id, spec: Pick<OpeningSpec, 'width' | 'fill' | 'shape'>, offset: number, ignoreId?: Id): string | null {
   const wall = doc.walls[wallId]
   if (!wall) return 'No wall there'
-  const span = spanOf(width, offset)
+  const span = spanOf(spec.width, offset)
   const length = wallLength(wall)
-  if (span.start < OPENING_END_MARGIN - EPSILON || span.end > length - OPENING_END_MARGIN + EPSILON) {
+  // v16: rect glass or a bare hole may run right up to a corner end (SPEC v16 rule 11), to the millimetre.
+  const margin = (end: 0 | 1) => (endsAtCorners(spec) && cornerEndAt(doc, wallId, end) ? -CORNER_SLACK : OPENING_END_MARGIN)
+  if (span.start < margin(0) - EPSILON || span.end > length - margin(1) + EPSILON) {
     return 'Too close to the wall end'
   }
   // v16: every fill bends with a curve (SPEC v16 rule 7), so no curve is too tight for an opening.

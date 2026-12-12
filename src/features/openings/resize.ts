@@ -28,8 +28,8 @@ const atLeastStep = (metres: number) => rounded(Math.max(OPENING_SIZE_STEP, metr
  * 'start' and 'end', a height for 'top' and 'bottom'. The opposite edge stays
  * where it is. The result may break a rule; specProblem says so.
  */
-export function resized(placed: Placed, edge: Edge, at: number): Placed {
-  const next = resizedEdge(placed, edge, at)
+export function resized(placed: Placed, edge: Edge, at: number, wallLength?: number): Placed {
+  const next = resizedEdge(placed, edge, at, wallLength)
   return { ...next, spec: fitShape(placed.spec, next.spec, edge) }
 }
 
@@ -48,8 +48,11 @@ function fitShape(before: OpeningSpec, spec: OpeningSpec, edge: Edge): OpeningSp
   return { ...spec, width: diameter, height: diameter, sill }
 }
 
-function resizedEdge({ spec, offset }: Placed, edge: Edge, at: number): Placed {
-  const to = snapped(at)
+function resizedEdge({ spec, offset }: Placed, edge: Edge, at: number, wallLength?: number): Placed {
+  // v16: a side edge near the wall's end lands on it, so a window can reach a corner end (SPEC v16 rule 11).
+  const toEnd = wallLength !== undefined && edge === 'end' && Math.abs(at - wallLength) < OPENING_SIZE_STEP / 2
+  const toStart = edge === 'start' && Math.abs(at) < OPENING_SIZE_STEP / 2
+  const to = toEnd ? wallLength : toStart ? 0 : snapped(at)
   switch (edge) {
     case 'start': {
       const end = offset + spec.width / 2

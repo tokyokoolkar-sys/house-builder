@@ -123,6 +123,8 @@ export function wallPrisms(
   floor = 0,
   /** v15: an "up to roof" wall's top (raisedTop), which the pieces reaching the top follow; left out, a flat top */
   raised?: readonly TopPoint[] | null,
+  /** v16: the heights, from the wall's bottom, over which an end's corner block is left out for a corner window */
+  open: readonly OpenEnd[] = [],
 ): Prism[] {
   const length = arcLength(wall)
   const atA = asJoin(ends[0], wall, false, length)
@@ -133,8 +135,11 @@ export function wallPrisms(
   // v16: a wall with a shaped opening is drawn only as prisms, so they wear the reveals the boxes would (SPEC v12 rule 12).
   const reveals = openings.some((opening) => openingShape(opening) !== 'rect')
 
-  for (const box of wallBoxes(length, openings, height, [0, 0], floor, bandSplits(wall))) {
-    const along = stations(wall, box)
+  const boxes: Piece[] = wallBoxes(length, openings, height, [0, 0], floor, bandSplits(wall))
+  const blocks = cornerBlocks(boxes, length, floor, height, [atA.reach, atB.reach], open, bandSplits(wall))
+  for (const box of [...boxes, ...blocks]) {
+    // v16: a corner block is only the stretch past the wall's end; every other piece is sampled along the wall.
+    const along = box.block === 0 ? [-atA.reach, 0] : box.block === 1 ? [length, length + atB.reach] : stations(wall, box)
     // v16: over or under a curve, each corner's bottom or top on the piece's line at its place along the wall.
     const onLine = (line: [number, number] | undefined, s: number) => {
       if (!line) return undefined
@@ -151,8 +156,8 @@ export function wallPrisms(
       along.push(...sloped.map((p) => p.s).filter((s) => s > box.from + TOLERANCE && s < box.to - TOLERANCE))
       along.sort((p, q) => p - q)
     }
-    if (box.from <= TOLERANCE && atA.reach > 0) along.unshift(-atA.reach)
-    if (box.to >= length - TOLERANCE && atB.reach > 0) along.push(length + atB.reach)
+    if (box.block === undefined && box.from <= TOLERANCE && atA.reach > 0) along.unshift(-atA.reach)
+    if (box.block === undefined && box.to >= length - TOLERANCE && atB.reach > 0) along.push(length + atB.reach)
 
     for (let i = 0; i + 1 < along.length; i++) {
       const [s0, s1] = [along[i], along[i + 1]]
@@ -195,6 +200,56 @@ export function wallPrisms(
     }
   }
   return prisms
+}
+
+/** v16: an end of the wall whose corner block is left out between two heights, for a corner window (SPEC v16 rule 10) */
+export interface OpenEnd {
+  /** 0 at a, 1 at b */
+  end: 0 | 1
+  bottom: number
+  top: number
+}
+
+/** A piece of the wall; `block` marks the stretch past one end that only fills the corner there. */
+type Piece = WallBox & { block?: 0 | 1 }
+
+/**
+ * v16: the corner block at each joined end where an opening's hole reaches the very end of the wall (a corner
+ * window's, SPEC v16 rules 10, 11): the stretch past the end is filled over the heights no piece reaching that end
+ * fills, except where the end is `open`. Cut at the bands' heights, as every piece is. None for a wall whose
+ * openings all stop short of its ends, so walls before v16 are drawn as they were.
+ */
+function cornerBlocks(
+  boxes: readonly WallBox[],
+  length: number,
+  floor: number,
+  height: number,
+  reach: readonly [number, number],
+  open: readonly OpenEnd[],
+  splits: readonly number[],
+): Piece[] {
+  const blocks: Piece[] = []
+  for (const end of [0, 1] as const) {
+    if (reach[end] <= 0) continue
+    const filled = [
+      ...boxes.filter((box) => (end === 0 ? box.from <= TOLERANCE : box.to >= length - TOLERANCE)).map((box): [number, number] => [box.bottom, box.top]),
+      ...open.filter((o) => o.end === end).map((o): [number, number] => [o.bottom, o.top]),
+    ].sort((p, q) => p[0] - q[0])
+    let low = floor
+    const gaps: [number, number][] = []
+    for (const [bottom, top] of filled) {
+      if (bottom > low + TOLERANCE) gaps.push([low, Math.min(bottom, height)])
+      low = Math.max(low, top)
+    }
+    if (height > low + TOLERANCE) gaps.push([low, height])
+    for (const [bottom, top] of gaps) {
+      if (top - bottom <= TOLERANCE) continue
+      const at = end === 0 ? 0 : length
+      const heights = [bottom, ...splits.filter((h) => h > bottom + TOLERANCE && h < top - TOLERANCE).sort((p, q) => p - q), top]
+      for (let i = 0; i + 1 < heights.length; i++) blocks.push({ from: at, to: at, bottom: heights[i], top: heights[i + 1], block: end })
+    }
+  }
+  return blocks
 }
 
 /** material order of the mesh built from prisms */

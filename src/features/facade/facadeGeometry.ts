@@ -146,7 +146,7 @@ export function facadeMembers(doc: HouseDoc, wall: Wall, side: Side, cutTop = In
   return members
 }
 
-/** The boxes the walker meets from one face's layer: one per run, `gap + depth` deep from the face, bottom to top (rule 15). */
+/** The boxes the walker meets from one face's layer: one per run, `gap + depth` deep from the face (`gap + size` for a screen), bottom to top (rule 15). */
 export function facadeWalkerBoxes(doc: HouseDoc, wall: Wall, side: Side): { corners: [Vec2, Vec2, Vec2, Vec2]; y0: number; y1: number }[] {
   const stored = wall.facade?.[side]
   if (!stored) return []
@@ -154,7 +154,8 @@ export function facadeWalkerBoxes(doc: HouseDoc, wall: Wall, side: Side): { corn
   const bottom = bottomOf(wall)
   const top = wallTop(doc, wall)
   if (top <= bottom) return []
-  const out = facade.gap + facade.depth
+  // A screen's walker box is its panel's real thickness (SPEC v16 DECISIONS); louvres and boards use depth.
+  const out = facade.gap + (facade.kind === 'screen' ? facade.size : facade.depth)
   return facadeRuns(doc, wall, facade).map(([from, to]) => ({
     corners: [facePoint(wall, side, from, 0), facePoint(wall, side, to, 0), facePoint(wall, side, to, out), facePoint(wall, side, from, out)],
     y0: bottom,
