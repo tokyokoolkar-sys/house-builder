@@ -7,7 +7,7 @@ import { useUI } from '../../core/ui'
 import { addFreeEdgeRailings, editRailing, finishRailing } from './railingEdit'
 
 const square = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }]
-const floor: FloorShape = { id: 'f', levelId: GROUND_LEVEL_ID, nodes: square, finish: { kind: 'oak', color: 'chalk' }, height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } }
+const floor: FloorShape = { id: 'f', levelId: GROUND_LEVEL_ID, nodes: square, finish: { kind: 'oak', color: 'chalk' }, height: 1.2, sideFinish: { kind: 'plaster', color: 'chalk' } }
 
 const railing: Railing = { id: 'r', levelId: GROUND_LEVEL_ID, nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }], kind: 'bars', height: 1, finish: { kind: 'metal', color: 'ink' } }
 

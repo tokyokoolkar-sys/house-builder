@@ -1,9 +1,12 @@
 // v15 track R: where a railing goes and where its points snap (SPEC v15 rules 6 and 9). Pure: the tool, the card
 // button and the tests all call these.
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { levelBase, levelIndex } from '../../core/levels'
+import { pointInPolygon } from '../../core/geometry'
+import { levelBase, levelIndex, levelTop } from '../../core/levels'
 import { standingBase } from '../../core/standing'
-import type { HouseDoc, Id, Railing, RailingKind, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, Railing, RailingKind, RoofShape, Vec2, Wall } from '../../core/types'
+import { walkWorld } from '../../scene/walk/walker'
+import { topUnder } from '../../scene/walk/meets'
 import { roofSurfaceAt } from '../roofs/surface'
 import { roomsFor } from '../walls/useRooms'
 import { railingRuns, type Run } from '../voids/railing'
@@ -94,43 +97,103 @@ export function chainRuns(runs: readonly Run[]): Vec2[][] {
   return chains
 }
 
+/** A railing goes only where the drop beside its edge is more than this, metres (SPEC v15 rule 9, the advisor's decision). */
+export const RAILING_DROP_MIN = 0.6
+/** How far outside an edge the drop is read, metres: the walker's surface there is what the edge drops to. */
+const DROP_PROBE = 0.1
+/** A wall stands on a roof when its level's floor is this near the roof's top, metres. */
+const ON_ROOF = 0.05
+
+/** The top of a roof's surface (its flat slab), metres above the ground: where the level above's floor is. */
+export function roofTop(doc: HouseDoc, roof: RoofShape): number {
+  return levelTop(doc, roof.levelId) + roof.baseOffset + roof.slabThickness
+}
+
 /**
- * The free runs of an outline: the edges that no wall of the level runs along (ON_EDGE) and no railing already does,
- * joined where they meet, one polyline each. Read from the outline's own nodes, so a closed outline comes back as an
- * open polyline that ends where it starts.
+ * The walls that cover a roof's edges: those standing on the roof, of the levels whose floor is at its top. A roof's own
+ * level's walls stand under it and never cover its edges.
  */
-export function freeRuns(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[]): Vec2[][] {
-  const walls: Wall[] = Object.values(doc.walls).filter((w) => w.levelId === levelId)
+export function wallsOnRoof(doc: HouseDoc, top: number): Wall[] {
+  const levels = new Set(doc.levels.filter((l) => Math.abs(levelBase(doc, l.id) - top) <= ON_ROOF).map((l) => l.id))
+  return Object.values(doc.walls).filter((w) => levels.has(w.levelId))
+}
+
+/**
+ * Whether a run of an outline drops more than RAILING_DROP_MIN below `edgeTop`: the highest walkable surface a
+ * step outside its middle (the walker's surfaces; the ground at 0 when nothing is there) is the bottom it drops to.
+ */
+function dropsEnough(doc: HouseDoc, outline: readonly Vec2[], edgeTop: number, dropMin: number): (run: Run) => boolean {
+  const { surfaces } = walkWorld(doc)
+  return ([a, b]) => {
+    const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    const length = Math.hypot(dx, dz) || 1
+    // The normal to the run, and which side of it lies outside the outline.
+    const normal = { x: dz / length, z: -dx / length }
+    const inside = pointInPolygon({ x: mid.x + normal.x * DROP_PROBE / 2, z: mid.z + normal.z * DROP_PROBE / 2 }, outline)
+    const side = inside ? -1 : 1
+    const probe = { x: mid.x + normal.x * DROP_PROBE * side, z: mid.z + normal.z * DROP_PROBE * side }
+    const under = Math.max(0, topUnder(surfaces, probe, Number.POSITIVE_INFINITY))
+    return edgeTop - under > dropMin
+  }
+}
+
+/**
+ * The free runs of an outline: the edges that no wall runs along (ON_EDGE; the walls default to the level's own) and no
+ * railing already does, joined where they meet, one polyline each. `keep` may drop more runs (the drop rule). Read from
+ * the outline's own nodes, so a closed outline comes back as an open polyline that ends where it starts.
+ */
+export function freeRuns(
+  doc: HouseDoc,
+  levelId: Id,
+  nodes: readonly Vec2[],
+  options: { walls?: readonly Wall[]; keep?: (run: Run) => boolean } = {},
+): Vec2[][] {
+  const walls: Wall[] = [...(options.walls ?? Object.values(doc.walls).filter((w) => w.levelId === levelId))]
   const railed = Object.values(doc.railings)
     .filter((r) => r.levelId === levelId)
     .map((r) => r.nodes)
-  const runs = railingRuns(nodes, walls).filter((run) => !alongExisting(run, railed))
+  const keep = options.keep ?? (() => true)
+  const runs = railingRuns(nodes, walls).filter((run) => !alongExisting(run, railed) && keep(run))
   return chainRuns(runs)
 }
 
 /** The slab a level stands on, as the rooms it is made of: a railing on each free run of their edges, bars, at the slab's top. */
-export function slabFreeEdgeRailings(doc: HouseDoc, levelId: Id, newId: () => Id): Railing[] {
-  return roomsFor(doc, levelId).flatMap((room) => freeRuns(doc, levelId, room.polygon).map((nodes) => railingOf(newId(), levelId, nodes, 'bars', 0)))
+export function slabFreeEdgeRailings(doc: HouseDoc, levelId: Id, newId: () => Id, dropMin = RAILING_DROP_MIN): Railing[] {
+  const top = levelBase(doc, levelId)
+  return roomsFor(doc, levelId).flatMap((room) =>
+    freeRuns(doc, levelId, room.polygon, { keep: dropsEnough(doc, room.polygon, top, dropMin) }).map((nodes) => railingOf(newId(), levelId, nodes, 'bars', 0)),
+  )
 }
 
-/** A railing for each free run of a floor, a flat roof or a level's slab: bars on a floor and a slab, solid on a flat roof; one commit's worth. */
+/**
+ * A railing for each free run of a floor, a flat roof or a level's slab that drops more than RAILING_DROP_MIN (or more
+ * than `dropMin`, for the reason a button gives): bars on a floor and a slab, solid on a flat roof. One commit's worth.
+ */
 export function freeEdgeRailings(
   doc: HouseDoc,
   source: { kind: 'floor'; id: Id } | { kind: 'roof'; id: Id } | { kind: 'slab'; levelId: Id },
   newId: () => Id,
+  options: { dropMin?: number } = {},
 ): Railing[] {
-  if (source.kind === 'slab') return slabFreeEdgeRailings(doc, source.levelId, newId)
+  const dropMin = options.dropMin ?? RAILING_DROP_MIN
+  if (source.kind === 'slab') return slabFreeEdgeRailings(doc, source.levelId, newId, dropMin)
   if (source.kind === 'floor') {
     const floor = doc.floors[source.id]
     if (!floor) return []
     const base = Math.max(0, floor.height)
-    return freeRuns(doc, floor.levelId, floor.nodes).map((nodes) => railingOf(newId(), floor.levelId, nodes, 'bars', base))
+    const top = levelBase(doc, floor.levelId) + floor.height
+    const keep = dropsEnough(doc, floor.nodes, top, dropMin)
+    return freeRuns(doc, floor.levelId, floor.nodes, { keep }).map((nodes) => railingOf(newId(), floor.levelId, nodes, 'bars', base))
   }
   const roof = doc.roofs[source.id]
   if (!roof || roof.style !== 'flat') return []
-  return freeRuns(doc, roof.levelId, roof.nodes).map((nodes) => {
-    const top = roofSurfaceAt(doc, roof, nodes[0])?.top ?? levelBase(doc, roof.levelId)
-    return railingOf(newId(), roof.levelId, nodes, 'solid', Math.max(0, top - levelBase(doc, roof.levelId)))
+  const top = roofTop(doc, roof)
+  const keep = dropsEnough(doc, roof.nodes, top, dropMin)
+  return freeRuns(doc, roof.levelId, roof.nodes, { walls: wallsOnRoof(doc, top), keep }).map((nodes) => {
+    const surface = roofSurfaceAt(doc, roof, nodes[0])?.top ?? levelBase(doc, roof.levelId)
+    return railingOf(newId(), roof.levelId, nodes, 'solid', Math.max(0, surface - levelBase(doc, roof.levelId)))
   })
 }
 

@@ -50,10 +50,10 @@ describe('freeRuns', () => {
 
 describe('freeEdgeRailings', () => {
   it('adds bars on a platform, at the platform top', () => {
-    const doc = houseWith(floorOf(square(4), 0.6))
+    const doc = houseWith(floorOf(square(4), 1.2))
     const made = freeEdgeRailings(doc, { kind: 'floor', id: 'f' }, () => 'new')
     expect(made).toHaveLength(1)
-    expect(made[0]).toMatchObject({ kind: 'bars', base: 0.6, levelId: GROUND_LEVEL_ID })
+    expect(made[0]).toMatchObject({ kind: 'bars', base: 1.2, levelId: GROUND_LEVEL_ID })
   })
 
   it('adds nothing once every edge is walled', () => {
