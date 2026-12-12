@@ -4,6 +4,7 @@ import { NATURAL, resolveColor, type FinishFamily } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { ColorRef } from '../../core/types'
 import { OptionGroup } from '../../hud/controls'
+import { PickToggle } from '../../hud/StickyToggles'
 import { ColourRow } from '../../hud/FinishPicker'
 import { kindLabel } from '../../hud/finishLabels'
 import { finishThumbnail } from '../finishes/thumbnails'
@@ -66,6 +67,7 @@ export function PaintOptions() {
         <input type="checkbox" checked={colourOnly} onChange={(event) => useBrush.setState({ colourOnly: event.target.checked })} />
         Colour only
       </label>
+      <PickToggle />
     </div>
   )
 }

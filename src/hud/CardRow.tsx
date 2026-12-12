@@ -8,6 +8,7 @@ import { makeRepeat, repeatProblem } from '../features/repeat/actions'
 import { nextPartName, saveSelectionAsPart, useParts } from '../features/repeat/parts'
 import { selectionHidden, selectionLocked, toggleHidden, toggleLocked } from '../core/visibility'
 import { CARD_ACTIONS } from './cardActions'
+import { AddToggle } from './StickyToggles'
 
 /** "Save as part"'s inline name field: Enter or Save keeps it, Escape or Cancel drops it. */
 function PartName({ onDone }: { onDone: () => void }) {
@@ -120,6 +121,7 @@ export function CardRow({ keepOnly = false }: { keepOnly?: boolean }) {
         </div>
       )}
       <KeepRow />
+      <AddToggle />
     </>
   )
 }
