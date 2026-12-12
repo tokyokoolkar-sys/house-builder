@@ -24,6 +24,7 @@ export const useShapeTool = create<ShapeToolState>()((set) => ({
   mode: 'solid',
   preset: null,
   setKind: (kind) => set({ kind, preset: null }),
-  setMode: (mode) => set({ mode }),
+  // A preset's mode is its own (PRESET_MODES): choosing Solid or Cut leaves the preset for the kind, which takes it.
+  setMode: (mode) => set({ mode, preset: null }),
   setPreset: (preset) => set({ preset }),
 }))

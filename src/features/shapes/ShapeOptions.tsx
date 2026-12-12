@@ -10,7 +10,7 @@ import { METRE_STEPS } from '../../scene/arrowMath'
 import { detachShape } from './attach'
 import { liftMax, ROUND_KINDS, setShapeDiameter, setShapeLift, setShapeMode, setShapeSize } from './shapeRules'
 import { SHAPE_TOOL_KINDS, useShapeTool, type ShapeToolKind } from './shapeToolStore'
-import type { ShapePreset } from './wallSnap'
+import { PRESET_MODES, type ShapePreset } from './wallSnap'
 
 /** v17 rule 7: the presets the card offers (a niche and a shelf). */
 const PRESET_TOOL_CHOICES: readonly ShapePreset[] = ['niche', 'shelf']
@@ -73,7 +73,8 @@ export function ShapeOptions() {
           </OptionButton>
         ))}
       </OptionGroup>
-      <ModeButtons mode={mode} onChange={(next) => useShapeTool.getState().setMode(next)} />
+      {/* An armed preset makes what it makes (a niche is a cut): the chips show that, and picking one goes back to the kind. */}
+      <ModeButtons mode={preset ? PRESET_MODES[preset] : mode} onChange={(next) => useShapeTool.getState().setMode(next)} />
       <p className="shape-hint">
         {preset ? PRESET_HINTS[preset] : kind === 'knife' ? KNIFE_HINT : 'Click to place a 1 m shape. Snaps to the points grid.'}
       </p>

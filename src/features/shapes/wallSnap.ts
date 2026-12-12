@@ -5,7 +5,7 @@ import { wallThickness } from '../../core/wallFaces'
 import { bottomOf, wallTop } from '../../core/levels'
 import { shapeStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
-import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import type { FreeShape, HouseDoc, Id, ShapeMode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcLength } from '../walls/arc'
 import type { WallHit } from '../walls/wallMath'
@@ -66,6 +66,9 @@ export const NICHE = { width: 0.6, height: 0.8, sill: 0.9, depth: 0.2, clearance
 export const SHELF = { width: 0.8, thickness: 0.05, depth: 0.25, height: 1.2 } as const
 export type ShapePreset = 'niche' | 'shelf'
 
+/** What a preset makes, whatever the tool's Solid / Cut says: a niche is cut into the wall, a shelf stands out of it. */
+export const PRESET_MODES: Record<ShapePreset, ShapeMode> = { niche: 'cut', shelf: 'solid' }
+
 /** A niche's depth into a wall of this thickness (metres): never past the wall's middle, and always some wall left. */
 export const nicheDepth = (thickness: number): number => Math.max(0.01, Math.min(NICHE.depth, thickness - NICHE.clearance))
 
@@ -85,7 +88,7 @@ export function wallPresetShape(doc: HouseDoc, hit: WallHit, id: Id, preset: Sha
   const length = arcLength(wall)
   const offset = length <= width ? length / 2 : Math.min(length - width / 2, Math.max(width / 2, snapTo(hit.along, shapeStep())))
   return followWall(doc, {
-    ...newShape(id, wall.levelId, 'prism', niche ? 'cut' : 'solid', { x: 0, z: 0 }),
+    ...newShape(id, wall.levelId, 'prism', PRESET_MODES[preset], { x: 0, z: 0 }),
     lift: niche ? NICHE.sill : SHELF.height,
     size: { x: width, y: height, z: niche ? nicheDepth(wallThickness(wall)) : SHELF.depth },
     outline,

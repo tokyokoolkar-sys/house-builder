@@ -6,7 +6,7 @@ import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape, ShapeGe
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
-import { uprightFaceUVs } from '../finishes/uv'
+import { outlineRunUVs, uprightFaceUVs } from '../finishes/uv'
 import { circleOf, isStraightRectangle, offsetOutline, sampleOutline } from './outline'
 import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, type EndStrip, type PitchedPieces, type SlopeFace } from './pitched'
 
@@ -74,7 +74,8 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
   // It still has a position attribute: the selection outline and raycasting read it.
   if (outline.length < 3) return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
-  const geometry = new ExtrudeGeometry(new Shape(outline), { depth: slabThickness, bevelEnabled: false })
+  // v19: the edge's pattern runs along each edge in metres, a slanting one as much as one along an axis (outlineRunUVs).
+  const geometry = new ExtrudeGeometry(new Shape(outline), { depth: slabThickness, bevelEnabled: false, UVGenerator: outlineRunUVs(outline) })
   // Rotating by -90° about x maps the extrusion's depth onto world height.
   geometry.rotateX(-Math.PI / 2)
   geometry.translate(0, top + baseOffset, 0)
