@@ -311,23 +311,20 @@ describe('wallPrisms along a wall', () => {
     expect(prisms.flatMap((p) => p.corners).filter((c) => c.face === 'chalk')).toHaveLength(2)
   })
 
-  it('swaps the band over a bare hole for one flat chord piece with the hole in it', () => {
-    // Glass bends with the wall (bentOpening.test.ts); a hole keeps the flat chord.
+  it('bends the band over a bare hole along the arc, as over glass (SPEC v16 rule 7)', () => {
     const doc = addOpening(docWith({ w: [0, 0, 4, 0] }), 'o', 'w', Math.PI, 'windowSmall')
     doc.openings.o.fill = 'none'
     const wall = { ...doc.walls.w, bulge: 2 }
     const prisms = wallPrisms(wall, Object.values(doc.openings), WALL_HEIGHT, [0, 0])
-    const flat = prisms.filter((p) => p.top < WALL_HEIGHT || p.bottom > 0)
-    expect(flat.map((p) => [p.bottom, p.top])).toEqual([
-      [0, 1.2],
-      [2, 3],
-    ])
-    // One piece each, its long faces level at the top of the circle.
-    expect(new Set(flat[0].corners.map((c) => +c.z.toFixed(4))).size).toBe(2)
-    expect(flat[0].corners.every((c) => c.face !== null)).toBe(true)
-    // It ends where the band does: on the radial cuts at offset ± width / 2.
-    const jambs = flat[0].corners.map((c) => +Math.atan2(c.z, c.x - 2).toFixed(4))
-    expect(new Set(jambs)).toEqual(new Set([+(-Math.PI / 2 - 0.2).toFixed(4), +(-Math.PI / 2 + 0.2).toFixed(4)]))
+    const over = prisms.filter((p) => p.top < WALL_HEIGHT || p.bottom > 0)
+    expect(new Set(over.map((p) => `${p.bottom}-${p.top}`))).toEqual(new Set(['0-1.2', '2-3']))
+    // The wall's own stations, not one chord each.
+    expect(over.length).toBeGreaterThan(2)
+    // Every corner stays on the arc band, and the pieces end on the radial cuts at offset ± width / 2.
+    for (const c of over.flatMap((p) => p.corners)) expect(Math.abs(Math.hypot(c.x - 2, c.z) - 2)).toBeLessThanOrEqual(HALF + 1e-6)
+    const angles = over.flatMap((p) => p.corners.map((c) => Math.atan2(c.z, c.x - 2)))
+    expect(Math.min(...angles)).toBeCloseTo(-Math.PI / 2 - 0.2, 4)
+    expect(Math.max(...angles)).toBeCloseTo(-Math.PI / 2 + 0.2, 4)
   })
 
   it('drops a cut wall to the cut height', () => {

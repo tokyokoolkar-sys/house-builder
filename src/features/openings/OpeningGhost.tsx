@@ -3,7 +3,7 @@
 // the spec its look (a door's leaf and handle, a window's frame and bars) are drawn
 // stronger, so R shows which face and hand a door takes.
 import { useEffect, useMemo } from 'react'
-import { BoxGeometry, MeshBasicMaterial } from 'three'
+import { MeshBasicMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, levelBase } from '../../core/levels'
@@ -13,9 +13,8 @@ import { useUI } from '../../core/ui'
 import { arcOf, bendsWithWall, openingPlacement } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { surfaceMaterial } from '../finishes/materials'
-import { metricUVs } from '../finishes/uv'
 import { bentOpeningParts, bentVolume, type BentPart } from './bentOpening'
-import { bentGeometry } from './bentGeometry'
+import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
 import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { centreHeight, ghostDepth, specProblem } from './placement'
 import { fitToWall } from './spec'
@@ -78,13 +77,12 @@ const tintOnly = (tint: string) => {
 
 /** One part of the ghost: in the finish a new opening would get, under the ghost's tint. */
 function GhostPart({ part, spec, tint }: { part: OpeningPart; spec: OpeningSpec; tint: string }) {
-  const [x, y, z] = part.size
-  const geometry = useMemo(() => metricUVs(new BoxGeometry(x, y, z)), [x, y, z])
+  const geometry = useMemo(() => partGeometry(part), [part])
   useEffect(() => () => geometry.dispose(), [geometry])
   // The handles are brass, which takes no finish: they show as the tint alone.
   const finish = part.material === 'frame' ? DEFAULT_FINISH.frame(spec.style) : DEFAULT_FINISH.leaf()
   const material = part.material === 'brass' ? tintOnly(tint) : surfaceMaterial('trim', finish, { tint, opacity: PART_OPACITY })
-  return <mesh position={part.position} geometry={geometry} material={material} raycast={noRaycast} />
+  return <mesh position={partPosition(part)} geometry={geometry} material={material} raycast={noRaycast} />
 }
 
 /** One part of the ghost of a bent opening: only its frame, in the tint, the way a flat window's is. */
@@ -115,9 +113,10 @@ export function OpeningGhost() {
   const valid = specProblem(doc, wall.id, spec, offset, ignoreId) === null
   const tint = valid ? COLOR_POP : COLOR_INVALID
   const site = openingSite(wall, { depth })
-  const parts = openingParts(spec, flip, site).filter((part) =>
-    spec.fill === 'glass' ? part.material !== 'glass' : part.material === 'leaf' || part.material === 'brass',
-  )
+  // The parts that give the spec its look; the rest is the translucent volume.
+  const looks = (part: { material: OpeningPart['material'] }) =>
+    spec.fill === 'glass' ? part.material !== 'glass' : part.material === 'leaf' || part.material === 'brass'
+  const parts = openingParts(spec, flip, site).filter(looks)
 
   // Glass on a curve follows it: the ghost is bent along the arc, in world coordinates.
   const bent = bendsWithWall(spec) && arcOf(wall) !== null
@@ -126,7 +125,8 @@ export function OpeningGhost() {
   if (bent) {
     // The translucent volume is the whole opening swept along the arc; the frame and bars show over it.
     const volume = bentVolume(wall, spec, offset, site)
-    const frames = bentOpeningParts(wall, spec, offset, site).filter((part) => part.material === 'frame')
+    // v16: a door on a curve shows its leaf and handle, as on a straight wall.
+    const frames = bentOpeningParts(wall, spec, offset, site, flip).filter(spec.fill === 'glass' ? (part) => part.material === 'frame' : looks)
     return (
       <group name="opening-ghost" position={[0, base + centreHeight(spec), 0]}>
         <BentVolume part={volume} tint={tint} opacity={valid ? VALID_OPACITY : INVALID_OPACITY} />

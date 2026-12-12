@@ -104,12 +104,12 @@ describe('specProblem: the one rule for placing, resizing, dragging and editing'
     expect(specProblem(house(), 'w', door(), 4.2, 'd')).toBeNull()
   })
 
-  it('refuses an opening too wide for a curve', () => {
+  it('takes an opening of any width on a curve, which it bends along (SPEC v16 rule 7)', () => {
     const doc = house()
     doc.openings = {}
-    // A half circle of radius 3: a 1.6 m opening bows about 11 cm from its chord.
+    // A half circle of radius 3: a flat 1.6 m opening would bow about 11 cm from its chord.
     doc.walls.w.bulge = 3
-    expect(specProblem(doc, 'w', hole({ width: 1.6 }), 4)).toBe('Too wide for this curve')
+    expect(specProblem(doc, 'w', hole({ width: 1.6 }), 4)).toBeNull()
     expect(specProblem(doc, 'w', hole({ width: 0.8 }), 4)).toBeNull()
   })
 

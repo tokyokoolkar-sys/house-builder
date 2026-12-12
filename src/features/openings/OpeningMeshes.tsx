@@ -12,7 +12,7 @@ import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAl
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { bentOpeningParts, type BentPart } from './bentOpening'
-import { bentGeometry } from './bentGeometry'
+import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
 import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
@@ -92,11 +92,17 @@ const brushPart = ({ material }: Pick<OpeningPart, 'material'>) =>
 /** A box part, its texture laid in metres. */
 function PartMesh({ part, material, inert }: { part: OpeningPart; material: MeshStandardMaterial; inert: boolean }) {
   const [x, y, z] = part.size
-  const geometry = useMemo(() => metricUVs(new BoxGeometry(x, y, z)), [x, y, z])
+  // v16: a shaped part's outline, as a key, so the geometry is made again only when it changes.
+  const outline = part.outline ? JSON.stringify(part.outline) : null
+  const geometry = useMemo(
+    () => (outline === null ? metricUVs(new BoxGeometry(x, y, z)) : partGeometry({ ...part, outline: JSON.parse(outline) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the outline key stands for the part
+    [x, y, z, outline],
+  )
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh
-      position={part.position}
+      position={partPosition(part)}
       geometry={geometry}
       material={material}
       userData={brushPart(part)}
@@ -160,12 +166,12 @@ function OpeningMesh({ opening, wall, tool, selected }: OpeningMeshProps) {
   // v13: its sill counts from the wall's bottom, which may stand on a platform (SPEC v13 rule 11).
   const base = place.base + bottomOf(wall)
   const inert = place.relation === 'below' && tool !== 'select' && tool !== 'paint'
-  // Glass on a curve is bent along it, with the group left at the origin; anything else is flat on its chord.
+  // On a curve every opening is bent along it (v16: doors and holes too), with the group left at the origin.
   const bent = bendsWithWall(opening) && arcOf(wall) !== null
   // Where the frame stands across the wall: its face, and its depth (SPEC v12 rule 12).
   const site = useMemo(() => openingSite(wall, opening), [wall, opening])
   const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site)), [bent, opening, flip, site])
-  const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset, site) : []), [bent, wall, opening, offset, site])
+  const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset, site, flip) : []), [bent, wall, opening, offset, site, flip])
   // Asked only of the selected one: a later change to the house may have left it too high.
   const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
   const look: Look = tooHigh ? 'invalid' : 'plain'

@@ -62,8 +62,8 @@ describe('rules for glass on a curve', () => {
     expect(specProblem(docOn(half), 'w', wide, 3)).toBeNull()
   })
 
-  it('still refuses the same width as a bare hole or a door', () => {
-    expect(specProblem(docOn(half), 'w', { ...wide, fill: 'none' }, 3)).toBe('Too wide for this curve')
+  it('takes the same width as a bare hole or a door, which bend with the curve too (SPEC v16 rule 7)', () => {
+    expect(specProblem(docOn(half), 'w', { ...wide, fill: 'none' }, 3)).toBeNull()
   })
 
   it('still keeps glass off the wall ends', () => {
