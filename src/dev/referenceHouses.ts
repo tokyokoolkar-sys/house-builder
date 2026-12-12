@@ -5,8 +5,11 @@
 import { DEFAULT_FINISH } from '../core/finishes'
 import { emptyDoc } from '../core/doc'
 import { OPENING_PRESETS, ROOF_SLAB_DEFAULT, WALL_HEIGHT } from '../core/constants'
-import type { HouseDoc, Id, OpeningPreset, Vec2 } from '../core/types'
+import type { HouseDoc, Id, OpeningPreset, RoofStyle, Stair, Vec2 } from '../core/types'
+import { levelBase } from '../core/levels'
+import { freeEdgeRailings } from '../features/railings/railingPlace'
 import { newRoof } from '../features/roofs/room'
+import { roofSurfaceAt } from '../features/roofs/surface'
 import { stairProblem } from '../features/stairs/stairRules'
 import { arcLength } from '../features/walls/arc'
 import { insertWalls, type Segment } from '../features/walls/graph'
@@ -50,18 +53,19 @@ function opening(doc: HouseDoc, wallId: Id, preset: OpeningPreset, along: number
   }
 }
 
-function roof(doc: HouseDoc, levelId: Id, nodes: Vec2[], style: 'flat' | 'gable', overhang: number): void {
+function roof(doc: HouseDoc, levelId: Id, nodes: Vec2[], style: RoofStyle, overhang: number, pitchDeg = 35): Id {
   const id = nextId('roof')
   doc.roofs[id] = newRoof(id, { nodes, bulges: nodes.map(() => 0) }, {
     levelId,
     style,
-    pitchDeg: 35,
-    pitchDegB: 35,
+    pitchDeg,
+    pitchDegB: pitchDeg,
     ridgeAlongFirstEdge: true,
     overhang,
     baseOffset: 0,
     slabThickness: ROOF_SLAB_DEFAULT,
   })
+  return id
 }
 
 const rect = (x0: number, z0: number, x1: number, z1: number): Vec2[] => [
@@ -201,8 +205,72 @@ function splitHouse(): HouseDoc {
   return doc
 }
 
+/**
+ * v15 (SPEC v15): a two-room house on an L plan under a hip roof, two storeys, with a straight stair carrying handrails
+ * on both sides; a shed-roofed annexe whose high outer wall rises "up to roof" with a window in the raised part; a
+ * terrace on posts in the L's inner corner whose flat roof is a deck off the upper floor, a solid parapet on its free
+ * edges; and a 1.2 m platform in the big room with a glass railing round it.
+ */
+function v15House(): HouseDoc {
+  let doc = emptyDoc()
+  const g = doc.levels[0].id
+  const up = nextId('level')
+  doc.levels.push({ id: up, height: 2.6 })
+  const ell = [{ x: 0, z: 0 }, { x: 8, z: 0 }, { x: 8, z: 4 }, { x: 4, z: 4 }, { x: 4, z: 8 }, { x: 0, z: 8 }]
+  doc = walls(doc, loop(ell), g)
+  // The two rooms: the long one along z 0..4, and the one in the L's leg.
+  doc = walls(doc, [[{ x: 0, z: 4 }, { x: 4, z: 4 }]], g)
+  doc = walls(doc, loop(ell), up)
+  opening(doc, wallBetween(doc, g, ell[0], ell[1]), 'door', 0.85)
+  opening(doc, wallBetween(doc, g, { x: 0, z: 0 }, { x: 0, z: 4 }), 'windowTall', 0.5)
+  opening(doc, wallBetween(doc, g, ell[4], ell[5]), 'windowSmall', 0.5)
+  opening(doc, wallBetween(doc, g, { x: 0, z: 4 }, { x: 4, z: 4 }), 'door', 0.5)
+  opening(doc, wallBetween(doc, up, ell[0], ell[1]), 'windowSmall', 0.5)
+  // Upstairs, a door out onto the deck.
+  opening(doc, wallBetween(doc, up, ell[2], ell[3]), 'door', 0.5)
+
+  // The stair climbs along the long room's front wall towards +x, with handrails both sides.
+  const stair: Stair = { id: nextId('stair'), levelId: g, at: { x: 0.4, z: 0.65 }, dir: 0, width: 1, finish: DEFAULT_FINISH.stair(), railing: true, handrail: 'both' }
+  const problem = stairProblem(doc, stair)
+  if (problem) throw new Error(`v15 stair: ${problem}`)
+  doc.stairs[stair.id] = stair
+
+  roof(doc, up, ell, 'hip', 0.4, 30)
+
+  // The annexe east of the long room, under a shed roof rising to its outer wall (edge 1, x = 11).
+  const annexe = rect(8, 0, 11, 4)
+  doc = walls(doc, [[annexe[0], annexe[1]], [annexe[1], annexe[2]], [annexe[2], annexe[3]]], g)
+  opening(doc, wallBetween(doc, g, { x: 8, z: 0 }, { x: 8, z: 4 }), 'door', 0.5)
+  const shed = roof(doc, g, annexe, 'shed', 0.3, 25)
+  doc.roofs[shed].highEdge = 1
+  const high = wallBetween(doc, g, annexe[1], annexe[2])
+  doc.walls[high].toRoof = true
+  // A window in the raised part, over the wall's own height and under the roof there.
+  const sill = doc.levels[0].height + 0.15
+  const window = { sill, height: 0.6, width: 1.2 }
+  const under = roofSurfaceAt(doc, doc.roofs[shed], { x: 11, z: 2 })!.under - levelBase(doc, g)
+  if (sill + window.height >= under) throw new Error(`v15 annexe window: its top ${sill + window.height} is over the roof's ${under}`)
+  opening(doc, high, 'windowSmall', 0.5, window)
+
+  // The terrace in the L's inner corner: a flat roof on a post, its top the upper floor, a parapet on its free edges.
+  const terrace = rect(4, 4, 8, 8)
+  const post = nextId('column')
+  doc.columns[post] = { id: post, levelId: g, at: { x: 7.9, z: 7.9 }, section: 'square', width: 0.2, height: WALL_HEIGHT, finish: DEFAULT_FINISH.steel() }
+  const deck = roof(doc, g, terrace, 'flat', 0)
+  // A new doc before each placement, as a commit makes: what the walker meets is kept per doc.
+  doc = { ...doc, railings: { ...doc.railings } }
+  for (const railing of freeEdgeRailings(doc, { kind: 'roof', id: deck }, () => nextId('railing'))) doc.railings[railing.id] = railing
+
+  // A 1.2 m platform in the long room, glass round its free edges.
+  const platform = nextId('floor')
+  doc = { ...doc, floors: { ...doc.floors }, railings: { ...doc.railings } }
+  doc.floors[platform] = { id: platform, levelId: g, nodes: rect(5.5, 1.6, 7.5, 3.5), finish: DEFAULT_FINISH.floor('stone'), height: 1.2, sideFinish: DEFAULT_FINISH.wall('sand') }
+  for (const railing of freeEdgeRailings(doc, { kind: 'floor', id: platform }, () => nextId('railing'))) doc.railings[railing.id] = { ...railing, kind: 'glass' }
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House() }
 }

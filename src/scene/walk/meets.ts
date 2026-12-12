@@ -21,6 +21,9 @@ import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms } from '../../features/walls/footprint'
 import { wallBands } from '../../features/walls/joins'
 import { raisedTop } from '../../features/walls/toRoof'
+import { circleOf } from '../../features/roofs/outline'
+import { drawnStyle } from '../../features/roofs/roofGeometry'
+import { flatRoofOutline, roofSurfaces } from '../../features/roofs/surface'
 import { roomsFor } from '../../features/walls/useRooms'
 import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
 import { area, overlaps, type Area } from './plan'
@@ -155,6 +158,86 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
     blockers.push(solid(ring(stair.at, STAIR_POST_RADIUS), base, base + rise))
   }
   return { surfaces, blockers }
+}
+
+// Roofs.
+
+/** the side of the squares a pitched roof is read in, metres */
+export const ROOF_CELL = 0.25
+/** how far past its nodes a gable's, shed's, butterfly's or hip's eave may reach, metres (overhang 1 and more) */
+const ROOF_REACH = 1.5
+/** cells in a row this close in height are one body */
+const ROOF_MERGE = 0.02
+
+/**
+ * The roofs as the walker meets them (SPEC v15, decided for the user): a flat roof's top is a surface, its outline as
+ * drawn (overhang included) from its underside to its top; a pitched roof is never stood on, but stops the walker where
+ * it is in the way. It is read in ROOF_CELL squares, each a body from the lowest underside to the highest top that
+ * roofSurfaceAt gives at its corners, edge middles and centre (a square counts when its centre is under the roof).
+ * Roofs are cut as RoofMeshes cuts them: by every cutter whose bounds reach them (useCutPieces, no slab rule).
+ */
+function roofParts(view: HouseDoc, cuts: readonly CutPrism[]): { surfaces: Solid[]; blockers: Solid[] } {
+  const surfaces: Solid[] = []
+  const blockers: Solid[] = []
+  for (const roof of Object.values(view.roofs)) {
+    if (isHidden(view, 'roof', roof) || levelIndex(view, roof.levelId) < 0) continue
+    const style = drawnStyle(roof)
+    const at = roofSurfaces(view, roof)
+    if (style === 'flat') {
+      const outline = flatRoofOutline(view, roof)
+      const height = outline.length >= 3 ? at(outline.reduce((c, p) => ({ x: c.x + p.x / outline.length, z: c.z + p.z / outline.length }), { x: 0, z: 0 })) : null
+      // A flat roof's surfaces are the same everywhere; read them off its first node when its centre is off it (an L).
+      const flat = height ?? at(roof.nodes[0])
+      if (outline.length >= 3 && flat) surfaces.push(...cutSolid(solid(outline, flat.under, flat.top), cuts))
+      continue
+    }
+    for (const cell of pitchedCells(roof, style, at)) blockers.push(...cutSolid(cell, cuts))
+  }
+  return { surfaces, blockers }
+}
+
+/** A pitched roof in squares, each a body; squares side by side in a row at one height are joined. */
+function pitchedCells(roof: HouseDoc['roofs'][string], style: string, at: ReturnType<typeof roofSurfaces>): Solid[] {
+  let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
+  const circle = style === 'cone' ? circleOf(roof.nodes, roof.bulges) : null
+  const points = circle ? [circle.center] : roof.nodes
+  const reach = circle ? circle.radius + ROOF_REACH : ROOF_REACH
+  for (const p of points) [x0, x1, z0, z1] = [Math.min(x0, p.x - reach), Math.max(x1, p.x + reach), Math.min(z0, p.z - reach), Math.max(z1, p.z + reach)]
+  const out: Solid[] = []
+  const nx = Math.ceil((x1 - x0) / ROOF_CELL)
+  const nz = Math.ceil((z1 - z0) / ROOF_CELL)
+  for (let j = 0; j < nz; j++) {
+    const za = z0 + j * ROOF_CELL
+    let run: { from: number; to: number; bottom: number; top: number } | null = null
+    const close = () => {
+      if (run) out.push(solid([{ x: run.from, z: za }, { x: run.to, z: za }, { x: run.to, z: za + ROOF_CELL }, { x: run.from, z: za + ROOF_CELL }], run.bottom, run.top))
+      run = null
+    }
+    for (let i = 0; i < nx; i++) {
+      const xa = x0 + i * ROOF_CELL
+      const centre = at({ x: xa + ROOF_CELL / 2, z: za + ROOF_CELL / 2 })
+      if (!centre) {
+        close()
+        continue
+      }
+      let [bottom, top] = [centre.under, centre.top]
+      for (const u of [0, 0.5, 1]) {
+        for (const v of [0, 0.5, 1]) {
+          const s = at({ x: xa + u * ROOF_CELL, z: za + v * ROOF_CELL })
+          if (s) [bottom, top] = [Math.min(bottom, s.under), Math.max(top, s.top)]
+        }
+      }
+      const current = run as { from: number; to: number; bottom: number; top: number } | null
+      if (current && Math.abs(current.bottom - bottom) <= ROOF_MERGE && Math.abs(current.top - top) <= ROOF_MERGE) {
+        run = { ...current, to: xa + ROOF_CELL, bottom: Math.min(current.bottom, bottom), top: Math.max(current.top, top) }
+      } else {
+        close()
+        run = { from: xa, to: xa + ROOF_CELL, bottom, top }
+      }
+    }
+    close()
+  }
+  return out
 }
 
 // Bodies.
@@ -317,6 +400,9 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     const foot = levelBase(view, railing.levelId) + (railing.base ?? 0)
     for (const outline of railingWalls(railing.nodes, railing.kind)) blockers.push(solid(outline, foot, foot + railing.height))
   }
+  const roofs = roofParts(view, cuts)
+  surfaces.push(...roofs.surfaces)
+  blockers.push(...roofs.blockers)
   const walls = wallParts(view, surfaces, cuts)
   surfaces.push(...walls.steps)
   blockers.push(...walls.blockers, ...bodies(view, cuts))
