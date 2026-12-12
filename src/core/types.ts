@@ -347,7 +347,7 @@ export interface FreeShape {
 
 /** v12: one member of a repeat, by kind and id (walls bring their openings, as groups do). */
 export interface RepeatMember {
-  kind: 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'shape'
+  kind: 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'shape' | 'railing'
   id: Id
 }
 /** v12: metres on the plan (x, z) and up (y). */

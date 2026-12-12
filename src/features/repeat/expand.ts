@@ -3,7 +3,7 @@
 // instanced (RepeatCopies), so they are worked out here but left out of the view.
 import { arcLength } from '../walls/arc'
 import { cellStep, copyCells, HOUSE_COPY_MAX, stepLength } from './caps'
-import type { Column, FreeShape, HouseDoc, Id, Opening, Repeat, Step3, Vec2, Wall } from '../../core/types'
+import type { Column, FreeShape, HouseDoc, Id, Opening, Railing, Repeat, Step3, Vec2, Wall } from '../../core/types'
 import { virtualId } from '../../core/virtual'
 import { PLATFORM_HEIGHT_MAX } from '../../core/constants'
 import { bottomOf, levelHeight, wallTop } from '../../core/levels'
@@ -67,6 +67,7 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
     roofs: { ...doc.roofs },
     stairs: { ...doc.stairs },
     voids: { ...doc.voids },
+    railings: { ...doc.railings },
   }
   const missed: Record<Id, number> = {}
   // The house's copies drawn one by one; the card stops at the cap, this only keeps an odd file from drawing more.
@@ -123,6 +124,16 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
             if (!shape) break
             const copy = { ...structuredClone(shape), id: copyId(id), nodes: shape.nodes.map((p) => moved(p, step)) }
             ;(view[`${kind}s`] as Record<Id, typeof copy>)[copy.id] = copy
+            budget -= 1
+            break
+          }
+          // v15: a railing copy stands its step up from the member's base, and is drawn and walked like any copy.
+          case 'railing': {
+            const railing = doc.railings[id]
+            if (!railing) break
+            const copy: Railing = { ...structuredClone(railing), id: copyId(id), nodes: railing.nodes.map((p) => moved(p, step)) }
+            putBase(copy, (railing.base ?? 0) + step.y)
+            view.railings[copy.id] = copy
             budget -= 1
             break
           }

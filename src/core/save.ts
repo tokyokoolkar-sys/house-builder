@@ -132,7 +132,8 @@ function standing(value: unknown, path: string): number | undefined {
 
 const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
 const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
-const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape'] as const
+// v15: a railing may be a repeat member, as a column is (SPEC v15 rule 12).
+const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape', 'railing'] as const
 /** v12: a repeat's counts each way, and all its copies together (members included) */
 export const REPEAT_COUNT_MAX = 1000
 export const REPEAT_TOTAL_MAX = 5000
