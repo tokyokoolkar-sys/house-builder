@@ -35,13 +35,16 @@ export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number
 }
 
 export const NO_FREE_EDGE = 'Every edge already has a railing or a wall'
+export const NO_DROP = 'No edge here drops more than 0.6 m'
 
 /** "Railing on free edges": one commit for every free run of the floor or flat roof; a toast when there is none. */
 export function addFreeEdgeRailings(source: { kind: 'floor' | 'roof'; id: Id } | { kind: 'slab'; levelId: Id }): boolean {
   const { doc, commit } = useHouse.getState()
   const railings = freeEdgeRailings(doc, source, () => crypto.randomUUID())
   if (railings.length === 0) {
-    useUI.getState().toast(NO_FREE_EDGE)
+    // Free edges that drop too little get the drop's reason; none free at all gets the old one.
+    const free = freeEdgeRailings(doc, source, () => crypto.randomUUID(), { dropMin: -Infinity }).length > 0
+    useUI.getState().toast(free ? NO_DROP : NO_FREE_EDGE)
     return false
   }
   commit('Railing on free edges', (draft) => {
