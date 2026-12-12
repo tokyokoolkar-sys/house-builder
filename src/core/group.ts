@@ -10,6 +10,7 @@ import { wrapAngle } from '../features/shapes/rings'
 import { liftMax } from '../features/shapes/shapeRules'
 import { HOUSE_CAP_TEXT, HOUSE_COPY_MAX, houseCopies } from '../features/repeat/caps'
 import { stairProblem } from '../features/stairs/stairRules'
+import { heldToEnds } from '../features/openings/cornerEnd'
 import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
 import { healJoints, placeWall } from '../features/walls/place'
@@ -264,13 +265,20 @@ function placeWallShape(
 ): { wall: Wall; openings: Opening[]; shapes: Attached[] } {
   const a = placePoint(wall.a, placement)
   const b = placePoint(wall.b, placement)
-  if (!placement.mirror) return { wall: { ...wall, a, b }, openings, shapes }
+  const length = arcLength(wall)
+  // v16: the placed points are rounded, so the length moves by a hair; an opening that ended at an end (a corner
+  // window) still ends exactly there.
+  const held = (placed: Wall, list: Opening[]) => heldToEnds(list, length, arcLength(placed))
+  if (!placement.mirror) {
+    const placed = { ...wall, a, b }
+    return { wall: placed, openings: held(placed, openings), shapes }
+  }
   // Mirroring flips the bulge's sense and the sides; drawing it b→a flips both back, so each face
   // keeps its finish. Openings measure from the other end; the leaves stay on their face.
-  const length = arcLength(wall)
+  const placed = { ...wall, a: b, b: a }
   return {
-    wall: { ...wall, a: b, b: a },
-    openings: openings.map((o) => ({ ...o, offset: length - o.offset })),
+    wall: placed,
+    openings: held(placed, openings.map((o) => ({ ...o, offset: length - o.offset }))),
     shapes: shapes.map((s) => mirroredOnWall(s, length)),
   }
 }

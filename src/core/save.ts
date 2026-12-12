@@ -512,13 +512,15 @@ function openingSpec(f: Fields, path: string, version: number): OpeningSpec {
 
 /**
  * v16 (since v12): an opening's shape. A round one is a circle, its diameter (the width) pulled into its limits and its
- * height set to it; an arch's rise is pulled into its limits, and absent stays absent (a semicircle). Other shapes
+ * height set to it (a round door is read as a rectangle); an arch's rise is pulled into its limits, and absent stays absent (a semicircle). Other shapes
  * keep no rise.
  */
 function openingShapeFields(f: Fields, path: string, spec: OpeningSpec): OpeningSpec {
   const shape = optional(f.shape, (v) => oneOf(v, OPENING_SHAPES, `${path}.shape`))
   if (shape === undefined) return spec
   if (shape === 'round') {
+    // A door is never round (SPEC v16 rule 5): one saved so is read as the rectangle it can be.
+    if (spec.fill === 'door' || spec.fill === 'doubleDoor') return spec
     const width = Math.min(ROUND_MAX, Math.max(ROUND_MIN, spec.width))
     return { ...spec, shape, width, height: width }
   }

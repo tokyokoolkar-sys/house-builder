@@ -5,6 +5,7 @@ import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import { putBase, standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
+import { pullBackFromPlainEnds } from '../openings/cornerEnd'
 import { followWall, followWalls, freed, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, pointAt, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
@@ -151,8 +152,12 @@ function meetsSharply(before: HouseDoc, after: HouseDoc): boolean {
 }
 
 /** The edited doc, unless it holds a junction too sharp to build. */
-export const edited = (before: HouseDoc, after: HouseDoc): InsertResult =>
-  meetsSharply(before, after) ? { error: SHARP } : { doc: after }
+export function edited(before: HouseDoc, after: HouseDoc): InsertResult {
+  if (meetsSharply(before, after)) return { error: SHARP }
+  // v16: a wall end this edit made no longer a corner end lets go of the openings that ended there.
+  pullBackFromPlainEnds(after, before)
+  return { doc: after }
+}
 
 /**
  * Inserts the segments on one level, in order, splitting new and existing walls of that

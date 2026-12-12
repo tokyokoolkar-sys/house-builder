@@ -10,6 +10,7 @@ import { assertNoVirtual } from './virtual'
 import { lockedLot, objectCount, selectableIn } from './lockFlags'
 import { dropMissingMembers } from '../features/repeat/members'
 import { settleJoins } from '../features/shapes/join/joins'
+import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 
 interface HistoryEntry {
   /** what the commit did, e.g. "Delete wall" */
@@ -118,10 +119,13 @@ export const useHouse = create<HouseState>()((set, get) => ({
 
   deleteWall: (id) => {
     if (!Object.hasOwn(get().doc.walls, id)) return
+    const before = get().doc
     get().commit('Delete wall', (draft) => {
       delete draft.walls[id]
       dropWallDependents(draft, id)
       dropMissingMembers(draft)
+      // v16: a corner end the wall took with it lets go of the windows that ended there.
+      pullBackFromPlainEnds(draft, before)
     })
   },
 
@@ -180,6 +184,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
         get().commit(`Delete ${gone.length} objects`, (draft) => {
           for (const one of gone) dropObject(draft, one)
           dropMissingMembers(draft)
+          pullBackFromPlainEnds(draft, doc)
           // v16 rule 18: a join left with one member lets go of it in the same step.
           settleJoins(draft)
         })

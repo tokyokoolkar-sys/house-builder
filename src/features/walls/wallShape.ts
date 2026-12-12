@@ -110,6 +110,16 @@ const isSloped = (box: WallBox) => box.bottomAt !== undefined || box.topAt !== u
 /** How far a wall's mesh runs past its a and b ends; negative stops short. */
 export type EndExtensions = [atA: number, atB: number]
 
+/** the 1 mm of SPEC v16 rule 9 */
+const ON_END = 0.001
+
+/**
+ * A span edge within 1 mm of a wall end, on the end itself (SPEC v16 rule 9): a turn or a mirror rounds the wall's
+ * points, which can leave an opening that ended at the corner a hair short, and a sliver of wall there would fill
+ * the corner again.
+ */
+export const onEnd = (x: number, length: number): number => (Math.abs(x) <= ON_END ? 0 : Math.abs(x - length) <= ON_END ? length : x)
+
 export function wallBoxes(
   length: number,
   openings: readonly Opening[],
@@ -155,8 +165,9 @@ export function wallBoxes(
   for (const opening of [...openings].sort((p, q) => p.offset - q.offset)) {
     const { width, height, sill, offset, fill, depth } = opening
     // Held inside what is left of the wall, in case a hand-edited file overlaps.
-    const holeStart = Math.min(end, Math.max(cursor, offset - width / 2))
-    const holeEnd = Math.min(end, Math.max(holeStart, offset + width / 2))
+    // v16: an edge within 1 mm of a wall end is on it, so a turned corner window leaves no sliver there.
+    const holeStart = Math.min(end, Math.max(cursor, onEnd(offset - width / 2, length)))
+    const holeEnd = Math.min(end, Math.max(holeStart, onEnd(offset + width / 2, length)))
     // A recess opens to the other face, which its reveals wear.
     const opensTo = depth === 'left' ? 'right' : depth === 'right' ? 'left' : null
     add(cursor, holeStart, 0, cutHeight, false, false, { ...carried, ...(opensTo ? { plus: opensTo } : {}) })
