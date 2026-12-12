@@ -37,10 +37,11 @@ describe("the wall card's heights", () => {
     expect(wallsFeature.selectionOptions?.wall?.label).toBe('Wall')
   })
 
-  it("runs from the level's wall height to the top of the stack", () => {
-    expect(heightRange(doc(), wall())).toEqual([3, 9.1])
+  it('runs from LOW_WALL_MIN to the top of the stack', () => {
+    // v17: down to LOW_WALL_MIN, as a low wall (SPEC v17 rule 8)
+    expect(heightRange(doc(), wall())).toEqual([0.3, 9.1])
     doc().walls.w.levelId = 'l2'
-    expect(heightRange(doc(), wall())).toEqual([3, 3])
+    expect(heightRange(doc(), wall())).toEqual([0.3, 3])
   })
 
   it('names its own height, each level top, and metres in between', () => {
@@ -86,7 +87,8 @@ describe("the wall card's heights", () => {
   })
 
   it('makes one commit per change, none when nothing changes', () => {
-    press(-1)
+    // v17: a press down from the level's height now makes a low wall, so "nothing changes" is the same height typed again
+    setWallHeight('w', 3)
     expect(labels()).toEqual([])
     press(1)
     expect(labels()).toEqual(['Wall height'])
@@ -170,8 +172,9 @@ describe('what refuses a height', () => {
         .filter((one) => one.levelId === 'ground')
         .map((one) => wallTop(doc(), one))
     expect(tops()).toEqual([5.9, 5.9])
+    // v17: past the level's height the pieces go on down together, as low walls (SPEC v17 rule 8)
     press(-1, 30)
-    expect(tops()).toEqual([3, 3])
+    expect(tops()).toEqual([2.7, 2.7])
     setWallHeight('w', 5.9)
     expect(tops()).toEqual([5.9, 5.9])
   })
@@ -293,6 +296,6 @@ describe('stops with a level at a base of its own (v13 rule 9)', () => {
   })
 
   it("reaches no higher than the stack's top", () => {
-    expect(heightRange(doc(), wall())).toEqual([3, 7.2])
+    expect(heightRange(doc(), wall())).toEqual([0.3, 7.2])
   })
 })

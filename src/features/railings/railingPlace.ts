@@ -1,8 +1,9 @@
 // v15 track R: where a railing goes and where its points snap (SPEC v15 rules 6 and 9). Pure: the tool, the card
 // button and the tests all call these.
+import { LOW_WALL_RAILING } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { pointInPolygon } from '../../core/geometry'
-import { levelBase, levelIndex, levelTop } from '../../core/levels'
+import { levelBase, levelIndex, levelTop, wallTop } from '../../core/levels'
 import { standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Railing, RailingKind, RoofShape, Vec2, Wall } from '../../core/types'
 import { walkWorld } from '../../scene/walk/walker'
@@ -15,6 +16,9 @@ import { railingRuns, type Run } from '../voids/railing'
 export const ON_EDGE = 0.02
 /** Points snap to a corner or an edge this near, metres on the plan. */
 export const SNAP_CORNER = 0.25
+
+/** v17: a low wall whose top is under LOW_WALL_RAILING guards no edge: one could fall over it. Other walls count as before. */
+const tooLowToGuard = (doc: HouseDoc, wall: Wall): boolean => wall.low !== undefined && wallTop(doc, wall) < LOW_WALL_RAILING - 1e-9
 
 const distanceToSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
   const dx = b.x - a.x
@@ -160,7 +164,8 @@ export function freeRuns(
   nodes: readonly Vec2[],
   options: { walls?: readonly Wall[]; keep?: (run: Run) => boolean } = {},
 ): Vec2[][] {
-  const walls: Wall[] = [...(options.walls ?? Object.values(doc.walls).filter((w) => w.levelId === levelId))]
+  // v17: a low wall under LOW_WALL_RAILING is no wall here: the edge it runs along is free (SPEC v17 rule 10).
+  const walls: Wall[] = (options.walls ?? Object.values(doc.walls).filter((w) => w.levelId === levelId)).filter((w) => !tooLowToGuard(doc, w))
   const railed = Object.values(doc.railings)
     .filter((r) => r.levelId === levelId)
     .map((r) => r.nodes)
