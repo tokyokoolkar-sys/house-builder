@@ -75,10 +75,7 @@ export function commitDormer(label: string, roof: RoofShape, dormer: Dormer): bo
 const SHRINK_STEP = 0.1
 /** a shed's slope stays at least this many degrees shallower than the face it runs back into */
 const SHED_UNDER_FACE = 10
-/**
- * The shallowest a shed is made to fit: 5°, held at ROOF_PITCH_MIN, the shallowest pitch a save keeps for a dormer
- * (one below it would be dropped on load).
- */
+/** The shallowest a shed is made to fit: DORMER_PITCH_MIN (5°), the shallowest dormer pitch a save keeps. */
 const SHED_PITCH_FLOOR = DORMER_PITCH_MIN
 
 /** From `from` down to `to` in SHRINK_STEP steps, `to` last; to the centimetre. */
