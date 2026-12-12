@@ -1,6 +1,7 @@
 // Who belongs to which repeat (SPEC v12 rules 2–4). Pure; no import of the save, which the store would then load in a ring.
 import type { HouseDoc, Id, Repeat, RepeatMember, Selection } from '../../core/types'
 import { virtualOf } from '../../core/virtual'
+import { expandJoins } from '../shapes/join/joins'
 
 const lookups = new WeakMap<HouseDoc, Map<string, Id>>()
 
@@ -52,8 +53,10 @@ function editedRepeat(doc: HouseDoc, current: readonly Selection[]): Id | null {
  * What a selection becomes (SPEC v12 rule 3): a copy or a member picks its repeat, once. While the members of a repeat
  * are being edited ("Edit original"), its members are picked as themselves. The same list back when nothing changes.
  */
-export function liftSelection(doc: HouseDoc, next: Selection[], current: readonly Selection[]): Selection[] {
-  if (Object.keys(doc.repeats).length === 0) return next
+export function liftSelection(doc: HouseDoc, picked: Selection[], current: readonly Selection[]): Selection[] {
+  // v16 rule 17: a joined shape picks all its members, as a group selection does.
+  const next = expandJoins(doc, picked)
+  if (Object.keys(doc.repeats).length === 0) return next.length === picked.length ? picked : next
   const edited = editedRepeat(doc, current)
   const out: Selection[] = []
   const seen = new Set<Id>()
@@ -72,7 +75,7 @@ export function liftSelection(doc: HouseDoc, next: Selection[], current: readonl
     changed ||= target !== one
     out.push(target)
   }
-  return changed ? out : next
+  return changed ? out : next.length === picked.length ? picked : next
 }
 
 /** A repeat whose members are all doors or windows steps along their walls. */

@@ -262,6 +262,32 @@ export function cutGeometry(target: BufferGeometry, cutters: readonly BufferGeom
   }
 }
 
+/**
+ * The manifold union of closed solids, all in world space (SPEC v16 rule 17): one geometry, not indexed, with normals
+ * and no uvs. An Error (never a throw) when a part is not a closed solid or manifold fails.
+ */
+export function unionGeometry(parts: readonly BufferGeometry[]): BufferGeometry | Error {
+  const module = wasm
+  if (!module) return new Error('The cut library is not loaded')
+  if (parts.length === 0) return new Error('Nothing to join')
+  const owned: Manifold[] = []
+  try {
+    const inputs = parts.map((geometry) => toInput(module, geometry, false, (material) => originalIdFor(module, material), 0))
+    const bad = inputs.findIndex((input) => input.problem)
+    if (bad >= 0) return new Error(`Part ${bad} is not a closed solid: ${inputs[bad].problem}`)
+    for (const { mesh } of inputs) owned.push(new module.Manifold(mesh))
+    const result = module.Manifold.union(owned)
+    owned.push(result)
+    const status = result.status()
+    if (status !== 'NoError') return new Error(`The union failed: ${status}`)
+    return fromMesh(result.getMesh(), () => 0)
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error))
+  } finally {
+    for (const manifold of owned) manifold.delete()
+  }
+}
+
 /** What manifold makes of a solid: its volume and genus (0 for a ball, 1 for a ring). An Error when it is no solid. */
 export function solidInfo(geometry: BufferGeometry): { volume: number; genus: number } | Error {
   const module = wasm
