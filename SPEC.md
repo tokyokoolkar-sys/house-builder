@@ -784,6 +784,59 @@ Words: a level's **base** is where its floor is, in metres above the ground. An 
 
 Railings on raised edges; gable walls cut by the roof; sunken floors upstairs; walls standing below 0; keeping the outside face when a wall is thinned; reveals on curved walls; a preview while pulling a repeat's arrow; looks; walking inside.
 
+## v14: standing inside, plan and elevation, typed sizes, hide and lock, cuts through slabs (grilled 2026-12-12, Q1–Q24 yes)
+
+Words: the **camera mode** is how the house is looked at: Orbit (today's camera), Plan, Elevation, Walk. The **walker** is the person whose eyes the Walk camera is. An object is **hidden** when it is not drawn, **locked** when it is drawn but cannot be picked.
+
+### Save v10 and foundations (phase A)
+
+1. `hidden?: true` and `locked?: true` on `Wall`, `Opening`, `FloorShape`, `Void`, `RoofShape`, `Column`, `Stair`, `FreeShape` and `Repeat` (absent = false; `false` is never stored). `HouseDoc.version: 10`. Versions 1–9 load unchanged. A v9 or v10 stair whose stored `climb` would take its top past the floor of the level above is cut down to reach that floor on loading (the field is then left out), never refused (Q23).
+2. `core/visibility.ts`: `isHidden(doc, kind, thing)` and `isLocked(doc, kind, thing)`. A repeat member is locked when its repeat is (Q21: locking one member locks the whole repeat); repeat copies follow their member. Every mesh layer skips hidden objects (nothing drawn, no ghost, no handle) and gives locked and hidden objects no raycast. Hidden objects still count for everything else: joins, rooms, openings in a hidden wall, slabs and ceilings from hidden walls, cuts (Q13).
+3. `useUI.cameraMode: 'orbit' | 'plan' | 'elevation' | 'walk'` (start 'orbit', not saved) and `useUI.elevationSide: 0 | 1 | 2 | 3` (the side the house is seen from: 0 south, the camera at +z looking towards −z; 1 east, from +x; 2 north, from −z; 3 west, from −x). `CameraRig` renders one rig per mode, each in its own file under `src/scene/camera/` (`OrbitRig` is today's rig, moved unchanged). A top-bar switch with four buttons Orbit, Plan, Elevation, Walk sits where the top-down button is today.
+4. Constants: `PLAN_CUT_HEIGHT = 1.2`, `EYE_HEIGHT = 1.6`, `WALKER_RADIUS = 0.25`, `WALK_SPEED = 1.4`, `RUN_SPEED = 3`, `STEP_UP = 0.3`, `WALKER_HEIGHT = 1.8` (the body's height, for doorways).
+5. `src/scene/walk/walker.ts` (interface by phase A, behaviour by the Walk track): `walkWorld(doc): WalkWorld` (the house as the walker meets it, built once per doc) and the pure `walkStep(world, state, input, dt): WalkState`, where `WalkState = { position: Vec3 /* the feet */; yaw: number; pitch: number; falling: number }` and `WalkInput = { forward, back, left, right, run: boolean; look: { dx, dy } }`.
+
+### Camera modes (tracks W and P)
+
+6. Orbit and Plan are editing modes: every tool works. Elevation and Walk are looking modes: choosing one enters View mode (v8.1) for you, and leaving them (Esc, V, the Orbit or Plan button) puts back exactly what View mode puts back (Q19). Switching between Elevation and Walk stays in View mode.
+7. **Plan** (T toggles Orbit ↔ Plan, replacing the old top-down toggle; the `topDown` field goes): an orthographic camera looking straight down at the active level, which pans (middle drag, WASD) and zooms (wheel) but never turns. The active level's walls are cut at `PLAN_CUT_HEIGHT` above their own bottom (as the cutaway's "down" cuts them at 0.3 today), so a window whose sill is under 1.2 m and top above it shows as a gap; the cut top of each wall is drawn in a dark section colour (`#2e2b28`), a flat fill. Levels above the active one and all roofs are hidden. Grid, handles, arrows and cards work as in Orbit. Leaving Plan brings back the Orbit view as it was.
+8. **Elevation**: an orthographic camera looking horizontally at the whole house from one side (rule 3's `elevationSide`, start 0), framing it with a margin; arrows at the screen's sides turn to the next side (also ← and →). Every level is shown whole (the slice is the top level), roofs shown, no grid, no cutaway. A thin line at each level's floor across the house with its height ("+3.2", "G") at the left, and the ground drawn as a line (the lot's top edge).
+9. **Walk** (Q7, Q8, Q16, Q22): pressing Walk shows the message "Click a floor to stand there"; the click puts the walker's feet on the highest walkable surface under the point (rule 10), facing away from the orbit camera. WASD or the arrows move at `WALK_SPEED` (Shift: `RUN_SPEED`); with the pointer locked (a click locks it) moving the mouse looks around; where the pointer cannot be locked, dragging with the left button looks. Pitch stays within ±80°. Touch: the left half of the screen moves (a virtual stick), the right half looks. Esc frees the pointer; a second Esc (or the Walk button) goes back to the orbit view left. Every level is drawn whole (no cutaway, slice = top level) while walking, roofs shown.
+10. **What the walker meets** (Q9, Q10, Q20):
+   - Walls (their body, curved too, at their thickness and bottom/top) stop a body of radius `WALKER_RADIUS`; a door (an opening whose sill is ≤ `STEP_UP` and whose top is ≥ `WALKER_HEIGHT` above the floor) lets the body through where it is wider than 2 × radius; windows and glass stop it. A wall stops the walker only where it overlaps the body's height (feet to feet + `WALKER_HEIGHT`).
+   - Columns and solid shapes stop it; cut shapes never do. Hidden objects neither show nor stop it.
+   - The feet stand on the highest surface under them that is at most `STEP_UP` above the feet: the lot (0, or a sunken floor's height in its hole), platforms, a level's slab under its rooms and drawn floors, and stairs (each riser is a step up, so a stair is climbed by walking at it). Higher surfaces stop the walker like a wall. With nothing within `STEP_UP` below, the walker falls (9.8 m/s², softly, no damage) to the next surface down.
+   - The lot's edge stops the walker. A walker that starts inside a body (a wall, a column) is pushed to the nearest free point.
+   - Moving into a wall slides along it (the part of the move along the wall is kept).
+
+### Drawing and measuring (track S)
+
+11. **Typed sizes** (Q11, Q18): in the wall, room, floor and roof tools, once a drawing has at least one point, typing digits, ".", "c", "m", "x" builds a size shown in a small box at the cursor ("4.2", "420cm", "4x3"), and the 1–0 tool keys do not switch tools until the drawing ends. Enter places the next point at that distance from the last point along the current direction (the direction the mouse gives, snapped as now); in the room tool "4x3" places the rectangle 4 wide along the first direction and 3 deep. A plain number in the room tool sets the width and waits for "x". Backspace edits the box; Esc clears it, a second Esc cancels the drawing. A length label (e.g. "4.20 m") shows next to the segment being drawn and every drawn segment of the shape in progress. Units: metres, or cm with "cm"; sizes clamp to the tool's own limits.
+12. **Measure** (Q12): a tool (M) in the tool bar after Shape. Click a point, click a second; points snap like the wall tool (wall ends, faces, corners, the grid; Ctrl off). It shows a line, its length ("3.45 m"), and when the ends differ in height also "across 3.20 m · up 1.30 m". A third click starts a new pair. Esc or another tool clears it; it is never saved. Works in Orbit and Plan; in Elevation (where tools are off) the measure tool is the one exception: M measures on the elevation's plane, so heights read directly.
+
+### Hide and lock (track H)
+
+13. Every object card (and the group card) gets Hide and Lock switches; H and L toggle them for the selection. Hiding or locking clears the selection of that object. One commit each ("Hide", "Lock").
+14. Box select, select all, Bulldoze, delete and paste-over skip locked objects; a locked object cannot be moved by a group move. Deleting a level still deletes everything on it; its confirm adds "(n locked)". A platform still carries a locked rider. Duplicate and copy of a group never include locked or hidden objects.
+15. A "Hidden and locked" button in the top bar (shown only when there are any) opens a list: each entry with its kind and level and Show / Unlock; "Show all" and "Unlock all" at the top. It is the only way back to a hidden or locked object.
+16. Hidden objects stay hidden in every camera mode; locked ones look and block as normal (rule 10).
+
+### Cuts through slabs and roofs (track C)
+
+17. A cut shape (v10) that passes through a level's slab (its rooms' slab and drawn floors above the ground) or a roof makes a hole of the shape's section in it, as it does in a wall: the hole's sides take the slab's edge finish (the roof's underside finish for a roof), and the ceiling under that slab gets the same hole. A cut on the ground keeps v10's pit. No glass or railing is added (Q14).
+
+### Small and loose ends (track L)
+
+18. A level card gets "Add level above": a new level between this one and the next (by base), starting halfway between, allowed only when there is at least `LEVEL_GAP_MIN` on each side (else the button is disabled with the reason as its title). "+" still adds on top (Q3).
+19. Rotating or mirroring a lone platform carries what stands on it, as moving does (v13 rule 12).
+20. Break apart works on a repeat whose copies stand straight above the member (the copies keep their bases).
+21. No grass line shows at a sunken floor's rim: the pit's sides reach up to the room floor's top.
+22. A stair's climb is never more than reaches the floor of the level above, in the Climb field and in `stairProblem` ("A stair can't go through the floor above").
+
+### Not in v14
+
+Placeable railings and railings on raised edges; glass in cut holes; editing in Walk or Elevation; typed angles; a section view at a chosen height; a walker that crouches, jumps or opens doors.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
