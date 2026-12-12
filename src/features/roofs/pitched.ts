@@ -3,7 +3,6 @@
 // gable's ends do). roofGeometry builds meshes and cut solids from them, and surface.ts reads heights off them, so
 // the two cannot drift apart. Every slope's underside passes through the outer top line of the wall under its eave,
 // as a gable's does (gableLift): its top is `drop` above that, rising at the pitch. Pure.
-import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
 import { ShapeUtils, Vector2 } from 'three'
 import { MANSARD_BREAK_DEFAULT, MANSARD_UPPER_DEFAULT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, Vec2 } from '../../core/types'
@@ -314,7 +313,14 @@ export function mansardPieces(
 ): PitchedPieces | null {
   const key = JSON.stringify([roof.nodes, roof.bulges, roof.overhangs.map(build.reach), roof.pitchDeg, roof.pitchDegUpper, roof.breakHeight, build.base, build.thickness])
   if (mansardCache.has(key)) return mansardCache.get(key)!
-  const pieces = mansardOf(roof, build)
+  let pieces: PitchedPieces | null
+  try {
+    pieces = mansardOf(roof, build)
+  } catch (error) {
+    // Never a blank app: a mansard whose split went wrong is drawn as its plain hip, and the console says so.
+    console.warn('A mansard could not be split at its break; it is drawn as a hip', error)
+    pieces = hipPieces(roof, build)
+  }
   if (mansardCache.size >= HIP_CACHE_SIZE) mansardCache.delete(mansardCache.keys().next().value!)
   mansardCache.set(key, pieces)
   return pieces
@@ -353,10 +359,20 @@ function mansardOf(
 
 /** closer than this (m), two corners of a split face are one */
 const SPLIT_SAME = 1e-7
+/** a split piece smaller than this (m²) is a sliver, and is none */
+const SPLIT_AREA = 1e-10
+
+function ringArea(ring: readonly Vec2[]): number {
+  let twice = 0
+  ring.forEach((a, i) => (twice += cross(a, ring[(i + 1) % ring.length])))
+  return twice / 2
+}
 
 /**
  * A face's outline parted by the line inward·x = value: the parts on the low side (less) and the high side. The
- * outline is triangulated first, each triangle (convex) clipped to each side, and each side's triangles joined.
+ * outline is triangulated first and each triangle cut by the line on its own: a triangle the line crosses gives a
+ * triangle and a quad, one it misses stays whole on its side. The pieces are kept as they are, never joined by a
+ * boolean union (which can give up on such slivers): each is a slab of its own on its side's plane.
  */
 function splitAt(polygon: readonly Vec2[], inward: Vec2, value: number): [Vec2[][], Vec2[][]] {
   const ring = polygon.filter((p, i) => length(sub(p, polygon[(i + polygon.length - 1) % polygon.length])) > SPLIT_SAME)
@@ -368,18 +384,8 @@ function splitAt(polygon: readonly Vec2[], inward: Vec2, value: number): [Vec2[]
     ring.map((p) => new Vector2(p.x, p.z)),
     [],
   ).map((corners) => corners.map((k) => ring[k]))
-  const side = (sign: 1 | -1): Vec2[][] => {
-    const parts: Polygon[] = triangles.flatMap((triangle) => {
-      const clipped = clipTriangle(triangle, inward, value, sign)
-      return clipped.length >= 3 ? [[[...clipped, clipped[0]].map((p): Pair => [p.x, p.z])]] : []
-    })
-    if (!parts.length) return []
-    const [first, ...rest] = parts
-    return polygonClipping
-      .union(first, ...rest)
-      .map(([outer]) => tidyRing(outer.slice(0, -1).map(([x, z]) => ({ x, z }))))
-      .filter((part) => part.length >= 3)
-  }
+  const side = (sign: 1 | -1): Vec2[][] =>
+    triangles.map((triangle) => tidyRing(clipTriangle(triangle, inward, value, sign))).filter((part) => part.length >= 3 && Math.abs(ringArea(part)) > SPLIT_AREA)
   return [side(-1), side(1)]
 }
 

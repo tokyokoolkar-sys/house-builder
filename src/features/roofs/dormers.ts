@@ -2,9 +2,8 @@
 // the slope, its sides two cheeks, its own roof running back into the main roof. Everything here is worked out on the
 // plan from the plane face under the dormer's front: which face that is, the dormer's footprint (where it cuts the
 // main roof), whether it fits, and its parts in the house. Pure: Dormers draws them, meets.ts walks into them.
-import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
 import { WALL_HEIGHT } from '../../core/constants'
-import { pointInPolygon, signedArea } from '../../core/geometry'
+import { pointInPolygon } from '../../core/geometry'
 import type { Dormer, RoofShape, Vec2 } from '../../core/types'
 import { planeOf, type SlopeFace } from './pitched'
 import { roofPlaneFaces } from './roofGeometry'
@@ -134,12 +133,47 @@ export function dormerShape(face: RoofFace, dormer: Dormer): DormerShape | null 
   return { face, back, side, foot, eave, cheekBack, ridge: { height: ridgeHeight, back: ridgeBack }, shedBack: null, footprint }
 }
 
-const ring = (points: readonly Vec2[]): Pair[] => [...points, points[0]].map((p): Pair => [p.x, p.z])
-const areaOf = (polygons: Pair[][][]) =>
-  polygons.reduce((sum, [outer, ...holes]) => {
-    const asPoints = (r: Pair[]) => r.slice(0, -1).map(([x, z]) => ({ x, z }))
-    return sum + Math.abs(signedArea(asPoints(outer))) - holes.reduce((h, hole) => h + Math.abs(signedArea(asPoints(hole))), 0)
-  }, 0)
+const cross = (a: Vec2, b: Vec2): number => a.x * b.z - a.z * b.x
+
+/** Twice a ring's signed area, by its corners' cross products. */
+function twiceArea(ring: readonly Vec2[]): number {
+  let twice = 0
+  ring.forEach((a, i) => (twice += cross(a, ring[(i + 1) % ring.length])))
+  return twice
+}
+
+/**
+ * The part of a ring inside a convex window, clipped edge by edge (Sutherland–Hodgman). A ring that is not convex may
+ * come back with edges of no width joining its parts, but its area is right, and the area is all that is read. Plain
+ * arithmetic: it cannot give up, as a boolean clipper can.
+ */
+function clipToConvex(subject: readonly Vec2[], window: readonly Vec2[]): Vec2[] {
+  const way = twiceArea(window) >= 0 ? 1 : -1
+  let out = [...subject]
+  window.forEach((a, i) => {
+    const b = window[(i + 1) % window.length]
+    const edge = sub(b, a)
+    const level = (p: Vec2) => way * cross(edge, sub(p, a))
+    const input = out
+    out = []
+    input.forEach((p, k) => {
+      const q = input[(k + 1) % input.length]
+      const [lp, lq] = [level(p), level(q)]
+      if (lp >= 0) out.push(p)
+      if ((lp >= 0) !== (lq >= 0)) {
+        const t = lp / (lp - lq)
+        out.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t })
+      }
+    })
+  })
+  return out
+}
+
+/** How much of a ring's area lies inside a convex window. */
+const areaInside = (ring: readonly Vec2[], window: readonly Vec2[]): number => {
+  const part = clipToConvex(ring, window)
+  return part.length >= 3 ? Math.abs(twiceArea(part)) / 2 : 0
+}
 
 /** The plane face a dormer's front stands on: the one just upslope of its middle. */
 export function faceOfDormer(faces: readonly RoofFace[], dormer: Pick<Dormer, 'at'>): RoofFace | null {
@@ -158,10 +192,11 @@ export function fittedDormer(faces: readonly RoofFace[], dormer: Dormer, others:
   const face = faceOfDormer(faces, dormer)
   const shape = face && dormerShape(face, dormer)
   if (!shape) return null
-  const footprint: Polygon = [ring(shape.footprint)]
-  const outside = polygonClipping.difference(footprint, ...face.polygons.map((polygon): Polygon => [ring(polygon)]))
-  if (areaOf(outside) > AREA_EPS) return null
-  for (const other of others) if (areaOf(polygonClipping.intersection(footprint, [ring(other)])) > AREA_EPS) return null
+  // The footprint is convex, and a face's parts never overlap: what of the parts lies in it must be all of it.
+  const { footprint } = shape
+  const covered = face.polygons.reduce((sum, polygon) => sum + areaInside(polygon, footprint), 0)
+  if (!(Math.abs(twiceArea(footprint)) / 2 - covered <= AREA_EPS)) return null
+  for (const other of others) if (!(areaInside(other, footprint) <= AREA_EPS)) return null
   return shape
 }
 
