@@ -21,6 +21,7 @@ import {
   WALL_HEIGHT,
 } from './constants'
 import type {
+  CameraMode,
   CutawayMode,
   FloorFinishKind,
   FloorMode,
@@ -95,7 +96,13 @@ interface UIState {
    * Entered and left only through `enterView` / `leaveView` (features/view).
    */
   viewing: Viewing | null
-  topDown: boolean
+  /**
+   * v14: how the house is looked at (SPEC v14 rule 3); not saved. Orbit and Plan edit; Elevation and Walk are View
+   * mode's. Change it through chooseCameraMode (features/view/cameraMode), which enters or leaves View mode with it.
+   */
+  cameraMode: CameraMode
+  /** v14: the side Elevation looks from: 0 south (from +z), 1 east (from +x), 2 north (from -z), 3 west (from -x) */
+  elevationSide: ElevationSide
   /**
    * The one selected object, or null when none or several are (SPEC v8 Q11). Kept in step with
    * `selected` both ways, so v1–v7 cards and tests that set it directly keep working.
@@ -151,7 +158,9 @@ interface UIState {
   setGridSizes: (patch: Partial<GridSizes>) => void
   setObjectSnap: (on: boolean) => void
   setEditing: (on: boolean) => void
-  toggleTopDown: () => void
+  /** Only the mode itself: chooseCameraMode (features/view/cameraMode) also enters or leaves View mode. */
+  setCameraMode: (mode: CameraMode) => void
+  setElevationSide: (side: ElevationSide) => void
   /** Selects exactly this one object (or nothing). */
   setSelection: (selection: Selection | null) => void
   /** Selects exactly these objects. */
@@ -184,6 +193,17 @@ export type SelectionLift = (next: Selection[], current: readonly Selection[]) =
 let lift: SelectionLift = (next) => next
 export const setSelectionLift = (next: SelectionLift) => void (lift = next)
 
+/**
+ * v14: whether an object may become the selection; a locked one may not (SPEC v14 rule 2). core/visibility sets it,
+ * which knows the house; until then everything may.
+ */
+export type SelectableFilter = (one: Selection) => boolean
+let selectable: SelectableFilter = () => true
+export const setSelectableFilter = (next: SelectableFilter) => void (selectable = next)
+
+/** v14: Elevation's four sides, south first */
+export type ElevationSide = 0 | 1 | 2 | 3
+
 // Always read this store through a selector, e.g. useUI((s) => s.tool): a bare
 // useUI() call re-renders on every change.
 export const useUI = create<UIState>()((set) => ({
@@ -197,7 +217,8 @@ export const useUI = create<UIState>()((set) => ({
   objectSnap: true,
   editing: false,
   viewing: null,
-  topDown: false,
+  cameraMode: 'orbit',
+  elevationSide: 0,
   selection: null,
   selected: [],
   hoveredNode: null,
@@ -245,13 +266,14 @@ export const useUI = create<UIState>()((set) => ({
   setGridSizes: (patch) => set((s) => ({ gridSizes: { ...s.gridSizes, ...patch } })),
   setObjectSnap: (objectSnap) => set({ objectSnap }),
   setEditing: (editing) => set({ editing }),
-  toggleTopDown: () => set((s) => ({ topDown: !s.topDown })),
+  setCameraMode: (cameraMode) => set({ cameraMode }),
+  setElevationSide: (elevationSide) => set({ elevationSide }),
   setSelection: (selection) => {
-    const [one = null] = selection ? lift([selection], useUI.getState().selected) : []
+    const [one = null] = selection ? lift([selection], useUI.getState().selected).filter(selectable) : []
     set({ selection: one, selected: one ? [one] : [] })
   },
   setSelected: (next) => {
-    const selected = lift(next, useUI.getState().selected)
+    const selected = lift(next, useUI.getState().selected).filter(selectable)
     set({ selected, selection: selected.length === 1 ? selected[0] : null })
   },
   setHoveredNode: (hoveredNode) => set({ hoveredNode }),

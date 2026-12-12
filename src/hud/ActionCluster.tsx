@@ -3,14 +3,16 @@ import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { exportDoc, importFile } from '../core/save'
 import { useHouse } from '../core/store'
-import type { CutawayMode } from '../core/types'
+import type { CameraMode, CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
+import { chooseCameraMode } from '../features/view/cameraMode'
 import { toggleView, toggleViewRoofs } from '../features/view/view'
 import { OptionButton } from './controls'
 import { PartsPanel } from './PartsPanel'
 import {
   blurIcon,
   bulldozeIcon,
+  cameraIcons,
   cutawayIcons,
   editIcon,
   exportIcon,
@@ -231,6 +233,38 @@ function EditButton() {
   )
 }
 
+const CAMERA_MODES: readonly CameraMode[] = ['orbit', 'plan', 'elevation', 'walk']
+const CAMERA_LABELS: Record<CameraMode, string> = { orbit: 'Orbit', plan: 'Plan', elevation: 'Elevation', walk: 'Walk' }
+const CAMERA_TITLES: Record<CameraMode, string> = {
+  orbit: 'Orbit: turn round the house and build',
+  plan: 'Plan: look straight down and build (T)',
+  elevation: 'Elevation: the house from one side, to look at',
+  walk: 'Walk: stand inside the house and walk round it',
+}
+
+/** The camera modes (SPEC v14 rule 3): Orbit and Plan edit, Elevation and Walk take you into View mode. */
+function CameraSwitch() {
+  const mode = useUI((s) => s.cameraMode)
+  return (
+    <div className="cluster-group" role="group" aria-label="Camera">
+      {CAMERA_MODES.map((one) => (
+        <button
+          key={one}
+          type="button"
+          className="icon-button cutaway-button"
+          aria-label={CAMERA_LABELS[one]}
+          aria-pressed={mode === one}
+          title={CAMERA_TITLES[one]}
+          onClick={() => chooseCameraMode(one)}
+        >
+          {cameraIcons[one]}
+          <span aria-hidden="true">{CAMERA_LABELS[one]}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /** Enters view mode, and is the way out of it (V). */
 function ViewModeButton() {
   const viewing = useUI((s) => s.viewing !== null)
@@ -245,34 +279,40 @@ function ViewModeButton() {
 function ViewingButtons() {
   const roofs = useUI((s) => s.viewing?.roofs ?? true)
   return (
-    <div className="cluster-group">
-      <ViewModeButton />
-      <button type="button" className="icon-button" aria-label="Roofs" aria-pressed={roofs} title="Show the roofs" onClick={toggleViewRoofs}>
-        {toolIcons.roof}
-      </button>
-      <BlurButton />
-    </div>
+    <>
+      <CameraSwitch />
+      <div className="cluster-group">
+        <ViewModeButton />
+        <button type="button" className="icon-button" aria-label="Roofs" aria-pressed={roofs} title="Show the roofs" onClick={toggleViewRoofs}>
+          {toolIcons.roof}
+        </button>
+        <BlurButton />
+      </div>
+    </>
   )
 }
 
 function ViewButtons() {
   const cutaway = useUI((s) => s.cutaway)
   return (
-    <div className="cluster-group">
-      <button
-        type="button"
-        className="icon-button cutaway-button"
-        aria-label={`Cutaway mode: ${CUTAWAY_NAMES[cutaway]}`}
-        title="Cycle cutaway mode (C)"
-        onClick={() => useUI.getState().cycleCutaway()}
-      >
-        {cutawayIcons[cutaway]}
-        <span aria-hidden="true">{CUTAWAY_LABELS[cutaway]}</span>
-      </button>
-      <BlurButton />
-      <GridButton />
-      <ViewModeButton />
-    </div>
+    <>
+      <CameraSwitch />
+      <div className="cluster-group">
+        <button
+          type="button"
+          className="icon-button cutaway-button"
+          aria-label={`Cutaway mode: ${CUTAWAY_NAMES[cutaway]}`}
+          title="Cycle cutaway mode (C)"
+          onClick={() => useUI.getState().cycleCutaway()}
+        >
+          {cutawayIcons[cutaway]}
+          <span aria-hidden="true">{CUTAWAY_LABELS[cutaway]}</span>
+        </button>
+        <BlurButton />
+        <GridButton />
+        <ViewModeButton />
+      </div>
+    </>
   )
 }
 

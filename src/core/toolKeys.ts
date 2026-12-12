@@ -37,3 +37,33 @@ export function useToolKey(key: ToolKey, handler: ToolKeyHandler): void {
   })
   useEffect(() => subscribeToolKey(key, () => latest.current()), [key])
 }
+
+// v14 typed sizes (SPEC v14 rule 11): while a drawing has points, digits, ".", "x", "c" and "m" build a size.
+
+/** Return true to take the character: then the key does nothing else (no tool switch, no cutaway, no measure). */
+export type TypedKeyHandler = (char: string) => boolean | void
+
+const typedHandlers = new Set<TypedKeyHandler>()
+
+export function subscribeTypedKey(handler: TypedKeyHandler): () => void {
+  typedHandlers.add(handler)
+  return () => void typedHandlers.delete(handler)
+}
+
+/** Offers the character to every subscriber; true if any of them took it. */
+export function emitTypedKey(char: string): boolean {
+  let consumed = false
+  for (const handler of [...typedHandlers]) {
+    if (handler(char) === true) consumed = true
+  }
+  return consumed
+}
+
+/** Subscribes while mounted, as useToolKey does: check in the handler that the drawing has points. */
+export function useTypedKey(handler: TypedKeyHandler): void {
+  const latest = useRef(handler)
+  useLayoutEffect(() => {
+    latest.current = handler
+  })
+  useEffect(() => subscribeTypedKey((char) => latest.current(char)), [])
+}

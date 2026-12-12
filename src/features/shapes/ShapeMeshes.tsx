@@ -9,6 +9,7 @@ import { BufferAttribute, EdgesGeometry, LineBasicMaterial, Mesh, MeshBasicMater
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useLevelPlace } from '../../core/levels'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { FreeShape } from '../../core/types'
@@ -69,11 +70,13 @@ function ShapeMesh({ shape }: { shape: FreeShape }) {
   useEffect(() => () => edges?.dispose(), [edges])
   const carved = useCutGeometry(shapeCutKey(live), drawn, pose)
   const failed = useCutFailed(shape.id)
+  // v14: hidden itself, or with the wall it hangs on: nothing drawn, not even a cut's ghost. A cut still cuts.
+  const hidden = useIsHidden('shape', shape)
 
   const cut = live.mode === 'cut'
   // View mode and reference pictures never show a cut (SPEC v10 Q10).
   const ghostShown = cut && (selected || tool === 'shape') && !viewing && !refParams()
-  if (place.relation === 'above' || (cut && !ghostShown)) return null
+  if (place.relation === 'above' || hidden || (cut && !ghostShown)) return null
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return

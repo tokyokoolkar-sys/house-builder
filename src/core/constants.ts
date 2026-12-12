@@ -63,6 +63,23 @@ export const WALL_THICKNESS = 0.15
 /** height of a wall dropped by the cutaway */
 export const WALL_CUT_HEIGHT = 0.3
 
+// v14 camera modes and the walker (SPEC v14 rule 4).
+/** Plan view: the active level's walls are cut this far above their own bottom */
+export const PLAN_CUT_HEIGHT = 1.2
+/** Plan view: the flat fill on the cut top of each wall */
+export const PLAN_SECTION_COLOR = '#2e2b28'
+/** Walk: the walker's eyes above its feet */
+export const EYE_HEIGHT = 1.6
+/** Walk: the walker's body is a column this wide (radius) that walls, columns and solids stop */
+export const WALKER_RADIUS = 0.25
+/** Walk: metres per second walking, and with Shift held */
+export const WALK_SPEED = 1.4
+export const RUN_SPEED = 3
+/** Walk: the highest step the walker takes without stopping; a door's sill must be no higher */
+export const STEP_UP = 0.3
+/** Walk: the body's height, for doorways and walls that start above the floor */
+export const WALKER_HEIGHT = 1.8
+
 /** Heights that keep flat things from z-fighting, lowest first. */
 export const GRID_Y = 0.005
 export const AUTO_FLOOR_Y = 0.01

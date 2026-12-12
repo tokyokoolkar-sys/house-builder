@@ -14,6 +14,7 @@ import { drawnStyle, GABLE_ENDS, roofGeometry } from './roofGeometry'
 import { roofMaterialsFor } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -76,7 +77,8 @@ function LevelRoof({ roof }: { roof: RoofShape }) {
   const underLevel = useHouse((s) => hasLevelAbove(s.doc, roof.levelId))
   // Below the active level a roof answers only the select tool and the brush.
   const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
-  if (place.relation === 'above') return null
+  const hidden = useIsHidden('roof', roof)
+  if (place.relation === 'above' || hidden) return null
   return (
     <MemoRoofMesh roof={roof} top={place.base + place.height} underLevel={underLevel} inert={place.relation === 'below' && !picking} />
   )

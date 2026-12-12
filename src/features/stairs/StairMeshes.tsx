@@ -20,6 +20,7 @@ import { flightProfile, flightTreads } from './stairGeometry'
 import { stairProblem } from './stairRules'
 import { reachesAbove } from './landing'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 import { eventSnapRadius } from '../snapping'
 
 const TREAD_THICKNESS = 0.04
@@ -200,7 +201,8 @@ function StairMesh({ stair }: { stair: Stair }) {
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')
   const painting = useUI((s) => s.tool === 'paint')
-  if (relation === 'above') return null
+  const hidden = useIsHidden('stair', stair)
+  if (relation === 'above' || hidden) return null
   // Any shown stair answers the select tool and the brush, whatever the active level.
   const live = selecting
 
@@ -262,8 +264,10 @@ function StairRailingMount({ stair }: { stair: Stair }) {
   const aboveId = useHouse((s) => s.doc.levels[levelIndex(s.doc, stair.levelId) + 1]?.id)
   // v13: only a stair whose top reaches the floor above cuts a hole there, so only it has a railing.
   const reaches = useHouse((s) => reachesAbove(s.doc, stair))
+  // v14: a hidden stair's railing goes with it; its hole stays.
+  const hidden = useIsHidden('stair', stair)
   // Repeat copies cut no hole (they are not part of slabs), so they have no railing either.
-  if (!stair.railing || !aboveId || !reaches || virtualOf(stair.id)) return null
+  if (!stair.railing || !aboveId || !reaches || virtualOf(stair.id) || hidden) return null
   return <HoleRailing stair={stair} aboveId={aboveId} />
 }
 

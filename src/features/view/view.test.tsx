@@ -321,10 +321,10 @@ describe('the HUD while viewing', () => {
     expect(labels(html())).toEqual(expect.arrayContaining(['View', 'Undo', 'Add level', 'Select']))
   })
 
-  it('keeps only view, roofs, blur, grid and the slices', () => {
+  it('keeps only the camera switch, view, roofs, blur, grid and the slices', () => {
     enterView()
     const markup = html()
-    expect(labels(markup)).toEqual(['View', 'Roofs', 'Focus blur', 'Level 1', 'Ground'])
+    expect(labels(markup)).toEqual(['Orbit', 'Plan', 'Elevation', 'Walk', 'View', 'Roofs', 'Focus blur', 'Level 1', 'Ground'])
     expect(markup).not.toContain('options-card')
     expect(markup).not.toContain('role="toolbar"')
     expect(markup).toMatch(/aria-label="Level 1" aria-pressed="true"/)

@@ -36,7 +36,7 @@ import {
 import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
-import { levelBase, stackTop } from './levels'
+import { bottomOf, levelBase, stackTop, stairClimb } from './levels'
 import { useHouse } from './store'
 import type {
   ColorRef,
@@ -107,6 +107,16 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], path: st
 
 /** Absent stays absent; present must pass `read`. For the optional fields of v8. */
 const optional = <T>(value: unknown, read: (value: unknown) => T): T | undefined => (value === undefined ? undefined : read(value))
+
+/**
+ * v14: hidden and locked, on walls, openings, floors, voids, roofs, columns, stairs, shapes and repeats. `true` is
+ * kept; `false` or absent leaves the field out; anything else is refused. Before v10 there were none.
+ */
+function shownFlags(f: Fields, path: string, version: number): { hidden?: true; locked?: true } {
+  if (version < 10) return {}
+  const flag = (value: unknown, where: string): true | undefined => (optional(value, (v) => boolean(v, where)) ? true : undefined)
+  return defined({ hidden: flag(f.hidden, `${path}.hidden`), locked: flag(f.locked, `${path}.locked`) })
+}
 
 /** v13: a bottom above the floor (wall, column, stair): 0 < base <= PLATFORM_HEIGHT_MAX; 0 is never stored */
 function standing(value: unknown, path: string): number | undefined {
@@ -284,6 +294,7 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     if (offset !== undefined && offset !== 0) read.offset = Math.min(half, Math.max(-half, offset))
   }
   if (context.version >= 9) Object.assign(read, defined({ base: standing(f.base, `${path}.base`) }))
+  Object.assign(read, shownFlags(f, path, context.version))
   // v4: a tall wall reaches a level's top, or a height in metres; never both.
   if (context.version >= 4 && f.heightTo !== undefined) {
     if (typeof f.heightTo !== 'string' || !context.levelIds.has(f.heightTo)) fail(`${path}.heightTo`, 'the id of a level')
@@ -320,6 +331,7 @@ function floor(f: Fields, id: string, path: string, context: Context): FloorShap
       version >= 5
         ? wallFinish(f.sideFinish, `${path}.sideFinish`)
         : DEFAULT_FINISH.wall(platform ? oneOf(f.sidePaint, OLD_WALL_COLORS, `${path}.sidePaint`) : 'chalk'),
+    ...shownFlags(f, path, version),
   }
 }
 
@@ -333,6 +345,7 @@ function voidShape(f: Fields, id: string, path: string, context: Context): Void 
       context.version >= 5
         ? finish(f.railingFinish, TRIM_FINISH_KINDS, `${path}.railingFinish`)
         : DEFAULT_FINISH.steel(),
+    ...shownFlags(f, path, context.version),
   }
 }
 
@@ -396,6 +409,7 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
     baseOffset: number(f.baseOffset, `${path}.baseOffset`),
     slabThickness: number(f.slabThickness, `${path}.slabThickness`),
     ...roofFinishes(f, path, version, style),
+    ...shownFlags(f, path, version),
   }
 }
 
@@ -450,11 +464,12 @@ function column(f: Fields, id: string, path: string, context: Context): Column {
     height: number(f.height, `${path}.height`),
     finish: context.version >= 5 ? finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`) : DEFAULT_FINISH.steel(),
     ...(context.version >= 9 ? defined({ base: standing(f.base, `${path}.base`) }) : {}),
+    ...shownFlags(f, path, context.version),
   }
 }
 
 function stair(f: Fields, id: string, path: string, context: Context): Stair {
-  return {
+  const read: Stair = {
     id,
     levelId: levelId(f, path, context),
     at: point(f.at, `${path}.at`),
@@ -479,11 +494,18 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
           }),
         })
       : {}),
+    ...shownFlags(f, path, context.version),
   }
+  // v14 (Q23): a climb that would take the stair's top past the floor above is cut down to reach it: left out.
+  if (read.climb !== undefined) {
+    const reach = stairClimb({ levels: context.levels } as unknown as HouseDoc, read.levelId)
+    if (bottomOf(read) + read.climb > reach + 1e-6) delete read.climb
+  }
+  return read
 }
 
 /** Since v8. A member that is gone, or already in an earlier repeat, is left out; a repeat left with none is dropped. */
-function repeats(doc: Fields, house: Omit<HouseDoc, 'repeats'>): Record<Id, Repeat> {
+function repeats(doc: Fields, house: Omit<HouseDoc, 'repeats'>, version: number): Record<Id, Repeat> {
   const taken = new Set<string>()
   const step = (value: unknown, path: string): Step3 => {
     const p = object(value, path)
@@ -509,7 +531,7 @@ function repeats(doc: Fields, house: Omit<HouseDoc, 'repeats'>): Record<Id, Repe
     const acrossCount = optional(f.acrossCount, (v) => integer(v, 1, REPEAT_COUNT_MAX, `${path}.acrossCount`))
     if ((across === undefined) !== (acrossCount === undefined)) fail(`${path}.across`, 'set together with acrossCount')
     if (count * (acrossCount ?? 1) > REPEAT_TOTAL_MAX) fail(`${path}.count`, `at most ${REPEAT_TOTAL_MAX} copies in all`)
-    const repeat: Repeat = defined({ id: key, members, along: step(f.along, `${path}.along`), count, across, acrossCount })
+    const repeat: Repeat = defined({ id: key, members, along: step(f.along, `${path}.along`), count, across, acrossCount, ...shownFlags(f, path, version) })
     return [[key, repeat] as const]
   })
   return Object.fromEntries(entries)
@@ -547,7 +569,7 @@ function shapeAttach(value: unknown, path: string, levelId: Id, walls: Record<Id
   return wall?.levelId === levelId ? attach : undefined
 }
 
-function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<Id, Wall>): FreeShape {
+function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<Id, Wall>, version: number): FreeShape {
   const kind = oneOf(f.kind, FREE_SHAPE_KINDS, `${path}.kind`)
   const read: FreeShape = {
     id,
@@ -559,6 +581,7 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     size: shapeSize(f.size, `${path}.size`),
     rotation: shapeTurn(f.rotation, `${path}.rotation`),
     finish: wallFinish(f.finish, `${path}.finish`),
+    ...shownFlags(f, path, version),
   }
   // Only a prism has an outline; any other kind's is dropped.
   if (kind === 'prism') {
@@ -588,13 +611,13 @@ function settleShapes(doc: HouseDoc): void {
 }
 
 /** Since v7. A shape whose level is gone is dropped rather than failing the whole house. */
-function shapes(doc: Fields, { levelIds }: Context, walls: Record<Id, Wall>): Record<Id, FreeShape> {
+function shapes(doc: Fields, { levelIds, version }: Context, walls: Record<Id, Wall>): Record<Id, FreeShape> {
   const entries = Object.entries(object(doc.shapes, 'shapes')).flatMap(([key, value]) => {
     const path = `shapes.${key}`
     const f = object(value, path)
     if (f.id !== key) fail(`${path}.id`, `"${key}"`)
     if (typeof f.levelId !== 'string' || !levelIds.has(f.levelId)) return []
-    return [[key, shape(f, key, f.levelId, path, walls)] as const]
+    return [[key, shape(f, key, f.levelId, path, walls, version)] as const]
   })
   return Object.fromEntries(entries)
 }
@@ -612,7 +635,7 @@ function customColors(value: unknown): string[] {
  * Reads a version 1 to 7 document; older ones come back as version 7, looking the same, except that
  * since v5 each upper level stands a slab higher. Since v6 a roof has an overhang per edge and a
  * pitch for each gable slope; older roofs have the one overhang on every edge and one pitch.
- * Since v7 there are free shapes; older houses have none.
+ * Since v7 there are free shapes; older houses have none. Since v10 (SPEC v14) an object can be hidden or locked.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -626,9 +649,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 6 &&
     version !== 7 &&
     version !== 8 &&
-    version !== 9
+    version !== 9 &&
+    version !== 10
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8 or 9')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9 or 10')
   const docLevels = levels(doc.levels, version)
   // v13: the levels go up in order of their base, never two at one height.
   docLevels.forEach((level, i) => {
@@ -659,10 +683,11 @@ function readDoc(value: unknown): HouseDoc {
       frame: version >= 5 ? finish(f.frame, TRIM_FINISH_KINDS, `${path}.frame`) : DEFAULT_FINISH.frame(spec.style),
       leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
       ...(version >= 8 ? defined({ depth: optional(f.depth, (v) => oneOf(v, OPENING_DEPTHS, `${path}.depth`)) }) : {}),
+      ...shownFlags(f, path, version),
     }
   })
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 9,
+    version: 10,
     levels: docLevels,
     walls,
     openings,
@@ -675,7 +700,7 @@ function readDoc(value: unknown): HouseDoc {
     shapes: version < 7 ? {} : shapes(doc, context, walls),
     customColors: version < 5 ? [] : customColors(doc.customColors),
   }
-  const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts) }
+  const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts, version) }
   settleShapes(house)
   return house
 }

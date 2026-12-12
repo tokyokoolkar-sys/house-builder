@@ -22,6 +22,7 @@ import { platformRank, platformTop, usePitSides, usePlatformSides } from './plat
 import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 import { pickData } from '../../core/pick'
+import { useIsHidden } from '../../core/visibility'
 
 /** A left press that travelled further than this was a drag, not a click. */
 const CLICK_SLOP_PX = 4
@@ -137,6 +138,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // Chalk (SlabMesh's own) until the level's slab edge is set.
   const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
   const rank = useHouse((s) => platformRank(s.doc, floor.id))
+  // v14: a hidden floor draws nothing, outline and points included.
+  const hidden = useIsHidden('floor', floor)
   // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
   const editing = useEditing()
   const { drag, handlersFor } = useNodeDrag(floor, selecting && editing)
@@ -160,7 +163,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
     useUI.getState().setSelection({ kind: 'floor', id: floor.id })
   }
 
-  if (relation === 'above') return null
+  if (relation === 'above' || hidden) return null
   const surface: Surface = {
     onClick: selecting ? select : undefined,
     // Always passed, so that an inert floor can become pickable again.
