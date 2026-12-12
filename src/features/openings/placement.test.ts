@@ -118,11 +118,11 @@ describe('where a preset may sit', () => {
     expect(valid(doc, 'door', wallLength(doc.walls.w) / 2)).toBe(true)
   })
 
-  it('rejects a double door on a tight arc, where the curve bows more than 5 cm across the opening', () => {
-    // Radius 2 m: a 1.6 m double door bows about 16 cm from its chord.
+  it('takes a double door on a tight arc, which it bends along (SPEC v16 rule 7)', () => {
+    // Radius 2 m: a 1.6 m double door would bow about 16 cm from a flat chord; it follows the arc instead.
     const doc = docWith(3)
     doc.walls.w = arcWall(3, 2)
-    expect(valid(doc, 'doubleDoor', wallLength(doc.walls.w) / 2)).toBe(false)
+    expect(valid(doc, 'doubleDoor', wallLength(doc.walls.w) / 2)).toBe(true)
   })
 
   it('measures the end margin along the arc, not the chord', () => {

@@ -1,6 +1,7 @@
 // The maths of dragging one edge of an opening. Pure, so the handles only report where the pointer is.
 import { OPENING_SIZE_STEP } from '../../core/constants'
 import type { OpeningFill, OpeningSpec } from '../../core/types'
+import { archRise, openingShape } from '../../core/openingShape'
 import { rounded } from './spec'
 
 /** 'start' and 'end' are the edges nearer wall.a and wall.b: left and right in the opening's own frame. */
@@ -27,7 +28,27 @@ const atLeastStep = (metres: number) => rounded(Math.max(OPENING_SIZE_STEP, metr
  * 'start' and 'end', a height for 'top' and 'bottom'. The opposite edge stays
  * where it is. The result may break a rule; specProblem says so.
  */
-export function resized({ spec, offset }: Placed, edge: Edge, at: number): Placed {
+export function resized(placed: Placed, edge: Edge, at: number): Placed {
+  const next = resizedEdge(placed, edge, at)
+  return { ...next, spec: fitShape(placed.spec, next.spec, edge) }
+}
+
+/**
+ * v16: a round opening's handles change its diameter (SPEC v16 rule 5): a side handle takes the height with the
+ * width, the sill kept; the top or bottom one the width with the height, the centre along the wall kept. An arch's
+ * rise is pulled back into its limits.
+ */
+function fitShape(before: OpeningSpec, spec: OpeningSpec, edge: Edge): OpeningSpec {
+  const shape = openingShape(spec)
+  if (shape === 'arch') return { ...spec, rise: rounded(archRise(spec)) }
+  if (shape !== 'round') return spec
+  const diameter = edge === 'start' || edge === 'end' ? spec.width : spec.height
+  // The bottom handle keeps the top where it is.
+  const sill = edge === 'bottom' ? rounded(before.sill + before.height - diameter) : spec.sill
+  return { ...spec, width: diameter, height: diameter, sill }
+}
+
+function resizedEdge({ spec, offset }: Placed, edge: Edge, at: number): Placed {
   const to = snapped(at)
   switch (edge) {
     case 'start': {

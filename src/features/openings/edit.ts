@@ -10,13 +10,17 @@ import { FILL_LABELS, sizeProblem, specProblem } from './placement'
 import type { Placed } from './resize'
 
 /** An opening's size and place, without the rest of it. */
-export function placedOf({ width, height, sill, fill, style, panes, offset }: Opening): Placed {
-  return { spec: { width, height, sill, fill, style, panes }, offset }
+export function placedOf({ width, height, sill, fill, style, panes, offset, shape, rise }: Opening): Placed {
+  const spec: OpeningSpec = { width, height, sill, fill, style, panes }
+  // v16: only a shaped opening carries its shape, so a rectangle reads as it did before.
+  if (shape !== undefined) spec.shape = shape
+  if (rise !== undefined) spec.rise = rise
+  return { spec, offset }
 }
 
 export function samePlaced(a: Placed, b: Placed): boolean {
   const key = ({ spec: s, offset }: Placed) =>
-    [offset, s.width, s.height, s.sill, s.fill, s.style, s.panes.across, s.panes.down].join()
+    [offset, s.width, s.height, s.sill, s.fill, s.style, s.panes.across, s.panes.down, s.shape ?? 'rect', s.rise ?? ''].join()
   return key(a) === key(b)
 }
 
@@ -51,6 +55,9 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   const keepsDefault = opening.frame.kind === oldDefault.kind && opening.frame.color === oldDefault.color
   commit(`${verb} ${FILL_LABELS[next.spec.fill].toLowerCase()}`, (draft) => {
     Object.assign(draft.openings[id], structuredClone(next.spec), { offset: next.offset })
+    // v16: a spec that is a rectangle again, or no longer an arch, drops the fields it no longer has.
+    if (next.spec.shape === undefined) delete draft.openings[id].shape
+    if (next.spec.rise === undefined) delete draft.openings[id].rise
     if (restyled && keepsDefault) draft.openings[id].frame = DEFAULT_FINISH.frame(next.spec.style)
   })
 }
