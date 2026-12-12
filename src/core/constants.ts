@@ -266,6 +266,11 @@ export const ROOF_BASE_OFFSET_MAX = 1
 export const ROOF_SLAB_DEFAULT = 0.2
 export const ROOF_SLAB_MIN = 0.1
 export const ROOF_SLAB_MAX = 0.5
+/**
+ * The highest a railing's base may be above its level's floor: the top of the highest roof the level can have (its
+ * wall tops, raised by the largest baseOffset, plus the thickest flat slab), so a parapet on a flat roof loads.
+ */
+export const RAILING_BASE_MAX = (levelHeight: number): number => levelHeight + ROOF_BASE_OFFSET_MAX + ROOF_SLAB_MAX
 // v17: inside the rooms, low walls, mansards and dormers (SPEC v17 rules 1–12). Lengths in metres.
 /** a low wall's top is at least this above its floor (rule 8) */
 export const LOW_WALL_MIN = 0.3
@@ -333,6 +338,8 @@ export const HISTORY_LIMIT = 200
 export const MIN_SHAPE_NODES = 3
 
 export const STORAGE_KEY = 'house-builder:doc'
+/** where the first saved house that could not be read is kept, so the next autosave cannot lose it */
+export const UNREADABLE_STORAGE_KEY = 'house-builder:doc-unreadable'
 export const AUTOSAVE_DELAY_MS = 300
 export const TOAST_MS = 2500
 /** a toast with a button (e.g. Undo) stays long enough to reach it */
