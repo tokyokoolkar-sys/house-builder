@@ -38,6 +38,8 @@ const labels = () => rig.find((o): o is Object3D => o.name === 'arrow-label').ma
 
 interface Setup {
   nodes?: Vec2[]
+  /** v19: the floor's bulges */
+  bulges?: number[]
   height?: number
   levelId?: string
   active?: string
@@ -48,12 +50,13 @@ interface Setup {
   withHeight?: boolean
 }
 
-async function open({ nodes = NODES, height = 0, levelId = GROUND_LEVEL_ID, active = levelId, tool = 'select', editing = false, selected, withHeight = false }: Setup = {}) {
+async function open({ nodes = NODES, bulges, height = 0, levelId = GROUND_LEVEL_ID, active = levelId, tool = 'select', editing = false, selected, withHeight = false }: Setup = {}) {
   const doc = house()
   const floor: FloorShape = {
     id: 'f',
     levelId,
     nodes,
+    ...(bulges ? { bulges } : {}),
     finish: { kind: 'oak', color: '#be9060' },
     height,
     sideFinish: { kind: 'plaster', color: 'chalk' },
@@ -187,6 +190,16 @@ describe('when the side arrows show', () => {
 })
 
 describe('pulling a side arrow', () => {
+  it('v19: keeps a curved edge\'s bulge as a roof does, and stands that edge\'s arrow on its curve', async () => {
+    await open({ bulges: [0.5, 0, 0, 0] })
+    // Edge 0's arc bows out to z = -1.5, so its arrow starts past that, not past the chord at z = -1.
+    expect(arrowStart(rig, 'side:0')?.[2]).toBeLessThan(-1.5)
+    await pull('side:1', [[3, 0, 0], [1, 0, 0]])
+    expect(stored().nodes).toEqual(rect(-2, -1, 3, 1))
+    expect(stored().bulges).toEqual([0.5, 0, 0, 0])
+    expect(history()).toEqual(['Resize floor'])
+  })
+
   // The test camera looks straight down from 20 m: about 3 px a metre, so a drag must travel past 1 m to
   // count as one. Each pull here goes out far and comes back to the length it means.
   it('moves that edge parallel to itself, its neighbours following, in one undo step named "Resize floor"', async () => {

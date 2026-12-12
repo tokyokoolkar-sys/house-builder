@@ -8,6 +8,7 @@ import { NumberField, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { setFurnitureRotation, setFurnitureSize, tidySize } from './furnitureEdit'
 import { kindInfo, sizeEditable, sizeLimits, type FurnitureSize } from './furnitureKinds'
+import { isPlant } from './plants'
 import './furniture.css'
 
 const SIZE_STEP = 0.05
@@ -67,7 +68,8 @@ export function FurnitureOptions() {
           onStep={(direction) => setFurnitureRotation(piece.id, piece.rotationDeg + direction * TURN_STEP)}
         />
       </OptionGroup>
-      <FinishPicker key={piece.id} parts={[{ key: 'furniture', label: 'Furniture', part: furniturePart(piece.id) }]} />
+      {/* v19: a plant's colours are fixed (SPEC v19 rule 8): it has no finish to pick. */}
+      {isPlant(piece.kind) ? null : <FinishPicker key={piece.id} parts={[{ key: 'furniture', label: 'Furniture', part: furniturePart(piece.id) }]} />}
     </>
   )
 }

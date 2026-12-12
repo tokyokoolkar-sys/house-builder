@@ -58,6 +58,12 @@ export const NATURAL: {
     concrete: '#c8bfae',
     carpet: '#a99f91',
     herringbone: '#be9060',
+    // v19: the ground finishes; each has a pattern of its own (finishes/patterns) but water, whose pool shows its surface
+    lawn: '#6e9a4b',
+    gravel: '#cfccc4',
+    paving: '#a89a88',
+    deck: '#a97c52',
+    water: '#4f8fbf',
   },
   roof: {
     shingle: '#9c5b3e',

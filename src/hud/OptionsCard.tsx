@@ -19,6 +19,7 @@ const HINTS: Record<ToolId, string> = {
   measure: 'Click two points to measure between them',
   railing: 'Click points along an edge; double-click to finish',
   furniture: 'Pick a piece, then click the floor to place it',
+  site: 'Set the size of the lot',
 }
 
 /** Says edit mode is on, over whatever the card shows (SPEC v9 Q2). */

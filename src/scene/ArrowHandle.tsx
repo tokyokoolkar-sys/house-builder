@@ -10,7 +10,7 @@ import type { HouseDoc } from '../core/types'
 import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
-import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from './handleLook'
+import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, pixelsPerMetre } from './handleLook'
 
 /** how long an arrow is on screen, whatever the distance */
 export const ARROW_PX = 40
@@ -143,8 +143,8 @@ export function ArrowHandle(props: ArrowHandleProps) {
     const arrow = group.current
     if (!arrow) return
     const depth = -seen.copy(arrow.position).applyMatrix4(camera.matrixWorldInverse).z
-    const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / Math.max(depth, 1e-3)
-    arrow.scale.setScalar(ARROW_PX / pixelsPerMetre)
+    const metre = pixelsPerMetre(camera, size.height, depth)
+    arrow.scale.setScalar(ARROW_PX / metre)
   })
 
   // Unmounting (deselect, tool switch, the object gone) abandons a drag.

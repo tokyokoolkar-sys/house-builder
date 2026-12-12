@@ -1,19 +1,25 @@
 // The railing cards (SPEC v15 rule 8): the tool's card sets the next railing; a selected railing's card edits it, one
 // commit per change.
-import { RAILING_MAX, RAILING_MIN } from '../../core/constants'
+import { RAILING_MIN } from '../../core/constants'
 import { railingPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { RailingKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
-import { useRailingSettings, stepRailingHeight } from './railingSettings'
+import { clampRailingHeight, useRailingSettings, stepRailingHeight } from './railingSettings'
 import { editRailing } from './railingEdit'
+import { railingMax } from './railingKinds'
 
 const KINDS: { kind: RailingKind; label: string }[] = [
   { kind: 'bars', label: 'Bars' },
   { kind: 'glass', label: 'Glass' },
   { kind: 'solid', label: 'Solid' },
+  // v19: the fences (SPEC v19 rule 7), each with its own geometry (railingGeometry fenceBoxes), up to 1.8 m.
+  { kind: 'picket', label: 'Picket' },
+  { kind: 'slatted', label: 'Slatted' },
+  { kind: 'panel', label: 'Panel' },
+  { kind: 'wire', label: 'Wire' },
 ]
 
 const formatHeight = (height: number) => `${height.toFixed(2)} m`
@@ -30,16 +36,16 @@ function KindField({ value, onChange }: { value: RailingKind; onChange: (kind: R
   )
 }
 
-function HeightField({ value, onChange }: { value: number; onChange: (height: number) => void }) {
+function HeightField({ value, kind, onChange }: { value: number; kind: RailingKind; onChange: (height: number) => void }) {
   return (
     <OptionGroup label="Height">
       <NumberField
         label="Height"
         value={value}
-        rule={{ min: RAILING_MIN, max: RAILING_MAX, step: 0.05 }}
+        rule={{ min: RAILING_MIN, max: railingMax(kind), step: 0.05 }}
         format={formatHeight}
         onCommit={(next) => onChange(next)}
-        onStep={(direction) => onChange(stepRailingHeight(value, direction))}
+        onStep={(direction) => onChange(stepRailingHeight(value, direction, kind))}
       />
     </OptionGroup>
   )
@@ -50,8 +56,8 @@ export function RailingOptions() {
   const { kind, height } = useRailingSettings()
   return (
     <>
-      <KindField value={kind} onChange={(next) => useRailingSettings.setState({ kind: next })} />
-      <HeightField value={height} onChange={(next) => useRailingSettings.setState({ height: next })} />
+      <KindField value={kind} onChange={(next) => useRailingSettings.setState({ kind: next, height: clampRailingHeight(height, next) })} />
+      <HeightField value={height} kind={kind} onChange={(next) => useRailingSettings.setState({ height: next })} />
       <p className="column-hint">Click points along an edge; double-click or Enter to finish.</p>
     </>
   )
@@ -65,7 +71,7 @@ export function SelectedRailingOptions() {
   return (
     <>
       <KindField value={railing.kind} onChange={(kind) => editRailing(railing.id, { kind })} />
-      <HeightField value={railing.height} onChange={(height) => editRailing(railing.id, { height })} />
+      <HeightField value={railing.height} kind={railing.kind} onChange={(height) => editRailing(railing.id, { height })} />
       <FinishPicker key={railing.id} parts={[{ key: 'railing', label: 'Railing', part: railingPart(railing.id) }]} />
     </>
   )

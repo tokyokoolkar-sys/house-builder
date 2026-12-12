@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { FURNITURE_HEIGHT_MAX, FURNITURE_SIZE_MAX, FURNITURE_SIZE_MIN } from '../../core/constants'
+import { FURNITURE_HEIGHT_MAX, FURNITURE_SIZE_MAX, FURNITURE_SIZE_MIN, TREE_HEIGHT_MAX } from '../../core/constants'
 import {
   FURNITURE_KIND_IDS,
   FURNITURE_KINDS,
   FURNITURE_ROOMS,
   defaultFurnitureFinish,
+  furnitureHeightMax,
   kindInfo,
   newFurniture,
   normalDeg,
@@ -23,7 +24,8 @@ describe('the kind table (SPEC v18 rules 4 and 5)', () => {
       expect(Number.isFinite(value) && value > 0).toBe(true)
       const [min, max] = sizeLimits(kind, size)
       expect(min).toBeGreaterThanOrEqual(FURNITURE_SIZE_MIN)
-      expect(max).toBeLessThanOrEqual(size === 'height' ? FURNITURE_HEIGHT_MAX : FURNITURE_SIZE_MAX)
+      // v19: a tree's height stops at its own maximum (SPEC v19 rule 8).
+      expect(max).toBeLessThanOrEqual(size === 'height' ? furnitureHeightMax(kind) : FURNITURE_SIZE_MAX)
       expect(value).toBeGreaterThanOrEqual(min)
       expect(value).toBeLessThanOrEqual(max)
     }
@@ -33,7 +35,8 @@ describe('the kind table (SPEC v18 rules 4 and 5)', () => {
   })
 
   it('has every kind of rule 5, the wall cabinet its own', () => {
-    expect(FURNITURE_KIND_IDS).toHaveLength(30)
+    // v19: and the four plants of the Outdoor group.
+    expect(FURNITURE_KIND_IDS).toHaveLength(34)
     expect(FURNITURE_KINDS['wall-cabinet']).toMatchObject({ room: 'Kitchen', depth: 0.35, height: 0.75, base: 1.45, limits: { width: [0.3, 6] } })
   })
 
@@ -106,5 +109,30 @@ describe('normalDeg', () => {
     [-360, 0],
   ])('%s is %s', (input, want) => {
     expect(Object.is(normalDeg(input), want)).toBe(true)
+  })
+})
+
+describe('the plants (SPEC v19 rule 8)', () => {
+  it('are the Outdoor group, after Bath', () => {
+    expect(FURNITURE_ROOMS.at(-1)).toBe('Outdoor')
+    const outdoor = FURNITURE_KIND_IDS.filter((kind) => FURNITURE_KINDS[kind].room === 'Outdoor')
+    expect(outdoor).toEqual(['shrub', 'small-tree', 'tree', 'planter'])
+    for (const kind of outdoor) expect(FURNITURE_KINDS[kind].outdoor).toBe(true)
+    expect(FURNITURE_KIND_IDS.filter((kind) => FURNITURE_KINDS[kind].outdoor)).toEqual(outdoor)
+  })
+
+  it('have the sizes the brief gives', () => {
+    expect(FURNITURE_KINDS.shrub).toMatchObject({ width: 0.8, depth: 0.8, height: 0.9 })
+    expect(FURNITURE_KINDS['small-tree']).toMatchObject({ width: 1.5, depth: 1.5, height: 3 })
+    expect(FURNITURE_KINDS.tree).toMatchObject({ width: 4, depth: 4, height: 6 })
+    expect(FURNITURE_KINDS.planter).toMatchObject({ width: 0.8, depth: 0.4, height: 0.5 })
+  })
+
+  it('lets trees grow to 8 m, and keeps every other kind at 3 m', () => {
+    expect(TREE_HEIGHT_MAX).toBe(8)
+    expect(furnitureHeightMax('tree')).toBe(8)
+    expect(furnitureHeightMax('small-tree')).toBe(8)
+    expect(sizeLimits('tree', 'height')).toEqual([FURNITURE_SIZE_MIN, 8])
+    for (const kind of ['shrub', 'planter', 'sofa-3', 'hammock']) expect(furnitureHeightMax(kind)).toBe(FURNITURE_HEIGHT_MAX)
   })
 })

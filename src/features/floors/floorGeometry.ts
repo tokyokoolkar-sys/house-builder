@@ -61,10 +61,11 @@ function useKeyed<T>(key: string, make: () => T): T {
  * drawn out to the wall's face. The same coordinates and walls give the same array; it is recomputed only when
  * either changes.
  */
-export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[]): Vec2[] {
-  const walls = useHouse((s) => flushKey(s.doc, levelId))
+export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false): Vec2[] {
+  const walls = useHouse((s) => (curved ? '' : flushKey(s.doc, levelId)))
+  // v19: a floor with a curved edge never flushes (flush `drawnOutline`): its sampled curve is drawn as it is.
   // The walls the key covers are all the result depends on, so the current doc is read when it is made.
-  return useKeyed(`${floorKey(nodes)}#${walls}`, () => flushOutline(useHouse.getState().doc, levelId, nodes))
+  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : walls}`, () => (curved ? [...nodes] : flushOutline(useHouse.getState().doc, levelId, nodes)))
 }
 
 /** Groups: [0] the top, [1] the edge and underside. */

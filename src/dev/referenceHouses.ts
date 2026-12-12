@@ -5,9 +5,9 @@
 import { DEFAULT_FINISH } from '../core/finishes'
 import { emptyDoc } from '../core/doc'
 import { OPENING_PRESETS, ROOF_SLAB_DEFAULT, SHAPE_SIZE_MIN, WALL_HEIGHT } from '../core/constants'
-import type { Facade, Furniture, FurnitureKind, FreeShape, HouseDoc, Id, OpeningPreset, RoofStyle, Side, Stair, Vec2 } from '../core/types'
+import type { Facade, Furniture, FurnitureKind, FloorShape, FreeShape, HouseDoc, Id, OpeningPreset, Railing, RoofStyle, Side, Stair, Vec2 } from '../core/types'
 import { levelBase } from '../core/levels'
-import { freeEdgeRailings } from '../features/railings/railingPlace'
+import { freeEdgeRailings, railingOf } from '../features/railings/railingPlace'
 import { newRoof } from '../features/roofs/room'
 import { roofSurfaceAt } from '../features/roofs/surface'
 import { stairProblem } from '../features/stairs/stairRules'
@@ -505,8 +505,60 @@ function v18House(): HouseDoc {
   return doc
 }
 
+/**
+ * v19 (SPEC v19 rules 5-9): a small single-storey house on a 30 x 40 m lot, its back wall at z = 18, so it fits only a
+ * lot deeper than the old 24 m. Outside it: a sunk water pool with one bent edge (height -1.2), a lawn with one bent
+ * edge, a paving slab before the front door, a deck at +0.3 beside the west wall; a picket fence along the lot's back
+ * edge (z = -20), a wire fence along part of its east side (x = 15); a tree, a small tree, two shrubs and a planter.
+ * The flat roof has a parapet on its free edges, as the roof card's button puts it.
+ */
+function v19House(): HouseDoc {
+  let doc = emptyDoc()
+  doc.lot = { w: 30, d: 40 }
+  const g = doc.levels[0].id
+  const box = rect(-4, 10, 4, 18)
+  doc = walls(doc, loop(box), g)
+  opening(doc, wallBetween(doc, g, box[0], box[1]), 'door', 0.5)
+  opening(doc, wallBetween(doc, g, box[1], box[2]), 'windowSmall', 0.5)
+  // No overhang: a parapet is read at the roof's edge, and an overhang would put the slab's underside there.
+  const roofId = roof(doc, g, box, 'flat', 0)
+  // A new doc before the railings are placed, as a commit makes.
+  doc = { ...doc, railings: { ...doc.railings } }
+  for (const railing of freeEdgeRailings(doc, { kind: 'roof', id: roofId }, () => nextId('railing'))) doc.railings[railing.id] = railing
+
+  // The ground: a sunk pool with a bent back edge, a lawn with a bent east edge, paving before the door, a deck.
+  doc = { ...doc, floors: { ...doc.floors } }
+  const floor = (nodes: Vec2[], finish: FloorShape['finish'], height: number, bulges?: number[]): void => {
+    const id = nextId('floor')
+    doc.floors[id] = { id, levelId: g, nodes, ...(bulges ? { bulges } : {}), finish, height, sideFinish: DEFAULT_FINISH.wall('sand') }
+  }
+  floor(rect(-12, -12, -6, -6), DEFAULT_FINISH.floor('water'), -1.2, [0.8, 0, 0, 0])
+  floor(rect(4, -12, 12, -4), DEFAULT_FINISH.floor('lawn'), 0, [0, 0.6, 0, 0])
+  floor(rect(-2, 4, 2, 8), DEFAULT_FINISH.floor('paving'), 0)
+  floor(rect(-9, 12, -5, 16), DEFAULT_FINISH.floor('deck'), 0.3)
+
+  // The fences: a picket along the back edge, a wire fence along part of the east side.
+  doc = { ...doc, railings: { ...doc.railings } }
+  const fence = (kind: Railing['kind'], nodes: Vec2[]): void => {
+    const id = nextId('railing')
+    doc.railings[id] = railingOf(id, g, nodes, kind, 0, 1.2)
+  }
+  fence('picket', [{ x: -10, z: -20 }, { x: 10, z: -20 }])
+  fence('wire', [{ x: 15, z: -8 }, { x: 15, z: 8 }])
+
+  // The plants: a tree and a small tree, two shrubs by the east wall, a planter by the front door.
+  furniture(doc, g, 'tree', { x: -10, z: 2 }, 0)
+  furniture(doc, g, 'small-tree', { x: 8, z: 2 }, 0)
+  furniture(doc, g, 'shrub', { x: 6, z: 10 }, 0)
+  furniture(doc, g, 'shrub', { x: 6, z: 13 }, 0)
+  furniture(doc, g, 'planter', { x: 2.5, z: 9.2 }, 0)
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House() }
 }
+
+

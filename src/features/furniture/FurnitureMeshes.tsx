@@ -14,7 +14,8 @@ import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
 import { beginFurnitureDrag, CLICK_SLOP_PX, dragFurnitureTo, endFurnitureDrag, pastClickSlop, useFurnitureDrag } from './furnitureDrag'
 import { furnitureGeometry } from './furnitureGeometry'
-import { bodyRaycast } from './furniturePick'
+import { pieceRaycast } from './furniturePick'
+import { isPlant, PLANT_MATERIAL } from './plants'
 import { defaultFurnitureFinish } from './furnitureKinds'
 import { furnitureLift, furnitureYaw } from './furniturePose'
 
@@ -34,8 +35,9 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const hidden = useIsHidden('furniture', piece)
   const selecting = tool === 'select' && place.relation !== 'above'
   const measuring = tool === 'measure' && place.relation !== 'above'
-  // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece.
-  const pickBody = useMemo(() => bodyRaycast(drawn), [drawn.width, drawn.depth, drawn.height]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece; v19: a plant by
+  // its drawn mesh, so its canopy does not take every click under it.
+  const pickBody = useMemo(() => pieceRaycast(drawn), [drawn.kind, drawn.width, drawn.depth, drawn.height]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > CLICK_SLOP_PX) return
@@ -68,7 +70,8 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
       // three.js draws a mesh scaled by -1 with its faces' winding turned, so its outside stays outside.
       scale={[drawn.mirrored ? -1 : 1, 1, 1]}
       geometry={furnitureGeometry(drawn)}
-      material={surfaceMaterial('trim', drawn.finish ?? defaultFurnitureFinish(drawn.kind))}
+      // v19: a plant's colours are its own, in its vertices (SPEC v19 rule 8).
+      material={isPlant(drawn.kind) ? PLANT_MATERIAL : surfaceMaterial('trim', drawn.finish ?? defaultFurnitureFinish(drawn.kind))}
       castShadow
       receiveShadow
       raycast={selecting || measuring ? pickBody : noRaycast}

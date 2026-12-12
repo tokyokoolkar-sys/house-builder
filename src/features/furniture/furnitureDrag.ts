@@ -2,7 +2,7 @@
 // release commits it as one undo step, Esc or a tool switch drops it. Track P owns this file after phase A (snaps, turn).
 import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
-import { clampToLot } from '../../core/snap'
+import { clampToLot } from '../../core/lot'
 import { useHouse } from '../../core/store'
 import type { Furniture, HouseDoc, Id, Vec2 } from '../../core/types'
 import { snapWithTurn, turnMemoryOf, type TurnMemory } from './furniturePlace'
@@ -61,11 +61,12 @@ export function pastClickSlop(drag: FurnitureDrag, event: { clientX: number; cli
 export function dragFurnitureTo(ground: Vec2): void {
   const { drag } = useFurnitureDrag.getState()
   if (!drag) return
-  const point = clampToLot({ x: ground.x + drag.grip.offset.x, z: ground.z + drag.grip.offset.z })
+  const { doc } = useHouse.getState()
+  const point = clampToLot(doc, { x: ground.x + drag.grip.offset.x, z: ground.z + drag.grip.offset.z })
   const { piece } = drag
   const size = { width: piece.width, depth: piece.depth }
-  const { placed, memory } = snapWithTurn(useHouse.getState().doc, piece.levelId, piece.kind, point, drag.rotationDeg, drag.turn, piece.id, size)
-  const at = clampToLot(placed.at)
+  const { placed, memory } = snapWithTurn(doc, piece.levelId, piece.kind, point, drag.rotationDeg, drag.turn, piece.id, size)
+  const at = clampToLot(doc, placed.at)
   if (at.x === piece.at.x && at.z === piece.at.z && placed.rotationDeg === piece.rotationDeg && memory === drag.turn) return
   useFurnitureDrag.setState({ drag: { ...drag, turn: memory, piece: { ...piece, at, rotationDeg: placed.rotationDeg } } })
 }

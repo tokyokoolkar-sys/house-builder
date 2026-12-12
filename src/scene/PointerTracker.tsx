@@ -1,7 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef, type RefObject } from 'react'
 import { Mesh, Plane, Raycaster, Vector2, Vector3, type Intersection, type Object3D } from 'three'
-import { LOT_HALF } from '../core/constants'
+import { clampToLot } from '../core/lot'
+import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 
 const ground = new Plane(new Vector3(0, 1, 0), 0)
@@ -49,8 +50,9 @@ export function PointerTracker({ content }: { content: RefObject<Object3D | null
     const surface = ray.intersectObject(content.current, true).find(isVisibleMesh)
     if (surface) pointer.copy(surface.point)
     else if (ray.ray.intersectPlane(ground, pointer)) {
-      pointer.x = Math.min(LOT_HALF, Math.max(-LOT_HALF, pointer.x))
-      pointer.z = Math.min(LOT_HALF, Math.max(-LOT_HALF, pointer.z))
+      const held = clampToLot(useHouse.getState().doc, pointer)
+      pointer.x = held.x
+      pointer.z = held.z
     } else return
     // Only the null → point change is a store update; later moves mutate in place.
     if (useUI.getState().pointerWorld !== pointer) useUI.setState({ pointerWorld: pointer })

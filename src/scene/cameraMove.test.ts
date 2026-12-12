@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOT_HALF } from '../core/constants'
+import { LOT_DEFAULT } from '../core/constants'
 import {
   clampOffset,
   clampTarget,
@@ -9,6 +9,9 @@ import {
   verticalMove,
   type HeldKeys,
 } from './cameraMove'
+
+const LOT_HALF = LOT_DEFAULT / 2
+const LOT24 = { lot: { w: LOT_DEFAULT, d: LOT_DEFAULT } }
 
 const none: HeldKeys = { w: false, a: false, s: false, d: false, q: false, e: false, shift: false }
 const keys = (on: Partial<HeldKeys>): HeldKeys => ({ ...none, ...on })
@@ -101,11 +104,11 @@ describe('verticalMove', () => {
 
 describe('clampTarget', () => {
   it('leaves a point on the lot alone', () => {
-    expect(clampTarget(3, -4)).toEqual({ x: 3, z: -4 })
+    expect(clampTarget(LOT24, 3, -4)).toEqual({ x: 3, z: -4 })
   })
 
   it('stops the target at the lot edge on each axis', () => {
-    expect(clampTarget(LOT_HALF + 5, -LOT_HALF - 1)).toEqual({ x: LOT_HALF, z: -LOT_HALF })
+    expect(clampTarget(LOT24, LOT_HALF + 5, -LOT_HALF - 1)).toEqual({ x: LOT_HALF, z: -LOT_HALF })
   })
 })
 

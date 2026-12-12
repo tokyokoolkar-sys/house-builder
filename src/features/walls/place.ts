@@ -49,7 +49,7 @@ export function reversedWall(wall: Wall, openings: readonly Opening[]): { wall: 
  * leaves the lot, or a split would fall inside an opening. Gives the ids of its pieces, a to b.
  */
 export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } {
-  if (!onLot(wall)) return { error: OFF_LOT }
+  if (!onLot(next, wall)) return { error: OFF_LOT }
   const met = wallsMeeting(next, wall)
   if (liesAlong(wall, met.filter((other) => other.levelId !== wall.levelId))) return { error: TALL_HERE }
   if (liesAlong(wall, met)) return { error: ALREADY }

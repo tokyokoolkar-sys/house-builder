@@ -2,7 +2,8 @@
 // size it drags, and the shape a pull asks for. Pure.
 import { Vector3 } from 'three'
 import { SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
-import { OFF_LOT, onLot, tidy } from '../../core/pullEdge'
+import { onLot } from '../../core/lot'
+import { OFF_LOT, tidy } from '../../core/pullEdge'
 import type { FreeShape, HouseDoc } from '../../core/types'
 import { METRE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
 import { shapePose, turnMatrix } from './geometry'
@@ -98,7 +99,7 @@ export function resizedShape(doc: HouseDoc, shape: FreeShape, name: ShapeArrowNa
   const half = ((name.endsWith('+') ? 1 : -1) * (size - shape.size[axis])) / 2
   const shift = new Vector3(axis === 'x' ? half : 0, 0, axis === 'z' ? half : 0).applyMatrix4(turnMatrix(shape.rotation.yaw, shape.rotation))
   const at = { x: tidy(shape.at.x + shift.x), z: tidy(shape.at.z + shift.z) }
-  if (!onLot(at)) return OFF_LOT
+  if (!onLot(doc, at)) return OFF_LOT
   const lift = Math.min(liftMax(doc, shape), Math.max(0, tidy(shape.lift + shift.y)))
   return { ...shape, at, lift, size: { ...shape.size, [axis]: size } }
 }

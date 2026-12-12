@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Stair, Vec2, Wall } from '../../core/types'
 import { dirToward, snapStairFoot, STAIR_ABOVE_FLOOR, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
+import { LOT_DEFAULT } from '../../core/constants'
+
+const LOT24 = { lot: { w: LOT_DEFAULT, d: LOT_DEFAULT } }
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -117,8 +120,8 @@ describe('stairProblem: walls', () => {
 
 describe('snapStairFoot', () => {
   it('rounds to the 0.5 m grid and stays on the lot', () => {
-    expect(snapStairFoot(at(0.74, -0.26))).toEqual(at(0.5, -0.5))
-    expect(snapStairFoot(at(15, -12.3))).toEqual(at(12, -12))
+    expect(snapStairFoot(LOT24, at(0.74, -0.26))).toEqual(at(0.5, -0.5))
+    expect(snapStairFoot(LOT24, at(15, -12.3))).toEqual(at(12, -12))
   })
 })
 

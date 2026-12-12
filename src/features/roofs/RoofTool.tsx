@@ -74,7 +74,7 @@ function PointsTool() {
   const placeSized = (length: number) => {
     const draft = useRoofDraft.getState()
     const last = draft.nodes[draft.nodes.length - 1]
-    const at = shortenToLot(last, pointAlong(last, draft.cursor ?? last, length))
+    const at = shortenToLot(useHouse.getState().doc, last, pointAlong(last, draft.cursor ?? last, length))
     if (closesShape(draft.nodes, at)) closeDraft()
     else if (!onFirstNode(draft.nodes, at)) draft.setNodes(addNode(draft.nodes, at))
     clearTypedSize()

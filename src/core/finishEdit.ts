@@ -4,7 +4,7 @@ import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_F
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
 import { useHouse } from './store'
 import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
-import type { ColorRef, Finish, HouseDoc, Id, RoofStyle, Side, WallFinish } from './types'
+import type { ColorRef, Finish, FloorFinishKind, HouseDoc, Id, RoofStyle, Side, WallFinish } from './types'
 
 /** A finish as the cards handle it: any family's kind is a string here. */
 export type AnyFinish = Finish<string>
@@ -135,12 +135,12 @@ export const openingLeafPart = (id: Id): FinishPart =>
     (opening, finish) => void (opening.leaf = finish as never),
   )
 
-/** The top of a drawn floor or platform. */
-export const floorTopPart = (id: Id): FinishPart =>
+/** The top of a drawn floor or platform. v19: a selected floor's card offers the ground finishes too (`kinds`); Paint keeps the indoor ones. */
+export const floorTopPart = (id: Id, kinds: readonly FloorFinishKind[] = FLOOR_FINISH_KINDS): FinishPart =>
   part(
     'Floor',
     'floor',
-    FLOOR_FINISH_KINDS,
+    kinds,
     (doc) => own(doc.floors, id),
     (floor) => floor.finish,
     (floor, finish) => void (floor.finish = finish as never),

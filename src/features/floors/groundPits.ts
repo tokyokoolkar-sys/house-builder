@@ -1,10 +1,11 @@
 // v13 (SPEC rule 16): the holes a sunken floor cuts in the ground, as plain numbers. The lot's bands are split at the
 // depths the pits reach, and each piece that a pit passes through gets the pit's outline as a hole. Pure, tested.
 import { BufferAttribute, BufferGeometry } from 'three'
-import { GROUND_LEVEL_ID, LOT_HALF, LOT_SIZE } from '../../core/constants'
+import { GROUND_LEVEL_ID } from '../../core/constants'
+import { lotOf, lotSquare, type HasLot } from '../../core/lot'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { pointInPolygon } from '../../core/geometry'
-import { flushOutline } from './flush'
+import { drawnOutline } from './flush'
 import { grow, slabTriangles } from './slab'
 
 /** A sunken floor: its outline as the floor is drawn (flushed to the walls), and its depth (the floor's height, below 0). */
@@ -22,7 +23,7 @@ export const PIT_WALL_GAP = 0.002
 export function pitsOf(doc: HouseDoc): Pit[] {
   return Object.values(doc.floors)
     .filter((floor) => floor.levelId === GROUND_LEVEL_ID && floor.height < 0)
-    .map((floor) => ({ outline: flushOutline(doc, floor.levelId, floor.nodes), depth: floor.height }))
+    .map((floor) => ({ outline: drawnOutline(doc, floor), depth: floor.height }))
 }
 
 /** A piece of one of the lot's bands, between two heights, with the holes that go through it. */
@@ -31,14 +32,6 @@ export interface GroundPiece {
   bottom: number
   holes: Vec2[][]
 }
-
-/** The lot's outline, as the bands are drawn: a square of LOT_SIZE. */
-export const LOT_SQUARE: Vec2[] = [
-  { x: -LOT_HALF, z: -LOT_HALF },
-  { x: LOT_HALF, z: -LOT_HALF },
-  { x: LOT_HALF, z: LOT_HALF },
-  { x: -LOT_HALF, z: LOT_HALF },
-]
 
 /** Each pit's hole in the ground: its outline, a little wider than the pit's walls. */
 const holeOf = (pit: Pit): Vec2[] => grow(pit.outline, () => PIT_WALL_GAP)
@@ -63,15 +56,16 @@ export function groundPieces(top: number, bottom: number, pits: readonly Pit[]):
 
 /**
  * A piece of the ground with holes in it, as a geometry the band's material can take: its UVs run across the lot,
- * as the box of a band does.
+ * as the box of a band does. v19: the lot (core/lot `lotSquare`) is the doc's.
  */
-export function holedGeometry(piece: GroundPiece): BufferGeometry {
-  const { positions } = slabTriangles(LOT_SQUARE, piece.holes, piece.bottom, piece.top)
+export function holedGeometry(piece: GroundPiece, lot: HasLot): BufferGeometry {
+  const { w, d } = lotOf(lot)
+  const { positions } = slabTriangles(lotSquare(lot), piece.holes, piece.bottom, piece.top)
   const count = positions.length / 3
   const uvs = new Float32Array(count * 2)
   for (let i = 0; i < count; i++) {
-    uvs[i * 2] = (positions[i * 3] + LOT_HALF) / LOT_SIZE
-    uvs[i * 2 + 1] = (positions[i * 3 + 2] + LOT_HALF) / LOT_SIZE
+    uvs[i * 2] = (positions[i * 3] + w / 2) / w
+    uvs[i * 2 + 1] = (positions[i * 3 + 2] + d / 2) / d
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))

@@ -1,5 +1,6 @@
 // Adding and bending walls so that every junction is an endpoint.
-import { GROUND_LEVEL_ID, LOT_HALF, OPENING_END_MARGIN } from '../../core/constants'
+import { GROUND_LEVEL_ID, OPENING_END_MARGIN } from '../../core/constants'
+import { lotHalf, type HasLot } from '../../core/lot'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
@@ -224,9 +225,11 @@ function openingTrouble(bent: Wall, openings: readonly Opening[]): string | null
   return null
 }
 
-export function onLot(curve: Wall): boolean {
+/** Whether the whole curve, bow included, is on the doc's lot. */
+export function onLot(lot: HasLot, curve: Wall): boolean {
   const { minX, maxX, minZ, maxZ } = curveBounds(curve)
-  return Math.max(-minX, maxX, -minZ, maxZ) <= LOT_HALF + TOLERANCE
+  const half = lotHalf(lot)
+  return Math.max(-minX, maxX) <= half.x + TOLERANCE && Math.max(-minZ, maxZ) <= half.z + TOLERANCE
 }
 
 /**
@@ -242,7 +245,7 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
   const bent = { ...wall, bulge }
   const trouble = openingTrouble(bent, openingsOn(doc, wallId))
   if (trouble) return { error: trouble }
-  if (!onLot(bent)) return { error: OFF_LOT }
+  if (!onLot(doc, bent)) return { error: OFF_LOT }
 
   const next = workingCopy(doc)
   delete next.walls[wallId]

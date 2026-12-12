@@ -26,7 +26,9 @@ export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number
   const { doc, commit } = useHouse.getState()
   const current = doc.railings[id]
   if (!current) return
-  const next = { kind: patch.kind ?? current.kind, height: clampRailingHeight(patch.height ?? current.height) }
+  const kind = patch.kind ?? current.kind
+  // v19: a fence turned back into a railing comes down to the railing's maximum.
+  const next = { kind, height: clampRailingHeight(patch.height ?? current.height, kind) }
   if (next.kind === current.kind && next.height === current.height) return
   commit('Edit railing', (draft) => {
     draft.railings[id].kind = next.kind

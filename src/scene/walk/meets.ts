@@ -10,8 +10,9 @@ import { pointInPolygon } from '../../core/geometry'
 import { houseView } from '../../core/view'
 import { isHidden } from '../../core/visibility'
 import { wallSides } from '../../core/wallFaces'
-import { flushOutline } from '../../features/floors/flush'
-import { LOT_SQUARE, pitsOf } from '../../features/floors/groundPits'
+import { drawnOutline } from '../../features/floors/flush'
+import { pitsOf } from '../../features/floors/groundPits'
+import { lotSquare } from '../../core/lot'
 import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floors/slab'
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
@@ -19,6 +20,7 @@ import { flightTreads } from '../../features/stairs/stairGeometry'
 import { stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
+import { trunkSize } from '../../features/furniture/plants'
 import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms, type OpenEnd } from '../../features/walls/footprint'
@@ -84,7 +86,7 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   const cut = (outline: readonly Vec2[], bottom: number, top: number, holes: readonly Vec2[][], rule: CutRule) =>
     cutSolid(solid(outline, bottom, top, holes), cuts, rule)
   const pits = pitsOf(view)
-  const out: Solid[] = [solid(LOT_SQUARE, -LOT_DEPTH, 0, pits.map((pit) => pit.outline))]
+  const out: Solid[] = [solid(lotSquare(view), -LOT_DEPTH, 0, pits.map((pit) => pit.outline))]
   // A pit's floor stays with the lot even when its floor is hidden: the hole is the ground's.
   for (const pit of pits) out.push(solid(pit.outline, -LOT_DEPTH, pit.depth))
   for (const floor of Object.values(view.floors)) {
@@ -94,7 +96,7 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
     const holes = upper ? slabHoles(view, floor.levelId) : []
     const bottom = upper ? base - SLAB_THICKNESS : base
     const rule: CutRule = upper && floor.height === 0 ? { kind: 'slab', floor: base, top: base } : PLAIN
-    out.push(...cut(flushOutline(view, floor.levelId, floor.nodes), bottom, base + floor.height, holes, rule))
+    out.push(...cut(drawnOutline(view, floor), bottom, base + floor.height, holes, rule))
   }
   for (const level of view.levels.slice(1)) {
     const base = levelBase(view, level.id)
@@ -467,7 +469,10 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     // v18: each piece stops the walker as its body, turned, unless it is no higher than a step; it is never stood on (rule 11).
     if (piece.height <= STEP_UP + 1e-9) continue
     const foot = furnitureFoot(view, piece)
-    blockers.push(solid(furnitureCorners(piece), foot, foot + piece.height))
+    // v19: a tree stops the walker by its trunk only, a square at its centre; a shrub or planter by its body (rule 8).
+    const trunk = trunkSize(piece.kind)
+    const outline = trunk === undefined ? furnitureCorners(piece) : furnitureCorners({ ...piece, width: Math.min(trunk, piece.width), depth: Math.min(trunk, piece.depth) })
+    blockers.push(solid(outline, foot, foot + piece.height))
   }
   const roofs = roofParts(view, cuts)
   surfaces.push(...roofs.surfaces)

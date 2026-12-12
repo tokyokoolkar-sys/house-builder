@@ -143,7 +143,8 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
   // A typed size takes the drag's length (SPEC v14 rule 11). The text is read here so each key redraws the ghost.
   const typed = useTypedSizeStore((s) => s.text)
   const size = useMemo(() => parseSize(typed), [typed])
-  const shown = drag ? sizedDrag(kind, drag, size, turn) : null
+  const lot = useHouse((s) => s.doc.lot)
+  const shown = drag ? sizedDrag({ lot }, kind, drag, size, turn) : null
   const laid = shown ? layOut(kind, shown.start, shown.end, turn, tangentShown) : null
   useTypedSize(drag !== null)
   // Where a press at point lands, at the height of this tool's plane.
@@ -154,7 +155,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
     const { caught } = land(point, ctrlKey)
     const free = shift || tangent.current !== null
     if (kind === 'wall' && !free && !caught?.exact) clearSnapMark()
-    return dragEnd(kind, start, point, free, caught, turnRef.current)
+    return dragEnd(useHouse.getState().doc, kind, start, point, free, caught, turnRef.current)
   }
   // Clearing the marker goes with every change to the drag, so it never outlives the drag.
   const show = (next: Drag | null) => {
@@ -197,7 +198,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       const held = current.current
       if (!held) return
       const end = endAt(point, held.start, event.shiftKey, event.ctrlKey)
-      const placed = sizedDrag(kind, { start: held.start, end }, currentTypedSize(), turnRef.current)
+      const placed = sizedDrag(useHouse.getState().doc, kind, { start: held.start, end }, currentTypedSize(), turnRef.current)
       show(null)
       placeWalls(kind, placed, turnRef.current, tangent.current)
     },
@@ -213,7 +214,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
     const held = current.current
     const typedSize = currentTypedSize()
     if (!held || !typedSize) return false
-    const placed = sizedDrag(kind, held, typedSize, turnRef.current)
+    const placed = sizedDrag(useHouse.getState().doc, kind, held, typedSize, turnRef.current)
     show(null)
     placeWalls(kind, placed, turnRef.current, tangent.current)
     return true
@@ -236,7 +237,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       current.current = null
       setDrag(null)
       clearSnapMark()
-      placeWalls(kind, sizedDrag(kind, held, currentTypedSize(), turnRef.current), turnRef.current, tangent.current)
+      placeWalls(kind, sizedDrag(useHouse.getState().doc, kind, held, currentTypedSize(), turnRef.current), turnRef.current, tangent.current)
     }
     window.addEventListener('pointerup', release)
     return () => window.removeEventListener('pointerup', release)
@@ -260,7 +261,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       return
     }
     // During a drag the dot sits on the end the ghost shows; otherwise where a press would land.
-    const at = held ? sizedDrag(kind, held, currentTypedSize(), turnRef.current).end : land(point, ctrl.current).at
+    const at = held ? sizedDrag(useHouse.getState().doc, kind, held, currentTypedSize(), turnRef.current).end : land(point, ctrl.current).at
     dot.position.set(at.x, base + MARKER_Y, at.z)
   })
 

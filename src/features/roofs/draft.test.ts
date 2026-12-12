@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { SNAP_RADIUS } from '../../core/constants'
 import type { Vec2, Wall } from '../../core/types'
 import { addNode, closingError, closesShape, CROSSING_MESSAGE, GABLE_MESSAGE, snapRoofPoint, wallSnapPoints } from './draft'
+import { LOT_DEFAULT } from '../../core/constants'
+
+const LOT24 = { lot: { w: LOT_DEFAULT, d: LOT_DEFAULT } }
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const rectangle = [at(0, 0), at(4, 0), at(4, 3), at(0, 3)]
@@ -83,14 +86,14 @@ describe('closingError', () => {
 
 describe('snapRoofPoint', () => {
   it('snaps to a wall corner within the snap radius first', () => {
-    expect(snapRoofPoint(at(2.9, 0.1), [at(3, 0)])).toEqual(at(3, 0))
+    expect(snapRoofPoint(LOT24, at(2.9, 0.1), [at(3, 0)])).toEqual(at(3, 0))
   })
 
   it('otherwise snaps to the 0.5 m grid', () => {
-    expect(snapRoofPoint(at(1.3, -2.2), [at(8, 8)])).toEqual(at(1.5, -2))
+    expect(snapRoofPoint(LOT24, at(1.3, -2.2), [at(8, 8)])).toEqual(at(1.5, -2))
   })
 
   it('stays on the lot', () => {
-    expect(snapRoofPoint(at(40, -13), [])).toEqual(at(12, -12))
+    expect(snapRoofPoint(LOT24, at(40, -13), [])).toEqual(at(12, -12))
   })
 })

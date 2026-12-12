@@ -1,4 +1,4 @@
-import { LOT_HALF } from '../core/constants'
+import { lotHalf, type HasLot } from '../core/lot'
 
 /** Which camera keys are held. Shift only boosts the moves. */
 export interface HeldKeys {
@@ -65,8 +65,9 @@ export function verticalMove(keys: HeldKeys, delta: number): number {
 const clamp = (v: number, limit: number) => Math.min(limit, Math.max(-limit, v))
 
 /** The orbit centre stays on the lot. */
-export function clampTarget(x: number, z: number): GroundVector {
-  return { x: clamp(x, LOT_HALF), z: clamp(z, LOT_HALF) }
+export function clampTarget(lot: HasLot, x: number, z: number): GroundVector {
+  const half = lotHalf(lot)
+  return { x: clamp(x, half.x), z: clamp(z, half.z) }
 }
 
 /**

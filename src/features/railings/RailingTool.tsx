@@ -3,7 +3,8 @@
 // towards the cursor. Points snap to what the object snap catches, then to the corners and edges of the level's floors and
 // flat roofs. Mounted only while the tool is active.
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { InstancedMesh, MeshStandardMaterial } from 'three'
 import { COLOR_POP } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useToolKey } from '../../core/toolKeys'
@@ -11,6 +12,7 @@ import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
+import { useHouse } from '../../core/store'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useGroundPointer } from '../../scene/groundPointer'
@@ -18,12 +20,25 @@ import { railingBoxes } from './railingGeometry'
 import { finishRailing } from './railingEdit'
 import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './railingDraft'
 import { railingSnap } from './railingSnap'
+import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { useRailingSettings } from './railingSettings'
 
 /** A left click that travelled further than this was a camera drag, not a point. */
 const CLICK_SLOP_PX = 4
 const GHOST_OPACITY = 0.6
 const noRaycast = () => null
+const GHOST_MATERIAL = new MeshStandardMaterial({ color: COLOR_POP, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
+
+/** One size of the ghost's boxes, as instances (a long fence's ghost is thousands of boards). */
+function GhostInstances({ group, base }: { group: SizedGroup; base: number }) {
+  const ref = useRef<InstancedMesh>(null)
+  const geometry = useMemo(() => groupGeometry(group), [group.shape, group.length, group.height, group.thickness]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => () => geometry.dispose(), [geometry])
+  useLayoutEffect(() => {
+    if (ref.current) placeInstances(ref.current, group.boxes, base)
+  }, [group, base])
+  return <instancedMesh ref={ref} args={[geometry, GHOST_MATERIAL, group.boxes.length]} raycast={noRaycast} />
+}
 
 /** The points plus the pointer's spot, drawn as the railing would be. */
 function Ghost({ points, cursor }: { points: readonly Vec2[]; cursor: Vec2 | null }) {
@@ -39,11 +54,8 @@ function Ghost({ points, cursor }: { points: readonly Vec2[]; cursor: Vec2 | nul
           <meshStandardMaterial color={COLOR_POP} transparent opacity={GHOST_OPACITY} depthWrite={false} />
         </mesh>
       ))}
-      {boxes.map((b, i) => (
-        <mesh key={i} position={[b.x, base + b.y, b.z]} rotation-y={b.yaw} raycast={noRaycast}>
-          <boxGeometry args={[b.length, b.height, b.thickness]} />
-          <meshStandardMaterial color={COLOR_POP} transparent opacity={GHOST_OPACITY} depthWrite={false} />
-        </mesh>
+      {groupBySize(boxes).map((group) => (
+        <GhostInstances key={group.key + '|' + group.boxes.length} group={group} base={base} />
       ))}
     </group>
   )
@@ -79,7 +91,7 @@ export function RailingTool() {
   useTypedSize(points.length > 0)
   const placeSized = (length: number) => {
     const last = points[points.length - 1]
-    addPoint(shortenToLot(last, pointAlong(last, cursor ?? last, length)))
+    addPoint(shortenToLot(useHouse.getState().doc, last, pointAlong(last, cursor ?? last, length)))
     clearTypedSize()
   }
 

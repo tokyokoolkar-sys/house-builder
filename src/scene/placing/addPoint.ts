@@ -4,6 +4,7 @@ import { distance } from '../../core/geometry'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, ShapeKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { floorBulges } from '../../features/floors/floorOutline'
 import { edgeSupports } from '../../features/roofs/edgeSupports'
 import { edgeOf, pointInPolygon, sampleOutline } from '../../features/roofs/outline'
 import { arcLength, closestAlong, pointAt, subBulge } from '../../features/walls/arc'
@@ -26,7 +27,9 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   const shape = doc[`${kind}s`][id]
   if (!shape) return false
   const roof = kind === 'roof' ? doc.roofs[id] : null
-  const bulges = roof?.bulges ?? []
+  // v19: a floor's curved edges split as a roof's do.
+  const floor = kind === 'floor' ? doc.floors[id] : null
+  const bulges = roof?.bulges ?? (floor ? floorBulges(floor) : [])
 
   // A roof's visible edge, the eave, lies its overhang beyond the outer wall face: outside only.
   const outside = roof !== null && !pointInPolygon(p, sampleOutline(roof.nodes, roof.bulges))
@@ -63,6 +66,13 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   const { edge, along, at } = found
   commit('Add point', (draft) => {
     draft[`${kind}s`][id].nodes = insertAt(shape.nodes, edge + 1, at)
+    if (floor?.bulges) {
+      // Both halves stay on the edge's circle; a straight edge splits into two straight ones.
+      const curve = edgeOf(shape.nodes, bulges, edge)
+      const halves = insertAt(bulges, edge + 1, curve.bulge === 0 ? 0 : subBulge(curve, along, arcLength(curve)))
+      if (curve.bulge !== 0) halves[edge] = subBulge(curve, 0, along)
+      draft.floors[id].bulges = halves
+    }
     if (!roof) return
     const curve = edgeOf(shape.nodes, bulges, edge)
     // Both halves stay on the edge's circle, and both keep its overhang.

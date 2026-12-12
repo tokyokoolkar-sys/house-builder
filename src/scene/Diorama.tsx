@@ -1,6 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import type { Texture } from 'three'
-import { LOT_DEPTH, LOT_HALF, LOT_SIZE } from '../core/constants'
+import { LOT_DEFAULT, LOT_DEPTH } from '../core/constants'
+import { lotOf } from '../core/lot'
+import type { Lot } from '../core/types'
 import { groundPieces, holedGeometry, pitsOf, type GroundPiece, type Pit } from '../features/floors/groundPits'
 import { useView } from '../core/view'
 import { radialTexture, speckleTexture } from './textures'
@@ -18,7 +20,8 @@ const BAND_Y = BANDS.map(
   (band, i) => -BANDS.slice(0, i).reduce((sum, above) => sum + above.thickness, 0) - band.thickness / 2,
 )
 
-const PEG_INSET = LOT_HALF - 0.12
+/** how far in from the lot's edge the survey pegs stand */
+const PEG_INSET = 0.12
 const CORNERS = [
   [-1, -1],
   [1, -1],
@@ -29,8 +32,8 @@ const CORNERS = [
 const noRaycast = () => null
 
 /** One piece of a band: a box when no sunken floor passes through it, else the box with its holes (v13 rule 16). */
-function GroundPieceMesh({ piece, map }: { piece: GroundPiece; map: Texture }) {
-  const holed = useMemo(() => (piece.holes.length === 0 ? null : holedGeometry(piece)), [piece])
+function GroundPieceMesh({ piece, map, lot }: { piece: GroundPiece; map: Texture; lot: Lot }) {
+  const holed = useMemo(() => (piece.holes.length === 0 ? null : holedGeometry(piece, { lot })), [piece, lot])
   useEffect(() => () => holed?.dispose(), [holed])
   if (holed) {
     return (
@@ -41,13 +44,21 @@ function GroundPieceMesh({ piece, map }: { piece: GroundPiece; map: Texture }) {
   }
   return (
     <mesh position-y={(piece.top + piece.bottom) / 2} receiveShadow>
-      <boxGeometry args={[LOT_SIZE, piece.top - piece.bottom, LOT_SIZE]} />
+      <boxGeometry args={[lot.w, piece.top - piece.bottom, lot.d]} />
       <meshStandardMaterial map={map} roughness={0.95} />
     </mesh>
   )
 }
 
+/** v19: the lot as the view has it (the doc's size), one object per size so memos keep. */
+function useLot(): Lot {
+  const w = useView((v) => lotOf(v).w)
+  const d = useView((v) => lotOf(v).d)
+  return useMemo(() => ({ w, d }), [w, d])
+}
+
 export function Diorama() {
+  const lot = useLot()
   // The sunken floors' holes, as a value: a house with none draws its bands whole, as before v13.
   const pitKey = useView((v) => JSON.stringify(pitsOf(v)))
   const pits = useMemo(() => JSON.parse(pitKey) as Pit[], [pitKey])
@@ -77,22 +88,29 @@ export function Diorama() {
       ),
     [],
   )
+  // v19: the speckles keep their size per metre on any lot; the 24 m lot has the repeats as before.
+  useEffect(() => {
+    BANDS.forEach((band, i) => {
+      const [u, v] = band.repeat
+      maps[i].repeat.set((u * lot.w) / LOT_DEFAULT, i === 0 ? (v * lot.d) / LOT_DEFAULT : v)
+    })
+  }, [maps, lot])
 
   return (
     <group>
       {cut
         ? cut.map((pieces, i) =>
-            pieces.map((piece) => <GroundPieceMesh key={`${BANDS[i].base}:${piece.top}:${piece.bottom}`} piece={piece} map={maps[i]} />),
+            pieces.map((piece) => <GroundPieceMesh key={`${BANDS[i].base}:${piece.top}:${piece.bottom}`} piece={piece} map={maps[i]} lot={lot} />),
           )
         : BANDS.map((band, i) => (
             <mesh key={band.base} position-y={BAND_Y[i]} receiveShadow>
-              <boxGeometry args={[LOT_SIZE, band.thickness, LOT_SIZE]} />
+              <boxGeometry args={[lot.w, band.thickness, lot.d]} />
               <meshStandardMaterial map={maps[i]} roughness={0.95} />
             </mesh>
           ))}
       {/* Survey pegs mark the corners of the buildable lot. */}
       {CORNERS.map(([sx, sz]) => (
-        <group key={`${sx}${sz}`} position={[sx * PEG_INSET, 0, sz * PEG_INSET]}>
+        <group key={`${sx}${sz}`} position={[sx * (lot.w / 2 - PEG_INSET), 0, sz * (lot.d / 2 - PEG_INSET)]}>
           <mesh position-y={0.25} castShadow receiveShadow>
             <cylinderGeometry args={[0.06, 0.07, 0.5, 8]} />
             <meshStandardMaterial color="#e8d9bb" roughness={0.8} />
@@ -109,10 +127,12 @@ export function Diorama() {
 
 /** The soft patch under the floating block. Scenery: never hit by rays. */
 export function FloatShadow() {
+  const lot = useLot()
   const map = useMemo(() => radialTexture('rgba(96, 66, 40, 0.34)', 'rgba(96, 66, 40, 0)', 0.35), [])
   return (
     <mesh rotation-x={-Math.PI / 2} position-y={-LOT_DEPTH - 2.2} raycast={noRaycast}>
-      <planeGeometry args={[LOT_SIZE * 1.55, LOT_SIZE * 1.55]} />
+      {/* v19: half again the lot's size and a little more (1.55 × each side), on any lot */}
+      <planeGeometry args={[lot.w * 1.55, lot.d * 1.55]} />
       <meshBasicMaterial map={map} transparent depthWrite={false} />
     </mesh>
   )

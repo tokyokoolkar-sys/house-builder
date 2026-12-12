@@ -5,8 +5,9 @@
 import { wallsOnLevel } from '../../core/levels'
 import { faceToward, wallReach } from '../../core/wallFaces'
 import { pointInPolygon } from '../../core/geometry'
-import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import type { FloorShape, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { offsetPolygon } from '../roofs/geometry'
+import { floorOutline, isCurvedFloor } from './floorOutline'
 import { SLAB_PROUD } from './slab'
 
 /** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6) */
@@ -130,6 +131,14 @@ export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[])
   const growth = floorEdgeGrowth(doc, levelId, nodes)
   if (growth.every((g) => g === 0)) return [...nodes]
   return offsetPolygon(nodes, growth)
+}
+
+/**
+ * v19: the outline a floor is drawn and walked on. A floor with a curved edge is never flushed (SPEC v19 rule 6: a curved
+ * edge never flushes to a wall), so it is its curve as drawn; a straight one is flushOutline of its nodes, as before.
+ */
+export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'>): Vec2[] {
+  return isCurvedFloor(floor) ? [...floorOutline(floor)] : flushOutline(doc, floor.levelId, floor.nodes)
 }
 
 /** Points just inside the outline beside each edge's midpoint (2 cm in), plus the centroid when it falls inside. */

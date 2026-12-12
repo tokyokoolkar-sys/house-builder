@@ -3,7 +3,7 @@
 // textured finish lays its texture in metres (SPEC v15 rule 7, as columns do).
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
-import { BoxGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Euler, Vector3 } from 'three'
+import { InstancedMesh, MeshStandardMaterial } from 'three'
 import { useLevelPlace } from '../../core/levels'
 import { pickData } from '../../core/pick'
 import { useView } from '../../core/view'
@@ -11,38 +11,13 @@ import type { Railing } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
-import { metricUVs } from '../finishes/uv'
 import { railingBoxes, type RailingBox } from './railingGeometry'
 import { useRailingEditDraft } from './railingDrag'
+import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 
 const noRaycast = () => null
 /** the clear glass the openings use */
 const GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, transparent: true, opacity: 0.35, depthWrite: false })
-const MATRIX = new Matrix4()
-const QUAT = new Quaternion()
-const EULER = new Euler()
-const POS = new Vector3()
-const UNIT = new Vector3(1, 1, 1)
-
-/** The boxes of one part that share a size: one InstancedMesh, with its geometry laid in metres. */
-interface SizedGroup {
-  key: string
-  length: number
-  height: number
-  thickness: number
-  boxes: RailingBox[]
-}
-
-function groupBySize(boxes: readonly RailingBox[]): SizedGroup[] {
-  const groups = new Map<string, SizedGroup>()
-  for (const b of boxes) {
-    const key = [b.length, b.height, b.thickness].map((v) => v.toFixed(6)).join('|')
-    const group = groups.get(key) ?? { key, length: b.length, height: b.height, thickness: b.thickness, boxes: [] }
-    group.boxes.push(b)
-    groups.set(key, group)
-  }
-  return [...groups.values()]
-}
 
 interface SizedProps {
   group: SizedGroup
@@ -56,18 +31,12 @@ interface SizedProps {
 /** Every box of one size, as instances of one geometry. */
 function SizedInstances({ group, base, material, pickable, railingId, part }: SizedProps) {
   const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => metricUVs(new BoxGeometry(group.length, group.height, group.thickness)), [group.length, group.height, group.thickness])
+  const geometry = useMemo(() => groupGeometry(group), [group.shape, group.length, group.height, group.thickness]) // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   useLayoutEffect(() => {
     const mesh = ref.current
     if (!mesh) return
-    group.boxes.forEach((b, i) => {
-      QUAT.setFromEuler(EULER.set(0, b.yaw, 0))
-      POS.set(b.x, base + b.y, b.z)
-      mesh.setMatrixAt(i, MATRIX.compose(POS, QUAT, UNIT))
-    })
-    mesh.instanceMatrix.needsUpdate = true
-    mesh.computeBoundingSphere()
+    placeInstances(mesh, group.boxes, base)
   }, [group, base])
   return (
     <instancedMesh
@@ -75,7 +44,9 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
       args={[geometry, material, group.boxes.length]}
       castShadow={part !== 'glass'}
       receiveShadow
-      raycast={pickable ? undefined : noRaycast}
+      // The default must be given back, not left undefined: undefined leaves the no-op on, so a railing drawn under
+      // the Railing tool could not be clicked until a reload.
+      raycast={pickable ? InstancedMesh.prototype.raycast : noRaycast}
       userData={pickable && part !== 'glass' ? pickData({ selection: { kind: 'railing', id: railingId }, part: 'body' }) : undefined}
     />
   )

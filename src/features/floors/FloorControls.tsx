@@ -1,22 +1,32 @@
 // The floor settings shared by the Floor tool's card and a selected floor's card: height, and the tool's own kind and sides.
-import { FLOOR_FINISH_KINDS, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from '../../core/constants'
+import { FLOOR_FINISH_KINDS, GROUND_FINISH_KINDS, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from '../../core/constants'
 import { NATURAL } from '../../core/finishes'
 import type { ColorRef, FloorFinishKind } from '../../core/types'
 import { ColourRow, FinishTiles } from '../../hud/FinishPicker'
 import { NumberField, OptionGroup } from '../../hud/controls'
 import { formatPlatformHeight, stepPlatformHeight } from './platformGeometry'
 
-/** The kind of the next floor, each tile in its own natural colour (a new floor takes the kind in that colour). */
+/**
+ * The kind of the next floor, each tile in its own natural colour (a new floor takes the kind in that colour). v19: the
+ * ground finishes (SPEC v19 rule 5) follow under their own heading, "Ground".
+ */
 export function KindTiles({ value, onChange }: { value: FloorFinishKind; onChange: (kind: FloorFinishKind) => void }) {
-  return (
+  const tiles = (label: string, kinds: readonly FloorFinishKind[]) => (
     <FinishTiles
+      label={label}
       family="floor"
-      kinds={FLOOR_FINISH_KINDS}
+      kinds={kinds}
       kind={value}
       color={NATURAL.floor[value]}
       colorFor={(kind) => NATURAL.floor[kind as FloorFinishKind]}
       onKind={(kind) => onChange(kind as FloorFinishKind)}
     />
+  )
+  return (
+    <>
+      {tiles('Finish', FLOOR_FINISH_KINDS)}
+      {tiles('Ground', GROUND_FINISH_KINDS)}
+    </>
   )
 }
 

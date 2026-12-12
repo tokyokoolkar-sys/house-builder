@@ -2,7 +2,6 @@
 // travels once, and shapes on copied walls survive the clipboard.
 import { describe, expect, it } from 'vitest'
 import { copyText, parseClip } from '../../core/clipboard'
-import { LOT_HALF } from '../../core/constants'
 import { extractGroup, insertClip } from '../../core/group'
 import { stackTop } from '../../core/levels'
 import { parseDoc } from '../../core/save'
@@ -11,6 +10,7 @@ import type { HouseDoc, Id, Selection } from '../../core/types'
 import { docWith } from '../walls/testDocs'
 import { followWall, type Attached } from './attach'
 import { newShape } from './shapeRules'
+import { LOT_MAX } from '../../core/constants'
 
 function houseWithHole(): HouseDoc {
   const doc = docWith({ w: [0, 0, 6, 0] })
@@ -105,7 +105,9 @@ describe('review fixes (2026-12-09)', () => {
     const read = parseDoc(JSON.stringify(doc))
     if (read instanceof Error) throw read
     expect(read.shapes.s.attach!.offset).toBe(6)
-    expect(read.shapes.f.at.x).toBe(LOT_HALF)
+    // v19: the lot grows to fit (SPEC v19 rule 4), up to the 60 m lot, and a centre past that is pulled onto it.
+    expect(read.shapes.f.at.x).toBe(LOT_MAX / 2)
+    expect(read.lot.w).toBe(LOT_MAX)
     expect(read.shapes.f.lift).toBe(0)
     expect(read.shapes.g.lift).toBe(stackTop(read))
   })

@@ -5,7 +5,7 @@ import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
-import { clampToLot } from '../../core/snap'
+import { clampToLot } from '../../core/lot'
 import { IDENTITY, type Clip } from '../../core/group'
 import { usePlacing } from '../../core/groupActions'
 import { bottomOf, levelBase, useActiveLevel, wallTop } from '../../core/levels'
@@ -14,7 +14,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { GroupGhost } from '../../scene/GroupGhost'
-import { handleColor } from '../../scene/handleLook'
+import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { cutHeight, useCutStore } from './cutStore'
 import { wallGrid } from './drawing'
@@ -147,8 +147,8 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
     if (!mesh) return
     // How far in front of the camera, and what a metre there covers on screen.
     const depth = -seen.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse).z
-    const pixelsPerMetre = (camera.projectionMatrix.elements[5] * size.height) / 2 / Math.max(depth, 1e-3)
-    mesh.scale.setScalar(DOT_PX / pixelsPerMetre)
+    const metre = pixelsPerMetre(camera, size.height, depth)
+    mesh.scale.setScalar(DOT_PX / metre)
   })
 
   // Unmounting (deselect, leaving edit mode, another level) abandons a drag.
@@ -213,6 +213,7 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
     // Shift or not, the nearest grid point, or an object caught: with several walls here there is no ray to lock to.
     // The walls that move with the point never catch it (SPEC v11 rule 2).
     const next = clampToLot(
+      current.doc,
       snapPlanPoint({
         point: candidate,
         y: base + top,

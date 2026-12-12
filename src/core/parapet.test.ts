@@ -53,8 +53,13 @@ describe("a railing's base on load", () => {
     expect(parseDoc(withBase(RAILING_BASE_MAX(height())))).not.toBeInstanceOf(Error)
   })
 
-  it('is refused above that, and below 0', () => {
-    expect(parseDoc(withBase(RAILING_BASE_MAX(height()) + 0.01))).toBeInstanceOf(Error)
+  it('is pulled in to that bound above it (v19), as a height is', () => {
+    const read = parseDoc(withBase(RAILING_BASE_MAX(height()) + 0.01))
+    if (read instanceof Error) throw read
+    expect(read.railings[parapetHouse().parapets[0].id].base).toBe(RAILING_BASE_MAX(height()))
+  })
+
+  it('is refused below 0', () => {
     expect(parseDoc(withBase(-0.01))).toBeInstanceOf(Error)
   })
 

@@ -53,7 +53,7 @@ export function StairTool() {
       if (event.delta > CLICK_SLOP_PX) return
       if (!foot) {
         lastDir.current = 0
-        setFoot(snapStairFoot(point))
+        setFoot(snapStairFoot(useHouse.getState().doc, point))
         return
       }
       // From the click's own point, not the ghost, which is a frame behind.
@@ -89,7 +89,7 @@ export function StairTool() {
       const shownAs = fitted ?? { at: foot, width }
       next = { at: shownAs.at, dir: lastDir.current, width: shownAs.width }
     } else if (point) {
-      next = { at: snapStairFoot(point), dir: null, width }
+      next = { at: snapStairFoot(useHouse.getState().doc, point), dir: null, width }
     }
     const last = shown.current
     if (

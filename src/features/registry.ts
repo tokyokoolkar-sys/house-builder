@@ -10,6 +10,7 @@ import { repeatFeature } from './repeat'
 import { roofsFeature } from './roofs'
 import { roomsFeature } from './rooms'
 import { shapesFeature } from './shapes'
+import { siteFeature } from './site'
 import { snappingFeature } from './snapping'
 import { stairsFeature } from './stairs'
 import { voidsFeature } from './voids'
@@ -32,5 +33,7 @@ export const features: readonly FeatureDef[] = [
   snappingFeature,
   // v18: the furniture tool's button comes before Measure, which stays last.
   furnitureFeature,
+  // v19: the site tool's button comes after Furniture, before Measure.
+  siteFeature,
   measureFeature,
 ]

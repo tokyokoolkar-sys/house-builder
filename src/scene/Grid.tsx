@@ -1,28 +1,30 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { BufferAttribute, BufferGeometry, type Group } from 'three'
-import { GRID_Y, LOT_HALF } from '../core/constants'
+import { GRID_Y } from '../core/constants'
+import { lotHalf } from '../core/lot'
 import { activeLevel } from '../core/levels'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { levelFollowStep } from './cameraMove'
 import { gridLines } from './gridLines'
 
-/** Lines across the lot in both directions, every `step` metres, leaving out those every `skip`. */
-function gridGeometry(step: number, skip?: number): BufferGeometry {
+/** Lines across the lot in both directions, every `step` metres, leaving out those every `skip`; the lot is `hx` by `hz` each way. */
+function gridGeometry(hx: number, hz: number, step: number, skip?: number): BufferGeometry {
   // Lines sit at GRID_Y above the group's origin, which glides to the active level's floor.
   const points: number[] = []
-  for (const v of gridLines(step, skip)) {
-    points.push(v, GRID_Y, -LOT_HALF, v, GRID_Y, LOT_HALF)
-    points.push(-LOT_HALF, GRID_Y, v, LOT_HALF, GRID_Y, v)
-  }
+  for (const x of gridLines(hx, step, skip)) points.push(x, GRID_Y, -hz, x, GRID_Y, hz)
+  for (const z of gridLines(hz, step, skip)) points.push(-hx, GRID_Y, z, hx, GRID_Y, z)
   return new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(points), 3))
 }
 
 const noRaycast = () => null
 
 function Lines({ step, skip, opacity }: { step: number; skip?: number; opacity: number }) {
-  const geometry = useMemo(() => gridGeometry(step, skip), [step, skip])
+  // v19: across the doc's lot.
+  const hx = useHouse((s) => lotHalf(s.doc).x)
+  const hz = useHouse((s) => lotHalf(s.doc).z)
+  const geometry = useMemo(() => gridGeometry(hx, hz, step, skip), [hx, hz, step, skip])
   // A new grid size builds new lines; the old ones would stay on the GPU.
   useEffect(() => () => geometry.dispose(), [geometry])
   return (

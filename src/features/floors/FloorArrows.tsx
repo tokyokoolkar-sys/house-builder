@@ -11,6 +11,7 @@ import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { formatMetres } from '../walls/label'
 import { editFloorHeight, floorCentre } from './floorEdit'
+import { floorOutline } from './floorOutline'
 
 const GHOST_OPACITY = 0.35
 const noRaycast = () => null
@@ -19,11 +20,11 @@ const noRaycast = () => null
 function Ghost({ floor, height }: { floor: FloorShape; height: number }) {
   const geometry = useMemo(() => {
     // A shape lies in x, y; turned flat (x, y, z) -> (x, z, -y), so its y is minus the floor's z.
-    const shape = new Shape(floor.nodes.map(({ x, z }) => new Vector2(x, -z)))
+    const shape = new Shape(floorOutline(floor).map(({ x, z }) => new Vector2(x, -z)))
     const solid = new ExtrudeGeometry(shape, { depth: Math.max(height, 1e-3), bevelEnabled: false })
     solid.rotateX(-Math.PI / 2)
     return solid
-  }, [floor.nodes, height])
+  }, [floor, height])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh geometry={geometry} renderOrder={9} raycast={noRaycast}>

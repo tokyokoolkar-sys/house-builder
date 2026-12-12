@@ -62,7 +62,7 @@ export function dragStairTo(point: Vec2, snap?: StairSnap): void {
   const { drag } = useStairDrag.getState()
   // A side arrow's preview is not a move: the pointer over the stair's body must not drag it.
   if (!drag || drag.widening) return
-  const grid = snapStairFoot({ x: point.x + drag.grip.offset.x, z: point.z + drag.grip.offset.z })
+  const grid = snapStairFoot(useHouse.getState().doc, { x: point.x + drag.grip.offset.x, z: point.z + drag.grip.offset.z })
   const doc = useHouse.getState().doc
   const width = doc.stairs[drag.stair.id]?.width ?? drag.stair.width
   let at = grid

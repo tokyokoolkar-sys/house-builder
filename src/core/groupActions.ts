@@ -1,5 +1,6 @@
 // The group's actions (SPEC v8 Q13–Q18), shared by the gizmo, the group card and the clipboard.
 import { create } from 'zustand'
+import { floorOutline } from '../features/floors/floorOutline'
 import { furnitureCorners } from '../features/furniture/furniturePose'
 import { shapePlanCorners } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
@@ -26,7 +27,7 @@ function stairCorners(clip: Clip, stair: Stair): Vec2[] {
 export function clipPoints(clip: Clip): Vec2[] {
   return [
     ...clip.walls.flatMap((wall) => polyline(wall)),
-    ...clip.floors.flatMap((f) => f.nodes),
+    ...clip.floors.flatMap((f) => floorOutline(f)),
     ...clip.voids.flatMap((v) => v.nodes),
     ...clip.roofs.flatMap((r) => r.nodes),
     ...clip.columns.map((c) => c.at),
