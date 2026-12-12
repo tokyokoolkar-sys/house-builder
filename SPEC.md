@@ -880,6 +880,7 @@ Words: a **railing** is a placed object: a line of posts and rail, glass, or a l
 18. Openings, cuts, finishes and bands work on the raised part; an opening may be placed in it (its top must stay under the wall's top there).
 19. The roof stops drawing its own gable/shed end triangle exactly where an "up to roof" wall runs along that end; elsewhere the triangle stays.
 20. The walker, Measure, Plan and Elevation take the raised wall as drawn.
+21. **Flat roofs are walkable** (added after review): a flat roof's top is a walker surface over its outline as drawn, cut as the screen cuts it; pitched roofs are never stood on and stop the walker (read in 0.25 m squares under the roof). Walk mode still starts where the user clicks, on the clicked surface.
 
 ### Checks for v15 (done criteria, on a copy of the user's house)
 
