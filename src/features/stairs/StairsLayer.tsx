@@ -1,4 +1,5 @@
 // Renders the stairs and whichever controller the active tool needs.
+import { useIsUnhandled } from '../../core/visibility'
 import { useEffect } from 'react'
 import { useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -23,7 +24,8 @@ function SelectedStair() {
   const stair = useHouse((s) => (id ? s.doc.stairs[id] : undefined))
   // Build mode's handles (SPEC v9 Q4). A stair turns by the card row's ↺ ↻, R and Shift+R, and edit mode's ring.
   const editing = useEditing()
-  if (!stair || editing) return null
+  const unhandled = useIsUnhandled('stair', stair)
+  if (!stair || editing || unhandled) return null
   return <StairArrows key={stair.id} stair={stair} />
 }
 

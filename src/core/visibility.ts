@@ -3,7 +3,7 @@
 // use them); this file holds the commits, the keys' and cards' actions, the list, and the selection filter.
 import { useView } from './view'
 import { useHouse } from './store'
-import { bucket, isHidden, KINDS, levelOf, repeatOf, selectableIn, selectionFlag, things, type Flag, type Flagged, type VisKind } from './lockFlags'
+import { bucket, isHidden, isLocked, KINDS, levelOf, repeatOf, selectableIn, selectionFlag, things, type Flag, type Flagged, type VisKind } from './lockFlags'
 import type { FreeShape, HouseDoc, Id, Opening, Selection } from './types'
 import { setSelectableFilter, useUI } from './ui'
 import { virtualOf } from './virtual'
@@ -65,6 +65,10 @@ export const toggleHidden = (): void => toggleFlag('hidden')
 
 /** L: locks the selection, or unlocks it when all of it is already locked. */
 export const toggleLocked = (): void => toggleFlag('locked')
+
+/** For a handle or arrow layer: whether the object it would handle is hidden or locked. Such an object draws no handles and offers no drag. */
+export const useIsUnhandled = (kind: VisKind, thing: Flagged | undefined): boolean =>
+  useView((view) => thing !== undefined && (isHidden(view, kind, thing) || isLocked(view, kind, thing)))
 
 /** Whether this selection names a hidden object (the same reading toggleHidden makes). */
 export const selectionHidden = (one: Selection): boolean => selectionFlag(useHouse.getState().doc, one, 'hidden')

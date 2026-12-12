@@ -1,4 +1,5 @@
 // Renders the shapes, the handles of a selected one under the select tool, and the shape tool while it is active.
+import { useIsUnhandled } from '../../core/visibility'
 import { useEffect } from 'react'
 import { loadManifold } from '../../core/csg'
 import { useHouse } from '../../core/store'
@@ -35,7 +36,8 @@ function SelectedShape() {
   const shape = useHouse((s) => (id ? s.doc.shapes[id] : undefined))
   const editing = useEditing()
   useEffect(() => () => endShapeDrag(false), [id, editing])
-  if (!shape) return null
+  const unhandled = useIsUnhandled('shape', shape)
+  if (!shape || unhandled) return null
   return editing ? <ShapeRings key={shape.id} shape={shape} /> : <ShapeArrows key={shape.id} shape={shape} />
 }
 

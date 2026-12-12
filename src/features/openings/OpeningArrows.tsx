@@ -1,6 +1,7 @@
 // The selected opening's two arrows (SPEC v7 Q2): up at the middle of its head (the height; the sill stays) and,
 // for glass and bare holes, down at the middle of its sill (the sill; the head stays). They sit a hair in front
 // of the wall's left face. The side handles stay as they are. The drag shows through the resize preview.
+import { useIsUnhandled } from '../../core/visibility'
 import { OPENING_MIN_SIZE } from '../../core/constants'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -94,7 +95,8 @@ export function OpeningArrows() {
   const active = useUI((s) => (wall ? s.activeLevelId === wall.levelId : false))
   const cutHeight = useWallCutHeight(opening?.wallId ?? '')
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
-  if (!opening || !wall || !active || moving || hiddenByCut(opening, cutHeight)) return null
+  const unhandled = useIsUnhandled('opening', opening)
+  if (!opening || !wall || !active || moving || unhandled || hiddenByCut(opening, cutHeight)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Arrows key={opening.id} opening={opening} wall={wall} />
 }
