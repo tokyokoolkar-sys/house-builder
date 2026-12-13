@@ -160,7 +160,7 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - The user's rule (2026-12-13): where the builder can't draw the house as its facts and drawings show, add it to the tool. The line drawn: building elements shown in the drawings get built, with new features where needed; furnishings and moving parts (the metal curtain, the lift car, cars, the water) do not.
 - A trial house showed the open court, lawn upstairs, the 3.5 m U stair and the 5 m garage door already work. Three features: rectangular glass blocks with a joint (24b), a wall that hangs (24c), a clear glass floor (24d).
 - Levels 3.3 / 3.3 / 3.9 put floors at 0, 3.5, 7.0 and the stack top at 10.9, so the screen is one ground wall from 2.3 to 10.9 (`heightTo` the top level).
-- The rest room between floors is not a fourth level (it would become the first floor's "level above" and stop the main stair); tried on the stair's half landing, else reported as a gap.
+- No rest room between floors: ArchDaily's large section shows three clean storeys; the "rest room" read from Dezeen's small section is the first-floor WC beside the lift. (A fourth level there would also have stopped the main stair.)
 - Hanging threshold 1.8 m (= the walker's height), so "the walker passes under", "dashed in Plan" and "bounds no room" agree; every wall saved today stays below it.
 - The reader pulls a too-high wall base in for every save version rather than refusing it.
 - 24a merges to a `v24` branch; main is pushed only when 24b-24d are in, so a half-finished glass floor never reaches the demo.
