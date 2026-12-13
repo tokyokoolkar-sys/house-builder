@@ -102,3 +102,16 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - Scale corrections (advisor): my first "group slide" and "turn" figures were not real commits; replaced by `moveGroup` timed on a temporary production build with a window hook (built to dist-timing, served on 5211, both deleted; main.tsx restored). Synthetic drags need `setPointerCapture` stubbed (NotFoundError for a made-up pointer id).
 - Nit, logged (advisor): `setLevelHeight` carries parapets roof by roof; a railing inside two flat roofs whose tops differ by exactly the change would move twice. Collect the ids before moving. Not fixed in v20.
 - I told the user one finger turns the camera in Orbit; wrong. `touches` is `{TWO: DOLLY_PAN}` with no ONE, so one finger moves nothing and a tablet cannot turn Orbit at all today.
+
+## v20 touch (2026-12-13)
+- The reviewer (Opus) stopped at its turn limit before reporting; on a follow-up it reported 6 findings, none of them a mouse-only or pen-only change. The fix pass G2 covered them plus the advisor's: picked-node leak, pinch-select guard, furniture ghost, double-tap scope, one-finger gate target, Turn button, HUD touch-action.
+- The scripted touch run needed care: synthetic pointers fire no click (dispatch one), setPointerCapture throws for made-up ids (stub it), damping keeps the camera moving after a drag (wait for it to settle before measuring), and setting the furniture tool's piece before the tool mounts is reset by the tool.
+- The terminal panel caps one session at 6 tabs; close finished worker tabs before launching more.
+
+## End list for the user (tablet), v20
+- Touch feel: tap tolerance (10 px), double-size handles and dots, double-tap timing (500 ms, 24 px).
+- One finger turns Orbit; two fingers zoom and pan; Plan and Elevation box select by one finger.
+- Done / Back / Cancel / Turn buttons and the Add / Pick toggles.
+- Tap a point in edit mode, then Delete.
+- Long press does nothing; the page does not zoom or scroll.
+- Speed of the 40-room house on the tablet.

@@ -1113,6 +1113,30 @@ Scope: tablets of 768 px and wider, finger only. A finger is a pointer event wit
 
 Tests use synthetic PointerEvents with `pointerType: 'touch'`. A made-up pointer id makes `setPointerCapture` throw (NotFoundError), so tests stub it.
 
+### 20c as built (2026-12-13)
+
+- `clickSlop()` takes no argument; it reads the `lastPointer` store, which a capturing `pointerdown` listener on the window sets before any other handler runs (`core/pointer.ts`).
+- Draft buttons: Done, Back and Cancel are shown for wall, floor, roof, shape, railing and measure. The Room tool has none, since it draws by dragging. With the floor tool the row shows the whole time, voids included.
+- **Turn** (R) is added for opening, furniture, roof, wall and room; the advisor found that R had no touch path. Copy, paste and select-all stay keyboard-only (deferred).
+- Add is on the selection card, the group card and the Select hint card; Pick is in Paint. Each reads "key held or toggle on" at its own sites only.
+- A finger's picked node clears when a mouse or pen presses, or when the selection moves to another object.
+- One capturing `click` guard on the canvas wrapper stops a finger's click after a two-finger touch (`scene/fingerGuards.ts`), instead of patching each object's select click.
+- Double-taps pair only taps on the canvas. A finger finishes a railing by `doubleTap` alone; a mouse by `detail >= 2`, as before.
+- One finger turns Orbit only for a press whose target is the canvas itself.
+- Known gaps, left as they are:
+  - A pinch while a group is being placed moves no camera, since the placing layer takes every press; nothing is placed.
+  - The finger left down after a pinch begun on empty ground in Orbit may turn the view (three's OrbitControls re-reads `touches.ONE`).
+  - Typed sizes, Shift-constrain while drawing, the fine arrow step and tooltips are deferred.
+- Verified by script on 5202 (synthetic touch pointer events with a click dispatched after each release, and the doc checked after each step):
+  - four floor taps and Done make one floor;
+  - a pinch mid-draft adds no point;
+  - a tap with no move before it places a furniture piece and a door;
+  - one finger on a wall selects it and leaves the camera still;
+  - a finger drag on a selected wall moves it, with the camera still;
+  - Add, then two taps, selects two walls;
+  - one finger on empty ground in Orbit with Select turns the view; with the Floor tool it moves nothing; mouse drags never do.
+- Not verified on a real tablet: feel, speed, double-tap and long-press behaviour, iOS. These are on the user's end list.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).

@@ -93,7 +93,7 @@ The user's own standing choices for the run:
 
 ## v20 (advisor, for the user, 2026-12-13)
 - Parapets first, as their own track: a parapet stands on the slab's drawn edge; it follows its roof's top. Widened after the first build: any railing at the roof's top, on or inside its drawn outline, is its parapet. The drop is read outside the slab's visible rim, so roofs on walls up to 0.3 m thick find their free edges.
-- Scale: numbers before code. Budget: load <= 3 s, commit <= 100 ms, drag frame <= 33 ms. Measured on a 40-room house: everything inside, so no scale code. The heaviest drag measured (a 244-object Ctrl+A slide, dev build) peaks at 33 ms. Tablet speed goes on the user's end list.
+- Scale: numbers before code. Budget: load <= 3 s, commit <= 100 ms, drag frame <= 33 ms. Measured on a 40-room house: everything inside, so no scale code. The heaviest commit measured, moving 240 objects at once, takes 34-57 ms on a production build. Tablet speed goes on the user's end list.
 - Touch: tablets >= 768 px, finger only, no phones. Mouse behaviour unchanged; branch on pointerType.
   - Buttons Done, Back and Cancel show whenever a drawing tool is armed, for everyone; mouse gestures unchanged. Cancel while placing. The selection card already has Delete, Duplicate and Rotate.
   - Sticky toggles: Add (Shift, at the two selection sites only) and Pick (Alt, paint). No "No snap": snapping has its switch already.
