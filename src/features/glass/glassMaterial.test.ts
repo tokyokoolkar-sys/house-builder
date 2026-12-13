@@ -6,7 +6,7 @@ import type { Glass } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { glassCacheSize, glassMaterial, isClearGlass, siteGlass } from './glassMaterial'
 import { glassOfItem } from './glassModel'
-import { PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture } from './patterns'
+import { blockTexture, PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture } from './patterns'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
 
 const glass = (patch: Partial<Glass> = {}): Glass => ({ ...DEFAULT_GLASS, ...patch })
@@ -116,5 +116,30 @@ describe('nothing grows (SPEC v21 rule R7)', () => {
     // The two ribbed values share their size, so their map.
     expect(end.textures - start.textures).toBe(1)
     expect(glassMaterial(values[0]).normalMap).toBe(glassMaterial(values[1]).normalMap)
+  })
+})
+
+describe('block glass (SPEC v24 G1, G3)', () => {
+  const block = { w: 0.235, h: 0.05, joint: 0.006 }
+
+  it('a block grid repeats one block and its joint per tile, sharing its map with the same block', () => {
+    const m = glassMaterial(glass({ pattern: 'blocks', size: 0.19, tint: 'clear', roughness: 0.2, block }))
+    const map = m.normalMap!
+    expect(map.repeat.x).toBeCloseTo(1 / 0.241, 9)
+    expect(map.repeat.y).toBeCloseTo(1 / 0.056, 9)
+    expect(map.source).toBe(blockTexture(0.006 / 0.241, 0.006 / 0.056, 0.056 / 0.241).source)
+    expect(glassMaterial(glass({ pattern: 'blocks', size: 0.19, tint: 'clear', roughness: 0.2, block: { ...block } }))).toBe(m)
+    expect(glassMaterial(glass({ pattern: 'blocks', size: 0.19, tint: 'clear', roughness: 0.2, block: { ...block, joint: 0.004 } }))).not.toBe(m)
+  })
+
+  it('a glass without a block draws exactly as before: the square tile of its size', () => {
+    const m = glassMaterial(glass({ pattern: 'blocks', size: 0.19, tint: 'clear', roughness: 0.2 }))
+    expect(m.normalMap!.repeat.x).toBeCloseTo(1 / 0.19, 9)
+    expect(m.normalMap!.repeat.y).toBeCloseTo(1 / 0.19, 9)
+    expect(m.normalMap!.source).toBe(patternTexture('blocks').source)
+  })
+
+  it('a block on another pattern draws nothing: its material is the ribs glass of the same size', () => {
+    expect(glassMaterial(glass({ pattern: 'ribs', size: 0.04, block }))).toBe(glassMaterial(glass({ pattern: 'ribs', size: 0.04 })))
   })
 })

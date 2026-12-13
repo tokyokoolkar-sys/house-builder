@@ -4,7 +4,7 @@ import { MeshPhysicalMaterial, type Material, type Texture } from 'three'
 import type { Look } from '../../core/look'
 import type { Glass } from '../../core/types'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
-import { PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture, patternTextureCount, type DrawnPattern } from './patterns'
+import { blockKey, blockTexture, PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture, patternTextureCount, type DrawnPattern } from './patterns'
 
 /** at most this rough, unpatterned glass stays on the clear path (SPEC v21 rule R3) */
 export const CLEAR_ROUGHNESS_MAX = 0.3
@@ -15,8 +15,19 @@ const IOR = 1.5
 /** The clear path (rule R3): no pattern, and smooth enough. Anything else is drawn through the transmission pass (R4). */
 export const isClearGlass = (glass: Glass) => glass.pattern === 'none' && glass.roughness <= CLEAR_ROUGHNESS_MAX
 
-/** The key a glass value shares its material under. Without a pattern the size draws nothing, so it is left out. */
-const keyOf = ({ pattern, size, tint, roughness }: Glass) => `${pattern}:${pattern === 'none' ? '-' : size}:${tint}:${roughness}`
+/** v24 (SPEC v24 G1): the block grid a glass draws, if it has one: only the Blocks pattern reads it. */
+const blockOf = (glass: Glass) => (glass.pattern === 'blocks' ? glass.block : undefined)
+
+/**
+ * The key a glass value shares its material under. Without a pattern the size draws nothing, so it is left out; a block
+ * grid (v24) is part of the key when it draws, and absent glass keys as before.
+ */
+const keyOf = (glass: Glass) => {
+  const { pattern, size, tint, roughness } = glass
+  const block = blockOf(glass)
+  const grid = block ? `:${block.w}x${block.h}+${block.joint}` : ''
+  return `${pattern}:${pattern === 'none' ? '-' : size}:${tint}:${roughness}${grid}`
+}
 
 const materials = new Map<string, MeshPhysicalMaterial>()
 /** a pattern's map at one size: a clone of the pattern's texture, sharing its image, with its own repeat */
@@ -29,6 +40,27 @@ function sizedTexture(pattern: DrawnPattern, size: number): Texture {
   if (!texture) {
     texture = patternTexture(pattern).clone()
     texture.repeat.set(1 / size, 1 / size)
+    texture.needsUpdate = true
+    sized.set(key, texture)
+  }
+  return texture
+}
+
+/**
+ * v24 (SPEC v24 G1, G2): a block grid's map, one tile to a block and its joint: the repeat is 1 / (w + joint) across and
+ * 1 / (h + joint) up, the tile's metres. Shared like sizedTexture, under the block's own key.
+ */
+function blockTextureSized(block: NonNullable<Glass['block']>): Texture {
+  const width = block.w + block.joint
+  const height = block.h + block.joint
+  const jointU = block.joint / width
+  const jointV = block.joint / height
+  const shape = height / width
+  const key = `${blockKey(jointU, jointV, shape)}:${width}:${height}`
+  let texture = sized.get(key)
+  if (!texture) {
+    texture = blockTexture(jointU, jointV, shape).clone()
+    texture.repeat.set(1 / width, 1 / height)
     texture.needsUpdate = true
     sized.set(key, texture)
   }
@@ -64,7 +96,8 @@ function makeGlass(glass: Glass): MeshPhysicalMaterial {
     transparent: false,
   })
   if (glass.pattern !== 'none') {
-    material.normalMap = sizedTexture(glass.pattern, glass.size)
+    const block = blockOf(glass)
+    material.normalMap = block ? blockTextureSized(block) : sizedTexture(glass.pattern, glass.size)
     const strength = PATTERN_STRENGTH[glass.pattern]
     material.normalScale.set(strength, strength)
   }
