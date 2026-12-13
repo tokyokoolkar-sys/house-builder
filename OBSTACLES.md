@@ -121,7 +121,6 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 
 ## Next brief (carried from v20)
 - G2's worker noted that the pinch click guard also stops a pinch's click from reaching page-level click listeners; check that no popover relies on an outside click to close.
-- A group slide refused at the lot's edge still shows no message.
 - The orthographic handle-size test agreed for v20 (extend selectedKinds.test.tsx) was never added, and T0 edited the handle-size sites.
 
 ## v21 measurements (2026-12-13, Chrome, RTX 3060 via ANGLE D3D11, 2560 x 1353 at dpr 1, dev build, the 40-room house, camera orbiting)
@@ -129,4 +128,10 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - Transmissive glass (MeshPhysicalMaterial, transmission 1) on the 18 glass meshes: CPU 7.3 ms (p95 9.2), GPU 6.05 ms (p95 8.1); draw calls 2,717. It is one extra scene pass, not one per pane: the same 2,717 with 1 pane or 18, and 1 pane costs CPU 6.3 ms. Half-resolution transmission: CPU 5.7 ms. Over the twice-Classic budget on its own, so glass does not use transmission.
 - An environment map on every material (RoomEnvironment through PMREM, as a stand-in for our own sky): CPU 3.0, GPU 3.93, about free. Reflective glass without transmission (physical, env reflections, opacity 0.35): CPU 4.0, GPU 3.95.
 - PMREM build: 212 ms the first time (shader compile), then 0.5 to 5.8 ms, so the environment can be rebuilt as the sun moves.
+
+## v21 foundation and carry (2026-12-13)
+- The "silent" lot-edge slide was my mistake: on the v19 house (30 x 40 lot, fence at x = 15) a real select-all drag of 3 m toward +x on main af02bac shows "Everything must stay on the lot" and commits nothing; track K found the same in code (the slide offset is never held to the lot) and pinned it with a test. The v19b "says nothing" note was wrong, or its cause has gone; nothing to fix.
+- The orthographic handle-size test was not written: `selectedKinds.test.tsx` never checked sizes (my brief's premise was wrong), and handle sizes are set per feature in frame loops. The ortho scale they all read (`pixelsPerMetre` equals the zoom) is pinned in `handleLook.test.ts`; an on-screen size test needs an R3F mount with an orthographic camera and stays a nit.
+- Pinch versus popovers: the popovers close on a document pointerdown, which the click guard never stops; pinned with a stand-in-document test (the components cannot mount in the node test environment).
+- Checked in Chrome on 5202 after merging F and K: the eleven fingerprints "same"; `?fps` shows the meter with a real GPU timer (Classic, idle Orbit: CPU 0.7 / 1.5 ms, GPU 2.4 / 4.3 ms); the Look switch is there, off.
 

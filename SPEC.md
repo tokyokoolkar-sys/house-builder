@@ -1163,6 +1163,8 @@ The user tests the visuals at the end; nothing here waits on their taste. Order:
 6. The pinch click guard (`scene/fingerGuards.ts`) stops a finger's click only on the canvas: a popover that closes on an outside click still closes when a finger taps outside it.
 7. A test pins handle sizes in an orthographic view (Plan and Elevation) for mouse and touch, extending `scene/selectedKinds.test.tsx`.
 
+As built: rule 5 already held (the refusal toasts "Everything must stay on the lot"; pinned by a test and checked by a real drag); rule 6 held (pinned with a stand-in document); rule 7 was not built, since that file never checked sizes; the ortho scale is pinned in `handleLook.test.ts`. Save v16 is written through one `docText` (autosave and export), which leaves the default glass and site out; the dormer's pane steppers read the new limits.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).

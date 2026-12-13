@@ -117,7 +117,7 @@ checks and were found by the user. So:
   butterfly), low walls (0.3 m up to the level height; the taller wall stays whole above), Niche and Shelf presets;
   mansard roofs (two slopes with a break); gable and shed dormers that shrink to fit where placed. Save v13.
 - **v18 built (2026-12-13):** furniture and fixtures (30 kinds at real sizes, wall and corner snapping, clearance zones with a Clearances switch, walker blocked by furniture), save v14.
-- **v20 done (2026-12-13):** parapets stand on the slab's edge, find free edges on walls up to 0.3 m thick, and follow their roof; scale measured on a 40-room house, all inside budget, so no code; touch for tablets (tap tolerance, double-size handles, Done/Back/Cancel/Turn buttons, Add and Pick toggles, one finger turns Orbit, a second finger cancels, tap a point then Delete). Still open: a group slide refused at the lot's edge shows no message.
+- **v20 done (2026-12-13):** parapets stand on the slab's edge, find free edges on walls up to 0.3 m thick, and follow their roof; scale measured on a 40-room house, all inside budget, so no code; touch for tablets (tap tolerance, double-size handles, Done/Back/Cancel/Turn buttons, Add and Pick toggles, one finger turns Orbit, a second finger cancels, tap a point then Delete).
 - **Next:** B visuals, then C presenting, then D the neighbourhood challenge (grill the advisor first); after all of them, the Optical Glass House reference build.
 
 ## Steps
