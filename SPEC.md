@@ -1241,6 +1241,13 @@ P4. A Projects menu in the action cluster: the list (name, last changed), open, 
 P5. Import opens the file as a NEW project (named from the file name) and leaves the current one untouched. Export is unchanged.
 P6. A full or blocked storage shows a message and leaves the house on screen and the stored copies intact. `?ref=` mode has no menu and writes nothing.
 
+### As built, 22a (2026-12-13)
+- Startup writes nothing, not even a rebuilt index (it is stored by the next list change or save). New projects write their key at once; project 1 on a first run is still written by its first autosave.
+- A switch (Open, New, Import, Delete of the open one, Duplicate of the open one) is refused while a save has failed ("Not switched: this project could not be saved. Export it first."); the house stays on screen and the next change or flush retries.
+- An index from a newer build (version > 1) is read for the rows this build understands and never written.
+- An unreadable house keeps every copy: a second, different unreadable text goes beside the first under `<copy key>:<time>`. If no copy can be stored, saving is held for that project (switching refused, delete allowed).
+- Delete checks the confirmed name and the last-project rule before switching.
+
 ### 22b: room names, areas, dimensions
 N1. A room name is a separate record pinned by a point (like RoomFinish, but naming never creates or pins a finish): `RoomLabel { id, levelId, at, name }`, save version +1; older saves load with none.
 N2. Area: the floor inside the wall faces, m^2 to one decimal. Name over area at the room's centre, Plan only.
