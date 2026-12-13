@@ -3,7 +3,7 @@
 // guide is drawn), and a footprint that the Select tool alone can pick. Under every other tool it takes no rays, so
 // drawing reaches the ground under it.
 import { Line } from '@react-three/drei'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh } from 'three'
 import { FLOOR_Y } from '../../core/constants'
 import type { Wall } from '../../core/types'
@@ -38,6 +38,8 @@ export function HangingOutline({ wall, selecting }: { wall: Wall; selecting: boo
     return [...ring, ring[0]].map((p) => [p.x, LIFT, p.z] as [number, number, number])
   }, [wall])
   const geometry = useMemo(() => footprintGeometry(wall), [wall])
+  // Freed when the wall changes or Plan lets go of it: R3F never disposes a geometry passed in as a prop.
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <>
       <Line points={points} color={LINE_COLOR} lineWidth={1.5} dashed dashSize={0.15} gapSize={0.1} depthTest={false} renderOrder={10} raycast={noRaycast} />
