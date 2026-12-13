@@ -1550,3 +1550,16 @@ Tests:
 - `stairProblem` gives the same answer for every existing stair; it only becomes more permissive (V17).
 - The v14 stair walk, all walk tests, and the whole suite stay green.
 - Intended behaviour changes, to be noted in OBSTACLES: block-glass doorways close (v21 house, OGH inner glass wall), and hole railings stop the walker.
+
+## R2: pitched roofs take the wall that holds each edge (advisor, for the user, 2026-12-13)
+
+Design note: scratchpad `design-r2.md` (senior, on 8b660f7). Rules:
+- P1. A pitched roof (gable, shed, butterfly, hip, mansard, cone) is built as today on its face outline: the drawn outline with each edge's line moved out by `outer - 0.075`, corners where neighbouring moved lines cross. When every move is under 1e-9 the face outline is `roof.nodes` itself (the same array), so every output stays byte-identical.
+- P2. `pitchedEdgeFaces(doc, roof)` gives each drawn edge `{ outer, inner }`: an edge under a wall of the level above keeps {0.075, 0.075} (checked first); else an edge held by walls (roof1's `holding` test) takes the wall with the largest outward face, `outer` = that face, `inner` = its other face; every other edge keeps {0.075, 0.075}. The flat-roof `edgeSupports` never reaches a pitched builder.
+- P3. One pitch per slope: each slope's underside passes through the outer top corner of its own wall, so the plane lifts by (outer - 0.075) * tan(pitch) at a held eave, and the ridge (or butterfly valley) moves to where the planes meet.
+- P4. Where neighbouring edge normals turn by less than 45 degrees, both edges take the larger move.
+- P5. Gable, shed and butterfly end pieces take the holding wall's inner face too: as thick as the wall below, flush both sides.
+- P6. A cone takes the largest `outer` of its arcs (one circle).
+- P7. Curved edges of a hip or mansard keep 0.075 (end list) unless the code already handles them through `onArc`.
+- P8. A face outline whose skeleton fails falls back to today's roof (warnOnce). Dormers are never deleted by a wall edit; a dormer that no longer fits behaves as an unfit dormer does today.
+- Must not change: with every edge at 0.075 the output is byte-identical (gableGolden, dormer snapshot, the T0 baseline); no reference house changes (all 8 pitched roofs resolve to 0.075).

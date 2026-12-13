@@ -182,3 +182,9 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - (advisor, for the user) A pitched edge with no wall under it keeps 0.075 m for now; pitched roofs on walls of other thicknesses and the roof snap to wall faces are fixed next (R2, R3).
 - Roof points catch a wall's centre line along its whole run; only the outer face of a wall with an outside is offered, and only to a pointer beyond it (advisor, for the user, 2026-12-13). Why: the snap reach is wider than a wall, so a face catch from inside the room put roof points 7.5 cm off the line edgeSupports reads.
 
+## R2 pitched roofs on walls of any thickness (advisor, for the user, 2026-12-13)
+- Pitched edges take the outer face of the wall that holds them; an edge with no wall keeps 0.075 (the drawn line + half a plain wall), unlike flat roofs. Why: pitched eaves are meant to sit on walls; dropping an open eave to the line would change porches.
+- An upstairs wall over a held edge wins: that edge stays 0.075, so a pitched roof never reaches further into the room above than today.
+- The plane lifts with the wall face (the senior measured that keeping it z-fights at 0.30 and lets the wall through at 0.40+).
+- Mixed eaves keep one pitch; the ridge moves toward the thicker wall and rises.
+- Gable end pieces take the holding wall's inner face, so they are as thick as the wall below.
