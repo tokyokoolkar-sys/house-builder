@@ -1,9 +1,9 @@
 // A void's railing, and v12 a stair hole's, as plain numbers: which stretches of its edges are open, and the posts, rail
 // and glass along them. Pure, tested.
-import { WALL_THICKNESS } from '../../core/constants'
+import { STAIR_SPIRAL_STEP, WALL_THICKNESS } from '../../core/constants'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
-import { stairArrival, stairFootprint, stairPlan, stairPoint } from '../../core/stairs'
+import { stairArrival, stairDirection, stairFootprint, stairPlan, stairPoint } from '../../core/stairs'
 import type { HouseDoc, Stair, Vec2, Void, Wall } from '../../core/types'
 import { isHidden } from '../../core/lockFlags'
 import { wallReach } from '../../core/wallFaces'
@@ -179,13 +179,15 @@ export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
   const beyond = beyondWalls([...walls, ...wallsOnLevel(doc, stair.levelId)])
   // v25 (V25): a stair standing on the level above takes the stretch of the hole's edge along its foot, so no
   // railing crosses where one steps onto it; the rest of the hole keeps its railing, even under that stair.
-  const feet = Object.values(doc.stairs)
-    .filter((other) => other.levelId === above.id && !isHidden(doc, 'stair', other))
-    .flatMap((other) => stairFoot(other, stairRise(doc, other)))
+  // v26: a spiral, which has no flight, takes the stretch under its first tread instead.
+  const upstairs = Object.values(doc.stairs).filter((other) => other.levelId === above.id && !isHidden(doc, 'stair', other))
+  const feet = upstairs.flatMap((other) => stairFoot(other, stairRise(doc, other)))
+  const treads = upstairs.flatMap((other) => firstTread(other, stairRise(doc, other)))
   return railingRuns(nodes, walls)
     .filter((run) => !onEdges(run, arrival))
     .flatMap((run) => guarded(run, nodes, floor, open, beyond))
     .flatMap((run) => offFeet(run, feet))
+    .flatMap((run) => offTreads(run, treads))
 }
 
 /** Within this of a foot edge's line, a run lies along it. */
@@ -214,7 +216,14 @@ export function offFeet(run: Run, feet: readonly [Vec2, Vec2][]): Run[] {
     .map(([p, q]): [number, number] => [Math.min(along(p), along(q)), Math.max(along(p), along(q))])
     .filter(([s, t]) => t > 0 && s < length)
     .sort((p, q) => p[0] - q[0])
+  return without(run, taken)
+}
+
+/** The parts of a run left once these stretches of it ([from, to] along it, in order) are taken out; parts shorter than a post are dropped. */
+function without(run: Run, taken: readonly [number, number][]): Run[] {
   if (taken.length === 0) return [run]
+  const [a, b] = run
+  const length = distance(a, b)
   const parts: [number, number][] = []
   let from = 0
   for (const [s, t] of taken) {
@@ -225,6 +234,82 @@ export function offFeet(run: Run, feet: readonly [Vec2, Vec2][]): Run[] {
   return parts
     .filter(([s, t]) => t - s > POST_SIZE)
     .map(([s, t]): Run => [s <= 0 ? a : pointAlong(a, b, s), t >= length ? b : pointAlong(a, b, t)])
+}
+
+/**
+ * v26: a spiral's first tread on plan, as SpiralParts draws it: the ring between the post and the outer radius, over
+ * STAIR_SPIRAL_STEP centred on the tread's angle, in the stair's own frame (f the way it faces, s to its right).
+ */
+interface Tread {
+  stair: Pick<Stair, 'at' | 'dir'>
+  post: number
+  radius: number
+  angle: number
+}
+
+/** A spiral's first tread; none for a stair with flights, whose foot edge stairFoot gives. */
+function firstTread(stair: Stair, height: number): Tread[] {
+  const spiral = stairPlan(stair, height).spiral
+  const first = spiral?.treads[0]
+  return spiral && first ? [{ stair, post: spiral.post, radius: spiral.radius, angle: first.angle }] : []
+}
+
+/** The ts along a line p0 + u t (u a unit step) where |p| <= r, or null where it never comes that close. */
+function withinCircle(p0: { f: number; s: number }, u: { f: number; s: number }, r: number): [number, number] | null {
+  const b = p0.f * u.f + p0.s * u.s
+  const c = p0.f * p0.f + p0.s * p0.s - r * r
+  const d = b * b - c
+  if (d <= 0) return null
+  return [-b - Math.sqrt(d), -b + Math.sqrt(d)]
+}
+
+/** The ts where g0 + g1 t >= 0. */
+function nonNegative(g0: number, g1: number): [number, number] | null {
+  if (Math.abs(g1) < 1e-12) return g0 >= 0 ? [-Infinity, Infinity] : null
+  const t = -g0 / g1
+  return g1 > 0 ? [t, Infinity] : [-Infinity, t]
+}
+
+/** The stretch of a run, [from, to] along it, that lies under this tread (the ring sector is convex but for its post). */
+function underTread(run: Run, tread: Tread): [number, number][] {
+  const [a, b] = run
+  const length = distance(a, b)
+  // Into the stair's frame: a turn, so the run stays a straight line at the same speed.
+  const along = stairDirection(tread.stair.dir)
+  const right = { x: -along.z, z: along.x }
+  const local = (p: Vec2) => {
+    const d = { x: p.x - tread.stair.at.x, z: p.z - tread.stair.at.z }
+    return { f: d.x * along.x + d.z * along.z, s: d.x * right.x + d.z * right.z }
+  }
+  const p0 = local(a)
+  const p1 = local(b)
+  const u = { f: (p1.f - p0.f) / length, s: (p1.s - p0.s) / length }
+  const half = STAIR_SPIRAL_STEP / 2
+  // Inside the wedge: left of its first side and right of its second (the angle grows from +f towards +s).
+  const [c1, s1] = [Math.cos(tread.angle - half), Math.sin(tread.angle - half)]
+  const [c2, s2] = [Math.cos(tread.angle + half), Math.sin(tread.angle + half)]
+  const limits = [
+    withinCircle(p0, u, tread.radius),
+    nonNegative(c1 * p0.s - s1 * p0.f, c1 * u.s - s1 * u.f),
+    nonNegative(p0.f * s2 - p0.s * c2, u.f * s2 - u.s * c2),
+  ]
+  let [from, to] = [0, length]
+  for (const limit of limits) {
+    if (!limit) return []
+    ;[from, to] = [Math.max(from, limit[0]), Math.min(to, limit[1])]
+  }
+  if (to <= from) return []
+  // Less the post, which the tread does not cover.
+  const post = withinCircle(p0, u, tread.post)
+  if (!post || post[1] <= from || post[0] >= to) return [[from, to]]
+  return ([[from, post[0]], [post[1], to]] as [number, number][]).filter(([s, t]) => t > s)
+}
+
+/** v26: the parts of a run left once the stretches under each spiral's first tread upstairs are taken out. */
+function offTreads(run: Run, treads: readonly Tread[]): Run[] {
+  if (treads.length === 0 || distance(run[0], run[1]) === 0) return [run]
+  const taken = treads.flatMap((tread) => underTread(run, tread)).sort((p, q) => p[0] - q[0])
+  return without(run, taken)
 }
 
 /** A box lying along a run: its middle, its length, and the turn about y that points it there. */

@@ -368,3 +368,54 @@ describe('stairRuns: a stair standing on the hole (v25 V25)', () => {
     expect(stairRuns(stacked(3.3), upper).length).toBeGreaterThan(0)
   })
 })
+
+describe('stairRuns: a spiral standing on the hole (v26, V25 for a spiral)', () => {
+  // A straight stair on the ground climbing +x from (-4, -3), 0.9 m wide: its hole on 'one' is z -3.45 … -2.55 from x -4.
+  const lower: Stair = { id: 'lower', levelId: 'ground', at: at(-4, -3), dir: 0, width: 0.9, finish: { kind: 'wood', color: '#be9060' }, kind: 'straight', railing: true }
+  // A spiral on 'one', its post at (-3, -1.9) and its first tread pointing -z (dir 3): 0.1 … 1.0 m from the post,
+  // 15 degrees either side, so it reaches over the hole's edge z = -2.55, 0.65 m from the post.
+  const spiral: Stair = { id: 'spiral', levelId: 'one', at: at(-3, -1.9), dir: 3, width: 0.9, finish: { kind: 'wood', color: '#be9060' }, kind: 'spiral', railing: true }
+  function doc(upper: Stair | null): HouseDoc {
+    const d = house()
+    d.walls = {}
+    d.levels = [
+      { id: 'ground', height: 3 },
+      { id: 'one', height: 3 },
+      { id: 'two', height: 3 },
+    ]
+    const room = rect(-6, -6, 2, 0)
+    for (const levelId of ['ground', 'one', 'two']) room.forEach((a, i) => addWall(d, `${levelId}-${i}`, levelId, a, room[(i + 1) % room.length]))
+    d.stairs.lower = lower
+    if (upper) d.stairs[upper.id] = upper
+    return d
+  }
+  /** The runs along the hole's edge z = -2.55, as [from x, to x], west to east. */
+  const edge = (runs: Run[]) =>
+    runs
+      .filter(([a, b]) => Math.abs(a.z + 2.55) < 1e-6 && Math.abs(b.z + 2.55) < 1e-6)
+      .map(([a, b]) => [Math.min(a.x, b.x), Math.max(a.x, b.x)])
+      .sort((p, q) => p[0] - q[0])
+
+  it("leaves out the stretch of the hole's edge under the spiral's first tread, and keeps the rest", () => {
+    const alone = stairRuns(doc(null), lower)
+    const [whole] = edge(alone)
+    expect(whole[0]).toBeCloseTo(-4, 6)
+    const runs = stairRuns(doc(spiral), lower)
+    const half = 0.65 * Math.tan(Math.PI / 12)
+    const parts = edge(runs)
+    expect(parts).toHaveLength(2)
+    expect(parts[0][0]).toBeCloseTo(whole[0], 6)
+    expect(parts[0][1]).toBeCloseTo(-3 - half, 4)
+    expect(parts[1][0]).toBeCloseTo(-3 + half, 4)
+    expect(parts[1][1]).toBeCloseTo(whole[1], 6)
+    // The other edges keep their runs.
+    expect(runs.length).toBe(alone.length + 1)
+  })
+
+  it('changes nothing for a spiral whose first tread is clear of the edge, or a hidden one', () => {
+    const alone = stairRuns(doc(null), lower)
+    // Turned to point +z, its first tread reaches away from the hole.
+    expect(stairRuns(doc({ ...spiral, dir: 1 }), lower)).toEqual(alone)
+    expect(stairRuns(doc({ ...spiral, hidden: true }), lower)).toEqual(alone)
+  })
+})
