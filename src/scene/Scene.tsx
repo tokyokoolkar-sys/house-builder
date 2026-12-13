@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { useRef } from 'react'
+import { lazy, Suspense, useRef } from 'react'
 import type { Group } from 'three'
 import { useUI } from '../core/ui'
 import { ViewLock } from '../features/view/ViewLock'
@@ -19,6 +19,16 @@ import { TouchGuard } from './TouchGuard'
 import { Lighting } from './sky/Lighting'
 import { Meter } from './meter/Meter'
 import { meterRequested } from './meter/meterStore'
+import { rendererChoice } from './renderer'
+
+/** The WebGPU trial (ROADMAP B4, ?renderer=webgpu): its renderer and effects load only when chosen. */
+const WEBGPU = rendererChoice() === 'webgpu'
+const EffectsGPU = lazy(() => import('./EffectsGPU').then((module) => ({ default: module.EffectsGPU })))
+// R3F always passes the page's canvas element here (its own canvas type comes from three's typings).
+const webgpuRenderer = async ({ canvas }: { canvas: object }) => {
+  const { createWebGPURenderer } = await import('./webgpuRenderer')
+  return createWebGPURenderer(canvas as HTMLCanvasElement, meterRequested())
+}
 
 /** Hidden by the grid button (G) and in view mode; snapping does not depend on it (SPEC v8.1 Q3). */
 function ShownGrid() {
@@ -50,7 +60,7 @@ export function Scene() {
       shadows="percentage"
       dpr={[1, 1.75]}
       camera={{ position: START_POSITION, fov: 35, near: 0.5, far: 250 }}
-      gl={{ antialias: false }}
+      gl={WEBGPU ? webgpuRenderer : { antialias: false }}
       role="region"
       aria-label="3D view of the building lot"
       // v21: three's transmission pass (New's patterned and frosted glass) drawn at half size (SPEC v21 rule R6).
@@ -77,7 +87,14 @@ export function Scene() {
       <PointerTracker content={content} />
       <TouchGuard />
       {meterRequested() ? <Meter /> : null}
-      <Effects />
+      {/* postprocessing is WebGL only: the trial draws its effects with three's node passes. */}
+      {WEBGPU ? (
+        <Suspense fallback={null}>
+          <EffectsGPU />
+        </Suspense>
+      ) : (
+        <Effects />
+      )}
     </Canvas>
   )
 }

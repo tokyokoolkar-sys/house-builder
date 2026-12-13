@@ -1,15 +1,21 @@
 // The New look's environment light (SPEC v21 21c, C5): the sky above a ground of grass, through PMREM into
 // scene.environment. One generator and one small scene, kept and re-rendered as the sun moves.
-import { CircleGeometry, Color, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, type Vector3, type WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { CircleGeometry, Color, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, type Texture, type Vector3, type WebGLRenderer } from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { GRASS } from '../Lights'
 
 /** the ground's share of its daylight colour at night: dim, as the sky is */
-const NIGHT_GROUND = 0.05
+export const NIGHT_GROUND = 0.05
+
+/** PMREM's render target: WebGL's, or the WebGPU trial's cube target. */
+export interface EnvironmentMap {
+  texture: Texture
+  dispose(): void
+}
 
 export interface EnvironmentBuilder {
   /** A fresh map for this sun; the caller disposes the one it replaces. `daylight` (0..1) dims the ground. */
-  build: (toSun: Vector3, daylight: number) => WebGLRenderTarget
+  build: (toSun: Vector3, daylight: number) => EnvironmentMap
   dispose: () => void
 }
 
