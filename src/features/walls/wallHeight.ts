@@ -3,7 +3,8 @@
 // v17: and down to LOW_WALL_MIN below it, as a low wall (SPEC v17 rule 8).
 import { LOW_WALL_MIN, SLAB_THICKNESS, WALL_HEIGHT_STEP } from '../../core/constants'
 import { distance } from '../../core/geometry'
-import { levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallTop } from '../../core/levels'
+import { bottomOf, levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallTop } from '../../core/levels'
+import { WALL_NEEDS_HEIGHT } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -88,11 +89,17 @@ function fieldsFor(doc: HouseDoc, wall: Wall, height: number): Pick<Wall, 'heigh
   return stop ? { heightTo: stop.levelId } : { height: held }
 }
 
-/** Why the wall cannot be this tall for its own openings, as a toast says it, or null when it can. */
-function heightProblem(doc: HouseDoc, wall: Wall, top: number): string | null {
+/**
+ * Why the wall cannot be this tall for its own openings, as a toast says it, or null when it can. `top` is from the
+ * wall's level's floor. v24 (SPEC H10): so are the openings' heads, counted up from the wall's bottom (v13 rule 11), and
+ * a top at or below the bottom is no wall at all.
+ */
+export function heightProblem(doc: HouseDoc, wall: Wall, top: number): string | null {
+  const bottom = bottomOf(wall)
+  if (top <= bottom + SAME) return WALL_NEEDS_HEIGHT
   const heads = Object.values(doc.openings)
     .filter((opening) => opening.wallId === wall.id)
-    .map((opening) => ({ opening, reach: tidy(opening.sill + opening.height) }))
+    .map((opening) => ({ opening, reach: tidy(bottom + opening.sill + opening.height) }))
   const highest = heads.reduce<{ opening: Opening; reach: number } | null>((best, head) => (!best || head.reach > best.reach ? head : best), null)
   if (!highest || highest.reach <= top + SAME) return null
   const metres = highest.reach.toFixed(1)

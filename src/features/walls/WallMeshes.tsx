@@ -9,12 +9,13 @@ import { useView } from '../../core/view'
 import type { Id, Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
-import { usePlanSectioned, useWallCutHeight } from './cutStore'
+import { usePlanHanging, usePlanSectioned, useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
 import type { OpenEnd } from './footprint'
 import { openCornerEnds } from '../openings/corner'
 import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
+import { HangingOutline } from './HangingOutline'
 import { raisedTop, type TopPoint } from './toRoof'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallDown, emitWallMove, emitWallUp } from './wallPointer'
@@ -58,6 +59,8 @@ function WallMesh({ wall, openings, bands, open }: WallMeshProps) {
     return cutHeight >= full - 1e-6 ? JSON.stringify(raisedTop(s.doc, own)) : 'null'
   })
   const raised = useMemo(() => JSON.parse(raisedKey) as TopPoint[] | null, [raisedKey])
+  // v24 (SPEC H6): in Plan, a wall hanging over the active level is only a dashed outline (and a footprint Select picks).
+  const hanging = usePlanHanging(wall.id)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > clickSlop()) return
@@ -82,6 +85,13 @@ function WallMesh({ wall, openings, bands, open }: WallMeshProps) {
   }
 
   if (relation === 'above' || hidden) return null
+  if (hanging) {
+    return (
+      <group position-y={base} userData={pickData({ selection: { kind: 'wall', id: wall.id } })} onClick={selecting ? select : undefined}>
+        <HangingOutline wall={wall} selecting={selecting} />
+      </group>
+    )
+  }
   // v13: a wall on a platform stands on it; its openings and bands count from there (SPEC v13 rule 11).
   const bottom = bottomOf(wall)
   return (

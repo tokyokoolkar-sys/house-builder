@@ -1,8 +1,8 @@
 // v22 (SPEC v22 N3): the plan's automatic dimensions. Two chains outside each side of the active level's outline:
 // the nearer one corner to corner along that side, the farther one overall. Pure; DimensionsLayer draws them.
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
-import { wallsOnLevel } from '../../core/levels'
 import { computeOutlines } from '../walls/rooms'
+import { roomWalls } from '../walls/useRooms'
 import { faceRing } from './roomArea'
 
 /** How far out from the outline each chain runs, metres. */
@@ -35,9 +35,12 @@ interface Box {
   maxZ: number
 }
 
-/** The outside faces of the level's walls: each closed group's boundary moved onto its walls' outer faces. */
+/**
+ * The outside faces of the level's walls: each closed group's boundary moved onto its walls' outer faces. v24 (SPEC H5):
+ * a wall hanging over the level is left out, as its rooms leave it out.
+ */
 export function outerFaces(doc: HouseDoc, levelId: Id): Vec2[][] {
-  const walls = wallsOnLevel(doc, levelId)
+  const walls = roomWalls(doc, levelId)
   const level = { ...doc, walls: Object.fromEntries(walls.map((wall) => [wall.id, wall])) }
   return computeOutlines(level).map(({ polygon, wallIds }) => faceRing(polygon, wallIds.map((id) => level.walls[id])))
 }

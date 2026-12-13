@@ -3,7 +3,7 @@
 // (rule 16): they neither show nor stop. Everything is read from the code that draws the house, so the walker meets
 // exactly what is on screen.
 import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
-import { bottomOf, levelBase, levelIndex, levelTop, stairRise } from '../../core/levels'
+import { bottomOf, hangsOver, levelBase, levelIndex, levelTop, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, Dormer, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
 import { pointInPolygon } from '../../core/geometry'
@@ -295,6 +295,8 @@ interface Doorway {
 function doorwayOf(view: HouseDoc, wall: Wall, opening: Opening, surfaces: readonly Solid[]): Doorway | null {
   // v16 (SPEC rule 8): a round opening is never a doorway, and an arch is one only if its jambs reach the walker's height.
   if (openingShape(opening) === 'round') return null
+  // v24 (SPEC H7): a door in a wall hanging over its own floor opens onto nothing; the walker passes under the wall.
+  if (hangsOver(view, wall, wall.levelId)) return null
   const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
   const sill = bottom + opening.sill
   const head = sill + springing(opening)

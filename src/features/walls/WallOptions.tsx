@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { BAND_MAX, BAND_MIN, BAND_STEP } from '../../core/constants'
 import { facadeSidePart, setBand, setBandHeight, stepBand, wallBandPart, wallSidePart } from '../../core/finishEdit'
-import { bottomOf, wallTop } from '../../core/levels'
+import { bottomOf, wallBaseMax, wallTop } from '../../core/levels'
 import { setBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { Side, Wall } from '../../core/types'
@@ -214,7 +214,7 @@ export function SelectedWallOptions() {
         />
       </OptionGroup>
       <LowWallOptions wall={wall} />
-      <StandsAt value={bottomOf(wall)} onCommit={(base) => setBase('wall', wall.id, base)} />
+      <StandsAt value={bottomOf(wall)} max={wallBaseMax(doc, wall)} onCommit={(base) => setBase('wall', wall.id, base)} />
       {/* v15: offered where a pitched roof of the wall's level covers it, and kept while on (SPEC v15 rule 17). */}
       {wall.toRoof || roofCoversWall(doc, wall) || (arcOf(wall) && pitchedRoofsOf(doc, wall).length > 0) ? (
         <OptionGroup label="Roof">
