@@ -1266,7 +1266,7 @@ I2. Stored in IndexedDB keyed by project and level, never in the house file (no 
 
 ### As built, 22c (2026-12-13)
 - An "Image" button after Dimensions (Plan only, a project open) with Choose image, Opacity, X, Z, Turn, Lock, Hide, Set scale, Remove. The picture lies 0.03 m over the level's base: over room floors (so a closed room never hides it), under outlines and everything standing. Placement changes are stored 300 ms after the last one.
-- Set scale takes the next two ground clicks; they are not exclusive (the active tool also gets them).
+- Set scale takes the next two ground clicks; since v22d they are exclusive (the active tool does not get them). A click that lands on the house with the Select tool selects it instead of counting as a point (end list).
 - Deleting a project deletes its images; Duplicate does not copy them; Remove has no confirm.
 
 Not built (end list): print or PDF, scale bar, north arrow.
