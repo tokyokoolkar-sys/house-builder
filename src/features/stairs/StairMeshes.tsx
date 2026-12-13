@@ -16,7 +16,7 @@ import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { beginStairDrag, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
-import { flightProfile, flightTreads } from './stairGeometry'
+import { LANDING_DEPTH, TREAD_THICKNESS, flightProfile, flightTreads } from './stairGeometry'
 import { HANDRAIL_POST, HANDRAIL_SECTION, stairRails, type RailPoint, type StairRail } from './handrails'
 import { HANDRAIL_HEIGHT } from '../../core/constants'
 import { stairProblem } from './stairRules'
@@ -26,10 +26,7 @@ import { useIsHidden } from '../../core/visibility'
 import { eventSnapRadius } from '../snapping'
 import { clickSlop } from '../../core/pointer'
 
-const TREAD_THICKNESS = 0.04
 const STRINGER_WIDTH = 0.05
-/** the block under a landing's top */
-const LANDING_DEPTH = 0.2
 const GHOST_OPACITY = 0.45
 // One object for every render: R3F rebuilds a geometry whenever any of its args is a new one.
 const RAIL_EXTRUDE = { depth: STRINGER_WIDTH, bevelEnabled: false }
@@ -72,7 +69,7 @@ function TreadGeometry({ size }: { size: [number, number, number] }) {
 
 interface StairPartsProps {
   /** its finish; a new stair's default when left out */
-  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split' | 'handrail'>>
+  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split' | 'handrail' | 'going'>>
   /** the metres it climbs from its bottom: stairRise (v13) */
   height: number
   /** where its bottom stands: the level's floor, plus the stair's bottom on a platform */
@@ -131,7 +128,7 @@ function StairRailMesh({ rail, look, raycast, material }: { rail: StairRail; loo
 function FlightParts({ flight, width, ...piece }: PieceProps & { flight: StairFlight; width: number }) {
   const { look, raycast, tread, stringer } = piece
   const climb = flight.top - flight.bottom
-  const rails = useMemo(() => new Shape(flightProfile(flight.risers, climb).map((p) => new Vector2(p.along, p.up))), [flight.risers, climb])
+  const rails = useMemo(() => new Shape(flightProfile(flight.risers, climb, flight.going).map((p) => new Vector2(p.along, p.up))), [flight.risers, climb, flight.going])
   const solid = look === 'solid'
   return (
     <group position={[flight.at.f, 0, flight.at.s]} rotation-y={Math.atan2(-flight.along.s, flight.along.f)}>
@@ -213,7 +210,7 @@ export function StairParts({ stair, height, base, look, pickable, ...handlers }:
   // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
   const raycast = pickable ? Mesh.prototype.raycast : noRaycast
   const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair())
-  const plan = stairPlan(stair, height)
+  const plan = stairPlan({ ...stair, going: stair.going }, height)
   const piece = { look, raycast, tread, stringer }
 
   return (

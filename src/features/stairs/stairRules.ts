@@ -1,5 +1,5 @@
 // The stair rules that need no three.js: where a stair may stand, and what the tool and cards turn input into.
-import { STAIR_CLIMB_MIN, STAIR_TREAD, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
+import { STAIR_CLIMB_MIN, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { wallSides } from '../../core/wallFaces'
 import { pointInPolygon, segmentsIntersect } from '../../core/geometry'
 import { bottomOf, levelAbove, stairClimb, stairRise, wallsOnLevel } from '../../core/levels'
@@ -90,13 +90,13 @@ export function fitAt(
   width: number,
   radius: number,
   ctrlKey?: boolean,
-  shape: Pick<Stair, 'kind' | 'turn' | 'split'> = {},
+  shape: Pick<Stair, 'kind' | 'turn' | 'split' | 'going'> = {},
 ): Pick<Stair, 'at' | 'width'> | null {
   if (!objectSnapAllowed({ ctrlKey })) return null
   // The first flight's length follows the stair's real rise, which a platform under its foot or head can change (v13).
-  const first = stairPlan({ ...shape, width }, standingRise(doc, { levelId, at, dir, width, ...shape })).flights[0]
+  const first = stairPlan({ ...shape, width, going: shape.going }, standingRise(doc, { levelId, at, dir, width, ...shape })).flights[0]
   if (!first) return null
-  return fitStair(doc, { levelId, at, dir, width }, (first.risers - 1) * STAIR_TREAD, radius)
+  return fitStair(doc, { levelId, at, dir, width }, (first.risers - 1) * first.going, radius)
 }
 
 /** Where a pointer puts a stair's foot: the points grid, on the lot. */

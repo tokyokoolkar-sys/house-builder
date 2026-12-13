@@ -18,9 +18,10 @@ export function platformsAt(doc: HouseDoc, levelId: Id, p: Vec2): FloorShape[] {
 }
 
 /** The stair's head: the middle of its arrival edges, where one steps off onto the floor above; null for none. */
-export function headOf(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'base'>): Vec2 | null {
-  // The arrival edges move only with the split of an L or U, which the natural climb sets, so they are read at that.
-  const arrival = stairArrival(stair as Stair, tidy(stairClimb(doc, stair.levelId) - (stair.base ?? 0)))
+export function headOf(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'going' | 'base'>): Vec2 | null {
+  // The arrival edges move only with the split of an L or U and the going, which the natural climb sets, so they are
+  // read at that.
+  const arrival = stairArrival({ ...stair, going: stair.going }, tidy(stairClimb(doc, stair.levelId) - (stair.base ?? 0)))
   if (arrival.length === 0) return null
   const sum = arrival.reduce((acc, [a, b]) => ({ x: acc.x + (a.x + b.x) / 2, z: acc.z + (a.z + b.z) / 2 }), { x: 0, z: 0 })
   return { x: sum.x / arrival.length, z: sum.z / arrival.length }
@@ -30,7 +31,7 @@ export function headOf(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir
  * The climb to a platform under the stair's head: the highest one that is above the stair's bottom and below the
  * floor above (or the top of the level, when there is none). Undefined when the head lands on none.
  */
-export function landingClimb(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'base'>): number | undefined {
+export function landingClimb(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'going' | 'base'>): number | undefined {
   const head = headOf(doc, stair)
   if (!head) return undefined
   const bottom = bottomOf(stair)
@@ -56,7 +57,7 @@ export function reachesAbove(doc: HouseDoc, stair: Stair): boolean {
  * and its climb is set to reach a platform under its head (left out when there is none). Any climb it had is
  * worked out again, so a stair that is moved off a platform goes back to the floor above.
  */
-export function withStanding<T extends Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'base' | 'climb'>>(doc: HouseDoc, stair: T): T {
+export function withStanding<T extends Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'going' | 'base' | 'climb'>>(doc: HouseDoc, stair: T): T {
   const next: T = { ...stair }
   delete next.base
   delete next.climb

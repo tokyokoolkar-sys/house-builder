@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAIR_MAX_RISE, STAIR_TREAD } from './constants'
 import { isSimplePolygon, signedArea } from './geometry'
-import { stairArrival, stairFootprint, stairLength, stairPlan, stairRise, stairRisers, stairSplit } from './stairs'
+import { stairArrival, stairFootprint, stairLength, stairPlan, stairRise, stairRisers, stairSplit, type StairShape } from './stairs'
 import type { Side, Stair, StairKind } from './types'
 
 describe('stair size', () => {
@@ -27,7 +27,7 @@ describe('stair size', () => {
 })
 
 describe('stairFootprint', () => {
-  const corners = (dir: 0 | 1 | 2 | 3) => stairFootprint({ at: { x: 1, z: 2 }, dir, width: 1 }, 3)
+  const corners = (dir: 0 | 1 | 2 | 3) => stairFootprint({ going: undefined, at: { x: 1, z: 2 }, dir, width: 1 }, 3)
   const length = 16 * 0.28
 
   it('runs from the foot along +x, half the width to each side', () => {
@@ -64,12 +64,12 @@ describe('stairFootprint', () => {
 // v12 (SPEC rules 6–8): L, U and spiral stairs.
 const DIRS = [0, 1, 2, 3] as const
 const TURNS: Side[] = ['left', 'right']
-type Shape = Pick<Stair, 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split'>
-const shaped = (kind: StairKind, dir: Stair['dir'], turn: Side, width = 0.9): Shape => ({ at: { x: 1, z: 2 }, dir, width, kind, turn })
+type Shape = Pick<Stair, 'at' | 'dir'> & StairShape
+const shaped = (kind: StairKind, dir: Stair['dir'], turn: Side, width = 0.9): Shape => ({ at: { x: 1, z: 2 }, dir, width, kind, turn, going: undefined })
 
 describe('stairPlan', () => {
   it('a straight 3 m stair: one flight of 17 risers, 16 treads, no landing', () => {
-    const plan = stairPlan({ width: 1 }, 3)
+    const plan = stairPlan({ going: undefined, width: 1 }, 3)
     expect(plan.kind).toBe('straight')
     expect(plan.flights).toHaveLength(1)
     expect(plan.flights[0]).toMatchObject({ risers: 17, bottom: 0, top: 3 })
@@ -77,7 +77,7 @@ describe('stairPlan', () => {
   })
 
   it.each(['l', 'u'] as const)('an %s for 3 m: 8 risers, the landing at 8 rises, then 9; the landing stands for one tread', (kind) => {
-    const plan = stairPlan({ width: 0.9, kind }, 3)
+    const plan = stairPlan({ going: undefined, width: 0.9, kind }, 3)
     expect(plan.risers).toBe(17)
     const [first, second] = plan.flights
     expect(first.risers).toBe(8)
@@ -96,12 +96,12 @@ describe('stairPlan', () => {
     expect(stairSplit({ split: 5 }, 3)).toBe(5)
     expect(stairSplit({ split: 1 }, 3)).toBe(2)
     expect(stairSplit({ split: 16 }, 3)).toBe(15)
-    expect(stairPlan({ width: 1, kind: 'l', split: 5 }, 3).flights.map((f) => f.risers)).toEqual([5, 12])
+    expect(stairPlan({ going: undefined, width: 1, kind: 'l', split: 5 }, 3).flights.map((f) => f.risers)).toEqual([5, 12])
   })
 
   it('a spiral for 3 m: 16 treads, 30° apart, turning the way it says', () => {
-    const left = stairPlan({ width: 0.9, kind: 'spiral', turn: 'left' }, 3).spiral!
-    const right = stairPlan({ width: 0.9, kind: 'spiral', turn: 'right' }, 3).spiral!
+    const left = stairPlan({ going: undefined, width: 0.9, kind: 'spiral', turn: 'left' }, 3).spiral!
+    const right = stairPlan({ going: undefined, width: 0.9, kind: 'spiral', turn: 'right' }, 3).spiral!
     expect(left.treads).toHaveLength(16)
     expect(left.radius).toBeCloseTo(1)
     expect(left.post).toBe(0.1)
@@ -112,13 +112,13 @@ describe('stairPlan', () => {
 })
 
 describe('stairFootprint: v12 shapes', () => {
-  const straightArea = signedArea(stairFootprint({ at: { x: 1, z: 2 }, dir: 0, width: 1 }, 3))
+  const straightArea = signedArea(stairFootprint({ going: undefined, at: { x: 1, z: 2 }, dir: 0, width: 1 }, 3))
   // For 3 m: 8 risers then 9, so 7 treads (1.96 m) to the landing and 8 (2.24 m) after it.
   const a = 7 * STAIR_TREAD
   const b = 8 * STAIR_TREAD
 
   it('an L turning left, climbing +x from the origin, worked by hand', () => {
-    const corners = stairFootprint({ at: { x: 0, z: 0 }, dir: 0, width: 0.9, kind: 'l', turn: 'left' }, 3)
+    const corners = stairFootprint({ going: undefined, at: { x: 0, z: 0 }, dir: 0, width: 0.9, kind: 'l', turn: 'left' }, 3)
     // Left of someone climbing +x is -z. Foot-right first, as the straight stair.
     const expected = [
       [0, 0.45],
@@ -134,7 +134,7 @@ describe('stairFootprint: v12 shapes', () => {
       expect(p.z).toBeCloseTo(expected[i][1])
     })
     // Its arrival is the head of the second flight.
-    const [[p, q]] = stairArrival({ at: { x: 0, z: 0 }, dir: 0, width: 0.9, kind: 'l', turn: 'left' }, 3)
+    const [[p, q]] = stairArrival({ going: undefined, at: { x: 0, z: 0 }, dir: 0, width: 0.9, kind: 'l', turn: 'left' }, 3)
     expect([p.x, p.z, q.x, q.z].map((v) => Number(v.toFixed(6)))).toEqual([a, -0.45 - b, a + 0.9, -0.45 - b].map((v) => Number(v.toFixed(6))))
   })
 
@@ -163,14 +163,14 @@ describe('stairFootprint: v12 shapes', () => {
   })
 
   it('a U runs back beside the first flight with no gap, past the foot when its second flight is longer', () => {
-    const outline = stairFootprint({ at: { x: 0, z: 0 }, dir: 0, width: 0.9, kind: 'u', turn: 'right' }, 3)
+    const outline = stairFootprint({ going: undefined, at: { x: 0, z: 0 }, dir: 0, width: 0.9, kind: 'u', turn: 'right' }, 3)
     expect(Math.min(...outline.map((p) => p.x))).toBeCloseTo(a - b)
     expect(Math.max(...outline.map((p) => p.z))).toBeCloseTo(1.35)
     expect(Math.min(...outline.map((p) => p.z))).toBeCloseTo(-0.45)
   })
 
   it('a spiral arrives along the two sides of its last tread', () => {
-    const edges = stairArrival({ at: { x: 0, z: 0 }, dir: 0, width: 0.9, kind: 'spiral', turn: 'right' }, 3)
+    const edges = stairArrival({ going: undefined, at: { x: 0, z: 0 }, dir: 0, width: 0.9, kind: 'spiral', turn: 'right' }, 3)
     expect(edges).toHaveLength(2)
     // The last of 16 treads points 15 × 30° = 450°, i.e. +z.
     const mid = edges[0][1]
@@ -179,7 +179,7 @@ describe('stairFootprint: v12 shapes', () => {
   })
 
   it('an old stair (no kind, no turn) is the straight one, unchanged to the bit', () => {
-    const old = stairFootprint({ at: { x: 1.3, z: -2.7 }, dir: 3, width: 1.1 }, 3.2)
+    const old = stairFootprint({ going: undefined, at: { x: 1.3, z: -2.7 }, dir: 3, width: 1.1 }, 3.2)
     const along = { x: 0, z: -1 }
     const right = { x: -along.z, z: along.x }
     const length = stairLength(3.2)
@@ -188,6 +188,6 @@ describe('stairFootprint: v12 shapes', () => {
       z: -2.7 + along.z * forward + right.z * side,
     })
     expect(old).toEqual([corner(0, 0.55), corner(length, 0.55), corner(length, -0.55), corner(0, -0.55)])
-    expect(stairFootprint({ at: { x: 1.3, z: -2.7 }, dir: 3, width: 1.1, kind: 'straight' }, 3.2)).toEqual(old)
+    expect(stairFootprint({ going: undefined, at: { x: 1.3, z: -2.7 }, dir: 3, width: 1.1, kind: 'straight' }, 3.2)).toEqual(old)
   })
 })

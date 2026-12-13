@@ -37,7 +37,7 @@ export function handrailSides(handrail: Stair['handrail']): HandrailSide[] {
 const sideZ = (side: HandrailSide, width: number): number => (side === 'left' ? -1 : 1) * (width / 2 - HANDRAIL_INSET)
 
 /** The rails of one straight flight: along its treads' nosings, HANDRAIL_HEIGHT above them, with a post at each end. */
-export function flightRails(flight: Pick<StairFlight, 'risers' | 'bottom' | 'top'>, width: number, sides: readonly HandrailSide[]): FlightRail[] {
+export function flightRails(flight: Pick<StairFlight, 'risers' | 'bottom' | 'top' | 'going'>, width: number, sides: readonly HandrailSide[]): FlightRail[] {
   const spans = flightTreads(flight)
   if (spans.length === 0) return []
   const first = spans[0]

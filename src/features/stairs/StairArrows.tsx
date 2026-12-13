@@ -3,7 +3,6 @@
 // The drag shows through the stair drag store; one commit on release, through the stair rules.
 import { STAIR_WIDTH_MAX, STAIR_WIDTH_MIN } from '../../core/constants'
 import { bottomOf, stairRise, useLevelPlace } from '../../core/levels'
-import { STAIR_TREAD } from '../../core/constants'
 import { stairDirection, stairPlan } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { Stair } from '../../core/types'
@@ -27,7 +26,7 @@ export function StairArrows({ stair }: { stair: Stair }) {
   if (relation !== 'active' || !first) return null
   const along = stairDirection(drawn.dir)
   const right = { x: -along.z, y: 0, z: along.x }
-  const length = (first.risers - 1) * STAIR_TREAD
+  const length = (first.risers - 1) * first.going
 
   const arrow = (side: StairSide, sign: 1 | -1) => (
     <ArrowHandle

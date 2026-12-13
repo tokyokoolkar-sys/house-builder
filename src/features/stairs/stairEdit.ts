@@ -1,4 +1,5 @@
 // The one-commit changes to stairs that a click or a card makes. Each is checked against the doc as it is now.
+import { STAIR_GOING_MAX, STAIR_GOING_MIN, STAIR_GOING_STEP, STAIR_TREAD } from '../../core/constants'
 import { bottomOf, stairClimb } from '../../core/levels'
 import { stairDirection } from '../../core/stairs'
 import { useHouse } from '../../core/store'
@@ -55,6 +56,27 @@ export const editStairWidth = (id: Id, width: number) => change('Edit stair', id
 export const editStairKind = (id: Id, kind: StairKind) => change('Edit stair', id, () => ({ kind }))
 export const editStairTurn = (id: Id, turn: Side) => change('Edit stair', id, () => ({ turn }))
 export const editStairSplit = (id: Id, split: number) => change('Edit stair', id, () => ({ split }))
+
+/**
+ * v25: the card's Going (SPEC V23), kept in range on the 0.01 m steps; one commit, refused when the new outline cannot
+ * stand. Back at STAIR_TREAD the field is left out again, as a stair saved before v25 has it.
+ */
+export function editStairGoing(id: Id, going: number): void {
+  const { doc, commit } = useHouse.getState()
+  const current = doc.stairs[id]
+  if (!current) return
+  const stepped = Math.round(going / STAIR_GOING_STEP) * STAIR_GOING_STEP
+  const kept = Number(Math.min(STAIR_GOING_MAX, Math.max(STAIR_GOING_MIN, stepped)).toFixed(2))
+  const next: Stair = { ...current }
+  if (Math.abs(kept - STAIR_TREAD) < 1e-9) delete next.going
+  else next.going = kept
+  if (JSON.stringify(next) === JSON.stringify(current)) return
+  if (stairProblem(doc, next)) {
+    useUI.getState().toast(STAIR_REFUSED)
+    return
+  }
+  commit('Edit stair', (draft) => void (draft.stairs[id] = next))
+}
 
 /** v12: the railing round the stair's hole, on or off. The outline does not change, so nothing can refuse it. */
 export function setStairRailing(id: Id, railing: boolean): void {
