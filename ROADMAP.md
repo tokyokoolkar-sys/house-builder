@@ -224,7 +224,7 @@ wax and curtains, not facades.
 4. **Move to WebGPU.** Switch three.js's renderer from WebGL to WebGPU, same look as
    before, FPS checked against step 3. Check whether three's WebGPU renderer and R3F
    are mature enough first.
-5. **Research round** (`research` skill), before any raytracing code. Read the original
+5. **Research round** (done 2026-12-13, with gaps: RESEARCH-B5.md; picks in DECISIONS) (`research` skill), before any raytracing code. Read the original
    sources; write a note with each method's cost per frame, what it needs and how it
    fails. Then pick one indirect-light method and one caustics method.
    - Indirect light: DDGI (probe-based GI; Majercik et al. 2019, first candidate),

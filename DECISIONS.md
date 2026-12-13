@@ -129,3 +129,10 @@ The user's own standing choices for the run:
 - Accepted as built: New roughness/metalness on painted and metal trim; three's `Sky`; the Diorama `scenery` flag.
 - Normal-map strength stays per canvas pixel. Reason: every pattern draws its edges about 1 px wide at any canvas size, so the Sobel slope is already per edge; scaling by pixels per metre would make large canvases differ more. The user tunes the table at the end.
 - The film grain (`Noise`, soft light 0.4) stays in New: it is Classic's own; it only shows more on New's cool sky (pixel-to-pixel step 20 in New, 18 in Classic).
+
+## v21 B5: indirect light and caustics (advisor, for the user, 2026-12-13)
+Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked against the installed r187, its three-mesh-bvh and gpuweb citations checked at their repos). B5 is done with gaps: Lumen, SVGF, ReSTIR GI, Jensen and Wyman-Davis were read only as abstracts or summaries, not in full. That does not change the pick: each rejected method needs rays per pixel plus a denoiser, a harder ask than probes.
+- Indirect light, candidate to test (not chosen until measured): DDGI-style probes, one grid per room, traced in WebGPU compute over three-mesh-bvh's `BVHComputeData` (unstable API, three r185+). Pass line: every probe refreshed within about a second of an edit while holding 20 FPS (the scene is static between edits).
+- The main path is the fallback: WebGPU is never the default, so three's baked `LightProbeGridWebGL` (in r187's examples) is what the demo would show. Measure first (bake time on the 40-room house, programs on mount, light leaking through a party wall); if the bake cannot be spread over a couple of seconds or leaks are plain, log it to the end list and do not build it.
+- Caustics: a light cookie per window, generated from the pane's own height fields (`features/glass/patterns.ts`). A direction only, the research agent's own design, untested; no work before B8.
+- three-mesh-bvh is a new dependency: only on a spike branch; the yes/no goes on the user's end list beside the WebGPU decision.
