@@ -17,7 +17,7 @@ import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
 import { drawnFloorTop, useFlushedOutline, useFloorGeometry, useStairHoles } from './floorGeometry'
-import { floorMaterial, previewMaterial } from './materials'
+import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, previewMaterial } from './materials'
 import { pitRim, platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
@@ -137,14 +137,19 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
   // The sides come without texture coordinates: lay the pattern along each of them, in metres.
   const sides = useMemo(() => uprightFaceUVs(built), [built])
   const carved = useCutPlatform(`platform:${floor.id}`, nodes, top, base)
+  // A glass floor's sides are glass too, and it casts and takes no shadow (SPEC v24 rules 1-3).
+  const glass = isGlassFloor(floor.finish)
+  const shadows = !glass
+  const order = glass ? GLASS_RENDER_ORDER : undefined
+  const sideMaterial = glass ? floorMaterial(floor.finish) : wallMaterial(floor.sideFinish)
   if (carved) {
-    const materials = [floorMaterial(floor.finish), wallMaterial(floor.sideFinish)]
-    return <mesh geometry={carved} material={materials} castShadow receiveShadow userData={pickData({ parts: ['top', 'sides'] })} {...surface} />
+    const materials = [floorMaterial(floor.finish), sideMaterial]
+    return <mesh geometry={carved} material={materials} castShadow={shadows} receiveShadow={shadows} renderOrder={order} userData={pickData({ parts: ['top', 'sides'] })} {...surface} />
   }
   return (
     <>
-      <mesh geometry={geometry} material={floorMaterial(floor.finish)} castShadow receiveShadow userData={pickData({ part: 'top' })} {...surface} />
-      <mesh geometry={sides} material={wallMaterial(floor.sideFinish)} castShadow receiveShadow userData={pickData({ part: 'sides' })} {...surface} />
+      <mesh geometry={geometry} material={floorMaterial(floor.finish)} castShadow={shadows} receiveShadow={shadows} renderOrder={order} userData={pickData({ part: 'top' })} {...surface} />
+      <mesh geometry={sides} material={sideMaterial} castShadow={shadows} receiveShadow={shadows} renderOrder={order} userData={pickData({ part: 'sides' })} {...surface} />
     </>
   )
 }
@@ -162,7 +167,8 @@ function PitSides({ nodes, top, floor, surface, rim }: { nodes: readonly Vec2[];
 /** A flat floor on the ground: a sheet, carved where a cut shape overlaps it (SPEC v10 Q17). */
 function GroundFloor({ nodes, top, geometry, floor, surface }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface }) {
   const shown = useCutSheet(`floor:${floor.id}`, nodes, top, geometry, 0)
-  return <mesh geometry={shown} material={floorMaterial(floor.finish)} receiveShadow userData={pickData({ part: 'top' })} {...surface} />
+  const glass = isGlassFloor(floor.finish)
+  return <mesh geometry={shown} material={floorMaterial(floor.finish)} receiveShadow={!glass} renderOrder={glass ? GLASS_RENDER_ORDER : undefined} userData={pickData({ part: 'top' })} {...surface} />
 }
 
 // Everything here is measured from the floor's level, and the group stands it there.

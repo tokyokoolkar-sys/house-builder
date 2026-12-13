@@ -8,7 +8,7 @@ import type { FloorFinish, Vec2, WallFinish } from '../../core/types'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutGeometry } from '../shapes/cut/useCut'
 import { useSlabGeometry } from './floorGeometry'
-import { floorMaterial, slabEdgeFor } from './materials'
+import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, slabEdgeFor } from './materials'
 
 type SlabMeshProps = Omit<ThreeElements['mesh'], 'geometry' | 'material'> & {
   outline: readonly Vec2[]
@@ -36,7 +36,17 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, top, base, ..
   // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
   const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
   const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE, floor })
+  // A glass floor's sides are glass too (SPEC v24 rule 3); it casts and takes no shadow, so the light goes through it.
+  const glass = isGlassFloor(material)
+  const faces = glass ? [floorMaterial(material), floorMaterial(material)] : [floorMaterial(material), slabEdgeFor(edge)]
   return (
-    <mesh {...mesh} geometry={shown} material={[floorMaterial(material), slabEdgeFor(edge)]} castShadow receiveShadow />
+    <mesh
+      {...mesh}
+      geometry={shown}
+      material={faces}
+      castShadow={!glass}
+      receiveShadow={!glass}
+      renderOrder={glass ? GLASS_RENDER_ORDER : undefined}
+    />
   )
 }
