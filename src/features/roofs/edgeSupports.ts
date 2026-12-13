@@ -155,8 +155,8 @@ function cornerOfWall(wall: Wall, end: 0 | 1, cut: WallEnd): Vec2[] {
 /**
  * R3 corners: per node of a flat roof, the corners of the walls' joined corner there, when both edges at the node stand
  * on walls (straight edges, held as edgeSupports holds them, not under a wall of the level above) and the corner is
- * sharper than a right angle (no other corner is bevelled short of its walls). The walls are those of the level with an
- * end at the node, cut as wallJoins cuts them. Null for every other node; none at all when no node has such a corner, so
+ * convex and sharper than a right angle (no other corner is bevelled short of its walls). The walls are those holding
+ * the two edges with an end at the node, cut as wallJoins cuts them among every wall of the level. Null for every other node; none at all when no node has such a corner, so
  * a roof without one is built exactly as before.
  */
 export function flatCornerWalls(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): (Vec2[] | null)[] | undefined {
@@ -170,25 +170,32 @@ export function flatCornerWalls(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' |
     const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
     return { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
   }
-  const walled = roof.nodes.map((a, i) => {
+  // Per edge, the walls that hold it up (none for a curved edge or one under an upstairs wall).
+  const holders = roof.nodes.map((a, i) => {
     const b = roof.nodes[(i + 1) % count]
-    if ((roof.bulges[i] ?? 0) !== 0 || covering(upstairs, a, b, 0).length) return false
-    return holding(walls, a, b, 0).length > 0
+    if ((roof.bulges[i] ?? 0) !== 0 || covering(upstairs, a, b, 0).length) return []
+    return holding(walls, a, b, 0)
   })
+  const way = Math.sign(signedArea(roof.nodes)) || 1
   const sharp = roof.nodes.map((p, k) => {
     const before = (k - 1 + count) % count
-    if (!walled[before] || !walled[k]) return false
+    if (!holders[before].length || !holders[k].length) return false
     const back = unit(p, roof.nodes[before])
     const on = unit(p, roof.nodes[(k + 1) % count])
+    // Convex: the outline turns the way it winds there (a reflex corner, a notch's point, is never bevelled short).
+    const convex = (-back.x * on.z + back.z * on.x) * way > 0
     // The two edges leave the node less than a right angle apart.
-    return back.x * on.x + back.z * on.z > 0
+    return convex && back.x * on.x + back.z * on.z > 0
   })
   if (!sharp.some(Boolean)) return undefined
   // Only now, with a sharp walled corner to read: the joins of every wall of the level.
   const joins = wallJoins(asOneLevel(walls))
   const corners = roof.nodes.map((p, k) => {
     if (!sharp[k]) return null
-    const points = walls.flatMap((wall) => {
+    // Only the walls holding the corner's two edges: a third wall ending there (a garden wall leaving the tip) is not
+    // the corner the roof covers.
+    const own = new Set([...holders[(k - 1 + count) % count], ...holders[k]])
+    const points = [...own].flatMap((wall) => {
       if (wall.bulge !== 0) return []
       const end = near(wall.a, p) ? 0 : near(wall.b, p) ? 1 : null
       const cut = end === null ? undefined : joins.get(wall.id)?.[end]

@@ -1,7 +1,7 @@
 // v20 (SPEC v20 rules 1 and 2): a flat roof's parapet stands on the slab's drawn edge, and follows the roof's top.
 // Pure maths on the doc; the level height setter and the roof edits call carryParapets inside their commits.
-import { flatCornerWalls } from '../features/roofs/edgeSupports'
-import { flatOutline, offsetOutline } from '../features/roofs/outline'
+import { flatEdge, offsetOutline, type FlatReach } from '../features/roofs/outline'
+import { flatReachOf } from '../features/roofs/surface'
 import { levelBase, levelTop } from './levels'
 import { pointInPolygon, signedArea } from './geometry'
 import { putBase } from './standing'
@@ -25,18 +25,18 @@ export const roofTopOnLevel = (doc: HouseDoc, roof: RoofShape): number => roofTo
 /**
  * A flat roof's drawn edge, where its parapet stands (rule 1): the outline with each edge pushed out by its overhang,
  * as offsetOutline gives it (arcs sampled). With no overhang it is the nodes themselves, so a roof without one gives the
- * runs it gave before v20. R3 corners: `corners` (flatCornerWalls, as the slab reads them): at a sharp corner on walls the
- * edge reaches as far as the slab's tip, the smaller overhang past the walls' corner, decided by the slab's own
- * function (flatOutline, with no supports). Left out, or none, the edge as it always was.
+ * runs it gave before v20. R3 corners: `slab`, what the slab is pushed out by (flatReachOf): at a sharp corner on walls
+ * the edge takes the slab's own decision (flatEdge), cut where the slab is cut and moved in by as much as the edge
+ * sits inside the slab, so it never stands off it. Left out, or with no such corner, the edge as it always was.
  */
-export function parapetEdge(roof: Pick<RoofShape, 'nodes' | 'bulges' | 'overhangs'>, corners?: readonly (readonly Vec2[] | null)[]): Vec2[] {
+export function parapetEdge(roof: Pick<RoofShape, 'nodes' | 'bulges' | 'overhangs'>, slab?: FlatReach): Vec2[] {
   if (roof.overhangs.every((overhang) => overhang <= 0)) return roof.nodes.map((p) => ({ x: p.x, z: p.z }))
-  if (corners?.some(Boolean)) return flatOutline(roof.nodes, roof.bulges, roof.overhangs, { supports: roof.nodes.map(() => 0), corners })
+  if (slab?.corners?.some(Boolean)) return flatEdge(roof.nodes, roof.bulges, roof.overhangs, slab)
   return offsetOutline(roof.nodes, roof.bulges, roof.overhangs)
 }
 
-/** A flat roof's parapet edge as the doc has it: with its sharp walled corners covered (R3 corners). */
-export const parapetEdgeIn = (doc: HouseDoc, roof: RoofShape): Vec2[] => parapetEdge(roof, flatCornerWalls(doc, roof))
+/** A flat roof's parapet edge as the doc has it: its sharp walled corners as the slab decides them (R3 corners). */
+export const parapetEdgeIn = (doc: HouseDoc, roof: RoofShape): Vec2[] => parapetEdge(roof, flatReachOf(doc, roof))
 
 /**
  * The walls that cover a roof's edge, moved out onto its drawn edge: a wall along edge i of the nodes (a wall of the

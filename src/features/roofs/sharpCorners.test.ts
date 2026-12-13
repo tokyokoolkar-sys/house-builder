@@ -129,7 +129,8 @@ describe('corners the rule leaves alone are as they were (R3 corners)', () => {
   const cases: [string, ReturnType<typeof walledRoof>][] = [
     ['a 90 degree walled corner', walledRoof(pts([0, 0], [4, 0], [4, 3], [0, 3]), 0.3)],
     ['a 60 degree walled corner', walledRoof(pts([0, 0], [4, 0], [2, 2 * Math.sqrt(3)]), 0.15)],
-    ['a 50 degree walled corner whose bevel already covers the wall', walledRoof(wedge(50), 0.15, 1)],
+    // (R3 review: 'a 50 degree walled corner whose bevel already covers the wall', overhang 1, left here: its bevel
+    // covers the wall but not by the overhang, so it is cut now; sharpCornersReview.test.ts sweeps it.)
     // The 30 degree corner is node 0, between edges 2 and 0: edge 0 has no wall.
     ['a sharp corner with one edge unwalled', walledRoof(wedge(30), 0.3, 0.3, [false, true, true])],
     ['no walls at all', walledRoof(wedge(30), 0.3, 0.3, [false, false, false])],
@@ -164,6 +165,11 @@ describe('the mesh, the surface, the parapets and the walker agree on the new co
   })
 
   it('the parapets', () => {
+    // R3 review: the parapet's edge is cut where the slab is, moved in by as much as its edges sit inside the slab's
+    // (half the 0.15 wall), so the points either side of the parapet's tip, not the slab's.
+    const edgeTip = tip - 0.075
+    const inside = { x: node.x + b.x * (edgeTip - 0.005), z: node.z + b.z * (edgeTip - 0.005) }
+    const outside = { x: node.x + b.x * (edgeTip + 0.005), z: node.z + b.z * (edgeTip + 0.005) }
     const base = roofTopOnLevel(doc, roof)
     const on = (p: Vec2) => {
       const d = { ...doc, railings: { r: railingOf('r', roof.levelId, [{ x: 1, z: 0.5 }, p], 'solid', base) } }

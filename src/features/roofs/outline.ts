@@ -7,7 +7,7 @@ import { distance, isSimplePolygon } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 import { arcOf, polyline, type Circle } from '../walls/arc'
 import type { EdgeFace } from './edgeSupports'
-import { isRectangle, offsetPolygon, outerBoundary, type CornerCover } from './geometry'
+import { isRectangle, offsetCuts, offsetPolygon, outerBoundary, type CornerCover } from './geometry'
 
 const SAME_POINT = 1e-6
 /** how far two arcs' centres and radii may differ and still be one circle */
@@ -105,17 +105,34 @@ export function offsetOutline(
   const push = edge.map((i) => (typeof distances === 'number' ? distances : (distances[i] ?? 0)))
   // An outline that is already invalid is drawn as it is, so its red preview shows what is wrong.
   if (push.every((d) => d <= 0) || !isSimplePolygon(ring)) return ring
-  // A node's cover goes to its point of the ring: the first sample of its edge, when that is the node itself.
-  const ringCovers = covers?.some(Boolean)
-    ? ring.map((p, k) => {
-        const i = edge[k]
-        const first = k === 0 || edge[k - 1] !== i
-        return first && distance(p, nodes[i]) <= SAME_POINT ? covers[i] : undefined
-      })
-    : undefined
-  const grown = ringCovers ? offsetPolygon(ring, push, ringCovers) : offsetPolygon(ring, push)
+  const grown = covers?.some(Boolean) ? offsetPolygon(ring, push, coversOnRing(nodes, ring, edge, covers)) : offsetPolygon(ring, push)
   // A narrow notch or a tight inward curve folds the offset over itself.
   return isSimplePolygon(grown) ? grown : outerBoundary(grown)
+}
+
+/** Per point of the sampled ring, the cover of the node it is: the first sample of the node's edge, when that is the node itself. */
+function coversOnRing<T>(nodes: readonly Vec2[], ring: readonly Vec2[], edge: readonly number[], covers: readonly (T | null | undefined)[]): (T | undefined)[] {
+  const onRing: (T | undefined)[] = ring.map(() => undefined)
+  nodes.forEach((p, i) => {
+    const k = edge.indexOf(i)
+    if (k >= 0 && distance(ring[k], p) <= SAME_POINT) onRing[k] = covers[i] ?? undefined
+  })
+  return onRing
+}
+
+/**
+ * R3 corners: per node, the reach along its bisector the outline offsetOutline gives cuts that corner at, or null where
+ * the corner is as it always was (offsetCuts).
+ */
+function outlineCuts(nodes: readonly Vec2[], bulges: readonly number[], distances: readonly number[], covers: readonly (CornerCover | null)[]): (number | null)[] {
+  const { ring, edge } = sampleEdges(nodes, bulges)
+  const push = edge.map((i) => distances[i] ?? 0)
+  if (push.every((d) => d <= 0) || !isSimplePolygon(ring)) return nodes.map(() => null)
+  const cuts = offsetCuts(ring, push, coversOnRing(nodes, ring, edge, covers))
+  return nodes.map((p, i) => {
+    const k = edge.indexOf(i)
+    return k >= 0 && distance(ring[k], p) <= SAME_POINT ? cuts[k] : null
+  })
 }
 
 /** Half a plain wall: where every pitched edge's outer face was until R2, so an edge whose face is here does not move. */
@@ -132,17 +149,24 @@ export interface FlatReach {
 }
 
 /**
- * A flat roof's outline, the one place that decides it: the mesh, the surface, the walker, the railings' rim and (with
- * no supports) the parapets' drawn edge all read it. Each edge is pushed out by its overhang from its support's face,
- * and by `proud` more. R3 corners: where both edges at a corner stand on walls, the corner is not bevelled short of the
- * walls' corner: the outline holds the walls' joined corner at that node, with the smaller of the two overhangs (and
- * the proud) clear of it past the furthest wall point along the corner's bisector. A corner the plain bevel already
- * covers is as it was; with no corners the outline is exactly what it always was.
+ * A flat roof's outline, the one place that decides it: the mesh, the surface, the walker and the railings' rim all
+ * read it, and the parapets' drawn edge takes its corners from it (flatEdge). Each edge is pushed out by its overhang
+ * from its support's face, and by `proud` more. R3 corners: where both edges at a convex corner sharper than a right
+ * angle stand on walls, the corner is not bevelled short of the walls' corner: every point of the walls' joined corner
+ * at that node lies at least the smaller of the two overhangs (and the proud) inside the outline. A plain bevel that
+ * already keeps them so is as it was; otherwise the corner is cut that clearance past the furthest wall point along
+ * the corner's bisector. With no corners the outline is exactly what it always was.
  */
 export function flatOutline(nodes: readonly Vec2[], bulges: readonly number[], overhangs: readonly number[], reach: FlatReach = {}): Vec2[] {
+  const { distances, covers } = flatCovers(nodes, overhangs, reach)
+  return covers ? offsetOutline(nodes, bulges, distances, covers) : offsetOutline(nodes, bulges, distances)
+}
+
+/** The slab's push per edge, and per node what its corner must cover (none at all when no corner has walls to cover). */
+function flatCovers(nodes: readonly Vec2[], overhangs: readonly number[], reach: FlatReach): { distances: number[]; covers?: (CornerCover | null)[] } {
   const { supports, proud = 0, corners } = reach
   const distances = overhangs.map((overhang, i) => overhang + (supports?.[i] ?? HALF_WALL) + proud)
-  if (!corners?.some(Boolean)) return offsetOutline(nodes, bulges, distances)
+  if (!corners?.some(Boolean)) return { distances }
   const count = nodes.length
   const covers = nodes.map((_, i): CornerCover | null => {
     const points = corners[i]
@@ -150,7 +174,28 @@ export function flatOutline(nodes: readonly Vec2[], bulges: readonly number[], o
     const smaller = Math.min(overhangs[(i - 1 + count) % count] ?? 0, overhangs[i] ?? 0)
     return { points, clearance: smaller + proud }
   })
-  return offsetOutline(nodes, bulges, distances, covers)
+  return { distances, covers }
+}
+
+/**
+ * A flat roof's drawn edge, where its parapets and free-edge railings stand: each edge pushed out by its overhang
+ * alone. R3 corners: it makes the slab's own decision at every corner, never one of its own, so it never stands off
+ * the slab: where flatOutline cuts a corner, the edge is cut on the line through that corner square to the same
+ * bisector, moved in by as much as the edge's lines sit inside the slab's (the nearer of the two); where the slab's
+ * corner is plain, so is the edge's.
+ */
+export function flatEdge(nodes: readonly Vec2[], bulges: readonly number[], overhangs: readonly number[], reach: FlatReach = {}): Vec2[] {
+  const { distances, covers } = flatCovers(nodes, overhangs, reach)
+  if (!covers) return offsetOutline(nodes, bulges, overhangs)
+  const cuts = outlineCuts(nodes, bulges, distances, covers)
+  const count = nodes.length
+  const edgeCovers = cuts.map((cut, i): CornerCover | null => {
+    if (cut === null) return null
+    const before = (i - 1 + count) % count
+    const inset = Math.max(0, Math.min(distances[before] - (overhangs[before] ?? 0), distances[i] - (overhangs[i] ?? 0)))
+    return { points: [], clearance: 0, cut: cut - inset }
+  })
+  return edgeCovers.some(Boolean) ? offsetOutline(nodes, bulges, overhangs, edgeCovers) : offsetOutline(nodes, bulges, overhangs)
 }
 /** a move smaller than this (m) is none */
 const NO_MOVE = 1e-9

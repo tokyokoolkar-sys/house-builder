@@ -7,7 +7,7 @@ import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
 import { edgeSupports, flatCornerWalls, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
-import { circleOf, faceOutline, flatOutline } from './outline'
+import { circleOf, faceOutline, flatOutline, type FlatReach } from './outline'
 import { faceTop } from './pitched'
 import { builtFaces, coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
 import { faceUnder, roofFaces, type RoofFace } from './dormers'
@@ -154,9 +154,14 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
  * R3 corners: a sharp corner on walls covers the walls' corner (flatOutline, flatCornerWalls).
  */
 export function flatRoofOutline(doc: HouseDoc, roof: RoofShape): Vec2[] {
+  return flatOutline(roof.nodes, roof.bulges, roof.overhangs, flatReachOf(doc, roof))
+}
+
+/** What a flat roof's slab is pushed out by besides its overhangs (flatOutline), as the doc has it; its parapet edge decides its corners with the same. */
+export function flatReachOf(doc: HouseDoc, roof: RoofShape): FlatReach {
   const supports = edgeSupports(doc, roof)
   const proud = hasLevelAbove(doc, roof.levelId) ? HUNG_ROOF_PROUD : 0
-  return flatOutline(roof.nodes, roof.bulges, roof.overhangs, { supports, proud, corners: flatCornerWalls(doc, roof) })
+  return { supports, proud, corners: flatCornerWalls(doc, roof) }
 }
 
 /** A flat slab: its top is its thickness above the base, its underside the base. */

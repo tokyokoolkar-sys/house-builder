@@ -60,40 +60,89 @@ function unevenCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: n
 
 /**
  * R3 corners: what a flat roof's corner must cover. `points` are the corners of the wall pieces drawn at the node (both
- * of its edges stand on walls), `clearance` how far past the furthest of them the roof reaches: the smaller overhang
- * of the two edges (plus the hung roof's proud).
+ * of its edges stand on walls), `clearance` how far inside the roof's edge they must all lie: the smaller overhang of
+ * the two edges (plus the hung roof's proud). `cut`, when given, is a decision made elsewhere: the corner is cut at
+ * that reach along its bisector whatever its own bevel (the slab's cut, moved in, for the parapet's edge, which must
+ * agree with the slab it stands on).
  */
 export interface CornerCover {
   points: readonly Vec2[]
   clearance: number
+  cut?: number
+}
+
+/** how far short of the clearance a wall point may lie and still count as clear, in metres */
+const CLEAR_SLACK = 1e-9
+
+/**
+ * R3 corners: the reach along the bisector a convex corner sharper than a right angle is cut at, or null to keep its
+ * plain result. A plain bevel (two points, on the before edge's line first) stays only if every wall-corner point lies
+ * the clearance inside its chord already; otherwise the cut is the clearance past the furthest wall point along the
+ * bisector. A miter or a fold stays as it is: the miter is as far as the pushed edges reach.
+ */
+function cornerReach(corner: Vec2, bisector: Vec2, plain: Vec2[], cover: CornerCover): number | null {
+  if (cover.cut !== undefined) return cover.cut
+  if (plain.length !== 2 || cover.points.length === 0) return null
+  const chord = sub(plain[1], plain[0])
+  if (length(chord) < EPSILON) return null
+  const across = unit({ x: chord.z, z: -chord.x })
+  const out = dot(across, bisector) < 0 ? scale(across, -1) : across
+  if (cover.points.every((p) => dot(sub(plain[0], p), out) >= cover.clearance - CLEAR_SLACK)) return null
+  return Math.max(...cover.points.map((p) => dot(sub(p, corner), bisector))) + cover.clearance
 }
 
 /**
- * R3 corners: a convex corner bevelled into two points (`plain`, on the before edge's line first) that leaves a point of
- * the walls' joined corner outside is cut instead by the line square to the corner's bisector, the clearance past the
- * furthest wall point along it, between the two pushed edge lines; or, when that line lies past where the pushed lines
- * cross, at the crossing. Only corners sharper than a right angle: no other corner is bevelled short of a wall. A bevel
- * that already covers the walls, and every other corner, is `plain` itself.
+ * R3 corners: the corner cut by the line square to its bisector `reach` from the node, between the two pushed edge
+ * lines; or, when that line lies past where the pushed lines cross, the crossing. Null when an edge runs too near
+ * square to the line to be cut by it.
  */
-function coverCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: number, incoming: Vec2, outgoing: Vec2, convex: boolean, plain: Vec2[], cover: CornerCover): Vec2[] {
+function cutCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: number, incoming: Vec2, outgoing: Vec2, bisector: Vec2, reach: number): Vec2[] | null {
   const c = dot(before, after)
-  if (plain.length !== 2 || !convex || c >= 0 || 1 + c < EPSILON || cover.points.length === 0) return plain
-  const bisector = unit(add(before, after))
-  const chord = sub(plain[1], plain[0])
-  if (length(chord) < EPSILON) return plain
-  const across = unit({ x: chord.z, z: -chord.x })
-  const out = dot(across, bisector) < 0 ? scale(across, -1) : across
-  if (!cover.points.some((p) => dot(sub(p, plain[0]), out) > EPSILON)) return plain
-  const reach = Math.max(...cover.points.map((p) => dot(sub(p, corner), bisector))) + cover.clearance
   // Where the pushed edge lines cross: no nearer cut is needed past it.
   const crossing = add(scale(before, (d1 - c * d2) / (1 - c * c)), scale(after, (d2 - c * d1) / (1 - c * c)))
   if (dot(crossing, bisector) <= reach) return [add(corner, crossing)]
   const towardsIn = dot(unit(incoming), bisector)
   const towardsOut = -dot(unit(outgoing), bisector)
-  if (towardsIn < EPSILON || towardsOut < EPSILON) return plain
+  if (towardsIn < EPSILON || towardsOut < EPSILON) return null
   const onBefore = add(add(corner, scale(before, d1)), scale(unit(incoming), (reach - d1 * dot(before, bisector)) / towardsIn))
   const onAfter = sub(add(corner, scale(after, d2)), scale(unit(outgoing), (reach - d2 * dot(after, bisector)) / towardsOut))
   return [onBefore, onAfter]
+}
+
+/**
+ * One corner of offsetPolygon: its plain result (plainCorner), or with a cover at a convex corner sharper than a right
+ * angle, the cut cornerReach decides (`cut`: the reach, or null when the corner is plain).
+ */
+function corner(nodes: readonly Vec2[], normals: readonly Vec2[], push: (i: number) => number, orientation: number, i: number, cover?: CornerCover | null): { points: Vec2[]; cut: number | null } {
+  const count = nodes.length
+  const node = nodes[i]
+  const before = normals[(i - 1 + count) % count]
+  const after = normals[i]
+  const [d1, d2] = [push((i - 1 + count) % count), push(i)]
+  const incoming = sub(node, nodes[(i - 1 + count) % count])
+  const outgoing = sub(nodes[(i + 1) % count], node)
+  const plain = plainCorner(node, before, after, d1, d2, incoming, outgoing, orientation)
+  if (!cover) return { points: plain, cut: null }
+  const c = dot(before, after)
+  const convex = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation > 0
+  if (!convex || c >= 0 || 1 + c < EPSILON) return { points: plain, cut: null }
+  const bisector = unit(add(before, after))
+  const reach = cornerReach(node, bisector, plain, cover)
+  const cut = reach === null ? null : cutCorner(node, before, after, d1, d2, incoming, outgoing, bisector, reach)
+  return cut ? { points: cut, cut: reach } : { points: plain, cut: null }
+}
+
+/** The outline's winding, each edge's outward normal and its push, as offsetPolygon reads them. */
+function pushedEdges(nodes: readonly Vec2[], distances: number | readonly number[]) {
+  const count = nodes.length
+  // Outward is the right-hand side of each edge for a counter-clockwise outline, the left for clockwise.
+  const orientation = signedArea(nodes) > 0 ? 1 : -1
+  const push = (i: number) => (typeof distances === 'number' ? distances : distances[i])
+  const normals = nodes.map((a, i) => {
+    const edge = unit(sub(nodes[(i + 1) % count], a))
+    return { x: (orientation * edge.z) + 0, z: (-orientation * edge.x) + 0 }
+  })
+  return { orientation, push, normals }
 }
 
 /**
@@ -103,37 +152,21 @@ function coverCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: nu
  * its miter point, where the two offset sides cross. When a side is too short to
  * reach that far (a sharp corner between sampled curves), both offsets and the
  * corner itself are kept, a small fold that outerBoundary removes. Either winding.
- * R3 corners: `covers`, per node, what a flat roof's sharp walled corner must cover (coverCorner); left out, or a
+ * R3 corners: `covers`, per node, what a flat roof's sharp walled corner must cover (cornerReach); left out, or a
  * node without one, the corner is as it always was. Only flat roofs pass it: floor slabs never do.
  */
 export function offsetPolygon(nodes: readonly Vec2[], distances: number | readonly number[], covers?: readonly (CornerCover | null | undefined)[]): Vec2[] {
-  const count = nodes.length
-  // Outward is the right-hand side of each edge for a counter-clockwise outline, the left for clockwise.
-  const orientation = signedArea(nodes) > 0 ? 1 : -1
-  const push = (i: number) => (typeof distances === 'number' ? distances : distances[i])
-  const normals = nodes.map((a, i) => {
-    const edge = unit(sub(nodes[(i + 1) % count], a))
-    return { x: (orientation * edge.z) + 0, z: (-orientation * edge.x) + 0 }
-  })
+  const { orientation, push, normals } = pushedEdges(nodes, distances)
+  return nodes.flatMap((_, i) => corner(nodes, normals, push, orientation, i, covers?.[i]).points)
+}
 
-  const result: Vec2[] = []
-  for (let i = 0; i < count; i++) {
-    const corner = nodes[i]
-    const before = normals[(i - 1 + count) % count]
-    const after = normals[i]
-    const [d1, d2] = [push((i - 1 + count) % count), push(i)]
-    const incoming = sub(corner, nodes[(i - 1 + count) % count])
-    const outgoing = sub(nodes[(i + 1) % count], corner)
-    const plain = plainCorner(corner, before, after, d1, d2, incoming, outgoing, orientation)
-    const cover = covers?.[i]
-    if (!cover) {
-      result.push(...plain)
-      continue
-    }
-    const convex = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation > 0
-    result.push(...coverCorner(corner, before, after, d1, d2, incoming, outgoing, convex, plain, cover))
-  }
-  return result
+/**
+ * R3 corners: per node, the reach along its bisector offsetPolygon cuts that corner at, or null where the corner is
+ * as it always was: the decision itself, so the parapet's edge can take the slab's.
+ */
+export function offsetCuts(nodes: readonly Vec2[], distances: number | readonly number[], covers: readonly (CornerCover | null | undefined)[]): (number | null)[] {
+  const { orientation, push, normals } = pushedEdges(nodes, distances)
+  return nodes.map((_, i) => corner(nodes, normals, push, orientation, i, covers[i]).cut)
 }
 
 /** One corner of offsetPolygon as it always was: its miter point, a bevel's two points, or a fold's three. */
