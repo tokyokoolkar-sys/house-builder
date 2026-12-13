@@ -5,6 +5,7 @@ import { FURNITURE_KINDS } from '../furniture/furnitureKinds'
 import { LOT_MAX, LOT_MIN, LOT_STEP } from '../../core/constants'
 import { lotOf } from '../../core/lot'
 import { lotFloor } from '../../core/minLot'
+import { showBrief } from '../sitediagram/briefStore'
 import { useHouse } from '../../core/store'
 import type { StreetContext } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
@@ -81,7 +82,20 @@ function QuickPicks() {
 
 /** v23 (SPEC v23 X3): the street sides (as seen in Plan), a new seed for the neighbours, and the wind's compass bearing. */
 function StreetCard() {
-  return <StreetRows context={useHouse((s) => s.doc.site.context)} />
+  const context = useHouse((s) => s.doc.site.context)
+  return (
+    <>
+      <StreetRows context={context} />
+      {/* v23 (SPEC v23 D2): the challenge's brief, again, once a street is set */}
+      {context && (
+        <OptionGroup label="Challenge">
+          <OptionButton selected={false} onClick={() => showBrief()}>
+            Brief
+          </OptionButton>
+        </OptionGroup>
+      )}
+    </>
+  )
 }
 
 /** The Street and Wind rows for a given context (none = no street); a component of its own so tests can render one. */

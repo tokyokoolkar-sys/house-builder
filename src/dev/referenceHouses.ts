@@ -636,10 +636,31 @@ function v21LightsHouse(): HouseDoc {
   return doc
 }
 
+/**
+ * v23 (SPEC v23 D3): a small house on a 24 m lot at a street corner (the top and right sides), with the street's seed and a
+ * wind from the south-west. Two rooms under a gable roof: a door in the partition, the front door and a window on each
+ * side wall.
+ */
+function v23StreetHouse(): HouseDoc {
+  let doc = emptyDoc()
+  doc.lot = { w: 24, d: 24 }
+  doc.site = { ...doc.site, context: { streets: ['top', 'right'], seed: 23, wind: 225 } }
+  const g = doc.levels[0].id
+  const box = rect(-4, -3, 4, 3)
+  doc = walls(doc, loop(box), g)
+  doc = walls(doc, [[{ x: 0, z: -3 }, { x: 0, z: 3 }]], g)
+  doorAt(doc, g, { x: 0, z: 2 })
+  doorAt(doc, g, { x: 2, z: 3 })
+  opening(doc, wallBetween(doc, g, box[1], box[2]), 'windowSmall', 0.5)
+  opening(doc, wallBetween(doc, g, box[3], box[0]), 'windowSmall', 0.5)
+  roof(doc, g, box, 'gable', 0)
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House(), 'v21-lights': v21LightsHouse() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House(), 'v21-lights': v21LightsHouse(), 'v23-street': v23StreetHouse() }
 }
 
 

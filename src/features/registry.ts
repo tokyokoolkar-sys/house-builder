@@ -12,6 +12,7 @@ import { roomsFeature } from './rooms'
 import { refImageFeature } from './refimage'
 import { shapesFeature } from './shapes'
 import { siteFeature } from './site'
+import { siteDiagramFeature } from './sitediagram'
 import { snappingFeature } from './snapping'
 import { stairsFeature } from './stairs'
 import { streetFeature } from './street'
@@ -41,5 +42,7 @@ export const features: readonly FeatureDef[] = [
   siteFeature,
   // v23: the street round the lot (scenery, no tool).
   streetFeature,
+  // v23: the site diagram (Sun & wind) in Plan; its switch is in the action cluster.
+  siteDiagramFeature,
   measureFeature,
 ]
