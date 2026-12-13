@@ -241,3 +241,4 @@ End list: frame time with a street not measured (pane hidden); the N arrow may s
 - End list (visual, not verified by eye): the Plan dashed outline of a hanging wall (the hidden pane kept the camera in perspective); the glass floor reads somewhat milky at opacity 0.3; the rectangular blocks' look.
 - v24 was fast-forwarded to main and pushed (c47637b) without the advisor call the mandate asks for before every merge; the two checks it had asked for had both passed (New-look pixels match main; an upper glass floor shows the storey below). The advisor reviewed afterwards and did not ask for a revert.
 - End list (not seen): a glass floor on the ground level (the test patch fell under the house); an oak floor showing clearly through an upper glass floor (the patch read pale in both looks).
+- 24e builder limits: the published stair does not fit its stair hall as a 3.5 m U stair (moved into the hall); no parapet under 0.3 m; no named tree species; one name per room.
