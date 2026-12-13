@@ -1,6 +1,6 @@
 // Floors the user made: meshes, and while one is selected its outline and, in edit mode, its node handles.
 import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
-import { Line } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { BufferGeometry, Mesh } from 'three'
 import { useShallow } from 'zustand/react/shallow'

@@ -1,6 +1,7 @@
 // The floor tool: click to place nodes, close on the first node or Enter.
 // Mounted only while the tool is active, and per level, so leaving either drops a half-drawn shape.
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID, MIN_SHAPE_NODES } from '../../core/constants'

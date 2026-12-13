@@ -1,7 +1,8 @@
 // The flat ring that turns the group (SPEC v8 Q13), in edit mode (SPEC v9 Q7) and the handle look: drawn
 // over everything, the same thickness on screen from anywhere. It only draws; the gestures say when it is held.
 // Given an axis, it lies across that axis instead, as a shape's pitch and roll rings do (SPEC v10 Q12).
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
+import { Line } from '../lines/Line'
 import { useMemo } from 'react'
 import { Quaternion, Vector3 } from 'three'
 import { labelStyle } from '../../features/walls/label'

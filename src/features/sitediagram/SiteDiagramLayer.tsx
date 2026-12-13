@@ -1,6 +1,7 @@
 // v23 (SPEC v23 D1): the site diagram in Plan, on the active level's base, when the Sun & wind switch is on. Arrows and
 // their labels only: never picked.
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { type CSSProperties, useMemo } from 'react'
 import { FLOOR_Y } from '../../core/constants'
 import { useActiveLevel } from '../../core/levels'

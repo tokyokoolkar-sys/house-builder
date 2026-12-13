@@ -1,6 +1,7 @@
 // v22 (SPEC v22 N3): the plan's dimension chains, when the Dimensions switch is on, in Plan only: lines with end
 // ticks, each length written over its line (DOM text). Never picked.
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { useMemo } from 'react'
 import { FLOOR_Y } from '../../core/constants'
 import { useActiveLevel } from '../../core/levels'

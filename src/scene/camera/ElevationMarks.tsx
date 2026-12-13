@@ -1,4 +1,5 @@
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
+import { Line } from '../lines/Line'
 import { useMemo } from 'react'
 import { useHouse } from '../../core/store'
 import type { ElevationSide } from '../../core/ui'

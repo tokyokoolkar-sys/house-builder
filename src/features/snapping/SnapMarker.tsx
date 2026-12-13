@@ -1,7 +1,7 @@
 // The white marker that says what a snap caught (SPEC v11 Q4): a dot on a wall end, a ring on a corner,
 // a triangle on a midpoint, a short bar along a face, a dashed line along a guide. Drawn over everything,
 // never picked. Shows whatever useSnapMark holds; tools clear it when their drag or draft ends.
-import { Line } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { useEffect, useMemo } from 'react'
 import { DoubleSide } from 'three'
 import { HANDLE_COLOR } from '../../core/constants'

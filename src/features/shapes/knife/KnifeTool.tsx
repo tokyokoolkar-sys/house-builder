@@ -1,7 +1,7 @@
 // What the knife draws (SPEC v10 Q15, Q16): the outline on its wall face in white as it is clicked, the point under
 // the pointer in pop, all of it red where a click would be refused; once closed, the push arrow at its centre and,
 // while that is held, the prism it would make. The pointer reaches the knife through ShapeTool.
-import { Line } from '@react-three/drei'
+import { Line } from '../../../scene/lines/Line'
 import { useEffect, useMemo } from 'react'
 import { DoubleSide, Quaternion, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
 import { COLOR_INVALID, COLOR_POP, HANDLE_COLOR } from '../../../core/constants'
