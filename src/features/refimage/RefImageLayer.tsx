@@ -11,8 +11,11 @@ import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { cancelScale, commitScale, loadRefImage, pickScalePoint, releaseRefImage, useRefImage, type RefImage } from './refImageStore'
 
-/** Metres above the level's floor top: over the ground and lot, under what is drawn on the floor. */
-const LIFT = 0.01
+/**
+ * Metres above the level's base: over the automatic room floors (0.01) and drawn floors (0.02, FLOOR_Y), so a closed
+ * room never hides the picture being traced; under the selected room's outline (0.035) and everything standing up.
+ */
+const LIFT = 0.03
 const noRaycast = () => null
 
 /** The picture, lying flat on the level, its top edge toward -z (up the screen in Plan). */
