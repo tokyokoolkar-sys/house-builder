@@ -3,8 +3,10 @@
 import { SNAP_RADIUS } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { clampToLot, type HasLot } from '../../core/lot'
+import { wallsOnLevel } from '../../core/levels'
 import { shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
 import type { HouseDoc, Id, RoofShape, RoofStyle, Vec2, Wall } from '../../core/types'
+import { wallSides } from '../../core/wallFaces'
 import { snapPlanPoint, snapTargets, type SnapTarget } from '../snapping'
 import { curveClosestAlong, curvePointAt, roofEdgeSmoothBends, snapBend, wallMidpoint, type Curve } from '../walls'
 import { circleOf, isSimpleOutline, isStraightRectangle } from './outline'
@@ -103,14 +105,37 @@ export interface RoofSnap {
 }
 
 /**
+ * True when p lies in a straight wall's body: between its two faces and within its own span a–b. Curved walls
+ * and zero-length walls have no body here.
+ */
+export function inWallBody(p: Vec2, wall: Pick<Wall, 'a' | 'b' | 'bulge' | 'thickness' | 'offset'>): boolean {
+  if (wall.bulge !== 0) return false
+  const dx = wall.b.x - wall.a.x
+  const dz = wall.b.z - wall.a.z
+  const length = Math.hypot(dx, dz)
+  if (length === 0) return false
+  // Along the wall, and across it measured towards its left (as in wallFaces.ts).
+  const along = ((p.x - wall.a.x) * dx + (p.z - wall.a.z) * dz) / length
+  const across = ((p.x - wall.a.x) * dz - (p.z - wall.a.z) * dx) / length
+  const sides = wallSides(wall)
+  return along >= 0 && along <= length && across <= sides.left && across >= -sides.right
+}
+
+/**
  * Where a roof point placed at `point` goes on this level of the house (SPEC v11 rule 1): object snaps to wall
  * ends, faces and guides, floors' and roofs' corners and column centres first, then the curved walls, then the grid.
+ * A point in a straight wall's body catches that wall's centre line, not its faces (SPEC roof case 3): a face
+ * lies half a wall's thickness off the line, so a roof point on it would miss the wall's support.
  */
 export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id, snap: RoofSnap): Vec2 => {
   const curves = Object.values(doc.walls).filter((wall) => wall.bulge !== 0 && wall.levelId === levelId)
   const columnCentres = Object.values(doc.columns)
     .filter((column) => column.levelId === levelId)
     .map((column): SnapTarget => ({ kind: 'point', at: column.at, mark: 'end', owner: column.id }))
+  const bodies = new Set(wallsOnLevel(doc, levelId).filter((wall) => inWallBody(point, wall)).map((wall) => wall.id))
+  const wallTargets = snapTargets(doc, levelId, { profile: 'shapes', exclude: snap.exclude })
+    .filter((target) => !(target.kind === 'line' && target.mark === 'face' && bodies.has(target.owner)))
+    .map((target): SnapTarget => (target.kind === 'line' && target.mark === 'guide' && bodies.has(target.owner) ? { ...target, beyond: false } : target))
   return clampToLot(
     doc,
     snapPlanPoint({
@@ -120,7 +145,7 @@ export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id, snap: RoofS
       radius: snap.radius,
       ctrlKey: snap.ctrlKey,
       // The targets come from this doc, not the store, so the house passed in is the one caught on.
-      targets: [...snapTargets(doc, levelId, { profile: 'shapes', exclude: snap.exclude }), ...columnCentres],
+      targets: [...wallTargets, ...columnCentres],
       grid: (p) => snapToCurves(p, curves) ?? snapToGrid(p, shapeStep()),
     }),
   )
