@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// The renderer's init is the only part under test: it rejects, as WebGPU does when it cannot start.
+// The renderer's init is the only part under test: it rejects, as WebGPU does when it cannot start, or it resolves on
+// three's WebGL 2 backend, as three does when the WebGPU device fails.
+const start = vi.hoisted(() => ({ mode: 'reject' as 'reject' | 'webgl2' | 'webgpu' }))
 vi.mock('three/webgpu', () => ({
   WebGPURenderer: class {
+    backend = { isWebGLBackend: start.mode === 'webgl2' }
     init() {
-      return Promise.reject(new Error('no adapter'))
+      return start.mode === 'reject' ? Promise.reject(new Error('no adapter')) : Promise.resolve()
     }
   },
 }))
@@ -44,5 +47,25 @@ describe('createWebGPURenderer', () => {
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
     expect(reload).toHaveBeenCalledWith('https://example.test/?look=new&renderer=webgl')
     expect(console.warn).toHaveBeenCalled()
+  })
+
+  it("reloads on WebGL when three falls back to its WebGL 2 backend", async () => {
+    start.mode = 'webgl2'
+    vi.stubGlobal('location', { href: 'https://example.test/?look=new' })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reload = vi.fn()
+    void createWebGPURenderer({} as HTMLCanvasElement, false, reload)
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    expect(reload).toHaveBeenCalledWith('https://example.test/?look=new&renderer=webgl')
+    start.mode = 'reject'
+  })
+
+  it('keeps a renderer that started on WebGPU', async () => {
+    start.mode = 'webgpu'
+    const reload = vi.fn()
+    const renderer = await createWebGPURenderer({} as HTMLCanvasElement, false, reload)
+    expect(renderer).toBeTruthy()
+    expect(reload).not.toHaveBeenCalled()
+    start.mode = 'reject'
   })
 })

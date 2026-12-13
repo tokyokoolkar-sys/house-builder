@@ -31,12 +31,17 @@ export async function createWebGPURenderer(
 ): Promise<WebGPURenderer> {
   const renderer = new WebGPURenderer({ canvas, antialias: false, trackTimestamp })
   setPreparing(true)
+  let failure: unknown = null
   try {
     await renderer.init()
+    // three swaps in its own WebGL 2 backend, without throwing, when the WebGPU device cannot start; that path draws
+    // the node pipeline over WebGL 2, which nobody has checked, so it counts as a failure too.
+    if ((renderer.backend as { isWebGLBackend?: boolean }).isWebGLBackend) failure = new Error('three fell back to its WebGL 2 backend')
   } catch (error) {
-    console.warn('WebGPU could not start; reloading with WebGL', error)
-    reload(webglFallbackUrl(location.href))
-    return new Promise<WebGPURenderer>(() => {})
+    failure = error
   }
-  return renderer
+  if (failure === null) return renderer
+  console.warn('WebGPU could not start; reloading with WebGL', failure)
+  reload(webglFallbackUrl(location.href))
+  return new Promise<WebGPURenderer>(() => {})
 }
