@@ -199,21 +199,26 @@ describe('a glass floor over a void (SPEC v24 rules 4 and 6)', () => {
     expect(box.max.z).toBeCloseTo(2)
   })
 
-  // Known gap, reported (SPEC v24 rule 4): the walker cuts a drawn upper floor by the level's voids (meets.ts
-  // floorSurfaces, holes = slabHoles), while the drawn floor itself is not cut. So a body falls through a void even
-  // under a drawn floor, glass or not. The walk code is left as it is; this pins what the walker does today.
-  it('the walker falls through a void under a drawn glass floor, as it does under an oak one (reported, not changed)', () => {
+  // v24d (SPEC v24 rule 4): the walker cuts a drawn upper floor only by the stairs below, as the drawing does, so a
+  // floor laid over a void carries the walker at the level's floor height. Over a void with no floor, it falls through.
+  it('the walker stands on a glass floor laid over a void, at the level floor height', () => {
     const glass = twoStoreys()
     glass.voids.v = { id: 'v', levelId: 'l1', nodes: VOID, railing: false, railingFinish: DEFAULT_FINISH.steel() }
     glass.floors.g = drawn('g', 'l1', 'glass')
-    expect(heightAt(walkWorld(glass), 0, 0, Infinity)).toBeCloseTo(0, 6)
+    expect(heightAt(walkWorld(glass), 0, 0, Infinity)).toBeCloseTo(BASE, 6)
+    expect(heightAt(walkWorld(glass), 1.5, 1.5, Infinity)).toBeCloseTo(BASE, 6)
+  })
 
+  it('the walker stands on an oak floor laid over a void too', () => {
     const oak = twoStoreys()
     oak.voids.v = { id: 'v', levelId: 'l1', nodes: VOID, railing: false, railingFinish: DEFAULT_FINISH.steel() }
     oak.floors.o = drawn('o', 'l1', 'oak')
-    expect(heightAt(walkWorld(oak), 0, 0, Infinity)).toBeCloseTo(0, 6)
+    expect(heightAt(walkWorld(oak), 0, 0, Infinity)).toBeCloseTo(BASE, 6)
+  })
 
-    // Off the void the glass floor is walkable: the walker stands it at the level's floor (its slab rule).
-    expect(heightAt(walkWorld(glass), 1.5, 1.5, Infinity)).toBeCloseTo(BASE, 6)
+  it('the walker falls through a void with no floor over it', () => {
+    const bare = twoStoreys()
+    bare.voids.v = { id: 'v', levelId: 'l1', nodes: VOID, railing: false, railingFinish: DEFAULT_FINISH.steel() }
+    expect(heightAt(walkWorld(bare), 0, 0, Infinity)).toBeCloseTo(0, 6)
   })
 })

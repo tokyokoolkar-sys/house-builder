@@ -13,7 +13,7 @@ import { wallSides } from '../../core/wallFaces'
 import { drawnOutline } from '../../features/floors/flush'
 import { pitsOf } from '../../features/floors/groundPits'
 import { lotSquare } from '../../core/lot'
-import { roomWalls, slabHoles, slabOutline, tallInto } from '../../features/floors/slab'
+import { roomWalls, slabHoles, slabOutline, stairHoles, tallInto } from '../../features/floors/slab'
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
@@ -94,7 +94,8 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
     if (floor.height < 0 || isHidden(view, 'floor', floor)) continue
     const base = levelBase(view, floor.levelId)
     const upper = floor.levelId !== GROUND_LEVEL_ID
-    const holes = upper ? slabHoles(view, floor.levelId) : []
+    // v24d: a drawn floor is cut only by the stairs below, as FloorMeshes draws it; a void leaves it whole.
+    const holes = upper ? stairHoles(view, floor.levelId) : []
     const bottom = upper ? base - SLAB_THICKNESS : base
     const rule: CutRule = upper && floor.height === 0 ? { kind: 'slab', floor: base, top: base } : PLAIN
     out.push(...cut(drawnOutline(view, floor), bottom, base + floor.height, holes, rule))
