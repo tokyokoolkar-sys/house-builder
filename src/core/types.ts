@@ -456,6 +456,19 @@ export interface RoomFinish {
   ceiling: WallFinish
 }
 
+/**
+ * v22 (save v17): a room's name. Rooms are derived, so it is pinned by a point as a RoomFinish is: it names whichever
+ * room of its level contains `at` (the smallest, when rooms nest). When no room contains it, it is kept and not drawn.
+ * Naming never creates or changes a RoomFinish.
+ */
+export interface RoomLabel {
+  id: Id
+  levelId: Id
+  at: Vec2
+  /** trimmed, 1 to 40 characters */
+  name: string
+}
+
 export type FreeShapeKind = 'box' | 'cylinder' | 'wedge' | 'cone' | 'sphere' | 'prism'
 /** a solid adds material; a cut carves it away from what it overlaps (SPEC v10) */
 export type ShapeMode = 'solid' | 'cut'
@@ -546,7 +559,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 16 // v18: furniture; v19: the lot; v21: glass, the site
+  version: 17 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -557,6 +570,8 @@ export interface HouseDoc {
   stairs: Record<Id, Stair>
   voids: Record<Id, Void>
   rooms: Record<Id, RoomFinish>
+  /** v22 (save v17): room names, each pinned by a point */
+  roomLabels: Record<Id, RoomLabel>
   /** free shapes (SPEC v10): solids and cuts */
   shapes: Record<Id, FreeShape>
   /** v12: live repeats of other objects */
