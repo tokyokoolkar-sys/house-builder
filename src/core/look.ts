@@ -62,3 +62,28 @@ export function useLook(): Look {
   const mode = useUI((s) => s.cameraMode)
   return effectiveLook(look, mode)
 }
+
+/** The look drawn now, as `useLook` gives it, for code outside React (the finish materials read it when they are made). */
+export function currentLook(): Look {
+  return effectiveLook(useLookStore.getState().look, useUI.getState().cameraMode)
+}
+
+/**
+ * Calls `listener` with the look drawn each time it changes, and not otherwise: a store update that leaves the
+ * drawn look as it was calls nothing. Returns the function that stops listening.
+ */
+export function onLookChange(listener: (look: Look) => void): () => void {
+  let drawn = currentLook()
+  const check = () => {
+    const now = currentLook()
+    if (now === drawn) return
+    drawn = now
+    listener(now)
+  }
+  const stopLook = useLookStore.subscribe(check)
+  const stopUI = useUI.subscribe(check)
+  return () => {
+    stopLook()
+    stopUI()
+  }
+}
