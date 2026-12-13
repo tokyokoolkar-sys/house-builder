@@ -213,6 +213,8 @@ export const FACADE = {
 /** v21 (save v16): a pane grid of up to 12 across and 6 down, so a glass wall can carry a mullion grid */
 export const PANES_ACROSS_MAX = 12
 export const PANES_DOWN_MAX = 6
+/** v21 (SPEC v21 rule P1): the narrowest pane drawn, metres; a window draws only the panes of this width that fit */
+export const PANE_MIN_WIDTH = 0.07
 
 /** v21 (save v16): glass in an opening or a railing (SPEC v21 rule 3); a save with none reads as DEFAULT_GLASS */
 export const GLASS_PATTERNS: readonly GlassPattern[] = ['none', 'ribs', 'blocks', 'hammered']

@@ -17,6 +17,7 @@ import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FILL_LABELS, OPENING_LABELS } from './placement'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { cardPatch, diameterPatch, presetOf, rounded, stepped } from './spec'
+import { paneLimits } from './panesShown'
 import './openings.css'
 
 const icon = (children: ReactNode) => (
@@ -57,9 +58,13 @@ interface SpecControlsProps {
   onChange: (spec: OpeningSpec) => void
 }
 
+/** The title of a pane button the window is too narrow or short for (SPEC v21 rule P1). */
+const TOO_NARROW = 'Too narrow for more panes'
+
 export function SpecControls({ spec, onPreset, onChange }: SpecControlsProps) {
   const preset = presetOf(spec)
   const shape = openingShape(spec)
+  const limits = paneLimits(spec)
   const change = (patch: Partial<OpeningSpec>) => {
     // v16: a door fill turns a round opening into a rectangle in the same edit, and says so (SPEC v16 rule 5).
     const asked = cardPatch(spec, patch)
@@ -157,6 +162,8 @@ export function SpecControls({ spec, onPreset, onChange }: SpecControlsProps) {
                 <OptionButton
                   key={across}
                   selected={spec.panes.across === across}
+                  disabled={across > limits.across}
+                  title={across > limits.across ? TOO_NARROW : undefined}
                   onClick={() => change({ panes: { ...spec.panes, across } })}
                 >
                   {across}
@@ -170,6 +177,8 @@ export function SpecControls({ spec, onPreset, onChange }: SpecControlsProps) {
                 <OptionButton
                   key={down}
                   selected={spec.panes.down === down}
+                  disabled={down > limits.down}
+                  title={down > limits.down ? TOO_NARROW : undefined}
                   onClick={() => change({ panes: { ...spec.panes, down } })}
                 >
                   {down}

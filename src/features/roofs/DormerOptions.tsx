@@ -2,26 +2,29 @@
 // puts one there (Escape cancels); then each dormer's sizes, style, pitch and window, and Delete. Every change is one
 // commit, refused with a toast when the dormer would not fit.
 import { useEffect, type FC } from 'react'
-import { DORMER_FRONT_MAX, DORMER_FRONT_MIN, DORMER_WIDTH_MAX, DORMER_WIDTH_MIN, DORMER_PITCH_MIN, ROOF_PITCH_MAX, WINDOW_STYLES, PANES_ACROSS_MAX, PANES_DOWN_MAX } from '../../core/constants'
+import { DORMER_FRONT_MAX, DORMER_FRONT_MIN, DORMER_WIDTH_MAX, DORMER_WIDTH_MIN, DORMER_PITCH_MIN, ROOF_PITCH_MAX, WINDOW_STYLES } from '../../core/constants'
 import type { Dormer, RoofShape } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import type { FieldRule } from '../../hud/fieldValue'
 import { DEGREE_STEPS, METRE_STEPS, type ValueRule } from '../../scene/arrowMath'
 import { armDormer, commitDormer, deleteDormer, restyleDormer, useDormerPlacing } from './dormerEdit'
-import { roofFaces } from './dormers'
+import { paneLimits } from '../openings/panesShown'
+import { dormerWindowSize, roofFaces } from './dormers'
 import { degrees, metres } from './fields'
 
 const WIDTH_RULE: ValueRule = { min: DORMER_WIDTH_MIN, max: DORMER_WIDTH_MAX, ...METRE_STEPS }
 const FRONT_RULE: ValueRule = { min: DORMER_FRONT_MIN, max: DORMER_FRONT_MAX, ...METRE_STEPS }
 const PITCH_RULE: ValueRule = { min: DORMER_PITCH_MIN, max: ROOF_PITCH_MAX, ...DEGREE_STEPS }
-const ACROSS_RULE: FieldRule = { min: 1, max: PANES_ACROSS_MAX, step: 1 }
-const DOWN_RULE: FieldRule = { min: 1, max: PANES_DOWN_MAX, step: 1 }
 const count = (value: number) => String(value)
 const STYLE_LABELS = { gable: 'Gable', shed: 'Shed' } as const
 const WINDOW_LABELS = { classic: 'Classic', modern: 'Modern' } as const
 
 function DormerRow({ roof, dormer, index }: { roof: RoofShape; dormer: Dormer; index: number }) {
   const change = (what: string, patch: Partial<Dormer>) => commitDormer(`Change dormer ${what}`, roof, { ...dormer, ...patch })
+  // The window's panes stop where they would stop being drawn (SPEC v21 rule P1): the fields offer no more than fit.
+  const limits = paneLimits(dormerWindowSize(dormer))
+  const acrossRule: FieldRule = { min: 1, max: limits.across, step: 1 }
+  const downRule: FieldRule = { min: 1, max: limits.down, step: 1 }
   return (
     <fieldset className="option-group dormer">
       <legend>Dormer {index + 1}</legend>
@@ -49,8 +52,8 @@ function DormerRow({ roof, dormer, index }: { roof: RoofShape; dormer: Dormer; i
         ))}
       </OptionGroup>
       <OptionGroup label="Panes">
-        <NumberField label="Panes across" value={dormer.panes.across} rule={ACROSS_RULE} format={count} onCommit={(across) => change('panes', { panes: { ...dormer.panes, across } })} />
-        <NumberField label="Panes down" value={dormer.panes.down} rule={DOWN_RULE} format={count} onCommit={(down) => change('panes', { panes: { ...dormer.panes, down } })} />
+        <NumberField label="Panes across" value={dormer.panes.across} rule={acrossRule} format={count} onCommit={(across) => change('panes', { panes: { ...dormer.panes, across } })} />
+        <NumberField label="Panes down" value={dormer.panes.down} rule={downRule} format={count} onCommit={(down) => change('panes', { panes: { ...dormer.panes, down } })} />
       </OptionGroup>
       <OptionButton selected={false} onClick={() => deleteDormer(roof, dormer.id)}>
         Delete dormer
