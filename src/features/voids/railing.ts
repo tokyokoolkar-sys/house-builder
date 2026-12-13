@@ -3,7 +3,7 @@
 import { WALL_THICKNESS } from '../../core/constants'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
-import { stairArrival, stairFootprint } from '../../core/stairs'
+import { stairArrival, stairFootprint, stairPlan, stairPoint } from '../../core/stairs'
 import type { HouseDoc, Stair, Vec2, Void, Wall } from '../../core/types'
 import { isHidden } from '../../core/lockFlags'
 import { wallReach } from '../../core/wallFaces'
@@ -177,60 +177,54 @@ export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
   const open = (p: Vec2) => others.some((hole) => pointInPolygon(p, hole))
   const walls = wallsOnLevel(doc, above.id)
   const beyond = beyondWalls([...walls, ...wallsOnLevel(doc, stair.levelId)])
-  // v25 (V25): a stair standing on the level above takes the hole's edge it stands on, so no railing crosses its foot.
-  const upstairs = Object.values(doc.stairs)
+  // v25 (V25): a stair standing on the level above takes the stretch of the hole's edge along its foot, so no
+  // railing crosses where one steps onto it; the rest of the hole keeps its railing, even under that stair.
+  const feet = Object.values(doc.stairs)
     .filter((other) => other.levelId === above.id && !isHidden(doc, 'stair', other))
-    .map((other) => stairFootprint(other, stairRise(doc, other)))
+    .flatMap((other) => stairFoot(other, stairRise(doc, other)))
   return railingRuns(nodes, walls)
     .filter((run) => !onEdges(run, arrival))
     .flatMap((run) => guarded(run, nodes, floor, open, beyond))
-    .flatMap((run) => outside(run, upstairs))
+    .flatMap((run) => offFeet(run, feet))
 }
 
-/** Within this of a footprint's edge, a point of a run is under that footprint. */
-const UNDER = 1e-6
+/** Within this of a foot edge's line, a run lies along it. */
+const ON_LINE = 0.01
 
-/** The parts of a run that lie outside every footprint (one standing on its edge counts as over it). */
-export function outside(run: Run, footprints: readonly (readonly Vec2[])[]): Run[] {
-  if (footprints.length === 0) return [run]
+/** The first step's front edge, across the first flight's width; none for a spiral, which has no flight. */
+function stairFoot(stair: Stair, height: number): [Vec2, Vec2][] {
+  const plan = stairPlan(stair, height)
+  const first = plan.flights[0]
+  if (!first) return []
+  const half = plan.width / 2
+  return [[stairPoint(stair, { f: first.at.f, s: first.at.s - half }), stairPoint(stair, { f: first.at.f, s: first.at.s + half })]]
+}
+
+/** The parts of a run left once every foot edge lying along it is taken out; parts shorter than a post are dropped. */
+export function offFeet(run: Run, feet: readonly [Vec2, Vec2][]): Run[] {
   const [a, b] = run
   const length = distance(a, b)
+  if (length === 0 || feet.length === 0) return [run]
   const u = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
   const along = (p: Vec2) => (p.x - a.x) * u.x + (p.z - a.z) * u.z
-  // Where the run may go in or out: where it meets a footprint's edge, or passes one of its corners.
-  const cuts = new Set<number>([0, length])
-  for (const ring of footprints) {
-    ring.forEach((p, i) => {
-      const q = ring[(i + 1) % ring.length]
-      for (const corner of [p, q]) if (distanceToSegment(corner, a, b) < UNDER) cuts.add(Math.min(length, Math.max(0, along(corner))))
-      const t = crossing(a, b, p, q)
-      if (t !== null) cuts.add(t * length)
-    })
-  }
-  const covered = (p: Vec2) =>
-    footprints.some((ring) => pointInPolygon(p, ring) || ring.some((q, i) => distanceToSegment(p, q, ring[(i + 1) % ring.length]) < UNDER))
-  const sorted = [...cuts].sort((p, q) => p - q)
+  const off = (p: Vec2) => Math.abs((p.x - a.x) * u.z - (p.z - a.z) * u.x)
+  // The stretches of the run each foot covers, as [from, to] along it.
+  const taken = feet
+    .filter(([p, q]) => off(p) <= ON_LINE && off(q) <= ON_LINE)
+    .map(([p, q]): [number, number] => [Math.min(along(p), along(q)), Math.max(along(p), along(q))])
+    .filter(([s, t]) => t > 0 && s < length)
+    .sort((p, q) => p[0] - q[0])
+  if (taken.length === 0) return [run]
   const parts: [number, number][] = []
-  for (let i = 0; i + 1 < sorted.length; i++) {
-    const [s, t] = [sorted[i], sorted[i + 1]]
-    if (t - s < SLACK || covered(pointAlong(a, b, (s + t) / 2))) continue
-    const last = parts.at(-1)
-    if (last && Math.abs(last[1] - s) < SLACK) last[1] = t
-    else parts.push([s, t])
+  let from = 0
+  for (const [s, t] of taken) {
+    if (s > from) parts.push([from, s])
+    from = Math.max(from, t)
   }
+  if (from < length) parts.push([from, length])
   return parts
     .filter(([s, t]) => t - s > POST_SIZE)
-    .map(([s, t]): Run => [s === 0 ? a : pointAlong(a, b, s), t === length ? b : pointAlong(a, b, t)])
-}
-
-/** Where along a → b (0..1) it crosses p → q, or null when they do not cross at a single point. */
-function crossing(a: Vec2, b: Vec2, p: Vec2, q: Vec2): number | null {
-  const [rx, rz, sx, sz] = [b.x - a.x, b.z - a.z, q.x - p.x, q.z - p.z]
-  const denominator = rx * sz - rz * sx
-  if (Math.abs(denominator) < 1e-12) return null
-  const t = ((p.x - a.x) * sz - (p.z - a.z) * sx) / denominator
-  const v = ((p.x - a.x) * rz - (p.z - a.z) * rx) / denominator
-  return t > 0 && t < 1 && v >= 0 && v <= 1 ? t : null
+    .map(([s, t]): Run => [s <= 0 ? a : pointAlong(a, b, s), t >= length ? b : pointAlong(a, b, t)])
 }
 
 /** A box lying along a run: its middle, its length, and the turn about y that points it there. */

@@ -4,7 +4,7 @@ import { WALL_THICKNESS } from '../../core/constants'
 import { stairArrival } from '../../core/stairs'
 import type { HouseDoc, Stair, Void, Wall } from '../../core/types'
 import { SLAB_PROUD } from '../floors/slab'
-import { railingParts, railingRuns, stairRuns, voidRuns } from './railing'
+import { type Run, railingParts, railingRuns, stairRuns, voidRuns } from './railing'
 import { addWall, at, house, rect } from './testDocs'
 
 const wall = (x1: number, z1: number, x2: number, z2: number, bulge = 0): Wall => ({
@@ -289,7 +289,7 @@ describe('stairRuns (v12)', () => {
 
 describe('stairRuns: a stair standing on the hole (v25 V25)', () => {
   // Two U stairs stacked as in the Optical Glass House: climbing -x from (-0.35, -3.85), turning left, 0.9 m wide. The
-  // ground one's hole on 'one' is x -3.77 … -0.35, z -4.3 … -2.5.
+  // ground one's hole on 'one' is x -3.77 … -0.35, z -4.3 … -2.5 (table x 7.73 … 11.15, z 0.15 … 1.95).
   const u = (id: string, levelId: string): Stair => ({
     id,
     levelId,
@@ -319,25 +319,45 @@ describe('stairRuns: a stair standing on the hole (v25 V25)', () => {
     return doc
   }
 
-  it('rails none of the hole when the stair above stands on all of it (both 3.5 m, as in the house)', () => {
-    expect(stairRuns(stacked(3.3, false), lower).length).toBeGreaterThan(0)
-    expect(stairRuns(stacked(3.3), lower)).toEqual([])
+  /** The runs in the house's table coordinates (x + 11.5, z + 4.45), as in the Optical Glass House's table. */
+  const table = (runs: Run[]) => runs.map(([a, b]) => [a.x + 11.5, a.z + 4.45, b.x + 11.5, b.z + 4.45])
+  const expectRuns = (runs: Run[], want: number[][]) => {
+    const got = table(runs)
+    expect(got).toHaveLength(want.length)
+    got.forEach((run, i) => run.forEach((v, j) => expect(Math.abs(v - want[i][j])).toBeLessThan(0.01)))
+  }
+  // With nothing upstairs: three edges and the foot side's first half (x 11.15, z 0.15 … 1.05); its other half
+  // (z 1.05 … 1.95) is where one arrives, so it has none.
+  const alone = [
+    [7.73, 0.15, 7.73, 1.95],
+    [7.73, 1.95, 11.15, 1.95],
+    [11.15, 1.05, 11.15, 0.15],
+    [11.15, 0.15, 7.73, 0.15],
+  ]
+
+  it('with no stair upstairs keeps every run it had before', () => {
+    expectRuns(stairRuns(stacked(3.3, false), lower), alone)
   })
 
-  it('leaves out only what lies under the stair above; the other edges keep their runs', () => {
-    // A 3.0 m 'one': the upper stair climbs 3.2 m, 2.94 m long to x = -3.49, so the hole's far end (x -3.77 … -3.49) is
-    // still open on three sides.
-    const runs = stairRuns(stacked(3), lower)
-    expect(runs.length).toBeGreaterThan(0)
-    for (const [a, b] of runs) {
-      expect(Math.max(a.x, b.x)).toBeLessThanOrEqual(-3.49 + 1e-6)
-    }
-    const far = runs.filter(([a, b]) => Math.abs(a.x + 3.77) < 1e-6 && Math.abs(b.x + 3.77) < 1e-6)
-    expect(far).toHaveLength(1)
-    expect(Math.abs(far[0][0].z - far[0][1].z)).toBeCloseTo(1.8, 6)
-    const sides = runs.filter((run) => !far.includes(run))
-    expect(sides).toHaveLength(2)
-    for (const [a, b] of sides) expect(Math.abs(a.x - b.x)).toBeCloseTo(0.28, 6)
+  it('leaves out only the stretch along the upper stair\'s foot (as in the Optical Glass House, railing on)', () => {
+    // The upper stair's foot is x 11.15, z 0.15 … 1.05: that stretch goes. The rest of the x 11.15 side is the arrival,
+    // which had none; the sides at x 7.73, z 1.95 and z 0.15 keep their runs, though they lie on its outline.
+    expectRuns(stairRuns(stacked(3.3), lower), [
+      [7.73, 0.15, 7.73, 1.95],
+      [7.73, 1.95, 11.15, 1.95],
+      [11.15, 0.15, 7.73, 0.15],
+    ])
+    // A 3.0 m 'one' gives a shorter stair above with the same foot: the same runs.
+    expectRuns(stairRuns(stacked(3), lower), table(stairRuns(stacked(3.3), lower)))
+  })
+
+  it('changes nothing for a stair upstairs whose foot is not on the hole\'s edge, even standing over the hole', () => {
+    const doc = stacked(3.3)
+    doc.stairs.upper = { ...upper, at: at(1, -3.85) }
+    expectRuns(stairRuns(doc, lower), alone)
+    doc.stairs.upper = { ...upper, at: at(-0.35, -3.6) }
+    // Moved 0.25 m along the edge: its foot (z 0.4 … 1.3) takes that stretch, and the foot side's run keeps z 0.15 … 0.4.
+    expectRuns(stairRuns(doc, lower), [alone[0], alone[1], [11.15, 0.4, 11.15, 0.15], alone[3]])
   })
 
   it('ignores a hidden stair above, and leaves the upper stair\'s own runs alone', () => {

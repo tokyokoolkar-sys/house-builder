@@ -1538,7 +1538,7 @@ Tests:
 
 ### Stacked stairs (stair-rules piece, advisor)
 
-- V25. `stairRuns(doc, stair)` leaves out every stretch of the hole's edge that lies within the footprint (its edges included) of a stored, not hidden stair standing on the level above, so a lower stair's railing never crosses the foot of the stair above it. Stretches shorter than a post are dropped, as elsewhere. No reference house changes: the Optical Glass House's ground stair has no railing.
+- V25. `stairRuns(doc, stair)` leaves out only the stretch of the hole's edge that lies along the foot edge of a stored, not hidden stair standing on the level above: the first step's front edge, across the first flight's width (a spiral has none), within 0.01 m of that edge's line and along its length. Everything else of the hole's edge keeps its runs, even where it lies on that stair's outline, so a lower stair's railing never crosses the foot of the stair above it and still guards the rest of the hole. Stretches shorter than a post are dropped, as elsewhere. No reference house changes: the Optical Glass House's ground stair has no railing (turned on, it loses only x 11.15, z 0.15 … 1.05, the upper stair's foot).
 
 ### Must not change
 
