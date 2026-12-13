@@ -18,34 +18,34 @@ what the browser shows (replace "expected, not run" with works / works different
 | Choice | `src/scene/renderer.ts`: `rendererChoice()` reads `?renderer=webgpu` once; anything else, or no `navigator.gpu`, is `'webgl'`. |
 | Renderer | `Scene.tsx` passes `gl` as an async factory (`src/scene/webgpuRenderer.ts`): `new WebGPURenderer({ canvas, antialias: false, trackTimestamp: ?fps })`, then `await init()`. The Canvas's other props are the same as WebGL's. |
 | Effects | `src/scene/EffectsGPU.tsx` in place of `Effects.tsx`: a `RenderPipeline` of `pass(scene, camera, { samples: 4 })` -> `dof` (only with focus blur on) -> `renderOutput` (NEUTRAL tone mapping, sRGB) -> two `outline` nodes (hover and selected) screen-blended -> `film` (intensity 0.1, a guess). |
-| Sky | `src/scene/sky/skyGPU.ts`: `SkyMesh` (the node `Sky`, same uniforms) for the background, and for the environment WebGPU's own `PMREMGenerator` over the same SkyMesh-and-lawn scene as `environment.ts`. `SunSky` takes the sky as a "kit"; WebGL's kit is the code it had. |
-| Meter | `Meter.tsx`: CPU as before (the render wrapper now counts a nested render call once, see below); GPU from `renderer.resolveTimestampsAsync('render')` when timestamps are tracked (`src/scene/meter/gpuTimestamps.ts`), else "GPU n/a". |
+| Sky | broken (seen: looking up shows plain white, no blue sky or clouds) |
+| Meter | CPU works; GPU suspect (seen: 0.6 ms on the 40-room house against 4.9 on WebGL, too low to be the whole frame) |
 
 ## The table
 
 | Piece | Result | Notes |
 | --- | --- | --- |
-| Renderer boot | expected, not run | Expected to work in Chrome/Edge with WebGPU. If the adapter request fails, three's WebGPURenderer falls back to its own WebGL 2 backend silently; the meter's renderer line then says "WebGPURenderer (WebGL 2 fallback)". |
-| Tone mapping (NEUTRAL) | expected, not run | Expected to work: `renderOutput(..., NeutralToneMapping, SRGBColorSpace)`, with the pipeline's own output transform off so the glow and grain come after it, as in WebGL. |
-| Film grain | expected, not run: works differently | three's `FilmNode` only brightens (adds up to 110% of the colour where its noise is high); postprocessing's soft-light `Noise` darkens and brightens. Intensity 0.1 is a guess; expect a slightly brighter, different-feeling grain. Animated by TSL `time`. |
+| Renderer boot | works (seen) | Expected to work in Chrome/Edge with WebGPU. If the adapter request fails, three's WebGPURenderer falls back to its own WebGL 2 backend silently; the meter's renderer line then says "WebGPURenderer (WebGL 2 fallback)". |
+| Tone mapping (NEUTRAL) | works (seen; a little brighter than WebGL) | Expected to work: `renderOutput(..., NeutralToneMapping, SRGBColorSpace)`, with the pipeline's own output transform off so the glow and grain come after it, as in WebGL. |
+| Film grain | works differently (seen: finer, lighter) | three's `FilmNode` only brightens (adds up to 110% of the colour where its noise is high); postprocessing's soft-light `Noise` darkens and brightens. Intensity 0.1 is a guess; expect a slightly brighter, different-feeling grain. Animated by TSL `time`. |
 | Depth of field (focus blur) | expected, not run: works differently | `dof` with focus distance = camera to the eased pointer point, focal length = the same 0.3 x distance clamped 3..14 m as the WebGL focus range, bokeh scale = Blur strength. three's DOF has another bokeh shape and no half-resolution option; expect a different blur. Toggling rebuilds the pipeline, as WebGL rebuilds its composer. |
-| Selection outline | expected, not run: works differently | Two `OutlineNode`s (edge thickness 1, no glow) take the same mesh lists through `OutlineSelection` (its prop type is now structural). Visible and hidden colours and strengths 5 and 3 as WebGL, screen blend; no blur kernel, so expect harder edges. |
+| Selection outline | broken (seen: a selected wall shows no outline; the card and drag arrows appear) | Two `OutlineNode`s (edge thickness 1, no glow) take the same mesh lists through `OutlineSelection` (its prop type is now structural). Visible and hidden colours and strengths 5 and 3 as WebGL, screen blend; no blur kernel, so expect harder edges. |
 | MSAA | expected, not run | The scene pass has 4 samples, as the WebGL composer's multisampling 4. |
 | Sky | expected, not run | `SkyMesh` with the same sun position; the clouds and other uniforms are left at three's defaults, as WebGL's `Sky` is. |
 | Environment (PMREM) | expected, not run | WebGPU's `PMREMGenerator.fromScene` (sync after `init()`), at most five rebuilds a second as before. If it fails, the fallback the brief allows (no environment) is not built: report the error. |
 | Shadows | expected, not run: may differ | R3F sets `shadowMap.type = PCFShadowMap`; whether WebGPU's PCF honours `shadow.radius` 5 as WebGL does is to check (softer or harder edges). The New shadow fit is unchanged. |
-| Transmission glass | expected, not run: works differently | WebGPU draws `MeshPhysicalMaterial` transmission through its own backdrop pass. `transmissionResolutionScale` is a WebGLRenderer property (no such property in r187's common `Renderer.js`): `onCreated` still sets it, it does nothing, so transmission is at full size (costlier). |
+| Transmission glass | works (seen: plants behind the bronze grid and the block wall) | WebGPU draws `MeshPhysicalMaterial` transmission through its own backdrop pass. `transmissionResolutionScale` is a WebGLRenderer property (no such property in r187's common `Renderer.js`): `onCreated` still sets it, it does nothing, so transmission is at full size (costlier). |
 | Pattern normals (21b) | expected, not run | Plain `normalMap`/`normalScale` on standard materials; three turns these into node materials. Expected to work. |
 | Light pool (8 point lights) | expected, not run | Node lighting supports point lights; intensities change in place. Expected to work; first compile may be slower than WebGL's. |
 | Tool overlays drawn with drei `Line` | expected, not run: expected broken | drei's `Line` draws three-stdlib's `Line2` with `LineMaterial`, a GLSL `ShaderMaterial`, which WebGPURenderer cannot draw. Used by: measure, floor, roof, void and knife tools, rooms and zones outlines, snap marker, void meshes, elevation marks, the group turn ring. Expect those lines missing and a console warning per material. |
 | Build grid | expected, not run | `lineSegments` with a basic material: expected to work. |
 | Labels (drei `Html`) | expected, not run | DOM, not drawn by the renderer: expected to work. |
 | Walk | expected, not run | Same scene and effects; expected to work. |
-| Plan | expected, not run | The orthographic camera is a new default camera; the pipeline and outline nodes are rebuilt for it (they depend on the camera). Plan draws Classic. |
+| Plan | works (seen) | The orthographic camera is a new default camera; the pipeline and outline nodes are rebuilt for it (they depend on the camera). Plan draws Classic. |
 | Elevation | expected, not run | As Plan. |
-| Picking / hover | expected, not run | CPU raycasting, independent of the renderer: expected to work. The hover glow is the outline row. |
+| Picking / hover | picking works (seen: a click selected the wall); hover glow not seen | CPU raycasting, independent of the renderer: expected to work. The hover glow is the outline row. |
 | Meter | expected, not run | CPU: works as before (the pipeline's scene pass renders from inside its own render; the wrapper counts the outer call only). GPU: from timestamp queries when the device has `timestamp-query` (three's pool sums all passes since the last read, so each read is shared out over the frames it covers); otherwise "GPU n/a". The renderer line gives no GPU name (WebGPU's adapter info is not read). |
-| Classic look in WebGPU mode | expected, not run | Backdrop, the fixed lights and the Classic materials run unchanged through node materials; tone mapping and grain as above. Classic's look in WebGPU is therefore close to, not identical with, WebGL's. |
+| Classic look in WebGPU mode | works differently (seen: house, lawn, shadows right; the paper backdrop reads paler) | Backdrop, the fixed lights and the Classic materials run unchanged through node materials; tone mapping and grain as above. Classic's look in WebGPU is therefore close to, not identical with, WebGL's. |
 
 ## Console errors seen
 
@@ -76,3 +76,6 @@ WebGPU falls back to WebGL 2.
 - `highlight/OutlineSelection.tsx`: its prop type is structural (`OutlineTarget`), which postprocessing's `OutlineEffect` fits.
 - `meter/Meter.tsx`: a WebGPU branch before the WebGL one; `meter/timing.ts`: a render call made inside another is counted
   once (WebGL never nests its render calls, so its numbers do not change).
+
+## Seen in the browser (orchestrator, 2026-12-13)
+In the app's built-in browser (Chromium with WebGPU, an 800 px wide pane; frame rate not readable there because the pane ran as a background page at 3 FPS). No console errors in WebGPU mode. Rows marked "seen" above were checked by eye; the rest stay "expected, not run". The normal WebGL path was compared against main in the same pane and session: Classic within 2 on seven houses, New within 3 on four. On the 40-room house the meter read CPU 1.4 ms (WebGPU) against 4.2 ms (WebGL); its GPU figures are not comparable (see the Meter row).
