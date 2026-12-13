@@ -42,6 +42,8 @@ const leftOutMessage = (n: number) =>
 
 /** The group as clipboard text, or null when there is nothing in it to copy. */
 export function copyText(doc: HouseDoc, selected: readonly Selection[]): { text: string; leftOut: number } | null {
+  // A new copy lets go of the glass a paste held (SPEC v21 rule U2b): a window placed after it starts at the default.
+  holdGlass(null)
   const [first] = selected
   if (selected.length === 1 && first.kind === 'opening') {
     const found = doc.openings[first.id]

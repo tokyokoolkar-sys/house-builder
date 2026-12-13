@@ -78,9 +78,9 @@ export function SelectedOpeningOptions() {
         onChange={(spec) => editOpening(opening.id, spec)}
       />
       {opening.fill === 'glass' ? (
-        <GlassControls key={opening.id} glass={glassOfItem(opening)} onChange={(glass) => editOpeningGlass(opening.id, glass)} />
+        <GlassControls key={'glass:' + opening.id} glass={glassOfItem(opening)} onChange={(glass) => editOpeningGlass(opening.id, glass)} />
       ) : null}
-      {wall ? <DepthGroup key={opening.id} opening={opening} outside={outside} /> : null}
+      {wall ? <DepthGroup key={'depth:' + opening.id} opening={opening} outside={outside} /> : null}
       {corner ? (
         <OptionGroup label="Corner window">
           <button type="button" className="option-button" onClick={() => makeCornerWindow(opening.id)}>

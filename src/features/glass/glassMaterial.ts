@@ -1,7 +1,6 @@
 // The New look's glass (SPEC v21 21d): one material per glass value, shared by every pane that wears it. Clear glass
 // reflects the sky; patterned or frosted glass bends what is behind it through three's transmission pass.
 import { MeshPhysicalMaterial, type Material, type Texture } from 'three'
-import { DEFAULT_GLASS } from '../../core/constants'
 import type { Look } from '../../core/look'
 import type { Glass } from '../../core/types'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
@@ -15,9 +14,6 @@ const IOR = 1.5
 
 /** The clear path (rule R3): no pattern, and smooth enough. Anything else is drawn through the transmission pass (R4). */
 export const isClearGlass = (glass: Glass) => glass.pattern === 'none' && glass.roughness <= CLEAR_ROUGHNESS_MAX
-
-/** An opening's or railing's glass: absent is the default (SPEC v21 rule 3). */
-export const glassOf = (item: { glass?: Glass }): Glass => item.glass ?? DEFAULT_GLASS
 
 /** The key a glass value shares its material under. Without a pattern the size draws nothing, so it is left out. */
 const keyOf = ({ pattern, size, tint, roughness }: Glass) => `${pattern}:${pattern === 'none' ? '-' : size}:${tint}:${roughness}`

@@ -12,7 +12,8 @@ import { useLook, type Look as DrawnLook } from '../../core/look'
 import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
-import { glassOf, siteGlass } from '../glass/glassMaterial'
+import { siteGlass } from '../glass/glassMaterial'
+import { glassOfItem } from '../glass/glassModel'
 import { glassUVs } from '../glass/uv'
 import { bentOpeningParts, type BentPart } from './bentOpening'
 import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
@@ -88,7 +89,7 @@ const trimMaterial = (finish: TrimFinish, look: Look) =>
 function partMaterial(part: Pick<OpeningPart, 'material'>, opening: Pick<Opening, 'frame' | 'leaf' | 'glass'>, look: Look, drawn: DrawnLook) {
   if (part.material === 'frame') return trimMaterial(opening.frame, look)
   if (part.material === 'leaf') return trimMaterial(opening.leaf, look)
-  if (part.material === 'glass') return siteGlass(fixedMaterial('glass', look), glassOf(opening), drawn, look === 'plain')
+  if (part.material === 'glass') return siteGlass(fixedMaterial('glass', look), glassOfItem(opening), drawn, look === 'plain')
   return fixedMaterial(part.material, look)
 }
 

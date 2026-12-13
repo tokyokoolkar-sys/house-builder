@@ -12,7 +12,8 @@ import type { Railing } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
-import { glassOf, siteGlass } from '../glass/glassMaterial'
+import { siteGlass } from '../glass/glassMaterial'
+import { glassOfItem } from '../glass/glassModel'
 import { glassUVs } from '../glass/uv'
 import { railingBoxes, type RailingBox } from './railingGeometry'
 import { useRailingEditDraft } from './railingDrag'
@@ -73,7 +74,7 @@ function RailingView({ railing, pickable, selecting }: { railing: Railing; picka
   const steel = surfaceMaterial('trim', railing.finish)
   const parts: { part: RailingBox['part']; material: MeshStandardMaterial }[] = [
     { part: 'steel', material: steel },
-    { part: 'glass', material: siteGlass(GLASS, glassOf(railing), look) },
+    { part: 'glass', material: siteGlass(GLASS, glassOfItem(railing), look) },
     { part: 'body', material: steel },
   ]
   return (
