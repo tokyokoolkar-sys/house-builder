@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { exportDoc, importFile } from '../core/save'
+import { otherLook, useLookStore } from '../core/look'
 import { useHouse } from '../core/store'
 import type { CameraMode, CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
@@ -112,6 +113,23 @@ function usePopover() {
     return () => document.removeEventListener('pointerdown', onDown)
   }, [open])
   return { open, setOpen, root }
+}
+
+/** The Look switch (SPEC v21 rule 1): Classic or New, kept in this browser. Pressed means New. */
+export function LookButton() {
+  const look = useLookStore((s) => s.look)
+  return (
+    <button
+      type="button"
+      className="icon-button cutaway-button"
+      aria-label="Look"
+      aria-pressed={look === 'new'}
+      title="Look: Classic or New"
+      onClick={() => useLookStore.getState().setLook(otherLook(look))}
+    >
+      <span aria-hidden="true">Look</span>
+    </button>
+  )
 }
 
 function BlurButton() {
@@ -317,6 +335,7 @@ function ViewButtons() {
         {/* v18: the Clearances switch (track Z) */}
         <ClearancesSwitch />
         <BlurButton />
+        <LookButton />
         <GridButton />
         <ViewModeButton />
       </div>

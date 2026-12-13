@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_SITE } from './constants'
 import { DEFAULT_FINISH } from './finishes'
 import { emptyDoc } from './doc'
 import { builtReach, fittedLot, lotFloor, minLot, settleLot } from './minLot'
@@ -122,7 +123,7 @@ describe('the reference houses (SPEC v19: every old house draws exactly as befor
     // Every reference house reads back (the parapet hotfix lets a railing stand on a roof's top).
     expect(read).not.toBeInstanceOf(Error)
     if (read instanceof Error) return
-    expect(read).toEqual({ ...house, version: 15, lot: { w: 24, d: 24 } })
+    expect(read).toEqual({ ...house, version: 16, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
   })
 
   it('v19 is built on its own 30 x 40 lot: the lot is what it fits, and it does not fit 24 m', () => {

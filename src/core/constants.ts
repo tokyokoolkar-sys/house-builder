@@ -1,5 +1,9 @@
 import type {
   ColumnSection,
+  Glass,
+  GlassPattern,
+  GlassTint,
+  Site,
   CutawayMode,
   DormerStyle,
   FloorFinishKind,
@@ -206,8 +210,22 @@ export const FACADE = {
   /** centre to centre, or a screen's hole pitch; never less than size + overSize */
   spacing: { max: 1, default: 0.15, overSize: 0.01 },
 } as const
-export const PANES_ACROSS_MAX = 4
-export const PANES_DOWN_MAX = 3
+/** v21 (save v16): a pane grid of up to 12 across and 6 down, so a glass wall can carry a mullion grid */
+export const PANES_ACROSS_MAX = 12
+export const PANES_DOWN_MAX = 6
+
+/** v21 (save v16): glass in an opening or a railing (SPEC v21 rule 3); a save with none reads as DEFAULT_GLASS */
+export const GLASS_PATTERNS: readonly GlassPattern[] = ['none', 'ribs', 'blocks', 'hammered']
+export const GLASS_TINTS: readonly GlassTint[] = ['clear', 'grey', 'bronze', 'green', 'blue']
+/** metres: a rib's width or a block's size */
+export const GLASS_SIZE_MIN = 0.005
+export const GLASS_SIZE_MAX = 0.4
+export const DEFAULT_GLASS: Glass = { pattern: 'none', size: 0.03, tint: 'clear', roughness: 0 }
+
+/** v21 (save v16): the site's latitude is held to ±LATITUDE_MAX degrees */
+export const LATITUDE_MAX = 66
+/** v21: a placeholder; the user's own latitude is on their end list */
+export const DEFAULT_SITE: Site = { latitude: 35, north: 0 }
 
 export const PALETTE_COLORS: readonly PaletteColor[] = [
   'chalk',

@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_SITE } from '../../core/constants'
 import { resetSlabEdge, setPartColor, setPartKind } from '../../core/finishEdit'
 import { extractGroup, insertClip } from '../../core/group'
 import { deleteLevel } from '../../core/levels'
@@ -71,9 +72,9 @@ describe('the save', () => {
 
   it('leaves a house without the field exactly as it was', () => {
     const read = parse(house()) as HouseDoc
-    // v19: read back as version 15, on the 24 m lot.
-    expect(read).toEqual({ ...house(), version: 15, railings: {}, furniture: {}, lot: { w: 24, d: 24 } })
-    expect(read.version).toBe(15)
+    // v19: read back as version 16 (v21 adds the site), on the 24 m lot.
+    expect(read).toEqual({ ...house(), version: 16, railings: {}, furniture: {}, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
+    expect(read.version).toBe(16)
     for (const one of read.levels) expect(Object.hasOwn(one, 'slabEdge')).toBe(false)
   })
 
