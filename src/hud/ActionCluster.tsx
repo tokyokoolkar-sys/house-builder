@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { exportDoc, importFile } from '../core/save'
-import { otherLook, useLookStore } from '../core/look'
+import { otherLook, useLook, useLookStore } from '../core/look'
 import { useHouse } from '../core/store'
+import { commitSite, DAYS_IN_YEAR, dayLabel, HOUR_STEP, hourLabel, NORTH_MAX, useSunSettings, type SiteField } from '../core/sunSettings'
+import { LATITUDE_MAX } from '../core/constants'
 import type { CameraMode, CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
 import { listFlagged } from '../core/visibility'
@@ -129,6 +131,94 @@ export function LookButton() {
     >
       <span aria-hidden="true">Look</span>
     </button>
+  )
+}
+
+/** One of the site's numbers: typed freely, committed (clamped, one "Site" step) on blur or Enter. */
+function SiteInput({ field, label, min, max }: { field: SiteField; label: string; min: number; max: number }) {
+  const value = useHouse((s) => s.doc.site[field])
+  const settle = (input: HTMLInputElement) => {
+    commitSite(field, input.value.trim() === '' ? Number.NaN : Number(input.value))
+    // What the doc holds now: the clamped value, or the old one when the text was not a number.
+    input.value = String(useHouse.getState().doc.site[field])
+  }
+  return (
+    <label className="popover-row">
+      <span>{label}</span>
+      <input
+        key={value}
+        type="number"
+        className="sun-field"
+        aria-label={label}
+        min={min}
+        max={max}
+        defaultValue={value}
+        onBlur={(event) => settle(event.currentTarget)}
+        onKeyDown={(event) => event.key === 'Enter' && settle(event.currentTarget)}
+      />
+    </label>
+  )
+}
+
+/** The Sun button opens this, in New only (SPEC v21 21c, C4): the time of day and the site, which turn the sun. */
+export function SunPopover({ onClose }: { onClose: () => void }) {
+  const hour = useSunSettings((s) => s.hour)
+  const day = useSunSettings((s) => s.day)
+  return (
+    <section className="blur-popover sun-popover level-card" aria-label="Sun" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
+      <label className="popover-row">
+        <span>Time</span>
+        <input
+          type="range"
+          className="strength-slider"
+          aria-label="Time of day"
+          min={0}
+          max={24}
+          step={HOUR_STEP}
+          value={hour}
+          onChange={(event) => useSunSettings.getState().setHour(Number(event.target.value))}
+        />
+        <output className="popover-value">{hourLabel(hour)}</output>
+      </label>
+      <label className="popover-row">
+        <span>Day</span>
+        <input
+          type="range"
+          className="strength-slider"
+          aria-label="Day of the year"
+          min={1}
+          max={DAYS_IN_YEAR}
+          step={1}
+          value={day}
+          onChange={(event) => useSunSettings.getState().setDay(Number(event.target.value))}
+        />
+        <output className="popover-value">{dayLabel(day)}</output>
+      </label>
+      <SiteInput field="latitude" label="Latitude" min={-LATITUDE_MAX} max={LATITUDE_MAX} />
+      <SiteInput field="north" label="North" min={0} max={NORTH_MAX} />
+    </section>
+  )
+}
+
+/** The Sun's button: only in New, where there is a sun to move. */
+export function SunButton() {
+  const look = useLook()
+  const { open, setOpen, root } = usePopover()
+  if (look !== 'new') return null
+  return (
+    <div className="popover-anchor" ref={root}>
+      <button
+        type="button"
+        className="icon-button cutaway-button"
+        aria-label="Sun"
+        aria-expanded={open}
+        title="Sun and time of day"
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">Sun</span>
+      </button>
+      {open && <SunPopover onClose={() => setOpen(false)} />}
+    </div>
   )
 }
 
@@ -336,6 +426,7 @@ function ViewButtons() {
         <ClearancesSwitch />
         <BlurButton />
         <LookButton />
+        <SunButton />
         <GridButton />
         <ViewModeButton />
       </div>
