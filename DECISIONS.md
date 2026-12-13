@@ -167,3 +167,5 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - North about 339 degrees, approximate (the two published drawings disagree by 21 degrees).
 - Glass blocks (24b) show only in the New look; Classic stays exactly as before (v21 rule 1). On the end list for the user.
 - The screen is the hanging wall with one 8.6 x 8.6 m glass opening (blocks 235 x 50, 6 mm joints); checked: allowed, and it round-trips.
+- 24d (advisor, for the user): a walker now stands on any drawn upper floor laid over a void, matching what is drawn (before, it fell through the drawn floor).
+- 24c (advisor, for the user): `outsideSide` also looks at the levels a tall wall rises into (rule H9), which reaches tall `heightTo` walls without a room on their own level; checked unchanged on all 110 reference walls.
