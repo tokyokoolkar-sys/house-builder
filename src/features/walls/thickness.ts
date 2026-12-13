@@ -2,6 +2,7 @@
 // setWallThickness, which makes the one commit.
 import { WALL_THICKNESS } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
+import { wallRisesInto } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Side, Vec2, Wall } from '../../core/types'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from '../../core/wallFaces'
@@ -28,6 +29,8 @@ export const opposite = (side: Side): Side => (side === 'left' ? 'right' : 'left
 /**
  * The side of the wall with no room, found from the room outlines of its level: exactly one side must have a
  * room just beyond its face. Null when both sides have one (a partition) or neither does (a lone wall).
+ * v24 (SPEC H9): a wall with no room on either side on its own level (a hanging wall bounds none there) is read on the
+ * first level it rises into where it has a room beside it.
  */
 export function outsideSide(doc: HouseDoc, wall: Wall): Side | null {
   const length = wallLength(wall)
@@ -35,18 +38,22 @@ export function outsideSide(doc: HouseDoc, wall: Wall): Side | null {
   const middle = wallPointAt(wall, length / 2)
   const normal = wallLeftNormalAt(wall, length / 2)
   const sides = wallSides(wall)
-  const rooms = roomsFor(doc, wall.levelId).map((room) => room.polygon)
-  const inRoom = (p: Vec2) => rooms.some((polygon) => pointInPolygon(p, polygon))
   // A point just past a face, on that side of the line.
   const beyond = (side: Side): Vec2 => {
     const direction = side === 'left' ? 1 : -1
     const reach = sides[side] + PROBE
     return { x: middle.x + normal.x * direction * reach, z: middle.z + normal.z * direction * reach }
   }
-  const left = inRoom(beyond('left'))
-  const right = inRoom(beyond('right'))
-  if (left === right) return null
-  return left ? 'right' : 'left'
+  const levels = [wall.levelId, ...doc.levels.map(({ id }) => id).filter((id) => wallRisesInto(doc, wall, id))]
+  for (const levelId of levels) {
+    const rooms = roomsFor(doc, levelId).map((room) => room.polygon)
+    const inRoom = (p: Vec2) => rooms.some((polygon) => pointInPolygon(p, polygon))
+    const left = inRoom(beyond('left'))
+    const right = inRoom(beyond('right'))
+    if (left && right) return null
+    if (left !== right) return left ? 'right' : 'left'
+  }
+  return null
 }
 
 /**

@@ -3,7 +3,7 @@ import { COLUMN_HEIGHT_MIN, PLATFORM_HEIGHT_MAX, STAIR_CLIMB_MIN } from './const
 import { arcLength, pointAt } from '../features/walls/arc'
 import { floorOutline } from '../features/floors/floorOutline'
 import { pointInPolygon } from './geometry'
-import { bottomOf, levelHeight, stairClimb, wallTop } from './levels'
+import { bottomOf, levelHeight, stairClimb, wallBaseMax, wallTop } from './levels'
 import { useHouse } from './store'
 import type { Column, FloorShape, HouseDoc, Id, Selection, Stair, Vec2, Wall } from './types'
 import { useUI } from './ui'
@@ -147,12 +147,15 @@ export function baseProblem(doc: HouseDoc, kind: 'wall' | 'column', id: Id, base
   return null
 }
 
-/** A bottom as the card takes it: 0..1.2 m, in 0.05 steps. */
-export const clampBase = (base: number): number =>
-  tidy(Math.min(PLATFORM_HEIGHT_MAX, Math.max(0, Math.round(base / BASE_STEP) * BASE_STEP)))
+/**
+ * A bottom as the card takes it: 0..max m, in 0.05 steps. Columns keep PLATFORM_HEIGHT_MAX (1.2); v24 (SPEC H1): a wall
+ * passes wallBaseMax, its level's height less 0.3, so it can hang.
+ */
+export const clampBase = (base: number, max: number = PLATFORM_HEIGHT_MAX): number =>
+  tidy(Math.min(max, Math.max(0, Math.round(base / BASE_STEP) * BASE_STEP)))
 
 /**
- * "Stands at" (SPEC v13 rule 10): one commit, clamped 0..1.2 in 0.05 steps; none when it is already there.
+ * "Stands at" (SPEC v13 rule 10): one commit, clamped 0..1.2 in 0.05 steps (a wall: to wallBaseMax, v24 H1); none when it is already there.
  * Refused, with a toast, for a wall whose bottom would reach its top. A column on a platform is shortened to fit
  * under its level's top. False when nothing changed.
  */
@@ -160,7 +163,7 @@ export function setBase(kind: 'wall' | 'column', id: Id, base: number): boolean 
   const { doc, commit } = useHouse.getState()
   const thing = kind === 'wall' ? doc.walls[id] : doc.columns[id]
   if (!thing) return false
-  const next = clampBase(base)
+  const next = clampBase(base, kind === 'wall' ? wallBaseMax(doc, thing as Wall) : PLATFORM_HEIGHT_MAX)
   if (next === bottomOf(thing)) return false
   const problem = baseProblem(doc, kind, id, next)
   if (problem) {

@@ -5,7 +5,7 @@
 // leave nothing and are not red.
 import { recordsOf } from '../../core/collections'
 import { FURNITURE_CONTACT, PLAN_CUT_HEIGHT, STEP_UP } from '../../core/constants'
-import { levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
+import { bottomOf, hangsOver, levelBase, levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import { stairFootprint } from '../../core/stairs'
 import type { Furniture, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
@@ -48,6 +48,10 @@ interface Obstacle {
   outline: Vec2[]
   /** plan bounds, to skip the far ones quickly */
   box: Box
+}
+/** v24 (SPEC H12): a wall hanging over the level, and its bottom over the level's floor: only a body reaching it meets it */
+interface HighWall extends Obstacle {
+  bottom: number
 }
 
 const boxOf = (outline: readonly Vec2[]): Box => {
@@ -151,11 +155,21 @@ const ring = (centre: Vec2, radius: number): Vec2[] =>
     return { x: centre.x + radius * Math.cos(angle), z: centre.z + radius * Math.sin(angle) }
   })
 
-/** The building's obstacles on a level: walls (their own thickness), columns, stairs, and the doorways' passages. */
-function buildingOf(doc: HouseDoc, levelId: Id): { solids: Obstacle[]; passages: Obstacle[] } {
+/**
+ * The building's obstacles on a level: walls (their own thickness), columns, stairs, and the doorways' passages. v24
+ * (SPEC H12, H7): a wall hanging over the level is set apart in `high`, and its doors are no doorways.
+ */
+function buildingOf(doc: HouseDoc, levelId: Id): { solids: Obstacle[]; passages: Obstacle[]; high: HighWall[] } {
   const solids: Obstacle[] = []
   const passages: Obstacle[] = []
-  const walls = wallsOnLevel(doc, levelId).filter((wall) => !isHidden(doc, 'wall', wall))
+  const high: HighWall[] = []
+  const shown = wallsOnLevel(doc, levelId).filter((wall) => !isHidden(doc, 'wall', wall))
+  const walls = shown.filter((wall) => !hangsOver(doc, wall, levelId))
+  for (const wall of shown) {
+    if (!hangsOver(doc, wall, levelId)) continue
+    const bottom = levelBase(doc, wall.levelId) + bottomOf(wall) - levelBase(doc, levelId)
+    for (const outline of wallOutlines(wall)) high.push({ ...obstacle('wall', outline), bottom })
+  }
   const byId = new Map(walls.map((wall) => [wall.id, wall]))
   for (const wall of walls) for (const outline of wallOutlines(wall)) solids.push(obstacle('wall', outline))
   for (const opening of Object.values(doc.openings)) {
@@ -174,7 +188,7 @@ function buildingOf(doc: HouseDoc, levelId: Id): { solids: Obstacle[]; passages:
     if (stair.levelId !== levelId || isHidden(doc, 'stair', stair)) continue
     solids.push(obstacle('solid', stairFootprint(stair, stairRise(doc, stair))))
   }
-  return { solids, passages }
+  return { solids, passages, high }
 }
 
 /** What of an outline on the plan lies inside a rectangle of the piece's own frame, or null when nothing does. */
@@ -204,7 +218,7 @@ function computeClashes(doc: HouseDoc, levelId: Id): Clashes {
     (piece) => piece.levelId === levelId && !isHidden(doc, 'furniture', piece) && !isPlant(piece.kind) && !isMounted(piece.kind),
   )
   if (pieces.length === 0) return result
-  const { solids, passages } = buildingOf(doc, levelId)
+  const { solids, passages, high } = buildingOf(doc, levelId)
   const bodies: Body[] = pieces.map((piece) => {
     const outline = furnitureCorners(piece)
     const bottom = furnitureLift(doc, piece)
@@ -220,6 +234,8 @@ function computeClashes(doc: HouseDoc, levelId: Id): Clashes {
     const inner: Box = { x0: -w, x1: w, z0: -d, z1: d }
     const meets = (thing: { outline: Vec2[]; box: Box }) => boxesMeet(thing.box, body.box) && overlapIn(piece, thing.outline, inner) !== null
     if (solids.some(meets) || passages.some(meets)) result.bodies.add(piece.id)
+    // A hanging wall only meets a body whose top passes its bottom; it is never in a zone (below).
+    if (high.some((wall) => body.top - wall.bottom > C && meets(wall))) result.bodies.add(piece.id)
     for (const other of bodies) {
       if (other === body || Math.min(body.top, other.top) - Math.max(body.bottom, other.bottom) <= C) continue
       if (meets(other)) result.bodies.add(piece.id)

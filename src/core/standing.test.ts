@@ -4,7 +4,7 @@ import { referenceHouses } from '../dev/referenceHouses'
 import { editFloorHeight } from '../features/floors/floorEdit'
 import { docWith } from '../features/walls/testDocs'
 import { moveGroup } from './groupActions'
-import { wallTop } from './levels'
+import { wallBaseMax, wallTop } from './levels'
 import { carryStanding, setBase, standingBase, WALL_NEEDS_HEIGHT, withRiders } from './standing'
 import { useHouse } from './store'
 import type { Column, FloorShape, HouseDoc, Id, Stair } from './types'
@@ -187,21 +187,22 @@ describe('the platform card carries what stands on it, in the same commit', () =
 })
 
 describe('setBase ("Stands at")', () => {
-  it('is one commit, held to 0..1.2 in 0.05 steps; 0 leaves no field', () => {
+  it("is one commit, held to 0..(its level's height less 0.3) in 0.05 steps; 0 leaves no field", () => {
     expect(setBase('wall', 'off', 0.33)).toBe(true)
     expect(doc().walls.off.base).toBe(0.35)
     expect(house().past.map((p) => p.label)).toEqual(['Stands at'])
+    // v24 (SPEC H1): a wall may hang, up to its level's height less 0.3 (columns keep 1.2).
     setBase('wall', 'off', 9)
-    expect(doc().walls.off.base).toBe(1.2)
+    expect(doc().walls.off.base).toBe(wallBaseMax(doc(), doc().walls.off))
     setBase('wall', 'off', 0)
     expect('base' in doc().walls.off).toBe(false)
     expect(setBase('wall', 'off', 0)).toBe(false)
   })
 
   it('refuses a wall whose bottom would reach its top, with a toast', () => {
-    // A level lower than the app allows, so that a bottom can reach a top.
+    // v24: a full wall's bottom stops 0.3 under its top (SPEC H1), so a low wall's top is the one a bottom can reach.
     const low = docWith({ w: [0, 0, 2, 0] })
-    low.levels[0].height = 1
+    low.walls.w.low = 1
     house().load(low)
     expect(setBase('wall', 'w', 1)).toBe(false)
     expect(toasts()).toEqual([WALL_NEEDS_HEIGHT])

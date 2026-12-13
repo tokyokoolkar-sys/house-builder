@@ -231,3 +231,8 @@ End list: frame time with a street not measured (pane hidden); the N arrow may s
 - My own edit (disclosed): in 24c, `HangingOutline` disposes its pick geometry (`useEffect(() => () => geometry.dispose(), [geometry])`, as WallBody does): the 24c reviewer measured a leak per edit in Plan.
 - 24c review, left as is (end list): in Plan the opening tools and the brush can't reach a hanging wall (place or paint it in Orbit); the Plan pick shape can be hidden under tall furniture or a platform; a hand-edited level under 1.5 m pulls a 1.2 m wall bottom down on load. Moving walls is by handles, so dragging is unaffected.
 - 24b, left as is (end list): the pillow is a share of the block's short side (one map per shape at any size); the sized texture clones still grow by one per typed width (they share the image).
+## 24c hanging walls (2026-12-13)
+
+- **Behaviour change (a bug fix, SPEC H10):** a wall's height is now checked against its openings' heads counted from the wall's bottom, as they are drawn (v13 rule 11). Before, a raised platform wall could be lowered until its door poked out of its top; now that lowering is refused ("A door reaches N m; lower it first"), and a top at or below the bottom is refused ("A wall needs height").
+- **Paste pull-in (SPEC H11)** lowers a hung wall's base to the new level's bound without checking its openings: a pasted wall whose openings then pass its top shows them red, as other too-high openings do.
+- **For the user's end test (looks):** the dashed outline in Plan is drawn in the dimension lines' dark colour, 1.5 px, 0.15 / 0.1 m dashes; not checked on screen (no browser in this run).

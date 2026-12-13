@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { PLAN_CUT_HEIGHT, WALL_CUT_HEIGHT } from '../../core/constants'
-import { activeLevel, bottomOf, wallTop } from '../../core/levels'
+import { activeLevel, bottomOf, hangsOver, wallRisesInto, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -31,10 +31,12 @@ function wallPlace(wallId: Id): { full: number; onActive: boolean } {
  * (wallTop: a tall wall rises past its level), or WALL_CUT_HEIGHT when cut, a stub on what it stands on. Only the active level's walls are ever cut
  * ('down': all of them; 'cutaway': the camera's set). A wall that is not in the doc gets the
  * active level's height. v14: Plan cuts every wall of the active level at PLAN_CUT_HEIGHT, whatever the cutaway
- * (SPEC v14 rule 7), so the plan shows doors and low windows as gaps.
+ * (SPEC v14 rule 7), so the plan shows doors and low windows as gaps. v24: 0 for a wall Plan shows as hanging (planHangs).
  */
 export function cutHeight(wallId: Id): number {
   const { cutaway, cameraMode } = useUI.getState()
+  // v24 (SPEC H6): Plan draws nothing of a wall hanging over the active level (its openings and facade go with it).
+  if (planHangs(wallId)) return 0
   const { full, onActive } = wallPlace(wallId)
   if (!onActive) return full
   if (cameraMode === 'plan') return Math.min(full, PLAN_CUT_HEIGHT)
@@ -42,9 +44,23 @@ export function cutHeight(wallId: Id): number {
   return isCut ? Math.min(full, WALL_CUT_HEIGHT) : full
 }
 
+/**
+ * v24 (SPEC H6): whether Plan shows this wall as hanging over the active level (its bottom HANG_HEIGHT or more over that
+ * floor): no body and no section, only a dashed outline. Never out of Plan.
+ */
+export function planHangs(wallId: Id): boolean {
+  const { cameraMode, activeLevelId } = useUI.getState()
+  if (cameraMode !== 'plan') return false
+  const { doc } = useHouse.getState()
+  const wall = doc.walls[wallId]
+  const { id } = activeLevel(doc, activeLevelId)
+  // Only a wall of the active level, or one rising into it, can hang over it; the levels above are not drawn.
+  return !!wall && (wall.levelId === id || wallRisesInto(doc, wall, id)) && hangsOver(doc, wall, id)
+}
+
 /** v14: whether Plan cuts this wall, so that its cut top is drawn in the section colour (SPEC v14 rule 7). */
 export function planSectioned(wallId: Id): boolean {
-  if (useUI.getState().cameraMode !== 'plan') return false
+  if (useUI.getState().cameraMode !== 'plan' || planHangs(wallId)) return false
   const { full, onActive } = wallPlace(wallId)
   return onActive && full > PLAN_CUT_HEIGHT + 1e-6
 }
@@ -60,6 +76,11 @@ function subscribe(changed: () => void): () => void {
  */
 export function useWallCutHeight(wallId: Id): number {
   return useSyncExternalStore(subscribe, () => cutHeight(wallId))
+}
+
+/** Whether Plan shows this wall as hanging right now (see planHangs). */
+export function usePlanHanging(wallId: Id): boolean {
+  return useSyncExternalStore(subscribe, () => planHangs(wallId))
 }
 
 /** Whether Plan cuts this wall right now (see planSectioned). */

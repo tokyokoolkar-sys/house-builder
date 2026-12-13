@@ -17,7 +17,7 @@ import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
 import { healJoints, placeWall } from '../features/walls/place'
 import { rememberCustom } from './finishes'
-import { levelIndex, wallTop } from './levels'
+import { bottomOf, levelIndex, wallBaseMax, wallTop } from './levels'
 import type {
   ColorRef,
   Column,
@@ -444,6 +444,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
       delete wall.heightTo
       wall.height = clip.wallTops[original.id]
     }
+    // v24 (SPEC H11): a wall hung high on a taller level comes down to the bound of the level it lands on.
+    if (bottomOf(wall) > wallBaseMax(next, wall)) wall.base = wallBaseMax(next, wall)
     const openings = clip.openings
       .filter((o) => o.wallId === original.id)
       .map((o) => ({ ...structuredClone(o), id: newId('opening', o.id), wallId: id }))

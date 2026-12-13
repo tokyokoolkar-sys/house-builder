@@ -2,6 +2,7 @@
 import { useShallow } from 'zustand/react/shallow'
 import {
   GROUND_LEVEL_ID,
+  HANG_HEIGHT,
   LEVEL_GAP_MIN,
   LEVEL_HEIGHT_MAX,
   LEVEL_HEIGHT_MIN,
@@ -66,6 +67,15 @@ export const levelHeight = (doc: HouseDoc, id: Id): number => levelOf(doc, id).h
 export function wallBaseMax(doc: Pick<HouseDoc, 'levels'>, wall: Pick<Wall, 'levelId'>): number {
   const level = doc.levels.find((one) => one.id === wall.levelId) ?? doc.levels[0]
   return tidy(level.height - LOW_WALL_MIN)
+}
+
+/**
+ * v24 (SPEC H3): true when the wall's bottom stands HANG_HEIGHT or more over this level's floor, so the walker passes under
+ * it and it bounds no room there (a bottom at exactly HANG_HEIGHT hangs, as the walker's own test is strict). No wall saved
+ * before v24 hangs over its own level: their bottoms are at most 1.2.
+ */
+export function hangsOver(doc: Pick<HouseDoc, 'levels'>, wall: Pick<Wall, 'levelId' | 'base'>, levelId: Id): boolean {
+  return tidy(levelBase(doc, wall.levelId) + bottomOf(wall) - levelBase(doc, levelId)) >= HANG_HEIGHT - 1e-9
 }
 
 /** Metres from the lot to this level's wall tops: where the slab of the level above starts. */
@@ -447,7 +457,21 @@ export function levelHeightProblem(doc: HouseDoc, id: Id, height: number): strin
       return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
     }
   }
-  return tallOverlap(doc, changed)
+  return hangProblem(doc, changed) ?? tallOverlap(doc, changed)
+}
+
+/**
+ * v24 (SPEC H11): why a change to the levels cannot stand for the walls' bottoms, or null: a wall whose bottom would end up
+ * above its level's new bound (wallBaseMax). One already above it before the change does not count.
+ */
+function hangProblem(before: HouseDoc, after: HouseDoc): string | null {
+  for (const wall of Object.values(after.walls)) {
+    const bottom = bottomOf(wall)
+    if (bottom > wallBaseMax(after, wall) + 1e-9 && bottom <= wallBaseMax(before, wall) + 1e-9) {
+      return `A wall on ${levelName(after, wall.levelId)} hangs at ${bottom} m; lower it first`
+    }
+  }
+  return null
 }
 
 /**
@@ -540,7 +564,7 @@ function stackProblem(doc: HouseDoc, levels: HouseDoc['levels']): string | null 
       return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
     }
   }
-  return tallOverlap(doc, changed)
+  return hangProblem(doc, changed) ?? tallOverlap(doc, changed)
 }
 
 /** Why the level cannot take this wall height for the levels' places (rule 6), or null. For the level arrow's preview. */
