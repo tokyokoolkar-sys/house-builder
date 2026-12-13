@@ -5,6 +5,7 @@ import { archRise, openingShape, shapeOutline, springing } from '../../core/open
 import type { Opening, OpeningSpec, Wall } from '../../core/types'
 import type { CornerCut } from './corner'
 import { wallSides, wallThickness } from '../../core/wallFaces'
+import { panesShown } from './panesShown'
 
 /** frame and leaf take the opening's own finishes; the handles are brass and the glass clear */
 export type PartMaterial = 'frame' | 'leaf' | 'brass' | 'glass'
@@ -130,7 +131,8 @@ export const DEFAULT_SITE: OpeningSite = {
  * across the wall they stand (openingSite); left out, a frame centred in a 15 cm wall.
  */
 export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite = DEFAULT_SITE, corner?: CornerCut): OpeningPart[] {
-  const { width: w, height: h, fill, style, panes } = spec
+  const { width: w, height: h, fill, style } = spec
+  const panes = panesShown(spec)
   const parts: OpeningPart[] = []
   // A bare hole: the wall's cut faces are all there is.
   if (fill === 'none') return parts
@@ -299,7 +301,8 @@ function bentBand(curve: readonly Point2[], centre: Point2, radius: number, widt
 }
 
 function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite): OpeningPart[] {
-  const { width: w, height: h, fill, style, panes } = spec
+  const { width: w, height: h, fill, style } = spec
+  const panes = panesShown(spec)
   const parts: OpeningPart[] = []
   const shape = openingShape(spec)
   const modern = fill === 'glass' && style === 'modern'
@@ -396,7 +399,8 @@ function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite): Openi
  * the glass as it now runs.
  */
 function cornerParts(spec: OpeningSpec, site: OpeningSite, cut: CornerCut): OpeningPart[] {
-  const { width: w, height: h, style, panes } = spec
+  const { width: w, height: h, style } = spec
+  const panes = panesShown(spec)
   const parts: OpeningPart[] = []
   const modern = style === 'modern'
   const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH

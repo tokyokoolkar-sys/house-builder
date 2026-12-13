@@ -120,3 +120,17 @@ describe('holes and modern windows', () => {
     }
   })
 })
+
+describe('openingParts with more panes than fit (SPEC v21 rule P1)', () => {
+  // A mullion is a frame bar shallower than a frame; a vertical one is taller than it is wide.
+  const verticalBars = (parts: OpeningPart[]) => ofMaterial(parts, 'frame').filter((part) => part.size[2] < FRAME_DEPTH && part.size[1] > part.size[0])
+  const grid = (width: number): OpeningSpec => ({ ...OPENING_PRESETS.windowSmall, fill: 'glass', width, height: 1, panes: { across: 12, down: 1 } })
+
+  it('draws only the panes that fit a 0.3 m window: 4 panes, 3 bars', () => {
+    expect(verticalBars(openingParts(grid(0.3), false))).toHaveLength(3)
+  })
+
+  it('draws all 12 panes on a 3 m window: 11 bars', () => {
+    expect(verticalBars(openingParts(grid(3), false))).toHaveLength(11)
+  })
+})

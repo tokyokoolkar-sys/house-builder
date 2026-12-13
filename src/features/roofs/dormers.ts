@@ -234,6 +234,9 @@ export function withFittingDormers(roof: RoofShape): { roof: RoofShape; removed:
 export const removedDormersMessage = (count: number): string =>
   count === 1 ? 'Removed 1 dormer that no longer fits' : `Removed ${count} dormers that no longer fit`
 
+/** A dormer's window: its width between the cheeks and its front's height, metres. */
+export const dormerWindowSize = (dormer: Pick<Dormer, 'width' | 'frontHeight'>) => ({ width: dormer.width - 2 * DORMER_WALL, height: dormer.frontHeight })
+
 /** A point of the dormer in the house: `k` back, `s` along the front, `y` metres up. */
 export interface DormerCorner {
   x: number
@@ -300,8 +303,7 @@ export function dormerParts(dormer: Dormer, shape: DormerShape): DormerParts {
     roofs,
     window: {
       centre: { x: middle.x, y: foot + dormer.frontHeight / 2, z: middle.z },
-      width: dormer.width - 2 * DORMER_WALL,
-      height: dormer.frontHeight,
+      ...dormerWindowSize(dormer),
       out: shape.face.downslope,
     },
   }
