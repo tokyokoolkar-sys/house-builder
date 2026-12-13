@@ -1254,6 +1254,12 @@ N2. Area: the floor inside the wall faces, m^2 to one decimal. Name over area at
 N3. Dimensions: a switch (off by default), Plan only: two chains per side of the active level's outline, overall and corner to corner.
 N4. Not built: opening chains, kept measurements.
 
+### As built, 22b (2026-12-13)
+- Save v17: `roomLabels`, read leniently (a bad label is dropped, never refuses the house). The name field is at the top of the room card; Enter or leaving the field commits one undo step; Escape restores.
+- Areas are measured on each wall's own face (thickness and offset), so a nested room's floor is inside its outer room's area. Text is DOM (drei Html), Plan only, at the label point or the room's centre.
+- Dimensions: measured on the outer boundary moved onto the outer wall faces; corners are turns over 10 degrees. Both chains are drawn even when equal (a plain rectangle shows each length twice). The switch sits after Clearances, Plan only, never saved.
+- Not carried: names do not follow copy/paste or group moves; deleting a level leaves its labels until the next load.
+
 ### 22c: reference image
 I1. One PNG or JPG per level, Plan only, under everything; opacity, move, turn, lock, hide; scaled by two clicked points and a typed distance.
 I2. Stored in IndexedDB keyed by project and level, never in the house file (no save change; exports carry no image). Downscaled to 4096 px; the texture is disposed on change and on project switch.
