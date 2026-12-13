@@ -10,7 +10,9 @@ import type { HouseDoc, Vec2 } from '../../core/types'
 import { houseView } from '../../core/view'
 import type { ElevationSide } from '../../core/ui'
 import { floorOutline } from '../../features/floors/floorOutline'
-import { roofFacesOf } from '../../features/roofs/roofEdges'
+import { dormerFootprints } from '../../features/roofs/dormers'
+import { raisedRuns } from '../../features/roofs/raised'
+import { flatCornersOf, flatSupportsOf, roofFacesOf } from '../../features/roofs/roofEdges'
 import { roofGeometry } from '../../features/roofs/roofGeometry'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { polyline } from '../../features/walls/arc'
@@ -121,8 +123,19 @@ export function houseBox(stored: HouseDoc): HouseBox {
   }
   // A roof reaches past its outline (overhangs) and above its level (the ridge): its drawn geometry says how far.
   for (const roof of Object.values(doc.roofs)) {
-    // R2: a pitched roof as built on the faces of the walls under it (SPEC R2 rule P1).
-    const geometry = roofGeometry(roof, levelTop(doc, roof.levelId), hasLevelAbove(doc, roof.levelId), undefined, undefined, [], roofFacesOf(doc, roof))
+    // Built from exactly what RoofMeshes draws it with: a flat roof's supports and its sharp corners' covers (R3
+    // corners, which reach past the plain bevel), a pitched one's wall faces (SPEC R2 rule P1), raised ends, dormer holes.
+    const faces = roofFacesOf(doc, roof)
+    const geometry = roofGeometry(
+      roof,
+      levelTop(doc, roof.levelId),
+      hasLevelAbove(doc, roof.levelId),
+      flatSupportsOf(doc, roof),
+      raisedRuns(doc, roof),
+      dormerFootprints(roof, faces),
+      faces,
+      flatCornersOf(doc, roof),
+    )
     geometry.computeBoundingBox()
     const box = geometry.boundingBox ?? new Box3()
     geometry.dispose()

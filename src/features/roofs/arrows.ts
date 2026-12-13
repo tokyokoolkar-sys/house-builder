@@ -87,10 +87,11 @@ const builtFrame = (roof: RoofShape, base: number, faces?: readonly EdgeFace[]) 
  * How high the roof's outer edge is over the point (x, z) of its eave line: a flat roof's is the top of the slab,
  * a cone's its base, a gable's the top of its slope, which falls from the ridge at that slope's own pitch (so an
  * eave is level, and an end's rake is not). A shed's, butterfly's or hip's is the top of the slope face it is on (v15).
+ * `out` is the way out of the roof there.
  */
-function eaveHeight(roof: RoofShape, base: number, x: number, z: number, faces?: readonly EdgeFace[]): number {
+function eaveHeight(roof: RoofShape, base: number, x: number, z: number, out: Vec2, faces?: readonly EdgeFace[]): number {
   const style = drawnStyle(roof)
-  if (style === 'shed' || style === 'butterfly' || style === 'hip' || style === 'mansard') return pitchedEaveHeight(roof, base, { x, z }, faces)
+  if (style === 'shed' || style === 'butterfly' || style === 'hip' || style === 'mansard') return pitchedEaveHeight(roof, base, { x, z }, out, faces)
   if (style !== 'gable') return style === 'flat' ? base + roof.slabThickness : base
   const frame = builtFrame(roof, base, faces)
   const { ridgeAcross, ridgeHeight } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)
@@ -99,12 +100,14 @@ function eaveHeight(roof: RoofShape, base: number, x: number, z: number, faces?:
   return base + ridgeHeight - Math.abs(across - ridgeAcross) * Math.tan(rad(pitch))
 }
 
-/** The top of the slope face under a point of the eave line, found a hair in from it, towards the roof's middle. */
-function pitchedEaveHeight(roof: RoofShape, base: number, p: Vec2, walls?: readonly EdgeFace[]): number {
+/**
+ * The top of the slope face under a point of the eave line, found a hair in from it, straight back in (against `out`).
+ * Not towards the roof's middle: on an L's inner corner edge the middle lies off to the side, past the eave line, and
+ * the hair stepped that way left the roof, so the arrow took the first face's height (v26).
+ */
+function pitchedEaveHeight(roof: RoofShape, base: number, p: Vec2, out: Vec2, walls?: readonly EdgeFace[]): number {
   const faces = pitchedPiecesOf(roof, base - roof.baseOffset, walls)?.faces ?? []
-  const middle = centreOf(roof)
-  const span = Math.hypot(middle.x - p.x, middle.z - p.z) || 1
-  const inside = { x: p.x + ((middle.x - p.x) / span) * 1e-4, z: p.z + ((middle.z - p.z) / span) * 1e-4 }
+  const inside = { x: p.x - out.x * 1e-4, z: p.z - out.z * 1e-4 }
   const face = faces.find((f) => pointInPolygon(inside, f.polygon)) ?? faces[0]
   return face ? faceTop(face, p) : base
 }
@@ -138,7 +141,7 @@ export function sideArrow(roof: RoofShape, index: number, base: number, support?
       return { at: clean(at), direction }
     }
   }
-  return { at: clean({ x, y: eaveHeight(roof, base, x, z, faces), z }), direction }
+  return { at: clean({ x, y: eaveHeight(roof, base, x, z, out, faces), z }), direction }
 }
 
 /**
@@ -152,7 +155,7 @@ export function wedgeArrow(roof: RoofShape, index: number, base: number, support
   const chord = chordOf(roof, index)
   if (chord === 0 || (drawnStyle(roof) !== 'cone' && chord < WEDGE_MIN_CHORD)) return null
   const { x, z, out } = eavePoint(roof, index, curveLength(edgeOf(roof.nodes, roof.bulges, index)) * WEDGE_AT, support, faces)
-  return { at: clean({ x, y: eaveHeight(roof, base, x, z, faces), z }), direction: clean({ x: out.x, y: 0, z: out.z }) }
+  return { at: clean({ x, y: eaveHeight(roof, base, x, z, out, faces), z }), direction: clean({ x: out.x, y: 0, z: out.z }) }
 }
 
 /** A gable's top arrow: over the middle of its ridge, which sits off the roof's middle when the slopes differ, pointing up. */
