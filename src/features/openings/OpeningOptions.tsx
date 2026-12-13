@@ -1,7 +1,8 @@
 // The two opening cards: what the tool places next, and the selected opening itself.
-import { OPENING_PRESETS } from '../../core/constants'
+import { OPENING_PRESETS, STEP_UP } from '../../core/constants'
 import { openingFramePart, openingLeafPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
+import { glassFixed } from '../../core/openingShape'
 import type { Opening, OpeningDepth, Side } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
@@ -10,7 +11,7 @@ import { opposite, outsideSide } from '../walls/thickness'
 import { cornerButtonEnd } from './cornerWindow'
 import { glassOfItem } from '../glass/glassModel'
 import { GlassControls } from '../glass/GlassControls'
-import { editOpening, editOpeningGlass, editPlacingSpec, makeCornerWindow, placedOf, setOpeningDepth } from './edit'
+import { editOpening, editOpeningGlass, editOpeningGlazing, editPlacingSpec, makeCornerWindow, placedOf, setOpeningDepth } from './edit'
 import { holdGlass } from './heldGlass'
 import { overLimitText } from './limit'
 import { SpecControls } from './SpecControls'
@@ -65,6 +66,7 @@ export function SelectedOpeningOptions() {
   // v16: rect glass or a bare hole next to a corner end can become a corner window (SPEC v16 rule 11).
   const corner = useHouse((s) => (opening ? cornerButtonEnd(s.doc, opening.id) !== null : false))
   if (!opening) return null
+  const fixed = glassFixed(opening)
   return (
     <>
       {warning ? (
@@ -79,6 +81,17 @@ export function SelectedOpeningOptions() {
       />
       {opening.fill === 'glass' ? (
         <GlassControls key={'glass:' + opening.id} glass={glassOfItem(opening)} onChange={(glass) => editOpeningGlass(opening.id, glass)} />
+      ) : null}
+      {/* v25 (SPEC V9): low glass either slides or is fixed; the card shows which it is. */}
+      {opening.fill === 'glass' && opening.sill <= STEP_UP ? (
+        <OptionGroup label="Opens">
+          <OptionButton selected={!fixed} onClick={() => editOpeningGlazing(opening.id, 'sliding')}>
+            Sliding
+          </OptionButton>
+          <OptionButton selected={fixed} onClick={() => editOpeningGlazing(opening.id, 'fixed')}>
+            Fixed
+          </OptionButton>
+        </OptionGroup>
       ) : null}
       {wall ? <DepthGroup key={'depth:' + opening.id} opening={opening} outside={outside} /> : null}
       {corner ? (

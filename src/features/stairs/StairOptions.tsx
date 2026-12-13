@@ -1,14 +1,15 @@
 // The stair cards: the tool's card sets the next stair's shape and width; a selected stair's card edits that stair.
-import { STAIR_CLIMB_MIN, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
+import { STAIR_CLIMB_MIN, STAIR_GOING_MAX, STAIR_GOING_MIN, STAIR_TREAD, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { stairPart } from '../../core/finishEdit'
 import { bottomOf, levelAbove, stairClimb, stairRise, useActiveLevel } from '../../core/levels'
-import { stairKind, stairSplit, stairSplitRange } from '../../core/stairs'
+import { stairKind, stairRisers, stairSplit, stairSplitRange } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { Side, Stair, StairKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
-import { editStairClimb, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairHandrail, setStairRailing } from './stairEdit'
+import { stairEndWarnings } from './stairClearance'
+import { editStairClimb, editStairGoing, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairHandrail, setStairRailing } from './stairEdit'
 import { stairWidthWarning, stepStairWidth } from './stairRules'
 import { useStairSettings } from './stairSettings'
 import './stairs.css'
@@ -50,6 +51,10 @@ function WidthField({ width, onChange }: { width: number; onChange: (width: numb
   )
 }
 
+/** v25 (SPEC V23): a steeper going than this is fine for a loft and tight for a home. */
+const STAIR_STEEP_GOING = 0.25
+export const STAIR_STEEP = 'Steep: fine for a loft, tight for a home'
+
 interface ShapeFieldsProps {
   kind: StairKind
   turn: Side
@@ -57,14 +62,44 @@ interface ShapeFieldsProps {
   split: number
   /** the level height it climbs, which sets the range of "Landing after" */
   climb: number
+  /** the going the stair takes, in metres (STAIR_TREAD when none is set) */
+  going: number
   onKind: (kind: StairKind) => void
   onTurn: (turn: Side) => void
   onSplit: (split: number) => void
+  onGoing: (going: number) => void
 }
 
-/** Shape, then Turn for all but a straight stair, then "Landing after" for an L or U. */
-function ShapeFields({ kind, turn, split, climb, onKind, onTurn, onSplit }: ShapeFieldsProps) {
-  const range = stairSplitRange(climb)
+/**
+ * v25 (SPEC V23): the Going in cm, with the steps it makes at this climb, and a warning under 25 cm. Hidden for a spiral,
+ * which ignores it.
+ */
+function GoingFields({ climb, going, onCommit }: { climb: number; going: number; onCommit: (going: number) => void }) {
+  const risers = stairRisers(climb, going)
+  return (
+    <>
+      <OptionGroup label="Going">
+        <NumberField
+          label="Going"
+          value={Math.round(going * 100)}
+          rule={{ min: Math.round(STAIR_GOING_MIN * 100), max: Math.round(STAIR_GOING_MAX * 100), step: 1 }}
+          format={(value) => `${value} cm`}
+          onCommit={(value) => onCommit(value / 100)}
+        />
+        {risers > 0 ? <span>{`${risers} steps of ${((climb / risers) * 100).toFixed(1)} cm`}</span> : null}
+      </OptionGroup>
+      {going < STAIR_STEEP_GOING - 1e-9 ? (
+        <p className="stair-warning" role="alert">
+          {STAIR_STEEP}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
+/** Shape, then Turn for all but a straight stair, then "Landing after" for an L or U, then Going for all but a spiral. */
+function ShapeFields({ kind, turn, split, climb, going, onKind, onTurn, onSplit, onGoing }: ShapeFieldsProps) {
+  const range = stairSplitRange(climb, going)
   return (
     <>
       <OptionGroup label="Shape">
@@ -95,6 +130,7 @@ function ShapeFields({ kind, turn, split, climb, onKind, onTurn, onSplit }: Shap
           />
         </OptionGroup>
       ) : null}
+      {kind === 'spiral' ? null : <GoingFields climb={climb} going={going} onCommit={onGoing} />}
     </>
   )
 }
@@ -110,9 +146,11 @@ export function StairOptions() {
         turn={settings.turn}
         split={stairSplit(settings, climb)}
         climb={climb}
+        going={settings.going ?? STAIR_TREAD}
         onKind={(kind) => useStairSettings.setState({ kind })}
         onTurn={(turn) => useStairSettings.setState({ turn })}
         onSplit={(split) => useStairSettings.setState({ split })}
+        onGoing={(going) => useStairSettings.setState({ going })}
       />
       <WidthField width={settings.width} onChange={(next) => useStairSettings.setState({ width: next })} />
       <p className="stair-hint">Click the foot, then the way it climbs. Esc starts over.</p>
@@ -145,7 +183,10 @@ export function SelectedStairOptions() {
   const climb = useHouse((s) => (stair ? stairRise(s.doc, stair) : 0))
   const room = useHouse((s) => (stair ? stairClimb(s.doc, stair.levelId) - bottomOf(stair) : 0))
   const hasAbove = useHouse((s) => (stair ? levelAbove(s.doc, stair.levelId) !== null : false))
+  const doc = useHouse((s) => s.doc)
   if (!stair) return null
+  // v25 (SPEC V14-V15): what is too tight at the foot and the top, listed under the width.
+  const endWarnings = stairEndWarnings(doc, stair)
   // A stair saved before v12 has no railing until switched on here.
   const railing = stair.railing ?? false
   return (
@@ -155,13 +196,20 @@ export function SelectedStairOptions() {
         turn={stair.turn ?? 'left'}
         split={stairSplit(stair, climb)}
         climb={climb}
+        going={stair.going ?? STAIR_TREAD}
         onKind={(kind) => editStairKind(stair.id, kind)}
         onTurn={(turn) => editStairTurn(stair.id, turn)}
         onSplit={(split) => editStairSplit(stair.id, split)}
+        onGoing={(going) => editStairGoing(stair.id, going)}
       />
       {/* Up to the floor above (v14 rule 22); on the top level, the spec's 4 m, but never less than the stair has now. */}
       <ClimbField climb={climb} max={hasAbove ? room : Math.max(CLIMB_WITHOUT_LEVEL_ABOVE, climb)} onCommit={(next) => editStairClimb(stair.id, next)} />
       <WidthField width={stair.width} onChange={(next) => editStairWidth(stair.id, next)} />
+      {endWarnings.map((warning) => (
+        <p key={warning} className="stair-warning" role="alert">
+          {warning}
+        </p>
+      ))}
       <OptionGroup label="Railing">
         <OptionButton selected={railing} onClick={() => setStairRailing(stair.id, true)}>
           On

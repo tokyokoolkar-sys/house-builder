@@ -12,6 +12,7 @@ import { pairOf, worldSill } from './corner'
 import { cornerWindow } from './cornerWindow'
 import { rounded } from './spec'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
+import { glassFixed } from '../../core/openingShape'
 
 /** An opening's size and place, without the rest of it. */
 export function placedOf({ width, height, sill, fill, style, panes, offset, shape, rise }: Opening): Placed {
@@ -108,6 +109,21 @@ export function editOpeningGlass(id: Id, glass: Glass): void {
   const opening = doc.openings[id]
   if (!opening || sameGlass(glassOfItem(opening), glass)) return
   commit('Glass', (draft) => void (draft.openings[id].glass = { ...glass }))
+}
+
+/**
+ * v25 (SPEC V9): the Sliding | Fixed choice on the selected opening's card. One commit, "Edit opening", never refused:
+ * the value the default already gives (glass with no glazing set) leaves the field out, so old text stays the same.
+ */
+export function editOpeningGlazing(id: Id, glazing: 'fixed' | 'sliding'): void {
+  const { doc, commit } = useHouse.getState()
+  const opening = doc.openings[id]
+  if (!opening || glassFixed(opening) === (glazing === 'fixed')) return
+  const fixedByDefault = glassFixed({ fill: opening.fill, glass: opening.glass })
+  commit('Edit opening', (draft) => {
+    if ((glazing === 'fixed') === fixedByDefault) delete draft.openings[id].glazing
+    else draft.openings[id].glazing = glazing
+  })
 }
 
 /** A change of depth from the selected opening's card (SPEC v12 rule 12): one commit, or none when it is the same. */
