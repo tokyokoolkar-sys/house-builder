@@ -1282,6 +1282,11 @@ X1. `Site.context?: { streets: StreetSide[]; seed: number; wind: number }`. `Str
 X2. `streetContext(doc) -> { roads: Road[]; neighbours: Neighbour[]; extent: Box }`, pure and deterministic from (lot, context): each street side gets a road 8 m wide (6 m carriageway + 1 m pavement on each side) running along that lot side, starting 0 m from the lot edge, as long as the context extent; across a road, and on the non-street sides, a row of neighbour lots the same depth as ours (clamped 12..30 m), widths seeded 10..18 m, each with one neighbour house: a box set back 3..6 m from its street, footprint 40..70 percent of its lot, one or two storeys of 3 m, a flat or gable roof (seeded). Neighbours never overlap our lot, a road or each other (rows on adjacent sides share the corner squares). Extent: the lot grown by 34 m each side, clamped so the whole context fits 120 m x 120 m.
 X3. The Site card (where latitude and north are set) gets: a "Street" row (none, or which sides: four toggles with the adjacent/opposite rule), a "Shuffle" button (new seed), and "Wind from" (eight compass buttons N..NW, stored as the compass bearing). One undo step per change.
 
+### As built, 23a (2026-12-13)
+- Save v18. The Street and Wind rows are in the Site tool's card (latitude and north stay in the Sun popover). Wind shows only with a context.
+- `streetContext(lot, context)`; `contextExtent`; corner squares belong to the top and bottom rows. A house's footprint is aimed at 40-70 percent of its lot (shallow lots can come in lower); a row's last lot may be 8-10 m wide.
+- A challenge is any project with a context; nothing else is saved (advisor, for the user). Clear the lot will keep the context (23c).
+
 ### 23b: the street in the scene
 S1. With a context: the ground (Diorama style) extends under the whole extent; roads are a flat asphalt-grey strip with pale pavements; neighbours are drawn in ONE clay material as ONE merged mesh (rebuilt only when the context changes). Without a context the scene is unchanged (pixels and fingerprints).
 S2. Neighbours and roads are not selectable, not snapped to, not in rooms, areas, dimensions, clashes or the walker, and marked `userData.scenery` so the shadow box stays fitted to the house. They still cast shadows where the box reaches (end list if they need more).
