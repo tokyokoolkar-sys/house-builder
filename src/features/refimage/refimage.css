@@ -1,0 +1,35 @@
+/* v22 (SPEC v22 22c): the reference image's popover and its scale field. */
+.hud .refimage-popover {
+  width: 260px;
+}
+
+.refimage-popover .popover-row input[type='number'] {
+  width: 96px;
+  font: inherit;
+}
+
+.refimage-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* Drawn over the plan, so it takes the pointer itself. */
+.refimage-ask {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.refimage-ask input {
+  width: 90px;
+  font: inherit;
+}

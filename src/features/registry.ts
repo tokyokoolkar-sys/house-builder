@@ -9,6 +9,7 @@ import { railingsFeature } from './railings'
 import { repeatFeature } from './repeat'
 import { roofsFeature } from './roofs'
 import { roomsFeature } from './rooms'
+import { refImageFeature } from './refimage'
 import { shapesFeature } from './shapes'
 import { siteFeature } from './site'
 import { snappingFeature } from './snapping'
@@ -28,6 +29,8 @@ export const features: readonly FeatureDef[] = [
   stairsFeature,
   voidsFeature,
   roomsFeature,
+  // v22: the reference image's layer, Plan only; its button is in the action cluster.
+  refImageFeature,
   shapesFeature,
   repeatFeature,
   snappingFeature,
