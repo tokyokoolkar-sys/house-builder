@@ -179,6 +179,8 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
 export const ROOF_CELL = 0.25
 /** how far past its furthest eave point a pitched roof is read, metres: a margin for the squares */
 const ROOF_MARGIN = 0.1
+/** how far past its nodes a pitched roof was read before R2, metres: the box never gets smaller than this */
+const ROOF_REACH_BEFORE = 1.5
 
 /**
  * How far past each corner a pitched roof's eave may reach out along its mitre, per metre of eave out of the edges'
@@ -209,8 +211,10 @@ function mitreOf(nodes: readonly Vec2[]): number {
 export function roofReach(view: HouseDoc, roof: HouseDoc['roofs'][string]): number {
   const out = Math.max(0, ...roof.overhangs) + Math.max(...eaveSupports(view, roof))
   const circle = drawnStyle(roof) === 'cone' ? circleOf(roof.nodes, roof.bulges) : null
-  if (circle) return circle.radius + out * Math.SQRT2 + ROOF_MARGIN
-  return out * mitreOf(roof.nodes) + ROOF_MARGIN
+  // Never less than the 1.5 read before R2: the squares start at the box's corner, so a smaller box would move every
+  // square of a roof that was already read right.
+  if (circle) return circle.radius + Math.max(ROOF_REACH_BEFORE, out * Math.SQRT2 + ROOF_MARGIN)
+  return Math.max(ROOF_REACH_BEFORE, out * mitreOf(roof.nodes) + ROOF_MARGIN)
 }
 /** cells in a row this close in height are one body */
 const ROOF_MERGE = 0.02
