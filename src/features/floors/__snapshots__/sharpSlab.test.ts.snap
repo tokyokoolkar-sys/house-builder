@@ -1,0 +1,720 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.3 walls 1`] = `
+[
+  [
+    0,
+    0,
+  ],
+  [
+    5,
+    0,
+  ],
+  [
+    4.330127019,
+    2.5,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.3 walls 2`] = `
+[
+  [
+    4.330127019,
+    2.5,
+  ],
+  [
+    5,
+    0,
+  ],
+  [
+    0,
+    0,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.3 walls carrying every edge on 1`] = `
+[
+  [
+    -0.076,
+    0.131635861,
+  ],
+  [
+    0,
+    -0.152,
+  ],
+  [
+    5.198090257,
+    -0.152,
+  ],
+  [
+    4.425678213,
+    2.73068099,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.3 walls carrying every edge on 2`] = `
+[
+  [
+    4.425678213,
+    2.73068099,
+  ],
+  [
+    5.198090257,
+    -0.152,
+  ],
+  [
+    0,
+    -0.152,
+  ],
+  [
+    -0.076,
+    0.131635861,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.15 walls 1`] = `
+[
+  [
+    0,
+    0,
+  ],
+  [
+    5,
+    0,
+  ],
+  [
+    4.330127019,
+    2.5,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.15 walls 2`] = `
+[
+  [
+    4.330127019,
+    2.5,
+  ],
+  [
+    5,
+    0,
+  ],
+  [
+    0,
+    0,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.15 walls carrying every edge on 1`] = `
+[
+  [
+    -0.0385,
+    0.066683956,
+  ],
+  [
+    0,
+    -0.077,
+  ],
+  [
+    5.100348354,
+    -0.077,
+  ],
+  [
+    4.378531242,
+    2.616858133,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.15 walls carrying every edge on 2`] = `
+[
+  [
+    4.378531242,
+    2.616858133,
+  ],
+  [
+    5.100348354,
+    -0.077,
+  ],
+  [
+    0,
+    -0.077,
+  ],
+  [
+    -0.0385,
+    0.066683956,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.3 walls 1`] = `
+[
+  [
+    0,
+    0,
+  ],
+  [
+    4,
+    0,
+  ],
+  [
+    0,
+    4,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.3 walls 2`] = `
+[
+  [
+    0,
+    4,
+  ],
+  [
+    4,
+    0,
+  ],
+  [
+    0,
+    0,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.3 walls carrying every edge on 1`] = `
+[
+  [
+    -0.152,
+    -0.152,
+  ],
+  [
+    4,
+    -0.152,
+  ],
+  [
+    4.107480231,
+    0.107480231,
+  ],
+  [
+    0.107480231,
+    4.107480231,
+  ],
+  [
+    -0.152,
+    4,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.3 walls carrying every edge on 2`] = `
+[
+  [
+    -0.152,
+    4,
+  ],
+  [
+    0.107480231,
+    4.107480231,
+  ],
+  [
+    4.107480231,
+    0.107480231,
+  ],
+  [
+    4,
+    -0.152,
+  ],
+  [
+    -0.152,
+    -0.152,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.15 walls 1`] = `
+[
+  [
+    0,
+    0,
+  ],
+  [
+    4,
+    0,
+  ],
+  [
+    0,
+    4,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.15 walls 2`] = `
+[
+  [
+    0,
+    4,
+  ],
+  [
+    4,
+    0,
+  ],
+  [
+    0,
+    0,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.15 walls carrying every edge on 1`] = `
+[
+  [
+    -0.077,
+    -0.077,
+  ],
+  [
+    4,
+    -0.077,
+  ],
+  [
+    4.054447222,
+    0.054447222,
+  ],
+  [
+    0.054447222,
+    4.054447222,
+  ],
+  [
+    -0.077,
+    4,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.15 walls carrying every edge on 2`] = `
+[
+  [
+    -0.077,
+    4,
+  ],
+  [
+    0.054447222,
+    4.054447222,
+  ],
+  [
+    4.054447222,
+    0.054447222,
+  ],
+  [
+    4,
+    -0.077,
+  ],
+  [
+    -0.077,
+    -0.077,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > the reference houses' floors (the cottage has none) 1`] = `
+[
+  [
+    "split-level",
+    "floor-22",
+    [
+      [
+        -3.925,
+        1,
+      ],
+      [
+        3.925,
+        1,
+      ],
+      [
+        3.925,
+        3.925,
+      ],
+      [
+        -3.925,
+        3.925,
+      ],
+    ],
+  ],
+  [
+    "split-house",
+    "floor-32",
+    [
+      [
+        -5.5,
+        -3.5,
+      ],
+      [
+        -2.5,
+        -3.5,
+      ],
+      [
+        -2.5,
+        0,
+      ],
+      [
+        -5.5,
+        0,
+      ],
+    ],
+  ],
+  [
+    "split-house",
+    "floor-33",
+    [
+      [
+        -5.5,
+        1.5,
+      ],
+      [
+        -2.5,
+        1.5,
+      ],
+      [
+        -2.5,
+        3.5,
+      ],
+      [
+        -5.5,
+        3.5,
+      ],
+    ],
+  ],
+  [
+    "v15",
+    "floor-56",
+    [
+      [
+        5.5,
+        1.6,
+      ],
+      [
+        7.5,
+        1.6,
+      ],
+      [
+        7.5,
+        3.5,
+      ],
+      [
+        5.5,
+        3.5,
+      ],
+    ],
+  ],
+  [
+    "v19",
+    "floor-117",
+    [
+      [
+        -12,
+        -12,
+      ],
+      [
+        -6,
+        -12,
+      ],
+      [
+        -6,
+        -6,
+      ],
+      [
+        -12,
+        -6,
+      ],
+    ],
+  ],
+  [
+    "v19",
+    "floor-118",
+    [
+      [
+        4,
+        -12,
+      ],
+      [
+        12,
+        -12,
+      ],
+      [
+        12,
+        -4,
+      ],
+      [
+        4,
+        -4,
+      ],
+    ],
+  ],
+  [
+    "v19",
+    "floor-119",
+    [
+      [
+        -2,
+        4,
+      ],
+      [
+        2,
+        4,
+      ],
+      [
+        2,
+        8,
+      ],
+      [
+        -2,
+        8,
+      ],
+    ],
+  ],
+  [
+    "v19",
+    "floor-120",
+    [
+      [
+        -9,
+        12,
+      ],
+      [
+        -5,
+        12,
+      ],
+      [
+        -5,
+        16,
+      ],
+      [
+        -9,
+        16,
+      ],
+    ],
+  ],
+  [
+    "v21",
+    "floor-134",
+    [
+      [
+        -12,
+        -3,
+      ],
+      [
+        -6,
+        -3,
+      ],
+      [
+        -6,
+        3,
+      ],
+      [
+        -12,
+        3,
+      ],
+    ],
+  ],
+  [
+    "v21",
+    "floor-135",
+    [
+      [
+        4.073,
+        -1,
+      ],
+      [
+        10,
+        -1,
+      ],
+      [
+        10,
+        4.077,
+      ],
+      [
+        4.073,
+        4.077,
+      ],
+    ],
+  ],
+  [
+    "optical-glass",
+    "floor-198",
+    [
+      [
+        5.3,
+        -3.75,
+      ],
+      [
+        7.9,
+        -3.75,
+      ],
+      [
+        7.9,
+        -2.1,
+      ],
+      [
+        5.3,
+        -2.1,
+      ],
+    ],
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.3 walls 1`] = `
+[
+  [
+    0,
+    0,
+  ],
+  [
+    6,
+    0,
+  ],
+  [
+    0,
+    1.5,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.3 walls 2`] = `
+[
+  [
+    0,
+    1.5,
+  ],
+  [
+    6,
+    0,
+  ],
+  [
+    0,
+    0,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.3 walls carrying every edge on 1`] = `
+[
+  [
+    -0.152,
+    -0.152,
+  ],
+  [
+    6,
+    -0.152,
+  ],
+  [
+    6.036865415,
+    0.14746166,
+  ],
+  [
+    -0.152,
+    1.694678014,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.3 walls carrying every edge on 2`] = `
+[
+  [
+    -0.152,
+    1.694678014,
+  ],
+  [
+    6.036865415,
+    0.14746166,
+  ],
+  [
+    6,
+    -0.152,
+  ],
+  [
+    -0.152,
+    -0.152,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.15 walls 1`] = `
+[
+  [
+    0,
+    0,
+  ],
+  [
+    6,
+    0,
+  ],
+  [
+    0,
+    1.5,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.15 walls 2`] = `
+[
+  [
+    0,
+    1.5,
+  ],
+  [
+    6,
+    0,
+  ],
+  [
+    0,
+    0,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.15 walls carrying every edge on 1`] = `
+[
+  [
+    -0.077,
+    -0.077,
+  ],
+  [
+    6,
+    -0.077,
+  ],
+  [
+    6.018675243,
+    0.074700973,
+  ],
+  [
+    -0.077,
+    1.598619783,
+  ],
+]
+`;
+
+exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.15 walls carrying every edge on 2`] = `
+[
+  [
+    -0.077,
+    1.598619783,
+  ],
+  [
+    6.018675243,
+    0.074700973,
+  ],
+  [
+    6,
+    -0.077,
+  ],
+  [
+    -0.077,
+    -0.077,
+  ],
+]
+`;
