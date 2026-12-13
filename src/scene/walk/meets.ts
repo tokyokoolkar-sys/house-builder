@@ -16,7 +16,7 @@ import { lotSquare } from '../../core/lot'
 import { roomWalls, slabHoles, slabOutline, stairHoles, tallInto } from '../../features/floors/slab'
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
-import { flightTreads } from '../../features/stairs/stairGeometry'
+import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from '../../features/stairs/stairGeometry'
 import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { RAIL_WIDTH, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
@@ -46,9 +46,6 @@ export interface Solid extends Area {
   top: number
 }
 
-/** as StairMeshes draws them */
-const TREAD_THICKNESS = 0.04
-const LANDING_DEPTH = 0.2 + TREAD_THICKNESS
 /** sides of a round column or a stair post, seen from above */
 const ROUND_SIDES = 16
 /** how far beside a wall's face an opening looks for the floor it opens onto */
@@ -139,7 +136,8 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
   if (plan.landing) {
     const { from, to, top } = plan.landing
     const corners = world([from, { f: to.f, s: from.s }, to, { f: from.f, s: to.s }])
-    surfaces.push(solid(corners, base + top - LANDING_DEPTH, base + top))
+    // The landing's top and the block under it, as StairMeshes draws them (SPEC V16): 0.24 m in all, as before.
+    surfaces.push(solid(corners, base + top - TREAD_THICKNESS - LANDING_DEPTH, base + top))
   }
   // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11).
   for (const rail of stairRails(stair, plan)) {
