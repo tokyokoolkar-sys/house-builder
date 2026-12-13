@@ -194,3 +194,8 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - A sharp walled corner clears the walls by the smaller overhang plus proud (advisor, for the user).
 - At a three-way junction only the two edge walls count; the third wall's end may poke past the roof (advisor, for the user).
 - The three corners already off the slab on main (85 degrees, overhangs 0.5/0.3/0; 60 degrees, overhang 1.3, both windings) stay pinned as they are (advisor, for the user).
+
+## v26 end list (2026-12-13)
+
+- The user chose "fix the end list" over the WebGPU port and a visual pass.
+- Accepted (advisor, for the user): a platform higher than a step in a stair's end zone is a blocker; the outer handrail goes round an L/U landing and the walker reads rails at 0.04; a spiral upstairs takes its railing stretch; the cottage and Optical Glass House frames move; north wraps; pendants drawn at least 0.3 m above the floor; a repeated ceiling fixture moves level only when it lands on a level's floor; the parapets -> surface import loop stays (it runs through core/levels and roofs).

@@ -1570,3 +1570,16 @@ Design note: scratchpad `design-r2.md` (senior, on 8b660f7). Rules:
 - Only the walls holding the two edges at that node count. At a three-way junction a third wall's end may stand past the roof.
 - The parapet edge takes the slab's decision: cut where the slab is cut, moved in by its inset, never off the slab.
 - Floors, pitched roofs and every other corner are unchanged. Old saves load as they are; a roof with such a corner grows there, and its parapet moves with it.
+
+## v26: end-list fixes (2026-12-13)
+
+- Stairs: on an L or U stair the handrail on the outside of the turn runs round the landing's far corners (HANDRAIL_INSET in, at the landing's top + HANDRAIL_HEIGHT); the inner rail is unchanged. The walker reads a handrail at its drawn section, 0.04 m.
+- V16 holds: the walker imports TREAD_THICKNESS and LANDING_DEPTH from the stair geometry.
+- V25 for spirals: a spiral standing on the level above takes out the stretch of the lower stair's hole railing that lies under its first tread.
+- V13 amended: a platform (a floor) on the zone's level whose top is more than a step above the zone's floor is a blocker in the 0.6 m foot and top check; a step-high one, or the one the zone stands on, stays floor.
+- Framing builds each roof as drawn (supports, faces, corner covers): the cottage's and the Optical Glass House's frames move by up to 0.075 m.
+- North wraps into [0, 360) (typed, stepped and read); latitude still clamps.
+- Names (rooms, projects) clip by whole characters (graphemes).
+- A pendant is drawn no longer than its level's height less 0.3 m (never under 0.1); the stored height is unchanged.
+- A ceiling fixture in a repeat moves to another level only when a copy's step lands exactly on that level's floor; it then hangs from that level's ceiling.
+- `load` ignores a value with no levels (parseDoc never yields one).
