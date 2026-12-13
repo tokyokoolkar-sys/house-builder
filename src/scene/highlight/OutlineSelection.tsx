@@ -1,6 +1,6 @@
 // Tells the two outline effects which meshes to glow, once per change of what is selected, hovered or drawn.
 import { useThree } from '@react-three/fiber'
-import type { OutlineEffect } from 'postprocessing'
+import type { Object3D } from 'three'
 import { useEffect } from 'react'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
@@ -8,7 +8,12 @@ import { useCutStore } from '../../features/walls/cutStore'
 import { useHover } from './hoverStore'
 import { meshesOf } from './pickMeshes'
 
-export function OutlineSelection({ strong, soft }: { strong: OutlineEffect | null; soft: OutlineEffect | null }) {
+/** What an outline takes: postprocessing's OutlineEffect, or the WebGPU trial's stand-in round three's OutlineNode. */
+export interface OutlineTarget {
+  selection: { set(objects: Object3D[]): unknown; clear(): unknown }
+}
+
+export function OutlineSelection({ strong, soft }: { strong: OutlineTarget | null; soft: OutlineTarget | null }) {
   const scene = useThree((s) => s.scene)
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)

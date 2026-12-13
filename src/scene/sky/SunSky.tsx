@@ -2,14 +2,14 @@
 // environment light, and a shadow camera fitted to the house.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { Color, Vector3, type DirectionalLight, type Group, type WebGLRenderTarget } from 'three'
+import { Color, Vector3, type DirectionalLight, type Group, type Mesh, type WebGLRenderer } from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { useHouse } from '../../core/store'
 import { sunDirection, sunPosition, solarMoment } from '../../core/sun'
 import { useSunSettings } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
 import { GRASS, HEMI_INTENSITY, INDOOR_GROUND, SKY } from '../Lights'
-import { createEnvironmentBuilder, type EnvironmentBuilder } from './environment'
+import { createEnvironmentBuilder, type EnvironmentBuilder, type EnvironmentMap } from './environment'
 import { LightPool } from './LightPool'
 import { ENV_INTENSITY, ENV_INTENSITY_WALK, fillShare, fitShadow, houseBounds, sunColor, sunFade, sunIntensity, type Bounds } from './sunLight'
 
@@ -21,6 +21,34 @@ const BOUNDS_DELAY_MS = 250
 const SKY_SIZE = 200
 
 const noRaycast = () => null
+
+/** A sky box and how to point its sun. */
+export interface SkyBox {
+  mesh: Mesh
+  setSun: (toSun: Vector3) => void
+  dispose: () => void
+}
+
+/** How the sky is made: three's GLSL `Sky` for WebGL, its node version in the WebGPU trial (ROADMAP B4). */
+export interface SkyKit {
+  createSky: () => SkyBox
+  createEnvironmentBuilder: (gl: WebGLRenderer) => EnvironmentBuilder
+}
+
+const WEBGL_SKY: SkyKit = {
+  createSky: () => {
+    const mesh = new Sky()
+    return {
+      mesh,
+      setSun: (toSun) => void mesh.material.uniforms.sunPosition.value.copy(toSun),
+      dispose: () => {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      },
+    }
+  },
+  createEnvironmentBuilder,
+}
 
 /** An empty lot: a box round the centre, as the shadow fit's least size would make it. */
 const EMPTY_BOUNDS: Bounds = { min: new Vector3(0, 0, 0), max: new Vector3(0, 3, 0) }
@@ -49,17 +77,17 @@ function useHouseBounds(content: RefObject<Group | null>): Bounds {
 }
 
 /** scene.environment from the sky, rebuilt as the sun moves (at most ENV_INTERVAL_MS apart); null again on unmount. */
-function useSkyEnvironment(toSun: Vector3, daylight: number) {
+function useSkyEnvironment(toSun: Vector3, daylight: number, createBuilder: SkyKit['createEnvironmentBuilder']) {
   const gl = useThree((s) => s.gl)
   // The scene is set through the store's getter: it is three's object, changed in place, not React state.
   const get = useThree((s) => s.get)
   const walking = useUI((s) => s.cameraMode === 'walk')
   const builder = useRef<EnvironmentBuilder | null>(null)
-  const map = useRef<WebGLRenderTarget | null>(null)
+  const map = useRef<EnvironmentMap | null>(null)
   const lastBuild = useRef(-Infinity)
 
   useEffect(() => {
-    builder.current = createEnvironmentBuilder(gl)
+    builder.current = createBuilder(gl)
     return () => {
       const scene = get().scene
       // Classic has no environment (SPEC v21 rule 1).
@@ -70,7 +98,7 @@ function useSkyEnvironment(toSun: Vector3, daylight: number) {
       builder.current?.dispose()
       builder.current = null
     }
-  }, [gl, get])
+  }, [gl, get, createBuilder])
 
   useEffect(() => {
     get().scene.environmentIntensity = walking ? ENV_INTENSITY_WALK : ENV_INTENSITY
@@ -92,7 +120,7 @@ function useSkyEnvironment(toSun: Vector3, daylight: number) {
 }
 
 /** New's sun, sky, fill and environment. */
-export function SunSky({ content }: { content: RefObject<Group | null> }) {
+export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group | null>; kit?: SkyKit }) {
   const day = useSunSettings((s) => s.day)
   const hour = useSunSettings((s) => s.hour)
   const latitude = useHouse((s) => s.doc.site.latitude)
@@ -103,25 +131,22 @@ export function SunSky({ content }: { content: RefObject<Group | null> }) {
     return { elevation: sun.elevation, toSun: new Vector3(...sunDirection(sun.azimuth, sun.elevation, north)) }
   }, [day, hour, latitude, north])
   const daylight = sunFade(elevation)
-  useSkyEnvironment(toSun, daylight)
+  useSkyEnvironment(toSun, daylight, kit.createEnvironmentBuilder)
 
   const sky = useMemo(() => {
-    const mesh = new Sky()
-    mesh.scale.setScalar(SKY_SIZE)
-    mesh.frustumCulled = false
-    mesh.raycast = noRaycast
-    return mesh
-  }, [])
-  useEffect(() => () => {
-    sky.geometry.dispose()
-    sky.material.dispose()
-  }, [sky])
+    const box = kit.createSky()
+    box.mesh.scale.setScalar(SKY_SIZE)
+    box.mesh.frustumCulled = false
+    box.mesh.raycast = noRaycast
+    return box
+  }, [kit])
+  useEffect(() => () => sky.dispose(), [sky])
   useEffect(() => {
-    sky.material.uniforms.sunPosition.value.copy(toSun)
+    sky.setSun(toSun)
   }, [sky, toSun])
   // The box is drawn at the far plane wherever it is; following the camera keeps the camera inside it.
   useFrame(({ camera }) => {
-    sky.position.copy(camera.position)
+    sky.mesh.position.copy(camera.position)
   })
 
   const bounds = useHouseBounds(content)
@@ -142,7 +167,7 @@ export function SunSky({ content }: { content: RefObject<Group | null> }) {
   const color = useMemo(() => sunColor(elevation, new Color()), [elevation])
   return (
     <>
-      <primitive object={sky} />
+      <primitive object={sky.mesh} />
       <hemisphereLight args={[SKY, walking ? INDOOR_GROUND : GRASS, HEMI_INTENSITY * fillShare(elevation)]} />
       <directionalLight
         ref={light}
