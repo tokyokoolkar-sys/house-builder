@@ -22,10 +22,19 @@ if (ref) {
 } else {
   // Before the first render, so the saved house is there from the first frame.
   // localStorage is reached lazily because merely touching it can throw.
-  initPersistence({
-    getItem: (key) => localStorage.getItem(key),
-    setItem: (key, value) => localStorage.setItem(key, value),
-  })
+  // sessionStorage holds the project this tab has open (SPEC v22 P3).
+  initPersistence(
+    {
+      getItem: (key) => localStorage.getItem(key),
+      setItem: (key, value) => localStorage.setItem(key, value),
+      removeItem: (key) => localStorage.removeItem(key),
+      keys: () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((key) => key !== null),
+    },
+    {
+      getItem: (key) => sessionStorage.getItem(key),
+      setItem: (key, value) => sessionStorage.setItem(key, value),
+    },
+  )
 }
 
 async function loadReference(name: string): Promise<void> {

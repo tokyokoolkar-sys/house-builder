@@ -14,6 +14,7 @@ import { toggleView, toggleViewRoofs } from '../features/view/view'
 import { OptionButton } from './controls'
 import { HiddenList } from './HiddenList'
 import { PartsPanel } from './PartsPanel'
+import { ProjectsPanel } from './ProjectsPanel'
 import {
   blurIcon,
   bulldozeIcon,
@@ -23,6 +24,7 @@ import {
   exportIcon,
   gridIcon,
   importIcon,
+  projectsIcon,
   redoIcon,
   toolIcons,
   undoIcon,
@@ -484,6 +486,26 @@ function HiddenButton() {
   )
 }
 
+/** Opens the Projects menu (SPEC v22 P4). With the file buttons, so not in View mode; ?ref= mode has no HUD at all. */
+function ProjectsButton() {
+  const { open, setOpen, root } = usePopover()
+  return (
+    <div className="popover-anchor" ref={root}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Projects"
+        aria-expanded={open}
+        title="Projects: open, new, rename, duplicate, delete"
+        onClick={() => setOpen(!open)}
+      >
+        {projectsIcon}
+      </button>
+      {open && <ProjectsPanel onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
 const CLEAR_QUESTION = 'Clear the lot? Everything on every level goes. Undo brings it back.'
 
 function FileButtons() {
@@ -497,6 +519,7 @@ function FileButtons() {
   }
   return (
     <div className="cluster-group">
+      <ProjectsButton />
       <button type="button" className="icon-button" aria-label="Export house" title="Export house.json" onClick={exportDoc}>
         {exportIcon}
       </button>
@@ -504,7 +527,7 @@ function FileButtons() {
         type="button"
         className="icon-button"
         aria-label="Import house"
-        title="Import a house file"
+        title="Import a house file, as a new project"
         onClick={() => picker.current?.click()}
       >
         {importIcon}

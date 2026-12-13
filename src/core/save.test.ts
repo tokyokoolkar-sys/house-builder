@@ -956,8 +956,9 @@ describe('persistence', () => {
     vi.advanceTimersByTime(299)
     expect(storage.setItem).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
-    expect(storage.setItem).toHaveBeenCalledTimes(1)
-    expect(storage.setItem).toHaveBeenCalledWith('house-builder:doc', docText(useHouse.getState().doc))
+    // v22: the save also notes its time in the project index; the house itself is written once.
+    const houseWrites = storage.setItem.mock.calls.filter(([key]) => key === 'house-builder:doc')
+    expect(houseWrites).toEqual([['house-builder:doc', docText(useHouse.getState().doc)]])
     stop()
   })
 

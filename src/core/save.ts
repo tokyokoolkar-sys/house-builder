@@ -44,8 +44,6 @@ import {
   STAIR_CLIMB_MIN,
   STAIR_FINISH_KINDS,
   SUNKEN_DEPTH_MAX,
-  STORAGE_KEY,
-  UNREADABLE_STORAGE_KEY,
   TRIM_FINISH_KINDS,
   WALL_FINISH_KINDS,
   WALL_HEIGHT,
@@ -75,6 +73,26 @@ import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
 import { archRise, facadeLimits } from './openingShape'
 import { bottomOf, levelAbove, levelBase, stackTop, stairClimb } from './levels'
+import { emptyDoc } from './doc'
+import {
+  cleanName,
+  createProject,
+  deleteProject,
+  duplicateProject,
+  FIRST_PROJECT_ID,
+  FIRST_PROJECT_NAME,
+  OPEN_PROJECT_KEY,
+  PROJECTS_KEY,
+  projectKey,
+  readIndex,
+  renameProject,
+  startingProject,
+  touch,
+  unreadableKey,
+  useProjects,
+  type ProjectRow,
+  type ProjectStorage,
+} from './projects'
 import { useHouse } from './store'
 import type {
   ColorRef,
@@ -1182,51 +1200,99 @@ export function docText(doc: HouseDoc, space?: number): string {
 
 const sameGlass = (a: Glass, b: Glass) => a.pattern === b.pattern && a.size === b.size && a.tint === b.tint && a.roughness === b.roughness
 
-// Autosave.
+// Autosave, per project (SPEC v22 22a).
 
-type DocStorage = Pick<Storage, 'getItem' | 'setItem'>
+/** localStorage as autosave needs it. removeItem and keys are needed only by the Projects menu (delete, and finding keys). */
+type DocStorage = ProjectStorage
+/** sessionStorage: which project this tab has open. */
+type TabStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-/**
- * Loads the saved house, then saves 300 ms after every change.
- * Call once, before the first render. Returns a function that stops saving.
- */
 /**
  * A saved house this build cannot read is copied aside before anything can save over it; only the first such copy is
- * kept, so a later unreadable one never replaces it.
+ * kept, so a later unreadable one never replaces it. Each project has its own copy key (project 1 the one it always had).
  */
-function keepUnreadable(storage: DocStorage, saved: string): void {
+function keepUnreadable(storage: DocStorage, saved: string, id = FIRST_PROJECT_ID, what = 'Saved house'): void {
   try {
-    const kept = storage.getItem(UNREADABLE_STORAGE_KEY)
-    if (kept === null || kept === '') storage.setItem(UNREADABLE_STORAGE_KEY, saved)
-    useUI.getState().toast('Saved house could not be read: a copy was kept')
+    const key = unreadableKey(id)
+    const kept = storage.getItem(key)
+    if (kept === null || kept === '') storage.setItem(key, saved)
+    useUI.getState().toast(`${what} could not be read: a copy was kept`)
   } catch {
-    useUI.getState().toast('Saved house could not be read')
+    useUI.getState().toast(`${what} could not be read`)
   }
 }
 
-export function initPersistence(storage: DocStorage): () => void {
+const SAVE_FAILED = 'Could not save the house in this browser'
+
+/** This tab's running autosave: what the Projects menu needs to switch projects safely. */
+interface Persistence {
+  storage: DocStorage
+  /** Writes the pending save now, if there is one. */
+  flush: () => void
+  /** Puts a project's house on screen as this tab's open project, without saving it. */
+  show: (row: ProjectRow, doc: HouseDoc) => void
+}
+let persistence: Persistence | null = null
+/**
+ * The project this tab has open (P3). Kept here, per tab, and in sessionStorage for a reload; never a shared "active"
+ * key, so two tabs on two projects each save to their own.
+ */
+let openRow: ProjectRow | null = null
+
+/** The open project's id; null before persistence starts (and always in ?ref= mode). */
+export const openProjectId = (): string | null => openRow?.id ?? null
+
+/** Fills the Projects menu's list from storage. */
+function publish(storage: DocStorage): void {
   try {
-    const saved = storage.getItem(STORAGE_KEY)
+    useProjects.setState({ projects: readIndex(storage).projects, openId: openRow?.id ?? null })
+  } catch {
+    useProjects.setState({ projects: openRow ? [openRow] : [], openId: openRow?.id ?? null })
+  }
+}
+
+/**
+ * Loads this tab's project (the one it had open, else the one changed last), then saves 300 ms after every change, to
+ * that project's key. Call once, before the first render. Returns a function that stops saving.
+ * Project 1 behaves as the single house did before v22: same key, same unreadable copy, nothing written at start.
+ */
+export function initPersistence(storage: DocStorage, tab?: TabStorage): () => void {
+  let row: ProjectRow = { id: FIRST_PROJECT_ID, name: FIRST_PROJECT_NAME, key: projectKey(FIRST_PROJECT_ID), changed: 0 }
+  try {
+    row = startingProject(readIndex(storage), readTab(tab))
+    const saved = storage.getItem(row.key)
     if (saved !== null) {
       const doc = parseDoc(saved)
-      if (doc instanceof Error) keepUnreadable(storage, saved)
+      if (doc instanceof Error) keepUnreadable(storage, saved, row.id)
       else useHouse.getState().load(doc)
     }
   } catch {
     // Reading storage can itself throw, e.g. when the browser blocks it.
     useUI.getState().toast('Saved house could not be read')
   }
+  openRow = row
+  rememberTab(tab, row.id)
 
   let timer: ReturnType<typeof setTimeout> | undefined
   const write = () => {
     clearTimeout(timer)
     timer = undefined
+    const open = openRow
+    if (!open) return
     try {
       if (import.meta.env.DEV) assertNoVirtual(useHouse.getState().doc)
-      storage.setItem(STORAGE_KEY, docText(useHouse.getState().doc))
+      storage.setItem(keyOfOpen(storage, open), docText(useHouse.getState().doc))
     } catch {
-      useUI.getState().toast('Could not save the house in this browser')
+      // P6: the house stays on screen, the stored copy as it was, and the index is not told of a save that failed.
+      useUI.getState().toast(SAVE_FAILED)
+      return
     }
+    try {
+      touch(storage, open.id, Date.now(), open)
+    } catch {
+      // The house is saved; only its "changed" time in the list is behind. The next save tries again.
+    }
+    publish(storage)
   }
   const unsubscribe = useHouse.subscribe((state, previous) => {
     if (state.doc === previous.doc) return
@@ -1238,11 +1304,185 @@ export function initPersistence(storage: DocStorage): () => void {
     if (timer !== undefined) write()
   }
   globalThis.addEventListener?.('pagehide', flush)
+  // Another tab changed the list (a new project, a rename): show it.
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === PROJECTS_KEY || event.key === null) publish(storage)
+  }
+  globalThis.addEventListener?.('storage', onStorage)
+
+  persistence = {
+    storage,
+    flush,
+    show: (next, doc) => {
+      openRow = next
+      rememberTab(tab, next.id)
+      useHouse.getState().load(doc)
+      // Opening is not an edit: the loaded house is not written back (its stored text stays as it is).
+      clearTimeout(timer)
+      timer = undefined
+      publish(storage)
+    },
+  }
+  publish(storage)
 
   return () => {
     clearTimeout(timer)
     unsubscribe()
     globalThis.removeEventListener?.('pagehide', flush)
+    globalThis.removeEventListener?.('storage', onStorage)
+    persistence = null
+    openRow = null
+  }
+}
+
+function readTab(tab?: TabStorage): string | null {
+  try {
+    return tab?.getItem(OPEN_PROJECT_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
+function rememberTab(tab: TabStorage | undefined, id: string): void {
+  try {
+    tab?.setItem(OPEN_PROJECT_KEY, id)
+  } catch {
+    // Without sessionStorage a reload opens the project changed last; the id in memory still holds.
+  }
+}
+
+/** The key a save goes to: read from this project's index row by id, every time (P3). */
+function keyOfOpen(storage: DocStorage, open: ProjectRow): string {
+  let row: ProjectRow | undefined
+  try {
+    row = readIndex(storage).projects.find((one) => one.id === open.id)
+  } catch {
+    row = undefined
+  }
+  return row?.key ?? projectKey(open.id)
+}
+
+// The Projects menu (SPEC v22 P4, P5). Each does nothing without persistence (tests, ?ref= mode).
+
+/**
+ * Opens another project in this tab: the pending save of the open one is written first, then the other is loaded and
+ * undo cleared. An unreadable house is copied aside and this tab stays where it was. True when it opened.
+ */
+export function openProject(id: string): boolean {
+  const run = persistence
+  if (!run) return false
+  run.flush()
+  const { toast } = useUI.getState()
+  let row: ProjectRow | undefined
+  let text: string | null
+  try {
+    row = readIndex(run.storage).projects.find((one) => one.id === id)
+    if (!row) {
+      toast('That project is no longer there')
+      publish(run.storage)
+      return false
+    }
+    text = run.storage.getItem(row.key)
+  } catch {
+    toast('The project could not be read')
+    return false
+  }
+  // A project never saved yet (project 1 on a first run) is an empty lot.
+  const doc = text === null ? emptyDoc() : parseDoc(text)
+  if (doc instanceof Error) {
+    keepUnreadable(run.storage, text!, row.id, `"${row.name}"`)
+    return false
+  }
+  run.show(row, doc)
+  return true
+}
+
+/** A name not yet in the list: "Project 2", "Project 3"... */
+function nextName(projects: readonly ProjectRow[], base = 'Project'): string {
+  for (let n = projects.length + 1; ; n++) {
+    const name = `${base} ${n}`
+    if (!projects.some((row) => row.name === name)) return name
+  }
+}
+
+/** A new project holding `doc`, opened in this tab. False (with the message) when it could not be stored. */
+function createAndOpen(name: string | null, doc: HouseDoc): boolean {
+  const run = persistence
+  if (!run) return false
+  run.flush()
+  try {
+    const row = createProject(run.storage, name ?? nextName(readIndex(run.storage).projects), docText(doc))
+    run.show(row, doc)
+    return true
+  } catch {
+    useUI.getState().toast(SAVE_FAILED)
+    publish(run.storage)
+    return false
+  }
+}
+
+/** New: an empty lot, opened in this tab. */
+export const newProject = (): boolean => createAndOpen(null, emptyDoc())
+
+export function renameOne(id: string, name: string): boolean {
+  const run = persistence
+  if (!run) return false
+  try {
+    const done = renameProject(run.storage, id, name)
+    if (done && openRow?.id === id) openRow = { ...openRow, name: cleanName(name)! }
+    return done
+  } catch {
+    useUI.getState().toast(SAVE_FAILED)
+    return false
+  } finally {
+    publish(run.storage)
+  }
+}
+
+/** Duplicate: a copy of the stored house (the open one's last change written first), listed after it; this tab stays. */
+export function duplicateOne(id: string): boolean {
+  const run = persistence
+  if (!run) return false
+  if (openRow?.id === id) run.flush()
+  const fallback = docText(openRow?.id === id ? useHouse.getState().doc : emptyDoc())
+  try {
+    return duplicateProject(run.storage, id, fallback) !== null
+  } catch {
+    useUI.getState().toast(SAVE_FAILED)
+    return false
+  } finally {
+    publish(run.storage)
+  }
+}
+
+/**
+ * Delete, after the confirm that named the project (`confirmedName`). Deleting the open project first opens the one
+ * changed last of the others; when that cannot be opened nothing is deleted.
+ */
+export function deleteOne(id: string, confirmedName: string): boolean {
+  const run = persistence
+  if (!run) return false
+  const { toast } = useUI.getState()
+  try {
+    const projects = readIndex(run.storage).projects
+    if (projects.length <= 1) {
+      toast('The last project cannot be deleted')
+      return false
+    }
+    if (openRow?.id === id) {
+      const others = projects.filter((row) => row.id !== id)
+      if (!openProject(startingProject({ version: 1, projects: others }, null).id)) return false
+    }
+    const refused = deleteProject(run.storage, id, confirmedName)
+    if (refused === 'last') toast('The last project cannot be deleted')
+    // Renamed in another tab since the confirm: the name the user agreed to is not this project's any more.
+    if (refused === 'unconfirmed') toast('Not deleted: the project was renamed meanwhile')
+    return refused === null
+  } catch {
+    toast(SAVE_FAILED)
+    return false
+  } finally {
+    publish(run.storage)
   }
 }
 
@@ -1260,6 +1500,10 @@ export function exportDoc(): void {
   setTimeout(() => URL.revokeObjectURL(url))
 }
 
+/**
+ * Import (SPEC v22 P5): the file opens as a NEW project named from the file name, and the open project is left as it
+ * is. Without persistence (?ref= mode, tests) it replaces the house on screen, as before v22.
+ */
 export async function importFile(file: Blob): Promise<void> {
   const { toast } = useUI.getState()
   let text: string
@@ -1274,6 +1518,16 @@ export async function importFile(file: Blob): Promise<void> {
     toast(`Import failed: ${doc.message}`)
     return
   }
-  useHouse.getState().load(doc)
-  toast('House imported')
+  if (!persistence) {
+    useHouse.getState().load(doc)
+    toast('House imported')
+    return
+  }
+  if (createAndOpen(importName(file), doc)) toast('House imported')
+}
+
+/** "porch.json" gives "porch"; a file with no name, "Imported house". */
+export function importName(file: Blob): string {
+  const name = 'name' in file && typeof file.name === 'string' ? file.name : ''
+  return cleanName(name.replace(/\.json$/i, '')) ?? 'Imported house'
 }
