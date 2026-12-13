@@ -327,3 +327,13 @@ The user chose "fix the end list" over the WebGPU port and a visual pass. Tags: 
 - Not seen: Plan view lines through the real LineGPU (orthographic camera, dimensions, hanging-wall dashes), night with the pool lights lit, tablets. Pixel matches are on a 16x24 grid, so they say nothing about 1 px lines.
 - Probe hygiene: `internal.subscribe` must get the store as its third argument, or R3F's loop throws every frame; `hb-grab2-src` (canvas drawImage, works for both renderers) replaces readPixels for WebGPU captures.
 - Not done: making WebGPU the default (the user's decision).
+
+## v28 WebGPU default (2026-12-14)
+
+- Built by a Haiku worker from a full brief (renderer.ts probe and settle, main.tsx imports App after settling, init-failure reload, preparing notice). My own edits: comment-only updates in six files that still said "only with ?renderer=webgpu" (EffectsGPU, LineGPU, Scene, Lighting, skyGPU, SunSkyGPU).
+- Seen: the default page reports "WebGPURenderer (WebGPU)" and shows "Preparing the 3D view…" from 0.75 to 1.4 s (dev, cottage) and 0.3 to 2.7 s (production, 40-room house); `?renderer=webgl` reports ANGLE, no notice, no WebGPU code loaded. 14 fingerprints and the user's house match in both. Production console clean; 5210 storage = snap3 (after removing a key my timing script had left).
+- First draw, 40-room house (dev, warm shader cache): WebGL first frame 0.9 s, settled 1.1 s; WebGPU first frame 1.3 s, settled 2.2 s. A cold cache took about 10 s once in production (the notice now covers it).
+- Also seen before the switch (WebGPU, main): Plan view with dimension lines and ticks and a selected room's outline; night at 22:00 on v21-lights with five fixtures lit, matching WebGL (mean 25.0 both, max cell difference 1).
+- Not seen: the fallback on a machine without an adapter and the init-failure reload (unit-tested only); tablets, Safari and Firefox; the user's own Chrome (the built-in pane is Chromium). Hanging-wall dashes in Plan through the real LineGPU.
+- Capture scripts `hb-ocap*`/`hb-pcap` read pixels through WebGL: open their pages with `&renderer=webgl`, or use `hb-grab2-src`.
+- For the user's end list: if the friend's tablet shows a blank or broken view, add `?renderer=webgl` to the address.

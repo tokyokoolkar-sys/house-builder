@@ -21,7 +21,7 @@ import { Meter } from './meter/Meter'
 import { meterRequested } from './meter/meterStore'
 import { rendererChoice } from './renderer'
 
-/** The WebGPU trial (ROADMAP B4, ?renderer=webgpu): its renderer and effects load only when chosen. */
+/** WebGPU (ROADMAP B4, the default where the browser has an adapter): its renderer and effects load only when chosen. */
 const WEBGPU = rendererChoice() === 'webgpu'
 const EffectsGPU = lazy(() => import('./EffectsGPU').then((module) => ({ default: module.EffectsGPU })))
 // R3F always passes the page's canvas element here (its own canvas type comes from three's typings).

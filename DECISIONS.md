@@ -213,3 +213,9 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - The user: make WebGPU the default renderer.
 - The user: go through the whole remaining roadmap alone (WebGPU default, then indirect light (DDGI), then caustics), the advisor deciding for the user, each verified step pushed.
 - The user: new dependencies are allowed whenever they make the work easier; three-mesh-bvh yes; Poly Haven CC0 textures and HDRI downloads yes.
+
+## v28 WebGPU default (2026-12-14)
+
+- The user's call: WebGPU is the default. Amends B4 ("never the default") and v27 ("stays behind ?renderer=webgpu").
+- (advisor, for the user) Fall back to the proven WebGL path, not three's WebGL 2 backend: probe for an adapter before the app loads (4 s timeout); reload on WebGL if `init()` fails; `?renderer=webgl` is the escape hatch to hand to anyone whose tablet or browser misbehaves.
+- (advisor, for the user) A "Preparing the 3D view…" notice while the first scene compiles, rather than a blank canvas.

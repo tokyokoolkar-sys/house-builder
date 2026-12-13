@@ -1,6 +1,6 @@
 # WebGPU trial (ROADMAP B4)
 
-A spike on branch `v21-webgpu`, behind `?renderer=webgpu`: what of the New look runs on three's `WebGPURenderer`
+Since v28 (2026-12-14) WebGPU is the default renderer and `?renderer=webgl` forces WebGL (SPEC v28); this file began as the record of a spike on branch `v21-webgpu`, behind `?renderer=webgpu`: what of the New look runs on three's `WebGPURenderer`
 (three 0.187, R3F 9.8.2, drei 10.7.9), and what does not. Not a port, and never the default renderer.
 
 Open the app with `?renderer=webgpu` (add `&look=new`, and `&fps` for the meter). Without the parameter, or in a browser

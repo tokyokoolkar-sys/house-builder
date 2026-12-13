@@ -1145,7 +1145,7 @@ Tests use synthetic PointerEvents with `pointerType: 'touch'`. A made-up pointer
 
 ## v21: visuals, part 1 (roadmap B; scoped with the advisor for the user, 2026-12-13; every rule here is "(advisor, for the user)")
 
-The user tests the visuals at the end; nothing here waits on their taste. Order: foundation (21a), then materials (21b) and sun and sky (21c) side by side, then glass (21d), then light fixtures. WebGPU and raytracing are a spike on a branch, never the default on main (21e, later).
+The user tests the visuals at the end; nothing here waits on their taste. Order: foundation (21a), then materials (21b) and sun and sky (21c) side by side, then glass (21d), then light fixtures. WebGPU and raytracing are a spike on a branch, never the default on main (21e, later). Amended 2026-12-14: WebGPU is the default renderer (the user's call, SPEC v28).
 
 ### 21a: foundation
 
@@ -1592,4 +1592,11 @@ The port finishes the WebGPU trial (B4) behind `?renderer=webgpu`; WebGL stays t
 - Colour order as WebGL's postprocessing: tone mapping (NEUTRAL) leaves linear colour; the outlines are screen-blended in linear; the grain is postprocessing's Noise with the SOFT_LIGHT blend at 0.4, reproduced line for line (`src/scene/grainGPU.ts`); sRGB is encoded once at the end. three's film node is not used.
 - The node sky keeps its clouds still (`cloudSpeed` 0), as WebGL's Sky does (its `time` uniform is never moved), in the background and in the environment light.
 - GPU meter: three r187's timestamp read is the last frame's GPU time, reported as it is.
-- Not the default renderer: making WebGPU the default is the user's decision (DECISIONS v27).
+- Not the default renderer in v27; v28 makes it the default (the user's call, 2026-12-14).
+
+## v28: WebGPU is the default renderer (the user's call, 2026-12-14)
+
+- Before the app's modules load, main.tsx settles the renderer: WebGPU when `navigator.gpu.requestAdapter({ featureLevel: 'compatibility' })` gives an adapter within 4 s; WebGL when there is no `navigator.gpu`, no adapter, an error, a timeout, or `?renderer=webgl` (which skips the probe). `?renderer=webgpu` no longer means anything.
+- If WebGPU's `init()` fails, the page reloads with `renderer=webgl` (other parameters kept).
+- While WebGPU compiles the first scene (`compileAsync` after two frames, at most 30 s), the toast area shows "Preparing the 3D view…".
+- The WebGL path draws exactly as before when chosen.

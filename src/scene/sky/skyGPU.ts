@@ -1,6 +1,6 @@
-// The WebGPU trial's sky (ROADMAP B4): three's GLSL `Sky` cannot draw on WebGPURenderer, so the node version
+// The WebGPU sky (ROADMAP B4): three's GLSL `Sky` cannot draw on WebGPURenderer, so the node version
 // (SkyMesh, the same uniforms and defaults) draws the background, and WebGPU's own PMREMGenerator makes the
-// environment from it, as environment.ts does for WebGL. Loaded only with ?renderer=webgpu.
+// environment from it, as environment.ts does for WebGL. Loaded only when WebGPU is the renderer.
 import { CircleGeometry, Color, Mesh, MeshBasicMaterial, Scene, type WebGLRenderer } from 'three'
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js'
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu'

@@ -1,5 +1,5 @@
 // The WebGPU drawing of a tool line (ROADMAP B4). It mirrors drei's Line with three's node material, because drei's
-// material is GLSL, which WebGPURenderer cannot draw. Loaded only through Line.tsx and only with ?renderer=webgpu.
+// material is GLSL, which WebGPURenderer cannot draw. Loaded only through Line.tsx and only when WebGPU is the renderer.
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { Line2 } from 'three/examples/jsm/lines/webgpu/Line2.js'

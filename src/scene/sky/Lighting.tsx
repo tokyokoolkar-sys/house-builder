@@ -6,7 +6,7 @@ import { Lights } from '../Lights'
 import { rendererChoice } from '../renderer'
 import { SunSky } from './SunSky'
 
-/** The WebGPU trial's sky (ROADMAP B4), loaded only with ?renderer=webgpu. */
+/** The WebGPU sky (ROADMAP B4), loaded only when WebGPU is the renderer. */
 const SunSkyGPU = lazy(() => import('./SunSkyGPU').then((module) => ({ default: module.SunSkyGPU })))
 
 /** Classic's fixed sun and backdrop, exactly as v20 drew them; New's sun and sky in their place (SPEC v21 21c, C7). */

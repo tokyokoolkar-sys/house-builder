@@ -1,6 +1,6 @@
 // The WebGPU trial's effects (ROADMAP B4): postprocessing is WebGL only, so this is a small stand-in made of three's
 // node passes, in the same order as Effects.tsx: depth of field on the scene, then tone mapping, then the outlines,
-// then film grain, then the encoding to sRGB. Loaded only with ?renderer=webgpu.
+// then film grain, then the encoding to sRGB. Loaded only when WebGPU is the renderer (renderer.ts).
 // Like Effects.tsx, the tone mapping leaves linear colour, and the glow and the grain are blended in linear colour;
 // sRGB is encoded once, at the very end.
 import { useFrame, useThree } from '@react-three/fiber'
