@@ -170,3 +170,8 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - 24d (advisor, for the user): a walker now stands on any drawn upper floor laid over a void, matching what is drawn (before, it fell through the drawn floor).
 - 24c (advisor, for the user): `outsideSide` also looks at the levels a tall wall rises into (rule H9), which reaches tall `heightTo` walls without a room on their own level; checked unchanged on all 110 reference walls.
 - 24e (advisor, for the user): the Optical Glass House stairs are two stacked U stairs at 0.9 m in the published stair hall, ends facing east; the ground store has no walls (no wall may stand under a flight) and is part of the hall; the ground stair has no railing (its hole is filled by the stair above). The house's own test asks for at least 0.6 m clear at each stair's foot and top.
+
+## v25 (advisor, for the user, 2026-12-13)
+- The five walk and stair gaps from the Optical Glass House become v25 (user: "Yes, v25 gaps").
+- D1 0.6 m clearance at a stair's foot and top, a warning in the selected stair's card only; D2 split-house's top warning stands; D3 the Optical Glass House store returns as low walls under the flight; D4/D5 deferred; D6 going 0.23-0.30 m (UK private stair); D7 glass blocks are fixed glass unless set to Sliding. Checked: the user's house has 7 floor-height glass openings, none with the blocks pattern, so D7 does not change it.
+

@@ -1360,3 +1360,187 @@ Steps onto platforms, walls on platforms, hip roofs, curved edges on drawn floor
 - The screen is one ground wall, base 2.3, top 10.9, with one 8.6 x 8.6 block-glass opening (235 x 50, 6 mm joint). The level-1 court is a lawn room bounded by it; the skylight is a void with a glass drawn floor; the level-2 court is a void; the garage door is 5.4 x 2.2.
 - Deviations: both U stairs are stacked in the stair hall at 0.9 m wide, with both ends facing east and at least 0.6 m clear; the ground store has no walls (a wall may not stand under a flight), so it is part of the hall; the ground stair has no railing (its hole is filled by the stair above); one name per room, so unwalled spaces are merged; outer walls centred on the outer faces (rooms up to 0.2 m larger); roof slab 0.1 to keep the top at 11.0; no parapet (a railing is at least 0.3 m); generic trees for the maples and olive; the curtain line is a wall with one 8.7 x 3.0 bare opening.
 - Checked: 4660 tests; the house loads in the app with no errors; top views of ground and level 1 show the planned rooms, courts and stairs.
+
+## v25: the Walk and stair gaps (2026-12-13)
+
+Closes the five gaps found on the Optical Glass House (OBSTACLES, "Walk gaps"). Rules V1-V24 below; evidence and probes are in the design note (orchestrator scratchpad, design-v25.md, written by a senior agent and reviewed by the advisor).
+
+Decided (advisor, for the user): D1 clear depth 0.6 m, a warning only; D2 split-house's "No floor" top warning stands; D3 the Optical Glass House store comes back as low walls under the flight (its fingerprint and JSON change on purpose; going stays 0.28, the ground stair keeps no railing); D4 walls with tops that follow the flight and D5 a wall-tool check against stairs are not in v25; D6 minimum going 0.23; D7 an absent `glazing` keeps today's behaviour except blocks glass, which is fixed.
+
+Added by the advisor: the stair plan takes the going as a required input (so the type checker finds every call site); one walker test climbs every stair of all reference houses with solid railings; the Optical Glass House test calls the shared clearance rule (`stairEndWarnings`) and the house gives no warning.
+
+## Gap 1: void and stair-hole railings stop the walker (walk piece)
+
+- V1. The walker meets every railing the screen draws round a hole, exactly as drawn:
+  - a void railing: `voidRuns(doc, v)` for every void of `houseView(doc)` that is not hidden and stands on a known level. Repeat copies count, because `StoredVoids` draws `useView` voids.
+  - a stair-hole railing: `stairRuns(doc, s)` for every *stored* stair that is not hidden, has `railing`, and `reachesAbove`. This is `StairRailingMount`'s condition, so repeat copies have none.
+- V2. Each run is a body `RAIL_WIDTH` (0.05) wide, centred on the run. It stands from the floor of its level (the void's level; for a stair, the level above) to `RAILING_HEIGHT` (1.0) above it. Cut shapes do not cut it, since the meshes are not cut.
+- V3. Edge cases:
+  - No runs, or the railing switched off, adds nothing.
+  - The arrival edge has no run (v12 rule 8), so a walker steps off the stair as before.
+  - A walker on the level below never meets a railing, because of its height range.
+  - A hidden wall still shapes the runs, as `voidRuns` does on screen.
+- V4. Nothing else changes: geometry, pixels and saves stay the same. The v14 stair walk (porch → glass → stair → up → down → out) and every reference stair climb, up and down, still pass.
+
+Tests (`src/scene/walk/holeRailing.test.ts`):
+- the walker is stopped at the open edges of a void with a railing on level 1, and walks into the void with `railing: false`;
+- it stops at a stair-hole railing upstairs and leaves by the arrival edge;
+- a hidden void or stair puts no body there;
+- a repeat copy of a void stops it, but a repeat copy of a stair does not;
+- climbing cottage, v15 and the OGH stairs ends at the floor above with railings on.
+
+### Gap 2: fixed glass (foundation for the predicate, walk piece, card piece)
+
+Decision: **an opening field `Opening.glazing?: 'fixed' | 'sliding'`**.
+- When absent, glass behaves as today: a sliding door at floor height, **except glass with the `blocks` pattern, which is fixed**.
+- It is an enum, not a boolean. `false` is never stored in this codebase, so a boolean could not override the blocks default. `'sliding'` can.
+- Why this default:
+  - Old saves keep their text: the reader writes no default.
+  - The `glassWall` preset and the user's house (whose only way in was floor-height glass, set with the user 2026-12-12) still walk through.
+  - Glass blocks are the one case that is clearly wrong: blocks never slide.
+  - The user's house most likely has no block glass. Patterns arrived with save v16 (v21, 2026-12-13), after that house's entrance was settled. **Unverified**: I could not open the user's house in the browser.
+
+Rules:
+- V5. One pure predicate `glassFixed(opening)` in `src/core/openingShape.ts`, next to `springing`. It returns true when `fill === 'glass'` and either `glazing === 'fixed'`, or glazing is absent and `(glass ?? DEFAULT_GLASS).pattern === 'blocks'`.
+- V6. `doorwayOf` returns null when `glassFixed`. Doors, double doors and bare holes ignore `glazing`: it is kept but unused, as `leaf` is.
+- V7. Corner windows follow from V6. With either half fixed the corner stays closed (`throughCorners` already needs both halves to be doorways).
+- V8. Furniture clashes stay as they are. `isPassage` (`clashes.ts:136`) already leaves out all glass, so a sliding glass door gets no passage zone. That is noted, not changed.
+- V9. Card: the selected opening card gets a group "Opens" with **Sliding | Fixed**.
+  - It shows only when `fill === 'glass'` and `sill <= STEP_UP`.
+  - The highlighted button follows `glassFixed`.
+  - A click stores the chosen value. Choosing the value the default already gives deletes the field instead, so old text stays the same.
+  - One commit, "Edit opening". Never refused: the geometry does not change.
+  - The placing card does not get it, because `glazing` is not part of `OpeningSpec` and `presetOf` is untouched.
+  - Copy, paste, duplicate and repeat carry the field. The brush does not (it carries glass only).
+
+Tests:
+- `glassFixed` table: absent/none → false; absent/blocks → true; `sliding` + blocks → false; `fixed` + none → true; a door with `fixed` → false.
+- Walk: blocks glass at sill 0 stops the walker; `glassWall` (pattern none) passes; `fixed` stops; `sliding` + blocks passes.
+- The v21 house's 6 m blocks wall now stops the walker (an intended behaviour change, noted in OBSTACLES). That house is still enterable through its door.
+- The card shows the buttons only for low glass, and a click is one undo step.
+
+### Gap 3: room at the foot and the top, a warning (stair-rules piece)
+
+- V10. Two zones, in the stair's local frame (going-aware, after V20):
+  - Foot zone: across the first flight's width, `STAIR_END_CLEAR` deep, out from the first step's front edge (against `first.along`).
+  - Top zone: across the last flight's width, the same depth, out from its head edge, where head = `last.at + last.along * (last.risers - 1) * going`.
+  - Both zones are shrunk by `TOUCH_SLACK` at each side, so a wall the stair runs along does not count.
+  - Spiral: the foot zone lies against the first tread's leading radial edge, from the post to the outer radius, on the side the climb comes from. The top zone lies outward from the chord of the arrival edges, chord wide.
+- V11. `STAIR_END_CLEAR = 0.6` (the house test's figure; see decision D1).
+- V12. Which floor each zone is on:
+  - Foot zone: the stair's own level, at its bottom (`base`).
+  - Top zone: the surface it reaches. With `reachesAbove`, that is the level above. Otherwise it is the stair's own level at bottom + climb, for example a platform.
+- V13. What blocks a zone:
+  - (a) Wall bodies of `wallsOnLevel(zone level)`. Tall walls rising into the level count. Hidden walls count. Walls that `hangsOver` that level do not, and nor do low walls whose top is at most `STEP_UP` over the zone's floor.
+  - Walls are **parted at doorways by the V5 predicate**: a door, a bare hole or sliding glass at floor height leaves its width clear; fixed glass is solid. This lets split-house's top through its opening.
+  - (b) Columns.
+  - (c) Other stairs' footprints on that level.
+  - (d) Placed railings (`railingWalls`).
+  - (e) A drop: on an upper level, a point covered by neither `slabTest` nor a drawn floor or platform of that level. On the ground, a point off the lot.
+  - Furniture does not count, because it moves.
+- V14. The clear depth is the largest d, in 0.01 m steps rounded down, for which the zone d deep is clear. The warnings are, foot first:
+  - `"Tight at the foot: 0.42 m clear (0.6 m is comfortable)"`, and the same with "top";
+  - `"No floor to step onto at the top"` (or "foot") when d = 0 because of (e).
+- V15. Warning only. `stairProblem` is unchanged by V10-V14, and nothing is refused, so old houses still load and place as before.
+  - `stairEndWarnings(doc, stair): string[]` lives in a new file, `src/features/stairs/stairClearance.ts`.
+  - The selected stair's card lists the warnings under the width warning, using the same `<p className="stair-warning" role="alert">`.
+  - The tool card and the ghost show nothing, so Classic pixels stay the same.
+- Expected with V13 doorways (needs rechecking, since the probe counted walls whole):
+  - cottage foot 0.42 and v15 foot 0.32 would warn;
+  - OGH 0.63/0.63 would not;
+  - split-house: its top gap of about 0.28 m before the wall has no floor (the block level has no rooms), so it would still read "No floor" unless the threshold step counts as floor. See D2.
+
+Tests (`stairClearance.test.ts`):
+- a wall 0.09 m from the foot gives 0.09; a door in that wall gives clear; fixed glass gives 0.09;
+- a tall wall from below counts, and a hanging wall does not;
+- a top zone over a void gives "No floor"; a stair climbing to a platform measures on the platform;
+- spiral foot and top;
+- the expected warnings on the reference houses are pinned in a table;
+- the card renders the warning.
+
+### Gap 4: walls under a flight where there is headroom (stair-rules piece)
+
+Decision: **a wall may stand under a straight, L or U stair when its top is at or below the stair's underside everywhere its body is under the stair.** Rising tops that follow the flight are deferred (D4).
+
+- V16. The underside of each stair part, from the stair's bottom (level floor + `bottomOf(stair)`), as drawn. The constants are moved once into `stairGeometry.ts` as `stairUndersides(plan)`, which returns local rings with a linear height function, and StairMeshes and `meets.ts` import them from there:
+  - a flight: `flight.bottom + max(0, along*slope + rise - drop)`, where slope = rise / going and drop = `STRINGER_DEPTH * hypot(1, slope)` (the `flightProfile` bottom line, taken across the full width);
+  - a landing: `landing.top - TREAD_THICKNESS - LANDING_DEPTH` (0.24 below its top).
+- V17. In `stairProblem`, an own-level wall that today "crosses" the outline is allowed when, for every part its body overlaps by more than `TOUCH_SLACK`:
+  - `wallTop(doc, wall)` (low walls: `low`) is at most `bottomOf(stair) + underside` at every vertex of the overlap. The overlap is the wall's body quads per polyline segment, turned into the stair frame and clipped with `clipToRect` (`clashes.ts:82`). Because the underside is linear per part, the vertices are enough.
+  - The wall is still refused when it rises to the roof (`toRoof`), when the stair is a spiral, or when any overlap fails.
+  - The message stays `'crosses a wall'` / `STAIR_REFUSED`.
+- V18. Nothing else changes:
+  - The stair's hole, its railing and `STAIR_UPSTAIRS_WALL` stay as they are.
+  - Low walls already split rooms and join to taller walls (v17 rules 9-10), so a store under the stair is a room.
+  - The walker meets the walls as drawn.
+  - Furniture under a flight still reddens (stair footprint = solid, `clashes.ts:189`); noted.
+  - The wall tool still does not check stairs (one-sided, as today); see D5.
+  - Tall walls rising from below are still not checked against a stair (`wall.levelId === stair.levelId`, line 67); noted.
+- V19. The rule only allows more. No reference stair has a wall under it, so every reference house builds unchanged.
+
+Tests:
+- 3 m straight stair: a 1.0 m low wall under the high end is allowed; 2.6 m under the same place is refused; any wall within the first 0.19 m is refused.
+- OGH U: 1.50 m under the landing is allowed, 1.55 m refused; about 1.9 m under the second flight at along 0.46 is allowed.
+- A spiral with any wall is refused; a wall that only touches the outline is allowed; a curved low wall under the high part is allowed.
+- With going 0.23 (V20) the slopes follow.
+
+### Gap 5: a compact stair by its going (stair-geometry piece)
+
+Decision: **a per-stair going (tread depth) with the riser height tied to it by a step rule.** It needs no new kind and no new geometry, and the save gains one optional number.
+- Winders were rejected: they need new treads, walker surfaces, handrails, hole outlines and meshes, and SPEC v12 rule 13 excludes them.
+- The limits sit inside the UK private-stair limits: rise at most 0.22 m, going 0.22-0.30 m, pitch at most 42°, and 2R+G between 0.55 and 0.70 ([Designing Buildings: stair design](https://designingbuildings.co.uk/wiki/Stairway), [TRADA: Staircases step-by-step](https://issuu.com/trada/docs/21_-_staircases_step-by-step_a_geometry_lesson); searched, not read in full).
+
+Rules:
+- V20. `Stair.going?: number`, from `STAIR_GOING_MIN` 0.23 to `STAIR_GOING_MAX` 0.30, in 0.01 steps. Absent means `STAIR_TREAD` 0.28, and 0.28 is never stored.
+  - Absent: risers come exactly from today's code (`STAIR_MAX_RISE` 0.18).
+  - With going g: max rise = round4((`STAIR_STEP_RULE` 0.64 - g) / 2), so 0.205 at 0.23, 0.18 at 0.28 and 0.17 at 0.30. Risers = ceil(h / maxRise - 1e-9).
+  - Pitch at most atan(0.205/0.23) = 41.7°; 2R+G at most 0.64.
+- V21. Every length that reads `STAIR_TREAD` reads the stair's going instead. `StairPlan` and `StairFlight` gain `going`, and consumers stop importing the constant. The call sites:
+  - `core/stairs.ts` (`stairRisers`/`stairLength`/a/b, with going passed in);
+  - `stairGeometry.ts` (`flightTreads`, `flightProfile`, `treadSpans`);
+  - `StairMeshes.tsx:134`, `StairArrows.tsx:30`, `stairRules.ts:93-99` (`fitAt` gains `going` in its shape Pick);
+  - `handrails.ts` (through the plan);
+  - `meets.ts` `stairParts` (through `flightTreads(flight)`, no edit needed);
+  - every `Pick<Stair,…'split'>` that builds a stair for a plan (`landing.ts:21,33,59`, `StairMeshes.tsx:75`) gains `'going'`.
+- V22. A spiral ignores going (30° wedges, risers as today). Its card hides the field, and a stored value stays.
+- V23. Cards: the tool card and the selected card get "Going" (23-30 cm, 1 cm steps) with a readout "18 steps of 19.4 cm".
+  - Under 0.25 m, the warning `"Steep: fine for a loft, tight for a home"`, the same style as STAIR_NARROW.
+  - A selected-card change is one commit, "Edit stair", refused with `STAIR_REFUSED` when `stairProblem`.
+  - `stairSettings.going?`; `newStairShape` stores it only for a non-spiral stair whose going is not 0.28.
+  - `split` is clamped by `stairSplit` as today.
+- V24. Result at 3.5 m rise, width 0.9, going 0.23:
+  - 18 risers of 0.194 m (40.2°), split 9, **U 2.74 x 1.80 m** (today 3.42 x 1.80); 2.44 m at width 0.6;
+  - straight: 3.91 m (today 5.32 m);
+  - at going 0.24: 2.82 m; at 0.25: 2.90 m;
+  - at going 0.26, 19 risers (an odd count) give 3.24 m.
+  These are arithmetic from the code; **unverified** until built.
+
+Tests:
+- absent going gives the same plan, byte for byte (deep-equal), as today for every kind at 2.6/3.0/3.2/3.5 m;
+- risers per going table;
+- U box 2.74 at 0.23/0.9 m;
+- treads, stringer profile, handrails and walker treads at going 0.23;
+- `fitAt` with going;
+- the card commit and refusal;
+- spiral unchanged with going set.
+
+### Save v20 (foundation piece)
+
+- `HouseDoc.version: 20`; `doc.ts` writes 20; `readDoc` accepts 1-20.
+- `Opening.glazing` is read from v20 only: `'fixed'` or `'sliding'`, anything else refused. Below v20 it is not read.
+- `Stair.going` is read from v20 only: it must be a number, is pulled into 0.23-0.30 and rounded to 0.01, and a result of 0.28 is dropped. A non-number is refused.
+- Every older save loads with neither field, so a doc that uses none saves to the same text apart from the version.
+- Also in this piece:
+  - update the 12 files that pin 19, including `reference/optical-glass.json` (the version only), `save.test.ts` and `saveV15-18.test.ts`;
+  - add `save.v20.test.ts`;
+  - add the constants (`STAIR_GOING_MIN/MAX/STEP`, `STAIR_STEP_RULE`, `STAIR_END_CLEAR`);
+  - add `glassFixed` (V5) with its test.
+
+### Must not change
+
+- Classic-look Orbit and Plan pixels, and New-look Orbit pixels. Only HUD cards change.
+- The geometry fingerprints of all 14 reference houses and the user's house (67890ad/257), except optical-glass if D3 is taken.
+- Old saves load to the same text apart from the version.
+- `stairProblem` gives the same answer for every existing stair; it only becomes more permissive (V17).
+- The v14 stair walk, all walk tests, and the whole suite stay green.
+- Intended behaviour changes, to be noted in OBSTACLES: block-glass doorways close (v21 house, OGH inner glass wall), and hole railings stop the walker.
