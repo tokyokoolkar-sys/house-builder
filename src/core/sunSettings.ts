@@ -15,8 +15,6 @@ export const DEFAULT_HOUR = 14.75
 
 export const DAYS_IN_YEAR = 365
 export const HOUR_STEP = 0.25
-/** the north field takes whole-circle bearings up to this */
-export const NORTH_MAX = 359
 
 interface SunSettings {
   /** day of the year, 1..365 */
@@ -52,9 +50,16 @@ export function dayLabel(day: number): string {
 
 export type SiteField = 'latitude' | 'north'
 
-/** A typed value held to the field's range: latitude ±LATITUDE_MAX, north 0..NORTH_MAX degrees. */
+/** North is a whole circle, so it wraps into [0, 360): 360 is 0, 365 is 5, -10 is 350. */
+export const wrapNorth = (value: number): number => {
+  const wrapped = ((value % 360) + 360) % 360
+  // A tiny negative value can round up to exactly 360 here; that is 0 on the circle.
+  return wrapped >= 360 ? 0 : wrapped
+}
+
+/** A typed value held to the field's range: latitude clamps to ±LATITUDE_MAX; north wraps into [0, 360). */
 export const clampSite = (field: SiteField, value: number): number =>
-  field === 'latitude' ? clamp(value, -LATITUDE_MAX, LATITUDE_MAX) : clamp(value, 0, NORTH_MAX)
+  field === 'latitude' ? clamp(value, -LATITUDE_MAX, LATITUDE_MAX) : wrapNorth(value)
 
 /** One field of the site into the doc, clamped, as one "Site" undo step; a value that is not a number changes nothing. */
 export function commitSite(field: SiteField, value: number): void {

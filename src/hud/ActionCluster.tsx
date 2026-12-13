@@ -5,7 +5,7 @@ import { useProjects } from '../core/projects'
 import { exportDoc, importFile } from '../core/save'
 import { otherLook, useLook, useLookStore } from '../core/look'
 import { useHouse } from '../core/store'
-import { commitSite, DAYS_IN_YEAR, dayLabel, HOUR_STEP, hourLabel, NORTH_MAX, useSunSettings, type SiteField } from '../core/sunSettings'
+import { commitSite, DAYS_IN_YEAR, dayLabel, HOUR_STEP, hourLabel, useSunSettings, type SiteField } from '../core/sunSettings'
 import { LATITUDE_MAX } from '../core/constants'
 import type { CameraMode, CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
@@ -141,11 +141,17 @@ export function LookButton() {
 }
 
 /** One of the site's numbers: typed freely, committed (clamped, one "Site" step) on blur or Enter. */
-function SiteInput({ field, label, min, max }: { field: SiteField; label: string; min: number; max: number }) {
+function SiteInput({ field, label, min, max }: { field: SiteField; label: string; min?: number; max?: number }) {
   const value = useHouse((s) => s.doc.site[field])
   const settle = (input: HTMLInputElement) => {
     commitSite(field, input.value.trim() === '' ? Number.NaN : Number(input.value))
-    // What the doc holds now: the clamped value, or the old one when the text was not a number.
+    // What the doc holds now: the clamped (or wrapped) value, or the old one when the text was not a number.
+    input.value = String(useHouse.getState().doc.site[field])
+  }
+  // North has no range to stop the arrow keys at: they wrap past 359 and below 0, so the step is taken here.
+  const stepWrapped = (input: HTMLInputElement, step: number) => {
+    const current = Number(input.value)
+    commitSite(field, (Number.isFinite(current) ? current : useHouse.getState().doc.site[field]) + step)
     input.value = String(useHouse.getState().doc.site[field])
   }
   return (
@@ -160,7 +166,13 @@ function SiteInput({ field, label, min, max }: { field: SiteField; label: string
         max={max}
         defaultValue={value}
         onBlur={(event) => settle(event.currentTarget)}
-        onKeyDown={(event) => event.key === 'Enter' && settle(event.currentTarget)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') settle(event.currentTarget)
+          else if (field === 'north' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+            event.preventDefault()
+            stepWrapped(event.currentTarget, event.key === 'ArrowUp' ? 1 : -1)
+          }
+        }}
       />
     </label>
   )
@@ -200,8 +212,8 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
         />
         <output className="popover-value">{dayLabel(day)}</output>
       </label>
-      <SiteInput field="latitude" label="Latitude" min={-LATITUDE_MAX} max={LATITUDE_MAX} />
-      <SiteInput field="north" label="North" min={0} max={NORTH_MAX} />
+            <SiteInput field="latitude" label="Latitude" min={-LATITUDE_MAX} max={LATITUDE_MAX} />
+      <SiteInput field="north" label="North" />
     </section>
   )
 }
