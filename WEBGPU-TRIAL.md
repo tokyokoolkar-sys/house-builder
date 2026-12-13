@@ -97,10 +97,12 @@ The rows above are the trial as it was. After the port, seen in the built-in bro
 | Sky | works (seen): blue, with WebGL's clouds; the white overhead did not reproduce. Clouds stand still as in WebGL (SkyMesh drifted with three's global time, which slowly changed the environment light). |
 | Environment (PMREM) | works (measured: the lawn under environment light alone matches WebGL). |
 | Selection outline | works (seen and probed): the node gets the selected meshes; on a light wall the white edge is as faint as WebGL's. |
-| Meter | works: GPU from timestamps, one frame per read (r187 returns the last frame, not a sum); 1.0 ms on the default house vs WebGL's 3.6. |
+| Meter | fixed, not cross-checked: GPU is the sum of the last frame's tracked passes (r187 returns that frame, not a sum over frames; probed: three passes, 0.13 + 0.85 + 0 ms). 1.0 ms on the default house, WebGL reads 3.6; the two timers may not measure the same work, so the numbers are not comparable. |
 | Depth of field | works (seen). |
 | Walk, Elevation | work (seen). |
-| Shadows, glass, labels, grid | work (seen); four reference houses within 0.4 mean, max 3 of WebGL. |
-| Hover glow | not seen on screen (expected: the same node as the selection outline). |
+| Shadows, glass, labels, grid | work (seen); four reference houses within 0.4 mean, max 3 of WebGL (16x24 cell grid, daytime). |
+| Selection and hover on a dark object | work (seen on merged main: white outline round a selected roof, warm edge on hover). |
+| First load | slow: the 40-room house took about 10 s to first draw in the production build (node shaders compile); WebGL draws at once. |
+| Not seen | Plan view lines under the orthographic camera through the real `LineGPU` (only the measure line and hand-built test lines were seen), night with the pool lights lit (every capture was daytime), tablets. |
 
 Verdict: the New and Classic looks draw on WebGPU as on WebGL, with no speed gain at the display rate. Making it the default is the user's decision.
