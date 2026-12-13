@@ -161,6 +161,15 @@ export interface Panes {
 }
 /** v16: an opening's outline on the wall: a rectangle (as before), an arch (straight jambs, a curved head) or a circle. */
 export type OpeningShape = 'rect' | 'arch' | 'round'
+/** v21 (save v16): glass, in an opening or a railing: a pattern, its size (a rib's width or a block's size, metres), a tint and a roughness 0..1 */
+export interface Glass {
+  pattern: GlassPattern
+  size: number
+  tint: GlassTint
+  roughness: number
+}
+export type GlassPattern = 'none' | 'ribs' | 'blocks' | 'hammered'
+export type GlassTint = 'clear' | 'grey' | 'bronze' | 'green' | 'blue'
 /** What an opening is, apart from where it sits. */
 export interface OpeningSpec {
   /** metres along the wall */
@@ -184,6 +193,8 @@ export interface Opening extends OpeningSpec {
   /** metres from wall.a to the opening centre, along the arc */
   offset: number
   flip: boolean
+  /** v21 (save v16): the glass in the opening (used only when fill is 'glass'); absent = DEFAULT_GLASS */
+  glass?: Glass
   /** the frame (glass and doors); a bare hole shows none */
   frame: TrimFinish
   /** the door leaf or leaves; kept, unused, while the fill is not a door */
@@ -331,6 +342,8 @@ export interface Railing {
   finish: TrimFinish
   /** v13: metres above its level's floor where it stands (on a platform); absent = 0 */
   base?: number
+  /** v21 (save v16): the panel's glass (used only when kind is 'glass'); absent = DEFAULT_GLASS */
+  glass?: Glass
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -514,6 +527,12 @@ export interface Repeat {
   locked?: true
 }
 
+/** v21 (save v16): the house's site. Latitude in degrees, -66..66; north is the compass bearing of true north, in degrees [0, 360), clockwise from plan -z (screen-up in Plan). */
+export interface Site {
+  latitude: number
+  north: number
+}
+
 /** v19: the lot, metres, centred on 0: x in [-w/2, w/2], z in [-d/2, d/2]; each side LOT_MIN..LOT_MAX */
 export interface Lot {
   w: number
@@ -521,7 +540,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 15 // v18: furniture; v19: the lot
+  version: 16 // v18: furniture; v19: the lot; v21: glass, the site
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -544,6 +563,8 @@ export interface HouseDoc {
   customColors: string[]
   /** v19 (save v15): the lot's size; absent in older saves = 24 × 24 */
   lot: Lot
+  /** v21 (save v16): the site; absent in a file when it is DEFAULT_SITE */
+  site: Site
 }
 
 export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure' | 'railing' | 'furniture' | 'site' // v15: railing; v18: furniture; v19: site

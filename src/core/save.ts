@@ -14,6 +14,13 @@ import {
   OPENING_SHAPES,
   PANES_ACROSS_MAX,
   PANES_DOWN_MAX,
+  DEFAULT_GLASS,
+  DEFAULT_SITE,
+  GLASS_PATTERNS,
+  GLASS_SIZE_MAX,
+  GLASS_SIZE_MIN,
+  GLASS_TINTS,
+  LATITUDE_MAX,
   LEVEL_GAP_MIN,
   PLATFORM_HEIGHT_MAX,
   RAILING_BASE_MAX,
@@ -85,6 +92,7 @@ import type {
   FurnitureMark,
   HouseDoc,
   Id,
+  Glass,
   Level,
   Lot,
   Opening,
@@ -101,6 +109,7 @@ import type {
   ShapeSize,
   ShapeTurn,
   Side,
+  Site,
   Stair,
   Step3,
   Vec2,
@@ -860,6 +869,7 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
       // A height out of range is pulled back in, as sizes are; v19: a fence's range is its own.
       height: Math.min(railingMax(kind), Math.max(RAILING_MIN, number(f.height, `${path}.height`))),
       finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
+      ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`) }) : {}),
       // v19: a base past its bound (a parapet pasted onto a lower level, a level lowered under one) is pulled in to it, as
       // the height is; below 0 is still refused.
       ...defined({ base: standing(f.base === undefined ? undefined : Math.min(RAILING_BASE_MAX(levelHeight), number(f.base, `${path}.base`)), `${path}.base`, RAILING_BASE_MAX(levelHeight)) }),
@@ -986,6 +996,34 @@ function lot(value: unknown, version: number): Lot {
   return { w: clampLotSide(number(f.w, 'lot.w')), d: clampLotSide(number(f.d, 'lot.d')) }
 }
 
+/** v21 (save v16): an opening's or railing's glass; absent stays absent. Its size and roughness are pulled into their limits; an unknown pattern or tint is refused. */
+function glassOf(value: unknown, path: string): Glass | undefined {
+  return optional(value, (v) => {
+    const f = object(v, path)
+    return {
+      pattern: oneOf(f.pattern, GLASS_PATTERNS, `${path}.pattern`),
+      size: pulledIn(number(f.size, `${path}.size`), GLASS_SIZE_MIN, GLASS_SIZE_MAX),
+      tint: oneOf(f.tint, GLASS_TINTS, `${path}.tint`),
+      roughness: pulledIn(number(f.roughness, `${path}.roughness`), 0, 1),
+    }
+  })
+}
+
+const pulledIn = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+
+/**
+ * v21 (save v16): the site; absent (and before v16) the placeholder site. Latitude is held to ±LATITUDE_MAX, and north
+ * is turned into [0, 360) as any bearing is.
+ */
+function readSite(value: unknown, version: number): Site {
+  if (version < 16 || value === undefined) return { ...DEFAULT_SITE }
+  const f = object(value, 'site')
+  return {
+    latitude: pulledIn(number(f.latitude, 'site.latitude'), -LATITUDE_MAX, LATITUDE_MAX),
+    north: normalDeg(number(f.north, 'site.north')),
+  }
+}
+
 function customColors(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > CUSTOM_COLORS_MAX)
     fail('customColors', `a list of at most ${CUSTOM_COLORS_MAX} colours`)
@@ -1005,6 +1043,7 @@ function customColors(value: unknown): string[] {
  * Since v14 (SPEC v18) there is furniture; older houses have none.
  * Since v15 (SPEC v19) the lot has a size, floors may have bulges, and there are ground finishes, fences and plants;
  * older houses have the 24 m lot and none of them.
+ * Since v16 (SPEC v21) openings and railings may have glass, and the house a site; older ones have none.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -1024,11 +1063,13 @@ function readDoc(value: unknown): HouseDoc {
     version !== 12 &&
     version !== 13 &&
     version !== 14 &&
-    version !== 15
+    version !== 15 &&
+    version !== 16
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 or 15')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
+  const savedSite = readSite(doc.site, version)
   const docLevels = levels(doc.levels, version)
   // v13: the levels go up in order of their base, never two at one height.
   docLevels.forEach((level, i) => {
@@ -1059,6 +1100,7 @@ function readDoc(value: unknown): HouseDoc {
       frame: version >= 5 ? finish(f.frame, TRIM_FINISH_KINDS, `${path}.frame`) : DEFAULT_FINISH.frame(spec.style),
       leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
       ...(version >= 8 ? defined({ depth: optional(f.depth, (v) => oneOf(v, OPENING_DEPTHS, `${path}.depth`)) }) : {}),
+      ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`) }) : {}),
       ...shownFlags(f, path, version),
     }
   })
@@ -1073,8 +1115,9 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 15,
+    version: 16,
     levels: docLevels,
+    site: savedSite,
     walls,
     openings,
     floors: collection(doc, 'floors', read(floor)),
@@ -1112,6 +1155,32 @@ export function parseDoc(json: string): HouseDoc | Error {
     return error as Error
   }
 }
+
+/**
+ * The house as a file holds it (SPEC v21 rule 3): the default glass and the default site are left out, as the saves
+ * before v16 had none. Everything else is written as it is.
+ */
+export function docText(doc: HouseDoc, space?: number): string {
+  const omitted = (item: { glass?: Glass }) => {
+    if (!item.glass || !sameGlass(item.glass, DEFAULT_GLASS)) return item
+    const copy = { ...item }
+    delete copy.glass
+    return copy
+  }
+  const sameSite = doc.site.latitude === DEFAULT_SITE.latitude && doc.site.north === DEFAULT_SITE.north
+  return JSON.stringify(
+    {
+      ...doc,
+      site: sameSite ? undefined : doc.site,
+      openings: Object.fromEntries(Object.entries(doc.openings).map(([id, item]) => [id, omitted(item)])),
+      railings: Object.fromEntries(Object.entries(doc.railings).map(([id, item]) => [id, omitted(item)])),
+    },
+    null,
+    space,
+  )
+}
+
+const sameGlass = (a: Glass, b: Glass) => a.pattern === b.pattern && a.size === b.size && a.tint === b.tint && a.roughness === b.roughness
 
 // Autosave.
 
@@ -1154,7 +1223,7 @@ export function initPersistence(storage: DocStorage): () => void {
     timer = undefined
     try {
       if (import.meta.env.DEV) assertNoVirtual(useHouse.getState().doc)
-      storage.setItem(STORAGE_KEY, JSON.stringify(useHouse.getState().doc))
+      storage.setItem(STORAGE_KEY, docText(useHouse.getState().doc))
     } catch {
       useUI.getState().toast('Could not save the house in this browser')
     }
@@ -1181,7 +1250,7 @@ export function initPersistence(storage: DocStorage): () => void {
 
 export function exportDoc(): void {
   if (import.meta.env.DEV) assertNoVirtual(useHouse.getState().doc)
-  const json = JSON.stringify(useHouse.getState().doc, null, 2)
+  const json = docText(useHouse.getState().doc, 2)
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
   const link = document.createElement('a')
   link.href = url

@@ -1,5 +1,6 @@
 // v19 (save v15): the lot, floor bulges, ground finishes, fences and plants (SPEC v19 rules 4-8).
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_SITE } from './constants'
 import { emptyDoc } from './doc'
 import { DEFAULT_FINISH } from './finishes'
 import { parseDoc } from './save'
@@ -48,7 +49,7 @@ const read = (value: unknown): HouseDoc => {
 describe('the lot in the save', () => {
   it('reads an old v14 file on the 24 m lot, nothing else changed', () => {
     const house = { ...emptyDoc(), walls: { w: wall(6) } }
-    expect(read(withoutLot({ ...house, version: 14 }))).toEqual({ ...house, version: 15, lot: { w: 24, d: 24 } })
+    expect(read(withoutLot({ ...house, version: 14 }))).toEqual({ ...house, version: 16, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
   })
 
   it('round-trips a v15 lot of 40 × 30', () => {
@@ -141,7 +142,7 @@ describe('ground finishes, fences and plants in the save', () => {
 
 describe('an old save (before v15) loads exactly as before (orchestrator, 2026-12-13)', () => {
   const old = (doc: HouseDoc) => withoutLot({ ...doc, version: 14 })
-  const sameAs = (doc: HouseDoc) => ({ ...doc, version: 15, lot: { w: 24, d: 24 } })
+  const sameAs = (doc: HouseDoc) => ({ ...doc, version: 16, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
 
   it('a column at the corner (12, 12)', () => {
     const doc = emptyDoc()

@@ -18,6 +18,8 @@ import { Lights } from './Lights'
 import { PointerTracker } from './PointerTracker'
 import { TouchGuard } from './TouchGuard'
 import { radialTexture } from './textures'
+import { Meter } from './meter/Meter'
+import { meterRequested } from './meter/meterStore'
 
 /** A warm studio backdrop with no horizon line. */
 function Backdrop() {
@@ -77,6 +79,7 @@ export function Scene() {
       <ViewLock />
       <PointerTracker content={content} />
       <TouchGuard />
+      {meterRequested() ? <Meter /> : null}
       <Effects />
     </Canvas>
   )
