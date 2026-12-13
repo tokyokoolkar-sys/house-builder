@@ -144,3 +144,12 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - Orchestrator proposed, advisor accepted: three tracks (projects, names/areas/dimensions, reference image); room names pinned by a point; net area to one decimal; automatic dimensions only; the reference image kept out of the house file; WebGPU breakage of new plan lines accepted (trial only).
 - Advisor decided: projects first and alone; project 1 stays at `house-builder:doc` (no copy); per-tab project id; import opens a new project; dimensions a switch, off by default; the image in IndexedDB; print/PDF, scale bar and north arrow not built (end list). The SVG/PNG plan export I proposed is not in the advisor's tracks; left out and put on the end list (my reading, not the advisor's words).
 - 22a as built (advisor, for the user): accepted startup writes nothing; new projects write their key at once; switches refused after a failed save; held saving for an unreadable house whose copy failed; a second unreadable copy kept beside the first; a newer index never written. End list: a duplicated browser tab shares its project (last writer wins, as before v22); a project whose save keeps failing cannot be left except by Export then delete; two tabs changing the list in the same instant can lose one list change; an index row with no stored house opens an empty lot.
+
+## v23 neighbourhood challenge (advisor, for the user, 2026-12-13)
+- Generated, not hand-placed: the site holds street sides, a seed and the wind; roads and neighbours are derived, never stored as geometry (save v18).
+- Roads straight on one or two sides (adjacent = junction); neighbours plain clay boxes of one or two storeys, flat or gable, one material, one merged mesh, never selectable or clashed; kept out of the shadow fit.
+- Sun and wind as a Plan site diagram (solstice and equinox sunrise/sunset bearings, wind arrow); the live sun is unchanged.
+- The challenge is a "New challenge" project with a brief card; no scoring.
+- Tracks: 23a (types, save, generator, site card) first and alone; then 23b (scene) and 23c (diagram, challenge start), together only if their files are disjoint.
+- Numbers I chose for the brief (road 8 m, neighbour setbacks and sizes, 34 m extent, 120 m cap): mine, not the advisor's; the user may tune them.
+- Process note: 22b and 22c were merged without the advisor call and without a reviewer; the advisor caught it, the reviewer ran afterwards, and its findings plus a scale-click bug found in the browser are fixed in v22d.

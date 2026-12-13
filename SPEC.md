@@ -1271,6 +1271,29 @@ I2. Stored in IndexedDB keyed by project and level, never in the house file (no 
 
 Not built (end list): print or PDF, scale bar, north arrow.
 
+## v23: neighbourhood challenge (ROADMAP D), decided 2026-12-13 (advisor, for the user)
+
+The house can stand in a generated street: roads past the lot, plain clay neighbours around it, and the sun's and wind's directions drawn on the site. Nothing of the street is stored as geometry; it is derived from a few numbers on the site.
+
+Facts the design rests on (scouted 2026-12-13): the ground (Diorama), grid, orbit target clamp, orbit max distance and Plan zoom are all sized from the lot; the far plane is 250 m; the shadow box fits every visible mesh under the scene's content group except `userData.scenery`; ground clicks fire only over the lot; the sun already takes a day of the year and an hour (`core/sunSettings.ts`).
+
+### 23a: the context (types, save, generator, site card)
+X1. `Site.context?: { streets: StreetSide[]; seed: number; wind: number }`. `StreetSide` is `'north' | 'east' | 'south' | 'west'` in plan terms (-z, +x, +z, -x); one or two sides; two ADJACENT sides make a corner (junction); two opposite sides are allowed (a through lot). `wind` is a bearing in degrees [0, 360), clockwise from plan -z, the direction the wind comes FROM. Save v18; older saves load with no context; an invalid context is dropped (never refuses the house).
+X2. `streetContext(doc) -> { roads: Road[]; neighbours: Neighbour[]; extent: Box }`, pure and deterministic from (lot, context): each street side gets a road 8 m wide (6 m carriageway + 1 m pavement on each side) running along that lot side, starting 0 m from the lot edge, as long as the context extent; across a road, and on the non-street sides, a row of neighbour lots the same depth as ours (clamped 12..30 m), widths seeded 10..18 m, each with one neighbour house: a box set back 3..6 m from its street, footprint 40..70 percent of its lot, one or two storeys of 3 m, a flat or gable roof (seeded). Neighbours never overlap our lot or a road. Extent: the lot grown by 34 m each side, clamped so the whole context fits 120 m x 120 m.
+X3. The Site card (where latitude and north are set) gets: a "Street" row (none, or which sides: four toggles with the adjacent/opposite rule), a "Shuffle" button (new seed), and "Wind from" (eight compass buttons N..NW, stored as bearings relative to true north and converted with `site.north`). One undo step per change.
+
+### 23b: the street in the scene
+S1. With a context: the ground (Diorama style) extends under the whole extent; roads are a flat asphalt-grey strip with pale pavements; neighbours are drawn in ONE clay material as ONE merged mesh (rebuilt only when the context changes). Without a context the scene is unchanged (pixels and fingerprints).
+S2. Neighbours and roads are not selectable, not snapped to, not in rooms, areas, dimensions, clashes or the walker, and marked `userData.scenery` so the shadow box stays fitted to the house. They still cast shadows where the box reaches (end list if they need more).
+S3. With a context the orbit max distance, the target clamp and Plan's widest view use the extent instead of the lot, so the street can be seen; the far plane stays 250 m.
+
+### 23c: sun and wind on the site, and the challenge start
+D1. In Plan, with a site, a site diagram around the lot: the sunrise and sunset bearings at the June solstice, the equinox and the December solstice for the site's latitude (three pairs of short rays from the lot edge, labelled), a north arrow, and, with a context, the wind arrow. Computed from the existing sun code; drawn only in Plan; a "Site diagram" switch next to Dimensions, off by default.
+D2. The Projects menu gets "New challenge": a new project with a seeded street (one or two sides), a seeded wind and the default latitude, opened in this tab, and a short brief card (lot size, street sides, sun and wind facts, "keep it simple: plain forms that fit the street") that can be closed and reopened from the Site card. No scoring.
+D3. A reference house `v23-street` (a small house on a corner lot with a context) is added to the reference set.
+
+Not built (end list): scoring, a clay view of the user's own house, hand-edited neighbours, the walker colliding with neighbours, wind simulation, slopes, a season control for the live sun.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
