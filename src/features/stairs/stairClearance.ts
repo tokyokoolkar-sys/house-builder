@@ -1,6 +1,6 @@
 // v25 (SPEC V10-V15): room at a stair's foot and top, a warning only. In front of the first step and past the head of
-// the last flight lies a zone as wide as the flight; how deep it is clear of walls, columns, other stairs, railings and
-// drops is measured in 0.01 m steps, and a zone shallower than STAIR_END_CLEAR is named on the card. Nothing is refused.
+// the last flight lies a zone as wide as the flight; how deep it is clear of walls, columns, other stairs, railings,
+// raised platforms (v26) and drops is measured in 0.01 m steps, and a zone shallower than STAIR_END_CLEAR is named on the card. Nothing is refused.
 import { STAIR_END_CLEAR, STEP_UP, WALKER_HEIGHT } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
 import { bottomOf, hangsOver, levelAbove, levelBase, levelIndex, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
@@ -187,6 +187,11 @@ function blockers(doc: HouseDoc, stair: Stair, zone: Zone): Vec2[][] {
     if (other.levelId === levelId && other.id !== stair.id) out.push(stairFootprint(other, stairRise(doc, other)))
   }
   for (const railing of Object.values(doc.railings)) if (railing.levelId === levelId) out.push(...railingWalls(railing.nodes, railing.kind))
+  // (f) v26: raised platforms, hidden ones too, as walls: one higher than a step over the zone's floor is in the way;
+  // the one the zone stands on, or one a step up, is floor (floorAt).
+  for (const platform of Object.values(doc.floors)) {
+    if (platform.levelId === levelId && tall(levelBase(doc, levelId) + platform.height)) out.push(floorOutline(platform))
+  }
   return out
 }
 

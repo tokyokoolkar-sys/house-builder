@@ -224,3 +224,31 @@ describe('stairEndWarnings: the reference houses (pinned)', () => {
     ])
   })
 })
+
+describe('stairEndWarnings: a raised platform in a zone (v26, V13)', () => {
+  /** A 2 x 2 m platform this high, its near edge `gap` metres in front of the foot (x = -gap), across the stair. */
+  const platform = (gap: number, height = 0.45) => {
+    const doc = house()
+    doc.floors.p = { id: 'p', levelId: 'ground', nodes: rect(-gap - 2, -1, -gap, 1), finish: DEFAULT_FINISH.floor(), height, sideFinish: DEFAULT_FINISH.wall() }
+    return doc
+  }
+
+  it('counts a platform 0.3 m in front of the foot as in the way, as a wall', () => {
+    expect(stairEndWarnings(platform(0.3), stair)).toEqual([TIGHT('foot', 0.3)])
+  })
+
+  it('leaves the foot clear with the platform 0.8 m away', () => {
+    expect(stairEndWarnings(platform(0.8), stair)).toEqual([])
+  })
+
+  it('steps onto a platform no higher than a step, as over a low wall', () => {
+    expect(stairEndWarnings(platform(0.3, 0.3), stair)).toEqual([])
+  })
+
+  it('does not count the platform a stair stands on, nor one it climbs onto', () => {
+    const doc = platform(0.3)
+    // The stair moved up onto the platform, its foot 1 m in from the platform's far edge: the platform is its floor.
+    doc.stairs.s1 = { ...stair, at: at(-1.3, 0), dir: 2, base: 0.45 }
+    expect(stairEndWarnings(doc, doc.stairs.s1).filter((w) => w.includes('foot'))).toEqual([])
+  })
+})
