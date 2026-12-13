@@ -9,7 +9,7 @@ import { gableFrame, gableOverhangs } from './geometry'
 import { outlineRunUVs, uprightFaceUVs } from '../finishes/uv'
 import { isSimplePolygon } from '../../core/geometry'
 import type { EdgeFace } from './edgeSupports'
-import { circleOf, faceMoves, faceOutline, isStraightRectangle, offsetOutline, sampleOutline } from './outline'
+import { circleOf, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
 import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, type EndStrip, type PitchedBuild, type PitchedPieces, type SlopeFace } from './pitched'
 
 /** the flat slab's thickness unless a roof says otherwise */
@@ -43,6 +43,11 @@ export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhangs' | 'pitchD
    * (`edgeSupports`). Left out, a wall under every edge.
    */
   supports?: readonly number[]
+  /**
+   * R3 corners, flat only: per node, the corners of the walls' joined corner there when both its edges stand on walls
+   * (`flatCornerWalls`); the slab covers them. Left out, every corner as it always was.
+   */
+  corners?: readonly (readonly Vec2[] | null)[]
   /**
    * R2, pitched only: per drawn edge, the faces of the wall it is built on (`pitchedEdgeFaces`). The roof is built on
    * its face outline (SPEC R2 rule P1). Left out, a plain wall under every edge: the roof as it always was.
@@ -127,14 +132,11 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
     top = WALL_HEIGHT,
     proud = 0,
     supports,
+    corners,
   } = build
   // A shape point (x, y) becomes world (x, 0, -y) once the extrusion is turned
-  // flat below, so the outline is passed in as (x, -z).
-  const outline = offsetOutline(
-    nodes,
-    bulges,
-    overhangs.map((overhang, i) => reachFromOutline(overhang, supports?.[i]) + proud),
-  ).map((p) => new Vector2(p.x, -p.z))
+  // flat below, so the outline is passed in as (x, -z). The one flat outline every reader shares (flatOutline).
+  const outline = flatOutline(nodes, bulges, overhangs, { supports, proud, corners }).map((p) => new Vector2(p.x, -p.z))
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
   // It still has a position attribute: the selection outline and raycasting read it.
   if (outline.length < 3) return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
@@ -711,9 +713,11 @@ export function roofGeometry(
   holes: readonly Vec2[][] = [],
   /** R2: per edge, the faces of the wall a pitched roof is built on (pitchedEdgeFaces); left out, plain walls */
   faces?: readonly EdgeFace[],
+  /** R3 corners, flat only: the walls' joined corners at its sharp walled corners (flatCornerWalls); left out, none */
+  corners?: readonly (readonly Vec2[] | null)[],
 ): BufferGeometry {
   const style = drawnStyle(roof)
-  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, raised, faces: builtFaces(roof, faces) }
+  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, corners, raised, faces: builtFaces(roof, faces) }
   if (style === 'gable' && holes.length) {
     const { slopes, ends } = holedGable(roof, build, holes)
     return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])

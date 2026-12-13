@@ -7,7 +7,7 @@ import { distance, isSimplePolygon } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 import { arcOf, polyline, type Circle } from '../walls/arc'
 import type { EdgeFace } from './edgeSupports'
-import { isRectangle, offsetPolygon, outerBoundary } from './geometry'
+import { isRectangle, offsetPolygon, outerBoundary, type CornerCover } from './geometry'
 
 const SAME_POINT = 1e-6
 /** how far two arcs' centres and radii may differ and still be one circle */
@@ -93,19 +93,65 @@ export function joinOverhangs(overhangs: readonly number[], index: number): numb
 /**
  * The outline with each edge pushed out by its own distance (one number: all alike). Arcs are
  * sampled first, so they stay round, and every sample of an edge takes that edge's distance.
+ * R3 corners: `covers`, per node, what a flat roof's sharp walled corner must cover (offsetPolygon); left out, none.
  */
-export function offsetOutline(nodes: readonly Vec2[], bulges: readonly number[], distances: number | readonly number[]): Vec2[] {
+export function offsetOutline(
+  nodes: readonly Vec2[],
+  bulges: readonly number[],
+  distances: number | readonly number[],
+  covers?: readonly (CornerCover | null | undefined)[],
+): Vec2[] {
   const { ring, edge } = sampleEdges(nodes, bulges)
   const push = edge.map((i) => (typeof distances === 'number' ? distances : (distances[i] ?? 0)))
   // An outline that is already invalid is drawn as it is, so its red preview shows what is wrong.
   if (push.every((d) => d <= 0) || !isSimplePolygon(ring)) return ring
-  const grown = offsetPolygon(ring, push)
+  // A node's cover goes to its point of the ring: the first sample of its edge, when that is the node itself.
+  const ringCovers = covers?.some(Boolean)
+    ? ring.map((p, k) => {
+        const i = edge[k]
+        const first = k === 0 || edge[k - 1] !== i
+        return first && distance(p, nodes[i]) <= SAME_POINT ? covers[i] : undefined
+      })
+    : undefined
+  const grown = ringCovers ? offsetPolygon(ring, push, ringCovers) : offsetPolygon(ring, push)
   // A narrow notch or a tight inward curve folds the offset over itself.
   return isSimplePolygon(grown) ? grown : outerBoundary(grown)
 }
 
 /** Half a plain wall: where every pitched edge's outer face was until R2, so an edge whose face is here does not move. */
 const HALF_WALL = WALL_THICKNESS / 2
+
+/** What a flat roof's outline is pushed out by, besides its overhangs; left out, a plain wall under every edge. */
+export interface FlatReach {
+  /** per edge, how far out from the drawn line the face of what holds it up lies (`edgeSupports`) */
+  supports?: readonly number[]
+  /** metres every edge reaches past its overhang (a hung roof's HUNG_ROOF_PROUD) */
+  proud?: number
+  /** R3 corners: per node, the corners of the walls' joined corner there when both its edges stand on walls (`flatCornerWalls`) */
+  corners?: readonly (readonly Vec2[] | null)[]
+}
+
+/**
+ * A flat roof's outline, the one place that decides it: the mesh, the surface, the walker, the railings' rim and (with
+ * no supports) the parapets' drawn edge all read it. Each edge is pushed out by its overhang from its support's face,
+ * and by `proud` more. R3 corners: where both edges at a corner stand on walls, the corner is not bevelled short of the
+ * walls' corner: the outline holds the walls' joined corner at that node, with the smaller of the two overhangs (and
+ * the proud) clear of it past the furthest wall point along the corner's bisector. A corner the plain bevel already
+ * covers is as it was; with no corners the outline is exactly what it always was.
+ */
+export function flatOutline(nodes: readonly Vec2[], bulges: readonly number[], overhangs: readonly number[], reach: FlatReach = {}): Vec2[] {
+  const { supports, proud = 0, corners } = reach
+  const distances = overhangs.map((overhang, i) => overhang + (supports?.[i] ?? HALF_WALL) + proud)
+  if (!corners?.some(Boolean)) return offsetOutline(nodes, bulges, distances)
+  const count = nodes.length
+  const covers = nodes.map((_, i): CornerCover | null => {
+    const points = corners[i]
+    if (!points) return null
+    const smaller = Math.min(overhangs[(i - 1 + count) % count] ?? 0, overhangs[i] ?? 0)
+    return { points, clearance: smaller + proud }
+  })
+  return offsetOutline(nodes, bulges, distances, covers)
+}
 /** a move smaller than this (m) is none */
 const NO_MOVE = 1e-9
 /**

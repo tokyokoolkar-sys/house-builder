@@ -13,7 +13,7 @@ import { RoofDormers } from './RoofDormers'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { uprightFaceUVs } from '../finishes/uv'
-import { flatSupportsOf, roofFacesOf } from './roofEdges'
+import { flatCornersOf, flatSupportsOf, roofFacesOf } from './roofEdges'
 import { MAX_PIECES, useCutPieces, type CutPiece } from '../shapes/cut/targets'
 import { useCuttersTouching } from '../shapes/cut/useCut'
 import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, warnOnce, type RaisedRun } from './roofGeometry'
@@ -43,6 +43,8 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   // flat rule; a pitched one (R2) the faces of the walls it is built on, and never the flat rule (SPEC R2 rule P2).
   const supports = useHouse((s) => JSON.stringify(flatSupportsOf(s.doc, shown) ?? null))
   const faces = useHouse((s) => JSON.stringify(roofFacesOf(s.doc, shown) ?? null))
+  // R3 corners: a flat roof's walls' joined corners at its sharp walled corners, as a key too ('null' when it has none).
+  const corners = useHouse((s) => JSON.stringify(flatCornersOf(s.doc, shown) ?? null))
   // v15: the "up to roof" walls that take the place of the roof's ends (SPEC v15 rule 19), as a key too.
   const raised = useHouse((s) => JSON.stringify(raisedRuns(s.doc, shown)))
   // v17: where the roof's dormers stand, taken out of its slopes (SPEC v17 rule 12), as a key too.
@@ -50,7 +52,7 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
   const geometry = useMemo(() => {
     const build = () => {
-      const built = roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces))
+      const built = roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces), parsedCorners(corners))
       const style = drawnStyle(shown)
       return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
     }
@@ -59,9 +61,9 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
     } catch (error) {
       return fallbackGeometry(shown, top, error, parsedFaces(faces))
     }
-  }, [shown, top, underLevel, supports, faces, raised, holes])
+  }, [shown, top, underLevel, supports, faces, raised, holes, corners])
   useEffect(() => () => geometry.dispose(), [geometry])
-  const pieces = useRoofCutPieces(shown, top, underLevel, supports, faces, raised, holes, geometry)
+  const pieces = useRoofCutPieces(shown, top, underLevel, corners === 'null' ? supports : `${supports}+${corners}`, faces, raised, holes, geometry)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > clickSlop()) return
@@ -94,6 +96,7 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
 /** The keys back as values: a flat roof's supports, a pitched roof's wall faces; none for the other kind. */
 const parsedSupports = (key: string) => (JSON.parse(key) as number[] | null) ?? undefined
 const parsedFaces = (key: string) => (JSON.parse(key) as EdgeFace[] | null) ?? undefined
+const parsedCorners = (key: string) => (JSON.parse(key) as (Vec2[] | null)[] | null) ?? undefined
 
 /** What every mesh of a roof is drawn with, whichever way it is cut. */
 interface MeshLook {

@@ -5,7 +5,7 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { pointInPolygon } from '../../core/geometry'
 import { levelBase, levelIndex, wallTop } from '../../core/levels'
 import { lotSquare } from '../../core/lot'
-import { parapetEdge, roofTop, wallsOutToEdge } from '../../core/parapets'
+import { parapetEdgeIn, roofTop, wallsOutToEdge } from '../../core/parapets'
 import { standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Railing, RailingKind, Vec2, Wall } from '../../core/types'
 import { walkWorld } from '../../scene/walk/walker'
@@ -239,7 +239,7 @@ export function freeEdgeRailings(
   const top = roofTop(doc, roof)
   // v20: the runs go along the slab's drawn edge, the overhang's, and the drop is read just outside it (SPEC v20 rule 1);
   // with no overhang that edge is the nodes, as before. A wall on the roof along the wall line covers the edge outside it.
-  const edge = parapetEdge(roof)
+  const edge = parapetEdgeIn(doc, roof)
   // v20: the drop is read outside the slab's visible rim, which reaches past the drawn edge (SPEC v20 rule 3).
   const keep = dropsEnough(doc, edge, top, dropMin, flatRoofOutline(doc, roof))
   return freeRuns(doc, roof.levelId, edge, { walls: wallsOutToEdge(roof, wallsOnRoof(doc, top)), keep }).map((nodes) => {

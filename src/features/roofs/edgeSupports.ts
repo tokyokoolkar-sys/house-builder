@@ -7,7 +7,9 @@ import { signedArea } from '../../core/geometry'
 import { levelAbove, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
 import { WALL_THICKNESS } from '../../core/constants'
-import { faceToward, wallThickness } from '../../core/wallFaces'
+import { faceToward, wallSides, wallThickness } from '../../core/wallFaces'
+import { wallJoins, type HalfPlane, type WallEnd } from '../walls/joins'
+import { asOneLevel } from '../walls/wallShape'
 
 /** closer than this to an edge's line, in metres, is on it */
 const ON_LINE = 0.01
@@ -96,6 +98,105 @@ export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'n
     const standing = columns.filter((c) => offLine(c.at) <= ON_LINE && at(c.at) >= -ON_LINE && at(c.at) <= length + ON_LINE)
     return standing.reduce((widest, c) => Math.max(widest, c.width / 2), 0)
   })
+}
+
+/** R3 corners: a wall's corner piece is read this many of its thicknesses along it from the junction (its mitre is cut at 2) */
+const CORNER_ZONE = 2
+
+/** The part of a convex outline inside the half plane nx·x + nz·z >= min. */
+function clipTo(outline: Vec2[], { nx, nz, min }: HalfPlane): Vec2[] {
+  const depth = (p: Vec2) => nx * p.x + nz * p.z - min
+  const kept: Vec2[] = []
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length]
+    const [dp, dq] = [depth(p), depth(q)]
+    if (dp >= 0) kept.push(p)
+    if ((dp >= 0) !== (dq >= 0)) {
+      const t = dp / (dp - dq)
+      kept.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t })
+    }
+  })
+  return kept
+}
+
+/**
+ * The corners of a straight wall's footprint at its end `end`, as the wall pieces are cut there (joins.ts, wallPrisms):
+ * the stretch past the end cut by the join's `past` planes, and the wall's first CORNER_ZONE thicknesses cut by its
+ * `planes`. A crowded junction's `unions` (walls butting against those running through) only take more away, so they
+ * are left out: the corner read is never smaller than the one drawn.
+ */
+function cornerOfWall(wall: Wall, end: 0 | 1, cut: WallEnd): Vec2[] {
+  const [from, to] = end === 0 ? [wall.a, wall.b] : [wall.b, wall.a]
+  const length = Math.hypot(to.x - from.x, to.z - from.z)
+  if (length === 0) return []
+  const out = { x: (to.x - from.x) / length, z: (to.z - from.z) / length }
+  // The left of a→b, whichever end the wall leaves from.
+  const ab = end === 0 ? out : { x: -out.x, z: -out.z }
+  const left = { x: ab.z, z: -ab.x }
+  const sides = wallSides(wall)
+  const section = (t: number): [Vec2, Vec2] => {
+    const c = { x: from.x + out.x * t, z: from.z + out.z * t }
+    return [
+      { x: c.x + left.x * sides.left, z: c.z + left.z * sides.left },
+      { x: c.x - left.x * sides.right, z: c.z - left.z * sides.right },
+    ]
+  }
+  const piece = (t0: number, t1: number, planes: readonly HalfPlane[]) => {
+    const [l0, r0] = section(t0)
+    const [l1, r1] = section(t1)
+    return planes.reduce((outline, plane) => (outline.length ? clipTo(outline, plane) : outline), [l0, l1, r1, r0])
+  }
+  const reach = typeof cut === 'number' ? Math.max(0, cut) : cut.reach
+  const past = typeof cut === 'number' ? [] : cut.past
+  const planes = typeof cut === 'number' ? [] : cut.planes
+  return [...(reach > 0 ? piece(-reach, 0, past) : []), ...piece(0, Math.min(length, CORNER_ZONE * wallThickness(wall)), planes)]
+}
+
+/**
+ * R3 corners: per node of a flat roof, the corners of the walls' joined corner there, when both edges at the node stand
+ * on walls (straight edges, held as edgeSupports holds them, not under a wall of the level above) and the corner is
+ * sharper than a right angle (no other corner is bevelled short of its walls). The walls are those of the level with an
+ * end at the node, cut as wallJoins cuts them. Null for every other node; none at all when no node has such a corner, so
+ * a roof without one is built exactly as before.
+ */
+export function flatCornerWalls(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): (Vec2[] | null)[] | undefined {
+  const count = roof.nodes.length
+  if (count < 3) return undefined
+  const walls = wallsOnLevel(doc, roof.levelId)
+  if (walls.length === 0) return undefined
+  const above = levelAbove(doc, roof.levelId)
+  const upstairs = above ? wallsOnLevel(doc, above.id).filter((w) => !walls.includes(w)) : []
+  const unit = (a: Vec2, b: Vec2) => {
+    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    return { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
+  }
+  const walled = roof.nodes.map((a, i) => {
+    const b = roof.nodes[(i + 1) % count]
+    if ((roof.bulges[i] ?? 0) !== 0 || covering(upstairs, a, b, 0).length) return false
+    return holding(walls, a, b, 0).length > 0
+  })
+  const sharp = roof.nodes.map((p, k) => {
+    const before = (k - 1 + count) % count
+    if (!walled[before] || !walled[k]) return false
+    const back = unit(p, roof.nodes[before])
+    const on = unit(p, roof.nodes[(k + 1) % count])
+    // The two edges leave the node less than a right angle apart.
+    return back.x * on.x + back.z * on.z > 0
+  })
+  if (!sharp.some(Boolean)) return undefined
+  // Only now, with a sharp walled corner to read: the joins of every wall of the level.
+  const joins = wallJoins(asOneLevel(walls))
+  const corners = roof.nodes.map((p, k) => {
+    if (!sharp[k]) return null
+    const points = walls.flatMap((wall) => {
+      if (wall.bulge !== 0) return []
+      const end = near(wall.a, p) ? 0 : near(wall.b, p) ? 1 : null
+      const cut = end === null ? undefined : joins.get(wall.id)?.[end]
+      return end === null || cut === undefined ? [] : cornerOfWall(wall, end, cut)
+    })
+    return points.length ? points : null
+  })
+  return corners.some(Boolean) ? corners : undefined
 }
 
 /** Half a plain wall: where a pitched roof's builders put every edge's wall faces until R2. */

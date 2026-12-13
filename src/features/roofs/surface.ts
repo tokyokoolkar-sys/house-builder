@@ -6,8 +6,8 @@ import { hasLevelAbove, levelTop } from '../../core/levels'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
-import { edgeSupports, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
-import { circleOf, faceOutline, offsetOutline } from './outline'
+import { edgeSupports, flatCornerWalls, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import { circleOf, faceOutline, flatOutline } from './outline'
 import { faceTop } from './pitched'
 import { builtFaces, coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
 import { faceUnder, roofFaces, type RoofFace } from './dormers'
@@ -151,11 +151,12 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
 /**
  * A flat roof's outline on the plan as RoofMeshes draws it: its nodes pushed out by each edge's overhang (from the face
  * of what holds the edge up), and by HUNG_ROOF_PROUD more when a level stands on it. The walker stands on it (v15).
+ * R3 corners: a sharp corner on walls covers the walls' corner (flatOutline, flatCornerWalls).
  */
 export function flatRoofOutline(doc: HouseDoc, roof: RoofShape): Vec2[] {
   const supports = edgeSupports(doc, roof)
   const proud = hasLevelAbove(doc, roof.levelId) ? HUNG_ROOF_PROUD : 0
-  return offsetOutline(roof.nodes, roof.bulges, roof.overhangs.map((overhang, i) => reachFromOutline(overhang, supports[i]) + proud))
+  return flatOutline(roof.nodes, roof.bulges, roof.overhangs, { supports, proud, corners: flatCornerWalls(doc, roof) })
 }
 
 /** A flat slab: its top is its thickness above the base, its underside the base. */

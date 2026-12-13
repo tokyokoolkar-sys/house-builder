@@ -59,14 +59,54 @@ function unevenCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: n
 }
 
 /**
+ * R3 corners: what a flat roof's corner must cover. `points` are the corners of the wall pieces drawn at the node (both
+ * of its edges stand on walls), `clearance` how far past the furthest of them the roof reaches: the smaller overhang
+ * of the two edges (plus the hung roof's proud).
+ */
+export interface CornerCover {
+  points: readonly Vec2[]
+  clearance: number
+}
+
+/**
+ * R3 corners: a convex corner bevelled into two points (`plain`, on the before edge's line first) that leaves a point of
+ * the walls' joined corner outside is cut instead by the line square to the corner's bisector, the clearance past the
+ * furthest wall point along it, between the two pushed edge lines; or, when that line lies past where the pushed lines
+ * cross, at the crossing. Only corners sharper than a right angle: no other corner is bevelled short of a wall. A bevel
+ * that already covers the walls, and every other corner, is `plain` itself.
+ */
+function coverCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: number, incoming: Vec2, outgoing: Vec2, convex: boolean, plain: Vec2[], cover: CornerCover): Vec2[] {
+  const c = dot(before, after)
+  if (plain.length !== 2 || !convex || c >= 0 || 1 + c < EPSILON || cover.points.length === 0) return plain
+  const bisector = unit(add(before, after))
+  const chord = sub(plain[1], plain[0])
+  if (length(chord) < EPSILON) return plain
+  const across = unit({ x: chord.z, z: -chord.x })
+  const out = dot(across, bisector) < 0 ? scale(across, -1) : across
+  if (!cover.points.some((p) => dot(sub(p, plain[0]), out) > EPSILON)) return plain
+  const reach = Math.max(...cover.points.map((p) => dot(sub(p, corner), bisector))) + cover.clearance
+  // Where the pushed edge lines cross: no nearer cut is needed past it.
+  const crossing = add(scale(before, (d1 - c * d2) / (1 - c * c)), scale(after, (d2 - c * d1) / (1 - c * c)))
+  if (dot(crossing, bisector) <= reach) return [add(corner, crossing)]
+  const towardsIn = dot(unit(incoming), bisector)
+  const towardsOut = -dot(unit(outgoing), bisector)
+  if (towardsIn < EPSILON || towardsOut < EPSILON) return plain
+  const onBefore = add(add(corner, scale(before, d1)), scale(unit(incoming), (reach - d1 * dot(before, bisector)) / towardsIn))
+  const onAfter = sub(add(corner, scale(after, d2)), scale(unit(outgoing), (reach - d2 * dot(after, bisector)) / towardsOut))
+  return [onBefore, onAfter]
+}
+
+/**
  * The outline pushed outward by d (one distance, or one per edge: edge i runs from nodes[i] to the
  * next), with miter joins. At a convex corner a miter
  * reaching beyond 2·d is bevelled into two points instead. A concave corner takes
  * its miter point, where the two offset sides cross. When a side is too short to
  * reach that far (a sharp corner between sampled curves), both offsets and the
  * corner itself are kept, a small fold that outerBoundary removes. Either winding.
+ * R3 corners: `covers`, per node, what a flat roof's sharp walled corner must cover (coverCorner); left out, or a
+ * node without one, the corner is as it always was. Only flat roofs pass it: floor slabs never do.
  */
-export function offsetPolygon(nodes: readonly Vec2[], distances: number | readonly number[]): Vec2[] {
+export function offsetPolygon(nodes: readonly Vec2[], distances: number | readonly number[], covers?: readonly (CornerCover | null | undefined)[]): Vec2[] {
   const count = nodes.length
   // Outward is the right-hand side of each edge for a counter-clockwise outline, the left for clockwise.
   const orientation = signedArea(nodes) > 0 ? 1 : -1
@@ -84,30 +124,34 @@ export function offsetPolygon(nodes: readonly Vec2[], distances: number | readon
     const [d1, d2] = [push((i - 1 + count) % count), push(i)]
     const incoming = sub(corner, nodes[(i - 1 + count) % count])
     const outgoing = sub(nodes[(i + 1) % count], corner)
-    if (Math.abs(d1 - d2) >= SAME_PUSH) {
-      result.push(...unevenCorner(corner, before, after, d1, d2, incoming, outgoing))
+    const plain = plainCorner(corner, before, after, d1, d2, incoming, outgoing, orientation)
+    const cover = covers?.[i]
+    if (!cover) {
+      result.push(...plain)
       continue
     }
-    const d = d1
-    const facing = 1 + dot(before, after)
-    if (facing < EPSILON) {
-      result.push(add(corner, scale(before, d)), add(corner, scale(after, d)))
-      continue
-    }
-    // The turn's sign against the winding: negative at a reflex (concave) corner.
-    const concave = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation < 0
-    const miter = scale(add(before, after), d / facing)
-    // how much of each side the miter uses up at a concave corner
-    const setback = Math.abs(dot(miter, unit(outgoing)))
-    if (concave && setback > Math.min(length(incoming), length(outgoing)) / 2) {
-      result.push(add(corner, scale(before, d)), corner, add(corner, scale(after, d)))
-    } else if (concave || length(miter) <= 2 * d) {
-      result.push(add(corner, miter))
-    } else {
-      result.push(add(corner, scale(before, d)), add(corner, scale(after, d)))
-    }
+    const convex = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation > 0
+    result.push(...coverCorner(corner, before, after, d1, d2, incoming, outgoing, convex, plain, cover))
   }
   return result
+}
+
+/** One corner of offsetPolygon as it always was: its miter point, a bevel's two points, or a fold's three. */
+function plainCorner(corner: Vec2, before: Vec2, after: Vec2, d1: number, d2: number, incoming: Vec2, outgoing: Vec2, orientation: number): Vec2[] {
+  if (Math.abs(d1 - d2) >= SAME_PUSH) return unevenCorner(corner, before, after, d1, d2, incoming, outgoing)
+  const d = d1
+  const facing = 1 + dot(before, after)
+  if (facing < EPSILON) return [add(corner, scale(before, d)), add(corner, scale(after, d))]
+  // The turn's sign against the winding: negative at a reflex (concave) corner.
+  const concave = (incoming.x * outgoing.z - incoming.z * outgoing.x) * orientation < 0
+  const miter = scale(add(before, after), d / facing)
+  // how much of each side the miter uses up at a concave corner
+  const setback = Math.abs(dot(miter, unit(outgoing)))
+  if (concave && setback > Math.min(length(incoming), length(outgoing)) / 2) {
+    return [add(corner, scale(before, d)), corner, add(corner, scale(after, d))]
+  }
+  if (concave || length(miter) <= 2 * d) return [add(corner, miter)]
+  return [add(corner, scale(before, d)), add(corner, scale(after, d))]
 }
 
 /** closer than this, in metres, is touching */
