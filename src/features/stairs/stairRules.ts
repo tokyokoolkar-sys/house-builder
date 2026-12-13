@@ -46,8 +46,8 @@ export function segmentToPolygon(a: Vec2, b: Vec2, polygon: readonly Vec2[]): nu
   return Math.min(...edges.flatMap(([p, q]) => [distanceToSegment(a, p, q), distanceToSegment(b, p, q), distanceToSegment(p, a, b)]))
 }
 
-/** Whether a wall's body crosses a stair's outline: it reaches into the outline (an L's notch is free). */
-function crossesOutline(wall: Wall, outline: Vec2[]): boolean {
+/** Whether a wall's body crosses a stair's outline: it reaches into the outline (an L's notch is free). Exported for tests. */
+export function crossesOutline(wall: Wall, outline: Vec2[]): boolean {
   const line = wallPolyline(wall)
   const sides = wallSides(wall)
   // One that only touches the outline (within TOUCH_SLACK) does not count.
@@ -101,26 +101,29 @@ const areaOf = (points: readonly Vec2[]): number =>
 
 /**
  * v25 (SPEC V17): whether a wall that reaches into the stair's outline stands wholly under it, with headroom: for each
- * flight or landing its body overlaps by more than TOUCH_SLACK, its top is no higher than the underside at every corner
- * of the overlap (the underside rises along a flight and is flat under a landing, so the corners are enough). Never
- * under a spiral, and never a wall that rises to the roof.
+ * flight or landing whose full box its body overlaps at all (more than 1e-6 m²), its top is no higher than the underside
+ * at every corner of the overlap (the underside rises along a flight and is flat under a landing, so the corners are
+ * enough). A wall that crossesOutline flags but that overlaps no part is not under the stair, and is refused as before
+ * v25; one that only touches the outline never gets here. Never under a spiral, and never a wall that rises to the roof.
  */
 function underStair(doc: HouseDoc, stair: Stair, rise: number, wall: Wall): boolean {
   if (stairKind(stair) === 'spiral' || wall.toRoof) return false
   const top = wallTop(doc, wall)
   const bottom = bottomOf(stair)
   const quads = bodyInFrame(wall, stair)
-  return stairUndersides(stairPlan(stair, rise)).every(({ ring, height }) => {
+  let under = false
+  const clear = stairUndersides(stairPlan(stair, rise)).every(({ ring, height }) => {
     const fs = ring.map((p) => p.f)
     const ss = ring.map((p) => p.s)
     const box = { x0: Math.min(...fs), x1: Math.max(...fs), z0: Math.min(...ss), z1: Math.max(...ss) }
-    const inner = { x0: box.x0 + TOUCH_SLACK, x1: box.x1 - TOUCH_SLACK, z0: box.z0 + TOUCH_SLACK, z1: box.z1 - TOUCH_SLACK }
     return quads.every((quad) => {
-      const deep = clipToRect(quad, inner)
-      if (deep.length < 3 || areaOf(deep) <= 1e-9) return true
-      return clipToRect(quad, box).every((p) => top <= bottom + height({ f: p.x, s: p.z }) + 1e-6)
+      const overlap = clipToRect(quad, box)
+      if (overlap.length < 3 || areaOf(overlap) <= 1e-6) return true
+      under = true
+      return overlap.every((p) => top <= bottom + height({ f: p.x, s: p.z }) + 1e-6)
     })
   })
+  return under && clear
 }
 
 /** Whether the outline lies on the left of a → b (its centre does; a crossing outline is caught at distance 0). */

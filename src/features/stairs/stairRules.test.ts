@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Stair, Vec2, Wall } from '../../core/types'
-import { dirToward, snapStairFoot, STAIR_ABOVE_FLOOR, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
+import { crossesOutline, dirToward, snapStairFoot, STAIR_ABOVE_FLOOR, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
+import { stairRise } from '../../core/levels'
+import { stairFootprint } from '../../core/stairs'
 import { LOT_DEFAULT } from '../../core/constants'
 import { referenceHouses } from '../../dev/referenceHouses'
 
@@ -199,6 +201,17 @@ describe('stairProblem: a wall under a flight or landing (v25 V17-V19)', () => {
     expect(stairProblem(docWithWall(at(0.5, -2), at(0.5, 2), { low: 0.3 }), spiral)).toBe('crosses a wall')
   })
 
+  it('refuses a full-height wall at 45 degrees whose face reaches 0.012 m into the foot corner (as before v25)', () => {
+    // The foot's corner (0, -0.5); the face cuts it 0.012 m in along the diagonal, the line 0.075 m behind the face.
+    const inward = { x: Math.SQRT1_2, z: Math.SQRT1_2 }
+    const tangent = { x: Math.SQRT1_2, z: -Math.SQRT1_2 }
+    const centre = at(inward.x * (0.012 - 0.075), -0.5 + inward.z * (0.012 - 0.075))
+    const a = at(centre.x - tangent.x * 2, centre.z - tangent.z * 2)
+    const b = at(centre.x + tangent.x * 2, centre.z + tangent.z * 2)
+    expect(stairProblem(docWithWall(a, b, { low: 2.6 }), stair)).toBe('crosses a wall')
+    expect(stairProblem(docWithWall(b, a, { low: 2.6 }), stair)).toBe('crosses a wall')
+  })
+
   it('allows a wall that only touches the outline', () => {
     // Along the stair's right side, its face on z = 0.5.
     expect(stairProblem(docWithWall(at(-1, 0.575), at(6, 0.575)), stair)).toBeNull()
@@ -236,6 +249,43 @@ describe('stairProblem: a wall under a flight or landing (v25 V17-V19)', () => {
       expect(stairProblem(ogh(at(x, -3.35), at(x, -1.5), 1.9), u)).toBeNull()
       expect(stairProblem(ogh(at(x, -3.35), at(x, -1.5), 2), u)).toBe('crosses a wall')
     })
+  })
+
+  it('gives the pre-v25 answer for full-height walls: 2000 seeded straight, L and U stairs', () => {
+    // A small seeded generator (mulberry32), so a failure can be replayed.
+    let seed = 25
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+    const between = (low: number, high: number) => low + (high - low) * random()
+    const kinds = [undefined, 'l', 'u'] as const
+    let refused = 0
+    for (let i = 0; i < 2000; i++) {
+      const s: Stair = {
+        ...stair,
+        at: at(between(-3, 3), between(-3, 3)),
+        dir: Math.floor(random() * 4) as Stair['dir'],
+        width: between(0.8, 1.2),
+        kind: kinds[Math.floor(random() * 3)],
+        turn: random() < 0.5 ? 'left' : 'right',
+      }
+      // A wall somewhere about the stair, straight or curved, with its body to one side or centred.
+      const a = at(s.at.x + between(-5, 5), s.at.z + between(-5, 5))
+      const b = at(a.x + between(-4, 4), a.z + between(-4, 4))
+      const extra: Partial<Wall> = { height: 2.6, thickness: between(0.1, 0.3), offset: random() < 0.3 ? between(-0.1, 0.1) : 0, bulge: random() < 0.2 ? between(-0.5, 0.5) : 0 }
+      const doc = docWithWall(a, b, extra)
+      const bare = docWithWall(at(100, 100), at(101, 100))
+      delete bare.walls.w1
+      const rise = stairRise(doc, s)
+      const old = stairProblem(bare, s) ?? (crossesOutline(doc.walls.w1, stairFootprint(s, rise)) ? 'crosses a wall' : null)
+      if (old === 'crosses a wall') refused++
+      expect(stairProblem(doc, s), `stair ${i}`).toBe(old)
+    }
+    // The walls do reach the stairs often enough to test something.
+    expect(refused).toBeGreaterThan(200)
   })
 
   it('leaves every reference stair as it was: each one stands', () => {

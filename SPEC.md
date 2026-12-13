@@ -1432,7 +1432,7 @@ Tests:
   - Top zone: the surface it reaches. With `reachesAbove`, that is the level above. Otherwise it is the stair's own level at bottom + climb, for example a platform.
 - V13. What blocks a zone:
   - (a) Wall bodies of `wallsOnLevel(zone level)`. Tall walls rising into the level count. Hidden walls count. Walls that `hangsOver` that level do not, and nor do low walls whose top is at most `STEP_UP` over the zone's floor.
-  - Walls are **parted at doorways by the V5 predicate**: a door, a bare hole or sliding glass at floor height leaves its width clear; fixed glass is solid. This lets split-house's top through its opening.
+  - Walls are **parted at doorways the walker could pass**, the walk's `doorwayOf` test measured from the zone's floor: an opening that is not round, not fixed glass, in a wall that does not `hangsOver` its own level, whose sill (level base + `bottomOf(wall)` + `sill`) is at most `STEP_UP` over the zone's floor and whose top (sill + `springing`) is at least `WALKER_HEIGHT` over it leaves its width clear. A door only parts the wall on the wall's own level: in a level a tall wall rises into, it is solid. This lets split-house's top through its opening.
   - (b) Columns.
   - (c) Other stairs' footprints on that level.
   - (d) Placed railings (`railingWalls`).
@@ -1465,7 +1465,7 @@ Decision: **a wall may stand under a straight, L or U stair when its top is at o
 - V16. The underside of each stair part, from the stair's bottom (level floor + `bottomOf(stair)`), as drawn. The constants are moved once into `stairGeometry.ts` as `stairUndersides(plan)`, which returns local rings with a linear height function, and StairMeshes and `meets.ts` import them from there:
   - a flight: `flight.bottom + max(0, along*slope + rise - drop)`, where slope = rise / going and drop = `STRINGER_DEPTH * hypot(1, slope)` (the `flightProfile` bottom line, taken across the full width);
   - a landing: `landing.top - TREAD_THICKNESS - LANDING_DEPTH` (0.24 below its top).
-- V17. In `stairProblem`, an own-level wall that today "crosses" the outline is allowed when, for every part its body overlaps by more than `TOUCH_SLACK`:
+- V17. In `stairProblem`, an own-level wall that today "crosses" the outline is allowed when its body overlaps at least one part and, for every part whose full box (no slack taken off) it overlaps by more than 1e-6 m²:
   - `wallTop(doc, wall)` (low walls: `low`) is at most `bottomOf(stair) + underside` at every vertex of the overlap. The overlap is the wall's body quads per polyline segment, turned into the stair frame and clipped with `clipToRect` (`clashes.ts:82`). Because the underside is linear per part, the vertices are enough.
   - The wall is still refused when it rises to the roof (`toRoof`), when the stair is a spiral, or when any overlap fails.
   - The message stays `'crosses a wall'` / `STAIR_REFUSED`.

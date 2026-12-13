@@ -93,6 +93,21 @@ describe('stairEndWarnings: the foot (V10, V13, V14)', () => {
     expect(stairEndWarnings(railing, stair)[0]).toMatch(/^Tight at the foot: 0\.4\d m clear/)
   })
 
+  it('keeps the wall whole at a doorway the walker cannot pass (V13, as the walk\'s doorwayOf)', () => {
+    const blocked = (change: Partial<Opening>, extra: Partial<Wall> = {}) => {
+      const doc = house()
+      doc.walls.w = across('w', -0.09 - 0.075, extra)
+      addOpening(doc, 'o', 'w', 2, 'door')
+      doc.openings.o = { ...doc.openings.o, sill: 0, width: 1.2, height: 2.1, ...change }
+      return stairEndWarnings(doc, stair)
+    }
+    expect(blocked({})).toEqual([])
+    expect(blocked({ shape: 'round' })).toEqual([TIGHT('foot', 0.09)])
+    expect(blocked({ height: 1 })).toEqual([TIGHT('foot', 0.09)])
+    // On a 0.25 m platform, its sill 0.3 m up: 0.55 m over the floor in front of the stair.
+    expect(blocked({ sill: 0.3 }, { base: 0.25 })).toEqual([TIGHT('foot', 0.09)])
+  })
+
   it('reads the lot\'s edge as a drop on the ground', () => {
     const doc = house()
     const near = { ...stair, at: at(-12 + 0.25, 0) }
@@ -111,6 +126,14 @@ describe('stairEndWarnings: the top (V12, V13)', () => {
     expect(stairEndWarnings(doc, stair)).toEqual([TIGHT('top', 0.2)])
     doc.walls.w = across('w', HEAD + 0.2 + 0.075)
     expect(stairEndWarnings(doc, stair)).toEqual([])
+  })
+
+  it('keeps a tall wall whole up there although a door parts it on the ground', () => {
+    const doc = house()
+    doc.walls.w = across('w', HEAD + 0.09 + 0.075, { heightTo: 'up' })
+    addOpening(doc, 'o', 'w', 2, 'door')
+    doc.openings.o = { ...doc.openings.o, sill: 0, width: 1.2 }
+    expect(stairEndWarnings(doc, stair)).toEqual(['Tight at the top: 0.09 m clear (0.6 m is comfortable)'])
   })
 
   it('counts a wall of the level above, but not one hanging over its floor', () => {

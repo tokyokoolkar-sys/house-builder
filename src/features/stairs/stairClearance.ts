@@ -1,11 +1,11 @@
 // v25 (SPEC V10-V15): room at a stair's foot and top, a warning only. In front of the first step and past the head of
 // the last flight lies a zone as wide as the flight; how deep it is clear of walls, columns, other stairs, railings and
 // drops is measured in 0.01 m steps, and a zone shallower than STAIR_END_CLEAR is named on the card. Nothing is refused.
-import { STAIR_END_CLEAR, STEP_UP } from '../../core/constants'
+import { STAIR_END_CLEAR, STEP_UP, WALKER_HEIGHT } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
 import { bottomOf, hangsOver, levelAbove, levelBase, levelIndex, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
 import { onLot } from '../../core/lot'
-import { glassFixed } from '../../core/openingShape'
+import { glassFixed, openingShape, springing } from '../../core/openingShape'
 import { stairFootprint, stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { HouseDoc, Id, Opening, Stair, Vec2, Wall } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
@@ -98,15 +98,26 @@ function zoneEdges(stair: Stair, rise: number): { foot: Omit<Zone, 'levelId' | '
   }
 }
 
-/** Whether one walks through this opening (V13): a door, a bare hole or sliding glass at floor height; fixed glass is wall. */
-const isDoorway = (opening: Opening): boolean => opening.sill <= STEP_UP + EPSILON && !glassFixed(opening)
+/**
+ * Whether one walks through this opening from a zone's floor (V13), the test the walk makes in doorwayOf
+ * (src/scene/walk/meets.ts), measured from the zone's floor rather than the floor probed beside the wall: not round,
+ * not fixed glass, not in a wall hanging over its own floor, its sill at most a step over the floor and its top (an
+ * arch's springing) at least the walker's height over it. A door only parts the wall on the wall's own level: up in a
+ * level a tall wall rises into, the wall is solid.
+ */
+function isDoorway(doc: HouseDoc, wall: Wall, opening: Opening, zone: Pick<Zone, 'levelId' | 'floor'>): boolean {
+  if (zone.levelId !== wall.levelId) return false
+  if (openingShape(opening) === 'round' || glassFixed(opening)) return false
+  if (hangsOver(doc, wall, wall.levelId)) return false
+  const sill = levelBase(doc, wall.levelId) + bottomOf(wall) + opening.sill - zone.floor
+  return sill <= STEP_UP + EPSILON && sill + springing(opening) >= WALKER_HEIGHT - EPSILON
+}
 
-/** A wall's body as quads per drawn piece (its own thickness and offset), with the doorways' widths left out. */
-export function wallBodyParted(wall: Wall, openings: readonly Opening[]): Vec2[][] {
+/** A wall's body as quads per drawn piece (its own thickness and offset), with the given doorways' widths left out. */
+export function wallBodyParted(wall: Wall, doorways: readonly Opening[]): Vec2[][] {
   const length = arcLength(wall)
   const sides = wallSides(wall)
-  const gaps = openings
-    .filter(isDoorway)
+  const gaps = doorways
     .map((o): [number, number] => [o.offset - o.width / 2, o.offset + o.width / 2])
     .sort((p, q) => p[0] - q[0])
   // What is left of 0..length once the doorways are taken out.
@@ -160,7 +171,7 @@ function blockers(doc: HouseDoc, stair: Stair, zone: Zone): Vec2[][] {
   for (const wall of wallsOnLevel(doc, levelId)) {
     if (hangsOver(doc, wall, levelId)) continue
     if (!tall(levelBase(doc, wall.levelId) + wallTop(doc, wall))) continue
-    out.push(...wallBodyParted(wall, byWall.get(wall.id) ?? []))
+    out.push(...wallBodyParted(wall, (byWall.get(wall.id) ?? []).filter((opening) => isDoorway(doc, wall, opening, zone))))
   }
   // (b) Columns.
   for (const column of Object.values(doc.columns)) {
