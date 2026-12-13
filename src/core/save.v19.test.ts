@@ -158,8 +158,9 @@ describe('the reference houses and the old saves', () => {
   })
 
   // A v18 save of each reference house (the version 18 writer's text, which is the house at version 18): it reads
-  // back as the same house, with only the version changed.
-  it.each(Object.keys(houses))('%s as a version 18 save reads back apart from the version', (name) => {
+  // back as the same house, with only the version changed. optical-glass is not one: its glass blocks and glass floor
+  // are read from version 19 only.
+  it.each(Object.keys(houses).filter((name) => name !== 'optical-glass'))('%s as a version 18 save reads back apart from the version', (name) => {
     const old = JSON.parse(docText(houses[name])) as Raw
     const v18 = { ...old, version: 18 }
     expect(JSON.parse(docText(read(v18)))).toEqual({ ...old, version: 19 })

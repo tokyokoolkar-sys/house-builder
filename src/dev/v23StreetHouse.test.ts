@@ -7,7 +7,7 @@ describe('the v23-street reference house', () => {
   const doc = referenceHouses()['v23-street']
 
   it('comes last, so the older ids stay', () => {
-    expect(Object.keys(referenceHouses()).at(-1)).toBe('v23-street')
+    expect(Object.keys(referenceHouses()).at(-2)).toBe('v23-street')
   })
 
   it('has its street context on a 24 m lot', () => {

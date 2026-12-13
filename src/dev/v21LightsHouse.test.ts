@@ -14,7 +14,7 @@ describe('the v21-lights reference house', () => {
   }
 
   it('comes last, so the older ids stay', () => {
-    expect(Object.keys(referenceHouses()).at(-2)).toBe('v21-lights')
+    expect(Object.keys(referenceHouses()).at(-3)).toBe('v21-lights')
   })
 
   it('has one of each fixture, on its one level', () => {

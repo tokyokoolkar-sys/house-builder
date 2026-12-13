@@ -4,7 +4,7 @@
 // and write each doc to reference/<name>.json.
 import { DEFAULT_FINISH } from '../core/finishes'
 import { emptyDoc } from '../core/doc'
-import { OPENING_PRESETS, ROOF_SLAB_DEFAULT, SHAPE_SIZE_MIN, WALL_HEIGHT } from '../core/constants'
+import { OPENING_PRESETS, ROOF_SLAB_DEFAULT, ROOF_SLAB_MIN, SHAPE_SIZE_MIN, WALL_HEIGHT } from '../core/constants'
 import type { Facade, Furniture, FurnitureKind, FloorShape, FreeShape, HouseDoc, Id, OpeningPreset, Railing, RoofStyle, Side, Stair, Vec2 } from '../core/types'
 import { levelBase } from '../core/levels'
 import { freeEdgeRailings, railingOf } from '../features/railings/railingPlace'
@@ -657,10 +657,234 @@ function v23StreetHouse(): HouseDoc {
   return doc
 }
 
+/**
+ * v24e (SPEC v24 24e): the Optical Glass House (Hiroshi Nakamura & NAP, Hiroshima 2012), built from the coordinate table
+ * in reference/optical-glass-house.md. The table's x runs from the back outer wall (0) to the street (23.0, the glass
+ * screen) and z from the entrance side (0) to the far long side (8.9); the plan is X = x - 11.5, Z = z - 4.45, so the
+ * street is on +X. Outer walls stand with their centre lines on the table's outer faces, 0.2 m thick; inner walls stand
+ * midway between the faces of the rooms either side, 0.12 m thick; both on a 0.05 m grid.
+ * Ground: the rooms of the table, the street screen a ground wall hung at 2.3 m up to the top level's top (10.9 m), the
+ * car room's 5.4 m door behind it at x = 22.0 and the porch open under it. Level 1: the garden court (its lawn the
+ * room's finish, so the skylight's void still cuts it), the water-basin skylight (a void with a glass floor over it),
+ * the curtain line as a wall with one bare opening, the inner glass-block wall by the stair, the back gardens. Level 2:
+ * the house from x = 3.15 to 16.2, the court open to the sky through a void, the Olive court without a roof.
+ */
+function opticalGlassHouse(): HouseDoc {
+  let doc = emptyDoc()
+  doc.lot = { w: 23.5, d: 10.5 }
+  doc.site = { latitude: 34.4, north: 339, context: { streets: ['right'], seed: 2012, wind: 0 } }
+  const g = doc.levels[0].id
+  doc.levels[0].height = 3.3
+  const one = nextId('level')
+  const two = nextId('level')
+  // No bases: the floors land at 0, 3.5 and 7.0 and the stack's top is 10.9, the screen's top.
+  doc.levels.push({ id: one, height: 3.3 }, { id: two, height: 3.9 })
+
+  /** A point of the table (x from the back wall, z from the entrance side) on the plan, on the 0.05 m grid. */
+  const P = (x: number, z: number): Vec2 => ({ x: Math.round((x - 11.5) * 20) / 20 + 0, z: Math.round((z - 4.45) * 20) / 20 + 0 })
+  /** A wall of the table along z (constant x) or along x (constant z). */
+  const alongZ = (x: number, z0: number, z1: number): Segment => [P(x, z0), P(x, z1)]
+  const alongX = (z: number, x0: number, x1: number): Segment => [P(x0, z), P(x1, z)]
+  const OUTER = 0.2
+  const INNER = 0.12
+  /** Every wall of the level its thickness: outer on the given lines (constant x or z of the table), inner elsewhere. */
+  const thicken = (levelId: Id, outerX: number[], outerZ: number[]) => {
+    for (const wall of Object.values(doc.walls)) {
+      if (wall.levelId !== levelId || wall.base !== undefined) continue
+      const onX = wall.a.x === wall.b.x && outerX.some((x) => P(x, 0).x === wall.a.x)
+      const onZ = wall.a.z === wall.b.z && outerZ.some((z) => P(0, z).z === wall.a.z)
+      wall.thickness = onX || onZ ? OUTER : INNER
+    }
+  }
+  const glassBlocks = { pattern: 'blocks' as const, size: 0.03, tint: 'clear' as const, roughness: 0, block: { w: 0.235, h: 0.05, joint: 0.006 } }
+  /** A door (or another preset) with its middle at the table point, in the wall through it. */
+  const at = (levelId: Id, x: number, z: number, preset: OpeningPreset = 'door', patch: Partial<HouseDoc['openings'][Id]> = {}) => {
+    const { id, along } = wallThrough(doc, levelId, P(x, z))
+    opening(doc, id, preset, along, patch)
+  }
+
+  // Ground. The outline, the screen on x = 23 (hung below), then the long lines and the short walls that end on them.
+  doc = walls(doc, loop([P(0, 0), P(23, 0), P(23, 8.9), P(0, 8.9)]), g)
+  doc = walls(doc, [alongX(2.85, 5.75, 22), alongX(4.2, 0, 13.85), alongZ(16.25, 0, 8.9)], g)
+  doc = walls(doc, [
+    alongZ(3.15, 0, 4.2), // S.monadelpha garden | tatami room
+    alongZ(5.75, 0, 4.2), // tatami room | hall, lift, corridor
+    alongX(1.35, 5.75, 9.15), // over the lift and the store
+    alongZ(7.65, 1.35, 2.85), // lift | store
+    alongZ(9.15, 1.35, 2.85), // store | hall
+    alongZ(9.15, 4.2, 8.9), // hobby room | WC, washroom, bathroom
+    alongZ(11.25, 4.2, 8.9), // bathroom | bedroom
+    alongZ(13.85, 2.85, 8.9), // corridor, bedroom | shoe room
+    alongZ(20.5, 0, 2.85), // entrance | porch
+    alongZ(22, 2.85, 8.9), // car room | street, behind the screen
+  ], g)
+  const screen = wallBetween(doc, g, P(23, 0), P(23, 8.9))
+  // The screen hangs from 2.3 m to the top of level 2 (10.9 m) and keeps the default 0.15 m body (thicken skips it).
+  doc.walls[screen].base = 2.3
+  doc.walls[screen].heightTo = two
+  thicken(g, [0, 20.5, 22], [0, 8.9])
+  opening(doc, screen, 'glassWall', 0.5, { width: 8.6, height: 8.6, sill: 0, style: 'modern', frame: DEFAULT_FINISH.frame('modern'), panes: { across: 1, down: 1 }, glass: glassBlocks })
+  // The garage door, wood, behind the screen.
+  opening(doc, wallBetween(doc, g, P(22, 2.85), P(22, 8.9)), 'doubleDoor', 0.5, { width: 5.4, height: 2.2 })
+  at(g, 20.5, 1.45) // the entrance door, from the porch
+  at(g, 16.25, 1.45) // entrance | hall
+  at(g, 16.25, 5.5) // car room | shoe room
+  at(g, 13.85, 3.5) // corridor | shoe room
+  at(g, 10.5, 2.85) // hall | corridor
+  at(g, 8.4, 2.85) // corridor | store
+  at(g, 6.7, 2.85) // corridor | lift
+  at(g, 5.75, 3.5) // corridor | tatami room
+  at(g, 7, 4.2) // corridor | hobby room
+  at(g, 10.2, 4.2) // corridor | WC, washroom, bathroom
+  at(g, 12.5, 4.2) // corridor | bedroom
+  at(g, 3.15, 2.1, 'glassWall', { width: 2.4, height: 2.4, panes: { across: 2, down: 1 } }) // tatami room onto the garden
+  at(g, 0, 6.55, 'windowTall') // hobby room, the back wall
+  at(g, 1.6, 4.2, 'windowSmall') // hobby room onto the garden
+  at(g, 12.55, 8.9, 'windowSmall') // bedroom, the far side
+
+  // Level 1: the outline but the screen's line (the screen rises through it), the garden wall, the curtain line.
+  doc = walls(doc, [alongX(0, 23, 0), alongZ(0, 0, 8.9), alongX(8.9, 0, 23)], one)
+  doc = walls(doc, [alongZ(3.15, 0, 8.9), alongZ(16.2, 0, 8.9)], one)
+  doc = walls(doc, [
+    alongX(3.7, 0, 3.15), // S.monadelpha garden | Ivy garden
+    alongZ(5.75, 0, 4.3), // store | lift
+    alongX(4.3, 3.15, 5.75), // store | kitchen
+    alongX(1.35, 5.75, 7.65), // the lift shaft
+    alongZ(7.65, 1.35, 2.85),
+    alongX(2.85, 5.75, 7.65),
+    alongZ(11.85, 0, 4.3), // the inner Optical Glass Wall, free at its z = 4.3 end
+  ], one)
+  thicken(one, [0, 3.15], [0, 8.9])
+  // The metal curtain's line: a wall with one bare opening across it (the curtain itself is not modelled).
+  opening(doc, wallBetween(doc, one, P(16.2, 0), P(16.2, 8.9)), 'door', 0.5, { fill: 'none', width: 8.7, height: 3, sill: 0 })
+  const glassWall = wallBetween(doc, one, P(11.85, 0), P(11.85, 4.3))
+  opening(doc, glassWall, 'glassWall', 0.5, { width: 4.1, height: 3.3, sill: 0, style: 'modern', frame: DEFAULT_FINISH.frame('modern'), panes: { across: 1, down: 1 }, glass: glassBlocks })
+  at(one, 4.45, 4.3) // kitchen | store
+  at(one, 6.7, 2.85) // the lift
+  at(one, 3.15, 6.6, 'glassWall', { width: 3, height: 2.6, panes: { across: 3, down: 1 } }) // kitchen onto the Ivy garden
+
+  // Level 2: the house from x = 3.15 to 16.2 and the court's side walls, up to 10.9 m like the screen.
+  doc = walls(doc, [alongX(0, 3.15, 23), alongZ(3.15, 0, 8.9), alongX(8.9, 3.15, 23)], two)
+  doc = walls(doc, [alongZ(16.2, 0, 8.9), alongX(4.2, 3.15, 16.2), alongZ(5.75, 0, 8.9)], two)
+  doc = walls(doc, [
+    alongZ(7.85, 4.2, 8.9), // washroom and bathroom | laundry, sauna
+    alongZ(9.45, 4.2, 8.9), // laundry, sauna | WC and closet
+    alongZ(11.7, 4.2, 8.9), // WC and closet | main bedroom
+    alongZ(12.95, 0, 4.2), // stair, corridor | children's room 2
+    alongX(1.35, 5.75, 7.65), // the lift shaft
+    alongZ(7.65, 1.35, 2.85),
+    alongX(2.85, 5.75, 7.65),
+  ], two)
+  thicken(two, [3.15, 16.2], [0, 8.9])
+  at(two, 6.7, 2.85) // the lift
+  at(two, 5.75, 3.5) // corridor | children's room 1
+  at(two, 12.95, 3.5) // corridor | children's room 2
+  at(two, 6.8, 4.2) // corridor | washroom and bathroom
+  at(two, 8.65, 4.2) // corridor | laundry, sauna
+  at(two, 10.6, 4.2) // corridor | WC and closet
+  at(two, 12.3, 4.2) // corridor | main bedroom
+  at(two, 5.75, 6.55) // washroom | Olive court
+  at(two, 3.15, 2.1, 'windowTall') // children's room 1, the back wall
+  at(two, 4.45, 4.2, 'windowSmall') // children's room 1 onto the Olive court
+  at(two, 16.2, 2.1, 'glassWall', { width: 3, height: 2.6, panes: { across: 3, down: 1 } }) // children's room 2 onto the court
+  at(two, 16.2, 6.55, 'glassWall', { width: 3.6, height: 2.6, panes: { across: 3, down: 1 } }) // main bedroom onto the court
+  at(two, 13.85, 8.9, 'windowSmall') // main bedroom, the far side
+
+  // The voids: the S.monadelpha garden open from the ground up, the skylight, the lift shaft, the court open to the sky.
+  const hole = (levelId: Id, x0: number, z0: number, x1: number, z1: number) => {
+    const id = nextId('void')
+    const [a, b] = [P(x0, z0), P(x1, z1)]
+    doc.voids[id] = { id, levelId, nodes: rect(a.x, a.z, b.x, b.z), railing: false, railingFinish: DEFAULT_FINISH.steel() }
+  }
+  hole(one, 0.1, 0.1, 3.05, 3.6)
+  hole(one, 16.8, 0.7, 19.4, 2.35)
+  hole(one, 5.85, 1.45, 7.55, 2.75)
+  hole(two, 5.85, 1.45, 7.55, 2.75)
+  hole(two, 16.3, 0.1, 22.9, 8.8)
+  // The water-basin skylight's glass, over its void (the water is not modelled).
+  const skylight = nextId('floor')
+  const [s0, s1] = [P(16.8, 0.7), P(19.4, 2.35)]
+  doc.floors[skylight] = { id: skylight, levelId: one, nodes: rect(s0.x, s0.z, s1.x, s1.z), finish: DEFAULT_FINISH.floor('glass'), height: 0, sideFinish: DEFAULT_FINISH.wall() }
+
+  // Lawn as the rooms' own finish (a drawn lawn is not cut by a void, so it would close the skylight).
+  const lawn = (levelId: Id, x: number, z: number) => {
+    const id = nextId('room')
+    doc.rooms[id] = { id, levelId, at: P(x, z), floor: DEFAULT_FINISH.floor('lawn'), ceiling: DEFAULT_FINISH.wall() }
+  }
+  lawn(g, 1.6, 2.1) // S.monadelpha garden
+  lawn(one, 20.5, 5.5) // Iroha Momiji garden court
+  lawn(one, 1.6, 6.3) // Ivy garden
+  lawn(two, 4.45, 6.55) // Olive court
+
+  // The stairs: U stairs of 20 risers each (3.5 m), 1 m wide. The ground one stands in the hall, since the inner glass
+  // wall upstairs at x = 11.85 would stand over its hole in the stair hall; the one from level 1 is in the stair hall.
+  for (const [levelId, x] of [[g, 12], [one, 7.8]] as const) {
+    const stair: Stair = { id: nextId('stair'), levelId, at: P(x, 0.65), dir: 0, width: 1, kind: 'u', turn: 'right', finish: DEFAULT_FINISH.stair(), railing: true }
+    const problem = stairProblem(doc, stair)
+    if (problem) throw new Error(`optical-glass stair: ${problem}`)
+    doc = { ...doc, stairs: { ...doc.stairs, [stair.id]: stair } }
+  }
+
+  // The roof over level 2's house, the Olive court left open; the court has none.
+  // Its slab is the thinnest a roof may have (0.1 m), so its top is 11.0 m, the published top, 0.1 m over the screen's.
+  // No parapet: the lowest railing (0.3 m) would stand to 11.3 m, past the screen's top by more than 0.1 m.
+  const top = roof(doc, two, [P(3.15, 0), P(16.2, 0), P(16.2, 8.9), P(5.75, 8.9), P(5.75, 4.2), P(3.15, 4.2)], 'flat', 0)
+  doc.roofs[top].slabThickness = ROOF_SLAB_MIN
+
+  // Trees: Iroha Momiji in the court, an olive in the Olive court, one in the S.monadelpha garden.
+  furniture(doc, one, 'tree', P(20.5, 5.8), 0)
+  furniture(doc, one, 'small-tree', P(21.8, 1.6), 0)
+  furniture(doc, one, 'small-tree', P(17.6, 7.4), 0)
+  furniture(doc, two, 'small-tree', P(4.45, 6.55), 0)
+  furniture(doc, g, 'small-tree', P(1.6, 2.1), 0)
+
+  // The names, in English as the plans label them.
+  const names: [Id, number, number, string][] = [
+    [g, 1.6, 2.1, 'S.monadelpha garden'],
+    [g, 4.45, 2.1, 'Tatami room'],
+    [g, 6.7, 2.1, 'Lift'],
+    [g, 8.4, 2.1, 'Store'],
+    [g, 11, 1.2, 'Hall'],
+    [g, 18.4, 1.45, 'Entrance'],
+    [g, 9.8, 3.5, 'Corridor'],
+    [g, 4.5, 6.55, 'Hobby room'],
+    [g, 10.2, 6.55, 'WC, washroom, bathroom'],
+    [g, 12.55, 6.55, 'Bedroom'],
+    [g, 15.05, 5.9, 'Shoe room, walk-in closet'],
+    [g, 19.1, 5.9, 'Car room'],
+    [one, 1.6, 1.8, 'S.monadelpha garden'],
+    [one, 1.6, 6.3, 'Ivy garden'],
+    [one, 4.45, 2.1, 'Store'],
+    [one, 6.7, 2.1, 'Lift'],
+    [one, 9, 6.3, 'Kitchen, dining and living'],
+    [one, 20.5, 4.45, 'Iroha Momiji garden court'],
+    [two, 4.45, 2.1, "Children's room 1"],
+    [two, 6.7, 2.1, 'Lift'],
+    [two, 10, 3.5, 'Stair and corridor'],
+    [two, 14.6, 2.1, "Children's room 2"],
+    [two, 4.45, 6.55, 'Olive court'],
+    [two, 6.8, 6.55, 'Washroom and bathroom'],
+    [two, 8.65, 6.55, 'Laundry, sauna'],
+    [two, 10.6, 6.55, 'WC and closet'],
+    [two, 13.95, 6.55, 'Main bedroom'],
+    [two, 19.6, 4.45, 'Court'],
+  ]
+  for (const [levelId, x, z, name] of names) {
+    const id = nextId('label')
+    doc.roomLabels[id] = { id, levelId, at: P(x, z), name }
+  }
+
+  // The walls' ids came from insertWalls; give them the counter's, in the order they stand, so a rebuild is the same text.
+  const ids = new Map(Object.keys(doc.walls).map((id) => [id, nextId('wall')]))
+  doc.walls = Object.fromEntries(Object.values(doc.walls).map((wall) => [ids.get(wall.id)!, { ...wall, id: ids.get(wall.id)! }]))
+  for (const o of Object.values(doc.openings)) o.wallId = ids.get(o.wallId)!
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House(), 'v21-lights': v21LightsHouse(), 'v23-street': v23StreetHouse() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House(), 'v21-lights': v21LightsHouse(), 'v23-street': v23StreetHouse(), 'optical-glass': opticalGlassHouse() }
 }
 
 
