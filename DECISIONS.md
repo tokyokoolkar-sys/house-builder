@@ -139,3 +139,7 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - B4 (advisor, for the user, 2026-12-13): the WebGPU trial is merged behind `?renderer=webgpu` and is never the default; B4 is "trial done, port not done" (WEBGPU-TRIAL.md). The port list goes on the user's end list with the WebGPU decision.
 - B6 is a measurement only (two numbers on a branch with three-mesh-bvh, never merged); B7 and B8 are not built.
 - B6 measured (2026-12-13): the GPU BVH is current again about 0.12 s after a wall move, and rays trace at about 47 million per second on the 40-room house. DDGI-on-WebGPU passes its gate on this machine; it is still not built (B6 was a measurement only), and it depends on the WebGPU decision and the three-mesh-bvh yes/no on the user's end list.
+
+## v22 presenting (advisor, for the user, 2026-12-13)
+- Orchestrator proposed, advisor accepted: three tracks (projects, names/areas/dimensions, reference image); room names pinned by a point; net area to one decimal; automatic dimensions only; the reference image kept out of the house file; WebGPU breakage of new plan lines accepted (trial only).
+- Advisor decided: projects first and alone; project 1 stays at `house-builder:doc` (no copy); per-tab project id; import opens a new project; dimensions a switch, off by default; the image in IndexedDB; print/PDF, scale bar and north arrow not built (end list); SVG/PNG plan export dropped for now.

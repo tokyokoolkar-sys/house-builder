@@ -1229,6 +1229,30 @@ As built, 21f (2026-12-13): the lit part is the second group of the fixture's on
 
 L9. Reference house `v21-lights`, added last: a two-room house with one of each kind (pendant over a dining table, ceiling light, wall light, floor lamp, table lamp on a bedside table). The older reference houses do not change.
 
+## v22: presenting the work (ROADMAP C), decided 2026-12-13 (advisor, for the user)
+
+Three tracks: 22a projects (first and alone: it is the only one that can lose a house), 22b room names, areas and dimensions (the only save change), 22c reference image.
+
+### 22a: several projects
+P1. The house under `house-builder:doc` is project 1 and STAYS at that key (no copy, no move): the previous build must still read it. New projects live under `house-builder:doc:<id>`; a small index under `house-builder:projects` lists `{ id, name, key, changed }` in order. Project 1's key is `house-builder:doc`.
+P2. Startup never writes a default house over an existing key. A missing or unreadable index is rebuilt from the keys present (project 1 from `house-builder:doc` when it exists, named "My house"); an unreadable house text goes to the existing unreadable-copy path, never overwritten.
+P3. Each tab holds its own open project id (memory plus `sessionStorage`, so a reload reopens the same project in that tab). Saving always writes to the key of the project this tab opened, never a shared "active" key. A new tab opens the most recently changed project.
+P4. A Projects menu in the action cluster: the list (name, last changed), open, New (empty lot), Rename, Duplicate, Delete (a confirm that names the project; the last project cannot be deleted). Opening another project flushes the pending autosave first, then loads, and clears undo.
+P5. Import opens the file as a NEW project (named from the file name) and leaves the current one untouched. Export is unchanged.
+P6. A full or blocked storage shows a message and leaves the house on screen and the stored copies intact. `?ref=` mode has no menu and writes nothing.
+
+### 22b: room names, areas, dimensions
+N1. A room name is a separate record pinned by a point (like RoomFinish, but naming never creates or pins a finish): `RoomLabel { id, levelId, at, name }`, save version +1; older saves load with none.
+N2. Area: the floor inside the wall faces, m^2 to one decimal. Name over area at the room's centre, Plan only.
+N3. Dimensions: a switch (off by default), Plan only: two chains per side of the active level's outline, overall and corner to corner.
+N4. Not built: opening chains, kept measurements.
+
+### 22c: reference image
+I1. One PNG or JPG per level, Plan only, under everything; opacity, move, turn, lock, hide; scaled by two clicked points and a typed distance.
+I2. Stored in IndexedDB keyed by project and level, never in the house file (no save change; exports carry no image). Downscaled to 4096 px; the texture is disposed on change and on project switch.
+
+Not built (end list): print or PDF, scale bar, north arrow.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
