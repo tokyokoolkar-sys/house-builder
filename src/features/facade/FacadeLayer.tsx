@@ -10,6 +10,7 @@ import type { Side, TrimFinish, Wall } from '../../core/types'
 import type { PartName } from '../../core/pick'
 import { useUI } from '../../core/ui'
 import { useIsHidden } from '../../core/visibility'
+import { useLook } from '../../core/look'
 import { surfaceMaterial } from '../finishes/materials'
 import { useWallCutHeight } from '../walls/cutStore'
 import { facadeMembers, type FacadeMember } from './facadeGeometry'
@@ -57,7 +58,11 @@ function Instances({ members, finish, part, raycast }: { members: FacadeMember[]
 /** One screen panel: its holes are an alpha-tested texture repeated once per spacing. */
 function ScreenPanel({ member, finish, spacing, part, raycast }: { member: FacadeMember; finish: TrimFinish; spacing: number; part: PartName; raycast: Mesh['raycast'] }) {
   const { position, turn, length, height, thickness } = placeOf(member)
-  const material = useMemo(() => screenMaterial(finish, length, height, spacing), [finish, length, height, spacing])
+  // The copy takes the shared trim material's values, which switch with the look, so it is made again when the look changes.
+  const look = useLook()
+  // `look` is not read in the memo: it is there so that a change of look makes the copy again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const material = useMemo(() => screenMaterial(finish, length, height, spacing), [finish, length, height, spacing, look])
   useLayoutEffect(
     () => () => {
       material.alphaMap?.dispose()

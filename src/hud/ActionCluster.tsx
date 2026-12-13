@@ -204,6 +204,10 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
 export function SunButton() {
   const look = useLook()
   const { open, setOpen, root } = usePopover()
+  // Leaving New closes the popover: the button goes, and a popover left open would show again on the return to New.
+  useEffect(() => {
+    if (look !== 'new') setOpen(false)
+  }, [look, setOpen])
   if (look !== 'new') return null
   return (
     <div className="popover-anchor" ref={root}>
