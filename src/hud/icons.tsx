@@ -168,6 +168,12 @@ export const viewIcon = (
     <circle cx="12" cy="12" r="3" />
   </Icon>
 )
+/** two sheets, one behind the other: the projects */
+export const projectsIcon = (
+  <Icon>
+    <path d="M8 4h11v13M5 7h11v13H5z" />
+  </Icon>
+)
 export const exportIcon = (
   <Icon>
     <path d="M12 15V4M8 8l4-4 4 4M5 14v6h14v-6" />

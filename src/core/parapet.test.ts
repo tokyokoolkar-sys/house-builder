@@ -146,11 +146,15 @@ describe('a saved house that cannot be read is kept', () => {
     stop()
   })
 
-  it('never replaces a copy already kept', () => {
+  it('never replaces a copy already kept, and keeps a different one beside it', () => {
     const storage = fakeStorage({ [STORAGE_KEY]: '{second', [UNREADABLE_STORAGE_KEY]: '{first' })
     const stop = initPersistence(storage)
     expect(storage.items.get(UNREADABLE_STORAGE_KEY)).toBe('{first')
-    expect(storage.setItem).not.toHaveBeenCalled()
+    // v22a fix: '{second' would otherwise have no copy once the first save writes over it.
+    expect(storage.writes).toHaveLength(1)
+    expect(storage.writes[0][0]).toMatch(new RegExp(`^${UNREADABLE_STORAGE_KEY}:\\d+$`))
+    expect(storage.writes[0][1]).toBe('{second')
+    expect(storage.items.get(STORAGE_KEY)).toBe('{second')
     stop()
   })
 
