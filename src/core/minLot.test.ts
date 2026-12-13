@@ -115,7 +115,8 @@ describe('fittedLot: the lot a loaded v15 house gets', () => {
 
 describe('the reference houses (SPEC v19: every old house draws exactly as before)', () => {
   // v19 is checked on its own 30 x 40 lot below: it does not fit 24 m, and it is saved as v15 content, so no v14 round trip.
-  it.each(Object.entries(referenceHouses()).filter(([name]) => name !== 'v19'))('%s fits the 24 m lot and comes back from a v14 save unchanged, on it', (_name, house) => {
+  // v21 is saved as v16 content (its glass and its deck), so it has no v14 round trip either: it is checked just below.
+  it.each(Object.entries(referenceHouses()).filter(([name]) => name !== 'v19' && name !== 'v21'))('%s fits the 24 m lot and comes back from a v14 save unchanged, on it', (_name, house) => {
     expect(fittedLot(house, { w: 24, d: 24 })).toEqual({ w: 24, d: 24 })
     const old: Record<string, unknown> = { ...house, version: 14 }
     delete old.lot
@@ -124,6 +125,12 @@ describe('the reference houses (SPEC v19: every old house draws exactly as befor
     expect(read).not.toBeInstanceOf(Error)
     if (read instanceof Error) return
     expect(read).toEqual({ ...house, version: 16, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
+  })
+
+  it('v21 fits the 24 m lot and reads back as the version 16 save it is', () => {
+    const house = referenceHouses().v21
+    expect(fittedLot(house, { w: 24, d: 24 })).toEqual({ w: 24, d: 24 })
+    expect(parseDoc(JSON.stringify(house))).not.toBeInstanceOf(Error)
   })
 
   it('v19 is built on its own 30 x 40 lot: the lot is what it fits, and it does not fit 24 m', () => {

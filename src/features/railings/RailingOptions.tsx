@@ -8,7 +8,9 @@ import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { clampRailingHeight, useRailingSettings, stepRailingHeight } from './railingSettings'
-import { editRailing } from './railingEdit'
+import { editRailing, editRailingGlass } from './railingEdit'
+import { GlassControls } from '../glass/GlassControls'
+import { glassOfItem } from '../glass/glassModel'
 import { railingMax } from './railingKinds'
 
 const KINDS: { kind: RailingKind; label: string }[] = [
@@ -72,6 +74,9 @@ export function SelectedRailingOptions() {
     <>
       <KindField value={railing.kind} onChange={(kind) => editRailing(railing.id, { kind })} />
       <HeightField value={railing.height} kind={railing.kind} onChange={(height) => editRailing(railing.id, { height })} />
+      {railing.kind === 'glass' ? (
+        <GlassControls key={railing.id} glass={glassOfItem(railing)} onChange={(glass) => editRailingGlass(railing.id, glass)} />
+      ) : null}
       <FinishPicker key={railing.id} parts={[{ key: 'railing', label: 'Railing', part: railingPart(railing.id) }]} />
     </>
   )

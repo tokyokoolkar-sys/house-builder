@@ -555,10 +555,62 @@ function v19House(): HouseDoc {
   return doc
 }
 
+/**
+ * v21 (SPEC v21 rule U4): one storey with each kind of glass, on a lot the 24 m square fits. A glass-block wall on the
+ * front, with plants inside behind it; a bronze clear wall on the west, 6 panes across and 3 down, with the pond outside
+ * it; a ribbed window on the east; a frosted window on the north, and a door beside it; a raised deck on the east with a
+ * hammered glass railing.
+ */
+function v21House(): HouseDoc {
+  let doc = emptyDoc()
+  doc.lot = { w: 24, d: 24 }
+  const g = doc.levels[0].id
+  const box = rect(-4, -4, 4, 4)
+  doc = walls(doc, loop(box), g)
+  opening(doc, wallBetween(doc, g, box[0], box[1]), 'glassWall', 0.5, {
+    height: WALL_HEIGHT,
+    width: 6,
+    panes: { across: 1, down: 1 },
+    glass: { pattern: 'blocks', size: 0.19, tint: 'clear', roughness: 0 },
+  })
+  opening(doc, wallBetween(doc, g, box[3], box[0]), 'glassWall', 0.5, {
+    height: WALL_HEIGHT,
+    width: 6,
+    panes: { across: 6, down: 3 },
+    glass: { pattern: 'none', size: 0.03, tint: 'bronze', roughness: 0 },
+  })
+  opening(doc, wallBetween(doc, g, box[1], box[2]), 'windowSmall', 0.2, { glass: { pattern: 'ribs', size: 0.02, tint: 'clear', roughness: 0 } })
+  opening(doc, wallBetween(doc, g, box[2], box[3]), 'windowSmall', 0.5, { glass: { pattern: 'none', size: 0.03, tint: 'clear', roughness: 0.6 } })
+  opening(doc, wallBetween(doc, g, box[2], box[3]), 'door', 0.8)
+  // No overhang, as v19: the roof's edge is the wall's top.
+  roof(doc, g, box, 'flat', 0)
+
+  doc = { ...doc, floors: { ...doc.floors }, railings: { ...doc.railings } }
+  const floor = (nodes: Vec2[], finish: FloorShape['finish'], height: number): Id => {
+    const id = nextId('floor')
+    doc.floors[id] = { id, levelId: g, nodes, finish, height, sideFinish: DEFAULT_FINISH.wall('sand') }
+    return id
+  }
+  // The pond outside the west wall, sunk, so the bronze glass shows water.
+  floor(rect(-12, -3, -6, 3), DEFAULT_FINISH.floor('water'), -1.2)
+  // The raised deck east of the house, clear of the ribbed window.
+  const deck = floor(rect(4, -1, 10, 4), DEFAULT_FINISH.floor('deck'), 0.9)
+  // A railing on each free edge of the deck, in hammered glass.
+  for (const railing of freeEdgeRailings(doc, { kind: 'floor', id: deck }, () => nextId('railing'))) {
+    doc.railings[railing.id] = { ...railing, kind: 'glass', glass: { pattern: 'hammered', size: 0.05, tint: 'clear', roughness: 0 } }
+  }
+
+  // The plants inside, behind the glass-block wall.
+  furniture(doc, g, 'shrub', { x: -2.5, z: -2.8 }, 0)
+  furniture(doc, g, 'shrub', { x: 2.5, z: -2.8 }, 0)
+  furniture(doc, g, 'planter', { x: 0, z: -2.6 }, 0)
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House() }
 }
 
 
