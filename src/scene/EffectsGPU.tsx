@@ -15,6 +15,7 @@ import { useUI } from '../core/ui'
 import { softLightGrain, GRAIN_OPACITY } from './grainGPU'
 import { HoverTracker } from './highlight/HoverTracker'
 import { OutlineSelection, type OutlineTarget } from './highlight/OutlineSelection'
+import { setPreparing } from './preparing'
 
 // The same values as Effects.tsx, kept apart so the WebGL file stays as it is.
 const LOT_CENTRE = new Vector3()
@@ -24,6 +25,8 @@ const HOVER_COLOR = '#f0a985'
 const SELECTED_COLOR = '#ffffff'
 const HIDDEN_COLOR = '#9a5a40'
 const HIDDEN_HOVER_COLOR = '#b08d7c'
+/** The notice gives way after this long even if the compile never reports back. */
+const PREPARING_LIMIT_MS = 30_000
 /** the blur's focus, set each frame; one set, as there is one canvas */
 const FOCUS = { distance: uniform(10), range: uniform(5), bokeh: uniform(1) }
 
@@ -91,6 +94,33 @@ export function EffectsGPU() {
     },
     [pipeline],
   )
+
+  // The first draw compiles the scene's shaders: the notice shows until they are ready (Toasts). It is only ever cleared
+  // here, so a camera change that runs this again does not show it again.
+  useEffect(() => {
+    let live = true
+    const finish = () => {
+      live = false
+      clearTimeout(backstop)
+      setPreparing(false)
+    }
+    const backstop = setTimeout(finish, PREPARING_LIMIT_MS)
+    // Two frames first, so the house's meshes are in the scene before they are compiled.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(async () => {
+        try {
+          await gl.compileAsync(scene, camera)
+        } catch (error) {
+          console.warn('Shader compile failed', error)
+        }
+        if (live) finish()
+      })
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      finish()
+    }
+  }, [gl, scene, camera])
 
   // Priority 1 takes the render over from R3F, as the WebGL composer does.
   useFrame(({ camera }, delta) => {

@@ -1,10 +1,13 @@
 import { useUI } from '../core/ui'
+import { usePreparing } from '../scene/preparing'
 
 export function Toasts() {
   const toasts = useUI((s) => s.toasts)
+  const preparing = usePreparing((s) => s.preparing)
   // The live region stays mounted so screen readers hear what is added to it.
   return (
     <div className="toasts" role="status">
+      {preparing && <p className="toast">Preparing the 3D view…</p>}
       {toasts.map((toast) => (
         <p key={toast.id} className="toast">
           {toast.message}
