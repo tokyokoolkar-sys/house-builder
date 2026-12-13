@@ -2,7 +2,7 @@
 // surfaces it stands on, each a flat area on the plan between two heights in world metres. Hidden objects are left out
 // (rule 16): they neither show nor stop. Everything is read from the code that draws the house, so the walker meets
 // exactly what is on screen.
-import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
+import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, RAILING_HEIGHT, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, hangsOver, levelBase, levelIndex, levelTop, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, Dormer, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
@@ -19,6 +19,7 @@ import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
 import { stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
+import { RAIL_WIDTH, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
 import { isMounted } from '../../features/furniture/furnitureKinds'
 import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
 import { trunkSize } from '../../features/furniture/plants'
@@ -26,7 +27,7 @@ import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms, type OpenEnd } from '../../features/walls/footprint'
 import { cornerPairs } from '../../features/openings/corner'
-import { openingShape, springing } from '../../core/openingShape'
+import { glassFixed, openingShape, springing } from '../../core/openingShape'
 import { wallBands } from '../../features/walls/joins'
 import { raisedTop } from '../../features/walls/toRoof'
 import { circleOf } from '../../features/roofs/outline'
@@ -290,12 +291,15 @@ interface Doorway {
 /**
  * Whether the walker fits through this opening (SPEC v14 rule 10, as changed 2026-12-12): its sill at most STEP_UP over
  * the floor beside it (either side of the wall), its top at least WALKER_HEIGHT over that floor, whatever fills it: glass
- * at floor height is a sliding door. Windows, with their sill higher than a step on both sides, still stop it. That it
- * is wider than the body is left to the walls beside the hole, which stop a body that does not fit.
+ * at floor height is a sliding door, unless it is fixed (v25 V5, V6). Windows, with their sill higher than a step on both
+ * sides, still stop it. That it is wider than the body is left to the walls beside the hole, which stop a body that does
+ * not fit.
  */
 function doorwayOf(view: HouseDoc, wall: Wall, opening: Opening, surfaces: readonly Solid[]): Doorway | null {
   // v16 (SPEC rule 8): a round opening is never a doorway, and an arch is one only if its jambs reach the walker's height.
   if (openingShape(opening) === 'round') return null
+  // v25 (SPEC V6): fixed glass is a wall, whatever its height; doors and bare holes ignore glazing.
+  if (glassFixed(opening)) return null
   // v24 (SPEC H7): a door in a wall hanging over its own floor opens onto nothing; the walker passes under the wall.
   if (hangsOver(view, wall, wall.levelId)) return null
   const bottom = levelBase(view, wall.levelId) + bottomOf(wall)
@@ -449,6 +453,43 @@ function facadeBlockers(view: HouseDoc): Solid[] {
   return blockers
 }
 
+/**
+ * v25 (SPEC V1, V2): a railing round a hole stops the walker as drawn: each run a body RAIL_WIDTH wide, centred on the
+ * run, from the floor it stands on to RAILING_HEIGHT above it. A void's runs stand from its own level; a stair's from
+ * the level above. The conditions are the ones the screen mounts them under (VoidMeshes, StairMeshes' StairRailingMount).
+ */
+function holeRailings(doc: HouseDoc, view: HouseDoc): Solid[] {
+  const body = (run: Run, foot: number): Solid => {
+    const [a, b] = run
+    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    const h = RAIL_WIDTH / 2
+    const [nx, nz] = [(-(b.z - a.z) / length) * h, ((b.x - a.x) / length) * h]
+    const quad = [
+      { x: a.x + nx, z: a.z + nz },
+      { x: b.x + nx, z: b.z + nz },
+      { x: b.x - nx, z: b.z - nz },
+      { x: a.x - nx, z: a.z - nz },
+    ]
+    return solid(quad, foot, foot + RAILING_HEIGHT)
+  }
+  const out: Solid[] = []
+  // Voids: the view's, so repeat copies count, as StoredVoids draws them; their runs read the stored house.
+  for (const shape of Object.values(view.voids)) {
+    if (isHidden(view, 'void', shape) || levelIndex(view, shape.levelId) < 0) continue
+    const foot = levelBase(view, shape.levelId)
+    for (const run of voidRuns(doc, shape)) out.push(body(run, foot))
+  }
+  // Stair holes: the stored stairs only. A repeat copy cuts no hole, so it has no railing (StairRailingMount).
+  for (const stair of Object.values(doc.stairs)) {
+    if (!stair.railing || isHidden(view, 'stair', stair) || levelIndex(doc, stair.levelId) < 0) continue
+    const above = doc.levels[levelIndex(doc, stair.levelId) + 1]
+    if (!above) continue
+    const foot = levelBase(view, above.id)
+    for (const run of stairRuns(doc, stair)) out.push(body(run, foot))
+  }
+  return out
+}
+
 /** The house as the walker meets it: what stops the body, and what the feet stand on. */
 export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] } {
   const view = houseView(doc)
@@ -468,6 +509,7 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     const foot = levelBase(view, railing.levelId) + (railing.base ?? 0)
     for (const outline of railingWalls(railing.nodes, railing.kind)) blockers.push(solid(outline, foot, foot + railing.height))
   }
+  blockers.push(...holeRailings(doc, view))
   for (const piece of Object.values(view.furniture)) {
     if (isHidden(view, 'furniture', piece) || levelIndex(view, piece.levelId) < 0) continue
     // v18: each piece stops the walker as its body, turned, unless it is no higher than a step; it is never stood on (rule 11).
