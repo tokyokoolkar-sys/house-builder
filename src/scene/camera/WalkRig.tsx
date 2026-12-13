@@ -12,6 +12,7 @@ import { setViewSlice, toggleViewRoofs } from '../../features/view/view'
 import { heldKeys, startCameraKeys } from '../cameraKeys'
 import { notePointerLock, resetPointerLock } from '../walk/pointerLock'
 import { pointUnder } from '../walk/pointUnder'
+import { useStreetFar } from './streetFar'
 import { keepOrbit, restoreOrbit, type KeptOrbit } from './orthoRig'
 import { standAt, walkStep, walkWorld, type WalkInput } from '../walk/walker'
 import { START_WALK, stickKeys, useWalk } from '../walk/walkStore'
@@ -50,6 +51,8 @@ function facing(found: Found, camera: Camera): number {
 
 export function WalkRig() {
   const store = useStore()
+  // v23: Walk may look down the street too.
+  useStreetFar()
   const doc = useHouse((s) => s.doc)
   const world = useMemo(() => walkWorld(doc), [doc])
   const worldRef = useRef(world)

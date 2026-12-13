@@ -36,7 +36,7 @@ function placePlan(camera: OrthographicCamera, kept: KeptOrbit | null, size: { w
   camera.position.set(centre.x, base + PLAN_EYE, centre.z + PLAN_EYE * TOP_POLAR)
   camera.up.set(0, 1, 0)
   camera.lookAt(centre)
-  camera.zoom = planZoom(size.width, orbitWidth(distance, fov, size.width / size.height), doc)
+  camera.zoom = planZoom(size.width, size.height, orbitWidth(distance, fov, size.width / size.height), doc)
   camera.updateProjectionMatrix()
   return centre
 }
@@ -97,7 +97,9 @@ export function PlanRig() {
   })
 
   const lot = useHouse((s) => s.doc.lot)
-  const [minZoom, maxZoom] = planZoomLimits(size.width, { lot })
+  // v23: a street widens Plan's widest view to its extent (SPEC v23 S3).
+  const site = useHouse((s) => s.doc.site)
+  const [minZoom, maxZoom] = planZoomLimits(size.width, size.height, { lot, site })
   return (
     <OrbitControls
       ref={controlsRef}
