@@ -105,7 +105,7 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 
 ## v20 touch (2026-12-13)
 - The reviewer (Opus) stopped at its turn limit before reporting; on a follow-up it reported 6 findings, none of them a mouse-only or pen-only change. The fix pass G2 covered them plus the advisor's: picked-node leak, pinch-select guard, furniture ghost, double-tap scope, one-finger gate target, Turn button, HUD touch-action.
-- The scripted touch run needed care: synthetic pointers fire no click (dispatch one), setPointerCapture throws for made-up ids (stub it), damping keeps the camera moving after a drag (wait for it to settle before measuring), and setting the furniture tool's piece before the tool mounts is reset by the tool.
+- The scripted touch run needed care: synthetic pointers fire no click (dispatch one), setPointerCapture throws for made-up ids (stub it), damping keeps the camera moving after a drag (wait for it to settle before measuring), and setting the furniture tool's piece before the tool mounts is reset by the tool. The early runs that made no floor were never explained; leftover draft points from an aborted run fit, since load() does not remount the tool. Two more traps: a fence close to the camera took a tap meant for a floor point, and a short drag on a wall's end dot snapped back to the same grid point (a real mouse did the same), so neither was an app fault.
 - The terminal panel caps one session at 6 tabs; close finished worker tabs before launching more.
 
 ## End list for the user (tablet), v20
@@ -115,3 +115,9 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - Tap a point in edit mode, then Delete.
 - Long press does nothing; the page does not zoom or scroll.
 - Speed of the 40-room house on the tablet.
+- The new buttons (Done / Back / Cancel / Turn) and the Add toggle also show on desktop; check they are welcome there.
+- Two known pinch gaps: a pinch while a group is being placed moves no camera; the finger left down after a pinch on empty ground may turn the view.
+- Touchscreen laptops: mouse and finger in turns (the last pointer decides tap slop and handle size).
+
+## Next brief (carried from v20)
+- The orthographic handle-size test agreed for v20 (extend selectedKinds.test.tsx) was never added, and T0 edited the handle-size sites.

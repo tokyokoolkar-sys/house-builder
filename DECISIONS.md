@@ -104,3 +104,10 @@ The user's own standing choices for the run:
   - Camera: two fingers always zoom and pan. One finger never moves the camera with a tool other than Select armed or on an object or handle. Orbit with Select: one finger on empty ground turns the view. Plan and Elevation keep one-finger box select.
   - Build order: the slop helper and a last-pointer store first, alone; then the HUD track and the camera and gesture track.
   - Deferred and logged: typed sizes, Shift-constrain, fine arrow steps, tooltips.
+- Fix pass after review (advisor, for the user, 2026-12-13):
+  - A Turn button (R) for opening, furniture, roof, wall and room, since R had no touch path.
+  - One capturing click guard on the canvas stops a finger's click after a two-finger touch, so a pinch never selects.
+  - A finger's picked point clears when a mouse or pen presses, or when the selection changes.
+  - Double-taps pair only taps on the canvas; a finger finishes a railing by double-tap alone.
+  - Copy, paste and select-all stay keyboard-only (deferred).
+  - Push only after a scripted touch pass on the final merge: one-finger turn, tap a point then Delete, a finger drag on a handle.

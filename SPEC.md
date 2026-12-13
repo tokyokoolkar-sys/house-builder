@@ -1127,14 +1127,19 @@ Tests use synthetic PointerEvents with `pointerType: 'touch'`. A made-up pointer
   - A pinch while a group is being placed moves no camera, since the placing layer takes every press; nothing is placed.
   - The finger left down after a pinch begun on empty ground in Orbit may turn the view (three's OrbitControls re-reads `touches.ONE`).
   - Typed sizes, Shift-constrain while drawing, the fine arrow step and tooltips are deferred.
-- Verified by script on 5202 (synthetic touch pointer events with a click dispatched after each release, and the doc checked after each step):
+- Verified by script on 5202 on the final merge (6f1e349), using synthetic touch pointer events with a click dispatched after each release. The doc was checked after each step, from a fresh reload, with Escape pressed and the tool re-armed before each step:
   - four floor taps and Done make one floor;
   - a pinch mid-draft adds no point;
   - a tap with no move before it places a furniture piece and a door;
+  - one finger on empty ground in Orbit with Select turns the view;
   - one finger on a wall selects it and leaves the camera still;
-  - a finger drag on a selected wall moves it, with the camera still;
+  - a finger drag on a selected wall moves it, camera still;
   - Add, then two taps, selects two walls;
-  - one finger on empty ground in Orbit with Select turns the view; with the Floor tool it moves nothing; mouse drags never do.
+  - tap a floor point, then the card's Delete: one point fewer ("Delete floor point"), the floor stays;
+  - finger drags with no move before the press, on a floor point, the floor height arrow, a wall's bend handle and a wall's end dot: one commit each, camera still;
+  - two quick taps finish a railing;
+  - a pinch spreading zooms in (14.4 m to the 6 m minimum) and a pinch squeezing zooms out (7.6 m to the 60 m maximum).
+- Checked before G2 only: with the Floor tool armed one finger moves no camera; a mouse drag never turns the view by the one-finger path.
 - Not verified on a real tablet: feel, speed, double-tap and long-press behaviour, iOS. These are on the user's end list.
 
 ## Out of scope (v9+)
