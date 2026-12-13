@@ -11,6 +11,7 @@ import { maxDistance, MAX_POLAR, MIN_DISTANCE, MIN_POLAR } from '../cameraView'
 import { createView } from '../group/view'
 import { gateOneFinger } from './oneFinger'
 import { orbitHeight } from './orthoRig'
+import { useStreetFar } from './streetFar'
 
 // No LEFT entry: the left button draws and selects, never moves the camera. One finger is set per press (gateOneFinger).
 const MOUSE_BUTTONS = { MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE }
@@ -26,6 +27,7 @@ type Controls = ComponentRef<typeof OrbitControls>
  */
 export function OrbitRig() {
   const controlsRef = useRef<Controls>(null)
+  useStreetFar()
   // How far the orbit centre sits above the active level's floor, set by Q and E, is orbitHeight: it outlives this
   // rig, which remounts on every camera mode change.
 

@@ -1,7 +1,7 @@
 import { Spherical, Vector3 } from 'three'
 import { LOT_DEFAULT } from '../core/constants'
 import { lotSpan } from '../core/lot'
-import { extentSpan, hasContext, type HasExtent } from './viewExtent'
+import { extentSpan, hasContext, viewExtent, type HasExtent } from './viewExtent'
 
 const DEG = Math.PI / 180
 
@@ -16,6 +16,23 @@ export const maxDistance = (doc: HasExtent): number =>
  * 120 m extent would put the camera at 300 m, past the 250 m far plane.
  */
 export const STREET_MAX_DISTANCE = 180
+
+/** The perspective camera's far plane, metres, for a lot standing alone (as it has always been). */
+export const FAR = 250
+/** what the street's far plane keeps beyond the farthest corner, metres */
+const FAR_MARGIN = 20
+
+/**
+ * v23: the perspective camera's far plane. In a street the orbit centre may sit on one corner of the extent with the
+ * camera backed off as far as it may go, so the opposite corner is up to the extent's diagonal beyond the centre: the
+ * far plane reaches that, and a margin. A lot standing alone keeps FAR.
+ */
+export function streetFar(doc: HasExtent): number {
+  if (!hasContext(doc)) return FAR
+  const box = viewExtent(doc)
+  const diagonal = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ)
+  return Math.max(FAR, maxDistance(doc) + diagonal + FAR_MARGIN)
+}
 export const MIN_POLAR = 10 * DEG
 export const MAX_POLAR = 80 * DEG
 /** "0" for a view straight down; exactly 0 would lose the azimuth. */

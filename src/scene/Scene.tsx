@@ -5,7 +5,7 @@ import { useUI } from '../core/ui'
 import { ViewLock } from '../features/view/ViewLock'
 import { allFeatures } from '../hud/tools'
 import { CameraRig } from './CameraRig'
-import { START_POSITION } from './cameraView'
+import { FAR, START_POSITION } from './cameraView'
 import { Diorama, FloatShadow } from './Diorama'
 import { Effects } from './Effects'
 import { Grid } from './Grid'
@@ -59,7 +59,7 @@ export function Scene() {
       // 'percentage' is PCFShadowMap, which three softens with shadow.radius.
       shadows="percentage"
       dpr={[1, 1.75]}
-      camera={{ position: START_POSITION, fov: 35, near: 0.5, far: 250 }}
+      camera={{ position: START_POSITION, fov: 35, near: 0.5, far: FAR }}
       gl={WEBGPU ? webgpuRenderer : { antialias: false }}
       role="region"
       aria-label="3D view of the building lot"
