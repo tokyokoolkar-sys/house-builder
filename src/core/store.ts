@@ -237,7 +237,12 @@ export const useHouse = create<HouseState>()((set, get) => ({
       useUI.getState().toast('Only locked objects are left')
       return false
     }
-    get().commit('Clear the lot', (draft) => void Object.assign(draft, kept ?? emptyDoc(), { customColors: draft.customColors }))
+    // v23 (SPEC v23 23c): the street around the lot stays; the rest of the site goes back to the default, as before.
+    const context = get().doc.site.context
+    get().commit('Clear the lot', (draft) => {
+      const base = kept ?? emptyDoc()
+      Object.assign(draft, base, { customColors: draft.customColors, site: context ? { ...base.site, context } : base.site })
+    })
     const ui = useUI.getState()
     ui.setActiveLevel(GROUND_LEVEL_ID)
     ui.setSelection(null)

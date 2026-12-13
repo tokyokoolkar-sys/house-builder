@@ -1,4 +1,6 @@
 import { forgetProjectImages } from '../features/refimage/imageDb'
+import { showBrief } from '../features/sitediagram/briefStore'
+import { challengeDoc } from '../features/sitediagram/challenge'
 import {
   AUTOSAVE_DELAY_MS,
   COLUMN_SECTIONS,
@@ -1537,6 +1539,15 @@ function createAndOpen(name: string | null, doc: HouseDoc): boolean {
 
 /** New: an empty lot, opened in this tab. */
 export const newProject = (): boolean => createAndOpen(null, emptyDoc())
+
+/** New challenge (SPEC v23 D2): a new project with a seeded street and wind, opened here, with its brief shown. */
+export function newChallenge(): boolean {
+  const run = persistence
+  if (!run) return false
+  const opened = createAndOpen(nextName(readIndex(run.storage).projects, 'Challenge'), challengeDoc())
+  if (opened) showBrief()
+  return opened
+}
 
 export function renameOne(id: string, name: string): boolean {
   const run = persistence

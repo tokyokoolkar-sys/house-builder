@@ -2,7 +2,7 @@
 // and Open, Rename, Duplicate and Delete. The open project is marked.
 import { useRef, useState } from 'react'
 import { changedLabel, deleteQuestion, useProjects, type ProjectRow } from '../core/projects'
-import { deleteOne, duplicateOne, newProject, openProject, renameOne } from '../core/save'
+import { deleteOne, duplicateOne, newChallenge, newProject, openProject, renameOne } from '../core/save'
 import { renameHandlers } from './renameField'
 
 function RenameField({ row, onDone }: { row: ProjectRow; onDone: () => void }) {
@@ -40,6 +40,16 @@ export function ProjectsPanel({ onClose }: { onClose: () => void }) {
           }}
         >
           New
+        </button>
+        <button
+          type="button"
+          className="option-button"
+          title="A new challenge: an empty lot with a street, a wind and a brief"
+          onClick={() => {
+            if (newChallenge()) onClose()
+          }}
+        >
+          New challenge
         </button>
       </div>
       {projects.map((row) => {

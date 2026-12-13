@@ -12,6 +12,7 @@ import { roomsFeature } from './rooms'
 import { refImageFeature } from './refimage'
 import { shapesFeature } from './shapes'
 import { siteFeature } from './site'
+import { siteDiagramFeature } from './sitediagram'
 import { snappingFeature } from './snapping'
 import { stairsFeature } from './stairs'
 import { voidsFeature } from './voids'
@@ -38,5 +39,7 @@ export const features: readonly FeatureDef[] = [
   furnitureFeature,
   // v19: the site tool's button comes after Furniture, before Measure.
   siteFeature,
+  // v23: the site diagram (Sun & wind) in Plan; its switch is in the action cluster.
+  siteDiagramFeature,
   measureFeature,
 ]

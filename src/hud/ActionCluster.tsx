@@ -33,6 +33,7 @@ import {
 } from './icons'
 import { ClearancesSwitch } from '../features/furniture/ClearancesSwitch'
 import { DimensionsSwitch } from '../features/rooms/DimensionsSwitch'
+import { SiteDiagramSwitch } from '../features/sitediagram/SiteDiagramSwitch'
 import { ImagePanel } from '../features/refimage/ImagePanel'
 
 const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', roofOff: 'Roof off', cutaway: 'Cut', down: 'Down' }
@@ -437,6 +438,8 @@ function ViewButtons() {
         <DimensionsSwitch />
         {/* v22: the reference image's button, Plan only, with a project open */}
         <ImageButton />
+        {/* v23: the site diagram's switch (Sun & wind), Plan only */}
+        <SiteDiagramSwitch />
         <BlurButton />
         <LookButton />
         <SunButton />
