@@ -6,8 +6,10 @@ import { LOT_MAX, LOT_MIN, LOT_STEP } from '../../core/constants'
 import { lotOf } from '../../core/lot'
 import { lotFloor } from '../../core/minLot'
 import { useHouse } from '../../core/store'
+import type { StreetContext } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { setLotSize, stepLotSide } from './lotEdit'
+import { pressStreet, setWind, shuffleStreet, STREET_SIDE_LABELS, WIND_BEARINGS } from './streetEdit'
 import { armFence, armGround, armPlant, FENCE_PICKS, GROUND_PICKS, PLANT_PICKS } from './quickPicks'
 
 const metres = (value: number) => String(Number(value.toFixed(2)))
@@ -77,10 +79,46 @@ function QuickPicks() {
   )
 }
 
+/** v23 (SPEC v23 X3): the street sides (as seen in Plan), a new seed for the neighbours, and the wind's compass bearing. */
+function StreetCard() {
+  return <StreetRows context={useHouse((s) => s.doc.site.context)} />
+}
+
+/** The Street and Wind rows for a given context (none = no street); a component of its own so tests can render one. */
+export function StreetRows({ context }: { context: StreetContext | undefined }) {
+  const streets = context?.streets ?? []
+  return (
+    <>
+      <OptionGroup label="Street">
+        {STREET_SIDE_LABELS.map(({ side, label }) => (
+          <OptionButton key={side} selected={streets.includes(side)} onClick={() => pressStreet(side)}>
+            {label}
+          </OptionButton>
+        ))}
+        {context && (
+          <OptionButton selected={false} onClick={() => shuffleStreet()}>
+            Shuffle
+          </OptionButton>
+        )}
+      </OptionGroup>
+      {context && (
+        <OptionGroup label="Wind from">
+          {WIND_BEARINGS.map(({ bearing, label }) => (
+            <OptionButton key={bearing} selected={context.wind === bearing} onClick={() => setWind(bearing)}>
+              {label}
+            </OptionButton>
+          ))}
+        </OptionGroup>
+      )}
+    </>
+  )
+}
+
 export function SiteOptions() {
   return (
     <>
       <LotCard />
+      <StreetCard />
       <QuickPicks />
     </>
   )

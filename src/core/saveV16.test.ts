@@ -83,7 +83,7 @@ describe('a version 15 file (SPEC v21 rule 3)', () => {
 describe('a version 16 file', () => {
   it('keeps the glass on an opening and a railing, and a site that is not the default', () => {
     const back = read(raw(glassHouse()))
-    expect(back.version).toBe(17)
+    expect(back.version).toBe(18)
     expect(back.openings.o1.glass).toEqual(glass)
     expect(back.railings.r1.glass).toEqual(glass)
     expect(back.site).toEqual({ latitude: 52, north: 30 })
