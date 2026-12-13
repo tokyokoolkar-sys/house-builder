@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Vec2, Wall } from '../../core/types'
 import { referenceHouses } from '../../dev/referenceHouses'
-import { inWallBody, snapInHouse } from './draft'
+import { snapInHouse } from './draft'
+import { outsideSide } from '../walls/thickness'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const SNAP = { radius: 0.1, y: 0 }
@@ -33,16 +34,20 @@ function rectangle(): HouseDoc {
   return doc
 }
 
-describe('roof points catch a wall\'s centre line inside its body (SPEC roof case 3)', () => {
+describe("roof points catch a wall's centre line along its whole run (SPEC roof case 3)", () => {
   it('a point just inside the south wall catches its centre line, then the grid along it', () => {
     const point = snapInHouse(at(1.6, -0.03), rectangle(), 'ground', SNAP)
     expect(point.z).toBeCloseTo(0, 9)
     expect(point.x).toBeCloseTo(1.5, 9)
   })
 
-  it('a wider reach still catches the centre line, not the face 7.5 cm off it', () => {
-    const point = snapInHouse(at(1.6, 0.03), rectangle(), 'ground', { radius: 0.3, y: 0 })
-    expect(point.z).toBeCloseTo(0, 9)
+  it('a wider reach from inside the room catches the centre line, not the inner face 7.5 cm off it', () => {
+    expect(snapInHouse(at(1.6, 0.2), rectangle(), 'ground', { radius: 0.3, y: 0 }).z).toBeCloseTo(0, 9)
+    expect(snapInHouse(at(1.6, 0.03), rectangle(), 'ground', { radius: 0.3, y: 0 }).z).toBeCloseTo(0, 9)
+  })
+
+  it('a point inside the room, just past the inner face, still catches the centre line', () => {
+    expect(snapInHouse(at(1.6, 0.09), rectangle(), 'ground', SNAP)).toEqual(at(1.5, 0))
   })
 
   it('the middle of the south wall is a midpoint, which wins over the line', () => {
@@ -50,7 +55,7 @@ describe('roof points catch a wall\'s centre line inside its body (SPEC roof cas
     expect(snapInHouse(at(2, 0.03), rectangle(), 'ground', SNAP)).toEqual(at(2, 0))
   })
 
-  it('a point outside the wall body keeps the grid, as before', () => {
+  it('a point outside the wall keeps the grid, as before', () => {
     expect(snapInHouse(at(1.6, -0.2), rectangle(), 'ground', SNAP)).toEqual(at(1.5, 0))
   })
 
@@ -58,13 +63,20 @@ describe('roof points catch a wall\'s centre line inside its body (SPEC roof cas
     expect(snapInHouse(at(1.6, -0.09), rectangle(), 'ground', SNAP)).toEqual(at(1.5, -0.075))
   })
 
-  it('a wall grown to one side: a point inside its body catches the centre line', () => {
+  it('a wall with no outside (an open U bounds no room) offers no face at all', () => {
+    const doc = emptyDoc()
+    doc.walls.south = wall('south', at(0, 0), at(4, 0))
+    doc.walls.east = wall('east', at(4, 0), at(4, 3))
+    doc.walls.north = wall('north', at(4, 3), at(0, 3))
+    expect(snapInHouse(at(1.6, -0.09), doc, 'ground', SNAP).z).toBeCloseTo(0, 9)
+  })
+
+  it('a wall grown to one side: its centre line is caught, and its inner face is not', () => {
     // Faces 0.075 out (towards -z) and 0.225 in (towards +z): the body runs from z -0.075 to 0.225.
     const doc = emptyDoc()
     doc.walls.grown = wall('grown', at(0, 0), at(4, 0), { thickness: 0.3, offset: -0.075 })
     expect(snapInHouse(at(1.6, 0.15), doc, 'ground', { radius: 0.3, y: 0 }).z).toBeCloseTo(0, 9)
-    // Just past its inner face (z 0.25) the face catches instead.
-    expect(snapInHouse(at(1.6, 0.25), doc, 'ground', { radius: 0.3, y: 0 }).z).toBeCloseTo(0.225, 9)
+    expect(snapInHouse(at(1.6, 0.25), doc, 'ground', { radius: 0.3, y: 0 }).z).toBeCloseTo(0, 9)
   })
 
   it('a drag (exclude set) catches the same centre line', () => {
@@ -76,21 +88,7 @@ describe('roof points catch a wall\'s centre line inside its body (SPEC roof cas
     const doc = referenceHouses().cottage
     const front = Object.values(doc.walls).find((w) => w.levelId === 'ground' && w.a.z === 3 && w.b.z === 3 && Math.min(w.a.x, w.b.x) === -4 && Math.max(w.a.x, w.b.x) === 1)
     expect(front).toBeDefined()
-    expect(inWallBody(at(-2, 3.1), front!)).toBe(false)
+    expect(outsideSide(doc, front!)).not.toBeNull()
     expect(snapInHouse(at(-2, 3.1), doc, 'ground', { radius: 0.3, y: 0 }).z).toBeCloseTo(3.075, 9)
-  })
-})
-
-describe('inWallBody', () => {
-  it('holds points between the faces and within the wall\'s span only', () => {
-    const w = wall('w', at(0, 0), at(4, 0))
-    expect(inWallBody(at(2, 0.07), w)).toBe(true)
-    expect(inWallBody(at(2, 0.08), w)).toBe(false)
-    expect(inWallBody(at(-0.01, 0), w)).toBe(false)
-    expect(inWallBody(at(4.01, 0), w)).toBe(false)
-  })
-
-  it('has no body for a curved wall', () => {
-    expect(inWallBody(at(2, 0), wall('c', at(0, 0), at(4, 0), { bulge: 1 }))).toBe(false)
   })
 })

@@ -5,9 +5,10 @@ import { distance } from '../../core/geometry'
 import { clampToLot, type HasLot } from '../../core/lot'
 import { wallsOnLevel } from '../../core/levels'
 import { shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
-import type { HouseDoc, Id, RoofShape, RoofStyle, Vec2, Wall } from '../../core/types'
-import { wallSides } from '../../core/wallFaces'
+import type { HouseDoc, Id, RoofShape, RoofStyle, Side, Vec2, Wall } from '../../core/types'
+import { straightFaces, wallSides, wallThickness } from '../../core/wallFaces'
 import { snapPlanPoint, snapTargets, type SnapTarget } from '../snapping'
+import { outsideSide } from '../walls/thickness'
 import { curveClosestAlong, curvePointAt, roofEdgeSmoothBends, snapBend, wallMidpoint, type Curve } from '../walls'
 import { circleOf, isSimpleOutline, isStraightRectangle } from './outline'
 import { hipFits } from './pitched'
@@ -104,38 +105,57 @@ export interface RoofSnap {
   exclude?: ReadonlySet<Id>
 }
 
+/** The distance from p to the straight segment a–b, metres. */
+function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x
+  const dz = b.z - a.z
+  const length2 = dx * dx + dz * dz
+  const t = length2 === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / length2))
+  return Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t))
+}
+
 /**
- * True when p lies in a straight wall's body: between its two faces and within its own span a–b. Curved walls
- * and zero-length walls have no body here.
+ * The outer face of each straight wall that p lies beyond: the face on the side with no room (outsideSide), and
+ * only from outside it. A wall with no outside offers none. Walls well away from p are skipped, and outsideSide
+ * (which reads the rooms) runs at most once per wall.
  */
-export function inWallBody(p: Vec2, wall: Pick<Wall, 'a' | 'b' | 'bulge' | 'thickness' | 'offset'>): boolean {
-  if (wall.bulge !== 0) return false
-  const dx = wall.b.x - wall.a.x
-  const dz = wall.b.z - wall.a.z
-  const length = Math.hypot(dx, dz)
-  if (length === 0) return false
-  // Along the wall, and across it measured towards its left (as in wallFaces.ts).
-  const along = ((p.x - wall.a.x) * dx + (p.z - wall.a.z) * dz) / length
-  const across = ((p.x - wall.a.x) * dz - (p.z - wall.a.z) * dx) / length
-  const sides = wallSides(wall)
-  return along >= 0 && along <= length && across <= sides.left && across >= -sides.right
+function outerFaceTargets(doc: HouseDoc, levelId: Id, p: Vec2, radius: number, exclude?: ReadonlySet<Id>): SnapTarget[] {
+  const targets: SnapTarget[] = []
+  for (const wall of wallsOnLevel(doc, levelId)) {
+    if (exclude?.has(wall.id)) continue
+    const faces = straightFaces(wall)
+    if (!faces) continue
+    const dx = wall.b.x - wall.a.x
+    const dz = wall.b.z - wall.a.z
+    const length = Math.hypot(dx, dz)
+    // Across the wall, measured towards its left (as in wallFaces.ts).
+    const across = ((p.x - wall.a.x) * dz - (p.z - wall.a.z) * dx) / length
+    const sides = wallSides(wall)
+    const side: Side | null = across > sides.left ? 'left' : across < -sides.right ? 'right' : null
+    if (!side) continue
+    if (distanceToSegment(p, wall.a, wall.b) > radius + wallThickness(wall) + 0.5) continue
+    if (outsideSide(doc, wall) !== side) continue
+    const [a, b] = side === 'left' ? faces[0] : faces[1]
+    targets.push({ kind: 'line', a, b, mark: 'face', owner: wall.id })
+  }
+  return targets
 }
 
 /**
  * Where a roof point placed at `point` goes on this level of the house (SPEC v11 rule 1): object snaps to wall
  * ends, faces and guides, floors' and roofs' corners and column centres first, then the curved walls, then the grid.
- * A point in a straight wall's body catches that wall's centre line, not its faces (SPEC roof case 3): a face
- * lies half a wall's thickness off the line, so a roof point on it would miss the wall's support.
+ * A straight wall offers its centre line along its whole run, and never its inner face: a face lies half a wall's
+ * thickness off the line, so a roof point on it would miss the wall's support (SPEC roof case 3). Its outer face
+ * is offered only to a pointer beyond it, so a porch roof can still catch the face from outside.
  */
 export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id, snap: RoofSnap): Vec2 => {
   const curves = Object.values(doc.walls).filter((wall) => wall.bulge !== 0 && wall.levelId === levelId)
   const columnCentres = Object.values(doc.columns)
     .filter((column) => column.levelId === levelId)
     .map((column): SnapTarget => ({ kind: 'point', at: column.at, mark: 'end', owner: column.id }))
-  const bodies = new Set(wallsOnLevel(doc, levelId).filter((wall) => inWallBody(point, wall)).map((wall) => wall.id))
   const wallTargets = snapTargets(doc, levelId, { profile: 'shapes', exclude: snap.exclude })
-    .filter((target) => !(target.kind === 'line' && target.mark === 'face' && bodies.has(target.owner)))
-    .map((target): SnapTarget => (target.kind === 'line' && target.mark === 'guide' && bodies.has(target.owner) ? { ...target, beyond: false } : target))
+    .filter((target) => !(target.kind === 'line' && target.mark === 'face'))
+    .map((target): SnapTarget => (target.kind === 'line' ? { ...target, beyond: false } : target))
   return clampToLot(
     doc,
     snapPlanPoint({
@@ -145,7 +165,7 @@ export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id, snap: RoofS
       radius: snap.radius,
       ctrlKey: snap.ctrlKey,
       // The targets come from this doc, not the store, so the house passed in is the one caught on.
-      targets: [...wallTargets, ...columnCentres],
+      targets: [...wallTargets, ...outerFaceTargets(doc, levelId, point, snap.radius, snap.exclude), ...columnCentres],
       grid: (p) => snapToCurves(p, curves) ?? snapToGrid(p, shapeStep()),
     }),
   )

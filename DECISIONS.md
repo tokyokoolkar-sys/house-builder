@@ -180,4 +180,5 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 ## Roof flush with walls (user's call, 2026-12-13)
 - A flat roof edge takes the outer face of ANY wall of its level along it (longer than its own thickness), not only walls covering half the edge (reverses the user's call of 2026-12-07). A curved edge takes the face on its outward side. The terrace rule (a wall of the level above on half the edge or more) keeps its half.
 - (advisor, for the user) A pitched edge with no wall under it keeps 0.075 m for now; pitched roofs on walls of other thicknesses and the roof snap to wall faces are fixed next (R2, R3).
+- Roof points catch a wall's centre line along its whole run; only the outer face of a wall with an outside is offered, and only to a pointer beyond it (advisor, for the user, 2026-12-13). Why: the snap reach is wider than a wall, so a face catch from inside the room put roof points 7.5 cm off the line edgeSupports reads.
 
