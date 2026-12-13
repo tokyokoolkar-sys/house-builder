@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RepeatWrapping } from 'three'
-import { PATTERN_TILE, patternHeights, patternNormals, patternTexture, tileIndex, type DrawnPattern } from './patterns'
+import { blockTexture, blocksRect, PATTERN_TILE, patternHeights, patternNormals, patternTexture, tileIndex, type DrawnPattern } from './patterns'
 
 const N = PATTERN_TILE
 const PATTERNS: DrawnPattern[] = ['ribs', 'blocks', 'hammered']
@@ -68,5 +68,53 @@ describe('glass patterns (SPEC v21 rule R5)', () => {
     const image = texture.image as { width: number; data: Uint8Array }
     expect(image.width).toBe(N)
     expect(Array.from(image.data)).toEqual(Array.from(patternNormals('hammered')))
+  })
+})
+
+/** v24 (SPEC v24 G1): the joint's share of a block tile, across and up, from the block's metres */
+const jointShares = (w: number, h: number, joint: number) => ({ jointU: joint / (w + joint), jointV: joint / (h + joint) })
+
+describe('rectangular blocks (SPEC v24 G1, G2)', () => {
+  it('a 235 x 50 mm block with 6 mm joints has the joint shares about 0.025 across and 0.107 up', () => {
+    const { jointU, jointV } = jointShares(0.235, 0.05, 0.006)
+    expect(jointU).toBeCloseTo(0.025, 2)
+    expect(jointV).toBeCloseTo(0.107, 2)
+  })
+
+  it('the tile is as long up as the block is high, in the same pixels of metre', () => {
+    const { jointU, jointV } = jointShares(0.235, 0.05, 0.006)
+    const { cols, rows } = blocksRect(jointU, jointV)
+    expect(cols).toBe(PATTERN_TILE)
+    expect(rows / cols).toBeCloseTo(0.056 / 0.241, 1)
+  })
+
+  it('the joint is lower than the face, and the face rises to its middle', () => {
+    const { jointU, jointV } = jointShares(0.235, 0.05, 0.006)
+    const { cols, rows, lum } = blocksRect(jointU, jointV)
+    const middleRow = Math.floor(rows / 2) * cols
+    expect(lum[middleRow]).toBe(0)
+    expect(lum[middleRow + Math.floor(cols / 2)]).toBeGreaterThan(lum[middleRow + Math.floor(cols / 4)])
+    expect(lum[middleRow + Math.floor(cols / 4)]).toBeGreaterThan(0)
+  })
+
+  it('the tile wraps on the joint: its left and right columns, and its top and bottom rows, match', () => {
+    const { jointU, jointV } = jointShares(0.235, 0.05, 0.006)
+    const { cols, rows, lum } = blocksRect(jointU, jointV)
+    for (let y = 0; y < rows; y++) expect(lum[y * cols]).toBe(lum[y * cols + cols - 1])
+    for (let x = 0; x < cols; x++) expect(lum[x]).toBe(lum[(rows - 1) * cols + x])
+  })
+
+  it('a zero joint has no border: the bevel sits at the tile edge and the face pillows', () => {
+    const { cols, rows, lum } = blocksRect(0, 0)
+    expect(cols).toBe(PATTERN_TILE)
+    expect(rows).toBe(PATTERN_TILE)
+    // The edge is the lowest part of the tile, the face above it.
+    expect(lum[Math.floor(rows / 2) * cols]).toBeLessThan(lum[Math.floor(rows / 2) * cols + Math.floor(cols / 2)])
+  })
+
+  it('a block tile is made once per joint shares', () => {
+    const a = blockTexture(0.025, 0.107)
+    expect(blockTexture(0.025, 0.107)).toBe(a)
+    expect(blockTexture(0.025, 0.2)).not.toBe(a)
   })
 })

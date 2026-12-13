@@ -45,7 +45,10 @@ const BLOCK_DEPTH = 4
 /** how much the block's face rises in its middle: a slight pillow */
 const BLOCK_PILLOW = 10
 
-/** One square block per tile: a sunk border, a bevel up to the face, and the face pillowed slightly. */
+/**
+ * One square block per tile: a sunk border, a bevel up to the face, and the face pillowed slightly.
+ * (v24 rule G2: `blocksRect` below draws the rectangular block.)
+ */
 function blocks(): Float32Array {
   const lum = new Float32Array(N * N)
   const half = (N * BLOCK_BORDER) / 2
@@ -113,6 +116,59 @@ function hammered(): Float32Array {
   return lum
 }
 
+/**
+ * v24 (SPEC v24 G1, G2): a rectangular block and its joint, as a height field on a cols x rows tile. The tile covers one
+ * block plus one joint, so the joint is the border: jointU and jointV are the joint's share of the tile across and up,
+ * half on either side, so the tile wraps on it. The tile has the same metres in each pixel both ways, so the joint and
+ * the bevel keep their true proportions after the tile is stretched to the block's shape: the longer side is PATTERN_TILE
+ * pixels and the shorter is in proportion (jointU / jointV is the tile's up-over-across ratio, the block's h + joint over
+ * w + joint). A zero joint has no ratio to take, so its tile is square.
+ */
+export function blocksRect(jointU: number, jointV: number): { cols: number; rows: number; lum: Float32Array } {
+  const ratio = jointU > 0 && jointV > 0 ? jointU / jointV : 1
+  const cols = ratio >= 1 ? Math.max(1, Math.round(N / ratio)) : N
+  const rows = ratio >= 1 ? N : Math.max(1, Math.round(N * ratio))
+  const lum = new Float32Array(cols * rows)
+  // Half the joint on each side of the tile's edge, in pixels, measured across and up.
+  const innerU = cols / 2 - (cols * jointU) / 2
+  const innerV = rows / 2 - (rows * jointV) / 2
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const dx = Math.abs(x + 0.5 - cols / 2)
+      const dy = Math.abs(y + 0.5 - rows / 2)
+      // The nearest edge of the face, in pixels: the bevel rises from the joint's sunk edge to the face at 45 degrees.
+      const fromEdge = Math.min(innerU - dx, innerV - dy)
+      const rise = Math.min(1, Math.max(0, fromEdge / BLOCK_DEPTH))
+      const u = Math.min(1, dx / Math.max(innerU, 1e-9))
+      const v = Math.min(1, dy / Math.max(innerV, 1e-9))
+      lum[y * cols + x] = rise * (BLOCK_DEPTH + BLOCK_PILLOW * (1 - u * u) * (1 - v * v))
+    }
+  }
+  return { cols, rows, lum }
+}
+
+/** A rectangular tile's normal map (the Sobel of heightToNormals), wrapping on both edges, RGBA bytes. */
+function rectNormals(lum: Float32Array, cols: number, rows: number): Uint8Array {
+  const out = new Uint8Array(cols * rows * 4)
+  const wrapTo = (i: number, size: number) => ((i % size) + size) % size
+  const at = (x: number, y: number) => lum[wrapTo(y, rows) * cols + wrapTo(x, cols)]
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const slopeX = (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1)) / 8
+      const slopeY = (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1)) / 8
+      const nx = -slopeX
+      const ny = -slopeY
+      const length = Math.hypot(nx, ny, 1)
+      const i = (y * cols + x) * 4
+      out[i] = Math.round(((nx / length) * 0.5 + 0.5) * 255)
+      out[i + 1] = Math.round(((ny / length) * 0.5 + 0.5) * 255)
+      out[i + 2] = Math.round((0.5 / length + 0.5) * 255)
+      out[i + 3] = 255
+    }
+  }
+  return out
+}
+
 const HEIGHTS: Record<DrawnPattern, () => Float32Array> = { ribs, blocks, hammered }
 
 /** The pattern's heights, pixels, PATTERN_TILE square; row 0 is v = 0. */
@@ -122,6 +178,8 @@ export const patternHeights = (pattern: DrawnPattern): Float32Array => HEIGHTS[p
 export const patternNormals = (pattern: DrawnPattern): Uint8Array => heightToNormals(patternHeights(pattern), N, 1)
 
 const textures = new Map<DrawnPattern, Texture>()
+/** v24: the rectangular block tiles, by their joint shares (the key a glass's block makes, see glassMaterial) */
+const blockTiles = new Map<string, Texture>()
 
 /**
  * The pattern's normal map, made once and shared. It is drawn from numbers alone (no canvas), so it is the real map in
@@ -130,21 +188,42 @@ const textures = new Map<DrawnPattern, Texture>()
 export function patternTexture(pattern: DrawnPattern): Texture {
   let texture = textures.get(pattern)
   if (!texture) {
-    texture = new DataTexture(patternNormals(pattern), N, N)
-    texture.wrapS = texture.wrapT = RepeatWrapping
-    texture.magFilter = LinearFilter
-    texture.minFilter = LinearMipmapLinearFilter
-    texture.generateMipmaps = true
-    texture.anisotropy = 8
-    texture.colorSpace = NoColorSpace
-    texture.needsUpdate = true
+    texture = mapTexture(patternNormals(pattern), N, N)
     textures.set(pattern, texture)
   }
   return texture
 }
 
-/** how many pattern textures there are, for the tests (SPEC v21 rule R7) */
-export const patternTextureCount = () => textures.size
+/** A normal map as a texture: wrapping, smoothly filtered, read as data (not colour). */
+function mapTexture(normals: Uint8Array, cols: number, rows: number): Texture {
+  const texture = new DataTexture(normals, cols, rows)
+  texture.wrapS = texture.wrapT = RepeatWrapping
+  texture.magFilter = LinearFilter
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.generateMipmaps = true
+  texture.anisotropy = 8
+  texture.colorSpace = NoColorSpace
+  texture.needsUpdate = true
+  return texture
+}
+
+/**
+ * v24 (SPEC v24 G1): the normal map of a rectangular block tile, made once per joint shares (jointU, jointV, metres of
+ * joint over the tile's width and height). One tile covers one block plus one joint: the material sets the repeat.
+ */
+export function blockTexture(jointU: number, jointV: number): Texture {
+  const key = `blocks:${jointU}:${jointV}`
+  let texture = blockTiles.get(key)
+  if (!texture) {
+    const { cols, rows, lum } = blocksRect(jointU, jointV)
+    texture = mapTexture(rectNormals(lum, cols, rows), cols, rows)
+    blockTiles.set(key, texture)
+  }
+  return texture
+}
+
+/** how many pattern textures there are, for the tests (SPEC v21 rule R7); v24: the block tiles count too */
+export const patternTextureCount = () => textures.size + blockTiles.size
 
 /** a pixel of a tile, wrapping, for the tests */
 export const tileIndex = (x: number, y: number) => wrap(y) * N + wrap(x)
