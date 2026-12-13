@@ -39,7 +39,8 @@ export interface EndStrip {
 
 /**
  * An upright piece under the slopes, on a wall's line: a point at `s` along it and `o` out from its middle is
- * origin + along·s + out·o; its faces are at o = ±half, from `base` up to each strip's top.
+ * origin + along·s + out·o; its outer face is at o = half and its inner face at o = -inner, from `base` up to each
+ * strip's top. R2: `inner` is the holding wall's inner face, so the piece is as thick as that wall (SPEC R2 rule P5).
  */
 export interface EndPiece {
   /** the drawn edge it stands on: an "up to roof" wall along it takes its place (SPEC v15 rule 19) */
@@ -48,6 +49,8 @@ export interface EndPiece {
   along: Vec2
   out: Vec2
   half: number
+  /** how far in from its line its inner face lies: half a plain wall unless the wall under it says otherwise */
+  inner: number
   base: number
   strips: EndStrip[]
 }
@@ -63,6 +66,11 @@ export interface PitchedBuild {
   thickness: number
   /** how far out from the drawn edge an eave with this overhang lies (reachFromOutline) */
   reach: (overhang: number) => number
+  /**
+   * R2: how far in from an end piece's line (the edge as built) its inner face lies, from the wall under it (SPEC R2
+   * rule P5). Left out, half a plain wall.
+   */
+  inner?: (edge: [Vec2, Vec2]) => number
 }
 
 const add = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x + b.x, z: a.z + b.z })
@@ -113,7 +121,7 @@ export function edgesBySlot(nodes: readonly Vec2[], frame: Pick<GableFrame, 'cen
  * A shed (rule 13): one slope, lowest along the edge across from `highEdge` and rising at the pitch towards it. Its
  * two sides are triangles under the slope and its high side a strip from the wall top up to the slope's underside.
  */
-export function shedPieces(roof: Pick<RoofShape, 'nodes' | 'overhangs' | 'pitchDeg' | 'highEdge'>, { base, thickness, reach }: PitchedBuild): PitchedPieces {
+export function shedPieces(roof: Pick<RoofShape, 'nodes' | 'overhangs' | 'pitchDeg' | 'highEdge'>, { base, thickness, reach, inner = () => HALF_WALL }: PitchedBuild): PitchedPieces {
   const { nodes } = roof
   const high = Math.min(3, Math.max(0, Math.round(roof.highEdge ?? 0)))
   const low = (high + 2) % 4
@@ -144,17 +152,20 @@ export function shedPieces(roof: Pick<RoofShape, 'nodes' | 'overhangs' | 'pitchD
     along: n,
     out,
     half: HALF_WALL,
+    inner: inner(edge),
     base,
     strips: [{ from: -HALF_WALL, to: width + HALF_WALL, outer: [under(-HALF_WALL), under(width + HALF_WALL)], inner: [under(-HALF_WALL), under(width + HALF_WALL)] }],
   })
+  const highInner = inner(edges.eaves[1])
   const highSide: EndPiece = {
     edge: edges.eaves[1],
     origin: at(0, width),
     along: e,
     out: n,
     half: HALF_WALL,
+    inner: highInner,
     base,
-    strips: [{ from: -HALF_WALL, to: span + HALF_WALL, outer: [under(width + HALF_WALL), under(width + HALF_WALL)], inner: [under(width - HALF_WALL), under(width - HALF_WALL)] }],
+    strips: [{ from: -HALF_WALL, to: span + HALF_WALL, outer: [under(width + HALF_WALL), under(width + HALF_WALL)], inner: [under(width - highInner), under(width - highInner)] }],
   }
   return { faces: [{ polygon, ...plane }], ends: [side(A, scale(e, -1), edges.ends[0]), side(B, e, edges.ends[1]), highSide] }
 }
@@ -166,7 +177,7 @@ export function shedPieces(roof: Pick<RoofShape, 'nodes' | 'overhangs' | 'pitchD
  */
 export function butterflyPieces(
   roof: Pick<RoofShape, 'nodes' | 'overhangs' | 'pitchDeg' | 'pitchDegB' | 'ridgeAlongFirstEdge'>,
-  { base, thickness, reach }: PitchedBuild,
+  { base, thickness, reach, inner = () => HALF_WALL }: PitchedBuild,
 ): PitchedPieces {
   const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
   const { centre, axis, across, halfAlong, halfAcross } = frame
@@ -194,6 +205,7 @@ export function butterflyPieces(
     along: across,
     out: scale(axis, s),
     half: HALF_WALL,
+    inner: inner(edges.ends[i]),
     base,
     strips: [
       { from: -wide, to: 0, outer: [under(0, wide), base], inner: [under(0, wide), base] },
@@ -201,15 +213,17 @@ export function butterflyPieces(
     ],
   }))
   const eaves: EndPiece[] = [-1, 1].map((s, i) => {
-    const [outer, inner] = [under(i, halfAcross + HALF_WALL), under(i, halfAcross - HALF_WALL)]
+    const back = inner(edges.eaves[i])
+    const [outerTop, innerTop] = [under(i, halfAcross + HALF_WALL), under(i, halfAcross - back)]
     return {
       edge: edges.eaves[i],
       origin: at(s * halfAcross, 0),
       along: axis,
       out: scale(across, s),
       half: HALF_WALL,
+      inner: back,
       base,
-      strips: [{ from: -(halfAlong + HALF_WALL), to: halfAlong + HALF_WALL, outer: [outer, outer], inner: [inner, inner] }],
+      strips: [{ from: -(halfAlong + HALF_WALL), to: halfAlong + HALF_WALL, outer: [outerTop, outerTop], inner: [innerTop, innerTop] }],
     }
   })
   return { faces, ends: [...ends, ...eaves] }

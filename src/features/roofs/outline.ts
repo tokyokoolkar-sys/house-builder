@@ -2,10 +2,11 @@
 // and bends by bulges[i], as a wall does. Pure, and imported by the store, so it takes
 // the arc maths from the walls' own module: the walls' index would bring its React
 // layers, which import the store back.
-import { MIN_SHAPE_NODES } from '../../core/constants'
+import { MIN_SHAPE_NODES, WALL_THICKNESS } from '../../core/constants'
 import { distance, isSimplePolygon } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 import { arcOf, polyline, type Circle } from '../walls/arc'
+import type { EdgeFace } from './edgeSupports'
 import { isRectangle, offsetPolygon, outerBoundary } from './geometry'
 
 const SAME_POINT = 1e-6
@@ -101,6 +102,83 @@ export function offsetOutline(nodes: readonly Vec2[], bulges: readonly number[],
   const grown = offsetPolygon(ring, push)
   // A narrow notch or a tight inward curve folds the offset over itself.
   return isSimplePolygon(grown) ? grown : outerBoundary(grown)
+}
+
+/** Half a plain wall: where every pitched edge's outer face was until R2, so an edge whose face is here does not move. */
+const HALF_WALL = WALL_THICKNESS / 2
+/** a move smaller than this (m) is none */
+const NO_MOVE = 1e-9
+/** neighbouring normals closer than this (a cosine, 45 degrees) cross too far out: both edges take the larger move */
+const SHALLOW = Math.SQRT1_2
+
+/**
+ * How far each edge's line moves out to its wall's outer face (SPEC R2 rule P1), `outer - 0.075`, with the shallow-corner
+ * rule (P4): edges whose normals turn by less than 45 degrees all take the largest move among them, as their lines would
+ * otherwise cross far out. Null when no edge moves, so a roof on plain walls is built exactly as before.
+ */
+export function faceMoves(nodes: readonly Vec2[], faces?: readonly EdgeFace[]): number[] | null {
+  if (!faces || faces.length !== nodes.length) return null
+  const moves = faces.map((face) => face.outer - HALF_WALL)
+  if (moves.every((move) => Math.abs(move) < NO_MOVE)) return null
+  const count = nodes.length
+  const normal = (i: number) => {
+    const a = nodes[i]
+    const b = nodes[(i + 1) % count]
+    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    return { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
+  }
+  const normals = nodes.map((_, i) => normal(i))
+  // Spread the larger move round each run of shallow corners until nothing changes (at most once round the ring).
+  for (let pass = 0, changed = true; changed && pass <= count; pass++) {
+    changed = false
+    for (let k = 0; k < count; k++) {
+      const [before, after] = [(k + count - 1) % count, k]
+      if (normals[before].x * normals[after].x + normals[before].z * normals[after].z <= SHALLOW) continue
+      const larger = Math.max(moves[before], moves[after])
+      if (moves[before] !== larger || moves[after] !== larger) {
+        moves[before] = moves[after] = larger
+        changed = true
+      }
+    }
+  }
+  return moves
+}
+
+/**
+ * The face outline of a pitched roof (SPEC R2 rule P1): the drawn outline with each edge's line moved out to the outer
+ * face of the wall that holds it (`faces[i].outer` out of the drawn line, `faceMoves`), each corner where the two moved
+ * lines cross, as a hip's eave corners are found. When no edge moves it is `nodes` itself, the same array, so every
+ * builder, cache key and float stays as it was. Straight edges only: the styles built on it have no curves.
+ */
+export function faceOutline(nodes: readonly Vec2[], faces?: readonly EdgeFace[]): Vec2[] {
+  const moves = faceMoves(nodes, faces)
+  // The very array, never copied: callers and caches compare it by identity.
+  if (!moves) return nodes as Vec2[]
+  const count = nodes.length
+  let twice = 0
+  nodes.forEach((a, i) => (twice += a.x * nodes[(i + 1) % count].z - nodes[(i + 1) % count].x * a.z))
+  const way = twice > 0 ? 1 : -1
+  const lines = nodes.map((a, i) => {
+    const b = nodes[(i + 1) % count]
+    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    const inward = { x: (-way * (b.z - a.z)) / length, z: (way * (b.x - a.x)) / length }
+    // The moved line: inward·x = eave.
+    return { inward, eave: inward.x * a.x + inward.z * a.z - moves[i] }
+  })
+  return nodes.map((node, k) => {
+    const before = lines[(k + count - 1) % count]
+    const after = lines[k]
+    const det = before.inward.x * after.inward.z - before.inward.z * after.inward.x
+    // Two edges on one line (their moves made equal by the shallow rule): the corner goes straight out.
+    if (Math.abs(det) < 1e-9) {
+      const by = after.eave - (after.inward.x * node.x + after.inward.z * node.z)
+      return { x: node.x + after.inward.x * by, z: node.z + after.inward.z * by }
+    }
+    return {
+      x: (before.eave * after.inward.z - after.eave * before.inward.z) / det,
+      z: (before.inward.x * after.eave - after.inward.x * before.eave) / det,
+    }
+  })
 }
 
 export { pointInPolygon } from '../../core/geometry'

@@ -6,6 +6,7 @@
 import { signedArea } from '../../core/geometry'
 import { levelAbove, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
+import { WALL_THICKNESS } from '../../core/constants'
 import { faceToward, wallThickness } from '../../core/wallFaces'
 
 /** closer than this to an edge's line, in metres, is on it */
@@ -94,5 +95,41 @@ export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'n
     // Otherwise the widest column standing on the edge.
     const standing = columns.filter((c) => offLine(c.at) <= ON_LINE && at(c.at) >= -ON_LINE && at(c.at) <= length + ON_LINE)
     return standing.reduce((widest, c) => Math.max(widest, c.width / 2), 0)
+  })
+}
+
+/** Half a plain wall: where a pitched roof's builders put every edge's wall faces until R2. */
+const HALF_WALL = WALL_THICKNESS / 2
+
+/** A pitched roof edge's wall faces: how far out of the drawn line its outer face lies, and how far in its inner one. */
+export interface EdgeFace {
+  outer: number
+  inner: number
+}
+
+/**
+ * Per edge of a pitched roof (SPEC R2 rule P2), the faces of the wall it is built on. An edge under a wall of the level
+ * above keeps half a plain wall each way (checked first, as the flat rule does), so the roof never reaches further into
+ * the room above than it did. Otherwise an edge held by walls (`holding`) takes the one whose outward face is furthest
+ * out, and that wall's other face. Anything else (no wall, columns only, a wall no longer than its own thickness) keeps
+ * half a plain wall: a pitched roof sits on walls, and the flat rule's `edgeSupports` never reaches its builders.
+ */
+export function pitchedEdgeFaces(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): EdgeFace[] {
+  const walls = wallsOnLevel(doc, roof.levelId)
+  const above = levelAbove(doc, roof.levelId)
+  const upstairs = above ? wallsOnLevel(doc, above.id).filter((w) => !walls.includes(w)) : []
+  const count = roof.nodes.length
+  const way = Math.sign(signedArea(roof.nodes)) || 1
+  return roof.nodes.map((a, i) => {
+    const b = roof.nodes[(i + 1) % count]
+    const bulge = roof.bulges[i] ?? 0
+    const plain = { outer: HALF_WALL, inner: HALF_WALL }
+    if (covering(upstairs, a, b, bulge).length) return plain
+    const under = holding(walls, a, b, bulge)
+    if (!under.length) return plain
+    const outward = { x: way * (b.z - a.z), z: -way * (b.x - a.x) }
+    const inward = { x: -outward.x, z: -outward.z }
+    const widest = under.reduce((best, w) => (faceToward(w, outward) > faceToward(best, outward) ? w : best))
+    return { outer: faceToward(widest, outward), inner: faceToward(widest, inward) }
   })
 }

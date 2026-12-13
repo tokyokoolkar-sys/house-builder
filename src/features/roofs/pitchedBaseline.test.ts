@@ -13,7 +13,7 @@ import { beamsOf } from './beams'
 import { apexArrow, baseArrow, radiusArrow, ridgeArrow, sideArrow, thicknessArrow, wedgeArrow } from './arrows'
 import { dormerFootprints, dormerParts, fittedDormers } from './dormers'
 import { fitDormer, newDormer } from './dormerEdit'
-import { edgeSupports } from './edgeSupports'
+import { edgeSupports, pitchedEdgeFaces } from './edgeSupports'
 import { defaultBeams, flatCeilingRooms } from './roofCeiling'
 import { isPitched, reachFromOutline, roofCutPieces, roofGeometry } from './roofGeometry'
 import { raisedRuns } from './raised'
@@ -126,8 +126,9 @@ function record(c: Case, variant: Variant): Record<string, unknown> {
   const { doc, roof, supports } = build(c, variant)
   const top = levelTop(doc, roof.levelId)
   const raised = raisedRuns(doc, roof)
-  const holes = dormerFootprints(roof)
-  const drawn = roofGeometry(roof, top, false, supports, raised, holes)
+  const faces = pitchedEdgeFaces(doc, roof)
+  const holes = dormerFootprints(roof, faces)
+  const drawn = roofGeometry(roof, top, false, supports, raised, holes, faces)
   const xs = c.nodes.map((p) => p.x)
   const zs = c.nodes.map((p) => p.z)
   const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
@@ -140,14 +141,14 @@ function record(c: Case, variant: Variant): Record<string, unknown> {
   const midX = (minX + maxX) / 2
   const midZ = (minZ + maxZ) / 2
   const base = top + roof.baseOffset
-  const fitted = roof.dormers?.length ? fittedDormers(roof, top) : []
+  const fitted = roof.dormers?.length ? fittedDormers(roof, top, faces) : []
   const toRoof = Object.values(doc.walls).filter((w) => w.toRoof)
   return round({
     supports,
     raised,
     holes,
     geometry: Array.from(drawn.getAttribute('position').array),
-    cutPieces: roofCutPieces(roof, drawn, top, raised, holes).map((piece) => ({
+    cutPieces: roofCutPieces(roof, drawn, top, raised, holes, faces).map((piece) => ({
       positions: Array.from(piece.solid.getAttribute('position').array),
       faceGroup: piece.faceGroup,
       hiddenGroup: piece.hiddenGroup ?? null,

@@ -5,6 +5,7 @@
 import { WALL_HEIGHT } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
 import type { Dormer, RoofShape, Vec2 } from '../../core/types'
+import type { EdgeFace } from './edgeSupports'
 import { planeOf, type SlopeFace } from './pitched'
 import { roofPlaneFaces } from './roofGeometry'
 
@@ -52,8 +53,8 @@ export function planeFaces(faces: readonly SlopeFace[] | null): RoofFace[] {
   return [...byPlane.values()]
 }
 
-/** The roof's plane faces in the house, on a level whose top is `top`. */
-export const roofFaces = (roof: RoofShape, top = WALL_HEIGHT): RoofFace[] => planeFaces(roofPlaneFaces(roof, top))
+/** The roof's plane faces in the house, on a level whose top is `top`; R2: on the walls' faces (pitchedEdgeFaces) when given. */
+export const roofFaces = (roof: RoofShape, top = WALL_HEIGHT, faces?: readonly EdgeFace[]): RoofFace[] => planeFaces(roofPlaneFaces(roof, top, faces))
 
 function segmentGap(p: Vec2, a: Vec2, b: Vec2): number {
   const d = sub(b, a)
@@ -201,9 +202,9 @@ export function fittedDormer(faces: readonly RoofFace[], dormer: Dormer, others:
 }
 
 /** The roof's dormers that fit, in order, each with its shape; one overlapping a dormer before it does not. */
-export function fittedDormers(roof: RoofShape, top = WALL_HEIGHT): { dormer: Dormer; shape: DormerShape }[] {
+export function fittedDormers(roof: RoofShape, top = WALL_HEIGHT, walls?: readonly EdgeFace[]): { dormer: Dormer; shape: DormerShape }[] {
   if (!roof.dormers?.length) return []
-  const faces = roofFaces(roof, top)
+  const faces = roofFaces(roof, top, walls)
   const kept: { dormer: Dormer; shape: DormerShape }[] = []
   for (const dormer of roof.dormers) {
     const shape = fittedDormer(
@@ -217,12 +218,12 @@ export function fittedDormers(roof: RoofShape, top = WALL_HEIGHT): { dormer: Dor
 }
 
 /** The footprints of the roof's dormers that fit: what is taken out of its slopes. */
-export const dormerFootprints = (roof: RoofShape): Vec2[][] => fittedDormers(roof).map(({ shape }) => shape.footprint)
+export const dormerFootprints = (roof: RoofShape, faces?: readonly EdgeFace[]): Vec2[][] => fittedDormers(roof, WALL_HEIGHT, faces).map(({ shape }) => shape.footprint)
 
 /** The roof with only the dormers that fit, and how many it lost; the very roof when it lost none. */
-export function withFittingDormers(roof: RoofShape): { roof: RoofShape; removed: number } {
+export function withFittingDormers(roof: RoofShape, faces?: readonly EdgeFace[]): { roof: RoofShape; removed: number } {
   if (!roof.dormers?.length) return { roof, removed: 0 }
-  const kept = fittedDormers(roof).map(({ dormer }) => dormer)
+  const kept = fittedDormers(roof, WALL_HEIGHT, faces).map(({ dormer }) => dormer)
   const removed = roof.dormers.length - kept.length
   if (!removed) return { roof, removed: 0 }
   const rest = { ...roof }

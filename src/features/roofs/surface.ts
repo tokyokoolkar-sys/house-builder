@@ -1,14 +1,15 @@
 // Where a roof's surfaces are straight above a plan point: the upper surface and the underside. "Up to roof" walls,
 // the walker and Measure read these. Each style's numbers come from the same functions roofGeometry builds it with
-// (the level top, the base offset, the gable frame and profile, the edge supports), so the two cannot drift apart.
+// (the level top, the base offset, the gable frame and profile, the edge supports), so the two cannot drift apart. R2: a
+// pitched roof is read off its face outline, from the walls under its edges (pitchedEdgeFaces), as RoofMeshes builds it.
 import { hasLevelAbove, levelTop } from '../../core/levels'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
-import { edgeSupports } from './edgeSupports'
-import { circleOf, offsetOutline } from './outline'
+import { edgeSupports, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import { circleOf, faceOutline, offsetOutline } from './outline'
 import { faceTop } from './pitched'
-import { drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
+import { coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
 import { faceUnder, roofFaces, type RoofFace } from './dormers'
 
 /** Metres above the ground: the roof's upper surface and its underside, straight above a point. */
@@ -32,7 +33,7 @@ export function roofSurfaceAt(doc: HouseDoc, roof: RoofShape, p: Vec2): RoofSurf
  * two planes each, below and above the break. Dormers are not faces: they stand on them.
  */
 export function roofFaceAt(doc: HouseDoc, roof: RoofShape, p: Vec2): RoofFace | null {
-  return faceUnder(roofFaces(roof, levelTop(doc, roof.levelId)), p)
+  return faceUnder(roofFaces(roof, levelTop(doc, roof.levelId), pitchedFaces(doc, roof)), p)
 }
 
 /**
@@ -42,13 +43,24 @@ export function roofFaceAt(doc: HouseDoc, roof: RoofShape, p: Vec2): RoofFace | 
 export function roofSurfaces(doc: HouseDoc, roof: RoofShape): (p: Vec2) => RoofSurface | null {
   const base = levelTop(doc, roof.levelId) + roof.baseOffset
   const style = drawnStyle(roof)
-  if (style === 'cone') return (p) => coneSurface(roof, base, p)
-  if (style === 'gable') return (p) => gableSurface(roof, base, p)
-  if (style !== 'flat') {
-    const pieces = pitchedPiecesOf(roof, levelTop(doc, roof.levelId))
-    return (p) => pitchedSurface(pieces, p)
+  if (style === 'flat') return (p) => flatSurface(doc, roof, base, p)
+  const faces = pitchedEdgeFaces(doc, roof)
+  if (style === 'cone') return (p) => coneSurface(roof, base, p, faces)
+  if (style === 'gable') {
+    const onFaces = onFaceOutline(roof, faces)
+    return (p) => gableSurface(onFaces, base, p)
   }
-  return (p) => flatSurface(doc, roof, base, p)
+  const pieces = pitchedPiecesOf(roof, levelTop(doc, roof.levelId), faces)
+  return (p) => pitchedSurface(pieces, p)
+}
+
+/** The faces of the walls under a pitched roof's edges; none for a flat roof, which reads edgeSupports instead. */
+const pitchedFaces = (doc: HouseDoc, roof: RoofShape): EdgeFace[] | undefined => (drawnStyle(roof) === 'flat' ? undefined : pitchedEdgeFaces(doc, roof))
+
+/** A gable as built on its face outline (SPEC R2 rule P1): the very roof when no edge moves. */
+function onFaceOutline(roof: RoofShape, faces?: readonly EdgeFace[]): RoofShape {
+  const nodes = faceOutline(roof.nodes, faces)
+  return nodes === roof.nodes ? roof : { ...roof, nodes }
 }
 
 /** A shed, butterfly or hip: the slope face over the point, its top on the face's plane and its underside `drop` below. */
@@ -72,6 +84,7 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
   const style = drawnStyle(roof)
   const base = levelTop(doc, roof.levelId) + roof.baseOffset
   const found = [0, 1]
+  const faces = pitchedFaces(doc, roof)
   const d = { x: b.x - a.x, z: b.z - a.z }
   const cross = (u: Vec2, v: Vec2) => u.x * v.z - u.z * v.x
   // Where the line crosses a side of a face, or a straight line `normal·x = value`.
@@ -89,9 +102,10 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
     if (da !== db) found.push(da / (da - db))
   }
   if (style === 'gable') {
-    const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+    const nodes = faceOutline(roof.nodes, faces)
+    const frame = gableFrame(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
     const { centre, axis, across, halfAlong, halfAcross } = frame
-    const sides = gableOverhangs(roof.nodes, frame, roof.overhangs)
+    const sides = gableOverhangs(nodes, frame, roof.overhangs)
     const { ridgeAcross, ridgeHeight } = gableProfile(halfAcross, roof.pitchDeg, roof.pitchDegB)
     const sections = [
       slopeSection(-1, roof.pitchDeg, halfAcross + reachFromOutline(sides.eaves[0]), ridgeAcross, base + ridgeHeight),
@@ -118,7 +132,7 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
   } else if (style === 'cone') {
     const circle = circleOf(roof.nodes, roof.bulges)
     if (circle) {
-      const radius = circle.radius + reachFromOutline(Math.max(...roof.overhangs))
+      const radius = circle.radius + reachFromOutline(Math.max(...roof.overhangs), coneSupport(faces))
       const f = { x: a.x - circle.center.x, z: a.z - circle.center.z }
       const [qa, qb, qc] = [d.x * d.x + d.z * d.z, 2 * (f.x * d.x + f.z * d.z), f.x * f.x + f.z * f.z - radius * radius]
       const disc = qb * qb - 4 * qa * qc
@@ -126,7 +140,7 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
       // The cone's underside is its flat base disc: nothing bends inside it.
     }
   } else if (style !== 'flat') {
-    for (const face of pitchedPiecesOf(roof, levelTop(doc, roof.levelId))?.faces ?? []) {
+    for (const face of pitchedPiecesOf(roof, levelTop(doc, roof.levelId), faces)?.faces ?? []) {
       face.polygon.forEach((p, i) => side(p, face.polygon[(i + 1) % face.polygon.length]))
     }
   }
@@ -213,10 +227,10 @@ function sectionSpan(section: [number, number][], across: number): [number, numb
 }
 
 /** A cone: its apex over the centre, falling to the outline's circle at the base; its underside is the base disc. */
-function coneSurface(roof: RoofShape, base: number, p: Vec2): RoofSurface | null {
+function coneSurface(roof: RoofShape, base: number, p: Vec2, faces?: readonly EdgeFace[]): RoofSurface | null {
   const circle = circleOf(roof.nodes, roof.bulges)
   if (!circle) return null
-  const radius = circle.radius + reachFromOutline(Math.max(...roof.overhangs))
+  const radius = circle.radius + reachFromOutline(Math.max(...roof.overhangs), coneSupport(faces))
   const height = radius * Math.tan((roof.pitchDeg * Math.PI) / 180)
   const distance = Math.hypot(p.x - circle.center.x, p.z - circle.center.z)
   if (distance > radius) return null
