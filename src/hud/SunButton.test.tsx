@@ -52,6 +52,6 @@ describe('the Sun popover', () => {
     expect(markup).toMatch(/aria-label="Time of day" min="0" max="24" step="0.25"/)
     expect(markup).toMatch(/aria-label="Day of the year" min="1" max="365" step="1"/)
     expect(markup).toMatch(/aria-label="Latitude" min="-66" max="66" value="35"/)
-    expect(markup).toMatch(/aria-label="North" min="0" max="359" value="0"/)
+    expect(markup).toMatch(/aria-label="North" value="0"/)
   })
 })

@@ -4,6 +4,7 @@
 // of sessionStorage over one localStorage.
 import { create } from 'zustand'
 import { STORAGE_KEY, UNREADABLE_STORAGE_KEY } from './constants'
+import { clipGraphemes } from './graphemes'
 
 export const PROJECTS_KEY = 'house-builder:projects'
 /** In sessionStorage: the project this tab has open, so a reload reopens it (P3). */
@@ -57,7 +58,7 @@ function readRow(value: unknown): ProjectRow | null {
   if (typeof id !== 'string' || !ID_PATTERN.test(id)) return null
   if (typeof key !== 'string' || key !== projectKey(id)) return null
   if (typeof name !== 'string' || name.trim() === '') return null
-  return { id, name: name.slice(0, PROJECT_NAME_MAX), key, changed: typeof changed === 'number' && Number.isFinite(changed) ? changed : 0 }
+  return { id, name: clipGraphemes(name, PROJECT_NAME_MAX), key, changed: typeof changed === 'number' && Number.isFinite(changed) ? changed : 0 }
 }
 
 /** A stored index as an object, or null when it is missing or not a JSON object. */
@@ -157,7 +158,7 @@ export function startingProject(index: ProjectIndex, sessionId: string | null): 
 
 /** A name as typed, trimmed and cut to length; null when nothing is left. */
 export function cleanName(name: string): string | null {
-  const trimmed = name.trim().slice(0, PROJECT_NAME_MAX)
+  const trimmed = clipGraphemes(name.trim(), PROJECT_NAME_MAX)
   return trimmed === '' ? null : trimmed
 }
 

@@ -9,7 +9,7 @@ import type { Furniture, Vec2 } from '../../core/types'
 import { useView } from '../../core/view'
 import { furnitureGeometry } from './furnitureGeometry'
 import { useFurnitureGhost } from './furnitureGhostStore'
-import { furnitureLift, furnitureYaw } from './furniturePose'
+import { drawnHeight, furnitureLift, furnitureYaw } from './furniturePose'
 
 
 const noRaycast = () => null
@@ -20,6 +20,7 @@ function GhostMesh({ ghost, pointer }: { ghost: Furniture; pointer: RefObject<Ve
   const mesh = useRef<Mesh>(null)
   const place = useLevelPlace(ghost.levelId)
   const lift = useView((view) => furnitureLift(view, ghost))
+  const bodyHeight = useView((view) => drawnHeight(view, ghost))
   // The ground pointer forgets the point when the pointer leaves the lot; the ghost goes with it.
   useFrame(() => {
     if (mesh.current) mesh.current.visible = pointer.current !== null
@@ -29,7 +30,7 @@ function GhostMesh({ ghost, pointer }: { ghost: Furniture; pointer: RefObject<Ve
       ref={mesh}
       position={[ghost.at.x, place.base + lift, ghost.at.z]}
       rotation={[0, furnitureYaw(ghost), 0]}
-      geometry={furnitureGeometry(ghost)}
+      geometry={furnitureGeometry({ ...ghost, height: bodyHeight })}
       material={ghostMaterial}
       raycast={noRaycast}
       renderOrder={1}

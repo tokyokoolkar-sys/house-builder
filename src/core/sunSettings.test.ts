@@ -67,15 +67,30 @@ describe('the site fields', () => {
     expect(useHouse.getState().doc.site).toEqual(DEFAULT_SITE)
   })
 
-  it('clamp latitude to ±66 and north to 0..359', () => {
+  it('clamp latitude to ±66', () => {
     commitSite('latitude', 80)
     expect(useHouse.getState().doc.site.latitude).toBe(66)
     commitSite('latitude', -90)
     expect(useHouse.getState().doc.site.latitude).toBe(-66)
-    commitSite('north', 400)
-    expect(useHouse.getState().doc.site.north).toBe(359)
-    commitSite('north', -5)
+  })
+
+  it('wrap north into [0, 360): 360 is 0, 365 is 5, -10 is 350, 359 stays', () => {
+    commitSite('north', 360)
     expect(useHouse.getState().doc.site.north).toBe(0)
+    commitSite('north', 365)
+    expect(useHouse.getState().doc.site.north).toBe(5)
+    commitSite('north', -10)
+    expect(useHouse.getState().doc.site.north).toBe(350)
+    commitSite('north', 359)
+    expect(useHouse.getState().doc.site.north).toBe(359)
+  })
+
+  it('wraps a north step past 359 to 0 and below 0 to 359', () => {
+    commitSite('north', 359)
+    commitSite('north', 359 + 1)
+    expect(useHouse.getState().doc.site.north).toBe(0)
+    commitSite('north', 0 - 1)
+    expect(useHouse.getState().doc.site.north).toBe(359)
   })
 
   it('change nothing for a value that is not a number, or the same value', () => {

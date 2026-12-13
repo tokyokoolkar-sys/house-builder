@@ -7,6 +7,7 @@ import { isPaletteColor, resolveColor, type FinishFamily } from '../core/finishe
 import { useHouse } from '../core/store'
 import type { ColorRef } from '../core/types'
 import { finishThumbnail } from '../features/finishes/thumbnails'
+import { customChipKey } from './chipKey'
 import { OptionButton, OptionGroup } from './controls'
 import { kindLabel } from './finishLabels'
 import './finish.css'
@@ -89,9 +90,9 @@ export function ColourRow({ color, customs, onColor }: ColourRowProps) {
   // A colour in neither list (a migrated cream frame) is shown as one more chip, first among the customs.
   const extra = customs && !isPaletteColor(color) && !customs.includes(color) ? [color] : []
   const custom = [...extra, ...(customs ?? [])]
-  const chip = (value: ColorRef, hex: string) => (
+  const chip = (key: string, value: ColorRef, hex: string) => (
     <button
-      key={value}
+      key={key}
       type="button"
       className="finish-chip"
       style={{ background: hex }}
@@ -104,8 +105,8 @@ export function ColourRow({ color, customs, onColor }: ColourRowProps) {
   return (
     <OptionGroup label="Colour">
       <div className="finish-chips">
-        {PALETTE_COLORS.map((name) => chip(name, PALETTE_HEX[name]))}
-        {custom.map((hex) => chip(hex as ColorRef, hex))}
+        {PALETTE_COLORS.map((name) => chip(name, name, PALETTE_HEX[name]))}
+        {custom.map((hex, index) => chip(customChipKey(hex, index), hex as ColorRef, hex))}
         {customs ? <CustomButton color={color} onColor={onColor} /> : null}
       </div>
     </OptionGroup>

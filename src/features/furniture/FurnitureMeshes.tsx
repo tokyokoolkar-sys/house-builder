@@ -19,7 +19,7 @@ import { pieceRaycast } from './furniturePick'
 import { isPlant, PLANT_MATERIAL } from './plants'
 import { defaultFurnitureFinish, isLightKind } from './furnitureKinds'
 import { LIGHT_MATERIAL } from './lights'
-import { furnitureLift, furnitureYaw } from './furniturePose'
+import { drawnHeight, furnitureLift, furnitureYaw } from './furniturePose'
 import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
@@ -33,6 +33,8 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const place = useLevelPlace(piece.levelId)
   // The platform under its centre, as the house is shown (a platform's copy holds a piece's copy).
   const lift = useView((view) => furnitureLift(view, drawn))
+  // v26: a pendant drawn shorter than stored when its level is too low for it (drawnHeight).
+  const bodyHeight = useView((view) => drawnHeight(view, drawn))
   const tool = useUI((s) => s.tool)
   const selected = useUI((s) => s.selection?.kind === 'furniture' && s.selection.id === piece.id)
   const hidden = useIsHidden('furniture', piece)
@@ -43,7 +45,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const measuring = tool === 'measure' && place.relation !== 'above'
   // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece; v19: a plant by
   // its drawn mesh, so its canopy does not take every click under it.
-  const pickBody = useMemo(() => pieceRaycast(drawn), [drawn.kind, drawn.width, drawn.depth, drawn.height]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pickBody = useMemo(() => pieceRaycast({ ...drawn, height: bodyHeight }), [drawn.kind, drawn.width, drawn.depth, bodyHeight]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > clickSlop()) return
@@ -77,7 +79,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
       rotation={[0, furnitureYaw(drawn), 0]}
       // three.js draws a mesh scaled by -1 with its faces' winding turned, so its outside stays outside.
       scale={[drawn.mirrored ? -1 : 1, 1, 1]}
-      geometry={furnitureGeometry(drawn)}
+      geometry={furnitureGeometry({ ...drawn, height: bodyHeight })}
       material={glows ? [body, LIGHT_MATERIAL] : body}
       castShadow
       receiveShadow

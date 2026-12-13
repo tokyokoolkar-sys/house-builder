@@ -5,7 +5,7 @@ import { isHidden } from '../../core/lockFlags'
 import type { FurnitureKind, HouseDoc, Id } from '../../core/types'
 import { litCentre } from '../../features/furniture/geometry/kinds'
 import { isLightKind } from '../../features/furniture/furnitureKinds'
-import { furnitureLift, furniturePoint } from '../../features/furniture/furniturePose'
+import { drawnHeight, furnitureLift, furniturePoint } from '../../features/furniture/furniturePose'
 
 /** a fixture that has no light keeps losing to one that has, unless this much nearer the focus, metres */
 export const LIGHT_HYSTERESIS = 1
@@ -71,7 +71,8 @@ export function shownFixtures(view: HouseDoc, activeLevelId: Id): Fixture[] {
   for (const piece of Object.values(view.furniture)) {
     if (!isLightKind(piece.kind) || isHidden(view, 'furniture', piece) || levelIndex(view, piece.levelId) < 0) continue
     if (levelRelation(view, piece.levelId, activeLevelId) === 'above') continue
-    const centre = litCentre(piece)
+    // v26: a pendant's light sits in the drop as drawn, which a short level shortens.
+    const centre = litCentre({ ...piece, height: drawnHeight(view, piece) })
     if (!centre) continue
     // The light's place in the piece's frame as drawn: a mirrored piece's x is flipped.
     const plan = furniturePoint(piece, { x: piece.mirrored ? -centre.x : centre.x, z: centre.z })

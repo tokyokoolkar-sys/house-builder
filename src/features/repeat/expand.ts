@@ -6,12 +6,18 @@ import { cellStep, copyCells, HOUSE_COPY_MAX, stepLength } from './caps'
 import type { Column, FreeShape, Furniture, HouseDoc, Id, Opening, Railing, Repeat, Step3, Vec2, Wall } from '../../core/types'
 import { virtualId } from '../../core/virtual'
 import { PLATFORM_HEIGHT_MAX } from '../../core/constants'
-import { bottomOf, levelHeight, wallTop } from '../../core/levels'
+import { bottomOf, levelBase, levelHeight, wallTop } from '../../core/levels'
+import { hangsFromCeiling } from '../furniture/furnitureKinds'
 import { putBase } from '../../core/standing'
 
 /** float noise in a sum of heights */
 const SLACK = 1e-6
 const tidy = (v: number) => Math.round(v * 1e6) / 1e6 + 0
+
+/** v26: the level whose floor stands at `height` metres above the ground, or null when no level's floor is there. */
+function levelWithBase(doc: HouseDoc, height: number): Id | null {
+  return doc.levels.find((level) => Math.abs(levelBase(doc, level.id) - height) < SLACK)?.id ?? null
+}
 
 /**
  * v13 (SPEC rule 14): where a wall's copy `rise` metres up stands, or null when it may not: past 1.2 m above its
@@ -144,6 +150,13 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
             if (!piece) break
             const copy: Furniture = { ...structuredClone(piece), id: copyId(id), at: moved(piece.at, step) }
             putBase(copy, (piece.base ?? 0) + step.y)
+            // v26: a ceiling fixture hangs from the ceiling of the level it stands on, so a copy stepped onto another
+            // level's floor is that level's, and hangs from its ceiling (its base is not used by a ceiling fixture).
+            const onto = hangsFromCeiling(piece.kind) ? levelWithBase(doc, levelBase(doc, piece.levelId) + step.y) : null
+            if (onto) {
+              copy.levelId = onto
+              delete copy.base
+            }
             view.furniture[copy.id] = copy
             budget -= 1
             break
