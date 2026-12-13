@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { copyText, duplicate, levelMap, parseClip, pasteText, rememberCopy, selectAll } from './clipboard'
+import { useHeldGlass } from '../features/openings/heldGlass'
+import { placeOpeningAt } from '../features/openings/placeOpening'
 import { emptyDoc } from './doc'
 import { extractGroup } from './group'
 import { cancelPlacing, usePlacing } from './groupActions'
@@ -186,5 +188,53 @@ describe('select all', () => {
   it('takes every level and the finished rooms, but not openings', () => {
     selectAll()
     expect(useUI.getState().selected).toEqual([...group, { kind: 'room', id: 'r', levelId: 'ground', at: { x: 1, z: 1 } }])
+  })
+})
+
+describe("a lone window's glazing (v25)", () => {
+  // The door of the house, made a glass window on the lower wall, with the glazing given.
+  const windowWith = (glazing?: Opening['glazing']): HouseDoc => {
+    const doc = house()
+    doc.openings.d = { ...door, fill: 'glass', sill: 0, width: 1, height: 1.5, ...(glazing && { glazing }) }
+    return doc
+  }
+  // Copy the opening, paste it, and place it on the upper wall: the placed opening is returned.
+  const pastedOn = (doc: HouseDoc) => {
+    useHouse.getState().load(doc)
+    pasteText(copyText(doc, [{ kind: 'opening', id: 'd' }])!.text)
+    placeOpeningAt('up', 1)
+    return Object.values(useHouse.getState().doc.openings).find((o) => o.wallId === 'up')
+  }
+
+  it('is carried from the copy to the placed window', () => {
+    const { text } = copyText(windowWith('fixed'), [{ kind: 'opening', id: 'd' }])!
+    expect(JSON.parse(text).opening.glazing).toBe('fixed')
+    expect(pastedOn(windowWith('fixed'))?.glazing).toBe('fixed')
+  })
+
+  it('is not written when the copied window has none, and the placed one has none', () => {
+    const { text } = copyText(windowWith(), [{ kind: 'opening', id: 'd' }])!
+    expect(JSON.parse(text).opening).not.toHaveProperty('glazing')
+    expect(pastedOn(windowWith())).not.toHaveProperty('glazing')
+  })
+
+  it('is not held for a door', () => {
+    useHouse.getState().load(house())
+    pasteText(copyText({ ...house(), openings: { d: { ...door, glazing: 'fixed' } } }, [{ kind: 'opening', id: 'd' }])!.text)
+    expect(useHeldGlass.getState().glazing).toBeNull()
+    expect(pastedOn({ ...house(), openings: { d: { ...door, glazing: 'fixed' } } })).not.toHaveProperty('glazing')
+  })
+
+  it('goes when the tool is left', () => {
+    pasteText(copyText(windowWith('fixed'), [{ kind: 'opening', id: 'd' }])!.text)
+    expect(useHeldGlass.getState().glazing).toBe('fixed')
+    useUI.setState({ tool: 'select' })
+    expect(useHeldGlass.getState().glazing).toBeNull()
+  })
+
+  it('goes with a new copy', () => {
+    pasteText(copyText(windowWith('fixed'), [{ kind: 'opening', id: 'd' }])!.text)
+    copyText(house(), [{ kind: 'opening', id: 'd' }])
+    expect(useHeldGlass.getState().glazing).toBeNull()
   })
 })

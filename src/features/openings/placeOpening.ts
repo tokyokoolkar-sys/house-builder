@@ -32,6 +32,8 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   const offset = snapOffset(along, wallLength(wall))
   // A pasted window's glass comes with it (SPEC v21 rule U2b); any other window starts at the default.
   const held = useHeldGlass.getState().glass
+  // v25: and its glazing, on glass only (SPEC V9).
+  const heldGlazing = useHeldGlass.getState().glazing
   // Invalid spots show red as the ghost, and a click there does nothing.
   if (specProblem(doc, wallId, openingSpec, offset)) return
   const id = crypto.randomUUID()
@@ -44,6 +46,7 @@ export function placeOpeningAt(wallId: Id, along: number): void {
       ...(openingDepth && { depth: openingDepth }),
       ...structuredClone(openingSpec),
       ...(held && openingSpec.fill === 'glass' ? { glass: structuredClone(held) } : {}),
+      ...(heldGlazing && openingSpec.fill === 'glass' ? { glazing: heldGlazing } : {}),
       frame: DEFAULT_FINISH.frame(openingSpec.style),
       leaf: DEFAULT_FINISH.leaf(),
     }
