@@ -151,3 +151,4 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - Plan with New chosen matches Plan with Classic chosen (within 2).
 - A 0.3 m window with 12 x 6 panes draws exactly what 4 x 6 draws; buttons 5-12 are disabled. Arch and round openings at 12 x 6: no console errors.
 - End list (visual, the user's): New's brightness against Classic; the grain on the sky; the time of day cannot be changed in View mode; the North field clamps at 359 rather than wrapping; lot pegs cast no shadow in New (outside the fitted box).
+- My own edits (disclosed): `src/features/glass/tints.ts` (two constant tables, given verbatim in SPEC 21d) committed by me on main so both glass tracks import one file. For the 21d budget measurement I added a temporary `ExposeStore` line to `src/scene/Scene.tsx`, built `dist` with it, and restored the file before anything was committed (production has no module imports to reach the R3F store otherwise).
