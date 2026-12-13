@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SITE, OPENING_PRESETS } from './constants'
 import { emptyDoc } from './doc'
 import { DEFAULT_FINISH } from './finishes'
-import { docText, importFile, initPersistence, parseDoc } from './save'
+import { docText, importFile, initPersistence, newChallenge, newProject, parseDoc, renameOne } from './save'
+import { readIndex } from './projects'
 import { useHouse } from './store'
 import type { HouseDoc } from './types'
 import { useUI } from './ui'
@@ -907,6 +908,15 @@ function memoryStorage(initial: string | null = null) {
   }
 }
 const messages = () => useUI.getState().toasts.map((t) => t.message)
+/** Storage keyed as the browser's is: each key holds its own value (memoryStorage gives every key the same one). */
+function keyedStorage() {
+  const items = new Map<string, string>()
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: vi.fn((key: string, value: string) => void items.set(key, value)),
+    removeItem: vi.fn((key: string) => void items.delete(key)),
+  }
+}
 const addFloor = (id: string) =>
   useHouse.getState().commit('Add floor', (draft) => {
     draft.floors[id] = {
@@ -960,6 +970,38 @@ describe('persistence', () => {
     // v22: the save also notes its time in the project index; the house itself is written once.
     const houseWrites = storage.setItem.mock.calls.filter(([key]) => key === 'house-builder:doc')
     expect(houseWrites).toEqual([['house-builder:doc', docText(useHouse.getState().doc)]])
+    stop()
+  })
+
+  it('numbers challenges among themselves, and reuses the lowest number a project no longer holds', () => {
+    const storage = keyedStorage()
+    const stop = initPersistence(storage)
+    // Projects that are not challenges do not count towards a challenge's number.
+    expect(newProject()).toBe(true)
+    expect(newChallenge()).toBe(true)
+    expect(newChallenge()).toBe(true)
+    const names = () => readIndex(storage).projects.map((row) => row.name)
+    expect(names()).toEqual(['My house', 'Project 2', 'Challenge 1', 'Challenge 2'])
+    const first = readIndex(storage).projects.find((row) => row.name === 'Challenge 1')!
+    expect(renameOne(first.id, 'Porch')).toBe(true)
+    expect(newChallenge()).toBe(true)
+    expect(names().at(-1)).toBe('Challenge 1')
+    stop()
+  })
+
+  it('a storage that cannot be read: newChallenge says so and returns false, as newProject does', () => {
+    const storage = keyedStorage()
+    const stop = initPersistence(storage)
+    storage.getItem = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError')
+    }
+    expect(() => newChallenge()).not.toThrow()
+    expect(newChallenge()).toBe(false)
+    expect(messages()).toEqual(['Could not save the house in this browser'])
+    // The same toast as a new project gets from the same storage.
+    useUI.setState({ toasts: [] })
+    expect(newProject()).toBe(false)
+    expect(messages()).toEqual(['Could not save the house in this browser'])
     stop()
   })
 

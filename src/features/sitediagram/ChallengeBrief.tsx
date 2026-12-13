@@ -7,7 +7,8 @@ import { hideBrief, useBrief } from './briefStore'
 export function ChallengeBrief() {
   const open = useBrief((s) => s.open)
   const doc = useHouse((s) => s.doc)
-  if (!open) return null
+  // No street, no brief: a project that is not a challenge keeps the flag but shows nothing.
+  if (!open || !doc.site.context) return null
   const lines = briefLines(doc)
   return (
     <section className="challenge-brief level-card" aria-label="Brief" style={{ position: 'absolute', top: 'calc(var(--edge) + 120px)', left: 'var(--edge)', width: 280, maxWidth: 'calc(100% - 2 * var(--edge))', pointerEvents: 'auto', padding: 12 }}>

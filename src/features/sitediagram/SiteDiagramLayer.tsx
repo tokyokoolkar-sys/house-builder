@@ -37,7 +37,8 @@ function Diagram() {
   const doc = useHouse((s) => s.doc)
   const diagram = useMemo(() => siteDiagram(doc), [doc])
   return (
-    <group position-y={base}>
+    // scenery: the house's shadow box leaves the arrows out (sunLight's houseBounds).
+    <group position-y={base} userData={{ scenery: true }}>
       <ArrowMark arrow={diagram.north} />
       {diagram.sun.map((arrow) => (
         <ArrowMark key={`${arrow.label}:${arrow.tip.x}:${arrow.tip.z}`} arrow={arrow} />

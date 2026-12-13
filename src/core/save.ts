@@ -1518,8 +1518,19 @@ function nextName(projects: readonly ProjectRow[], base = 'Project'): string {
   }
 }
 
-/** A new project holding `doc`, opened in this tab. False (with the message) when it could not be stored. */
-function createAndOpen(name: string | null, doc: HouseDoc): boolean {
+/** A challenge's name (SPEC v23 D2): "Challenge 1", then the lowest n that no project is already called "Challenge n". */
+function nextChallengeName(projects: readonly ProjectRow[]): string {
+  for (let n = 1; ; n++) {
+    const name = `Challenge ${n}`
+    if (!projects.some((row) => row.name === name)) return name
+  }
+}
+
+/**
+ * A new project holding `doc`, opened in this tab. The name is worked out from the list of projects here, inside the
+ * guarded path, since reading storage can throw. False (with the message) when it could not be stored.
+ */
+function createAndOpen(name: (projects: readonly ProjectRow[]) => string, doc: HouseDoc): boolean {
   const run = persistence
   if (!run) return false
   if (!run.flush()) {
@@ -1527,7 +1538,7 @@ function createAndOpen(name: string | null, doc: HouseDoc): boolean {
     return false
   }
   try {
-    const row = createProject(run.storage, name ?? nextName(readIndex(run.storage).projects), docText(doc))
+    const row = createProject(run.storage, name(readIndex(run.storage).projects), docText(doc))
     run.show(row, doc)
     return true
   } catch (error) {
@@ -1538,13 +1549,13 @@ function createAndOpen(name: string | null, doc: HouseDoc): boolean {
 }
 
 /** New: an empty lot, opened in this tab. */
-export const newProject = (): boolean => createAndOpen(null, emptyDoc())
+export const newProject = (): boolean => createAndOpen(nextName, emptyDoc())
 
 /** New challenge (SPEC v23 D2): a new project with a seeded street and wind, opened here, with its brief shown. */
 export function newChallenge(): boolean {
   const run = persistence
   if (!run) return false
-  const opened = createAndOpen(nextName(readIndex(run.storage).projects, 'Challenge'), challengeDoc())
+  const opened = createAndOpen(nextChallengeName, challengeDoc())
   if (opened) showBrief()
   return opened
 }
@@ -1661,7 +1672,7 @@ export async function importFile(file: Blob): Promise<void> {
     toast('House imported')
     return
   }
-  if (createAndOpen(importName(file), doc)) toast('House imported')
+  if (createAndOpen(() => importName(file), doc)) toast('House imported')
 }
 
 /** "porch.json" gives "porch"; a file with no name, "Imported house". */
