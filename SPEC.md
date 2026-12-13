@@ -1157,6 +1157,28 @@ The user tests the visuals at the end; nothing here waits on their taste. Order:
    - Light fixtures need no save field: an unknown furniture kind already loads (drawn as a plain box), so the fixtures track adds kinds without a version.
 4. Nothing in 21a changes what any house draws in Classic: the eleven geometry fingerprints stay "same".
 
+### 21p: panes that fit
+
+P1. An opening draws at most as many panes as fit at `PANE_MIN_WIDTH = 0.07` m each: across = min(panes.across, max(1, floor(width / 0.07))), down = min(panes.down, max(1, floor(height / 0.07))). The stored panes are kept (widening the opening brings them back). The same for a dormer's window. The card's pane buttons past what fits are disabled, titled "Too narrow for more panes". Old saves never reach the cap (at most 4 across on at least 0.3 m is 0.075 m each), so the fingerprints stay "same".
+
+### 21b: materials (New only)
+
+B1. In New, every patterned finish kind gets a normal map made in code from its own pattern canvas: the canvas's luminance is the height (mortar, joints and gaps are darker, so lower), turned into a tangent-space normal map by a Sobel filter that wraps at the tile's edges. One normal map per (family, kind), never per colour; same repeat as the colour map; mipmaps and anisotropy 8. Plain kinds get none.
+B2. Each kind has a strength (`normalScale`) and, in New, its own roughness and metalness (a table in code; first values: brick 1.0, wall stone 1.2, wall wood 0.6, wall concrete 0.25, oak 0.3, tile 0.8, floor stone 1.0, floor concrete 0.25, carpet 0.3, herringbone 0.5, lawn 0.4, gravel 0.8, paving 0.9, deck 0.7, shingle 1.0, metal roof 0.8, clay tile 1.0, membrane 0.2, trim and stair wood grain 0.3; roughness in New: tile 0.35, oak and herringbone 0.55, painted trim 0.6, metal trim and stair 0.3 with metalness 0.7, metal roof 0.35 with metalness 0.6, else as Classic). The user tunes these at the end.
+B3. The shared materials stay shared: switching the look changes the cached materials in place (normal map, normal scale, roughness, metalness) and switching back restores the Classic values exactly; a material made while New is drawn is made with New's values. Thumbnails and Paint swatches stay as they are.
+B4. No parallax mapping (it needs a custom shader; it waits for the WebGPU decision).
+
+### 21c: sun and sky (New only)
+
+C1. `sunPosition(utcMs, latitude, longitude)` returns the sun's azimuth (degrees from north, toward east) and elevation, by a published algorithm (NOAA's solar equations or NREL's SPA, simplified). Tests: NREL's SPA test case (2003-10-17 12:30:30 at UTC-7, latitude 39.742476, longitude -105.1786: zenith 50.111622, azimuth 194.340241, from NREL's spa_tester.c) within 0.5 degrees; and checks that need no recalled number: at an equinox noon the elevation is 90 minus the latitude (within 0.6), at an equinox the sun rises within 2 degrees of due east, at the June solstice noon on the Tropic of Cancer the sun is within 0.6 of overhead.
+C2. The app's time is local solar time: a day of the year and an hour, in UI settings (not the doc), with longitude 0. Their defaults are the day and hour whose sun at the default site is nearest Classic's sun direction (from `SUN_AT`), within 5 degrees, so the looks compare fairly.
+C3. Plan directions: the site's `north` is the bearing of true north clockwise from plan -z (screen-up in Plan), so north is (sin n, -cos n) and east is (cos n, sin n) in (x, z). The sun light and the shadows come from the computed direction.
+C4. A "Sun" popover in the action cluster, shown only in New: hour (0 to 24) and day-of-year sliders, read-outs of the time and date, and the site's latitude and north as fields that commit to the doc ("Site", one undo step). Below the horizon the sun fades out and the sky and fill darken; the scene never goes fully black.
+C5. In New the background is a sky drawn in code that follows the sun (three's `Sky` from `three/examples/jsm/objects/Sky.js` if it looks right under the neutral tone mapping, else a gradient with a sun glow), and the same sky with a ground colour is rendered through PMREM into `scene.environment`, rebuilt when the sun moves (at most 5 times a second). Environment light is not blocked by walls: its intensity is capped, and lower in Walk.
+C6. In New the shadow camera fits the house's bounds (everything drawn, plus a margin, at least 6 m across), seen along the sun, instead of the whole lot; the map stays 2048. The soft-shadow method stays PCF unless a measured alternative is better at no more cost.
+C7. Classic keeps its fixed sun, fill, lot-sized shadows and backdrop exactly.
+C8. Budget: New (21b and 21c together) costs at most twice Classic's render work on the 40-room house, median and p95, measured with `?fps` on a production build.
+
 ### 21-carry: touch leftovers from v20
 
 5. A group slide refused at the lot's edge says why, in the same message style as other refused moves.
