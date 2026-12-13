@@ -10,6 +10,7 @@ import { useSunSettings } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
 import { GRASS, HEMI_INTENSITY, INDOOR_GROUND, SKY } from '../Lights'
 import { createEnvironmentBuilder, type EnvironmentBuilder } from './environment'
+import { LightPool } from './LightPool'
 import { ENV_INTENSITY, ENV_INTENSITY_WALK, fillShare, fitShadow, houseBounds, sunColor, sunFade, sunIntensity, type Bounds } from './sunLight'
 
 /** at most five rebuilds a second while the sun moves */
@@ -153,6 +154,8 @@ export function SunSky({ content }: { content: RefObject<Group | null> }) {
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
       />
+      {/* v21: the fixtures' lights, a fixed pool made once with New's lighting (SPEC v21 L5). */}
+      <LightPool />
     </>
   )
 }

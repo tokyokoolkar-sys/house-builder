@@ -6,6 +6,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { Plane, Vector3 } from 'three'
 import { useLevelPlace } from '../../core/levels'
+import { useLook } from '../../core/look'
 import { pickData } from '../../core/pick'
 import type { Furniture } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -16,7 +17,8 @@ import { beginFurnitureDrag, dragFurnitureTo, endFurnitureDrag, pastClickSlop, u
 import { furnitureGeometry } from './furnitureGeometry'
 import { pieceRaycast } from './furniturePick'
 import { isPlant, PLANT_MATERIAL } from './plants'
-import { defaultFurnitureFinish } from './furnitureKinds'
+import { defaultFurnitureFinish, isLightKind } from './furnitureKinds'
+import { LIGHT_MATERIAL } from './lights'
 import { furnitureLift, furnitureYaw } from './furniturePose'
 import { clickSlop } from '../../core/pointer'
 
@@ -34,6 +36,9 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const tool = useUI((s) => s.tool)
   const selected = useUI((s) => s.selection?.kind === 'furniture' && s.selection.id === piece.id)
   const hidden = useIsHidden('furniture', piece)
+  // v21: in New a fixture's lit part (its geometry's second group) glows; in Classic one material draws all of it, so it
+  // reads in its finish like any piece (SPEC v21 L4, L5).
+  const glows = useLook() === 'new' && isLightKind(drawn.kind)
   const selecting = tool === 'select' && place.relation !== 'above'
   const measuring = tool === 'measure' && place.relation !== 'above'
   // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece; v19: a plant by
@@ -64,6 +69,8 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   }
 
   if (place.relation === 'above' || hidden) return null
+  // v19: a plant's colours are its own, in its vertices (SPEC v19 rule 8).
+  const body = isPlant(drawn.kind) ? PLANT_MATERIAL : surfaceMaterial('trim', drawn.finish ?? defaultFurnitureFinish(drawn.kind))
   return (
     <mesh
       position={[drawn.at.x, place.base + lift, drawn.at.z]}
@@ -71,8 +78,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
       // three.js draws a mesh scaled by -1 with its faces' winding turned, so its outside stays outside.
       scale={[drawn.mirrored ? -1 : 1, 1, 1]}
       geometry={furnitureGeometry(drawn)}
-      // v19: a plant's colours are its own, in its vertices (SPEC v19 rule 8).
-      material={isPlant(drawn.kind) ? PLANT_MATERIAL : surfaceMaterial('trim', drawn.finish ?? defaultFurnitureFinish(drawn.kind))}
+      material={glows ? [body, LIGHT_MATERIAL] : body}
       castShadow
       receiveShadow
       raycast={selecting || measuring ? pickBody : noRaycast}

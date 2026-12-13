@@ -607,10 +607,39 @@ function v21House(): HouseDoc {
   return doc
 }
 
+/**
+ * v21 lights (SPEC v21 L9): two rooms under a flat roof, one of each light fixture. The bedroom (west) has a double bed
+ * against the west wall, a bedside table beside it with a table lamp on its top, and a ceiling light over the bed; the
+ * dining room (east) a 4-seat table with a pendant over it, a wall light on the east wall and a floor lamp in a corner.
+ * A door in the partition and a front door into the dining room.
+ */
+function v21LightsHouse(): HouseDoc {
+  let doc = emptyDoc()
+  const g = doc.levels[0].id
+  const box = rect(-4, -3, 4, 3)
+  doc = walls(doc, loop(box), g)
+  doc = walls(doc, [[{ x: 0, z: -3 }, { x: 0, z: 3 }]], g)
+  doorAt(doc, g, { x: 0, z: 2 })
+  doorAt(doc, g, { x: 2, z: 3 })
+  roof(doc, g, box, 'flat', 0)
+
+  // Bedroom: the bed's head on the west wall's inner face (x -3.925), the bedside table beside it, the lamp on its top.
+  furniture(doc, g, 'bed-double', { x: -2.925, z: 0 }, 270)
+  furniture(doc, g, 'bedside-table', { x: -3.725, z: -0.875 }, 270)
+  furniture(doc, g, 'table-lamp', { x: -3.725, z: -0.875 }, 270, { base: 0.5 })
+  furniture(doc, g, 'ceiling-light', { x: -2.4, z: 0 }, 0)
+  // Dining: the table in the middle, the pendant over it, the wall light on the east wall, the floor lamp in its corner.
+  furniture(doc, g, 'dining-table-4', { x: 2, z: 0 }, 0)
+  furniture(doc, g, 'pendant', { x: 2, z: 0 }, 0)
+  furniture(doc, g, 'wall-light', { x: 3.865, z: 0 }, 90)
+  furniture(doc, g, 'floor-lamp', { x: 3.6, z: -2.6 }, 0)
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House(), 'v21-lights': v21LightsHouse() }
 }
 
 

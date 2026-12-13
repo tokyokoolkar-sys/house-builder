@@ -7,8 +7,8 @@ describe('the v21 reference house', () => {
   const openings = Object.values(doc.openings)
   const railings = Object.values(doc.railings)
 
-  it('comes last, so the older ids stay', () => {
-    expect(Object.keys(referenceHouses()).at(-1)).toBe('v21')
+  it('comes right before v21-lights, so the older ids stay', () => {
+    expect(Object.keys(referenceHouses()).slice(-2)).toEqual(['v21', 'v21-lights'])
   })
 
   it('has a glass-block wall, clear', () => {

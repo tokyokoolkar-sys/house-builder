@@ -19,6 +19,7 @@ import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
 import { stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
+import { isMounted } from '../../features/furniture/furnitureKinds'
 import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
 import { trunkSize } from '../../features/furniture/plants'
 import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
@@ -468,6 +469,8 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     if (isHidden(view, 'furniture', piece) || levelIndex(view, piece.levelId) < 0) continue
     // v18: each piece stops the walker as its body, turned, unless it is no higher than a step; it is never stood on (rule 11).
     if (piece.height <= STEP_UP + 1e-9) continue
+    // v21: a fixture on a ceiling or a wall never stops the walker (SPEC v21 L3).
+    if (isMounted(piece.kind)) continue
     const foot = furnitureFoot(view, piece)
     // v19: a tree stops the walker by its trunk only, a square at its centre; a shrub or planter by its body (rule 8).
     const trunk = trunkSize(piece.kind)
