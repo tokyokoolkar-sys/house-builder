@@ -530,7 +530,8 @@ export function pitchedPiecesOf(roof: RoofShape, top = WALL_HEIGHT, faces?: read
   if (built.outline === roof.nodes) return piecesOn(roof, on ? { ...build, inner: built.inner } : build)
   // builtFaces has checked that the face outline carries this style, so the builder takes it.
   const pieces = piecesOn({ ...roof, nodes: built.outline }, { ...build, inner: built.inner })
-  if (!pieces) return null
+  // P8's last resort: a builder that still refuses the face outline gets the drawn nodes, as before R2.
+  if (!pieces) return piecesOn(roof, build)
   return { faces: pieces.faces, ends: pieces.ends.map((end) => ({ ...end, edge: built.drawn(end.edge) })) }
 }
 

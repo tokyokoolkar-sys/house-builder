@@ -140,7 +140,12 @@ function fallbackGeometry(roof: RoofShape, top: number, error: unknown, faces?: 
   try {
     const plain = { ...roof, style: 'hip' as const }
     delete plain.dormers
-    return roofGeometry(plain, top, false, undefined, undefined, [], faces)
+    try {
+      return roofGeometry(plain, top, false, undefined, undefined, [], faces)
+    } catch {
+      // R2 (SPEC P8): on the drawn outline, as before R2, when the wall faces cannot carry it either.
+      return roofGeometry(plain, top)
+    }
   } catch {
     return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(0), 3))
   }
