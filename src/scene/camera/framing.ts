@@ -42,7 +42,7 @@ export function orbitWidth(distance: number, fovDeg: number, aspect: number): nu
 
 /** v19: the most Plan shows across for this lot alone: PLAN_MAX_WIDTH on the 24 m lot or smaller, growing with a larger one. */
 export const lotPlanMaxWidth = (doc: HasExtent): number => PLAN_MAX_WIDTH * Math.max(1, lotSpan(doc) / LOT_DEFAULT)
-/** v23 (SPEC v23 S3): in a street Plan shows at most the extent and a little more round it (today's sum would give 600 m). */
+/** v23 (SPEC v23 S3): in a street Plan's widest view holds the extent and this share round it, both ways (today's sum would give 600 m). */
 export const STREET_PLAN_SHARE = 1.2
 
 /**

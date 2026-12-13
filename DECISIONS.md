@@ -153,3 +153,5 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - Tracks: 23a (types, save, generator, site card) first and alone; then 23b (scene) and 23c (diagram, challenge start), together only if their files are disjoint.
 - Numbers I chose for the brief (road 8 m, neighbour setbacks and sizes, 34 m extent, 120 m cap): mine, not the advisor's; the user may tune them.
 - Process note: 22b and 22c were merged without the advisor call and without a reviewer; the advisor caught it, the reviewer ran afterwards, and its findings plus a scale-click bug found in the browser are fixed in v22d.
+- (advisor, for the user, 23b) The far plane follows the street: max(250, max distance + extent diagonal + 20). Plan's widest = max(lot widest, 1.2 x extentSpan x max(1, aspect)); the 300 m view on a 60 m lot is accepted. Elevation hides neighbours.
+- (advisor, for the user, 23c) Challenges are numbered among themselves; the switch is "Sun & wind" after Image; the brief card shows only with a context.

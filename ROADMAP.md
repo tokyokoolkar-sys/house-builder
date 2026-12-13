@@ -259,7 +259,7 @@ What an architect needs to show their work: a 2D plan view with dimensions, room
 and areas, a reference image to trace over (a sketch or plot plan), and more than one
 saved project (today one house in browser storage, plus export and import).
 
-# D. Neighbourhood challenge (last; asked by the user 2026-12-12)
+# D. Neighbourhood challenge (last; asked by the user 2026-12-12) - done in v23 (2026-12-13)
 
 A challenge mode: build a house that fits its neighbourhood and its climate.
 - **Roads:** one or more streets past the lot, straight or meeting at a junction.
