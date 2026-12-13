@@ -4,7 +4,8 @@ import { DEFAULT_GLASS } from '../../core/constants'
 import { useLookStore } from '../../core/look'
 import type { Glass } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { glassCacheSize, glassMaterial, glassOf, isClearGlass, siteGlass } from './glassMaterial'
+import { glassCacheSize, glassMaterial, isClearGlass, siteGlass } from './glassMaterial'
+import { glassOfItem } from './glassModel'
 import { PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture } from './patterns'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
 
@@ -64,9 +65,9 @@ describe('glassMaterial (SPEC v21 rules R2-R4)', () => {
   })
 
   it('an opening or railing without glass has the default glass', () => {
-    expect(glassOf({})).toBe(DEFAULT_GLASS)
+    expect(glassOfItem({})).toBe(DEFAULT_GLASS)
     const own = glass({ tint: 'blue' })
-    expect(glassOf({ glass: own })).toBe(own)
+    expect(glassOfItem({ glass: own })).toBe(own)
   })
 
   it('a site keeps its Classic material in Classic, or with draw options of its own', () => {

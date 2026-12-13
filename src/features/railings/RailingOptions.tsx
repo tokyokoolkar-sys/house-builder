@@ -75,9 +75,9 @@ export function SelectedRailingOptions() {
       <KindField value={railing.kind} onChange={(kind) => editRailing(railing.id, { kind })} />
       <HeightField value={railing.height} kind={railing.kind} onChange={(height) => editRailing(railing.id, { height })} />
       {railing.kind === 'glass' ? (
-        <GlassControls key={railing.id} glass={glassOfItem(railing)} onChange={(glass) => editRailingGlass(railing.id, glass)} />
+        <GlassControls key={'glass:' + railing.id} glass={glassOfItem(railing)} onChange={(glass) => editRailingGlass(railing.id, glass)} />
       ) : null}
-      <FinishPicker key={railing.id} parts={[{ key: 'railing', label: 'Railing', part: railingPart(railing.id) }]} />
+      <FinishPicker key={'finish:' + railing.id} parts={[{ key: 'railing', label: 'Railing', part: railingPart(railing.id) }]} />
     </>
   )
 }
