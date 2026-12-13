@@ -1213,6 +1213,20 @@ As built, 21d (2026-12-13): every glass site draws `glassMaterial` in New and th
 
 U4. Reference house `v21` (last in `referenceHouses`, so older ids stay): one storey; a glass-block wall (blocks, 0.19 m, clear) with plants behind it (seen through it from the street); a bronze-tinted clear glass wall with a 6 x 3 mullion grid with the pond behind it (clear glass shows water); a ribbed window (ribs, 0.02 m); a frosted window (roughness 0.6); a raised deck with a hammered glass railing. Older reference houses do not change (fingerprints "same").
 
+### 21f: light fixtures (advisor, for the user, 2026-12-13)
+
+Measured first (dev, 40-room house, New): 8 or 16 unshadowed point lights cost nothing measurable per frame (CPU 3.4-3.6 ms, GPU 4.4-4.7 against 3.4 / 4.4 without); changing the NUMBER of lights recompiles every material (680 ms for 8, 1,110 ms for 16); changing only intensities costs 14 ms. Hence one fixed pool.
+
+L1. Five furniture kinds in a new catalogue group "Lighting": `ceiling-light` (0.3 x 0.3 x 0.08 m), `pendant` (0.35 x 0.35 x 0.6, the drop included), `wall-light` (0.15 wide, 0.12 deep, 0.25 tall, base 1.8, against a wall as the wall cabinet is), `floor-lamp` (0.4 x 0.4 x 1.6), `table-lamp` (0.3 x 0.3 x 0.5, base 0.75, tuck). No save field and no version change: the save reader already reads any kind name; older builds read these as unknown kinds, as they read any new kind.
+L2. Ceiling kinds (`ceiling-light`, `pendant`) hang from the level: their bottom is at the level's height minus their own height, worked out when drawn (in `furnitureLift`), never stored, so they follow a level-height change. The card hides their base.
+L3. Ceiling and wall kinds have no clearance zone and do not block the walker. Floor and table lamps follow the existing rules (table lamp is tuck).
+L4. Classic draws every fixture body in its finish: no glow, no light.
+L5. New: the shade, lens or bulb part glows (warm emissive) and the house's fixtures light the scene through ONE pool of `LIGHT_POOL = 8` point lights (warm #ffd2a0, decay 2, distance 6 m, no shadows), mounted once with New's lighting at scene level (never inside a furniture or level group), always `visible`; a pool light with no fixture has intensity 0. The pool never changes size, so no material recompiles when fixtures are added, removed, hidden or shown, or when the level or cutaway changes.
+L6. Assignment: the shown fixtures (not hidden, on a shown level, not cut away) nearest the orbit target (in Walk: the walker) get the pool lights, re-ranked at most every 250 ms, with hysteresis (a lit fixture keeps its light unless another is at least 1 m nearer). Fixtures beyond the pool still glow. Each kind has one intensity in a table, set so one ceiling light visibly lights its room at midnight and does not blow out in the afternoon (the orchestrator tunes it by looking).
+L7. Always on in New (no switch). Light through walls (no shadows) is bounded by the 6 m distance and goes on the user's end list.
+L8. Plan and Elevation draw Classic (no pool).
+L9. Reference house `v21-lights`, added last: a two-room house with one of each kind (pendant over a dining table, ceiling light, wall light, floor lamp, table lamp on a bedside table). The older reference houses do not change.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
