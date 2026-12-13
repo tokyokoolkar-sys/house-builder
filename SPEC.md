@@ -1597,6 +1597,7 @@ The port finishes the WebGPU trial (B4) behind `?renderer=webgpu`; WebGL stays t
 ## v28: WebGPU is the default renderer (the user's call, 2026-12-14)
 
 - Before the app's modules load, main.tsx settles the renderer: WebGPU when `navigator.gpu.requestAdapter({ featureLevel: 'compatibility' })` gives an adapter within 4 s; WebGL when there is no `navigator.gpu`, no adapter, an error, a timeout, or `?renderer=webgl` (which skips the probe). `?renderer=webgpu` no longer means anything.
-- If WebGPU's `init()` fails, the page reloads with `renderer=webgl` (other parameters kept).
+- If WebGPU's `init()` fails, or three quietly falls back to its own WebGL 2 backend (`backend.isWebGLBackend`), the page reloads with `renderer=webgl` (other parameters kept): WebGL visitors always get the proven WebGL path.
+- On WebGPU the tool-line chunk loads with the app and is drawn directly once loaded, so a page's first tool line shows as fast as on WebGL.
 - While WebGPU compiles the first scene (`compileAsync` after two frames, at most 30 s), the toast area shows "Preparing the 3D view…".
 - The WebGL path draws exactly as before when chosen.
