@@ -64,6 +64,8 @@ export const NATURAL: {
     paving: '#a89a88',
     deck: '#a97c52',
     water: '#4f8fbf',
+    // v24d draws glass properly; until then a glass floor is drawn in the tile colour
+    glass: '#e8dcc6',
   },
   roof: {
     shingle: '#9c5b3e',

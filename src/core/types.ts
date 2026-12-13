@@ -36,8 +36,8 @@ export interface Finish<K extends string> {
   color: ColorRef
 }
 export type WallFinishKind = 'plaster' | 'brick' | 'wood' | 'stone' | 'concrete'
-/** v19: the last five are ground finishes (SPEC v19 rule 5), drawn on floors on the lot */
-export type FloorFinishKind = 'oak' | 'tile' | 'stone' | 'concrete' | 'carpet' | 'herringbone' | 'lawn' | 'gravel' | 'paving' | 'deck' | 'water'
+/** v19: the last five are ground finishes (SPEC v19 rule 5), drawn on floors on the lot. v24: glass, drawn floors only (SPEC v24 F1) */
+export type FloorFinishKind = 'oak' | 'tile' | 'stone' | 'concrete' | 'carpet' | 'herringbone' | 'lawn' | 'gravel' | 'paving' | 'deck' | 'water' | 'glass'
 /** membrane is for flat roofs only */
 export type RoofFinishKind = 'shingle' | 'metal' | 'clayTile' | 'membrane'
 /** frames, door leaves, columns, railings */
@@ -167,6 +167,8 @@ export interface Glass {
   size: number
   tint: GlassTint
   roughness: number
+  /** v24 (save v19): a stack-bond block grid (SPEC v24 G1), metres: a block's width and height, and the joint between blocks; absent = the square tile of `size` */
+  block?: { w: number; h: number; joint: number }
 }
 export type GlassPattern = 'none' | 'ribs' | 'blocks' | 'hammered'
 export type GlassTint = 'clear' | 'grey' | 'bronze' | 'green' | 'blue'
@@ -574,7 +576,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 18 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context
+  version: 19 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

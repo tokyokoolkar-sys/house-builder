@@ -118,6 +118,8 @@ export const RUN_SPEED = 3
 export const STEP_UP = 0.3
 /** Walk: the body's height, for doorways and walls that start above the floor */
 export const WALKER_HEIGHT = 1.8
+/** v24 (SPEC H3): a wall whose bottom is this far above a level's floor hangs over it; the walker passes under it */
+export const HANG_HEIGHT = WALKER_HEIGHT
 
 /** Heights that keep flat things from z-fighting, lowest first. */
 export const GRID_Y = 0.005
@@ -222,6 +224,10 @@ export const GLASS_TINTS: readonly GlassTint[] = ['clear', 'grey', 'bronze', 'gr
 /** metres: a rib's width or a block's size */
 export const GLASS_SIZE_MIN = 0.005
 export const GLASS_SIZE_MAX = 0.4
+/** v24 (save v19, SPEC v24 G1): a glass block's width and height, and its joint, metres */
+export const GLASS_BLOCK_MIN = 0.02
+export const GLASS_BLOCK_MAX = 0.4
+export const GLASS_JOINT_MAX = 0.02
 export const DEFAULT_GLASS: Glass = { pattern: 'none', size: 0.03, tint: 'clear', roughness: 0 }
 
 /** v21 (save v16): the site's latitude is held to ±LATITUDE_MAX degrees */
@@ -282,6 +288,8 @@ export const FLOOR_FINISH_KINDS: readonly FloorFinishKind[] = [
 export const GROUND_FINISH_KINDS: readonly FloorFinishKind[] = ['lawn', 'gravel', 'paving', 'deck', 'water']
 /** every floor kind a save may name */
 export const ALL_FLOOR_FINISH_KINDS: readonly FloorFinishKind[] = [...FLOOR_FINISH_KINDS, ...GROUND_FINISH_KINDS]
+/** v24 (save v19, SPEC v24 F1): finishes only a drawn floor may take; not in the Floor tool's tiles (v24d adds them), and never a room's */
+export const GLASS_FLOOR_KINDS: readonly FloorFinishKind[] = ['glass']
 export const ROOF_FINISH_KINDS: readonly RoofFinishKind[] = ['shingle', 'metal', 'clayTile', 'membrane']
 export const TRIM_FINISH_KINDS: readonly TrimFinishKind[] = ['painted', 'wood', 'metal']
 export const STAIR_FINISH_KINDS: readonly StairFinishKind[] = ['wood', 'concrete', 'metal']

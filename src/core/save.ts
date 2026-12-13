@@ -22,6 +22,10 @@ import {
   GLASS_PATTERNS,
   GLASS_SIZE_MAX,
   GLASS_SIZE_MIN,
+  GLASS_BLOCK_MAX,
+  GLASS_BLOCK_MIN,
+  GLASS_FLOOR_KINDS,
+  GLASS_JOINT_MAX,
   GLASS_TINTS,
   LATITUDE_MAX,
   LEVEL_GAP_MIN,
@@ -75,7 +79,7 @@ import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
 import { archRise, facadeLimits } from './openingShape'
-import { bottomOf, levelAbove, levelBase, stackTop, stairClimb } from './levels'
+import { bottomOf, levelAbove, levelBase, stackTop, stairClimb, wallBaseMax } from './levels'
 import { emptyDoc } from './doc'
 import {
   cleanName,
@@ -200,6 +204,19 @@ function shownFlags(f: Fields, path: string, version: number): { hidden?: true; 
   if (version < 10) return {}
   const flag = (value: unknown, where: string): true | undefined => (optional(value, (v) => boolean(v, where)) ? true : undefined)
   return defined({ hidden: flag(f.hidden, `${path}.hidden`), locked: flag(f.locked, `${path}.locked`) })
+}
+
+/**
+ * v24 (save v19, SPEC H2): a wall's bottom, from v9 on. A base above its level's bound (the level's height less
+ * LOW_WALL_MIN) is pulled in to the bound, as railings are; a negative one is refused. 0 is never stored.
+ */
+function wallBase(value: unknown, path: string, wall: Pick<Wall, 'levelId'>, levels: readonly Level[]): number | undefined {
+  if (value === undefined) return undefined
+  const base = number(value, path)
+  const max = wallBaseMax({ levels: [...levels] }, wall)
+  if (base < 0) fail(path, `0 to ${max} metres`)
+  const pulled = Math.min(max, base)
+  return pulled === 0 ? undefined : pulled
 }
 
 /** v13: a bottom above the floor (wall, column, stair): 0 < base <= PLATFORM_HEIGHT_MAX; 0 is never stored */
@@ -393,7 +410,7 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     const half = (read.thickness ?? WALL_THICKNESS) / 2
     if (offset !== undefined && offset !== 0) read.offset = Math.min(half, Math.max(-half, offset))
   }
-  if (context.version >= 9) Object.assign(read, defined({ base: standing(f.base, `${path}.base`) }))
+  if (context.version >= 9) Object.assign(read, defined({ base: wallBase(f.base, `${path}.base`, read, context.levels) }))
   Object.assign(read, shownFlags(f, path, context.version))
   // v15: a wall up to the roof; false or absent is left out.
   if (context.version >= 11 && optional(f.toRoof, (v) => boolean(v, `${path}.toRoof`))) read.toRoof = true
@@ -446,6 +463,9 @@ function floorBulges(value: unknown, path: string, nodes: number): number[] | un
 
 /** v19: the ground finishes are read from v15 only. */
 const floorKinds = (version: number): readonly FloorFinishKind[] => (version >= 15 ? ALL_FLOOR_FINISH_KINDS : FLOOR_FINISH_KINDS)
+/** v24 (save v19, SPEC v24 F1): a drawn floor may also be glass; a room's finish is read with floorKinds and never is. */
+const drawnFloorKinds = (version: number): readonly FloorFinishKind[] =>
+  version >= 19 ? [...floorKinds(version), ...GLASS_FLOOR_KINDS] : floorKinds(version)
 
 function floor(f: Fields, id: string, path: string, context: Context): FloorShape {
   const { version } = context
@@ -458,7 +478,7 @@ function floor(f: Fields, id: string, path: string, context: Context): FloorShap
     ...(version >= 15 ? defined({ bulges: floorBulges(f.bulges, `${path}.bulges`, nodes.length) }) : {}),
     finish:
       version >= 5
-        ? finish(f.finish, floorKinds(version), `${path}.finish`)
+        ? finish(f.finish, drawnFloorKinds(version), `${path}.finish`)
         : DEFAULT_FINISH.floor(oneOf(f.material, OLD_FLOOR_MATERIALS, `${path}.material`)),
     // Before v4 every floor lay flat.
     height: platform ? floorHeight(f.height, `${path}.height`, levelId(f, path, context), version) : 0,
@@ -922,7 +942,7 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
       // A height out of range is pulled back in, as sizes are; v19: a fence's range is its own.
       height: Math.min(railingMax(kind), Math.max(RAILING_MIN, number(f.height, `${path}.height`))),
       finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
-      ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`) }) : {}),
+      ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`, version) }) : {}),
       // v19: a base past its bound (a parapet pasted onto a lower level, a level lowered under one) is pulled in to it, as
       // the height is; below 0 is still refused.
       ...defined({ base: standing(f.base === undefined ? undefined : Math.min(RAILING_BASE_MAX(levelHeight), number(f.base, `${path}.base`)), `${path}.base`, RAILING_BASE_MAX(levelHeight)) }),
@@ -1050,7 +1070,7 @@ function lot(value: unknown, version: number): Lot {
 }
 
 /** v21 (save v16): an opening's or railing's glass; absent stays absent. Its size and roughness are pulled into their limits; an unknown pattern or tint is refused. */
-function glassOf(value: unknown, path: string): Glass | undefined {
+function glassOf(value: unknown, path: string, version: number): Glass | undefined {
   return optional(value, (v) => {
     const f = object(v, path)
     return {
@@ -1058,6 +1078,20 @@ function glassOf(value: unknown, path: string): Glass | undefined {
       size: pulledIn(number(f.size, `${path}.size`), GLASS_SIZE_MIN, GLASS_SIZE_MAX),
       tint: oneOf(f.tint, GLASS_TINTS, `${path}.tint`),
       roughness: pulledIn(number(f.roughness, `${path}.roughness`), 0, 1),
+      // v24 (save v19): the block grid is read from v19 only; before it a block is ignored.
+      ...(version >= 19 ? defined({ block: blockOf(f.block, `${path}.block`) }) : {}),
+    }
+  })
+}
+
+/** v24 (save v19, SPEC v24 G1): a glass block's width and height, and its joint, pulled into their limits; absent stays absent. */
+function blockOf(value: unknown, path: string): Glass['block'] {
+  return optional(value, (v) => {
+    const b = object(v, path)
+    return {
+      w: pulledIn(number(b.w, `${path}.w`), GLASS_BLOCK_MIN, GLASS_BLOCK_MAX),
+      h: pulledIn(number(b.h, `${path}.h`), GLASS_BLOCK_MIN, GLASS_BLOCK_MAX),
+      joint: pulledIn(number(b.joint, `${path}.joint`), 0, GLASS_JOINT_MAX),
     }
   })
 }
@@ -1141,9 +1175,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 15 &&
     version !== 16 &&
     version !== 17 &&
-    version !== 18
+    version !== 18 &&
+    version !== 19
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 or 19')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1177,7 +1212,7 @@ function readDoc(value: unknown): HouseDoc {
       frame: version >= 5 ? finish(f.frame, TRIM_FINISH_KINDS, `${path}.frame`) : DEFAULT_FINISH.frame(spec.style),
       leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
       ...(version >= 8 ? defined({ depth: optional(f.depth, (v) => oneOf(v, OPENING_DEPTHS, `${path}.depth`)) }) : {}),
-      ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`) }) : {}),
+      ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`, version) }) : {}),
       ...shownFlags(f, path, version),
     }
   })
@@ -1192,7 +1227,7 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 18,
+    version: 19,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1258,7 +1293,12 @@ export function docText(doc: HouseDoc, space?: number): string {
   )
 }
 
-const sameGlass = (a: Glass, b: Glass) => a.pattern === b.pattern && a.size === b.size && a.tint === b.tint && a.roughness === b.roughness
+const sameGlass = (a: Glass, b: Glass) =>
+  a.pattern === b.pattern && a.size === b.size && a.tint === b.tint && a.roughness === b.roughness && sameBlock(a.block, b.block)
+
+/** v24: a glass with a block is not the default glass; two blocks are the same when all three numbers are. */
+const sameBlock = (a: Glass['block'], b: Glass['block']) =>
+  a === undefined || b === undefined ? a === b : a.w === b.w && a.h === b.h && a.joint === b.joint
 
 // Autosave, per project (SPEC v22 22a).
 

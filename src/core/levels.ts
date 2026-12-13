@@ -59,6 +59,15 @@ export const bottomOf = (thing: { base?: number }): number => thing.base ?? 0
 
 export const levelHeight = (doc: HouseDoc, id: Id): number => levelOf(doc, id).height
 
+/**
+ * v24 (SPEC H1): the highest a wall's bottom may stand above its level's floor: the level's height less LOW_WALL_MIN, so a
+ * wall always leaves a band of its own under it. A wall on no known level is held to the ground's.
+ */
+export function wallBaseMax(doc: Pick<HouseDoc, 'levels'>, wall: Pick<Wall, 'levelId'>): number {
+  const level = doc.levels.find((one) => one.id === wall.levelId) ?? doc.levels[0]
+  return tidy(level.height - LOW_WALL_MIN)
+}
+
 /** Metres from the lot to this level's wall tops: where the slab of the level above starts. */
 export const levelTop = (doc: HouseDoc, id: Id): number => tidy(levelBase(doc, id) + levelHeight(doc, id))
 

@@ -25,7 +25,7 @@ const siteWith = (value: unknown) => read({ ...raw(streetHouse()), site: { latit
 describe('the street context in the save (SPEC v23 X1)', () => {
   it('is version 18 and reads a house with a context back unchanged', () => {
     const doc = streetHouse()
-    expect(doc.version).toBe(18)
+    expect(doc.version).toBe(19)
     expect(read(raw(doc))).toEqual(doc)
     expect(raw(doc).site).toEqual({ latitude: 40, north: 30, context: context() })
   })
@@ -41,7 +41,7 @@ describe('the street context in the save (SPEC v23 X1)', () => {
   it('reads a version 17 file with no context, whatever its site holds', () => {
     const old = { ...raw(streetHouse()), version: 17 }
     const doc = read(old)
-    expect(doc.version).toBe(18)
+    expect(doc.version).toBe(19)
     expect(doc.site).toEqual({ latitude: 40, north: 30 })
     expect('context' in doc.site).toBe(false)
   })
