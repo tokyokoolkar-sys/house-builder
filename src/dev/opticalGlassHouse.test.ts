@@ -4,17 +4,17 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { STEP_UP } from '../core/constants'
-import { hangsOver, levelAbove, levelBase, stairClimb, wallsOnLevel, wallTop } from '../core/levels'
+import { hangsOver, levelBase, wallTop } from '../core/levels'
 import { docText, parseDoc } from '../core/save'
-import { stairDirection, stairPlan, stairPoint, type StairLocal } from '../core/stairs'
-import { wallThickness } from '../core/wallFaces'
-import type { Id, Stair, Vec2, Wall } from '../core/types'
+import type { Id, Vec2 } from '../core/types'
 import { specProblem } from '../features/openings/placement'
+import { stairEndWarnings } from '../features/stairs/stairClearance'
 import { roomArea } from '../features/rooms/roomArea'
 import { roomAt } from '../features/rooms/roomFinish'
 import { stairProblem } from '../features/stairs/stairRules'
 import type { Room } from '../features/walls/rooms'
 import { roomsFor } from '../features/walls/useRooms'
+import { stairRuns } from '../features/voids/railing'
 import { heightAt, standAt, walkWorld } from '../scene/walk/walker'
 import { referenceHouses } from './referenceHouses'
 
@@ -33,48 +33,6 @@ describe('the optical-glass reference house', () => {
     return room!
   }
   const area = (room: Room) => roomArea(room, room.wallIds.map((id) => doc.walls[id]))
-
-  /** A stair's two ends on plan: the foot (the front of its first step) and the top (the arrival edge), with the way out of each. */
-  const stairEnds = (stair: Stair): { end: 'foot' | 'top'; edge: [Vec2, Vec2]; out: Vec2 }[] => {
-    const plan = stairPlan(stair, stairClimb(doc, stair.id))
-    const half = stair.width / 2
-    const lo = Math.min(...plan.outline.map((p) => p.f))
-    const edges: { end: 'foot' | 'top'; a: StairLocal; b: StairLocal }[] = [
-      { end: 'foot', a: { f: 0, s: -half }, b: { f: 0, s: half } },
-      ...plan.arrival.map(([a, b]) => ({ end: 'top' as const, a, b })),
-    ]
-    // The way out of an end is away from the footprint: below its lowest f, or past its highest.
-    const along = stairDirection(stair.dir)
-    return edges.map(({ end, a, b }) => {
-      const sign = Math.abs(a.f - lo) < 1e-9 ? -1 : 1
-      return { end, edge: [stairPoint(stair, a), stairPoint(stair, b)], out: { x: along.x * sign, z: along.z * sign } }
-    })
-  }
-
-  /**
-   * How far the clear ground runs out from a stair end: the nearest wall body that reaches past the edge on its out side,
-   * over the edge's width, measured from the edge. A wall that crosses the edge gives 0. Walls here run along x or z.
-   */
-  const clearDepth = (walls: Wall[], [p, q]: [Vec2, Vec2], out: Vec2) => {
-    const alongX = out.x !== 0
-    const at = alongX ? p.x : p.z
-    const sideLo = Math.min(alongX ? p.z : p.x, alongX ? q.z : q.x)
-    const sideHi = Math.max(alongX ? p.z : p.x, alongX ? q.z : q.x)
-    const sign = alongX ? out.x : out.z
-    let clear = Infinity
-    for (const wall of walls) {
-      const h = wallThickness(wall) / 2
-      const [s0, s1] = alongX ? [wall.a.z, wall.b.z].sort((m, n) => m - n) : [wall.a.x, wall.b.x].sort((m, n) => m - n)
-      const [n0, n1] = alongX ? [Math.min(wall.a.x, wall.b.x), Math.max(wall.a.x, wall.b.x)] : [Math.min(wall.a.z, wall.b.z), Math.max(wall.a.z, wall.b.z)]
-      // The body: the centre line grown by half the thickness on each side.
-      const [bs0, bs1] = [s0 - h, s1 + h]
-      const [bn0, bn1] = [n0 - h, n1 + h]
-      if (!(bs0 < sideHi - 1e-9 && bs1 > sideLo + 1e-9)) continue
-      if (sign > 0 ? bn1 <= at + 1e-9 : bn0 >= at - 1e-9) continue
-      clear = Math.min(clear, sign > 0 ? Math.max(0, bn0 - at) : Math.max(0, at - bn1))
-    }
-    return clear
-  }
 
   it('comes last, so the older ids stay', () => {
     expect(Object.keys(referenceHouses()).at(-1)).toBe('optical-glass')
@@ -126,11 +84,11 @@ describe('the optical-glass reference house', () => {
   })
 
   it('closes every named space of the ground as a room, and none in the porch under the screen', () => {
-    for (const name of ['S.monadelpha garden', 'Tatami room', 'Lift', 'Hall', 'Entrance', 'Corridor', 'Hobby room', 'WC, washroom, bathroom', 'Bedroom', 'Shoe room, walk-in closet', 'Car room']) {
+    for (const name of ['S.monadelpha garden', 'Tatami room', 'Lift', 'Hall', 'Entrance', 'Corridor', 'Hobby room', 'WC, washroom, bathroom', 'Bedroom', 'Shoe room, walk-in closet', 'Car room', 'Store']) {
       labelled(ground, name)
     }
     expect(roomAt(roomsFor(doc, ground), P(21.75, 1.45))).toBeUndefined()
-    expect(roomsFor(doc, ground)).toHaveLength(11)
+    expect(roomsFor(doc, ground)).toHaveLength(12)
   })
 
   it('closes the court on level 1 as a lawn room (the screen bounds it there), and its skylight is a void under glass', () => {
@@ -180,26 +138,30 @@ describe('the optical-glass reference house', () => {
     expect(total).toBeLessThan(410)
   })
 
-  it('stacks both U stairs on one spot, 0.9 m wide, facing east, the ground one with no railing, with no problem', () => {
+  it('stacks both U stairs on one spot, 0.9 m wide, facing east, both with railings, with no problem', () => {
     const stairs = Object.values(doc.stairs)
     expect(stairs.map((s) => [s.levelId, s.kind, s.width, s.dir, s.turn, s.railing, s.at])).toEqual([
-      [ground, 'u', 0.9, 2, 'left', false, { x: -0.35, z: -3.85 }],
+      [ground, 'u', 0.9, 2, 'left', true, { x: -0.35, z: -3.85 }],
       [one, 'u', 0.9, 2, 'left', true, { x: -0.35, z: -3.85 }],
     ])
     for (const stair of stairs) expect(stairProblem(doc, stair)).toBeNull()
   })
 
-  it('leaves each stair end at least 0.6 m clear, the foot on its own level and the top on the level above', () => {
+  it('gives no stair-end warning for either stair: the shared clearance rule (V10-V15) passes both feet and tops', () => {
     const stairs = Object.values(doc.stairs)
     expect(stairs).toHaveLength(2)
-    for (const stair of stairs) {
-      const above = levelAbove(doc, stair.levelId)
-      expect(above).not.toBeNull()
-      for (const { end, edge, out } of stairEnds(stair)) {
-        const levelId = end === 'foot' ? stair.levelId : above!.id
-        expect(clearDepth(wallsOnLevel(doc, levelId), edge, out), `${stair.levelId} ${end}`).toBeGreaterThanOrEqual(0.6)
-      }
-    }
+    for (const stair of stairs) expect(stairEndWarnings(doc, stair), stair.levelId).toEqual([])
+  })
+
+  it('railings the ground stair on its free edges only: the store walls and the lift wall stop its runs, and none stands on the upper stair\'s foot', () => {
+    const stair = Object.values(doc.stairs).find((s) => s.levelId === ground)!
+    // Table coordinates, two decimals: x from the back wall, z from the entrance side.
+    const T = (p: Vec2): [number, number] => [Math.round((p.x + 11.5) * 100) / 100, Math.round((p.z + 4.45) * 100) / 100]
+    expect(stairRuns(doc, stair).map(([a, b]) => [T(a), T(b)])).toEqual([
+      [[7.73, 0.15], [7.73, 1.35]],
+      [[7.73, 1.95], [11.15, 1.95]],
+      [[11.15, 0.15], [7.73, 0.15]],
+    ])
   })
 
   it('has no opening with a problem', () => {
