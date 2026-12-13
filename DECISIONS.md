@@ -219,3 +219,13 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - The user's call: WebGPU is the default. Amends B4 ("never the default") and v27 ("stays behind ?renderer=webgpu").
 - (advisor, for the user) Fall back to the proven WebGL path, not three's WebGL 2 backend: probe for an adapter before the app loads (4 s timeout); reload on WebGL if `init()` fails; `?renderer=webgl` is the escape hatch to hand to anyone whose tablet or browser misbehaves.
 - (advisor, for the user) A "Preparing the 3D view…" notice while the first scene compiles, rather than a blank canvas.
+
+## v29 bounced light: the shipped probe grid first (2026-12-14)
+
+(advisor, for the user) Before any custom DDGI tracer, measure three r187's own `LightProbeGrid` (WebGPU) / `LightProbeGridWebGL`: baked cubemap probes, L2 SH, added as a `Light`, with ranged bakes (`start`/`count`). It is RESEARCH-B5's first step and keeps WebGL and WebGPU looking alike. A spike only: in-browser measurement in dev, nothing merged until it passes. Pass lines, written before running:
+- Leak: inside a sealed, windowless room in full sun (camera inside, New look, 14:45), the grab-grid mean with the grid on minus off is at most 2 (of 255).
+- Refresh after an edit (40-room house, probes at about 1 m): the probes near the edit are current within 1 s, baked in slices so no frame gap exceeds 50 ms.
+- Refresh on sun release: the whole grid current within 3 s, same frame-gap limit.
+- Steady cost: frame time with the grid on within 1 ms of off.
+- Look: next to a coloured wall the floor takes a measurable tint (cell chroma shift of at least 3 toward the wall's colour), and overall brightness changes by at most 10% once the ambient that the grid duplicates is reduced (the grid also sees the sky, so the hemisphere light is the first candidate to drop).
+Reading: leak and refresh pass, then build it for both renderers; leak fails, then retry with one grid per room; still failing, or refresh fails, is the recorded reason for custom DDGI, with the spike's images as its reference.
