@@ -138,3 +138,4 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - three-mesh-bvh is a new dependency: only on a spike branch; the yes/no goes on the user's end list beside the WebGPU decision.
 - B4 (advisor, for the user, 2026-12-13): the WebGPU trial is merged behind `?renderer=webgpu` and is never the default; B4 is "trial done, port not done" (WEBGPU-TRIAL.md). The port list goes on the user's end list with the WebGPU decision.
 - B6 is a measurement only (two numbers on a branch with three-mesh-bvh, never merged); B7 and B8 are not built.
+- B6 measured (2026-12-13): the GPU BVH is current again about 0.12 s after a wall move, and rays trace at about 47 million per second on the 40-room house. DDGI-on-WebGPU passes its gate on this machine; it is still not built (B6 was a measurement only), and it depends on the WebGPU decision and the three-mesh-bvh yes/no on the user's end list.

@@ -182,3 +182,9 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - The first branch-vs-main pixel capture showed up to 7 on a few centre cells; a re-capture gave 2 everywhere. Likely too few settled frames in a throttled (hidden) pane. Frame rates from a hidden pane are void (3 FPS); the pane must be shown first.
 - Chrome: the tab frozen by the probe-grid bake would not close from here; the Classic v20 baseline (`hb-classic-baseline-v20`) lives only in Chrome's storage on 5203.
 - End list: the WebGPU decision with its port list (tool lines blank the view, sky white, no selection outline, GPU meter untrusted); three-mesh-bvh yes/no.
+
+## B6 measurement (2026-12-13)
+Branch `v21-bvh` (local, never merged; three-mesh-bvh 0.10.1 installed only there; bench `src/dev/bvhBench.ts`, run with `?renderer=webgpu&bench=bvh&ref=cottage`). 40-room house: 1,096 meshes, 66,534 triangles, built-in browser pane (WebGPU, visible), two runs:
+- GPU BVH build 117-155 ms. After moving one wall (24 meshes get new geometry): reusing the unchanged geometries' trees 118-120 ms; a full rebuild 130-187 ms. The library still re-packs the top level and re-uploads every buffer (no in-place update in 0.10.1).
+- Closest-hit rays in a compute pass: 1,048,576 rays in 17-24 ms per dispatch (median 22-22.5 ms), about 47-48 million rays per second. Sanity: every ray from 1.2 m inside the rooms hits (fraction 1.0000), mean distance 1.49 m.
+- What it means for DDGI: 450 probes x 256 rays = 115,200 rays, about 2.4 ms of GPU per full refresh, so every probe could be refreshed within a frame or two after an edit, and the BVH is current again in about 0.12 s. The pass line ("every probe refreshed within about a second of an edit at 20 FPS") is met on this machine by a wide margin. Not measured: the probe shading, blending and the leak test (DDGI's visibility term), nor a weaker GPU.
