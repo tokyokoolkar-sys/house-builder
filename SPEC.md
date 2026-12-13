@@ -1187,6 +1187,8 @@ C8. Budget: New (21b and 21c together) costs at most twice Classic's render work
 
 As built: rule 5 already held (the refusal toasts "Everything must stay on the lot"; pinned by a test and checked by a real drag); rule 6 held (pinned with a stand-in document); rule 7 was not built, since that file never checked sizes; the ortho scale is pinned in `handleLook.test.ts`. Save v16 is written through one `docText` (autosave and export), which leaves the default glass and site out; the dormer's pane steppers read the new limits.
 
+As built, 21p/21b/21c (2026-12-13): panes are capped at 7 cm each (`panesShown`), and the card disables pane counts that do not fit ("Too narrow for more panes"); the dormer's fields take the same limit as their max. New's materials switch in place on the shared cached materials (normal maps made in code from each pattern), and facade screens are rebuilt when the drawn look changes. Accepted (advisor, for the user): New roughness and metalness also apply to painted and metal trim and metal stairs; the sky is three's `Sky` (its clouds are left at three's default); the Diorama's root group carries `userData.scenery` so the New sun's shadow fits the house only. The New shadow is refitted 250 ms after a doc change, an active-level change, a cutaway change or a camera-mode change. The default time is 24 March 14:45, 0.34 degrees from Classic's sun. The Backdrop's texture is made once per page.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
