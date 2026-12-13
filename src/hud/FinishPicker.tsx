@@ -85,13 +85,19 @@ function CustomButton({ color, onColor }: { color: ColorRef; onColor: (color: Co
   )
 }
 
+/**
+ * The React key of a custom chip: its position as well as its colour, so two equal custom colours (a list may hold one
+ * twice) are two keys, not a duplicate that React warns of and may mix up.
+ */
+export const customChipKey = (hex: string, index: number): string => `${hex}-${index}`
+
 export function ColourRow({ color, customs, onColor }: ColourRowProps) {
   // A colour in neither list (a migrated cream frame) is shown as one more chip, first among the customs.
   const extra = customs && !isPaletteColor(color) && !customs.includes(color) ? [color] : []
   const custom = [...extra, ...(customs ?? [])]
-  const chip = (value: ColorRef, hex: string) => (
+  const chip = (key: string, value: ColorRef, hex: string) => (
     <button
-      key={value}
+      key={key}
       type="button"
       className="finish-chip"
       style={{ background: hex }}
@@ -104,8 +110,8 @@ export function ColourRow({ color, customs, onColor }: ColourRowProps) {
   return (
     <OptionGroup label="Colour">
       <div className="finish-chips">
-        {PALETTE_COLORS.map((name) => chip(name, PALETTE_HEX[name]))}
-        {custom.map((hex) => chip(hex as ColorRef, hex))}
+        {PALETTE_COLORS.map((name) => chip(name, name, PALETTE_HEX[name]))}
+        {custom.map((hex, index) => chip(customChipKey(hex, index), hex as ColorRef, hex))}
         {customs ? <CustomButton color={color} onColor={onColor} /> : null}
       </div>
     </OptionGroup>

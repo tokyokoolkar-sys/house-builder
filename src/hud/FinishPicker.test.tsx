@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PALETTE_COLORS, WALL_FINISH_KINDS } from '../core/constants'
-import { FinishControls } from './FinishPicker'
+import { customChipKey, FinishControls } from './FinishPicker'
 
 const render = (color: `#${string}` | 'sage', customs?: string[], kind = 'plaster') =>
   renderToStaticMarkup(
@@ -38,6 +38,13 @@ describe('FinishControls', () => {
 
   it('has no Custom… button in a palette-only row', () => {
     expect(render('sage', undefined)).not.toContain('Custom…')
+  })
+
+  it('gives each custom chip its own key, so a colour listed twice is no duplicate key', () => {
+    // Two equal customs (and a current colour that is also a custom) must not share a React key.
+    const keys = ['#112233', '#112233', '#445566'].map((hex, index) => customChipKey(hex, index))
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(customChipKey('#112233', 0)).not.toBe(customChipKey('#112233', 1))
   })
 
   it('draws a plain kind as the colour alone and a thumbnail as an image over it', () => {
