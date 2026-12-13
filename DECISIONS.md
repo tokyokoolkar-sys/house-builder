@@ -207,3 +207,9 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - Scope (advisor, for the user): the four broken pieces (tool lines, sky, outline, GPU meter) plus seeing every "expected, not run" row of WEBGPU-TRIAL.md; stays behind `?renderer=webgpu`, never the default. Why: main deploys to the architect's demo, and WebGPU shows no speed gain at the display rate. Making WebGPU the default goes back to the user, with the numbers in WEBGPU-TRIAL.md.
 - No three-mesh-bvh in this round (none of the four needs it; DDGI is its own decision).
 - Same look as WebGL is the bar (ROADMAP B4): the WebGPU grain copies postprocessing's soft-light formula as it is, even where it looks odd, and the node sky's clouds stand still as WebGL's do.
+
+## User's calls before leaving (2026-12-14)
+
+- The user: make WebGPU the default renderer.
+- The user: go through the whole remaining roadmap alone (WebGPU default, then indirect light (DDGI), then caustics), the advisor deciding for the user, each verified step pushed.
+- The user: new dependencies are allowed whenever they make the work easier; three-mesh-bvh yes; Poly Haven CC0 textures and HDRI downloads yes.
