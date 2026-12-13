@@ -1264,6 +1264,11 @@ N4. Not built: opening chains, kept measurements.
 I1. One PNG or JPG per level, Plan only, under everything; opacity, move, turn, lock, hide; scaled by two clicked points and a typed distance.
 I2. Stored in IndexedDB keyed by project and level, never in the house file (no save change; exports carry no image). Downscaled to 4096 px; the texture is disposed on change and on project switch.
 
+### As built, 22c (2026-12-13)
+- An "Image" button after Dimensions (Plan only, a project open) with Choose image, Opacity, X, Z, Turn, Lock, Hide, Set scale, Remove. The picture lies 0.03 m over the level's base: over room floors (so a closed room never hides it), under outlines and everything standing. Placement changes are stored 300 ms after the last one.
+- Set scale takes the next two ground clicks; they are not exclusive (the active tool also gets them).
+- Deleting a project deletes its images; Duplicate does not copy them; Remove has no confirm.
+
 Not built (end list): print or PDF, scale bar, north arrow.
 
 ## Out of scope (v9+)

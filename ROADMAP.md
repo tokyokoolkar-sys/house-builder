@@ -253,7 +253,7 @@ wax and curtains, not facades.
 - **Real displacement:** moves the actual geometry, so needs very dense meshes; normal
   maps and POM instead.
 
-# C. Presenting the work
+# C. Presenting the work (done 2026-12-13, v22: projects, room names/areas, dimensions, reference image; print/PDF, scale bar and north arrow on the end list)
 
 What an architect needs to show their work: a 2D plan view with dimensions, room names
 and areas, a reference image to trace over (a sketch or plot plan), and more than one

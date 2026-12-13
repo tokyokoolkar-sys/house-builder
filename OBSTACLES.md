@@ -198,3 +198,8 @@ Checks after merge: 383 files, 4366 tests; typecheck, lint, build OK.
 Worker (Opus, medium). Checks in the built-in pane: the 12 reference houses fingerprint the same on main (5202) and the branch (5203) with the same in-page loop (the session's fingerprint script is not the one the old baselines came from, so both sides were measured fresh); the user's house the same (67890ad/257, from a git-ignored copy in the worktree). Plan canvas against the pre-C baseline: within 3 on five houses (labels are DOM). Naming a room through the card: one RoomLabel, no RoomFinish, round trip and autosave OK, the name drawn over the area. Not drawn outside Plan. Edit cost on the user's 48-wall house in Plan: 20 ms with Dimensions off, 32 ms on (two frames each), Orbit 15 ms.
 For the user's eye (end list): text size, the doubled chains on simple sides, the turned text on vertical chains.
 Checks after merge: typecheck, lint, all tests, build OK.
+
+## 22c reference image (2026-12-13)
+Worker (Haiku, medium). In the pane the picture sat at 0.01 m, the automatic floor's height (flicker) and under drawn floors; my own edit (disclosed) lifts it to 0.03 m. Checks: a generated PNG shows over both rooms, under walls and stair; two-point scale (16 m measured, 8 typed) halves metres-per-pixel; the placement survives a reload and the house text has no image; texture/geometry counts flat (25/18) over 20 project switches with images in both; deleting the project removes only its IndexedDB key; Plan canvas without an image matches the pre-C baseline within 2.
+End list: the opacity slider uses the browser's blue (not the HUD style); scale clicks not exclusive; large-image downscale (over 4096 px) untested in a browser.
+Checks after merge: typecheck, lint, all tests, build OK.
