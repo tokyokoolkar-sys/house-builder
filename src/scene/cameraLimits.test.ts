@@ -26,21 +26,21 @@ describe('without a context, the limits are as before', () => {
 })
 
 describe('with a context, the limits are the extent', () => {
-  it('a 120 m extent: orbit 165 m, Plan 144 m', () => {
-    expect(maxDistance(inStreet(60))).toBe(165)
+  it('a 120 m extent: orbit 180 m, Plan 144 m', () => {
+    expect(maxDistance(inStreet(60))).toBe(180)
     expect(planMaxWidth(inStreet(60))).toBe(144)
     expect(clampTarget(inStreet(60), 500, -500)).toEqual({ x: 60, z: -60 })
   })
 
   it('a 24 m lot: the 92 m extent', () => {
-    expect(maxDistance(inStreet(24))).toBe(165)
+    expect(maxDistance(inStreet(24))).toBe(180)
     expect(planMaxWidth(inStreet(24))).toBeCloseTo(110.4, 9)
     expect(clampTarget(inStreet(24), 40, -500)).toEqual({ x: 40, z: -46 })
   })
 
   it('a 10 m lot: the orbit backs off past the lot, under the cap', () => {
-    // extent 78 m: 60 x 78 / 24 = 195, held to 165
-    expect(maxDistance(inStreet(10))).toBe(165)
+    // extent 78 m: 60 x 78 / 24 = 195, held to 180
+    expect(maxDistance(inStreet(10))).toBe(180)
     expect(planMaxWidth(inStreet(10))).toBeCloseTo(93.6, 9)
   })
 })
