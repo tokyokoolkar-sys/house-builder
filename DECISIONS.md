@@ -188,3 +188,9 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - The plane lifts with the wall face (the senior measured that keeping it z-fights at 0.30 and lets the wall through at 0.40+).
 - Mixed eaves keep one pitch; the ridge moves toward the thicker wall and rises.
 - Gable end pieces take the holding wall's inner face, so they are as thick as the wall below.
+
+## R3 corners (2026-12-13)
+
+- A sharp walled corner clears the walls by the smaller overhang plus proud (advisor, for the user).
+- At a three-way junction only the two edge walls count; the third wall's end may poke past the roof (advisor, for the user).
+- The three corners already off the slab on main (85 degrees, overhangs 0.5/0.3/0; 60 degrees, overhang 1.3, both windings) stay pinned as they are (advisor, for the user).

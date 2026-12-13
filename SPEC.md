@@ -1563,3 +1563,10 @@ Design note: scratchpad `design-r2.md` (senior, on 8b660f7). Rules:
 - P7. Curved edges of a hip or mansard keep 0.075 (end list) unless the code already handles them through `onArc`.
 - P8. A face outline whose skeleton fails (or that folds over itself or turns inside out) falls back to today's roof (warnOnce); every consumer reads that same decision. Dormers are never deleted by a wall edit; a dormer that no longer fits behaves as an unfit dormer does today.
 - Must not change: with every edge's faces at {0.075, 0.075} the output is byte-identical (gableGolden, dormer snapshot, the T0 baseline); no reference house changes (all 8 pitched roofs resolve to 0.075).
+
+## R3 corners: a flat roof's sharp corner covers its walls (2026-12-13)
+
+- Where both edges at a convex flat-roof corner sharper than 90 degrees stand on walls, every point of the walls' joined corner (walls mitre out to 2 x thickness) lies at least the smaller of the two overhangs (plus the hung roof's proud) inside the roof. If the plain bevel already does that, the corner is as before; otherwise it is cut square to the bisector at the furthest wall point + that clearance (or at the pushed edges' crossing, if nearer).
+- Only the walls holding the two edges at that node count. At a three-way junction a third wall's end may stand past the roof.
+- The parapet edge takes the slab's decision: cut where the slab is cut, moved in by its inset, never off the slab.
+- Floors, pitched roofs and every other corner are unchanged. Old saves load as they are; a roof with such a corner grows there, and its parapet moves with it.
