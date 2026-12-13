@@ -179,6 +179,17 @@ describe('sliding', () => {
     expect(toasts()).toHaveLength(1)
   })
 
+  it('says why a slide past the lot edge is refused, when a member already sits on the edge, and commits nothing', () => {
+    house().load({ ...house().doc, lot: { w: 30, d: 40 } })
+    house().commit('Add wall', (draft) => void (draft.walls.c = { ...draft.walls.b, id: 'c', a: { x: 15, z: 0 }, b: { x: 15, z: 4 } }))
+    select(wall('c'), wall('a'))
+    under = on(wall('c'))
+    drag(at(15, 2), at(15.5, 2), at(16, 2))
+    expect(toasts()).toEqual(['Walls must stay on the lot'])
+    expect(house().past.map((e) => e.label)).toEqual(['Add wall'])
+    expect(house().doc.walls.c.a).toEqual({ x: 15, z: 0 })
+  })
+
   it('commits nothing when it ends where it began', () => {
     select(wall('a'))
     under = on(wall('a'))
