@@ -38,12 +38,12 @@ describe('edgeSupports', () => {
     expect(edgeSupports(doc, roofOn(doc, strip))).toEqual([half, 0, half, half])
   })
 
-  it('counts a wall drawn the other way, or in pieces, when they cover half the edge or more', () => {
+  it('counts a wall drawn the other way, or in pieces, when it stands along more than its thickness', () => {
     const doc = house([[at(1, 3), at(1, 8)], [at(0, 0), at(0, 3)]])
     const supports = edgeSupports(doc, roofOn(doc, strip))
-    // x = 1 is walled for 5 of its 8 m; x = 0 for only 3.
+    // x = 1 is walled for 5 of its 8 m; x = 0 for 3 m, under half the edge, which now counts too (was 0).
     expect(supports[3]).toBe(half)
-    expect(supports[1]).toBe(0)
+    expect(supports[1]).toBe(half)
   })
 
   it('is the widest column face when columns alone hold the edge up', () => {
@@ -58,6 +58,43 @@ describe('edgeSupports', () => {
     const flat = house([[at(0, 0), at(4, 0)]])
     expect(edgeSupports(same, roofOn(same, square, bulges))[0]).toBe(half)
     expect(edgeSupports(flat, roofOn(flat, square, bulges))[0]).toBe(0)
+  })
+
+  it('holds an edge up with a wall under less than half of it, if the wall is longer than its thickness', () => {
+    const square = [at(0, 0), at(6, 0), at(6, 6), at(0, 6)]
+    const three = house([[at(0, 0), at(3, 0)]])
+    const short = house([[at(0, 0), at(0.5, 0)]])
+    expect(edgeSupports(three, roofOn(three, square))[0]).toBe(half)
+    expect(edgeSupports(short, roofOn(short, square))[0]).toBe(half)
+  })
+
+  it('does not hold an edge up with a wall that only ends on its line', () => {
+    const square = [at(0, 0), at(4, 0), at(4, 4), at(0, 4)]
+    const doc = house([[at(2, 0), at(2, 3)]])
+    expect(edgeSupports(doc, roofOn(doc, square))[0]).toBe(0)
+  })
+
+  it('is flush with the walls of a U-shaped house where it steps in', () => {
+    const doc = house([[at(0, 0), at(2, 0)], [at(2, 0), at(2, 1)], [at(2, 1), at(6, 1)], [at(6, 1), at(6, 4)], [at(0, 4), at(0, 0)]])
+    const rect = [at(0, 0), at(6, 0), at(6, 4), at(0, 4)]
+    // z = 0 is walled for 2 m (was 0); x = 6 and x = 0 as before; z = 4 has no wall.
+    expect(edgeSupports(doc, roofOn(doc, rect))).toEqual([half, half, 0, half])
+  })
+
+  it('still takes a wall below a terrace edge when the wall above covers less than half of it', () => {
+    const doc = house([[at(1, 8), at(1, 0)]])
+    doc.levels.push({ id: 'up', height: 3 })
+    doc.walls.up = { id: 'up', levelId: 'up', a: at(1, 8), b: at(1, 5), bulge: 0 } as Wall
+    expect(edgeSupports(doc, roofOn(doc, strip))[3]).toBe(half)
+  })
+
+  it('takes a thickened curved wall by its outward face, 0.075 not the farther 0.225', () => {
+    const square = [at(0, 0), at(4, 0), at(4, 4), at(0, 4)]
+    const bulges = [0.5, 0, 0, 0]
+    const doc = house([[at(4, 0), at(0, 0), -0.5]])
+    // 0.3 m thick, moved 0.075 m to the inside: its outer face is 0.075 out, its inner face 0.225 in.
+    Object.assign(doc.walls.w0, { thickness: 0.3, offset: 0.075 })
+    expect(edgeSupports(doc, roofOn(doc, square, bulges))[0]).toBeCloseTo(half, 6)
   })
 
   it('stops a terrace edge inside a wall of the level above standing on it, even over a wall below', () => {

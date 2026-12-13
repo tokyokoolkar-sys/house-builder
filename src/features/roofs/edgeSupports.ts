@@ -6,41 +6,64 @@
 import { signedArea } from '../../core/geometry'
 import { levelAbove, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
-import { faceToward, wallReach } from '../../core/wallFaces'
+import { faceToward, wallThickness } from '../../core/wallFaces'
 
 /** closer than this to an edge's line, in metres, is on it */
 const ON_LINE = 0.01
-/** walls along an edge must cover at least this share of it to hold it up */
+/** a terrace edge stops at the drawn line only when a wall of the level above covers at least this share of it */
 const COVERED = 0.5
 
 const near = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z) <= ON_LINE
 
-/** The walls standing along the edge from a to b, when they cover at least COVERED of it (curved: a wall on the same arc); else none. */
-function walled(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] {
-  if (bulge !== 0) {
-    // A curved edge is held up by a wall on the same arc, drawn either way round.
-    return walls.filter(
-      (w) => (near(w.a, a) && near(w.b, b) && Math.abs(w.bulge - bulge) <= ON_LINE) || (near(w.a, b) && near(w.b, a) && Math.abs(w.bulge + bulge) <= ON_LINE),
-    )
-  }
+/** A straight wall on an edge's line, and the stretch of the edge it stands along, in metres from the edge's start. */
+interface Stretch {
+  from: number
+  to: number
+  wall: Wall
+}
+
+/** The straight walls on the line a→b, each with the stretch of the edge it stands along, and the edge's length. */
+function stretchesOn(walls: readonly Wall[], a: Vec2, b: Vec2): { length: number; stretches: Stretch[] } {
   const length = Math.hypot(b.x - a.x, b.z - a.z)
-  if (length === 0) return []
+  if (length === 0) return { length, stretches: [] }
   const along = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
   const offLine = (p: Vec2) => Math.abs((p.x - a.x) * along.z - (p.z - a.z) * along.x)
   const at = (p: Vec2) => (p.x - a.x) * along.x + (p.z - a.z) * along.z
-  // The stretches of the edge that straight walls on its line stand along.
-  const on = walls.filter((w) => w.bulge === 0 && offLine(w.a) <= ON_LINE && offLine(w.b) <= ON_LINE)
-  const spans = on
-    .map((w) => [Math.max(0, Math.min(at(w.a), at(w.b))), Math.min(length, Math.max(at(w.a), at(w.b))), w] as const)
-    .filter(([from, to]) => to > from)
-    .sort((p, q) => p[0] - q[0])
+  // Both ends must be on the line: a wall that only ends on it (a T-junction) does not stand along it.
+  const stretches = walls
+    .filter((w) => w.bulge === 0 && offLine(w.a) <= ON_LINE && offLine(w.b) <= ON_LINE)
+    .map((wall) => ({ from: Math.max(0, Math.min(at(wall.a), at(wall.b))), to: Math.min(length, Math.max(at(wall.a), at(wall.b))), wall }))
+    .filter(({ from, to }) => to > from)
+    .sort((p, q) => p.from - q.from)
+  return { length, stretches }
+}
+
+/** The walls on a curved edge's arc, drawn either way round. */
+function onArc(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] {
+  return walls.filter(
+    (w) => (near(w.a, a) && near(w.b, b) && Math.abs(w.bulge - bulge) <= ON_LINE) || (near(w.a, b) && near(w.b, a) && Math.abs(w.bulge + bulge) <= ON_LINE),
+  )
+}
+
+/** The walls that cover a straight edge by COVERED or more of its length (the terrace rule); a curved edge's walls on its arc; else none. */
+function covering(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] {
+  if (bulge !== 0) return onArc(walls, a, b, bulge)
+  const { length, stretches } = stretchesOn(walls, a, b)
   let covered = 0
   let reached = 0
-  for (const [from, to] of spans) {
+  for (const { from, to } of stretches) {
     covered += Math.max(0, to - Math.max(from, reached))
     reached = Math.max(reached, to)
   }
-  return covered >= COVERED * length ? spans.map(([, , w]) => w) : []
+  return covered >= COVERED * length ? stretches.map(({ wall }) => wall) : []
+}
+
+/** The walls that hold an edge up: a straight edge's walls on its line, each standing along more of it than its own thickness; a curved edge's walls on its arc. */
+function holding(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] {
+  if (bulge !== 0) return onArc(walls, a, b, bulge)
+  return stretchesOn(walls, a, b)
+    .stretches.filter(({ from, to, wall }) => to - from > wallThickness(wall))
+    .map(({ wall }) => wall)
 }
 
 /** Per edge (edge i runs from node i to the next): its wall's outer face (v12: that wall's own), a column's half width, or 0. */
@@ -55,12 +78,12 @@ export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'n
   return roof.nodes.map((a, i) => {
     const b = roof.nodes[(i + 1) % count]
     const bulge = roof.bulges[i] ?? 0
-    if (walled(upstairs, a, b, bulge).length) return 0
-    const under = walled(walls, a, b, bulge)
+    if (covering(upstairs, a, b, bulge).length) return 0
+    const under = holding(walls, a, b, bulge)
     if (under.length) {
-      // The face out of the roof's outline (as slab.ts grows a ring); a curved wall by its farther face.
+      // The face out of the roof's outline (as slab.ts grows a ring), straight or curved.
       const outward = { x: way * (b.z - a.z), z: -way * (b.x - a.x) }
-      return Math.max(...under.map((w) => (bulge !== 0 ? wallReach(w) : faceToward(w, outward))))
+      return Math.max(...under.map((w) => faceToward(w, outward)))
     }
     if (bulge !== 0) return 0
     const length = Math.hypot(b.x - a.x, b.z - a.z)

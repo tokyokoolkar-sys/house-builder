@@ -175,3 +175,7 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - The five walk and stair gaps from the Optical Glass House become v25 (user: "Yes, v25 gaps").
 - D1 0.6 m clearance at a stair's foot and top, a warning in the selected stair's card only; D2 split-house's top warning stands; D3 the Optical Glass House store returns as low walls under the flight; D4/D5 deferred; D6 going 0.23-0.30 m (UK private stair); D7 glass blocks are fixed glass unless set to Sliding. Checked: the user's house has 7 floor-height glass openings, none with the blocks pattern, so D7 does not change it.
 
+## Roof flush with walls (user's call, 2026-12-13)
+- A flat roof edge takes the outer face of ANY wall of its level along it (longer than its own thickness), not only walls covering half the edge (reverses the user's call of 2026-12-07). A curved edge takes the face on its outward side. The terrace rule (a wall of the level above on half the edge or more) keeps its half.
+- (advisor, for the user) A pitched edge with no wall under it keeps 0.075 m for now; pitched roofs on walls of other thicknesses and the roof snap to wall faces are fixed next (R2, R3).
+
