@@ -40,20 +40,30 @@ export function orbitWidth(distance: number, fovDeg: number, aspect: number): nu
   return 2 * distance * Math.tan((fovDeg * Math.PI) / 360) * aspect
 }
 
-/** v19: the most Plan shows across for this lot: PLAN_MAX_WIDTH on the 24 m lot or smaller, growing with a larger one. */
-export const planMaxWidth = (doc: HasExtent): number =>
-  hasContext(doc) ? STREET_PLAN_SHARE * extentSpan(doc) : PLAN_MAX_WIDTH * Math.max(1, lotSpan(doc) / LOT_DEFAULT)
+/** v19: the most Plan shows across for this lot alone: PLAN_MAX_WIDTH on the 24 m lot or smaller, growing with a larger one. */
+export const lotPlanMaxWidth = (doc: HasExtent): number => PLAN_MAX_WIDTH * Math.max(1, lotSpan(doc) / LOT_DEFAULT)
 /** v23 (SPEC v23 S3): in a street Plan shows at most the extent and a little more round it (today's sum would give 600 m). */
 export const STREET_PLAN_SHARE = 1.2
 
+/**
+ * The most Plan shows across on a pane this wide for its height (`aspect`). Without a street, the lot's own width,
+ * whatever the pane's shape. In a street, wide enough that the extent and its share fit up the screen as well as
+ * across it (a landscape pane would otherwise cut the top and bottom rows), and never narrower than without a street.
+ */
+export const planMaxWidth = (doc: HasExtent, aspect: number): number =>
+  hasContext(doc) ? Math.max(lotPlanMaxWidth(doc), STREET_PLAN_SHARE * extentSpan(doc) * Math.max(1, aspect)) : lotPlanMaxWidth(doc)
+
 /** Plan's zoom (pixels per metre) for this width across, held between PLAN_MIN_WIDTH and planMaxWidth. */
-export function planZoom(widthPx: number, metres: number, doc: HasExtent): number {
-  const [min, max] = planZoomLimits(widthPx, doc)
+export function planZoom(widthPx: number, heightPx: number, metres: number, doc: HasExtent): number {
+  const [min, max] = planZoomLimits(widthPx, heightPx, doc)
   return Math.min(max, Math.max(min, widthPx / metres))
 }
 
-/** The zoom range that keeps Plan between PLAN_MIN_WIDTH and planMaxWidth across. */
-export const planZoomLimits = (widthPx: number, doc: HasExtent): [min: number, max: number] => [widthPx / planMaxWidth(doc), widthPx / PLAN_MIN_WIDTH]
+/** The zoom range that keeps Plan between PLAN_MIN_WIDTH and planMaxWidth across, on a pane widthPx by heightPx. */
+export const planZoomLimits = (widthPx: number, heightPx: number, doc: HasExtent): [min: number, max: number] => [
+  widthPx / planMaxWidth(doc, widthPx / heightPx),
+  widthPx / PLAN_MIN_WIDTH,
+]
 
 /** The whole house as a box: every level's walls, roofs, floors, columns, stairs and shapes, from the ground up. */
 export interface HouseBox {
