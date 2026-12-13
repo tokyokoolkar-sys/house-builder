@@ -170,3 +170,8 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - 24d (advisor, for the user): a walker now stands on any drawn upper floor laid over a void, matching what is drawn (before, it fell through the drawn floor).
 - 24c (advisor, for the user): `outsideSide` also looks at the levels a tall wall rises into (rule H9), which reaches tall `heightTo` walls without a room on their own level; checked unchanged on all 110 reference walls.
 - 24e (advisor, for the user): the Optical Glass House stairs are two stacked U stairs at 0.9 m in the published stair hall, ends facing east; the ground store has no walls (no wall may stand under a flight) and is part of the hall; the ground stair has no railing (its hole is filled by the stair above). The house's own test asks for at least 0.6 m clear at each stair's foot and top.
+
+## Roof flush with walls (user's call, 2026-12-13)
+- A flat roof edge takes the outer face of ANY wall of its level along it (longer than its own thickness), not only walls covering half the edge (reverses the user's call of 2026-12-07). A curved edge takes the face on its outward side. The terrace rule (a wall of the level above on half the edge or more) keeps its half.
+- (advisor, for the user) A pitched edge with no wall under it keeps 0.075 m for now; pitched roofs on walls of other thicknesses and the roof snap to wall faces are fixed next (R2, R3).
+
