@@ -1,0 +1,98 @@
+// The New look's glass (SPEC v21 21d): one material per glass value, shared by every pane that wears it. Clear glass
+// reflects the sky; patterned or frosted glass bends what is behind it through three's transmission pass.
+import { MeshPhysicalMaterial, type Material, type Texture } from 'three'
+import { DEFAULT_GLASS } from '../../core/constants'
+import type { Look } from '../../core/look'
+import type { Glass } from '../../core/types'
+import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
+import { PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture, patternTextureCount, type DrawnPattern } from './patterns'
+
+/** at most this rough, unpatterned glass stays on the clear path (SPEC v21 rule R3) */
+export const CLEAR_ROUGHNESS_MAX = 0.3
+/** three's physical material shades a perfect mirror badly; glass is never smoother than this */
+const ROUGHNESS_MIN = 0.05
+const IOR = 1.5
+
+/** The clear path (rule R3): no pattern, and smooth enough. Anything else is drawn through the transmission pass (R4). */
+export const isClearGlass = (glass: Glass) => glass.pattern === 'none' && glass.roughness <= CLEAR_ROUGHNESS_MAX
+
+/** An opening's or railing's glass: absent is the default (SPEC v21 rule 3). */
+export const glassOf = (item: { glass?: Glass }): Glass => item.glass ?? DEFAULT_GLASS
+
+/** The key a glass value shares its material under. Without a pattern the size draws nothing, so it is left out. */
+const keyOf = ({ pattern, size, tint, roughness }: Glass) => `${pattern}:${pattern === 'none' ? '-' : size}:${tint}:${roughness}`
+
+const materials = new Map<string, MeshPhysicalMaterial>()
+/** a pattern's map at one size: a clone of the pattern's texture, sharing its image, with its own repeat */
+const sized = new Map<string, Texture>()
+
+/** The pattern's normal map repeating once every `size` metres (glass UVs are in metres). */
+function sizedTexture(pattern: DrawnPattern, size: number): Texture {
+  const key = `${pattern}:${size}`
+  let texture = sized.get(key)
+  if (!texture) {
+    texture = patternTexture(pattern).clone()
+    texture.repeat.set(1 / size, 1 / size)
+    texture.needsUpdate = true
+    sized.set(key, texture)
+  }
+  return texture
+}
+
+function makeGlass(glass: Glass): MeshPhysicalMaterial {
+  const color = GLASS_TINT_COLOR[glass.tint]
+  const roughness = Math.max(ROUGHNESS_MIN, glass.roughness)
+  if (isClearGlass(glass)) {
+    // Rule R3: blended over what lies behind it, so water and other glass still show through, and the sky (the
+    // scene's environment in New) is reflected off it.
+    return new MeshPhysicalMaterial({
+      color,
+      metalness: 0,
+      roughness,
+      ior: IOR,
+      transmission: 0,
+      transparent: true,
+      opacity: GLASS_TINT_OPACITY[glass.tint],
+      // Glass must not hide what lies behind it from the transparent sort.
+      depthWrite: false,
+    })
+  }
+  // Rule R4: drawn through the transmission pass, which blurs with the roughness and bends with the pattern's normals.
+  const material = new MeshPhysicalMaterial({
+    color,
+    metalness: 0,
+    roughness,
+    ior: IOR,
+    transmission: 1,
+    thickness: PATTERN_THICKNESS[glass.pattern],
+    transparent: false,
+  })
+  if (glass.pattern !== 'none') {
+    material.normalMap = sizedTexture(glass.pattern, glass.size)
+    const strength = PATTERN_STRENGTH[glass.pattern]
+    material.normalScale.set(strength, strength)
+  }
+  return material
+}
+
+/** The New look's material for this glass: the same object for every equal glass value (SPEC v21 rules R2, R7). */
+export function glassMaterial(glass: Glass): MeshPhysicalMaterial {
+  const key = keyOf(glass)
+  let material = materials.get(key)
+  if (!material) {
+    material = makeGlass(glass)
+    materials.set(key, material)
+  }
+  return material
+}
+
+/**
+ * What a glass site draws (SPEC v21 rule R1): its own Classic material when the drawn look is Classic, else the glass's
+ * New one. A site drawn with draw options of its own (a red invalid opening) passes `plain` false and keeps Classic.
+ */
+export function siteGlass<M extends Material>(classic: M, glass: Glass, look: Look, plain = true): M | MeshPhysicalMaterial {
+  return look === 'new' && plain ? glassMaterial(glass) : classic
+}
+
+/** How much the glass caches hold, for the tests (SPEC v21 rule R7). */
+export const glassCacheSize = () => ({ materials: materials.size, textures: sized.size, patterns: patternTextureCount() })

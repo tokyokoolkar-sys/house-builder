@@ -5,18 +5,21 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { InstancedMesh, MeshStandardMaterial } from 'three'
 import { useLevelPlace } from '../../core/levels'
+import { useLook } from '../../core/look'
 import { pickData } from '../../core/pick'
 import { useView } from '../../core/view'
 import type { Railing } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
+import { glassOf, siteGlass } from '../glass/glassMaterial'
+import { glassUVs } from '../glass/uv'
 import { railingBoxes, type RailingBox } from './railingGeometry'
 import { useRailingEditDraft } from './railingDrag'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 
 const noRaycast = () => null
-/** the clear glass the openings use */
+/** the clear glass the openings use; v21: the Classic look's (SPEC v21 rule R1) */
 const GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, transparent: true, opacity: 0.35, depthWrite: false })
 
 interface SizedProps {
@@ -31,7 +34,9 @@ interface SizedProps {
 /** Every box of one size, as instances of one geometry. */
 function SizedInstances({ group, base, material, pickable, railingId, part }: SizedProps) {
   const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => groupGeometry(group), [group.shape, group.length, group.height, group.thickness]) // eslint-disable-line react-hooks/exhaustive-deps
+  // v21: glass keeps its pattern upright (glassUVs); only its coordinates change.
+  const glass = part === 'glass'
+  const geometry = useMemo(() => (glass ? glassUVs(groupGeometry(group)) : groupGeometry(group)), [group.shape, group.length, group.height, group.thickness, glass]) // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   useLayoutEffect(() => {
     const mesh = ref.current
@@ -57,6 +62,8 @@ function RailingView({ railing, pickable, selecting }: { railing: Railing; picka
   const boxes = useMemo(() => railingBoxes(railing), [railing])
   const base = place.base + (railing.base ?? 0)
   const hidden = useIsHidden('railing', railing)
+  // v21: the look drawn, Classic or New (Plan and Elevation are Classic).
+  const look = useLook()
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (!selecting || event.delta > 4) return
     event.stopPropagation()
@@ -66,7 +73,7 @@ function RailingView({ railing, pickable, selecting }: { railing: Railing; picka
   const steel = surfaceMaterial('trim', railing.finish)
   const parts: { part: RailingBox['part']; material: MeshStandardMaterial }[] = [
     { part: 'steel', material: steel },
-    { part: 'glass', material: GLASS },
+    { part: 'glass', material: siteGlass(GLASS, glassOf(railing), look) },
     { part: 'body', material: steel },
   ]
   return (
