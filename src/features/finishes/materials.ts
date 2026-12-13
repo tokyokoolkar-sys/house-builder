@@ -1,8 +1,11 @@
 // One material per (family, kind, resolved colour, look), shared by every object that wears it:
 // the kind's pattern, tinted by the colour. Never made per render.
-import { DoubleSide, FrontSide, MeshStandardMaterial } from 'three'
+import { DoubleSide, FrontSide, MeshStandardMaterial, type Vector2 } from 'three'
 import { resolveColor, type FinishFamily } from '../../core/finishes'
+import { currentLook, onLookChange } from '../../core/look'
 import type { Finish } from '../../core/types'
+import { newSurface } from './newLook'
+import { finishNormalMap } from './normalMaps'
 import { patternFor } from './patterns'
 import { finishTexture } from './textures'
 
@@ -39,6 +42,55 @@ export interface Look {
 
 const cache = new Map<string, MeshStandardMaterial>()
 
+/** What a cached material was made with: the Classic values the look goes back to, and what New may change. */
+interface Variant {
+  material: MeshStandardMaterial
+  family: FinishFamily
+  kind: string
+  unit: number
+  /** drawn plain: no normal map */
+  plain: boolean
+  /** plain, tinted, or with its own roughness and metalness: New leaves those as they are */
+  keepsSurface: boolean
+  classic: { roughness: number; metalness: number; normalScale: Vector2 }
+}
+
+const variants = new Map<MeshStandardMaterial, Variant>()
+let watching = false
+
+/** Subscribes, once, to the drawn look: every cached material then switches in place. */
+function watchLook(): void {
+  if (watching) return
+  watching = true
+  onLookChange((look) => {
+    for (const variant of variants.values()) paintLook(variant, look === 'new')
+  })
+}
+
+/** Sets a material to New's values, or back to the Classic values it was made with, exactly. */
+function paintLook(variant: Variant, isNew: boolean): void {
+  const { material, classic, family, kind, unit, plain, keepsSurface } = variant
+  if (isNew) {
+    const map = plain ? null : finishNormalMap(family, kind, unit)
+    material.normalMap = map
+    if (map) {
+      const { strength } = newSurface(family, kind)
+      material.normalScale.set(strength, strength)
+    }
+    if (!keepsSurface) {
+      const spec = newSurface(family, kind)
+      material.roughness = spec.roughness ?? classic.roughness
+      material.metalness = spec.metalness ?? classic.metalness
+    }
+  } else {
+    material.normalMap = null
+    material.normalScale.copy(classic.normalScale)
+    material.roughness = classic.roughness
+    material.metalness = classic.metalness
+  }
+  material.needsUpdate = true
+}
+
 /** The shared material for this finish. The same object comes back for the same arguments. */
 export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, look: Look = {}): MeshStandardMaterial {
   const { unit = 1, glow, tint, opacity = 1, doubleSided = false, plain = false, surface } = look
@@ -46,6 +98,7 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
   const key = [family, finish.kind, color, unit, glow ?? '', tint ?? '', opacity, doubleSided, plain, surface ?? ''].join(':')
   let material = cache.get(key)
   if (!material) {
+    watchLook()
     const [roughness, metalness] = surface ?? SURFACE[family][finish.kind] ?? [0.9, 0]
     const fade = opacity < 1
     material = new MeshStandardMaterial({
@@ -64,6 +117,18 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
     const headroom = material.map ? patternFor(family, finish.kind)?.headroom : undefined
     if (headroom) material.color.multiplyScalar(headroom ** SRGB_GAMMA)
     cache.set(key, material)
+    const variant: Variant = {
+      material,
+      family,
+      kind: finish.kind,
+      unit,
+      plain,
+      keepsSurface: plain || tint !== undefined || surface !== undefined,
+      classic: { roughness, metalness, normalScale: material.normalScale.clone() },
+    }
+    variants.set(material, variant)
+    // Made while New is drawn, it starts with New's values.
+    if (currentLook() === 'new') paintLook(variant, true)
   }
   return material
 }

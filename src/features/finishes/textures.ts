@@ -25,7 +25,7 @@ export function patternCanvas(family: FinishFamily, kind: string): HTMLCanvasEle
   return canvas
 }
 
-function repeatFor(pattern: Pattern, unit: number): number {
+export function repeatFor(pattern: Pattern, unit: number): number {
   return unit / pattern.tile
 }
 
