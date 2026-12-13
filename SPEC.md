@@ -1315,7 +1315,7 @@ Merged to a `v24` branch, not main: 24b, 24c and 24d fork from it; main is pushe
 Old saves load unchanged; a doc using none of the three saves to the same text apart from the version.
 
 ### 24b: glass blocks with a rectangular face
-G1. With `glass.block`, the pattern is a stack-bond grid: blocks w across and h high, joints `joint` wide, the vertical joints lined up (as the house's section C detail: 235 x 50 mm, 6 mm joints). The Classic look draws the grid as lines; the New look as the blocks' normal map. G2. The glass card (pattern Blocks) gets Width, Height and Joint fields in millimetres beside today's Size; editing any of them sets `block`. G3. Walls without `block` draw exactly as today.
+G1. With `glass.block`, the pattern is a stack-bond grid: blocks w across and h high, joints `joint` wide, the vertical joints lined up (as the house's section C detail: 235 x 50 mm, 6 mm joints). The New look draws the grid as the blocks' normal map; the Classic look does not change (v21 rule 1; advisor, for the user: blocks show only in the New look, on the end list). G2. The glass card (pattern Blocks) gets Width, Height and Joint fields in millimetres beside today's Size; editing any of them sets `block`. G3. Walls without `block` draw exactly as today.
 
 ### 24c: a wall that hangs (raised bottom), designed by the senior agent, decided (advisor, for the user)
 H1. Limit: a wall's `base` is 0 to (its level's height - 0.3), step 0.05. Columns, stairs, floors and repeat "Up" keep 1.2. `wallBaseMax(doc, wall)` in levels.ts; `clampBase(base, max)`; the wall card's "Stands at" takes that max, the column card keeps 1.2. "A wall needs height" (bottom at or above top) stays.

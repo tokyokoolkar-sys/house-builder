@@ -165,3 +165,5 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - The reader pulls a too-high wall base in for every save version rather than refusing it.
 - 24a merges to a `v24` branch; main is pushed only when 24b-24d are in, so a half-finished glass floor never reaches the demo.
 - North about 339 degrees, approximate (the two published drawings disagree by 21 degrees).
+- Glass blocks (24b) show only in the New look; Classic stays exactly as before (v21 rule 1). On the end list for the user.
+- The screen is the hanging wall with one 8.6 x 8.6 m glass opening (blocks 235 x 50, 6 mm joints); checked: allowed, and it round-trips.
