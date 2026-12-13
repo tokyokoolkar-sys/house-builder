@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
+import { useProjects } from '../core/projects'
 import { exportDoc, importFile } from '../core/save'
 import { otherLook, useLook, useLookStore } from '../core/look'
 import { useHouse } from '../core/store'
@@ -32,6 +33,7 @@ import {
 } from './icons'
 import { ClearancesSwitch } from '../features/furniture/ClearancesSwitch'
 import { DimensionsSwitch } from '../features/rooms/DimensionsSwitch'
+import { ImagePanel } from '../features/refimage/ImagePanel'
 
 const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', roofOff: 'Roof off', cutaway: 'Cut', down: 'Down' }
 const CUTAWAY_NAMES: Record<CutawayMode, string> = {
@@ -433,6 +435,8 @@ function ViewButtons() {
         <ClearancesSwitch />
         {/* v22: the Dimensions switch, Plan only */}
         <DimensionsSwitch />
+        {/* v22: the reference image's button, Plan only, with a project open */}
+        <ImageButton />
         <BlurButton />
         <LookButton />
         <SunButton />
@@ -440,6 +444,33 @@ function ViewButtons() {
         <ViewModeButton />
       </div>
     </>
+  )
+}
+
+/** The reference image's button (SPEC v22 22c): Plan only, and only with a project open (never in ?ref= mode). */
+function ImageButton() {
+  const { open, setOpen, root } = usePopover()
+  const plan = useUI((s) => s.cameraMode === 'plan')
+  const hasProject = useProjects((s) => s.openId !== null)
+  // Leaving Plan closes the panel: the button goes, and a panel left open would show again on the return to Plan.
+  useEffect(() => {
+    if (!plan) setOpen(false)
+  }, [plan, setOpen])
+  if (!plan || !hasProject) return null
+  return (
+    <div className="popover-anchor" ref={root}>
+      <button
+        type="button"
+        className="icon-button cutaway-button"
+        aria-label="Image"
+        aria-expanded={open}
+        title="Reference image: a PNG or JPG under this level, scaled by two clicked points (Plan only)"
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">Image</span>
+      </button>
+      {open && <ImagePanel onClose={() => setOpen(false)} />}
+    </div>
   )
 }
 

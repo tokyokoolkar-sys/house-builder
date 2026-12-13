@@ -1,3 +1,4 @@
+import { forgetProjectImages } from '../features/refimage/imageDb'
 import {
   AUTOSAVE_DELAY_MS,
   COLUMN_SECTIONS,
@@ -1575,6 +1576,8 @@ export function deleteOne(id: string, confirmedName: string): boolean {
     // Checked again: another tab may have changed the list since.
     const refused = deleteProject(run.storage, id, confirmedName)
     refusedWith(refused)
+    // v22 (SPEC v22 22c, I2): the deleted project's reference pictures go with it.
+    if (refused === null) void forgetProjectImages(id)
     return refused === null
   } catch (error) {
     listChangeFailed(error)
