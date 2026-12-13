@@ -200,3 +200,10 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - The user chose "fix the end list" over the WebGPU port and a visual pass.
 - Accepted (advisor, for the user): a platform higher than a step in a stair's end zone is a blocker; the outer handrail goes round an L/U landing and the walker reads rails at 0.04; a spiral upstairs takes its railing stretch; the cottage and Optical Glass House frames move; north wraps; pendants drawn at least 0.3 m above the floor; a repeated ceiling fixture moves level only when it lands on a level's floor; the parapets -> surface import loop stays (it runs through core/levels and roofs).
 - v26 review (Opus, no defects), accepted (advisor, for the user): a platform drawn under an existing stair's foot now warns "Tight at the foot: 0 m clear" (the wording is on the end list); a raised platform where a stair arrives warns at the top (the stair cannot arrive on it); hidden platforms block, as hidden walls do.
+
+## v27 WebGPU port (2026-12-14)
+
+- The user chose "Start WebGPU port".
+- Scope (advisor, for the user): the four broken pieces (tool lines, sky, outline, GPU meter) plus seeing every "expected, not run" row of WEBGPU-TRIAL.md; stays behind `?renderer=webgpu`, never the default. Why: main deploys to the architect's demo, and WebGPU shows no speed gain at the display rate. Making WebGPU the default goes back to the user, with the numbers in WEBGPU-TRIAL.md.
+- No three-mesh-bvh in this round (none of the four needs it; DDGI is its own decision).
+- Same look as WebGL is the bar (ROADMAP B4): the WebGPU grain copies postprocessing's soft-light formula as it is, even where it looks odd, and the node sky's clouds stand still as WebGL's do.

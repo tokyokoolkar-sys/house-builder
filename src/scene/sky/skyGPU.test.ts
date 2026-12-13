@@ -10,4 +10,10 @@ describe('WEBGPU_SKY', () => {
     expect((sky.mesh as unknown as { sunPosition: { value: Vector3 } }).sunPosition.value.toArray()).toEqual([0.2, 0.5, -0.8])
     sky.dispose()
   })
+
+  it("keeps the clouds still, as WebGL's Sky does", () => {
+    const sky = WEBGPU_SKY.createSky()
+    expect((sky.mesh as unknown as { cloudSpeed: { value: number } }).cloudSpeed.value).toBe(0)
+    sky.dispose()
+  })
 })

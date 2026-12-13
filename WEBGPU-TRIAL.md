@@ -85,3 +85,22 @@ In the app's built-in browser (Chromium with WebGPU, an 800 px wide pane; frame 
 
 ## Verdict
 The trial boots and draws the house, glass and Classic on WebGPU with no new speed. Not ported: every drei `Line` (all drawing tools; it blanks the view), the sky, the selection outline, the GPU meter. B4 is "trial done, port not done"; the port list goes on the user's end list with the WebGPU decision.
+
+## Port (v27, 2026-12-14)
+
+The rows above are the trial as it was. After the port, seen in the built-in browser (rows not listed are unchanged):
+
+| Piece | Result |
+| --- | --- |
+| Tool lines | works (seen): `src/scene/lines/Line.tsx` draws three's WebGPU `Line2` with `Line2NodeMaterial`; measure line, dashes, see-through lines, depth test off and draw order all seen. |
+| Tone mapping and grain | works, same as WebGL (measured): tone mapping stays linear, glow and postprocessing's soft-light grain are blended in linear, sRGB at the end. The trial's "a little brighter" was 14%; now cottage New 170.7 vs 171.1 mean, Classic equal within 1/255. |
+| Sky | works (seen): blue, with WebGL's clouds; the white overhead did not reproduce. Clouds stand still as in WebGL (SkyMesh drifted with three's global time, which slowly changed the environment light). |
+| Environment (PMREM) | works (measured: the lawn under environment light alone matches WebGL). |
+| Selection outline | works (seen and probed): the node gets the selected meshes; on a light wall the white edge is as faint as WebGL's. |
+| Meter | works: GPU from timestamps, one frame per read (r187 returns the last frame, not a sum); 1.0 ms on the default house vs WebGL's 3.6. |
+| Depth of field | works (seen). |
+| Walk, Elevation | work (seen). |
+| Shadows, glass, labels, grid | work (seen); four reference houses within 0.4 mean, max 3 of WebGL. |
+| Hover glow | not seen on screen (expected: the same node as the selection outline). |
+
+Verdict: the New and Classic looks draw on WebGPU as on WebGL, with no speed gain at the display rate. Making it the default is the user's decision.

@@ -8,11 +8,22 @@ import { GRASS } from '../Lights'
 import { NIGHT_GROUND, type EnvironmentBuilder } from './environment'
 import type { SkyKit } from './SunSky'
 
+/**
+ * A node sky with WebGL's clouds. SkyMesh drifts its clouds with three's global `time`; WebGL's Sky has a `time`
+ * uniform that nothing here moves, so its clouds stand still at time 0. Without drift the two skies, and the light
+ * the environment takes from them, are the same (seen 2026-12-14: drifting clouds darkened the lawn after a minute).
+ */
+function stillSky(): SkyMesh {
+  const sky = new SkyMesh()
+  sky.cloudSpeed.value = 0
+  return sky
+}
+
 /** environment.ts's builder, with SkyMesh and WebGPU's PMREM. */
 function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuilder {
   const pmrem = new PMREMGenerator(renderer)
   const scene = new Scene()
-  const sky = new SkyMesh()
+  const sky = stillSky()
   sky.scale.setScalar(10)
   sky.showSunDisc.value = 0
   const grass = new Color(GRASS)
@@ -38,7 +49,7 @@ function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuild
 
 export const WEBGPU_SKY: SkyKit = {
   createSky: () => {
-    const mesh = new SkyMesh()
+    const mesh = stillSky()
     return {
       mesh,
       setSun: (toSun) => void mesh.sunPosition.value.copy(toSun),

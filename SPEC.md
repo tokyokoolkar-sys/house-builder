@@ -1583,3 +1583,13 @@ Design note: scratchpad `design-r2.md` (senior, on 8b660f7). Rules:
 - A pendant is drawn no longer than its level's height less 0.3 m (never under 0.1); the stored height is unchanged.
 - A ceiling fixture in a repeat moves to another level only when a copy's step lands exactly on that level's floor; it then hangs from that level's ceiling.
 - `load` ignores a value with no levels (parseDoc never yields one).
+
+## v27: the WebGPU port (2026-12-14)
+
+The port finishes the WebGPU trial (B4) behind `?renderer=webgpu`; WebGL stays the default and draws exactly as before.
+
+- Tool lines: every site draws through `src/scene/lines/Line.tsx`: drei's `Line` in WebGL (same props, nothing else), and in WebGPU three's `Line2` with `Line2NodeMaterial`, in its own lazily loaded chunk. Pixel widths, dashes, opacity, depth test and draw order carry over.
+- Colour order as WebGL's postprocessing: tone mapping (NEUTRAL) leaves linear colour; the outlines are screen-blended in linear; the grain is postprocessing's Noise with the SOFT_LIGHT blend at 0.4, reproduced line for line (`src/scene/grainGPU.ts`); sRGB is encoded once at the end. three's film node is not used.
+- The node sky keeps its clouds still (`cloudSpeed` 0), as WebGL's Sky does (its `time` uniform is never moved), in the background and in the environment light.
+- GPU meter: three r187's timestamp read is the last frame's GPU time, reported as it is.
+- Not the default renderer: making WebGPU the default is the user's decision (DECISIONS v27).
