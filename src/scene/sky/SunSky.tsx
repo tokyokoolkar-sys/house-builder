@@ -24,10 +24,16 @@ const noRaycast = () => null
 /** An empty lot: a box round the centre, as the shadow fit's least size would make it. */
 const EMPTY_BOUNDS: Bounds = { min: new Vector3(0, 0, 0), max: new Vector3(0, 3, 0) }
 
-/** The house's bounds, taken again (throttled) after each change to the doc. */
+/**
+ * The house's bounds, taken again (throttled) after each change to the doc, and after each change that shows or hides
+ * parts of it without changing the doc: the active level, the cutaway, and the camera mode.
+ */
 function useHouseBounds(content: RefObject<Group | null>): Bounds {
   const [bounds, setBounds] = useState<Bounds>(EMPTY_BOUNDS)
   const doc = useHouse((s) => s.doc)
+  const activeLevelId = useUI((s) => s.activeLevelId)
+  const cutaway = useUI((s) => s.cutaway)
+  const cameraMode = useUI((s) => s.cameraMode)
   useEffect(() => {
     // After the layers have drawn the change.
     const id = setTimeout(() => {
@@ -37,7 +43,7 @@ function useHouseBounds(content: RefObject<Group | null>): Bounds {
       setBounds(box.isEmpty() ? EMPTY_BOUNDS : { min: box.min, max: box.max })
     }, BOUNDS_DELAY_MS)
     return () => clearTimeout(id)
-  }, [doc, content])
+  }, [doc, activeLevelId, cutaway, cameraMode, content])
   return bounds
 }
 

@@ -1,0 +1,93 @@
+// The New sun's shadow fit follows what is shown, not only the doc (SPEC v21 21c, C4): the bounds are taken again
+// after the active level or the cutaway changes.
+import { act, createRef } from 'react'
+import { DirectionalLight, Group, Mesh, MeshBasicMaterial, BoxGeometry, Texture, WebGLRenderTarget } from 'three'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GROUND_LEVEL_ID } from '../../core/constants'
+import { useUI } from '../../core/ui'
+import { mountRig, type RigRoot } from '../camera/rigHarness'
+import { SunSky } from './SunSky'
+
+// The test renderer draws nothing, so PMREM cannot run: a stand-in map.
+vi.mock('./environment', () => ({
+  createEnvironmentBuilder: () => ({
+    build: () => {
+      const target = new WebGLRenderTarget(1, 1)
+      target.texture = new Texture()
+      return target
+    },
+    dispose: () => {},
+  }),
+}))
+
+const BOUNDS_DELAY_MS = 250
+
+let rig: RigRoot
+let low: Mesh
+let high: Mesh
+
+beforeEach(async () => {
+  vi.useFakeTimers()
+  useUI.setState({ cameraMode: 'orbit', activeLevelId: GROUND_LEVEL_ID, cutaway: 'up' })
+  const content = createRef<Group>()
+  // a ground part, always shown; an upper part, hidden at first
+  low = new Mesh(new BoxGeometry(4, 1, 4), new MeshBasicMaterial())
+  low.position.set(0, 0.5, 0)
+  high = new Mesh(new BoxGeometry(4, 2, 4), new MeshBasicMaterial())
+  high.position.set(0, 7, 0)
+  high.visible = false
+  rig = await mountRig(
+    <>
+      <group ref={content}>
+        <primitive object={low} />
+        <primitive object={high} />
+      </group>
+      <SunSky content={content} />
+    </>,
+  )
+  await settle()
+})
+afterEach(async () => {
+  await rig.unmount()
+  vi.useRealTimers()
+  useUI.setState({ cameraMode: 'orbit', activeLevelId: GROUND_LEVEL_ID, cutaway: 'up' })
+})
+
+const settle = () => act(async () => { vi.advanceTimersByTime(BOUNDS_DELAY_MS + 50) })
+
+/** the height the shadow camera covers, from the sun's own fitted box */
+function shadowHeight(): number {
+  let height = 0
+  rig.state().scene.traverse((o) => {
+    if (o instanceof DirectionalLight) height = o.shadow.camera.top - o.shadow.camera.bottom
+  })
+  return height
+}
+
+describe("the shadow fit follows what is shown", () => {
+  it('is taken again after the active level changes, with no change to the doc', async () => {
+    await settle()
+    const before = shadowHeight()
+    high.visible = true
+    await act(async () => useUI.setState({ activeLevelId: 'upper' }))
+    await settle()
+    expect(shadowHeight()).toBeGreaterThan(before + 3)
+  })
+
+  it('is taken again after the cutaway changes, with no change to the doc', async () => {
+    await settle()
+    const before = shadowHeight()
+    high.visible = true
+    await act(async () => useUI.setState({ cutaway: 'cutaway' }))
+    await settle()
+    expect(shadowHeight()).toBeGreaterThan(before + 3)
+  })
+
+  it('is not taken again for a change nothing listens to', async () => {
+    await settle()
+    const before = shadowHeight()
+    high.visible = true
+    await settle()
+    expect(shadowHeight()).toBe(before)
+  })
+})
