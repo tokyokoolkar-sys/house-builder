@@ -12,7 +12,7 @@ import { expandRepeats } from './expand'
  * A ground level 3 m high, and an upper level of `upperHeight` on top of it, with a piece on the ground and a repeat of
  * one copy stepped `along` (the ground's floor to the upper level's floor when it is the step up a level).
  */
-function house(upperHeight: number, kind: 'ceiling-light' | 'sofa', along: (rise: number) => Repeat['along']): HouseDoc {
+function house(upperHeight: number, kind: 'ceiling-light' | 'bed-double', along: (rise: number) => Repeat['along']): HouseDoc {
   const doc = emptyDoc()
   doc.levels = [{ ...doc.levels[0], height: 3 }, { ...doc.levels[0], id: 'upper', height: upperHeight }]
   doc.furniture.L = { ...newFurniture(kind, { x: 0, z: 0 }, 'ground'), id: 'L' }
@@ -46,7 +46,7 @@ describe('a repeat of a ceiling fixture up a level', () => {
   })
 
   it('keeps a floor-standing piece on its level with its base, as before', () => {
-    const view = expandRepeats(house(2.6, 'sofa', (rise) => ({ x: 0, y: rise, z: 0 })))
+    const view = expandRepeats(house(2.6, 'bed-double', (rise) => ({ x: 0, y: rise, z: 0 })))
     const copy = view.furniture[virtualId('r', 1, 0, 'L')]
     expect(copy.levelId).toBe('ground')
     expect(copy.base).toBeCloseTo(levelBase(view, 'upper'), 9)

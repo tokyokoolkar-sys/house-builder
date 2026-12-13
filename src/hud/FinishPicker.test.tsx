@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PALETTE_COLORS, WALL_FINISH_KINDS } from '../core/constants'
-import { customChipKey, FinishControls } from './FinishPicker'
+import { customChipKey } from './chipKey'
+import { FinishControls } from './FinishPicker'
 
 const render = (color: `#${string}` | 'sage', customs?: string[], kind = 'plaster') =>
   renderToStaticMarkup(

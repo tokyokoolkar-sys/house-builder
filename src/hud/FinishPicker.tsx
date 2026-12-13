@@ -7,6 +7,7 @@ import { isPaletteColor, resolveColor, type FinishFamily } from '../core/finishe
 import { useHouse } from '../core/store'
 import type { ColorRef } from '../core/types'
 import { finishThumbnail } from '../features/finishes/thumbnails'
+import { customChipKey } from './chipKey'
 import { OptionButton, OptionGroup } from './controls'
 import { kindLabel } from './finishLabels'
 import './finish.css'
@@ -84,12 +85,6 @@ function CustomButton({ color, onColor }: { color: ColorRef; onColor: (color: Co
     </label>
   )
 }
-
-/**
- * The React key of a custom chip: its position as well as its colour, so two equal custom colours (a list may hold one
- * twice) are two keys, not a duplicate that React warns of and may mix up.
- */
-export const customChipKey = (hex: string, index: number): string => `${hex}-${index}`
 
 export function ColourRow({ color, customs, onColor }: ColourRowProps) {
   // A colour in neither list (a migrated cream frame) is shown as one more chip, first among the customs.
