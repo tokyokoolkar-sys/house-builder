@@ -111,3 +111,14 @@ The user's own standing choices for the run:
   - Double-taps pair only taps on the canvas; a finger finishes a railing by double-tap alone.
   - Copy, paste and select-all stay keyboard-only (deferred).
   - Push only after a scripted touch pass on the final merge: one-finger turn, tap a point then Delete, a finger drag on a handle.
+
+
+## v21 visuals, part 1 (advisor, for the user, 2026-12-13)
+- Order: measure first; then materials, sun and glass in WebGL, each pushed; the research note; WebGPU and raytracing only as a spike on a branch. The roadmap's "stop and decide" is the user's call and goes on their end list with numbers.
+- One "Look" setting, Classic or New; Classic is the default on main until the user has compared them. Plan and Elevation stay Classic.
+- No texture or HDRI downloads without the user's yes: normal maps come from the code-drawn patterns, and the environment is rendered from our own sky. drei's Environment presets fetch from raw.githack.com at runtime (checked in node_modules), so they are not used. Poly Haven is on the end list as a yes or no.
+- Budget: the New look may cost at most twice Classic's render work on the 40-room house, median and p95 (frame intervals are capped by the 180 Hz display, so work is timed, not frames).
+- Glass is one material with presets (tint, roughness, pattern none/ribs/blocks/hammered, size); reeded is narrow ribs, patterned is hammered. Classic draws all glass as today.
+- The sun: latitude and north in the doc (save v16), time and date in UI settings; New's default time gives about Classic's sun direction; the shadow camera fits the house, not the lot.
+- Light fixtures are their own later track; they need no save field, since an unknown furniture kind already loads. This departs from the advisor's "fixture kind in v16" for that reason.
+- postprocessing 6.39.6 has no WebGPU support (checked in node_modules); three 0.187 has its own WebGPU post nodes (Outline, DepthOfField, SSGI, SSR, TRAA, Denoise), so a WebGPU spike means rewriting outlines, blur and tone mapping on those. SSGI is screen-space, not raytracing.

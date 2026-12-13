@@ -120,4 +120,6 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - Touchscreen laptops: mouse and finger in turns (the last pointer decides tap slop and handle size).
 
 ## Next brief (carried from v20)
+- G2's worker noted that the pinch click guard also stops a pinch's click from reaching page-level click listeners; check that no popover relies on an outside click to close.
+- A group slide refused at the lot's edge still shows no message.
 - The orthographic handle-size test agreed for v20 (extend selectedKinds.test.tsx) was never added, and T0 edited the handle-size sites.

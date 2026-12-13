@@ -1142,6 +1142,27 @@ Tests use synthetic PointerEvents with `pointerType: 'touch'`. A made-up pointer
 - Checked before G2 only: with the Floor tool armed one finger moves no camera; a mouse drag never turns the view by the one-finger path.
 - Not verified on a real tablet: feel, speed, double-tap and long-press behaviour, iOS. These are on the user's end list.
 
+## v21: visuals, part 1 (roadmap B; scoped with the advisor for the user, 2026-12-13; every rule here is "(advisor, for the user)")
+
+The user tests the visuals at the end; nothing here waits on their taste. Order: foundation (21a), then materials (21b) and sun and sky (21c) side by side, then glass (21d), then light fixtures. WebGPU and raytracing are a spike on a branch, never the default on main (21e, later).
+
+### 21a: foundation
+
+1. **Look.** A UI setting `look: 'classic' | 'new'`, default `'classic'`, read through one hook `useLook()`. It is kept in localStorage under its own key `house-builder:look` (never in the doc); `?look=new` or `?look=classic` in the URL wins for that page load. A "Look" switch in the action cluster (title "Look: Classic or New") flips it. Classic draws exactly what v20 draws: `scene.environment` stays null, the lights, materials and effects are untouched. Plan and Elevation draw Classic whatever the setting.
+2. **Meter.** With `?fps` in the URL (and only then) a small fixed overlay shows the last 120 frames' render work: CPU milliseconds spent in the frame's render calls (median and p95), and GPU milliseconds from a WebGL2 timer query when `EXT_disjoint_timer_query_webgl2` is available (else "GPU n/a"), plus the GPU name from `WEBGL_debug_renderer_info` when available. The same numbers are on `window.__meter` (`{ cpu: { median, p95 }, gpu: { median, p95 } | null, frames, renderer }`) for scripted runs. Without `?fps` nothing is mounted and nothing is patched.
+3. **Save v16.** `HouseDoc.version` 16. New fields, all optional on read, older files load exactly as before:
+   - `Opening.glass?: Glass` (used only when `fill` is `'glass'`) and `Railing.glass?: Glass` (only when `kind` is `'glass'`). `Glass = { pattern: 'none' | 'ribs' | 'blocks' | 'hammered'; size: number; tint: 'clear' | 'grey' | 'bronze' | 'green' | 'blue'; roughness: number }`. Absent means `DEFAULT_GLASS = { pattern: 'none', size: 0.03, tint: 'clear', roughness: 0 }`, and is written absent when it equals the default. `size` (metres: the rib width or the block size) is clamped to 0.005..0.4 and `roughness` to 0..1 on read; an unknown pattern or tint fails the load, as other enums do.
+   - `HouseDoc.site: Site` (always present in memory, as `lot` is; in the file absent when it equals the default), `Site = { latitude: number; north: number }`: latitude in degrees, -66..66 (clamped on read); `north` is the compass bearing, in degrees [0, 360), of true north measured clockwise from plan -z, which is screen-up in Plan. Absent means `DEFAULT_SITE = { latitude: 35, north: 0 }` (a placeholder: the user's own latitude is on their end list).
+   - Panes go up to 12 across and 6 down (`PANES_ACROSS_MAX`, `PANES_DOWN_MAX`), so a glass wall can carry a mullion grid; older limits still load.
+   - Light fixtures need no save field: an unknown furniture kind already loads (drawn as a plain box), so the fixtures track adds kinds without a version.
+4. Nothing in 21a changes what any house draws in Classic: the eleven geometry fingerprints stay "same".
+
+### 21-carry: touch leftovers from v20
+
+5. A group slide refused at the lot's edge says why, in the same message style as other refused moves.
+6. The pinch click guard (`scene/fingerGuards.ts`) stops a finger's click only on the canvas: a popover that closes on an outside click still closes when a finger taps outside it.
+7. A test pins handle sizes in an orthographic view (Plan and Elevation) for mouse and touch, extending `scene/selectedKinds.test.tsx`.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).
