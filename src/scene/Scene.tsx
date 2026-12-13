@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useRef } from 'react'
 import type { Group } from 'three'
 import { useUI } from '../core/ui'
 import { ViewLock } from '../features/view/ViewLock'
@@ -14,18 +14,11 @@ import { PlacingLayer } from './PlacingLayer'
 import { refParams } from './refMode'
 import { GroundCatcher } from './GroundCatcher'
 import { LevelArrows } from './LevelArrows'
-import { Lights } from './Lights'
 import { PointerTracker } from './PointerTracker'
 import { TouchGuard } from './TouchGuard'
-import { radialTexture } from './textures'
+import { Lighting } from './sky/Lighting'
 import { Meter } from './meter/Meter'
 import { meterRequested } from './meter/meterStore'
-
-/** A warm studio backdrop with no horizon line. */
-function Backdrop() {
-  const texture = useMemo(() => radialTexture('#fbf3e4', '#e3cdac'), [])
-  return <primitive attach="background" object={texture} />
-}
 
 /** Hidden by the grid button (G) and in view mode; snapping does not depend on it (SPEC v8.1 Q3). */
 function ShownGrid() {
@@ -61,8 +54,8 @@ export function Scene() {
       role="region"
       aria-label="3D view of the building lot"
     >
-      <Backdrop />
-      <Lights />
+      {/* Classic's backdrop and lights, or New's sun and sky (SPEC v21 21c). */}
+      <Lighting content={content} />
       <CameraRig />
       <GroundCatcher />
       <FloatShadow />

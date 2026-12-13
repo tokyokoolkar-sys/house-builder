@@ -97,7 +97,8 @@ export function Diorama() {
   }, [maps, lot])
 
   return (
-    <group>
+    // Scenery: the New sun's shadow fits the house without it (scene/sky/SunSky).
+    <group userData={{ scenery: true }}>
       {cut
         ? cut.map((pieces, i) =>
             pieces.map((piece) => <GroundPieceMesh key={`${BANDS[i].base}:${piece.top}:${piece.bottom}`} piece={piece} map={maps[i]} lot={lot} />),

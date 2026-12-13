@@ -255,6 +255,21 @@ body {
   flex-wrap: nowrap;
 }
 
+/* v21: the sun's time, date and site (SPEC 21c, C4). The date read-out ("13 Dec") is wider than blur's number. */
+.hud .sun-popover {
+  width: 280px;
+}
+
+.sun-popover .popover-value {
+  min-width: 3.6em;
+}
+
+.sun-field {
+  grid-column: 2 / 4;
+  width: 6em;
+  font: inherit;
+}
+
 /* Saved parts (SPEC v12 rule 5): a name, then Place and Delete. */
 .hud .parts-popover {
   width: 300px;

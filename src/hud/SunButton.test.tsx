@@ -1,0 +1,57 @@
+// The Sun button and its popover (SPEC v21 21c, C4): New only; time, date and the site's fields.
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { ReactElement } from 'react'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { useLookStore } from '../core/look'
+import { useHouse } from '../core/store'
+import { useSunSettings } from '../core/sunSettings'
+import { useUI } from '../core/ui'
+import { SunButton, SunPopover } from './ActionCluster'
+
+/** A server render reads each store's first state, so the current one is poured into it for the render. */
+function html(element: ReactElement): string {
+  const stores = [useUI, useHouse, useLookStore, useSunSettings] as const
+  const restore = stores.map((store) => {
+    const first = store.getInitialState() as object
+    const saved = { ...first }
+    Object.assign(first, store.getState())
+    return () => Object.assign(first, saved)
+  })
+  const markup = renderToStaticMarkup(element)
+  restore.forEach((undo) => undo())
+  return markup
+}
+
+beforeEach(() => {
+  useUI.setState({ cameraMode: 'orbit' })
+  useLookStore.setState({ look: 'classic' })
+  useSunSettings.setState({ day: 347, hour: 9.25 })
+})
+
+describe('the Sun button', () => {
+  it('is there only in New, titled for the sun and the time', () => {
+    expect(html(<SunButton />)).toBe('')
+    useLookStore.setState({ look: 'new' })
+    const markup = html(<SunButton />)
+    expect(markup).toContain('aria-label="Sun"')
+    expect(markup).toContain('title="Sun and time of day"')
+  })
+
+  it('is not there in Plan, which draws Classic', () => {
+    useLookStore.setState({ look: 'new' })
+    useUI.setState({ cameraMode: 'plan' })
+    expect(html(<SunButton />)).toBe('')
+  })
+})
+
+describe('the Sun popover', () => {
+  it('shows the time and date, and the site as fields with their ranges', () => {
+    const markup = html(<SunPopover onClose={() => {}} />)
+    expect(markup).toContain('>09:15<')
+    expect(markup).toContain('>13 Dec<')
+    expect(markup).toMatch(/aria-label="Time of day" min="0" max="24" step="0.25"/)
+    expect(markup).toMatch(/aria-label="Day of the year" min="1" max="365" step="1"/)
+    expect(markup).toMatch(/aria-label="Latitude" min="-66" max="66" value="35"/)
+    expect(markup).toMatch(/aria-label="North" min="0" max="359" value="0"/)
+  })
+})
