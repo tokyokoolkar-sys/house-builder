@@ -13,9 +13,10 @@ export const maxDistance = (doc: HasExtent): number =>
   hasContext(doc) ? Math.min(STREET_MAX_DISTANCE, (MAX_DISTANCE * extentSpan(doc)) / LOT_DEFAULT) : MAX_DISTANCE * Math.max(1, lotSpan(doc) / LOT_DEFAULT)
 /**
  * v23 (SPEC v23 S3): in a street the orbit backs off as far as the extent needs, but never past this: today's sum on a
- * 120 m extent would put the camera at 300 m, past the 250 m far plane.
+ * 120 m extent would put the camera at 300 m, past the 250 m far plane. 165 keeps the extent's farthest corner (85 m
+ * from the centre) inside it too: measured 255 m at 180 on a 60 m lot (2026-12-13).
  */
-export const STREET_MAX_DISTANCE = 180
+export const STREET_MAX_DISTANCE = 165
 export const MIN_POLAR = 10 * DEG
 export const MAX_POLAR = 80 * DEG
 /** "0" for a view straight down; exactly 0 would lose the azimuth. */
