@@ -14,6 +14,7 @@ import { shapesFeature } from './shapes'
 import { siteFeature } from './site'
 import { snappingFeature } from './snapping'
 import { stairsFeature } from './stairs'
+import { streetFeature } from './street'
 import { voidsFeature } from './voids'
 import { wallsFeature } from './walls'
 
@@ -38,5 +39,7 @@ export const features: readonly FeatureDef[] = [
   furnitureFeature,
   // v19: the site tool's button comes after Furniture, before Measure.
   siteFeature,
+  // v23: the street round the lot (scenery, no tool).
+  streetFeature,
   measureFeature,
 ]

@@ -104,7 +104,7 @@ export function OrbitRig() {
     }
   })
 
-  // v19: a larger lot lets the camera back off further, to see all of it.
+  // v19: a larger lot lets the camera back off further, to see all of it; v23: a street, to see the street.
   const farthest = useHouse((s) => maxDistance(s.doc))
   return (
     <OrbitControls

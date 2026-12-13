@@ -1,6 +1,7 @@
 import { Spherical, Vector3 } from 'three'
 import { LOT_DEFAULT } from '../core/constants'
-import { lotSpan, type HasLot } from '../core/lot'
+import { lotSpan } from '../core/lot'
+import { extentSpan, hasContext, type HasExtent } from './viewExtent'
 
 const DEG = Math.PI / 180
 
@@ -8,7 +9,13 @@ export const MIN_DISTANCE = 6
 export const MAX_DISTANCE = 60
 
 /** v19: the farthest the orbit camera may stand, for this lot: MAX_DISTANCE on the 24 m lot or smaller, growing with a larger one. */
-export const maxDistance = (lot: HasLot): number => MAX_DISTANCE * Math.max(1, lotSpan(lot) / LOT_DEFAULT)
+export const maxDistance = (doc: HasExtent): number =>
+  hasContext(doc) ? Math.min(STREET_MAX_DISTANCE, (MAX_DISTANCE * extentSpan(doc)) / LOT_DEFAULT) : MAX_DISTANCE * Math.max(1, lotSpan(doc) / LOT_DEFAULT)
+/**
+ * v23 (SPEC v23 S3): in a street the orbit backs off as far as the extent needs, but never past this: today's sum on a
+ * 120 m extent would put the camera at 300 m, past the 250 m far plane.
+ */
+export const STREET_MAX_DISTANCE = 180
 export const MIN_POLAR = 10 * DEG
 export const MAX_POLAR = 80 * DEG
 /** "0" for a view straight down; exactly 0 would lose the azimuth. */

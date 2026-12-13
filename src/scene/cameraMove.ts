@@ -1,4 +1,4 @@
-import { lotHalf, type HasLot } from '../core/lot'
+import { viewExtent, type HasExtent } from './viewExtent'
 
 /** Which camera keys are held. Shift only boosts the moves. */
 export interface HeldKeys {
@@ -62,12 +62,12 @@ export function verticalMove(keys: HeldKeys, delta: number): number {
   return climb * CLIMB_SPEED * boost(keys) * delta
 }
 
-const clamp = (v: number, limit: number) => Math.min(limit, Math.max(-limit, v))
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
-/** The orbit centre stays on the lot. */
-export function clampTarget(lot: HasLot, x: number, z: number): GroundVector {
-  const half = lotHalf(lot)
-  return { x: clamp(x, half.x), z: clamp(z, half.z) }
+/** The orbit centre stays on the lot; v23: in a street, on the street's extent (SPEC v23 S3). */
+export function clampTarget(doc: HasExtent, x: number, z: number): GroundVector {
+  const box = viewExtent(doc)
+  return { x: clamp(x, box.minX, box.maxX), z: clamp(z, box.minZ, box.maxZ) }
 }
 
 /**

@@ -97,7 +97,9 @@ export function PlanRig() {
   })
 
   const lot = useHouse((s) => s.doc.lot)
-  const [minZoom, maxZoom] = planZoomLimits(size.width, { lot })
+  // v23: a street widens Plan's widest view to its extent (SPEC v23 S3).
+  const site = useHouse((s) => s.doc.site)
+  const [minZoom, maxZoom] = planZoomLimits(size.width, { lot, site })
   return (
     <OrbitControls
       ref={controlsRef}
