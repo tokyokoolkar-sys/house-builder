@@ -810,8 +810,10 @@ function room(f: Fields, id: string, path: string, context: Context): RoomFinish
  * its key is dropped. A name is clipped to ROOM_NAME_MAX; the point is held onto the largest lot, as furniture's is.
  */
 function roomLabels(doc: Fields, { levelIds }: Context): Record<Id, RoomLabel> {
-  if (doc.roomLabels === undefined) return {}
-  const entries = Object.entries(object(doc.roomLabels, 'roomLabels')).flatMap(([key, value]) => {
+  // Not an object at all (null, an array, text): no names, rather than refusing the house.
+  const all = doc.roomLabels
+  if (typeof all !== 'object' || all === null || Array.isArray(all)) return {}
+  const entries = Object.entries(all as Fields).flatMap(([key, value]) => {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
     const f = value as Fields
     if (f.id !== key || typeof f.levelId !== 'string' || !levelIds.has(f.levelId) || typeof f.name !== 'string') return []

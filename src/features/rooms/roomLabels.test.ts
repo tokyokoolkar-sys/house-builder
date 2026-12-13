@@ -94,6 +94,25 @@ describe('naming a room from its card', () => {
     expect(useHouse.getState().past).toHaveLength(3)
   })
 
+  it('with the dividing wall gone, clearing the room removes both labels in it, and naming keeps only the shown one', () => {
+    nameRoom(select(1, 1), 'Kitchen')
+    nameRoom(select(6, 1), 'Dining')
+    useHouse.getState().commit('Remove wall', (draft) => void delete draft.walls.mid)
+    const past = useHouse.getState().past.length
+    expect(Object.keys(doc().roomLabels)).toHaveLength(2)
+    const shown = selectedName(doc(), select(6, 1))
+    expect(nameRoom(select(6, 1), 'Living')).toBe(true)
+    expect(Object.values(doc().roomLabels).map((l) => l.name)).toEqual(['Living'])
+    expect(useHouse.getState().past).toHaveLength(past + 1)
+    useHouse.getState().undo()
+    expect(Object.keys(doc().roomLabels)).toHaveLength(2)
+    expect(selectedName(doc(), select(6, 1))).toBe(shown)
+    expect(nameRoom(select(6, 1), '')).toBe(true)
+    expect(doc().roomLabels).toEqual({})
+    expect(selectedName(doc(), select(1, 1))).toBe('')
+    expect(useHouse.getState().past).toHaveLength(past + 1)
+  })
+
   it('clips a long name to 40 characters', () => {
     nameRoom(select(1, 1), 'y'.repeat(50))
     expect(Object.values(doc().roomLabels)[0].name).toBe('y'.repeat(40))

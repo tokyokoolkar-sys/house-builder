@@ -42,8 +42,16 @@ function faceDistance(p: Vec2, q: Vec2, walls: readonly FaceWall[]): number {
  * thicknesses, the step between their faces is kept as two corners.
  */
 export function faceRing(ring: readonly Vec2[], walls: readonly FaceWall[]): Vec2[] {
+  return faceEdges(ring, walls).ring
+}
+
+/**
+ * faceRing, and whether it turned inside out: some moved edge runs backward against its centre-line edge (the faces
+ * of walls thicker than the room crossed over), so the ring's area no longer means a floor.
+ */
+function faceEdges(ring: readonly Vec2[], walls: readonly FaceWall[]): { ring: Vec2[]; reversed: boolean } {
   const count = ring.length
-  if (count < 3) return ring.map((p) => ({ ...p }))
+  if (count < 3) return { ring: ring.map((p) => ({ ...p })), reversed: false }
   const lines = ring.map((p, i) => {
     const q = ring[(i + 1) % count]
     const length = distance(p, q) || 1
@@ -53,21 +61,30 @@ export function faceRing(ring: readonly Vec2[], walls: readonly FaceWall[]): Vec
     return { p: { x: p.x + shift.x, z: p.z + shift.z }, q: { x: q.x + shift.x, z: q.z + shift.z }, u }
   })
   const out: Vec2[] = []
+  // Per edge, where its moved line ends (the first point at its end corner) and starts (the last at its start corner).
+  const ends: Vec2[] = []
+  const starts: Vec2[] = []
   lines.forEach((line, i) => {
     const before = lines[(i - 1 + count) % count]
     const cross = before.u.x * line.u.z - before.u.z * line.u.x
     if (Math.abs(cross) <= PARALLEL) {
       out.push(before.q)
+      ends[(i - 1 + count) % count] = before.q
       if (distance(before.q, line.p) > 1e-9) out.push(line.p)
+      starts[i] = out[out.length - 1]
       return
     }
     // before.p + s * before.u meets line.p + t * line.u.
     const dx = line.p.x - before.p.x
     const dz = line.p.z - before.p.z
     const s = (dx * line.u.z - dz * line.u.x) / cross
-    out.push({ x: before.p.x + before.u.x * s, z: before.p.z + before.u.z * s })
+    const corner = { x: before.p.x + before.u.x * s, z: before.p.z + before.u.z * s }
+    out.push(corner)
+    ends[(i - 1 + count) % count] = corner
+    starts[i] = corner
   })
-  return out
+  const reversed = lines.some(({ u }, i) => (ends[i].x - starts[i].x) * u.x + (ends[i].z - starts[i].z) * u.z < -1e-9)
+  return { ring: out, reversed }
 }
 
 /**
@@ -75,7 +92,9 @@ export function faceRing(ring: readonly Vec2[], walls: readonly FaceWall[]): Vec
  * room whose walls are so thick that nothing is left inside has 0.
  */
 export function roomArea(room: { polygon: readonly Vec2[] }, walls: readonly FaceWall[]): number {
-  return Math.max(0, signedArea(faceRing(room.polygon, walls)))
+  const { ring, reversed } = faceEdges(room.polygon, walls)
+  // Inside out, a square's moved ring is a smaller square traced the same way round: its area is positive but no floor.
+  return reversed ? 0 : Math.max(0, signedArea(ring))
 }
 
 /** The area as the plan shows it: one decimal, square metres. */

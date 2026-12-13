@@ -37,14 +37,21 @@ function ImagePlane({ image, base }: { image: RefImage; base: number }) {
   )
 }
 
-/** While the first or second point is wanted: a ground click is a point (not snapped to the house). */
+/**
+ * While the first or second point is wanted: a ground click is a point (not snapped to the house). The subscription
+ * is exclusive, so the active tool hears none of the presses and clicks meanwhile (a Column tool would place columns).
+ */
 function ScalePicker({ base }: { base: number }) {
-  useGroundPointer(base, {
-    onClick: (point, event) => {
-      if (event.delta > clickSlop() || !tapAllowed(event)) return
-      pickScalePoint(point)
+  useGroundPointer(
+    base,
+    {
+      onClick: (point, event) => {
+        if (event.delta > clickSlop() || !tapAllowed(event)) return
+        pickScalePoint(point)
+      },
     },
-  })
+    true,
+  )
   useToolKey('Escape', () => {
     cancelScale()
     return true

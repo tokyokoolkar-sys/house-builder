@@ -117,4 +117,21 @@ describe('GroundCatcher', () => {
     expect(select).toHaveBeenCalledOnce()
     expect(onClick).not.toHaveBeenCalled()
   })
+
+  it('gives presses and clicks only to an exclusive subscriber while one is there, and to all again after', async () => {
+    const pickDown = vi.fn()
+    const pickClick = vi.fn()
+    const picker = { height: 0, handlers: { current: { onDown: pickDown, onClick: pickClick } }, point: { current: null }, exclusive: true }
+    groundSubscribers.add(picker)
+    const handlers = await mount(null)
+    click(handlers)
+    expect(pickDown).toHaveBeenCalledOnce()
+    expect(pickClick).toHaveBeenCalledOnce()
+    expect(onDown).not.toHaveBeenCalled()
+    expect(onClick).not.toHaveBeenCalled()
+    groundSubscribers.delete(picker)
+    click(handlers)
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(pickClick).toHaveBeenCalledOnce()
+  })
 })

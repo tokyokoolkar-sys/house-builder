@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { ImageDb } from './imageDb'
 import { forgetProjectImages, memoryImageDb, setImageDb } from './imageDb'
 import {
   cancelScale,
@@ -60,6 +61,22 @@ describe('reference image store', () => {
     expect(useRefImage.getState()).toMatchObject({ projectId: 'b', image: null, ready: true })
     await loadRefImage('a', 'L1')
     expect(useRefImage.getState().image).not.toBeNull()
+  })
+
+  it('ends on the last level when the level is switched twice quickly while a placement is being written', async () => {
+    const db = memoryImageDb()
+    const slow: ImageDb = { ...db, put: (key, record) => new Promise((done) => setTimeout(() => void db.put(key, record).then(done), 50)) }
+    setImageDb(slow)
+    await loadRefImage('house', 'L1')
+    await putRefImage('house', 'L1', picked(100, 100))
+    setRefPlacement({ x: 2 })
+    const toL2 = loadRefImage('house', 'L2')
+    await new Promise((done) => setTimeout(done, 10))
+    const toL3 = loadRefImage('house', 'L3')
+    await Promise.all([toL2, toL3])
+    await new Promise((done) => setTimeout(done, 300))
+    expect(useRefImage.getState()).toMatchObject({ levelId: 'L3', ready: true })
+    expect(db.records.get('house:L1')?.placement.x).toBe(2)
   })
 
   it('deletes only the deleted project\'s pictures', async () => {
