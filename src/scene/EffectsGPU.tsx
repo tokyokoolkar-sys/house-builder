@@ -1,16 +1,18 @@
 // The WebGPU trial's effects (ROADMAP B4): postprocessing is WebGL only, so this is a small stand-in made of three's
 // node passes, in the same order as Effects.tsx: depth of field on the scene, then tone mapping, then the outlines,
-// then film grain. Loaded only with ?renderer=webgpu.
+// then film grain, then the encoding to sRGB. Loaded only with ?renderer=webgpu.
+// Like Effects.tsx, the tone mapping leaves linear colour, and the glow and the grain are blended in linear colour;
+// sRGB is encoded once, at the very end.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { Color, MathUtils, NeutralToneMapping, SRGBColorSpace, Vector3, type Object3D } from 'three'
+import { Color, LinearSRGBColorSpace, MathUtils, NeutralToneMapping, NoToneMapping, SRGBColorSpace, Vector3, type Object3D } from 'three'
 import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js'
-import { film } from 'three/examples/jsm/tsl/display/FilmNode.js'
 import { outline } from 'three/examples/jsm/tsl/display/OutlineNode.js'
 import type OutlineNode from 'three/examples/jsm/tsl/display/OutlineNode.js'
 import { float, pass, renderOutput, uniform, vec4 } from 'three/tsl'
 import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
 import { useUI } from '../core/ui'
+import { softLightGrain, GRAIN_OPACITY } from './grainGPU'
 import { HoverTracker } from './highlight/HoverTracker'
 import { OutlineSelection, type OutlineTarget } from './highlight/OutlineSelection'
 
@@ -22,9 +24,6 @@ const HOVER_COLOR = '#f0a985'
 const SELECTED_COLOR = '#ffffff'
 const HIDDEN_COLOR = '#9a5a40'
 const HIDDEN_HOVER_COLOR = '#b08d7c'
-/** FilmNode only brightens (it adds up to 110% of the colour where its noise is high), so it is kept low: a guess for
- * postprocessing's soft-light Noise at opacity 0.4. */
-const FILM_INTENSITY = 0.1
 /** the blur's focus, set each frame; one set, as there is one canvas */
 const FOCUS = { distance: uniform(10), range: uniform(5), bokeh: uniform(1) }
 
@@ -70,14 +69,18 @@ export function EffectsGPU() {
     const sharp = focusBlur
       ? dof(colour, scenePass.getViewZNode(), FOCUS.distance, FOCUS.range, FOCUS.bokeh)
       : colour
-    // Tone mapping here rather than at the end, so the glow and the grain come after it, as in Effects.tsx.
-    const toned = renderOutput(sharp, NeutralToneMapping, SRGBColorSpace)
+    // Tone mapping here, staying linear, so the glow and the grain are blended in linear colour as in Effects.tsx
+    // (blending in sRGB gives a different picture: the glow and the grain come out brighter or darker).
+    const toned = renderOutput(sharp, NeutralToneMapping, LinearSRGBColorSpace)
     const edge = (node: OutlineNode, visible: string, hidden: string, strength: number) =>
       node.visibleEdge.mul(uniform(new Color(visible))).add(node.hiddenEdge.mul(uniform(new Color(hidden)))).mul(strength)
     const glow = edge(outlines.soft, HOVER_COLOR, HIDDEN_HOVER_COLOR, 5).add(edge(outlines.strong, SELECTED_COLOR, HIDDEN_COLOR, 3)).clamp(0, 1)
     // Screen blending, as the WebGL outlines use: a + b - a * b.
-    const lit = vec4(toned.rgb.add(glow).sub(toned.rgb.mul(glow)), float(1))
-    const result = new RenderPipeline(gl, film(lit, uniform(FILM_INTENSITY)))
+    const lit = toned.rgb.add(glow).sub(toned.rgb.mul(glow))
+    // The grain is postprocessing's soft-light Noise, then the one encoding to sRGB.
+    const grained = softLightGrain(lit, GRAIN_OPACITY)
+    const encoded = renderOutput(vec4(grained, float(1)), NoToneMapping, SRGBColorSpace)
+    const result = new RenderPipeline(gl, encoded)
     result.outputColorTransform = false
     return { result, scenePass }
   }, [gl, scene, camera, focusBlur, outlines])
