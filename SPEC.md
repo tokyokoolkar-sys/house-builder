@@ -1304,6 +1304,44 @@ D3. A reference house `v23-street` (a small house on a corner lot with a context
 
 Not built (end list): scoring, a clay view of the user's own house, hand-edited neighbours, the walker colliding with neighbours, wind simulation, slopes, a season control for the live sun.
 
+## v24: what the Optical Glass House needs (reference build), decided 2026-12-13 (advisor, for the user)
+The user asked (2026-12-13): where the builder cannot draw the Optical Glass House exactly as its facts and drawings show, add that to the tool. Facts, measurements and the coordinate table: `reference/optical-glass-house.md`. A trial house (not committed) showed what already works: the court open to the sky (a void on the top level), lawn as a drawn floor upstairs, the U stair rising 3.5 m in the stair hall, a 5 m double door for the garage. Three things do not, and become v24:
+
+### 24a: the save (types, reader, shared constants), alone and first
+Merged to a `v24` branch, not main: 24b, 24c and 24d fork from it; main is pushed once all three are in. 24a holds every shared edit (save.ts, types.ts, the new constants: HANG_HEIGHT, block limits, the glass finish entry) so the three pieces touch disjoint files. One version bump (save v19) for all three:
+- `Glass.block?: { w: number; h: number; joint: number }` (metres; w and h 0.02..0.4, joint 0..0.02). Absent: the square `size` tile as today.
+- Floor finish kind `'glass'` (drawn floors only; the room card and the brush do not offer it).
+- The wall bottom limit: rule H2 below.
+Old saves load unchanged; a doc using none of the three saves to the same text apart from the version.
+
+### 24b: glass blocks with a rectangular face
+G1. With `glass.block`, the pattern is a stack-bond grid: blocks w across and h high, joints `joint` wide, the vertical joints lined up (as the house's section C detail: 235 x 50 mm, 6 mm joints). The Classic look draws the grid as lines; the New look as the blocks' normal map. G2. The glass card (pattern Blocks) gets Width, Height and Joint fields in millimetres beside today's Size; editing any of them sets `block`. G3. Walls without `block` draw exactly as today.
+
+### 24c: a wall that hangs (raised bottom), designed by the senior agent, decided (advisor, for the user)
+H1. Limit: a wall's `base` is 0 to (its level's height - 0.3), step 0.05. Columns, stairs, floors and repeat "Up" keep 1.2. `wallBaseMax(doc, wall)` in levels.ts; `clampBase(base, max)`; the wall card's "Stands at" takes that max, the column card keeps 1.2. "A wall needs height" (bottom at or above top) stays.
+H2. Reader (24a): for every save version, a wall base above its level's bound is pulled in to the bound (as railings are); a negative base is still refused. Column and stair bases unchanged.
+H3. `HANG_HEIGHT = WALKER_HEIGHT` (1.8). `hangsOver(doc, wall, levelId)`: (world bottom of the wall) - (base of levelId) >= 1.8. No wall saved today hangs (all bottoms <= 1.2).
+H4. Walker: passes under any wall whose bottom is >= 1.8 above its feet (already true in walker.ts; pin it with a test).
+H5. Rooms: a wall bounds no room on a level it hangs over; on levels it rises into (heightTo) it bounds rooms as today. The filter goes in `useRooms.onLevel` and `dimensions.outerFaces`, before the cache key, never inside `wallsOnLevel` (joining, splitting and snapping keep every wall).
+H6. Plan: a wall that hangs over the active level draws no body and no section, but a dashed outline of its footprint (drei `Line` dashed, depthTest off), plus a pick-only footprint for Select so drawing tools still reach the ground under it. Orbit, cutaway and Elevation unchanged.
+H7. Openings: sill measured from the wall's bottom (v13 rule 11). A door in a hanging wall is allowed and is never a doorway.
+H8. Floor and ceiling under it: nothing new (ground floor only where other walls close a room; overhead is the upper slab where the wall bounds a room there).
+H9. `outsideSide` for a wall that bounds no room on its own level uses the first level it rises into where it does bound one.
+H10. `heightProblem` counts opening heads from the bottom and refuses a top at or below the bottom ("A wall needs height"). Behaviour change for raised platform walls with openings (a bug fix); noted in OBSTACLES.
+H11. A level height or stack change that would leave a wall base above its new bound is refused ("A wall on X hangs at N m; lower it first"); a wall pasted onto another level has its base pulled in to that level's bound.
+H12. Clashes: a hanging wall is an obstacle only to furniture whose top passes its bottom; never in clearance zones.
+H13. A house with no hanging wall saves the same text apart from the version and draws exactly as before.
+H14. Out of 24c: two walls on one line on one level stay forbidden (the garage door sits at x = 22.0, behind the screen).
+Tests (the done-criteria): save (v19 reads 2.3 on a 3.3 m level; 3.05 pulled to 3.0; column 1.3 refused; no-hang house same text); standing clamps; `hangsOver` at 1.2 / 1.8 / the screen on upper levels; rooms leave the screen out on the ground and the first-floor court still closes; walker volumes start at 2.3 and a step across passes (1.5 m bottom: stopped); Plan dashed outline, Select picks it, drawing reaches the ground through it; `heightProblem`; level edit refused and paste pulls in; clashes; `outsideSide(screen)` = street side; the whole suite and the reference fingerprints green.
+End list: a wall's underside defaults to chalk, so the glass screen's bottom face shows white.
+
+### 24d: a clear glass floor
+F1. Finish `glass` on a drawn floor: transparent like water (clear, light passes for the eye), thin (the slab's 0.2 m drawn as glass), walkable. F2. Offered in the Floor tool's tiles on every level. F3. A drawn glass floor over a void shows the level below through it.
+
+### 24e: the Optical Glass House (reference house `optical-glass`, added last; also `reference/optical-glass.json`)
+Built from the coordinate table: levels 3.3 / 3.3 / 3.9 m (floors at 0, 3.5, 7.0; stack top 10.9 = the screen's top); the screen a ground wall with its bottom at 2.3 m and `heightTo` the top level (8.6 x 8.6 m of 235 x 50 mm blocks); the court at the first floor open above through a void on the top level, its lawn set as the court room's finish in the file (a drawn floor is not cut by a void, so a lawn drawn across the court would close the skylight); the water-basin skylight a void in the court's slab with a drawn glass floor over it; the garage door a 5.4 m double door in the car-room wall at x = 22.0, behind the screen; the inner glass-block wall by the stair; U stairs; lift as a walled shaft; the rest room on the stair's half landing if a platform allows it, else reported as a gap. Lot 23.5 x 10.5, north about 339 (approximate: the two drawings disagree by 21 degrees).
+Not modelled: the curtain, the lift car, the water, the trees' exact shapes; slabs are always 0.2 m, so the deep garden floor and the 2.3 m ceiling under it are not exact.
+
 ## Out of scope (v9+)
 
 The order of what comes next is in `ROADMAP.md` (2026-12-08).

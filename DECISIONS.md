@@ -155,3 +155,13 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - Process note: 22b and 22c were merged without the advisor call and without a reviewer; the advisor caught it, the reviewer ran afterwards, and its findings plus a scale-click bug found in the browser are fixed in v22d.
 - (advisor, for the user, 23b) The far plane follows the street: max(250, max distance + extent diagonal + 20). Plan's widest = max(lot widest, 1.2 x extentSpan x max(1, aspect)); the 300 m view on a 60 m lot is accepted. Elevation hides neighbours.
 - (advisor, for the user, 23c) Challenges are numbered among themselves; the switch is "Sun & wind" after Image; the brief card shows only with a context.
+
+## v24: what the Optical Glass House needs (2026-12-13, advisor, for the user)
+- The user's rule (2026-12-13): where the builder can't draw the house as its facts and drawings show, add it to the tool. The line drawn: building elements shown in the drawings get built, with new features where needed; furnishings and moving parts (the metal curtain, the lift car, cars, the water) do not.
+- A trial house showed the open court, lawn upstairs, the 3.5 m U stair and the 5 m garage door already work. Three features: rectangular glass blocks with a joint (24b), a wall that hangs (24c), a clear glass floor (24d).
+- Levels 3.3 / 3.3 / 3.9 put floors at 0, 3.5, 7.0 and the stack top at 10.9, so the screen is one ground wall from 2.3 to 10.9 (`heightTo` the top level).
+- The rest room between floors is not a fourth level (it would become the first floor's "level above" and stop the main stair); tried on the stair's half landing, else reported as a gap.
+- Hanging threshold 1.8 m (= the walker's height), so "the walker passes under", "dashed in Plan" and "bounds no room" agree; every wall saved today stays below it.
+- The reader pulls a too-high wall base in for every save version rather than refusing it.
+- 24a merges to a `v24` branch; main is pushed only when 24b-24d are in, so a half-finished glass floor never reaches the demo.
+- North about 339 degrees, approximate (the two published drawings disagree by 21 degrees).
