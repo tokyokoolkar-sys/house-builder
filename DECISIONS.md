@@ -125,7 +125,7 @@ The user's own standing choices for the run:
 - Glass, revised after review: the twice-Classic budget is for the whole New look, not one feature. Transmission at half resolution (CPU 5.7 ms, GPU 5.1 ms on the 40-room house) is used only when the house has a patterned or rough pane, so most houses pay nothing; clear glass stays opacity plus reflections. The roadmap's reference picture (the garden warped through glass blocks) needs it. Known limit, from three's source: the transmission pass draws only the background and opaque objects, so water and clear glass behind a patterned pane are not seen through it (the glass brief decides how water draws in New). Checked on 5202 with a transmissive pane: the selection outline, focus blur, the cutaway and Walk draw correctly, no console errors.
 - Panes up to 12 x 6 draw solid bars on a narrow opening (0.3 m at 12 across, checked in the browser); panes are drawn only as many as fit at 7 cm each (SPEC 21p).
 
-### v21 part 1, merge review (advisor, for the user, 2026-12-13)
+### v21 part 1, merge review (2026-12-13; the first item is the advisor's, the last two orchestrator proposed, advisor accepted)
 - Accepted as built: New roughness/metalness on painted and metal trim; three's `Sky`; the Diorama `scenery` flag.
 - Normal-map strength stays per canvas pixel. Reason: every pattern draws its edges about 1 px wide at any canvas size, so the Sobel slope is already per edge; scaling by pixels per metre would make large canvases differ more. The user tunes the table at the end.
 - The film grain (`Noise`, soft light 0.4) stays in New: it is Classic's own; it only shows more on New's cool sky (pixel-to-pixel step 20 in New, 18 in Classic).
