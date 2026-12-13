@@ -2,15 +2,17 @@
 import { STAIR_CLIMB_MIN, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { wallSides } from '../../core/wallFaces'
 import { pointInPolygon, segmentsIntersect } from '../../core/geometry'
-import { bottomOf, levelAbove, stairClimb, stairRise, wallsOnLevel } from '../../core/levels'
+import { bottomOf, levelAbove, stairClimb, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
 import { clampToLot, onLot, type HasLot } from '../../core/lot'
 import { shapeStep, snapToGrid } from '../../core/snap'
-import { stairFootprint, stairPlan } from '../../core/stairs'
+import { stairDirection, stairFootprint, stairKind, stairPlan } from '../../core/stairs'
 import type { HouseDoc, Id, Stair, Vec2, Wall } from '../../core/types'
+import { clipToRect } from '../furniture/clashes'
 import { objectSnapAllowed } from '../snapping'
 import { wallPolyline } from '../walls'
 import { fitStair } from './fit'
 import { reachesAbove, standingRise } from './landing'
+import { stairUndersides } from './stairGeometry'
 
 export const STAIR_REFUSED = 'The stair would cross a wall or leave the lot'
 export const STAIR_NARROW = 'Narrower than 0.9 m: fine for a loft, tight for a home'
@@ -64,11 +66,61 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   const footprint = stairFootprint(stair, rise)
   if (!footprint.every((p) => onLot(doc, p, EPSILON))) return 'off the lot'
 
-  if (Object.values(doc.walls).some((wall) => wall.levelId === stair.levelId && crossesOutline(wall, footprint))) return 'crosses a wall'
+  // v25 (V17): one that crosses it may still stand under a flight or landing, where it is lower than the stair's underside.
+  const crossing = (wall: Wall) => crossesOutline(wall, footprint) && !underStair(doc, stair, rise, wall)
+  if (Object.values(doc.walls).some((wall) => wall.levelId === stair.levelId && crossing(wall))) return 'crosses a wall'
   // The hole it cuts in the floor above must be clear of that level's walls (rule 18).
   const above = levelAbove(doc, stair.levelId)
   if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => crossesOutline(wall, footprint))) return STAIR_UPSTAIRS_WALL
   return null
+}
+
+/** A wall's body as one quad per piece of its drawn line, turned into the stair's frame (x = f, z = s). */
+function bodyInFrame(wall: Wall, stair: Stair): Vec2[][] {
+  const line = wallPolyline(wall)
+  const sides = wallSides(wall)
+  const along = stairDirection(stair.dir)
+  const toFrame = (p: Vec2): Vec2 => {
+    const [dx, dz] = [p.x - stair.at.x, p.z - stair.at.z]
+    // s is to the right of the climb: (-along.z, along.x), as stairPoint turns it.
+    return { x: dx * along.x + dz * along.z, z: -dx * along.z + dz * along.x }
+  }
+  return line.slice(1).flatMap((b, i) => {
+    const a = line[i]
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    if (length < EPSILON) return []
+    // The left normal of a → b, as leftNormalAt gives it.
+    const n = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
+    const side = (p: Vec2, d: number) => ({ x: p.x + n.x * d, z: p.z + n.z * d })
+    return [[side(a, sides.left), side(b, sides.left), side(b, -sides.right), side(a, -sides.right)].map(toFrame)]
+  })
+}
+
+const areaOf = (points: readonly Vec2[]): number =>
+  Math.abs(points.reduce((sum, a, i) => sum + a.x * points[(i + 1) % points.length].z - points[(i + 1) % points.length].x * a.z, 0)) / 2
+
+/**
+ * v25 (SPEC V17): whether a wall that reaches into the stair's outline stands wholly under it, with headroom: for each
+ * flight or landing its body overlaps by more than TOUCH_SLACK, its top is no higher than the underside at every corner
+ * of the overlap (the underside rises along a flight and is flat under a landing, so the corners are enough). Never
+ * under a spiral, and never a wall that rises to the roof.
+ */
+function underStair(doc: HouseDoc, stair: Stair, rise: number, wall: Wall): boolean {
+  if (stairKind(stair) === 'spiral' || wall.toRoof) return false
+  const top = wallTop(doc, wall)
+  const bottom = bottomOf(stair)
+  const quads = bodyInFrame(wall, stair)
+  return stairUndersides(stairPlan(stair, rise)).every(({ ring, height }) => {
+    const fs = ring.map((p) => p.f)
+    const ss = ring.map((p) => p.s)
+    const box = { x0: Math.min(...fs), x1: Math.max(...fs), z0: Math.min(...ss), z1: Math.max(...ss) }
+    const inner = { x0: box.x0 + TOUCH_SLACK, x1: box.x1 - TOUCH_SLACK, z0: box.z0 + TOUCH_SLACK, z1: box.z1 - TOUCH_SLACK }
+    return quads.every((quad) => {
+      const deep = clipToRect(quad, inner)
+      if (deep.length < 3 || areaOf(deep) <= 1e-9) return true
+      return clipToRect(quad, box).every((p) => top <= bottom + height({ f: p.x, s: p.z }) + 1e-6)
+    })
+  })
 }
 
 /** Whether the outline lies on the left of a → b (its centre does; a crossing outline is caught at distance 0). */

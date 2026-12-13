@@ -5,6 +5,7 @@ import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geo
 import { levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
 import { stairArrival, stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Stair, Vec2, Void, Wall } from '../../core/types'
+import { isHidden } from '../../core/lockFlags'
 import { wallReach } from '../../core/wallFaces'
 import { SLAB_PROUD, slabTest, stairHoles } from '../floors/slab'
 import { reachesAbove } from '../stairs/landing'
@@ -176,9 +177,60 @@ export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
   const open = (p: Vec2) => others.some((hole) => pointInPolygon(p, hole))
   const walls = wallsOnLevel(doc, above.id)
   const beyond = beyondWalls([...walls, ...wallsOnLevel(doc, stair.levelId)])
+  // v25 (V25): a stair standing on the level above takes the hole's edge it stands on, so no railing crosses its foot.
+  const upstairs = Object.values(doc.stairs)
+    .filter((other) => other.levelId === above.id && !isHidden(doc, 'stair', other))
+    .map((other) => stairFootprint(other, stairRise(doc, other)))
   return railingRuns(nodes, walls)
     .filter((run) => !onEdges(run, arrival))
     .flatMap((run) => guarded(run, nodes, floor, open, beyond))
+    .flatMap((run) => outside(run, upstairs))
+}
+
+/** Within this of a footprint's edge, a point of a run is under that footprint. */
+const UNDER = 1e-6
+
+/** The parts of a run that lie outside every footprint (one standing on its edge counts as over it). */
+export function outside(run: Run, footprints: readonly (readonly Vec2[])[]): Run[] {
+  if (footprints.length === 0) return [run]
+  const [a, b] = run
+  const length = distance(a, b)
+  const u = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
+  const along = (p: Vec2) => (p.x - a.x) * u.x + (p.z - a.z) * u.z
+  // Where the run may go in or out: where it meets a footprint's edge, or passes one of its corners.
+  const cuts = new Set<number>([0, length])
+  for (const ring of footprints) {
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length]
+      for (const corner of [p, q]) if (distanceToSegment(corner, a, b) < UNDER) cuts.add(Math.min(length, Math.max(0, along(corner))))
+      const t = crossing(a, b, p, q)
+      if (t !== null) cuts.add(t * length)
+    })
+  }
+  const covered = (p: Vec2) =>
+    footprints.some((ring) => pointInPolygon(p, ring) || ring.some((q, i) => distanceToSegment(p, q, ring[(i + 1) % ring.length]) < UNDER))
+  const sorted = [...cuts].sort((p, q) => p - q)
+  const parts: [number, number][] = []
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const [s, t] = [sorted[i], sorted[i + 1]]
+    if (t - s < SLACK || covered(pointAlong(a, b, (s + t) / 2))) continue
+    const last = parts.at(-1)
+    if (last && Math.abs(last[1] - s) < SLACK) last[1] = t
+    else parts.push([s, t])
+  }
+  return parts
+    .filter(([s, t]) => t - s > POST_SIZE)
+    .map(([s, t]): Run => [s === 0 ? a : pointAlong(a, b, s), t === length ? b : pointAlong(a, b, t)])
+}
+
+/** Where along a → b (0..1) it crosses p → q, or null when they do not cross at a single point. */
+function crossing(a: Vec2, b: Vec2, p: Vec2, q: Vec2): number | null {
+  const [rx, rz, sx, sz] = [b.x - a.x, b.z - a.z, q.x - p.x, q.z - p.z]
+  const denominator = rx * sz - rz * sx
+  if (Math.abs(denominator) < 1e-12) return null
+  const t = ((p.x - a.x) * sz - (p.z - a.z) * sx) / denominator
+  const v = ((p.x - a.x) * rz - (p.z - a.z) * rx) / denominator
+  return t > 0 && t < 1 && v >= 0 && v <= 1 ? t : null
 }
 
 /** A box lying along a run: its middle, its length, and the turn about y that points it there. */

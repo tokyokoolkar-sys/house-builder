@@ -1536,6 +1536,10 @@ Tests:
   - add the constants (`STAIR_GOING_MIN/MAX/STEP`, `STAIR_STEP_RULE`, `STAIR_END_CLEAR`);
   - add `glassFixed` (V5) with its test.
 
+### Stacked stairs (stair-rules piece, advisor)
+
+- V25. `stairRuns(doc, stair)` leaves out every stretch of the hole's edge that lies within the footprint (its edges included) of a stored, not hidden stair standing on the level above, so a lower stair's railing never crosses the foot of the stair above it. Stretches shorter than a post are dropped, as elsewhere. No reference house changes: the Optical Glass House's ground stair has no railing.
+
 ### Must not change
 
 - Classic-look Orbit and Plan pixels, and New-look Orbit pixels. Only HUD cards change.

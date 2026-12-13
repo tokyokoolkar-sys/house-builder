@@ -286,3 +286,65 @@ describe('stairRuns (v12)', () => {
     expect(stairRuns(withStair(spiral), spiral)).toHaveLength(22)
   })
 })
+
+describe('stairRuns: a stair standing on the hole (v25 V25)', () => {
+  // Two U stairs stacked as in the Optical Glass House: climbing -x from (-0.35, -3.85), turning left, 0.9 m wide. The
+  // ground one's hole on 'one' is x -3.77 … -0.35, z -4.3 … -2.5.
+  const u = (id: string, levelId: string): Stair => ({
+    id,
+    levelId,
+    at: at(-0.35, -3.85),
+    dir: 2,
+    width: 0.9,
+    finish: { kind: 'wood', color: '#be9060' },
+    kind: 'u',
+    turn: 'left',
+    railing: true,
+  })
+  const lower = u('lower', 'ground')
+  const upper = u('upper', 'one')
+  /** Three levels, each with one room round both stairs; 'one' is `height` tall, so the upper stair climbs height + 0.2. */
+  function stacked(height: number, withUpper = true): HouseDoc {
+    const doc = house()
+    doc.walls = {}
+    doc.levels = [
+      { id: 'ground', height: 3.3 },
+      { id: 'one', height },
+      { id: 'two', height: 3.9 },
+    ]
+    const room = rect(-6, -6, 2, 0)
+    for (const levelId of ['ground', 'one', 'two']) room.forEach((a, i) => addWall(doc, `${levelId}-${i}`, levelId, a, room[(i + 1) % room.length]))
+    doc.stairs.lower = lower
+    if (withUpper) doc.stairs.upper = upper
+    return doc
+  }
+
+  it('rails none of the hole when the stair above stands on all of it (both 3.5 m, as in the house)', () => {
+    expect(stairRuns(stacked(3.3, false), lower).length).toBeGreaterThan(0)
+    expect(stairRuns(stacked(3.3), lower)).toEqual([])
+  })
+
+  it('leaves out only what lies under the stair above; the other edges keep their runs', () => {
+    // A 3.0 m 'one': the upper stair climbs 3.2 m, 2.94 m long to x = -3.49, so the hole's far end (x -3.77 … -3.49) is
+    // still open on three sides.
+    const runs = stairRuns(stacked(3), lower)
+    expect(runs.length).toBeGreaterThan(0)
+    for (const [a, b] of runs) {
+      expect(Math.max(a.x, b.x)).toBeLessThanOrEqual(-3.49 + 1e-6)
+    }
+    const far = runs.filter(([a, b]) => Math.abs(a.x + 3.77) < 1e-6 && Math.abs(b.x + 3.77) < 1e-6)
+    expect(far).toHaveLength(1)
+    expect(Math.abs(far[0][0].z - far[0][1].z)).toBeCloseTo(1.8, 6)
+    const sides = runs.filter((run) => !far.includes(run))
+    expect(sides).toHaveLength(2)
+    for (const [a, b] of sides) expect(Math.abs(a.x - b.x)).toBeCloseTo(0.28, 6)
+  })
+
+  it('ignores a hidden stair above, and leaves the upper stair\'s own runs alone', () => {
+    const doc = stacked(3.3)
+    doc.stairs.upper = { ...upper, hidden: true }
+    expect(stairRuns(doc, lower)).toEqual(stairRuns(stacked(3.3, false), lower))
+    // Nothing stands on the upper stair's hole on 'two', so it keeps its railing.
+    expect(stairRuns(stacked(3.3), upper).length).toBeGreaterThan(0)
+  })
+})
