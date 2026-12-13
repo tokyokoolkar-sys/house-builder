@@ -31,6 +31,7 @@ import {
   viewIcon,
 } from './icons'
 import { ClearancesSwitch } from '../features/furniture/ClearancesSwitch'
+import { DimensionsSwitch } from '../features/rooms/DimensionsSwitch'
 
 const CUTAWAY_LABELS: Record<CutawayMode, string> = { up: 'Up', roofOff: 'Roof off', cutaway: 'Cut', down: 'Down' }
 const CUTAWAY_NAMES: Record<CutawayMode, string> = {
@@ -430,6 +431,8 @@ function ViewButtons() {
         </button>
         {/* v18: the Clearances switch (track Z) */}
         <ClearancesSwitch />
+        {/* v22: the Dimensions switch, Plan only */}
+        <DimensionsSwitch />
         <BlurButton />
         <LookButton />
         <SunButton />

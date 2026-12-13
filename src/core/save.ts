@@ -126,6 +126,7 @@ import type {
   RoofShape,
   RoofStyle,
   RoomFinish,
+  RoomLabel,
   ShapeAttach,
   ShapeSize,
   ShapeTurn,
@@ -143,6 +144,7 @@ import { assertNoVirtual } from './virtual'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN } from './wallFaces'
 import { recordsOf } from './collections'
 import { furnitureHeightMax, normalDeg } from '../features/furniture/furnitureKinds'
+import { roomName } from '../features/rooms/roomName'
 import { RAILING_KINDS, RAILING_KINDS_V14, railingMax } from '../features/railings/railingKinds'
 import { clampLotSide, clampToLot } from './lot'
 import { fittedLot } from './minLot'
@@ -801,6 +803,29 @@ function room(f: Fields, id: string, path: string, context: Context): RoomFinish
   }
 }
 
+/**
+ * v22 (since v17, SPEC v22 N1): room names, read leniently, since a name is never worth refusing a house for: a label
+ * whose level is gone, whose name is not text or is empty once trimmed, whose point is not a point or whose id is not
+ * its key is dropped. A name is clipped to ROOM_NAME_MAX; the point is held onto the largest lot, as furniture's is.
+ */
+function roomLabels(doc: Fields, { levelIds }: Context): Record<Id, RoomLabel> {
+  if (doc.roomLabels === undefined) return {}
+  const entries = Object.entries(object(doc.roomLabels, 'roomLabels')).flatMap(([key, value]) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
+    const f = value as Fields
+    if (f.id !== key || typeof f.levelId !== 'string' || !levelIds.has(f.levelId) || typeof f.name !== 'string') return []
+    const at = f.at as Fields | null | undefined
+    if (typeof at !== 'object' || at === null || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return []
+    const name = roomName(f.name)
+    if (!name) return []
+    const half = LOT_MAX / 2
+    const onLot = (v: number) => Math.min(half, Math.max(-half, v))
+    const label: RoomLabel = { id: key, levelId: f.levelId, at: { x: onLot(at.x as number), z: onLot(at.z as number) }, name }
+    return [[key, label] as const]
+  })
+  return Object.fromEntries(entries)
+}
+
 /** Sizes out of range are pulled back into it: a shape stays what it was, only within the limits. */
 const shapeLength = (value: unknown, path: string) => Math.min(SHAPE_SIZE_MAX, Math.max(SHAPE_SIZE_MIN, number(value, path)))
 
@@ -1065,6 +1090,7 @@ function customColors(value: unknown): string[] {
  * Since v15 (SPEC v19) the lot has a size, floors may have bulges, and there are ground finishes, fences and plants;
  * older houses have the 24 m lot and none of them.
  * Since v16 (SPEC v21) openings and railings may have glass, and the house a site; older ones have none.
+ * Since v17 (SPEC v22) rooms may have names; older houses have none.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -1085,9 +1111,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 13 &&
     version !== 14 &&
     version !== 15 &&
-    version !== 16
+    version !== 16 &&
+    version !== 17
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1136,7 +1163,7 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 16,
+    version: 17,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1147,6 +1174,7 @@ function readDoc(value: unknown): HouseDoc {
     stairs: version < 3 ? {} : collection(doc, 'stairs', read(stair)),
     voids: version < 4 ? {} : collection(doc, 'voids', read(voidShape)),
     rooms: version < 5 ? {} : collection(doc, 'rooms', read(room)),
+    roomLabels: version < 17 ? {} : roomLabels(doc, context),
     shapes: version < 7 ? {} : shapes(doc, context, walls),
     railings: version < 11 ? {} : railings(doc, context),
     furniture: version < 14 ? {} : furniture(doc, context),

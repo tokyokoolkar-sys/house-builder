@@ -200,3 +200,19 @@ export function computeRooms(doc: HouseDoc): Room[] {
   }
   return rooms.sort((p, q) => (p.id < q.id ? -1 : 1))
 }
+
+/**
+ * v22 (SPEC v22 N3): the outside boundary of each group of walls that closes at least one room, on the centre lines,
+ * without the dead-end walls it walks out along. Wound the other way from a room (negative area), so that the outside
+ * is on the same side of each edge as a room's inside is. Never stored; read by the plan's dimensions only.
+ */
+export function computeOutlines(doc: HouseDoc): Pick<Room, 'polygon' | 'wallIds'>[] {
+  const outlines: Pick<Room, 'polygon' | 'wallIds'>[] = []
+  for (const face of traceFaces(buildGraph(Object.values(doc.walls)))) {
+    const boundary = withoutSpurs(face)
+    const polygon = boundary.flatMap((edge) => edge.points.map((p) => ({ ...p })))
+    if (signedArea(polygon) > -MIN_ROOM_AREA) continue
+    outlines.push({ polygon: fromLowest(polygon), wallIds: [...new Set(boundary.map((edge) => edge.wallId))].sort() })
+  }
+  return outlines
+}

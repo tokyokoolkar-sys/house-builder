@@ -734,3 +734,11 @@ body {
   /* v20 rule 5: a long press shows no browser callout over the canvas (iOS) */
   -webkit-touch-callout: none;
 }
+
+/* v22: the room card's name field (SPEC v22 N1) */
+.room-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
