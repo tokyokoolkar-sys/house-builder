@@ -123,3 +123,10 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - G2's worker noted that the pinch click guard also stops a pinch's click from reaching page-level click listeners; check that no popover relies on an outside click to close.
 - A group slide refused at the lot's edge still shows no message.
 - The orthographic handle-size test agreed for v20 (extend selectedKinds.test.tsx) was never added, and T0 edited the handle-size sites.
+
+## v21 measurements (2026-12-13, Chrome, RTX 3060 via ANGLE D3D11, 2560 x 1353 at dpr 1, dev build, the 40-room house, camera orbiting)
+- Classic render work: CPU median 3.2 ms (p95 5.2), GPU median 3.85 ms (p95 4.8), 1,505 draw calls per frame. Timed inside gl.render (CPU) and with a WebGL2 timer query from addEffect to addAfterEffect (GPU); frame intervals are capped at 5.5 ms by the 180 Hz display.
+- Transmissive glass (MeshPhysicalMaterial, transmission 1) on the 18 glass meshes: CPU 7.3 ms (p95 9.2), GPU 6.05 ms (p95 8.1); draw calls 2,717. It is one extra scene pass, not one per pane: the same 2,717 with 1 pane or 18, and 1 pane costs CPU 6.3 ms. Half-resolution transmission: CPU 5.7 ms. Over the twice-Classic budget on its own, so glass does not use transmission.
+- An environment map on every material (RoomEnvironment through PMREM, as a stand-in for our own sky): CPU 3.0, GPU 3.93, about free. Reflective glass without transmission (physical, env reflections, opacity 0.35): CPU 4.0, GPU 3.95.
+- PMREM build: 212 ms the first time (shader compile), then 0.5 to 5.8 ms, so the environment can be rebuilt as the sun moves.
+

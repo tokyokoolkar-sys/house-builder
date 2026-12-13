@@ -122,3 +122,5 @@ The user's own standing choices for the run:
 - The sun: latitude and north in the doc (save v16), time and date in UI settings; New's default time gives about Classic's sun direction; the shadow camera fits the house, not the lot.
 - Light fixtures are their own later track; they need no save field, since an unknown furniture kind already loads. This departs from the advisor's "fixture kind in v16" for that reason.
 - postprocessing 6.39.6 has no WebGPU support (checked in node_modules); three 0.187 has its own WebGPU post nodes (Outline, DepthOfField, SSGI, SSR, TRAA, Denoise), so a WebGPU spike means rewriting outlines, blur and tone mapping on those. SSGI is screen-space, not raytracing.
+- Measured, then decided under the budget rule: glass does not use transmission (one extra scene pass, 2.3 times Classic's CPU on the 40-room house). New-look glass is a physical material with environment reflections, a code-made normal map for its pattern, tint and opacity; patterned glass reads by its reflections and highlights, not by bending what is behind it.
+
