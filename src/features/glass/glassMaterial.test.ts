@@ -1,0 +1,119 @@
+import { Color, MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_GLASS } from '../../core/constants'
+import { useLookStore } from '../../core/look'
+import type { Glass } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { glassCacheSize, glassMaterial, glassOf, isClearGlass, siteGlass } from './glassMaterial'
+import { PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture } from './patterns'
+import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
+
+const glass = (patch: Partial<Glass> = {}): Glass => ({ ...DEFAULT_GLASS, ...patch })
+const hex = (color: string) => new Color(color).getHex()
+
+describe('glassMaterial (SPEC v21 rules R2-R4)', () => {
+  it('is one shared object per glass value', () => {
+    const a = glassMaterial(glass({ pattern: 'ribs', size: 0.02, tint: 'grey' }))
+    expect(glassMaterial({ pattern: 'ribs', size: 0.02, tint: 'grey', roughness: 0 })).toBe(a)
+    expect(glassMaterial(glass({ pattern: 'ribs', size: 0.03, tint: 'grey' }))).not.toBe(a)
+    expect(glassMaterial(glass({ pattern: 'ribs', size: 0.02, tint: 'blue' }))).not.toBe(a)
+    expect(glassMaterial(glass({ pattern: 'blocks', size: 0.02, tint: 'grey' }))).not.toBe(a)
+    expect(glassMaterial(glass({ pattern: 'ribs', size: 0.02, tint: 'grey', roughness: 0.5 }))).not.toBe(a)
+  })
+
+  it('takes the clear path without a pattern up to roughness 0.3, else the transmissive one', () => {
+    expect(isClearGlass(glass({ roughness: 0.3 }))).toBe(true)
+    expect(isClearGlass(glass({ roughness: 0.31 }))).toBe(false)
+    for (const pattern of ['ribs', 'blocks', 'hammered'] as const) expect(isClearGlass(glass({ pattern }))).toBe(false)
+    expect(glassMaterial(glass({ roughness: 0.3 })).transmission).toBe(0)
+    expect(glassMaterial(glass({ roughness: 0.31 })).transmission).toBe(1)
+    expect(glassMaterial(glass({ pattern: 'hammered' })).transmission).toBe(1)
+  })
+
+  it.each(['clear', 'grey', 'bronze', 'green', 'blue'] as const)('clear %s glass: its tint, its opacity, blended, no depth', (tint) => {
+    const m = glassMaterial(glass({ tint, roughness: 0.1 }))
+    expect(m).toBeInstanceOf(MeshPhysicalMaterial)
+    expect(m.color.getHex()).toBe(hex(GLASS_TINT_COLOR[tint]))
+    expect(m.opacity).toBe(GLASS_TINT_OPACITY[tint])
+    expect(m).toMatchObject({ transparent: true, depthWrite: false, transmission: 0, metalness: 0, ior: 1.5, roughness: 0.1 })
+    expect(m.normalMap).toBeNull()
+  })
+
+  it('roughness is never below 0.05', () => {
+    expect(glassMaterial(glass()).roughness).toBe(0.05)
+  })
+
+  it.each(['ribs', 'blocks', 'hammered'] as const)('%s glass: transmissive, its thickness and strength, its map repeating every size', (pattern) => {
+    const m = glassMaterial(glass({ pattern, size: 0.04, tint: 'bronze', roughness: 0.2 }))
+    expect(m.color.getHex()).toBe(hex(GLASS_TINT_COLOR.bronze))
+    expect(m).toMatchObject({ transmission: 1, transparent: false, thickness: PATTERN_THICKNESS[pattern], ior: 1.5, metalness: 0, roughness: 0.2 })
+    expect(m.normalScale.x).toBe(PATTERN_STRENGTH[pattern])
+    expect(m.normalScale.y).toBe(PATTERN_STRENGTH[pattern])
+    const map = m.normalMap!
+    expect(map.repeat.x).toBeCloseTo(1 / 0.04, 9)
+    expect(map.repeat.y).toBeCloseTo(1 / 0.04, 9)
+    // A clone of the pattern's own texture: the image is shared.
+    expect(map.source).toBe(patternTexture(pattern).source)
+  })
+
+  it('frosted glass without a pattern is transmissive with no map, at the thinnest thickness', () => {
+    const m = glassMaterial(glass({ roughness: 0.6, tint: 'green' }))
+    expect(m).toMatchObject({ transmission: 1, thickness: PATTERN_THICKNESS.none, roughness: 0.6 })
+    expect(m.color.getHex()).toBe(hex(GLASS_TINT_COLOR.green))
+    expect(m.normalMap).toBeNull()
+  })
+
+  it('an opening or railing without glass has the default glass', () => {
+    expect(glassOf({})).toBe(DEFAULT_GLASS)
+    const own = glass({ tint: 'blue' })
+    expect(glassOf({ glass: own })).toBe(own)
+  })
+
+  it('a site keeps its Classic material in Classic, or with draw options of its own', () => {
+    const classic = new MeshStandardMaterial()
+    expect(siteGlass(classic, DEFAULT_GLASS, 'classic')).toBe(classic)
+    expect(siteGlass(classic, DEFAULT_GLASS, 'new', false)).toBe(classic)
+    expect(siteGlass(classic, DEFAULT_GLASS, 'new')).toBe(glassMaterial(DEFAULT_GLASS))
+  })
+})
+
+describe('nothing grows (SPEC v21 rule R7)', () => {
+  it('switching the look ten times and editing glass back and forth adds nothing past one per glass value', () => {
+    const values: Glass[] = [
+      glass({ pattern: 'ribs', size: 0.021, tint: 'clear' }),
+      glass({ pattern: 'blocks', size: 0.19, tint: 'clear' }),
+      glass({ pattern: 'hammered', size: 0.05, tint: 'green', roughness: 0.15 }),
+      glass({ roughness: 0.65, tint: 'grey' }),
+      glass({ roughness: 0.2, tint: 'bronze' }),
+    ]
+    const drawn = (look: 'classic' | 'new', g: Glass) => siteGlass(new MeshStandardMaterial(), g, look)
+    for (const g of values) glassMaterial(g)
+    const before = glassCacheSize()
+    for (let i = 0; i < 10; i++) {
+      const look = i % 2 ? 'classic' : 'new'
+      useLookStore.setState({ look })
+      useUI.setState({ cameraMode: i % 4 === 0 ? 'plan' : 'orbit' })
+      for (const g of values) drawn(look, g)
+      // Edited back and forth: a pattern on, its size up and down, the tint round, frosted and back.
+      for (const g of values) drawn(look, { ...g })
+    }
+    useLookStore.setState({ look: 'classic' })
+    useUI.setState({ cameraMode: 'orbit' })
+    expect(glassCacheSize()).toEqual(before)
+    // One material per distinct value, one sized map per (pattern, size), one texture per pattern.
+    const after = glassCacheSize()
+    expect(after.textures).toBeLessThanOrEqual(after.materials)
+    expect(after.patterns).toBeLessThanOrEqual(3)
+  })
+
+  it('a fresh run of distinct values adds exactly one material each, and one sized map per pattern and size', () => {
+    const start = glassCacheSize()
+    const values: Glass[] = [glass({ pattern: 'ribs', size: 0.137 }), glass({ pattern: 'ribs', size: 0.137, tint: 'blue' }), glass({ roughness: 0.77 })]
+    for (let i = 0; i < 10; i++) for (const g of values) glassMaterial({ ...g })
+    const end = glassCacheSize()
+    expect(end.materials - start.materials).toBe(3)
+    // The two ribbed values share their size, so their map.
+    expect(end.textures - start.textures).toBe(1)
+    expect(glassMaterial(values[0]).normalMap).toBe(glassMaterial(values[1]).normalMap)
+  })
+})

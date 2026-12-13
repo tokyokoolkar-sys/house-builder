@@ -6,13 +6,17 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial, Plane, Vector3 } from 'three'
+import { DEFAULT_GLASS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { useLook } from '../../core/look'
 import { pickData } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { Dormer, RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
+import { siteGlass } from '../glass/glassMaterial'
+import { glassUVs } from '../glass/uv'
 import { partGeometry } from '../openings/bentGeometry'
 import type { OpeningPart } from '../openings/openingModel'
 import { withDormer } from './dormerEdit'
@@ -26,25 +30,27 @@ const HANDLE_RADIUS = 0.12
 /** the handle stands this far over the front's foot, so the roof does not hide it */
 const HANDLE_LIFT = 0.05
 
-/** the window's glass, as an opening's */
+/** the window's glass, as an opening's; v21: the Classic look's (SPEC v21 rule R1) */
 const GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, metalness: 0, transparent: true, opacity: 0.35, depthWrite: false })
 /** v5's steel window frames, as OpeningMeshes draws them */
 const OPENING_METAL = [0.4, 0.6] as const
 
-function WindowPart({ part, frame, inert }: { part: OpeningPart; frame: MeshStandardMaterial; inert: boolean }) {
+function WindowPart({ part, frame, pane, inert }: { part: OpeningPart; frame: MeshStandardMaterial; pane: MeshStandardMaterial; inert: boolean }) {
   const [x, y, z] = part.size
   const shaped = part.outline || part.slant ? JSON.stringify({ outline: part.outline, slant: part.slant }) : null
-  const geometry = useMemo(
-    () => (shaped === null ? metricUVs(new BoxGeometry(x, y, z)) : partGeometry({ ...part, ...JSON.parse(shaped) })),
+  // v21: glass keeps its pattern upright (glassUVs); only its coordinates change.
+  const glass = part.material === 'glass'
+  const geometry = useMemo(() => {
+    const made = shaped === null ? metricUVs(new BoxGeometry(x, y, z)) : partGeometry({ ...part, ...JSON.parse(shaped) })
+    return glass ? glassUVs(made) : made
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the part
-    [x, y, z, shaped],
-  )
+  }, [x, y, z, shaped, glass])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh
       position={part.position}
       geometry={geometry}
-      material={part.material === 'glass' ? GLASS : frame}
+      material={glass ? pane : frame}
       castShadow={part.castShadow}
       receiveShadow
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
@@ -70,6 +76,8 @@ function DormerMesh({ dormer, shape, roofId, inert, onClick }: DormerMeshProps) 
   const frameFinish = DEFAULT_FINISH.frame(dormer.windowStyle)
   const frame = surfaceMaterial('trim', frameFinish, { surface: frameFinish.kind === 'metal' ? OPENING_METAL : undefined })
   const { centre, out } = parts.window
+  // v21: a dormer's window has no glass of its own, so New draws the default glass (SPEC v21 rule R2).
+  const pane = siteGlass(GLASS, DEFAULT_GLASS, useLook())
   const common = {
     castShadow: true,
     receiveShadow: true,
@@ -89,7 +97,7 @@ function DormerMesh({ dormer, shape, roofId, inert, onClick }: DormerMeshProps) 
       {/* The window's own z runs out of the front, down the face. */}
       <group position={[centre.x, centre.y, centre.z]} rotation={[0, Math.atan2(out.x, out.z), 0]}>
         {windowParts.map((part, i) => (
-          <WindowPart key={i} part={part} frame={frame} inert={inert} />
+          <WindowPart key={i} part={part} frame={frame} pane={pane} inert={inert} />
         ))}
       </group>
     </group>

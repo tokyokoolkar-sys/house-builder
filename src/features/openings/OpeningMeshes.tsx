@@ -8,9 +8,12 @@ import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { useLook, type Look as DrawnLook } from '../../core/look'
 import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
+import { glassOf, siteGlass } from '../glass/glassMaterial'
+import { glassUVs } from '../glass/uv'
 import { bentOpeningParts, type BentPart } from './bentOpening'
 import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
 import { openingParts, openingSite, type OpeningPart } from './openingModel'
@@ -78,10 +81,14 @@ const trimMaterial = (finish: TrimFinish, look: Look) =>
     surface: finish.kind === 'metal' ? OPENING_METAL : undefined,
   })
 
-/** What an opening's part is drawn in: the opening's frame or leaf finish, else the fixed brass or glass. */
-function partMaterial(part: Pick<OpeningPart, 'material'>, { frame, leaf }: Pick<Opening, 'frame' | 'leaf'>, look: Look) {
-  if (part.material === 'frame') return trimMaterial(frame, look)
-  if (part.material === 'leaf') return trimMaterial(leaf, look)
+/**
+ * What an opening's part is drawn in: the opening's frame or leaf finish, else the fixed brass or glass. v21: in the New
+ * look (`drawn`) a plain opening's glass is its own glass's material (SPEC v21 rules R1, R2); a red one keeps Classic's.
+ */
+function partMaterial(part: Pick<OpeningPart, 'material'>, opening: Pick<Opening, 'frame' | 'leaf' | 'glass'>, look: Look, drawn: DrawnLook) {
+  if (part.material === 'frame') return trimMaterial(opening.frame, look)
+  if (part.material === 'leaf') return trimMaterial(opening.leaf, look)
+  if (part.material === 'glass') return siteGlass(fixedMaterial('glass', look), glassOf(opening), drawn, look === 'plain')
   return fixedMaterial(part.material, look)
 }
 
@@ -94,11 +101,13 @@ function PartMesh({ part, material, inert }: { part: OpeningPart; material: Mesh
   const [x, y, z] = part.size
   // v16: a shaped part's outline or a mitred part's slant, as a key, so the geometry is made again only when it changes.
   const shaped = part.outline || part.slant ? JSON.stringify({ outline: part.outline, slant: part.slant }) : null
-  const geometry = useMemo(
-    () => (shaped === null ? metricUVs(new BoxGeometry(x, y, z)) : partGeometry({ ...part, ...JSON.parse(shaped) })),
+  // v21: glass keeps its pattern upright (glassUVs); only its coordinates change.
+  const glass = part.material === 'glass'
+  const geometry = useMemo(() => {
+    const made = shaped === null ? metricUVs(new BoxGeometry(x, y, z)) : partGeometry({ ...part, ...JSON.parse(shaped) })
+    return glass ? glassUVs(made) : made
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the part
-    [x, y, z, shaped],
-  )
+  }, [x, y, z, shaped, glass])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh
@@ -177,6 +186,8 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
   // Asked only of the selected one: a later change to the house may have left it too high.
   const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
   const look: Look = tooHigh ? 'invalid' : 'plain'
+  // v21: the look drawn, Classic or New (Plan and Elevation are Classic).
+  const drawn = useLook()
   // Only once the press has moved does the opening give way to its ghost.
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
   const resizing = useResizePreview((s) => s.preview?.id === id)
@@ -273,10 +284,10 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
         onPointerUp={releaseDrag}
       >
         {parts.map((part, i) => (
-          <PartMesh key={i} part={part} material={partMaterial(part, opening, look)} inert={inert} />
+          <PartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn)} inert={inert} />
         ))}
         {bentParts.map((part, i) => (
-          <BentPartMesh key={i} part={part} material={partMaterial(part, opening, look)} inert={inert} />
+          <BentPartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn)} inert={inert} />
         ))}
       </group>
     </group>

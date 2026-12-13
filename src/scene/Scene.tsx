@@ -53,6 +53,10 @@ export function Scene() {
       gl={{ antialias: false }}
       role="region"
       aria-label="3D view of the building lot"
+      // v21: three's transmission pass (New's patterned and frosted glass) drawn at half size (SPEC v21 rule R6).
+      onCreated={({ gl }) => {
+        gl.transmissionResolutionScale = 0.5
+      }}
     >
       {/* Classic's backdrop and lights, or New's sun and sky (SPEC v21 21c). */}
       <Lighting content={content} />

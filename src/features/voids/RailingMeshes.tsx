@@ -2,12 +2,15 @@
 // the void's level floor, so it goes in a group at the level's base.
 import { memo, useEffect, useMemo } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
-import { RAILING_HEIGHT } from '../../core/constants'
+import { DEFAULT_GLASS, RAILING_HEIGHT } from '../../core/constants'
+import { useLook } from '../../core/look'
 import { useHouse } from '../../core/store'
 import { pickData } from '../../core/pick'
 import type { Stair, Vec2, Void } from '../../core/types'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
+import { siteGlass } from '../glass/glassMaterial'
+import { glassUVs } from '../glass/uv'
 import {
   GLASS_BOTTOM,
   GLASS_THICKNESS,
@@ -21,7 +24,7 @@ import {
   type Run,
 } from './railing'
 
-/** the window's glass (openings/OpeningMeshes); it must not hide what lies behind it */
+/** the window's glass (openings/OpeningMeshes); it must not hide what lies behind it. v21: the Classic look's. */
 const glass = new MeshStandardMaterial({
   color: '#cfe6ef',
   roughness: 0.85,
@@ -42,21 +45,26 @@ interface PartProps {
   size: [number, number, number]
   material: MeshStandardMaterial
   pickable: boolean
+  /** v21: a glass panel, whichever look's material it wears: never picked, casts no shadow */
+  pane?: boolean
 }
 
-function Part({ at, turn, bottom, size, material, pickable }: PartProps) {
-  // A box of its own size, so that a grain is laid in metres and not stretched with the part.
+function Part({ at, turn, bottom, size, material, pickable, pane = false }: PartProps) {
+  // A box of its own size, so that a grain is laid in metres and not stretched with the part; v21: glass upright (glassUVs).
   const [length, height, depth] = size
-  const geometry = useMemo(() => metricUVs(new BoxGeometry(length, height, depth)), [length, height, depth])
+  const geometry = useMemo(() => {
+    const box = metricUVs(new BoxGeometry(length, height, depth))
+    return pane ? glassUVs(box) : box
+  }, [length, height, depth, pane])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh
       geometry={geometry}
       material={material}
-      userData={material !== glass ? pickData({ part: 'body' }) : undefined}
+      userData={!pane ? pickData({ part: 'body' }) : undefined}
       position={[at.x, bottom + size[1] / 2, at.z]}
       rotation-y={turn}
-      castShadow={material !== glass}
+      castShadow={!pane}
       receiveShadow
       raycast={pickable ? Mesh.prototype.raycast : noRaycast}
     />
@@ -74,6 +82,8 @@ interface BarsProps {
 /** The posts, rail and glass along these runs; shared by void and stair railings. */
 function RailingBars({ runs, steel, pickable }: BarsProps) {
   const { posts, rails, panels } = useMemo(() => railingParts(JSON.parse(runs) as Run[]), [runs])
+  // v21: void and stair railings have no glass of their own, so New draws the default glass (SPEC v21 rule R2).
+  const pane = siteGlass(glass, DEFAULT_GLASS, useLook())
   return (
     <>
       {posts.map(({ at, turn }, i) => (
@@ -83,7 +93,7 @@ function RailingBars({ runs, steel, pickable }: BarsProps) {
         <Part key={`rail-${i}`} at={at} turn={turn} bottom={POST_HEIGHT} size={[length, RAIL_HEIGHT, RAIL_WIDTH]} material={steel} pickable={pickable} />
       ))}
       {panels.map(({ at, turn, length }, i) => (
-        <Part key={`glass-${i}`} at={at} turn={turn} bottom={GLASS_BOTTOM} size={[length, GLASS_TOP - GLASS_BOTTOM, GLASS_THICKNESS]} material={glass} pickable={pickable} />
+        <Part key={`glass-${i}`} at={at} turn={turn} bottom={GLASS_BOTTOM} size={[length, GLASS_TOP - GLASS_BOTTOM, GLASS_THICKNESS]} material={pane} pickable={pickable} pane />
       ))}
     </>
   )
