@@ -1502,7 +1502,11 @@ export function renameOne(id: string, name: string): boolean {
 export function duplicateOne(id: string): boolean {
   const run = persistence
   if (!run) return false
-  if (openRow?.id === id) run.flush()
+  // A copy of the stored text would silently miss the edit a failed save left on screen.
+  if (openRow?.id === id && !run.flush()) {
+    useUI.getState().toast('Not duplicated: this project could not be saved. Export it first.')
+    return false
+  }
   const fallback = docText(openRow?.id === id ? useHouse.getState().doc : emptyDoc())
   try {
     return duplicateProject(run.storage, id, fallback) !== null

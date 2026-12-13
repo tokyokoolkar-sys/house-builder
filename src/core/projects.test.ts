@@ -489,6 +489,17 @@ describe('a save that failed is not dropped by a switch', () => {
     expect(one.save.openProjectId()).toBe('house')
   })
 
+  it('Duplicate of the open project is refused after a failed save, and creates nothing', async () => {
+    const local = twoProjects()
+    const one = await tab(local, fakeSession('house'))
+    refuse(local, (key) => key === STORAGE_KEY)
+    one.edit(3.7)
+    vi.advanceTimersByTime(300)
+    expect(one.save.duplicateOne('house')).toBe(false)
+    expect(readIndex(local).projects).toHaveLength(2)
+    expect(one.useHouse.getState().doc.levels[0].height).toBe(3.7)
+  })
+
   it('New and Import are refused after a failed save, and create nothing', async () => {
     const local = fakeLocal({ [STORAGE_KEY]: houseText('f1') })
     const one = await tab(local)
