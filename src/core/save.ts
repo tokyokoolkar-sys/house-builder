@@ -78,9 +78,12 @@ import {
   cleanName,
   createProject,
   deleteProject,
+  deleteRefusal,
   duplicateProject,
   FIRST_PROJECT_ID,
   FIRST_PROJECT_NAME,
+  indexIsNewer,
+  NewerIndexError,
   OPEN_PROJECT_KEY,
   PROJECTS_KEY,
   projectKey,
@@ -1208,27 +1211,54 @@ type DocStorage = ProjectStorage
 type TabStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 /**
- * A saved house this build cannot read is copied aside before anything can save over it; only the first such copy is
- * kept, so a later unreadable one never replaces it. Each project has its own copy key (project 1 the one it always had).
+ * A saved house this build cannot read is copied aside before anything can save over it. Each project has its own copy
+ * key (project 1 the one it always had). A copy already there is never replaced: a different unreadable text is kept
+ * beside it, under '<copy key>:<time>'. True when the text is now kept (written now, or already there); false when
+ * storage refused, so the house text is still its only copy.
  */
-function keepUnreadable(storage: DocStorage, saved: string, id = FIRST_PROJECT_ID, what = 'Saved house'): void {
+function keepUnreadable(storage: DocStorage, saved: string, id = FIRST_PROJECT_ID): boolean {
   try {
     const key = unreadableKey(id)
     const kept = storage.getItem(key)
     if (kept === null || kept === '') storage.setItem(key, saved)
-    useUI.getState().toast(`${what} could not be read: a copy was kept`)
+    else if (kept !== saved && !keptBeside(storage, key, saved)) storage.setItem(freeKeyBeside(storage, key), saved)
+    return true
   } catch {
-    useUI.getState().toast(`${what} could not be read`)
+    return false
+  }
+}
+
+/** True when this text is already kept beside the first copy (so a reload does not add the same copy again). */
+function keptBeside(storage: DocStorage, key: string, saved: string): boolean {
+  const keys = storage.keys?.() ?? []
+  return keys.some((one) => one.startsWith(`${key}:`) && storage.getItem(one) === saved)
+}
+
+/** '<copy key>:<time>', or with '-2', '-3'... when that key is taken in the same millisecond. */
+function freeKeyBeside(storage: DocStorage, key: string): string {
+  const base = `${key}:${Date.now()}`
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? base : `${base}-${n}`
+    if (storage.getItem(candidate) === null) return candidate
   }
 }
 
 const SAVE_FAILED = 'Could not save the house in this browser'
+const NOT_SWITCHED = 'Not switched: this project could not be saved. Export it first.'
+const HELD = 'Saved house could not be read; changes are not saved until it is exported or deleted'
+
+/** The message for a list change that threw: a newer build's list, or a full or blocked storage. */
+function listChangeFailed(error: unknown): void {
+  useUI.getState().toast(error instanceof NewerIndexError ? error.message : SAVE_FAILED)
+}
 
 /** This tab's running autosave: what the Projects menu needs to switch projects safely. */
 interface Persistence {
   storage: DocStorage
-  /** Writes the pending save now, if there is one. */
-  flush: () => void
+  /** Writes the unsaved change now, if there is one. True when nothing is left unsaved after it. */
+  flush: () => boolean
+  /** True while saving is held: the open project's unreadable text could not be copied aside (see initPersistence). */
+  held: () => boolean
   /** Puts a project's house on screen as this tab's open project, without saving it. */
   show: (row: ProjectRow, doc: HouseDoc) => void
 }
@@ -1258,13 +1288,25 @@ function publish(storage: DocStorage): void {
  */
 export function initPersistence(storage: DocStorage, tab?: TabStorage): () => void {
   let row: ProjectRow = { id: FIRST_PROJECT_ID, name: FIRST_PROJECT_NAME, key: projectKey(FIRST_PROJECT_ID), changed: 0 }
+  // Set by every change, cleared only by a write that went through: a failed save is retried, and blocks a switch.
+  let unsaved = false
+  // The open project's text is unreadable and could not be copied aside: it is its only copy, so nothing is written
+  // over it in this tab. The empty lot on screen stays unsaved (switching away is refused, as for any unsaved house)
+  // until the project is deleted; Export keeps what is drawn on it.
+  let held = false
   try {
     row = startingProject(readIndex(storage), readTab(tab))
     const saved = storage.getItem(row.key)
     if (saved !== null) {
       const doc = parseDoc(saved)
-      if (doc instanceof Error) keepUnreadable(storage, saved, row.id)
-      else useHouse.getState().load(doc)
+      if (doc instanceof Error) {
+        if (keepUnreadable(storage, saved, row.id)) useUI.getState().toast('Saved house could not be read: a copy was kept')
+        else {
+          held = true
+          unsaved = true
+          useUI.getState().toast(HELD)
+        }
+      } else useHouse.getState().load(doc)
     }
   } catch {
     // Reading storage can itself throw, e.g. when the browser blocks it.
@@ -1278,15 +1320,17 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
     clearTimeout(timer)
     timer = undefined
     const open = openRow
-    if (!open) return
+    if (!open || held) return
     try {
       if (import.meta.env.DEV) assertNoVirtual(useHouse.getState().doc)
       storage.setItem(keyOfOpen(storage, open), docText(useHouse.getState().doc))
     } catch {
       // P6: the house stays on screen, the stored copy as it was, and the index is not told of a save that failed.
+      // It stays unsaved: the next change or flush tries again, and no switch drops it.
       useUI.getState().toast(SAVE_FAILED)
       return
     }
+    unsaved = false
     try {
       touch(storage, open.id, Date.now(), open)
     } catch {
@@ -1296,12 +1340,14 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
   }
   const unsubscribe = useHouse.subscribe((state, previous) => {
     if (state.doc === previous.doc) return
+    unsaved = true
     clearTimeout(timer)
     timer = setTimeout(write, AUTOSAVE_DELAY_MS)
   })
-  // A reload inside the debounce window must not lose the last change.
-  const flush = () => {
-    if (timer !== undefined) write()
+  // A reload inside the debounce window must not lose the last change; a switch must not drop an unsaved one.
+  const flush = (): boolean => {
+    if (timer !== undefined || unsaved) write()
+    return !unsaved
   }
   globalThis.addEventListener?.('pagehide', flush)
   // Another tab changed the list (a new project, a rename): show it.
@@ -1313,6 +1359,7 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
   persistence = {
     storage,
     flush,
+    held: () => held,
     show: (next, doc) => {
       openRow = next
       rememberTab(tab, next.id)
@@ -1320,6 +1367,8 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
       // Opening is not an edit: the loaded house is not written back (its stored text stays as it is).
       clearTimeout(timer)
       timer = undefined
+      unsaved = false
+      held = false
       publish(storage)
     },
   }
@@ -1365,14 +1414,21 @@ function keyOfOpen(storage: DocStorage, open: ProjectRow): string {
 // The Projects menu (SPEC v22 P4, P5). Each does nothing without persistence (tests, ?ref= mode).
 
 /**
- * Opens another project in this tab: the pending save of the open one is written first, then the other is loaded and
- * undo cleared. An unreadable house is copied aside and this tab stays where it was. True when it opened.
+ * Opens another project in this tab: the unsaved change of the open one is written first, then the other is loaded and
+ * undo cleared. When that write fails the tab stays where it was (the change would be lost). An unreadable house is
+ * copied aside and this tab stays where it was. True when it opened.
  */
-export function openProject(id: string): boolean {
+export const openProject = (id: string): boolean => openOther(id, false)
+
+/** openProject; `leavingHeld`: the open project is being deleted, so its held (unsavable) house may be left behind. */
+function openOther(id: string, leavingHeld: boolean): boolean {
   const run = persistence
   if (!run) return false
-  run.flush()
   const { toast } = useUI.getState()
+  if (!run.flush() && !(leavingHeld && run.held())) {
+    toast(NOT_SWITCHED)
+    return false
+  }
   let row: ProjectRow | undefined
   let text: string | null
   try {
@@ -1390,7 +1446,7 @@ export function openProject(id: string): boolean {
   // A project never saved yet (project 1 on a first run) is an empty lot.
   const doc = text === null ? emptyDoc() : parseDoc(text)
   if (doc instanceof Error) {
-    keepUnreadable(run.storage, text!, row.id, `"${row.name}"`)
+    toast(keepUnreadable(run.storage, text!, row.id) ? `"${row.name}" could not be read: a copy was kept` : `"${row.name}" could not be read`)
     return false
   }
   run.show(row, doc)
@@ -1409,13 +1465,16 @@ function nextName(projects: readonly ProjectRow[], base = 'Project'): string {
 function createAndOpen(name: string | null, doc: HouseDoc): boolean {
   const run = persistence
   if (!run) return false
-  run.flush()
+  if (!run.flush()) {
+    useUI.getState().toast(NOT_SWITCHED)
+    return false
+  }
   try {
     const row = createProject(run.storage, name ?? nextName(readIndex(run.storage).projects), docText(doc))
     run.show(row, doc)
     return true
-  } catch {
-    useUI.getState().toast(SAVE_FAILED)
+  } catch (error) {
+    listChangeFailed(error)
     publish(run.storage)
     return false
   }
@@ -1431,8 +1490,8 @@ export function renameOne(id: string, name: string): boolean {
     const done = renameProject(run.storage, id, name)
     if (done && openRow?.id === id) openRow = { ...openRow, name: cleanName(name)! }
     return done
-  } catch {
-    useUI.getState().toast(SAVE_FAILED)
+  } catch (error) {
+    listChangeFailed(error)
     return false
   } finally {
     publish(run.storage)
@@ -1447,8 +1506,8 @@ export function duplicateOne(id: string): boolean {
   const fallback = docText(openRow?.id === id ? useHouse.getState().doc : emptyDoc())
   try {
     return duplicateProject(run.storage, id, fallback) !== null
-  } catch {
-    useUI.getState().toast(SAVE_FAILED)
+  } catch (error) {
+    listChangeFailed(error)
     return false
   } finally {
     publish(run.storage)
@@ -1456,30 +1515,37 @@ export function duplicateOne(id: string): boolean {
 }
 
 /**
- * Delete, after the confirm that named the project (`confirmedName`). Deleting the open project first opens the one
- * changed last of the others; when that cannot be opened nothing is deleted.
+ * Delete, after the confirm that named the project (`confirmedName`). Everything that could refuse it is checked first;
+ * only then does deleting the open project open the one changed last of the others; when that cannot be opened nothing
+ * is deleted.
  */
 export function deleteOne(id: string, confirmedName: string): boolean {
   const run = persistence
   if (!run) return false
   const { toast } = useUI.getState()
-  try {
-    const projects = readIndex(run.storage).projects
-    if (projects.length <= 1) {
-      toast('The last project cannot be deleted')
-      return false
-    }
-    if (openRow?.id === id) {
-      const others = projects.filter((row) => row.id !== id)
-      if (!openProject(startingProject({ version: 1, projects: others }, null).id)) return false
-    }
-    const refused = deleteProject(run.storage, id, confirmedName)
+  const refusedWith = (refused: ReturnType<typeof deleteRefusal>) => {
     if (refused === 'last') toast('The last project cannot be deleted')
     // Renamed in another tab since the confirm: the name the user agreed to is not this project's any more.
     if (refused === 'unconfirmed') toast('Not deleted: the project was renamed meanwhile')
+  }
+  try {
+    const index = readIndex(run.storage)
+    if (indexIsNewer(run.storage)) throw new NewerIndexError()
+    const before = deleteRefusal(index, id, confirmedName)
+    if (before) {
+      refusedWith(before)
+      return false
+    }
+    if (openRow?.id === id) {
+      const others = index.projects.filter((row) => row.id !== id)
+      if (!openOther(startingProject({ version: 1, projects: others }, null).id, true)) return false
+    }
+    // Checked again: another tab may have changed the list since.
+    const refused = deleteProject(run.storage, id, confirmedName)
+    refusedWith(refused)
     return refused === null
-  } catch {
-    toast(SAVE_FAILED)
+  } catch (error) {
+    listChangeFailed(error)
     return false
   } finally {
     publish(run.storage)

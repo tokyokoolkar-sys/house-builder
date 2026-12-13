@@ -60,8 +60,8 @@ function readRow(value: unknown): ProjectRow | null {
   return { id, name: name.slice(0, PROJECT_NAME_MAX), key, changed: typeof changed === 'number' && Number.isFinite(changed) ? changed : 0 }
 }
 
-/** The rows of a stored index, or null when it is missing, not JSON or not an index. Bad rows are dropped. */
-function storedRows(text: string | null): ProjectRow[] | null {
+/** A stored index as an object, or null when it is missing or not a JSON object. */
+function parsedIndex(text: string | null): Record<string, unknown> | null {
   if (text === null) return null
   let value: unknown
   try {
@@ -69,9 +69,37 @@ function storedRows(text: string | null): ProjectRow[] | null {
   } catch {
     return null
   }
-  if (typeof value !== 'object' || value === null) return null
-  const { version, projects } = value as Record<string, unknown>
-  if (version !== 1 || !Array.isArray(projects)) return null
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
+}
+
+/** An index a later build wrote (a numeric version above 1), whatever else its shape. */
+const isNewer = (value: Record<string, unknown> | null): boolean => typeof value?.version === 'number' && value.version > 1
+
+/** Thrown instead of writing over an index a newer build made: this build would drop what it does not understand. */
+export class NewerIndexError extends Error {
+  constructor() {
+    super('This project list was made by a newer version')
+  }
+}
+
+/** True when the stored index was made by a newer build, so this one must never write it. */
+export function indexIsNewer(storage: ProjectStorage): boolean {
+  return isNewer(parsedIndex(storage.getItem(PROJECTS_KEY)))
+}
+
+function refuseNewer(storage: ProjectStorage): void {
+  if (indexIsNewer(storage)) throw new NewerIndexError()
+}
+
+/**
+ * The rows of a stored index, or null when it is missing, not JSON or not an index. Bad rows are dropped. An index a
+ * newer build made gives the rows this build can read; the rest is ignored (and never written back, see writeIndex).
+ */
+function storedRows(text: string | null): ProjectRow[] | null {
+  const value = parsedIndex(text)
+  if (value === null) return null
+  const { version, projects } = value
+  if ((version !== 1 && !isNewer(value)) || !Array.isArray(projects)) return null
   const rows: ProjectRow[] = []
   for (const item of projects) {
     const row = readRow(item)
@@ -114,6 +142,7 @@ export function readIndex(storage: ProjectStorage): ProjectIndex {
 const firstRow = (): ProjectRow => ({ id: FIRST_PROJECT_ID, name: FIRST_PROJECT_NAME, key: STORAGE_KEY, changed: 0 })
 
 const writeIndex = (storage: ProjectStorage, projects: ProjectRow[]): ProjectIndex => {
+  refuseNewer(storage)
   const index: ProjectIndex = { version: 1, projects }
   storage.setItem(PROJECTS_KEY, JSON.stringify(index))
   return index
@@ -146,6 +175,8 @@ function freshId(storage: ProjectStorage, index: ProjectIndex): string {
  * either write throws (P6, a full storage), the new key is taken back out and the error is passed on: nothing changed.
  */
 export function createProject(storage: ProjectStorage, name: string, text: string, now = Date.now(), after?: string): ProjectRow {
+  // Before the house key is written: a list this build may not write gets no new key either.
+  refuseNewer(storage)
   const index = readIndex(storage)
   const id = freshId(storage, index)
   const row: ProjectRow = { id, name: cleanName(name) ?? 'Untitled', key: projectKey(id), changed: now }
@@ -191,16 +222,24 @@ export function duplicateProject(storage: ProjectStorage, id: string, fallback: 
 
 export type DeleteRefusal = 'last' | 'missing' | 'unconfirmed'
 
+/** Why a delete would be refused, or null when it may go ahead. Checked before anything is switched or written. */
+export function deleteRefusal(index: ProjectIndex, id: string, confirmedName?: string): DeleteRefusal | null {
+  const row = index.projects.find((one) => one.id === id)
+  if (!row) return 'missing'
+  if (index.projects.length <= 1) return 'last'
+  if (row.key === STORAGE_KEY && confirmedName !== row.name) return 'unconfirmed'
+  return null
+}
+
 /**
  * Deletes a project: its index row first, then its key. The last project cannot be deleted. Project 1's key, the
  * one an older build reads, is removed only when `confirmedName` is the name the user was shown in the confirm.
  */
 export function deleteProject(storage: ProjectStorage, id: string, confirmedName?: string): DeleteRefusal | null {
   const index = readIndex(storage)
-  const row = index.projects.find((one) => one.id === id)
-  if (!row) return 'missing'
-  if (index.projects.length <= 1) return 'last'
-  if (row.key === STORAGE_KEY && confirmedName !== row.name) return 'unconfirmed'
+  const refused = deleteRefusal(index, id, confirmedName)
+  if (refused) return refused
+  const row = index.projects.find((one) => one.id === id)!
   writeIndex(
     storage,
     index.projects.filter((one) => one.id !== id),

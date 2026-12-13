@@ -1,13 +1,14 @@
 // The Projects button and menu (SPEC v22 P4).
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { changedLabel, deleteQuestion, useProjects } from '../core/projects'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { enterView, leaveView } from '../features/view/view'
 import { ActionCluster } from './ActionCluster'
 import { ProjectsPanel } from './ProjectsPanel'
+import { renameHandlers } from './renameField'
 
 /** A server render reads each store's first state, so the current one is poured into it for the render. */
 function html(element: ReactElement): string {
@@ -71,5 +72,31 @@ describe('the Projects menu', () => {
     expect(changedLabel(now - 5 * 60_000, now)).toBe('5 min ago')
     expect(changedLabel(now - 3 * 3600_000, now)).toBe('3 h ago')
     expect(changedLabel(0, now)).toBe('earlier')
+  })
+})
+
+describe('the rename field', () => {
+  const field = () => {
+    const rename = vi.fn()
+    const done = vi.fn()
+    return { rename, done, ...renameHandlers({ current: false }, rename, done) }
+  }
+  const key = (name: string, value: string) => ({ key: name, currentTarget: { value }, stopPropagation: () => {} })
+
+  it('Escape cancels, also when the blur of the closing field follows', () => {
+    const one = field()
+    one.onKeyDown(key('Escape', 'Shed'))
+    one.onBlur({ currentTarget: { value: 'Shed' } })
+    expect(one.rename).not.toHaveBeenCalled()
+    expect(one.done).toHaveBeenCalledTimes(1)
+  })
+
+  it('Enter and leaving the field rename', () => {
+    const one = field()
+    one.onKeyDown(key('Enter', 'Shed'))
+    expect(one.rename).toHaveBeenCalledWith('Shed')
+    const two = field()
+    two.onBlur({ currentTarget: { value: 'Barn' } })
+    expect(two.rename).toHaveBeenCalledWith('Barn')
   })
 })

@@ -1,14 +1,14 @@
 // The Projects menu the top bar's Projects button opens (SPEC v22 P4): New, then each project with its last change,
 // and Open, Rename, Duplicate and Delete. The open project is marked.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { changedLabel, deleteQuestion, useProjects, type ProjectRow } from '../core/projects'
 import { deleteOne, duplicateOne, newProject, openProject, renameOne } from '../core/save'
+import { renameHandlers } from './renameField'
 
 function RenameField({ row, onDone }: { row: ProjectRow; onDone: () => void }) {
-  const settle = (input: HTMLInputElement) => {
-    renameOne(row.id, input.value)
-    onDone()
-  }
+  const cancelled = useRef(false)
+  // Built when an event comes (a ref is read in event handlers only, never while rendering).
+  const handlers = () => renameHandlers(cancelled, (value) => renameOne(row.id, value), onDone)
   return (
     <input
       className="project-name-field"
@@ -16,15 +16,8 @@ function RenameField({ row, onDone }: { row: ProjectRow; onDone: () => void }) {
       defaultValue={row.name}
       maxLength={80}
       autoFocus
-      onBlur={(event) => settle(event.currentTarget)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') settle(event.currentTarget)
-        // Escape leaves the name as it was, and keeps the menu open.
-        if (event.key === 'Escape') {
-          event.stopPropagation()
-          onDone()
-        }
-      }}
+      onBlur={(event) => handlers().onBlur(event)}
+      onKeyDown={(event) => handlers().onKeyDown(event)}
     />
   )
 }
