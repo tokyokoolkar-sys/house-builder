@@ -46,7 +46,7 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, top, base, ..
       material={faces}
       castShadow={!glass}
       receiveShadow={!glass}
-      renderOrder={glass ? GLASS_RENDER_ORDER : undefined}
+      renderOrder={glass ? GLASS_RENDER_ORDER : 0}
     />
   )
 }

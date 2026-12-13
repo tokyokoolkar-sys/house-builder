@@ -140,7 +140,7 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
   // A glass floor's sides are glass too, and it casts and takes no shadow (SPEC v24 rules 1-3).
   const glass = isGlassFloor(floor.finish)
   const shadows = !glass
-  const order = glass ? GLASS_RENDER_ORDER : undefined
+  const order = glass ? GLASS_RENDER_ORDER : 0
   const sideMaterial = glass ? floorMaterial(floor.finish) : wallMaterial(floor.sideFinish)
   if (carved) {
     const materials = [floorMaterial(floor.finish), sideMaterial]
@@ -168,7 +168,7 @@ function PitSides({ nodes, top, floor, surface, rim }: { nodes: readonly Vec2[];
 function GroundFloor({ nodes, top, geometry, floor, surface }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface }) {
   const shown = useCutSheet(`floor:${floor.id}`, nodes, top, geometry, 0)
   const glass = isGlassFloor(floor.finish)
-  return <mesh geometry={shown} material={floorMaterial(floor.finish)} receiveShadow={!glass} renderOrder={glass ? GLASS_RENDER_ORDER : undefined} userData={pickData({ part: 'top' })} {...surface} />
+  return <mesh geometry={shown} material={floorMaterial(floor.finish)} receiveShadow={!glass} renderOrder={glass ? GLASS_RENDER_ORDER : 0} userData={pickData({ part: 'top' })} {...surface} />
 }
 
 // Everything here is measured from the floor's level, and the group stands it there.
