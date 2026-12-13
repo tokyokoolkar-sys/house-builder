@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { archRise, facadeLimits, openingShape, shapeOutline, springing } from './openingShape'
-import type { Facade, OpeningSpec } from './types'
+import { archRise, facadeLimits, glassFixed, openingShape, shapeOutline, springing } from './openingShape'
+import { DEFAULT_GLASS } from './constants'
+import type { Facade, Opening, OpeningSpec } from './types'
 
 const spec = (patch: Partial<OpeningSpec> = {}): OpeningSpec => ({
   width: 1,
@@ -121,5 +122,25 @@ describe('facadeLimits', () => {
     expect(facadeLimits({ ...layer, overOpenings: true }).overOpenings).toBe(true)
     expect(facadeLimits({ ...layer, kind: 'screen', overOpenings: true })).not.toHaveProperty('overOpenings')
     expect(facadeLimits({ ...layer, kind: 'boards', overOpenings: true })).not.toHaveProperty('overOpenings')
+  })
+})
+
+/** A glass opening (or a door, with `fill`) with the glazing and glass given. */
+const pane = (patch: Partial<Pick<Opening, 'fill' | 'glazing' | 'glass'>> = {}): Pick<Opening, 'fill' | 'glazing' | 'glass'> => ({
+  fill: 'glass',
+  ...patch,
+})
+const blocks = { ...DEFAULT_GLASS, pattern: 'blocks' as const }
+
+describe('glassFixed (SPEC v25 V5)', () => {
+  it.each([
+    ['no glazing, no glass (the default glass)', pane(), false],
+    ['no glazing, plain glass', pane({ glass: { ...DEFAULT_GLASS } }), false],
+    ['no glazing, block glass', pane({ glass: blocks }), true],
+    ['sliding, block glass', pane({ glass: blocks, glazing: 'sliding' }), false],
+    ['fixed, plain glass', pane({ glazing: 'fixed' }), true],
+    ['fixed, a door', { fill: 'door' as const, glazing: 'fixed' as const }, false],
+  ])('%s is %s', (_name, opening, fixed) => {
+    expect(glassFixed(opening)).toBe(fixed)
   })
 })

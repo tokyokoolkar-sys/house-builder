@@ -106,6 +106,8 @@ export interface Stair {
   climb?: number
   /** v15: which flights carry a handrail, seen climbing; absent = none */
   handrail?: 'left' | 'right' | 'both'
+  /** v25 (save v20, SPEC V20): metres of tread depth, 0.23..0.30 in 0.01 steps; absent = STAIR_TREAD (0.28) */
+  going?: number
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -197,6 +199,8 @@ export interface Opening extends OpeningSpec {
   flip: boolean
   /** v21 (save v16): the glass in the opening (used only when fill is 'glass'); absent = DEFAULT_GLASS */
   glass?: Glass
+  /** v25 (save v20, SPEC V5): fixed or sliding glass; absent = sliding, except block glass, which is fixed (glassFixed) */
+  glazing?: 'fixed' | 'sliding'
   /** the frame (glass and doors); a bare hole shows none */
   frame: TrimFinish
   /** the door leaf or leaves; kept, unused, while the fill is not a door */
@@ -576,7 +580,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 19 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls
+  version: 20 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

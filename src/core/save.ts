@@ -50,6 +50,10 @@ import {
   SLAB_THICKNESS,
   STAIR_CLIMB_MIN,
   STAIR_FINISH_KINDS,
+  STAIR_GOING_MAX,
+  STAIR_GOING_MIN,
+  STAIR_GOING_STEP,
+  STAIR_TREAD,
   SUNKEN_DEPTH_MAX,
   TRIM_FINISH_KINDS,
   WALL_FINISH_KINDS,
@@ -228,6 +232,8 @@ function standing(value: unknown, path: string, max = PLATFORM_HEIGHT_MAX): numb
 }
 
 const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
+// v25 (save v20, SPEC V5): an opening's glazing, when it is set.
+const GLAZINGS = ['fixed', 'sliding'] as const
 const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
 // v15: a railing may be a repeat member, as a column is (SPEC v15 rule 12).
 const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape', 'railing', 'furniture'] as const // v18: furniture
@@ -773,6 +779,8 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
       : {}),
     // v15: a handrail on one side or both, seen climbing; absent = none.
     ...(context.version >= 11 ? defined({ handrail: optional(f.handrail, (v) => oneOf(v, HANDRAIL_SIDES, `${path}.handrail`)) }) : {}),
+    // v25 (save v20, SPEC V20): a stair's going; read from v20 only.
+    ...(context.version >= 20 ? defined({ going: stairGoing(f.going, `${path}.going`) }) : {}),
     ...shownFlags(f, path, context.version),
   }
   // v14 (Q23, rule 22): a climb that would take the stair's top past the floor above is cut down to reach it: left out.
@@ -782,6 +790,15 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
     if (bottomOf(read) + read.climb > reach + 1e-6) delete read.climb
   }
   return read
+}
+
+/** v25 (save v20, SPEC V20): a going is a number, pulled into STAIR_GOING_MIN..MAX and rounded to the step; the tread is never stored. */
+function stairGoing(value: unknown, path: string): number | undefined {
+  return optional(value, (v) => {
+    const steps = Math.round(pulledIn(number(v, path), STAIR_GOING_MIN, STAIR_GOING_MAX) / STAIR_GOING_STEP)
+    const going = Math.round(steps * STAIR_GOING_STEP * 1e6) / 1e6
+    return going === STAIR_TREAD ? undefined : going
+  })
 }
 
 /** Since v8. A member that is gone, or already in an earlier repeat, is left out; a repeat left with none is dropped. */
@@ -1153,6 +1170,7 @@ function customColors(value: unknown): string[] {
  * Since v16 (SPEC v21) openings and railings may have glass, and the house a site; older ones have none.
  * Since v17 (SPEC v22) rooms may have names; older houses have none.
  * Since v18 (SPEC v23) the site may have a street context; older houses have none.
+ * Since v20 (SPEC v25) an opening may be fixed or sliding glass, and a stair may have a going; older ones have neither.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -1176,9 +1194,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 16 &&
     version !== 17 &&
     version !== 18 &&
-    version !== 19
+    version !== 19 &&
+    version !== 20
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 or 19')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 or 20')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1213,6 +1232,8 @@ function readDoc(value: unknown): HouseDoc {
       leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
       ...(version >= 8 ? defined({ depth: optional(f.depth, (v) => oneOf(v, OPENING_DEPTHS, `${path}.depth`)) }) : {}),
       ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`, version) }) : {}),
+      // v25 (save v20, SPEC V5): fixed or sliding glass; read from v20 only.
+      ...(version >= 20 ? defined({ glazing: optional(f.glazing, (v) => oneOf(v, GLAZINGS, `${path}.glazing`)) }) : {}),
       ...shownFlags(f, path, version),
     }
   })
@@ -1227,7 +1248,7 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 19,
+    version: 20,
     levels: docLevels,
     site: savedSite,
     walls,

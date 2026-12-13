@@ -27,7 +27,7 @@ const withLabel = (value: unknown) => read({ ...raw(namedHouse()), roomLabels: {
 describe('room names in the save (SPEC v22 N1)', () => {
   it('is version 18 (v23) and reads a house with names back unchanged', () => {
     const doc = namedHouse()
-    expect(doc.version).toBe(19)
+    expect(doc.version).toBe(20)
     expect(read(raw(doc))).toEqual(doc)
     expect(raw(doc).roomLabels).toEqual({ n1: label() })
   })
@@ -38,7 +38,7 @@ describe('room names in the save (SPEC v22 N1)', () => {
     delete old.roomLabels
     const doc = read(old)
     expect(doc.roomLabels).toEqual({})
-    expect(doc.version).toBe(19)
+    expect(doc.version).toBe(20)
   })
 
   it('reads a version 17 file without the field as one with no names', () => {

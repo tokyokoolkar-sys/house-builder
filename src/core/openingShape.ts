@@ -1,7 +1,7 @@
 // v16: an opening's outline and the springing of an arch (SPEC v16 rules 1, 2, 6). All pure: the outline is the
 // hole's shape in the opening's own frame, x along the wall from its centre and z up from its sill, counter-clockwise.
-import { ARCH_RISE_MIN, FACADE } from './constants'
-import type { Facade, OpeningShape, OpeningSpec, Vec2 } from './types'
+import { ARCH_RISE_MIN, DEFAULT_GLASS, FACADE } from './constants'
+import type { Facade, Opening, OpeningShape, OpeningSpec, Vec2 } from './types'
 
 /** Curves are sampled at least this often per half circle (SPEC v16 rule 6). */
 const PER_HALF_CIRCLE = 16
@@ -33,6 +33,16 @@ export function springing(spec: OpeningSpec): number {
     default:
       return spec.height
   }
+}
+
+/**
+ * v25 (SPEC V5): glass that does not slide. Fixed glass is fixed; glass with no glazing set is fixed only when it is
+ * block glass, since blocks never slide. Anything that is not glass is never fixed glass.
+ */
+export function glassFixed(opening: Pick<Opening, 'fill' | 'glazing' | 'glass'>): boolean {
+  if (opening.fill !== 'glass') return false
+  if (opening.glazing !== undefined) return opening.glazing === 'fixed'
+  return (opening.glass ?? DEFAULT_GLASS).pattern === 'blocks'
 }
 
 const point = (x: number, z: number): Vec2 => ({ x, z })

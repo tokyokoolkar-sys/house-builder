@@ -96,6 +96,14 @@ export const STAIR_SPIRAL_STEP = Math.PI / 6
 /** the tallest one step may be; a stair has ceil(height / this) risers */
 export const STAIR_MAX_RISE = 0.18
 export const STAIR_TREAD = 0.28
+/** v25 (save v20, SPEC V20): a stair's going (tread depth) is kept between these, in steps of STAIR_GOING_STEP */
+export const STAIR_GOING_MIN = 0.23
+export const STAIR_GOING_MAX = 0.3
+export const STAIR_GOING_STEP = 0.01
+/** v25 (SPEC V20): rise and going together stay at or under this, so the largest rise is (this - going) / 2 */
+export const STAIR_STEP_RULE = 0.64
+/** v25 (SPEC V11): the clear depth a stair's foot and top must have, else a warning */
+export const STAIR_END_CLEAR = 0.6
 /** v13: the least a stair may climb (one step) */
 export const STAIR_CLIMB_MIN = 0.15
 export const WALL_THICKNESS = 0.15
