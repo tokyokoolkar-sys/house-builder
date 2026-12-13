@@ -13,7 +13,7 @@ describe('the v18 reference house', () => {
   it('comes after v17, and v19 comes after it', () => {
     const keys = Object.keys(referenceHouses())
     expect(keys[keys.indexOf('v17') + 1]).toBe('v18')
-    expect(keys.at(-2)).toBe('v19')
+    expect(keys.at(-3)).toBe('v19')
   })
 
   it('saves and loads as the same document', () => {

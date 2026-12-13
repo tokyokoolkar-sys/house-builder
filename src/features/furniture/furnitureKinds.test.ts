@@ -35,8 +35,8 @@ describe('the kind table (SPEC v18 rules 4 and 5)', () => {
   })
 
   it('has every kind of rule 5, the wall cabinet its own', () => {
-    // v19: and the four plants of the Outdoor group.
-    expect(FURNITURE_KIND_IDS).toHaveLength(34)
+    // v19: and the four plants of the Outdoor group; v21: and the five light fixtures of the Lighting group.
+    expect(FURNITURE_KIND_IDS).toHaveLength(39)
     expect(FURNITURE_KINDS['wall-cabinet']).toMatchObject({ room: 'Kitchen', depth: 0.35, height: 0.75, base: 1.45, limits: { width: [0.3, 6] } })
   })
 
@@ -51,7 +51,7 @@ describe('the kind table (SPEC v18 rules 4 and 5)', () => {
   it('marks the tuck and handed kinds', () => {
     const tuck = FURNITURE_KIND_IDS.filter((kind) => FURNITURE_KINDS[kind].tuck)
     const handed = FURNITURE_KIND_IDS.filter((kind) => FURNITURE_KINDS[kind].handed)
-    expect(tuck.sort()).toEqual(['bedside-table', 'coffee-table', 'desk-chair', 'dining-chair'])
+    expect(tuck.sort()).toEqual(['bedside-table', 'coffee-table', 'desk-chair', 'dining-chair', 'table-lamp'])
     expect(handed.sort()).toEqual(['kitchen-run', 'sofa-l'])
   })
 
@@ -114,7 +114,8 @@ describe('normalDeg', () => {
 
 describe('the plants (SPEC v19 rule 8)', () => {
   it('are the Outdoor group, after Bath', () => {
-    expect(FURNITURE_ROOMS.at(-1)).toBe('Outdoor')
+    // v21: Lighting comes after it.
+    expect(FURNITURE_ROOMS.at(-2)).toBe('Outdoor')
     const outdoor = FURNITURE_KIND_IDS.filter((kind) => FURNITURE_KINDS[kind].room === 'Outdoor')
     expect(outdoor).toEqual(['shrub', 'small-tree', 'tree', 'planter'])
     for (const kind of outdoor) expect(FURNITURE_KINDS[kind].outdoor).toBe(true)

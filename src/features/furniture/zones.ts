@@ -1,7 +1,7 @@
 // v18: the floor areas a piece needs to be used (SPEC v18 rule 9). Each is a rectangle beside one side of the body, in
 // the piece's own frame (front = +z, right = +x, as furniturePose has it), turned and mirrored as the piece is drawn.
 import type { Furniture, FurnitureKind, Vec2 } from '../../core/types'
-import { kindInfo } from './furnitureKinds'
+import { isMounted, kindInfo } from './furnitureKinds'
 import { furniturePoint } from './furniturePose'
 import { isPlant } from './plants'
 
@@ -64,7 +64,8 @@ const ZONES: Partial<Record<FurnitureKind, Depths>> = {
 /** The zones of a piece in its own frame, mirror applied (x flipped), not yet turned. */
 export function localZones(piece: Pick<Furniture, 'kind' | 'width' | 'depth' | 'mirrored'>): LocalZone[] {
   // v19: plants need no room to be used (SPEC v19 rule 8).
-  if (kindInfo(piece.kind).tuck || isPlant(piece.kind)) return []
+  // v21: nor do fixtures on a ceiling or a wall (SPEC v21 L3).
+  if (kindInfo(piece.kind).tuck || isPlant(piece.kind) || isMounted(piece.kind)) return []
   const depths = (ZONES as Record<string, Depths | undefined>)[piece.kind]
   if (!depths) return []
   const [w, d] = [piece.width / 2, piece.depth / 2]

@@ -4,9 +4,9 @@ import { FURNITURE_HEIGHT_MAX, FURNITURE_SIZE_MAX, FURNITURE_SIZE_MIN, TREE_HEIG
 import { NATURAL } from '../../core/finishes'
 import type { Furniture, FurnitureKind, Id, TrimFinish, Vec2 } from '../../core/types'
 
-export type FurnitureRoom = 'Bedroom' | 'Living' | 'Dining' | 'Kitchen' | 'Bath' | 'Outdoor'
-/** the catalogue's groups, in the order the panel lists them; v19: Outdoor holds the plants (SPEC v19 rule 8) */
-export const FURNITURE_ROOMS: readonly FurnitureRoom[] = ['Bedroom', 'Living', 'Dining', 'Kitchen', 'Bath', 'Outdoor']
+export type FurnitureRoom = 'Bedroom' | 'Living' | 'Dining' | 'Kitchen' | 'Bath' | 'Outdoor' | 'Lighting'
+/** the catalogue's groups, in the order the panel lists them; v19: Outdoor holds the plants (SPEC v19 rule 8); v21: Lighting the fixtures (SPEC v21 L1) */
+export const FURNITURE_ROOMS: readonly FurnitureRoom[] = ['Bedroom', 'Living', 'Dining', 'Kitchen', 'Bath', 'Outdoor', 'Lighting']
 
 export type SizeLimits = [min: number, max: number]
 export interface KindInfo {
@@ -30,6 +30,11 @@ export interface KindInfo {
   outdoor?: true
   /** v19: the tallest it may be, metres; absent = FURNITURE_HEIGHT_MAX (the save and the card both stop here) */
   heightMax?: number
+  /**
+   * v21: a fixture fixed to the building, not standing on the floor (SPEC v21 L2, L3): 'ceiling' hangs from its level's
+   * ceiling (furniturePose furnitureLift), 'wall' is held on a wall at its base. Neither has a zone, clashes or stops the walker.
+   */
+  mount?: 'ceiling' | 'wall'
 }
 
 // Beds are 0.45 m to the mattress top with a 1.0 m headboard: the body is the headboard's height.
@@ -72,12 +77,28 @@ export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
   'small-tree': { label: 'Small tree', room: 'Outdoor', width: 1.5, depth: 1.5, height: 3, outdoor: true, heightMax: TREE_HEIGHT_MAX },
   tree: { label: 'Tree', room: 'Outdoor', width: 4, depth: 4, height: 6, outdoor: true, heightMax: TREE_HEIGHT_MAX },
   planter: { label: 'Planter', room: 'Outdoor', width: 0.8, depth: 0.4, height: 0.5, outdoor: true },
+  // v21: light fixtures (SPEC v21 L1). A pendant's height is its drop, the cord included; the wall light sits against a
+  // wall at its base as the wall cabinet does; the table lamp stands on a table's top (its base) and may stand in zones.
+  'ceiling-light': { label: 'Ceiling light', room: 'Lighting', width: 0.3, depth: 0.3, height: 0.08, mount: 'ceiling' },
+  pendant: { label: 'Pendant', room: 'Lighting', width: 0.35, depth: 0.35, height: 0.6, mount: 'ceiling' },
+  'wall-light': { label: 'Wall light', room: 'Lighting', width: 0.15, depth: 0.12, height: 0.25, base: 1.8, mount: 'wall' },
+  'floor-lamp': { label: 'Floor lamp', room: 'Lighting', width: 0.4, depth: 0.4, height: 1.6 },
+  'table-lamp': { label: 'Table lamp', room: 'Lighting', width: 0.3, depth: 0.3, height: 0.5, base: 0.75, tuck: true },
 }
 
 /** Every kind of the catalogue, in table order. */
 export const FURNITURE_KIND_IDS = Object.keys(FURNITURE_KINDS) as FurnitureKind[]
 
 export const isFurnitureKind = (kind: string): kind is FurnitureKind => Object.hasOwn(FURNITURE_KINDS, kind)
+
+/** v21: hangs from its level's ceiling (SPEC v21 L2): its height above the floor is worked out, never its base. */
+export const hangsFromCeiling = (kind: string): boolean => isFurnitureKind(kind) && FURNITURE_KINDS[kind].mount === 'ceiling'
+
+/** v21: fixed to the ceiling or a wall (SPEC v21 L3): no zone, no clash, and the walker passes it. */
+export const isMounted = (kind: string): boolean => isFurnitureKind(kind) && FURNITURE_KINDS[kind].mount !== undefined
+
+/** v21: a light fixture, one of the Lighting group (SPEC v21 L1). */
+export const isLightKind = (kind: string): boolean => isFurnitureKind(kind) && FURNITURE_KINDS[kind].room === 'Lighting'
 
 /** What a saved kind this build does not know is taken as: a plain box any size. */
 const PLAIN_BOX: KindInfo = { label: 'Furniture', room: 'Living', width: 1, depth: 1, height: 1 }
@@ -119,7 +140,8 @@ const NATURAL_WOOD: TrimFinish = Object.freeze({ kind: 'wood', color: NATURAL.tr
 
 export function defaultFurnitureFinish(kind: string): TrimFinish {
   const room = kindInfo(kind).room
-  return room === 'Bath' || room === 'Kitchen' ? PAINTED_WHITE : NATURAL_WOOD
+  // v21: light fixtures are painted white too.
+  return room === 'Bath' || room === 'Kitchen' || room === 'Lighting' ? PAINTED_WHITE : NATURAL_WOOD
 }
 
 /** A new piece of a kind at its catalogue size, its body centred on `at`. */

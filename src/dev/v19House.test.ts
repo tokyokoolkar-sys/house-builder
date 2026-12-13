@@ -11,7 +11,7 @@ const furniture = Object.values(house.furniture)
 
 describe('the v19 reference house', () => {
   it('comes last, on a 30 x 40 lot', () => {
-    expect(Object.keys(referenceHouses()).at(-2)).toBe('v19')
+    expect(Object.keys(referenceHouses()).at(-3)).toBe('v19')
     expect(house.lot).toEqual({ w: 30, d: 40 })
   })
 

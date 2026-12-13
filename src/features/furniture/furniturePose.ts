@@ -3,9 +3,10 @@
 // does (core/group placePoint); `mirrored` flips its own x.
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
-import { levelBase } from '../../core/levels'
+import { levelBase, levelHeight } from '../../core/levels'
 import { standingBase } from '../../core/standing'
 import { pitsOf } from '../floors/groundPits'
+import { hangsFromCeiling } from './furnitureKinds'
 import type { Furniture, HouseDoc, Vec2 } from '../../core/types'
 
 /** The rotation about the vertical three.js draws a piece with (its rotation.y turns +x toward -z, so negated). */
@@ -45,8 +46,16 @@ export function floorUnder(doc: HouseDoc, levelId: Furniture['levelId'], point: 
   return levelId === GROUND_LEVEL_ID ? sunken : 0
 }
 
-/** Metres above its level's floor where the body's bottom is (SPEC v18 rule 8): the floor under its centre plus its `base`. */
-export const furnitureLift = (doc: HouseDoc, piece: Furniture): number => floorUnder(doc, piece.levelId, piece.at) + (piece.base ?? 0)
+/**
+ * Metres above its level's floor where the body's bottom is (SPEC v18 rule 8): the floor under its centre plus its `base`.
+ * v21: a ceiling fixture hangs from its level's ceiling instead (SPEC v21 L2): its top at the level's height, whatever
+ * stands under it and whatever its base says, so it follows a change of the level's height. Every reader of a piece's
+ * height goes through here.
+ */
+export function furnitureLift(doc: HouseDoc, piece: Furniture): number {
+  if (hangsFromCeiling(piece.kind)) return levelHeight(doc, piece.levelId) - piece.height
+  return floorUnder(doc, piece.levelId, piece.at) + (piece.base ?? 0)
+}
 
 /** The world height of the body's bottom. */
 export const furnitureFoot = (doc: HouseDoc, piece: Furniture): number => levelBase(doc, piece.levelId) + furnitureLift(doc, piece)

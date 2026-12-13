@@ -322,6 +322,98 @@ const washingMachine: Builder = (m) => {
   m.discZ(0, h / 2, Math.min(0.2, w / 2 - 0.05), d / 2 - 0.02, d / 2) // the round door
 }
 
+// v21: light fixtures (SPEC v21 21f). Each keeps its lit part (lens, diffuser, shade) in Massing.lit, so New can make it
+// glow; Classic draws it in the piece's finish like the rest. The shade sizes are shared with litCentre below, which puts
+// the fixture's light inside what glows.
+
+/** a ceiling light's lens: its thickness at the bottom of the body */
+const lensOf = (h: number) => Math.min(0.03, h / 2)
+/** a pendant's shade, from the body's bottom up: no taller than the drop leaves room for the cord */
+const pendantShadeOf = (h: number) => Math.min(0.22, h * 0.6)
+/** a lamp's shade, down from the body's top */
+const floorShadeOf = (h: number) => Math.min(0.35, h * 0.3)
+const tableShadeOf = (h: number) => Math.min(0.22, h * 0.45)
+/** a wall light's shade: a rounded drum in front of its back plate, from 20% to 90% of its height */
+function wallShadeOf(d: number): { cz: number; rz: number } {
+  const rz = Math.min(0.05, d * 0.35)
+  return { cz: d / 2 - rz, rz }
+}
+
+/** a flat round housing against the ceiling, its lens below it */
+const ceilingLight: Builder = (m) => {
+  const { w, d, h } = m
+  const lens = lensOf(h)
+  m.disc(0, 0, w / 2, d / 2, lens, h)
+  m.lit((l) => l.disc(0, 0, w / 2 - 0.02, d / 2 - 0.02, 0, lens))
+}
+
+/** a ceiling rose, a thin cord down to a drum shade at the bottom; the diffuser across the shade's underside glows */
+const pendant: Builder = (m) => {
+  const { w, d, h } = m
+  const shade = pendantShadeOf(h)
+  m.disc(0, 0, 0.05, 0.05, h - 0.02, h) // the rose
+  m.disc(0, 0, 0.006, 0.006, shade, h - 0.02) // the cord
+  m.disc(0, 0, w / 2, d / 2, shade - 0.01, shade) // the shade's crown
+  m.shell(0, 0, w / 2, d / 2, 0, shade - 0.01) // its drum, open below
+  m.lit((l) => l.disc(0, 0, w / 2 - 0.01, d / 2 - 0.01, 0.01, 0.02))
+}
+
+/** a back plate on the wall, a short arm, and a glowing drum shade */
+const wallLight: Builder = (m) => {
+  const { w, d, h } = m
+  const { cz, rz } = wallShadeOf(d)
+  m.box(-w * 0.3, w * 0.3, h * 0.3, h * 0.7, -d / 2, -d / 2 + 0.015) // the back plate
+  m.box(-0.012, 0.012, h * 0.47, h * 0.53, -d / 2 + 0.015, cz) // the arm
+  m.lit((l) => l.disc(0, cz, w / 2, rz, h * 0.2, h * 0.9))
+}
+
+/** a round foot, a pole, and a shade at the top that glows, with its bulb seen from above */
+const floorLamp: Builder = (m) => {
+  const { w, d, h } = m
+  const shade = floorShadeOf(h)
+  m.disc(0, 0, Math.min(0.15, w / 2), Math.min(0.15, d / 2), 0, 0.03)
+  m.disc(0, 0, 0.012, 0.012, 0.03, h - shade)
+  m.lit((l) => {
+    l.shell(0, 0, w / 2, d / 2, h - shade, h)
+    l.disc(0, 0, 0.03, 0.03, h - shade * 0.65, h - shade * 0.35)
+  })
+}
+
+/** a round base, a short stem, and a glowing shade with its bulb */
+const tableLamp: Builder = (m) => {
+  const { w, d, h } = m
+  const shade = tableShadeOf(h)
+  m.disc(0, 0, Math.min(0.08, w / 2), Math.min(0.08, d / 2), 0, 0.04)
+  m.disc(0, 0, 0.012, 0.012, 0.04, h - shade)
+  m.lit((l) => {
+    l.shell(0, 0, w / 2, d / 2, h - shade, h)
+    l.disc(0, 0, 0.025, 0.025, h - shade * 0.65, h - shade * 0.3)
+  })
+}
+
+/**
+ * v21: where a fixture's light sits, in its own frame (x across, y up from the body's bottom, z back to front; not
+ * mirrored), inside its lit part (SPEC v21 L6): a ceiling light just below its lens, a pendant and the lamps in their
+ * shade, the wall light in its drum. Null for a kind that is no fixture.
+ */
+export function litCentre(piece: { kind: string; depth: number; height: number }): { x: number; y: number; z: number } | null {
+  const { depth: d, height: h } = piece
+  switch (piece.kind) {
+    case 'ceiling-light':
+      return { x: 0, y: -0.05, z: 0 }
+    case 'pendant':
+      return { x: 0, y: pendantShadeOf(h) / 2, z: 0 }
+    case 'wall-light':
+      return { x: 0, y: h * 0.55, z: wallShadeOf(d).cz }
+    case 'floor-lamp':
+      return { x: 0, y: h - floorShadeOf(h) / 2, z: 0 }
+    case 'table-lamp':
+      return { x: 0, y: h - tableShadeOf(h) / 2, z: 0 }
+    default:
+      return null
+  }
+}
+
 /** a kind the table does not build (a newer save's): a plain box of its body */
 const plainBox: Builder = (m) => {
   m.box(-m.w / 2, m.w / 2, 0, m.h, -m.d / 2, m.d / 2)
@@ -363,6 +455,11 @@ const BUILDERS: Record<FurnitureKind, Builder> = {
   'small-tree': plainBox,
   tree: plainBox,
   planter: plainBox,
+  'ceiling-light': ceilingLight,
+  pendant,
+  'wall-light': wallLight,
+  'floor-lamp': floorLamp,
+  'table-lamp': tableLamp,
 }
 
 /** the drawn body of a piece of a kind, in its own frame (see massing.ts) */

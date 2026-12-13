@@ -386,6 +386,12 @@ export type FurnitureKind =
   | 'small-tree'
   | 'tree'
   | 'planter'
+  // v21: light fixtures, the Lighting group (SPEC v21 21f, L1)
+  | 'ceiling-light'
+  | 'pendant'
+  | 'wall-light'
+  | 'floor-lamp'
+  | 'table-lamp'
 /** v18: a sink or hob along a kitchen run, metres from its left end (SPEC v18 rule 5). */
 export interface FurnitureMark {
   kind: 'sink' | 'hob'

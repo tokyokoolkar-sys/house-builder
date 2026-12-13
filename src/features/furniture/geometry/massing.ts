@@ -52,8 +52,14 @@ function outside(p: Box, r: Rect): Box[] {
   return pieces
 }
 
+/** v21: the group of a piece's geometry that holds its lit part (a lens, a shade), when it has one; group 0 is the rest */
+export const LIT_GROUP = 1
+
 export class Massing {
   private readonly parts: BufferGeometry[] = []
+  /** v21: the parts added inside `lit`, drawn as the geometry's second group, so a mesh can give them their own material */
+  private readonly litParts: BufferGeometry[] = []
+  private glowing = false
 
   constructor(
     readonly w: number,
@@ -69,7 +75,7 @@ export class Massing {
     if (b - a < MIN_SIDE || e - c < MIN_SIDE || g - f < MIN_SIDE) return this
     const geometry = new BoxGeometry(b - a, e - c, g - f)
     geometry.translate((a + b) / 2, (c + e) / 2, (f + g) / 2)
-    this.parts.push(metricUVs(geometry))
+    this.add(metricUVs(geometry))
     return this
   }
 
@@ -104,7 +110,7 @@ export class Massing {
     geometry.rotateX(-Math.PI / 2)
     geometry.scale(x, 1, z)
     geometry.translate(cx, y, cz)
-    this.parts.push(geometry)
+    this.add(geometry)
     return this
   }
 
@@ -116,18 +122,53 @@ export class Massing {
     const geometry = new CylinderGeometry(radius, radius, b - a, SEGMENTS)
     geometry.rotateX(Math.PI / 2)
     geometry.translate(cx, cy, (a + b) / 2)
-    this.parts.push(roundUVs(geometry, 2 * radius, b - a))
+    this.add(roundUVs(geometry, 2 * radius, b - a))
+    return this
+  }
+
+  /**
+   * v21: the parts `build` adds are the piece's lit part (SPEC v21 L5). A piece with any is built as two groups, the
+   * rest first and its lit part as LIT_GROUP; a piece without stays one geometry with no groups, exactly as before.
+   */
+  lit(build: (m: this) => void): this {
+    this.glowing = true
+    try {
+      build(this)
+    } finally {
+      this.glowing = false
+    }
     return this
   }
 
   /** the piece as one geometry; a piece with no parts (never built) is a plain box of its body */
   build(): BufferGeometry {
+    if (this.litParts.length > 0) return this.buildLit()
     const merged = this.parts.length > 0 ? mergeGeometries(this.parts, false) : null
     for (const part of this.parts) part.dispose()
     if (merged) return merged
     const box = new BoxGeometry(this.w, this.h, this.d)
     box.translate(0, this.h / 2, 0)
     return metricUVs(box)
+  }
+
+  /** v21: the rest and the lit part, each merged, then merged again as two groups (the lit one second) */
+  private buildLit(): BufferGeometry {
+    const lit = mergeGeometries(this.litParts, false)
+    const rest = this.parts.length > 0 ? mergeGeometries(this.parts, false) : null
+    for (const part of [...this.parts, ...this.litParts]) part.dispose()
+    if (!rest) {
+      // All of it is lit: one group, the lit one, so the mesh's second material draws it.
+      lit.addGroup(0, lit.getIndex()?.count ?? lit.getAttribute('position').count, LIT_GROUP)
+      return lit
+    }
+    const merged = mergeGeometries([rest, lit], true)
+    rest.dispose()
+    lit.dispose()
+    return merged
+  }
+
+  private add(part: BufferGeometry): void {
+    ;(this.glowing ? this.litParts : this.parts).push(part)
   }
 
   /** a radius held inside the body from its centre, so a round part never leaves the box */
@@ -142,7 +183,7 @@ export class Massing {
     const geometry = new CylinderGeometry(1, 1, e - c, SEGMENTS, 1, open)
     geometry.scale(x, 1, z)
     geometry.translate(cx, (c + e) / 2, cz)
-    this.parts.push(roundUVs(geometry, 2 * x, e - c))
+    this.add(roundUVs(geometry, 2 * x, e - c))
     return this
   }
 }
