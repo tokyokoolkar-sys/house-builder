@@ -103,17 +103,39 @@ export function stairRails(stair: Pick<Stair, 'width' | 'handrail'>, plan: Stair
     return rails
   }
   return sides.map((side) => {
-    const points = plan.flights.flatMap((flight) => {
+    const z = sideZ(side, stair.width)
+    const points = plan.flights.flatMap((flight, i) => {
       const spans = flightTreads(flight)
       const first = spans[0]
       const last = spans[spans.length - 1]
-      const z = sideZ(side, stair.width)
       const start = { ...flightPoint(flight, first.from, z), y: first.top + HANDRAIL_HEIGHT }
       const end = { ...flightPoint(flight, last.to, z), y: last.top + HANDRAIL_HEIGHT }
-      return [start, end]
+      return i === 0 ? [start, end] : [...outerCorners(plan, z), start, end]
     })
     return { side, points }
   })
+}
+
+/**
+ * v26: the corners an L or U's rail on the outside of the turn takes round its landing, HANDRAIL_INSET in from the
+ * landing's edges, at HANDRAIL_HEIGHT over it. Straight from the first flight's head to the next flight's foot, that rail
+ * crossed the landing at hand height, in the way of anyone turning on it. The rail on the inside of the turn needs none.
+ */
+function outerCorners(plan: StairPlan, z: number): RailPoint[] {
+  const [first, second] = plan.flights
+  const landing = plan.landing
+  if (!landing || !second) return []
+  // Which way the stair turns across the first flight (+s or -s), and whether this rail is on the far side of it.
+  const turn = Math.sign(second.at.s - first.at.s)
+  if (turn === 0 || z * turn >= 0) return []
+  const [minS, maxS] = [Math.min(landing.from.s, landing.to.s), Math.max(landing.from.s, landing.to.s)]
+  const far = Math.max(landing.from.f, landing.to.f) - HANDRAIL_INSET
+  const near = turn > 0 ? minS + HANDRAIL_INSET : maxS - HANDRAIL_INSET
+  const y = landing.top + HANDRAIL_HEIGHT
+  const corners: RailPoint[] = [{ f: far, y, s: near }]
+  // A U turns right round: its rail runs on along the landing's far edge to the side the second flight climbs from.
+  if (plan.kind === 'u') corners.push({ f: far, y, s: turn > 0 ? maxS - HANDRAIL_INSET : minS + HANDRAIL_INSET })
+  return corners
 }
 
 /** The rail round a spiral at radius r: a point per tread and sample between, each at its tread's height. */

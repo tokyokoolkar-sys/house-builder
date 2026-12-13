@@ -17,7 +17,7 @@ import { roomWalls, slabHoles, slabOutline, stairHoles, tallInto } from '../../f
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { flightTreads } from '../../features/stairs/stairGeometry'
-import { stairRails } from '../../features/stairs/handrails'
+import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { RAIL_WIDTH, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
 import { isMounted } from '../../features/furniture/furnitureKinds'
@@ -51,8 +51,6 @@ const TREAD_THICKNESS = 0.04
 const LANDING_DEPTH = 0.2 + TREAD_THICKNESS
 /** sides of a round column or a stair post, seen from above */
 const ROUND_SIDES = 16
-/** the thinnest a handrail blocks, metres (its section is 0.04; the walker reads 0.05) */
-const MIN_RAIL = 0.05
 /** how far beside a wall's face an opening looks for the floor it opens onto */
 const FLOOR_PROBE = 0.1
 
@@ -123,7 +121,8 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
   const world = (points: StairLocal[]) => points.map((p) => stairPoint(stair, p))
   const surfaces: Solid[] = []
   const half = stair.width / 2
-  // v15: a handrail stops the walker from its treads up to its top, 0.05 wide (rule 11).
+  // v15: a handrail stops the walker from its treads up to its top (rule 11). v26: as wide as it is drawn (0.04; it read
+  // 0.05 before), so a 0.6 m flight with a rail each side leaves the 0.5 m walker the 0.51 m drawn between them.
   const handrails: Solid[] = []
   for (const flight of plan.flights) {
     // Along the flight from its foot, and across it: the flight's own frame, as FlightParts turns it.
@@ -144,7 +143,7 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
   }
   // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11).
   for (const rail of stairRails(stair, plan)) {
-    const h = MIN_RAIL / 2
+    const h = HANDRAIL_SECTION / 2
     for (let i = 0; i + 1 < rail.points.length; i++) {
       const [a, b] = [rail.points[i], rail.points[i + 1]]
       const length = Math.hypot(b.f - a.f, b.s - a.s) || 1

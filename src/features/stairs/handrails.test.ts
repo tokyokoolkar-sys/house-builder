@@ -83,6 +83,38 @@ describe('stairRails: the whole stair, landings and spirals (SPEC v15 rule 10)',
     for (const point of both[1].points) expect(Math.hypot(point.f, point.s)).toBeCloseTo(post + 0.025, 6)
   })
 
+  it('v26: the rail on the outside of an L or U turn goes round its landing, HANDRAIL_INSET in, not across it', () => {
+    const inset = 0.025
+    for (const turn of ['left', 'right'] as const) {
+      const sign = turn === 'right' ? 1 : -1
+      for (const kind of ['l', 'u'] as const) {
+        const p = stairPlan({ ...base, kind, turn, split: 4 }, 2.7)
+        const { from, to, top } = p.landing!
+        const far = Math.max(from.f, to.f) - inset
+        const [minS, maxS] = [Math.min(from.s, to.s), Math.max(from.s, to.s)]
+        // Climbing, the outer side is the left on a right turn and the right on a left turn.
+        const [outer] = stairRails({ width: 0.9, handrail: turn === 'right' ? 'left' : 'right' }, p)
+        const near = sign > 0 ? minS + inset : maxS - inset
+        const corners = kind === 'l' ? [{ f: far, s: near }] : [{ f: far, s: near }, { f: far, s: sign > 0 ? maxS - inset : minS + inset }]
+        expect(outer.points).toHaveLength(4 + corners.length)
+        corners.forEach((corner, i) => {
+          const point = outer.points[2 + i]
+          expect(point.f).toBeCloseTo(corner.f, 9)
+          expect(point.s).toBeCloseTo(corner.s, 9)
+          expect(point.y).toBeCloseTo(top + HANDRAIL_HEIGHT, 9)
+        })
+        // Each piece runs along a landing edge or a flight: square to f or to s, never across the landing.
+        for (let i = 1; i + 2 < outer.points.length; i++) {
+          const [a, b] = [outer.points[i], outer.points[i + 1]]
+          expect(Math.min(Math.abs(a.f - b.f), Math.abs(a.s - b.s))).toBeLessThan(1e-9)
+        }
+        // The inner rail is as before: the first flight's head straight to the next flight's foot.
+        const [inner] = stairRails({ width: 0.9, handrail: turn === 'right' ? 'right' : 'left' }, p)
+        expect(inner.points).toHaveLength(4)
+      }
+    }
+  })
+
   it('draws nothing with no handrail', () => {
     expect(stairRails({ width: 0.9, handrail: undefined }, plan('l'))).toEqual([])
   })
