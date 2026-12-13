@@ -1,5 +1,5 @@
 // A selected room's outline, on its level's floor, in the handle white like a selected floor's (SPEC v9 Q3).
-import { Line } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { useEffect, useMemo } from 'react'
 import { FLOOR_Y, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'

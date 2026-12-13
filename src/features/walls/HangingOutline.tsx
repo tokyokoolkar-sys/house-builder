@@ -2,7 +2,7 @@
 // body and no section: only a dashed outline of its footprint, over everything and never picked (as the snap marker's
 // guide is drawn), and a footprint that the Select tool alone can pick. Under every other tool it takes no rays, so
 // drawing reaches the ground under it.
-import { Line } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { useEffect, useMemo } from 'react'
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh } from 'three'
 import { FLOOR_Y } from '../../core/constants'

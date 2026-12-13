@@ -1,6 +1,7 @@
 // The measure tool (SPEC v14 rule 12): click a point, click a second, and a line runs between them with its length.
 // Mounted only while the tool is active; nothing is selected, changed or saved.
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'

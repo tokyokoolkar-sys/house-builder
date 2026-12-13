@@ -1,7 +1,7 @@
 // The floor tool in Void mode: click to place nodes, close on the first node or Enter. It mirrors
 // the floor tool's controller. Mounted only while drawing voids, and per level, so leaving either
 // drops a half-drawn shape.
-import { Line } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'

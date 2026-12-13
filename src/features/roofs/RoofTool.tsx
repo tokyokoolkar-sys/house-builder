@@ -1,6 +1,7 @@
 // The roof tool. Points mode: click to place nodes at the roof's base height; Enter
 // or a click on the first node closes the shape. Room mode: click a room to roof it.
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP } from '../../core/constants'

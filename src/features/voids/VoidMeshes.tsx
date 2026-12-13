@@ -1,6 +1,6 @@
 // The saved voids: their railings, the surface that selects one, and while one is selected its
 // outline and, in edit mode, its node handles. The hole itself is cut by the floors' slabs.
-import { Line } from '@react-three/drei'
+import { Line } from '../../scene/lines/Line'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { DoubleSide } from 'three'
