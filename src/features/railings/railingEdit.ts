@@ -1,12 +1,13 @@
 // v15 track R: the one-commit changes a railing takes, from its tool, its card and its button. Plain functions, so the
 // components beside them export components only.
 import { useHouse } from '../../core/store'
-import type { Id, RailingKind, Vec2 } from '../../core/types'
+import type { Glass, Id, RailingKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { currentLevel } from '../../core/levels'
 import { clearPoints } from './railingDraft'
 import { clampRailingHeight, useRailingSettings } from './railingSettings'
 import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
+import { glassOfItem, sameGlass } from '../glass/glassModel'
 
 /** Writes the railing through the points: a railing needs two. Returns whether it was written. */
 export function finishRailing(points: readonly Vec2[]): boolean {
@@ -34,6 +35,14 @@ export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number
     draft.railings[id].kind = next.kind
     draft.railings[id].height = next.height
   })
+}
+
+/** The glass of a selected glass railing (SPEC v21 rule U2): one commit, "Glass", or none when it is the same. */
+export function editRailingGlass(id: Id, glass: Glass): void {
+  const { doc, commit } = useHouse.getState()
+  const railing = doc.railings[id]
+  if (!railing || sameGlass(glassOfItem(railing), glass)) return
+  commit('Glass', (draft) => void (draft.railings[id].glass = { ...glass }))
 }
 
 export const NO_FREE_EDGE = 'Every edge already has a railing or a wall'

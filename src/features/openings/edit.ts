@@ -3,7 +3,7 @@
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
+import type { Glass, HouseDoc, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { overLimit } from './limit'
 import { FILL_LABELS, sizeProblem, specProblem } from './placement'
@@ -11,6 +11,7 @@ import type { Placed } from './resize'
 import { pairOf, worldSill } from './corner'
 import { cornerWindow } from './cornerWindow'
 import { rounded } from './spec'
+import { glassOfItem, sameGlass } from '../glass/glassModel'
 
 /** An opening's size and place, without the rest of it. */
 export function placedOf({ width, height, sill, fill, style, panes, offset, shape, rise }: Opening): Placed {
@@ -99,6 +100,14 @@ export function makeCornerWindow(id: Id): void {
 export function editOpening(id: Id, spec: OpeningSpec): void {
   const opening = useHouse.getState().doc.openings[id]
   if (opening) change('Edit', id, { spec, offset: opening.offset })
+}
+
+/** The glass of a selected opening (SPEC v21 rule U1): one commit, "Glass", or none when it is the same. */
+export function editOpeningGlass(id: Id, glass: Glass): void {
+  const { doc, commit } = useHouse.getState()
+  const opening = doc.openings[id]
+  if (!opening || sameGlass(glassOfItem(opening), glass)) return
+  commit('Glass', (draft) => void (draft.openings[id].glass = { ...glass }))
 }
 
 /** A change of depth from the selected opening's card (SPEC v12 rule 12): one commit, or none when it is the same. */

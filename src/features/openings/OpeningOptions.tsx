@@ -8,7 +8,10 @@ import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { opposite, outsideSide } from '../walls/thickness'
 import { cornerButtonEnd } from './cornerWindow'
-import { editOpening, editPlacingSpec, makeCornerWindow, placedOf, setOpeningDepth } from './edit'
+import { glassOfItem } from '../glass/glassModel'
+import { GlassControls } from '../glass/GlassControls'
+import { editOpening, editOpeningGlass, editPlacingSpec, makeCornerWindow, placedOf, setOpeningDepth } from './edit'
+import { holdGlass } from './heldGlass'
 import { overLimitText } from './limit'
 import { SpecControls } from './SpecControls'
 
@@ -17,7 +20,8 @@ export function OpeningOptions() {
   const setPreset = useUI((s) => s.setOpeningPreset)
   return (
     <>
-      <SpecControls spec={spec} onPreset={setPreset} onChange={editPlacingSpec} />
+      {/* A preset picked again is a new window, not the pasted one (SPEC v21 rule U2b). */}
+      <SpecControls spec={spec} onPreset={(preset) => (holdGlass(null), setPreset(preset))} onChange={editPlacingSpec} />
       <p className="opening-hint">Hover a wall to preview. R flips it.</p>
     </>
   )
@@ -73,6 +77,9 @@ export function SelectedOpeningOptions() {
         onPreset={(preset) => editOpening(opening.id, structuredClone(OPENING_PRESETS[preset]))}
         onChange={(spec) => editOpening(opening.id, spec)}
       />
+      {opening.fill === 'glass' ? (
+        <GlassControls key={opening.id} glass={glassOfItem(opening)} onChange={(glass) => editOpeningGlass(opening.id, glass)} />
+      ) : null}
       {wall ? <DepthGroup key={opening.id} opening={opening} outside={outside} /> : null}
       {corner ? (
         <OptionGroup label="Corner window">
