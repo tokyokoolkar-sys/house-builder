@@ -108,8 +108,12 @@ export function offsetOutline(nodes: readonly Vec2[], bulges: readonly number[],
 const HALF_WALL = WALL_THICKNESS / 2
 /** a move smaller than this (m) is none */
 const NO_MOVE = 1e-9
-/** neighbouring normals closer than this (a cosine, 45 degrees) cross too far out: both edges take the larger move */
-const SHALLOW = Math.SQRT1_2
+/**
+ * neighbouring normals that turn by less than 45 degrees cross too far out: both edges take the larger move. Strictly
+ * less, by more than float noise, so a corner of exactly 45 degrees (a regular octagon's) is never shallow, whichever
+ * way its last bit rounds: the cosine of 45 degrees less a hair.
+ */
+const SHALLOW = Math.cos(Math.PI / 4 - 1e-9)
 
 /**
  * How far each edge's line moves out to its wall's outer face (SPEC R2 rule P1), `outer - 0.075`, with the shallow-corner
@@ -142,6 +146,18 @@ export function faceMoves(nodes: readonly Vec2[], faces?: readonly EdgeFace[]): 
     }
   }
   return moves
+}
+
+/**
+ * Per edge, how far out of the drawn line the outer face the roof is really built on lies: `0.075 + move`, the move
+ * `faceMoves` gives (after the shallow-corner rule, so a thin wall in a run of shallow corners reads its neighbour's
+ * face, as the builders do). Each edge's own `outer` when nothing moves; none without faces. Every consumer that
+ * measures from an eave's face reads this, never `faces[i].outer` itself.
+ */
+export function effectiveOuters(nodes: readonly Vec2[], faces?: readonly EdgeFace[]): number[] | undefined {
+  if (!faces) return undefined
+  const moves = faceMoves(nodes, faces)
+  return moves ? moves.map((move) => HALF_WALL + move) : faces.map((face) => face.outer)
 }
 
 /**

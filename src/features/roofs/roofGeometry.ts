@@ -53,6 +53,32 @@ export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhangs' | 'pitchD
 /** half a plain wall: an edge's faces when nothing says otherwise */
 const HALF_WALL = WALL_THICKNESS / 2
 
+/** Twice the outline's signed area: its sign is the way round it runs. */
+const twiceArea = (nodes: readonly Vec2[]): number =>
+  nodes.reduce((sum, a, i) => sum + a.x * nodes[(i + 1) % nodes.length].z - nodes[(i + 1) % nodes.length].x * a.z, 0)
+
+/**
+ * The faces a pitched roof is really built on (SPEC R2 rules P1, P8), the one place that decides it: `faces` when its
+ * face outline can carry its style, none when it cannot (it folds over itself, turns inside out, or a hip's or
+ * mansard's has no skeleton), and then the roof is built on its drawn outline as it always was, with a warning. None
+ * for a flat roof. The builders, the surfaces, the arrows, the eave supports, Add point, the beams and the dormers all
+ * read it, so none of them is built on a face outline the roof itself was not.
+ */
+export function builtFaces(roof: Pick<RoofShape, 'style' | 'nodes' | 'bulges'>, faces?: readonly EdgeFace[]): readonly EdgeFace[] | undefined {
+  if (!faces) return undefined
+  const style = drawnStyle(roof)
+  if (style === 'flat') return undefined
+  // A cone moves no outline: its one support only widens its circle (P6).
+  if (style === 'cone') return faces
+  const outline = faceOutline(roof.nodes, faces)
+  if (outline === roof.nodes) return faces
+  const sameWay = Math.sign(twiceArea(outline)) === Math.sign(twiceArea(roof.nodes))
+  const carries = sameWay && isSimplePolygon(outline) && (style === 'hip' || style === 'mansard' ? hipFits(outline, roof.bulges) : true)
+  if (carries) return faces
+  warnOnce('A pitched roof could not be built on its walls\' faces; it is drawn on its drawn outline')
+  return undefined
+}
+
 /**
  * What a pitched roof is built on (SPEC R2 rules P1, P5): its face outline, and per edge of it how far in from its
  * line the wall's inner face lies (`inner + move`), plus the way back from an edge of the face outline to the drawn
@@ -497,16 +523,14 @@ export function pitchedPiecesOf(roof: RoofShape, top = WALL_HEIGHT, faces?: read
     if (style === 'mansard') return mansardPieces(shape, on)
     return null
   }
-  const built = faceBuild(roof.nodes, faces)
-  if (built.outline === roof.nodes) return piecesOn(roof, faces ? { ...build, inner: built.inner } : build)
-  // R2: on the face outline (SPEC R2 rule P1). One that folds over itself or carries no skeleton (a notch narrower
-  // than the moves) is the roof as it was, on the drawn nodes (P8).
-  const fits = isSimplePolygon(built.outline) && (style !== 'hip' && style !== 'mansard' ? true : hipFits(built.outline, roof.bulges))
-  const pieces = fits ? piecesOn({ ...roof, nodes: built.outline }, { ...build, inner: built.inner }) : null
-  if (!pieces) {
-    warnOnce('A pitched roof could not be built on its walls\' faces; it is drawn on its drawn outline')
-    return piecesOn(roof, build)
-  }
+  // R2: on the face outline (SPEC R2 rule P1), unless it cannot carry the roof: then on the drawn nodes as it always
+  // was (P8, builtFaces).
+  const on = builtFaces(roof, faces)
+  const built = faceBuild(roof.nodes, on)
+  if (built.outline === roof.nodes) return piecesOn(roof, on ? { ...build, inner: built.inner } : build)
+  // builtFaces has checked that the face outline carries this style, so the builder takes it.
+  const pieces = piecesOn({ ...roof, nodes: built.outline }, { ...build, inner: built.inner })
+  if (!pieces) return null
   return { faces: pieces.faces, ends: pieces.ends.map((end) => ({ ...end, edge: built.drawn(end.edge) })) }
 }
 
@@ -554,8 +578,8 @@ export function warnOnce(message: string, error?: unknown): void {
  */
 export function gableSlopeFaces(roof: RoofShape, top = WALL_HEIGHT, faces?: readonly EdgeFace[]): SlopeFace[] {
   const base = top + roof.baseOffset
-  // R2: on the face outline, as gablePieces builds it (SPEC R2 rule P1).
-  const nodes = faceOutline(roof.nodes, faces)
+  // R2: on the face outline, as gablePieces builds it (SPEC R2 rules P1, P8).
+  const nodes = faceOutline(roof.nodes, builtFaces(roof, faces))
   const frame = gableFrame(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
   const { centre, axis, across, halfAlong, halfAcross } = frame
   const sides = gableOverhangs(nodes, frame, roof.overhangs)
@@ -688,7 +712,7 @@ export function roofGeometry(
   faces?: readonly EdgeFace[],
 ): BufferGeometry {
   const style = drawnStyle(roof)
-  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, raised, faces: style === 'flat' ? undefined : faces }
+  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, raised, faces: builtFaces(roof, faces) }
   if (style === 'gable' && holes.length) {
     const { slopes, ends } = holedGable(roof, build, holes)
     return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])
@@ -735,7 +759,7 @@ export function roofCutPieces(
   if (style === 'cone') return [{ solid: drawn, faceGroup: GABLE_SLOPES }]
   // v15: a shed, butterfly or hip is a solid per slope and one per strip of its ends, as a gable is.
   const pitched = pitchedPiecesOf(roof, top, faces)
-  const gable = { ...roof, top, raised, faces }
+  const gable = { ...roof, top, raised, faces: builtFaces(roof, faces) }
   const { slopes, ends } = pitched
     ? pitchedSolids(pitched, raised, holes)
     : holes.length

@@ -9,10 +9,10 @@ import type { Point3 } from '../../scene/arrowMath'
 import { curveLength, curvePointAt } from '../walls'
 import { tangentAt } from '../walls/arc'
 import { gableEdgeSlot, gableFrame } from './geometry'
-import { circleOf, edgeOf, faceOutline } from './outline'
+import { circleOf, edgeOf, effectiveOuters, faceOutline } from './outline'
 import { faceTop } from './pitched'
 import { pointInPolygon } from '../../core/geometry'
-import { coneSupport, drawnStyle, gableProfile, pitchedPiecesOf, reachFromOutline } from './roofGeometry'
+import { builtFaces, coneSupport, drawnStyle, gableProfile, pitchedPiecesOf, reachFromOutline } from './roofGeometry'
 
 /** Where an arrow's tail sits and the way it points (unit). */
 export interface ArrowSpec {
@@ -63,24 +63,25 @@ const chordOf = (roof: RoofShape, i: number): number => {
 /**
  * Where edge i's eave line is, `along` metres from the edge's first node: that point of the drawn edge pushed
  * straight out by the edge's reach from the DRAWN line, and the way out there. The reach is the overhang past the
- * face it is measured from: a flat roof's `support` (`edgeSupports`); a pitched edge's outer wall face (`faces`, a
- * cone's largest: SPEC R2 rules P2, P6), never a flat support; left out, a plain wall's face.
+ * face it is measured from: a flat roof's `support` (`edgeSupports`); a pitched edge's outer face as the roof is really
+ * built on `faces` (builtFaces, effectiveOuters; a cone's largest: SPEC R2 rules P2, P4, P6, P8), never a flat support;
+ * left out, a plain wall's face.
  */
 function eavePoint(roof: RoofShape, i: number, along: number, support?: number, faces?: readonly EdgeFace[]): { x: number; z: number; out: Vec2 } {
   const foot = curvePointAt(edgeOf(roof.nodes, roof.bulges, i), along)
   const out = outwardAt(roof, i, along)
   const style = drawnStyle(roof)
-  const face = style === 'flat' ? support : style === 'cone' ? (faces ? coneSupport(faces) : undefined) : faces?.[i]?.outer
+  const face = style === 'flat' ? support : style === 'cone' ? (faces ? coneSupport(faces) : undefined) : effectiveOuters(roof.nodes, builtFaces(roof, faces))?.[i]
   const reach = reachFromOutline(roof.overhangs[i] ?? 0, face)
   return { x: foot.x + out.x * reach, z: foot.z + out.z * reach, out }
 }
 
 /**
- * A gable's frame as it is built (SPEC R2 rule P1): on its face outline, the drawn nodes themselves when no edge
- * moves. Its reach past a line of it is `reachFromOutline(overhang)`, never the drawn line's reach.
+ * A gable's frame as it is built (SPEC R2 rules P1, P8): on its face outline, the drawn nodes themselves when no edge
+ * moves or it falls back. Its reach past a line of it is `reachFromOutline(overhang)`, never the drawn line's reach.
  */
 const builtFrame = (roof: RoofShape, base: number, faces?: readonly EdgeFace[]) =>
-  gableFrame(faceOutline(roof.nodes, faces), roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+  gableFrame(faceOutline(roof.nodes, builtFaces(roof, faces)), roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
 
 /**
  * How high the roof's outer edge is over the point (x, z) of its eave line: a flat roof's is the top of the slab,

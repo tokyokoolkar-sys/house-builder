@@ -3,7 +3,8 @@
 // rule's support never reaches a pitched builder, so a column or a wall too short to hold a pitched edge cannot move it.
 import type { HouseDoc, RoofShape } from '../../core/types'
 import { edgeSupports, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
-import { coneSupport, drawnStyle } from './roofGeometry'
+import { effectiveOuters } from './outline'
+import { builtFaces, coneSupport, drawnStyle } from './roofGeometry'
 
 type Outline = Pick<RoofShape, 'levelId' | 'nodes' | 'bulges' | 'style'>
 
@@ -16,12 +17,15 @@ export const roofFacesOf = (doc: HouseDoc, roof: Outline): EdgeFace[] | undefine
   drawnStyle(roof) === 'flat' ? undefined : pitchedEdgeFaces(doc, roof)
 
 /**
- * Per edge, how far out of the drawn line lies the face its overhang is measured from: a flat roof's support, a
- * pitched edge's outer wall face, and on a cone (one circle) the largest of them on every edge.
+ * Per edge, how far out of the drawn line lies the face its overhang is measured from: a flat roof's support; a
+ * pitched edge's outer face as the roof is really built (builtFaces, effectiveOuters: after the shallow-corner rule,
+ * and half a plain wall everywhere when it falls back to its drawn outline); and on a cone (one circle) the largest
+ * outer face on every edge.
  */
 export function eaveSupports(doc: HouseDoc, roof: Outline): number[] {
-  const faces = roofFacesOf(doc, roof)
-  if (!faces) return edgeSupports(doc, roof)
-  if (drawnStyle(roof) === 'cone') return faces.map(() => coneSupport(faces))
-  return faces.map((face) => face.outer)
+  const style = drawnStyle(roof)
+  if (style === 'flat') return edgeSupports(doc, roof)
+  const faces = builtFaces(roof, pitchedEdgeFaces(doc, roof))
+  if (style === 'cone') return roof.nodes.map(() => coneSupport(faces))
+  return effectiveOuters(roof.nodes, faces) ?? roof.nodes.map(() => coneSupport())
 }

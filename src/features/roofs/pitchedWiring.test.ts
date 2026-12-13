@@ -10,7 +10,7 @@ import type { Column, Dormer, HouseDoc, RoofShape, Vec2, Wall } from '../../core
 import { useUI } from '../../core/ui'
 import { houseBox } from '../../scene/camera/framing'
 import { addShapePoint } from '../../scene/placing/addPoint'
-import { meetings, ROOF_REACH } from '../../scene/walk/meets'
+import { meetings, roofReach } from '../../scene/walk/meets'
 import { setWallThickness } from '../walls/thickness'
 import { raisedTop } from '../walls/toRoof'
 import { apexArrow, pitchShiftAfterDrag, ridgeArrow, sideArrow, wedgeArrow } from './arrows'
@@ -345,9 +345,11 @@ describe('the traps the design names', () => {
     expect(ends(raised)).toBeLessThan(ends(plain))
   })
 
-  it('ROOF_REACH covers an overhang of 1 past a 0.60 wall drawn on its outer side', () => {
-    expect(ROOF_REACH).toBeGreaterThanOrEqual(1 + 0.6)
-    expect(ROOF_REACH).toBe(1.6)
+  it('the walker\'s reach covers an overhang of 1 past a 0.60 wall drawn on its outer side, round a square corner', () => {
+    const roof = roofOf('hip', RECT, { overhangs: [1, 1, 1, 1] })
+    const doc = houseUnder(roof, 0.6)
+    expect(roofReach(doc, roof)).toBeGreaterThanOrEqual((1 + 0.3) * Math.SQRT2)
+    expect(roofReach(doc, roof)).toBeCloseTo((1 + 0.3) * Math.SQRT2 + 0.1, 9)
   })
 })
 

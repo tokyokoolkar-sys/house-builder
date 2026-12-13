@@ -9,7 +9,7 @@ import { gableFrame, gableOverhangs } from './geometry'
 import { edgeSupports, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
 import { circleOf, faceOutline, offsetOutline } from './outline'
 import { faceTop } from './pitched'
-import { coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
+import { builtFaces, coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
 import { faceUnder, roofFaces, type RoofFace } from './dormers'
 
 /** Metres above the ground: the roof's upper surface and its underside, straight above a point. */
@@ -57,9 +57,9 @@ export function roofSurfaces(doc: HouseDoc, roof: RoofShape): (p: Vec2) => RoofS
 /** The faces of the walls under a pitched roof's edges; none for a flat roof, which reads edgeSupports instead. */
 const pitchedFaces = (doc: HouseDoc, roof: RoofShape): EdgeFace[] | undefined => (drawnStyle(roof) === 'flat' ? undefined : pitchedEdgeFaces(doc, roof))
 
-/** A gable as built on its face outline (SPEC R2 rule P1): the very roof when no edge moves. */
+/** A gable as built on its face outline (SPEC R2 rules P1, P8): the very roof when no edge moves or it falls back. */
 function onFaceOutline(roof: RoofShape, faces?: readonly EdgeFace[]): RoofShape {
-  const nodes = faceOutline(roof.nodes, faces)
+  const nodes = faceOutline(roof.nodes, builtFaces(roof, faces))
   return nodes === roof.nodes ? roof : { ...roof, nodes }
 }
 
@@ -102,7 +102,7 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
     if (da !== db) found.push(da / (da - db))
   }
   if (style === 'gable') {
-    const nodes = faceOutline(roof.nodes, faces)
+    const nodes = faceOutline(roof.nodes, builtFaces(roof, faces))
     const frame = gableFrame(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
     const { centre, axis, across, halfAlong, halfAcross } = frame
     const sides = gableOverhangs(nodes, frame, roof.overhangs)

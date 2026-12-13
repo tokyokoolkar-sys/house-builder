@@ -35,7 +35,8 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   // A roof's visible edge, the eave, lies its overhang beyond the outer wall face: outside only.
   const outside = roof !== null && !pointInPolygon(p, sampleOutline(roof.nodes, roof.bulges))
   // v12: past the outer face of the wall under each edge, however thick. R2: a pitched edge's eave is measured from
-  // the outer face of the wall it is built on, exactly; a flat one's from its support, at least half a plain wall out.
+  // the outer face the roof is really built on (eaveSupports: after the shallow-corner rule, and half a plain wall
+  // when it falls back to its drawn outline), exactly; a flat one's from its support, at least half a plain wall out.
   const supports = roof ? eaveSupports(doc, roof) : []
   const pitched = roof !== null && drawnStyle(roof) !== 'flat'
   let best: { edge: number; along: number; at: Vec2; away: number } | null = null

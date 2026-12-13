@@ -35,6 +35,7 @@ import { drawnStyle } from '../../features/roofs/roofGeometry'
 import { flatRoofOutline, roofSurfaces } from '../../features/roofs/surface'
 import { DORMER_WALL, dormerParts, dormerPoint, fittedDormers, type DormerShape } from '../../features/roofs/dormers'
 import { pitchedEdgeFaces } from '../../features/roofs/edgeSupports'
+import { eaveSupports } from '../../features/roofs/roofEdges'
 import { roomsFor } from '../../features/walls/useRooms'
 import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
 import { area, overlaps, type Area } from './plan'
@@ -176,11 +177,41 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
 
 /** the side of the squares a pitched roof is read in, metres */
 export const ROOF_CELL = 0.25
+/** how far past its furthest eave point a pitched roof is read, metres: a margin for the squares */
+const ROOF_MARGIN = 0.1
+
 /**
- * how far past its nodes a gable's, shed's, butterfly's or hip's eave may reach, metres: an overhang of 1 past the outer
- * face of a 0.60 wall drawn on its outer side (R2: the eave is measured from the wall face)
+ * How far past each corner a pitched roof's eave may reach out along its mitre, per metre of eave out of the edges'
+ * lines: sqrt 2 at a square corner, whichever way the roof is turned, and more at a sharper one (held to 10, a spike).
  */
-export const ROOF_REACH = 1.6
+function mitreOf(nodes: readonly Vec2[]): number {
+  const count = nodes.length
+  const normal = (i: number) => {
+    const [a, b] = [nodes[i], nodes[(i + 1) % count]]
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    return length > 0 ? { x: (b.z - a.z) / length, z: -(b.x - a.x) / length } : null
+  }
+  let worst = Math.SQRT2
+  for (let k = 0; k < count; k++) {
+    const [before, after] = [normal((k + count - 1) % count), normal(k)]
+    if (!before || !after) continue
+    const halfTurn = Math.sqrt(Math.max(0, (1 + before.x * after.x + before.z * after.z) / 2))
+    worst = Math.max(worst, 1 / Math.max(halfTurn, 0.1))
+  }
+  return worst
+}
+
+/**
+ * How far past its nodes (a cone: past its centre) a pitched roof is read, metres (R2): its largest overhang past the
+ * largest outer face it is built on (eaveSupports), out along a corner's mitre, (overhang + outer) * sqrt 2 at a square
+ * corner however it is turned, plus ROOF_MARGIN. A box square round the nodes would cut off a turned corner's tip.
+ */
+export function roofReach(view: HouseDoc, roof: HouseDoc['roofs'][string]): number {
+  const out = Math.max(0, ...roof.overhangs) + Math.max(...eaveSupports(view, roof))
+  const circle = drawnStyle(roof) === 'cone' ? circleOf(roof.nodes, roof.bulges) : null
+  if (circle) return circle.radius + out * Math.SQRT2 + ROOF_MARGIN
+  return out * mitreOf(roof.nodes) + ROOF_MARGIN
+}
 /** cells in a row this close in height are one body */
 const ROOF_MERGE = 0.02
 
@@ -209,7 +240,7 @@ function roofParts(view: HouseDoc, cuts: readonly CutPrism[]): { surfaces: Solid
     // v17: where a dormer stands the roof is cut away; the dormer stops the walker as its own boxes (SPEC v17 rule 12).
     const dormers = fittedDormers(roof, levelTop(view, roof.levelId), pitchedEdgeFaces(view, roof))
     const holes = dormers.map(({ shape }) => shape.footprint)
-    for (const cell of pitchedCells(roof, style, at, holes)) blockers.push(...cutSolid(cell, cuts))
+    for (const cell of pitchedCells(roof, style, at, roofReach(view, roof), holes)) blockers.push(...cutSolid(cell, cuts))
     for (const { dormer, shape } of dormers) blockers.push(...dormerBodies(dormer, shape))
   }
   return { surfaces, blockers }
@@ -238,11 +269,10 @@ function dormerBodies(dormer: Dormer, shape: DormerShape): Solid[] {
 }
 
 /** A pitched roof in squares, each a body; squares side by side in a row at one height are joined. */
-function pitchedCells(roof: HouseDoc['roofs'][string], style: string, at: ReturnType<typeof roofSurfaces>, holes: readonly Vec2[][] = []): Solid[] {
+function pitchedCells(roof: HouseDoc['roofs'][string], style: string, at: ReturnType<typeof roofSurfaces>, reach: number, holes: readonly Vec2[][] = []): Solid[] {
   let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
   const circle = style === 'cone' ? circleOf(roof.nodes, roof.bulges) : null
   const points = circle ? [circle.center] : roof.nodes
-  const reach = circle ? circle.radius + ROOF_REACH : ROOF_REACH
   for (const p of points) [x0, x1, z0, z1] = [Math.min(x0, p.x - reach), Math.max(x1, p.x + reach), Math.min(z0, p.z - reach), Math.max(z1, p.z + reach)]
   const out: Solid[] = []
   const nx = Math.ceil((x1 - x0) / ROOF_CELL)
