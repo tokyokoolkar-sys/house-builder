@@ -1,59 +1,125 @@
-// The renderer choice (ROADMAP B4): WebGPU only with ?renderer=webgpu and a browser that has it, read once.
+// The renderer choice (ROADMAP B4): WebGPU wherever the browser has an adapter, WebGL with ?renderer=webgl, decided once.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readRendererChoice } from './renderer'
+import { probeWebGPU, readRendererChoice } from './renderer'
 
 describe('readRendererChoice', () => {
-  it('is WebGL without the parameter', () => {
-    expect(readRendererChoice('', true)).toBe('webgl')
-    expect(readRendererChoice('?look=new&fps', true)).toBe('webgl')
+  it('is WebGPU without the parameter where the browser has an adapter', () => {
+    expect(readRendererChoice('', true)).toBe('webgpu')
+    expect(readRendererChoice('?look=new&fps', true)).toBe('webgpu')
   })
 
-  it('is WebGPU with renderer=webgpu where the browser has it', () => {
-    expect(readRendererChoice('?renderer=webgpu', true)).toBe('webgpu')
-    expect(readRendererChoice('?look=new&renderer=webgpu&fps', true)).toBe('webgpu')
+  it('is WebGL without an adapter', () => {
+    expect(readRendererChoice('', false)).toBe('webgl')
+    expect(readRendererChoice('?look=new&fps', false)).toBe('webgl')
   })
 
-  it('is WebGL for any other value', () => {
-    for (const value of ['webgl', 'WebGPU', 'gpu', '']) expect(readRendererChoice(`?renderer=${value}`, true)).toBe('webgl')
+  it('is WebGL with renderer=webgl, even where there is an adapter', () => {
+    expect(readRendererChoice('?renderer=webgl', true)).toBe('webgl')
+    expect(readRendererChoice('?look=new&renderer=webgl&fps', true)).toBe('webgl')
   })
 
-  it('is WebGL when the browser has no WebGPU', () => {
-    expect(readRendererChoice('?renderer=webgpu', false)).toBe('webgl')
+  it('ignores any other renderer value: the adapter decides', () => {
+    for (const value of ['webgpu', 'WebGPU', 'gpu', '']) {
+      expect(readRendererChoice(`?renderer=${value}`, true)).toBe('webgpu')
+      expect(readRendererChoice(`?renderer=${value}`, false)).toBe('webgl')
+    }
   })
 })
 
-describe('rendererChoice', () => {
+describe('probeWebGPU', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('is false without navigator.gpu or without requestAdapter', async () => {
+    expect(await probeWebGPU(undefined)).toBe(false)
+    expect(await probeWebGPU({})).toBe(false)
+  })
+
+  it('asks for the adapter with the options three asks for', async () => {
+    const requestAdapter = vi.fn(async () => ({}))
+    expect(await probeWebGPU({ requestAdapter })).toBe(true)
+    expect(requestAdapter).toHaveBeenCalledWith({ featureLevel: 'compatibility' })
+  })
+
+  it('is false when the adapter is null', async () => {
+    expect(await probeWebGPU({ requestAdapter: async () => null })).toBe(false)
+  })
+
+  it('is false when the request throws', async () => {
+    const requestAdapter = () => {
+      throw new Error('no GPU process')
+    }
+    expect(await probeWebGPU({ requestAdapter })).toBe(false)
+  })
+
+  it('is false when the request rejects', async () => {
+    expect(await probeWebGPU({ requestAdapter: async () => Promise.reject(new Error('no adapter')) })).toBe(false)
+  })
+
+  it('is false when the request has not answered by the timeout', async () => {
+    vi.useFakeTimers()
+    const pending = probeWebGPU({ requestAdapter: () => new Promise(() => {}) }, 100)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await pending).toBe(false)
+  })
+
+  it('is true when the adapter comes before the timeout', async () => {
+    vi.useFakeTimers()
+    const pending = probeWebGPU({ requestAdapter: async () => ({}) }, 100)
+    expect(await pending).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('settleRendererChoice and rendererChoice', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.resetModules()
   })
 
-  const fresh = async () => (await import('./renderer')).rendererChoice
+  const fresh = () => import('./renderer')
 
-  it('reads the page URL and navigator.gpu', async () => {
-    vi.stubGlobal('location', { search: '?renderer=webgpu' })
-    vi.stubGlobal('navigator', { gpu: {} })
-    expect((await fresh())()).toBe('webgpu')
-  })
-
-  it('is WebGL with no navigator.gpu', async () => {
-    vi.stubGlobal('location', { search: '?renderer=webgpu' })
-    vi.stubGlobal('navigator', {})
-    expect((await fresh())()).toBe('webgl')
-  })
-
-  it('is WebGL without the parameter', async () => {
+  it('is WebGL until the choice is settled', async () => {
     vi.stubGlobal('location', { search: '' })
-    vi.stubGlobal('navigator', { gpu: {} })
-    expect((await fresh())()).toBe('webgl')
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({}) } })
+    const { rendererChoice } = await fresh()
+    expect(rendererChoice()).toBe('webgl')
   })
 
-  it('keeps the first answer for the page load', async () => {
-    vi.stubGlobal('location', { search: '?renderer=webgpu' })
-    vi.stubGlobal('navigator', { gpu: {} })
-    const choice = await fresh()
-    expect(choice()).toBe('webgpu')
+  it('settles WebGPU where the browser gives an adapter', async () => {
     vi.stubGlobal('location', { search: '' })
-    expect(choice()).toBe('webgpu')
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({}) } })
+    const { settleRendererChoice, rendererChoice } = await fresh()
+    expect(await settleRendererChoice()).toBe('webgpu')
+    expect(rendererChoice()).toBe('webgpu')
+  })
+
+  it('settles WebGL without an adapter', async () => {
+    vi.stubGlobal('location', { search: '' })
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => null } })
+    const { settleRendererChoice } = await fresh()
+    expect(await settleRendererChoice()).toBe('webgl')
+  })
+
+  it('settles WebGL with renderer=webgl without asking for an adapter', async () => {
+    const requestAdapter = vi.fn(async () => ({}))
+    vi.stubGlobal('location', { search: '?renderer=webgl' })
+    vi.stubGlobal('navigator', { gpu: { requestAdapter } })
+    const { settleRendererChoice, rendererChoice } = await fresh()
+    expect(await settleRendererChoice()).toBe('webgl')
+    expect(rendererChoice()).toBe('webgl')
+    expect(requestAdapter).not.toHaveBeenCalled()
+  })
+
+  it('settles once: the adapter is asked for once and the answer is kept', async () => {
+    const requestAdapter = vi.fn(async () => ({}))
+    vi.stubGlobal('location', { search: '' })
+    vi.stubGlobal('navigator', { gpu: { requestAdapter } })
+    const { settleRendererChoice } = await fresh()
+    const first = settleRendererChoice()
+    expect(await settleRendererChoice()).toBe(await first)
+    expect(await settleRendererChoice()).toBe('webgpu')
+    expect(requestAdapter).toHaveBeenCalledTimes(1)
   })
 })

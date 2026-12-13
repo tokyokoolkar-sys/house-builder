@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
+import { settleRendererChoice } from './scene/renderer'
 import { COLOR_POP } from './core/constants'
 import { initPersistence, parseDoc } from './core/save'
 import { initPointerKind } from './core/pointer'
@@ -52,8 +52,16 @@ async function loadReference(name: string): Promise<void> {
   useUI.getState().toast(`Reference house "${name}" could not be read`)
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+// The app's modules read the renderer choice when they load (Scene.tsx, lines/Line.tsx), so it is settled first, and
+// App is imported only then.
+void start()
+
+async function start(): Promise<void> {
+  await settleRendererChoice()
+  const { App } = await import('./App')
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}
