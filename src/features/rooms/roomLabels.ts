@@ -8,12 +8,17 @@ import { roomsFor } from '../walls/useRooms'
 import { roomAt } from './roomFinish'
 import { roomName } from './roomName'
 
-/** The label naming this room of the level: the first by id whose point lies in it (and in no smaller room). */
-export function labelFor(doc: HouseDoc, levelId: Id, room: Room): RoomLabel | undefined {
+/** Every label of the level whose point lies in this room (and in no smaller room), by id. */
+function labelsIn(doc: HouseDoc, levelId: Id, room: Room): RoomLabel[] {
   const rooms = roomsFor(doc, levelId)
   return Object.values(doc.roomLabels)
     .filter((label) => label.levelId === levelId && roomAt(rooms, label.at)?.id === room.id)
-    .sort((p, q) => (p.id < q.id ? -1 : 1))[0]
+    .sort((p, q) => (p.id < q.id ? -1 : 1))
+}
+
+/** The label naming this room of the level: the first by id whose point lies in it (and in no smaller room). */
+export function labelFor(doc: HouseDoc, levelId: Id, room: Room): RoomLabel | undefined {
+  return labelsIn(doc, levelId, room)[0]
 }
 
 /** The name of the room under the selection's point; '' when it has none, or when no room is there. */
@@ -25,17 +30,25 @@ export function selectedName(doc: HouseDoc, selection: RoomSelection): string {
 /**
  * Names the room under the selection's point, one undo step: edits its label, or pins a new one at the point; an
  * empty name removes the label. Nothing happens (false) when the name is unchanged or no room is there.
+ *
+ * Several labels can lie in one room (a dividing wall removed): only the first is shown, so an empty name removes
+ * them all (else clearing would bring the next one's name back), and a new name is written to the shown one and the
+ * others are removed, in the same undo step.
  */
 export function nameRoom(selection: RoomSelection, raw: string): boolean {
   const { doc, commit } = useHouse.getState()
   const { levelId, at } = selection
   const room = roomAt(roomsFor(doc, levelId), at)
   if (!room) return false
-  const label = labelFor(doc, levelId, room)
+  const [label, ...others] = labelsIn(doc, levelId, room)
   const name = roomName(raw)
   if ((label?.name ?? '') === name) return false
-  if (!name) commit('Unname room', (draft) => void delete draft.roomLabels[label!.id])
-  else if (label) commit('Name room', (draft) => void (draft.roomLabels[label.id].name = name))
+  if (!name) commit('Unname room', (draft) => [label, ...others].forEach(({ id }) => delete draft.roomLabels[id]))
+  else if (label)
+    commit('Name room', (draft) => {
+      draft.roomLabels[label.id].name = name
+      others.forEach(({ id }) => delete draft.roomLabels[id])
+    })
   else {
     const id = crypto.randomUUID()
     commit('Name room', (draft) => void (draft.roomLabels[id] = { id, levelId, at: { x: at.x, z: at.z }, name }))

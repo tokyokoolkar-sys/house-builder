@@ -113,8 +113,10 @@ export async function flushRefImage(): Promise<void> {
 
 /** Shows the picture of a project's level (called when the open project or the active level changes). */
 export async function loadRefImage(projectId: string | null, levelId: string | null): Promise<void> {
-  await flushRefImage()
+  // Taken before the flush: two quick switches each flush, and the earlier one must not win when its flush ends last.
   const mine = ++seq
+  await flushRefImage()
+  if (mine !== seq) return
   release(useRefImage.getState().image)
   useRefImage.setState({ projectId, levelId, image: null, ready: false, picking: null })
   if (projectId === null || levelId === null) return

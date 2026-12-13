@@ -67,8 +67,12 @@ describe('room names in the save (SPEC v22 N1)', () => {
     expect(withLabel(label({ at: { x: 1000, z: -1000 } })).n1.at).toEqual({ x: LOT_MAX / 2, z: -LOT_MAX / 2 })
   })
 
-  it('refuses a roomLabels field that is not an object, as other kinds do', () => {
-    expect(parseDoc(JSON.stringify({ ...raw(namedHouse()), roomLabels: [] }))).toBeInstanceOf(Error)
+  it('reads a roomLabels field that is null, an array or text as no names, and keeps the house', () => {
+    for (const roomLabels of [null, [], 'Kitchen']) {
+      const doc = read({ ...raw(namedHouse()), roomLabels })
+      expect(doc.roomLabels).toEqual({})
+      expect(Object.keys(doc.walls)).toHaveLength(4)
+    }
   })
 
   it('never makes a room finish from a name', () => {

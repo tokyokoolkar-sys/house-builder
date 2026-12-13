@@ -3,7 +3,7 @@ import { Plane, Vector3, type Ray } from 'three'
 import { onLot as onTheLot } from '../core/lot'
 import { useHouse } from '../core/store'
 import type { Vec2 } from '../core/types'
-import { groundSubscribers, type GroundSubscriber } from './groundPointer'
+import { groundSubscribers, pressListeners, type GroundSubscriber } from './groundPointer'
 
 // Much wider than the lot (v19: the largest is 60 m): a ray that crosses y = 3 over the lot can reach the
 // ground far outside it, and a drag may be released off the lot.
@@ -22,8 +22,8 @@ function pointAtHeight(ray: Ray, height: number): Vec2 | null {
 // Read at the event: the lot is the doc's (v19).
 const onLot = (p: Vec2) => onTheLot(useHouse.getState().doc, p, EDGE_SLACK)
 
-function dispatch(ray: Ray, visit: (subscriber: GroundSubscriber, point: Vec2) => void): void {
-  for (const subscriber of [...groundSubscribers]) {
+function dispatch(ray: Ray, visit: (subscriber: GroundSubscriber, point: Vec2) => void, to = [...groundSubscribers]): void {
+  for (const subscriber of to) {
     const point = pointAtHeight(ray, subscriber.height)
     if (point) visit(subscriber, point)
   }
@@ -35,7 +35,7 @@ function onPointerDown(event: ThreeEvent<PointerEvent>): void {
   ;(event.target as Element).setPointerCapture(event.pointerId)
   dispatch(event.ray, ({ handlers }, point) => {
     if (onLot(point)) handlers.current.onDown?.(point, event)
-  })
+  }, pressListeners())
 }
 
 function onPointerMove(event: ThreeEvent<PointerEvent>): void {
@@ -53,13 +53,13 @@ function onPointerUp(event: ThreeEvent<PointerEvent>): void {
   // capture, the click that follows ignores stopPropagation() on nearer meshes.
   ;(event.target as Element).releasePointerCapture(event.pointerId)
   if (event.button !== 0) return
-  dispatch(event.ray, ({ handlers }, point) => handlers.current.onUp?.(point, event))
+  dispatch(event.ray, ({ handlers }, point) => handlers.current.onUp?.(point, event), pressListeners())
 }
 
 function onClick(event: ThreeEvent<MouseEvent>): void {
   dispatch(event.ray, ({ handlers }, point) => {
     if (onLot(point)) handlers.current.onClick?.(point, event)
-  })
+  }, pressListeners())
 }
 
 /** The one invisible plane behind every useGroundPointer subscription. */

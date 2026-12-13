@@ -15,12 +15,25 @@ export interface GroundHandlers {
 
 export interface GroundSubscriber {
   height: number
+  /**
+   * While any subscriber is exclusive, presses, releases and clicks on the ground go to the exclusive ones only (a
+   * modal pick, such as the reference image's two scale points, that the active tool must not also act on). Hover
+   * moves still reach everyone, so a tool's ghost keeps following the pointer.
+   */
+  exclusive?: boolean
   handlers: RefObject<GroundHandlers>
   point: RefObject<Vec2 | null>
 }
 
 /** Read by GroundCatcher, which owns the actual R3F events. */
 export const groundSubscribers = new Set<GroundSubscriber>()
+
+/** Who hears a press, release or click: the exclusive subscribers while there are any, else all. */
+export function pressListeners(): GroundSubscriber[] {
+  const all = [...groundSubscribers]
+  const only = all.filter((subscriber) => subscriber.exclusive)
+  return only.length > 0 ? only : all
+}
 
 /**
  * The pointer on the horizontal plane y = height, left button only. Subscribes
@@ -33,16 +46,16 @@ export const groundSubscribers = new Set<GroundSubscriber>()
  * Returns the latest hover or drag point (null while off the lot); read it in
  * useFrame, it does not re-render.
  */
-export function useGroundPointer(height = 0, handlers: GroundHandlers = {}): RefObject<Vec2 | null> {
+export function useGroundPointer(height = 0, handlers: GroundHandlers = {}, exclusive = false): RefObject<Vec2 | null> {
   const latest = useRef(handlers)
   const point = useRef<Vec2 | null>(null)
   useLayoutEffect(() => {
     latest.current = handlers
   })
   useEffect(() => {
-    const subscriber = { height, handlers: latest, point }
+    const subscriber = { height, handlers: latest, point, exclusive }
     groundSubscribers.add(subscriber)
     return () => void groundSubscribers.delete(subscriber)
-  }, [height])
+  }, [height, exclusive])
   return point
 }

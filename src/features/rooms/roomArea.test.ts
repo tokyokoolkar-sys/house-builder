@@ -63,6 +63,18 @@ describe('roomArea (SPEC v22 N2)', () => {
     expect(areaOf(doc)).toBeGreaterThan(18.24)
   })
 
+  it('is 0 when the walls are thicker than the room: a 0.5 m square of 0.6 m walls', () => {
+    // The room finder leaves out a room this small, so the ring of a 5 m square is shrunk tenfold, walls with it.
+    const doc = house({ n: [0, 0, 5, 0], e: [5, 0, 5, 5], s: [5, 5, 0, 5], w: [0, 5, 0, 0] })
+    const [big] = roomsFor(doc, 'ground')
+    const tenth = (p: { x: number; z: number }) => ({ x: p.x / 10, z: p.z / 10 })
+    const polygon = big.polygon.map(tenth)
+    const walls = big.wallIds.map((id) => ({ ...doc.walls[id], a: tenth(doc.walls[id].a), b: tenth(doc.walls[id].b), thickness: 0.6 }))
+    expect(roomArea({ polygon }, walls)).toBe(0)
+    // With 0.2 m walls the same small room still has its 0.3 x 0.3 floor.
+    expect(roomArea({ polygon }, walls.map((wall) => ({ ...wall, thickness: 0.2 })))).toBeCloseTo(0.09, 9)
+  })
+
   it('is written to one decimal, in square metres', () => {
     expect(areaText(18.24)).toBe('18.2 m²')
     expect(areaText(24.65)).toBe('24.7 m²')
