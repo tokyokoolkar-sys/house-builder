@@ -9,26 +9,23 @@ export interface TimestampRenderer {
 }
 
 /**
- * A timer, or null when timestamps are off. One read is in flight at a time; three sums every pass since the last
- * read, so the sum is shared out over the frames it covers.
+ * A timer, or null when timestamps are off. One read is in flight at a time. three's read gives the GPU time of the
+ * last frame among the queries it resolves (not a sum), so the value is reported as it is.
  */
 export function createTimestampTimer(renderer: TimestampRenderer, onSample: (ms: number) => void): GpuTimer | null {
   if (!renderer.backend.trackTimestamp) return null
-  let frames = 0
   let reading = false
   let disposed = false
   return {
     begin() {},
     end() {
-      frames += 1
+      // A read already waiting answers for this frame too; a second one would queue behind it.
       if (reading) return
       reading = true
-      const covered = frames
-      frames = 0
       renderer
         .resolveTimestampsAsync('render')
         .then((ms) => {
-          if (!disposed && ms !== undefined && ms > 0) onSample(ms / covered)
+          if (!disposed && ms !== undefined && ms > 0) onSample(ms)
         })
         .catch(() => {})
         .finally(() => {
