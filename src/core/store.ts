@@ -117,6 +117,12 @@ export const useHouse = create<HouseState>()((set, get) => ({
   },
 
   load: (doc) => {
+    // v26: a value with no non-empty levels list is no house. Loading it would break a level subscriber later, so nothing
+    // changes and one warning says why.
+    if (!Array.isArray(doc?.levels) || doc.levels.length === 0) {
+      console.warn('Not loaded: the value has no levels, so it is not a house')
+      return
+    }
     useUI.setState({ selection: null, selected: [], hoveredNode: null, pickedNode: null })
     set({ doc: structuredClone(doc), ...stacks([], []) })
   },
