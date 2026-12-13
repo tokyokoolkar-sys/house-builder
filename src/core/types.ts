@@ -550,6 +550,21 @@ export interface Repeat {
 export interface Site {
   latitude: number
   north: number
+  /** v23 (save v18): the street around the lot (SPEC v23 X1); absent = the lot stands alone, as before */
+  context?: StreetContext
+}
+
+/** v23: a lot side as seen in Plan: top = -z, right = +x, bottom = +z, left = -x. Never compass names (the site has a north). */
+export type StreetSide = 'top' | 'right' | 'bottom' | 'left'
+
+/** v23 (save v18): the few numbers the street is derived from (features/site/street); nothing of it is stored as geometry. */
+export interface StreetContext {
+  /** one or two distinct sides; two adjacent sides make a corner, two opposite a through lot */
+  streets: StreetSide[]
+  /** an integer 0..2^31-1 the neighbours are drawn from */
+  seed: number
+  /** the TRUE COMPASS bearing the wind comes FROM, degrees [0, 360); turned onto the plan by the site's north */
+  wind: number
 }
 
 /** v19: the lot, metres, centred on 0: x in [-w/2, w/2], z in [-d/2, d/2]; each side LOT_MIN..LOT_MAX */
@@ -559,7 +574,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 17 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names
+  version: 18 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

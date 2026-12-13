@@ -135,6 +135,8 @@ import type {
   Site,
   Stair,
   Step3,
+  StreetContext,
+  StreetSide,
   Vec2,
   Void,
   Wall,
@@ -1067,10 +1069,30 @@ const pulledIn = (value: number, min: number, max: number) => Math.min(max, Math
 function readSite(value: unknown, version: number): Site {
   if (version < 16 || value === undefined) return { ...DEFAULT_SITE }
   const f = object(value, 'site')
-  return {
+  const site: Site = {
     latitude: pulledIn(number(f.latitude, 'site.latitude'), -LATITUDE_MAX, LATITUDE_MAX),
     north: normalDeg(number(f.north, 'site.north')),
   }
+  const context = version >= 18 ? streetContextOf(f.context) : undefined
+  if (context) site.context = context
+  return site
+}
+
+const STREET_SIDES: readonly StreetSide[] = ['top', 'right', 'bottom', 'left']
+const SEED_MAX = 2 ** 31 - 1
+
+/**
+ * v23 (save v18): the site's street context, or undefined when there is none or it is not one (SPEC v23 X1). A bad
+ * context is dropped, never refused: the street is a backdrop, and the house and the rest of the site still load.
+ */
+function streetContextOf(value: unknown): StreetContext | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const { streets, seed, wind } = value as Record<string, unknown>
+  if (!Array.isArray(streets) || streets.length < 1 || streets.length > 2) return undefined
+  if (!streets.every((s): s is StreetSide => STREET_SIDES.includes(s as StreetSide))) return undefined
+  if (new Set(streets).size !== streets.length) return undefined
+  if (typeof seed !== 'number' || !Number.isFinite(seed) || typeof wind !== 'number' || !Number.isFinite(wind)) return undefined
+  return { streets: [...streets], seed: pulledIn(Math.round(seed), 0, SEED_MAX), wind: normalDeg(wind) }
 }
 
 function customColors(value: unknown): string[] {
@@ -1094,6 +1116,7 @@ function customColors(value: unknown): string[] {
  * older houses have the 24 m lot and none of them.
  * Since v16 (SPEC v21) openings and railings may have glass, and the house a site; older ones have none.
  * Since v17 (SPEC v22) rooms may have names; older houses have none.
+ * Since v18 (SPEC v23) the site may have a street context; older houses have none.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -1115,9 +1138,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 14 &&
     version !== 15 &&
     version !== 16 &&
-    version !== 17
+    version !== 17 &&
+    version !== 18
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1166,7 +1190,7 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 17,
+    version: 18,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1219,7 +1243,7 @@ export function docText(doc: HouseDoc, space?: number): string {
     delete copy.glass
     return copy
   }
-  const sameSite = doc.site.latitude === DEFAULT_SITE.latitude && doc.site.north === DEFAULT_SITE.north
+  const sameSite = doc.site.latitude === DEFAULT_SITE.latitude && doc.site.north === DEFAULT_SITE.north && !doc.site.context
   return JSON.stringify(
     {
       ...doc,
