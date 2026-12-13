@@ -709,7 +709,7 @@ function opticalGlassHouse(): HouseDoc {
   doc = walls(doc, [
     alongZ(3.15, 0, 4.2), // S.monadelpha garden | tatami room
     alongZ(5.75, 0, 4.2), // tatami room | hall, lift, corridor
-    alongX(1.35, 5.75, 7.65), // over the lift; the store is part of the hall, and no wall may stand under a flight
+    alongX(1.35, 5.75, 7.65), // over the lift
     alongZ(7.65, 1.35, 2.85), // lift | hall
     alongZ(9.15, 4.2, 8.9), // hobby room | WC, washroom, bathroom
     alongZ(11.25, 4.2, 8.9), // bathroom | bedroom
@@ -717,6 +717,11 @@ function opticalGlassHouse(): HouseDoc {
     alongZ(20.5, 0, 2.85), // entrance | porch
     alongZ(22, 2.85, 8.9), // car room | street, behind the screen
   ], g)
+  // The ground store under the ground stair's flights: low walls under the landing (1.5 m) and the second flight (1.9 m),
+  // then the full wall on x = 9.15 from z 2.0 to the corridor wall, where the flight is high enough to stand over it.
+  doc = walls(doc, [alongX(1.35, 7.65, 9.15), alongZ(9.15, 1.35, 2.0), alongZ(9.15, 2.0, 2.85)], g)
+  doc.walls[wallBetween(doc, g, P(7.65, 1.35), P(9.15, 1.35))].low = 1.5
+  doc.walls[wallBetween(doc, g, P(9.15, 1.35), P(9.15, 2.0))].low = 1.9
   const screen = wallBetween(doc, g, P(23, 0), P(23, 8.9))
   // The screen hangs from 2.3 m to the top of level 2 (10.9 m) and keeps the default 0.15 m body (thicken skips it).
   doc.walls[screen].base = 2.3
@@ -730,7 +735,7 @@ function opticalGlassHouse(): HouseDoc {
   at(g, 16.25, 5.5) // car room | shoe room
   at(g, 13.85, 3.5) // corridor | shoe room
   at(g, 10.5, 2.85) // hall | corridor
-  at(g, 8.4, 2.85) // corridor | hall
+  at(g, 8.4, 2.85) // corridor | store
   at(g, 6.7, 2.85) // corridor | lift
   at(g, 5.75, 3.5) // corridor | tatami room
   at(g, 7, 4.2) // corridor | hobby room
@@ -817,11 +822,12 @@ function opticalGlassHouse(): HouseDoc {
 
   // The stairs: two U stairs of 20 risers each (3.5 m), 0.9 m wide, one on top of the other: the ground one climbs to
   // level 1, where the level-1 one stands, so each hole is filled by the stair above. Both climb west and turn left, so
-  // their feet and tops face east, with room in front of each (at least 0.6 m clear). A flight may not pass under a
-  // wall, so the ground store has none and is part of the hall. The ground stair has no railing: its hole on level 1 is
-  // the foot of the level-1 stair, and a railing would be drawn across that foot.
-  for (const [levelId, railing] of [[g, false], [one, true]] as const) {
-    const stair: Stair = { id: nextId('stair'), levelId, at: P(11.15, 0.6), dir: 2, width: 0.9, kind: 'u', turn: 'left', finish: DEFAULT_FINISH.stair(), railing }
+  // their feet and tops face east, with room in front of each (at least 0.6 m clear). The ground store stands under
+  // their flights as low walls (the landing leaves 1.5 m of headroom, the second flight about 1.9 m), so no flight is
+  // cut by a wall. Both have railings: the ground stair's hole on level 1 is the foot of the level-1 stair, and V25 leaves
+  // that stretch out of the railing, so the rest of the edge is railed as drawn.
+  for (const levelId of [g, one]) {
+    const stair: Stair = { id: nextId('stair'), levelId, at: P(11.15, 0.6), dir: 2, width: 0.9, kind: 'u', turn: 'left', finish: DEFAULT_FINISH.stair(), railing: true }
     const problem = stairProblem(doc, stair)
     if (problem) throw new Error(`optical-glass stair: ${problem}`)
     doc = { ...doc, stairs: { ...doc.stairs, [stair.id]: stair } }
@@ -845,6 +851,7 @@ function opticalGlassHouse(): HouseDoc {
     [g, 1.6, 2.1, 'S.monadelpha garden'],
     [g, 4.45, 2.1, 'Tatami room'],
     [g, 6.7, 2.1, 'Lift'],
+    [g, 8.4, 2.1, 'Store'],
     [g, 13.5, 1.4, 'Hall'],
     [g, 18.4, 1.45, 'Entrance'],
     [g, 9.8, 3.5, 'Corridor'],
