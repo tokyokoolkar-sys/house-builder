@@ -19,7 +19,7 @@ import { curveLength, curvePointAt } from '../walls'
 import { formatMetres } from '../walls/label'
 import { snapInHouse, snapRoofBend } from './draft'
 import { commitRoof } from './edit'
-import { edgeSupports } from './edgeSupports'
+import { eaveSupports, roofFacesOf } from './roofEdges'
 import {
   apexArrow,
   pitchShiftAfterDrag,
@@ -201,15 +201,18 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
   /** the card's Overhang follows the edge whose arrow was used last */
   const remember = (edge: number) => () => useRoofDraft.getState().setSelectedEdge(roof.id, edge)
   const arrows: React.ReactNode[] = []
-  // What holds up each edge: the eaves, and so the side arrows and wedges on them, sit out from its face.
+  // What holds up each edge: the eaves, and so the side arrows and wedges on them, sit out from its face. A flat roof's
+  // support, a pitched edge's outer wall face (a cone's largest), and the faces a pitched roof is built on (R2).
   const doc = useHouse((s) => s.doc)
-  const supports = edgeSupports(doc, shown)
+  const supports = eaveSupports(doc, shown)
+  const faces = roofFacesOf(doc, shown)
+  const facesOf = (from: RoofShape) => roofFacesOf(useHouse.getState().doc, from)
   const cone = drawnStyle(shown) === 'cone'
 
   // A cone is pulled by its radius arrow, and an outline of two curved edges has no neighbours to stretch.
   if (!cone && shown.nodes.length >= MIN_SHAPE_NODES) {
     shown.nodes.forEach((_, i) => {
-      const spec = sideArrow(shown, i, base, supports[i])
+      const spec = sideArrow(shown, i, base, supports[i], faces)
       if (!placed(spec)) return
       arrows.push(
         <RoofArrow
@@ -247,7 +250,7 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
 
   // A wedge per edge; a cone has the one, on edge 0, which sets every edge's overhang together.
   for (let i = 0; i < (cone ? 1 : shown.nodes.length); i++) {
-    const spec = wedgeArrow(shown, i, base, supports[i])
+    const spec = wedgeArrow(shown, i, base, supports[i], faces)
     if (!placed(spec)) continue
     arrows.push(
       <RoofArrow
@@ -267,7 +270,7 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
   }
 
   // The one top arrow: a gable's ridge, a cone's apex or a flat roof's top.
-  const ridge = ridgeArrow(shown, base)
+  const ridge = ridgeArrow(shown, base, faces)
   if (placed(ridge)) {
     arrows.push(
       <RoofArrow
@@ -282,12 +285,12 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
         label="Change roof pitch"
         apply={shiftedPitches}
         // The ridge follows the pointer's height.
-        valueAt={(along, _start, from) => pitchShiftAfterDrag(from, along)}
+        valueAt={(along, _start, from) => pitchShiftAfterDrag(from, along, facesOf(from))}
       />,
     )
   }
 
-  const apex = apexArrow(shown, base)
+  const apex = apexArrow(shown, base, faces)
   if (placed(apex)) {
     arrows.push(
       <RoofArrow
@@ -302,7 +305,7 @@ function RoofArrows({ roof, shown, base }: { roof: RoofShape; shown: RoofShape; 
         apply={field('pitchDeg')}
         // The apex follows the pointer's height over a base the cone's radius wide.
         valueAt={(along, start, from) => {
-          const run = apexArrow(from, baseOfDoc(from))?.run ?? 1
+          const run = apexArrow(from, baseOfDoc(from), facesOf(from))?.run ?? 1
           return (Math.atan(Math.tan((start * Math.PI) / 180) + along / run) * 180) / Math.PI
         }}
       />,

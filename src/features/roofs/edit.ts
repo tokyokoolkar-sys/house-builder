@@ -8,6 +8,7 @@ import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { asMansard } from './mansard'
 import { removedDormersMessage, withFittingDormers } from './dormers'
+import { roofFacesOf } from './roofEdges'
 
 const same = (a: RoofShape, b: RoofShape) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -22,7 +23,8 @@ export function commitRoof(label: string, from: RoofShape, to: RoofShape): void 
   const problem = closingError(to.nodes, to.style, to.bulges)
   if (problem) return useUI.getState().toast(problem)
   // v17: dormers the edit leaves without a face to stand on go in the same step (SPEC v17 rule 12).
-  const { roof: fitted, removed } = withFittingDormers(to)
+  // R2: on the faces of the walls under it, as it is drawn (SPEC R2 rule P2).
+  const { roof: fitted, removed } = withFittingDormers(to, roofFacesOf(useHouse.getState().doc, to))
   const before = roofTopOnLevel(useHouse.getState().doc, from)
   useHouse.getState().commit(label, (draft) => {
     draft.roofs[from.id] = structuredClone(fitted)

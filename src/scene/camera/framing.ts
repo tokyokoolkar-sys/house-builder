@@ -10,6 +10,7 @@ import type { HouseDoc, Vec2 } from '../../core/types'
 import { houseView } from '../../core/view'
 import type { ElevationSide } from '../../core/ui'
 import { floorOutline } from '../../features/floors/floorOutline'
+import { roofFacesOf } from '../../features/roofs/roofEdges'
 import { roofGeometry } from '../../features/roofs/roofGeometry'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { polyline } from '../../features/walls/arc'
@@ -120,7 +121,8 @@ export function houseBox(stored: HouseDoc): HouseBox {
   }
   // A roof reaches past its outline (overhangs) and above its level (the ridge): its drawn geometry says how far.
   for (const roof of Object.values(doc.roofs)) {
-    const geometry = roofGeometry(roof, levelTop(doc, roof.levelId), hasLevelAbove(doc, roof.levelId))
+    // R2: a pitched roof as built on the faces of the walls under it (SPEC R2 rule P1).
+    const geometry = roofGeometry(roof, levelTop(doc, roof.levelId), hasLevelAbove(doc, roof.levelId), undefined, undefined, [], roofFacesOf(doc, roof))
     geometry.computeBoundingBox()
     const box = geometry.boundingBox ?? new Box3()
     geometry.dispose()

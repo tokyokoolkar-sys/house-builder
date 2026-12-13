@@ -9,7 +9,7 @@ import { emptyDoc } from '../../core/doc'
 import { OFF_LOT, PULL_STOPPED } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
-import type { RoofShape, Selection, Vec2 } from '../../core/types'
+import type { RoofShape, Selection, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arrowCentre, arrowStart, dragArrow, pixelsApart, sideView } from '../../scene/arrowTestKit'
 import type { Point3 } from '../../scene/arrowMath'
@@ -17,7 +17,7 @@ import { groundSubscribers } from '../../scene/groundPointer'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { rect } from '../voids/testDocs'
 import { apexArrow, radiusArrow, ridgeArrow, sideArrow, thicknessArrow, wedgeArrow } from './arrows'
-import { edgeSupports } from './edgeSupports'
+import { edgeSupports, pitchedEdgeFaces } from './edgeSupports'
 import { baseOf } from './handles'
 import { isStraightRectangle } from './outline'
 import { useRoofDraft } from './roofDraft'
@@ -508,6 +508,54 @@ describe('the room each handle keeps from the roof', () => {
       expect(gapOf(`side:${i}`, sideArrow(shape, i, base, supports[i])!.at)).toBeCloseTo(14, 6)
       expect(gapOf(`wedge:${i}`, wedgeArrow(shape, i, base, supports[i])!.at)).toBeCloseTo(14, 6)
     }
+  })
+
+  // R2: on 0.30 walls a pitched roof is built on their outer faces, and its arrows stand on that roof (SPEC R2 rule P1).
+  async function openOn(shape: RoofShape, thickness: number) {
+    const doc = emptyDoc()
+    shape.nodes.forEach((a, i) => {
+      const b = shape.nodes[(i + 1) % shape.nodes.length]
+      const finish = { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() }
+      doc.walls['w' + i] = { id: 'w' + i, levelId: 'ground', a: { ...a }, b: { ...b }, bulge: shape.bulges[i] ?? 0, thickness, finish } as Wall
+    })
+    doc.roofs.r = shape
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', toasts: [] })
+    useUI.getState().setSelected(justRoof)
+    rig = await mountScene(<RoofHandles />)
+  }
+
+  it.each([
+    ['gable', roof({ style: 'gable' })],
+    ['hip', roof({ style: 'hip' })],
+  ])("starts a %s's side arrows and wedges 14 px out from its eave over 0.30 walls, the wall faces' eave", async (_kind, shape) => {
+    await openOn(shape, 0.3)
+    await rig.frame()
+    const { doc } = useHouse.getState()
+    const base = baseOf(shape, doc)
+    const faces = pitchedEdgeFaces(doc, shape)
+    for (const i of [0, 1, 2, 3]) {
+      expect(faces[i].outer).toBeCloseTo(0.15, 9)
+      expect(gapOf(`side:${i}`, sideArrow(shape, i, base, faces[i].outer, faces)!.at)).toBeCloseTo(14, 6)
+      expect(gapOf(`wedge:${i}`, wedgeArrow(shape, i, base, faces[i].outer, faces)!.at)).toBeCloseTo(14, 6)
+    }
+    // Not where plain walls would put them.
+    expect(sideArrow(shape, 0, base, faces[0].outer, faces)!.at).not.toEqual(sideArrow(shape, 0, base)!.at)
+  })
+
+  it.each([
+    ['gable', roof({ style: 'gable' })],
+    ['cone', cone()],
+  ])("starts a %s's top arrow 14 px above its top over 0.30 walls", async (_kind, shape) => {
+    await openOn(shape, 0.3)
+    const { doc } = useHouse.getState()
+    const base = baseOf(shape, doc)
+    const faces = pitchedEdgeFaces(doc, shape)
+    const { at } = (ridgeArrow(shape, base, faces) ?? apexArrow(shape, base, faces))!
+    expect(at.y).not.toBeCloseTo((ridgeArrow(shape, base) ?? apexArrow(shape, base))!.at.y, 6)
+    sideView(rig, world(at))
+    await rig.frame()
+    expect(gapOf('top', at)).toBeCloseTo(14, 6)
   })
 
   it("starts a cone's radius arrow and its wedge 14 px out from its circle", async () => {

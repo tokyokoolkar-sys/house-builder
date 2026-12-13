@@ -34,6 +34,7 @@ import { circleOf } from '../../features/roofs/outline'
 import { drawnStyle } from '../../features/roofs/roofGeometry'
 import { flatRoofOutline, roofSurfaces } from '../../features/roofs/surface'
 import { DORMER_WALL, dormerParts, dormerPoint, fittedDormers, type DormerShape } from '../../features/roofs/dormers'
+import { pitchedEdgeFaces } from '../../features/roofs/edgeSupports'
 import { roomsFor } from '../../features/walls/useRooms'
 import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
 import { area, overlaps, type Area } from './plan'
@@ -175,8 +176,11 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
 
 /** the side of the squares a pitched roof is read in, metres */
 export const ROOF_CELL = 0.25
-/** how far past its nodes a gable's, shed's, butterfly's or hip's eave may reach, metres (overhang 1 and more) */
-const ROOF_REACH = 1.5
+/**
+ * how far past its nodes a gable's, shed's, butterfly's or hip's eave may reach, metres: an overhang of 1 past the outer
+ * face of a 0.60 wall drawn on its outer side (R2: the eave is measured from the wall face)
+ */
+export const ROOF_REACH = 1.6
 /** cells in a row this close in height are one body */
 const ROOF_MERGE = 0.02
 
@@ -203,7 +207,7 @@ function roofParts(view: HouseDoc, cuts: readonly CutPrism[]): { surfaces: Solid
       continue
     }
     // v17: where a dormer stands the roof is cut away; the dormer stops the walker as its own boxes (SPEC v17 rule 12).
-    const dormers = fittedDormers(roof, levelTop(view, roof.levelId))
+    const dormers = fittedDormers(roof, levelTop(view, roof.levelId), pitchedEdgeFaces(view, roof))
     const holes = dormers.map(({ shape }) => shape.footprint)
     for (const cell of pitchedCells(roof, style, at, holes)) blockers.push(...cutSolid(cell, cuts))
     for (const { dormer, shape } of dormers) blockers.push(...dormerBodies(dormer, shape))

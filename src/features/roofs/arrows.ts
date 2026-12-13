@@ -4,14 +4,15 @@
 import { ROOF_PITCH_MAX, ROOF_PITCH_MIN } from '../../core/constants'
 import { winding } from '../../core/pullEdge'
 import type { RoofShape, Vec2 } from '../../core/types'
+import type { EdgeFace } from './edgeSupports'
 import type { Point3 } from '../../scene/arrowMath'
 import { curveLength, curvePointAt } from '../walls'
 import { tangentAt } from '../walls/arc'
 import { gableEdgeSlot, gableFrame } from './geometry'
-import { circleOf, edgeOf } from './outline'
+import { circleOf, edgeOf, faceOutline } from './outline'
 import { faceTop } from './pitched'
 import { pointInPolygon } from '../../core/geometry'
-import { drawnStyle, gableProfile, pitchedPiecesOf, reachFromOutline } from './roofGeometry'
+import { coneSupport, drawnStyle, gableProfile, pitchedPiecesOf, reachFromOutline } from './roofGeometry'
 
 /** Where an arrow's tail sits and the way it points (unit). */
 export interface ArrowSpec {
@@ -61,26 +62,36 @@ const chordOf = (roof: RoofShape, i: number): number => {
 
 /**
  * Where edge i's eave line is, `along` metres from the edge's first node: that point of the drawn edge pushed
- * straight out by the edge's reach (its overhang, from the face of what holds it up: `support` for a flat roof,
- * the wall face otherwise), and the way out there.
+ * straight out by the edge's reach from the DRAWN line, and the way out there. The reach is the overhang past the
+ * face it is measured from: a flat roof's `support` (`edgeSupports`); a pitched edge's outer wall face (`faces`, a
+ * cone's largest: SPEC R2 rules P2, P6), never a flat support; left out, a plain wall's face.
  */
-function eavePoint(roof: RoofShape, i: number, along: number, support?: number): { x: number; z: number; out: Vec2; reach: number } {
+function eavePoint(roof: RoofShape, i: number, along: number, support?: number, faces?: readonly EdgeFace[]): { x: number; z: number; out: Vec2 } {
   const foot = curvePointAt(edgeOf(roof.nodes, roof.bulges, i), along)
   const out = outwardAt(roof, i, along)
-  const reach = reachFromOutline(roof.overhangs[i] ?? 0, drawnStyle(roof) === 'flat' ? support : undefined)
-  return { x: foot.x + out.x * reach, z: foot.z + out.z * reach, out, reach }
+  const style = drawnStyle(roof)
+  const face = style === 'flat' ? support : style === 'cone' ? (faces ? coneSupport(faces) : undefined) : faces?.[i]?.outer
+  const reach = reachFromOutline(roof.overhangs[i] ?? 0, face)
+  return { x: foot.x + out.x * reach, z: foot.z + out.z * reach, out }
 }
+
+/**
+ * A gable's frame as it is built (SPEC R2 rule P1): on its face outline, the drawn nodes themselves when no edge
+ * moves. Its reach past a line of it is `reachFromOutline(overhang)`, never the drawn line's reach.
+ */
+const builtFrame = (roof: RoofShape, base: number, faces?: readonly EdgeFace[]) =>
+  gableFrame(faceOutline(roof.nodes, faces), roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
 
 /**
  * How high the roof's outer edge is over the point (x, z) of its eave line: a flat roof's is the top of the slab,
  * a cone's its base, a gable's the top of its slope, which falls from the ridge at that slope's own pitch (so an
  * eave is level, and an end's rake is not). A shed's, butterfly's or hip's is the top of the slope face it is on (v15).
  */
-function eaveHeight(roof: RoofShape, base: number, x: number, z: number): number {
+function eaveHeight(roof: RoofShape, base: number, x: number, z: number, faces?: readonly EdgeFace[]): number {
   const style = drawnStyle(roof)
-  if (style === 'shed' || style === 'butterfly' || style === 'hip' || style === 'mansard') return pitchedEaveHeight(roof, base, { x, z })
+  if (style === 'shed' || style === 'butterfly' || style === 'hip' || style === 'mansard') return pitchedEaveHeight(roof, base, { x, z }, faces)
   if (style !== 'gable') return style === 'flat' ? base + roof.slabThickness : base
-  const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+  const frame = builtFrame(roof, base, faces)
   const { ridgeAcross, ridgeHeight } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)
   const across = (x - frame.centre.x) * frame.across.x + (z - frame.centre.z) * frame.across.z
   const pitch = across < ridgeAcross ? roof.pitchDeg : roof.pitchDegB
@@ -88,8 +99,8 @@ function eaveHeight(roof: RoofShape, base: number, x: number, z: number): number
 }
 
 /** The top of the slope face under a point of the eave line, found a hair in from it, towards the roof's middle. */
-function pitchedEaveHeight(roof: RoofShape, base: number, p: Vec2): number {
-  const faces = pitchedPiecesOf(roof, base - roof.baseOffset)?.faces ?? []
+function pitchedEaveHeight(roof: RoofShape, base: number, p: Vec2, walls?: readonly EdgeFace[]): number {
+  const faces = pitchedPiecesOf(roof, base - roof.baseOffset, walls)?.faces ?? []
   const middle = centreOf(roof)
   const span = Math.hypot(middle.x - p.x, middle.z - p.z) || 1
   const inside = { x: p.x + ((middle.x - p.x) / span) * 1e-4, z: p.z + ((middle.z - p.z) / span) * 1e-4 }
@@ -102,20 +113,22 @@ function pitchedEaveHeight(roof: RoofShape, base: number, p: Vec2): number {
  * arc middle, pushed out), outside the roof and at the eave, pointing straight out. A gable's end has it at the
  * outer middle of the rake, the ridge's end. It is not on the drawn edge (that is `reach` inside it, under the
  * roof's surface), but pulling it moves that edge. `base` is the roof's base in the house; `support`, for a flat
- * roof, how far out the face of what holds the edge up lies (`edgeSupports`). Null for an edge with no length.
+ * roof, how far out the face of what holds the edge up lies (`edgeSupports`); `faces`, for a pitched roof, the wall
+ * faces it is built on (`pitchedEdgeFaces`). Null for an edge with no length.
  */
-export function sideArrow(roof: RoofShape, index: number, base: number, support?: number): ArrowSpec | null {
+export function sideArrow(roof: RoofShape, index: number, base: number, support?: number, faces?: readonly EdgeFace[]): ArrowSpec | null {
   if (chordOf(roof, index) === 0) return null
   const edge = edgeOf(roof.nodes, roof.bulges, index)
-  const { x, z, out, reach } = eavePoint(roof, index, curveLength(edge) / 2, support)
+  const { x, z, out } = eavePoint(roof, index, curveLength(edge) / 2, support, faces)
   const direction = clean({ x: out.x, y: 0, z: out.z })
   if (drawnStyle(roof) === 'gable') {
-    const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+    const frame = builtFrame(roof, base, faces)
     const slot = gableEdgeSlot(frame, edge.a, edge.b)
     if (slot.kind === 'end') {
-      // An end's outer middle is the ridge's end, which the ridge may have slid off the centre line.
+      // An end's outer middle is the ridge's end, which the ridge may have slid off the centre line. The frame is the
+      // face outline's, so the end's reach past it is the face outline's too (R2: never the drawn line's on top).
       const { ridgeAcross, ridgeHeight } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)
-      const along = (slot.side === 0 ? -1 : 1) * (frame.halfAlong + reach)
+      const along = (slot.side === 0 ? -1 : 1) * (frame.halfAlong + reachFromOutline(roof.overhangs[index] ?? 0))
       const at = {
         x: frame.centre.x + frame.axis.x * along + frame.across.x * ridgeAcross,
         y: base + ridgeHeight,
@@ -124,7 +137,7 @@ export function sideArrow(roof: RoofShape, index: number, base: number, support?
       return { at: clean(at), direction }
     }
   }
-  return { at: clean({ x, y: eaveHeight(roof, base, x, z), z }), direction }
+  return { at: clean({ x, y: eaveHeight(roof, base, x, z, faces), z }), direction }
 }
 
 /**
@@ -134,17 +147,17 @@ export function sideArrow(roof: RoofShape, index: number, base: number, support?
  * height there. Null for an edge with no length, and for an edge whose chord is under WEDGE_MIN_CHORD (a cone's
  * edge 0 keeps its wedge).
  */
-export function wedgeArrow(roof: RoofShape, index: number, base: number, support?: number): ArrowSpec | null {
+export function wedgeArrow(roof: RoofShape, index: number, base: number, support?: number, faces?: readonly EdgeFace[]): ArrowSpec | null {
   const chord = chordOf(roof, index)
   if (chord === 0 || (drawnStyle(roof) !== 'cone' && chord < WEDGE_MIN_CHORD)) return null
-  const { x, z, out } = eavePoint(roof, index, curveLength(edgeOf(roof.nodes, roof.bulges, index)) * WEDGE_AT, support)
-  return { at: clean({ x, y: eaveHeight(roof, base, x, z), z }), direction: clean({ x: out.x, y: 0, z: out.z }) }
+  const { x, z, out } = eavePoint(roof, index, curveLength(edgeOf(roof.nodes, roof.bulges, index)) * WEDGE_AT, support, faces)
+  return { at: clean({ x, y: eaveHeight(roof, base, x, z, faces), z }), direction: clean({ x: out.x, y: 0, z: out.z }) }
 }
 
 /** A gable's top arrow: over the middle of its ridge, which sits off the roof's middle when the slopes differ, pointing up. */
-export function ridgeArrow(roof: RoofShape, base: number): ArrowSpec | null {
+export function ridgeArrow(roof: RoofShape, base: number, faces?: readonly EdgeFace[]): ArrowSpec | null {
   if (drawnStyle(roof) !== 'gable') return null
-  const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+  const frame = builtFrame(roof, base, faces)
   const { ridgeAcross, ridgeHeight } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)
   const at = {
     x: frame.centre.x + frame.across.x * ridgeAcross,
@@ -164,10 +177,10 @@ export function pitchShiftRange(roof: RoofShape): { min: number; max: number } {
 
 /**
  * The shift in both pitches, in degrees, that lifts a gable's ridge by `rise` metres, so the top arrow follows
- * the pointer. Held to pitchShiftRange, which is what stops the pull.
+ * the pointer. Held to pitchShiftRange, which is what stops the pull. The ridge is the one built on the wall faces.
  */
-export function pitchShiftAfterDrag(roof: RoofShape, rise: number): number {
-  const { halfAcross } = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, 0)
+export function pitchShiftAfterDrag(roof: RoofShape, rise: number, faces?: readonly EdgeFace[]): number {
+  const { halfAcross } = builtFrame(roof, 0, faces)
   const height = (shift: number) => gableProfile(halfAcross, roof.pitchDeg + shift, roof.pitchDegB + shift).ridgeHeight
   const { min, max } = pitchShiftRange(roof)
   const target = height(0) + rise
@@ -183,11 +196,14 @@ export function pitchShiftAfterDrag(roof: RoofShape, rise: number): number {
   return (low + high) / 2
 }
 
-/** A cone's apex arrow: at the tip, pointing up; `run` is the cone's radius at its base. Null for any other roof. */
-export function apexArrow(roof: RoofShape, base: number): PitchArrowSpec | null {
+/**
+ * A cone's apex arrow: at the tip, pointing up; `run` is the cone's radius at its base, out to the largest outer
+ * wall face of its arcs and its overhang past that (SPEC R2 rule P6). Null for any other roof.
+ */
+export function apexArrow(roof: RoofShape, base: number, faces?: readonly EdgeFace[]): PitchArrowSpec | null {
   const circle = drawnStyle(roof) === 'cone' ? circleOf(roof.nodes, roof.bulges) : null
   if (!circle) return null
-  const run = circle.radius + reachFromOutline(Math.max(...roof.overhangs))
+  const run = circle.radius + reachFromOutline(Math.max(...roof.overhangs), coneSupport(faces))
   return {
     at: { x: circle.center.x, y: base + run * Math.tan(rad(roof.pitchDeg)), z: circle.center.z },
     direction: { x: 0, y: 1, z: 0 },

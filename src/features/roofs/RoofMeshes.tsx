@@ -6,13 +6,14 @@ import { hasLevelAbove, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { RoofShape, Vec2 } from '../../core/types'
+import type { EdgeFace } from './edgeSupports'
 import { dormerFootprints } from './dormers'
 import { placeDormerAt, useDormerPlacing } from './dormerEdit'
 import { RoofDormers } from './RoofDormers'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { uprightFaceUVs } from '../finishes/uv'
-import { edgeSupports } from './edgeSupports'
+import { flatSupportsOf, roofFacesOf } from './roofEdges'
 import { MAX_PIECES, useCutPieces, type CutPiece } from '../shapes/cut/targets'
 import { useCuttersTouching } from '../shapes/cut/useCut'
 import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, warnOnce, type RaisedRun } from './roofGeometry'
@@ -38,27 +39,29 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const shown = edited ?? roof
   const invalid = edited !== null && closingError(edited.nodes, edited.style, edited.bulges) !== null
   const materials = roofMaterialsFor(shown, invalid ? 'invalid' : 'solid')
-  // What holds up each edge, as a key: walls and columns come and go without the roof changing.
-  const supports = useHouse((s) => JSON.stringify(edgeSupports(s.doc, shown)))
+  // What holds up each edge, as a key: walls and columns come and go without the roof changing. A flat roof reads the
+  // flat rule; a pitched one (R2) the faces of the walls it is built on, and never the flat rule (SPEC R2 rule P2).
+  const supports = useHouse((s) => JSON.stringify(flatSupportsOf(s.doc, shown) ?? null))
+  const faces = useHouse((s) => JSON.stringify(roofFacesOf(s.doc, shown) ?? null))
   // v15: the "up to roof" walls that take the place of the roof's ends (SPEC v15 rule 19), as a key too.
   const raised = useHouse((s) => JSON.stringify(raisedRuns(s.doc, shown)))
   // v17: where the roof's dormers stand, taken out of its slopes (SPEC v17 rule 12), as a key too.
-  const holes = useMemo(() => JSON.stringify(dormerFootprints(shown)), [shown])
+  const holes = useMemo(() => JSON.stringify(dormerFootprints(shown, parsedFaces(faces))), [shown, faces])
   // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
   const geometry = useMemo(() => {
     const build = () => {
-      const built = roofGeometry(shown, top, underLevel, JSON.parse(supports) as number[], JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][])
+      const built = roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces))
       const style = drawnStyle(shown)
       return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
     }
     try {
       return build()
     } catch (error) {
-      return fallbackGeometry(shown, top, error)
+      return fallbackGeometry(shown, top, error, parsedFaces(faces))
     }
-  }, [shown, top, underLevel, supports, raised, holes])
+  }, [shown, top, underLevel, supports, faces, raised, holes])
   useEffect(() => () => geometry.dispose(), [geometry])
-  const pieces = useRoofCutPieces(shown, top, underLevel, supports, raised, holes, geometry)
+  const pieces = useRoofCutPieces(shown, top, underLevel, supports, faces, raised, holes, geometry)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > clickSlop()) return
@@ -83,10 +86,14 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   return (
     <>
       {body}
-      <RoofDormers roof={roof} shown={shown} top={top} inert={inert} onClick={look.onClick} />
+      <RoofDormers roof={roof} shown={shown} top={top} faces={faces} inert={inert} onClick={look.onClick} />
     </>
   )
 }
+
+/** The keys back as values: a flat roof's supports, a pitched roof's wall faces; none for the other kind. */
+const parsedSupports = (key: string) => (JSON.parse(key) as number[] | null) ?? undefined
+const parsedFaces = (key: string) => (JSON.parse(key) as EdgeFace[] | null) ?? undefined
 
 /** What every mesh of a roof is drawn with, whichever way it is cut. */
 interface MeshLook {
@@ -128,12 +135,12 @@ function CutChunk({ pieces, look }: { pieces: readonly CutPiece[]; look: MeshLoo
  * The last guard (v17): a roof whose geometry throws is drawn as its plain hip, or as nothing when that throws too, and
  * the console says so; never an uncaught error that blanks the app.
  */
-function fallbackGeometry(roof: RoofShape, top: number, error: unknown): BufferGeometry {
+function fallbackGeometry(roof: RoofShape, top: number, error: unknown, faces?: readonly EdgeFace[]): BufferGeometry {
   warnOnce(`Roof ${roof.id} could not be built; it is drawn as a plain hip, or not at all`, error)
   try {
     const plain = { ...roof, style: 'hip' as const }
     delete plain.dormers
-    return roofGeometry(plain, top)
+    return roofGeometry(plain, top, false, undefined, undefined, [], faces)
   } catch {
     return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(0), 3))
   }
@@ -161,15 +168,18 @@ function useRoofCutPieces(
   top: number,
   underLevel: boolean,
   supports: string,
+  faces: string,
   raised: string,
   holes: string,
   geometry: ReturnType<typeof roofGeometry>,
 ): CutPiece[] {
-  // The raised walls join the key only when there are some, so a roof without them keeps the key it always had.
-  const key = `roof:${JSON.stringify(raised === '[]' ? [roof, top, underLevel, supports] : [roof, top, underLevel, supports, raised])}`
+  // The raised walls join the key only when there are some, so a roof without them keeps the key it always had. What
+  // holds its edges is a flat roof's supports, or a pitched roof's wall faces.
+  const edges = supports === 'null' ? faces : supports
+  const key = `roof:${JSON.stringify(raised === '[]' ? [roof, top, underLevel, edges] : [roof, top, underLevel, edges, raised])}`
   const pieces = useMemo(
     () =>
-      cutPiecesOrNone(roof, geometry, top, JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][]).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
+      cutPiecesOrNone(roof, geometry, top, JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces)).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({
         key: `${key}#${i}`,
         solid,
         faceGroup,
@@ -177,7 +187,7 @@ function useRoofCutPieces(
         // An end is drawn as its two faces alone.
         uncut: hiddenGroup === undefined ? undefined : withoutGroup(solid, hiddenGroup),
       })),
-    [roof, geometry, top, raised, holes, key],
+    [roof, geometry, top, raised, holes, faces, key],
   )
   useEffect(
     () => () => {

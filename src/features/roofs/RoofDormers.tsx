@@ -20,6 +20,7 @@ import { glassUVs } from '../glass/uv'
 import { partGeometry } from '../openings/bentGeometry'
 import type { OpeningPart } from '../openings/openingModel'
 import { withDormer } from './dormerEdit'
+import type { EdgeFace } from './edgeSupports'
 import { dormerParts, fittedDormers, roofFaces, topOf, type DormerShape } from './dormers'
 import { dormerRoofGeometry, dormerWallGeometry, dormerWindowParts } from './dormerGeometry'
 import { RoofHandle } from './RoofHandle'
@@ -108,16 +109,16 @@ const facePlane = new Plane()
 const hit = new Vector3()
 
 /** The handle at a dormer's front middle: dragged, the front's middle follows the pointer over the face, where it fits. */
-function DormerHandle({ roof, dormer, shape, top }: { roof: RoofShape; dormer: Dormer; shape: DormerShape; top: number }) {
+function DormerHandle({ roof, dormer, shape, top, faces }: { roof: RoofShape; dormer: Dormer; shape: DormerShape; top: number; faces?: readonly EdgeFace[] }) {
   const drag = (event: ThreeEvent<PointerEvent>, from: RoofShape): RoofShape | null => {
     const moving = from.dormers?.find((d) => d.id === dormer.id)
-    const face = roofFaces(from, top).find((f) => f.plane === shape.face.plane)
+    const face = roofFaces(from, top, faces).find((f) => f.plane === shape.face.plane)
     if (!moving || !face) return null
     const normal = new Vector3(-face.g.x, 1, -face.g.z).normalize()
     facePlane.setFromNormalAndCoplanarPoint(normal, new Vector3(moving.at.x, topOf(face, moving.at), moving.at.z))
     if (!event.ray.intersectPlane(facePlane, hit)) return null
     // Refused where it would not fit: it stays where it last fitted.
-    return withDormer(from, { ...moving, at: { x: hit.x, z: hit.z } })
+    return withDormer(from, { ...moving, at: { x: hit.x, z: hit.z } }, faces)
   }
   return (
     <RoofHandle
@@ -137,9 +138,11 @@ const told = new Set<string>()
 /**
  * The dormers of a roof as shown (`shown`, a handle's or arrow's change while one is dragged). One that does not fit
  * its face is not drawn, and the console says so (SPEC v17 rule 3). `roof` is the roof as stored, which handles change.
+ * `faces` is RoofMesh's key of the walls' faces the roof is built on (R2), so they stand on the roof as drawn.
  */
-export function RoofDormers({ roof, shown, top, inert, onClick }: { roof: RoofShape; shown: RoofShape; top: number; inert: boolean; onClick?: DormerMeshProps['onClick'] }) {
-  const fitted = useMemo(() => fittedDormers(shown, top), [shown, top])
+export function RoofDormers({ roof, shown, top, faces: key, inert, onClick }: { roof: RoofShape; shown: RoofShape; top: number; faces: string; inert: boolean; onClick?: DormerMeshProps['onClick'] }) {
+  const faces = useMemo(() => (JSON.parse(key) as EdgeFace[] | null) ?? undefined, [key])
+  const fitted = useMemo(() => fittedDormers(shown, top, faces), [shown, top, faces])
   useEffect(() => {
     for (const dormer of shown.dormers ?? []) {
       const key = `${shown.id}:${dormer.id}:${JSON.stringify(dormer.at)}`
@@ -155,7 +158,7 @@ export function RoofDormers({ roof, shown, top, inert, onClick }: { roof: RoofSh
       {fitted.map(({ dormer, shape }) => (
         <DormerMesh key={dormer.id} dormer={dormer} shape={shape} roofId={roof.id} inert={inert} onClick={onClick} />
       ))}
-      {handles && stored && !inert ? fitted.map(({ dormer, shape }) => <DormerHandle key={dormer.id} roof={roof} dormer={dormer} shape={shape} top={top} />) : null}
+      {handles && stored && !inert ? fitted.map(({ dormer, shape }) => <DormerHandle key={dormer.id} roof={roof} dormer={dormer} shape={shape} top={top} faces={faces} />) : null}
     </>
   )
 }

@@ -3,7 +3,10 @@
 import { useEffect, useMemo } from 'react'
 import { DoubleSide, MeshBasicMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
+import { useHouse } from '../../core/store'
 import type { RoofShape } from '../../core/types'
+import type { EdgeFace } from './edgeSupports'
+import { roofFacesOf } from './roofEdges'
 import { drawnStyle, outlineFillGeometry, roofGeometry } from './roofGeometry'
 import { ghostRoofMaterials } from './roofMaterials'
 
@@ -14,9 +17,11 @@ const noRaycast = () => null
 export function RoofPreview({ roof, invalid, top }: { roof: RoofShape; invalid: boolean; top: number }) {
   const fill = useMemo(() => outlineFillGeometry(roof.nodes, roof.bulges, roof.baseOffset, top), [roof, top])
   useEffect(() => () => fill.dispose(), [fill])
+  // R2: the ghost stands on the faces of the walls under it, as the roof will (SPEC R2 rule P1), keyed by value.
+  const faces = useHouse((s) => JSON.stringify(roofFacesOf(s.doc, roof) ?? null))
   const ghost = useMemo(
-    () => (!invalid && drawnStyle(roof) !== 'flat' ? roofGeometry(roof, top) : null),
-    [roof, invalid, top],
+    () => (!invalid && drawnStyle(roof) !== 'flat' ? roofGeometry(roof, top, false, undefined, undefined, [], (JSON.parse(faces) as EdgeFace[] | null) ?? undefined) : null),
+    [roof, invalid, top, faces],
   )
   useEffect(() => () => ghost?.dispose(), [ghost])
   const material = useMemo(

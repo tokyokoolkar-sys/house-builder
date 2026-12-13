@@ -8,6 +8,7 @@ import type { Dormer, HouseDoc, Id, RoofShape, Vec2, WallFinish } from '../../co
 import { useUI } from '../../core/ui'
 import { commitRoof } from './edit'
 import { DORMER_MISFIT, faceOfDormer, fittedDormer, fittedDormers, roofFaces } from './dormers'
+import { pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
 
 /** The roof whose next click places a dormer ("Add dormer" armed), or none. Not saved, not in history. */
 export const useDormerPlacing = create<{ roofId: Id | null }>()(() => ({ roofId: null }))
@@ -51,18 +52,24 @@ export function newDormer(doc: HouseDoc, roof: RoofShape, at: Vec2, id: Id = cry
   }
 }
 
-/** The roof with `dormer` put in place of the one of its id (or added), when it fits among the others; else null. */
-export function withDormer(roof: RoofShape, dormer: Dormer): RoofShape | null {
-  const others = fittedDormers({ ...roof, dormers: (roof.dormers ?? []).filter((d) => d.id !== dormer.id) }).map(({ shape }) => shape.footprint)
-  if (!fittedDormer(roofFaces(roof), dormer, others)) return null
+/**
+ * The roof with `dormer` put in place of the one of its id (or added), when it fits among the others; else null.
+ * `faces`: the walls' faces the roof is built on (pitchedEdgeFaces); left out, plain walls.
+ */
+export function withDormer(roof: RoofShape, dormer: Dormer, faces?: readonly EdgeFace[]): RoofShape | null {
+  const others = fittedDormers({ ...roof, dormers: (roof.dormers ?? []).filter((d) => d.id !== dormer.id) }, undefined, faces).map(({ shape }) => shape.footprint)
+  if (!fittedDormer(roofFaces(roof, undefined, faces), dormer, others)) return null
   const list = roof.dormers ?? []
   const dormers = list.some((d) => d.id === dormer.id) ? list.map((d) => (d.id === dormer.id ? dormer : d)) : [...list, dormer]
   return { ...roof, dormers }
 }
 
+/** The faces of the walls a stored roof stands on, as the house is now (SPEC R2 rule P2). */
+const facesNow = (roof: RoofShape): EdgeFace[] => pitchedEdgeFaces(useHouse.getState().doc, roof)
+
 /** Commits the roof with the dormer changed or added, or says why not. True when it went in. */
 export function commitDormer(label: string, roof: RoofShape, dormer: Dormer): boolean {
-  const next = withDormer(roof, dormer)
+  const next = withDormer(roof, dormer, facesNow(roof))
   if (!next) {
     useUI.getState().toast(DORMER_MISFIT)
     return false
@@ -98,10 +105,11 @@ function pitchesDownTo(from: number, to: number): number[] {
  * The dormer, or the largest smaller version of it that fits where it stands (v17 fix pass): its front height stepping
  * down to DORMER_FRONT_MIN, then (with `widths`) its width down to DORMER_WIDTH_MIN; a shed's pitch at most its face's
  * less SHED_UNDER_FACE, and at least SHED_PITCH_FLOOR. A shed tries each lower pitch, a degree at a time, before its
- * size gives way (SPEC v19 rule 3): a flatter roof keeps the window it was given. Null when none fits.
+ * size gives way (SPEC v19 rule 3): a flatter roof keeps the window it was given. Null when none fits. `faces`: the
+ * walls' faces the roof is built on (pitchedEdgeFaces); left out, plain walls.
  */
-export function fitDormer(roof: RoofShape, dormer: Dormer, { widths = true }: { widths?: boolean } = {}): Dormer | null {
-  const face = faceOfDormer(roofFaces(roof), dormer)
+export function fitDormer(roof: RoofShape, dormer: Dormer, { widths = true, faces }: { widths?: boolean; faces?: readonly EdgeFace[] } = {}): Dormer | null {
+  const face = faceOfDormer(roofFaces(roof, undefined, faces), dormer)
   if (!face) return null
   const facePitch = (Math.atan(Math.hypot(face.g.x, face.g.z)) * 180) / Math.PI
   const pitches = (d: Dormer): Dormer[] =>
@@ -110,7 +118,7 @@ export function fitDormer(roof: RoofShape, dormer: Dormer, { widths = true }: { 
       : [d]
   const fronts = downTo(Math.max(dormer.frontHeight, DORMER_FRONT_MIN), DORMER_FRONT_MIN).map((frontHeight) => ({ ...dormer, frontHeight }))
   const narrower = widths ? downTo(Math.max(dormer.width, DORMER_WIDTH_MIN), DORMER_WIDTH_MIN).slice(1).map((width) => ({ ...dormer, frontHeight: DORMER_FRONT_MIN, width })) : []
-  for (const size of [...fronts, ...narrower]) for (const candidate of pitches(size)) if (withDormer(roof, candidate)) return candidate
+  for (const size of [...fronts, ...narrower]) for (const candidate of pitches(size)) if (withDormer(roof, candidate, faces)) return candidate
   return null
 }
 
@@ -122,7 +130,7 @@ export function placeDormerAt(roofId: Id, at: Vec2): boolean {
   const { doc } = useHouse.getState()
   const roof = doc.roofs[roofId]
   if (!roof) return false
-  const fitted = fitDormer(roof, newDormer(doc, roof, at))
+  const fitted = fitDormer(roof, newDormer(doc, roof, at), { faces: pitchedEdgeFaces(doc, roof) })
   if (!fitted) {
     useUI.getState().toast(DORMER_MISFIT)
     return false
@@ -139,7 +147,7 @@ export function placeDormerAt(roofId: Id, at: Vec2): boolean {
 export function restyleDormer(roof: RoofShape, dormer: Dormer, style: Dormer['style']): boolean {
   const next = { ...dormer, style }
   if (style !== 'shed') return commitDormer('Change dormer style', roof, next)
-  const fitted = fitDormer(roof, next, { widths: false })
+  const fitted = fitDormer(roof, next, { widths: false, faces: facesNow(roof) })
   if (!fitted) {
     useUI.getState().toast(DORMER_MISFIT)
     return false

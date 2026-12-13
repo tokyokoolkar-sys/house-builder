@@ -4,6 +4,8 @@
 import { levelTop } from '../../core/levels'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Step3, Vec2 } from '../../core/types'
+import { pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import { faceOutline } from './outline'
 import { gableFrame, gableOverhangs } from './geometry'
 import { gableProfile } from './roofGeometry'
 import { roofSurfaceAt } from './surface'
@@ -23,11 +25,13 @@ const EPS = 1e-4
 export function beamsOf(doc: HouseDoc, roof: RoofShape): Beam[] {
   const set = roof.beams
   if (!set || roof.ceiling === 'flat' || !BEAM_STYLES.includes(roof.style)) return []
+  // R2: the roof is built on the faces of the walls under it (SPEC R2 rule P1), and so are its ridge and valley.
+  const faces = pitchedEdgeFaces(doc, roof)
   // A beam stops at a dormer's footprint: what is inside it is the dormer's, not the roof's.
-  const footprints = dormerFootprints(roof)
-  const rafters = rafterBeams(doc, roof, set.spacing, set.size, footprints)
+  const footprints = dormerFootprints(roof, faces)
+  const rafters = rafterBeams(doc, roof, set.spacing, set.size, footprints, faces)
   if (roof.style !== 'gable') return rafters
-  return [...rafters, ...ridgeBeams(doc, roof, set.size, footprints)]
+  return [...rafters, ...ridgeBeams(doc, roof, set.size, footprints, faces)]
 }
 
 /** The shortest piece of a beam left after a dormer takes its middle out (metres): shorter is dropped (SPEC v17 rule 12). */
@@ -90,9 +94,12 @@ interface Line {
   reach: number
 }
 
-/** The lines the rafters run along: across a gable or butterfly (split at the ridge or valley), down a shed's fall. */
-function rafterLines(roof: RoofShape, spacing: number): Line[] {
-  const nodes = roof.nodes
+/**
+ * The lines the rafters run along: across a gable or butterfly (split at the ridge or valley), down a shed's fall. Laid
+ * out on the face outline the roof is built on, so the split is where its slopes really meet.
+ */
+function rafterLines(roof: RoofShape, spacing: number, faces: readonly EdgeFace[]): Line[] {
+  const nodes = faceOutline(roof.nodes, faces)
   const centre = meanOf(nodes)
   const reach = Math.max(1, ...nodes.map((p) => Math.hypot(p.x - centre.x, p.z - centre.z))) * 2 + 1
   if (roof.style === 'shed') {
@@ -112,10 +119,10 @@ function rafterLines(roof: RoofShape, spacing: number): Line[] {
 }
 
 /** Each rafter: the stretch of every line over one slope, from the ridge (or valley) down to the outer wall face. */
-function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[]): Beam[] {
+function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[], faces: readonly EdgeFace[]): Beam[] {
   const beams: Beam[] = []
   const inside = (p: Vec2) => roofSurfaceAt(doc, roof, p) !== null
-  for (const line of rafterLines(roof, spacing)) {
+  for (const line of rafterLines(roof, spacing, faces)) {
     const at = (u: number): Vec2 => add(line.origin, scale(line.dir, u))
     if (!inside(at(0))) continue
     // The roof is one run along the line: find its two outline ends by halving between inside and outside.
@@ -148,10 +155,12 @@ function edgeOf(inside: (u: number) => boolean, from: number, to: number): numbe
 }
 
 /** The gable's ridge beam, from one rake's outer face to the other, under the ridge, in the pieces no dormer takes. */
-function ridgeBeams(doc: HouseDoc, roof: RoofShape, size: number, footprints: readonly (readonly Vec2[])[]): Beam[] {
+function ridgeBeams(doc: HouseDoc, roof: RoofShape, size: number, footprints: readonly (readonly Vec2[])[], faces: readonly EdgeFace[]): Beam[] {
   const base = levelTop(doc, roof.levelId) + roof.baseOffset
-  const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
-  const ends = gableOverhangs(roof.nodes, frame, roof.overhangs).ends
+  // On the face outline, as the gable is built: its ridge moves toward a thicker eave wall (SPEC R2 rule P3).
+  const nodes = faceOutline(roof.nodes, faces)
+  const frame = gableFrame(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
+  const ends = gableOverhangs(nodes, frame, roof.overhangs).ends
   const { ridgeAcross } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)
   const onRidge = (s: number) => add(add(frame.centre, scale(frame.across, ridgeAcross)), scale(frame.axis, s))
   const a = onRidge(-frame.halfAlong + ends[0])
