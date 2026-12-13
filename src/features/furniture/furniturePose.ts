@@ -46,6 +46,26 @@ export function floorUnder(doc: HouseDoc, levelId: Furniture['levelId'], point: 
   return levelId === GROUND_LEVEL_ID ? sunken : 0
 }
 
+/** v26: the longest drop a pendant is drawn with on a level this high: its bottom stays 0.3 m above the floor. */
+const PENDANT_FLOOR_CLEARANCE = 0.3
+/** v26: the shortest drop drawn, however low the level. */
+const PENDANT_DROP_MIN = 0.1
+
+/**
+ * v26: a pendant's drop as drawn: its stored height, but no longer than its level allows (the level's height less
+ * PENDANT_FLOOR_CLEARANCE), and never under PENDANT_DROP_MIN. The stored height is not changed, so a save loads as it was.
+ */
+export const pendantDrop = (stored: number, levelHeightM: number): number =>
+  Math.max(PENDANT_DROP_MIN, Math.min(stored, levelHeightM - PENDANT_FLOOR_CLEARANCE))
+
+/**
+ * v26: the height a piece's body is drawn with (its geometry, its pick box and its light). A pendant is drawn with its
+ * pendantDrop; every other piece as stored.
+ */
+export function drawnHeight(doc: HouseDoc, piece: Pick<Furniture, 'kind' | 'height' | 'levelId'>): number {
+  return piece.kind === 'pendant' ? pendantDrop(piece.height, levelHeight(doc, piece.levelId)) : piece.height
+}
+
 /**
  * Metres above its level's floor where the body's bottom is (SPEC v18 rule 8): the floor under its centre plus its `base`.
  * v21: a ceiling fixture hangs from its level's ceiling instead (SPEC v21 L2): its top at the level's height, whatever
@@ -53,7 +73,7 @@ export function floorUnder(doc: HouseDoc, levelId: Furniture['levelId'], point: 
  * height goes through here.
  */
 export function furnitureLift(doc: HouseDoc, piece: Furniture): number {
-  if (hangsFromCeiling(piece.kind)) return levelHeight(doc, piece.levelId) - piece.height
+  if (hangsFromCeiling(piece.kind)) return levelHeight(doc, piece.levelId) - drawnHeight(doc, piece)
   return floorUnder(doc, piece.levelId, piece.at) + (piece.base ?? 0)
 }
 
