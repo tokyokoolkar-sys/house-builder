@@ -4,7 +4,7 @@ import { MeshPhysicalMaterial, type Material, type Texture } from 'three'
 import type { Look } from '../../core/look'
 import type { Glass } from '../../core/types'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
-import { blockTexture, PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture, patternTextureCount, type DrawnPattern } from './patterns'
+import { blockKey, blockTexture, PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture, patternTextureCount, type DrawnPattern } from './patterns'
 
 /** at most this rough, unpatterned glass stays on the clear path (SPEC v21 rule R3) */
 export const CLEAR_ROUGHNESS_MAX = 0.3
@@ -55,10 +55,11 @@ function blockTextureSized(block: NonNullable<Glass['block']>): Texture {
   const height = block.h + block.joint
   const jointU = block.joint / width
   const jointV = block.joint / height
-  const key = `blocks:${jointU}:${jointV}:${width}:${height}`
+  const shape = height / width
+  const key = `${blockKey(jointU, jointV, shape)}:${width}:${height}`
   let texture = sized.get(key)
   if (!texture) {
-    texture = blockTexture(jointU, jointV).clone()
+    texture = blockTexture(jointU, jointV, shape).clone()
     texture.repeat.set(1 / width, 1 / height)
     texture.needsUpdate = true
     sized.set(key, texture)

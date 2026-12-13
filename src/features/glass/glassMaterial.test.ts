@@ -127,7 +127,7 @@ describe('block glass (SPEC v24 G1, G3)', () => {
     const map = m.normalMap!
     expect(map.repeat.x).toBeCloseTo(1 / 0.241, 9)
     expect(map.repeat.y).toBeCloseTo(1 / 0.056, 9)
-    expect(map.source).toBe(blockTexture(0.006 / 0.241, 0.006 / 0.056).source)
+    expect(map.source).toBe(blockTexture(0.006 / 0.241, 0.006 / 0.056, 0.056 / 0.241).source)
     expect(glassMaterial(glass({ pattern: 'blocks', size: 0.19, tint: 'clear', roughness: 0.2, block: { ...block } }))).toBe(m)
     expect(glassMaterial(glass({ pattern: 'blocks', size: 0.19, tint: 'clear', roughness: 0.2, block: { ...block, joint: 0.004 } }))).not.toBe(m)
   })

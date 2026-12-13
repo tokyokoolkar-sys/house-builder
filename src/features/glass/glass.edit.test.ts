@@ -74,3 +74,42 @@ describe('the glass of a railing', () => {
     expect(useHouse.getState().doc.railings.r.glass).toEqual(ribs)
   })
 })
+
+describe('the block of a glass (SPEC v24 G2)', () => {
+  const blocks: Glass = { pattern: 'blocks', size: 0.05, tint: 'clear', roughness: 0.2 }
+  const rect = (w: number) => ({ ...blocks, block: { w, h: 0.05, joint: 0.006 } })
+
+  it('an opening: Rectangular commits its block, a width of 235 mm commits 0.235, Square removes it', () => {
+    editOpeningGlass('x', rect(0.05))
+    expect(useHouse.getState().doc.openings.x.glass?.block).toEqual({ w: 0.05, h: 0.05, joint: 0.006 })
+    editOpeningGlass('x', rect(0.235))
+    expect(useHouse.getState().doc.openings.x.glass?.block?.w).toBe(0.235)
+    editOpeningGlass('x', { ...blocks })
+    expect(useHouse.getState().doc.openings.x.glass?.block).toBeUndefined()
+    expect(labels()).toEqual(['Glass', 'Glass', 'Glass'])
+  })
+
+  it('an opening: the same block is no commit', () => {
+    editOpeningGlass('x', rect(0.235))
+    const before = labels().length
+    editOpeningGlass('x', rect(0.235))
+    expect(labels().length).toBe(before)
+  })
+
+  it('a railing: Rectangular commits its block, a width of 235 mm commits 0.235, Square removes it', () => {
+    editRailingGlass('r', rect(0.05))
+    expect(useHouse.getState().doc.railings.r.glass?.block).toEqual({ w: 0.05, h: 0.05, joint: 0.006 })
+    editRailingGlass('r', rect(0.235))
+    expect(useHouse.getState().doc.railings.r.glass?.block?.w).toBe(0.235)
+    editRailingGlass('r', { ...blocks })
+    expect(useHouse.getState().doc.railings.r.glass?.block).toBeUndefined()
+    expect(labels()).toEqual(['Glass', 'Glass', 'Glass'])
+  })
+
+  it('a railing: the same block is no commit', () => {
+    editRailingGlass('r', rect(0.235))
+    const before = labels().length
+    editRailingGlass('r', rect(0.235))
+    expect(labels().length).toBe(before)
+  })
+})

@@ -116,22 +116,31 @@ function hammered(): Float32Array {
   return lum
 }
 
+/** rounds a joint share or a tile shape to 3 decimals, so typed sizes reuse their images (SPEC v24 G1, caching) */
+const round3 = (x: number) => Math.round(x * 1000) / 1000
+
 /**
- * v24 (SPEC v24 G1, G2): a rectangular block and its joint, as a height field on a cols x rows tile. The tile covers one
- * block plus one joint, so the joint is the border: jointU and jointV are the joint's share of the tile across and up,
- * half on either side, so the tile wraps on it. The tile has the same metres in each pixel both ways, so the joint and
- * the bevel keep their true proportions after the tile is stretched to the block's shape: the longer side is PATTERN_TILE
- * pixels and the shorter is in proportion (jointU / jointV is the tile's up-over-across ratio, the block's h + joint over
- * w + joint). A zero joint has no ratio to take, so its tile is square.
+ * v24 (SPEC v24 G1, G2): a rectangular block and its joint, as a height field on a tile. The tile covers one block plus
+ * one joint, so the joint is the border: jointU and jointV are the joint's share of the tile across and up, half on each
+ * side, so the tile wraps on it. `shape` is the tile's height over its width, (h + joint) / (w + joint). A joint gives it
+ * through its shares (their ratio is the shape); a zero joint has no ratio, so it is told the shape. The longer side is
+ * PATTERN_TILE pixels and the shorter is in proportion, so a pixel is the same metres both ways and the bevel is 45
+ * degrees on both axes after the tile is stretched to the block.
  */
-export function blocksRect(jointU: number, jointV: number): { cols: number; rows: number; lum: Float32Array } {
-  const ratio = jointU > 0 && jointV > 0 ? jointU / jointV : 1
-  const cols = ratio >= 1 ? Math.max(1, Math.round(N / ratio)) : N
-  const rows = ratio >= 1 ? N : Math.max(1, Math.round(N * ratio))
+export function blocksRect(
+  jointU: number,
+  jointV: number,
+  shape = jointU > 0 && jointV > 0 ? jointU / jointV : 1,
+): { cols: number; rows: number; lum: Float32Array } {
+  const cols = shape >= 1 ? Math.max(1, Math.round(N / shape)) : N
+  const rows = shape >= 1 ? N : Math.max(1, Math.round(N * shape))
   const lum = new Float32Array(cols * rows)
   // Half the joint on each side of the tile's edge, in pixels, measured across and up.
   const innerU = cols / 2 - (cols * jointU) / 2
   const innerV = rows / 2 - (rows * jointV) / 2
+  // The pillow is the square block's share of the tile, applied to the shorter side: a thin block gets a thin pillow,
+  // so its face stays gently sloped. It is a share, not a size, so one shape keeps one map at any size.
+  const pillow = (BLOCK_PILLOW * Math.min(cols, rows)) / N
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const dx = Math.abs(x + 0.5 - cols / 2)
@@ -141,7 +150,7 @@ export function blocksRect(jointU: number, jointV: number): { cols: number; rows
       const rise = Math.min(1, Math.max(0, fromEdge / BLOCK_DEPTH))
       const u = Math.min(1, dx / Math.max(innerU, 1e-9))
       const v = Math.min(1, dy / Math.max(innerV, 1e-9))
-      lum[y * cols + x] = rise * (BLOCK_DEPTH + BLOCK_PILLOW * (1 - u * u) * (1 - v * v))
+      lum[y * cols + x] = rise * (BLOCK_DEPTH + pillow * (1 - u * u) * (1 - v * v))
     }
   }
   return { cols, rows, lum }
@@ -208,14 +217,27 @@ function mapTexture(normals: Uint8Array, cols: number, rows: number): Texture {
 }
 
 /**
- * v24 (SPEC v24 G1): the normal map of a rectangular block tile, made once per joint shares (jointU, jointV, metres of
- * joint over the tile's width and height). One tile covers one block plus one joint: the material sets the repeat.
+ * The key a block tile is cached under (SPEC v24 G1, caching): the joint shares rounded to 3 decimals. A joint's shares
+ * carry the shape, so only a zero joint adds its shape to the key.
  */
-export function blockTexture(jointU: number, jointV: number): Texture {
-  const key = `blocks:${jointU}:${jointV}`
+export function blockKey(jointU: number, jointV: number, shape: number): string {
+  const u = round3(jointU)
+  const v = round3(jointV)
+  return u > 0 && v > 0 ? `blocks:${u}:${v}` : `blocks:0:0:${round3(shape)}`
+}
+
+/**
+ * v24 (SPEC v24 G1, G2): the normal map of a rectangular block tile, made once per key (see blockKey). One tile covers one
+ * block plus one joint: the material sets the repeat.
+ */
+export function blockTexture(jointU: number, jointV: number, shape: number): Texture {
+  const key = blockKey(jointU, jointV, shape)
   let texture = blockTiles.get(key)
   if (!texture) {
-    const { cols, rows, lum } = blocksRect(jointU, jointV)
+    const u = round3(jointU)
+    const v = round3(jointV)
+    const jointed = u > 0 && v > 0
+    const { cols, rows, lum } = blocksRect(u, v, jointed ? u / v : round3(shape))
     texture = mapTexture(rectNormals(lum, cols, rows), cols, rows)
     blockTiles.set(key, texture)
   }
