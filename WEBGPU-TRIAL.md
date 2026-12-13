@@ -18,7 +18,7 @@ what the browser shows (replace "expected, not run" with works / works different
 | Choice | `src/scene/renderer.ts`: `rendererChoice()` reads `?renderer=webgpu` once; anything else, or no `navigator.gpu`, is `'webgl'`. |
 | Renderer | `Scene.tsx` passes `gl` as an async factory (`src/scene/webgpuRenderer.ts`): `new WebGPURenderer({ canvas, antialias: false, trackTimestamp: ?fps })`, then `await init()`. The Canvas's other props are the same as WebGL's. |
 | Effects | `src/scene/EffectsGPU.tsx` in place of `Effects.tsx`: a `RenderPipeline` of `pass(scene, camera, { samples: 4 })` -> `dof` (only with focus blur on) -> `renderOutput` (NEUTRAL tone mapping, sRGB) -> two `outline` nodes (hover and selected) screen-blended -> `film` (intensity 0.1, a guess). |
-| Sky | broken (seen: looking up shows plain white, no blue sky or clouds) |
+| Sky | spike bug, cause not found (seen: plain white overhead; the SkyMesh is in the scene, visible, scale 200 inside the 250 m far plane, sun set; halving its size changes nothing). Suspect: the sky's HDR output through the pipeline's tone mapping, or the renderer's own tone mapping (ACES, 4) applied as well as the pipeline's NEUTRAL |
 | Meter | CPU works; GPU suspect (seen: 0.6 ms on the 40-room house against 4.9 on WebGL, too low to be the whole frame) |
 
 ## The table
@@ -29,7 +29,7 @@ what the browser shows (replace "expected, not run" with works / works different
 | Tone mapping (NEUTRAL) | works (seen; a little brighter than WebGL) | Expected to work: `renderOutput(..., NeutralToneMapping, SRGBColorSpace)`, with the pipeline's own output transform off so the glow and grain come after it, as in WebGL. |
 | Film grain | works differently (seen: finer, lighter) | three's `FilmNode` only brightens (adds up to 110% of the colour where its noise is high); postprocessing's soft-light `Noise` darkens and brightens. Intensity 0.1 is a guess; expect a slightly brighter, different-feeling grain. Animated by TSL `time`. |
 | Depth of field (focus blur) | expected, not run: works differently | `dof` with focus distance = camera to the eased pointer point, focal length = the same 0.3 x distance clamped 3..14 m as the WebGL focus range, bokeh scale = Blur strength. three's DOF has another bokeh shape and no half-resolution option; expect a different blur. Toggling rebuilds the pipeline, as WebGL rebuilds its composer. |
-| Selection outline | broken (seen: a selected wall shows no outline; the card and drag arrows appear) | Two `OutlineNode`s (edge thickness 1, no glow) take the same mesh lists through `OutlineSelection` (its prop type is now structural). Visible and hidden colours and strengths 5 and 3 as WebGL, screen blend; no blur kernel, so expect harder edges. |
+| Selection outline | spike bug, cause not checked (seen: a selected wall shows no outline) | Two `OutlineNode`s (edge thickness 1, no glow) take the same mesh lists through `OutlineSelection` (its prop type is now structural). Visible and hidden colours and strengths 5 and 3 as WebGL, screen blend; no blur kernel, so expect harder edges. |
 | MSAA | expected, not run | The scene pass has 4 samples, as the WebGL composer's multisampling 4. |
 | Sky | expected, not run | `SkyMesh` with the same sun position; the clouds and other uniforms are left at three's defaults, as WebGL's `Sky` is. |
 | Environment (PMREM) | expected, not run | WebGPU's `PMREMGenerator.fromScene` (sync after `init()`), at most five rebuilds a second as before. If it fails, the fallback the brief allows (no environment) is not built: report the error. |
@@ -37,7 +37,7 @@ what the browser shows (replace "expected, not run" with works / works different
 | Transmission glass | works (seen: plants behind the bronze grid and the block wall) | WebGPU draws `MeshPhysicalMaterial` transmission through its own backdrop pass. `transmissionResolutionScale` is a WebGLRenderer property (no such property in r187's common `Renderer.js`): `onCreated` still sets it, it does nothing, so transmission is at full size (costlier). |
 | Pattern normals (21b) | expected, not run | Plain `normalMap`/`normalScale` on standard materials; three turns these into node materials. Expected to work. |
 | Light pool (8 point lights) | expected, not run | Node lighting supports point lights; intensities change in place. Expected to work; first compile may be slower than WebGL's. |
-| Tool overlays drawn with drei `Line` | expected, not run: expected broken | drei's `Line` draws three-stdlib's `Line2` with `LineMaterial`, a GLSL `ShaderMaterial`, which WebGPURenderer cannot draw. Used by: measure, floor, roof, void and knife tools, rooms and zones outlines, snap marker, void meshes, elevation marks, the group turn ring. Expect those lines missing and a console warning per material. |
+| Tool overlays drawn with drei `Line` | does not port (seen): `THREE.NodeBuilder: Material "LineMaterial" is not compatible`, then every frame throws `drawIndexed ... Value is infinite` and the whole view goes blank after the first measure click. Needs the tool lines rewritten (e.g. three's `Line2` from `three/webgpu` with `Line2NodeMaterial`) | drei's `Line` draws three-stdlib's `Line2` with `LineMaterial`, a GLSL `ShaderMaterial`, which WebGPURenderer cannot draw. Used by: measure, floor, roof, void and knife tools, rooms and zones outlines, snap marker, void meshes, elevation marks, the group turn ring. Expect those lines missing and a console warning per material. |
 | Build grid | expected, not run | `lineSegments` with a basic material: expected to work. |
 | Labels (drei `Html`) | expected, not run | DOM, not drawn by the renderer: expected to work. |
 | Walk | expected, not run | Same scene and effects; expected to work. |
@@ -78,4 +78,10 @@ WebGPU falls back to WebGL 2.
   once (WebGL never nests its render calls, so its numbers do not change).
 
 ## Seen in the browser (orchestrator, 2026-12-13)
-In the app's built-in browser (Chromium with WebGPU, an 800 px wide pane; frame rate not readable there because the pane ran as a background page at 3 FPS). No console errors in WebGPU mode. Rows marked "seen" above were checked by eye; the rest stay "expected, not run". The normal WebGL path was compared against main in the same pane and session: Classic within 2 on seven houses, New within 3 on four. On the 40-room house the meter read CPU 1.4 ms (WebGPU) against 4.2 ms (WebGL); its GPU figures are not comparable (see the Meter row).
+In the app's built-in browser (Chromium with WebGPU, an 800 px wide pane; frame rate not readable there because the pane ran as a background page at 3 FPS). No console errors in WebGPU mode. Rows marked "seen" above were checked by eye; the rest stay "expected, not run". The normal WebGL path was compared against main in the same pane and session: Classic within 2 on seven houses, New within 3 on four.
+
+## Speed (seen, visible pane, 2026-12-13)
+40-room house, New, camera turning every frame for 5 s, built-in browser pane 1379x1946 at a 197 Hz display: WebGPU 196 FPS (frame interval median 4.9 ms, p95 6.4; render CPU 4.4 ms), WebGL 197 FPS (5.0 / 6.1 ms; render CPU 3.7, GPU 4.7). Both sit at the display rate, so this shows no speed gain from WebGPU and no loss; the GPU timer in WebGPU mode is not trusted.
+
+## Verdict
+The trial boots and draws the house, glass and Classic on WebGPU with no new speed. Not ported: every drei `Line` (all drawing tools; it blanks the view), the sky, the selection outline, the GPU meter. B4 is "trial done, port not done"; the port list goes on the user's end list with the WebGPU decision.

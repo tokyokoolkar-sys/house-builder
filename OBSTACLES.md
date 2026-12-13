@@ -175,3 +175,10 @@ Items marked **for the user's end test** need the user's eyes or hardware.
 - The probes bake whatever is drawn: with the cutaway on, the cut-open rooms see the sky and the whole interior washes pale. A real build must bake the uncut house separately from what is shown.
 - One whole-house bake from a mis-sized bounding box froze a Chrome tab for minutes (the bake is one synchronous call): any build must bake in small ranges per frame and cap the probe count.
 - Light leaking through a party wall was not judged; the pane was too small to compare. Verdict for now: possible, not cheap (seconds per edit, a separate uncut render, leak handling); left for the user's end list beside the WebGPU decision rather than built.
+
+## B4 WebGPU trial (2026-12-13)
+- Checks on merged main: fingerprints same for the eleven older houses; Classic within 2 and New within 3 of main (built-in browser pane, same session); memory flat over ten look switches (38/97 after the first) and ten seconds of the hour slider (40/101 to 40/101); no WebGPU file is fetched without the flag (production network log); production meter as before (Classic Orbit 2.6 ms / 4.7 GPU, New 3.7 / 4.7 at 1379x1946). The timer change only skips a render call made inside another, which WebGL never does.
+- `v21-lights` fingerprints `97cd0a83/44` in the built-in browser, both before and after the merge, against `eae13014/44` taken in Chrome: the merge did not change it; something in that house depends on the page (not found). Use the browser-matched value.
+- The first branch-vs-main pixel capture showed up to 7 on a few centre cells; a re-capture gave 2 everywhere. Likely too few settled frames in a throttled (hidden) pane. Frame rates from a hidden pane are void (3 FPS); the pane must be shown first.
+- Chrome: the tab frozen by the probe-grid bake would not close from here; the Classic v20 baseline (`hb-classic-baseline-v20`) lives only in Chrome's storage on 5203.
+- End list: the WebGPU decision with its port list (tool lines blank the view, sky white, no selection outline, GPU meter untrusted); three-mesh-bvh yes/no.

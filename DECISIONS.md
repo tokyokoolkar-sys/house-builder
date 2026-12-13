@@ -136,3 +136,5 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - The main path is the fallback: WebGPU is never the default, so three's baked `LightProbeGridWebGL` (in r187's examples) is what the demo would show. Measure first (bake time on the 40-room house, programs on mount, light leaking through a party wall); if the bake cannot be spread over a couple of seconds or leaks are plain, log it to the end list and do not build it.
 - Caustics: a light cookie per window, generated from the pane's own height fields (`features/glass/patterns.ts`). A direction only, the research agent's own design, untested; no work before B8.
 - three-mesh-bvh is a new dependency: only on a spike branch; the yes/no goes on the user's end list beside the WebGPU decision.
+- B4 (advisor, for the user, 2026-12-13): the WebGPU trial is merged behind `?renderer=webgpu` and is never the default; B4 is "trial done, port not done" (WEBGPU-TRIAL.md). The port list goes on the user's end list with the WebGPU decision.
+- B6 is a measurement only (two numbers on a branch with three-mesh-bvh, never merged); B7 and B8 are not built.

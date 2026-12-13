@@ -221,7 +221,7 @@ wax and curtains, not facades.
    nothing outside the screen shows through the glass.
 3. **Sun and light.** Sun position or time of day, soft shadows, interior lights.
    An FPS meter and a fixed test house, to measure 20 FPS from here on.
-4. **Move to WebGPU.** Switch three.js's renderer from WebGL to WebGPU, same look as
+4. **Move to WebGPU.** (trial done 2026-12-13, port not done: WEBGPU-TRIAL.md) Switch three.js's renderer from WebGL to WebGPU, same look as
    before, FPS checked against step 3. Check whether three's WebGPU renderer and R3F
    are mature enough first.
 5. **Research round** (done 2026-12-13, with gaps: RESEARCH-B5.md; picks in DECISIONS) (`research` skill), before any raytracing code. Read the original
