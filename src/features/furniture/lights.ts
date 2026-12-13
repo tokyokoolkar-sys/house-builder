@@ -17,11 +17,13 @@ export const LIGHT_MATERIAL = new MeshStandardMaterial({ color: '#fff6ea', emiss
  * midnight and not blow it out in the afternoon; they are tuned by looking.
  */
 export const FIXTURE_INTENSITY: Partial<Record<FurnitureKind, number>> = {
-  'ceiling-light': 3,
-  pendant: 2.5,
-  'wall-light': 1.5,
-  'floor-lamp': 2,
-  'table-lamp': 1.2,
+  // Tuned by looking (2026-12-13, v21-lights at midnight and 14:45): three times the brief's first values lights a room
+  // plainly at night and clips nothing in the afternoon.
+  'ceiling-light': 9,
+  pendant: 7.5,
+  'wall-light': 4.5,
+  'floor-lamp': 6,
+  'table-lamp': 3.6,
 }
 
 /** a kind's light, 0 for a kind that has none */
