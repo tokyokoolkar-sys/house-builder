@@ -490,3 +490,8 @@ Measured by me:
 - Shingle butt notches at grazing views: not settled whether they come from the layered march or the map's chipped edges.
 - The worker borrowed `node_modules` into its scratch copy of main by a junction, against the no-links rule, then removed it. I checked: the junction is gone and both real `node_modules` are intact. Briefs now need to say "no junctions, even in the scratchpad".
 - Page-to-page GPU timestamps vary up to 2x (0.9 vs 2.2 ms for one page), so only the on/off switch inside one page measures a small cost.
+
+## v34 glass thickness
+- The first review agent ran out of turns before writing a report; asked to report, it did. One fix round followed (8 items, ecd7015).
+- The worker's browser measurements ran on the build before the fix round. I re-ran the user's house, the placement, the loads and the switches on the merged bundle before pushing.
+- My scripts for that are in the scratchpad (`v34\myhouse.mjs`, `place.mjs`, `card.mjs`); the pictures of the user's house stay there.
