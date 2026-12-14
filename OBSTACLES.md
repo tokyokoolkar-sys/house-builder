@@ -429,3 +429,38 @@ Measured by me in dev:
     - fast window, 2x rays: 16.4 ms;
     - steady at 256 rays: 32.2 ms.
   - So every edit or sun step costs about 26 ms of extra GPU per frame for 0.8 s on an RTX 3060. Likely cause: the blend passes read every ray for every texel (the distance pass reads 256 texels x 256 rays per probe). Must be fixed before the switch ships.
+
+## v29 DDGI stage 2
+
+The worker's report (commit 9d2fa9e, measured in a Dawn harness in node, RTX 3060, not a browser):
+- Blend: one workgroup per probe, rays read once into workgroup memory. Compute alone: steady 2.0 ms (1c: 2.3); worst fast window (whole house reset, 2x rays) 3.0-3.4 ms; a real edit (120 probes at 4x) is lower. Passes 4x rays at most steady + 3 ms, and steady at most off + 2 ms.
+- Closing a room: 0.90 s, opening 0.60 s at 20 FPS (small room: probes in a 6 m region round the edit trace 4x rays in the fast window). Passes the 1 s line.
+- Sun steps settle in 0.85-2.25 s (3 s line). The drag shimmer line could not be checked in the harness (0.59 on against 0.10 off, a different scene from the browser's 0.34).
+- Lamps: on 1.40 s, moved 2.20 s; off not settled in the 4 s window.
+- Off gives back v28 bit-exact (0 of 10.7M pixels differ).
+- Cutaway and walls-down toggles: one rebuild each (two before a fix); select and idle: none.
+
+Measured by me:
+- Checks pass (typecheck, lint, 452 files / 5233 tests, build). The DDGI chunk (139.5 kB) is fetched only when the setting is On; with it Off only the small mount file loads (dev) and nothing GI-related is in the App chunk (prod).
+- The "Bounced light" Off / On row shows in the Sun popover; its label wraps onto two lines (end list).
+- The browser pane throttles to 1 frame per second while the app window is off screen, so frame timing there is void. I timed in Playwright's own Chromium (headed, background throttling off, 800x1128) against the production build instead.
+- Production, 40-room house (2,916 probes, 536 meshes): a fresh On peaked at 49.6 ms (two frames of about 49.5 ms around 0.6 s, no long task); Off 11 ms; On within the 60 s keep 33 ms; On after the keep expired 33 ms. Small default house: 22 ms at worst. Dev server: one 60 ms frame on a fresh On (53 ms compile task) and once a 77 ms frame on Off.
+- GPU queue time, production, 40-room house at 800x1128: off 5.6, steady 5.4-5.7, right after a full reset 5.6 ms. All equal the display's 5.5 ms frame interval, so the GPU work fits inside a frame there; this canvas is smaller than 1c's 1379x1946, so the figures are not directly comparable.
+- Review (Opus): a quick Off then On (within the half second the old system takes to leave) leaves the new system without its material classes, so the house draws darker than v28 until toggled again; reproduced in a stub test. Also suspected: a compile overtaken by Off then On skips the warm-up; copies released mid-compile can leak pipelines; On during leaving drops queued refreshes; some dev setters still take 0; the index-version fix probably does not explain the double rebuild; the one-rebuild-per-toggle line has no test. All sent to stage 2b, with the shimmer, hitch and lamp-off lines to be measured in a real browser.
+
+## v29 DDGI stages 2b, 2c, 2d
+
+- 2b (596edd6): fixes for the stage 2 review. Three's original material classes are kept once per node library, and a system that is still leaving can no longer overwrite the next one's classes. Compiles carry a generation number; copies and maps are freed only after a running compile ends; the queue of meshes still to refresh survives an On during leaving; dev setters reject zero. The double rebuild per cutaway was stale world matrices, not the index version (the reviewer's reading was right): `checkScene` now updates world matrices first. A sun drag that stops gets a catch-up blend (after a drag the probes had trailed by 18-27 of 255 for 5-7 s). Lamp changes get a 1.6 s quick window round the lamp.
+- 2b review (Opus): no blocker. Walking in a house with more than 8 fixtures re-ranks the pool, which kept the 4x lamp window open and grew its region. Fixed in 2c (129a026): LightPool flags a light the view moved to another fixture, and DDGI takes that as a 1x slow step. Walking at night with 20 ceiling lights cost On 0.3-1.6 ms of GPU queue time over Off on the same page; walking opened 0 lamp windows (2b: 9-10 per walk). 2c also releases the input hold on lostpointercapture and on a hidden page.
+- 2c night check: the night sky is black above the horizon (the env's mean is about 1/300 of the day's). v28's 44.6 in a windowed room at night is its hemisphere fill (0.405); without the fill v28 gives 3.8, DDGI 1.7. With bounced light On and no lamps lit, rooms are near black at night. That is a look decision, not a bug (end list).
+- Found by me in the browser on 596edd6: Off then On in the same task left the system disabled while the setting showed On. The subscribers only ever turned it off. Fixed in 2d (f864ea1): the system follows the setting and the look both ways; re-checked in the browser (engaged at 180.4, as a normal On).
+- Browser checks, production build (Playwright's own Chromium, headed, throttling off, 800x1128; a frozen copy of the build so workers' rebuilds could not change it), 40-room house:
+  - Off then On after 1 or 3 frames re-engages; the cutaway cycle rebuilds 0 / 1 / 1 / 1 (roofs off changes nothing traced), idle 0; a Plan round trip re-engages with no error; `?renderer=webgl` shows no row and fetches no DDGI code.
+  - From the 2b report (same setup): fresh On worst frame 44-49.6 ms (three-mesh-bvh's cluster-tree build in one call); Off 11 ms; On within the 60 s keep 33 ms; a Plan round trip 83-104.5 ms On against 88-99 ms Off (v28's own return to Orbit has two 70-94 ms long tasks).
+- Picture lines re-measured on f864ea1 (dev server, same Chromium, 1c's scripts):
+  - outdoors 188.5 / 173.0 / 186.4 against off 189.1 / 179.7 / 186.9 (within 3.7%);
+  - inside the v21 box with the environment at 0: 104.8 (line: within about 10 above 103); with the environment on 107.8 against today's 158.2;
+  - tint 9.3; sealed room 0.8 / 1.0.
+  - Closing the v21 box at a real ~22.8 FPS: within 1 of final at 1.01, 1.05, 1.05 s; opening at 1.25, 0.89, 0.58 s. The Dawn harness's 0.90 / 0.60 s did not carry over to the browser. Closing misses the 1 s line by 13-54 ms, as in 1c (1.06 s).
+  - 40-room ground-floor room (1c's pose), ~20.7 FPS: idle frame-to-frame sd On 0.43 / 0.37 against Off 0.42 / 0.34; time-of-day drag (0.02 h per frame) On 0.40 / 0.48 against Off 0.41 / 0.42; after the drag, within 1 of final at 0.58-0.66 s. In the 1c pose DDGI no longer adds shimmer.
+- Still open (end list): fresh-On frame has no margin on a slower GPU; closing a room 1.01-1.05 s; HMR can leave a dead class in dev; a compile that never settles keeps its copies; a dragged fixture's lamp window follows the drag uncapped.
