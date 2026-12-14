@@ -11,6 +11,8 @@
 5. **three-mesh-bvh** was added (exactly 0.10.1) for bounced light.
 6. **No HDRI sky.** Poly Haven HDRIs were allowed, but a fixed sky image cannot follow the time of day or feed bounced light, so the drawn sky stays. (DECISIONS "v31 photo textures".)
 
+7. **Photo textures brightness.** Photo brick, oak and shingle are scaled to look as bright as the drawn finishes, so the switch does not re-light the house. The alternative is the finish's true colour, which reads 10-27% brighter. Thumbnails and finish cards stay drawn. (SPEC "v31".)
+
 ## Known misses and rough edges
 
 - Closing a room's openings settles in 1.01-1.05 s with bounced light, about 50 ms over the 1 s line.
