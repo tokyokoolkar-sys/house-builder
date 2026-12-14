@@ -429,3 +429,21 @@ Measured by me in dev:
     - fast window, 2x rays: 16.4 ms;
     - steady at 256 rays: 32.2 ms.
   - So every edit or sun step costs about 26 ms of extra GPU per frame for 0.8 s on an RTX 3060. Likely cause: the blend passes read every ray for every texel (the distance pass reads 256 texels x 256 rays per probe). Must be fixed before the switch ships.
+
+## v29 DDGI stage 2
+
+The worker's report (commit 9d2fa9e, measured in a Dawn harness in node, RTX 3060, not a browser):
+- Blend: one workgroup per probe, rays read once into workgroup memory. Compute alone: steady 2.0 ms (1c: 2.3); worst fast window (whole house reset, 2x rays) 3.0-3.4 ms; a real edit (120 probes at 4x) is lower. Passes 4x rays at most steady + 3 ms, and steady at most off + 2 ms.
+- Closing a room: 0.90 s, opening 0.60 s at 20 FPS (small room: probes in a 6 m region round the edit trace 4x rays in the fast window). Passes the 1 s line.
+- Sun steps settle in 0.85-2.25 s (3 s line). The drag shimmer line could not be checked in the harness (0.59 on against 0.10 off, a different scene from the browser's 0.34).
+- Lamps: on 1.40 s, moved 2.20 s; off not settled in the 4 s window.
+- Off gives back v28 bit-exact (0 of 10.7M pixels differ).
+- Cutaway and walls-down toggles: one rebuild each (two before a fix); select and idle: none.
+
+Measured by me:
+- Checks pass (typecheck, lint, 452 files / 5233 tests, build). The DDGI chunk (139.5 kB) is fetched only when the setting is On; with it Off only the small mount file loads (dev) and nothing GI-related is in the App chunk (prod).
+- The "Bounced light" Off / On row shows in the Sun popover; its label wraps onto two lines (end list).
+- The browser pane throttles to 1 frame per second while the app window is off screen, so frame timing there is void. I timed in Playwright's own Chromium (headed, background throttling off, 800x1128) against the production build instead.
+- Production, 40-room house (2,916 probes, 536 meshes): a fresh On peaked at 49.6 ms (two frames of about 49.5 ms around 0.6 s, no long task); Off 11 ms; On within the 60 s keep 33 ms; On after the keep expired 33 ms. Small default house: 22 ms at worst. Dev server: one 60 ms frame on a fresh On (53 ms compile task) and once a 77 ms frame on Off.
+- GPU queue time, production, 40-room house at 800x1128: off 5.6, steady 5.4-5.7, right after a full reset 5.6 ms. All equal the display's 5.5 ms frame interval, so the GPU work fits inside a frame there; this canvas is smaller than 1c's 1379x1946, so the figures are not directly comparable.
+- Review (Opus): a quick Off then On (within the half second the old system takes to leave) leaves the new system without its material classes, so the house draws darker than v28 until toggled again; reproduced in a stub test. Also suspected: a compile overtaken by Off then On skips the warm-up; copies released mid-compile can leak pipelines; On during leaving drops queued refreshes; some dev setters still take 0; the index-version fix probably does not explain the double rebuild; the one-rebuild-per-toggle line has no test. All sent to stage 2b, with the shimmer, hitch and lamp-off lines to be measured in a real browser.
