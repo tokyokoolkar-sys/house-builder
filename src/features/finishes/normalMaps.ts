@@ -1,7 +1,7 @@
 // Normal maps for the New look (SPEC v21 rule B1): each patterned kind's normal map is made in code from its own
 // pattern, with the pattern's luminance taken as height. Tangent space, OpenGL convention (+Y up), which is what
 // three's normal maps expect.
-import { DataTexture, NoColorSpace, RepeatWrapping, Texture } from 'three'
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, Texture } from 'three'
 import type { FinishFamily } from '../../core/finishes'
 import { patternFor } from './patterns'
 import { newSurface } from './newLook'
@@ -69,6 +69,12 @@ export function finishNormalMap(family: FinishFamily, kind: string, unit = 1): T
     texture.wrapS = texture.wrapT = RepeatWrapping
     const repeat = repeatFor(pattern, unit)
     texture.repeat.set(repeat, repeat)
+    // Filtered and mipmapped, as the photo normal maps are (v31 fix 3). A DataTexture is Nearest/Nearest by default,
+    // which WebGPU reads unfiltered (textureLoad, no sampler); the photo map is sampled (textureSample, a sampler).
+    // The photo swaps into this slot without a rebuild (SPEC v31 rule 5), so a pipeline compiled across the swap took
+    // its code from one and its bindings from the other, failed, and was never retried: the surface went undrawn.
+    texture.magFilter = LinearFilter
+    texture.minFilter = LinearMipmapLinearFilter
     texture.generateMipmaps = true
     texture.anisotropy = 8
     texture.colorSpace = NoColorSpace

@@ -92,8 +92,23 @@ function readTextureMean(texture: Texture): RGB | null | 'later' {
 const textureMeans = new Map<string, RGB | null>()
 const vertexMeans = new Map<string, RGB>()
 
-/** The mean linear colour of a texture, or null when it cannot be read (yet). Cached by uuid and version. */
+/**
+ * v31: the exact linear mean a texture says it has (`userData.meanLinear`, three finite numbers), or null. The photo
+ * maps carry it: a 32 px downscale of a high-contrast photo reads about 9 % dark. Drawn textures carry none.
+ */
+function knownMean(texture: Texture): RGB | null {
+  const mean = (texture.userData as { meanLinear?: unknown } | undefined)?.meanLinear
+  if (!Array.isArray(mean) || mean.length !== 3 || !mean.every((v) => typeof v === 'number' && Number.isFinite(v))) return null
+  return [mean[0], mean[1], mean[2]] as RGB
+}
+
+/**
+ * The mean linear colour of a texture, or null when it cannot be read (yet): the mean it carries when it has one,
+ * else read from its picture and cached by uuid and version.
+ */
 export function textureMean(texture: Texture): RGB | null {
+  const known = knownMean(texture)
+  if (known) return known
   const key = `${texture.uuid}:${texture.version}`
   if (textureMeans.has(key)) return textureMeans.get(key) ?? null
   const mean = readTextureMean(texture)

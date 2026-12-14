@@ -264,6 +264,20 @@ body {
   min-width: 3.6em;
 }
 
+/* An Off / On setting (Bounced light, Photo textures): its label on one line, the buttons after it. */
+.sun-popover .setting-row {
+  grid-template-columns: minmax(max-content, 7.5em) 1fr;
+}
+
+.sun-popover .setting-row span {
+  white-space: nowrap;
+}
+
+.sun-popover .setting-row .option-row {
+  grid-column: 2;
+  flex-wrap: nowrap;
+}
+
 .sun-field {
   grid-column: 2 / 4;
   width: 6em;
