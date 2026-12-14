@@ -1,7 +1,7 @@
 // Photo textures on the shared finish materials (SPEC v31 rules 4-5): swapped in place, tinted by the finish's colour
 // at the drawn brightness wherever a colour is set, back to the drawn finish exactly, and following the setting and
 // the look whatever order the maps arrive in.
-import { Color } from 'three'
+import { Color, FloatType, IntType, NearestFilter, UnsignedIntType, type Texture } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID } from '../../core/constants'
 import { stubCanvas } from './canvasStub'
@@ -285,4 +285,48 @@ describe('races', () => {
     expect(net.asked).toHaveLength(4)
     expect(console.warn).toHaveBeenCalledTimes(1)
   })
+})
+
+/**
+ * three r187's WGSLNodeBuilder.isUnfilterable, as far as the texture alone decides it (no float32-filterable feature
+ * assumed): an unfilterable texture is read with textureLoad and no sampler, a filterable one with textureSample and
+ * a sampler binding. Integer and float types, or Nearest for both filters.
+ */
+const unfilterable = (t: Texture) =>
+  t.type === IntType || t.type === UnsignedIntType || t.type === FloatType || (t.minFilter === NearestFilter && t.magFilter === NearestFilter)
+/** the texture fields RenderObject.getMaterialCacheKey keys a material on, on WebGPU (wrapR too, which a 2D texture lacks) */
+const keyFields = (t: Texture) => [t.mapping, t.channel, t.magFilter, t.minFilter, t.wrapS, t.wrapT]
+
+// v31 fix 3: the photo swaps into the drawn map's slots with no rebuild (rule 5). A pipeline compiled across the swap
+// takes its shader from one texture and its bindings from the other, so the two must give the same shader: the same
+// filter class (textureSample or textureLoad) and the same colour space (the decode in the shader).
+describe('the drawn and the photo map in one slot give the same shader', () => {
+  const cases = [
+    ['wall', 'brick', 1, '#a85d42'],
+    ['floor', 'oak', 1, '#be9060'],
+    ['roof', 'shingle', 1, '#6b6b6b'],
+    ['roof', 'shingle', 0.5, '#6b6b6b'],
+  ] as const
+  for (const [family, kind, unit, color] of cases) {
+    it(`${family} ${kind} at unit ${unit}: map and normalMap agree on filter class, colour space and key fields`, async () => {
+      const net = fakeNetwork()
+      const p = await page()
+      const material = p.surfaceMaterial(family, { kind, color }, { unit }) as unknown as Material & { map: Texture | null; normalMap: Texture | null }
+      expect(isPhoto(material)).toBe(false)
+      const drawn = { map: material.map!, normalMap: material.normalMap! }
+      expect(drawn.normalMap).toBe(p.finishNormalMap(family, kind, unit))
+      await net.release()
+      expect(isPhoto(material)).toBe(true)
+      for (const slot of ['map', 'normalMap'] as const) {
+        const photo = material[slot]!
+        expect(photo).not.toBe(drawn[slot])
+        expect(unfilterable(drawn[slot])).toBe(unfilterable(photo))
+        // both filtered, as decided: the drawn normal map is linear, not the photo nearest
+        expect(unfilterable(drawn[slot])).toBe(false)
+        expect(drawn[slot].colorSpace).toBe(photo.colorSpace)
+        // and the same render-object key, so the swap makes no new pipeline on WebGPU either
+        expect(keyFields(drawn[slot])).toEqual(keyFields(photo))
+      }
+    })
+  }
 })
