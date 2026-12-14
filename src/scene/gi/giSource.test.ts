@@ -1,0 +1,94 @@
+import { BoxGeometry, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import { describe, expect, it } from 'vitest'
+import { giMeshes, meshSignature } from './giSource'
+
+const box = new BoxGeometry(1, 1, 1)
+function mesh(options: { cast?: boolean; receive?: boolean; material?: MeshStandardMaterial | MeshBasicMaterial | MeshPhysicalMaterial } = {}) {
+  const m = new Mesh(box, options.material ?? new MeshStandardMaterial())
+  m.castShadow = options.cast ?? true
+  m.receiveShadow = options.receive ?? false
+  return m
+}
+
+describe('giMeshes', () => {
+  it('takes visible meshes that cast a shadow', () => {
+    const root = new Group()
+    const wall = mesh()
+    const overlay = mesh({ cast: false })
+    root.add(wall, overlay)
+    expect(giMeshes(root)).toEqual([wall])
+  })
+
+  it('takes scenery that takes shadows, and only that scenery', () => {
+    const root = new Group()
+    const site = new Group()
+    site.userData.scenery = true
+    const ground = mesh({ cast: false, receive: true })
+    const label = mesh({ cast: false, receive: false })
+    const nested = new Group()
+    const band = mesh({ cast: false, receive: true })
+    nested.add(band)
+    site.add(ground, label, nested)
+    // outside the scenery, taking shadows is not enough
+    const catcher = mesh({ cast: false, receive: true })
+    root.add(site, catcher)
+    expect(giMeshes(root)).toEqual([ground, band])
+  })
+
+  it('skips hidden subtrees, invisible and see-through materials, and glass', () => {
+    const root = new Group()
+    const hidden = new Group()
+    hidden.visible = false
+    hidden.add(mesh())
+    const off = mesh()
+    off.visible = false
+    const invisible = mesh({ material: new MeshStandardMaterial({ visible: false }) })
+    const clear = mesh({ material: new MeshBasicMaterial({ transparent: true, opacity: 0 }) })
+    const faded = mesh({ material: new MeshStandardMaterial({ transparent: true, opacity: 0.35 }) })
+    const glass = mesh({ material: new MeshPhysicalMaterial({ transmission: 1 }) })
+    const opaque = mesh({ material: new MeshStandardMaterial({ transparent: true, opacity: 1 }) })
+    root.add(hidden, off, invisible, clear, faded, glass, opaque)
+    expect(giMeshes(root)).toEqual([opaque])
+  })
+
+  it('skips the sky, empty geometry, and meshes inside a mesh already taken', () => {
+    const root = new Group()
+    const sky = mesh() as Mesh & { isSkyMesh?: boolean }
+    sky.isSkyMesh = true
+    const empty = new Mesh(new BufferGeometry(), new MeshStandardMaterial())
+    empty.castShadow = true
+    const parent = mesh()
+    parent.add(mesh())
+    root.add(sky, empty, parent)
+    expect(giMeshes(root)).toEqual([parent])
+  })
+
+  it('takes a mesh with several materials when one of them is solid', () => {
+    const root = new Group()
+    const both = new Mesh(box, [new MeshStandardMaterial({ visible: false }), new MeshStandardMaterial()])
+    both.castShadow = true
+    const none = new Mesh(box, [new MeshStandardMaterial({ visible: false })])
+    none.castShadow = true
+    root.add(both, none)
+    expect(giMeshes(root)).toEqual([both])
+  })
+})
+
+describe('meshSignature', () => {
+  it('changes when a mesh moves, its geometry changes or the set changes, and not otherwise', () => {
+    const a = mesh()
+    const b = mesh()
+    const before = meshSignature([a, b])
+    expect(meshSignature([a, b])).toBe(before)
+    a.position.x = 1
+    a.updateMatrixWorld()
+    const moved = meshSignature([a, b])
+    expect(moved).not.toBe(before)
+    b.geometry = new BoxGeometry(2, 1, 1)
+    expect(meshSignature([a, b])).not.toBe(moved)
+    const edited = meshSignature([a, b])
+    b.geometry.attributes.position.needsUpdate = true
+    expect(meshSignature([a, b])).not.toBe(edited)
+    expect(meshSignature([a])).not.toBe(meshSignature([a, b]))
+  })
+})

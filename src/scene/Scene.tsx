@@ -8,6 +8,7 @@ import { CameraRig } from './CameraRig'
 import { FAR, START_POSITION } from './cameraView'
 import { Diorama, FloatShadow } from './Diorama'
 import { Effects } from './Effects'
+import { GIMount } from './gi/GIMount'
 import { Grid } from './Grid'
 import { GroupLayer } from './GroupLayer'
 import { PlacingLayer } from './PlacingLayer'
@@ -89,9 +90,13 @@ export function Scene() {
       {meterRequested() ? <Meter /> : null}
       {/* postprocessing is WebGL only: the trial draws its effects with three's node passes. */}
       {WEBGPU ? (
-        <Suspense fallback={null}>
-          <EffectsGPU />
-        </Suspense>
+        <>
+          <Suspense fallback={null}>
+            <EffectsGPU />
+          </Suspense>
+          {/* v29 DDGI, dev only: nothing of it loads without ?ddgi=1 and the New look. */}
+          <GIMount content={content} />
+        </>
       ) : (
         <Effects />
       )}
