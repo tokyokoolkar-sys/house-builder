@@ -12,7 +12,7 @@ const pointer = new Vector3()
 function isVisibleMesh({ object }: Intersection): boolean {
   if (!(object instanceof Mesh) || !object.visible) return false
   const material = Array.isArray(object.material) ? object.material[0] : object.material
-  return material.visible
+  return material?.visible === true
 }
 
 /** Keeps useUI.pointerWorld on whatever is under the cursor, for depth of field. */

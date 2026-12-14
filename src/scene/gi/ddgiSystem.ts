@@ -777,7 +777,7 @@ function takesProbes(material: Material): boolean {
   return !lit.isNodeMaterial && !lit.envMap && (material.type === 'MeshStandardMaterial' || material.type === 'MeshPhysicalMaterial')
 }
 
-const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).filter(Boolean)
 
 /**
  * Roughly the key of the shader a mesh casts its shadow with: three keys it by the geometry's attributes, the

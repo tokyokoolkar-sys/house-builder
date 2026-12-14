@@ -495,3 +495,8 @@ Measured by me:
 - The first review agent ran out of turns before writing a report; asked to report, it did. One fix round followed (8 items, ecd7015).
 - The worker's browser measurements ran on the build before the fix round. I re-ran the user's house, the placement, the loads and the switches on the merged bundle before pushing.
 - My scripts for that are in the scratchpad (`v34\myhouse.mjs`, `place.mjs`, `card.mjs`); the pictures of the user's house stay there.
+
+## Hover crash: a mesh without a material (2026-12-15)
+- The user pasted, from the live demo (App-D4ZDcQgT), "Cannot read properties of undefined (reading 'visible')" twice, thrown from the outline's mesh walk (`pickMeshes` `isSolid`) on a hover. A plain Mesh two groups under the scene had no first material; at that depth the scene holds only the wall meshes drawn as prisms.
+- Not reproduced from a real house: the cottage, both 40-room houses, the user's own house (hover and clicks, both looks), a zero-length wall, and a door made to fill its wall end to end (rect and arch) gave no empty mesh. One path that does make one: `wallPrisms` returning no prisms (a zero-length wall or a filled wall with free ends), which left `Prisms` a mesh with `material: []`.
+- Fixed in the guard: `isSolid`, `PointerTracker` and the ray source skip a mesh without a material, and `Prisms` draws no mesh when there is no surface. Checked by emptying one wall mesh by script and hovering: the live bundle threw the user's two errors, the fixed build none. Open: which house and step made the empty mesh. A mesh with no material also draws nothing, so a part may have been missing there.

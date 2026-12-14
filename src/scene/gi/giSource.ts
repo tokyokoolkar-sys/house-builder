@@ -30,8 +30,8 @@ function isLineMesh(mesh: Mesh): boolean {
   return !!(flags.isLine2 || flags.isLineSegments2 || flags.isWireframe || geometry.isInstancedBufferGeometry)
 }
 
-/** A mesh's materials, one or several (geometry groups). */
-const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+/** A mesh's materials, one or several (geometry groups); none for a mesh without one. */
+const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).filter(Boolean)
 
 /** Whether a mesh with these materials is solid: any one solid material is enough, as the BVH takes the whole mesh. */
 export const solidMaterials = (mesh: Mesh): boolean => materialsOf(mesh).some(solid)

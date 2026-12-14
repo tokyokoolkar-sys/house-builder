@@ -21,7 +21,8 @@ function shown(object: Object3D): boolean {
   return true
 }
 
-const materialOf = (mesh: Mesh): Material => (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)
+/** A mesh's first material; undefined for a mesh with none (an empty list). */
+const materialOf = (mesh: Mesh): Material | undefined => (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)
 
 /** The nearest tagged mesh along the ray. A void is taken by its unseen pick surface, as a click takes it. */
 export function pickHit(raycaster: Raycaster, scene: Object3D): PickHit | null {
@@ -54,7 +55,7 @@ function draws(doc: HouseDoc, tag: PickTag, selection: Selection): boolean {
 /** Handles and lines are drawn over everything and are no part of the object's shape. */
 function isSolid(mesh: Mesh): boolean {
   const material = materialOf(mesh)
-  return material.visible && material.depthTest && !('isLineSegments2' in mesh)
+  return !!material && material.visible && material.depthTest && !('isLineSegments2' in mesh)
 }
 
 /** The drawn meshes of these objects. The outline effect marks meshes one by one, never their parents. */

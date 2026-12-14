@@ -152,14 +152,17 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
 
   return (
     <>
-      <mesh
-        geometry={geometry}
-        material={mesh.material}
-        userData={mesh.userData}
-        castShadow={shadows}
-        receiveShadow={shadows}
-        raycast={raycast}
-      />
+      {/* A wall with nothing left to draw (an opening fills it) has no surfaces and so no materials: no mesh. */}
+      {names.length === 0 ? null : (
+        <mesh
+          geometry={geometry}
+          material={mesh.material}
+          userData={mesh.userData}
+          castShadow={shadows}
+          receiveShadow={shadows}
+          raycast={raycast}
+        />
+      )}
       {section ? <SectionCaps prisms={prisms} cutHeight={cutHeight} /> : null}
       {cutY === undefined
         ? null
