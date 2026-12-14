@@ -292,3 +292,9 @@ Reading: leak and refresh pass, then build it for both renderers; leak fails, th
     - Each Bounced light switch with it on gives one 1.4-2.3 s frame.
   - **Cost:** about 27 ms GPU when the glass fills the frame on an RTX 3060, against about 1 ms today. The 20 FPS line held on a quiet GPU (worst p95 35 ms) and failed only with another program loading the GPU (p95 70-85 ms).
   - **Partial build (reflections and glass behind glass only) not taken now:** making traced hits no plainer than today needs textured hits, one shared BVH and no rebuild on the switch, which is most of a full stage. Glass thickness (ROADMAP 7a, later) also changes the refraction. On the end list.
+
+## v33 parallax (POM) spike, then glass thickness (the user's call, 2026-12-14)
+- The user's order: a POM spike first, then glass thickness (ROADMAP 7a).
+- POM was in ROADMAP step 1 and left out of v31. three r187 has only a one-step `parallaxUV`, so the occlusion march is our own TSL. It is tried on the photo brick, shingle and oak with Poly Haven's Displacement maps, opt-in behind the photo setting. Silhouette POM is left out: on a house it shows only at corners, reveals and the roof edge.
+- True displacement stays decided against for now: WebGPU has no tessellation stage, and dense or subdivided meshes would make bounced light's BVH rebuild after each edit much heavier. Only if POM falls short somewhere specific (the roof edge, for example) is a narrow test tried.
+- Spike lines (advisor-style, set by the orchestrator): plainly better at grazing and close poses; GPU cost at most +3 ms on the 40-room house and the Optical Glass House at a standing pose; no swimming or stair-stepping when the camera moves; the v31 pipeline lines (undelayed cached loads, setting switches) from round one.
