@@ -241,7 +241,7 @@ wax and curtains, not facades.
    (a house is a few thousand triangles, so the rebuild should take milliseconds).
    Built first as a throwaway test on a real house on the user's machine. **Stop
    and decide here** if it can't hold 20 FPS.
-7. **Raytraced glass.** Accurate reflections and see-through glass, better denoising.
+7. **Raytraced glass.** (measured 2026-12-14 as the v32 spike, not built: the street view through the glass-block screen was not plainly better, see DECISIONS "v32 raytraced glass"; the spike stays on local branch `v32-glass`, `?rtglass=1`) Accurate reflections and see-through glass, better denoising.
 7a. **Glass thickness** (asked by the user, 2026-12-14; later, not right after step 7: the user's call). Today every pane is a fixed 1 cm
    box (`GLASS_THICKNESS` in `openingModel.ts`), whatever the glass. Wanted: a thickness per
    window or glass item, with presets (single, double and triple glazing with their gaps,
@@ -277,6 +277,6 @@ A challenge mode: build a house that fits its neighbourhood and its climate.
   can answer them.
 - Builds on the Site step (A11) and the Sun step (B3); details are grilled when it starts.
 
-## After the roadmap: Optical Glass House reference build (asked by the user, 2026-12-13)
+## After the roadmap: Optical Glass House reference build (asked by the user, 2026-12-13) - done in v24 (reference house `optical-glass`, SPEC 24e)
 
 Once everything above is built, build the Optical Glass House (Hiroshima, Hiroshi Nakamura & NAP) in the builder as a reference house: the glass-block street screen with the garden court behind it, the house glazed onto the court, the rooms and light wells behind. Check its real dimensions and plan against published sources first (not from memory). The user checks it afterwards.

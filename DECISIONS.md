@@ -284,3 +284,11 @@ Reading: leak and refresh pass, then build it for both renderers; leak fails, th
 - Frosted glass stays on today's path, so no denoiser is needed in this stage.
 - Stop, and record it as not built as v30 was, if the side-by-side pictures are not plainly better or the whole frame cannot hold 20 FPS with Bounced light On.
 - If it passes, the build is opt-in and default Off, WebGPU and New only; with it Off, no extra pipelines are built. The pass lines include undelayed cached loads and setting switches from round one (the v31 lesson).
+- Result (advisor, for the user, 2026-12-14): **not built.** The spike (local branch `v32-glass`, 615cb87, `?rtglass=1`) traced reflection and refraction rays per glass pixel over its own BVH. It took the screen's colour where a hit was visible and otherwise shaded the hit as bounced light does.
+  - **What was better:** the house's own wing shows in a window; a pane behind a ribbed pane shows; things behind the camera are reflected; from inside the Optical Glass House the block screen visibly bends the street. All of these are subtle.
+  - **Why it stops:**
+    - The headline view, the Optical Glass House from the street through the block screen, is not plainly better: darker, smeared into horizontal streaks, and the court is harder to read.
+    - 7-18% of the glass is shaded from traced hits as flat colour, plainer than today.
+    - Each Bounced light switch with it on gives one 1.4-2.3 s frame.
+  - **Cost:** about 27 ms GPU when the glass fills the frame on an RTX 3060, against about 1 ms today. The 20 FPS line held on a quiet GPU (worst p95 35 ms) and failed only with another program loading the GPU (p95 70-85 ms).
+  - **Partial build (reflections and glass behind glass only) not taken now:** making traced hits no plainer than today needs textured hits, one shared BVH and no rebuild on the switch, which is most of a full stage. Glass thickness (ROADMAP 7a, later) also changes the refraction. On the end list.

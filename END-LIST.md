@@ -15,6 +15,8 @@
 
 8. **Filtered drawn normal maps.** To fix a WebGPU bug with photo textures, New's drawn bump maps are now smoothed for everyone. Mortar lines on a wall seen at a grazing angle read about 1.5% softer, and are steadier into the distance; nothing else measurably changes. Classic is untouched. (DECISIONS "v31 photo textures".)
 
+9. **Raytraced glass (ROADMAP step 7).** Measured, not built: the Optical Glass House from the street through its block screen was not plainly better (darker and streaky), and it costs about 27 ms of GPU per frame where glass fills the screen. Smaller gains were real: your own walls reflected in windows, glass seen behind glass, and the block screen bending the street from inside. Option: build only reflections and glass-behind-glass later, after glass thickness. To try the spike: `git switch v32-glass`, run it, open `?rtglass=1` in the New look. (DECISIONS "v32 raytraced glass".)
+
 ## Known misses and rough edges
 
 - Closing a room's openings settles in 1.01-1.05 s with bounced light, about 50 ms over the 1 s line.
