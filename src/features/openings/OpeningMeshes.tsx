@@ -6,7 +6,7 @@ import { COLOR_INVALID } from '../../core/constants'
 import { bottomOf, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
-import type { HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
+import type { GlassUnit, HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useLook, type Look as DrawnLook } from '../../core/look'
 import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
@@ -15,6 +15,7 @@ import { metricUVs } from '../finishes/uv'
 import { siteGlass } from '../glass/glassMaterial'
 import { glassOfItem } from '../glass/glassModel'
 import { glassUVs } from '../glass/uv'
+import { paneCount, paneOpacity } from '../glass/glassUnit'
 import { bentOpeningParts, type BentPart } from './bentOpening'
 import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
 import { openingParts, openingSite, type OpeningPart } from './openingModel'
@@ -32,6 +33,7 @@ import {
   placeOpeningAt,
 } from './placeOpening'
 import { pickData } from '../../core/pick'
+import { UNTRACED } from '../../scene/gi/giSource'
 import { useIsHidden } from '../../core/visibility'
 import { clickSlop, fingerCancelled } from '../../core/pointer'
 
@@ -40,29 +42,39 @@ const GLASS_OPACITY = 0.35
 // Drawn only, never picked: an opening on a level below the active one takes no pointer events.
 const noRaycast = () => null
 
-/** the handles' brass and the glass: the parts that take no finish */
-const FIXED: Record<'brass' | 'glass', { color: string; roughness: number; metalness: number }> = {
+/** the parts that take no finish */
+type FixedPart = 'brass' | 'glass' | 'spacer'
+
+/** the handles' brass and the glass: the parts that take no finish; v34: a glass unit's spacer, a flat dark grey */
+const FIXED: Record<FixedPart, { color: string; roughness: number; metalness: number }> = {
   brass: { color: '#c9a54a', roughness: 0.4, metalness: 0.6 },
   glass: { color: '#cfe6ef', roughness: 0.85, metalness: 0 },
+  spacer: { color: '#3a3d41', roughness: 0.85, metalness: 0 },
 }
+/** v34 (SPEC v34 rule 5): in the New look the spacer is slightly metallic */
+const NEW_SPACER = { roughness: 0.45, metalness: 0.4 }
 
 /** 'invalid' is a selected opening that stands higher than it may (limit.ts). */
 type Look = 'plain' | 'invalid'
 
-// One material per fixed part and look, shared by every opening.
+/**
+ * One material per fixed part and look, shared by every opening. v34: glass in a unit of several panes blends each to
+ * one pane's opacity (SPEC v34 rule 7); `shiny` is the New look's spacer.
+ */
 const cache = new Map<string, MeshStandardMaterial>()
-function fixedMaterial(part: 'brass' | 'glass', look: Look): MeshStandardMaterial {
-  const key = `${part}:${look}`
+function fixedMaterial(part: FixedPart, look: Look, panes = 1, shiny = false): MeshStandardMaterial {
+  const key = `${part}:${look}${panes > 1 ? `:${panes}` : ''}${shiny ? ':new' : ''}`
   let material = cache.get(key)
   if (!material) {
     const glass = part === 'glass'
     material = new MeshStandardMaterial({
       ...FIXED[part],
+      ...(shiny ? NEW_SPACER : {}),
       color: look === 'invalid' ? COLOR_INVALID : FIXED[part].color,
       emissive: look === 'plain' ? '#000000' : COLOR_INVALID,
       emissiveIntensity: look === 'plain' ? 0 : INVALID_GLOW,
       transparent: glass,
-      opacity: glass ? GLASS_OPACITY : 1,
+      opacity: glass ? paneOpacity(GLASS_OPACITY, panes) : 1,
       // Glass must not hide what lies behind it from the transparent sort.
       depthWrite: !glass,
     })
@@ -85,23 +97,30 @@ const trimMaterial = (finish: TrimFinish, look: Look) =>
 /**
  * What an opening's part is drawn in: the opening's frame or leaf finish, else the fixed brass or glass. v21: in the New
  * look (`drawn`) a plain opening's glass is its own glass's material (SPEC v21 rules R1, R2); a red one keeps Classic's.
+ * v34: the panes of the glass `unit` drawn (SPEC v34 rule 7), and its spacers.
  */
-function partMaterial(part: Pick<OpeningPart, 'material'>, opening: Pick<Opening, 'frame' | 'leaf' | 'glass'>, look: Look, drawn: DrawnLook) {
+function partMaterial(part: Pick<OpeningPart, 'material'>, opening: Pick<Opening, 'frame' | 'leaf' | 'glass'>, look: Look, drawn: DrawnLook, unit?: GlassUnit) {
   if (part.material === 'frame') return trimMaterial(opening.frame, look)
   if (part.material === 'leaf') return trimMaterial(opening.leaf, look)
-  if (part.material === 'glass') return siteGlass(fixedMaterial('glass', look), glassOfItem(opening), drawn, look === 'plain')
+  if (part.material === 'glass') return siteGlass(fixedMaterial('glass', look, paneCount(unit)), glassOfItem(opening), drawn, look === 'plain', unit)
+  if (part.material === 'spacer') return fixedMaterial('spacer', look, 1, drawn === 'new' && look === 'plain')
   return fixedMaterial(part.material, look)
 }
 
-/** The brush's name for a box: the frame or the door; brass and glass take no finish. */
+/**
+ * The brush's name for a box: the frame or the door; brass, glass and spacers take no finish. v34: a spacer is left out of
+ * the bounced light's rays, as the glass it stands between is (SPEC v34 rule 11, giSource's UNTRACED).
+ */
 const brushPart = ({ material }: Pick<OpeningPart, 'material'>) =>
-  material === 'frame' ? pickData({ part: 'frame' }) : material === 'leaf' ? pickData({ part: 'door' }) : undefined
+  material === 'frame' ? pickData({ part: 'frame' }) : material === 'leaf' ? pickData({ part: 'door' }) : material === 'spacer' ? UNTRACED_DATA : undefined
+const UNTRACED_DATA = { [UNTRACED]: true }
 
 /** A box part, its texture laid in metres. */
 function PartMesh({ part, material, inert }: { part: OpeningPart; material: MeshStandardMaterial; inert: boolean }) {
   const [x, y, z] = part.size
-  // v16: a shaped part's outline or a mitred part's slant, as a key, so the geometry is made again only when it changes.
-  const shaped = part.outline || part.slant ? JSON.stringify({ outline: part.outline, slant: part.slant }) : null
+  // v16: a shaped part's outline or a mitred part's slant (v34: or a spacer's ring), as a key, so the geometry is made again
+  // only when it changes.
+  const shaped = part.outline || part.slant || part.ring !== undefined ? JSON.stringify({ outline: part.outline, slant: part.slant, ring: part.ring }) : null
   // v21: glass keeps its pattern upright (glassUVs); only its coordinates change.
   const glass = part.material === 'glass'
   const geometry = useMemo(() => {
@@ -182,7 +201,9 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
   const bent = bendsWithWall(opening) && arcOf(wall) !== null
   // Where the frame stands across the wall: its face, and its depth (SPEC v12 rule 12).
   const site = useMemo(() => openingSite(wall, opening), [wall, opening])
-  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site, corner)), [bent, opening, flip, site, corner])
+  // v34: the glass unit drawn; an opening bent along a curve keeps its glass sweep's own thickness (SPEC v34 rule 1).
+  const unit = bent ? undefined : opening.unit
+  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site, corner, unit)), [bent, opening, flip, site, corner, unit])
   const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset, site, flip) : []), [bent, wall, opening, offset, site, flip])
   // Asked only of the selected one: a later change to the house may have left it too high.
   const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
@@ -285,7 +306,7 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
         onPointerUp={releaseDrag}
       >
         {parts.map((part, i) => (
-          <PartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn)} inert={inert} />
+          <PartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn, unit)} inert={inert} />
         ))}
         {bentParts.map((part, i) => (
           <BentPartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn)} inert={inert} />

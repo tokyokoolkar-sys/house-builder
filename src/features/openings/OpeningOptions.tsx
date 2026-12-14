@@ -9,12 +9,16 @@ import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { opposite, outsideSide } from '../walls/thickness'
 import { cornerButtonEnd } from './cornerWindow'
+import { pairFitDepth, pairOf } from './corner'
+import { arcOf, bendsWithWall } from '../walls'
 import { glassOfItem } from '../glass/glassModel'
 import { GlassControls } from '../glass/GlassControls'
 import { editOpening, editOpeningGlass, editOpeningGlazing, editPlacingSpec, makeCornerWindow, placedOf, setOpeningDepth } from './edit'
 import { holdGlass } from './heldGlass'
 import { overLimitText } from './limit'
 import { SpecControls } from './SpecControls'
+import { GlassUnitControls } from './GlassUnitControls'
+import { frameDepth } from './openingModel'
 
 export function OpeningOptions() {
   const spec = useUI((s) => s.openingSpec)
@@ -65,7 +69,15 @@ export function SelectedOpeningOptions() {
   const outside = useHouse((s) => (wall ? outsideSide(s.doc, wall) : null))
   // v16: rect glass or a bare hole next to a corner end can become a corner window (SPEC v16 rule 11).
   const corner = useHouse((s) => (opening ? cornerButtonEnd(s.doc, opening.id) !== null : false))
+  // v34: the depth the glass unit is fitted to: its frame's, or a corner window's shallower half (SPEC v34 rules 4, 10).
+  const fitDepth = useHouse((s) => {
+    if (!opening || !wall || opening.fill !== 'glass') return null
+    const paired = pairOf(s.doc, opening.id)
+    return paired ? pairFitDepth(paired.own, paired.twin) : frameDepth(wall, opening)
+  })
   if (!opening) return null
+  // v34 (SPEC v34 rule 1): an opening bent along a curved wall draws no unit, so its card has no Thickness.
+  const bent = wall ? bendsWithWall(opening) && arcOf(wall) !== null : false
   const fixed = glassFixed(opening)
   return (
     <>
@@ -82,6 +94,8 @@ export function SelectedOpeningOptions() {
       {opening.fill === 'glass' ? (
         <GlassControls key={'glass:' + opening.id} glass={glassOfItem(opening)} onChange={(glass) => editOpeningGlass(opening.id, glass)} />
       ) : null}
+      {/* v34 (SPEC v34 rule 8): the glass's thickness, on the opening's card only. */}
+      {opening.fill === 'glass' && fitDepth !== null && !bent ? <GlassUnitControls key={'unit:' + opening.id} opening={opening} frameDepth={fitDepth} /> : null}
       {/* v25 (SPEC V9): low glass either slides or is fixed; the card shows which it is. */}
       {opening.fill === 'glass' && opening.sill <= STEP_UP ? (
         <OptionGroup label="Opens">

@@ -173,6 +173,12 @@ export interface Glass {
   block?: { w: number; h: number; joint: number }
 }
 export type GlassPattern = 'none' | 'ribs' | 'blocks' | 'hammered'
+/**
+ * v34 (save v21, SPEC v34 rule 2): an opening's glass thickness: a preset, or a custom one-slab thickness in whole
+ * millimetres, 4 to 100. Absent is Thin.
+ */
+export type GlassUnit = { kind: 'thin' | 'single' | 'laminated' | 'double' | 'triple' | 'block' } | { kind: 'custom'; mm: number }
+export type GlassUnitKind = GlassUnit['kind']
 export type GlassTint = 'clear' | 'grey' | 'bronze' | 'green' | 'blue'
 /** What an opening is, apart from where it sits. */
 export interface OpeningSpec {
@@ -201,6 +207,8 @@ export interface Opening extends OpeningSpec {
   glass?: Glass
   /** v25 (save v20, SPEC V5): fixed or sliding glass; absent = sliding, except block glass, which is fixed (glassFixed) */
   glazing?: 'fixed' | 'sliding'
+  /** v34 (save v21, SPEC v34 rule 2): the glass unit's thickness and layers; absent = Thin, one 1 cm pane as before */
+  unit?: GlassUnit
   /** the frame (glass and doors); a bare hole shows none */
   frame: TrimFinish
   /** the door leaf or leaves; kept, unused, while the fill is not a door */
@@ -580,7 +588,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 20 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going
+  version: 21 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

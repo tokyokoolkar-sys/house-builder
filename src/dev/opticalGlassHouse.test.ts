@@ -38,15 +38,20 @@ describe('the optical-glass reference house', () => {
     expect(Object.keys(referenceHouses()).at(-1)).toBe('optical-glass')
   })
 
-  it('is built the same every time, saves and reads back to the same text, and is the file in reference/', () => {
+  it('is built the same every time, saves and reads back to the same text, and is the file in reference/ read back', () => {
     expect(docText(referenceHouses()['optical-glass'], 2)).toBe(docText(doc, 2))
     const parsed = parseDoc(docText(doc, 2))
     if (parsed instanceof Error) throw parsed
     expect(parsed).toEqual(doc)
     // The reader writes its keys in its own order, so the texts are compared as data.
     expect(JSON.parse(docText(parsed, 2))).toEqual(JSON.parse(docText(doc, 2)))
-    const saved = readFileSync(new URL('../../reference/optical-glass.json', import.meta.url), 'utf8')
-    expect(JSON.parse(saved)).toEqual(JSON.parse(docText(doc, 2)))
+    // The file, as it is, is this house saved as version 20 (the save is version 21 since v34).
+    const file = readFileSync(new URL('../../reference/optical-glass.json', import.meta.url), 'utf8')
+    expect(JSON.parse(file)).toEqual({ ...JSON.parse(docText(doc, 2)), version: 20 })
+    // And read, it is this house.
+    const saved = parseDoc(file)
+    if (saved instanceof Error) throw saved
+    expect(JSON.parse(docText(saved, 2))).toEqual(JSON.parse(docText(doc, 2)))
   })
 
   it('stands on its Hiroshima lot with the street on the right', () => {

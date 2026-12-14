@@ -8,7 +8,7 @@ import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { OpeningDepth, OpeningSpec } from '../../core/types'
+import type { GlassUnit, OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcOf, bendsWithWall, openingPlacement } from '../walls'
 import { useOpeningGhost } from './ghostStore'
@@ -19,6 +19,9 @@ import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { centreHeight, ghostDepth, specProblem } from './placement'
 import { fitToWall } from './spec'
 import { useResizePreview } from './resizeStore'
+import { useHeldGlass } from './heldGlass'
+import { useLastUnit } from './lastUnit'
+import { unitToPlace } from './placeOpening'
 
 const VALID_OPACITY = 0.4
 const PART_OPACITY = 0.75
@@ -34,6 +37,8 @@ interface Shown {
   depth?: OpeningDepth
   /** the opening being changed, which must not block its own spot */
   ignoreId?: string
+  /** v34: the glass unit the opening has, or will get when placed (SPEC v34 rule 9) */
+  unit?: GlassUnit
 }
 
 /** What the ghost stands for right now, or null when there is none to draw. */
@@ -45,11 +50,15 @@ function useShown(): Shown | null {
   const placingPreset = useUI((s) => s.openingPreset)
   const placingFlip = useUI((s) => s.openingFlip)
   const placingDepth = useUI((s) => s.openingDepth)
+  // v34: read so the ghost follows the unit a new opening would take (unitToPlace reads them).
+  useHeldGlass((s) => s.unit)
+  useHeldGlass((s) => s.unitFor)
+  useLastUnit((s) => s.unit)
 
   if (resize) {
     const opening = doc.openings[resize.id]
     if (!opening) return null
-    return { wallId: opening.wallId, ...resize.placed, flip: opening.flip, depth: opening.depth, ignoreId: opening.id }
+    return { wallId: opening.wallId, ...resize.placed, flip: opening.flip, depth: opening.depth, ignoreId: opening.id, unit: opening.unit }
   }
   if (!ghost) return null
   const { wallId, offset, movingId } = ghost
@@ -57,12 +66,12 @@ function useShown(): Shown | null {
     // A glass wall rises to the wall's top, as it will be placed.
     const wall = doc.walls[wallId]
     const spec = wall ? fitToWall(doc, wall, placingPreset, placingSpec) : placingSpec
-    return { wallId, offset, spec, flip: placingFlip, depth: placingDepth }
+    return { wallId, offset, spec, flip: placingFlip, depth: placingDepth, unit: unitToPlace(spec.fill) }
   }
   const moving = doc.openings[movingId]
   // A press that has not moved yet is a click: no ghost, the opening stays put.
   if (!moving || moving.offset === offset) return null
-  return { wallId, offset, spec: moving, flip: moving.flip, depth: moving.depth, ignoreId: movingId }
+  return { wallId, offset, spec: moving, flip: moving.flip, depth: moving.depth, ignoreId: movingId, unit: moving.unit }
 }
 
 const tints = new Map<string, MeshBasicMaterial>()
@@ -79,8 +88,8 @@ const tintOnly = (tint: string) => {
 function GhostPart({ part, spec, tint }: { part: OpeningPart; spec: OpeningSpec; tint: string }) {
   const geometry = useMemo(() => partGeometry(part), [part])
   useEffect(() => () => geometry.dispose(), [geometry])
-  // The handles are brass, which takes no finish: they show as the tint alone.
-  const finish = part.material === 'frame' ? DEFAULT_FINISH.frame(spec.style) : DEFAULT_FINISH.leaf()
+  // The handles are brass, which takes no finish: they show as the tint alone. v34: a unit's spacers show as the frame.
+  const finish = part.material === 'frame' || part.material === 'spacer' ? DEFAULT_FINISH.frame(spec.style) : DEFAULT_FINISH.leaf()
   const material = part.material === 'brass' ? tintOnly(tint) : surfaceMaterial('trim', finish, { tint, opacity: PART_OPACITY })
   return <mesh position={partPosition(part)} geometry={geometry} material={material} raycast={noRaycast} />
 }
@@ -109,14 +118,15 @@ export function OpeningGhost() {
   const wall = shown ? doc.walls[shown.wallId] : undefined
   if (!shown || !wall) return null
 
-  const { spec, offset, flip, depth, ignoreId } = shown
+  const { spec, offset, flip, depth, ignoreId, unit } = shown
   const valid = specProblem(doc, wall.id, spec, offset, ignoreId) === null
   const tint = valid ? COLOR_POP : COLOR_INVALID
   const site = openingSite(wall, { depth })
   // The parts that give the spec its look; the rest is the translucent volume.
   const looks = (part: { material: OpeningPart['material'] }) =>
     spec.fill === 'glass' ? part.material !== 'glass' : part.material === 'leaf' || part.material === 'brass'
-  const parts = openingParts(spec, flip, site).filter(looks)
+  // v34: drawn with the unit the opening has or will get, so its bars and spacers are as placed (SPEC v34 rules 5, 6, 9).
+  const parts = openingParts(spec, flip, site, undefined, unit).filter(looks)
 
   // Glass on a curve follows it: the ghost is bent along the arc, in world coordinates.
   const bent = bendsWithWall(spec) && arcOf(wall) !== null

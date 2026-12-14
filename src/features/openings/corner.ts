@@ -4,7 +4,7 @@ import { bottomOf, levelBase } from '../../core/levels'
 import type { HouseDoc, Id, Opening, Side, Vec2, Wall } from '../../core/types'
 import { arcLength, leftNormalAt, tangentAt } from '../walls/arc'
 import type { OpenEnd } from '../walls/footprint'
-import { frameCentre } from './openingModel'
+import { frameCentre, frameDepth } from './openingModel'
 import { cornerEndAt, endOfSpan, endsAtCorners, intoWall, SAME, SLACK, type EndIndex } from './cornerEnd'
 
 export { cornerEndAt, cornerEnds, endOfSpan, endsAtCorners, heldToEnds, intoWall, pullBackFromPlainEnds, type CornerEnd, type EndIndex } from './cornerEnd'
@@ -92,7 +92,16 @@ export interface CornerCut {
   x: number
   z: number
   slope: number
+  /**
+   * v34: the frame depth both halves fit their glass unit to, the smaller of the two, so their layers are the same at
+   * the mitre (SPEC v34 rules 4, 10). Missing, the half's own frame depth.
+   */
+  fitDepth?: number
 }
+
+/** v34: the frame depth a corner pair's glass unit is fitted to: the smaller of the two halves' (SPEC v34 rules 4, 10). */
+export const pairFitDepth = (a: Pick<CornerMember, 'wall' | 'opening'>, b: Pick<CornerMember, 'wall' | 'opening'>): number =>
+  Math.min(frameDepth(a.wall, a.opening), frameDepth(b.wall, b.opening))
 
 /**
  * The mitre of a pair, for `own`: the line where the two frames' planes cross, turned along the corner's inside
@@ -122,7 +131,7 @@ export function cornerCut(own: CornerMember, twin: CornerMember, point: Vec2): C
   const local = (v: Vec2) => ({ x: v.x * along.x + v.z * along.z, z: -(v.x * n.x + v.z * n.z) })
   const m = local({ x: meet.x - centre.x, z: meet.z - centre.z })
   const d = local(bisector)
-  return { at: own.end === 1 ? 1 : -1, x: m.x, z: m.z, slope: d.x / d.z }
+  return { at: own.end === 1 ? 1 : -1, x: m.x, z: m.z, slope: d.x / d.z, fitDepth: pairFitDepth(own, twin) }
 }
 
 /** The corner cut of each paired opening, by id. */
