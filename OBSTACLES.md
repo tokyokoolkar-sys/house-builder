@@ -365,9 +365,9 @@ Measured in dev (built-in pane, RTX 3060, WebGPU), three r187's `LightProbeGrid`
 ## v29 DDGI stage 1 (2026-12-14)
 
 Built by an Opus worker on branch `v29-ddgi` (commit 4991f75, not merged), behind `?ddgi=1`; its report also ran the passes headless on Dawn. Measured by me in dev (built-in pane, RTX 3060), 16x24 grab grid:
-- Sealed v21 box, DDGI's own light only (environment 0, hemisphere 0): +0.5 at the centre, +2.6 near a wall (off: 0.5 / 0). Baked whole-house grid was 15 / 23. Near the wall it is just over the line of 2.
+- Sealed v21 box, DDGI's own light only (environment 0, hemisphere 0): +0.5 at the centre, +2.6 near a wall (off: 0.5 / 0). Baked whole-house grid was 15 / 23. Near the wall it fails the line of 2; re-measure after stage 1b before choosing between tuning and a room mask.
 - Sealed box with the design's reflections-only environment on: 45.5 centre, 24.8 wall. The environment's reflections are not occluded indoors: the sealed room is lit by sky reflections. Needs specular occlusion before the look can pass.
-- v21 box with its openings: inside 142 (today 158, -10%; baked probes 103), outside 192 (today 189).
+- v21 box with its openings: inside 142 (today 158), outside 192 (today 189). Not comparable with the baked 103: 142 includes the unoccluded reflections (worth up to 45 in the sealed room) and the baked figure had none; the outside figure and the pale interior are confounded by the white lawn. The tracer's energy is not yet checked.
 - Tint, floor cells beside the east wall painted red: +10.3 (baked reference +9.2). Passes.
 - 40-room house: 2,916 probes (27x4x27), 64 rays: GPU 2.6 ms on against 1.7 off (+0.9 ms). BVH rebuild after loading the house 105 ms. No errors, `lastError` null.
 - Seen: the 40-room house looks washed out and pale indoors with DDGI on (reflections leak above, plus the worker's note that textured materials such as the lawn count as white).
