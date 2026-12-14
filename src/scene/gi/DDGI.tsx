@@ -7,7 +7,7 @@ import { useEffect, type RefObject } from 'react'
 import type { Camera, Group, Scene } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { useBounceStore } from '../../core/bounce'
-import { onLookChange } from '../../core/look'
+import { currentLook, onLookChange } from '../../core/look'
 import { DDGISystem, type DDGIHook } from './ddgiSystem'
 import { trackInput } from './inputHold'
 
@@ -41,6 +41,9 @@ function systemFor(renderer: WebGPURenderer, scene: Scene): DDGISystem {
   kept = { system, renderer, scene, timer: null }
   return system
 }
+
+/** Whether the stores ask for the probes now: the setting On and the New look drawn (as GIMount mounts this). */
+const wanted = () => useBounceStore.getState().bounce === 'on' && currentLook() === 'new'
 
 /**
  * The view unmounted: the system turns off (v28's picture at once), and is kept for KEEP_MS unless the setting was
@@ -80,16 +83,15 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
       camera: () => getState().camera as Camera,
       inputHeld: input.held,
     })
-    system.setEnabled(true)
-    // Leaving New (Plan, Elevation, Classic) or turning the setting off turns the probes off in the same moment, before
-    // the next frame draws: React unmounts this view a little later, and the materials are repainted for the look at
-    // once (see features/finishes/materials.ts).
-    const stopLook = onLookChange((look) => {
-      if (look !== 'new') system.setEnabled(false)
-    })
-    const stopBounce = useBounceStore.subscribe((state) => {
-      if (state.bounce !== 'on') system.setEnabled(false)
-    })
+    // The system follows the stores, both ways, whatever React does. Leaving New (Plan, Elevation, Classic) or turning
+    // the setting off turns the probes off in the same moment, before the next frame draws: React unmounts this view a
+    // little later, and the materials are repainted for the look at once (see features/finishes/materials.ts). Coming
+    // back before React renders (Off then On, or New, Classic, New, in one task) leaves this view mounted and its
+    // effect as it was, so the store's own change must turn the probes on again.
+    const follow = () => system.setEnabled(wanted())
+    follow()
+    const stopLook = onLookChange(follow)
+    const stopBounce = useBounceStore.subscribe(follow)
     const hook = system.hook()
     const page = window as unknown as HookWindow
     page.__ddgi = hook
