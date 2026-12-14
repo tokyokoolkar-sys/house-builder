@@ -206,6 +206,30 @@ describe('what is fetched', () => {
 })
 
 describe('races', () => {
+  it('a waiter that throws, ahead of a brick material: the brick still gets its photo, one error logged, nothing unhandled', async () => {
+    const net = fakeNetwork()
+    const p = await page()
+    const { photoMaps } = await import('./photo')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      const broken = () => {
+        throw new Error('a broken waiter')
+      }
+      expect(photoMaps('wall', 'brick', 1, broken)).toBeNull()
+      expect(photoMaps('wall', 'brick', 0.5, () => broken())).toBeNull()
+      const brick = p.surfaceMaterial('wall', { kind: 'brick', color: '#a85d42' }) as unknown as Material
+      await net.release()
+      expect(isPhoto(brick)).toBe(true)
+      close(rgb(brick.color), expected('#a85d42', p.gain('wall:brick')))
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
+  })
+
   it('the setting Off while a fetch is in flight: the drawn finish stays when the maps arrive', async () => {
     const net = fakeNetwork()
     const p = await page()

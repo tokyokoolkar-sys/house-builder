@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meanOfPixels } from '../../scene/gi/albedo'
 import { patternFor } from './patterns'
 import { PHOTO_KINDS, photoGain, photoKind } from './photo'
-import { rasterContext } from './rasterCanvas'
+import { rasterContext } from './rasterCanvasTestKit'
 
 interface ManifestAsset {
   family: string
@@ -101,6 +101,7 @@ describe('the photo table', () => {
 function fakeNetwork({ fail }: { fail?: (url: string) => boolean } = {}) {
   const asked: string[] = []
   const pending: (() => void)[] = []
+  const bitmaps: { url: string; close: ReturnType<typeof vi.fn> }[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
@@ -112,10 +113,16 @@ function fakeNetwork({ fail }: { fail?: (url: string) => boolean } = {}) {
   )
   vi.stubGlobal(
     'createImageBitmap',
-    vi.fn(async (blob: { url: string }, options: ImageBitmapOptions) => ({ width: 1024, height: 1024, url: blob.url, options })),
+    vi.fn(async (blob: { url: string }, options: ImageBitmapOptions) => {
+      const made = { width: 1024, height: 1024, url: blob.url, options, close: vi.fn() }
+      bitmaps.push(made)
+      return made
+    }),
   )
   return {
     asked,
+    /** every bitmap decoded, with its close() spy */
+    bitmaps,
     /** answers every request so far, then lets the promises after them run */
     async release() {
       while (pending.length) pending.shift()!()
@@ -170,6 +177,53 @@ describe('the photo loader', () => {
     expect(gable.map.repeat.x).toBeCloseTo(0.5 / 1.5, 9)
     expect(one.map.repeat.x).toBeCloseTo(1 / 1.5, 9)
     expect(photoMaps('roof', 'shingle', 0.5, () => {})).toBe(gable)
+  })
+
+  it("another scale does not bump the shared source's version (WebGL would upload the bitmap again), yet is ready", async () => {
+    const net = fakeNetwork()
+    const { photoMaps } = await import('./photo')
+    photoMaps('roof', 'shingle', 1, () => {})
+    await net.release()
+    const one = photoMaps('roof', 'shingle', 1, () => {})!
+    const before = { map: one.map.source.version, normal: one.normal.source.version, mapOwn: one.map.version }
+    expect(before.map).toBeGreaterThan(0)
+    const gable = photoMaps('roof', 'shingle', 0.5, () => {})!
+    expect(one.map.source.version).toBe(before.map)
+    expect(one.normal.source.version).toBe(before.normal)
+    expect(one.map.version).toBe(before.mapOwn)
+    // Above 0, so neither renderer binds a placeholder for it.
+    expect(gable.map.version).toBeGreaterThan(0)
+    expect(gable.normal.version).toBeGreaterThan(0)
+    // The settings WebGL keys its shared texture on, and the rest that draw it, are the first's.
+    for (const [a, b] of [[gable.map, one.map], [gable.normal, one.normal]]) {
+      for (const field of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'format', 'internalFormat', 'type', 'generateMipmaps', 'premultiplyAlpha', 'flipY', 'unpackAlignment', 'colorSpace', 'mapping', 'channel'] as const) {
+        expect(a[field]).toBe(b[field])
+      }
+    }
+    expect(gable.map.userData).toEqual(one.map.userData)
+    expect(gable.map.userData).not.toBe(one.map.userData)
+    expect(gable.normal.colorSpace).toBe('')
+    expect(gable.map.colorSpace).toBe('srgb')
+  })
+
+  it("when one of a kind's two maps fails, the other's decoded bitmap is closed", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const net = fakeNetwork({ fail: (url) => url.endsWith('brick_nor.jpg') })
+    const { photoMaps, photoLoads } = await import('./photo')
+    photoMaps('wall', 'brick', 1, () => {})
+    await net.release()
+    expect(photoLoads()).toEqual({ 'wall:brick': 'failed' })
+    expect(net.bitmaps.map((b) => b.url.split('/').pop())).toEqual(['brick_diff.jpg'])
+    expect(net.bitmaps[0].close).toHaveBeenCalledTimes(1)
+  })
+
+  it('a kind that arrives whole keeps both bitmaps open', async () => {
+    const net = fakeNetwork()
+    const { photoMaps } = await import('./photo')
+    photoMaps('floor', 'oak', 1, () => {})
+    await net.release()
+    expect(net.bitmaps).toHaveLength(2)
+    for (const b of net.bitmaps) expect(b.close).not.toHaveBeenCalled()
   })
 
   it('nothing is fetched for a kind without photo maps', async () => {

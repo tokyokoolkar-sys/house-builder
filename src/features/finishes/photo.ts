@@ -58,10 +58,16 @@ type Load =
   | { status: 'failed' }
 
 const loads = new Map<string, Load>()
-/** per kind and scale: the first scale made owns the picture, the others are clones that share it (one upload) */
+/**
+ * Per kind and scale: the first scale made owns the picture; the others are Textures on the same TextureSource (see
+ * share). On WebGL, Textures with one source and the same sampler settings share one WebGLTexture, so a kind's bitmap
+ * is uploaded once. On WebGPU each Texture object is its own GPU texture (three r187 renderers/common/Textures.js), so
+ * each scale in use uploads its own copy: at most two per kind today (unit 1, and the gable's SHINGLE_TILE).
+ */
 const textures = new Map<string, PhotoMaps>()
 const firsts = new Map<string, PhotoMaps>()
 let warned = false
+let waiterFailed = false
 
 async function bitmap(url: string, colorSpaceConversion: ColorSpaceConversion): Promise<ImageBitmap> {
   const response = await fetch(url)
@@ -74,15 +80,29 @@ async function bitmap(url: string, colorSpaceConversion: ColorSpaceConversion): 
 function start(key: string, spec: PhotoKind): void {
   const load: Load = { status: 'loading', waiting: new Set() }
   loads.set(key, load)
-  Promise.all([bitmap(`${PHOTO_BASE}${spec.stem}_diff.jpg`, 'default'), bitmap(`${PHOTO_BASE}${spec.stem}_nor.jpg`, 'none')]).then(
+  // allSettled, not all: when one of the two fails, the other may still decode, and its bitmap is closed here.
+  void Promise.allSettled([bitmap(`${PHOTO_BASE}${spec.stem}_diff.jpg`, 'default'), bitmap(`${PHOTO_BASE}${spec.stem}_nor.jpg`, 'none')]).then(
     ([diffuse, normal]) => {
-      loads.set(key, { status: 'ready', diffuse, normal })
-      for (const ready of load.waiting) ready()
-    },
-    (error: unknown) => {
+      if (diffuse.status === 'fulfilled' && normal.status === 'fulfilled') {
+        loads.set(key, { status: 'ready', diffuse: diffuse.value, normal: normal.value })
+        // Each waiter in its own try: one that throws must not keep the maps from the others, nor go unhandled.
+        for (const ready of load.waiting) {
+          try {
+            ready()
+          } catch (error) {
+            if (!waiterFailed) {
+              waiterFailed = true
+              console.error(`Photo textures: a material waiting for ${key} failed to take its maps`, error)
+            }
+          }
+        }
+        return
+      }
+      for (const result of [diffuse, normal]) if (result.status === 'fulfilled') result.value.close()
       loads.set(key, { status: 'failed' })
       if (!warned) {
         warned = true
+        const error = diffuse.status === 'rejected' ? diffuse.reason : (normal as PromiseRejectedResult).reason
         console.warn(`Photo textures: ${key} kept its drawn finish (${String(error)})`)
       }
     },
@@ -99,6 +119,36 @@ function texture(image: ImageBitmap, repeat: number, colorSpace: string): Textur
   t.anisotropy = 8
   t.repeat.set(repeat, repeat)
   t.needsUpdate = true
+  return t
+}
+
+/**
+ * Another scale of a kind's map: a new Texture on the first one's TextureSource, with its sampler settings and
+ * userData. Not Texture.clone(): its copy() sets needsUpdate, which also bumps the shared source's version, and WebGL
+ * then uploads the bitmap a second time. Here only this Texture's own version is set (to the first's, above 0, so
+ * either renderer treats it as ready rather than binding a placeholder); the source's version is left alone.
+ */
+function share(first: Texture, repeat: number): Texture {
+  const t = new Texture()
+  t.source = first.source
+  t.mapping = first.mapping
+  t.channel = first.channel
+  t.wrapS = first.wrapS
+  t.wrapT = first.wrapT
+  t.magFilter = first.magFilter
+  t.minFilter = first.minFilter
+  t.anisotropy = first.anisotropy
+  t.format = first.format
+  t.internalFormat = first.internalFormat
+  t.type = first.type
+  t.generateMipmaps = first.generateMipmaps
+  t.premultiplyAlpha = first.premultiplyAlpha
+  t.flipY = first.flipY
+  t.unpackAlignment = first.unpackAlignment
+  t.colorSpace = first.colorSpace
+  t.userData = JSON.parse(JSON.stringify(first.userData))
+  t.repeat.set(repeat, repeat)
+  t.version = first.version
   return t
 }
 
@@ -125,12 +175,10 @@ export function photoMaps(family: FinishFamily, kind: string, unit: number, onRe
     const first = firsts.get(key)
     const gain = photoGain(spec)
     if (first) {
-      maps = { map: first.map.clone(), normal: first.normal.clone(), gain }
-      maps.map.repeat.set(repeat, repeat)
-      maps.normal.repeat.set(repeat, repeat)
+      maps = { map: share(first.map, repeat), normal: share(first.normal, repeat), gain }
     } else {
       maps = { map: texture(load.diffuse, repeat, SRGBColorSpace), normal: texture(load.normal, repeat, NoColorSpace), gain }
-      // The exact mean for bounced light (albedo.ts); clones copy userData.
+      // The exact mean for bounced light (albedo.ts); share copies userData.
       maps.map.userData.meanLinear = [...spec.meanLinear]
       firsts.set(key, maps)
     }

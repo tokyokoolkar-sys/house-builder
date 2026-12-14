@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { surfaceAlbedo } from '../../scene/gi/albedo'
 import { stubCanvas } from './canvasStub'
 import { patternFor } from './patterns'
-import { rasterContext } from './rasterCanvas'
+import { rasterContext } from './rasterCanvasTestKit'
 
 /** the drawn pattern as albedo.ts reads it: drawn, boxed down to 32 x 32, as 8-bit sRGB */
 function drawnReadTexture(family: 'wall' | 'floor' | 'roof', kind: string): DataTexture {
