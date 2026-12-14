@@ -242,7 +242,7 @@ wax and curtains, not facades.
    Built first as a throwaway test on a real house on the user's machine. **Stop
    and decide here** if it can't hold 20 FPS.
 7. **Raytraced glass.** Accurate reflections and see-through glass, better denoising.
-7a. **Glass thickness** (asked by the user, 2026-12-14). Today every pane is a fixed 1 cm
+7a. **Glass thickness** (asked by the user, 2026-12-14; later, not right after step 7: the user's call). Today every pane is a fixed 1 cm
    box (`GLASS_THICKNESS` in `openingModel.ts`), whatever the glass. Wanted: a thickness per
    window or glass item, with presets (single, double and triple glazing with their gaps,
    laminated, glass block about 8-10 cm), so a pane reads thick at its edge and in section.
