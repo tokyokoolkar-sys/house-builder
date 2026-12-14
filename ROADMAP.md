@@ -242,6 +242,12 @@ wax and curtains, not facades.
    Built first as a throwaway test on a real house on the user's machine. **Stop
    and decide here** if it can't hold 20 FPS.
 7. **Raytraced glass.** Accurate reflections and see-through glass, better denoising.
+7a. **Glass thickness** (asked by the user, 2026-12-14). Today every pane is a fixed 1 cm
+   box (`GLASS_THICKNESS` in `openingModel.ts`), whatever the glass. Wanted: a thickness per
+   window or glass item, with presets (single, double and triple glazing with their gaps,
+   laminated, glass block about 8-10 cm), so a pane reads thick at its edge and in section.
+   Refraction through the thickness ties in with step 7. A save-format field, so old saves
+   load at today's 1 cm; grill the details first.
 8. **Later, maybe.** Caustics (measured 2026-12-14, not built: not visible at default glass sizes with the real sun; larger ribs or floor near the pane probably would be, see DECISIONS "v30 caustics"), subsurface scattering, a photo mode with full
    path tracing for still images.
 
