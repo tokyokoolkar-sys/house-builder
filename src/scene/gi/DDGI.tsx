@@ -9,6 +9,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { useBounceStore } from '../../core/bounce'
 import { onLookChange } from '../../core/look'
 import { DDGISystem, type DDGIHook } from './ddgiSystem'
+import { trackInput } from './inputHold'
 
 type HookWindow = { __ddgi?: DDGIHook }
 
@@ -62,51 +63,6 @@ function letGo(system: DDGISystem) {
     kept = null
     system.disposeOnceOff()
   }, KEEP_MS)
-}
-
-/**
- * Whether a pointer is pressed or a key is repeating: an edit then may be a drag, so the probes wait for the scene to
- * settle before rebuilding (see DDGISystem.checkScene). Listened for on the window, in the capture phase, so the
- * tools' own handlers cannot hide it.
- */
-function trackInput(): { held: () => boolean; stop: () => void } {
-  let pointers = 0
-  let repeating = false
-  const down = () => {
-    pointers++
-  }
-  const up = () => {
-    pointers = Math.max(0, pointers - 1)
-  }
-  const key = (event: KeyboardEvent) => {
-    repeating = event.repeat
-  }
-  const keyUp = () => {
-    repeating = false
-  }
-  // A pointer released outside the window (or a lost tab) sends no pointerup.
-  const clear = () => {
-    pointers = 0
-    repeating = false
-  }
-  const options = { capture: true }
-  window.addEventListener('pointerdown', down, options)
-  window.addEventListener('pointerup', up, options)
-  window.addEventListener('pointercancel', up, options)
-  window.addEventListener('keydown', key, options)
-  window.addEventListener('keyup', keyUp, options)
-  window.addEventListener('blur', clear)
-  return {
-    held: () => pointers > 0 || repeating,
-    stop: () => {
-      window.removeEventListener('pointerdown', down, options)
-      window.removeEventListener('pointerup', up, options)
-      window.removeEventListener('pointercancel', up, options)
-      window.removeEventListener('keydown', key, options)
-      window.removeEventListener('keyup', keyUp, options)
-      window.removeEventListener('blur', clear)
-    },
-  }
 }
 
 export function DDGI({ content }: { content: RefObject<Group | null> }) {

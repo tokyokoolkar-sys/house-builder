@@ -9,7 +9,7 @@ import type { Id } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { houseView } from '../../core/view'
 import { fixtureIntensity, LIGHT_COLOR } from '../../features/furniture/lights'
-import { assignLights, shownFixtures, type Assignment } from './lightAssign'
+import { assignLights, shownFixtures, type Assignment, type Fixture } from './lightAssign'
 
 /** how many point lights New has for the fixtures, always */
 export const LIGHT_POOL = 8
@@ -18,6 +18,13 @@ const ASSIGN_INTERVAL = 0.25
 /** how far a fixture's light reaches, metres, and how it falls off (physical) */
 const LIGHT_DISTANCE = 6
 const LIGHT_DECAY = 2
+/**
+ * v29: the userData key LightPool sets on each pool light at every ranking: true when the ranking moved it from one
+ * fixture to another only because the view moved (the shown fixtures are the ones the last ranking had), false
+ * otherwise. The bounced light (DDGI) takes such a move as a slow change, not as a lamp switched on or off: walking
+ * through a house with more than LIGHT_POOL fixtures swaps lights at the pool's far edge every second or so.
+ */
+export const REASSIGNED_BY_VIEW = 'reassignedByView'
 
 const SLOTS = Array.from({ length: LIGHT_POOL }, (_, i) => i)
 const EMPTY: Assignment = SLOTS.map(() => null)
@@ -32,6 +39,8 @@ export function LightPool() {
   const slots = useRef<Assignment>(EMPTY)
   // Seconds since the last ranking; Infinity re-ranks on the next frame.
   const since = useRef(Infinity)
+  // The fixtures the last ranking had: the same ones again means only the focus can have moved a light.
+  const ranked = useRef<readonly Fixture[] | null>(null)
   useEffect(() => {
     since.current = Infinity
   }, [fixtures, cutaway])
@@ -43,12 +52,16 @@ export function LightPool() {
     // The walker's eyes in Walk (the camera is there), else the orbit's centre.
     const target = (state.controls as unknown as { target?: Vector3 } | null)?.target
     const focus = useUI.getState().cameraMode === 'walk' || !target ? state.camera.position : target
-    const next = assignLights(fixtures, focus, slots.current, LIGHT_POOL)
+    const previous = slots.current
+    const next = assignLights(fixtures, focus, previous, LIGHT_POOL)
+    const byView = ranked.current === fixtures
+    ranked.current = fixtures
     slots.current = next
     const byId = new Map<Id, (typeof fixtures)[number]>(fixtures.map((f) => [f.id, f]))
     for (const i of SLOTS) {
       const light = lights.current[i]
       if (!light) continue
+      light.userData[REASSIGNED_BY_VIEW] = byView && previous[i] !== null && next[i] !== null && previous[i] !== next[i]
       const fixture = next[i] === null ? undefined : byId.get(next[i])
       if (!fixture) {
         light.intensity = 0

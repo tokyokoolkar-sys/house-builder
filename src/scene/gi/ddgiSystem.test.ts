@@ -1,7 +1,8 @@
 // The dev hook (window.__ddgi) takes only usable numbers: a NaN, an infinity, zero or a negative is ignored (a sky
 // intensity of 0 is allowed).
-import { PointLight, Scene, Vector3 } from 'three'
+import { Box3, PointLight, Scene, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
+import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { DDGISystem } from './ddgiSystem'
 
 const stubRenderer = () => ({ library: { materialNodes: new Map() }, compute() {} })
@@ -77,6 +78,117 @@ describe('the lamps', () => {
     expect(times()).toMatchObject({ edited: system.tauFast, fast: true })
     s.clock = 11.7
     expect(times().fast).toBe(false)
+    system.dispose()
+  })
+  it('a walk that makes the pool re-rank (a swap every 0.5 to 1 s for 10 s) opens no lamp window, and the trace still sees each swap', () => {
+    const scene = new Scene()
+    // Eight pool lights, 4 m apart along x, as LightPool lights the eight fixtures nearest the walker.
+    const pool = Array.from({ length: 8 }, (_, i) => {
+      const light = new PointLight(0xffffff, 2, 6, 2)
+      light.position.set(i * 4, 1, 0)
+      scene.add(light)
+      return light
+    })
+    scene.updateMatrixWorld()
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
+    const s = system as unknown as { clock: number; fastStart: number; fastRegion: Box3; blendTimes(): { fast: boolean }; lamps: { array: Float32Array } }
+    system.setEnabled(true)
+    s.clock = 5
+    system.frame()
+    // The lamps came: one window, everywhere they reach. Let it close.
+    expect(s.blendTimes().fast).toBe(true)
+    s.clock = 10
+    expect(s.blendTimes().fast).toBe(false)
+    const resets = system.resets
+    // Walking along +x: the pool's farthest light (the lowest x) goes to a fixture 4 m past the nearest one.
+    const gaps = [0.5, 0.75, 1, 0.6, 0.9, 0.55, 0.8, 1, 0.65, 0.7, 0.95, 0.5, 0.85, 0.6]
+    let next = s.clock + gaps[0]
+    let swaps = 0
+    let fastFor = 0
+    const end = s.clock + 10
+    let ahead = 7 * 4
+    for (let frame = 0; s.clock < end; frame++) {
+      for (const light of pool) light.userData[REASSIGNED_BY_VIEW] = false
+      if (s.clock >= next) {
+        const farthest = pool.reduce((a, b) => (a.position.x < b.position.x ? a : b))
+        ahead += 4
+        farthest.position.x = ahead
+        farthest.updateMatrixWorld()
+        farthest.userData[REASSIGNED_BY_VIEW] = true
+        swaps++
+        next += gaps[swaps % gaps.length]
+      }
+      system.frame()
+      if (s.blendTimes().fast) fastFor += 0.05
+      s.clock += 0.05
+    }
+    expect(swaps).toBeGreaterThanOrEqual(10)
+    expect(system.lampSwaps).toBe(swaps)
+    // No quick window and no 4x rays at all from the swaps, so no region to grow.
+    expect(fastFor).toBe(0)
+    expect(system.resets).toBe(resets)
+    // The trace has the lights where the pool put them.
+    const xs = Array.from({ length: 8 }, (_, i) => s.lamps.array[i * 8]).sort((a, b) => a - b)
+    expect(xs).toEqual(pool.map((light) => light.position.x).sort((a, b) => a - b))
+    expect(system.hook().lamps).toBe(8)
+    system.dispose()
+  })
+
+  it('during the walk, a lamp switched off (even one the pool just swapped) still opens its window round it alone', () => {
+    const scene = new Scene()
+    const pool = Array.from({ length: 8 }, (_, i) => {
+      const light = new PointLight(0xffffff, 2, 6, 2)
+      light.position.set(i * 4, 1, 0)
+      scene.add(light)
+      return light
+    })
+    scene.updateMatrixWorld()
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
+    const s = system as unknown as { clock: number; fastStart: number; fastRegion: Box3; blendTimes(): { fast: boolean; edited: number } }
+    system.setEnabled(true)
+    s.clock = 5
+    system.frame()
+    s.clock = 10
+    // A swap: the light at x 0 goes to x 40.
+    pool[0].position.x = 40
+    pool[0].updateMatrixWorld()
+    pool[0].userData[REASSIGNED_BY_VIEW] = true
+    system.frame()
+    expect(s.blendTimes().fast).toBe(false)
+    // The same light switched off before the pool's next ranking (its flag still set): a real lamp step.
+    s.clock = 10.1
+    pool[0].intensity = 0
+    system.frame()
+    expect(s.fastStart).toBe(10.1)
+    expect(s.blendTimes()).toMatchObject({ fast: true, edited: system.tauFast })
+    expect(s.fastRegion.min.toArray()).toEqual([34, -5, -6])
+    expect(s.fastRegion.max.toArray()).toEqual([46, 7, 6])
+    // Another swap inside the open window neither re-arms it nor grows its region.
+    s.clock = 11
+    pool[1].position.x = 44
+    pool[1].updateMatrixWorld()
+    pool[1].userData[REASSIGNED_BY_VIEW] = true
+    system.frame()
+    expect(s.fastStart).toBe(10.1)
+    expect(s.fastRegion.max.toArray()).toEqual([46, 7, 6])
+    s.clock = 11.75
+    expect(s.blendTimes().fast).toBe(false)
+    // A light moved without the flag (a fixture dragged by an edit) is a lamp step, as before.
+    pool[2].userData[REASSIGNED_BY_VIEW] = false
+    pool[2].position.x = 9
+    pool[2].updateMatrixWorld()
+    system.frame()
+    expect(s.fastStart).toBe(11.75)
+    expect(s.fastRegion.min.x).toBeCloseTo(2)
+    expect(s.fastRegion.max.x).toBeCloseTo(15)
+    // A light the scene no longer has went: a window round where it was.
+    s.clock = 14
+    scene.remove(pool[3])
+    ;(system as unknown as { lampLights: PointLight[] }).lampLights = pool.filter((light) => light !== pool[3])
+    system.frame()
+    expect(s.fastStart).toBe(14)
+    expect(s.fastRegion.min.x).toBeCloseTo(6)
+    expect(s.fastRegion.max.x).toBeCloseTo(18)
     system.dispose()
   })
 })

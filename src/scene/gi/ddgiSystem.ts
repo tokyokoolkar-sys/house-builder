@@ -51,6 +51,7 @@ import {
 } from 'three-mesh-bvh/src/webgpu/utils/packBVHBufferUtils.js'
 import { BVH_STACK_DEPTH, BVHComputeData, bvhNodeStruct, objectRecordStruct } from 'three-mesh-bvh/webgpu'
 import { surfaceAlbedo } from './albedo'
+import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { houseBounds } from '../sky/sunLight'
 import {
   blendKernel,
@@ -82,7 +83,8 @@ import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
  *   and the quick tau made it shimmer (0.57 against 0.34 without DDGI, measured in the browser). A big step (past
  *   SUN_JUMP_DEGREES or SUN_JUMP_CHANGE: the slider moved far at once, the sun going) takes TAU_JUMP_S and catches
  *   up at once; a drag catches up once its small steps stop for SUN_PAUSE_S (see SUN_CATCH_UP_MS). A lamp turned on
- *   or off, moved or changed is taken as an edit round it (see followLamps).
+ *   or off, moved or changed takes a quick window round it (LAMP_WINDOW_MS); a pool light the view moved to another
+ *   fixture does not (see followLamps).
  * - otherwise TAU_SLOW_S, for the idle shimmer: at 1 s it is a third of stage 1b's at 120 FPS.
  */
 const TAU_FAST_S = 0.03
@@ -250,6 +252,8 @@ export interface DDGIHook {
   setFastRayFactor(factor: number): void
   /** the lamps (lit point lights) the rays' hits were lit by last frame */
   readonly lamps: number
+  /** frames in which the light pool moved a light to another fixture because the view moved */
+  readonly lampSwaps: number
   /** the lit materials have been compiled with the probes for the scene's lights (the switch waits for it) */
   readonly compiled: boolean
   /** how long the last compile ahead took (ms) */
@@ -647,40 +651,28 @@ function writeSurface(target: Float32Array, at: number, object: Object3D, instan
   target[at * 4 + 3] = sides
 }
 
+/** two lamps (8 floats each: position, distance, colour times intensity, decay) the same within the reset tolerances */
+function sameLamp(now: Float32Array | null, before: Float32Array | null): boolean {
+  if (!now || !before) return now === before
+  for (let k = 0; k < 8; k++) {
+    const tolerance = k < 3 ? LAMP_RESET_MOVE : Math.abs(before[k]) * LAMP_RESET_CHANGE
+    if (Math.abs(now[k] - before[k]) > tolerance) return false
+  }
+  return true
+}
+
 /**
- * Where a change of the lamps lights the house differently: round each lamp (8 floats: position, distance, colour
- * times intensity, decay) that came, went, moved or changed, as far as its light reaches. A lamp of unlimited reach
- * (distance 0) changes it everywhere.
+ * Where a lamp lights the house: round it as far as its light reaches, added to `region`. A lamp of unlimited reach
+ * (distance 0) lights it everywhere.
  */
-function lampRegion(now: Float32Array, count: number, before: Float32Array, beforeCount: number): Box3 {
-  const same = (a: Float32Array, i: number, b: Float32Array, j: number) => {
-    for (let k = 0; k < 8; k++) {
-      const tolerance = k < 3 ? LAMP_RESET_MOVE : Math.abs(b[j * 8 + k]) * LAMP_RESET_CHANGE
-      if (Math.abs(a[i * 8 + k] - b[j * 8 + k]) > tolerance) return false
-    }
-    return true
+function addLampRegion(region: Box3, lamp: Float32Array) {
+  const reach = lamp[3]
+  if (!(reach > 0)) {
+    region.copy(EVERYWHERE)
+    return
   }
-  const region = new Box3()
-  const add = (lamps: Float32Array, i: number) => {
-    const reach = lamps[i * 8 + 3]
-    if (!(reach > 0)) {
-      region.copy(EVERYWHERE)
-      return
-    }
-    const lamp = new Box3().setFromCenterAndSize(new Vector3(lamps[i * 8], lamps[i * 8 + 1], lamps[i * 8 + 2]), new Vector3(1, 1, 1).multiplyScalar(2 * reach))
-    region.union(lamp)
-  }
-  for (let i = 0; i < count; i++) {
-    let found = false
-    for (let j = 0; j < beforeCount && !found; j++) found = same(now, i, before, j)
-    if (!found) add(now, i)
-  }
-  for (let j = 0; j < beforeCount; j++) {
-    let found = false
-    for (let i = 0; i < count && !found; i++) found = same(now, i, before, j)
-    if (!found) add(before, j)
-  }
-  return region.isEmpty() ? EVERYWHERE.clone() : region
+  _a.set(lamp[0], lamp[1], lamp[2])
+  region.union(_box.setFromCenterAndSize(_a, _b.setScalar(2 * reach)))
 }
 
 /** Whose a fast window is (see DDGISystem.reset), and which of two open together is kept. */
@@ -873,6 +865,8 @@ export class DDGISystem {
   fastRayFactor = FAST_RAY_FACTOR
   /** the lamps the trace lit its hits with this frame */
   lampCount = 0
+  /** frames in which LightPool moved a light to another fixture because the view moved (see followLamps) */
+  lampSwaps = 0
   /** the lit materials' shaders with the probes have been compiled ahead for this turning on (see compileAhead) */
   compiled = false
   /** how long the last compile ahead took (ms) */
@@ -921,8 +915,11 @@ export class DDGISystem {
   private lastSunRadiance = new Vector3(-1, -1, -1)
   private lastRotation = ''
   private lampLights: PointLight[] = []
-  private readonly lastLamps = new Float32Array(MAX_LAMPS * 8)
-  private lastLampCount = 0
+  /** each pool light's lamp as the trace last had it (see sameLamp), while it is lit */
+  private readonly lampsBefore = new Map<PointLight, Float32Array>()
+  private readonly lampsSeen = new Set<PointLight>()
+  /** where this frame's lamp changes light the house (followLamps) */
+  private readonly lampChange = new Box3()
   private readonly fills = new Map<HemisphereLight, number>()
   private sources: Required<DDGISources>
   /** where turning on or off has got to (see advanceSwitch and leave) */
@@ -1634,44 +1631,68 @@ export class DDGISystem {
   }
 
   /**
-   * The lamps: LightPool's point lights, at most MAX_LAMPS, written for the trace each frame (only those lit). A lamp
-   * turning on or off, moving or changing is a light step.
+   * The lamps: LightPool's point lights, at most MAX_LAMPS, written for the trace each frame (only those lit). Each
+   * light is followed by itself:
+   * - one turning on or off, moving or changing (a fixture switched, added, removed, hidden or edited) opens a lamp
+   *   window round where its light was and is (see LAMP_WINDOW_MS);
+   * - one LightPool moved to another fixture only because the view moved (REASSIGNED_BY_VIEW: a walk through a house
+   *   with more than its LIGHT_POOL fixtures swaps the pool's farthest lights every second or so) is a slow step: the
+   *   trace sees it at once and the probes follow on the resting blend and rays. Each such swap opening a 1.6 s window
+   *   of quick blend and 4x rays kept one open for as long as the walk, over a region grown by every swap (132 m wide
+   *   after 10 s in the review's test). The swaps are the farthest of the eight, where the probes' lag shows least.
    */
   private followLamps() {
     const data = this.lamps.array as Float32Array
+    const region = this.lampChange.makeEmpty()
     let count = 0
+    let swapped = false
     for (const light of this.lampLights) {
-      if (count >= MAX_LAMPS) break
-      if (!light.parent || !light.visible || light.intensity <= 0) continue
-      light.getWorldPosition(_a)
-      const at = count * 8
-      data[at] = _a.x
-      data[at + 1] = _a.y
-      data[at + 2] = _a.z
-      data[at + 3] = light.distance
-      data[at + 4] = light.color.r * light.intensity
-      data[at + 5] = light.color.g * light.intensity
-      data[at + 6] = light.color.b * light.intensity
-      data[at + 7] = light.decay
-      count++
+      let now: Float32Array | null = null
+      if (count < MAX_LAMPS && light.parent && light.visible && light.intensity > 0) {
+        light.getWorldPosition(_a)
+        const at = count * 8
+        data[at] = _a.x
+        data[at + 1] = _a.y
+        data[at + 2] = _a.z
+        data[at + 3] = light.distance
+        data[at + 4] = light.color.r * light.intensity
+        data[at + 5] = light.color.g * light.intensity
+        data[at + 6] = light.color.b * light.intensity
+        data[at + 7] = light.decay
+        now = data.subarray(at, at + 8)
+        count++
+      }
+      this.lampsSeen.add(light)
+      const before = this.lampsBefore.get(light) ?? null
+      if (sameLamp(now, before)) continue
+      // Lit before and after, and the pool says the view moved it: no window. Turned off or on is always one, even
+      // just after a swap (the flag stays until the pool's next ranking).
+      if (now && before && light.userData[REASSIGNED_BY_VIEW] === true) swapped = true
+      else {
+        if (before) addLampRegion(region, before)
+        if (now) addLampRegion(region, now)
+      }
+      if (!now) this.lampsBefore.delete(light)
+      else if (before) before.set(now)
+      else this.lampsBefore.set(light, now.slice())
     }
-    let changed = count !== this.lastLampCount
-    const last = this.lastLamps
-    for (let i = 0; i < count * 8 && !changed; i++) {
-      const tolerance = i % 8 < 3 ? LAMP_RESET_MOVE : Math.abs(last[i]) * LAMP_RESET_CHANGE
-      if (Math.abs(data[i] - last[i]) > tolerance) changed = true
+    // A lamp the scene no longer has (unmounted, or under a hidden parent) went.
+    for (const [light, before] of this.lampsBefore) {
+      if (this.lampsSeen.has(light)) continue
+      addLampRegion(region, before)
+      this.lampsBefore.delete(light)
     }
+    this.lampsSeen.clear()
+    const lit = count !== this.lampCount
     this.lampCount = count
     this.uniforms.lampCount.value = count
-    if (!changed) return
-    const region = lampRegion(data, count, last, this.lastLampCount)
-    last.set(data)
-    this.lastLampCount = count
-    this.lamps.needsUpdate = true
+    const opened = !region.isEmpty()
+    if (opened || swapped || lit) this.lamps.needsUpdate = true
     // Like an edit, round what changed: a lamp turned off in a room is the room going dark, whose last light drains
     // through its bounces only on the quick blend (on the jump blend, all five lamps of a room off had not settled
     // after 10 s in the browser; one lamp took 2.6-3 s).
-    this.reset(region, 'lamp')
+    if (opened) this.reset(region, 'lamp')
+    if (swapped) this.lampSwaps++
   }
 
   /**
@@ -2022,6 +2043,9 @@ export class DDGISystem {
       },
       get lamps() {
         return system.lampCount
+      },
+      get lampSwaps() {
+        return system.lampSwaps
       },
       get compiled() {
         return system.compiled
