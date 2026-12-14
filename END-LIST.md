@@ -13,6 +13,8 @@
 
 7. **Photo textures brightness.** Photo brick, oak and shingle are scaled to look as bright as the drawn finishes, so the switch does not re-light the house. The alternative is the finish's true colour, which reads 10-27% brighter. Thumbnails and finish cards stay drawn. (SPEC "v31".)
 
+8. **Filtered drawn normal maps.** To fix a WebGPU bug with photo textures, New's drawn bump maps are now smoothed for everyone. Mortar lines on a wall seen at a grazing angle read about 1.5% softer, and are steadier into the distance; nothing else measurably changes. Classic is untouched. (DECISIONS "v31 photo textures".)
+
 ## Known misses and rough edges
 
 - Closing a room's openings settles in 1.01-1.05 s with bounced light, about 50 ms over the 1 s line.
@@ -21,3 +23,5 @@
 - With bounced light On, a lamp's quick update follows a dragged fixture without a cap on its region.
 - Dev only: a hot reload while bounced light is switching can leave a stale material class until a page reload; a compile that never settles keeps its copies.
 - A full test run once failed with its output cut off; every rerun since passed. Watch for a timing test.
+- Photo textures: Off keeps the loaded maps in memory for the page; stairs, membrane, lawn, water and glass stay drawn; ghosts and the selection glow show the photo; the brick's blue albedo sits at 1.98% against the 2% line.
+- Bounced light On after load, 40-room house, photo On: one fix-round run showed one frame of 55-60 ms in 7 of 10 switches; my re-run on the merged build gave a worst of 38.6 ms with photo On and 38.4 ms with it Off, nothing over 50. Treat it as machine noise until seen again.
