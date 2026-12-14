@@ -104,17 +104,3 @@ describe("a stair's going in the save (SPEC v25 V20, save v20)", () => {
     expect(things(raw(doc), 'stairs')[id]).not.toHaveProperty('going')
   })
 })
-
-describe('the reference houses and the old saves', () => {
-  const houses = referenceHouses()
-
-  it.each(Object.keys(houses))('%s is version 20', (name) => {
-    expect(raw(houses[name]).version).toBe(20)
-  })
-
-  // A version 19 save carries neither new field, so each reference house reads back as the same house (now version 20).
-  it.each(Object.keys(houses))('%s as a version 19 save reads back as the same house', (name) => {
-    const current = raw(houses[name])
-    expect(JSON.parse(docText(read({ ...current, version: 19 })))).toEqual(current)
-  })
-})

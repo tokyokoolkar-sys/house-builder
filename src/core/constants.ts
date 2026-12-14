@@ -3,6 +3,7 @@ import type {
   Glass,
   GlassPattern,
   GlassTint,
+  GlassUnitKind,
   Site,
   CutawayMode,
   DormerStyle,
@@ -229,6 +230,11 @@ export const PANE_MIN_WIDTH = 0.07
 /** v21 (save v16): glass in an opening or a railing (SPEC v21 rule 3); a save with none reads as DEFAULT_GLASS */
 export const GLASS_PATTERNS: readonly GlassPattern[] = ['none', 'ribs', 'blocks', 'hammered']
 export const GLASS_TINTS: readonly GlassTint[] = ['clear', 'grey', 'bronze', 'green', 'blue']
+/** v34 (save v21, SPEC v34 rule 2): the glass thicknesses an opening may have, thinnest preset first */
+export const GLASS_UNIT_KINDS: readonly GlassUnitKind[] = ['thin', 'single', 'laminated', 'double', 'triple', 'block', 'custom']
+/** v34: a custom glass unit's thickness, whole millimetres */
+export const GLASS_UNIT_MM_MIN = 4
+export const GLASS_UNIT_MM_MAX = 100
 /** metres: a rib's width or a block's size */
 export const GLASS_SIZE_MIN = 0.005
 export const GLASS_SIZE_MAX = 0.4

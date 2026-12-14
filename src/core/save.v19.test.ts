@@ -163,6 +163,6 @@ describe('the reference houses and the old saves', () => {
   it.each(Object.keys(houses).filter((name) => name !== 'optical-glass'))('%s as a version 18 save reads back apart from the version', (name) => {
     const old = JSON.parse(docText(houses[name])) as Raw
     const v18 = { ...old, version: 18 }
-    expect(JSON.parse(docText(read(v18)))).toEqual({ ...old, version: 20 })
+    expect(JSON.parse(docText(read(v18)))).toEqual({ ...old, version: 21 })
   })
 })

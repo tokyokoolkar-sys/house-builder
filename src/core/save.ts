@@ -27,6 +27,9 @@ import {
   GLASS_FLOOR_KINDS,
   GLASS_JOINT_MAX,
   GLASS_TINTS,
+  GLASS_UNIT_KINDS,
+  GLASS_UNIT_MM_MAX,
+  GLASS_UNIT_MM_MIN,
   LATITUDE_MAX,
   LEVEL_GAP_MIN,
   PLATFORM_HEIGHT_MAX,
@@ -125,6 +128,7 @@ import type {
   HouseDoc,
   Id,
   Glass,
+  GlassUnit,
   Level,
   Lot,
   Opening,
@@ -1116,6 +1120,20 @@ function blockOf(value: unknown, path: string): Glass['block'] {
 const pulledIn = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 /**
+ * v34 (save v21, SPEC v34 rule 2): an opening's glass unit. An unknown kind or anything but an object is refused; a
+ * custom unit's `mm` must be a number, rounded to whole millimetres and pulled into GLASS_UNIT_MM_MIN..MAX. A preset
+ * keeps only its kind. Absent stays absent.
+ */
+function glassUnitOf(value: unknown, path: string): GlassUnit | undefined {
+  return optional(value, (v) => {
+    const f = object(v, path)
+    const kind = oneOf(f.kind, GLASS_UNIT_KINDS, `${path}.kind`)
+    if (kind !== 'custom') return { kind }
+    return { kind, mm: pulledIn(Math.round(number(f.mm, `${path}.mm`)), GLASS_UNIT_MM_MIN, GLASS_UNIT_MM_MAX) }
+  })
+}
+
+/**
  * v21 (save v16): the site; absent (and before v16) the placeholder site. Latitude is held to ±LATITUDE_MAX, and north
  * is turned into [0, 360) as any bearing is.
  */
@@ -1171,6 +1189,7 @@ function customColors(value: unknown): string[] {
  * Since v17 (SPEC v22) rooms may have names; older houses have none.
  * Since v18 (SPEC v23) the site may have a street context; older houses have none.
  * Since v20 (SPEC v25) an opening may be fixed or sliding glass, and a stair may have a going; older ones have neither.
+ * Since v21 (SPEC v34) an opening may have a glass unit; older ones have Thin glass.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -1195,9 +1214,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 17 &&
     version !== 18 &&
     version !== 19 &&
-    version !== 20
+    version !== 20 &&
+    version !== 21
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 or 20')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 or 21')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1234,6 +1254,8 @@ function readDoc(value: unknown): HouseDoc {
       ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`, version) }) : {}),
       // v25 (save v20, SPEC V5): fixed or sliding glass; read from v20 only.
       ...(version >= 20 ? defined({ glazing: optional(f.glazing, (v) => oneOf(v, GLAZINGS, `${path}.glazing`)) }) : {}),
+      // v34 (save v21, SPEC v34 rule 2): the glass unit; read from v21 only.
+      ...(version >= 21 ? defined({ unit: glassUnitOf(f.unit, `${path}.unit`) }) : {}),
       ...shownFlags(f, path, version),
     }
   })
@@ -1248,7 +1270,7 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 20,
+    version: 21,
     levels: docLevels,
     site: savedSite,
     walls,
