@@ -5,6 +5,7 @@ import { useProjects } from '../core/projects'
 import { exportDoc, importFile } from '../core/save'
 import { useBounce, useBounceStore } from '../core/bounce'
 import { otherLook, useLook, useLookStore } from '../core/look'
+import { usePhoto, usePhotoStore } from '../core/photo'
 import { useHouse } from '../core/store'
 import { commitSite, DAYS_IN_YEAR, dayLabel, HOUR_STEP, hourLabel, useSunSettings, type SiteField } from '../core/sunSettings'
 import { LATITUDE_MAX } from '../core/constants'
@@ -217,6 +218,7 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
             <SiteInput field="latitude" label="Latitude" min={-LATITUDE_MAX} max={LATITUDE_MAX} />
       <SiteInput field="north" label="North" />
       {rendererChoice() === 'webgpu' && <BounceRow />}
+      <PhotoRow />
     </section>
   )
 }
@@ -226,13 +228,32 @@ function BounceRow() {
   const bounce = useBounce()
   const { setBounce } = useBounceStore.getState()
   return (
-    <div className="popover-row">
+    <div className="popover-row setting-row">
       <span>Bounced light</span>
       <div className="option-row">
         <OptionButton selected={bounce === 'off'} onClick={() => setBounce('off')}>
           Off
         </OptionButton>
         <OptionButton selected={bounce === 'on'} onClick={() => setBounce('on')}>
+          On
+        </OptionButton>
+      </div>
+    </div>
+  )
+}
+
+/** v31's photo textures (Poly Haven maps on brick, oak and shingle), which both renderers draw. */
+function PhotoRow() {
+  const photo = usePhoto()
+  const { setPhoto } = usePhotoStore.getState()
+  return (
+    <div className="popover-row setting-row">
+      <span>Photo textures</span>
+      <div className="option-row">
+        <OptionButton selected={photo === 'off'} onClick={() => setPhoto('off')}>
+          Off
+        </OptionButton>
+        <OptionButton selected={photo === 'on'} onClick={() => setPhoto('on')}>
           On
         </OptionButton>
       </div>

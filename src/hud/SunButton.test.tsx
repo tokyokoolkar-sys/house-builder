@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useLookStore } from '../core/look'
+import { usePhotoStore } from '../core/photo'
 import { useHouse } from '../core/store'
 import { useSunSettings } from '../core/sunSettings'
 import { useUI } from '../core/ui'
@@ -10,7 +11,7 @@ import { SunButton, SunPopover } from './ActionCluster'
 
 /** A server render reads each store's first state, so the current one is poured into it for the render. */
 function html(element: ReactElement): string {
-  const stores = [useUI, useHouse, useLookStore, useSunSettings] as const
+  const stores = [useUI, useHouse, useLookStore, useSunSettings, usePhotoStore] as const
   const restore = stores.map((store) => {
     const first = store.getInitialState() as object
     const saved = { ...first }
@@ -53,5 +54,15 @@ describe('the Sun popover', () => {
     expect(markup).toMatch(/aria-label="Day of the year" min="1" max="365" step="1"/)
     expect(markup).toMatch(/aria-label="Latitude" min="-66" max="66" value="35"/)
     expect(markup).toMatch(/aria-label="North" value="0"/)
+  })
+
+  it('has the Photo textures setting, Off by default, on either renderer (the tests draw WebGL, with no Bounced light row)', () => {
+    usePhotoStore.setState({ photo: 'off' })
+    const markup = html(<SunPopover onClose={() => {}} />)
+    expect(markup).not.toContain('Bounced light')
+    const row = /<div class="popover-row setting-row"><span>Photo textures<\/span>(.*?)<\/div><\/div>/.exec(markup)?.[1] ?? ''
+    expect(row).toMatch(/aria-pressed="true"[^>]*>Off</)
+    usePhotoStore.setState({ photo: 'on' })
+    expect(html(<SunPopover onClose={() => {}} />)).toMatch(/aria-pressed="true"[^>]*>On</)
   })
 })

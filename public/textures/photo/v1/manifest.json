@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "source": "Poly Haven (https://polyhaven.com)",
+  "licence": "CC0 1.0 Universal (public domain dedication)",
+  "fetched": "2026-12-14",
+  "normalisation": "diff: each pixel sRGB-decoded to linear, divided per channel by that channel's mean over the picture, then by the headroom (the 99.5th percentile of the brightest normalised channel) so 8 bits hold it, re-encoded as sRGB JPEG q0.92. The stored map's mean is 1/headroom; the material colour is multiplied by headroom (scripts/photo-normalise.mjs). nor: Poly Haven's nor_gl (OpenGL, +Y up) as downloaded, used at normalScale 1.",
+  "assets": [
+    {
+      "family": "wall",
+      "kind": "brick",
+      "stem": "brick",
+      "id": "red_brick_03",
+      "name": "Red Brick 03",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "licence": "CC0",
+      "page": "https://polyhaven.com/a/red_brick_03",
+      "info": "https://api.polyhaven.com/info/red_brick_03",
+      "dimensions_mm": [
+        1000,
+        1000
+      ],
+      "tile_m": 1,
+      "headroom": 5.6251,
+      "clippedChannelsPct": 0.269,
+      "sourceMeanLinear": [
+        0.155,
+        0.0997,
+        0.0832
+      ],
+      "files": {
+        "diff": {
+          "file": "brick_diff.jpg",
+          "bytes": 529306,
+          "md5": "0f502fc94adf3a36136aa3ca9de212fd",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_diff_1k.jpg",
+          "fromMd5": "d157c6d6dd774762b4269927a87fe9b5"
+        },
+        "nor": {
+          "file": "brick_nor.jpg",
+          "bytes": 955430,
+          "md5": "e89ce432d9160edb7c902f901756865f",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_nor_gl_1k.jpg",
+          "fromMd5": "e89ce432d9160edb7c902f901756865f"
+        }
+      },
+      "size_px": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "family": "floor",
+      "kind": "oak",
+      "stem": "oak",
+      "id": "wood_floor",
+      "name": "Wood Floor",
+      "authors": [
+        "Dimitrios Savva"
+      ],
+      "licence": "CC0",
+      "page": "https://polyhaven.com/a/wood_floor",
+      "info": "https://api.polyhaven.com/info/wood_floor",
+      "dimensions_mm": [
+        1700,
+        1700
+      ],
+      "tile_m": 1.7,
+      "headroom": 1.5227,
+      "clippedChannelsPct": 0.151,
+      "sourceMeanLinear": [
+        0.2176,
+        0.1175,
+        0.0554
+      ],
+      "files": {
+        "diff": {
+          "file": "oak_diff.jpg",
+          "bytes": 404782,
+          "md5": "e7c631dfa7dda8484d8b17f60a1f139e",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor/wood_floor_diff_1k.jpg",
+          "fromMd5": "b7e927d2bf2f8f103820ff3890c8407c"
+        },
+        "nor": {
+          "file": "oak_nor.jpg",
+          "bytes": 423303,
+          "md5": "620f174d2c09b579c5d02d37b2106668",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor/wood_floor_nor_gl_1k.jpg",
+          "fromMd5": "620f174d2c09b579c5d02d37b2106668"
+        }
+      },
+      "size_px": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "family": "roof",
+      "kind": "shingle",
+      "stem": "shingle",
+      "id": "grey_roof_tiles_02",
+      "name": "Grey Roof Tiles 02",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "licence": "CC0",
+      "page": "https://polyhaven.com/a/grey_roof_tiles_02",
+      "info": "https://api.polyhaven.com/info/grey_roof_tiles_02",
+      "dimensions_mm": [
+        1500,
+        1500
+      ],
+      "tile_m": 1.5,
+      "headroom": 1.8442,
+      "clippedChannelsPct": 0.388,
+      "sourceMeanLinear": [
+        0.1933,
+        0.2001,
+        0.1983
+      ],
+      "files": {
+        "diff": {
+          "file": "shingle_diff.jpg",
+          "bytes": 317818,
+          "md5": "4ec698b7934444850fa98240d2c04b24",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+          "fromMd5": "1c0ba5a73f832ae3e47921f083a38163"
+        },
+        "nor": {
+          "file": "shingle_nor.jpg",
+          "bytes": 570336,
+          "md5": "7aaab6831321d2afad5b1d86fbf6420f",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+          "fromMd5": "7aaab6831321d2afad5b1d86fbf6420f"
+        }
+      },
+      "size_px": [
+        1024,
+        1024
+      ]
+    }
+  ]
+}
