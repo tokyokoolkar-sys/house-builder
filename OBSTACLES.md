@@ -376,3 +376,14 @@ Built by an Opus worker on branch `v29-ddgi` (commit 4991f75, not merged), behin
   - Wall drag (one wall moved a step per frame for 2 s): on, 7 BVH rebuilds and 7 resets, worst frame 130 ms, 95th percentile 112 ms, 78 frames; off, worst 29 ms, 122 frames. Fails the 50 ms line: rebuild only once geometry is still.
   - Convergence, camera inside a ground-floor room: after a sun change (14:45 to 9:00) within 1 of final in 25 frames (about 1.25 s at 20 FPS); after a wall edit the rebuild came about 10 frames later and the view sat within about 0.5 of its new value some 20 frames after that (about 1 s at 20 FPS), then wobbles over a range of about 1.1. Idle frame-to-frame noise with DDGI equals the grain without it (sd 0.27 against 0.26).
   - Idle, orbiting (four camera poses) and the column tool with pointer moves: no rebuilds or resets (the column ghost itself was not seen on screen).
+
+## v29 DDGI stage 1b (2026-12-14)
+
+Opus worker, branch `v29-ddgi` commit da959da (not merged). The probes now feed the environment node's `iblIrradiance`, so diffuse, multi-scatter and sheen all see shadowed, bounced light. Reflections are scaled by probe luminance over open-sky luminance. Rebuilds wait for 300 ms of stillness and run in slices, keeping the trace kernel. The worker found and fixed a stale-uniform bug, layout uniforms in the object group: walls compiled before the first layout sampled a 2x2x2 grid outside the house. The review's three defects are fixed (buffers disposed, misses times `environmentIntensity` and rotation, multi-scatter restored). Measured by me in dev:
+- Sealed v21 box, shipped state (environment on): 0.7 centre, 0.6 wall. Passes (line 2; stage 1 was 45.5 / 24.8).
+- Energy, v21 box with openings, sky factor 1/0.6 so the sky matches the baked reference: inside 109.7 (117.3 without reflection occlusion); baked 103. Passes (+10 line). Shipped state: inside 89.8 against today's 158; outside 174 against 189.
+- Glass from outdoors, with against without the reflection occlusion: 0.8 and 0.4 from two spots. From the north spot, where a full glass wall shows the room behind it, 7.7: that is the room getting darker once its sky reflections are occluded (intended); the glass's own reflection band looks the same in screenshots. The scalloped pattern on that glass is there with DDGI off too (the finish).
+- Tint: 9.7 with the sky matched to the baked reference (passes the line of 9); 6.2 in the shipped state, where the room is darker overall.
+- 40-room wall drag, real render, three runs: worst frame during 29-33 ms, after 30-37 ms (off: 36 / 16); one rebuild per drag, no trace-kernel rebuilds; whole rebuild 42-54 ms, longest block 29-36 ms. Passes (line 50).
+- GPU on the 40-room house: 1.9 ms on against 1.3 off.
+- No errors (`lastError` null throughout).
