@@ -393,3 +393,39 @@ Opus worker, branch `v29-ddgi` commit da959da (not merged). The probes now feed 
   - At that scale: sealed room 0.8 / 1.1 (passes), tint 9.7 (passes), inside 109.7 against baked 103 (passes).
   - Shiny opaque north wall (roughness 0.1, metal), with against without the occlusion: 147 and 147. The occlusion leaves outdoor surfaces alone; the 7.7 on the glass view is the room behind the glass.
   - Edit refresh, 40-room house: rebuild lands 390-440 ms after the edit; the view then took 20, 363 and 365 frames to stay within 1 of final at 120 Hz. The blend is per frame (0.97), so at 20 FPS this is about six times slower in time. Fails the 1 s line; stage 1c sets the blend from elapsed time.
+
+## v29 DDGI stage 1c (2026-12-14)
+
+Opus worker, branch `v29-ddgi` commit b69f420 (not merged). Changes:
+- Missed rays at the environment map's full strength.
+- Blend from elapsed time: tau 0.03 s for 0.8 s after a reset with 4x rays, then 1 s.
+- Edits are checked every 50 ms and rebuilt after 200 ms of stillness.
+- Second-review fixes: the BVH pinned per object during the cluster build, superseded rebuilds stop quietly, envMapIntensity respected, NaN guard, layout applied with the BVH swap.
+- The v28 look stays until the probes have blended (`engaged`).
+
+The worker's headless harness showed the 1b code throwing a RangeError on an edit during a rebuild, 5 runs of 5; the new code threw none.
+
+Dev-server note: after the worker's edits, the dev server served a stale `ddgiKernels.ts` from the middle of the edit (`finite4 is not defined`, the probes never traced). A restart fixed it; the committed source was correct.
+
+Measured by me in dev:
+- Outdoors, three spots, on against off: 188.4 / 172.8 / 186.2 against 188.9 / 179.5 / 186.8. Within 3.7%; passes the 10% line.
+- Inside the v21 box: 107.4 (today 158, -32%, by design).
+- Sealed room: 0.8 / 1.1. Walking (environment 0.3): 0.8, with no probe reset. Passes.
+- Tint: 9.3 at the shipped strength. Passes.
+- Idle noise in a 40-room ground-floor room, 32x32 view mean: sd 0.26 at 120 Hz, 0.37 with the blend emulating 20 FPS (`setDtOverride(50)`); off 0.26. Passes the 0.4 line.
+- Edit refresh in that room (wall moved 1 m): unresolved. The rebuild lands 305-376 ms after the edit. In the one curve I recorded with the blend emulating 20 FPS, the view was still about 1.2 under final when the fast window ended. A count of frames to stay within 1 of final cannot resolve a 3-6 step against ±1 idle range. Re-measured below with a real 20 FPS throttle and a bigger step.
+- 40-room wall drag, three runs: worst frame during 36-40 ms, after 30-49 ms; none over 50; one rebuild per drag, no trace-kernel rebuilds. Passes.
+- GPU on the 40-room house: 1.9 ms, steady and in the fast window (the meter averages).
+- Engage (`setEnabled(true)`): engaged after 900 ms, with one 113 ms frame at the switch (every lit material recompiles). Stage 3 should compile ahead, as the Preparing step does.
+- Advisor's follow-up measurements on b69f420, with a real ~22 FPS throttle (a 42 ms busy-wait after each frame):
+  - Big step, v21 box, all openings removed then restored (camera inside): closing (96 to 1) reaches within 1 of final (5-frame mean) at 1.06-1.07 s, three runs; opening (35 to 107) at 0.82-0.86 s. The rebuild lands at 0.36 s (close) and 0.46 s (open). Closing misses the 1 s line by about 60 ms. `tauFast` 0.025 / 0.02 gave closing 1.01-1.07 s and made opening slower (1.19-1.73 s, noisier), so 0.03 stays. The miss is under 0.3 s and goes on the end list. The 40-room house has no roofs, so closing a room there barely changes it (about 1); it is not a usable step.
+  - Sun change (14:45 to 9:00 and back), same throttle: 0.43-0.57 s. Passes the 3 s line.
+  - Slow time-of-day drag (0.02 h per frame for 4 s): frame-to-frame sd 0.57 on against 0.34 off; 25 resets in 4 s. Sun resets should blend more slowly.
+  - Resets while idle, orbiting and showing the column tool: 0, 0, 0.
+  - GPU: the frame meter leaves out compute passes (256 rays reads the same as 64). Timed with the queue instead (rAF to `onSubmittedWorkDone`, median of 30, canvas 1379x1946):
+    - steady 64 rays: 5.5-7.2 ms;
+    - DDGI off: 5.8 ms;
+    - fast window, 4x rays: 31.6 ms (max 35.7);
+    - fast window, 2x rays: 16.4 ms;
+    - steady at 256 rays: 32.2 ms.
+  - So every edit or sun step costs about 26 ms of extra GPU per frame for 0.8 s on an RTX 3060. Likely cause: the blend passes read every ray for every texel (the distance pass reads 256 texels x 256 rays per probe). Must be fixed before the switch ships.
