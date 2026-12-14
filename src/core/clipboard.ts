@@ -261,8 +261,9 @@ function holdOpening({ width, height, sill, fill, style, panes, flip, depth, sha
   ui.setOpeningSpec({ width, height, sill, fill, style, panes, shape, rise })
   // Depth, like flip, is read against the wall it lands on.
   useUI.setState({ openingFlip: flip, openingDepth: depth })
-  // v25: the glazing is held only for glass, as the glass is (SPEC V9); v34: so is the unit, Thin when it has none (SPEC v34 rule 9).
-  holdGlass(fill === 'glass' && glass ? glass : null, fill === 'glass' && glazing ? glazing : null, fill === 'glass' ? (unit ?? THIN) : null)
+  // v25: the glazing is held only for glass, as the glass is (SPEC V9). v34: the pasted opening keeps its own unit,
+  // Thin when it has none, whatever its fill; it is held for that fill only (SPEC v34 rule 9).
+  holdGlass(fill === 'glass' && glass ? glass : null, fill === 'glass' && glazing ? glazing : null, unit ?? THIN, fill)
 }
 
 // Openings left out of a copy are not in the text, so the count is kept for pasting it back.

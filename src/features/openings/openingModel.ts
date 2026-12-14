@@ -146,8 +146,10 @@ export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite
   const parts: OpeningPart[] = []
   // A bare hole: the wall's cut faces are all there is.
   if (fill === 'none') return parts
-  // v34: the unit as it fits this frame (SPEC v34 rule 4).
-  const drawn = drawnUnit(unit, site.frameDepth)
+  // v34: the unit as it fits this frame (SPEC v34 rule 4); a corner window's halves both fit the shallower of their two
+  // frames, so their layers are the same where they meet (rule 10).
+  const fitDepth = corner?.fitDepth !== undefined && fill === 'glass' ? Math.min(site.frameDepth, corner.fitDepth) : site.frameDepth
+  const drawn = drawnUnit(unit, fitDepth)
   if (openingShape(spec) !== 'rect') return shapedParts(spec, flip, site, drawn)
   // v16: one half of a corner window, mitred to its twin (SPEC v16 rule 10).
   if (corner && fill === 'glass') return cornerParts(spec, site, corner, drawn)

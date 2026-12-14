@@ -75,7 +75,7 @@ function placed(at: number): Opening {
 
 beforeEach(() => {
   cancelPlacing()
-  useHeldGlass.setState({ glass: null, glazing: null, unit: null })
+  useHeldGlass.setState({ glass: null, glazing: null, unit: null, unitFor: null })
   useLastUnit.setState({ unit: FIRST_UNIT })
   useUI.setState({ tool: 'select', editing: true, viewing: null, activeLevelId: 'ground', selection: null, selected: [], toasts: [] })
   useUI.getState().setOpeningPreset('windowSmall')
@@ -116,6 +116,30 @@ describe('the Thickness group (SPEC v34 rule 8)', () => {
     expect(html(<SelectedOpeningOptions />)).not.toContain('to fit the frame')
     open(house({ unit: { kind: 'block' } }))
     expect(html(<SelectedOpeningOptions />)).not.toContain('to fit the frame')
+  })
+
+  it('is not on an opening bent along a curved wall: nothing is drawn there (rule 1)', () => {
+    const doc = house({ unit: { kind: 'double' } })
+    doc.walls.w.bulge = 1
+    open(doc)
+    const markup = html(<SelectedOpeningOptions />)
+    expect(markup).toContain('>Frosted<')
+    expect(markup).not.toContain('>Thickness<')
+    // The same opening on the straight wall has it.
+    open(house({ unit: { kind: 'double' } }))
+    expect(html(<SelectedOpeningOptions />)).toContain('>Thickness<')
+  })
+
+  it("on a corner window, says what both halves draw: fitted to the shallower frame (rules 4, 10)", () => {
+    const doc = emptyDoc()
+    doc.walls.h = { ...wall('h', { x: 0, z: 0 }, { x: 4, z: 0 }), thickness: 0.05 }
+    doc.walls.v = { ...wall('v', { x: 4, z: 0 }, { x: 4, z: 4 }), thickness: 0.3 }
+    const size = { width: 1.2, height: 1.2, sill: 1, unit: { kind: 'custom', mm: 100 } as GlassUnit }
+    doc.openings.y = opening('y', 'h', 4 - 0.6, size)
+    doc.openings.x = opening('x', 'v', 0.6, size)
+    // x stands in the 34 cm frame, which alone would hold 100 mm; its twin's 9 cm frame holds 80.
+    open(doc)
+    expect(html(<SelectedOpeningOptions />)).toContain('Drawn 80 mm to fit the frame')
   })
 
   it('is not on a door, a bare hole, or a glass railing card', () => {
@@ -215,6 +239,43 @@ describe('the unit a new opening takes (SPEC v34 rule 9)', () => {
     const copy = copyText(useHouse.getState().doc, [{ kind: 'opening', id: 'x' }])!
     pasteText(copy.text)
     expect(useHeldGlass.getState().unit).toEqual({ kind: 'thin' })
+    expect('unit' in placed(5)).toBe(false)
+  })
+
+  it("gives a door placed while a pasted window's glass is held the last pick, not the window's unit (rule 9)", () => {
+    useHouse.getState().load(house({ unit: { kind: 'custom', mm: 40 } }))
+    rememberUnit({ kind: 'triple' })
+    pasteText(copyText(useHouse.getState().doc, [{ kind: 'opening', id: 'x' }])!.text)
+    expect(useHeldGlass.getState().unit).toEqual({ kind: 'custom', mm: 40 })
+    // The fill turned to a door while the glass is still held.
+    useUI.getState().setOpeningPreset('door')
+    expect(useHeldGlass.getState().unit).toEqual({ kind: 'custom', mm: 40 })
+    const door = placed(5)
+    expect(door.fill).toBe('door')
+    expect(door.unit).toEqual({ kind: 'triple' })
+    expect(door).not.toHaveProperty('glass')
+    // Back to glass, the held unit is the window's again.
+    useUI.getState().setOpeningPreset('windowSmall')
+    expect(placed(8).unit).toEqual({ kind: 'custom', mm: 40 })
+  })
+
+  it('keeps a pasted lone door\'s own unit, whatever the last pick (rule 9)', () => {
+    useHouse.getState().load(house({ ...OPENING_PRESETS.door, unit: { kind: 'block' } }))
+    rememberUnit({ kind: 'triple' })
+    pasteText(copyText(useHouse.getState().doc, [{ kind: 'opening', id: 'x' }])!.text)
+    expect(useUI.getState().openingSpec.fill).toBe('door')
+    const door = placed(5)
+    expect(door.fill).toBe('door')
+    expect(door.unit).toEqual({ kind: 'block' })
+    // Its unit is held for that door only: a window placed now takes the last pick.
+    useUI.getState().setOpeningPreset('windowSmall')
+    expect(placed(8).unit).toEqual({ kind: 'triple' })
+  })
+
+  it('keeps a pasted lone door with no unit Thin, whatever the last pick', () => {
+    useHouse.getState().load(house({ ...OPENING_PRESETS.door }))
+    rememberUnit({ kind: 'triple' })
+    pasteText(copyText(useHouse.getState().doc, [{ kind: 'opening', id: 'x' }])!.text)
     expect('unit' in placed(5)).toBe(false)
   })
 

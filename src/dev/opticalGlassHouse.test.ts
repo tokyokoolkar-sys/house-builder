@@ -45,8 +45,11 @@ describe('the optical-glass reference house', () => {
     expect(parsed).toEqual(doc)
     // The reader writes its keys in its own order, so the texts are compared as data.
     expect(JSON.parse(docText(parsed, 2))).toEqual(JSON.parse(docText(doc, 2)))
-    // v34: the file is a version 20 save; read, it is this house (now version 21).
-    const saved = parseDoc(readFileSync(new URL('../../reference/optical-glass.json', import.meta.url), 'utf8'))
+    // The file, as it is, is this house saved as version 20 (the save is version 21 since v34).
+    const file = readFileSync(new URL('../../reference/optical-glass.json', import.meta.url), 'utf8')
+    expect(JSON.parse(file)).toEqual({ ...JSON.parse(docText(doc, 2)), version: 20 })
+    // And read, it is this house.
+    const saved = parseDoc(file)
     if (saved instanceof Error) throw saved
     expect(JSON.parse(docText(saved, 2))).toEqual(JSON.parse(docText(doc, 2)))
   })

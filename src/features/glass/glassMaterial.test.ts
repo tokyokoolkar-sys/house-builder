@@ -176,16 +176,32 @@ describe('glassMaterial with a glass unit (SPEC v34 rule 7)', () => {
     expect(glassMaterial(frosted, unit).thickness).toBeCloseTo(thickness, 12)
   })
 
-  it('gives two openings with the same glass and units that draw differently different materials (the key holds the thickness)', () => {
+  it('gives two openings with the same transmissive glass and units that draw differently different materials (the key holds the thickness)', () => {
     // Thin, then units whose thickness or pane count differ from each other's for this glass.
     const units: (GlassUnit | undefined)[] = [undefined, { kind: 'single' }, { kind: 'double' }, { kind: 'triple' }, { kind: 'block' }, { kind: 'custom', mm: 30 }]
-    for (const g of [frosted, DEFAULT_GLASS]) {
-      const drawn = units.map((unit) => glassMaterial(g, unit))
-      expect(new Set(drawn).size).toBe(units.length)
-      expect(glassMaterial(g, { kind: 'double' })).toBe(drawn[2])
-      expect(glassMaterial(g, { kind: 'custom', mm: 30 })).toBe(drawn[5])
-    }
+    const drawn = units.map((unit) => glassMaterial(frosted, unit))
+    expect(new Set(drawn).size).toBe(units.length)
+    expect(glassMaterial(frosted, { kind: 'double' })).toBe(drawn[2])
+    expect(glassMaterial(frosted, { kind: 'custom', mm: 30 })).toBe(drawn[5])
     expect(glassMaterial(ribs, { kind: 'block' })).not.toBe(glassMaterial(ribs, { kind: 'single' }))
+    // Transmissive glass still splits by thickness alone, at one pane each.
+    expect(glassMaterial(frosted, { kind: 'custom', mm: 20 })).not.toBe(glassMaterial(frosted, { kind: 'custom', mm: 21 }))
+    expect(glassMaterial(frosted, { kind: 'custom', mm: 21 }).thickness).toBeCloseTo(0.021, 12)
+  })
+
+  it('keys clear glass by its pane count only: it has no transmission thickness to change', () => {
+    for (const tint of ['clear', 'grey'] as const) {
+      const clear = glass({ tint })
+      expect(isClearGlass(clear)).toBe(true)
+      // Custom 20 and Custom 21 draw the same clear slab: one material, and it is Thin's.
+      expect(glassMaterial(clear, { kind: 'custom', mm: 21 })).toBe(glassMaterial(clear, { kind: 'custom', mm: 20 }))
+      expect(glassMaterial(clear, { kind: 'custom', mm: 20 })).toBe(glassMaterial(clear))
+      expect(glassMaterial(clear, { kind: 'block' })).toBe(glassMaterial(clear))
+      // The pane count changes each pane's opacity, so it still splits.
+      const [one, two, three] = [glassMaterial(clear), glassMaterial(clear, { kind: 'double' }), glassMaterial(clear, { kind: 'triple' })]
+      expect(new Set([one, two, three]).size).toBe(3)
+      expect(two.opacity).not.toBe(one.opacity)
+    }
   })
 
   it('shares one material between units that draw the same: one slab no thicker than the pattern bends', () => {

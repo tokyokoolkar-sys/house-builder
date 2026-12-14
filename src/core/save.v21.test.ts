@@ -103,9 +103,13 @@ describe('the reference houses and the old saves', () => {
     expect(raw(houses[name]).version).toBe(21)
   })
 
-  // A version 20 save carries no unit, so each reference house reads back as the same house (now version 21).
-  it.each(Object.keys(houses))('%s as a version 20 save reads back as the same house', (name) => {
-    const current = raw(houses[name])
-    expect(JSON.parse(docText(read({ ...current, version: 20 })))).toEqual(current)
-  })
+  // Neither a version 19 save (no glazing, no going) nor a version 20 one (no unit) carries a field these houses use,
+  // so each reference house reads back as the same house (now version 21).
+  it.each(Object.keys(houses).flatMap((name) => [19, 20].map((version) => [name, version] as const)))(
+    '%s as a version %i save reads back as the same house',
+    (name, version) => {
+      const current = raw(houses[name])
+      expect(JSON.parse(docText(read({ ...current, version })))).toEqual(current)
+    },
+  )
 })

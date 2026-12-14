@@ -241,6 +241,47 @@ describe('a corner window with a unit (SPEC v34 rule 10)', () => {
     }
   })
 
+  it('fits both halves to the shallower frame, so walls of different thickness draw the same layers (rule 4)', () => {
+    // A 5 cm wall gives a 9 cm frame, a 30 cm wall a 34 cm one; Custom 100 mm fits only the deeper.
+    const custom: GlassUnit = { kind: 'custom', mm: 100 }
+    const doc = corner(90, custom)
+    doc.walls.h.thickness = 0.05
+    doc.walls.v.thickness = 0.3
+    const cuts = cornerCuts(doc)
+    expect(cuts.size).toBe(2)
+    const layers = (id: string) => {
+      const opening = doc.openings[id]
+      const site = openingSite(doc.walls[opening.wallId], opening)
+      return { site, glass: of(openingParts(opening, false, site, cuts.get(id), custom), 'glass') }
+    }
+    const [thin, thick] = [layers('x'), layers('y')]
+    expect([thin.site.frameDepth, thick.site.frameDepth].map((d) => Math.round(d * 100))).toEqual([9, 34])
+    expect(thin.glass).toHaveLength(1)
+    expect(thick.glass).toHaveLength(1)
+    // Both 8 cm: the 9 cm frame less its 1 cm, not 10 cm on the deeper half.
+    expect(thin.glass[0].size[2]).toBeCloseTo(0.08, 12)
+    expect(thick.glass[0].size[2]).toBeCloseTo(0.08, 12)
+    expect(thick.glass[0].position[2] - thick.site.frameZ).toBeCloseTo(thin.glass[0].position[2] - thin.site.frameZ, 12)
+    // And the two slabs meet face to face at the mitre.
+    const mine = mitredEnds(doc, 'x', 'glass')
+    const theirs = mitredEnds(doc, 'y', 'glass')
+    for (const layer of mine) expect(theirs.filter((other) => layer.every((p) => other.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 1e-6)))).toHaveLength(1)
+  })
+
+  it('fits a Double pair the same way: equal panes and gaps on both halves', () => {
+    const doc = corner(90, DOUBLE)
+    doc.walls.h.thickness = 0.02
+    doc.walls.v.thickness = 0.3
+    const cuts = cornerCuts(doc)
+    const depths = (id: string) => {
+      const opening = doc.openings[id]
+      const parts = openingParts(opening, false, openingSite(doc.walls[opening.wallId], opening), cuts.get(id), DOUBLE)
+      return parts.filter((p) => p.material !== 'frame').map((p) => [p.material, Math.round(p.size[2] * 1e6)])
+    }
+    // A 6 cm frame holds 5 cm: the Double's 24 mm fits it, so neither half shrinks, and they match.
+    expect(depths('x')).toEqual(depths('y'))
+  })
+
   it('draws a Thin corner window exactly as before', () => {
     const doc = corner(90, undefined)
     const opening = doc.openings.x

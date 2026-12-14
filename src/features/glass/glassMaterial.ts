@@ -83,6 +83,15 @@ function layeringOf(glass: Glass, unit: GlassUnit | undefined): Layering | null 
   return { thickness: Math.max(PATTERN_THICKNESS[glass.pattern], thickestPane(unit) / 1000), panes: paneCount(unit) }
 }
 
+/**
+ * What of a unit's layering changes the material, as a key: clear glass has no transmission pass, so only its pane count
+ * (its opacity) counts, and one pane is Thin's material; glass drawn through the transmission pass also keys its thickness.
+ */
+const layeringKey = (glass: Glass, { thickness, panes }: Layering): string => {
+  if (!isClearGlass(glass)) return `${thickness}x${panes}`
+  return panes === 1 ? '' : `x${panes}`
+}
+
 function makeGlass(glass: Glass, layering: Layering | null): MeshPhysicalMaterial {
   const panes = layering?.panes ?? 1
   const color = GLASS_TINT_COLOR[glass.tint]
@@ -130,7 +139,8 @@ function makeGlass(glass: Glass, layering: Layering | null): MeshPhysicalMateria
  */
 export function glassMaterial(glass: Glass, unit?: GlassUnit): MeshPhysicalMaterial {
   const layering = layeringOf(glass, unit)
-  const key = layering ? `${keyOf(glass)}|${layering.thickness}x${layering.panes}` : keyOf(glass)
+  const extra = layering ? layeringKey(glass, layering) : ''
+  const key = extra ? `${keyOf(glass)}|${extra}` : keyOf(glass)
   let material = materials.get(key)
   if (!material) {
     material = makeGlass(glass, layering)
