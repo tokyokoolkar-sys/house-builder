@@ -1,8 +1,8 @@
 // v29 DDGI stage 1 (SPEC v29; dev only, behind ?ddgi=1 with the New look on WebGPU): the probe volume over the house,
 // kept current every frame. It owns the BVH of what the rays see (giSource), the probes' maps and the compute passes
-// (ddgiKernels), and the volume (DDGIVolume); while it is on it swaps the lit materials' environment node for one that
-// takes its diffuse light from the probes and dims its reflections indoors (ddgiEnvironment), and turns the hemisphere
-// fill off. Turning it off puts all of that back as v28 had it.
+// (ddgiKernels), and the volume (DDGIVolume). Once the probes are ready (built and blended for a while) it swaps the
+// lit materials' environment node for one that takes its diffuse light from the probes and dims its reflections indoors
+// (ddgiEnvironment), and turns the hemisphere fill off. Turning it off puts all of that back as v28 had it.
 import {
   Box3,
   Color,
@@ -57,23 +57,50 @@ import { ddgiMaterialClasses } from './ddgiEnvironment'
 import { giMeshes, meshKinds, meshSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 
-/** the paper's blend: slow at rest, quicker for a while after the scene or the sun changes */
-const HYSTERESIS = 0.97
-const RESET_HYSTERESIS = 0.8
-const RESET_FRAMES = 30
-/** the scene is checked for changes this often (ms) */
-const CHECK_MS = 100
 /**
- * an edit is rebuilt only once what the rays see has stayed the same this long (ms): a drag changes it every frame, and
- * a rebuild per step would stall every one of them
+ * The blend, by time rather than by frame: each frame a texel keeps h = exp(-dt / tau) of what it had, dt the real time
+ * since the last frame, so the probes settle in the same time at 20 FPS as at 120 (stage 1b's fixed 0.97 a frame took
+ * six times longer at 20 FPS). tau is TAU_FAST_S for FAST_WINDOW_MS after a reset or a rebuild, then TAU_SLOW_S. The
+ * values were chosen with headless runs (stage 1c report):
+ * - fast: an edit's light must be within 1 of 255 a second after the edit, and the rebuild lands 0.2-0.3 s after it.
+ *   Light bounces: each frame's rays read last frame's probes, so a room's light settles about 1 / (1 - albedo),
+ *   some three times, slower than tau. Closing a window (the room goes dark, where sRGB magnifies the last of it) took
+ *   2.3-3.4 s at 0.08; at 0.03, with the rays below, 0.80 s at 20 FPS and 0.6 s at 120 FPS after the edit.
+ * - window: long enough for that bounced light to settle at 20 FPS (16 frames of 0.81 each, after the bounce).
+ * - slow: the idle shimmer. 0.97 a frame at 120 Hz is a tau of 0.27 s; at 20 FPS that tau shimmered 4.4 times as
+ *   much from frame to frame. At 1 s it is 0.3 times stage 1b's at 120 FPS and 1.6 times at 20 FPS; whatever changes
+ *   the light at rest (an edit, the sun, a repaint, the environment's turn) resets to the fast tau instead of waiting.
  */
-const SETTLE_MS = 300
+const TAU_FAST_S = 0.03
+const TAU_SLOW_S = 1.0
+const FAST_WINDOW_MS = 800
+/** a frame longer than this (a stall, a hidden tab) blends as if it were this long, so one frame does not wipe the maps */
+const MAX_DT_S = 0.25
+/**
+ * during the fast window the probes trace this many times their rays: the quick blend keeps little history, and with 64
+ * rays its flicker pushed the view out of 1 of its final value late into the window (2 was not enough at 20 FPS).
+ * It costs about 2.3 times the probes' GPU time while the window lasts (measured headless).
+ */
+const FAST_RAY_FACTOR = 4
+/**
+ * the scene is checked for changes this often (ms): an edit is first seen up to this late, which counts against the
+ * one second an edit has to show (a check is about 1.3 ms on the 40-room house)
+ */
+const CHECK_MS = 50
+/**
+ * an edit is rebuilt only once what the rays see has stayed the same this long (ms): a drag changes it every frame (or
+ * every grid step), and a rebuild per step would stall every one of them. The rebuild starts 200-250 ms after the edit
+ * (stage 1b's 300 ms, checked every 100 ms, gave 300-400).
+ */
+const SETTLE_MS = 200
 /** a rebuild builds the changed geometries' BVHs in slices of about this long (ms), the frames drawing in between */
 const SLICE_MS = 8
 /** a buffer that must grow is made this much larger than it needs, so the next edit seldom grows it again */
 const HEADROOM = 1.5
 /** a sun that turns further than this (degrees) resets the probes */
 const SUN_RESET_DEGREES = 0.5
+/** a sun whose colour or strength changes by more than this share resets the probes */
+const SUN_RESET_CHANGE = 0.01
 export const DEFAULT_RAYS = 64
 const MAX_RAYS = 256
 /** a missed ray reads the environment map at this roughness (blurred a little, so few rays do not speckle) */
@@ -110,6 +137,20 @@ export interface DDGIHook {
   readonly traceBuilds: number
   /** an edit seen and waiting for the scene to settle */
   readonly rebuildPending: boolean
+  /** the materials take the probes: after the first build and a fast window of blending (until then v28 draws) */
+  readonly engaged: boolean
+  /** the blend's time constants (s) and how long the fast one lasts after a reset or rebuild (ms); see TAU_FAST_S */
+  readonly tauFast: number
+  readonly tauSlow: number
+  readonly fastWindowMs: number
+  setBlendTimes(times: { tauFast?: number; tauSlow?: number; fastWindowMs?: number }): void
+  /** a fixed frame time (ms) for the blend instead of the measured one, e.g. 50 to blend as at 20 FPS; null: measured */
+  setDtOverride(ms: number | null): void
+  /** the hysteresis the last traced frame blended with */
+  readonly lastHysteresis: number
+  /** how many times its rays a probe traces during the fast window (1 turns the extra rays off) */
+  readonly fastRayFactor: number
+  setFastRayFactor(factor: number): void
 }
 
 type Range = { start: number; count: number; vertexStart: number; vertexCount: number }
@@ -129,6 +170,8 @@ const geometryVersion = (geometry: BufferGeometry) =>
   `${(geometry.attributes.position as { version?: number }).version ?? 0}:${geometry.index?.version ?? 0}`
 
 const _record = new Matrix4()
+/** thrown inside GIBVH's update when a later update or dispose has replaced it */
+const SUPERSEDED = Symbol('superseded')
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 type BVHRoots = { _roots: ArrayBuffer[]; indirect?: boolean }
@@ -182,7 +225,8 @@ class GIBVH extends BVHComputeData {
     range.vertexCount = geometry.attributes.position.count
     const version = geometryVersion(geometry)
     let entry = this.built.get(geometry)
-    // update() builds these first, in slices; a geometry that changed since is built here rather than traced stale.
+    // update() builds these first, in slices. A geometry new or changed during one of its pauses is built here, in the
+    // cluster tree's one call, rather than traced stale; update() then packs exactly the BVH returned here.
     if (!entry || entry.version !== version) {
       entry = { bvh: new MeshBVH(geometry, { strategy: SAH }), version }
       this.built.set(geometry, entry)
@@ -190,17 +234,44 @@ class GIBVH extends BVHComputeData {
     return entry.bvh
   }
 
-  /** The library's update, in slices (see the class comment). Resolves once the new data is in the kept buffers. */
-  override async update() {
+  /** The library's update, done as `refresh` does it. */
+  override async update(): Promise<void> {
+    await this.refresh()
+  }
+
+  /**
+   * The library's update, in slices (see the class comment). Resolves true once the new data is in the kept buffers,
+   * false when it was superseded (a later update, or dispose, which bumps the update id) and wrote nothing.
+   */
+  async refresh(): Promise<boolean> {
     const state = this as unknown as PackedState
     const updateId = ++state._updateId
+    try {
+      await this.sliced(state, updateId)
+      return true
+    } catch (error) {
+      if (error === SUPERSEDED) return false
+      throw error
+    } finally {
+      // The library's own cache (skinned, morphed and batched meshes, through super.getBVH) is cleared after each
+      // update as the library's update does; the plain meshes' BVHs are kept in `built`.
+      ;(this as unknown as { _bvhCache: Map<string, unknown> })._bvhCache.clear()
+    }
+  }
+
+  private async sliced(state: PackedState, updateId: number) {
     let longest = 0
     let start = performance.now()
+    const current = () => {
+      if (updateId !== state._updateId) throw SUPERSEDED
+    }
     const pause = async () => {
+      current()
       const spent = performance.now() - start
       if (spent < SLICE_MS) return
       longest = Math.max(longest, spent)
       await nextTask()
+      current()
       start = performance.now()
     }
 
@@ -217,25 +288,36 @@ class GIBVH extends BVHComputeData {
       if (!entry || entry.version !== geometryVersion(mesh.geometry)) stale.add(mesh.geometry)
     })
     for (const geometry of stale) {
+      current()
       this.built.set(geometry, { bvh: new MeshBVH(geometry, { strategy: SAH }), version: geometryVersion(geometry) })
       await pause()
     }
     // Non-plain meshes (skinned, morphed, batched) go through the library's own getBVH, which may build.
-    const range: Range = { start: 0, count: 0, vertexStart: 0, vertexCount: 0 }
     const bvhOf = (object: Object3D, instanceId: number, target: Range) => {
       const found = this.getBVH(object, instanceId, target)
       if (found instanceof Promise) throw new Error('GIBVH: a BVH was still building')
       return found as unknown as BVHRoots | null
     }
 
-    // 2. The cluster tree over every object (one piece: the library builds it in one call).
+    // 2. The cluster tree over every object (one piece: the library builds it in one call). Each object's BVH and range
+    // are kept as the tree got them: the tree's node ids point into those BVHs' roots, so the packing below must use the
+    // same ones even if an edit during a pause has since given a mesh new geometry (asking again would build a new BVH,
+    // whose roots the ids do not fit, and block the page while it builds).
+    const used = new Map<Object3D, { bvh: BVHRoots | null; range: Range }[]>()
+    current()
     const bvh = new ClusteredBVH(root, {
       strategy: SAH,
-      getBVH: (object: Object3D, instance: number) => bvhOf(object, instance, range),
+      getBVH: (object: Object3D, instance: number) => {
+        const range: Range = { start: 0, count: 0, vertexStart: 0, vertexCount: 0 }
+        const found = bvhOf(object, instance, range)
+        let list = used.get(object)
+        if (!list) used.set(object, (list = []))
+        list[instance] = { bvh: found, range }
+        return found
+      },
       primitiveLimit: total < 3 ? Infinity : 64,
     })
     await pause()
-    if (updateId !== state._updateId) return
 
     // 3. What to pack: each geometry once, each referenced cluster subtree once (as the library does, with maps).
     const bvhInfo: GeometryData[] = []
@@ -254,9 +336,10 @@ class GIBVH extends BVHComputeData {
       const compositeNodeId = primitiveBuffer[i + 1]
       const object = bvh.objects[bvh.getObjectId(compositeId)] as Object3D
       const instanceId = bvh.getInstanceId(compositeId)
-      const objectRange: Range = { start: 0, count: 0, vertexStart: 0, vertexCount: 0 }
-      const primBvh = bvhOf(object, instanceId, objectRange)
-      if (!primBvh) throw new Error('BVHComputeData: BVH not found.')
+      const entry = used.get(object)?.[instanceId]
+      const primBvh = entry?.bvh
+      if (!entry || !primBvh) throw new Error('BVHComputeData: BVH not found.')
+      const objectRange = entry.range
       let data = bvhInfoOf.get(primBvh)
       if (!data) {
         data = { index: bvhInfo.length, bvh: primBvh, range: objectRange, indexOffset: 0, attributesOffset: 0 }
@@ -314,7 +397,7 @@ class GIBVH extends BVHComputeData {
       nodeWriteOffset += subtree.size
       await pause()
     }
-    if (updateId !== state._updateId) return
+    current()
 
     // 6. In one step: the TLAS, the records from the current matrices, and the kept buffers refilled.
     for (const info of primitiveInfo) info.nodeOffset = info.subtree.base
@@ -413,6 +496,9 @@ class GIBVH extends BVHComputeData {
   }
 }
 
+/** The rays a probe can trace in a frame: its own count, or more during the fast window. */
+const rayCapacity = (rays: number, factor: number) => Math.min(MAX_RAYS, rays * Math.max(1, factor))
+
 const RAD = Math.PI / 180
 const _a = new Vector3()
 const _b = new Vector3()
@@ -497,8 +583,18 @@ export class DDGISystem {
   traceBuilds = 0
   giMeshCount = 0
   lastError: string | null = null
+  /** the blend's time constants (s) and fast window (ms), tunable from the hook */
+  tauFast = TAU_FAST_S
+  tauSlow = TAU_SLOW_S
+  fastWindowMs = FAST_WINDOW_MS
+  lastHysteresis = 0
+  /** the materials take the probes (see engage) */
+  engaged = false
+  /** during the fast window the probes trace this many times their rays (FAST_RAY_FACTOR) */
+  fastRayFactor = FAST_RAY_FACTOR
 
-  private rays = new StorageBufferAttribute(new Float32Array(MAX_PROBES * DEFAULT_RAYS * 4), 4)
+  /** sized for the fast window's rays (FAST_RAY_FACTOR) */
+  private rays = new StorageBufferAttribute(new Float32Array(MAX_PROBES * rayCapacity(DEFAULT_RAYS, FAST_RAY_FACTOR) * 4), 4)
   private bvh: GIBVH | null = null
   /** per BVH object, kept across rebuilds (grown with headroom when an edit adds objects), like the BVH's buffers */
   private surfaces: StorageBufferAttribute | null = null
@@ -514,10 +610,19 @@ export class DDGISystem {
   private lastCheck = -Infinity
   /** the first frame after the probes move writes straight in: what they had was for other places */
   private fresh = true
-  private resetFrames = RESET_FRAMES
+  /** the blend's own clock (s): the sum of the frame times it blended with, so an override (setDtOverride) runs it too */
+  private clock = 0
+  /** the clock time until which the fast tau holds */
+  private fastUntil = 0
+  /** the clock time the probes have blended since the first build after enabling; the materials switch at fastWindow */
+  private warm = 0
+  private lastFrameAt: number | null = null
+  private dtOverride: number | null = null
+  private disposed = false
   private sun: DirectionalLight | null = null
   private lastToSun = new Vector3(0, 1, 0)
-  private lastEnvironment = { intensity: -1, rotation: '' }
+  private lastSunRadiance = new Vector3(-1, -1, -1)
+  private lastRotation = ''
   private readonly fills = new Map<HemisphereLight, number>()
   private savedMaterials: { standard: unknown; physical: unknown } | null = null
 
@@ -533,9 +638,9 @@ export class DDGISystem {
     return this.layout.counts[0] * this.layout.counts[1] * this.layout.counts[2]
   }
 
-  /** Back to the quick blend for a while: the scene or the sun changed. */
+  /** Back to the quick blend for a while (fastWindowMs of the blend's clock): the scene or the light changed. */
   reset() {
-    this.resetFrames = RESET_FRAMES
+    this.fastUntil = this.clock + this.fastWindowMs / 1000
     this.resets++
   }
 
@@ -546,9 +651,29 @@ export class DDGISystem {
     // Every pass reads the ray buffer, so all of them are made again around the new one, and the old one is freed.
     this.disposeKernels()
     this.rays.dispose()
-    this.rays = new StorageBufferAttribute(new Float32Array(MAX_PROBES * rays * 4), 4)
-    this.uniforms.rayCount.value = rays
+    this.rays = new StorageBufferAttribute(new Float32Array(MAX_PROBES * rayCapacity(rays, this.fastRayFactor) * 4), 4)
     this.reset()
+  }
+
+  setBlendTimes({ tauFast, tauSlow, fastWindowMs }: { tauFast?: number; tauSlow?: number; fastWindowMs?: number }) {
+    if (tauFast !== undefined && tauFast > 0) this.tauFast = tauFast
+    if (tauSlow !== undefined && tauSlow > 0) this.tauSlow = tauSlow
+    if (fastWindowMs !== undefined && fastWindowMs >= 0) this.fastWindowMs = fastWindowMs
+  }
+
+  setFastRayFactor(factor: number) {
+    const next = Math.max(1, Math.round(factor))
+    if (next === this.fastRayFactor) return
+    this.fastRayFactor = next
+    // The ray buffer is sized for the fast window's rays, so it is made again (with every pass) for the new count.
+    const rays = this.raysPerProbe
+    this.raysPerProbe = 0
+    this.setRaysPerProbe(rays)
+  }
+
+  /** Dev: the blend takes this frame time (ms) instead of the measured one; null goes back to measuring. */
+  setDtOverride(ms: number | null) {
+    this.dtOverride = ms === null || !(ms >= 0) ? null : ms
   }
 
   setSkyIntensity(value: number) {
@@ -560,31 +685,66 @@ export class DDGISystem {
     this.uniforms.reflectionOcclusion.value = on ? 1 : 0
   }
 
+  /**
+   * On: the probes start building and blending at once, but the scene stays exactly as v28 draws it (three's material
+   * classes, the hemisphere on) until they are ready (see engage); a first build that fails leaves it so. Off: back to
+   * v28 at once.
+   */
   setEnabled(on: boolean) {
-    if (on === this.enabled) return
+    if (on === this.enabled || (on && this.disposed)) return
     this.enabled = on
-    const library = (this.renderer as unknown as { library: NodeLibraryLike }).library
     if (on) {
-      // NodeLibrary.addMaterial refuses to replace a type it has, so its map is set directly.
-      this.savedMaterials = {
-        standard: library.materialNodes.get('MeshStandardMaterial'),
-        physical: library.materialNodes.get('MeshPhysicalMaterial'),
-      }
-      library.materialNodes.set('MeshStandardMaterial', this.materialClasses.standard)
-      library.materialNodes.set('MeshPhysicalMaterial', this.materialClasses.physical)
-      this.scene.add(this.volume)
-      this.quietFills()
+      // What the maps hold is from before (or nothing): the first blend writes straight in, and the materials wait for
+      // a whole fast window of blending again.
+      this.fresh = true
+      this.warm = 0
+      this.lastFrameAt = null
+      this.reset()
     } else {
-      this.scene.remove(this.volume)
-      if (this.savedMaterials) {
-        library.materialNodes.set('MeshStandardMaterial', this.savedMaterials.standard)
-        library.materialNodes.set('MeshPhysicalMaterial', this.savedMaterials.physical)
-        this.savedMaterials = null
-      }
-      for (const [light, intensity] of this.fills) light.intensity = intensity
-      this.fills.clear()
+      this.disengage()
     }
-    // Every lit material is built again with (or without) the volume and the swapped environment.
+  }
+
+  /**
+   * The materials take the probes: the library hands out the swapped classes, the volume joins the scene (it changes
+   * the lights key, so every lit material compiles again), and the hemisphere goes off. Done only once the probes have
+   * blended for a fast window after the first build: switching before, the house would lose its ambient light and
+   * reflections for about half a second while the maps were still empty.
+   */
+  private engage() {
+    if (this.engaged) return
+    this.engaged = true
+    const library = (this.renderer as unknown as { library: NodeLibraryLike }).library
+    // NodeLibrary.addMaterial refuses to replace a type it has, so its map is set directly.
+    this.savedMaterials = {
+      standard: library.materialNodes.get('MeshStandardMaterial'),
+      physical: library.materialNodes.get('MeshPhysicalMaterial'),
+    }
+    library.materialNodes.set('MeshStandardMaterial', this.materialClasses.standard)
+    library.materialNodes.set('MeshPhysicalMaterial', this.materialClasses.physical)
+    this.scene.add(this.volume)
+    this.quietFills()
+    this.rebuildMaterials()
+  }
+
+  /** Exactly v28 again: three's classes, no volume, the hemisphere's intensity back. */
+  private disengage() {
+    if (!this.engaged) return
+    this.engaged = false
+    const library = (this.renderer as unknown as { library: NodeLibraryLike }).library
+    this.scene.remove(this.volume)
+    if (this.savedMaterials) {
+      library.materialNodes.set('MeshStandardMaterial', this.savedMaterials.standard)
+      library.materialNodes.set('MeshPhysicalMaterial', this.savedMaterials.physical)
+      this.savedMaterials = null
+    }
+    for (const [light, intensity] of this.fills) light.intensity = intensity
+    this.fills.clear()
+    this.rebuildMaterials()
+  }
+
+  /** Every lit material is built again with (or without) the volume and the swapped environment. */
+  private rebuildMaterials() {
     this.scene.traverse((object) => {
       const material = (object as Mesh).material as Material | Material[] | undefined
       if (!material) return
@@ -592,11 +752,20 @@ export class DDGISystem {
     })
   }
 
+  /** The frame time the blend uses (s): measured between frames, or the dev override, clamped to 0..MAX_DT_S. */
+  private frameTime(now: number): number {
+    const last = this.lastFrameAt
+    this.lastFrameAt = now
+    const ms = this.dtOverride ?? (last === null ? 1000 / 60 : now - last)
+    return Math.min(MAX_DT_S, Math.max(0, ms / 1000))
+  }
+
   /** One frame: check the scene now and then, follow the sun and the environment, trace and blend. */
   frame() {
     if (!this.enabled) return
-    this.quietFills()
+    if (this.engaged) this.quietFills()
     const now = performance.now()
+    const dt = this.frameTime(now)
     if (now - this.lastCheck >= CHECK_MS) {
       this.lastCheck = now
       this.checkScene(now)
@@ -614,18 +783,21 @@ export class DDGISystem {
     const maxLod = Math.max(0, (mipmaps?.length ?? 1) - 1)
     this.uniforms.skyLevel.value = maxLod * SKY_ROUGHNESS * (2 - SKY_ROUGHNESS)
 
-    let hysteresis = HYSTERESIS
+    const fast = this.clock < this.fastUntil
+    let hysteresis = Math.exp(-dt / (fast ? this.tauFast : this.tauSlow))
     if (this.fresh) {
       hysteresis = 0
       this.fresh = false
-    } else if (this.resetFrames > 0) {
-      hysteresis = RESET_HYSTERESIS
-      this.resetFrames--
     }
+    this.clock += dt
     this.uniforms.hysteresis.value = hysteresis
+    this.lastHysteresis = hysteresis
+    const rays = fast ? rayCapacity(this.raysPerProbe, this.fastRayFactor) : this.raysPerProbe
+    // The passes take the count from this uniform (and the Fibonacci set is made for it), so it can change per frame.
+    this.uniforms.rayCount.value = rays
     randomRotation(this.uniforms.rotation.value)
 
-    const counts = passCounts(this.probes, this.raysPerProbe)
+    const counts = passCounts(this.probes, rays)
     kernels.trace.count = counts.trace
     kernels.irradiance.count = counts.irradiance
     kernels.distance.count = counts.distance
@@ -634,6 +806,8 @@ export class DDGISystem {
     try {
       this.renderer.compute([kernels.trace, kernels.irradiance, kernels.distance, kernels.copyIrradiance, kernels.copyDistance])
       this.frames++
+      this.warm += dt
+      if (!this.engaged && this.warm >= this.fastWindowMs / 1000) this.engage()
     } catch (error) {
       this.fail(error)
     }
@@ -641,6 +815,8 @@ export class DDGISystem {
 
   dispose() {
     this.setEnabled(false)
+    // A rebuild still running sees this (and the BVH's own dispose stops its update) and writes nothing.
+    this.disposed = true
     this.disposeKernels()
     this.bvh?.dispose()
     this.bvh = null
@@ -688,21 +864,26 @@ export class DDGISystem {
       this.lastToSun.copy(toSun)
       this.reset()
     }
+    // The rest tau is long (TAU_SLOW_S), so a sun that dims or warms resets too, rather than taking seconds to show.
+    const last = this.lastSunRadiance
+    const change = _a.subVectors(radiance, last).length() / Math.max(last.length(), 1e-6)
+    if (change > SUN_RESET_CHANGE) {
+      if (last.x >= 0) this.reset()
+      last.copy(radiance)
+    }
   }
 
   /**
-   * The sky the rays see, scaled and turned as the materials see it: scene.environmentIntensity (0.6, 0.3 while
-   * walking) and scene.environmentRotation, read every frame. A change resets the probes.
+   * The sky the rays see, turned as the materials see it (scene.environmentRotation, read every frame; a turn resets
+   * the probes). Its strength is the map's own, not scene.environmentIntensity (see VolumeUniforms.skyIntensity), so
+   * the walking dim (0.6 to 0.3) changes only the reflections and does not reset the probes.
    */
   private followEnvironment() {
-    const { environmentIntensity, environmentRotation } = this.scene
+    const { environmentRotation } = this.scene
     const rotation = `${environmentRotation.x},${environmentRotation.y},${environmentRotation.z},${environmentRotation.order}`
-    const last = this.lastEnvironment
-    if (environmentIntensity === last.intensity && rotation === last.rotation) return
-    if (last.intensity >= 0) this.reset()
-    last.intensity = environmentIntensity
-    last.rotation = rotation
-    this.uniforms.environmentIntensity.value = environmentIntensity
+    if (rotation === this.lastRotation) return
+    if (this.lastRotation !== '') this.reset()
+    this.lastRotation = rotation
     // PMREMNode samples along the inverse turn (materialEnvRotation is the rotation's transpose); the same here.
     _rotation.makeRotationFromEuler(environmentRotation).transpose()
     this.uniforms.environmentRotation.value.setFromMatrix4(_rotation)
@@ -735,7 +916,11 @@ export class DDGISystem {
     void this.rebuild(meshes)
   }
 
-  /** The BVH and the surfaces again for the current meshes, the probes moved if the house's bounds did. */
+  /**
+   * The BVH and the surfaces again for the current meshes, and the probes moved if the house's bounds did. The new
+   * layout is applied only when the new BVH is swapped in: frames during the build go on tracing the old BVH, which
+   * belongs to the old probe positions (and the fresh write a move needs is kept for the new data).
+   */
   private async rebuild(meshes: Mesh[]) {
     this.building = true
     const start = performance.now()
@@ -743,7 +928,6 @@ export class DDGISystem {
       const root = this.content()
       // The house's bounds (the content, without the scenery); the whole scene would include the sky box.
       const layout = probeLayout(root ? houseBounds(root) : new Box3())
-      if (!sameLayout(layout, this.layout)) this.applyLayout(layout)
       this.giMeshCount = meshes.length
       this.traced = meshes
       if (meshes.length === 0) {
@@ -751,20 +935,27 @@ export class DDGISystem {
         this.disposeTrace()
         this.bvh?.dispose()
         this.bvh = null
+        if (!sameLayout(layout, this.layout)) this.applyLayout(layout)
         return
       }
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
-      else this.bvh.objects = meshes
-      this.bvh.allowed = new Set(meshes)
-      await this.bvh.update()
-      // In the same task as the update's last step, so a frame never traces the new BVH with the old surfaces.
+      const bvh = this.bvh
+      bvh.objects = meshes
+      bvh.allowed = new Set(meshes)
+      const done = await bvh.refresh()
+      // Superseded: dispose (an unmount) bumped the update id, or the BVH was replaced. Nothing to write or report.
+      if (!done || this.disposed || this.bvh !== bvh) return
+      // In the same task as the update's last step, so a frame never traces the new BVH with the old surfaces or the
+      // old probe positions.
       const surfacesStart = performance.now()
-      this.writeSurfaces(this.bvh)
-      this.lastBvhBlockMs = this.bvh.longestSlice + (performance.now() - surfacesStart)
+      this.writeSurfaces(bvh)
+      if (!sameLayout(layout, this.layout)) this.applyLayout(layout)
+      this.lastBvhBlockMs = bvh.longestSlice + (performance.now() - surfacesStart)
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
       this.reset()
     } catch (error) {
+      if (this.disposed) return
       this.fail(error)
       this.disposeTrace()
       this.bvh?.dispose()
@@ -801,6 +992,8 @@ export class DDGISystem {
       if (array[i] !== next[i]) {
         array.set(next)
         surfaces.needsUpdate = true
+        // The rest tau is long, so a repaint takes the fast blend rather than seconds to show.
+        this.reset()
         return
       }
     }
@@ -919,6 +1112,27 @@ export class DDGISystem {
       get rebuildPending() {
         return system.rebuildPending
       },
+      get engaged() {
+        return system.engaged
+      },
+      get tauFast() {
+        return system.tauFast
+      },
+      get tauSlow() {
+        return system.tauSlow
+      },
+      get fastWindowMs() {
+        return system.fastWindowMs
+      },
+      setBlendTimes: (times) => system.setBlendTimes(times),
+      setDtOverride: (ms) => system.setDtOverride(ms),
+      get lastHysteresis() {
+        return system.lastHysteresis
+      },
+      get fastRayFactor() {
+        return system.fastRayFactor
+      },
+      setFastRayFactor: (factor) => system.setFastRayFactor(factor),
     }
   }
 }

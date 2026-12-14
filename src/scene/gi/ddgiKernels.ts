@@ -41,10 +41,13 @@ export interface VolumeUniforms {
   toSun: UniformNode<'vec3', Vector3>
   /** the sun's colour times its intensity, linear; black at night */
   sunRadiance: UniformNode<'vec3', Vector3>
-  /** a dev factor on the sky the rays see, 1 normally */
+  /**
+   * The sky a missed ray sees is the environment map at its full strength times this (1 normally; a dev factor). Not
+   * scene.environmentIntensity: v28's 0.6 was set beside a 1.35 hemisphere light, which DDGI turns off, so following
+   * it put outdoors 8-12% under v28 (measured), while the full map matched v28 outdoors within 3.5%. The materials'
+   * comparison with the open sky (ddgiEnvironment) reads it too, so it is in the render group.
+   */
   skyIntensity: UniformNode<'float', number>
-  /** scene.environmentIntensity, read every frame: the materials scale the environment by it, so the rays do too */
-  environmentIntensity: UniformNode<'float', number>
   /** scene.environmentRotation as three's PMREMNode applies it (the inverse turn), so a ray sees the sky the
    * materials reflect */
   environmentRotation: UniformNode<'mat3', Matrix3>
@@ -55,7 +58,7 @@ export interface VolumeUniforms {
 }
 
 /**
- * The volume's values. The ones the materials read (the layout and the occlusion switch) are in three's render group,
+ * The volume's values. The ones the materials read (the layout, the sky factor and the occlusion switch) are in three's render group,
  * refreshed once per render call: in the default object group, three refreshes a uniform only for an object or
  * material that changed (NodeMaterialObserver), so a wall built before the probes' first layout went on sampling the
  * starting 2 x 2 x 2 grid, probes outside the house that see the sky (seen headless: a sealed room at 75 of 255).
@@ -73,8 +76,7 @@ export function volumeUniforms(): VolumeUniforms {
     maxDistance: uniform(2),
     toSun: uniform(new Vector3(0, 1, 0)),
     sunRadiance: uniform(new Vector3()),
-    skyIntensity: uniform(1),
-    environmentIntensity: uniform(1),
+    skyIntensity: shared(uniform(1)),
     environmentRotation: uniform(new Matrix3()),
     reflectionOcclusion: shared(uniform(1)),
     skyLevel: uniform(0),
@@ -149,6 +151,17 @@ const fibonacci = wgsl`
 const rayDirection = wgsl`
   fn ddgi_rayDirection( ray: u32, rayCount: u32, rotation: mat3x3f ) -> vec3f {
     return normalize( rotation * ${fibonacci}( ray, rayCount ) );
+  }
+`
+
+/**
+ * Whether all four components are finite, read from the bits: WGSL lets a compiler assume floats are never NaN or
+ * infinite, so a float comparison (x == x) may be folded away, but an integer test of the exponent bits may not.
+ */
+const finite4 = wgsl`
+  fn ddgi_finite4( v: vec4f ) -> bool {
+    let exponent = bitcast<vec4u>( v ) & vec4u( 0x7f800000u );
+    return all( exponent != vec4u( 0x7f800000u ) );
   }
 `
 
@@ -324,7 +337,7 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
       toSun: u.toSun,
       sunRadiance: u.sunRadiance,
     }).toVar()
-    const seen = sky.rgb.mul(u.environmentIntensity).mul(u.skyIntensity)
+    const seen = sky.rgb.mul(u.skyIntensity)
     rayBuffer.element(instanceIndex).assign(select(hit.w.greaterThan(MISS / 10), vec4(seen, hit.w), hit))
   })().compute(1, WORKGROUP)
   return { node, sky: sky as unknown as Node & { value: Texture } }
@@ -344,7 +357,7 @@ export function blendIrradianceKernel(maps: ProbeMaps, rays: StorageBufferAttrib
       var total = 0.0;
       for ( var r = 0u; r < rayCount; r = r + 1u ) {
         let ray = ${readOnly(rays)}[ probe * rayCount + r ];
-        if ( ray.w < 0.0 ) {
+        if ( ray.w < 0.0 || !${finite4}( ray ) ) {
           continue;
         }
         let weight = max( 0.0, dot( texelDirection, ${rayDirection}( r, rayCount, rotation ) ) );
@@ -354,7 +367,8 @@ export function blendIrradianceKernel(maps: ProbeMaps, rays: StorageBufferAttrib
       let previous = ${target}[ ${slot}( index ) ].xyz;
       var next = previous;
       if ( total > 1e-4 ) {
-        next = mix( sum / total, previous, hysteresis );
+        // A texel that holds a non-finite value is written afresh: the blend would keep it there for ever.
+        next = select( mix( sum / total, previous, hysteresis ), sum / total, !${finite4}( vec4f( previous, 0.0 ) ) );
       }
       return vec4f( next, 1.0 );
     }
@@ -378,6 +392,9 @@ export function blendDistanceKernel(maps: ProbeMaps, rays: StorageBufferAttribut
       var total = 0.0;
       for ( var r = 0u; r < rayCount; r = r + 1u ) {
         let ray = ${readOnly(rays)}[ probe * rayCount + r ];
+        if ( !${finite4}( vec4f( ray.w ) ) ) {
+          continue;
+        }
         let d = min( abs( ray.w ), maxDistance );
         let weight = pow( max( 0.0, dot( texelDirection, ${rayDirection}( r, rayCount, rotation ) ) ), ${DISTANCE_EXPONENT}.0 );
         sum += weight * vec2f( d, d * d );
@@ -386,7 +403,7 @@ export function blendDistanceKernel(maps: ProbeMaps, rays: StorageBufferAttribut
       let previous = ${target}[ ${slot}( index ) ].xy;
       var next = previous;
       if ( total > 1e-4 ) {
-        next = mix( sum / total, previous, hysteresis );
+        next = select( mix( sum / total, previous, hysteresis ), sum / total, !${finite4}( vec4f( previous, 0.0, 0.0 ) ) );
       }
       return vec4f( next, 0.0, 1.0 );
     }
