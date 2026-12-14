@@ -1,5 +1,6 @@
-import { BoxGeometry, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Texture } from 'three'
+import { BoxGeometry, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, Texture } from 'three'
 import { describe, expect, it } from 'vitest'
+import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { giMeshes, giTag, meshKinds, meshSignature } from './giSource'
 
 const box = new BoxGeometry(1, 1, 1)
@@ -123,5 +124,20 @@ describe('meshSignature', () => {
     b.geometry.attributes.position.needsUpdate = true
     expect(meshSignature([a, b])).not.toBe(edited)
     expect(meshSignature([a])).not.toBe(meshSignature([a, b]))
+  })
+
+  it('does not change when a BVH is built for the geometries (indexed, or given an index)', () => {
+    const indexed = new Mesh(new SphereGeometry(1, 32, 16), new MeshStandardMaterial())
+    const plain = new Mesh(new BoxGeometry(2, 1, 1).toNonIndexed(), new MeshStandardMaterial())
+    plain.position.set(3, 0, 1)
+    plain.updateMatrixWorld()
+    const before = meshSignature([indexed, plain])
+    const order = Array.from(indexed.geometry.index!.array)
+    expect(plain.geometry.index).toBeNull()
+    for (const mesh of [indexed, plain]) new MeshBVH(mesh.geometry, { strategy: SAH })
+    // The build did reorder the index in place, and gave the other geometry one, at version 0.
+    expect(Array.from(indexed.geometry.index!.array)).not.toEqual(order)
+    expect(plain.geometry.index?.version).toBe(0)
+    expect(meshSignature([indexed, plain])).toBe(before)
   })
 })

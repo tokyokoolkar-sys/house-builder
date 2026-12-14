@@ -80,8 +80,9 @@ import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
  *   last of it) is the slow case. The rise keeps more history, so less flicker, as the probes near their final light.
  * - after a step of the sun or a lamp, TAU_SUN_S for SUN_WINDOW_MS: a time-of-day drag is a step every frame or two,
  *   and the quick tau made it shimmer (0.57 against 0.34 without DDGI, measured in the browser). A big step (past
- *   SUN_BIG_DEGREES or SUN_BIG_CHANGE: the slider moved far at once, the sun going) takes the edit's quick blend
- *   everywhere instead, so it settles as fast as an edit.
+ *   SUN_JUMP_DEGREES or SUN_JUMP_CHANGE: the slider moved far at once, the sun going) takes TAU_JUMP_S and catches
+ *   up at once; a drag catches up once its small steps stop for SUN_PAUSE_S (see SUN_CATCH_UP_MS). A lamp turned on
+ *   or off, moved or changed is taken as an edit round it (see followLamps).
  * - otherwise TAU_SLOW_S, for the idle shimmer: at 1 s it is a third of stage 1b's at 120 FPS.
  */
 const TAU_FAST_S = 0.03
@@ -101,8 +102,32 @@ const FAST_HOLD_SHARE = 1
  */
 const TAU_SUN_S = 1.5
 /**
- * the same for a jump (the slider moved far at once, the sun going at dusk or coming back, a lamp turned on or off or
- * moved, the sky turned): it settles within a second or two
+ * a drag of the sun that has made no step for this long (s) has stopped (or paused), and the probes catch up at once
+ * (the edit's quick blend over the whole volume, see frame). Through the drag they trail the sun by about TAU_SUN_S
+ * times the bounce (each bounce goes through the blend again): in the browser, 40-room house at 20 FPS, a 4 s drag at
+ * 0.02 h a frame left a ground-floor room's wall 18-25 of 255 behind, and it took 5-7 s to settle on the slow blend;
+ * the quick blend brings it within about 2 in half a second. Longer than the gap between a slow drag's steps (0.1 s
+ * at 0.02 h a frame), so a drag is not one quick blend after another.
+ */
+const SUN_PAUSE_S = 0.5
+/**
+ * the catch-up's own window (ms) and the share of it the quick tau holds before rising to the resting one. An edit's
+ * window (all quick, 0.8 s) ended on a noisy estimate that the slow blend then carried for seconds (in the browser
+ * after a drag: within 2 of 255 only 1-3.25 s after its end); rising from 0.6 s to the end of 1.5 s, it was within 2
+ * at 0.5-0.75 s and wandered less after. Not used for edits: a closed room's light drains too slowly for a rise.
+ */
+const SUN_CATCH_UP_MS = 1500
+const SUN_CATCH_UP_HOLD = 0.4
+/**
+ * a lamp's change takes the quick blend round it for this long (ms), all of it quick: the light of a room whose lamps
+ * all went off drains through its bounces, and the dark end of it shows (sRGB magnifies it). In the browser (v21
+ * lights house at night, 20 FPS) the edit's 0.8 s left it at 6 of 255 and 5.7 s to settle; 1.6 s settled it in 1.3 s
+ * (2.4 s no sooner).
+ */
+const LAMP_WINDOW_MS = 1600
+/**
+ * the same for a jump (the slider moved far at once, the sun going at dusk or coming back, the sky turned), under the
+ * catch-up's quick blend (see SUN_CATCH_UP_MS)
  */
 const TAU_JUMP_S = 0.5
 /** a sun turning further than this in one frame (degrees), or changing by more than this share, has jumped */
@@ -622,6 +647,46 @@ function writeSurface(target: Float32Array, at: number, object: Object3D, instan
   target[at * 4 + 3] = sides
 }
 
+/**
+ * Where a change of the lamps lights the house differently: round each lamp (8 floats: position, distance, colour
+ * times intensity, decay) that came, went, moved or changed, as far as its light reaches. A lamp of unlimited reach
+ * (distance 0) changes it everywhere.
+ */
+function lampRegion(now: Float32Array, count: number, before: Float32Array, beforeCount: number): Box3 {
+  const same = (a: Float32Array, i: number, b: Float32Array, j: number) => {
+    for (let k = 0; k < 8; k++) {
+      const tolerance = k < 3 ? LAMP_RESET_MOVE : Math.abs(b[j * 8 + k]) * LAMP_RESET_CHANGE
+      if (Math.abs(a[i * 8 + k] - b[j * 8 + k]) > tolerance) return false
+    }
+    return true
+  }
+  const region = new Box3()
+  const add = (lamps: Float32Array, i: number) => {
+    const reach = lamps[i * 8 + 3]
+    if (!(reach > 0)) {
+      region.copy(EVERYWHERE)
+      return
+    }
+    const lamp = new Box3().setFromCenterAndSize(new Vector3(lamps[i * 8], lamps[i * 8 + 1], lamps[i * 8 + 2]), new Vector3(1, 1, 1).multiplyScalar(2 * reach))
+    region.union(lamp)
+  }
+  for (let i = 0; i < count; i++) {
+    let found = false
+    for (let j = 0; j < beforeCount && !found; j++) found = same(now, i, before, j)
+    if (!found) add(now, i)
+  }
+  for (let j = 0; j < beforeCount; j++) {
+    let found = false
+    for (let i = 0; i < count && !found; i++) found = same(now, i, before, j)
+    if (!found) add(before, j)
+  }
+  return region.isEmpty() ? EVERYWHERE.clone() : region
+}
+
+/** Whose a fast window is (see DDGISystem.reset), and which of two open together is kept. */
+type FastKind = 'edit' | 'lamp' | 'catchUp'
+const FAST_RANK: Record<FastKind, number> = { catchUp: 0, edit: 1, lamp: 2 }
+
 /** A uniformly random rotation (Shoemake's method), a fresh turn of the ray set each frame. */
 function randomRotation(target: Matrix3): Matrix3 {
   const u1 = Math.random()
@@ -673,6 +738,25 @@ interface Kernels {
 
 interface NodeLibraryLike {
   materialNodes: Map<string, unknown>
+}
+
+/** The two material classes a system puts in three's node library (see ddgiMaterialClasses). */
+type MaterialClasses = { standard: unknown; physical: unknown }
+
+/**
+ * Per node library (one per renderer): three's own classes, taken the first time any system installs its own, and
+ * the systems whose classes are installed, the last one's in the library. Kept here, not in each system: a system
+ * turned off and still leaving (see leave) can outlive the next one's start, and a system's own copy of "what was
+ * there before" would then be the other system's classes, which it would write back over the live ones.
+ */
+const libraries = new WeakMap<NodeLibraryLike, { originals: MaterialClasses; installed: MaterialClasses[] }>()
+
+/** The library holds the last installed system's classes, or three's own when none is installed. */
+function applyClasses(library: NodeLibraryLike, entry: { originals: MaterialClasses; installed: MaterialClasses[] }) {
+  const live = entry.installed[entry.installed.length - 1] ?? entry.originals
+  // NodeLibrary.addMaterial refuses to replace a type it has, so its map is set directly.
+  library.materialNodes.set('MeshStandardMaterial', live.standard)
+  library.materialNodes.set('MeshPhysicalMaterial', live.physical)
 }
 
 /** The parts of three's WebGPURenderer the compile ahead uses (see DDGISystem.compileInto). */
@@ -821,8 +905,12 @@ export class DDGISystem {
   /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
   private fastStart = -Infinity
   private readonly fastRegion = new Box3()
+  /** whose the open fast window is: an edit's (fastWindowMs, holdShare), a lamp's or a sun catch-up's (see reset) */
+  private fastKind: FastKind = 'edit'
   /** the clock time of the last change of the sun or the lamps */
   private sunStart = -Infinity
+  /** the clock time of a drag's last small sun step, until the probes have caught up with it (see SUN_PAUSE_S) */
+  private sunDragAt: number | null = null
   /** the clock time the probes have blended since the first build after enabling; the materials switch after fastWindow */
   private warm = 0
   private lastFrameAt: number | null = null
@@ -836,7 +924,6 @@ export class DDGISystem {
   private readonly lastLamps = new Float32Array(MAX_LAMPS * 8)
   private lastLampCount = 0
   private readonly fills = new Map<HemisphereLight, number>()
-  private savedMaterials: { standard: unknown; physical: unknown } | null = null
   private sources: Required<DDGISources>
   /** where turning on or off has got to (see advanceSwitch and leave) */
   private phase: 'off' | 'warming' | 'switching' | 'on' | 'leaving' = 'off'
@@ -847,6 +934,13 @@ export class DDGISystem {
   /** the meshes whose render data the switch is still to make again, a batch a frame */
   private refreshing: Mesh[] = []
   private compiling = false
+  /**
+   * counts the turnings on and off (and dispose): a compile ahead belongs to the turning on it started in, and one
+   * still running after an Off (and maybe an On again) is stale: it neither marks the compile done nor starts a switch
+   */
+  private compileGeneration = 0
+  /** the compile ahead running now, settled (never rejects); what it draws with is freed only after it */
+  private compileRun: Promise<void> | null = null
   /** dispose once the switch back to v28 is done (see disposeOnceOff) */
   private disposeWhenOff = false
   private proxies: { v28: Scene; probes: Scene } | null = null
@@ -882,20 +976,38 @@ export class DDGISystem {
   }
 
   /**
-   * Back to the quick blend for fastWindowMs of the blend's clock: the scene changed (in `region`, or anywhere). A
-   * second edit while the window is open widens the region.
+   * Back to the quick blend for a window of the blend's clock: the scene changed (in `region`, or anywhere), for
+   * fastWindowMs; a lamp, for LAMP_WINDOW_MS; the sun caught up with, for SUN_CATCH_UP_MS. A second reset while the
+   * window is open widens the region.
    */
-  reset(region: Box3 = EVERYWHERE) {
-    if (this.clock - this.fastStart < this.fastWindowMs / 1000 && !this.fastRegion.isEmpty()) this.fastRegion.union(region)
+  reset(region: Box3 = EVERYWHERE, kind: FastKind = 'edit') {
+    const open = this.clock - this.fastStart < this.fastWindowS()
+    if (open && !this.fastRegion.isEmpty()) this.fastRegion.union(region)
     else this.fastRegion.copy(region)
+    // A window still open keeps the stronger kind: a lamp's (all quick, longest), then an edit's, then a catch-up's.
+    if (!open || FAST_RANK[kind] >= FAST_RANK[this.fastKind]) this.fastKind = kind
     this.fastStart = this.clock
     this.resets++
+  }
+
+  /**
+   * The whole volume takes the catch-up blend (SUN_CATCH_UP_MS): a sun drag has stopped, or the sun jumped. An edit's
+   * or a lamp's window still open stays one (its region is everywhere now, and its quick blend holds longer).
+   */
+  private catchUp() {
+    this.reset(EVERYWHERE, 'catchUp')
+  }
+
+  /** How long the open fast window lasts (s): an edit's, or a sun drag's catch-up. */
+  private fastWindowS(): number {
+    return (this.fastKind === 'catchUp' ? SUN_CATCH_UP_MS : this.fastKind === 'lamp' ? LAMP_WINDOW_MS : this.fastWindowMs) / 1000
   }
 
   /** The sun, a lamp or the sky changed: a sun blend for sunWindowMs (see TAU_SUN_S and TAU_JUMP_S). */
   private lightStep(jump = true) {
     this.sunStart = this.clock
     this.sunTau = jump ? this.tauJump : this.tauSun
+    if (!jump) this.sunDragAt = this.clock
     this.resets++
   }
 
@@ -915,15 +1027,15 @@ export class DDGISystem {
     if (times.holdShare !== undefined && Number.isFinite(times.holdShare) && times.holdShare >= 0 && times.holdShare <= 1) {
       this.holdShare = times.holdShare
     }
+    // A window of 0 would close the quick blend before its first frame, and a tau of 0 divides by zero.
     const positive = (value: number | undefined) => value !== undefined && Number.isFinite(value) && value > 0
-    const length = (value: number | undefined) => value !== undefined && Number.isFinite(value) && value >= 0
     if (positive(times.tauFast)) this.tauFast = times.tauFast as number
     if (positive(times.tauSlow)) this.tauSlow = times.tauSlow as number
     if (positive(times.tauSun)) this.tauSun = times.tauSun as number
     if (positive(times.tauJump)) this.tauJump = times.tauJump as number
     // The windows are read against the time they opened, so a shorter one also shortens one already open.
-    if (length(times.fastWindowMs)) this.fastWindowMs = times.fastWindowMs as number
-    if (length(times.sunWindowMs)) this.sunWindowMs = times.sunWindowMs as number
+    if (positive(times.fastWindowMs)) this.fastWindowMs = times.fastWindowMs as number
+    if (positive(times.sunWindowMs)) this.sunWindowMs = times.sunWindowMs as number
   }
 
   setFastRayFactor(factor: number) {
@@ -943,11 +1055,11 @@ export class DDGISystem {
     else if (Number.isFinite(ms) && ms > 0) this.dtOverride = ms
   }
 
+  /** 0 is allowed: a black sky (the rays that miss bring no light), which a dev may want to see the bounce alone. */
   setSkyIntensity(value: number) {
-    if (!Number.isFinite(value)) return
-    const intensity = Math.max(0, value)
-    this.uniforms.skyIntensity.value = intensity
-    this.uniforms.raySkyIntensity.value = intensity
+    if (!Number.isFinite(value) || value < 0) return
+    this.uniforms.skyIntensity.value = value
+    this.uniforms.raySkyIntensity.value = value
     this.reset()
   }
 
@@ -965,12 +1077,14 @@ export class DDGISystem {
   setEnabled(on: boolean) {
     if (on === this.enabled || (on && this.disposed)) return
     this.enabled = on
+    this.compileGeneration++
     if (on) {
       this.disposeWhenOff = false
       // What the maps hold is from before (or nothing): the first blend writes straight in, and the materials wait for
       // a whole fast window of blending again, and for a compile for what the scene is now.
       this.fresh = true
       this.warm = 0
+      this.sunDragAt = null
       this.lastFrameAt = null
       this.compiled = false
       this.phase = 'warming'
@@ -987,22 +1101,33 @@ export class DDGISystem {
    */
   private installClasses() {
     const library = (this.renderer as unknown as { library?: NodeLibraryLike }).library
-    if (!library || this.savedMaterials) return
-    // NodeLibrary.addMaterial refuses to replace a type it has, so its map is set directly.
-    this.savedMaterials = {
-      standard: library.materialNodes.get('MeshStandardMaterial'),
-      physical: library.materialNodes.get('MeshPhysicalMaterial'),
+    if (!library) return
+    let entry = libraries.get(library)
+    if (!entry) {
+      entry = {
+        originals: { standard: library.materialNodes.get('MeshStandardMaterial'), physical: library.materialNodes.get('MeshPhysicalMaterial') },
+        installed: [],
+      }
+      libraries.set(library, entry)
     }
-    library.materialNodes.set('MeshStandardMaterial', this.materialClasses.standard)
-    library.materialNodes.set('MeshPhysicalMaterial', this.materialClasses.physical)
+    entry.installed = entry.installed.filter((classes) => classes !== this.materialClasses)
+    entry.installed.push(this.materialClasses)
+    applyClasses(library, entry)
   }
 
+  /** This system's classes out of the library: the live system's (if another is on) or three's own go back. */
   private restoreClasses() {
     const library = (this.renderer as unknown as { library?: NodeLibraryLike }).library
-    if (!library || !this.savedMaterials) return
-    library.materialNodes.set('MeshStandardMaterial', this.savedMaterials.standard)
-    library.materialNodes.set('MeshPhysicalMaterial', this.savedMaterials.physical)
-    this.savedMaterials = null
+    const entry = library && libraries.get(library)
+    if (!library || !entry || !entry.installed.includes(this.materialClasses)) return
+    entry.installed = entry.installed.filter((classes) => classes !== this.materialClasses)
+    applyClasses(library, entry)
+  }
+
+  /** Runs once the compile ahead running now has settled (at once if none is). */
+  private afterCompile(callback: () => void) {
+    if (this.compileRun) void this.compileRun.then(callback)
+    else callback()
   }
 
   /**
@@ -1026,24 +1151,32 @@ export class DDGISystem {
       if (!camera || typeof renderer.compileAsync !== 'function') {
         this.startSwitch()
       } else if (!this.compiling) {
+        // A compile from an earlier turning on that is still running holds this one back (`compiling`) until it ends:
+        // two at once would share the renderer's compile state.
         this.compiling = true
+        const generation = this.compileGeneration
+        const current = () => !this.disposed && this.enabled && generation === this.compileGeneration
         const start = performance.now()
         // Started in a task of its own, never inside a frame: compileAsync returns at its first await with its
         // compile state still set on the renderer (a microtask later it is cleared), so the rest of the frame would
         // draw the page through the compile's render context, making every object's render data again (about 60 ms).
-        new Promise<void>((resolve) => setTimeout(resolve, 0))
-          .then(() => (this.disposed || !this.enabled ? undefined : this.compileAhead(camera)))
+        this.compileRun = nextTask()
+          .then(() => (current() ? this.compileAhead(camera, current) : undefined))
           .then(() => {
+            if (!current()) return
             this.lastCompileMs = performance.now() - start
             this.compiled = true
           })
           .catch((error: unknown) => {
             // The switch then compiles as it goes: slower, but the picture is right.
-            if (!this.disposed) this.fail(error)
+            if (current()) this.fail(error)
           })
           .finally(() => {
             this.compiling = false
-            if (this.enabled && this.phase === 'warming') this.startSwitch()
+            this.compileRun = null
+            // A stale compile (turned off, and maybe on again, since it began) starts nothing: the turning on now has
+            // its own warm-up, and its own compile at the next frame after it.
+            if (current() && this.phase === 'warming') this.startSwitch()
           })
       }
       return
@@ -1094,8 +1227,10 @@ export class DDGISystem {
     }
     for (const material of [...this.marked.keys()]) this.unmark(material)
     this.touched.clear()
+    // Meshes still queued (a switch not finished, or a leave interrupted by an On) stay queued: lineUp keeps them.
     this.lineUp(meshes)
     const step = () => {
+      // Turned on again: the warm-up goes on making the rest again (see frame), and the classes stay.
       if (this.phase !== 'leaving') return
       if (this.refreshBatch() > 0) {
         nextFrame(step)
@@ -1105,10 +1240,17 @@ export class DDGISystem {
       // of the last meshes cached.
       this.phase = 'off'
       this.restoreClasses()
-      this.releaseCopies()
-      if (this.disposeWhenOff) this.dispose()
+      // A compile ahead still running is building pipelines for the copies: they go once it has ended.
+      this.afterCompile(() => {
+        if (this.phase !== 'off' || this.disposed) return
+        this.releaseCopies()
+        if (this.disposeWhenOff) this.dispose()
+      })
     }
-    step()
+    // The first batch waits for the next frame: turning off often comes with a heavy frame of its own (Plan's first
+    // draw, a look's repaint), and v28's picture is already back through probeShare 0.
+    if (this.refreshing.length === 0) step()
+    else nextFrame(step)
   }
 
   /**
@@ -1116,6 +1258,8 @@ export class DDGISystem {
    * hidden ones at once, which costs nothing until they are drawn.
    */
   private lineUp(meshes: Set<Mesh>) {
+    // The ones still queued from before keep their place in the queue's turn.
+    for (const mesh of this.refreshing) meshes.add(mesh)
     const shown = new Set<Object3D>()
     this.scene.traverseVisible((object) => {
       shown.add(object)
@@ -1191,10 +1335,11 @@ export class DDGISystem {
    */
   private blendTimes(): { rest: number; edited: number; fast: boolean } {
     const rest = this.clock - this.sunStart < this.sunWindowMs / 1000 ? Math.max(this.sunTau, this.tauFast) : this.tauSlow
-    const window = this.fastWindowMs / 1000
+    const catchUp = this.fastKind === 'catchUp'
+    const window = this.fastWindowS()
     const since = this.clock - this.fastStart
     if (!(since < window)) return { rest, edited: rest, fast: false }
-    const hold = window * this.holdShare
+    const hold = window * (catchUp ? SUN_CATCH_UP_HOLD : this.holdShare)
     const edited = since < hold ? this.tauFast : this.tauFast * Math.pow(rest / this.tauFast, (since - hold) / Math.max(window - hold, 1e-6))
     return { rest, edited, fast: true }
   }
@@ -1202,6 +1347,9 @@ export class DDGISystem {
   /** One frame: check the scene now and then, follow the sun, the lamps and the environment, trace and blend. */
   frame() {
     if (!this.enabled) return
+    // Turned on while still leaving: the meshes the leave had not reached yet are made again here, a batch a frame,
+    // with the marks gone, before the switch lines them all up again.
+    if (this.phase === 'warming' && this.refreshing.length > 0) this.refreshBatch()
     if (this.engaged) this.quietFills()
     const now = performance.now()
     const dt = this.frameTime(now)
@@ -1212,6 +1360,10 @@ export class DDGISystem {
     this.followSun()
     this.followLamps()
     this.followEnvironment()
+    if (this.sunDragAt !== null && this.clock - this.sunDragAt >= SUN_PAUSE_S) {
+      this.sunDragAt = null
+      this.catchUp()
+    }
     const environment = this.scene.environment
     // While a rebuild runs, the probes go on tracing the last BVH: its buffers change only when the new one is ready.
     if (!environment || !this.bvh?.ready || !this.surfaces) return
@@ -1296,7 +1448,7 @@ export class DDGISystem {
    * time). Each set goes through a stand-in scene (a proxy) with the real scene's environment, fog and lights; the
    * light nodes are three's own per light, so the shadows are the real ones. The copies stay until turned off.
    */
-  private async compileAhead(camera: Camera) {
+  private async compileAhead(camera: Camera, current: () => boolean) {
     const renderer = this.renderer as unknown as CompilingRenderer
     this.proxies ??= { v28: new Scene(), probes: new Scene() }
     if (!this.compileTarget) {
@@ -1343,7 +1495,7 @@ export class DDGISystem {
     const lights = this.sceneLights()
     // The proxy adds the scene's lights, in the order three drew them, after the copies (which have none).
     await this.compileInto(renderer, v28, view, this.proxies.v28, lights)
-    if (this.disposed || !this.enabled) return
+    if (!current()) return
     await this.compileInto(renderer, probes, view, this.proxies.probes, lights)
   }
 
@@ -1392,15 +1544,25 @@ export class DDGISystem {
   }
 
   dispose() {
+    if (this.disposed) return
     this.setEnabled(false)
     // Every mesh back as it was now: there are no more frames to do it a batch at a time.
     for (const mesh of this.refreshing) refreshMesh(mesh)
     this.refreshing = []
     this.phase = 'off'
     this.restoreClasses()
-    this.releaseCopies()
     // A rebuild still running sees this (and the BVH's own dispose stops its update) and writes nothing.
     this.disposed = true
+    this.compileGeneration++
+    // What a compile ahead still running draws with (the copies, the probes' maps, its target) goes once it has ended:
+    // three's compile makes every render object first and builds their pipelines after, yielding between them, so
+    // freeing them now would leave pipelines built for dead objects and could make the maps' textures again.
+    this.afterCompile(() => {
+      this.releaseCopies()
+      this.maps.dispose()
+      this.compileTarget?.dispose()
+      this.compileTarget = null
+    })
     this.disposeKernels()
     this.bvh?.dispose()
     this.bvh = null
@@ -1409,9 +1571,6 @@ export class DDGISystem {
     this.surfaces = null
     this.rays.dispose()
     this.lamps.dispose()
-    this.maps.dispose()
-    this.compileTarget?.dispose()
-    this.compileTarget = null
   }
 
   /** The traced meshes counted by kind, for the dev hook. */
@@ -1465,7 +1624,11 @@ export class DDGISystem {
     if (!lit || (turn <= SUN_RESET_DEGREES * RAD && change <= SUN_RESET_CHANGE)) return
     // Every change of the sun takes a sun blend with the probes' own rays (the quick one would shimmer through a drag):
     // the slow one for the small steps of a drag, a quicker one for a jump.
-    this.lightStep(turn > SUN_JUMP_DEGREES * RAD || change > SUN_JUMP_CHANGE)
+    const jump = turn > SUN_JUMP_DEGREES * RAD || change > SUN_JUMP_CHANGE
+    this.lightStep(jump)
+    // A jump catches up at once, as a drag does once it stops: on the jump blend alone the light of a room took up to
+    // 3 s to settle in the browser (14:45 to 9:00 and back).
+    if (jump) this.catchUp()
     last.copy(radiance)
     if (present) this.lastToSun.copy(this.uniforms.toSun.value)
   }
@@ -1501,10 +1664,14 @@ export class DDGISystem {
     this.lampCount = count
     this.uniforms.lampCount.value = count
     if (!changed) return
+    const region = lampRegion(data, count, last, this.lastLampCount)
     last.set(data)
     this.lastLampCount = count
     this.lamps.needsUpdate = true
-    this.lightStep()
+    // Like an edit, round what changed: a lamp turned off in a room is the room going dark, whose last light drains
+    // through its bounces only on the quick blend (on the jump blend, all five lamps of a room off had not settled
+    // after 10 s in the browser; one lamp took 2.6-3 s).
+    this.reset(region, 'lamp')
   }
 
   /**
@@ -1538,6 +1705,12 @@ export class DDGISystem {
     this.lampLights = lamps
     this.pruneTouched()
     if (this.building) return
+    // The world matrices as the coming draw will have them: this runs before the frame's render, which is where three
+    // brings them up to date, so a mesh a React commit has just added or moved still has its old (or no) placement.
+    // Read stale, its signature changed again a frame later, and the later rebuild's houseBounds (which updates them)
+    // changed it once more: two rebuilds per cutaway toggle in the view-state harness. Updating twice in a frame is
+    // the same matrices, about 0.3 ms for the 40-room house.
+    if (this.scene.matrixWorldAutoUpdate) this.scene.updateMatrixWorld()
     const meshes = giMeshes(this.scene)
     const signature = meshSignature(meshes)
     if (signature === this.signature) {
@@ -1559,7 +1732,7 @@ export class DDGISystem {
     }
     this.pending = null
     this.signature = signature
-    void this.rebuild(meshes, signature)
+    void this.rebuild(meshes)
   }
 
   /**
@@ -1595,7 +1768,7 @@ export class DDGISystem {
    * layout is applied only when the new BVH is swapped in: frames during the build go on tracing the old BVH, which
    * belongs to the old probe positions (and the fresh write a move needs is kept for the new data).
    */
-  private async rebuild(meshes: Mesh[], signature: string) {
+  private async rebuild(meshes: Mesh[]) {
     this.building = true
     const start = performance.now()
     try {
@@ -1613,7 +1786,6 @@ export class DDGISystem {
         if (!sameLayout(layout, this.layout)) this.applyLayout(layout)
         return
       }
-      const before = meshSignature(meshes, false)
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
       bvh.objects = meshes
@@ -1621,10 +1793,6 @@ export class DDGISystem {
       const done = await bvh.refresh()
       // Superseded: dispose (an unmount) bumped the update id, or the BVH was replaced. Nothing to write or report.
       if (!done || this.disposed || this.bvh !== bvh) return
-      // Building a new geometry's BVH reorders its index, which bumps the index's version: taken as this build's own,
-      // so the next check does not rebuild for it (it made a view switch two rebuilds), unless something else changed
-      // meanwhile.
-      if (this.signature === signature && meshSignature(meshes, false) === before) this.signature = meshSignature(meshes)
       // In the same task as the update's last step, so a frame never traces the new BVH with the old surfaces or the
       // old probe positions.
       const surfacesStart = performance.now()
