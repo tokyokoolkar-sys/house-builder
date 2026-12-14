@@ -229,3 +229,12 @@ Source: RESEARCH-B5.md (a research agent's note; its three.js claims checked aga
 - Steady cost: frame time with the grid on within 1 ms of off.
 - Look: next to a coloured wall the floor takes a measurable tint (cell chroma shift of at least 3 toward the wall's colour), and overall brightness changes by at most 10% once the ambient that the grid duplicates is reduced (the grid also sees the sky, so the hemisphere light is the first candidate to drop).
 Reading: leak and refresh pass, then build it for both renderers; leak fails, then retry with one grid per room; still failing, or refresh fails, is the recorded reason for custom DDGI, with the spike's images as its reference.
+
+## v29 decision: ray-traced DDGI on WebGPU (2026-12-14)
+
+(advisor, for the user) The probe-grid spike closed the baked route (OBSTACLES "v29 probe-grid spike"): room-fitted probes stop the leak and give real colour bleed, but rebaking 40 rooms takes 17.8 s against the 3 s line, and even with no overhead it is 3.3 s of work. Build DDGI traced over three-mesh-bvh in WebGPU compute.
+- WebGPU only; WebGL keeps today's lighting.
+- When on: hemisphere off, the environment gives reflections only, the probes give all diffuse ambient, the sky comes from rays that miss.
+- A Look switch, off by default. Which default to ship goes at the top of the user's end list.
+- Indoors about 35% darker than today is by design (light only enters through openings): the brightness line in "v29 bounced light" now applies outdoors only.
+- Build order: a throwaway on the v21 box (leak at most 2, inside and tint against the baked reference 103 / +9.2), then the 40-room house (edit refresh within 1 s, sun within 3 s, frame gaps under 50 ms, steady cost at the user's canvas size), then the switch, night, view toggles and off-parity. Nothing merges before stage 3 passes. The compute kernel goes to an Opus worker, with the reviewer on the diff.
