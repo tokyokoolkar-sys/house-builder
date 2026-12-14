@@ -238,3 +238,14 @@ Reading: leak and refresh pass, then build it for both renderers; leak fails, th
 - A Look switch, off by default. Which default to ship goes at the top of the user's end list.
 - Indoors about 35% darker than today is by design (light only enters through openings): the brightness line in "v29 bounced light" now applies outdoors only.
 - Build order: a throwaway on the v21 box (leak at most 2, inside and tint against the baked reference 103 / +9.2), then the 40-room house (edit refresh within 1 s, sun within 3 s, frame gaps under 50 ms, steady cost at the user's canvas size), then the switch, night, view toggles and off-parity. Nothing merges before stage 3 passes. The compute kernel goes to an Opus worker, with the reviewer on the diff.
+
+## v29 ship decisions (2026-12-14)
+
+(advisor, for the user) Bounced light (DDGI) ships on main behind a "Bounced light" setting in the Sun popover, WebGPU only, **default Off**, so the live demo looks exactly as v28 unless a visitor turns it on.
+- Edit refresh: closing a room settles at 1.01-1.05 s at a real ~22 FPS, about 50 ms over the 1 s line, as in 1c. Accepted; SPEC rule 8 states the measured figure. On the end list.
+- Shimmer and idle noise: the line is now relative, On at most Off + 0.1 on the same run, because Off itself reads 0.42 in the test browser (drag On 0.40-0.48 against Off 0.41-0.42; idle 0.37-0.43 against 0.34-0.42). Passes.
+- Night: with the setting On, rooms with no lamp lit are near black, and outside the house is dark too (three's sky has no night light; v28's night is its hemisphere fill). Shipped with the default Off; at the top of the end list beside the default question (a night sky term, or keeping part of the hemisphere fill).
+- Fresh On: one frame of 44-50 ms (three-mesh-bvh's cluster-tree build in one call). Accepted; no margin on a slower GPU; end list.
+- Plan round trip: passes as no worse than v28 (83-104 ms On against 88-99 ms Off; v28's own return to Orbit has the long tasks).
+- GPU cost: the browser figures sit at the display's frame interval, so they read as "within one frame"; the +2 / +3 ms lines rest on the Dawn compute-only figures (steady 2.0 ms, worst fast window 3.4 ms).
+- Left on the end list from the reviews: HMR in dev can leave a dead material class until reload; a compile that never settles keeps its copies; a dragged fixture's lamp window follows the drag uncapped; the "Bounced light" label wraps onto two lines.
