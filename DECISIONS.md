@@ -258,3 +258,10 @@ Reading: leak and refresh pass, then build it for both renderers; leak fails, th
 - The pattern is a cookie fixed at the pane, with no focusing with distance. This amends B5's "caustic mapping" wording.
 - Tinted light through tinted glass is not in this stage.
 - The DDGI traced set must not take casting panes (no sealed rooms behind windows): a test either way.
+- Spike result (8388a98, not merged): the `transmitted` + `castShadowNode` route is dead. A casting pane takes the sun map's one depth layer, so the shadows of things standing in its patch vanish (a column's 14.3 went to 0), and every edge inside the patch loses its PCF softness. At the app's 1-4 cm sun texels, the default 3 cm and 0.5 cm patterns alias or average away. The flag itself is free (parity and GPU within noise), but it can only be set at renderer creation.
+- Gate result: is a well-resolved cookie visible at all? Measured with a 2.7 mm sun fit on v21's west wall at 14:45, against plain glass, the grain being 8-9 per pixel:
+  - ribs at 0.03 with an ideal point sun: clearly visible (amplitude at the period 4.8-6.7);
+  - the same ribs with the real sun's blur at a 2.4 m throw: about 1% of the floor (1.5-1.9), under the grain, and by eye the same as plain glass;
+  - blocks at 0.03 and at v21's own 0.19 m, and hammered at 0.03: nothing measurable;
+  - the patch mean moves at most +2 on 165-175 (direct sun is only about 19 of 163 on a tone-mapped floor).
+- **Decision (advisor's rule, for the user): caustics are not built.** At default sizes and with the real sun, the pattern is not visible above the film grain, and v21's 0.19 m blocks do not read at all. The branch `v30-caustics` (two URL switches) stays unmerged. On the end list: caustics would need a sharper sun (a smaller sun disc than the real 0.53°), bigger patterns, or less film grain, each a look decision.

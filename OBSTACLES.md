@@ -466,3 +466,9 @@ Measured by me:
 - Still open (end list): fresh-On frame has no margin on a slower GPU; closing a room 1.01-1.05 s; HMR can leave a dead class in dev; a compile that never settles keeps its copies; a dragged fixture's lamp window follows the drag uncapped.
 - Merged to main as 5e67732 (with main merged in first: 456 files / 5263 tests, typecheck, lint, build; three-mesh-bvh 0.10.1 in the lockfile) and pushed. The live demo serves the same index chunk as the local build; in a fresh Chromium profile it opens in Classic (no Sun button); with `?look=new` the Sun popover shows "Bounced light" with Off pressed, and no DDGI chunk is fetched, no page errors.
 - Cleanup: the 2c worker's 5205 preview was still running after its report said it had stopped (it held the worktree's rolldown binding); stopped by me, then the worktree folder was removed. The branch `v29-ddgi` is kept.
+
+## v30 caustics (measured, not built)
+
+- Spike and gate by two Opus workers on `v30-caustics` (reports kept in the scratchpad; numbers in DECISIONS "v30 caustics"). Worth keeping: three r187's `shadowMap.transmitted` is read once when the sun's shadow node is built and cached, so it only works when set before `init()`; forcing a rebuild through a `shadowMap.type` change cost a 675 ms frame and still did not turn it on. The shadow colour is one bilinear tap, not the PCF kernel. The npm package ships no `examples/*.html`, so `webgpu_caustics.html` could not be read locally.
+- A full vitest run on the spike branch exited 1 once with its output cut off; the two reruns there and three full runs on main (all exit 0, 456 files) passed. Unexplained; most likely a timing test under the browser runs' load. Watch for it.
+- The gate's worker left a vite process alive after stopping its task and killed it itself; the spike's worker stopped its servers. Nothing was left on 5205.
