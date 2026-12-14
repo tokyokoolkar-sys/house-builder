@@ -311,3 +311,8 @@ Reading: leak and refresh pass, then build it for both renderers; leak fails, th
 - Safety passed: 10 cached loads, 5 Bounced light and 5 Photo switches with 0 errors and every surface drawn; albedo for bounced light unchanged; WebGL untouched. POM adds 4-7 render pipelines per page.
 - Found on the way: Bounced light's compile-ahead copies materials with three's `clone()`, which drops node fields, so a material with custom nodes gets its real pipeline built synchronously at the switch (one 170-285 ms frame). Any later custom-node material needs its nodes carried onto those copies.
 - Left for the user (END-LIST): a partial build on brick and shingle only. Self-shadowing was never tried; it is the change most likely to make the relief read at normal poses.
+
+## v34 glass thickness (the user's answers, 2026-12-14)
+- The user took all five recommendations: openings only; presets Thin 1 cm (old saves), Single 6, Laminated 10, Double 24, Triple 44, Block 80, Custom 4-100 mm; double and triple as separate panes with a dark spacer; set in the opening's card, new openings take the last one used (Double first); old saves load at 1 cm; thicker glass bends light more.
+- The app has no multi-selection of openings, so "applies to every selected opening" means the one selected. Told the user.
+- Mine, inside those answers: the unit is never deeper than the frame minus 1 cm (air gaps shrink first); arched and round windows get panes but no spacer; glazing bars deepen to show on both faces; "last used" lasts for the page, not across reloads; the transmission thickness follows the thickest single layer, not the whole unit, since each pane is its own slab. See SPEC "v34".
