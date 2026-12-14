@@ -387,3 +387,9 @@ Opus worker, branch `v29-ddgi` commit da959da (not merged). The probes now feed 
 - 40-room wall drag, real render, three runs: worst frame during 29-33 ms, after 30-37 ms (off: 36 / 16); one rebuild per drag, no trace-kernel rebuilds; whole rebuild 42-54 ms, longest block 29-36 ms. Passes (line 50).
 - GPU on the 40-room house: 1.9 ms on against 1.3 off.
 - No errors (`lastError` null throughout).
+- Advisor's follow-up measurements on da959da:
+  - Sky scale, three outdoor spots (off 189.1 / 179.8 / 186.9): sky factor 1 gave 174 / 158 / 170; 1.3 gave 182 / 166 / 178; 1/0.6 (misses at the environment map's full strength, as in stage 1) gave 189.0 / 173.6 / 186.5, within 3.5% everywhere. Stage 1c: misses ignore `environmentIntensity`.
+  - Walking (environment 0.3), with that rule: inside 109 in both (off: 158 normal, 141 walking); outside 188 (off 173 walking). The probes no longer follow the walking dim; reflections still do.
+  - At that scale: sealed room 0.8 / 1.1 (passes), tint 9.7 (passes), inside 109.7 against baked 103 (passes).
+  - Shiny opaque north wall (roughness 0.1, metal), with against without the occlusion: 147 and 147. The occlusion leaves outdoor surfaces alone; the 7.7 on the glass view is the room behind the glass.
+  - Edit refresh, 40-room house: rebuild lands 390-440 ms after the edit; the view then took 20, 363 and 365 frames to stay within 1 of final at 120 Hz. The blend is per frame (0.97), so at 20 FPS this is about six times slower in time. Fails the 1 s line; stage 1c sets the blend from elapsed time.
