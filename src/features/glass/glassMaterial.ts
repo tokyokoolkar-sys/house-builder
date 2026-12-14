@@ -2,7 +2,8 @@
 // reflects the sky; patterned or frosted glass bends what is behind it through three's transmission pass.
 import { MeshPhysicalMaterial, type Material, type Texture } from 'three'
 import type { Look } from '../../core/look'
-import type { Glass } from '../../core/types'
+import type { Glass, GlassUnit } from '../../core/types'
+import { isThin, paneCount, paneOpacity, thickestPane } from './glassUnit'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
 import { blockKey, blockTexture, PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture, patternTextureCount, type DrawnPattern } from './patterns'
 
@@ -67,7 +68,23 @@ function blockTextureSized(block: NonNullable<Glass['block']>): Texture {
   return texture
 }
 
-function makeGlass(glass: Glass): MeshPhysicalMaterial {
+/**
+ * v34 (SPEC v34 rule 7): what a glass unit other than Thin changes in its panes' material: the transmission pass's
+ * thickness, metres, and how many panes stand one behind the other.
+ */
+interface Layering {
+  thickness: number
+  panes: number
+}
+
+/** A unit's layering, or null for Thin, which keeps the material exactly as before v34. */
+function layeringOf(glass: Glass, unit: GlassUnit | undefined): Layering | null {
+  if (isThin(unit)) return null
+  return { thickness: Math.max(PATTERN_THICKNESS[glass.pattern], thickestPane(unit) / 1000), panes: paneCount(unit) }
+}
+
+function makeGlass(glass: Glass, layering: Layering | null): MeshPhysicalMaterial {
+  const panes = layering?.panes ?? 1
   const color = GLASS_TINT_COLOR[glass.tint]
   const roughness = Math.max(ROUGHNESS_MIN, glass.roughness)
   if (isClearGlass(glass)) {
@@ -80,7 +97,8 @@ function makeGlass(glass: Glass): MeshPhysicalMaterial {
       ior: IOR,
       transmission: 0,
       transparent: true,
-      opacity: GLASS_TINT_OPACITY[glass.tint],
+      // v34: stacked panes blend to one pane's tint (SPEC v34 rule 7).
+      opacity: paneOpacity(GLASS_TINT_OPACITY[glass.tint], panes),
       // Glass must not hide what lies behind it from the transparent sort.
       depthWrite: false,
     })
@@ -92,7 +110,9 @@ function makeGlass(glass: Glass): MeshPhysicalMaterial {
     roughness,
     ior: IOR,
     transmission: 1,
-    thickness: PATTERN_THICKNESS[glass.pattern],
+    // v34: a unit's thickest single pane, when that is more than the pattern's (SPEC v34 rule 7). Opaque-drawn, so the
+    // nearest pane of a stacked unit hides the ones behind it.
+    thickness: layering?.thickness ?? PATTERN_THICKNESS[glass.pattern],
     transparent: false,
   })
   if (glass.pattern !== 'none') {
@@ -104,12 +124,16 @@ function makeGlass(glass: Glass): MeshPhysicalMaterial {
   return material
 }
 
-/** The New look's material for this glass: the same object for every equal glass value (SPEC v21 rules R2, R7). */
-export function glassMaterial(glass: Glass): MeshPhysicalMaterial {
-  const key = keyOf(glass)
+/**
+ * The New look's material for this glass: the same object for every equal glass value (SPEC v21 rules R2, R7). v34: and
+ * glass unit (SPEC v34 rule 7): Thin, or none, keys and draws as before; any other adds its thickness and panes to the key.
+ */
+export function glassMaterial(glass: Glass, unit?: GlassUnit): MeshPhysicalMaterial {
+  const layering = layeringOf(glass, unit)
+  const key = layering ? `${keyOf(glass)}|${layering.thickness}x${layering.panes}` : keyOf(glass)
   let material = materials.get(key)
   if (!material) {
-    material = makeGlass(glass)
+    material = makeGlass(glass, layering)
     materials.set(key, material)
   }
   return material
@@ -118,9 +142,10 @@ export function glassMaterial(glass: Glass): MeshPhysicalMaterial {
 /**
  * What a glass site draws (SPEC v21 rule R1): its own Classic material when the drawn look is Classic, else the glass's
  * New one. A site drawn with draw options of its own (a red invalid opening) passes `plain` false and keeps Classic.
+ * v34: an opening's panes pass its glass unit (SPEC v34 rule 7).
  */
-export function siteGlass<M extends Material>(classic: M, glass: Glass, look: Look, plain = true): M | MeshPhysicalMaterial {
-  return look === 'new' && plain ? glassMaterial(glass) : classic
+export function siteGlass<M extends Material>(classic: M, glass: Glass, look: Look, plain = true, unit?: GlassUnit): M | MeshPhysicalMaterial {
+  return look === 'new' && plain ? glassMaterial(glass, unit) : classic
 }
 
 /** How much the glass caches hold, for the tests (SPEC v21 rule R7). */

@@ -1,5 +1,6 @@
 // The three.js geometry of a part bent along a curved wall (bentOpening.ts), and of a flat part (openingModel.ts).
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { metricUVs } from '../finishes/uv'
 import type { BentPart } from './bentOpening'
 import type { OpeningPart, Vec3Tuple } from './openingModel'
@@ -14,12 +15,30 @@ export function bentGeometry({ positions, normals, uvs, indices }: BentPart): Bu
   return geometry
 }
 
-/** A flat part's geometry: a box with its texture in metres, or (v16) the part's outline, stood up. */
+/** A flat part's geometry: a box with its texture in metres, or (v16) the part's outline, stood up, or (v34) a ring. */
 export function partGeometry(part: OpeningPart): BufferGeometry {
   if (part.outline) return bentGeometry(profileMesh(part))
+  if (part.ring !== undefined) return ringGeometry(part.size, part.ring)
   const [x, y, z] = part.size
   const box = metricUVs(new BoxGeometry(x, y, z))
   return part.slant ? slanted(box, part.slant) : box
+}
+
+/**
+ * v34: a box `size` with a rectangular hole through its depth, leaving a band `band` wide all round (OpeningPart.ring):
+ * its head and foot run the whole width, its two sides between them, as one geometry.
+ */
+function ringGeometry([x, y, z]: Vec3Tuple, band: number): BufferGeometry {
+  const side = y - 2 * band
+  const pieces = [
+    new BoxGeometry(x, band, z).translate(0, (y - band) / 2, 0),
+    new BoxGeometry(x, band, z).translate(0, -(y - band) / 2, 0),
+    new BoxGeometry(band, side, z).translate(-(x - band) / 2, 0, 0),
+    new BoxGeometry(band, side, z).translate((x - band) / 2, 0, 0),
+  ]
+  const ring = mergeGeometries(pieces)
+  pieces.forEach((piece) => piece.dispose())
+  return ring
 }
 
 /** v16: a box with its two x ends cut on a slant (OpeningPart.slant), its end faces' normals turned to match. */

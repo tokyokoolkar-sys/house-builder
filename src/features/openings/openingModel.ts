@@ -2,13 +2,14 @@
 // OpeningMeshes turns each part into a mesh.
 import { WALL_THICKNESS } from '../../core/constants'
 import { archRise, openingShape, shapeOutline, springing } from '../../core/openingShape'
-import type { Opening, OpeningSpec, Wall } from '../../core/types'
+import type { GlassUnit, Opening, OpeningSpec, Wall } from '../../core/types'
+import { drawnUnit, type DrawnUnit } from '../glass/glassUnit'
 import type { CornerCut } from './corner'
 import { wallSides, wallThickness } from '../../core/wallFaces'
 import { panesShown } from './panesShown'
 
-/** frame and leaf take the opening's own finishes; the handles are brass and the glass clear */
-export type PartMaterial = 'frame' | 'leaf' | 'brass' | 'glass'
+/** frame and leaf take the opening's own finishes; the handles are brass and the glass clear; v34: a glass unit's spacers are dark grey */
+export type PartMaterial = 'frame' | 'leaf' | 'brass' | 'glass' | 'spacer'
 export type Vec3Tuple = [number, number, number]
 
 export interface OpeningPart {
@@ -29,6 +30,11 @@ export interface OpeningPart {
    * `position[2]` (SPEC v16 rule 6).
    */
   outline?: [x: number, y: number][]
+  /**
+   * v34: a box with a rectangular hole through its depth, leaving a band this many metres wide all round: a glass
+   * unit's spacer (SPEC v34 rule 5). Missing, the box is solid.
+   */
+  ring?: number
 }
 
 /** Width of the frame members (jambs, head, sill rail). */
@@ -55,9 +61,12 @@ const HANDLE_CENTRE_OFFSET = 0.06
 const LEDGE_HEIGHT = 0.03
 /** the sill ledge overhangs each face of the wall by this much */
 const LEDGE_OVERHANG = 0.05
-const GLASS_THICKNESS = 0.01
 const MULLION_HEIGHT = 0.04
 const MULLION_DEPTH = 0.03
+/** v34 (SPEC v34 rule 6): a bar across the glass stands this much deeper than the drawn unit, so it shows on both faces */
+const BAR_PAST_UNIT = 0.01
+/** v34 (SPEC v34 rule 5): a spacer's width in the pane's plane */
+export const SPACER_WIDTH = 0.01
 /** a modern window's thin frame and glazing bars */
 const STEEL_FRAME_WIDTH = 0.03
 const STEEL_BAR_WIDTH = 0.02
@@ -128,17 +137,20 @@ export const DEFAULT_SITE: OpeningSite = {
  * The parts of an opening, centred on its middle. flip moves the door leaves
  * and handles to the other face of the wall (and, for a single door, the other
  * hand). Frames are symmetric, so flip does not change them. The site says where
- * across the wall they stand (openingSite); left out, a frame centred in a 15 cm wall.
+ * across the wall they stand (openingSite); left out, a frame centred in a 15 cm wall. v34: the glass is drawn as the
+ * unit's panes, with spacers between them on rectangles and corner windows (SPEC v34 rules 3-6); left out, Thin.
  */
-export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite = DEFAULT_SITE, corner?: CornerCut): OpeningPart[] {
+export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite = DEFAULT_SITE, corner?: CornerCut, unit?: GlassUnit): OpeningPart[] {
   const { width: w, height: h, fill, style } = spec
   const panes = panesShown(spec)
   const parts: OpeningPart[] = []
   // A bare hole: the wall's cut faces are all there is.
   if (fill === 'none') return parts
-  if (openingShape(spec) !== 'rect') return shapedParts(spec, flip, site)
+  // v34: the unit as it fits this frame (SPEC v34 rule 4).
+  const drawn = drawnUnit(unit, site.frameDepth)
+  if (openingShape(spec) !== 'rect') return shapedParts(spec, flip, site, drawn)
   // v16: one half of a corner window, mitred to its twin (SPEC v16 rule 10).
-  if (corner && fill === 'glass') return cornerParts(spec, site, corner)
+  if (corner && fill === 'glass') return cornerParts(spec, site, corner, drawn)
   // Style is a matter of glass: a door keeps its own frame whatever the spec says.
   const modern = fill === 'glass' && style === 'modern'
   const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
@@ -188,25 +200,30 @@ export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite
         castShadow: true,
       })
     }
-    parts.push({
-      material: 'glass',
-      size: [w - 2 * frameWidth, h - 2 * frameWidth, GLASS_THICKNESS],
-      position: [0, 0, across],
-      castShadow: false,
-    })
     // Bars between panes, evenly spaced inside the frame.
     const innerW = w - 2 * frameWidth
     const innerH = h - 2 * frameWidth
+    // v34: each pane of the unit, and a spacer ring round the inside of the frame in each air gap (SPEC v34 rules 3, 5).
+    for (const pane of drawn.panes) {
+      parts.push({ material: 'glass', size: [innerW, innerH, pane.depth], position: [0, 0, across + pane.z], castShadow: false })
+    }
+    for (const gap of drawn.gaps) {
+      parts.push({ material: 'spacer', size: [innerW, innerH, gap.depth], position: [0, 0, across + gap.z], castShadow: false, ring: SPACER_WIDTH })
+    }
     const barWidth = modern ? STEEL_BAR_WIDTH : MULLION_HEIGHT
+    const barDepth = barDepthFor(drawn)
     for (let i = 1; i < panes.down; i++) {
-      frame([innerW, barWidth, MULLION_DEPTH], [0, -innerH / 2 + (innerH * i) / panes.down, across])
+      frame([innerW, barWidth, barDepth], [0, -innerH / 2 + (innerH * i) / panes.down, across])
     }
     for (let i = 1; i < panes.across; i++) {
-      frame([barWidth, innerH, MULLION_DEPTH], [-innerW / 2 + (innerW * i) / panes.across, 0, across])
+      frame([barWidth, innerH, barDepth], [-innerW / 2 + (innerW * i) / panes.across, 0, across])
     }
   }
   return parts
 }
+
+/** v34 (SPEC v34 rule 6): a bar across the glass is at least the drawn unit's depth and 1 cm deep, else as before. */
+const barDepthFor = (drawn: DrawnUnit) => Math.max(MULLION_DEPTH, drawn.depth + BAR_PAST_UNIT)
 
 // v16: arched and round openings (SPEC v16 rule 6). Their frames, glass and leaves follow the hole's outline.
 
@@ -300,7 +317,7 @@ function bentBand(curve: readonly Point2[], centre: Point2, radius: number, widt
   return quads
 }
 
-function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite): OpeningPart[] {
+function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite, drawn: DrawnUnit): OpeningPart[] {
   const { width: w, height: h, fill, style } = spec
   const panes = panesShown(spec)
   const parts: OpeningPart[] = []
@@ -373,14 +390,16 @@ function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite): Openi
     })
   }
   const glass = insetOutline(spec, frameWidth, frameWidth)
-  parts.push(outlinePart('glass', glass, across, GLASS_THICKNESS, false))
+  // v34: the unit's panes, layered on the outline; a curved outline has no spacer (SPEC v34 rule 5, a known miss).
+  for (const pane of drawn.panes) parts.push(outlinePart('glass', glass, across + pane.z, pane.depth, false))
   // Bars where a rectangle would have them, each cut to the glass.
   const innerW = w - 2 * frameWidth
   const innerH = h - 2 * frameWidth
   const barWidth = modern ? STEEL_BAR_WIDTH : MULLION_HEIGHT
+  const barDepth = barDepthFor(drawn)
   const bar = (x0: number, x1: number, y0: number, y1: number) => {
     const shaped = clipConvex(rectangle(x0, x1, y0, y1), glass)
-    if (shaped.length >= 3 && Math.abs(signedArea2(shaped)) > 1e-9) parts.push(outlinePart('frame', shaped, across, MULLION_DEPTH))
+    if (shaped.length >= 3 && Math.abs(signedArea2(shaped)) > 1e-9) parts.push(outlinePart('frame', shaped, across, barDepth))
   }
   for (let i = 1; i < panes.down; i++) {
     const y = -innerH / 2 + (innerH * i) / panes.down
@@ -396,9 +415,9 @@ function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite): Openi
 /**
  * v16: a rect window that is one half of a corner window (SPEC v16 rule 10): no jamb at the corner; its head, bottom
  * rail, ledge, glass and crossbars run to the mitre plane (`cut`), where its twin's meet them; the bars across share
- * the glass as it now runs.
+ * the glass as it now runs. v34: each pane and spacer of the unit is cut at the mitre at its own depth (SPEC v34 rule 10).
  */
-function cornerParts(spec: OpeningSpec, site: OpeningSite, cut: CornerCut): OpeningPart[] {
+function cornerParts(spec: OpeningSpec, site: OpeningSite, cut: CornerCut, drawn: DrawnUnit): OpeningPart[] {
   const { width: w, height: h, style } = spec
   const panes = panesShown(spec)
   const parts: OpeningPart[] = []
@@ -423,12 +442,20 @@ function cornerParts(spec: OpeningSpec, site: OpeningSite, cut: CornerCut): Open
   run('frame', inner, -h / 2 + frameWidth / 2, frameWidth, across, depth)
   if (!modern) run('frame', -at * (w / 2 + LEDGE_OVERHANG), -h / 2 - LEDGE_HEIGHT / 2, LEDGE_HEIGHT, site.ledge.z, site.ledge.depth)
   const innerH = h - 2 * frameWidth
-  run('glass', inner, 0, innerH, across, GLASS_THICKNESS, false)
+  for (const pane of drawn.panes) run('glass', inner, 0, innerH, across + pane.z, pane.depth, false)
+  // The spacer in each gap: along the head and the bottom rail to the mitre, and up the far jamb between them.
+  for (const gap of drawn.gaps) {
+    const z = across + gap.z
+    run('spacer', inner, innerH / 2 - SPACER_WIDTH / 2, SPACER_WIDTH, z, gap.depth, false)
+    run('spacer', inner, -innerH / 2 + SPACER_WIDTH / 2, SPACER_WIDTH, z, gap.depth, false)
+    parts.push({ material: 'spacer', size: [SPACER_WIDTH, innerH - 2 * SPACER_WIDTH, gap.depth], position: [inner + (at * SPACER_WIDTH) / 2, 0, z], castShadow: false })
+  }
   const barWidth = modern ? STEEL_BAR_WIDTH : MULLION_HEIGHT
-  for (let i = 1; i < panes.down; i++) run('frame', inner, -innerH / 2 + (innerH * i) / panes.down, barWidth, across, MULLION_DEPTH)
+  const barDepth = barDepthFor(drawn)
+  for (let i = 1; i < panes.down; i++) run('frame', inner, -innerH / 2 + (innerH * i) / panes.down, barWidth, across, barDepth)
   const innerW = Math.abs(mitreAt(across) - inner)
   for (let i = 1; i < panes.across; i++) {
-    parts.push({ material: 'frame', size: [barWidth, innerH, MULLION_DEPTH], position: [inner + (at * innerW * i) / panes.across, 0, across], castShadow: true })
+    parts.push({ material: 'frame', size: [barWidth, innerH, barDepth], position: [inner + (at * innerW * i) / panes.across, 0, across], castShadow: true })
   }
   return parts
 }

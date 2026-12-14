@@ -17,6 +17,12 @@ function solid(material: Material): boolean {
   return true
 }
 
+/**
+ * v34: a mesh whose userData carries this key, set true, is left out of the rays, though it is opaque: a glass unit's
+ * spacer, which stands between panes the rays already pass through (SPEC v34 rule 11).
+ */
+export const UNTRACED = 'untraced'
+
 /** Fat lines (three's Line2 family) are meshes of screen-facing quads: tool lines and outlines, never walls. */
 function isLineMesh(mesh: Mesh): boolean {
   const flags = mesh as Mesh & { isLine2?: boolean; isLineSegments2?: boolean; isWireframe?: boolean }
@@ -48,6 +54,7 @@ export function giMeshes(root: Object3D): Mesh[] {
       !!mesh.geometry?.attributes.position &&
       trianglesOf(mesh.geometry) > 0 &&
       (mesh.castShadow || mesh.receiveShadow) &&
+      mesh.userData[UNTRACED] !== true &&
       !isLineMesh(mesh) &&
       solidMaterials(mesh)
     if (take) found.push(mesh)
