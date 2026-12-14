@@ -265,3 +265,12 @@ Reading: leak and refresh pass, then build it for both renderers; leak fails, th
   - blocks at 0.03 and at v21's own 0.19 m, and hammered at 0.03: nothing measurable;
   - the patch mean moves at most +2 on 165-175 (direct sun is only about 19 of 163 on a tone-mapped floor).
 - **Decision (advisor's rule, for the user): caustics are not built.** Not visible at default sizes: with the real sun (0.53°, a 2.25 cm blur at a 2.4 m throw) 3 cm ribs keep about 30% of their contrast, under the film grain. Larger ribs, or floor near the pane, probably would be visible (computed from the box blur, not measured): ribs of about 5.4 cm keep about 70% and 7.4 cm about 85% at 2.4 m, and the default 3 cm ribs keep about 85% at a 1 m throw. The blocks result says little: the test cookie was 1.00 over 90% of a block tile by construction, so "blocks do not read" is the cookie model, not the glass. The branch `v30-caustics` (two URL switches) stays unmerged. On the end list: caustics would need a sharper sun (a smaller sun disc than the real 0.53°), bigger patterns, or less film grain, each a look decision.
+
+## v31 photo textures (Poly Haven, B1): scope (advisor, for the user, 2026-12-14)
+
+- Opt-in: photo textures are New look only, behind a per-browser setting that defaults to the drawn finishes, as Bounced light does. Off-parity: the default draws exactly as today, and Classic fetches no texture bytes.
+- Colour stays in the finish: each diffuse map is normalised to a neutral detail map (mean about 1) and multiplied by the finish's colour, so the user's colours and NATURAL still tint, and old saves load unchanged.
+- No HDRI: the sky must follow the Sun popover, and bounced light's missed rays read that environment; a fixed HDRI can do neither (end list).
+- No parallax in this stage: diffuse and GL normal maps only.
+- Spike first (brick wall, oak floor, one roof kind) on a throwaway branch: bounce colour and tint with photo maps; no frame over 50 ms when maps arrive (bounced light stays engaged); WebGL against WebGPU parity in New; real-world tile sizes from Poly Haven's asset info; side-by-side pictures against the drawn finishes (stop if photo is not plainly better on all three); bytes per kind and in total, fetched lazily per kind in use. Binaries stay in a public repo's history for good, so only what ships is committed.
+- Downloads use a generic client name; a manifest of asset ids and the CC0 licence sits beside the files. Kinds with no good match (membrane, lawn, water, glass) keep their drawn patterns.

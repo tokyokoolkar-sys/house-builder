@@ -9,6 +9,7 @@
 3. **Caustics.** Not built: invisible at default glass sizes with the real sun. Larger ribs (about 6-7 cm), or floor close to the pane, probably would show (computed, not measured). Build them for large patterns only? (DECISIONS "v30 caustics".)
 4. **WebGPU default and the tablet remedy.** WebGPU is the default since v28; any tablet or browser that misbehaves: hand out `?renderer=webgl`.
 5. **three-mesh-bvh** was added (exactly 0.10.1) for bounced light.
+6. **No HDRI sky.** Poly Haven HDRIs were allowed, but a fixed sky image cannot follow the time of day or feed bounced light, so the drawn sky stays. (DECISIONS "v31 photo textures".)
 
 ## Known misses and rough edges
 
