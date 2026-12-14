@@ -4,7 +4,7 @@
 // frame's light at a hit for further bounces; a last pass copies them into the two textures the materials sample,
 // filling each tile's border as it goes. The maths is octahedral.ts's; change both together.
 import { Matrix3, Vector3, type CubeTexture, type Texture } from 'three'
-import { cubeTexture, Fn, instanceIndex, renderGroup, select, storage, textureStore, uniform, uvec2, vec4 } from 'three/tsl'
+import { cubeTexture, Fn, If, instanceIndex, renderGroup, select, storage, textureStore, uniform, uvec2, vec4, workgroupArray, workgroupBarrier } from 'three/tsl'
 import { HalfFloatType, RGBAFormat, StorageBufferAttribute, StorageTexture, type ComputeNode, type Node, type UniformNode } from 'three/webgpu'
 import { rayIntersectionResultStruct, rayStruct, wgslTagFn, type BVHComputeData } from 'three-mesh-bvh/webgpu'
 import { ATLAS_COLUMNS, DISTANCE_EXPONENT, DISTANCE_TEXELS, IRRADIANCE_TEXELS, SELF_SHADOW_BIAS } from './octahedral'
@@ -19,22 +19,54 @@ export const DISTANCE_SIZE = { width: ATLAS_COLUMNS * DIST_TILE, height: ROWS * 
 /** a ray that hits nothing reports this distance; the distance blend clamps it to the volume's longest */
 const MISS = 1e27
 const WORKGROUP = [64]
+/** the most rays a probe traces in a frame (the ray buffer is sized for it) */
+export const MAX_RAYS = 256
+/**
+ * The blend runs one workgroup per probe, one thread per distance texel (16 x 16). The probe's rays are read into the
+ * workgroup's memory once and every texel blends from there: with a thread per texel reading the rays from the buffer,
+ * the distance pass read 256 rays for each of 256 texels per probe and worked out each ray's direction again each
+ * time, which made the extra rays of the quick blend cost about 26 ms a frame in the browser (40-room house).
+ */
+const BLEND_GROUP = DISTANCE_TEXELS * DISTANCE_TEXELS
+/** the lamps (the house's point lights) the rays' hits are lit by: LightPool's whole pool */
+export const MAX_LAMPS = 8
+/**
+ * A lamp's shadow ray stops this far (m) short of the lamp, so the lamp's own shade or bulb housing (traced like any
+ * mesh) does not hide it: v28 draws the lamps' light without shadows, through the shade.
+ */
+const LAMP_CLEARANCE = 0.3
+/** a lamp's light at a hit below this (linear, before the albedo over pi) is left out: about 1e-4 of the screen's white */
+const LAMP_FLOOR = 0.001
 
 /** A WGSL function written as a template, with nodes (buffers, other functions, structs) put in where they are used. */
 type WgslCall = (params: Record<string, unknown>) => ReturnType<typeof vec4>
 const wgsl = wgslTagFn as unknown as (tokens: TemplateStringsArray, ...args: unknown[]) => WgslCall
 
-/** The volume's values the passes read; the system writes them each frame. */
+/** The volume's values the passes and the materials read; the system writes them each frame. */
 export interface VolumeUniforms {
+  /** the probe grid as the materials read it (render group; see volumeUniforms) */
   origin: UniformNode<'vec3', Vector3>
   spacing: UniformNode<'vec3', Vector3>
   /** probes per axis, as floats (WGSL converts) */
   counts: UniformNode<'vec3', Vector3>
+  /** the same grid for the compute passes, in the default group, which three refreshes on every compute call */
+  probeOrigin: UniformNode<'vec3', Vector3>
+  probeSpacing: UniformNode<'vec3', Vector3>
+  probeCounts: UniformNode<'vec3', Vector3>
   probeCount: UniformNode<'uint', number>
   rayCount: UniformNode<'uint', number>
+  /** the rays this frame of a probe outside the edited region (rayCount is that of one inside, and the buffer's stride) */
+  baseRays: UniformNode<'uint', number>
   /** this frame's turn of the ray set, so the probes see new directions every frame */
   rotation: UniformNode<'mat3', Matrix3>
+  /** how much of its old value a texel keeps this frame */
   hysteresis: UniformNode<'float', number>
+  /** the same for the probes inside the region an edit changed (fastMin..fastMax), which settle faster */
+  fastHysteresis: UniformNode<'float', number>
+  fastMin: UniformNode<'vec3', Vector3>
+  fastMax: UniformNode<'vec3', Vector3>
+  /** how many lamps the lamp buffer holds this frame (0..MAX_LAMPS) */
+  lampCount: UniformNode<'uint', number>
   /** the longest distance a distance map keeps */
   maxDistance: UniformNode<'float', number>
   /** toward the sun, unit */
@@ -45,23 +77,29 @@ export interface VolumeUniforms {
    * The sky a missed ray sees is the environment map at its full strength times this (1 normally; a dev factor). Not
    * scene.environmentIntensity: v28's 0.6 was set beside a 1.35 hemisphere light, which DDGI turns off, so following
    * it put outdoors 8-12% under v28 (measured), while the full map matched v28 outdoors within 3.5%. The materials'
-   * comparison with the open sky (ddgiEnvironment) reads it too, so it is in the render group.
+   * comparison with the open sky (ddgiEnvironment) reads it too, so it is in the render group; the trace reads
+   * raySkyIntensity, the same value in the default group.
    */
   skyIntensity: UniformNode<'float', number>
+  raySkyIntensity: UniformNode<'float', number>
   /** scene.environmentRotation as three's PMREMNode applies it (the inverse turn), so a ray sees the sky the
    * materials reflect */
   environmentRotation: UniformNode<'mat3', Matrix3>
   /** 1: the reflections are dimmed where the probes see less than the open sky; 0: not (a dev switch, to compare) */
   reflectionOcclusion: UniformNode<'float', number>
+  /** 0: the marked materials draw exactly as v28 (while they are switched over); 1: they take the probes */
+  probeShare: UniformNode<'float', number>
   /** the environment map's mip a missed ray reads: a little blurred, so 64 rays do not speckle */
   skyLevel: UniformNode<'float', number>
 }
 
 /**
- * The volume's values. The ones the materials read (the layout, the sky factor and the occlusion switch) are in three's render group,
+ * The volume's values. The ones the materials read (the layout, the sky factor, the occlusion switch and the share) are in three's render group,
  * refreshed once per render call: in the default object group, three refreshes a uniform only for an object or
  * material that changed (NodeMaterialObserver), so a wall built before the probes' first layout went on sampling the
  * starting 2 x 2 x 2 grid, probes outside the house that see the sky (seen headless: a sealed room at 75 of 255).
+ * The compute passes read their own copies in the default group: a compute call refreshes those every time, and
+ * whether it refreshes render-group values between renders is three's internal business, so the passes do not rely on it.
  */
 export function volumeUniforms(): VolumeUniforms {
   const shared = <T>(node: T) => (node as T & { setGroup(group: unknown): T }).setGroup(renderGroup)
@@ -69,16 +107,26 @@ export function volumeUniforms(): VolumeUniforms {
     origin: shared(uniform(new Vector3())),
     spacing: shared(uniform(new Vector3(1, 1, 1))),
     counts: shared(uniform(new Vector3(2, 2, 2))),
+    probeOrigin: uniform(new Vector3()),
+    probeSpacing: uniform(new Vector3(1, 1, 1)),
+    probeCounts: uniform(new Vector3(2, 2, 2)),
     probeCount: uniform(8, 'uint'),
     rayCount: uniform(64, 'uint'),
+    baseRays: uniform(64, 'uint'),
     rotation: uniform(new Matrix3()),
     hysteresis: uniform(0.97),
+    fastHysteresis: uniform(0.97),
+    fastMin: uniform(new Vector3()),
+    fastMax: uniform(new Vector3()),
+    lampCount: uniform(0, 'uint'),
     maxDistance: uniform(2),
     toSun: uniform(new Vector3(0, 1, 0)),
     sunRadiance: uniform(new Vector3()),
     skyIntensity: shared(uniform(1)),
+    raySkyIntensity: uniform(1),
     environmentRotation: uniform(new Matrix3()),
     reflectionOcclusion: shared(uniform(1)),
+    probeShare: shared(uniform(0)),
     skyLevel: uniform(0),
   } as unknown as VolumeUniforms
 }
@@ -189,6 +237,23 @@ const texelSource = wgsl`
   }
 `
 
+/** WGSL lines that set `result` to `base` to a whole power, by repeated squaring. */
+function powerBySquaring(base: string, exponent: number, result: string): string {
+  const lines: string[] = []
+  const factors: string[] = []
+  let square = base
+  for (let bit = 1, step = 0; bit <= exponent; bit *= 2, step++) {
+    if (step > 0) {
+      const next = `${base}_${bit}`
+      lines.push(`let ${next} = ${square} * ${square};`)
+      square = next
+    }
+    if (exponent & bit) factors.push(square)
+  }
+  lines.push(`let ${result} = ${factors.length > 0 ? factors.join(' * ') : '1.0'};`)
+  return lines.join('\n        ')
+}
+
 /** Reads and bilinear samples of one probe's map from its atlas-shaped buffer, the border taken across the seam. */
 function mapReader(name: string, buffer: Node, texels: number, tile: number, width: number) {
   const fetch = wgsl`
@@ -274,25 +339,83 @@ export interface TraceInputs {
   environment: Texture
   uniforms: VolumeUniforms
   rays: StorageBufferAttribute
+  /** two entries per lamp (see lampBuffer) */
+  lamps: StorageBufferAttribute
 }
 
 /**
- * One thread per ray: from its probe, along this frame's turn of its Fibonacci direction, to the first triangle. A hit
- * returns what leaves that point toward the probe (its base colour over pi times the sun through a shadow ray, plus its
- * base colour times last frame's probe light there); a back face returns a short negative distance (the probe is inside
- * something); a miss returns the sky in that direction.
+ * The lamps the hits are lit by, two vec4 each: the position and the light's distance (0: no cut-off), then the colour
+ * times the intensity and the decay; as three's PointLight lights a surface, so the bounce matches what v28 draws.
  */
-export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, rays }: TraceInputs): { node: ComputeNode; sky: Node & { value: Texture } } {
+export const lampBuffer = () => new StorageBufferAttribute(new Float32Array(MAX_LAMPS * 2 * 4), 4)
+
+/**
+ * One thread per ray: from its probe, along this frame's turn of its Fibonacci direction, to the first triangle. A hit
+ * returns what leaves that point toward the probe (its base colour over pi times the sun and the lamps, each through
+ * a shadow ray, plus its base colour times last frame's probe light there); a back face returns a short negative
+ * distance (the probe is inside something); a miss returns the sky in that direction.
+ */
+/**
+ * How many rays a probe traces this frame: rayCount inside the region an edit changed (during its fast window, when
+ * rayCount is several times baseRays), baseRays elsewhere. Extra rays only where the light changed keep the quick
+ * blend from flickering there without paying for them over the whole house.
+ */
+const probeRays = wgsl`
+  fn ddgi_probeRays( probe: u32, origin: vec3f, spacing: vec3f, countsF: vec3f, fastMin: vec3f, fastMax: vec3f, rayCount: u32, baseRays: u32 ) -> u32 {
+    let counts = vec3u( countsF );
+    let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
+    let at = origin + vec3f( cell ) * spacing;
+    let inside = all( at >= fastMin ) && all( at <= fastMax );
+    return select( baseRays, rayCount, inside );
+  }
+`
+
+export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, rays, lamps }: TraceInputs): { node: ComputeNode; sky: Node & { value: Texture } } {
   const surfaceBuffer = storage(surfaces, 'vec4', surfaces.count).toReadOnly()
+  const lampData = storage(lamps, 'vec4', lamps.count).toReadOnly()
   const volumeIrradiance = volumeIrradianceFn(readOnly(maps.irradiance), readOnly(maps.distance))
   const fns = bvh.fns as unknown as { raycastFirstHit: unknown; raycastAnyHit: unknown }
+  // three's punctual light (PointLightNode with getDistanceAttenuation): colour times intensity, over the distance to
+  // the decay, faded to nothing at the light's distance, times the cosine.
+  const lampLight = wgsl`
+    fn ddgi_lampLight( point: vec3f, normal: vec3f, lampCount: u32 ) -> vec3f {
+      var light = vec3f( 0.0 );
+      for ( var i = 0u; i < lampCount; i = i + 1u ) {
+        let place = ${lampData}[ 2u * i ];
+        let colour = ${lampData}[ 2u * i + 1u ];
+        let toLamp = place.xyz - point;
+        let d = length( toLamp );
+        if ( d < 1e-4 || max( colour.x, max( colour.y, colour.z ) ) <= 0.0 ) {
+          continue;
+        }
+        let l = toLamp / d;
+        let nl = dot( normal, l );
+        if ( nl <= 0.0 ) {
+          continue;
+        }
+        var falloff = 1.0 / max( pow( d, colour.w ), 0.01 );
+        if ( place.w > 0.0 ) {
+          let edge = clamp( 1.0 - pow( d / place.w, 4.0 ), 0.0, 1.0 );
+          falloff = falloff * edge * edge;
+        }
+        // A lamp too faint here to matter (beyond its distance, or nearly) costs no shadow ray.
+        if ( falloff * nl * max( colour.x, max( colour.y, colour.z ) ) < ${LAMP_FLOOR} ) {
+          continue;
+        }
+        let reach = d - ${LAMP_CLEARANCE};
+        if ( reach > 0.02 && ${fns.raycastAnyHit}( ${rayStruct}( point + normal * 0.02, l, reach ) ) ) {
+          continue;
+        }
+        light += colour.xyz * ( nl * falloff );
+      }
+      return light;
+    }
+  `
   const trace = wgsl`
-    fn ddgi_trace( index: u32, rayCount: u32, rotation: mat3x3f, origin: vec3f, spacing: vec3f, countsF: vec3f, toSun: vec3f, sunRadiance: vec3f ) -> vec4f {
-      let probe = index / rayCount;
+    fn ddgi_trace( probe: u32, direction: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f, toSun: vec3f, sunRadiance: vec3f, lampCount: u32 ) -> vec4f {
       let counts = vec3u( countsF );
       let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
       let start = origin + vec3f( cell ) * spacing;
-      let direction = ${rayDirection}( index % rayCount, rayCount, rotation );
       var hit: ${rayIntersectionResultStruct};
       ${fns.raycastFirstHit}( ${rayStruct}( start, direction, 0.0 ), &hit );
       if ( !hit.didHit ) {
@@ -310,109 +433,208 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
       }
       let point = start + direction * hit.dist;
       let normal = hit.normal;
-      var sun = vec3f( 0.0 );
+      var direct = vec3f( 0.0 );
       let facing = dot( normal, toSun );
       if ( facing > 0.0 && max( sunRadiance.x, max( sunRadiance.y, sunRadiance.z ) ) > 0.0 ) {
         if ( !${fns.raycastAnyHit}( ${rayStruct}( point + normal * 0.02, toSun, 0.0 ) ) ) {
-          sun = sunRadiance * facing;
+          direct = sunRadiance * facing;
         }
       }
+      direct += ${lampLight}( point, normal, lampCount );
       let bounce = ${volumeIrradiance}( point, normal, -direction, origin, spacing, countsF );
-      return vec4f( surface.xyz * ( sun / 3.141592653589793 + bounce ), hit.dist );
+      return vec4f( surface.xyz * ( direct / 3.141592653589793 + bounce ), hit.dist );
     }
   `
   // The sky node is made here, outside the kernel's function (which runs only when the kernel is built), so the
   // system can point it at each new environment map.
-  const direction = rayDirection({ ray: instanceIndex.mod(u.rayCount), rayCount: u.rayCount, rotation: u.rotation })
+  // One thread per ray slot: the buffer holds rayCount slots a probe, and a probe outside the edited region uses only
+  // its first baseRays (its directions spread over the sphere for that count).
+  const probe = instanceIndex.div(u.rayCount)
+  const slot = instanceIndex.mod(u.rayCount)
+  const count = probeRays({
+    probe,
+    origin: u.probeOrigin,
+    spacing: u.probeSpacing,
+    countsF: u.probeCounts,
+    fastMin: u.fastMin,
+    fastMax: u.fastMax,
+    rayCount: u.rayCount,
+    baseRays: u.baseRays,
+  })
+  const direction = rayDirection({ ray: slot, rayCount: count, rotation: u.rotation })
   const sky = cubeTexture(environment as CubeTexture, u.environmentRotation.mul(direction), u.skyLevel)
   const rayBuffer = readWrite(rays)
   const node = Fn(() => {
-    const hit = trace({
-      index: instanceIndex,
-      rayCount: u.rayCount,
-      rotation: u.rotation,
-      origin: u.origin,
-      spacing: u.spacing,
-      countsF: u.counts,
-      toSun: u.toSun,
-      sunRadiance: u.sunRadiance,
-    }).toVar()
-    const seen = sky.rgb.mul(u.skyIntensity)
-    rayBuffer.element(instanceIndex).assign(select(hit.w.greaterThan(MISS / 10), vec4(seen, hit.w), hit))
+    If(slot.lessThan(count as unknown as Node<'uint'>), () => {
+      const hit = trace({
+        probe,
+        direction,
+        origin: u.probeOrigin,
+        spacing: u.probeSpacing,
+        countsF: u.probeCounts,
+        toSun: u.toSun,
+        sunRadiance: u.sunRadiance,
+        lampCount: u.lampCount,
+      }).toVar()
+      const seen = sky.rgb.mul(u.raySkyIntensity)
+      rayBuffer.element(instanceIndex).assign(select(hit.w.greaterThan(MISS / 10), vec4(seen, hit.w), hit))
+    })
   })().compute(1, WORKGROUP)
   return { node, sky: sky as unknown as Node & { value: Texture } }
 }
 
-/** One thread per interior texel of every probe's irradiance map: the cosine-weighted mean of its rays' light. */
-export function blendIrradianceKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: VolumeUniforms): ComputeNode {
-  const target = readWrite(maps.irradiance)
-  const slot = slotFn('Irradiance', IRRADIANCE_TEXELS, IRR_TILE, IRRADIANCE_SIZE.width)
-  const blend = wgsl`
-    fn ddgi_blendIrradiance( index: u32, rayCount: u32, rotation: mat3x3f, hysteresis: f32 ) -> vec4f {
-      let n = ${IRRADIANCE_TEXELS}u;
-      let probe = index / ( n * n );
-      let texel = vec2u( index % n, ( index / n ) % n );
-      let texelDirection = ${octDecode}( ( vec2f( texel ) + 0.5 ) / f32( n ) * 2.0 - 1.0 );
-      var sum = vec3f( 0.0 );
-      var total = 0.0;
-      for ( var r = 0u; r < rayCount; r = r + 1u ) {
-        let ray = ${readOnly(rays)}[ probe * rayCount + r ];
-        if ( ray.w < 0.0 || !${finite4}( ray ) ) {
-          continue;
-        }
-        let weight = max( 0.0, dot( texelDirection, ${rayDirection}( r, rayCount, rotation ) ) );
-        sum += weight * ray.xyz;
-        total += weight;
+/**
+ * Both maps of every probe from this frame's rays, one workgroup per probe (see BLEND_GROUP):
+ * 1. each thread reads one ray (its light and distance) and works out its direction, into the workgroup's memory;
+ * 2. each thread blends one distance texel (the mean distance and mean square, gathered tightly) over all the rays,
+ *    and a quarter of the rays for one irradiance texel (the cosine-weighted mean of their light);
+ * 3. the first 64 threads add up their irradiance texel's four quarters and blend it.
+ * A probe inside the region an edit changed (fastMin..fastMax) blends with fastHysteresis, the rest with hysteresis.
+ */
+export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: VolumeUniforms): ComputeNode {
+  const irradiance = readWrite(maps.irradiance)
+  const distance = readWrite(maps.distance)
+  const rayBuffer = readOnly(rays)
+  const light = workgroupArray('vec4', MAX_RAYS)
+  const directions = workgroupArray('vec4', MAX_RAYS)
+  const quarters = workgroupArray('vec4', BLEND_GROUP)
+  const irradianceSlot = slotFn('Irradiance', IRRADIANCE_TEXELS, IRR_TILE, IRRADIANCE_SIZE.width)
+  const distanceSlot = slotFn('Distance', DISTANCE_TEXELS, DIST_TILE, DISTANCE_SIZE.width)
+  const QUARTERS = BLEND_GROUP / (IRRADIANCE_TEXELS * IRRADIANCE_TEXELS)
+
+  const load = wgsl`
+    fn ddgi_loadRays( index: u32, stride: u32, rayCount: u32, rotation: mat3x3f ) -> f32 {
+      let probe = index / ${BLEND_GROUP}u;
+      let local = index % ${BLEND_GROUP}u;
+      if ( local < rayCount ) {
+        ${light}[ local ] = ${rayBuffer}[ probe * stride + local ];
+        ${directions}[ local ] = vec4f( ${rayDirection}( local, rayCount, rotation ), 0.0 );
       }
-      let previous = ${target}[ ${slot}( index ) ].xyz;
-      var next = previous;
-      if ( total > 1e-4 ) {
-        // A texel that holds a non-finite value is written afresh: the blend would keep it there for ever.
-        next = select( mix( sum / total, previous, hysteresis ), sum / total, !${finite4}( vec4f( previous, 0.0 ) ) );
-      }
-      return vec4f( next, 1.0 );
+      return 0.0;
     }
   `
-  return Fn(() => {
-    target.element(slot({ index: instanceIndex })).assign(blend({ index: instanceIndex, rayCount: u.rayCount, rotation: u.rotation, hysteresis: u.hysteresis }))
-  })().compute(1, WORKGROUP)
-}
-
-/** One thread per interior texel of every distance map: the mean distance and mean square, gathered tightly. */
-export function blendDistanceKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: VolumeUniforms): ComputeNode {
-  const target = readWrite(maps.distance)
-  const slot = slotFn('Distance', DISTANCE_TEXELS, DIST_TILE, DISTANCE_SIZE.width)
-  const blend = wgsl`
-    fn ddgi_blendDistance( index: u32, rayCount: u32, rotation: mat3x3f, hysteresis: f32, maxDistance: f32 ) -> vec4f {
+  // The hysteresis of this thread's probe: the fast one inside the edited region.
+  const probeHysteresis = wgsl`
+    fn ddgi_probeHysteresis( probe: u32, origin: vec3f, spacing: vec3f, countsF: vec3f, hysteresis: f32, fastHysteresis: f32, fastMin: vec3f, fastMax: vec3f ) -> f32 {
+      let counts = vec3u( countsF );
+      let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
+      let at = origin + vec3f( cell ) * spacing;
+      let inside = all( at >= fastMin ) && all( at <= fastMax );
+      return select( hysteresis, fastHysteresis, inside );
+    }
+  `
+  // A texel that holds a non-finite value is written afresh (with this frame's value, or nothing if no ray reached it):
+  // the blend would keep it there for ever, and so would a frame where no ray reached it.
+  const settle = wgsl`
+    fn ddgi_settle( previous: vec4f, fresh: vec4f, reached: bool, h: f32 ) -> vec4f {
+      if ( !${finite4}( previous ) ) {
+        return select( vec4f( 0.0 ), fresh, reached );
+      }
+      if ( !reached ) {
+        return previous;
+      }
+      return mix( fresh, previous, h );
+    }
+  `
+  const blendDistance = wgsl`
+    fn ddgi_blendDistance( index: u32, rayCount: u32, h: f32, maxDistance: f32 ) -> vec4f {
       let n = ${DISTANCE_TEXELS}u;
-      let probe = index / ( n * n );
-      let texel = vec2u( index % n, ( index / n ) % n );
+      let local = index % ${BLEND_GROUP}u;
+      let texel = vec2u( local % n, local / n );
       let texelDirection = ${octDecode}( ( vec2f( texel ) + 0.5 ) / f32( n ) * 2.0 - 1.0 );
       var sum = vec2f( 0.0 );
       var total = 0.0;
       for ( var r = 0u; r < rayCount; r = r + 1u ) {
-        let ray = ${readOnly(rays)}[ probe * rayCount + r ];
-        if ( !${finite4}( vec4f( ray.w ) ) ) {
+        let ray = ${light}[ r ];
+        let c = max( 0.0, dot( texelDirection, ${directions}[ r ].xyz ) );
+        if ( c <= 0.0 || !${finite4}( vec4f( ray.w ) ) ) {
           continue;
         }
+        // c to the DISTANCE_EXPONENT, by squaring (pow is two transcendentals per ray and texel)
+        ${powerBySquaring('c', DISTANCE_EXPONENT, 'weight')}
         let d = min( abs( ray.w ), maxDistance );
-        let weight = pow( max( 0.0, dot( texelDirection, ${rayDirection}( r, rayCount, rotation ) ) ), ${DISTANCE_EXPONENT}.0 );
         sum += weight * vec2f( d, d * d );
         total += weight;
       }
-      let previous = ${target}[ ${slot}( index ) ].xy;
-      var next = previous;
-      if ( total > 1e-4 ) {
-        next = select( mix( sum / total, previous, hysteresis ), sum / total, !${finite4}( vec4f( previous, 0.0, 0.0 ) ) );
+      let previous = ${distance}[ ${distanceSlot}( index / ${BLEND_GROUP}u, local ) ];
+      let reached = total > 1e-4;
+      let next = ${settle}( vec4f( previous.xy, 0.0, 1.0 ), vec4f( sum / max( total, 1e-8 ), 0.0, 1.0 ), reached, h );
+      return vec4f( next.xy, 0.0, 1.0 );
+    }
+  `
+  const quarterIrradiance = wgsl`
+    fn ddgi_quarterIrradiance( index: u32, rayCount: u32 ) -> f32 {
+      let n = ${IRRADIANCE_TEXELS}u;
+      let local = index % ${BLEND_GROUP}u;
+      let texelIndex = local % ( n * n );
+      let quarter = local / ( n * n );
+      let texel = vec2u( texelIndex % n, texelIndex / n );
+      let texelDirection = ${octDecode}( ( vec2f( texel ) + 0.5 ) / f32( n ) * 2.0 - 1.0 );
+      var sum = vec3f( 0.0 );
+      var total = 0.0;
+      for ( var r = quarter; r < rayCount; r = r + ${QUARTERS}u ) {
+        let ray = ${light}[ r ];
+        if ( ray.w < 0.0 || !${finite4}( ray ) ) {
+          continue;
+        }
+        let weight = max( 0.0, dot( texelDirection, ${directions}[ r ].xyz ) );
+        sum += weight * ray.xyz;
+        total += weight;
       }
-      return vec4f( next, 0.0, 1.0 );
+      ${quarters}[ local ] = vec4f( sum, total );
+      return 0.0;
+    }
+  `
+  const blendIrradiance = wgsl`
+    fn ddgi_blendIrradiance( index: u32, h: f32 ) -> vec4f {
+      let n = ${IRRADIANCE_TEXELS}u;
+      let local = index % ${BLEND_GROUP}u;
+      var summed = vec4f( 0.0 );
+      for ( var q = 0u; q < ${QUARTERS}u; q = q + 1u ) {
+        summed += ${quarters}[ local + q * n * n ];
+      }
+      let previous = ${irradiance}[ ${irradianceSlot}( index / ${BLEND_GROUP}u, local ) ];
+      let reached = summed.w > 1e-4;
+      let next = ${settle}( vec4f( previous.xyz, 1.0 ), vec4f( summed.xyz / max( summed.w, 1e-8 ), 1.0 ), reached, h );
+      return vec4f( next.xyz, 1.0 );
     }
   `
   return Fn(() => {
-    target
-      .element(slot({ index: instanceIndex }))
-      .assign(blend({ index: instanceIndex, rayCount: u.rayCount, rotation: u.rotation, hysteresis: u.hysteresis, maxDistance: u.maxDistance }))
-  })().compute(1, WORKGROUP)
+    const probe = instanceIndex.div(BLEND_GROUP)
+    const local = instanceIndex.mod(BLEND_GROUP)
+    // These two write workgroup memory and return nothing of use: a call whose value is kept in a variable is what
+    // makes three write it out (a void call put on the stack is dropped from the shader).
+    const count = probeRays({
+      probe,
+      origin: u.probeOrigin,
+      spacing: u.probeSpacing,
+      countsF: u.probeCounts,
+      fastMin: u.fastMin,
+      fastMax: u.fastMax,
+      rayCount: u.rayCount,
+      baseRays: u.baseRays,
+    }).toVar()
+    load({ index: instanceIndex, stride: u.rayCount, rayCount: count, rotation: u.rotation }).toVar()
+    workgroupBarrier()
+    const h = probeHysteresis({
+      probe,
+      origin: u.probeOrigin,
+      spacing: u.probeSpacing,
+      countsF: u.probeCounts,
+      hysteresis: u.hysteresis,
+      fastHysteresis: u.fastHysteresis,
+      fastMin: u.fastMin,
+      fastMax: u.fastMax,
+    }).toVar()
+    distance
+      .element(distanceSlot({ probe, texel: local }))
+      .assign(blendDistance({ index: instanceIndex, rayCount: count, h, maxDistance: u.maxDistance }))
+    quarterIrradiance({ index: instanceIndex, rayCount: count }).toVar()
+    workgroupBarrier()
+    If(local.lessThan(IRRADIANCE_TEXELS * IRRADIANCE_TEXELS), () => {
+      irradiance.element(irradianceSlot({ probe, texel: local })).assign(blendIrradiance({ index: instanceIndex, h }))
+    })
+  })().compute(1, [BLEND_GROUP])
 }
 
 /** One thread per atlas texel in use: the buffer into the texture, each tile's border filled across its seam. */
@@ -441,14 +663,12 @@ export function copyKernel(which: 'irradiance' | 'distance', maps: ProbeMaps, u:
   })().compute(1, WORKGROUP)
 }
 
-/** Where a blend thread's texel (one interior texel of one probe) sits in the atlas-shaped buffer. */
+/** Where one interior texel of one probe's map (texel: its index in the map, row by row) sits in the atlas-shaped buffer. */
 function slotFn(name: string, texels: number, tile: number, width: number) {
   return wgsl`
-    fn ddgi_slot${name}( index: u32 ) -> u32 {
+    fn ddgi_slot${name}( probe: u32, texel: u32 ) -> u32 {
       let n = ${texels}u;
-      let probe = index / ( n * n );
-      let texel = vec2u( index % n, ( index / n ) % n );
-      let at = ${tileOrigin}( probe, ${tile}u ) + texel + vec2u( 1u );
+      let at = ${tileOrigin}( probe, ${tile}u ) + vec2u( texel % n, texel / n ) + vec2u( 1u );
       return at.y * ${width}u + at.x;
     }
   `
@@ -459,8 +679,7 @@ export function passCounts(probes: number, rays: number) {
   const tileRows = Math.ceil(probes / ATLAS_COLUMNS)
   return {
     trace: probes * rays,
-    irradiance: probes * IRRADIANCE_TEXELS * IRRADIANCE_TEXELS,
-    distance: probes * DISTANCE_TEXELS * DISTANCE_TEXELS,
+    blend: probes * BLEND_GROUP,
     copyIrradiance: IRRADIANCE_SIZE.width * tileRows * IRR_TILE,
     copyDistance: DISTANCE_SIZE.width * tileRows * DIST_TILE,
   }

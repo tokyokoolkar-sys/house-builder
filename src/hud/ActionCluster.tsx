@@ -3,6 +3,7 @@ import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { useProjects } from '../core/projects'
 import { exportDoc, importFile } from '../core/save'
+import { useBounce, useBounceStore } from '../core/bounce'
 import { otherLook, useLook, useLookStore } from '../core/look'
 import { useHouse } from '../core/store'
 import { commitSite, DAYS_IN_YEAR, dayLabel, HOUR_STEP, hourLabel, useSunSettings, type SiteField } from '../core/sunSettings'
@@ -10,6 +11,7 @@ import { LATITUDE_MAX } from '../core/constants'
 import type { CameraMode, CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
 import { listFlagged } from '../core/visibility'
+import { rendererChoice } from '../scene/renderer'
 import { chooseCameraMode } from '../features/view/cameraMode'
 import { toggleView, toggleViewRoofs } from '../features/view/view'
 import { OptionButton } from './controls'
@@ -214,7 +216,27 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
       </label>
             <SiteInput field="latitude" label="Latitude" min={-LATITUDE_MAX} max={LATITUDE_MAX} />
       <SiteInput field="north" label="North" />
+      {rendererChoice() === 'webgpu' && <BounceRow />}
     </section>
+  )
+}
+
+/** v29's bounced light (DDGI), which only WebGPU draws: the row is absent on WebGL. */
+function BounceRow() {
+  const bounce = useBounce()
+  const { setBounce } = useBounceStore.getState()
+  return (
+    <div className="popover-row">
+      <span>Bounced light</span>
+      <div className="option-row">
+        <OptionButton selected={bounce === 'off'} onClick={() => setBounce('off')}>
+          Off
+        </OptionButton>
+        <OptionButton selected={bounce === 'on'} onClick={() => setBounce('on')}>
+          On
+        </OptionButton>
+      </div>
+    </div>
   )
 }
 

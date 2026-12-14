@@ -94,7 +94,7 @@ export function Scene() {
           <Suspense fallback={null}>
             <EffectsGPU />
           </Suspense>
-          {/* v29 DDGI, dev only: nothing of it loads without ?ddgi=1 and the New look. */}
+          {/* v29 DDGI, "Bounced light": nothing of it loads unless the setting is On and New is drawn. */}
           <GIMount content={content} />
         </>
       ) : (

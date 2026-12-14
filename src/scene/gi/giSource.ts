@@ -105,15 +105,17 @@ function mixString(hash: number, text: string): number {
 
 /**
  * A cheap fingerprint of what the rays see: each mesh and its geometry (uuid), the versions of its geometry's position
- * and index data, and its world matrix. Any change means the BVH no longer matches the scene.
+ * and index data, and its world matrix. Any change means the BVH no longer matches the scene. Without the index
+ * (`withIndex` false) it is the same but for the index data's versions: building a BVH reorders a geometry's index,
+ * which changes nothing the rays see.
  */
-export function meshSignature(meshes: Mesh[]): string {
+export function meshSignature(meshes: Mesh[], withIndex = true): string {
   let hash = 2166136261
   for (const mesh of meshes) {
     hash = mixString(hash, mesh.uuid)
     hash = mixString(hash, mesh.geometry.uuid)
     hash = mix(hash, versionOf(mesh.geometry.attributes.position))
-    hash = mix(hash, versionOf(mesh.geometry.index))
+    if (withIndex) hash = mix(hash, versionOf(mesh.geometry.index))
     hash = mix(hash, (mesh as Mesh & { count?: number }).count ?? 1)
     for (const element of mesh.matrixWorld.elements) {
       floatWords[0] = element

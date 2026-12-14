@@ -1,24 +1,35 @@
-// v29 DDGI stage 1 (SPEC v29; dev only, behind ?ddgi=1 with the New look on WebGPU): the probe volume over the house,
+// v29 DDGI (SPEC v29; the "Bounced light" setting, WebGPU and the New look only): the probe volume over the house,
 // kept current every frame. It owns the BVH of what the rays see (giSource), the probes' maps and the compute passes
-// (ddgiKernels), and the volume (DDGIVolume). Once the probes are ready (built and blended for a while) it swaps the
-// lit materials' environment node for one that takes its diffuse light from the probes and dims its reflections indoors
-// (ddgiEnvironment), and turns the hemisphere fill off. Turning it off puts all of that back as v28 had it.
+// (ddgiKernels), and the volume (DDGIVolume). Once the probes are ready (built and blended for a while) and the lit
+// materials' shaders have been compiled with them in the background, it switches those materials, a batch of meshes a
+// frame, to an environment node that takes its diffuse light from the probes and dims its reflections indoors
+// (ddgiEnvironment), then turns the probes' light on and the hemisphere fill off in one frame. Turning it off puts the
+// picture back as v28 had it in one frame, and v28's shaders over the next few.
 import {
   Box3,
   Color,
+  DepthTexture,
   DirectionalLight,
   DoubleSide,
+  Group,
+  HalfFloatType,
   HemisphereLight,
   InstancedMesh,
   Matrix3,
   Matrix4,
+  PointLight,
   Quaternion,
+  RenderTarget,
+  Scene,
+  Sphere,
   Vector3,
   type BufferGeometry,
+  type Camera,
+  type Light,
   type Material,
   type Mesh,
   type Object3D,
-  type Scene,
+  type PerspectiveCamera,
   type Texture,
 } from 'three'
 import { storage } from 'three/tsl'
@@ -42,10 +53,12 @@ import { BVH_STACK_DEPTH, BVHComputeData, bvhNodeStruct, objectRecordStruct } fr
 import { surfaceAlbedo } from './albedo'
 import { houseBounds } from '../sky/sunLight'
 import {
-  blendDistanceKernel,
-  blendIrradianceKernel,
+  blendKernel,
   copyKernel,
+  lampBuffer,
+  MAX_LAMPS,
   MAX_PROBES,
+  MAX_RAYS,
   passCounts,
   ProbeMaps,
   traceKernel,
@@ -53,60 +66,114 @@ import {
   type VolumeUniforms,
 } from './ddgiKernels'
 import { DDGIVolume } from './DDGIVolume'
-import { ddgiMaterialClasses } from './ddgiEnvironment'
+import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
 import { giMeshes, meshKinds, meshSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 
 /**
  * The blend, by time rather than by frame: each frame a texel keeps h = exp(-dt / tau) of what it had, dt the real time
- * since the last frame, so the probes settle in the same time at 20 FPS as at 120 (stage 1b's fixed 0.97 a frame took
- * six times longer at 20 FPS). tau is TAU_FAST_S for FAST_WINDOW_MS after a reset or a rebuild, then TAU_SLOW_S. The
- * values were chosen with headless runs (stage 1c report):
- * - fast: an edit's light must be within 1 of 255 a second after the edit, and the rebuild lands 0.2-0.3 s after it.
- *   Light bounces: each frame's rays read last frame's probes, so a room's light settles about 1 / (1 - albedo),
- *   some three times, slower than tau. Closing a window (the room goes dark, where sRGB magnifies the last of it) took
- *   2.3-3.4 s at 0.08; at 0.03, with the rays below, 0.80 s at 20 FPS and 0.6 s at 120 FPS after the edit.
- * - window: long enough for that bounced light to settle at 20 FPS (16 frames of 0.81 each, after the bounce).
- * - slow: the idle shimmer. 0.97 a frame at 120 Hz is a tau of 0.27 s; at 20 FPS that tau shimmered 4.4 times as
- *   much from frame to frame. At 1 s it is 0.3 times stage 1b's at 120 FPS and 1.6 times at 20 FPS; whatever changes
- *   the light at rest (an edit, the sun, a repaint, the environment's turn) resets to the fast tau instead of waiting.
+ * since the last frame, so the probes settle in the same time at 20 FPS as at 120. Which tau:
+ * - after an edit, TAU_FAST_S for the probes round what changed (FAST_REGION_MARGIN), for the first half of
+ *   FAST_WINDOW_MS, then rising smoothly to the rest tau by its end. An edit's light must be within 1 of 255 a second
+ *   after the edit. Light bounces: each frame's rays read last frame's probes, so a room's light settles about
+ *   1 / (1 - albedo), some three times, slower than tau; closing a window (the room goes dark, where sRGB magnifies the
+ *   last of it) is the slow case. The rise keeps more history, so less flicker, as the probes near their final light.
+ * - after a step of the sun or a lamp, TAU_SUN_S for SUN_WINDOW_MS: a time-of-day drag is a step every frame or two,
+ *   and the quick tau made it shimmer (0.57 against 0.34 without DDGI, measured in the browser). A big step (past
+ *   SUN_BIG_DEGREES or SUN_BIG_CHANGE: the slider moved far at once, the sun going) takes the edit's quick blend
+ *   everywhere instead, so it settles as fast as an edit.
+ * - otherwise TAU_SLOW_S, for the idle shimmer: at 1 s it is a third of stage 1b's at 120 FPS.
  */
 const TAU_FAST_S = 0.03
 const TAU_SLOW_S = 1.0
 const FAST_WINDOW_MS = 800
+/**
+ * the share of the fast window the quick tau holds before it rises to the resting one: all of it. Rising from half
+ * way left a closed room at 1.4 of its 0.9 at the window's end (it then drained at the slow tau), and the extra rays
+ * in the edited region keep the quick blend from flickering
+ */
+const FAST_HOLD_SHARE = 1
+/**
+ * the sun blend's tau for the small steps of a time-of-day drag (s): slower than the resting one, so the probes'
+ * flicker adds little to the moving shadows' shimmer (in the Dawn harness at 20 FPS the probes added 0.41 to the
+ * view's frame-to-frame sd at 1 s, 0.26 at 1.5 s, 0.24 at 2 s), and the light settles within 3 s of the drag's end
+ * (2.6 s at 1.5, 3.2 s at 2). The probes trail a dragged sun by about this long.
+ */
+const TAU_SUN_S = 1.5
+/**
+ * the same for a jump (the slider moved far at once, the sun going at dusk or coming back, a lamp turned on or off or
+ * moved, the sky turned): it settles within a second or two
+ */
+const TAU_JUMP_S = 0.5
+/** a sun turning further than this in one frame (degrees), or changing by more than this share, has jumped */
+const SUN_JUMP_DEGREES = 8
+const SUN_JUMP_CHANGE = 0.3
+const SUN_WINDOW_MS = 3000
+/**
+ * how far round what an edit changed (m) the probes take the quick blend: an opening closed changes the light of the
+ * whole room behind it, so this is about a large room's depth (3 m left the back of a 4.4 m room on the slow blend,
+ * and closing it took 3.2 s)
+ */
+const FAST_REGION_MARGIN = 6
 /** a frame longer than this (a stall, a hidden tab) blends as if it were this long, so one frame does not wipe the maps */
 const MAX_DT_S = 0.25
 /**
- * during the fast window the probes trace this many times their rays: the quick blend keeps little history, and with 64
- * rays its flicker pushed the view out of 1 of its final value late into the window (2 was not enough at 20 FPS).
- * It costs about 2.3 times the probes' GPU time while the window lasts (measured headless).
+ * during the fast window the probes in the edited region trace this many times their rays: the quick blend keeps
+ * little history, and more rays keep it from flickering. Only there, so the cost follows the edit's size: 4x over the
+ * whole 40-room house would cost about 3.5 ms more a frame in the Dawn harness (the line is 3).
  */
 const FAST_RAY_FACTOR = 4
+/** the same for a reset of the whole volume (see frame) */
+const EVERYWHERE_RAY_FACTOR = 2
 /**
  * the scene is checked for changes this often (ms): an edit is first seen up to this late, which counts against the
  * one second an edit has to show (a check is about 1.3 ms on the 40-room house)
  */
 const CHECK_MS = 50
 /**
- * an edit is rebuilt only once what the rays see has stayed the same this long (ms): a drag changes it every frame (or
- * every grid step), and a rebuild per step would stall every one of them. The rebuild starts 200-250 ms after the edit
- * (stage 1b's 300 ms, checked every 100 ms, gave 300-400).
+ * a change seen while a pointer or a repeating key is held, or soon after another, is rebuilt only once what the rays
+ * see has stayed the same this long (ms): a drag changes it every frame (or every grid step), and a rebuild per step
+ * would stall every one of them. A single edit is rebuilt at once.
  */
 const SETTLE_MS = 200
+/**
+ * a single edit, with the scene still before it and nothing held, is rebuilt once nothing more has changed for this
+ * long (ms): walls down reached the scene in two React commits about 100 ms apart in the harness, which made two
+ * rebuilds when the first was rebuilt at once
+ */
+const QUICK_MS = 120
 /** a rebuild builds the changed geometries' BVHs in slices of about this long (ms), the frames drawing in between */
 const SLICE_MS = 8
 /** a buffer that must grow is made this much larger than it needs, so the next edit seldom grows it again */
 const HEADROOM = 1.5
-/** a sun that turns further than this (degrees) resets the probes */
+/** a sun that turns further than this (degrees) is a sun step */
 const SUN_RESET_DEGREES = 0.5
-/** a sun whose colour or strength changes by more than this share resets the probes */
+/** a sun whose colour or strength changes by more than this share is a sun step */
 const SUN_RESET_CHANGE = 0.01
+/**
+ * turning on or off makes the render data of this many meshes again a frame: about 0.15 ms each in the Dawn harness
+ * (a mesh's main and shadow draws), so all 600 of the 40-room house in one frame took 80 ms; 60 kept each frame under 30
+ */
+const SWITCH_BATCH = 60
+/** a lamp that moves further than this (m), or changes by more than this share, is a light step */
+const LAMP_RESET_MOVE = 0.01
+const LAMP_RESET_CHANGE = 0.01
 export const DEFAULT_RAYS = 64
-const MAX_RAYS = 256
 /** a missed ray reads the environment map at this roughness (blurred a little, so few rays do not speckle) */
 const SKY_ROUGHNESS = 0.5
 /** a distance map keeps distances up to this many times the diagonal of a probe cell */
 const MAX_DISTANCE_CELLS = 1.5
+
+/** The blend's times a dev may set (see DDGIHook.setBlendTimes); a value left out, or not a usable number, stays. */
+export interface BlendTimes {
+  tauFast?: number
+  tauSlow?: number
+  tauSun?: number
+  tauJump?: number
+  fastWindowMs?: number
+  sunWindowMs?: number
+  holdShare?: number
+}
 
 /** The dev hook the orchestrator measures with (window.__ddgi). */
 export interface DDGIHook {
@@ -139,11 +206,16 @@ export interface DDGIHook {
   readonly rebuildPending: boolean
   /** the materials take the probes: after the first build and a fast window of blending (until then v28 draws) */
   readonly engaged: boolean
-  /** the blend's time constants (s) and how long the fast one lasts after a reset or rebuild (ms); see TAU_FAST_S */
+  /** the blend's time constants (s) and how long the fast and sun ones last after a reset or a step (ms); see TAU_FAST_S */
   readonly tauFast: number
   readonly tauSlow: number
+  readonly tauSun: number
+  readonly tauJump: number
   readonly fastWindowMs: number
-  setBlendTimes(times: { tauFast?: number; tauSlow?: number; fastWindowMs?: number }): void
+  readonly sunWindowMs: number
+  setBlendTimes(times: BlendTimes): void
+  /** the share of the fast window the quick tau holds before it rises to the resting one */
+  readonly holdShare: number
   /** a fixed frame time (ms) for the blend instead of the measured one, e.g. 50 to blend as at 20 FPS; null: measured */
   setDtOverride(ms: number | null): void
   /** the hysteresis the last traced frame blended with */
@@ -151,6 +223,12 @@ export interface DDGIHook {
   /** how many times its rays a probe traces during the fast window (1 turns the extra rays off) */
   readonly fastRayFactor: number
   setFastRayFactor(factor: number): void
+  /** the lamps (lit point lights) the rays' hits were lit by last frame */
+  readonly lamps: number
+  /** the lit materials have been compiled with the probes for the scene's lights (the switch waits for it) */
+  readonly compiled: boolean
+  /** how long the last compile ahead took (ms) */
+  readonly lastCompileMs: number
 }
 
 type Range = { start: number; count: number; vertexStart: number; vertexCount: number }
@@ -506,6 +584,10 @@ const _matrix = new Matrix4()
 const _colour = new Color()
 const _quaternion = new Quaternion()
 const _rotation = new Matrix4()
+const _box = new Box3()
+const _sphere = new Sphere()
+/** a region that holds every probe (a reset of the whole volume) */
+const EVERYWHERE = new Box3(new Vector3(-1e9, -1e9, -1e9), new Vector3(1e9, 1e9, 1e9))
 
 /** The material a BVH object (a mesh, or one of its geometry groups) is drawn with. */
 function materialOf(mesh: Mesh, group: number): Material | null {
@@ -551,19 +633,126 @@ function randomRotation(target: Matrix3): Matrix3 {
   return target.setFromMatrix4(_matrix.makeRotationFromQuaternion(_quaternion))
 }
 
+/** What a traced mesh was at the last rebuild: its fingerprint (geometry, data versions, placement) and world bounds. */
+interface MeshRecord {
+  key: string
+  box: Box3
+}
+
+/** One mesh's part of meshSignature: the same things, for telling which meshes an edit changed. */
+function meshKey(mesh: Mesh): string {
+  const geometry = mesh.geometry
+  const position = geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
+  const index = geometry.index as { version?: number } | null
+  const count = (mesh as Mesh & { count?: number }).count ?? 1
+  return `${geometry.uuid}:${position?.data?.version ?? position?.version ?? 0}:${index?.version ?? 0}:${count}:${mesh.matrixWorld.elements.join(',')}`
+}
+
+/** A mesh's world bounds (an instanced mesh's over all its instances). */
+function worldBox(mesh: Mesh, target: Box3): Box3 {
+  const instanced = mesh as Mesh & { isInstancedMesh?: boolean; boundingBox?: Box3 | null; computeBoundingBox?(): void }
+  if (instanced.isInstancedMesh && instanced.computeBoundingBox) {
+    if (!instanced.boundingBox) instanced.computeBoundingBox()
+    return target.copy(instanced.boundingBox as Box3).applyMatrix4(mesh.matrixWorld)
+  }
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+  return target.copy(mesh.geometry.boundingBox as Box3).applyMatrix4(mesh.matrixWorld)
+}
+
 interface Kernels {
   /** the buffers the trace was built around (see traceKey): it is built again only when one of them is replaced */
   key: string
   trace: ComputeNode
   sky: Node & { value: Texture }
-  irradiance: ComputeNode
-  distance: ComputeNode
+  blend: ComputeNode
   copyIrradiance: ComputeNode
   copyDistance: ComputeNode
+  /** compiled (see buildKernels): until then the probes keep what they have */
+  ready: boolean
 }
 
 interface NodeLibraryLike {
   materialNodes: Map<string, unknown>
+}
+
+/** The parts of three's WebGPURenderer the compile ahead uses (see DDGISystem.compileInto). */
+interface CompilingRenderer {
+  compileAsync(scene: Object3D, camera: Camera, targetScene?: Scene | null): Promise<void>
+  getRenderTarget(): RenderTarget | null
+  setRenderTarget(target: RenderTarget | null): void
+  _finishPreCompile(): void
+  lighting?: { getNode(scene: Object3D): { getLights(): Light[] } }
+}
+
+/** What the page tells the system: the house, the camera, and whether a pointer or a key is being held. */
+export interface DDGISources {
+  content: () => Object3D | null
+  camera?: () => Camera | null
+  /** a pressed pointer or a repeating key: an edit seen now may be a drag, so it waits for the scene to settle */
+  inputHeld?: () => boolean
+}
+
+const noCamera = () => null
+const notHeld = () => false
+
+/** A material the probes light: three's standard and physical materials, unless it has an environment of its own. */
+function takesProbes(material: Material): boolean {
+  const lit = material as Material & { isNodeMaterial?: boolean; envMap?: unknown }
+  return !lit.isNodeMaterial && !lit.envMap && (material.type === 'MeshStandardMaterial' || material.type === 'MeshPhysicalMaterial')
+}
+
+const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+
+/**
+ * Roughly the key of the shader a mesh casts its shadow with: three keys it by the geometry's attributes, the
+ * instancing and receiveShadow (the shadow material is the same for all), and the key does not change when the
+ * material is marked.
+ */
+function shadowKey(mesh: Mesh): string {
+  const geometry = mesh.geometry
+  const attributes = Object.keys(geometry.attributes).sort().join(',')
+  const instanced = (mesh as Mesh & { isInstancedMesh?: boolean }).isInstancedMesh ? 'i' : ''
+  return attributes + '|' + (geometry.index ? 'x' : '') + instanced + (mesh.receiveShadow ? 'r' : '') + (Object.keys(geometry.morphAttributes).length ? 'm' : '')
+}
+
+/**
+ * The meshes in the order the switch makes their render data again, `batch` a frame, with the meshes that share a
+ * shadow shader spread over the batches. Making a mesh's render data again frees its shadow draw's too, and three
+ * frees a shader no render data uses: a batch holding every mesh with one shadow shader would see it freed before
+ * the frame draws them, and compiled again in that frame. Spread, some keep it while the others are made again.
+ */
+function spreadByShadowKey(meshes: Mesh[], batch: number): Mesh[] {
+  const count = Math.max(2, Math.ceil(meshes.length / batch))
+  const batches: Mesh[][] = Array.from({ length: count }, () => [])
+  const groups = new Map<string, Mesh[]>()
+  for (const mesh of meshes) {
+    const key = shadowKey(mesh)
+    const group = groups.get(key)
+    if (group) group.push(mesh)
+    else groups.set(key, [mesh])
+  }
+  let next = 0
+  for (const group of groups.values()) {
+    for (const mesh of group) {
+      batches[next % count].push(mesh)
+      next++
+    }
+  }
+  return batches.flat()
+}
+
+/**
+ * Has three make the mesh's render data again at its next draw, with its materials' shader keys as they are now:
+ * the object's dispose event is what three's render data listens for to free itself; nothing else of the mesh goes.
+ */
+function refreshMesh(mesh: Object3D) {
+  ;(mesh as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'dispose' })
+}
+
+/** The next frame of the page (a timer where there are no frames, as in tests). */
+const nextFrame = (callback: () => void) => {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(callback)
+  else setTimeout(callback, 16)
 }
 
 export class DDGISystem {
@@ -583,38 +772,58 @@ export class DDGISystem {
   traceBuilds = 0
   giMeshCount = 0
   lastError: string | null = null
-  /** the blend's time constants (s) and fast window (ms), tunable from the hook */
+  /** the blend's time constants (s) and windows (ms), tunable from the hook */
   tauFast = TAU_FAST_S
   tauSlow = TAU_SLOW_S
+  tauSun = TAU_SUN_S
+  tauJump = TAU_JUMP_S
+  /** the tau of the sun blend open now (tauSun or tauJump) */
+  private sunTau = TAU_SUN_S
   fastWindowMs = FAST_WINDOW_MS
+  sunWindowMs = SUN_WINDOW_MS
+  holdShare = FAST_HOLD_SHARE
   lastHysteresis = 0
   /** the materials take the probes (see engage) */
   engaged = false
   /** during the fast window the probes trace this many times their rays (FAST_RAY_FACTOR) */
   fastRayFactor = FAST_RAY_FACTOR
+  /** the lamps the trace lit its hits with this frame */
+  lampCount = 0
+  /** the lit materials' shaders with the probes have been compiled ahead for this turning on (see compileAhead) */
+  compiled = false
+  /** how long the last compile ahead took (ms) */
+  lastCompileMs = 0
 
   /** sized for the fast window's rays (FAST_RAY_FACTOR) */
   private rays = new StorageBufferAttribute(new Float32Array(MAX_PROBES * rayCapacity(DEFAULT_RAYS, FAST_RAY_FACTOR) * 4), 4)
+  private readonly lamps = lampBuffer()
   private bvh: GIBVH | null = null
   /** per BVH object, kept across rebuilds (grown with headroom when an edit adds objects), like the BVH's buffers */
   private surfaces: StorageBufferAttribute | null = null
   private surfacesGeneration = 0
   private kernels: Kernels | null = null
-  private blends: Pick<Kernels, 'irradiance' | 'distance' | 'copyIrradiance' | 'copyDistance'> | null = null
+  private blends: Pick<Kernels, 'blend' | 'copyIrradiance' | 'copyDistance'> | null = null
   private building = false
   /** what the BVH was last built from */
   private signature = ''
   /** a different signature seen, and since when it has stayed the same */
-  private pending: { signature: string; since: number } | null = null
+  private pending: { signature: string; since: number; quick: boolean } | null = null
+  /** when the scene last changed (a signature not seen before) */
+  private lastChangeAt = -Infinity
+  /** each traced mesh as the last rebuild saw it, to find the region an edit changed */
+  private records = new Map<Mesh, MeshRecord>()
   private traced: Mesh[] = []
   private lastCheck = -Infinity
   /** the first frame after the probes move writes straight in: what they had was for other places */
   private fresh = true
   /** the blend's own clock (s): the sum of the frame times it blended with, so an override (setDtOverride) runs it too */
   private clock = 0
-  /** the clock time until which the fast tau holds */
-  private fastUntil = 0
-  /** the clock time the probes have blended since the first build after enabling; the materials switch at fastWindow */
+  /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
+  private fastStart = -Infinity
+  private readonly fastRegion = new Box3()
+  /** the clock time of the last change of the sun or the lamps */
+  private sunStart = -Infinity
+  /** the clock time the probes have blended since the first build after enabling; the materials switch after fastWindow */
   private warm = 0
   private lastFrameAt: number | null = null
   private dtOverride: number | null = null
@@ -623,28 +832,75 @@ export class DDGISystem {
   private lastToSun = new Vector3(0, 1, 0)
   private lastSunRadiance = new Vector3(-1, -1, -1)
   private lastRotation = ''
+  private lampLights: PointLight[] = []
+  private readonly lastLamps = new Float32Array(MAX_LAMPS * 8)
+  private lastLampCount = 0
   private readonly fills = new Map<HemisphereLight, number>()
   private savedMaterials: { standard: unknown; physical: unknown } | null = null
+  private sources: Required<DDGISources>
+  /** where turning on or off has got to (see advanceSwitch and leave) */
+  private phase: 'off' | 'warming' | 'switching' | 'on' | 'leaving' = 'off'
+  /** the materials marked for the probes, each with its version when marked */
+  private readonly marked = new Map<Material, number>()
+  /** the meshes drawn with a marked material since turning on, whose render data turning off makes again */
+  private readonly touched = new Set<Mesh>()
+  /** the meshes whose render data the switch is still to make again, a batch a frame */
+  private refreshing: Mesh[] = []
+  private compiling = false
+  /** dispose once the switch back to v28 is done (see disposeOnceOff) */
+  private disposeWhenOff = false
+  private proxies: { v28: Scene; probes: Scene } | null = null
+  private compileTarget: RenderTarget | null = null
+  private copies: { meshes: Object3D[]; materials: Material[] } | null = null
 
   constructor(
     private readonly renderer: WebGPURenderer,
     private readonly scene: Scene,
-    private readonly content: () => Object3D | null,
+    content: DDGISources | (() => Object3D | null),
   ) {
+    this.sources = { camera: noCamera, inputHeld: notHeld, ...(typeof content === 'function' ? { content } : content) }
     this.applyLayout(this.layout)
+  }
+
+  /** The house, the camera and the input state to follow from now on (a remount hands its own). */
+  /**
+   * Frees everything once turned off and back to v28's shaders: at once if it is there already, else after the last
+   * batch (see leave), so letting go of the system does not draw every mesh's render data again in one frame.
+   */
+  disposeOnceOff() {
+    if (this.enabled) this.setEnabled(false)
+    if (this.phase === 'off') this.dispose()
+    else this.disposeWhenOff = true
+  }
+
+  setSources(sources: DDGISources) {
+    this.sources = { camera: noCamera, inputHeld: notHeld, ...sources }
   }
 
   get probes(): number {
     return this.layout.counts[0] * this.layout.counts[1] * this.layout.counts[2]
   }
 
-  /** Back to the quick blend for a while (fastWindowMs of the blend's clock): the scene or the light changed. */
-  reset() {
-    this.fastUntil = this.clock + this.fastWindowMs / 1000
+  /**
+   * Back to the quick blend for fastWindowMs of the blend's clock: the scene changed (in `region`, or anywhere). A
+   * second edit while the window is open widens the region.
+   */
+  reset(region: Box3 = EVERYWHERE) {
+    if (this.clock - this.fastStart < this.fastWindowMs / 1000 && !this.fastRegion.isEmpty()) this.fastRegion.union(region)
+    else this.fastRegion.copy(region)
+    this.fastStart = this.clock
+    this.resets++
+  }
+
+  /** The sun, a lamp or the sky changed: a sun blend for sunWindowMs (see TAU_SUN_S and TAU_JUMP_S). */
+  private lightStep(jump = true) {
+    this.sunStart = this.clock
+    this.sunTau = jump ? this.tauJump : this.tauSun
     this.resets++
   }
 
   setRaysPerProbe(n: number) {
+    if (!Number.isFinite(n) || n <= 0) return
     const rays = Math.max(1, Math.min(MAX_RAYS, Math.round(n)))
     if (rays === this.raysPerProbe) return
     this.raysPerProbe = rays
@@ -655,13 +911,23 @@ export class DDGISystem {
     this.reset()
   }
 
-  setBlendTimes({ tauFast, tauSlow, fastWindowMs }: { tauFast?: number; tauSlow?: number; fastWindowMs?: number }) {
-    if (tauFast !== undefined && tauFast > 0) this.tauFast = tauFast
-    if (tauSlow !== undefined && tauSlow > 0) this.tauSlow = tauSlow
-    if (fastWindowMs !== undefined && fastWindowMs >= 0) this.fastWindowMs = fastWindowMs
+  setBlendTimes(times: BlendTimes) {
+    if (times.holdShare !== undefined && Number.isFinite(times.holdShare) && times.holdShare >= 0 && times.holdShare <= 1) {
+      this.holdShare = times.holdShare
+    }
+    const positive = (value: number | undefined) => value !== undefined && Number.isFinite(value) && value > 0
+    const length = (value: number | undefined) => value !== undefined && Number.isFinite(value) && value >= 0
+    if (positive(times.tauFast)) this.tauFast = times.tauFast as number
+    if (positive(times.tauSlow)) this.tauSlow = times.tauSlow as number
+    if (positive(times.tauSun)) this.tauSun = times.tauSun as number
+    if (positive(times.tauJump)) this.tauJump = times.tauJump as number
+    // The windows are read against the time they opened, so a shorter one also shortens one already open.
+    if (length(times.fastWindowMs)) this.fastWindowMs = times.fastWindowMs as number
+    if (length(times.sunWindowMs)) this.sunWindowMs = times.sunWindowMs as number
   }
 
   setFastRayFactor(factor: number) {
+    if (!Number.isFinite(factor) || factor <= 0) return
     const next = Math.max(1, Math.round(factor))
     if (next === this.fastRayFactor) return
     this.fastRayFactor = next
@@ -673,11 +939,16 @@ export class DDGISystem {
 
   /** Dev: the blend takes this frame time (ms) instead of the measured one; null goes back to measuring. */
   setDtOverride(ms: number | null) {
-    this.dtOverride = ms === null || !(ms >= 0) ? null : ms
+    if (ms === null) this.dtOverride = null
+    else if (Number.isFinite(ms) && ms > 0) this.dtOverride = ms
   }
 
   setSkyIntensity(value: number) {
-    this.uniforms.skyIntensity.value = Math.max(0, value)
+    if (!Number.isFinite(value)) return
+    const intensity = Math.max(0, value)
+    this.uniforms.skyIntensity.value = intensity
+    this.uniforms.raySkyIntensity.value = intensity
+    this.reset()
   }
 
   /** Dev switch: the reflections dimmed indoors by the probes (on, the default) or left as the open sky's (off). */
@@ -686,35 +957,37 @@ export class DDGISystem {
   }
 
   /**
-   * On: the probes start building and blending at once, but the scene stays exactly as v28 draws it (three's material
-   * classes, the hemisphere on) until they are ready (see engage); a first build that fails leaves it so. Off: back to
-   * v28 at once.
+   * On: the probes start building and blending at once, and the lit materials' shaders with the probes are compiled
+   * in the background, but the scene stays exactly as v28 draws it until both are done (see advanceSwitch); a first
+   * build that fails leaves it so. Off: exactly v28's picture again at once, and its shaders back over the next few
+   * frames (see leave); the system keeps its buffers, so turning it on again is quick.
    */
   setEnabled(on: boolean) {
     if (on === this.enabled || (on && this.disposed)) return
     this.enabled = on
     if (on) {
+      this.disposeWhenOff = false
       // What the maps hold is from before (or nothing): the first blend writes straight in, and the materials wait for
-      // a whole fast window of blending again.
+      // a whole fast window of blending again, and for a compile for what the scene is now.
       this.fresh = true
       this.warm = 0
       this.lastFrameAt = null
+      this.compiled = false
+      this.phase = 'warming'
       this.reset()
+      this.installClasses()
     } else {
-      this.disengage()
+      this.leave()
     }
   }
 
   /**
-   * The materials take the probes: the library hands out the swapped classes, the volume joins the scene (it changes
-   * the lights key, so every lit material compiles again), and the hemisphere goes off. Done only once the probes have
-   * blended for a fast window after the first build: switching before, the house would lose its ambient light and
-   * reflections for about half a second while the maps were still empty.
+   * The library hands out the classes from now on. They take the probes only for a material marked for them (see
+   * ddgiMaterialClasses), so for every other material they build exactly three's shaders.
    */
-  private engage() {
-    if (this.engaged) return
-    this.engaged = true
-    const library = (this.renderer as unknown as { library: NodeLibraryLike }).library
+  private installClasses() {
+    const library = (this.renderer as unknown as { library?: NodeLibraryLike }).library
+    if (!library || this.savedMaterials) return
     // NodeLibrary.addMaterial refuses to replace a type it has, so its map is set directly.
     this.savedMaterials = {
       standard: library.materialNodes.get('MeshStandardMaterial'),
@@ -722,34 +995,184 @@ export class DDGISystem {
     }
     library.materialNodes.set('MeshStandardMaterial', this.materialClasses.standard)
     library.materialNodes.set('MeshPhysicalMaterial', this.materialClasses.physical)
-    this.scene.add(this.volume)
-    this.quietFills()
-    this.rebuildMaterials()
   }
 
-  /** Exactly v28 again: three's classes, no volume, the hemisphere's intensity back. */
-  private disengage() {
-    if (!this.engaged) return
-    this.engaged = false
-    const library = (this.renderer as unknown as { library: NodeLibraryLike }).library
-    this.scene.remove(this.volume)
-    if (this.savedMaterials) {
-      library.materialNodes.set('MeshStandardMaterial', this.savedMaterials.standard)
-      library.materialNodes.set('MeshPhysicalMaterial', this.savedMaterials.physical)
-      this.savedMaterials = null
+  private restoreClasses() {
+    const library = (this.renderer as unknown as { library?: NodeLibraryLike }).library
+    if (!library || !this.savedMaterials) return
+    library.materialNodes.set('MeshStandardMaterial', this.savedMaterials.standard)
+    library.materialNodes.set('MeshPhysicalMaterial', this.savedMaterials.physical)
+    this.savedMaterials = null
+  }
+
+  /**
+   * Turning on, after the warm-up, in steps:
+   * 1. the shaders are compiled ahead (compileAhead), in the background;
+   * 2. every lit material is marked for the probes (PROBE_MARK), which changes its shader's key but nothing drawn:
+   *    three keeps each mesh's render data, made with the old key, until the material changes. The meshes' render
+   *    data is then made again a batch a frame (SWITCH_BATCH meshes, see refreshMesh), finding the new shaders
+   *    compiled; probeShare is still 0, so they draw exactly as before. Making it again for every mesh of the 40-room
+   *    house in one frame cost about 80 ms, and 50 is the line;
+   * 3. with every mesh done, probeShare goes to 1 and the hemisphere off, in one frame: the probes' light.
+   * Done only once the probes have blended for a fast window after the first build: switching before, the house would
+   * lose its ambient light and reflections for about half a second while the maps were still empty.
+   */
+  private advanceSwitch() {
+    if (this.phase === 'warming') {
+      if (this.warm < this.fastWindowMs / 1000) return
+      const camera = this.sources.camera()
+      const renderer = this.renderer as unknown as Partial<CompilingRenderer>
+      // Without a camera or three's compile (a test's stub renderer) there is nothing to compile ahead.
+      if (!camera || typeof renderer.compileAsync !== 'function') {
+        this.startSwitch()
+      } else if (!this.compiling) {
+        this.compiling = true
+        const start = performance.now()
+        // Started in a task of its own, never inside a frame: compileAsync returns at its first await with its
+        // compile state still set on the renderer (a microtask later it is cleared), so the rest of the frame would
+        // draw the page through the compile's render context, making every object's render data again (about 60 ms).
+        new Promise<void>((resolve) => setTimeout(resolve, 0))
+          .then(() => (this.disposed || !this.enabled ? undefined : this.compileAhead(camera)))
+          .then(() => {
+            this.lastCompileMs = performance.now() - start
+            this.compiled = true
+          })
+          .catch((error: unknown) => {
+            // The switch then compiles as it goes: slower, but the picture is right.
+            if (!this.disposed) this.fail(error)
+          })
+          .finally(() => {
+            this.compiling = false
+            if (this.enabled && this.phase === 'warming') this.startSwitch()
+          })
+      }
+      return
     }
+    if (this.phase !== 'switching') return
+    this.followMaterials()
+    if (this.refreshBatch() > 0) return
+    this.phase = 'on'
+    this.engaged = true
+    this.uniforms.probeShare.value = 1
+    this.quietFills()
+  }
+
+  /** Marks every lit material in the scene and lines up the meshes drawn with them (see advanceSwitch). */
+  private startSwitch() {
+    this.phase = 'switching'
+    const meshes = new Set<Mesh>()
+    this.scene.traverse((object) => {
+      const mesh = object as Mesh
+      if (!mesh.isMesh || !mesh.material) return
+      let lit = false
+      for (const material of materialsOf(mesh)) {
+        if (!takesProbes(material)) continue
+        lit = true
+        this.mark(material)
+      }
+      if (lit) meshes.add(mesh)
+    })
+    this.lineUp(meshes)
+  }
+
+  /**
+   * Off: probeShare 0 and the hemisphere back in the same frame (exactly v28's picture), the marks taken off, then
+   * the meshes' render data made again a batch a frame, on the page's frames (the system's own frame() is no longer
+   * called once the view unmounts). The classes and the compile's copies go once every mesh is done.
+   */
+  private leave() {
+    this.phase = 'leaving'
+    this.engaged = false
+    this.uniforms.probeShare.value = 0
     for (const [light, intensity] of this.fills) light.intensity = intensity
     this.fills.clear()
-    this.rebuildMaterials()
+    // A material whose version moved since it was marked (the look switch repaints them in place) has its meshes'
+    // render data made again by three at their next draw anyway, with the mark gone.
+    const meshes = new Set<Mesh>()
+    for (const mesh of this.touched) {
+      if (materialsOf(mesh).some((material) => this.marked.get(material) === material.version)) meshes.add(mesh)
+    }
+    for (const material of [...this.marked.keys()]) this.unmark(material)
+    this.touched.clear()
+    this.lineUp(meshes)
+    const step = () => {
+      if (this.phase !== 'leaving') return
+      if (this.refreshBatch() > 0) {
+        nextFrame(step)
+        return
+      }
+      // A frame after the last batch, once it has been drawn: until then the copies are what keeps v28's shaders
+      // of the last meshes cached.
+      this.phase = 'off'
+      this.restoreClasses()
+      this.releaseCopies()
+      if (this.disposeWhenOff) this.dispose()
+    }
+    step()
   }
 
-  /** Every lit material is built again with (or without) the volume and the swapped environment. */
-  private rebuildMaterials() {
-    this.scene.traverse((object) => {
-      const material = (object as Mesh).material as Material | Material[] | undefined
-      if (!material) return
-      for (const m of Array.isArray(material) ? material : [material]) m.needsUpdate = true
+  /**
+   * The meshes whose render data is to be made again: the ones drawn now go a batch a frame (refreshBatch); the
+   * hidden ones at once, which costs nothing until they are drawn.
+   */
+  private lineUp(meshes: Set<Mesh>) {
+    const shown = new Set<Object3D>()
+    this.scene.traverseVisible((object) => {
+      shown.add(object)
     })
+    const drawn: Mesh[] = []
+    for (const mesh of meshes) {
+      if (shown.has(mesh)) drawn.push(mesh)
+      else refreshMesh(mesh)
+    }
+    this.refreshing = spreadByShadowKey(drawn, SWITCH_BATCH)
+  }
+
+  /** Makes the next SWITCH_BATCH meshes' render data again; returns how many. */
+  private refreshBatch(): number {
+    const batch = this.refreshing.splice(0, SWITCH_BATCH)
+    for (const mesh of batch) refreshMesh(mesh)
+    return batch.length
+  }
+
+  /** The material takes the probes' environment node (PROBE_MARK), under a shader key of its own. */
+  private mark(material: Material) {
+    if (this.marked.has(material)) return
+    ;(material as unknown as Record<string, unknown>)[PROBE_MARK] = this.volume.uuid
+    this.marked.set(material, material.version)
+  }
+
+  private unmark(material: Material) {
+    delete (material as unknown as Record<string, unknown>)[PROBE_MARK]
+    this.marked.delete(material)
+  }
+
+  /**
+   * Each frame while switching or on: a lit material not seen before (an edit's new paint) is marked before it is
+   * first drawn, so it is drawn with the probes from the start, and every mesh drawn with a marked material is noted,
+   * for turning off. Takes about 0.1 ms for the 40-room house.
+   */
+  private followMaterials() {
+    this.scene.traverseVisible((object) => {
+      const mesh = object as Mesh
+      if (!mesh.isMesh || !mesh.material) return
+      let lit = false
+      for (const material of materialsOf(mesh)) {
+        if (!takesProbes(material)) continue
+        lit = true
+        this.mark(material)
+      }
+      if (lit) this.touched.add(mesh)
+    })
+  }
+
+  /** Forgets the noted meshes that have left the scene (an edit's old walls). */
+  private pruneTouched() {
+    for (const mesh of this.touched) {
+      let top: Object3D = mesh
+      while (top.parent) top = top.parent
+      if (top !== this.scene) this.touched.delete(mesh)
+    }
   }
 
   /** The frame time the blend uses (s): measured between frames, or the dev override, clamped to 0..MAX_DT_S. */
@@ -760,7 +1183,23 @@ export class DDGISystem {
     return Math.min(MAX_DT_S, Math.max(0, ms / 1000))
   }
 
-  /** One frame: check the scene now and then, follow the sun and the environment, trace and blend. */
+  /**
+   * The time constants this frame (s): `rest` for the probes outside the edited region, `edited` inside it. After an
+   * edit the quick tau holds for the first half of the fast window, then rises smoothly to the rest tau by its end, so
+   * the probes keep more history (and flicker less) as they near their final light; the rest is the sun blend for a
+   * while after the sun or a lamp changed, else the slow tau.
+   */
+  private blendTimes(): { rest: number; edited: number; fast: boolean } {
+    const rest = this.clock - this.sunStart < this.sunWindowMs / 1000 ? Math.max(this.sunTau, this.tauFast) : this.tauSlow
+    const window = this.fastWindowMs / 1000
+    const since = this.clock - this.fastStart
+    if (!(since < window)) return { rest, edited: rest, fast: false }
+    const hold = window * this.holdShare
+    const edited = since < hold ? this.tauFast : this.tauFast * Math.pow(rest / this.tauFast, (since - hold) / Math.max(window - hold, 1e-6))
+    return { rest, edited, fast: true }
+  }
+
+  /** One frame: check the scene now and then, follow the sun, the lamps and the environment, trace and blend. */
   frame() {
     if (!this.enabled) return
     if (this.engaged) this.quietFills()
@@ -771,50 +1210,195 @@ export class DDGISystem {
       this.checkScene(now)
     }
     this.followSun()
+    this.followLamps()
     this.followEnvironment()
     const environment = this.scene.environment
     // While a rebuild runs, the probes go on tracing the last BVH: its buffers change only when the new one is ready.
     if (!environment || !this.bvh?.ready || !this.surfaces) return
     if (this.kernels?.key !== this.traceKey()) this.buildKernels(environment)
     const kernels = this.kernels
-    if (!kernels) return
+    if (!kernels?.ready) return
     if (kernels.sky.value !== environment) kernels.sky.value = environment
     const mipmaps = (environment as Texture & { mipmaps?: unknown[] }).mipmaps
     const maxLod = Math.max(0, (mipmaps?.length ?? 1) - 1)
     this.uniforms.skyLevel.value = maxLod * SKY_ROUGHNESS * (2 - SKY_ROUGHNESS)
 
-    const fast = this.clock < this.fastUntil
-    let hysteresis = Math.exp(-dt / (fast ? this.tauFast : this.tauSlow))
+    const { rest, edited, fast } = this.blendTimes()
+    const everywhere = fast && this.fastRegion.containsBox(EVERYWHERE)
+    let hysteresis = Math.exp(-dt / (everywhere ? edited : rest))
+    let fastHysteresis = Math.exp(-dt / edited)
     if (this.fresh) {
       hysteresis = 0
+      fastHysteresis = 0
       this.fresh = false
     }
     this.clock += dt
-    this.uniforms.hysteresis.value = hysteresis
-    this.lastHysteresis = hysteresis
-    const rays = fast ? rayCapacity(this.raysPerProbe, this.fastRayFactor) : this.raysPerProbe
-    // The passes take the count from this uniform (and the Fibonacci set is made for it), so it can change per frame.
-    this.uniforms.rayCount.value = rays
-    randomRotation(this.uniforms.rotation.value)
+    const u = this.uniforms
+    u.hysteresis.value = hysteresis
+    u.fastHysteresis.value = fastHysteresis
+    if (fast) {
+      u.fastMin.value.copy(this.fastRegion.min)
+      u.fastMax.value.copy(this.fastRegion.max)
+    } else {
+      // An empty region: no probe is inside it.
+      u.fastMin.value.set(1, 1, 1)
+      u.fastMax.value.set(-1, -1, -1)
+    }
+    this.lastHysteresis = fast ? fastHysteresis : hysteresis
+    // The edited region's probes trace fastRayFactor times their rays during the fast window, the rest their own (see
+    // ddgiKernels' probeRays); a reset of the whole volume (the first build, a new layout) only twice, as that is every
+    // probe's trace again and it happens before the probes are shown or after a change of the house's extent.
+    const factor = everywhere ? Math.min(this.fastRayFactor, EVERYWHERE_RAY_FACTOR) : this.fastRayFactor
+    const rays = fast ? rayCapacity(this.raysPerProbe, factor) : this.raysPerProbe
+    // The passes take the counts from these uniforms (and the Fibonacci sets are made for them), so they can change per
+    // frame.
+    u.rayCount.value = rays
+    u.baseRays.value = this.raysPerProbe
+    randomRotation(u.rotation.value)
 
     const counts = passCounts(this.probes, rays)
     kernels.trace.count = counts.trace
-    kernels.irradiance.count = counts.irradiance
-    kernels.distance.count = counts.distance
+    kernels.blend.count = counts.blend
     kernels.copyIrradiance.count = counts.copyIrradiance
     kernels.copyDistance.count = counts.copyDistance
     try {
-      this.renderer.compute([kernels.trace, kernels.irradiance, kernels.distance, kernels.copyIrradiance, kernels.copyDistance])
+      this.renderer.compute([kernels.trace, kernels.blend, kernels.copyIrradiance, kernels.copyDistance])
       this.frames++
       this.warm += dt
-      if (!this.engaged && this.warm >= this.fastWindowMs / 1000) this.engage()
+      this.advanceSwitch()
+      if (this.phase === 'on') this.followMaterials()
     } catch (error) {
       this.fail(error)
     }
   }
 
+  /** The scene's lights as three drew them last frame (in its order, which keys the shaders), else as found. */
+  private sceneLights(): Light[] {
+    const lighting = (this.renderer as unknown as Partial<CompilingRenderer>).lighting
+    const drawn = lighting?.getNode(this.scene).getLights()
+    if (drawn && drawn.length > 0) return [...drawn]
+    const found: Light[] = []
+    this.scene.traverseVisible((object) => {
+      if ((object as Light).isLight) found.push(object as Light)
+    })
+    return found
+  }
+
+  /**
+   * Compiles the scene's shaders in the background (three's compileAsync, which yields to the page), twice, through
+   * copies of the meshes drawn with lit materials (each a mesh of its own sharing the geometry, where the mesh is):
+   * - drawn with their own materials: v28's shaders. These copies keep them cached while the meshes use the probes'
+   *   ones (three frees a shader no render data uses), so turning off finds them compiled;
+   * - drawn with marked copies of the materials: three keys a shader by the material's settings (not the material
+   *   itself), the lights and the environment, so these are cached under the keys the meshes get when the switch
+   *   marks the materials, and making their render data again finds the shaders ready.
+   * The copies, not the meshes, so the meshes' own render data is left alone (the switch makes it again a batch at a
+   * time). Each set goes through a stand-in scene (a proxy) with the real scene's environment, fog and lights; the
+   * light nodes are three's own per light, so the shadows are the real ones. The copies stay until turned off.
+   */
+  private async compileAhead(camera: Camera) {
+    const renderer = this.renderer as unknown as CompilingRenderer
+    this.proxies ??= { v28: new Scene(), probes: new Scene() }
+    if (!this.compileTarget) {
+      // The target the house is drawn into (EffectsGPU's scene pass): half float, four samples, a depth texture. Its
+      // formats are part of each pipeline's key, so pipelines compiled for it are the ones the frames use.
+      const target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 })
+      target.depthTexture = new DepthTexture(1, 1)
+      this.compileTarget = target
+    }
+    const view = framingCamera(camera, this.sources.content())
+    this.releaseCopies()
+    const marked = new Map<Material, Material>()
+    const markedCopy = (material: Material) => {
+      if (!takesProbes(material)) return material
+      let copy = marked.get(material)
+      if (!copy) {
+        copy = material.clone()
+        ;(copy as unknown as Record<string, unknown>)[PROBE_MARK] = this.volume.uuid
+        marked.set(material, copy)
+      }
+      return copy
+    }
+    const v28 = new Group()
+    const probes = new Group()
+    for (const group of [v28, probes]) group.matrixWorldAutoUpdate = false
+    this.scene.traverseVisible((object) => {
+      const mesh = object as Mesh & { isSkinnedMesh?: boolean; isBatchedMesh?: boolean }
+      if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isBatchedMesh || !materialsOf(mesh).some(takesProbes)) return
+      for (const [group, material] of [
+        [v28, mesh.material],
+        [probes, Array.isArray(mesh.material) ? mesh.material.map(markedCopy) : markedCopy(mesh.material)],
+      ] as const) {
+        const copy = mesh.clone(false) as Mesh
+        copy.material = material as Mesh['material']
+        // Where the mesh is (its handedness is part of the pipeline's key), and compiled wherever the camera looks.
+        copy.matrixAutoUpdate = false
+        copy.matrix.copy(mesh.matrixWorld)
+        copy.matrixWorld.copy(mesh.matrixWorld)
+        copy.frustumCulled = false
+        group.children.push(copy)
+      }
+    })
+    this.copies = { meshes: [...v28.children, ...probes.children], materials: [...marked.values()] }
+    const lights = this.sceneLights()
+    // The proxy adds the scene's lights, in the order three drew them, after the copies (which have none).
+    await this.compileInto(renderer, v28, view, this.proxies.v28, lights)
+    if (this.disposed || !this.enabled) return
+    await this.compileInto(renderer, probes, view, this.proxies.probes, lights)
+  }
+
+  /** The compile's copies: freeing them lets three free what it made for them. */
+  private releaseCopies() {
+    if (!this.copies) return
+    for (const mesh of this.copies.meshes) refreshMesh(mesh)
+    for (const material of this.copies.materials) material.dispose()
+    this.copies = null
+  }
+
+  /** One compile of `root` through `proxy`, with `lights` after any found under root (see compileAhead). */
+  private async compileInto(renderer: CompilingRenderer, root: Object3D, view: Camera, proxy: Scene, lights: Light[]) {
+    const { scene } = this
+    proxy.environment = scene.environment
+    proxy.environmentIntensity = scene.environmentIntensity
+    proxy.environmentRotation.copy(scene.environmentRotation)
+    proxy.fog = scene.fog
+    const nodes = scene as unknown as { environmentNode?: unknown; fogNode?: unknown }
+    Object.assign(proxy, { environmentNode: nodes.environmentNode ?? null, fogNode: nodes.fogNode ?? null })
+    // compileAsync adds the lights it finds in its target scene to those it found under root.
+    proxy.traverseVisible = (callback: (object: Object3D) => void) => {
+      for (const light of lights) callback(light)
+    }
+    const previous = renderer.getRenderTarget()
+    const target = this.compileTarget as RenderTarget
+    // compileAsync sets the target before each piece of work and, after it, sets it to the target it was called with,
+    // then yields to the page: the page's frames would draw into the compile's target. Each piece's end is wrapped
+    // here to put the page's target back.
+    const own = Object.prototype.hasOwnProperty.call(renderer, '_finishPreCompile')
+    const ownFinish = own ? renderer._finishPreCompile : undefined
+    const finish = renderer._finishPreCompile
+    renderer._finishPreCompile = function (this: CompilingRenderer) {
+      finish.call(this)
+      this.setRenderTarget(previous)
+    }
+    try {
+      renderer.setRenderTarget(target)
+      const done = renderer.compileAsync(root, view, proxy)
+      renderer.setRenderTarget(previous)
+      await done
+    } finally {
+      if (own) renderer._finishPreCompile = ownFinish as () => void
+      else delete (renderer as Partial<CompilingRenderer>)._finishPreCompile
+    }
+  }
+
   dispose() {
     this.setEnabled(false)
+    // Every mesh back as it was now: there are no more frames to do it a batch at a time.
+    for (const mesh of this.refreshing) refreshMesh(mesh)
+    this.refreshing = []
+    this.phase = 'off'
+    this.restoreClasses()
+    this.releaseCopies()
     // A rebuild still running sees this (and the BVH's own dispose stops its update) and writes nothing.
     this.disposed = true
     this.disposeKernels()
@@ -824,7 +1408,10 @@ export class DDGISystem {
     this.surfaces?.dispose()
     this.surfaces = null
     this.rays.dispose()
+    this.lamps.dispose()
     this.maps.dispose()
+    this.compileTarget?.dispose()
+    this.compileTarget = null
   }
 
   /** The traced meshes counted by kind, for the dev hook. */
@@ -847,30 +1434,77 @@ export class DDGISystem {
     for (const light of this.fills.keys()) if (!light.parent) this.fills.delete(light)
   }
 
-  /** The sun: the shadow-casting directional light. A turn past SUN_RESET_DEGREES resets the probes. */
+  /**
+   * The sun: the shadow-casting directional light, as SunSky makes it (it is never removed in New; at night its
+   * intensity is 0). A turn past SUN_RESET_DEGREES, or a change of colour or strength past SUN_RESET_CHANGE, is a sun
+   * step; so is the light going (removed, hidden or turned off), which lights nothing from then on.
+   */
   private followSun() {
     const sun = this.sun
     const radiance = this.uniforms.sunRadiance.value
-    if (!sun || !sun.parent) {
+    const present = !!sun && !!sun.parent && sun.visible && sun.intensity > 0
+    if (present) {
+      sun.getWorldPosition(_a)
+      sun.target.getWorldPosition(_b)
+      const toSun = _a.sub(_b).normalize()
+      this.uniforms.toSun.value.copy(toSun)
+      radiance.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity)
+    } else {
       radiance.set(0, 0, 0)
+    }
+    const last = this.lastSunRadiance
+    if (last.x < 0) {
+      // The first frame: nothing to compare with.
+      last.copy(radiance)
+      this.lastToSun.copy(this.uniforms.toSun.value)
       return
     }
-    sun.getWorldPosition(_a)
-    sun.target.getWorldPosition(_b)
-    const toSun = _a.sub(_b).normalize()
-    this.uniforms.toSun.value.copy(toSun)
-    radiance.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity)
-    if (toSun.angleTo(this.lastToSun) > SUN_RESET_DEGREES * RAD) {
-      this.lastToSun.copy(toSun)
-      this.reset()
+    const turn = present ? this.uniforms.toSun.value.angleTo(this.lastToSun) : 0
+    const change = _a.subVectors(radiance, last).length() / Math.max(last.length(), radiance.length(), 1e-6)
+    const lit = last.lengthSq() > 0 || radiance.lengthSq() > 0
+    if (!lit || (turn <= SUN_RESET_DEGREES * RAD && change <= SUN_RESET_CHANGE)) return
+    // Every change of the sun takes a sun blend with the probes' own rays (the quick one would shimmer through a drag):
+    // the slow one for the small steps of a drag, a quicker one for a jump.
+    this.lightStep(turn > SUN_JUMP_DEGREES * RAD || change > SUN_JUMP_CHANGE)
+    last.copy(radiance)
+    if (present) this.lastToSun.copy(this.uniforms.toSun.value)
+  }
+
+  /**
+   * The lamps: LightPool's point lights, at most MAX_LAMPS, written for the trace each frame (only those lit). A lamp
+   * turning on or off, moving or changing is a light step.
+   */
+  private followLamps() {
+    const data = this.lamps.array as Float32Array
+    let count = 0
+    for (const light of this.lampLights) {
+      if (count >= MAX_LAMPS) break
+      if (!light.parent || !light.visible || light.intensity <= 0) continue
+      light.getWorldPosition(_a)
+      const at = count * 8
+      data[at] = _a.x
+      data[at + 1] = _a.y
+      data[at + 2] = _a.z
+      data[at + 3] = light.distance
+      data[at + 4] = light.color.r * light.intensity
+      data[at + 5] = light.color.g * light.intensity
+      data[at + 6] = light.color.b * light.intensity
+      data[at + 7] = light.decay
+      count++
     }
-    // The rest tau is long (TAU_SLOW_S), so a sun that dims or warms resets too, rather than taking seconds to show.
-    const last = this.lastSunRadiance
-    const change = _a.subVectors(radiance, last).length() / Math.max(last.length(), 1e-6)
-    if (change > SUN_RESET_CHANGE) {
-      if (last.x >= 0) this.reset()
-      last.copy(radiance)
+    let changed = count !== this.lastLampCount
+    const last = this.lastLamps
+    for (let i = 0; i < count * 8 && !changed; i++) {
+      const tolerance = i % 8 < 3 ? LAMP_RESET_MOVE : Math.abs(last[i]) * LAMP_RESET_CHANGE
+      if (Math.abs(data[i] - last[i]) > tolerance) changed = true
     }
+    this.lampCount = count
+    this.uniforms.lampCount.value = count
+    if (!changed) return
+    last.set(data)
+    this.lastLampCount = count
+    this.lamps.needsUpdate = true
+    this.lightStep()
   }
 
   /**
@@ -882,7 +1516,7 @@ export class DDGISystem {
     const { environmentRotation } = this.scene
     const rotation = `${environmentRotation.x},${environmentRotation.y},${environmentRotation.z},${environmentRotation.order}`
     if (rotation === this.lastRotation) return
-    if (this.lastRotation !== '') this.reset()
+    if (this.lastRotation !== '') this.lightStep()
     this.lastRotation = rotation
     // PMREMNode samples along the inverse turn (materialEnvRotation is the rotation's transpose); the same here.
     _rotation.makeRotationFromEuler(environmentRotation).transpose()
@@ -890,14 +1524,19 @@ export class DDGISystem {
   }
 
   /**
-   * Whether what the rays see changed. A change is rebuilt only once the scene has stayed the same for SETTLE_MS, so
-   * a drag (a new wall every frame) costs one rebuild when it stops, not one per step.
+   * Whether what the rays see changed. A single edit (the scene had been still, and no pointer or repeating key is
+   * held) is rebuilt at once; otherwise a change is rebuilt only once the scene has stayed the same for SETTLE_MS, so a
+   * drag (a new wall every frame or grid step) costs one rebuild when it stops, not one per step.
    */
   private checkScene(now: number) {
     this.sun = null
-    for (const child of this.scene.children) {
-      if (child instanceof DirectionalLight && child.castShadow) this.sun = child
-    }
+    const lamps: PointLight[] = []
+    this.scene.traverseVisible((object) => {
+      if (object instanceof DirectionalLight && object.castShadow) this.sun = object
+      else if (object instanceof PointLight) lamps.push(object)
+    })
+    this.lampLights = lamps
+    this.pruneTouched()
     if (this.building) return
     const meshes = giMeshes(this.scene)
     const signature = meshSignature(meshes)
@@ -907,13 +1546,48 @@ export class DDGISystem {
       return
     }
     if (this.pending?.signature !== signature) {
-      this.pending = { signature, since: now }
+      // A single edit (the scene still before it, nothing held) is rebuilt once nothing more has changed for QUICK_MS:
+      // one edit or view switch can reach the scene over a few React commits, and each would otherwise be a rebuild of
+      // its own. Anything else waits for SETTLE_MS of stillness.
+      const still = now - this.lastChangeAt >= SETTLE_MS
+      this.lastChangeAt = now
+      const quick = still && !this.sources.inputHeld() && this.signature !== ''
+      this.pending = { signature, since: now, quick }
+      return
+    } else if (now - this.pending.since < (this.pending.quick ? QUICK_MS : SETTLE_MS)) {
       return
     }
-    if (now - this.pending.since < SETTLE_MS) return
     this.pending = null
     this.signature = signature
-    void this.rebuild(meshes)
+    void this.rebuild(meshes, signature)
+  }
+
+  /**
+   * The region an edit changed: the bounds of every traced mesh that is new, gone or different since the last rebuild,
+   * widened by FAST_REGION_MARGIN (the light of a room changes across the room, and its neighbours' a little). The
+   * whole volume when nothing tells (the first build).
+   */
+  private changedRegion(meshes: Mesh[]): Box3 {
+    const previous = this.records
+    const next = new Map<Mesh, MeshRecord>()
+    const region = new Box3()
+    for (const mesh of meshes) {
+      const key = meshKey(mesh)
+      const before = previous.get(mesh)
+      if (before && before.key === key) {
+        next.set(mesh, before)
+        continue
+      }
+      const box = worldBox(mesh, new Box3())
+      next.set(mesh, { key, box })
+      region.union(box)
+      if (before) region.union(before.box)
+    }
+    for (const [mesh, record] of previous) if (!next.has(mesh)) region.union(record.box)
+    const first = previous.size === 0
+    this.records = next
+    if (first || region.isEmpty()) return EVERYWHERE.clone()
+    return region.expandByScalar(FAST_REGION_MARGIN)
   }
 
   /**
@@ -921,13 +1595,14 @@ export class DDGISystem {
    * layout is applied only when the new BVH is swapped in: frames during the build go on tracing the old BVH, which
    * belongs to the old probe positions (and the fresh write a move needs is kept for the new data).
    */
-  private async rebuild(meshes: Mesh[]) {
+  private async rebuild(meshes: Mesh[], signature: string) {
     this.building = true
     const start = performance.now()
     try {
-      const root = this.content()
+      const root = this.sources.content()
       // The house's bounds (the content, without the scenery); the whole scene would include the sky box.
       const layout = probeLayout(root ? houseBounds(root) : new Box3())
+      const region = this.changedRegion(meshes)
       this.giMeshCount = meshes.length
       this.traced = meshes
       if (meshes.length === 0) {
@@ -938,6 +1613,7 @@ export class DDGISystem {
         if (!sameLayout(layout, this.layout)) this.applyLayout(layout)
         return
       }
+      const before = meshSignature(meshes, false)
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
       bvh.objects = meshes
@@ -945,21 +1621,28 @@ export class DDGISystem {
       const done = await bvh.refresh()
       // Superseded: dispose (an unmount) bumped the update id, or the BVH was replaced. Nothing to write or report.
       if (!done || this.disposed || this.bvh !== bvh) return
+      // Building a new geometry's BVH reorders its index, which bumps the index's version: taken as this build's own,
+      // so the next check does not rebuild for it (it made a view switch two rebuilds), unless something else changed
+      // meanwhile.
+      if (this.signature === signature && meshSignature(meshes, false) === before) this.signature = meshSignature(meshes)
       // In the same task as the update's last step, so a frame never traces the new BVH with the old surfaces or the
       // old probe positions.
       const surfacesStart = performance.now()
       this.writeSurfaces(bvh)
-      if (!sameLayout(layout, this.layout)) this.applyLayout(layout)
+      const moved = !sameLayout(layout, this.layout)
+      if (moved) this.applyLayout(layout)
       this.lastBvhBlockMs = bvh.longestSlice + (performance.now() - surfacesStart)
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
-      this.reset()
+      this.reset(moved ? EVERYWHERE : region)
     } catch (error) {
       if (this.disposed) return
       this.fail(error)
       this.disposeTrace()
       this.bvh?.dispose()
       this.bvh = null
+      // Built again from scratch next time, the whole volume taking the quick blend.
+      this.records = new Map()
     } finally {
       this.building = false
     }
@@ -988,26 +1671,36 @@ export class DDGISystem {
     const infos = bvh.getAllObjectInfo()
     const next = new Float32Array(Math.max(2, infos.length) * 4)
     for (const info of infos) writeSurface(next, info.objectIndex, info.object, info.instanceId, info.group)
-    for (let i = 0; i < next.length; i++) {
-      if (array[i] !== next[i]) {
-        array.set(next)
-        surfaces.needsUpdate = true
-        // The rest tau is long, so a repaint takes the fast blend rather than seconds to show.
-        this.reset()
-        return
-      }
+    const region = new Box3()
+    for (const info of infos) {
+      const at = info.objectIndex * 4
+      if (array[at] === next[at] && array[at + 1] === next[at + 1] && array[at + 2] === next[at + 2] && array[at + 3] === next[at + 3]) continue
+      const record = this.records.get(info.object as Mesh)
+      region.union(record ? record.box : EVERYWHERE)
     }
+    if (region.isEmpty()) return
+    array.set(next)
+    surfaces.needsUpdate = true
+    // The rest tau is long, so a repaint takes the fast blend (round what was repainted) rather than seconds to show.
+    this.reset(region.containsBox(EVERYWHERE) ? EVERYWHERE : region.expandByScalar(FAST_REGION_MARGIN))
   }
 
   private applyLayout(layout: ProbeLayout) {
     this.layout = layout
     const { origin, spacing, counts } = layout
-    this.uniforms.origin.value.copy(origin)
-    this.uniforms.spacing.value.copy(spacing)
-    this.uniforms.counts.value.set(counts[0], counts[1], counts[2])
-    this.uniforms.probeCount.value = this.probes
-    this.uniforms.maxDistance.value = spacing.length() * MAX_DISTANCE_CELLS
+    const u = this.uniforms
+    u.origin.value.copy(origin)
+    u.spacing.value.copy(spacing)
+    u.counts.value.set(counts[0], counts[1], counts[2])
+    u.probeOrigin.value.copy(origin)
+    u.probeSpacing.value.copy(spacing)
+    u.probeCounts.value.set(counts[0], counts[1], counts[2])
+    u.probeCount.value = this.probes
+    u.maxDistance.value = spacing.length() * MAX_DISTANCE_CELLS
     this.fresh = true
+    // The probes start again from one frame of data: the materials wait for a whole fast window of blending, as after
+    // enabling, before they switch to them.
+    if (!this.engaged) this.warm = 0
   }
 
   /** Which buffers the trace reads: the same key means the built kernel still binds the right ones. */
@@ -1021,15 +1714,30 @@ export class DDGISystem {
     this.disposeTrace()
     if (!this.blends) {
       this.blends = {
-        irradiance: blendIrradianceKernel(this.maps, this.rays, this.uniforms),
-        distance: blendDistanceKernel(this.maps, this.rays, this.uniforms),
+        blend: blendKernel(this.maps, this.rays, this.uniforms),
         copyIrradiance: copyKernel('irradiance', this.maps, this.uniforms),
         copyDistance: copyKernel('distance', this.maps, this.uniforms),
       }
     }
-    const { node, sky } = traceKernel({ bvh, surfaces, maps: this.maps, environment, uniforms: this.uniforms, rays: this.rays })
-    this.kernels = { key: this.traceKey(), trace: node, sky, ...this.blends }
+    const { node, sky } = traceKernel({ bvh, surfaces, maps: this.maps, environment, uniforms: this.uniforms, rays: this.rays, lamps: this.lamps })
+    const kernels: Kernels = { key: this.traceKey(), trace: node, sky, ...this.blends, ready: false }
+    this.kernels = kernels
     this.traceBuilds++
+    // Compiled in the background (the trace's shader took about 200 ms to compile in one frame); the probes wait for
+    // it, keeping what they have.
+    const renderer = this.renderer as unknown as { compileComputeAsync?(nodes: ComputeNode[]): Promise<void> }
+    if (typeof renderer.compileComputeAsync !== 'function') {
+      kernels.ready = true
+      return
+    }
+    renderer
+      .compileComputeAsync([kernels.trace, kernels.blend, kernels.copyIrradiance, kernels.copyDistance])
+      .then(() => {
+        kernels.ready = true
+      })
+      .catch((error: unknown) => {
+        if (!this.disposed && this.kernels === kernels) this.fail(error)
+      })
   }
 
   private disposeTrace() {
@@ -1040,8 +1748,7 @@ export class DDGISystem {
   private disposeKernels() {
     this.disposeTrace()
     if (this.blends) {
-      this.blends.irradiance.dispose()
-      this.blends.distance.dispose()
+      this.blends.blend.dispose()
       this.blends.copyIrradiance.dispose()
       this.blends.copyDistance.dispose()
     }
@@ -1133,6 +1840,50 @@ export class DDGISystem {
         return system.fastRayFactor
       },
       setFastRayFactor: (factor) => system.setFastRayFactor(factor),
+      get tauSun() {
+        return system.tauSun
+      },
+      get sunWindowMs() {
+        return system.sunWindowMs
+      },
+      get tauJump() {
+        return system.tauJump
+      },
+      get holdShare() {
+        return system.holdShare
+      },
+      get lamps() {
+        return system.lampCount
+      },
+      get compiled() {
+        return system.compiled
+      },
+      get lastCompileMs() {
+        return system.lastCompileMs
+      },
     }
   }
+}
+
+/**
+ * A camera like the page's (the same kind: a shader can depend on it) that sees the whole house, for the compile
+ * ahead: three compiles only what a camera sees, and what is out of view would compile as it came into view.
+ */
+function framingCamera(camera: Camera, content: Object3D | null): Camera {
+  const view = camera.clone()
+  const perspective = view as PerspectiveCamera
+  if (!perspective.isPerspectiveCamera || !content) return view
+  _box.copy(houseBounds(content))
+  if (_box.isEmpty()) return view
+  _box.getBoundingSphere(_sphere)
+  const radius = Math.max(_sphere.radius, 1)
+  perspective.fov = 60
+  perspective.aspect = 1
+  perspective.near = 0.05
+  perspective.far = radius * 4 + 2000
+  perspective.position.copy(_sphere.center).add(_a.set(1, 0.8, 1).normalize().multiplyScalar(radius / Math.sin(30 * RAD)))
+  perspective.lookAt(_sphere.center)
+  perspective.updateProjectionMatrix()
+  perspective.updateMatrixWorld(true)
+  return perspective
 }

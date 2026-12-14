@@ -1,19 +1,21 @@
-// v29 DDGI (dev only): the probe volume, loaded only when the renderer is WebGPU, the address has `ddgi=1` and the New
-// look is drawn. Otherwise nothing of it is fetched, and the scene draws exactly as v28.
+// v29 DDGI, "Bounced light": the probe volume, loaded only when the renderer is WebGPU, the New look is drawn (not Plan
+// or Elevation, which draw Classic) and the setting is On (src/core/bounce.ts; `?ddgi=1` or `?ddgi=0` for a page
+// load). Otherwise nothing of it is fetched, and the scene draws exactly as v28.
 import { lazy, Suspense, type RefObject } from 'react'
 import type { Group } from 'three'
+import { useBounce } from '../../core/bounce'
 import { useLook } from '../../core/look'
 import { rendererChoice } from '../renderer'
-import { ddgiRequested } from './ddgiFlag'
 
 const DDGI = lazy(() => import('./DDGI').then((module) => ({ default: module.DDGI })))
 
 /** Read once, when the scene's modules load (the renderer is settled by then, as Scene.tsx relies on). */
-const WANTED = rendererChoice() === 'webgpu' && ddgiRequested()
+const WEBGPU = rendererChoice() === 'webgpu'
 
 export function GIMount({ content }: { content: RefObject<Group | null> }) {
   const look = useLook()
-  if (!WANTED || look !== 'new') return null
+  const bounce = useBounce()
+  if (!WEBGPU || look !== 'new' || bounce !== 'on') return null
   return (
     <Suspense fallback={null}>
       <DDGI content={content} />

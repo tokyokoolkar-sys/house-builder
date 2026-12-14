@@ -16,7 +16,6 @@ import {
   isolate,
   luminance,
   materialEnvIntensity,
-  materialReference,
   max,
   mix,
   normalView,
@@ -26,6 +25,7 @@ import {
   pow4,
   retroreflectivity,
   roughness,
+  select,
 } from 'three/tsl'
 import {
   EnvironmentNode,
@@ -146,10 +146,10 @@ export class DDGIEnvironmentNode extends EnvironmentNode {
     // Strength: the rays that miss see the environment map at its full strength (times the dev skyIntensity), not
     // scene.environmentIntensity. v28's 0.6 was chosen beside a 1.35 hemisphere light that DDGI turns off; at full
     // strength the probes matched v28 outdoors within 3.5% (measured), and the 0.3 walking dim leaves them alone.
-    // A material's own envMapIntensity still scales them, so 0 turns its probe light off as it turned the
-    // environment's off in v28. (A material with its own envMap never gets here: see ddgiMaterialClasses.)
+    // A material's envMapIntensity does not scale them: in three r187 it scales the environment only for a material
+    // with its own envMap (materialEnvIntensity), so v28 ignores it on every material this node handles (one with its
+    // own envMap keeps three's node: see ddgiMaterialClasses).
     const probes = isolate(fragmentIrradiance(this.volume) as never) as unknown as AnyNode
-    const ownScale = materialReference('envMapIntensity', 'float')
     // The open sky's irradiance here at the strength the missed rays carry, so the ratio below compares like with like
     // and does not change when walking dims the environment: only compared with, never added.
     const sky = isolate(envNode.context(irradianceContext(normalWorld as unknown as AnyNode)).mul(Math.PI).mul(this.volume.volume.skyIntensity) as never)
@@ -158,9 +158,16 @@ export class DDGIEnvironmentNode extends EnvironmentNode {
     // the environment map has as its lawn), so it is about 1 and clamped there. A sunlit room gets reflections as bright
     // as its light, which is what reflections of a lit room would be, though they show the sky's picture.
     const ratio = clamp(div(luminance(probes as never), max(luminance(sky as never), SKY_FLOOR)), 0, 1)
-    const visibility = isolate(mix(float(1), ratio, this.volume.volume.reflectionOcclusion as never)) as unknown as AnyNode
+    // probeShare 0 draws exactly what three's own node draws (the environment's diffuse light, the reflections
+    // unscaled), whatever the probes hold: a material is switched to this node some frames before the probes are
+    // turned on for all of them at once (see DDGISystem), and back after they are turned off.
+    const { probeShare, reflectionOcclusion } = this.volume.volume
+    const on = (probeShare as unknown as AnyNode & { greaterThan(value: number): Node }).greaterThan(0)
+    const environmentLight = isolate(envNode.context(irradianceContext(normalWorld as unknown as AnyNode)).mul(Math.PI).mul(materialEnvIntensity) as never)
+    const occlusion = mix(float(1), ratio, (reflectionOcclusion as unknown as AnyNode).mul(probeShare) as never)
+    const visibility = isolate(select(on as never, occlusion, float(1)) as never) as unknown as AnyNode
     builder.context.radiance.addAssign((radiance as AnyNode).mul(visibility))
-    builder.context.iblIrradiance.addAssign(probes.mul(ownScale))
+    builder.context.iblIrradiance.addAssign(select(on as never, mix(environmentLight as never, probes as never, probeShare as never), environmentLight as never))
     const clearcoatRadiance = builder.context.lightingModel.clearcoatRadiance
     if (clearcoatRadiance) {
       const coat = envNode.context(radianceContext(clearcoatRoughness, clearcoatNormalView as unknown as AnyNode)).mul(materialEnvIntensity)
@@ -172,18 +179,26 @@ export class DDGIEnvironmentNode extends EnvironmentNode {
 /** A node material class whose environment node is swapped for the probes' one. */
 type WithEnvironment = new () => { setupEnvironment(builder: NodeBuilder): EnvironmentNode | null }
 
+/**
+ * A material the system has switched to the probes carries this property, set to its volume's uuid. three copies a
+ * material's properties onto the node material it builds from (NodeLibrary.fromMaterial), and puts each property's
+ * value in the shader's cache key, so a marked material's shaders are told apart from its unmarked ones.
+ */
+export const PROBE_MARK = 'ddgiProbes'
+
 /** what a material may carry that gives it an environment of its own */
 type OwnEnvironment = { envMap?: unknown; envNode?: unknown }
 
 /**
  * The node material classes the renderer's library hands out for MeshStandardMaterial and MeshPhysicalMaterial (glass
- * included) while DDGI is on: three's own, with the environment node above. Made per volume, so the classes carry it.
+ * included) while DDGI is on: three's own, with the environment node above for a material the system has marked
+ * (PROBE_MARK), and exactly three's otherwise. Made per volume, so the classes carry it.
  * A material with its own envMap (or envNode) keeps three's environment as it is, with no probes and no occlusion:
  * its own map says what surrounds it, not the scene's sky. No house material sets one today.
  */
 export function ddgiMaterialClasses(volume: DDGIVolume): { standard: WithEnvironment; physical: WithEnvironment } {
-  const swap = (material: OwnEnvironment, environment: EnvironmentNode | null) => {
-    if (material.envMap || material.envNode) return environment
+  const swap = (material: OwnEnvironment & { [PROBE_MARK]?: string }, environment: EnvironmentNode | null) => {
+    if (material.envMap || material.envNode || material[PROBE_MARK] !== volume.uuid) return environment
     return environment?.envNode ? new DDGIEnvironmentNode(environment.envNode, volume) : null
   }
   class DDGIStandardNodeMaterial extends MeshStandardNodeMaterial {

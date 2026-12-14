@@ -1,10 +1,10 @@
 // v29 DDGI (SPEC v29 rule 6): the probes applied to the house. `volumeIrradiance` samples the eight probes round a
 // fragment, weighted as the paper does; the lit materials' environment node (ddgiEnvironment.ts) gives it to three as
-// the environment's irradiance. The Light stays in the scene while DDGI is on only so that every lit material's shader
-// cache key changes with it (see DDGIVolume). Two textures for the whole volume.
+// the environment's irradiance. Two textures for the whole volume.
 // The maths matches ddgiKernels.ts's ddgi_volumeIrradiance and octahedral.ts; change them together.
 import { abs, cameraPosition, float, floor, max, min, mix, normalWorld, PI, positionWorld, select, texture, vec2, vec3 } from 'three/tsl'
-import { AnalyticLightNode, Light, type Node, type StorageTexture } from 'three/webgpu'
+import { MathUtils } from 'three'
+import type { Node, StorageTexture } from 'three/webgpu'
 import { DISTANCE_SIZE, IRRADIANCE_SIZE, type ProbeMaps, type VolumeUniforms } from './ddgiKernels'
 import { ATLAS_COLUMNS, DISTANCE_TEXELS, IRRADIANCE_TEXELS, SELF_SHADOW_BIAS } from './octahedral'
 
@@ -12,21 +12,16 @@ type V = Node<'vec3'>
 type F = Node<'float'>
 
 /**
- * The probe volume, added to the scene while DDGI is on. It lights nothing itself: three keys a material's compiled
- * shaders by the material's own settings and the scene's lights, not by the node material class the library hands
- * out, so without a light that comes and goes with DDGI, swapping the classes would reuse shaders built without it.
+ * The probe volume as the materials read it: its maps and uniforms, and a uuid the system marks the materials with
+ * (see ddgiEnvironment's PROBE_MARK).
  */
-export class DDGIVolume extends Light {
-  readonly isDDGIVolume = true
+export class DDGIVolume {
+  readonly uuid = MathUtils.generateUUID()
 
   constructor(
     readonly maps: ProbeMaps,
     readonly volume: VolumeUniforms,
-  ) {
-    super(0xffffff, 1)
-    ;(this as { type: string }).type = 'DDGIVolume'
-    this.castShadow = false
-  }
+  ) {}
 }
 
 /** octahedral.ts's octEncode, in TSL */
@@ -99,18 +94,3 @@ export function fragmentIrradiance(volume: DDGIVolume) {
   return volumeIrradiance(volume, positionWorld, normalWorld, toViewer)
 }
 
-/**
- * The light node three requires for every light in the scene. It adds nothing: the probes reach the material through
- * its environment node, where they also replace the environment's diffuse part and dim its reflections indoors.
- */
-class DDGILightNode extends AnalyticLightNode<DDGIVolume> {
-  static get type() {
-    return 'DDGILightNode'
-  }
-
-  setup(): undefined {
-    return undefined
-  }
-}
-
-DDGIVolume.registerNode(DDGILightNode)
