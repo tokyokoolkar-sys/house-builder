@@ -3,7 +3,7 @@
   "source": "Poly Haven (https://polyhaven.com)",
   "licence": "CC0 1.0 Universal (public domain dedication)",
   "fetched": "2026-12-14",
-  "normalisation": "diff: each pixel sRGB-decoded to linear, divided per channel by that channel's mean over the picture, then by the headroom (the 99.5th percentile of the brightest normalised channel) so 8 bits hold it, re-encoded as sRGB JPEG q0.92. The stored map's mean is 1/headroom; the material colour is multiplied by headroom (scripts/photo-normalise.mjs). nor: Poly Haven's nor_gl (OpenGL, +Y up) as downloaded, used at normalScale 1.",
+  "normalisation": "diff: each pixel sRGB-decoded to linear, divided per channel by that channel's mean over the picture, then by the headroom (the 99.5th percentile of the brightest normalised channel) so 8 bits hold it, re-encoded as sRGB JPEG q0.92. The stored map's mean is about 1/headroom (storedMeanLinear: per channel, linear, as read back from the written file); the material colour is multiplied by headroom, and bounced light reads the map's mean as storedMeanLinear. nor: Poly Haven's nor_gl (OpenGL, +Y up) re-centred: every unit normal rotated by the one rotation that takes the map's mean unit normal to +Z, re-encoded as JPEG q0.95 (normal: the mean unit normal and its tilt from +Z before, and after as read back from the written file). Used at normalScale 1. Both by scripts/photo-normalise.mjs.",
   "assets": [
     {
       "family": "wall",
@@ -29,6 +29,11 @@
         0.0997,
         0.0832
       ],
+      "storedMeanLinear": [
+        0.17911,
+        0.17718,
+        0.17516
+      ],
       "files": {
         "diff": {
           "file": "brick_diff.jpg",
@@ -39,8 +44,8 @@
         },
         "nor": {
           "file": "brick_nor.jpg",
-          "bytes": 955430,
-          "md5": "e89ce432d9160edb7c902f901756865f",
+          "bytes": 565905,
+          "md5": "8986224efa7872727599026c8f86f5eb",
           "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_nor_gl_1k.jpg",
           "fromMd5": "e89ce432d9160edb7c902f901756865f"
         }
@@ -48,7 +53,21 @@
       "size_px": [
         1024,
         1024
-      ]
+      ],
+      "normal": {
+        "meanNormalBefore": [
+          -0.0667,
+          -0.0647,
+          0.953
+        ],
+        "tiltDegBefore": 5.57,
+        "meanNormalAfter": [
+          -0.0016,
+          -0.002,
+          0.9663
+        ],
+        "tiltDegAfter": 0.15
+      }
     },
     {
       "family": "floor",
@@ -74,6 +93,11 @@
         0.1175,
         0.0554
       ],
+      "storedMeanLinear": [
+        0.65775,
+        0.65702,
+        0.65418
+      ],
       "files": {
         "diff": {
           "file": "oak_diff.jpg",
@@ -84,8 +108,8 @@
         },
         "nor": {
           "file": "oak_nor.jpg",
-          "bytes": 423303,
-          "md5": "620f174d2c09b579c5d02d37b2106668",
+          "bytes": 145239,
+          "md5": "c87ef9712e0f0adcad86b0fbca45309f",
           "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_floor/wood_floor_nor_gl_1k.jpg",
           "fromMd5": "620f174d2c09b579c5d02d37b2106668"
         }
@@ -93,7 +117,21 @@
       "size_px": [
         1024,
         1024
-      ]
+      ],
+      "normal": {
+        "meanNormalBefore": [
+          -0.0005,
+          -0.0029,
+          0.9998
+        ],
+        "tiltDegBefore": 0.17,
+        "meanNormalAfter": [
+          0,
+          -0.0033,
+          0.9998
+        ],
+        "tiltDegAfter": 0.19
+      }
     },
     {
       "family": "roof",
@@ -119,6 +157,11 @@
         0.2001,
         0.1983
       ],
+      "storedMeanLinear": [
+        0.53959,
+        0.54108,
+        0.54063
+      ],
       "files": {
         "diff": {
           "file": "shingle_diff.jpg",
@@ -129,8 +172,8 @@
         },
         "nor": {
           "file": "shingle_nor.jpg",
-          "bytes": 570336,
-          "md5": "7aaab6831321d2afad5b1d86fbf6420f",
+          "bytes": 365836,
+          "md5": "30b433e733f77038b69af7c6a7f3023b",
           "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
           "fromMd5": "7aaab6831321d2afad5b1d86fbf6420f"
         }
@@ -138,7 +181,21 @@
       "size_px": [
         1024,
         1024
-      ]
+      ],
+      "normal": {
+        "meanNormalBefore": [
+          -0.1173,
+          -0.0953,
+          0.9623
+        ],
+        "tiltDegBefore": 8.93,
+        "meanNormalAfter": [
+          -0.0025,
+          -0.0016,
+          0.9791
+        ],
+        "tiltDegAfter": 0.17
+      }
     }
   ]
 }

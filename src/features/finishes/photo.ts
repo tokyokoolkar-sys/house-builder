@@ -2,7 +2,9 @@
 // On. Each diffuse map was made a neutral detail map offline (scripts/photo-normalise.mjs): divided by its mean colour
 // (per channel, linear) and by a headroom H so 8 bits hold it, so its mean is 1 / H. The material's colour is the
 // finish's colour (linear) x H x the drawn pattern's effective mean: the photo then tints by the finish's colour and
-// is as bright as the drawn pattern it replaces. The normal maps are Poly Haven's nor_gl, as downloaded.
+// is as bright as the drawn pattern it replaces. The normal maps are Poly Haven's nor_gl, re-centred so their mean normal
+// is +Z (a baked-in tilt would light like a slightly turned surface). Each diffuse texture carries its stored map's exact
+// linear mean (userData.meanLinear), which bounced light reads instead of a small downscale of a high-contrast photo.
 //
 // The maps are fetched lazily, per kind, the first time a material of that kind asks for them; a kind whose maps fail
 // to arrive keeps its drawn finish for the rest of the page, and is not asked for again.
@@ -24,6 +26,8 @@ export interface PhotoKind {
    * pattern's headroom to the 2.2), so a photo surface is as bright as the drawn one (SPEC v31 rule 4)
    */
   drawnMean: number
+  /** the stored diffuse map's exact mean, linear, per channel (about 1 / H; manifest.json's storedMeanLinear) */
+  meanLinear: readonly [number, number, number]
 }
 
 /**
@@ -31,9 +35,9 @@ export interface PhotoKind {
  * drawn pattern; a wooden stair is drawn with the trim's grain, not oak's boards, so it stays drawn.
  */
 export const PHOTO_KINDS: Readonly<Record<string, PhotoKind>> = {
-  'wall:brick': { stem: 'brick', tile: 1.0, headroom: 5.6251, drawnMean: 0.8013 },
-  'floor:oak': { stem: 'oak', tile: 1.7, headroom: 1.5227, drawnMean: 0.8772 },
-  'roof:shingle': { stem: 'shingle', tile: 1.5, headroom: 1.8442, drawnMean: 0.7485 },
+  'wall:brick': { stem: 'brick', tile: 1.0, headroom: 5.6251, drawnMean: 0.8013, meanLinear: [0.17911, 0.17718, 0.17516] },
+  'floor:oak': { stem: 'oak', tile: 1.7, headroom: 1.5227, drawnMean: 0.8772, meanLinear: [0.65775, 0.65702, 0.65418] },
+  'roof:shingle': { stem: 'shingle', tile: 1.5, headroom: 1.8442, drawnMean: 0.7485, meanLinear: [0.53959, 0.54108, 0.54063] },
 }
 
 /** The kind's photo maps, or null when it has none (and stays drawn). */
@@ -126,6 +130,8 @@ export function photoMaps(family: FinishFamily, kind: string, unit: number, onRe
       maps.normal.repeat.set(repeat, repeat)
     } else {
       maps = { map: texture(load.diffuse, repeat, SRGBColorSpace), normal: texture(load.normal, repeat, NoColorSpace), gain }
+      // The exact mean for bounced light (albedo.ts); clones copy userData.
+      maps.map.userData.meanLinear = [...spec.meanLinear]
       firsts.set(key, maps)
     }
     textures.set(textureKey, maps)

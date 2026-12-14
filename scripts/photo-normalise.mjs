@@ -4,7 +4,10 @@
 // channel's mean over the picture, then by a headroom H (the 99.5th percentile of the brightest normalised channel) so
 // 8 bits hold it, and re-encoded as sRGB JPEG q0.92. The stored map's mean is 1/H, so the app multiplies the material's
 // colour by H (src/features/finishes/photo.ts, which also holds each H; manifest.json beside the maps records them).
-// The normal map (Poly Haven's nor_gl, OpenGL convention) is copied as downloaded.
+// The normal map (Poly Haven's nor_gl, OpenGL convention) is re-centred: each pixel's unit normal is rotated (about the
+// axis in the XY plane, Rodrigues) by the one rotation that takes the map's mean unit normal to +Z, so a map with a
+// baked-in tilt does not light like a slightly turned surface; re-encoded as JPEG q0.95. The mean tilt before and
+// after, as read back from the written file, is recorded.
 //
 // Node cannot decode a JPEG on its own, so the work is done in Chromium through playwright-core (not a dependency of
 // this repo: point at an install of it).
@@ -59,6 +62,71 @@ async function sources(source) {
   const diffUrl = files.Diffuse['1k'].jpg.url
   const norUrl = files.nor_gl['1k'].jpg.url
   return { diff: await download(diffUrl), nor: await download(norUrl), from: { diff: diffUrl, nor: norUrl } }
+}
+
+/** Runs in the page: the re-centred normal map (base64 JPEG) and its mean unit normal before and after. */
+async function recentreInPage(b64) {
+  const blob = await (await fetch('data:image/jpeg;base64,' + b64)).blob()
+  const bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  const W = bitmap.width
+  const H = bitmap.height
+  const canvas = new OffscreenCanvas(W, H)
+  const g = canvas.getContext('2d', { willReadFrequently: true })
+  g.drawImage(bitmap, 0, 0)
+  const img = g.getImageData(0, 0, W, H)
+  const d = img.data
+  const n = W * H
+  const unit = (data, i) => {
+    const x = data[i] / 127.5 - 1
+    const y = data[i + 1] / 127.5 - 1
+    const z = data[i + 2] / 127.5 - 1
+    const l = Math.hypot(x, y, z) || 1
+    return [x / l, y / l, z / l]
+  }
+  const meanOf = (data) => {
+    const m = [0, 0, 0]
+    for (let i = 0; i < data.length; i += 4) {
+      const v = unit(data, i)
+      m[0] += v[0]
+      m[1] += v[1]
+      m[2] += v[2]
+    }
+    return m.map((v) => v / n)
+  }
+  const tilt = (m) => (Math.atan2(Math.hypot(m[0], m[1]), m[2]) * 180) / Math.PI
+  const before = meanOf(d)
+  const length = Math.hypot(...before)
+  const a = before.map((v) => v / length)
+  // the axis k = a x Z (normalised), the angle from a to Z: cos = a.z, sin = |a x Z|
+  const sinT = Math.hypot(a[0], a[1])
+  const cosT = a[2]
+  const kx = sinT > 0 ? a[1] / sinT : 1
+  const ky = sinT > 0 ? -a[0] / sinT : 0
+  const byte = (v) => Math.min(255, Math.max(0, Math.round((v + 1) * 127.5)))
+  for (let i = 0; i < d.length; i += 4) {
+    const v = unit(d, i)
+    const dot = kx * v[0] + ky * v[1]
+    const cross = [ky * v[2], -kx * v[2], kx * v[1] - ky * v[0]]
+    const k = [kx, ky, 0]
+    for (let c = 0; c < 3; c++) d[i + c] = byte(v[c] * cosT + cross[c] * sinT + k[c] * dot * (1 - cosT))
+    d[i + 3] = 255
+  }
+  g.putImageData(img, 0, 0)
+  const out = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 })
+  // Read the encoded file back: its mean, as the app will see it.
+  const back = await createImageBitmap(out, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  g.drawImage(back, 0, 0)
+  const after = meanOf(g.getImageData(0, 0, W, H).data)
+  const bytes = new Uint8Array(await out.arrayBuffer())
+  let s = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return {
+    meanNormalBefore: before.map((v) => +v.toFixed(4)),
+    tiltDegBefore: +tilt(before).toFixed(2),
+    meanNormalAfter: after.map((v) => +v.toFixed(4)),
+    tiltDegAfter: +tilt(after).toFixed(2),
+    b64: btoa(s),
+  }
 }
 
 /** Runs in the page: the normalised diffuse (base64 JPEG) and its statistics. */
@@ -130,6 +198,7 @@ async function normaliseInPage(b64) {
     sourceMeanLinear: mean.map((v) => +v.toFixed(4)),
     headroom: +headroom.toFixed(4),
     clippedChannelsPct: +((100 * clipped) / (n * 3)).toFixed(3),
+    storedMeanLinear: stored.map((v) => +(v / n).toFixed(5)),
     storedMeanTimesHeadroom: stored.map((v) => +((v / n) * headroom).toFixed(4)),
     b64: btoa(s),
   }
@@ -148,9 +217,12 @@ try {
     const result = await page.evaluate(normaliseInPage, diff.toString('base64'))
     const diffFile = join(options.out, `${stem}_diff.jpg`)
     writeFileSync(diffFile, Buffer.from(result.b64, 'base64'))
-    writeFileSync(join(options.out, `${stem}_nor.jpg`), nor)
+    const normal = await page.evaluate(recentreInPage, nor.toString('base64'))
+    const norFile = join(options.out, `${stem}_nor.jpg`)
+    writeFileSync(norFile, Buffer.from(normal.b64, 'base64'))
     delete result.b64
-    stats[stem] = { ...result, from, bytes: { diff: readFileSync(diffFile).length, nor: nor.length } }
+    delete normal.b64
+    stats[stem] = { ...result, normal, from, bytes: { diff: readFileSync(diffFile).length, nor: readFileSync(norFile).length } }
   }
 } finally {
   await browser.close()

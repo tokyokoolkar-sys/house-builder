@@ -17,6 +17,8 @@ interface ManifestAsset {
   dimensions_mm: number[]
   tile_m: number
   headroom: number
+  storedMeanLinear: number[]
+  normal: { meanNormalBefore: number[]; tiltDegBefore: number; meanNormalAfter: number[]; tiltDegAfter: number }
   files: { diff: { file: string; from: string }; nor: { file: string; from: string } }
 }
 const manifest = JSON.parse(readFileSync(new URL('../../../public/textures/photo/v1/manifest.json', import.meta.url), 'utf8')) as {
@@ -39,6 +41,21 @@ describe('the photo table', () => {
       expect(asset.files.diff.file).toBe(`${asset.stem}_diff.jpg`)
       expect(asset.files.nor.file).toBe(`${asset.stem}_nor.jpg`)
       expect(asset.files.nor.from).toContain('_nor_gl_1k.jpg')
+    }
+  })
+
+  it("carries each stored map's exact linear mean from the manifest, about 1 / H per channel", () => {
+    for (const asset of manifest.assets) {
+      const spec = photoKind(asset.family as never, asset.kind)!
+      expect([...spec.meanLinear]).toEqual(asset.storedMeanLinear)
+      for (const v of spec.meanLinear) expect(Math.abs(v * spec.headroom - 1)).toBeLessThan(0.02)
+    }
+  })
+
+  it('ships re-centred normal maps: mean normal within half a degree of +Z (SPEC v31 rule 3)', () => {
+    for (const asset of manifest.assets) {
+      expect(asset.normal.tiltDegAfter).toBeLessThan(0.5)
+      expect(asset.normal.meanNormalAfter[2]).toBeGreaterThan(0.95)
     }
   })
 
@@ -133,6 +150,8 @@ describe('the photo loader', () => {
     expect((maps.map.image as { options: ImageBitmapOptions }).options.imageOrientation).toBe('flipY')
     expect(maps.map.repeat.x).toBe(1)
     expect(maps.gain).toBeCloseTo(5.6251 * 0.8013, 6)
+    expect(maps.map.userData.meanLinear).toEqual([0.17911, 0.17718, 0.17516])
+    expect(maps.normal.userData.meanLinear).toBeUndefined()
     expect(net.asked).toHaveLength(2)
     expect(ready).toHaveBeenCalledTimes(1)
   })
@@ -146,6 +165,7 @@ describe('the photo loader', () => {
     const gable = photoMaps('roof', 'shingle', 0.5, () => {})!
     expect(gable.map).not.toBe(one.map)
     expect(gable.map.source).toBe(one.map.source)
+    expect(gable.map.userData.meanLinear).toEqual(one.map.userData.meanLinear)
     expect(gable.normal.source).toBe(one.normal.source)
     expect(gable.map.repeat.x).toBeCloseTo(0.5 / 1.5, 9)
     expect(one.map.repeat.x).toBeCloseTo(1 / 1.5, 9)

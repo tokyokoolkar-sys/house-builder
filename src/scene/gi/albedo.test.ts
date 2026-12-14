@@ -39,6 +39,24 @@ describe('albedo means', () => {
     expect(albedo.toArray()).toEqual([1, 1, 1])
   })
 
+  it('prefers the exact mean a texture carries (userData.meanLinear), and ignores one that is not three numbers', () => {
+    const texture = dataTexture([[255, 255, 255, 255]], SRGBColorSpace)
+    texture.userData.meanLinear = [0.2, 0.3, 0.4]
+    expect(textureMean(texture)).toEqual([0.2, 0.3, 0.4])
+    const material = new MeshStandardMaterial()
+    material.color.setRGB(0.5, 1, 2)
+    material.map = texture
+    const albedo = surfaceAlbedo(material, new BoxGeometry(), new Color())
+    expect(albedo.r).toBeCloseTo(0.1, 6)
+    expect(albedo.g).toBeCloseTo(0.3, 6)
+    expect(albedo.b).toBeCloseTo(0.8, 6)
+    for (const bad of [[0.2, 0.3], [0.2, Number.NaN, 0.4], 'grey', null]) {
+      const other = dataTexture([[255, 255, 255, 255]], SRGBColorSpace)
+      other.userData.meanLinear = bad
+      expect(textureMean(other)![0]).toBeCloseTo(1, 6)
+    }
+  })
+
   it('multiplies the colour, the picture and the vertex colours', () => {
     const geometry = new BoxGeometry()
     const count = geometry.attributes.position.count
