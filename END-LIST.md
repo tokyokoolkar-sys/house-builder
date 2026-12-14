@@ -1,0 +1,20 @@
+# End list for the user
+
+(advisor, for the user, 2026-12-14) Things decided or left open while the user was away, to read when back. Each points to where its numbers are. Earlier end-list items still stand where DECISIONS and OBSTACLES say "end list".
+
+## Decisions that are the user's
+
+1. **Bounced light default.** It ships Off (the "Bounced light" row in the Sun popover, WebGPU and the New look only, stored per browser). Should it be On by default? See SPEC "v29" and DECISIONS "v29 ship decisions".
+2. **Night with Bounced light On.** Rooms with no lamp lit are near black, and the outside of the house goes dark too: three's sky has no night light, and v28's night brightness was its hemisphere fill, which bounced light turns off. Options: a night sky term, or keep part of the fill. (OBSTACLES "v29 DDGI stages 2b, 2c, 2d".)
+3. **Caustics.** Not built: invisible at default glass sizes with the real sun. Larger ribs (about 6-7 cm), or floor close to the pane, probably would show (computed, not measured). Build them for large patterns only? (DECISIONS "v30 caustics".)
+4. **WebGPU default and the tablet remedy.** WebGPU is the default since v28; any tablet or browser that misbehaves: hand out `?renderer=webgl`.
+5. **three-mesh-bvh** was added (exactly 0.10.1) for bounced light.
+
+## Known misses and rough edges
+
+- Closing a room's openings settles in 1.01-1.05 s with bounced light, about 50 ms over the 1 s line.
+- Switching Bounced light On for the first time in a page: one frame of 44-50 ms (no margin on a slower GPU).
+- The "Bounced light" label wraps onto two lines in the Sun popover.
+- With bounced light On, a lamp's quick update follows a dragged fixture without a cap on its region.
+- Dev only: a hot reload while bounced light is switching can leave a stale material class until a page reload; a compile that never settles keeps its copies.
+- A full test run once failed with its output cut off; every rerun since passed. Watch for a timing test.

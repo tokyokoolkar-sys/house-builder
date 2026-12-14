@@ -242,7 +242,7 @@ wax and curtains, not facades.
    Built first as a throwaway test on a real house on the user's machine. **Stop
    and decide here** if it can't hold 20 FPS.
 7. **Raytraced glass.** Accurate reflections and see-through glass, better denoising.
-8. **Later, maybe.** Caustics, subsurface scattering, a photo mode with full
+8. **Later, maybe.** Caustics (measured 2026-12-14, not built: not visible at default glass sizes with the real sun; larger ribs or floor near the pane probably would be, see DECISIONS "v30 caustics"), subsurface scattering, a photo mode with full
    path tracing for still images.
 
 ## Decided against
