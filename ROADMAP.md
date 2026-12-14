@@ -236,7 +236,7 @@ wax and curtains, not facades.
    - Code: `three-mesh-bvh` (ray-tracing structure, BVH), `three-gpu-pathtracer` as
      the reference image to check our fast frames against.
    - Names and dates are from memory; the research round confirms them.
-6. **Raytracing test, then shadows and indirect light.** (measured 2026-12-13: BVH update 0.12 s after an edit, 47M rays/s; nothing built, see OBSTACLES) Compute-shader rays,
+6. **Raytracing test, then shadows and indirect light.** (measured 2026-12-13: BVH update 0.12 s after an edit, 47M rays/s. Indirect light shipped 2026-12-14 as v29: ray-traced DDGI probes on WebGPU behind "Bounced light", default Off; see SPEC "v29" and DECISIONS "v29 ship decisions") Compute-shader rays,
    about one per pixel, frames blended over time, a denoiser, BVH rebuilt on each edit
    (a house is a few thousand triangles, so the rebuild should take milliseconds).
    Built first as a throwaway test on a real house on the user's machine. **Stop
