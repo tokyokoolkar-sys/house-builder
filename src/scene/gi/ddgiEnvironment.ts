@@ -35,7 +35,7 @@ import {
   type Node,
   type NodeBuilder,
 } from 'three/webgpu'
-import { fragmentIrradiance, type DDGIVolume } from './DDGIVolume'
+import { fragmentIrradiance, fragmentReach, type DDGIVolume } from './DDGIVolume'
 
 type AnyNode = Node & Record<string, unknown> & { context(values: object): AnyNode; mul(value: unknown): AnyNode }
 
@@ -163,11 +163,16 @@ export class DDGIEnvironmentNode extends EnvironmentNode {
     // turned on for all of them at once (see DDGISystem), and back after they are turned off.
     const { probeShare, reflectionOcclusion } = this.volume.volume
     const on = (probeShare as unknown as AnyNode & { greaterThan(value: number): Node }).greaterThan(0)
+    // Past the probe box the probes fade into the open sky's light at the missed rays' strength: what a probe out on the
+    // lawn would see. (Not environmentLight: Bounced light turns the hemisphere light off, so that alone is too dark.)
+    const reach = isolate(fragmentReach(this.volume) as never) as unknown as AnyNode
+    const lit = mix(sky as never, probes as never, reach as never)
+    const share = (probeShare as unknown as AnyNode).mul(reach)
     const environmentLight = isolate(envNode.context(irradianceContext(normalWorld as unknown as AnyNode)).mul(Math.PI).mul(materialEnvIntensity) as never)
-    const occlusion = mix(float(1), ratio, (reflectionOcclusion as unknown as AnyNode).mul(probeShare) as never)
+    const occlusion = mix(float(1), ratio, (reflectionOcclusion as unknown as AnyNode).mul(share) as never)
     const visibility = isolate(select(on as never, occlusion, float(1)) as never) as unknown as AnyNode
     builder.context.radiance.addAssign((radiance as AnyNode).mul(visibility))
-    builder.context.iblIrradiance.addAssign(select(on as never, mix(environmentLight as never, probes as never, probeShare as never), environmentLight as never))
+    builder.context.iblIrradiance.addAssign(select(on as never, mix(environmentLight as never, lit as never, probeShare as never), environmentLight as never))
     const clearcoatRadiance = builder.context.lightingModel.clearcoatRadiance
     if (clearcoatRadiance) {
       const coat = envNode.context(radianceContext(clearcoatRoughness, clearcoatNormalView as unknown as AnyNode)).mul(materialEnvIntensity)

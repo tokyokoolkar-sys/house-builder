@@ -2,7 +2,7 @@
 // fragment, weighted as the paper does; the lit materials' environment node (ddgiEnvironment.ts) gives it to three as
 // the environment's irradiance. Two textures for the whole volume.
 // The maths matches ddgiKernels.ts's ddgi_volumeIrradiance and octahedral.ts; change them together.
-import { abs, cameraPosition, float, floor, max, min, mix, normalWorld, PI, positionWorld, select, texture, vec2, vec3 } from 'three/tsl'
+import { abs, cameraPosition, float, floor, max, min, mix, normalWorld, PI, positionWorld, select, smoothstep, texture, vec2, vec3 } from 'three/tsl'
 import { MathUtils } from 'three'
 import type { Node, StorageTexture } from 'three/webgpu'
 import { DISTANCE_SIZE, IRRADIANCE_SIZE, type ProbeMaps, type VolumeUniforms } from './ddgiKernels'
@@ -94,3 +94,22 @@ export function fragmentIrradiance(volume: DDGIVolume) {
   return volumeIrradiance(volume, positionWorld, normalWorld, toViewer)
 }
 
+
+/**
+ * Past the probe box the eight probes round a point are the box's edge ones, which never saw that far: the visibility
+ * test drops most of their light and the ground came out darker than with Bounced light Off, a lit square round the
+ * house. The probes' share fades out over this many probe spacings past the box's sides and top.
+ */
+export const REACH_FADE = 0.5
+
+/** How much of the probes' light a point takes: 1 in the probe box, 0 from REACH_FADE spacings past its sides or top. */
+export function volumeReach(volume: DDGIVolume, point: V): F {
+  const { origin, spacing, counts } = volume.volume
+  const far = origin.add(counts.sub(1).mul(spacing))
+  const sideways = max(max(origin.x.sub(point.x), point.x.sub(far.x)), max(origin.z.sub(point.z), point.z.sub(far.z)))
+  const past = max(max(sideways, point.y.sub(far.y)), 0)
+  return float(1).sub(smoothstep(0, min(spacing.x, spacing.z).mul(REACH_FADE), past))
+}
+
+/** The volume's reach at the fragment being shaded. */
+export const fragmentReach = (volume: DDGIVolume) => volumeReach(volume, positionWorld)
