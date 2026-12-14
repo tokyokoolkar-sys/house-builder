@@ -1601,3 +1601,17 @@ The port finishes the WebGPU trial (B4) behind `?renderer=webgpu`; WebGL stays t
 - On WebGPU the tool-line chunk loads with the app and is drawn directly once loaded, so a page's first tool line shows as fast as on WebGL.
 - While WebGPU compiles the first scene (`compileAsync` after two frames, at most 30 s), the toast area shows "Preparing the 3D view…".
 - The WebGL path draws exactly as before when chosen.
+
+## v29: bounced light (DDGI on WebGPU)
+
+Decision and reasons: DECISIONS "v29 decision". Measurements that set the targets: OBSTACLES "v29 probe-grid spike".
+
+1. WebGPU only. On WebGL, and with the switch off, the scene draws exactly as v28 (same grab grids, no GI chunk fetched).
+2. Probes: a world-aligned grid over the house plus a 1 m margin, about 1 m apart, capped at 4,096 (spacing grows to stay under). Each probe keeps an octahedral irradiance map (8x8) and a distance / distance-squared map (16x16), updated every frame with hysteresis (DDGI, Majercik et al. 2019).
+3. Rays: traced in WebGPU compute over three-mesh-bvh's `BVHComputeData` (three-mesh-bvh pinned to exactly 0.10.1). A ray that misses sees the sky.
+4. What the rays see: every visible mesh that casts a shadow, plus the site ground (`userData.scenery` subtrees that take shadows). Not glass (it casts no shadow), not overlays, ghosts, tool lines, labels or the sky mesh. View states already unmount or shorten parts (Plan and roof-off unmount roofs, cutaway shortens walls, upper levels unmount), so the set follows them; the BVH is rebuilt whenever that set or any of its geometry changes.
+5. Shading a hit: the hit material's base colour (linear) times (sun, through a shadow ray, plus the previous probes' irradiance for further bounces); lit lamps at night are added in stage 3.
+6. Applying it: one `Light` subclass with a registered light node (the pattern of three's `LightProbeGridNode`) samples the eight surrounding probes with DDGI's visibility (Chebyshev) and back-face weights, and writes `lightProbeIrradiance`, which three adds to indirect diffuse. Two textures for the whole house.
+7. While it is on: the hemisphere light is off and the environment gives reflections only (a node-material subclass registered for `MeshStandardMaterial` and `MeshPhysicalMaterial` whose environment node adds `radiance` but not `iblIrradiance`).
+8. Targets: a sealed room leaks at most 2 (grab grid, of 255); edits refresh within 1 s, sun changes within 3 s, frame gaps under 50 ms on the 40-room house; steady cost measured at the user's canvas size.
+9. Stage 3 adds a Look switch, off by default (the default is the user's call, top of the end list). Stages 1 and 2 are dev-only behind `?ddgi=1`; nothing merges before stage 3 passes.
