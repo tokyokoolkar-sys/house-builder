@@ -15,6 +15,8 @@ import { editOpening, editOpeningGlass, editOpeningGlazing, editPlacingSpec, mak
 import { holdGlass } from './heldGlass'
 import { overLimitText } from './limit'
 import { SpecControls } from './SpecControls'
+import { GlassUnitControls } from './GlassUnitControls'
+import { frameDepth } from './openingModel'
 
 export function OpeningOptions() {
   const spec = useUI((s) => s.openingSpec)
@@ -82,6 +84,8 @@ export function SelectedOpeningOptions() {
       {opening.fill === 'glass' ? (
         <GlassControls key={'glass:' + opening.id} glass={glassOfItem(opening)} onChange={(glass) => editOpeningGlass(opening.id, glass)} />
       ) : null}
+      {/* v34 (SPEC v34 rule 8): the glass's thickness, on the opening's card only. */}
+      {opening.fill === 'glass' && wall ? <GlassUnitControls key={'unit:' + opening.id} opening={opening} frameDepth={frameDepth(wall, opening)} /> : null}
       {/* v25 (SPEC V9): low glass either slides or is fixed; the card shows which it is. */}
       {opening.fill === 'glass' && opening.sill <= STEP_UP ? (
         <OptionGroup label="Opens">

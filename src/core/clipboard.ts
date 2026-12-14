@@ -10,6 +10,7 @@ import { levelIndex } from './levels'
 import { parseDoc } from './save'
 import { useHouse } from './store'
 import { holdGlass } from '../features/openings/heldGlass'
+import { THIN } from '../features/glass/glassUnit'
 import type { HouseDoc, Id, Opening, OpeningSpec, Selection, Wall } from './types'
 import { useUI } from './ui'
 import { recordsOf } from './collections'
@@ -21,7 +22,7 @@ const outlineOf = ({ shape, rise }: OpeningSpec): Pick<OpeningSpec, 'shape' | 'r
 })
 
 /** A door or window copied on its own: what it is, without where it sat (SPEC v8 Q24). */
-export type LoneOpening = OpeningSpec & Pick<Opening, 'flip' | 'frame' | 'leaf' | 'depth' | 'glass' | 'glazing'>
+export type LoneOpening = OpeningSpec & Pick<Opening, 'flip' | 'frame' | 'leaf' | 'depth' | 'glass' | 'glazing' | 'unit'>
 export type Parsed = { clip: Clip } | { opening: LoneOpening }
 
 /** Since v10 the clipboard can hold free shapes, which only a version 7 save has. */
@@ -48,10 +49,25 @@ export function copyText(doc: HouseDoc, selected: readonly Selection[]): { text:
   if (selected.length === 1 && first.kind === 'opening') {
     const found = doc.openings[first.id]
     if (!found) return null
-    const { width, height, sill, fill, style, panes, flip, frame, leaf, depth, glass, glazing } = found
+    const { width, height, sill, fill, style, panes, flip, frame, leaf, depth, glass, glazing, unit } = found
     // v21: the glass goes with the window (SPEC v21 rule U2b); a window with none copies none.
-    // v25: and so does its glazing (SPEC V9), when it is set.
-    const opening: LoneOpening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }), ...(glass && { glass }), ...(glazing && { glazing }), ...outlineOf(found) }
+    // v25: and so does its glazing (SPEC V9), when it is set; v34: and its glass unit (SPEC v34 rule 9).
+    const opening: LoneOpening = {
+      width,
+      height,
+      sill,
+      fill,
+      style,
+      panes,
+      flip,
+      frame,
+      leaf,
+      ...(depth && { depth }),
+      ...(glass && { glass }),
+      ...(glazing && { glazing }),
+      ...(unit && { unit }),
+      ...outlineOf(found),
+    }
     return { text: JSON.stringify({ ...HEADER, opening }), leftOut: 0 }
   }
   const { clip, leftOut } = extractGroup(doc, selected, { copy: true })
@@ -83,8 +99,23 @@ function readOpening(value: unknown): LoneOpening | null {
   }
   const doc = checked({ ...emptyDoc(), walls: { w: wall }, openings: { o: { ...value, id: 'o', wallId: 'w', offset: 0.5 } } })
   if (!doc) return null
-  const { width, height, sill, fill, style, panes, flip, frame, leaf, depth, glass, glazing } = doc.openings.o
-  const opening = { width, height, sill, fill, style, panes, flip, frame, leaf, ...(depth && { depth }), ...(glass && { glass }), ...(glazing && { glazing }), ...outlineOf(doc.openings.o) }
+  const { width, height, sill, fill, style, panes, flip, frame, leaf, depth, glass, glazing, unit } = doc.openings.o
+  const opening = {
+    width,
+    height,
+    sill,
+    fill,
+    style,
+    panes,
+    flip,
+    frame,
+    leaf,
+    ...(depth && { depth }),
+    ...(glass && { glass }),
+    ...(glazing && { glazing }),
+    ...(unit && { unit }),
+    ...outlineOf(doc.openings.o),
+  }
   // A save only checks that sizes are numbers; the tool should not hold one no wall could take.
   return sizeProblem(opening, Number.MAX_VALUE) === null && height < MAX_PASTED_HEIGHT ? opening : null
 }
@@ -220,7 +251,7 @@ function beginPlacing(clip: Clip, verb: string, leftOut: number): void {
 }
 
 /** A lone door or window goes to the opening tool, to be put on a wall (SPEC v8 Q24). */
-function holdOpening({ width, height, sill, fill, style, panes, flip, depth, shape, rise, glass, glazing }: LoneOpening): void {
+function holdOpening({ width, height, sill, fill, style, panes, flip, depth, shape, rise, glass, glazing, unit }: LoneOpening): void {
   const ui = useUI.getState()
   cancelPlacing()
   ui.setTool('opening')
@@ -230,8 +261,8 @@ function holdOpening({ width, height, sill, fill, style, panes, flip, depth, sha
   ui.setOpeningSpec({ width, height, sill, fill, style, panes, shape, rise })
   // Depth, like flip, is read against the wall it lands on.
   useUI.setState({ openingFlip: flip, openingDepth: depth })
-  // v25: the glazing is held only for glass, as the glass is (SPEC V9).
-  holdGlass(fill === 'glass' && glass ? glass : null, fill === 'glass' && glazing ? glazing : null)
+  // v25: the glazing is held only for glass, as the glass is (SPEC V9); v34: so is the unit, Thin when it has none (SPEC v34 rule 9).
+  holdGlass(fill === 'glass' && glass ? glass : null, fill === 'glass' && glazing ? glazing : null, fill === 'glass' ? (unit ?? THIN) : null)
 }
 
 // Openings left out of a copy are not in the text, so the count is kept for pasting it back.

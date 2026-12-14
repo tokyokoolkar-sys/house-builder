@@ -3,7 +3,7 @@
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Glass, HouseDoc, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
+import type { Glass, GlassUnit, HouseDoc, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { overLimit } from './limit'
 import { FILL_LABELS, sizeProblem, specProblem } from './placement'
@@ -13,6 +13,8 @@ import { cornerWindow } from './cornerWindow'
 import { rounded } from './spec'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
 import { glassFixed } from '../../core/openingShape'
+import { isThin, sameUnit } from '../glass/glassUnit'
+import { rememberUnit } from './lastUnit'
 
 /** An opening's size and place, without the rest of it. */
 export function placedOf({ width, height, sill, fill, style, panes, offset, shape, rise }: Opening): Placed {
@@ -109,6 +111,27 @@ export function editOpeningGlass(id: Id, glass: Glass): void {
   const opening = doc.openings[id]
   if (!opening || sameGlass(glassOfItem(opening), glass)) return
   commit('Glass', (draft) => void (draft.openings[id].glass = { ...glass }))
+}
+
+/**
+ * v34 (SPEC v34 rules 8, 9): a thickness picked on the selected opening's card: one commit, "Glass thickness", or none when
+ * it is the same. Thin is the absent field, as in every old save. The pick is what the tool gives the next opening. A
+ * corner window's twin takes the same unit, so their layers meet at the mitre (rule 10).
+ */
+export function editOpeningUnit(id: Id, unit: GlassUnit): void {
+  rememberUnit(unit)
+  const { doc, commit } = useHouse.getState()
+  const opening = doc.openings[id]
+  if (!opening) return
+  const twin = pairOf(doc, id)?.twin.opening
+  const ids = [id, ...(twin ? [twin.id] : [])].filter((each) => !sameUnit(doc.openings[each].unit, unit))
+  if (ids.length === 0) return
+  commit('Glass thickness', (draft) => {
+    for (const each of ids) {
+      if (isThin(unit)) delete draft.openings[each].unit
+      else draft.openings[each].unit = { ...unit }
+    }
+  })
 }
 
 /**

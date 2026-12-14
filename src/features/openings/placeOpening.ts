@@ -9,6 +9,8 @@ import { FILL_LABELS, snapOffset, specProblem } from './placement'
 import { fitToWall } from './spec'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHeldGlass } from './heldGlass'
+import { useLastUnit } from './lastUnit'
+import { isThin } from '../glass/glassUnit'
 
 /** Shows the ghost at the snapped spot under along (metres from the wall's a end). */
 export function hoverOpeningAt(wallId: Id, along: number): void {
@@ -34,6 +36,9 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   const held = useHeldGlass.getState().glass
   // v25: and its glazing, on glass only (SPEC V9).
   const heldGlazing = useHeldGlass.getState().glazing
+  // v34: every opening takes the last glass unit picked, whatever its fill; a held one wins while held (SPEC v34 rule 9).
+  // Thin is the absent field.
+  const unit = useHeldGlass.getState().unit ?? useLastUnit.getState().unit
   // Invalid spots show red as the ghost, and a click there does nothing.
   if (specProblem(doc, wallId, openingSpec, offset)) return
   const id = crypto.randomUUID()
@@ -47,6 +52,7 @@ export function placeOpeningAt(wallId: Id, along: number): void {
       ...structuredClone(openingSpec),
       ...(held && openingSpec.fill === 'glass' ? { glass: structuredClone(held) } : {}),
       ...(heldGlazing && openingSpec.fill === 'glass' ? { glazing: heldGlazing } : {}),
+      ...(isThin(unit) ? {} : { unit: structuredClone(unit) }),
       frame: DEFAULT_FINISH.frame(openingSpec.style),
       leaf: DEFAULT_FINISH.leaf(),
     }
