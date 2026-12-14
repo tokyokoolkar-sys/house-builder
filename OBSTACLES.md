@@ -413,7 +413,7 @@ Measured by me in dev:
 - Sealed room: 0.8 / 1.1. Walking (environment 0.3): 0.8, with no probe reset. Passes.
 - Tint: 9.3 at the shipped strength. Passes.
 - Idle noise in a 40-room ground-floor room, 32x32 view mean: sd 0.26 at 120 Hz, 0.37 with the blend emulating 20 FPS (`setDtOverride(50)`); off 0.26. Passes the 0.4 line.
-- Edit refresh in that room: the rebuild lands 305-376 ms after the edit. The view then reaches its final level within about 4 smoothed frames and wobbles ±0.7 (the idle noise). Emulated 20 FPS: about 0.34 s + 12 x 50 ms = about 0.95 s. Just inside the 1 s line. Real 20 FPS (slices waiting behind long frames) is not measured. A strict "stays within 1" count is dominated by that noise: 2 to 364 frames.
+- Edit refresh in that room (wall moved 1 m): unresolved. The rebuild lands 305-376 ms after the edit. In the one curve I recorded with the blend emulating 20 FPS, the view was still about 1.2 under final when the fast window ended. A count of frames to stay within 1 of final cannot resolve a 3-6 step against ±1 idle range. Re-measured below with a real 20 FPS throttle and a bigger step.
 - 40-room wall drag, three runs: worst frame during 36-40 ms, after 30-49 ms; none over 50; one rebuild per drag, no trace-kernel rebuilds. Passes.
 - GPU on the 40-room house: 1.9 ms, steady and in the fast window (the meter averages).
 - Engage (`setEnabled(true)`): engaged after 900 ms, with one 113 ms frame at the switch (every lit material recompiles). Stage 3 should compile ahead, as the Preparing step does.
