@@ -249,3 +249,12 @@ Reading: leak and refresh pass, then build it for both renderers; leak fails, th
 - Plan round trip: passes as no worse than v28 (83-104 ms On against 88-99 ms Off; v28's own return to Orbit has the long tasks).
 - GPU cost: the browser figures sit at the display's frame interval, so they read as "within one frame"; the +2 / +3 ms lines rest on the Dawn compute-only figures (steady 2.0 ms, worst fast window 3.4 ms).
 - Left on the end list from the reviews: HMR in dev can leave a dead material class until reload; a compile that never settles keeps its copies; a dragged fixture's lamp window follows the drag uncapped; the "Bounced light" label wraps onto two lines.
+
+## v30 caustics: route and scope (advisor, for the user, 2026-12-14)
+
+- Spike first (worker, branch `v30-caustics`): three r187's `shadowMap.transmitted` plus a glass material's `castShadowNode`, the pattern taken from the pane's own height field. Four checks decide it: opaque shadows behind a casting pane survive; the global flag costs nothing and changes nothing with no glass casting; the sun map resolves each pattern's period (at least about 4 texels); and whether lines can brighten above 1. If the first or third fails, the fallback is a glass-only sun-space cookie target.
+- WebGPU and New only; WebGL and Classic unchanged.
+- Only patterned panes (ribs, blocks, hammered) cast. Plain glass stays a non-caster, so a house without patterned glass draws exactly as v29 (the off-parity line).
+- The pattern is a cookie fixed at the pane, with no focusing with distance. This amends B5's "caustic mapping" wording.
+- Tinted light through tinted glass is not in this stage.
+- The DDGI traced set must not take casting panes (no sealed rooms behind windows): a test either way.
