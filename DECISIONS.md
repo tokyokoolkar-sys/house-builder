@@ -298,3 +298,16 @@ Reading: leak and refresh pass, then build it for both renderers; leak fails, th
 - POM was in ROADMAP step 1 and left out of v31. three r187 has only a one-step `parallaxUV`, so the occlusion march is our own TSL. It is tried on the photo brick, shingle and oak with Poly Haven's Displacement maps, opt-in behind the photo setting. Silhouette POM is left out: on a house it shows only at corners, reveals and the roof edge.
 - True displacement stays decided against for now: WebGPU has no tessellation stage, and dense or subdivided meshes would make bounced light's BVH rebuild after each edit much heavier. Only if POM falls short somewhere specific (the roof edge, for example) is a narrow test tried.
 - Spike lines (advisor-style, set by the orchestrator): plainly better at grazing and close poses; GPU cost at most +3 ms on the 40-room house and the Optical Glass House at a standing pose; no swimming or stair-stepping when the camera moves; the v31 pipeline lines (undelayed cached loads, setting switches) from round one.
+
+## v33 result: POM measured, not built (advisor, for the user, 2026-12-14)
+- The spike (local branch `v33-pom`, commit aac86cd, behind `?pom=1`, WebGPU only) passes on cost and safety but fails the look line, so it is recorded like v30 and v32.
+- Look, judged by the worker and by me on the same picture pairs:
+  - plainly better on brick at a grazing angle within a few metres of the camera (the bricks stand out from the mortar beds), and on shingle seen up the roof from the eaves;
+  - about the same along the rest of a grazing wall, at noon and at orbit (faded out past 16 m by design);
+  - only a little better at a close standing pose, which is a line it had to pass plainly;
+  - the shingle butt edges show small notches at the most grazing roof view; 3 refinement steps did not remove them;
+  - oak looks worse (faint ripples across boards that are flat in reality).
+- Cost passed easily: +0.04-0.27 ms GPU on the 40-room house and the cottage (the line was +3 ms). The Optical Glass House was not measured: the brief named the cottage instead. It does not change the verdict, which rests on the look.
+- Safety passed: 10 cached loads, 5 Bounced light and 5 Photo switches with 0 errors and every surface drawn; albedo for bounced light unchanged; WebGL untouched. POM adds 4-7 render pipelines per page.
+- Found on the way: Bounced light's compile-ahead copies materials with three's `clone()`, which drops node fields, so a material with custom nodes gets its real pipeline built synchronously at the switch (one 170-285 ms frame). Any later custom-node material needs its nodes carried onto those copies.
+- Left for the user (END-LIST): a partial build on brick and shingle only. Self-shadowing was never tried; it is the change most likely to make the relief read at normal poses.

@@ -210,7 +210,7 @@ wax and curtains, not facades.
 
 ## Steps
 
-1. **Materials and sky.** (photo textures shipped 2026-12-14 as v31: brick, oak and shingle, New look, opt-in "Photo textures"; no HDRI and no parallax, see DECISIONS "v31 photo textures") Poly Haven textures (CC0, 1k–2k JPG, GL normals),
+1. **Materials and sky.** (photo textures shipped 2026-12-14 as v31: brick, oak and shingle, New look, opt-in "Photo textures"; no HDRI and no parallax, see DECISIONS "v31 photo textures"; parallax (POM) measured 2026-12-14 as the v33 spike, not built: plainly better only right next to the camera, worse on oak, see DECISIONS "v33 result"; local branch `v33-pom`, `?pom=1`) Poly Haven textures (CC0, 1k–2k JPG, GL normals),
    texture sizes in world metres, so they don't stretch as walls resize (or
    triplanar mapping, which needs no UVs: decide in grilling). Normal maps everywhere,
    parallax (POM) on brick, stone and tiles. Poly Haven sky image (HDRI) plus tone mapping.

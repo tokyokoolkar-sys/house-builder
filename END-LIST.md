@@ -17,6 +17,8 @@
 
 9. **Raytraced glass (ROADMAP step 7).** Measured, not built: the Optical Glass House from the street through its block screen was not plainly better (darker and streaky), and it costs about 27 ms of GPU per frame where glass fills the screen. Smaller gains were real: your own walls reflected in windows, glass seen behind glass, and the block screen bending the street from inside. Option: build only reflections and glass-behind-glass later, after glass thickness. To try the spike: `git switch v32-glass`, run it, open `?rtglass=1` in the New look. (DECISIONS "v32 raytraced glass".)
 
+10. **Depth on photo brick and roof tiles (parallax, POM).** Measured, not built. It is cheap (about 0.1 ms GPU) and safe, but the depth shows plainly only on a brick wall right next to the camera at a grazing angle and on the roof seen up from the eaves. At a normal standing pose it is only a little better, the roof tiles get small notches at their edges when seen very flat, and oak floors look worse. Option: build it for brick and roof tiles only, inside Photo textures, WebGPU only, about 326 KB more download; the notches are still open. Not tried: self-shadowing (bricks casting tiny shadows onto the mortar), the change most likely to make it read at normal distances. To try the spike: `git switch v33-pom`, put Poly Haven's 1k Displacement JPGs of red_brick_03, grey_roof_tiles_02 and wood_floor into `public/textures/photo/v1/` as `brick_disp.jpg`, `shingle_disp.jpg` and `oak_disp.jpg`, run it, open `?pom=1` in the New look with Photo textures On. (DECISIONS "v33 result".)
+
 ## Known misses and rough edges
 
 - Closing a room's openings settles in 1.01-1.05 s with bounced light, about 50 ms over the 1 s line.
@@ -26,4 +28,4 @@
 - Dev only: a hot reload while bounced light is switching can leave a stale material class until a page reload; a compile that never settles keeps its copies.
 - A full test run once failed with its output cut off; every rerun since passed. Watch for a timing test.
 - Photo textures: Off keeps the loaded maps in memory for the page; stairs, membrane, lawn, water and glass stay drawn; ghosts and the selection glow show the photo; the brick's blue albedo sits at 1.98% against the 2% line.
-- Bounced light On after load, 40-room house, photo On: one fix-round run showed one frame of 55-60 ms in 7 of 10 switches; my re-run on the merged build gave a worst of 38.6 ms with photo On and 38.4 ms with it Off, nothing over 50. Treat it as machine noise until seen again.
+- Bounced light On after load, 40-room house, photo On: one fix-round run showed one frame of 55-60 ms in 7 of 10 switches; my re-run on the merged build gave a worst of 38.6 ms with photo On and 38.4 ms with it Off, nothing over 50. Treat it as machine noise until seen again. The v33 spike's control run on code equal to main saw 50-70 ms frames at that switch (up to 6 over 50 ms), so the switch is borderline on this machine.

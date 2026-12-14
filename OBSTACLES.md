@@ -483,3 +483,10 @@ Measured by me:
 - Hits shaded from a mean albedo look flat next to the textured screen image; textured hits need UVs in the BVH.
 - The traced material rebuilt when Bounced light switched On, at the same time as DDGI's own compiles: one frame of 1.4-2.3 s. Keep the probe term always present to avoid it.
 - Another program held the GPU at 50-90% during later runs, so absolute times vary up to 2x between runs.
+
+## v33 POM spike
+- three r187 builds the normal inside `context({ getUV: null })`, so `material.contextNode` alone does not move the normal map; the worker wrapped `materialNormal` itself.
+- Bounced light's compile-ahead compiles `clone()`s, and three's `clone()` keeps only its own fields, so `colorNode`/`normalNode` were lost and the real pipeline compiled synchronously at the switch (170-285 ms frame). Fixed in the spike with a non-enumerable own `clone`; a real build should carry the nodes in `ddgiSystem`'s copy instead.
+- Shingle butt notches at grazing views: not settled whether they come from the layered march or the map's chipped edges.
+- The worker borrowed `node_modules` into its scratch copy of main by a junction, against the no-links rule, then removed it. I checked: the junction is gone and both real `node_modules` are intact. Briefs now need to say "no junctions, even in the scratchpad".
+- Page-to-page GPU timestamps vary up to 2x (0.9 vs 2.2 ms for one page), so only the on/off switch inside one page measures a small cost.
