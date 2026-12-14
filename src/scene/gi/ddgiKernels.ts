@@ -4,7 +4,7 @@
 // frame's light at a hit for further bounces; a last pass copies them into the two textures the materials sample,
 // filling each tile's border as it goes. The maths is octahedral.ts's; change both together.
 import { Matrix3, Vector3, type CubeTexture, type Texture } from 'three'
-import { cubeTexture, Fn, instanceIndex, select, storage, textureStore, uniform, uvec2, vec4 } from 'three/tsl'
+import { cubeTexture, Fn, instanceIndex, renderGroup, select, storage, textureStore, uniform, uvec2, vec4 } from 'three/tsl'
 import { HalfFloatType, RGBAFormat, StorageBufferAttribute, StorageTexture, type ComputeNode, type Node, type UniformNode } from 'three/webgpu'
 import { rayIntersectionResultStruct, rayStruct, wgslTagFn, type BVHComputeData } from 'three-mesh-bvh/webgpu'
 import { ATLAS_COLUMNS, DISTANCE_EXPONENT, DISTANCE_TEXELS, IRRADIANCE_TEXELS, SELF_SHADOW_BIAS } from './octahedral'
@@ -41,16 +41,31 @@ export interface VolumeUniforms {
   toSun: UniformNode<'vec3', Vector3>
   /** the sun's colour times its intensity, linear; black at night */
   sunRadiance: UniformNode<'vec3', Vector3>
+  /** a dev factor on the sky the rays see, 1 normally */
   skyIntensity: UniformNode<'float', number>
+  /** scene.environmentIntensity, read every frame: the materials scale the environment by it, so the rays do too */
+  environmentIntensity: UniformNode<'float', number>
+  /** scene.environmentRotation as three's PMREMNode applies it (the inverse turn), so a ray sees the sky the
+   * materials reflect */
+  environmentRotation: UniformNode<'mat3', Matrix3>
+  /** 1: the reflections are dimmed where the probes see less than the open sky; 0: not (a dev switch, to compare) */
+  reflectionOcclusion: UniformNode<'float', number>
   /** the environment map's mip a missed ray reads: a little blurred, so 64 rays do not speckle */
   skyLevel: UniformNode<'float', number>
 }
 
+/**
+ * The volume's values. The ones the materials read (the layout and the occlusion switch) are in three's render group,
+ * refreshed once per render call: in the default object group, three refreshes a uniform only for an object or
+ * material that changed (NodeMaterialObserver), so a wall built before the probes' first layout went on sampling the
+ * starting 2 x 2 x 2 grid, probes outside the house that see the sky (seen headless: a sealed room at 75 of 255).
+ */
 export function volumeUniforms(): VolumeUniforms {
+  const shared = <T>(node: T) => (node as T & { setGroup(group: unknown): T }).setGroup(renderGroup)
   return {
-    origin: uniform(new Vector3()),
-    spacing: uniform(new Vector3(1, 1, 1)),
-    counts: uniform(new Vector3(2, 2, 2)),
+    origin: shared(uniform(new Vector3())),
+    spacing: shared(uniform(new Vector3(1, 1, 1))),
+    counts: shared(uniform(new Vector3(2, 2, 2))),
     probeCount: uniform(8, 'uint'),
     rayCount: uniform(64, 'uint'),
     rotation: uniform(new Matrix3()),
@@ -59,6 +74,9 @@ export function volumeUniforms(): VolumeUniforms {
     toSun: uniform(new Vector3(0, 1, 0)),
     sunRadiance: uniform(new Vector3()),
     skyIntensity: uniform(1),
+    environmentIntensity: uniform(1),
+    environmentRotation: uniform(new Matrix3()),
+    reflectionOcclusion: shared(uniform(1)),
     skyLevel: uniform(0),
   } as unknown as VolumeUniforms
 }
@@ -71,6 +89,9 @@ export class ProbeMaps {
   readonly distanceTexture = atlasTexture(DISTANCE_SIZE)
 
   dispose() {
+    // A BufferAttribute's dispose event is what makes three free its GPU buffer.
+    this.irradiance.dispose()
+    this.distance.dispose()
     this.irradianceTexture.dispose()
     this.distanceTexture.dispose()
   }
@@ -290,7 +311,7 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
   // The sky node is made here, outside the kernel's function (which runs only when the kernel is built), so the
   // system can point it at each new environment map.
   const direction = rayDirection({ ray: instanceIndex.mod(u.rayCount), rayCount: u.rayCount, rotation: u.rotation })
-  const sky = cubeTexture(environment as CubeTexture, direction, u.skyLevel)
+  const sky = cubeTexture(environment as CubeTexture, u.environmentRotation.mul(direction), u.skyLevel)
   const rayBuffer = readWrite(rays)
   const node = Fn(() => {
     const hit = trace({
@@ -303,7 +324,7 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
       toSun: u.toSun,
       sunRadiance: u.sunRadiance,
     }).toVar()
-    const seen = sky.rgb.mul(u.skyIntensity)
+    const seen = sky.rgb.mul(u.environmentIntensity).mul(u.skyIntensity)
     rayBuffer.element(instanceIndex).assign(select(hit.w.greaterThan(MISS / 10), vec4(seen, hit.w), hit))
   })().compute(1, WORKGROUP)
   return { node, sky: sky as unknown as Node & { value: Texture } }

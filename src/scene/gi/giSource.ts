@@ -1,5 +1,6 @@
-// v29 DDGI (SPEC v29 rule 4): what the probes' rays see. Every visible mesh that casts a shadow, plus the site ground
-// (meshes in a `userData.scenery` subtree that take shadows). Glass, ghosts, overlays and the sky are left out.
+// v29 DDGI (SPEC v29 rule 4): what the probes' rays see. Every visible opaque mesh that casts or takes a shadow, the
+// site ground included: floors and ceilings that cast none still stop light and colour the bounce. Glass, ghosts,
+// overlays, tool lines and the sky are left out.
 import { MeshPhysicalMaterial, type BufferGeometry, type Material, type Mesh, type Object3D } from 'three'
 
 const trianglesOf = (geometry: BufferGeometry) =>
@@ -9,8 +10,18 @@ const trianglesOf = (geometry: BufferGeometry) =>
 function solid(material: Material): boolean {
   if (!material.visible) return false
   if (material.transparent && material.opacity < 1) return false
+  // A blended material that draws its shape from a picture's alpha (a soft shadow, a decal) is mostly holes.
+  const textured = material as Material & { map?: unknown; alphaMap?: unknown }
+  if (material.transparent && (textured.map || textured.alphaMap)) return false
   if (material instanceof MeshPhysicalMaterial && material.transmission > 0) return false
   return true
+}
+
+/** Fat lines (three's Line2 family) are meshes of screen-facing quads: tool lines and outlines, never walls. */
+function isLineMesh(mesh: Mesh): boolean {
+  const flags = mesh as Mesh & { isLine2?: boolean; isLineSegments2?: boolean; isWireframe?: boolean }
+  const geometry = mesh.geometry as BufferGeometry & { isInstancedBufferGeometry?: boolean }
+  return !!(flags.isLine2 || flags.isLineSegments2 || flags.isWireframe || geometry.isInstancedBufferGeometry)
 }
 
 /** A mesh's materials, one or several (geometry groups). */
@@ -20,15 +31,14 @@ const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? 
 export const solidMaterials = (mesh: Mesh): boolean => materialsOf(mesh).some(solid)
 
 /**
- * The meshes under `root` the rays trace: visible all the way up, with triangles, solid (see `solid`), and either
- * casting a shadow or part of the scenery and taking shadows. The sky is never one. A mesh inside a mesh already taken is
- * skipped, because the BVH packs a mesh's children with it.
+ * The meshes under `root` the rays trace: visible all the way up, with triangles, solid (see `solid`), and casting or
+ * taking shadows (overlays, labels and ghosts do neither). The sky and fat lines are never ones. A mesh inside a mesh
+ * already taken is skipped, because the BVH packs a mesh's children with it.
  */
 export function giMeshes(root: Object3D): Mesh[] {
   const found: Mesh[] = []
-  const visit = (object: Object3D, scenery: boolean, insideMesh: boolean) => {
+  const visit = (object: Object3D, insideMesh: boolean) => {
     if (!object.visible) return
-    const inScenery = scenery || object.userData.scenery === true
     const mesh = object as Mesh & { isSkyMesh?: boolean; isSky?: boolean }
     const take =
       !insideMesh &&
@@ -37,13 +47,41 @@ export function giMeshes(root: Object3D): Mesh[] {
       !mesh.isSky &&
       !!mesh.geometry?.attributes.position &&
       trianglesOf(mesh.geometry) > 0 &&
-      (mesh.castShadow || (inScenery && mesh.receiveShadow)) &&
+      (mesh.castShadow || mesh.receiveShadow) &&
+      !isLineMesh(mesh) &&
       solidMaterials(mesh)
     if (take) found.push(mesh)
-    for (const child of object.children) visit(child, inScenery, insideMesh || take)
+    for (const child of object.children) visit(child, insideMesh || take)
   }
-  visit(root, false, false)
+  visit(root, false)
   return found
+}
+
+/**
+ * A traced mesh's kind, for the dev hook's census: where it sits (the nearest named ancestor, itself included, or
+ * "scenery" for the site, else "house"), its geometry's type, and which shadows it has. The house's own meshes carry
+ * few names, so the geometry type and the shadow flags are what tell walls (extruded, casting and taking) from floors
+ * and ceilings (often taking only) and furniture.
+ */
+export function giTag(mesh: Mesh): string {
+  let place = ''
+  for (let object: Object3D | null = mesh; object && !place; object = object.parent) {
+    if (object.name) place = object.name
+    else if (object.userData.scenery === true) place = 'scenery'
+  }
+  const shadows = mesh.castShadow ? (mesh.receiveShadow ? 'casts+takes' : 'casts') : 'takes'
+  const instanced = (mesh as Mesh & { isInstancedMesh?: boolean }).isInstancedMesh ? ' instanced' : ''
+  return `${place || 'house'} ${mesh.geometry.type}${instanced} ${shadows}`
+}
+
+/** How many traced meshes there are of each kind (see giTag). */
+export function meshKinds(meshes: Mesh[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const mesh of meshes) {
+    const tag = giTag(mesh)
+    counts[tag] = (counts[tag] ?? 0) + 1
+  }
+  return counts
 }
 
 /** FNV-1a over 32-bit words, kept as an unsigned integer. */

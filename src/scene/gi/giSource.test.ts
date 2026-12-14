@@ -1,6 +1,6 @@
-import { BoxGeometry, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import { BoxGeometry, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Texture } from 'three'
 import { describe, expect, it } from 'vitest'
-import { giMeshes, meshSignature } from './giSource'
+import { giMeshes, giTag, meshKinds, meshSignature } from './giSource'
 
 const box = new BoxGeometry(1, 1, 1)
 function mesh(options: { cast?: boolean; receive?: boolean; material?: MeshStandardMaterial | MeshBasicMaterial | MeshPhysicalMaterial } = {}) {
@@ -19,7 +19,7 @@ describe('giMeshes', () => {
     expect(giMeshes(root)).toEqual([wall])
   })
 
-  it('takes scenery that takes shadows, and only that scenery', () => {
+  it('takes meshes that only take shadows (the ground, floors, ceilings), and not those with neither', () => {
     const root = new Group()
     const site = new Group()
     site.userData.scenery = true
@@ -29,10 +29,19 @@ describe('giMeshes', () => {
     const band = mesh({ cast: false, receive: true })
     nested.add(band)
     site.add(ground, label, nested)
-    // outside the scenery, taking shadows is not enough
-    const catcher = mesh({ cast: false, receive: true })
-    root.add(site, catcher)
-    expect(giMeshes(root)).toEqual([ground, band])
+    const ceiling = mesh({ cast: false, receive: true })
+    root.add(site, ceiling)
+    expect(giMeshes(root)).toEqual([ground, band, ceiling])
+  })
+
+  it('skips fat lines and blended pictures (soft shadows, decals)', () => {
+    const root = new Group()
+    const line = mesh() as Mesh & { isLine2?: boolean }
+    line.isLine2 = true
+    const decal = mesh({ material: new MeshBasicMaterial({ transparent: true, map: new Texture() }) })
+    const wall = mesh()
+    root.add(line, decal, wall)
+    expect(giMeshes(root)).toEqual([wall])
   })
 
   it('skips hidden subtrees, invisible and see-through materials, and glass', () => {
@@ -71,6 +80,30 @@ describe('giMeshes', () => {
     none.castShadow = true
     root.add(both, none)
     expect(giMeshes(root)).toEqual([both])
+  })
+})
+
+describe('giTag and meshKinds', () => {
+  it('tags a mesh by its nearest name or the scenery mark, its geometry and its shadows', () => {
+    const root = new Group()
+    const site = new Group()
+    site.userData.scenery = true
+    const ground = mesh({ cast: false, receive: true })
+    site.add(ground)
+    const named = new Group()
+    named.name = 'stairs'
+    const step = mesh({ cast: true, receive: true })
+    named.add(step)
+    const wall = mesh()
+    root.add(site, named, wall)
+    expect(giTag(ground)).toBe('scenery BoxGeometry takes')
+    expect(giTag(step)).toBe('stairs BoxGeometry casts+takes')
+    expect(giTag(wall)).toBe('house BoxGeometry casts')
+    expect(meshKinds([ground, step, wall, mesh()])).toEqual({
+      'scenery BoxGeometry takes': 1,
+      'stairs BoxGeometry casts+takes': 1,
+      'house BoxGeometry casts': 2,
+    })
   })
 })
 

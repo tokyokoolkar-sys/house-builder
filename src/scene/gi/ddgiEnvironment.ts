@@ -1,15 +1,25 @@
-// v29 DDGI (SPEC v29 rule 7): while the probes give all diffuse ambient, the environment gives reflections only. three's
-// EnvironmentNode adds both `radiance` and `iblIrradiance`, scaled by the same envMapIntensity, so a material cannot
-// drop only the diffuse part; these materials swap in an environment node that adds the reflections and not the rest.
-// The setup is EnvironmentNode's own (three r187, EnvironmentNode.js lines 55-115) without the iblIrradiance line.
+// v29 DDGI (SPEC v29 rules 6 and 7): how the lit materials take the probes. three's EnvironmentNode adds the
+// environment's `radiance` (reflections) and `iblIrradiance` (its diffuse light). PhysicalLightingModel reads
+// iblIrradiance three times: for the diffuse layer, for the multiple-scattering part of the specular lobe (rough metals
+// get much of their brightness from it), and for sheen. So the probes do not add a separate diffuse term: this node
+// gives the probe irradiance AS iblIrradiance, and all three uses see light that walls and roofs have shadowed and
+// bounced. The reflections are scaled down where the probes see less than the open sky (see setup).
+// The setup is EnvironmentNode's own (three r187, EnvironmentNode.js lines 55-115) with those two changes.
 import {
   bentNormalView,
   cameraWorldMatrix,
   clearcoatNormalView,
+  clamp,
   clearcoatRoughness,
+  div,
+  float,
   isolate,
+  luminance,
   materialEnvIntensity,
+  max,
+  mix,
   normalView,
+  normalWorld,
   pmremTexture,
   positionViewDirection,
   pow4,
@@ -24,6 +34,7 @@ import {
   type Node,
   type NodeBuilder,
 } from 'three/webgpu'
+import { fragmentIrradiance, type DDGIVolume } from './DDGIVolume'
 
 type AnyNode = Node & Record<string, unknown> & { context(values: object): AnyNode; mul(value: unknown): AnyNode }
 
@@ -41,6 +52,7 @@ interface BuilderInternals {
   renderer: unknown
   context: {
     radiance: { addAssign(value: unknown): void }
+    iblIrradiance: { addAssign(value: unknown): void }
     lightingModel: { clearcoatRadiance?: { addAssign(value: unknown): void } | null }
   }
 }
@@ -79,10 +91,28 @@ const retroRadianceContext = (roughnessNode: unknown, normalViewNode: AnyNode) =
   }
 }
 
-/** EnvironmentNode adding reflections (and clearcoat reflections) but no diffuse environment light. */
-export class ReflectionsOnlyEnvironmentNode extends EnvironmentNode {
+const irradianceContext = (normalWorldNode: AnyNode) => ({
+  getUV: () => normalWorldNode,
+  getTextureLevel: () => float(1),
+})
+
+/** The visibility below which the reflections are gone: a sealed room's probes see a few thousandths of the sky. */
+const SKY_FLOOR = 1e-4
+
+/**
+ * EnvironmentNode with the probes as its diffuse light and its reflections scaled by how much of the open sky's light
+ * the probes see there.
+ */
+export class DDGIEnvironmentNode extends EnvironmentNode {
   static get type() {
-    return 'ReflectionsOnlyEnvironmentNode'
+    return 'DDGIEnvironmentNode'
+  }
+
+  constructor(
+    envNode: Node,
+    private readonly volume: DDGIVolume,
+  ) {
+    super(envNode)
   }
 
   setup(nodeBuilder: NodeBuilder): undefined {
@@ -108,31 +138,48 @@ export class ReflectionsOnlyEnvironmentNode extends EnvironmentNode {
       const retroRadiance = isolate(envNode.context(retroRadianceContext(roughness, radianceNormalView)).mul(materialEnvIntensity) as never)
       radiance = (retroreflectivity.clamp() as unknown as { mix(a: unknown, b: unknown): unknown }).mix(radiance, retroRadiance)
     }
-    builder.context.radiance.addAssign(radiance)
-    // (EnvironmentNode adds iblIrradiance here: left out, the probes give the diffuse light.)
+    // Units: EnvironmentNode's iblIrradiance is the PMREM at full roughness along the normal (the cosine-weighted mean
+    // radiance, E / pi) times pi times the environment intensity, so it is irradiance E; PhysicalLightingModel divides it
+    // by pi again before multiplying by the albedo. The probes store E / pi and volumeIrradiance multiplies by pi, so
+    // they are E too and go in unchanged. The rays that miss already carry scene.environmentIntensity (ddgiSystem), so
+    // the probes are not multiplied by materialEnvIntensity a second time.
+    const probes = isolate(fragmentIrradiance(this.volume) as never) as unknown as AnyNode
+    // The open sky's irradiance here, what EnvironmentNode would have added: only compared with, never added.
+    const sky = isolate(envNode.context(irradianceContext(normalWorld as unknown as AnyNode)).mul(Math.PI).mul(materialEnvIntensity) as never)
+    // Reflection occlusion: the share of the open sky's light the probes find here, by luminance. In a sealed room it
+    // is a few thousandths, so the sky's reflections go; in the open the probes see the sky (and the lit ground, which
+    // the environment map has as its lawn), so it is about 1 and clamped there. A sunlit room gets reflections as bright
+    // as its light, which is what reflections of a lit room would be, though they show the sky's picture.
+    const ratio = clamp(div(luminance(probes as never), max(luminance(sky as never), SKY_FLOOR)), 0, 1)
+    const visibility = isolate(mix(float(1), ratio, this.volume.volume.reflectionOcclusion as never)) as unknown as AnyNode
+    builder.context.radiance.addAssign((radiance as AnyNode).mul(visibility))
+    builder.context.iblIrradiance.addAssign(probes)
     const clearcoatRadiance = builder.context.lightingModel.clearcoatRadiance
     if (clearcoatRadiance) {
       const coat = envNode.context(radianceContext(clearcoatRoughness, clearcoatNormalView as unknown as AnyNode)).mul(materialEnvIntensity)
-      clearcoatRadiance.addAssign(isolate(coat as never))
+      clearcoatRadiance.addAssign(isolate(coat.mul(visibility) as never))
     }
   }
 }
 
-/** The environment node a standard material makes, swapped for the reflections-only one. */
-function reflectionsOnly(environment: EnvironmentNode | null): EnvironmentNode | null {
-  return environment ? new ReflectionsOnlyEnvironmentNode(environment.envNode) : null
-}
+/** A node material class whose environment node is swapped for the probes' one. */
+type WithEnvironment = new () => { setupEnvironment(builder: NodeBuilder): EnvironmentNode | null }
 
-/** MeshStandardMaterial's node material, with reflections-only environment light. */
-export class ReflectionsStandardNodeMaterial extends MeshStandardNodeMaterial {
-  setupEnvironment(builder: NodeBuilder): EnvironmentNode | null {
-    return reflectionsOnly(super.setupEnvironment(builder))
+/**
+ * The node material classes the renderer's library hands out for MeshStandardMaterial and MeshPhysicalMaterial (glass
+ * included) while DDGI is on: three's own, with the environment node above. Made per volume, so the classes carry it.
+ */
+export function ddgiMaterialClasses(volume: DDGIVolume): { standard: WithEnvironment; physical: WithEnvironment } {
+  const swap = (environment: EnvironmentNode | null) => (environment?.envNode ? new DDGIEnvironmentNode(environment.envNode, volume) : null)
+  class DDGIStandardNodeMaterial extends MeshStandardNodeMaterial {
+    setupEnvironment(builder: NodeBuilder): EnvironmentNode | null {
+      return swap(super.setupEnvironment(builder))
+    }
   }
-}
-
-/** MeshPhysicalMaterial's node material (glass included), with reflections-only environment light. */
-export class ReflectionsPhysicalNodeMaterial extends MeshPhysicalNodeMaterial {
-  setupEnvironment(builder: NodeBuilder): EnvironmentNode | null {
-    return reflectionsOnly(super.setupEnvironment(builder))
+  class DDGIPhysicalNodeMaterial extends MeshPhysicalNodeMaterial {
+    setupEnvironment(builder: NodeBuilder): EnvironmentNode | null {
+      return swap(super.setupEnvironment(builder))
+    }
   }
+  return { standard: DDGIStandardNodeMaterial, physical: DDGIPhysicalNodeMaterial }
 }
