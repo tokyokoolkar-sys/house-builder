@@ -12,7 +12,7 @@ import { newFurniture } from '../../features/furniture/furnitureKinds'
 import { FIXTURE_INTENSITY, LIGHT_COLOR } from '../../features/furniture/lights'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
 import { Lighting } from './Lighting'
-import { LIGHT_POOL } from './LightPool'
+import { LIGHT_POOL, REASSIGNED_BY_VIEW } from './LightPool'
 
 // As Lighting.test: no PMREM and no canvas in the test run.
 vi.mock('./environment', () => ({
@@ -109,6 +109,33 @@ describe('the light pool', () => {
     await act(async () => useUI.setState({ cutaway: 'down' }))
     await rig.run(0.1)
     same()
+  })
+
+  it('marks a light that the walker moving gave another fixture, and not one a change of the fixtures moved (v29: for DDGI)', async () => {
+    await act(async () => useHouse.getState().load(house(...Array.from({ length: 12 }, () => 'table-lamp' as const))))
+    await act(async () => useUI.setState({ cameraMode: 'walk' }))
+    const at = () => lit().map((light) => Math.round(light.position.x)).sort((a, b) => a - b)
+    const marked = () => pool().filter((light) => light.userData[REASSIGNED_BY_VIEW] === true)
+    rig.state().camera.position.set(-5, 1.6, 0)
+    await rig.run(0.5)
+    expect(at()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(marked()).toHaveLength(0)
+    // Walked past them: the four farthest go to the four fixtures now nearest.
+    rig.state().camera.position.set(20, 1.6, 0)
+    // Frame by frame up to the next ranking (the marks last until the one after).
+    for (let i = 0; i < 30 && at()[0] === 0; i++) await rig.run(1 / 60)
+    expect(at()).toEqual([4, 5, 6, 7, 8, 9, 10, 11])
+    expect(marked().map((light) => Math.round(light.position.x)).sort((a, b) => a - b)).toEqual([8, 9, 10, 11])
+    // The next ranking moves nothing: no marks.
+    await rig.run(0.3)
+    expect(marked()).toHaveLength(0)
+    // The nearest fixture hidden: its light goes to the next one, and that is a lamp switched, not marked.
+    const doc = structuredClone(useHouse.getState().doc)
+    doc.furniture['table-lamp11'].hidden = true
+    await act(async () => useHouse.getState().load(doc))
+    await rig.run(0.1)
+    expect(at()).toEqual([3, 4, 5, 6, 7, 8, 9, 10])
+    expect(marked()).toHaveLength(0)
   })
 
   it('is not there in Classic, nor in Plan or Elevation with New chosen', async () => {

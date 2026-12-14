@@ -1,0 +1,110 @@
+// v29 DDGI, "Bounced light" (see GIMount): runs the probe volume each frame, before the effects draw. Puts
+// window.__ddgi on the page for the orchestrator's measurements.
+// One system is kept per renderer and scene across mounts: Plan and Elevation unmount the view, and coming back
+// within KEEP_MS finds the probes' buffers and the house's BVH ready. Turning the setting off lets it go for good.
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, type RefObject } from 'react'
+import type { Camera, Group, Scene } from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
+import { useBounceStore } from '../../core/bounce'
+import { currentLook, onLookChange } from '../../core/look'
+import { DDGISystem, type DDGIHook } from './ddgiSystem'
+import { trackInput } from './inputHold'
+
+type HookWindow = { __ddgi?: DDGIHook }
+
+/** how long an unmounted system is kept for a return to New (ms) */
+const KEEP_MS = 60_000
+
+interface Kept {
+  system: DDGISystem
+  renderer: WebGPURenderer
+  scene: Scene
+  timer: ReturnType<typeof setTimeout> | null
+}
+
+let kept: Kept | null = null
+
+/** The kept system for this renderer and scene, or a new one (a kept one for another is let go). */
+function systemFor(renderer: WebGPURenderer, scene: Scene): DDGISystem {
+  if (kept && (kept.renderer !== renderer || kept.scene !== scene)) {
+    if (kept.timer !== null) clearTimeout(kept.timer)
+    kept.system.dispose()
+    kept = null
+  }
+  if (kept) {
+    if (kept.timer !== null) clearTimeout(kept.timer)
+    kept.timer = null
+    return kept.system
+  }
+  const system = new DDGISystem(renderer, scene, { content: () => null })
+  kept = { system, renderer, scene, timer: null }
+  return system
+}
+
+/** Whether the stores ask for the probes now: the setting On and the New look drawn (as GIMount mounts this). */
+const wanted = () => useBounceStore.getState().bounce === 'on' && currentLook() === 'new'
+
+/**
+ * The view unmounted: the system turns off (v28's picture at once), and is kept for KEEP_MS unless the setting was
+ * turned off, when it is freed once its materials are v28's again.
+ */
+function letGo(system: DDGISystem) {
+  const entry = kept
+  if (!entry || entry.system !== system) {
+    system.disposeOnceOff()
+    return
+  }
+  if (useBounceStore.getState().bounce === 'off') {
+    kept = null
+    system.disposeOnceOff()
+    return
+  }
+  system.setEnabled(false)
+  entry.timer = setTimeout(() => {
+    if (kept !== entry) return
+    kept = null
+    system.disposeOnceOff()
+  }, KEEP_MS)
+}
+
+export function DDGI({ content }: { content: RefObject<Group | null> }) {
+  // R3F types its renderer as WebGL's; GIMount only mounts this on WebGPU.
+  const gl = useThree((s) => s.gl) as unknown as WebGPURenderer
+  const scene = useThree((s) => s.scene)
+  const getState = useThree((s) => s.get)
+
+  // Made in the effect, not during render, so React's double mount in development gets two whole lifetimes.
+  useEffect(() => {
+    const system = systemFor(gl, scene)
+    const input = trackInput()
+    system.setSources({
+      content: () => content.current,
+      camera: () => getState().camera as Camera,
+      inputHeld: input.held,
+    })
+    // The system follows the stores, both ways, whatever React does. Leaving New (Plan, Elevation, Classic) or turning
+    // the setting off turns the probes off in the same moment, before the next frame draws: React unmounts this view a
+    // little later, and the materials are repainted for the look at once (see features/finishes/materials.ts). Coming
+    // back before React renders (Off then On, or New, Classic, New, in one task) leaves this view mounted and its
+    // effect as it was, so the store's own change must turn the probes on again.
+    const follow = () => system.setEnabled(wanted())
+    follow()
+    const stopLook = onLookChange(follow)
+    const stopBounce = useBounceStore.subscribe(follow)
+    const hook = system.hook()
+    const page = window as unknown as HookWindow
+    page.__ddgi = hook
+    return () => {
+      stopLook()
+      stopBounce()
+      input.stop()
+      letGo(system)
+      if (page.__ddgi === hook) delete page.__ddgi
+    }
+  }, [gl, scene, content, getState])
+
+  // Priority 0 runs before EffectsGPU's render (priority 1), so this frame draws with this frame's probes.
+  useFrame(() => kept?.system.frame(), 0)
+  return null
+}

@@ -1,0 +1,287 @@
+// v29 DDGI: turning the probes on and off in any order, at any phase. three's node library must hold three's own
+// material classes when no system is on and the live system's when one is (a system still leaving must not write its
+// "before" over the next one's), a compile ahead left over from an earlier turning on must not start a switch, what a
+// compile draws with is freed only after it, and meshes queued to be made again are never dropped.
+import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, type Material } from 'three'
+import { float } from 'three/tsl'
+import type { NodeBuilder } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
+import { DDGIEnvironmentNode, PROBE_MARK } from './ddgiEnvironment'
+import { DDGISystem } from './ddgiSystem'
+
+/** stands in for three's MeshStandardNodeMaterial and MeshPhysicalNodeMaterial in the stub library */
+class ThreeStandard {}
+class ThreePhysical {}
+
+/** What the tests reach inside a system for: its phase and the steps the page's frames take. */
+interface Inside {
+  phase: 'off' | 'warming' | 'switching' | 'on' | 'leaving'
+  warm: number
+  refreshing: Mesh[]
+  copies: { meshes: unknown[]; materials: Material[] } | null
+  startSwitch(): void
+  followMaterials(): void
+  advanceSwitch(): void
+}
+const inside = (system: DDGISystem) => system as unknown as Inside
+
+function setup(meshes = 300) {
+  const library = { materialNodes: new Map<string, unknown>([['MeshStandardMaterial', ThreeStandard], ['MeshPhysicalMaterial', ThreePhysical]]) }
+  const renderer = { library, compute() {} }
+  const scene = new Scene()
+  const geometry = new BoxGeometry()
+  const materials: MeshStandardMaterial[] = []
+  for (let i = 0; i < meshes; i++) {
+    const material = new MeshStandardMaterial()
+    materials.push(material)
+    scene.add(new Mesh(geometry, material))
+  }
+  const make = () => new DDGISystem(renderer as never, scene, { content: () => null })
+  const live = () => library.materialNodes.get('MeshStandardMaterial')
+  const physical = () => library.materialNodes.get('MeshPhysicalMaterial')
+  return { library, renderer, scene, materials, make, live, physical }
+}
+
+/** Switched on all the way, as the frames would after the warm-up and the compile (without the GPU). */
+function engage(system: DDGISystem) {
+  system.setEnabled(true)
+  const s = inside(system)
+  s.startSwitch()
+  s.followMaterials()
+  s.refreshing = []
+  s.phase = 'on'
+}
+
+const waitFor = async (done: () => boolean, ms = 2000) => {
+  const end = Date.now() + ms
+  while (!done()) {
+    if (Date.now() > end) throw new Error('timed out')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+/**
+ * Whether the class the library hands out now builds this material (as three copies its properties onto the node
+ * material) with `system`'s probes.
+ */
+function takesProbesOf(live: unknown, material: Material, system: DDGISystem): boolean {
+  if (typeof live !== 'function' || live === ThreeStandard) return false
+  const node = new (live as new () => Record<string, unknown> & { setupEnvironment(builder: NodeBuilder): unknown })()
+  node[PROBE_MARK] = (material as unknown as Record<string, unknown>)[PROBE_MARK]
+  const environment = node.setupEnvironment({ environmentNode: float(1) } as unknown as NodeBuilder)
+  return environment instanceof DDGIEnvironmentNode && (environment as unknown as { volume: unknown }).volume === system.volume
+}
+
+describe("three's material classes", () => {
+  it('Off then On while the old system is still leaving: the new one keeps its classes, and its materials take its probes', async () => {
+    const { make, live, physical, materials } = setup()
+    const a = make()
+    engage(a)
+    // The setting turned Off: the view unmounts and lets the system go once it is off (DDGI.tsx letGo).
+    a.disposeOnceOff()
+    expect(inside(a).phase).toBe('leaving')
+    // On again a frame later: a new system, as nothing is kept.
+    const b = make()
+    b.setEnabled(true)
+    const bClass = live()
+    expect(bClass).not.toBe(ThreeStandard)
+    await waitFor(() => inside(a).phase === 'off')
+    expect(live()).toBe(bClass)
+    expect(physical()).not.toBe(ThreePhysical)
+    engage(b)
+    expect(takesProbesOf(live(), materials[0], b)).toBe(true)
+    expect(takesProbesOf(live(), materials[0], a)).toBe(false)
+    b.dispose()
+    expect(live()).toBe(ThreeStandard)
+    expect(physical()).toBe(ThreePhysical)
+  })
+
+  it('On, Off, On during the warm-up, one system or two: the live one holds the library', async () => {
+    const { make, live, physical, materials } = setup(20)
+    const a = make()
+    a.setEnabled(true)
+    const aClass = live()
+    a.setEnabled(false)
+    // Nothing was switched yet, so the leave ends at once and three's classes are back.
+    expect(inside(a).phase).toBe('off')
+    expect(live()).toBe(ThreeStandard)
+    a.setEnabled(true)
+    expect(live()).toBe(aClass)
+    engage(a)
+    expect(takesProbesOf(live(), materials[3], a)).toBe(true)
+    // During the warm-up again, the setting Off and On: a new system.
+    a.setEnabled(false)
+    a.setEnabled(true)
+    expect(inside(a).phase).toBe('warming')
+    a.disposeOnceOff()
+    const b = make()
+    b.setEnabled(true)
+    await waitFor(() => inside(a).phase === 'off')
+    a.dispose()
+    expect(live()).not.toBe(aClass)
+    engage(b)
+    expect(takesProbesOf(live(), materials[3], b)).toBe(true)
+    b.dispose()
+    expect([live(), physical()]).toEqual([ThreeStandard, ThreePhysical])
+  })
+
+  it('unmount and remount during the switch: the kept system comes back with its classes; the setting Off and On gives a new one', async () => {
+    const { make, live, materials } = setup()
+    const a = make()
+    a.setEnabled(true)
+    const aClass = live()
+    const s = inside(a)
+    s.startSwitch()
+    s.followMaterials()
+    s.phase = 'switching'
+    // Unmount (Plan): kept, turned off mid-switch. Remount: the same system on again.
+    a.setEnabled(false)
+    expect(s.phase).toBe('leaving')
+    a.setEnabled(true)
+    expect(s.phase).toBe('warming')
+    expect(live()).toBe(aClass)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(live()).toBe(aClass)
+    engage(a)
+    expect(takesProbesOf(live(), materials[0], a)).toBe(true)
+    // Unmount with the setting Off mid-switch, then On: a new system while the old one leaves.
+    s.startSwitch()
+    s.phase = 'switching'
+    a.disposeOnceOff()
+    const b = make()
+    b.setEnabled(true)
+    const bClass = live()
+    await waitFor(() => inside(a).phase === 'off')
+    expect(live()).toBe(bClass)
+    engage(b)
+    expect(takesProbesOf(live(), materials[0], b)).toBe(true)
+    // And unmounted for good: three's classes.
+    b.disposeOnceOff()
+    await waitFor(() => inside(b).phase === 'off')
+    expect(live()).toBe(ThreeStandard)
+  })
+
+  it('two systems on at once, the older let go first: the newer keeps the library', () => {
+    const { make, live } = setup(4)
+    const a = make()
+    a.setEnabled(true)
+    const b = make()
+    b.setEnabled(true)
+    const bClass = live()
+    a.dispose()
+    expect(live()).toBe(bClass)
+    b.dispose()
+    expect(live()).toBe(ThreeStandard)
+  })
+})
+
+describe('meshes queued to be made again', () => {
+  it('On during the leave keeps the queue: every mesh drawn with the probes is made again with the marks gone', async () => {
+    const { make, scene } = setup()
+    const a = make()
+    engage(a)
+    const made = new Map<Mesh, boolean>()
+    const meshes = scene.children as Mesh[]
+    for (const mesh of meshes) mesh.addEventListener('dispose', () => made.set(mesh, mesh.material instanceof MeshStandardMaterial && !(PROBE_MARK in mesh.material)))
+    a.setEnabled(false)
+    // The leave makes its batches on the next frames, the first one too.
+    expect(made.size).toBe(0)
+    a.setEnabled(true)
+    expect(inside(a).refreshing.length).toBe(300)
+    // The warm-up's frames go on with them (the view is mounted again).
+    a.frame()
+    expect(made.size).toBe(60)
+    // Off again mid-way: the leave takes them over.
+    a.setEnabled(false)
+    await waitFor(() => inside(a).phase === 'off')
+    expect(made.size).toBe(300)
+    expect([...made.values()].every(Boolean)).toBe(true)
+    a.dispose()
+  })
+})
+
+/** A renderer whose compileAsync waits until the test lets it finish. */
+function compilingSetup() {
+  const base = setup(6)
+  const pending: (() => void)[] = []
+  const compileAsync = vi.fn(() => new Promise<void>((resolve) => pending.push(resolve)))
+  Object.assign(base.renderer, {
+    compileAsync,
+    getRenderTarget: () => null,
+    setRenderTarget() {},
+    _finishPreCompile() {},
+  })
+  const camera = new PerspectiveCamera()
+  const system = new DDGISystem(base.renderer as never, base.scene, { content: () => null, camera: () => camera })
+  const finishAll = async () => {
+    for (let round = 0; round < 4; round++) {
+      while (pending.length) pending.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+  }
+  /** As the frames do once the warm-up has blended a fast window: the compile ahead starts (in a task of its own). */
+  const warmUp = async () => {
+    inside(system).warm = 10
+    inside(system).advanceSwitch()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  return { ...base, compileAsync, system, finishAll, warmUp }
+}
+
+describe('the compile ahead', () => {
+  it('a compile from before an Off and an On does not start the switch: the new turning on warms up and compiles again', async () => {
+    const { system, compileAsync, finishAll, warmUp } = compilingSetup()
+    system.setEnabled(true)
+    await warmUp()
+    expect(compileAsync).toHaveBeenCalledTimes(1)
+    system.setEnabled(false)
+    system.setEnabled(true)
+    await finishAll()
+    expect(inside(system).phase).toBe('warming')
+    expect(system.compiled).toBe(false)
+    // Its second half (the marked copies) was not started for a turning on that had ended.
+    expect(compileAsync).toHaveBeenCalledTimes(1)
+    // Not before this turning on's own warm-up:
+    inside(system).advanceSwitch()
+    expect(inside(system).phase).toBe('warming')
+    await warmUp()
+    expect(compileAsync).toHaveBeenCalledTimes(2)
+    await finishAll()
+    expect(compileAsync).toHaveBeenCalledTimes(3)
+    expect(system.compiled).toBe(true)
+    expect(inside(system).phase).toBe('switching')
+    system.dispose()
+  })
+
+  it('dispose during a compile frees its copies and the maps only once the compile has ended', async () => {
+    const { system, finishAll, warmUp } = compilingSetup()
+    const maps = vi.spyOn(system.maps, 'dispose')
+    system.setEnabled(true)
+    await warmUp()
+    const copies = inside(system).copies
+    expect(copies?.meshes.length).toBe(12)
+    const material = vi.spyOn(copies!.materials[0], 'dispose')
+    system.dispose()
+    expect(inside(system).copies).toBe(copies)
+    expect(maps).not.toHaveBeenCalled()
+    expect(material).not.toHaveBeenCalled()
+    await finishAll()
+    expect(inside(system).copies).toBeNull()
+    expect(maps).toHaveBeenCalledTimes(1)
+    expect(material).toHaveBeenCalledTimes(1)
+  })
+
+  it('Off during a compile: the leave ends, and the copies go once the compile has', async () => {
+    const { system, finishAll, warmUp, live } = compilingSetup()
+    system.setEnabled(true)
+    await warmUp()
+    const copies = inside(system).copies
+    system.setEnabled(false)
+    expect(inside(system).phase).toBe('off')
+    expect(live()).toBe(ThreeStandard)
+    expect(inside(system).copies).toBe(copies)
+    await finishAll()
+    expect(inside(system).copies).toBeNull()
+    system.dispose()
+  })
+})
