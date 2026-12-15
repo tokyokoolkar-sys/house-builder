@@ -4,6 +4,7 @@ import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from
 import { useProjects } from '../core/projects'
 import { exportDoc, importFile } from '../core/save'
 import { useBounce, useBounceStore } from '../core/bounce'
+import { useTracedGlass, useTracedGlassStore } from '../core/tracedGlass'
 import { otherLook, useLook, useLookStore } from '../core/look'
 import { usePhoto, usePhotoStore } from '../core/photo'
 import { useHouse } from '../core/store'
@@ -217,7 +218,12 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
       </label>
             <SiteInput field="latitude" label="Latitude" min={-LATITUDE_MAX} max={LATITUDE_MAX} />
       <SiteInput field="north" label="North" />
-      {rendererChoice() === 'webgpu' && <BounceRow />}
+      {rendererChoice() === 'webgpu' && (
+        <>
+          <BounceRow />
+          <TracedGlassRow />
+        </>
+      )}
       <PhotoRow />
     </section>
   )
@@ -235,6 +241,30 @@ function BounceRow() {
           Off
         </OptionButton>
         <OptionButton selected={bounce === 'on'} onClick={() => setBounce('on')}>
+          On
+        </OptionButton>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * v35's traced glass (SPEC v35 rule 1), on top of Bounced light and so WebGPU only: greyed while Bounced light is Off,
+ * when it cannot act, and the stored choice is kept for Bounced light On again.
+ */
+export function TracedGlassRow() {
+  const tracedGlass = useTracedGlass()
+  const needs = useBounce() === 'off'
+  const { setTracedGlass } = useTracedGlassStore.getState()
+  const title = needs ? 'Needs Bounced light' : undefined
+  return (
+    <div className="popover-row setting-row" title={title}>
+      <span>Traced glass</span>
+      <div className="option-row">
+        <OptionButton selected={tracedGlass === 'off'} disabled={needs} title={title} onClick={() => setTracedGlass('off')}>
+          Off
+        </OptionButton>
+        <OptionButton selected={tracedGlass === 'on'} disabled={needs} title={title} onClick={() => setTracedGlass('on')}>
           On
         </OptionButton>
       </div>
