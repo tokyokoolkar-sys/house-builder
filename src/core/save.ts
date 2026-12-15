@@ -5,7 +5,11 @@ import {
   AUTOSAVE_DELAY_MS,
   COLUMN_SECTIONS,
   CUSTOM_COLORS_MAX,
+  CELL_PART_KINDS,
+  FACADE_EASES,
   FACADE_KINDS,
+  FACADE_MATERIAL_KINDS,
+  FACADE_RULE_PROPERTIES,
   ALL_FLOOR_FINISH_KINDS,
   FLOOR_FINISH_KINDS,
   FREE_SHAPE_KINDS,
@@ -85,6 +89,7 @@ import {
 import { arcLength } from '../features/walls/arc'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
+import { imageBytes, patternLimits } from './facadePattern'
 import { archRise, facadeLimits } from './openingShape'
 import { bottomOf, levelAbove, levelBase, stackTop, stairClimb, wallBaseMax } from './levels'
 import { emptyDoc } from './doc'
@@ -112,12 +117,20 @@ import {
 } from './projects'
 import { useHouse } from './store'
 import type {
+  CellPart,
+  CellPartKind,
   ColorRef,
   Column,
   Dormer,
   DormerStyle,
   Facade,
+  FacadeDriver,
+  FacadeEase,
   FacadeKind,
+  FacadeMaterialKind,
+  FacadePattern,
+  FacadeRule,
+  FacadeRuleProperty,
   Finish,
   FloorFinishKind,
   FloorShape,
@@ -162,7 +175,7 @@ import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN } from './wallFaces'
 import { recordsOf } from './collections'
 import { furnitureHeightMax, normalDeg } from '../features/furniture/furnitureKinds'
 import { roomName } from '../features/rooms/roomName'
-import { RAILING_KINDS, RAILING_KINDS_V14, railingMax } from '../features/railings/railingKinds'
+import { RAILING_KINDS, RAILING_KINDS_V14, RAILING_KINDS_V22, railingMax } from '../features/railings/railingKinds'
 import { clampLotSide, clampToLot } from './lot'
 import { fittedLot } from './minLot'
 
@@ -239,6 +252,10 @@ const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
 // v25 (save v20, SPEC V5): an opening's glazing, when it is set.
 const GLAZINGS = ['fixed', 'sliding'] as const
 const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
+// v36 (save v22): a pattern's fit, what it does at openings, and a perforated panel's holes.
+const PATTERN_FITS = ['fixed', 'stretch', 'count'] as const
+const PATTERN_AT_OPENINGS = ['skip', 'cut'] as const
+const HOLE_SHAPES = ['round', 'square'] as const
 // v15: a railing may be a repeat member, as a column is (SPEC v15 rule 12).
 const REPEAT_KINDS = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'shape', 'railing', 'furniture'] as const // v18: furniture
 // v12's repeat caps live in constants since v19 (repeat/caps reads them, and the save now reads repeat/expand).
@@ -387,10 +404,134 @@ function slabbedHeight(height: number, wallLevelId: Id, levels: readonly Level[]
   return Math.round((height + slabs * SLAB_THICKNESS) * 1e6) / 1e6
 }
 
-/** v16: one facade layer, its numbers pulled into their limits; undefined when its kind is not one of FACADE_KINDS. */
-function facade(value: unknown, path: string): Facade | undefined {
+/**
+ * v36 (save v22, SPEC v36 rule 4): a pattern's cell, layout and rules. A part whose kind or material kind is not one
+ * of the lists, or a prism of under 3 points, is dropped, and so is a rule whose property, ease or driver kind is not
+ * one of the lists, a curve of under 2 points, or an image whose data is not width × height bytes; never the layer.
+ * A number that is not one is refused, as everywhere; the rest is pulled into its limits.
+ */
+function patternOf(value: unknown, path: string): FacadePattern {
   const f = object(value, path)
-  if (!FACADE_KINDS.includes(f.kind as FacadeKind)) return undefined
+  const cell = object(f.cell, `${path}.cell`)
+  if (!Array.isArray(cell.parts)) fail(`${path}.cell.parts`, 'a list of parts')
+  if (!Array.isArray(f.rules)) fail(`${path}.rules`, 'a list of rules')
+  const n = (fields: Fields, key: string, where: string) => number(fields[key], `${where}.${key}`)
+  const read: FacadePattern = {
+    cell: {
+      w: n(cell, 'w', `${path}.cell`),
+      h: n(cell, 'h', `${path}.cell`),
+      d: n(cell, 'd', `${path}.cell`),
+      parts: cell.parts.flatMap((part, i) => cellPart(part, `${path}.cell.parts.${i}`) ?? []),
+    },
+    fit: oneOf(f.fit, PATTERN_FITS, `${path}.fit`),
+    countX: n(f, 'countX', path),
+    countY: n(f, 'countY', path),
+    jointX: n(f, 'jointX', path),
+    jointY: n(f, 'jointY', path),
+    rowOffset: n(f, 'rowOffset', path),
+    colOffset: n(f, 'colOffset', path),
+    offsetX: n(f, 'offsetX', path),
+    offsetY: n(f, 'offsetY', path),
+    atOpenings: oneOf(f.atOpenings, PATTERN_AT_OPENINGS, `${path}.atOpenings`),
+    rules: f.rules.flatMap((rule, i) => facadeRule(rule, `${path}.rules.${i}`) ?? []),
+  }
+  if (f.band !== undefined) {
+    const band = object(f.band, `${path}.band`)
+    read.band = { x0: n(band, 'x0', `${path}.band`), x1: n(band, 'x1', `${path}.band`), y0: n(band, 'y0', `${path}.band`), y1: n(band, 'y1', `${path}.band`) }
+  }
+  if (f.preset !== undefined) {
+    if (typeof f.preset !== 'string') fail(`${path}.preset`, 'a name')
+    read.preset = f.preset
+  }
+  return patternLimits(read)
+}
+
+/** v36: one part of a pattern's cell; null (dropped) for a kind or material kind not in the lists, or a prism of under 3 points. */
+function cellPart(value: unknown, path: string): CellPart | null {
+  const f = object(value, path)
+  const material = object(f.material, `${path}.material`)
+  if (!CELL_PART_KINDS.includes(f.kind as CellPartKind) || !FACADE_MATERIAL_KINDS.includes(material.kind as FacadeMaterialKind)) return null
+  const kind = f.kind as CellPartKind
+  const n = (key: string) => number(f[key], `${path}.${key}`)
+  const read: CellPart = {
+    kind,
+    x: n('x'),
+    y: n('y'),
+    z: n('z'),
+    sx: n('sx'),
+    sy: n('sy'),
+    sz: n('sz'),
+    pitch: n('pitch'),
+    yaw: n('yaw'),
+    roll: n('roll'),
+    material: { kind: material.kind as FacadeMaterialKind, color: color(material.color, `${path}.material.color`) },
+  }
+  if (kind === 'prism') {
+    if (!Array.isArray(f.outline) || f.outline.length < 3) return null
+    read.outline = f.outline.map((p, i) => point(p, `${path}.outline.${i}`))
+  }
+  if (kind === 'panel' && f.holes !== undefined) {
+    const holes = object(f.holes, `${path}.holes`)
+    read.holes = {
+      shape: oneOf(holes.shape, HOLE_SHAPES, `${path}.holes.shape`),
+      pitch: number(holes.pitch, `${path}.holes.pitch`),
+      open: number(holes.open, `${path}.holes.open`),
+    }
+  }
+  return read
+}
+
+/** v36: one rule of a pattern; null (dropped) for a property, ease or driver kind not in the lists, or a driver that cannot be one. */
+function facadeRule(value: unknown, path: string): FacadeRule | null {
+  const f = object(value, path)
+  const d = object(f.driver, `${path}.driver`)
+  if (!FACADE_RULE_PROPERTIES.includes(f.property as FacadeRuleProperty) || !FACADE_EASES.includes(f.ease as FacadeEase)) return null
+  const where = `${path}.driver`
+  const n = (key: string) => number(d[key], `${where}.${key}`)
+  let driver: FacadeDriver
+  switch (d.kind) {
+    case 'constant':
+      driver = { kind: 'constant', value: n('value') }
+      break
+    case 'wave':
+      driver = { kind: 'wave', direction: n('direction'), length: n('length'), phase: n('phase') }
+      break
+    case 'point':
+      driver = { kind: 'point', x: n('x'), y: n('y'), radius: n('radius') }
+      break
+    case 'curve':
+      if (!Array.isArray(d.points)) fail(`${where}.points`, 'a list of points')
+      if (d.points.length < 2) return null
+      driver = { kind: 'curve', points: d.points.map((p, i) => point(p, `${where}.points.${i}`)), radius: n('radius') }
+      break
+    case 'noise':
+      driver = { kind: 'noise', scale: n('scale'), seed: n('seed') }
+      break
+    case 'height':
+      driver = { kind: 'height' }
+      break
+    case 'openings':
+      driver = { kind: 'openings', radius: n('radius') }
+      break
+    case 'image': {
+      if (typeof d.data !== 'string') fail(`${where}.data`, 'base64 text')
+      driver = { kind: 'image', data: d.data, width: n('width'), height: n('height') }
+      if (!imageBytes(driver)) return null
+      break
+    }
+    default:
+      return null
+  }
+  return { property: f.property as FacadeRuleProperty, driver, min: number(f.min, `${path}.min`), max: number(f.max, `${path}.max`), ease: f.ease as FacadeEase }
+}
+
+/**
+ * v16: one facade layer, its numbers pulled into their limits; undefined when its kind is not one of FACADE_KINDS.
+ * v36 (save v22): a pattern layer is read from v22 only; before that its kind is unknown, as any other would be.
+ */
+function facade(value: unknown, path: string, version: number): Facade | undefined {
+  const f = object(value, path)
+  if (!FACADE_KINDS.includes(f.kind as FacadeKind) || (f.kind === 'pattern' && version < 22)) return undefined
   const read: Facade = {
     kind: f.kind as FacadeKind,
     gap: number(f.gap, `${path}.gap`),
@@ -400,6 +541,7 @@ function facade(value: unknown, path: string): Facade | undefined {
     finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
   }
   if (optional(f.overOpenings, (v) => boolean(v, `${path}.overOpenings`))) read.overOpenings = true
+  if (read.kind === 'pattern') read.pattern = patternOf(f.pattern, `${path}.pattern`)
   return facadeLimits(read)
 }
 
@@ -430,7 +572,7 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     const facades: Partial<Record<Side, Facade>> = {}
     for (const s of SIDES) {
       if (layers[s] === undefined) continue
-      const layer = facade(layers[s], `${path}.facade.${s}`)
+      const layer = facade(layers[s], `${path}.facade.${s}`, context.version)
       if (layer) facades[s] = layer
     }
     if (Object.keys(facades).length) read.facade = facades
@@ -954,7 +1096,8 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
     // A parapet on a flat roof stands on the roof's top, above any platform: it may be as high as a roof of its level.
     const levelHeight = levels.find((l) => l.id === f.levelId)!.height
     // v19: the fences are read from v15 only.
-    const kind: RailingKind = oneOf(f.kind, version >= 15 ? RAILING_KINDS : RAILING_KINDS_V14, `${path}.kind`)
+    // v36: a screen is read from v22 only.
+    const kind: RailingKind = oneOf(f.kind, version >= 22 ? RAILING_KINDS_V22 : version >= 15 ? RAILING_KINDS : RAILING_KINDS_V14, `${path}.kind`)
     const read: Railing = {
       id: key,
       levelId: f.levelId,
@@ -964,6 +1107,8 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
       height: Math.min(railingMax(kind), Math.max(RAILING_MIN, number(f.height, `${path}.height`))),
       finish: finish(f.finish, TRIM_FINISH_KINDS, `${path}.finish`),
       ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`, version) }) : {}),
+      // v36 (save v22, SPEC v36 rule 14): a screen's pattern layer, kept on any kind as its glass is; read from v22 only.
+      ...(version >= 22 ? defined({ facade: optional(f.facade, (v) => facade(v, `${path}.facade`, version)) }) : {}),
       // v19: a base past its bound (a parapet pasted onto a lower level, a level lowered under one) is pulled in to it, as
       // the height is; below 0 is still refused.
       ...defined({ base: standing(f.base === undefined ? undefined : Math.min(RAILING_BASE_MAX(levelHeight), number(f.base, `${path}.base`)), `${path}.base`, RAILING_BASE_MAX(levelHeight)) }),
@@ -1190,6 +1335,7 @@ function customColors(value: unknown): string[] {
  * Since v18 (SPEC v23) the site may have a street context; older houses have none.
  * Since v20 (SPEC v25) an opening may be fixed or sliding glass, and a stair may have a going; older ones have neither.
  * Since v21 (SPEC v34) an opening may have a glass unit; older ones have Thin glass.
+ * Since v22 (SPEC v36) a facade layer may be a pattern, and a railing a screen; older ones are neither.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -1215,9 +1361,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 18 &&
     version !== 19 &&
     version !== 20 &&
-    version !== 21
+    version !== 21 &&
+    version !== 22
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 or 21')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 or 22')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1270,7 +1417,8 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    version: 21,
+    // v36 (save v22): pattern facades and screens.
+    version: 22,
     levels: docLevels,
     site: savedSite,
     walls,
