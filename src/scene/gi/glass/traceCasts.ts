@@ -76,7 +76,7 @@ export interface GlassCasts {
   pane: PaneOutputs
   /** glassExit({ p, d, n, glass, depth }): glassMath.glassExit */
   glassExit: WgslCall
-  /** seen({ start, target }): nothing opaque between (glass passes), stopping 5 cm short of the target */
+  /** seen({ start, eye }): nothing opaque between (glass passes), stopping 5 cm short of the eye */
   seen: WgslCall
   /** sunSeen({ point, toSun }): nothing opaque toward the sun */
   sunSeen: WgslCall
@@ -296,8 +296,8 @@ export function glassCasts(views: GlassViews, lamps: Node): GlassCasts {
   `
 
   const seen = wgsl`
-    fn glass_seen( start: vec3f, target: vec3f ) -> bool {
-      let toward = target - start;
+    fn glass_seen( start: vec3f, eye: vec3f ) -> bool {
+      let toward = eye - start;
       let reach = length( toward );
       if ( reach < 0.06 ) {
         return true;

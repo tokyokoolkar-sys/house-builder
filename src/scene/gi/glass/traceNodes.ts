@@ -274,7 +274,7 @@ export function makeGlassOutput(host: GlassHost, layers: TextureLayers): TracedG
               const facesCamera = dot(p.geometric, normalize(cameraPosition.sub(point))).greaterThan(FACING_CAMERA)
               const onScreen = float(0).toVar()
               If(mode.notEqual(GLASS_MODE.traced).and(inFrame).and(facesCamera), () => {
-                const seen = c.seen({ start: point.add(p.geometric.mul(SEEN_LIFT)), target: cameraPosition }).toVar()
+                const seen = c.seen({ start: point.add(p.geometric.mul(SEEN_LIFT)), eye: cameraPosition }).toVar()
                 If(seen, () => {
                   onScreen.assign(1)
                 })
