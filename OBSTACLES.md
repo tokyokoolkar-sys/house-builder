@@ -511,7 +511,8 @@ Measured by me:
 - **Instanced railing panels share one unit.** A railing's glass panels of one size are one InstancedMesh with one unit key, so a per-mesh pane index can't tell panels apart. P1 makes panes consecutive per instance (`paneIndex(mesh) + instanceIndex`), each with its own unit id.
 - **Shaped panes' mesh origin is the opening centre** (`bentGeometry.ts:66`), not the pane centre. Pane centres come from world geometry bounds; `GlassUnitData.z` is relative to the unit centre only.
 - Notes for P4: `GlassClient.frame()` skips frames while DDGI's kernels rebuild (after a surfaces growth), and `attachGlass` doesn't replay `afterEngage` when attached to a system that is already on.
-- How we know: a reviewer read the P0 diff (branch `v35-p0`). Open: both fixes are P1's; checked when P1 reports.
+- How we know: a reviewer read the P0 diff (branch `v35-p0`). Closed: P1 fixed both (instance panes consecutive from `paneIndex`, pane centres from world bounds), with tests.
+
 ## v35 traced glass: what the build ran into (2026-12-15)
 
 - **Storage buffers updated after the first draw never reached a render pipeline.** three r187 uploads a draw's storage buffers only on a full refresh of its render object, which comes every draw only when the material has a Node-valued property. Fix: `markGlass` sets one (`GLASS_REFRESH`). Compute dispatches always refresh, so DDGI's own kernels never needed it.
