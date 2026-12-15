@@ -32,13 +32,16 @@ import {
   type PerspectiveCamera,
   type Texture,
 } from 'three'
-import { storage } from 'three/tsl'
+import { float, renderGroup, storage, uniform } from 'three/tsl'
 import { StorageBufferAttribute, StructTypeNode, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
-import { BYTES_PER_NODE, UINT32_PER_NODE } from 'three-mesh-bvh/src/core/Constants.js'
+import { BYTES_PER_NODE, NOT_INTERSECTED, STOP_TRAVERSAL, UINT32_PER_NODE } from 'three-mesh-bvh/src/core/Constants.js'
 import { ClusteredBVH } from 'three-mesh-bvh/src/webgpu/ClusteredBVH.js'
+import { getRaycastFirstHitFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getRaycastFirstHitFn.js'
 import { getSampleTrianglePointFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getSampleTrianglePointFn.js'
+import { getShapecastFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getShapecastFn.js'
 import { getVertexFn, getVertexPositionFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getVertexFn.js'
+import { rayBoundsDistance } from 'three-mesh-bvh/src/webgpu/shapecastFns/rayShapecastUtils.js'
 import {
   appendBVHData,
   appendBVHSubtree,
@@ -49,7 +52,16 @@ import {
   getSubtreeNodeCount,
   GPU_BYTES_PER_NODE,
 } from 'three-mesh-bvh/src/webgpu/utils/packBVHBufferUtils.js'
-import { BVH_STACK_DEPTH, BVHComputeData, bvhNodeStruct, objectRecordStruct } from 'three-mesh-bvh/webgpu'
+import {
+  BVH_STACK_DEPTH,
+  BVHComputeData,
+  bvhNodeBoundsStruct,
+  bvhNodeStruct,
+  intersectRayTriangle,
+  objectRecordStruct,
+  rayStruct,
+  wgslTagFn,
+} from 'three-mesh-bvh/webgpu'
 import { surfaceAlbedo } from './albedo'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { houseBounds } from '../sky/sunLight'
@@ -68,9 +80,12 @@ import {
 } from './ddgiKernels'
 import { DDGIVolume } from './DDGIVolume'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
-import { giMeshes, meshKinds, meshSignature } from './giSource'
+import { giMeshes, glassPanes, meshKinds, meshSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
-import type { GlassClient } from './glass/contract'
+import { noLayers, unitDataOf, type BVHView, type GlassClient, type GlassHost, type GlassViews, type TextureLayers } from './glass/contract'
+import { HIT_VEC4S, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE_VEC4S, PANE_WORDS, paneBaseOf, SHADING_WORDS, VEC4 } from './glass/layout'
+import { glassSignature, mergeGlass, type GlassProxy } from './glass/proxy'
+import { layerMemory, packShading, writeHitRecord, writePaneRecord } from './glass/records'
 
 /**
  * The blend, by time rather than by frame: each frame a texel keeps h = exp(-dt / tau) of what it had, dt the real time
@@ -261,16 +276,50 @@ export interface DDGIHook {
   readonly lastCompileMs: number
   /** v35: how many times a BVH buffer has grown in place (its storage node kept, the trace not built again) */
   readonly bvhGrowths: number
+  /** v35 traced glass: rebuilds include the glass proxy and the glass buffers (GlassHost.setGlassWanted) */
+  readonly glassWanted: boolean
+  setGlassWanted(on: boolean): void
+  /** v35: the panes in the live proxy (0: none, or glass not wanted), and its triangles */
+  readonly glassPanes: number
+  readonly proxyTriangles: number
+  /** v35: hit records holding their mean colour (a map that cannot be read: the line is 0), and keeping a layer while theirs fills */
+  readonly flatRecords: number
+  readonly heldRecords: number
+  /** v35: how long the last proxy merge took (ms; 0 without glass) */
+  readonly lastProxyMs: number
+  /** v35: what the glass rays bind (null: none live), for harnesses */
+  glassViews(): GlassViews | null
 }
 
 type Range = { start: number; count: number; vertexStart: number; vertexCount: number }
 type PlainMesh = Mesh & { isBatchedMesh?: boolean; isSkinnedMesh?: boolean }
 type StorageKey = 'nodes' | 'objects' | 'geometry'
+/**
+ * v35: the traced glass's buffers, kept as the BVH's are (one node each for the GIBVH's life, grown in place): the glass
+ * rays' object records (the proxy visible), the hit and pane records (written by DDGISystem), the shading buffer.
+ */
+type GlassKey = 'glassObjects' | 'glassData' | 'shading'
+type KeptKey = StorageKey | GlassKey
 
 const STORAGE_KEYS: StorageKey[] = ['nodes', 'objects', 'geometry']
+const GLASS_KEYS: GlassKey[] = ['glassObjects', 'glassData', 'shading']
 /** each buffer as the library declares it (BVHComputeData.update), so the kept ones read the same in WGSL */
-const STORAGE_TYPES: Record<StorageKey, unknown> = { nodes: bvhNodeStruct, objects: objectRecordStruct, geometry: 'uint' }
-const STORAGE_NAMES: Record<StorageKey, string> = { nodes: 'bvh_nodes', objects: 'bvh_objects', geometry: 'bvh_geometry' }
+const STORAGE_TYPES: Record<KeptKey, unknown> = {
+  nodes: bvhNodeStruct,
+  objects: objectRecordStruct,
+  geometry: 'uint',
+  glassObjects: objectRecordStruct,
+  glassData: 'vec4',
+  shading: 'uint',
+}
+const STORAGE_NAMES: Record<KeptKey, string> = {
+  nodes: 'bvh_nodes',
+  objects: 'bvh_objects',
+  geometry: 'bvh_geometry',
+  glassObjects: 'glass_objects',
+  glassData: 'glass_data',
+  shading: 'glass_shading',
+}
 
 const isPlainMesh = (mesh: PlainMesh) =>
   mesh.isMesh && !mesh.isBatchedMesh && !mesh.isSkinnedMesh && !mesh.morphTargetInfluences && !mesh.geometry.boundsTree
@@ -284,8 +333,9 @@ const _record = new Matrix4()
 const SUPERSEDED = Symbol('superseded')
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-type BVHRoots = { _roots: ArrayBuffer[]; indirect?: boolean }
-type GeometryData = { index: number; bvh: BVHRoots; range: Range; indexOffset: number; attributesOffset: number }
+type BVHRoots = { _roots: ArrayBuffer[]; indirect?: boolean; geometry: BufferGeometry }
+/** shadingOffset: v35, where the geometry's vertex 0 sits in the shading buffer (vertices), when one is written */
+type GeometryData = { index: number; bvh: BVHRoots; range: Range; indexOffset: number; attributesOffset: number; shadingOffset: number }
 type Subtree = { data: GeometryData; root: number; node: number; size: number; base: number }
 type RecordInfo = { object: Object3D; instanceId: number; compositeId: number; group: number; objectIndex: number }
 
@@ -298,6 +348,73 @@ interface PackedState {
 }
 
 const _inverse = new Matrix4()
+
+/**
+ * v35: the glass proxy's `visible` word in the glass rays' object records (glassObjects): not 0, so the library's TLAS
+ * walk enters it (it tests visible != 0), and not 1, so opaqueAnyHit tells it from every other object without a uniform.
+ * The probes' records (objects) hold 0 there: the two arrays differ in that word only.
+ */
+export const PROXY_VISIBLE = 2
+
+/** objectIndex none (the proxyObject uniform when the live BVH has no glass proxy) */
+const NO_OBJECT = 0xffffffff
+
+/**
+ * The glass rays' any-hit (shadow and visibility rays: design C, E): three-mesh-bvh 0.10.1's raycastAnyHit
+ * (getRaycastAnyHitFn.js) on the glass view, whose transform hook refuses to enter the glass proxy, so glass casts no
+ * shadow and does not hide what is seen through it. Its WGSL helpers have names of their own: a shader holds one
+ * first hit and one any-hit of the library's fixed names at most (P0 gate 2), and this one never meets the GIBVH's.
+ */
+function opaqueAnyHitFn(view: { storage: { objects: unknown }; fns: { getTriangleIndices: unknown; getVertexPosition: unknown } }): unknown {
+  const { objects } = view.storage
+  const { getTriangleIndices, getVertexPosition } = view.fns
+  const scratchRayScalar = float(1.0).toVar('glass_rayScalarOpaque')
+  return getShapecastFn(view, {
+    name: 'glass_RaycastOpaqueAnyHit',
+    shapeStruct: rayStruct,
+    intersectsBoundsFn: wgslTagFn`
+      fn rayIntersectsBoundsOpaque( ray: ${rayStruct}, bounds: ${bvhNodeBoundsStruct} ) -> u32 {
+        let dist = ${rayBoundsDistance}( ray, bounds ) * ${scratchRayScalar};
+        return u32( dist >= 0.0 && ( ray.maxDist <= 0.0 || dist < ray.maxDist ) );
+      }
+    `,
+    intersectRangeFn: wgslTagFn`
+      fn intersectRangeOpaque( ray: ${rayStruct}, offset: u32, count: u32, indexOffset: u32, attributesOffset: u32 ) -> u32 {
+        for ( var ti = offset; ti < offset + count; ti = ti + 1u ) {
+          let indices = ${getTriangleIndices}( ti, indexOffset );
+          let a = ${getVertexPosition}( indices.x, attributesOffset );
+          let b = ${getVertexPosition}( indices.y, attributesOffset );
+          let c = ${getVertexPosition}( indices.z, attributesOffset );
+          let triResult = ${intersectRayTriangle}( ray, a, b, c, 0.0 );
+          if ( triResult.didHit && ( ray.maxDist <= 0.0 || triResult.dist * ${scratchRayScalar} < ray.maxDist ) ) {
+            return ${STOP_TRAVERSAL}u;
+          }
+        }
+        return ${NOT_INTERSECTED}u;
+      }
+    `,
+    transformShapeFn: wgslTagFn`
+      fn transformRayOpaque( ray: ptr<function, ${rayStruct}>, objectIndex: u32 ) -> bool {
+        let record = ${objects}[ objectIndex ];
+        if ( record.visible == ${PROXY_VISIBLE}u ) {
+          return false;
+        }
+        let toLocal = record.inverseMatrixWorld;
+        ray.origin = ( toLocal * vec4f( ray.origin, 1.0 ) ).xyz;
+        ray.direction = ( toLocal * vec4f( ray.direction, 0.0 ) ).xyz;
+        let len = length( ray.direction );
+        ray.direction /= len;
+        ${scratchRayScalar} = 1.0 / len;
+        return true;
+      }
+    `,
+    resetShapeFn: wgslTagFn`
+      fn resetRayScalarOpaque( objectIndex: u32 ) -> void {
+        ${scratchRayScalar} = 1.0;
+      }
+    `,
+  })
+}
 
 /**
  * BVHComputeData for a scene that is edited while it is traced. Three changes from the library:
@@ -315,10 +432,15 @@ const _inverse = new Matrix4()
  *   nodes made (a new node does mean a new kernel), `growths` the times a kept buffer grew.
  * - only the meshes giMeshes chose are traced: the library packs a mesh's children with it, so any child it was not
  *   given is written as hidden (see writeObjectRecord).
+ * - v35 traced glass (design A3): `extra` objects (the glass proxy) are packed with the others but hidden from the probes;
+ *   while `shading` is set an update also writes the glass rays' records (glassObjects: the same records with the extra
+ *   objects' visible word PROXY_VISIBLE) and the shading buffer (records.ts packShading, one entry per packed vertex),
+ *   kept like the BVH's own buffers. An update without `shading` frees them. glassView() is the glass rays' BVH: the
+ *   same nodes and geometry with the glass records, with its own first hit and opaqueAnyHit.
  */
 export class GIBVH extends BVHComputeData {
   private readonly built = new WeakMap<BufferGeometry, { bvh: MeshBVH; version: string }>()
-  private readonly kept: Partial<Record<StorageKey, { attribute: StorageBufferAttribute; node: { value: StorageBufferAttribute } }>> = {}
+  private readonly kept: Partial<Record<KeptKey, { attribute: StorageBufferAttribute; node: { value: StorageBufferAttribute } }>> = {}
   allowed = new Set<Object3D>()
   generation = 0
   /** how many times a kept buffer has grown (its node kept, its value swapped) */
@@ -327,6 +449,13 @@ export class GIBVH extends BVHComputeData {
   ready = false
   /** the longest the last update ran without yielding (ms) */
   longestSlice = 0
+  /** v35: objects packed but hidden from the probes (the glass proxy): visible in the glass records only */
+  extra: Object3D[] = []
+  /** v35: the next update writes the glass records and the shading buffer (traced glass wanted); unset, frees them */
+  shading = false
+  /** v35: the extra object's index in the last update (NO_OBJECT: none) */
+  proxyObject = NO_OBJECT
+  private glassView: BVHView | null = null
   private recordLength = 0
   private views: { buffer: ArrayBuffer; f32: Float32Array; u32: Uint32Array } | null = null
 
@@ -457,7 +586,7 @@ export class GIBVH extends BVHComputeData {
       const objectRange = entry.range
       let data = bvhInfoOf.get(primBvh)
       if (!data) {
-        data = { index: bvhInfo.length, bvh: primBvh, range: objectRange, indexOffset: 0, attributesOffset: 0 }
+        data = { index: bvhInfo.length, bvh: primBvh, range: objectRange, indexOffset: 0, attributesOffset: 0, shadingOffset: 0 }
         indexBufferLength += objectRange.count
         attributesBufferLength += objectRange.vertexCount
         bvhInfo.push(data)
@@ -485,10 +614,13 @@ export class GIBVH extends BVHComputeData {
     }
     await pause()
 
-    // 4. The geometry buffer: every geometry's index data, then its vertex attributes.
+    // 4. The geometry buffer: every geometry's index data, then its vertex attributes. v35: with `shading`, the shading
+    // buffer too, each geometry's vertices in the order they are packed here.
     const attributeLayout = getAttributeLayout(this.attributes)
     const geometryBuffer = new Uint32Array(Math.max(indexBufferLength + attributesBufferLength * attributeLayout.stride, 2))
+    const shadingBuffer = this.shading ? new Uint32Array(Math.max(attributesBufferLength, 2) * SHADING_WORDS) : null
     let geometryWriteOffset = 0
+    let shadingWriteOffset = 0
     for (const info of bvhInfo) {
       const attributesLength = info.range.vertexCount * attributeLayout.stride
       info.indexOffset = geometryWriteOffset
@@ -497,6 +629,11 @@ export class GIBVH extends BVHComputeData {
       appendIndexData(info.bvh, info.range, 0, info.indexOffset, geometryBuffer)
       appendGeometryData(info.bvh, info.range, 0, attributesBuffer, attributeLayout, this)
       geometryWriteOffset += info.range.count + attributesLength
+      if (shadingBuffer) {
+        info.shadingOffset = shadingWriteOffset
+        packShading(shadingBuffer, shadingWriteOffset, info.bvh.geometry, info.range)
+        shadingWriteOffset += info.range.vertexCount
+      }
       await pause()
     }
 
@@ -532,6 +669,21 @@ export class GIBVH extends BVHComputeData {
     this.keep('nodes', new Uint32Array(bvhNodesBuffer))
     this.keep('objects', new Uint32Array(transformArrayBuffer))
     this.keep('geometry', geometryBuffer)
+    // v35: the glass rays' records are the probes' with the extra objects shown (PROXY_VISIBLE), and nothing else.
+    this.proxyObject = NO_OBJECT
+    if (shadingBuffer) {
+      const glassRecords = new Uint32Array(transformArrayBuffer.slice(0))
+      const extra = new Set(this.extra)
+      transformMap.forEach(({ object, objectIndex }) => {
+        if (!extra.has(object)) return
+        glassRecords[objectIndex * this.recordLength + OBJECT_VISIBLE_WORD] = PROXY_VISIBLE
+        if (this.proxyObject === NO_OBJECT) this.proxyObject = objectIndex
+      })
+      this.keep('glassObjects', glassRecords)
+      this.keep('shading', shadingBuffer)
+    } else {
+      this.dropGlass()
+    }
     if (!this.ready || this.attributeLayout?.stride !== attributeLayout.stride) {
       // The vertex readers depend only on the layout, which stays the same: made once, as the kernel binds them.
       const structs = this.structs as unknown as Record<string, unknown>
@@ -550,15 +702,17 @@ export class GIBVH extends BVHComputeData {
    * New packed data for `key` copied into the kept buffer, which the storage member uses. The member's node is made
    * once; a buffer that no longer fits is replaced by a larger one set as the same node's value (see the class comment).
    */
-  private keep(key: StorageKey, data: Uint32Array) {
+  keep(key: KeptKey, data: Uint32Array) {
     let kept = this.kept[key]
     const fresh = () => new StorageBufferAttribute(new Uint32Array(Math.ceil(data.length * HEADROOM)), 1)
+    const own = (STORAGE_KEYS as KeptKey[]).includes(key)
     if (!kept) {
       const attribute = fresh()
       const node = storage(attribute, STORAGE_TYPES[key] as never, 0).toReadOnly().setName(STORAGE_NAMES[key]) as unknown as { value: StorageBufferAttribute }
       kept = { attribute, node }
       this.kept[key] = kept
-      this.generation++
+      // The glass buffers are bound by the traced glass's shaders only: the probes' trace kernel is not built again.
+      if (own) this.generation++
     } else if (kept.attribute.array.length < data.length) {
       const old = kept.attribute
       kept.attribute = fresh()
@@ -571,13 +725,51 @@ export class GIBVH extends BVHComputeData {
     // through offsets the new data holds.
     ;(kept.attribute.array as Uint32Array).set(data)
     kept.attribute.needsUpdate = true
-    ;(this.storage as unknown as Record<StorageKey, unknown>)[key] = kept.node
+    if (own) (this.storage as unknown as Record<StorageKey, unknown>)[key as StorageKey] = kept.node
+  }
+
+  /** v35: a kept buffer's storage node (the same one for the GIBVH's life once made), or null before it is. */
+  keptNode(key: KeptKey): { value: StorageBufferAttribute } | null {
+    return this.kept[key]?.node ?? null
+  }
+
+  /** v35: where the object's geometry's vertex 0 sits in the shading buffer (vertices), as the last update packed it. */
+  shadingOffsetOf(objectIndex: number): number {
+    return (this as unknown as PackedState)._packedObjects[objectIndex]?.data?.shadingOffset ?? 0
+  }
+
+  /**
+   * v35: the glass rays' BVH (design A3): the nodes and geometry of this one with the glass records (glassObjects, the
+   * proxy visible), its first hit and opaqueAnyHit, and the vertex readers the hit shading needs. Made once per GIBVH
+   * (its nodes are), so the same object while the glass buffers live; null while there are none.
+   */
+  glassViewOf(): BVHView | null {
+    const objects = this.kept.glassObjects?.node
+    if (!objects) return null
+    if (!this.glassView) {
+      const fns = { getTriangleIndices: this.fns.getTriangleIndices, getVertexPosition: this.fns.getVertexPosition, getVertex: this.fns.getVertex }
+      const storage = { nodes: this.storage.nodes, geometry: this.storage.geometry, objects }
+      const view = { storage, fns, getShapecastFn: (options: Record<string, unknown>) => getShapecastFn(view, options) }
+      this.glassView = { storage: view.storage, fns: { ...fns, raycastFirstHit: getRaycastFirstHitFn(view), opaqueAnyHit: opaqueAnyHitFn(view) } }
+    }
+    return this.glassView
+  }
+
+  /** v35: the glass buffers freed (traced glass no longer wanted); made again, with new nodes, when it is. */
+  dropGlass() {
+    for (const key of GLASS_KEYS) {
+      this.kept[key]?.attribute.dispose()
+      delete this.kept[key]
+    }
+    this.glassView = null
+    this.proxyObject = NO_OBJECT
   }
 
   /** Frees the kept buffers (the storage members point at them, so the library's dispose reaches them). */
   override dispose() {
     super.dispose()
     for (const key of STORAGE_KEYS) delete this.kept[key]
+    this.dropGlass()
     this.ready = false
   }
 
@@ -849,7 +1041,7 @@ const nextFrame = (callback: () => void) => {
   else setTimeout(callback, 16)
 }
 
-export class DDGISystem {
+export class DDGISystem implements GlassHost {
   readonly uniforms: VolumeUniforms = volumeUniforms()
   readonly maps = new ProbeMaps()
   readonly volume = new DDGIVolume(this.maps, this.uniforms)
@@ -963,6 +1155,24 @@ export class DDGISystem {
   private copies: { meshes: Object3D[]; materials: Material[] } | null = null
   /** v35: the traced glass, called at fixed points (GlassClient in glass/contract.ts) */
   private glass: GlassClient | null = null
+  /** v35: traced glass wanted: rebuilds include the glass proxy, the shading buffer and the glass records */
+  private glassWanted = false
+  /** v35: the giMeshes half of the signature the live BVH was built from (a change only of glass leaves it) */
+  private giSignature = ''
+  /** v35: the pictures of the maps as texture layers (P2), for the hit records */
+  private layers: TextureLayers = noLayers
+  private readonly layerMemory = layerMemory()
+  /** v35: the glass as the live BVH has it: built with glass wanted, its proxy (null in a scene without glass) */
+  private liveGlass: { proxy: GlassProxy | null; hitCapacity: number; paneCapacity: number; records: Float32Array } | null = null
+  /** v35: paneKey to its mesh's first pane index in the live proxy */
+  private livePanes = new Map<string, number>()
+  private glassViews: GlassViews | null = null
+  private glassUniforms: Pick<GlassViews, 'proxyObject' | 'paneBase'> | null = null
+  /** v35: hit records that hold their mean colour (a picture that cannot be read), and that keep a layer while theirs fills */
+  flatRecords = 0
+  heldRecords = 0
+  /** v35: how long the last proxy merge took (ms) */
+  lastProxyMs = 0
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -977,9 +1187,117 @@ export class DDGISystem {
    * v35: the traced glass this system calls from now on (null: none). The client's frame() runs each traced frame after
    * the switch step, beforeLeave() when turning off (before probeShare 0, in the same call), afterEngage() when the
    * switch reaches 'on', dispose() when this system is freed. Attaching does not free a client attached before.
+   * `layers` (P2's textureLayers) give the hit records their maps' layers; the records are written again at every
+   * scene check, so a layer that lands reaches them within CHECK_MS. A client attached while Bounced light is already
+   * on is not told afterEngage (it reads `engaged`).
    */
-  attachGlass(client: GlassClient | null) {
+  attachGlass(client: GlassClient | null, layers: TextureLayers = noLayers) {
     this.glass = client
+    this.layers = layers
+  }
+
+  /** GlassHost: DDGI's lamp buffer as the trace has it this frame (8 floats a lamp, lampCount of them lit). */
+  get lampData(): Float32Array {
+    return this.lamps.array as Float32Array
+  }
+
+  /**
+   * GlassHost (design A6): from the next rebuild the BVH holds the glass proxy and the glass buffers (an incremental
+   * rebuild if one is live: a change of glass only, which resets no probes), or no longer does. While Bounced light is
+   * off nothing is built; its first build then includes them.
+   */
+  setGlassWanted(on: boolean) {
+    if (on === this.glassWanted) return
+    this.glassWanted = on
+    // Seen at the next frame's check rather than up to CHECK_MS later.
+    this.lastCheck = -Infinity
+  }
+
+  /**
+   * GlassHost: what the glass rays bind, while the live BVH was built with glass wanted (its proxy holds every pane; a
+   * scene without glass has none, and proxyObject is then 0xffffffff); null otherwise. The same object while the glass
+   * buffers live (their nodes stay, grown in place); a new one once they are made again (wanted again after a rebuild
+   * without, or a new BVH after a failed build), which a shader built on the old one must follow.
+   */
+  views(): GlassViews | null {
+    const bvh = this.bvh
+    if (!bvh?.ready || !this.liveGlass) return null
+    const glass = bvh.glassViewOf()
+    const glassData = bvh.keptNode('glassData')
+    const shading = bvh.keptNode('shading')
+    if (!glass || !glassData || !shading) return null
+    if (this.glassViews?.glass !== glass) {
+      this.glassViews = {
+        glass,
+        ...this.glassUniformsOf(),
+        glassData: glassData as unknown as GlassViews['glassData'],
+        shading: shading as unknown as GlassViews['shading'],
+      }
+    }
+    return this.glassViews
+  }
+
+  /** The glass views' uniforms, made once (when glass is first wanted) and set where the records are written. */
+  private glassUniformsOf(): Pick<GlassViews, 'proxyObject' | 'paneBase'> {
+    this.glassUniforms ??= { proxyObject: uniform(NO_OBJECT, 'uint').setGroup(renderGroup), paneBase: uniform(0, 'uint').setGroup(renderGroup) }
+    return this.glassUniforms
+  }
+
+  /**
+   * GlassHost: the first pane index in the live proxy of the mesh's paneKey (unitDataOf), one Map lookup; an instanced
+   * mesh's instance i is that plus i. -1 without unit data or for a paneKey the live proxy does not have.
+   */
+  paneIndex(mesh: Object3D): number {
+    const key = unitDataOf(mesh)?.paneKey
+    return key === undefined ? -1 : (this.livePanes.get(key) ?? -1)
+  }
+
+  /**
+   * GlassHost: these meshes' render data made again on the switch's queue, SWITCH_BATCH a frame (hidden ones at once);
+   * at once while Bounced light is off, when there are no traced frames to do it in.
+   */
+  queueRefresh(meshes: Iterable<Mesh>) {
+    const set = new Set(meshes)
+    if (this.phase === 'off') {
+      for (const mesh of set) refreshMesh(mesh)
+      return
+    }
+    this.lineUp(set)
+  }
+
+  /**
+   * GlassHost: runs `task` once no other compile ahead is running (DDGI's own, or an earlier task), and holds DDGI's back
+   * while it runs: two at once would share the renderer's compile state. Settles as the task does.
+   */
+  async runCompile(task: () => Promise<void>): Promise<void> {
+    while (this.compiling) await (this.compileRun ?? nextTask())
+    if (this.disposed) return
+    this.compiling = true
+    const run = Promise.resolve().then(task)
+    const settled = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.compileRun = settled
+    try {
+      await run
+    } finally {
+      if (this.compileRun === settled) this.compileRun = null
+      this.compiling = false
+    }
+  }
+
+  /**
+   * GlassHost: one compile of `root` through `proxy` as the compile ahead does it (the scene's environment, fog and
+   * lights in three's order, the effects' target, a camera framing the house). Nothing without a camera or three's
+   * compile. Run it inside runCompile.
+   */
+  async compileInto(root: Object3D, proxy: Scene): Promise<void> {
+    const camera = this.sources.camera()
+    const renderer = this.renderer as unknown as Partial<CompilingRenderer>
+    if (!camera || typeof renderer.compileAsync !== 'function' || this.disposed) return
+    this.ensureCompileTarget()
+    await this.compileThrough(renderer as CompilingRenderer, root, framingCamera(camera, this.sources.content()), proxy, this.sceneLights())
   }
 
   /** The house, the camera and the input state to follow from now on (a remount hands its own). */
@@ -1380,6 +1698,8 @@ export class DDGISystem {
     // with the marks gone, before the switch lines them all up again.
     if (this.phase === 'warming' && this.refreshing.length > 0) this.refreshBatch()
     if (this.engaged) this.quietFills()
+    // v35: the traced glass's refreshes (queueRefresh), a batch a frame once Bounced light is on.
+    if (this.phase === 'on' && this.refreshing.length > 0) this.refreshBatch()
     const now = performance.now()
     const dt = this.frameTime(now)
     if (now - this.lastCheck >= CHECK_MS) {
@@ -1481,13 +1801,7 @@ export class DDGISystem {
   private async compileAhead(camera: Camera, current: () => boolean) {
     const renderer = this.renderer as unknown as CompilingRenderer
     this.proxies ??= { v28: new Scene(), probes: new Scene() }
-    if (!this.compileTarget) {
-      // The target the house is drawn into (EffectsGPU's scene pass): half float, four samples, a depth texture. Its
-      // formats are part of each pipeline's key, so pipelines compiled for it are the ones the frames use.
-      const target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 })
-      target.depthTexture = new DepthTexture(1, 1)
-      this.compileTarget = target
-    }
+    this.ensureCompileTarget()
     const view = framingCamera(camera, this.sources.content())
     this.releaseCopies()
     const marked = new Map<Material, Material>()
@@ -1524,9 +1838,20 @@ export class DDGISystem {
     this.copies = { meshes: [...v28.children, ...probes.children], materials: [...marked.values()] }
     const lights = this.sceneLights()
     // The proxy adds the scene's lights, in the order three drew them, after the copies (which have none).
-    await this.compileInto(renderer, v28, view, this.proxies.v28, lights)
+    await this.compileThrough(renderer, v28, view, this.proxies.v28, lights)
     if (!current()) return
-    await this.compileInto(renderer, probes, view, this.proxies.probes, lights)
+    await this.compileThrough(renderer, probes, view, this.proxies.probes, lights)
+  }
+
+  /**
+   * The target the house is drawn into (EffectsGPU's scene pass): half float, four samples, a depth texture. Its formats
+   * are part of each pipeline's key, so pipelines compiled for it are the ones the frames use.
+   */
+  private ensureCompileTarget() {
+    if (this.compileTarget) return
+    const target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 })
+    target.depthTexture = new DepthTexture(1, 1)
+    this.compileTarget = target
   }
 
   /** The compile's copies: freeing them lets three free what it made for them. */
@@ -1538,7 +1863,7 @@ export class DDGISystem {
   }
 
   /** One compile of `root` through `proxy`, with `lights` after any found under root (see compileAhead). */
-  private async compileInto(renderer: CompilingRenderer, root: Object3D, view: Camera, proxy: Scene, lights: Light[]) {
+  private async compileThrough(renderer: CompilingRenderer, root: Object3D, view: Camera, proxy: Scene, lights: Light[]) {
     const { scene } = this
     proxy.environment = scene.environment
     proxy.environmentIntensity = scene.environmentIntensity
@@ -1598,6 +1923,7 @@ export class DDGISystem {
     this.disposeKernels()
     this.bvh?.dispose()
     this.bvh = null
+    this.goLive(null, null, false)
     // Each buffer's dispose is what frees it on the GPU (three listens for the event).
     this.surfaces?.dispose()
     this.surfaces = null
@@ -1768,10 +2094,15 @@ export class DDGISystem {
     // the same matrices, about 0.3 ms for the 40-room house.
     if (this.scene.matrixWorldAutoUpdate) this.scene.updateMatrixWorld()
     const meshes = giMeshes(this.scene)
-    const signature = meshSignature(meshes)
+    // v35: with traced glass wanted, the glass panes are a second half of the signature, kept apart: a change of glass
+    // only rebuilds without resetting the probes (see rebuild).
+    const panes = this.glassWanted ? glassPanes(this.scene) : null
+    const giSignature = meshSignature(meshes)
+    const signature = panes ? `${giSignature}|${glassSignature(panes)}` : giSignature
     if (signature === this.signature) {
       this.pending = null
       this.refreshSurfaces()
+      this.refreshGlass()
       return
     }
     if (this.pending?.signature !== signature) {
@@ -1788,7 +2119,7 @@ export class DDGISystem {
     }
     this.pending = null
     this.signature = signature
-    void this.rebuild(meshes)
+    void this.rebuild(meshes, panes, giSignature)
   }
 
   /**
@@ -1823,15 +2154,19 @@ export class DDGISystem {
    * The BVH and the surfaces again for the current meshes, and the probes moved if the house's bounds did. The new
    * layout is applied only when the new BVH is swapped in: frames during the build go on tracing the old BVH, which
    * belongs to the old probe positions (and the fresh write a move needs is kept for the new data).
+   * v35 (design A4): with `panes` (traced glass wanted) the glass proxy is merged and packed as an extra object, and the
+   * glass records go live with the BVH. When the traced meshes are the same as at the last build (`giSignature`: a
+   * change of glass only, or traced glass switched), the probes keep their light: no reset and no new layout.
    */
-  private async rebuild(meshes: Mesh[]) {
+  private async rebuild(meshes: Mesh[], panes: Mesh[] | null = null, giSignature = meshSignature(meshes)) {
     this.building = true
     const start = performance.now()
     try {
+      const traced = giSignature !== this.giSignature
       const root = this.sources.content()
       // The house's bounds (the content, without the scenery); the whole scene would include the sky box.
-      const layout = probeLayout(root ? houseBounds(root) : new Box3())
-      const region = this.changedRegion(meshes)
+      const layout = traced ? probeLayout(root ? houseBounds(root) : new Box3()) : this.layout
+      const region = traced ? this.changedRegion(meshes) : null
       this.giMeshCount = meshes.length
       this.traced = meshes
       if (meshes.length === 0) {
@@ -1839,37 +2174,116 @@ export class DDGISystem {
         this.disposeTrace()
         this.bvh?.dispose()
         this.bvh = null
+        this.goLive(null, null, false)
+        this.giSignature = giSignature
         if (!sameLayout(layout, this.layout)) this.applyLayout(layout)
         return
       }
+      // The merge is a slice of its own (a few ms for a few hundred panes).
+      const mergeStart = performance.now()
+      const proxy = panes ? mergeGlass(panes) : null
+      this.lastProxyMs = panes ? performance.now() - mergeStart : 0
+      if (panes) await nextTask()
+      if (this.disposed) return
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
-      bvh.objects = meshes
+      bvh.objects = proxy ? [...meshes, proxy.mesh] : meshes
+      bvh.extra = proxy ? [proxy.mesh] : []
+      bvh.shading = panes !== null
       bvh.allowed = new Set(meshes)
       const done = await bvh.refresh()
       // Superseded: dispose (an unmount) bumped the update id, or the BVH was replaced. Nothing to write or report.
       if (!done || this.disposed || this.bvh !== bvh) return
-      // In the same task as the update's last step, so a frame never traces the new BVH with the old surfaces or the
-      // old probe positions.
+      // In the same task as the update's last step, so a frame never traces the new BVH with the old surfaces, the old
+      // probe positions or (v35) the old glass records and pane indices.
       const surfacesStart = performance.now()
       this.writeSurfaces(bvh)
+      this.goLive(bvh, proxy, panes !== null)
       const moved = !sameLayout(layout, this.layout)
       if (moved) this.applyLayout(layout)
-      this.lastBvhBlockMs = bvh.longestSlice + (performance.now() - surfacesStart)
+      this.lastBvhBlockMs = Math.max(this.lastProxyMs, bvh.longestSlice + (performance.now() - surfacesStart))
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
-      this.reset(moved ? EVERYWHERE : region)
+      this.giSignature = giSignature
+      if (region) this.reset(moved ? EVERYWHERE : region)
     } catch (error) {
       if (this.disposed) return
       this.fail(error)
       this.disposeTrace()
       this.bvh?.dispose()
       this.bvh = null
+      this.goLive(null, null, false)
       // Built again from scratch next time, the whole volume taking the quick blend.
       this.records = new Map()
+      this.giSignature = ''
     } finally {
       this.building = false
     }
+  }
+
+  /**
+   * v35: the glass as the BVH just built has it, live in the same task as its buffers: the hit and pane records, the
+   * paneKey map and the glass views' uniforms. Without glass wanted (or without a BVH) none of it, and views() is null.
+   */
+  private goLive(bvh: GIBVH | null, proxy: GlassProxy | null, wanted: boolean) {
+    if (!bvh || !wanted) {
+      this.liveGlass = null
+      this.livePanes = new Map()
+      this.glassViews = null
+      this.flatRecords = 0
+      this.heldRecords = 0
+      return
+    }
+    const before = this.liveGlass
+    this.liveGlass = { proxy, hitCapacity: before?.hitCapacity ?? 0, paneCapacity: before?.paneCapacity ?? 0, records: before?.records ?? new Float32Array(0) }
+    this.livePanes = proxy?.paneIndex ?? new Map()
+    this.writeGlassRecords(bvh, true)
+    this.glassUniformsOf().proxyObject.value = bvh.proxyObject
+  }
+
+  /**
+   * v35: every BVH object's hit record and every pane's pane record (records.ts) into glassData (layout.ts: hit records
+   * from vec4 0, pane records from paneBase), each region with headroom; uploaded when `force`d or when they differ from
+   * what is live (a repaint, a map's layer landing). Counts the flat and held records.
+   */
+  private writeGlassRecords(bvh: GIBVH, force: boolean) {
+    const live = this.liveGlass
+    if (!live) return
+    const infos = bvh.getAllObjectInfo()
+    const panes = live.proxy?.panes ?? []
+    let { hitCapacity, paneCapacity } = live
+    if (hitCapacity < infos.length) hitCapacity = Math.ceil(Math.max(infos.length, 2) * HEADROOM)
+    if (paneCapacity < panes.length) paneCapacity = Math.ceil(Math.max(panes.length, 2) * HEADROOM)
+    if (paneCapacity === 0) paneCapacity = 2
+    const records = new Float32Array((hitCapacity * HIT_VEC4S + paneCapacity * PANE_VEC4S) * VEC4)
+    const proxyMesh = live.proxy?.mesh ?? null
+    let flat = 0
+    let held = 0
+    for (const info of infos) {
+      const { object, instanceId: instance, group, objectIndex } = info
+      const hit = { object, instance, group, shadingOffset: bvh.shadingOffsetOf(objectIndex), proxy: object === proxyMesh }
+      const outcome = writeHitRecord(records, objectIndex * HIT_WORDS, hit, this.layers, this.layerMemory)
+      if (outcome === 'flat') flat++
+      else if (outcome === 'held') held++
+    }
+    const paneBase = paneBaseOf(hitCapacity)
+    panes.forEach((pane, i) => writePaneRecord(records, paneBase * VEC4 + i * PANE_WORDS, pane))
+    this.flatRecords = flat
+    this.heldRecords = held
+    const same = !force && records.length === live.records.length && records.every((value, i) => Object.is(value, live.records[i]))
+    if (same) return
+    live.records = records
+    live.hitCapacity = hitCapacity
+    live.paneCapacity = paneCapacity
+    bvh.keep('glassData', new Uint32Array(records.buffer))
+    this.glassUniformsOf().paneBase.value = paneBase
+  }
+
+  /** v35: the glass records written again at a check that found the scene the same (repaints, layers landing). */
+  private refreshGlass() {
+    const { bvh } = this
+    if (!bvh?.ready || !this.liveGlass) return
+    this.writeGlassRecords(bvh, false)
   }
 
   /** Every BVH object's surface into the kept buffer, grown (and the trace built again) when they no longer fit. */
@@ -2091,6 +2505,26 @@ export class DDGISystem {
       get bvhGrowths() {
         return system.bvh?.growths ?? 0
       },
+      get glassWanted() {
+        return system.glassWanted
+      },
+      setGlassWanted: (on) => system.setGlassWanted(on),
+      get glassPanes() {
+        return system.liveGlass?.proxy?.panes.length ?? 0
+      },
+      get proxyTriangles() {
+        return (system.liveGlass?.proxy?.mesh.geometry.index?.count ?? 0) / 3
+      },
+      get flatRecords() {
+        return system.flatRecords
+      },
+      get heldRecords() {
+        return system.heldRecords
+      },
+      get lastProxyMs() {
+        return system.lastProxyMs
+      },
+      glassViews: () => system.views(),
     }
   }
 }

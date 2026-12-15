@@ -1,9 +1,14 @@
 // The dev hook (window.__ddgi) takes only usable numbers: a NaN, an infinity, zero or a negative is ignored (a sky
 // intensity of 0 is allowed).
-import { Box3, BoxGeometry, Mesh, MeshStandardMaterial, PointLight, Scene, Vector3 } from 'three'
+import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, PointLight, Scene, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_GLASS } from '../../core/constants'
+import { glassMaterial } from '../../features/glass/glassMaterial'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
-import { DDGISystem, GIBVH } from './ddgiSystem'
+import { DDGISystem, GIBVH, PROXY_VISIBLE } from './ddgiSystem'
+import { giMeshes, glassPanes, meshSignature } from './giSource'
+import { HIT, HIT_FLAGS, HIT_WORDS, OBJECT_VISIBLE_WORD, paneBaseOf, SHADING, SHADING_WORDS } from './glass/layout'
+import { onePaneUnit, unitUserData } from './glass/unitData'
 
 const stubRenderer = () => ({ library: { materialNodes: new Map() }, compute() {} })
 
@@ -321,5 +326,243 @@ describe('the traced glass client (v35)', () => {
     expect(calls).toEqual(['beforeLeave:false'])
     system.dispose()
     expect(calls).toEqual(['beforeLeave:false', 'dispose'])
+  })
+})
+
+describe('the traced glass in the BVH (v35 P1, design A)', () => {
+  type Kept = { attribute: { array: Uint32Array }; node: { value: { array: Uint32Array } } }
+  type Inner = {
+    rebuild(meshes: Mesh[], panes: Mesh[] | null, giSignature?: string): Promise<void>
+    bvh: GIBVH | null
+    fastRegion: Box3
+    layout: unknown
+    phase: string
+    refreshGlass(): void
+  }
+  const inner = (system: DDGISystem) => system as unknown as Inner
+  const clear = glassMaterial(DEFAULT_GLASS)
+
+  function wall(x: number, material = new MeshStandardMaterial()) {
+    const mesh = new Mesh(new BoxGeometry(1, 2, 0.2), material)
+    mesh.position.set(x, 1, 0)
+    mesh.castShadow = true
+    return mesh
+  }
+  function pane(key: string, x: number) {
+    const mesh = new Mesh(new BoxGeometry(0.8, 1, 0.01), clear)
+    mesh.position.set(x, 1, 0.5)
+    mesh.userData = unitUserData(onePaneUnit(key, 0.01))
+    return mesh
+  }
+  function house(walls = 3, panes = 2) {
+    const scene = new Scene()
+    const root = new Group()
+    scene.add(root)
+    for (let i = 0; i < walls; i++) root.add(wall(i * 2))
+    for (let i = 0; i < panes; i++) root.add(pane(`p${i}`, i * 2))
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => root })
+    const build = async (glass: boolean) => {
+      scene.updateMatrixWorld(true)
+      const meshes = giMeshes(scene)
+      await inner(system).rebuild(meshes, glass ? glassPanes(scene) : null, meshSignature(meshes))
+    }
+    return { scene, root, system, build }
+  }
+  const kept = (bvh: GIBVH) => (bvh as unknown as { kept: Record<string, Kept | undefined> }).kept
+  const recordLength = (bvh: GIBVH) => (bvh as unknown as { recordLength: number }).recordLength
+
+  it('the first build resets the probes everywhere; a change of glass only (a pane moved, traced glass switched) resets none; a traced mesh moved resets round it', async () => {
+    const { root, system, build } = house()
+    system.setEnabled(true)
+    const resets = system.resets
+    await build(true)
+    expect(system.resets).toBe(resets + 1)
+    expect(inner(system).fastRegion.containsBox(new Box3(new Vector3(-1e8, -1e8, -1e8), new Vector3(1e8, 1e8, 1e8)))).toBe(true)
+    expect(system.hook().glassPanes).toBe(2)
+    const layout = inner(system).layout
+    const builds = system.bvhBuilds
+    root.children[4].position.x += 0.5
+    await build(true)
+    await build(false)
+    expect(system.views()).toBeNull()
+    await build(true)
+    expect(system.views()).not.toBeNull()
+    expect(system.bvhBuilds).toBe(builds + 3)
+    expect(system.resets).toBe(resets + 1)
+    expect(inner(system).layout).toBe(layout)
+    // Inside the house's bounds: the probes stay where they are, and only those round the wall reset.
+    root.children[1].position.x += 0.3
+    // Past the first build's fast window (a reset inside an open one widens its region).
+    ;(system as unknown as { clock: number }).clock = 10
+    await build(true)
+    expect(system.resets).toBe(resets + 2)
+    expect(inner(system).fastRegion.max.x).toBeLessThan(100)
+    system.dispose()
+  })
+
+  it("the probes' and the glass rays' object records differ only in the proxy's visible word (0 against PROXY_VISIBLE)", async () => {
+    const { system, build } = house()
+    await build(true)
+    const bvh = inner(system).bvh!
+    const probes = kept(bvh).objects!.attribute.array
+    const glass = kept(bvh).glassObjects!.attribute.array
+    const length = recordLength(bvh)
+    const objects = bvh.getAllObjectInfo().length
+    // A box is six objects (one per geometry group), the proxy one.
+    expect(objects).toBe(3 * 6 + 1)
+    const differ: number[] = []
+    for (let i = 0; i < objects * length; i++) if (probes[i] !== glass[i]) differ.push(i)
+    expect(bvh.proxyObject).toBe(bvh.getAllObjectInfo().find((info) => bvh.extra.includes(info.object))!.objectIndex)
+    expect(differ).toEqual([bvh.proxyObject * length + OBJECT_VISIBLE_WORD])
+    expect([probes[differ[0]], glass[differ[0]]]).toEqual([0, PROXY_VISIBLE])
+    expect(system.views()!.proxyObject.value).toBe(bvh.proxyObject)
+    // One per BVH buffer: the glass buffers are bound by the glass rays only, and the probes' trace is not built again.
+    expect(bvh.generation).toBe(3)
+    system.dispose()
+  })
+
+  it("every object's shading entries sit at its hit record's offset, in the order its vertices are packed", async () => {
+    const { system, build } = house()
+    await build(true)
+    const bvh = inner(system).bvh!
+    const shading = kept(bvh).shading!.attribute.array
+    const shadingF32 = new Float32Array(shading.buffer)
+    const records = new Uint32Array(kept(bvh).glassData!.attribute.array.buffer)
+    const geometryF32 = new Float32Array(kept(bvh).geometry!.attribute.array.buffer)
+    for (const info of bvh.getAllObjectInfo()) {
+      const offset = bvh.shadingOffsetOf(info.objectIndex)
+      expect(records[info.objectIndex * HIT_WORDS + HIT.shadingOffset]).toBe(offset)
+      const geometry = (info.object as Mesh).geometry
+      const proxy = info.object === bvh.extra[0]
+      expect(records[info.objectIndex * HIT_WORDS + HIT.flags] & HIT_FLAGS.proxy).toBe(proxy ? HIT_FLAGS.proxy : 0)
+      for (let i = 0; i < geometry.attributes.position.count; i++) {
+        const at = (offset + i) * SHADING_WORDS
+        expect(shadingF32[at + SHADING.uvX]).toBe(Math.fround(geometry.attributes.uv.getX(i)))
+        // The geometry buffer's vertex i (position, vec4f) is the same vertex.
+        expect(geometryF32[info.attributesOffset + i * 4]).toBe(Math.fround(geometry.attributes.position.getX(i)))
+        if (proxy) expect(shading[at + SHADING.paneIndex]).toBe(geometry.getAttribute('paneIndex').getX(i))
+      }
+    }
+    system.dispose()
+  })
+
+  it('paneIndex finds a remounted mesh by its paneKey, and gives -1 for a pane not in the live proxy or without unit data', async () => {
+    const { root, system, build } = house()
+    await build(true)
+    const second = root.children[4] as Mesh
+    expect(system.paneIndex(second)).toBe(1)
+    const remounted = pane('p1', 9)
+    expect(system.paneIndex(remounted)).toBe(1)
+    expect(system.paneIndex(pane('new', 0))).toBe(-1)
+    expect(system.paneIndex(new Mesh(new BoxGeometry(), clear))).toBe(-1)
+    await build(false)
+    expect(system.paneIndex(second)).toBe(-1)
+    system.dispose()
+  })
+
+  it('each glass buffer grows in place: the same node and views, a larger attribute, no new trace', async () => {
+    const { root, system, build } = house(2, 2)
+    await build(true)
+    const bvh = inner(system).bvh!
+    const views = system.views()!
+    const keys = ['glassObjects', 'glassData', 'shading'] as const
+    const nodes = keys.map((key) => bvh.keptNode(key))
+    const lengths = keys.map((key) => kept(bvh)[key]!.attribute.array.length)
+    for (let i = 0; i < 40; i++) root.add(wall(10 + i * 2), pane(`more${i}`, 10 + i * 2))
+    await build(true)
+    expect(system.views()).toBe(views)
+    keys.forEach((key, i) => {
+      expect(bvh.keptNode(key)).toBe(nodes[i])
+      expect(kept(bvh)[key]!.attribute.array.length).toBeGreaterThan(lengths[i])
+      expect(nodes[i]!.value).toBe(kept(bvh)[key]!.attribute)
+    })
+    expect(views.paneBase.value).toBe(paneBaseOf(Math.ceil(bvh.getAllObjectInfo().length * 1.5)))
+    expect(bvh.generation).toBe(3)
+    system.dispose()
+  })
+
+  it('glass wanted in a scene without glass adds no object; not wanted, nothing of the glass is made', async () => {
+    const empty = house(3, 0)
+    await empty.build(true)
+    const bvh = inner(empty.system).bvh!
+    expect(bvh.extra).toEqual([])
+    expect(bvh.getAllObjectInfo()).toHaveLength(3 * 6)
+    expect(empty.system.views()!.proxyObject.value).toBe(0xffffffff)
+    expect(empty.system.hook().glassPanes).toBe(0)
+    empty.system.dispose()
+    const off = house()
+    await off.build(false)
+    const plain = inner(off.system).bvh!
+    expect(plain.getAllObjectInfo()).toHaveLength(3 * 6)
+    for (const key of ['glassObjects', 'glassData', 'shading'] as const) expect(plain.keptNode(key)).toBeNull()
+    expect(off.system.views()).toBeNull()
+    off.system.dispose()
+  })
+
+  it('a repaint rewrites the hit records without a rebuild or a reset', async () => {
+    const { root, system, build } = house()
+    await build(true)
+    const bvh = inner(system).bvh!
+    const resets = system.resets
+    const target = root.children[1] as Mesh
+    const index = bvh.getAllObjectInfo().find((info) => info.object === target)!.objectIndex
+    const records = () => new Float32Array(kept(bvh).glassData!.attribute.array.buffer)
+    expect(records()[index * HIT_WORDS]).toBe(1)
+    ;(target.material as MeshStandardMaterial).color.setRGB(0.25, 0.5, 1)
+    inner(system).refreshGlass()
+    expect([...records().slice(index * HIT_WORDS, index * HIT_WORDS + 3)]).toEqual([0.25, 0.5, 1])
+    expect(system.resets).toBe(resets)
+    expect(system.hook().flatRecords).toBe(0)
+    system.dispose()
+  })
+})
+
+describe('the GlassHost (v35 P1)', () => {
+  it("runs compile tasks one at a time, and holds DDGI's own compile back while one runs", async () => {
+    const { system } = hook()
+    const order: string[] = []
+    let release = () => {}
+    const first = system.runCompile(
+      () =>
+        new Promise<void>((resolve) => {
+          order.push('a')
+          release = () => {
+            order.push('a done')
+            resolve()
+          }
+        }),
+    )
+    const second = system.runCompile(async () => {
+      order.push('b')
+    })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(order).toEqual(['a'])
+    expect((system as unknown as { compiling: boolean }).compiling).toBe(true)
+    release()
+    await Promise.all([first, second])
+    expect(order).toEqual(['a', 'a done', 'b'])
+    expect((system as unknown as { compiling: boolean }).compiling).toBe(false)
+    system.dispose()
+  })
+
+  it("makes queued meshes' render data again a batch a frame once on, and at once while off", () => {
+    const scene = new Scene()
+    const meshes = Array.from({ length: 70 }, () => new Mesh(new BoxGeometry()))
+    scene.add(...meshes)
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
+    let refreshed = 0
+    for (const mesh of meshes) mesh.addEventListener('dispose', () => refreshed++)
+    system.queueRefresh(meshes.slice(0, 5))
+    expect(refreshed).toBe(5)
+    system.setEnabled(true)
+    ;(system as unknown as { phase: string }).phase = 'on'
+    refreshed = 0
+    system.queueRefresh(meshes)
+    system.frame()
+    expect(refreshed).toBe(60)
+    system.frame()
+    expect(refreshed).toBe(70)
+    expect(system.lampData).toBe((system as unknown as { lamps: { array: Float32Array } }).lamps.array)
+    system.dispose()
   })
 })
