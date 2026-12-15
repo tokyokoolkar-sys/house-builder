@@ -105,10 +105,11 @@ function makeArray(depth: number, colorSpace: string, filled: number): DataArray
 }
 
 /**
- * The texture layers for the traced glass (design B). `albedo` and `normal` are made with room for the pictures
- * asked for so far (layerCapacity); a picture past it makes a deeper array holding every earlier layer at the same
- * index, and the old one is disposed: readers take `albedo` and `normal` again after each onChange (P3 sets them
- * as its texture nodes' values).
+ * The texture layers for the traced glass (design B). `albedo` and `normal` are made when first read or filled, with
+ * room for the pictures asked for so far (layerCapacity); a picture past it makes a deeper array holding every earlier
+ * layer at the same index, and the old one is disposed. Readers take `albedo` and `normal` again after each onChange
+ * and set them as their texture nodes' values: on a marked material three keeps the pipeline for a deeper array (P2
+ * gate 3). onChange is called after a layer lands and after a picture is found unreadable when drawn.
  */
 export function textureLayers(): TextureLayers {
   const stacks: Record<Slot, Stack> = {
