@@ -4,8 +4,12 @@
 import { PerspectiveCamera, Scene, type Material, type Object3D } from 'three'
 import { WGSLNodeBuilder, type ComputeNode } from 'three/webgpu'
 
+/** the canvas a viewport texture is keyed by */
+const canvasTarget = {}
+
 function shaderRenderer() {
   return {
+    getCanvasTarget: () => canvasTarget,
     backend: {
       capabilities: { getUniformBufferLimit: () => 65536 },
       utils: { getTextureSampleData: () => ({ primarySamples: 1 }) },
@@ -49,7 +53,7 @@ export function fragmentWgsl(object: Object3D & { material: Material }, scene = 
 
 /** The module-scope bindings of a shader by kind: storage buffers, sampled textures, samplers. */
 export function bindingCounts(wgsl: string) {
-  const declarations = wgsl.split('\n').filter((line) => /^\s*var(<[^>]*>)?\s+\w+\s*:/.test(line))
+  const declarations = wgsl.split('\n').filter((line) => /^(@binding\(\s*\d+\s*\)\s*@group\(\s*\d+\s*\)\s*)?var(<[^>]*>)?\s+\w+\s*:/.test(line.trim()))
   const count = (test: RegExp) => declarations.filter((line) => test.test(line)).length
   return {
     storage: count(/var<storage/),
