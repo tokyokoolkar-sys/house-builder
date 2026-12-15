@@ -84,6 +84,8 @@ const SEEN_LIFT = 0.01
 const SCREEN_MARGIN = 2
 /** a hit turned further from the camera than this cosine is shaded (the screen shows its other side, or nothing) */
 const FACING_CAMERA = 0.05
+/** how far past its last point a view-through ray that left the lot below the horizon is projected to the screen (m) */
+const FAR_GROUND = 500
 /** the roughness a crossed traced unit's reflection of the sky is read at */
 const CROSSING_ROUGHNESS = 0.05
 /** as ddgiEnvironment's: the sky's light below which the reflections' occlusion ratio stops */
@@ -256,7 +258,27 @@ export function makeGlassOutput(host: GlassHost, layers: TextureLayers): TracedG
             })
             If(found.equal(PATH.sky), () => {
               // a reflection sees the environment as today's glass reflects it; the view through, at full strength
-              const seenSky = select(reflected, sky(direction, roughness).mul(envIntensity), sky(direction, 0).mul(u.skyIntensity))
+              const seenSky = select(reflected, sky(direction, roughness).mul(envIntensity), sky(direction, 0).mul(u.skyIntensity)).toVar()
+              // The view through, dipping below the horizon, left the BVH's ground (the lot) but not the drawn one (the
+              // far ground planes draw no shadow, so they are not in the BVH): take the screen where the ray's far
+              // point is in the frame, else the horizon's sky, never the environment's lower half.
+              If(reflected.not().and(direction.y.lessThan(0)), () => {
+                const far = exit.add(direction.mul(FAR_GROUND))
+                const farClip = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(far, 1))).toVar()
+                const farNdc = farClip.xy.div(max(abs(farClip.w), 1e-6))
+                screenUv.assign(vec2(farNdc.x.mul(0.5).add(0.5), farNdc.y.mul(-0.5).add(0.5)))
+                const farInFrame = farClip.w
+                  .greaterThan(0)
+                  .and(screenUv.x.greaterThanEqual(margin.x))
+                  .and(screenUv.y.greaterThanEqual(margin.y))
+                  .and(screenUv.x.lessThanEqual(float(1).sub(margin.x)))
+                  .and(screenUv.y.lessThanEqual(float(1).sub(margin.y)))
+                If(mode.notEqual(GLASS_MODE.traced).and(farInFrame), () => {
+                  seenSky.assign(screen.rgb)
+                }).Else(() => {
+                  seenSky.assign(sky(normalize(vec3(direction.x, 0, direction.z)), 0).mul(u.skyIntensity))
+                })
+              })
               light.addAssign(p.thru.mul(select(mode.equal(GLASS_MODE.colours), vec3(0, 0, 1), seenSky)))
             })
             If(found.equal(PATH.hit), () => {
