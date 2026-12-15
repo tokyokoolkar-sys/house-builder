@@ -89,7 +89,8 @@ function WallFacades({ wall }: { wall: Wall }) {
   const layers = useMemo(
     () => SIDES.flatMap((side) => {
       const layer = wall.facade?.[side]
-      return layer ? [{ side, layer, members: facadeMembers(doc, wall, side, cutTop) }] : []
+      // v36: a pattern layer draws nothing yet (track B).
+      return layer && layer.kind !== 'pattern' ? [{ side, layer, members: facadeMembers(doc, wall, side, cutTop) }] : []
     }),
     [doc, wall, cutTop],
   )
