@@ -1161,7 +1161,8 @@ export class DDGISystem implements GlassHost {
   private giSignature = ''
   /** v35: the pictures of the maps as texture layers (P2), for the hit records */
   private layers: TextureLayers = noLayers
-  private readonly layerMemory = layerMemory()
+  /** the layer each record held, kept while a map refills; it belongs to one TextureLayers and goes with it */
+  private layerMemory = layerMemory()
   /** v35: the glass as the live BVH has it: built with glass wanted, its proxy (null in a scene without glass) */
   private liveGlass: { proxy: GlassProxy | null; hitCapacity: number; paneCapacity: number; records: Float32Array } | null = null
   /** v35: paneKey to its mesh's first pane index in the live proxy */
@@ -1193,6 +1194,8 @@ export class DDGISystem implements GlassHost {
    */
   attachGlass(client: GlassClient | null, layers: TextureLayers = noLayers) {
     this.glass = client
+    // A held record keeps its last layer while its map refills: a number from other layers would name another picture.
+    if (layers !== this.layers) this.layerMemory = layerMemory()
     this.layers = layers
   }
 

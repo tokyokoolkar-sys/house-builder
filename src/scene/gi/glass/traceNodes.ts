@@ -276,7 +276,7 @@ export function makeGlassOutput(host: GlassHost, layers: TextureLayers): TracedG
                 If(mode.notEqual(GLASS_MODE.traced).and(farInFrame), () => {
                   seenSky.assign(screen.rgb)
                 }).Else(() => {
-                  seenSky.assign(sky(normalize(vec3(direction.x, 0, direction.z)), 0).mul(u.skyIntensity))
+                  seenSky.assign(sky(normalize(vec3(direction.x, 1e-4, direction.z)), 0).mul(u.skyIntensity))
                 })
               })
               light.addAssign(p.thru.mul(select(mode.equal(GLASS_MODE.colours), vec3(0, 0, 1), seenSky)))

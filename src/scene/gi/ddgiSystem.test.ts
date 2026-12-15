@@ -7,6 +7,7 @@ import { glassMaterial } from '../../features/glass/glassMaterial'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { DDGISystem, GIBVH, PROXY_VISIBLE } from './ddgiSystem'
 import { giMeshes, glassPanes, meshSignature } from './giSource'
+import { noLayers } from './glass/contract'
 import { HIT, HIT_FLAGS, HIT_WORDS, OBJECT_VISIBLE_WORD, paneBaseOf, SHADING, SHADING_WORDS } from './glass/layout'
 import { onePaneUnit, unitUserData } from './glass/unitData'
 
@@ -593,6 +594,20 @@ describe('the GlassHost (v35 P1)', () => {
     system.frame()
     expect(refreshed).toBe(70)
     expect(system.lampData).toBe((system as unknown as { lamps: { array: Float32Array } }).lamps.array)
+    system.dispose()
+  })
+
+  it('forgets the layers its records held when given other texture layers (their numbers name other pictures)', () => {
+    const { system } = hook()
+    const memoryOf = () => (system as unknown as { layerMemory: unknown }).layerMemory
+    const client = { frame() {}, beforeLeave() {}, afterEngage() {}, dispose() {} }
+    const first = { ...noLayers }
+    system.attachGlass(client, first)
+    const memory = memoryOf()
+    system.attachGlass(client, first)
+    expect(memoryOf()).toBe(memory)
+    system.attachGlass(client, { ...noLayers })
+    expect(memoryOf()).not.toBe(memory)
     system.dispose()
   })
 })

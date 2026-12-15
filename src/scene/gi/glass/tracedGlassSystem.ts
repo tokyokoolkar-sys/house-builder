@@ -217,7 +217,8 @@ export class TracedGlassSystem implements GlassClient {
     this.afterCompile(() => this.releaseCopies())
     if (this.freeTimer !== null) clearTimeout(this.freeTimer)
     this.freeTimer = null
-    this.layers?.dispose()
+    const layers = this.layers
+    this.afterCompile(() => layers?.dispose())
     this.layers = null
     this.disposed = true
     this.generation++
@@ -308,8 +309,10 @@ export class TracedGlassSystem implements GlassClient {
 
   /** The output gone: no shader is built for its token again. */
   private dropOutput() {
-    if (this.output && glassOutput.current === this.output) glassOutput.current = null
-    this.output?.dispose()
+    const output = this.output
+    if (output && glassOutput.current === output) glassOutput.current = null
+    // freed once a compile ahead running with it has settled (as DDGI's dispose waits for its own)
+    if (output) this.afterCompile(() => output.dispose())
     this.output = null
     this.outputViews = null
   }
