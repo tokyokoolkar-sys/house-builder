@@ -4,6 +4,7 @@ import type { OpeningSpec, Wall } from '../../core/types'
 import { alongStations, wallLeftNormalAt, wallPointAt, wallTangentAt } from '../walls'
 import { DEFAULT_SITE, openingParts, type OpeningPart, type OpeningSite, type PartMaterial } from './openingModel'
 import { profileMesh } from './profileMesh'
+import type { GlassUnitData } from '../../scene/gi/glass/unitData'
 
 /** A part as triangles in the world's x/z, y relative to the opening's centre. Normals are smooth along the arc. */
 export interface BentPart {
@@ -14,6 +15,8 @@ export interface BentPart {
   uvs: number[]
   indices: number[]
   castShadow: boolean
+  /** v35: a glass part's unit (OpeningPart.unit), marked bent: bent glass is never traced (SPEC v35 rule 2) */
+  unit?: GlassUnitData
 }
 
 type Vec3 = [number, number, number]
@@ -110,7 +113,10 @@ function sweepOutline(wall: Wall, part: OpeningPart, offset: number): BentPart {
  * `offset`, in the order openingParts lists them. On a straight wall they are that opening's boxes to the vertex.
  */
 export function bentOpeningParts(wall: Wall, spec: OpeningSpec, offset: number, site: OpeningSite = DEFAULT_SITE, flip = false): BentPart[] {
-  return openingParts(spec, flip, site).map((part) => sweep(wall, part, offset))
+  return openingParts(spec, flip, site).map((part) => {
+    const bent = sweep(wall, part, offset)
+    return part.unit ? { ...bent, unit: { ...part.unit, bent: true } } : bent
+  })
 }
 
 /** The whole opening as one bent box, frame depth through the wall: what the ghost shades. */

@@ -23,6 +23,7 @@ import {
   voidRuns,
   type Run,
 } from './railing'
+import { onePaneUnit, unitUserData, type GlassUnitData } from '../../scene/gi/glass/unitData'
 
 /** the window's glass (openings/OpeningMeshes); it must not hide what lies behind it. v21: the Classic look's. */
 const glass = new MeshStandardMaterial({
@@ -45,26 +46,30 @@ interface PartProps {
   size: [number, number, number]
   material: MeshStandardMaterial
   pickable: boolean
-  /** v21: a glass panel, whichever look's material it wears: never picked, casts no shadow */
-  pane?: boolean
+  /** v21: a glass panel, whichever look's material it wears: never picked, casts no shadow; v35: and its unit */
+  pane?: GlassUnitData
 }
 
-function Part({ at, turn, bottom, size, material, pickable, pane = false }: PartProps) {
+function Part({ at, turn, bottom, size, material, pickable, pane }: PartProps) {
   // A box of its own size, so that a grain is laid in metres and not stretched with the part; v21: glass upright (glassUVs).
   const [length, height, depth] = size
+  const glass = pane !== undefined
   const geometry = useMemo(() => {
     const box = metricUVs(new BoxGeometry(length, height, depth))
-    return pane ? glassUVs(box) : box
-  }, [length, height, depth, pane])
+    return glass ? glassUVs(box) : box
+  }, [length, height, depth, glass])
   useEffect(() => () => geometry.dispose(), [geometry])
+  const paneKey = pane?.paneKey
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the paneKey stands for the unit
+  const userData = useMemo(() => (pane ? unitUserData(pane) : pickData({ part: 'body' })), [paneKey])
   return (
     <mesh
       geometry={geometry}
       material={material}
-      userData={!pane ? pickData({ part: 'body' }) : undefined}
+      userData={userData}
       position={[at.x, bottom + size[1] / 2, at.z]}
       rotation-y={turn}
-      castShadow={!pane}
+      castShadow={!glass}
       receiveShadow
       raycast={pickable ? Mesh.prototype.raycast : noRaycast}
     />
@@ -77,10 +82,12 @@ interface BarsProps {
   /** the posts and rail */
   steel: MeshStandardMaterial
   pickable: boolean
+  /** v35: whose railing it is (`void:id`, `stair:id`), the start of its panels' unit keys */
+  owner: string
 }
 
 /** The posts, rail and glass along these runs; shared by void and stair railings. */
-function RailingBars({ runs, steel, pickable }: BarsProps) {
+function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
   const { posts, rails, panels } = useMemo(() => railingParts(JSON.parse(runs) as Run[]), [runs])
   // v21: void and stair railings have no glass of their own, so New draws the default glass (SPEC v21 rule R2).
   const pane = siteGlass(glass, DEFAULT_GLASS, useLook())
@@ -93,7 +100,17 @@ function RailingBars({ runs, steel, pickable }: BarsProps) {
         <Part key={`rail-${i}`} at={at} turn={turn} bottom={POST_HEIGHT} size={[length, RAIL_HEIGHT, RAIL_WIDTH]} material={steel} pickable={pickable} />
       ))}
       {panels.map(({ at, turn, length }, i) => (
-        <Part key={`glass-${i}`} at={at} turn={turn} bottom={GLASS_BOTTOM} size={[length, GLASS_TOP - GLASS_BOTTOM, GLASS_THICKNESS]} material={pane} pickable={pickable} pane />
+        <Part
+          key={`glass-${i}`}
+          at={at}
+          turn={turn}
+          bottom={GLASS_BOTTOM}
+          size={[length, GLASS_TOP - GLASS_BOTTOM, GLASS_THICKNESS]}
+          material={pane}
+          pickable={pickable}
+          // v35 (SPEC v35 rule 4): a one-pane unit of the panel's thickness, known by where the panel stands.
+          pane={onePaneUnit(`${owner}:${at.x.toFixed(3)},${at.z.toFixed(3)}`, GLASS_THICKNESS)}
+        />
       ))}
     </>
   )
@@ -103,7 +120,7 @@ function RailingBars({ runs, steel, pickable }: BarsProps) {
 function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
   // As text, so it re-renders only when the runs move, not on every commit.
   const runs = useHouse((s) => JSON.stringify(voidRuns(s.doc, shape)))
-  return <RailingBars runs={runs} steel={surfaceMaterial('trim', shape.railingFinish)} pickable={pickable} />
+  return <RailingBars runs={runs} steel={surfaceMaterial('trim', shape.railingFinish)} pickable={pickable} owner={`void:${shape.id}`} />
 }
 
 export const Railing = memo(RailingView)
@@ -114,7 +131,7 @@ export const Railing = memo(RailingView)
  */
 function StairRailingView({ stair, pickable }: { stair: Stair; pickable: boolean }) {
   const runs = useHouse((s) => JSON.stringify(stairRuns(s.doc, stair)))
-  return <RailingBars runs={runs} steel={surfaceMaterial('stair', stair.finish)} pickable={pickable} />
+  return <RailingBars runs={runs} steel={surfaceMaterial('stair', stair.finish)} pickable={pickable} owner={`stair:${stair.id}`} />
 }
 
 export const StairRailing = memo(StairRailingView)

@@ -34,6 +34,7 @@ import {
 } from './placeOpening'
 import { pickData } from '../../core/pick'
 import { UNTRACED } from '../../scene/gi/giSource'
+import { ownedUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { useIsHidden } from '../../core/visibility'
 import { clickSlop, fingerCancelled } from '../../core/pointer'
 
@@ -115,8 +116,14 @@ const brushPart = ({ material }: Pick<OpeningPart, 'material'>) =>
   material === 'frame' ? pickData({ part: 'frame' }) : material === 'leaf' ? pickData({ part: 'door' }) : material === 'spacer' ? UNTRACED_DATA : undefined
 const UNTRACED_DATA = { [UNTRACED]: true }
 
+/**
+ * A part's userData: the brush's name, or v35 a glass part's unit data with the opening's id in its key (SPEC v35 rule
+ * 4; unitData.ts). Glass has no other userData.
+ */
+const partUserData = (part: Pick<OpeningPart, 'material' | 'unit'>, owner: string) => (part.unit ? unitUserData(ownedUnit(owner, part.unit)) : brushPart(part))
+
 /** A box part, its texture laid in metres. */
-function PartMesh({ part, material, inert }: { part: OpeningPart; material: MeshStandardMaterial; inert: boolean }) {
+function PartMesh({ part, material, inert, owner }: { part: OpeningPart; material: MeshStandardMaterial; inert: boolean; owner: string }) {
   const [x, y, z] = part.size
   // v16: a shaped part's outline or a mitred part's slant (v34: or a spacer's ring), as a key, so the geometry is made again
   // only when it changes.
@@ -129,12 +136,13 @@ function PartMesh({ part, material, inert }: { part: OpeningPart; material: Mesh
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the part
   }, [x, y, z, shaped, glass])
   useEffect(() => () => geometry.dispose(), [geometry])
+  const userData = useMemo(() => partUserData(part, owner), [part, owner])
   return (
     <mesh
       position={partPosition(part)}
       geometry={geometry}
       material={material}
-      userData={brushPart(part)}
+      userData={userData}
       castShadow={part.castShadow}
       receiveShadow
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
@@ -143,14 +151,15 @@ function PartMesh({ part, material, inert }: { part: OpeningPart; material: Mesh
 }
 
 /** A part bent along a curved wall: its points are already where they stand in the world. */
-function BentPartMesh({ part, material, inert }: { part: BentPart; material: MeshStandardMaterial; inert: boolean }) {
+function BentPartMesh({ part, material, inert, owner }: { part: BentPart; material: MeshStandardMaterial; inert: boolean; owner: string }) {
   const geometry = useMemo(() => bentGeometry(part), [part])
   useEffect(() => () => geometry.dispose(), [geometry])
+  const userData = useMemo(() => partUserData(part, owner), [part, owner])
   return (
     <mesh
       geometry={geometry}
       material={material}
-      userData={brushPart(part)}
+      userData={userData}
       castShadow={part.castShadow}
       receiveShadow
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
@@ -306,10 +315,10 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
         onPointerUp={releaseDrag}
       >
         {parts.map((part, i) => (
-          <PartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn, unit)} inert={inert} />
+          <PartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn, unit)} inert={inert} owner={id} />
         ))}
         {bentParts.map((part, i) => (
-          <BentPartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn)} inert={inert} />
+          <BentPartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn)} inert={inert} owner={id} />
         ))}
       </group>
     </group>

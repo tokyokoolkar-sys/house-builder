@@ -18,6 +18,7 @@ import { glassUVs } from '../glass/uv'
 import { railingBoxes, type RailingBox } from './railingGeometry'
 import { useRailingEditDraft } from './railingDrag'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
+import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 
 const noRaycast = () => null
 /** the clear glass the openings use; v21: the Classic look's (SPEC v21 rule R1) */
@@ -44,6 +45,11 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
     if (!mesh) return
     placeInstances(mesh, group.boxes, base)
   }, [group, base])
+  // v35 (SPEC v35 rule 4): glass panels are one-pane units of their drawn thickness, all the instances of one size alike.
+  const userData = useMemo(() => {
+    if (glass) return unitUserData(onePaneUnit(`railing:${railingId}:${group.key}`, group.thickness))
+    return pickable ? pickData({ selection: { kind: 'railing', id: railingId }, part: 'body' }) : undefined
+  }, [glass, pickable, railingId, group.key, group.thickness])
   return (
     <instancedMesh
       ref={ref}
@@ -53,7 +59,7 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
       // The default must be given back, not left undefined: undefined leaves the no-op on, so a railing drawn under
       // the Railing tool could not be clicked until a reload.
       raycast={pickable ? InstancedMesh.prototype.raycast : noRaycast}
-      userData={pickable && part !== 'glass' ? pickData({ selection: { kind: 'railing', id: railingId }, part: 'body' }) : undefined}
+      userData={userData}
     />
   )
 }
