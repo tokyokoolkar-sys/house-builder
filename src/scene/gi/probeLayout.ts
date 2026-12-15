@@ -1,6 +1,8 @@
 // v29 DDGI (SPEC v29 rule 2): where the probes stand. A world-aligned grid over the house and a metre round it, from
-// the ground to half a metre above the top, about a metre apart, capped so the atlases and the rays stay bounded.
+// the ground to half a metre above the top, half a metre apart (v35, the user's choice; v29: a metre), capped so the
+// atlases and the rays stay bounded: a bigger house's grid grows in 1.25 steps until it fits.
 import { Box3, Vector3 } from 'three'
+import { MAX_PROBES } from './ddgiKernels'
 
 export interface ProbeLayout {
   /** the first probe (lowest x, y, z) */
@@ -16,7 +18,7 @@ export const PROBE_MARGIN = 1
 /** and this far above its top */
 export const PROBE_HEADROOM = 0.5
 /** the spacing to start from, and the step it grows by while there are too many probes */
-const START_SPACING = 1
+const START_SPACING = 0.5
 const GROWTH = 1.25
 const MIN_PER_AXIS = 2
 
@@ -28,7 +30,7 @@ const EMPTY = new Box3(new Vector3(0, 0, 0), new Vector3(0, 3, 0))
  * the grid has at most maxProbes; each axis then spreads its probes evenly from end to end, so the first and last
  * probes stand on the grown bounds and the spacing on an axis is never more than the grown step.
  */
-export function probeLayout(bounds: Box3, maxProbes = 4096): ProbeLayout {
+export function probeLayout(bounds: Box3, maxProbes = MAX_PROBES): ProbeLayout {
   const box = bounds.isEmpty() ? EMPTY : bounds
   const min = new Vector3(box.min.x - PROBE_MARGIN, 0, box.min.z - PROBE_MARGIN)
   const max = new Vector3(box.max.x + PROBE_MARGIN, Math.max(box.max.y, 0) + PROBE_HEADROOM, box.max.z + PROBE_MARGIN)

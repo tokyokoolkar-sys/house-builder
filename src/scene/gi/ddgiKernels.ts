@@ -10,7 +10,7 @@ import { rayIntersectionResultStruct, rayStruct, wgslTagFn, type BVHComputeData 
 import { ATLAS_COLUMNS, DISTANCE_EXPONENT, DISTANCE_TEXELS, IRRADIANCE_TEXELS, SELF_SHADOW_BIAS } from './octahedral'
 
 /** the most probes the atlases hold (probeLayout's cap) */
-export const MAX_PROBES = 4096
+export const MAX_PROBES = 16384
 const ROWS = Math.ceil(MAX_PROBES / ATLAS_COLUMNS)
 const IRR_TILE = IRRADIANCE_TEXELS + 2
 const DIST_TILE = DISTANCE_TEXELS + 2
