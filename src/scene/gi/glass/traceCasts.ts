@@ -76,7 +76,7 @@ export interface GlassCasts {
   pane: PaneOutputs
   /** glassExit({ p, d, n, glass, depth }): glassMath.glassExit */
   glassExit: WgslCall
-  /** seen({ from, to }): nothing opaque between (glass passes), stopping 5 cm short of `to` */
+  /** seen({ start, target }): nothing opaque between (glass passes), stopping 5 cm short of the target */
   seen: WgslCall
   /** sunSeen({ point, toSun }): nothing opaque toward the sun */
   sunSeen: WgslCall
@@ -243,7 +243,7 @@ export function glassCasts(views: GlassViews, lamps: Node): GlassCasts {
         let h2 = ${glassData}[ record + 2u ];
         let h3 = ${glassData}[ record + 3u ];
         let h4 = ${glassData}[ record + 4u ];
-        let object = ${objects}[ hit.objectIndex ];
+        let objectRecord = ${objects}[ hit.objectIndex ];
         let base = bitcast<u32>( ${shadingOffset} );
         let sa = ( base + hit.indices.x ) * ${SHADING_WORDS}u;
         let sb = ( base + hit.indices.y ) * ${SHADING_WORDS}u;
@@ -256,9 +256,9 @@ export function glassCasts(views: GlassViews, lamps: Node): GlassCasts {
           + ${octNormal}( ${shading}[ sb + ${SHADING.normal}u ] ) * w.y
           + ${octNormal}( ${shading}[ sc + ${SHADING.normal}u ] ) * w.z;
         let geometric = hit.normal;
-        var smooth = normalize( ( transpose( object.inverseMatrixWorld ) * vec4f( local, 0.0 ) ).xyz );
-        if ( dot( smooth, geometric ) < 0.0 ) {
-          smooth = - smooth;
+        var shadingNormal = normalize( ( transpose( objectRecord.inverseMatrixWorld ) * vec4f( local, 0.0 ) ).xyz );
+        if ( dot( shadingNormal, geometric ) < 0.0 ) {
+          shadingNormal = - shadingNormal;
         }
         var colour = vec3f( 1.0 );
         if ( ( flags & ${HIT_FLAGS.vertexColours}u ) != 0u ) {
@@ -267,20 +267,20 @@ export function glassCasts(views: GlassViews, lamps: Node): GlassCasts {
             + unpack4x8unorm( ${shading}[ sc + ${SHADING.colour}u ] ).xyz * w.z;
         }
         // The tangent frame from the triangle's positions and uvs, as three builds one without a tangent attribute.
-        let pa = ${getVertexPosition}( hit.indices.x, object.attributesOffset );
-        let e1 = ${getVertexPosition}( hit.indices.y, object.attributesOffset ) - pa;
-        let e2 = ${getVertexPosition}( hit.indices.z, object.attributesOffset ) - pa;
+        let pa = ${getVertexPosition}( hit.indices.x, objectRecord.attributesOffset );
+        let e1 = ${getVertexPosition}( hit.indices.y, objectRecord.attributesOffset ) - pa;
+        let e2 = ${getVertexPosition}( hit.indices.z, objectRecord.attributesOffset ) - pa;
         let d1 = uvB - uvA;
         let d2 = uvC - uvA;
         let det = d1.x * d2.y - d2.x * d1.y;
         var tangent = vec3f( 0.0 );
         var bitangent = vec3f( 0.0 );
         if ( abs( det ) > 1e-12 ) {
-          tangent = ( object.matrixWorld * vec4f( ( e1 * d2.y - e2 * d1.y ) / det, 0.0 ) ).xyz;
-          bitangent = ( object.matrixWorld * vec4f( ( e2 * d1.x - e1 * d2.x ) / det, 0.0 ) ).xyz;
+          tangent = ( objectRecord.matrixWorld * vec4f( ( e1 * d2.y - e2 * d1.y ) / det, 0.0 ) ).xyz;
+          bitangent = ( objectRecord.matrixWorld * vec4f( ( e2 * d1.x - e1 * d2.x ) / det, 0.0 ) ).xyz;
         }
         ${p.point} = point;
-        ${p.normal} = smooth;
+        ${p.normal} = shadingNormal;
         ${p.geometric} = geometric;
         ${p.tangent} = tangent;
         ${p.bitangent} = bitangent;
@@ -296,13 +296,13 @@ export function glassCasts(views: GlassViews, lamps: Node): GlassCasts {
   `
 
   const seen = wgsl`
-    fn glass_seen( from: vec3f, to: vec3f ) -> bool {
-      let toward = to - from;
+    fn glass_seen( start: vec3f, target: vec3f ) -> bool {
+      let toward = target - start;
       let reach = length( toward );
       if ( reach < 0.06 ) {
         return true;
       }
-      return !${opaqueAnyHit}( ${rayStruct}( from, toward / reach, reach - 0.05 ) );
+      return !${opaqueAnyHit}( ${rayStruct}( start, toward / reach, reach - 0.05 ) );
     }
   `
 
