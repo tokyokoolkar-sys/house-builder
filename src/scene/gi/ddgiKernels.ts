@@ -370,19 +370,20 @@ const probeRays = wgsl`
   }
 `
 
-export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, rays, lamps }: TraceInputs): { node: ComputeNode; sky: Node & { value: Texture } } {
-  const surfaceBuffer = storage(surfaces, 'vec4', surfaces.count).toReadOnly()
-  const lampData = storage(lamps, 'vec4', lamps.count).toReadOnly()
-  const volumeIrradiance = volumeIrradianceFn(readOnly(maps.irradiance), readOnly(maps.distance))
-  const fns = bvh.fns as unknown as { raycastFirstHit: unknown; raycastAnyHit: unknown }
-  // three's punctual light (PointLightNode with getDistanceAttenuation): colour times intensity, over the distance to
-  // the decay, faded to nothing at the light's distance, times the cosine.
-  const lampLight = wgsl`
+/**
+ * The lamps' light at a surface point (irradiance: no albedo), each lamp through a shadow ray on `anyHit` (a BVH
+ * any-hit, Ray -> bool): three's punctual light (PointLightNode with getDistanceAttenuation): colour times intensity,
+ * over the distance to the decay, faded to nothing at the light's distance, times the cosine. `lampSource` holds two
+ * vec4 a lamp as lampBuffer has them, indexable in WGSL (the probes' storage buffer; v35's traced glass passes a
+ * uniform array). Its WGSL function is named ddgi_lampLight, so a shader holds one.
+ */
+export function lampLightFn(anyHit: unknown, lampSource: unknown): WgslCall {
+  return wgsl`
     fn ddgi_lampLight( point: vec3f, normal: vec3f, lampCount: u32 ) -> vec3f {
       var light = vec3f( 0.0 );
       for ( var i = 0u; i < lampCount; i = i + 1u ) {
-        let place = ${lampData}[ 2u * i ];
-        let colour = ${lampData}[ 2u * i + 1u ];
+        let place = ${lampSource}[ 2u * i ];
+        let colour = ${lampSource}[ 2u * i + 1u ];
         let toLamp = place.xyz - point;
         let d = length( toLamp );
         if ( d < 1e-4 || max( colour.x, max( colour.y, colour.z ) ) <= 0.0 ) {
@@ -403,7 +404,7 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
           continue;
         }
         let reach = d - ${LAMP_CLEARANCE};
-        if ( reach > 0.02 && ${fns.raycastAnyHit}( ${rayStruct}( point + normal * 0.02, l, reach ) ) ) {
+        if ( reach > 0.02 && ${anyHit}( ${rayStruct}( point + normal * 0.02, l, reach ) ) ) {
           continue;
         }
         light += colour.xyz * ( nl * falloff );
@@ -411,6 +412,14 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
       return light;
     }
   `
+}
+
+export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, rays, lamps }: TraceInputs): { node: ComputeNode; sky: Node & { value: Texture } } {
+  const surfaceBuffer = storage(surfaces, 'vec4', surfaces.count).toReadOnly()
+  const lampData = storage(lamps, 'vec4', lamps.count).toReadOnly()
+  const volumeIrradiance = volumeIrradianceFn(readOnly(maps.irradiance), readOnly(maps.distance))
+  const fns = bvh.fns as unknown as { raycastFirstHit: unknown; raycastAnyHit: unknown }
+  const lampLight = lampLightFn(fns.raycastAnyHit, lampData)
   const trace = wgsl`
     fn ddgi_trace( probe: u32, direction: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f, toSun: vec3f, sunRadiance: vec3f, lampCount: u32 ) -> vec4f {
       let counts = vec3u( countsF );
