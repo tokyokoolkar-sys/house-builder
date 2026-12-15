@@ -34,6 +34,19 @@ declare module 'three-mesh-bvh/src/webgpu/utils/packBVHBufferUtils.js' {
     stride: number
   }
   export function appendGeometryData(bvh: unknown, range: unknown, writeOffset: number, target: Float32Array, layout: unknown, bvhData: unknown): void
+  export function packOct16(v: { x: number; y: number; z: number; w: number }): number
+}
+
+declare module 'three-mesh-bvh/src/webgpu/shapecastFns/getShapecastFn.js' {
+  export function getShapecastFn(bvhData: unknown, options: Record<string, unknown>): unknown
+}
+
+declare module 'three-mesh-bvh/src/webgpu/shapecastFns/getRaycastFirstHitFn.js' {
+  export function getRaycastFirstHitFn(bvhData: unknown): unknown
+}
+
+declare module 'three-mesh-bvh/src/webgpu/shapecastFns/rayShapecastUtils.js' {
+  export const rayBoundsDistance: unknown
 }
 
 declare module 'three-mesh-bvh/src/webgpu/shapecastFns/getVertexFn.js' {
@@ -48,4 +61,6 @@ declare module 'three-mesh-bvh/src/webgpu/shapecastFns/getSampleTrianglePointFn.
 declare module 'three-mesh-bvh/src/core/Constants.js' {
   export const BYTES_PER_NODE: number
   export const UINT32_PER_NODE: number
+  export const NOT_INTERSECTED: number
+  export const STOP_TRAVERSAL: number
 }

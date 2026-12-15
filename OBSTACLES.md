@@ -512,3 +512,11 @@ Measured by me:
 - **Shaped panes' mesh origin is the opening centre** (`bentGeometry.ts:66`), not the pane centre. Pane centres come from world geometry bounds; `GlassUnitData.z` is relative to the unit centre only.
 - Notes for P4: `GlassClient.frame()` skips frames while DDGI's kernels rebuild (after a surfaces growth), and `attachGlass` doesn't replay `afterEngage` when attached to a system that is already on.
 - How we know: a reviewer read the P0 diff (branch `v35-p0`). Open: both fixes are P1's; checked when P1 reports.
+## v35 traced glass: what the build ran into (2026-12-15)
+
+- **Storage buffers updated after the first draw never reached a render pipeline.** three r187 uploads a draw's storage buffers only on a full refresh of its render object, which comes every draw only when the material has a Node-valued property. Fix: `markGlass` sets one (`GLASS_REFRESH`). Compute dispatches always refresh, so DDGI's own kernels never needed it.
+- **Two first-hit (or two any-hit) BVH casts in one shader fail:** three-mesh-bvh's WGSL helpers have fixed names ("redeclaration of 'bvh_RaycastFirstHit'"). The glass view uses the library's first hit plus a renamed copy of its any-hit (`glass_RaycastOpaqueAnyHit`).
+- **WGSL reserved words** (`smooth`, `from`, `target`) pass the headless node builder and fail only in the browser: any WGSL change needs a browser run.
+- **A grey band under the horizon through traced glass:** view rays dipping below the horizon left the BVH's ground (the lot) while the drawn far ground planes (no shadows, so not in the BVH) go on, and read the sky's lower half. They now take the screen at their far point (or the horizon's sky).
+- **Test saves below version 21 load every window as Thin:** use v21 saves to test Double or Triple (`scratchpad\v35\p3\units-house.json`).
+- **OGH render pipeline count with Bounced light On is 53 or 65 per load, on main too:** a load race where 12 pipelines are made in a burst about 1.2 s in. Seen more often on v35 (5 of 16 loads against 2 of 12), plausibly because the DDGI chunk is larger. Cause not traced.

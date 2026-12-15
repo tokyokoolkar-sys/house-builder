@@ -1,11 +1,12 @@
 // The New look's glass (SPEC v21 21d): one material per glass value, shared by every pane that wears it. Clear glass
 // reflects the sky; patterned or frosted glass bends what is behind it through three's transmission pass.
-import { MeshPhysicalMaterial, type Material, type Texture } from 'three'
+import { MeshPhysicalMaterial, type Material, type Object3D, type Texture } from 'three'
 import type { Look } from '../../core/look'
 import type { Glass, GlassUnit } from '../../core/types'
 import { isThin, paneCount, paneOpacity, thickestPane } from './glassUnit'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
 import { blockKey, blockTexture, PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture, patternTextureCount, type DrawnPattern } from './patterns'
+import { PANE_PASS, PANE_TRACED, unitDataOf, type PaneKind } from '../../scene/gi/glass/unitData'
 
 /** at most this rough, unpatterned glass stays on the clear path (SPEC v21 rule R3) */
 export const CLEAR_ROUGHNESS_MAX = 0.3
@@ -31,6 +32,8 @@ const keyOf = (glass: Glass) => {
 }
 
 const materials = new Map<string, MeshPhysicalMaterial>()
+/** v35: the glass value each New glass material was made for (every glass value sharing it draws the same) */
+const glassOf = new WeakMap<Material, Glass>()
 /** a pattern's map at one size: a clone of the pattern's texture, sharing its image, with its own repeat */
 const sized = new Map<string, Texture>()
 
@@ -145,8 +148,29 @@ export function glassMaterial(glass: Glass, unit?: GlassUnit): MeshPhysicalMater
   if (!material) {
     material = makeGlass(glass, layering)
     materials.set(key, material)
+    glassOf.set(material, glass)
   }
   return material
+}
+
+/**
+ * v35 (SPEC v35 rule 2): the glass value a New glass material draws, or undefined for any other material (Classic's
+ * glass included). Every glass value sharing the material keys alike, so the pattern and roughness read here are theirs.
+ */
+export const glassInfo = (material: Material): Glass | undefined => glassOf.get(material)
+
+/**
+ * v35 (SPEC v35 rule 2): how the traced glass treats a pane mesh drawn with `material`: traced (PANE_TRACED) when the
+ * material is clear New glass, the mesh carries unit data (unitData.ts), it is not bent along a curved wall and its
+ * unit is not Block; drawn as today and crossed with its tint (PANE_PASS) for any other New glass; 0 for a material
+ * that is not New glass. Decided per pane, not per material: a Block, Single, Thin or Laminated clear pane share one
+ * material (SPEC v34 rule 7).
+ */
+export function paneKind(mesh: Object3D, material: Material): PaneKind | 0 {
+  const glass = glassInfo(material)
+  if (!glass) return 0
+  const unit = unitDataOf(mesh)
+  return isClearGlass(glass) && unit !== undefined && !unit.bent && unit.unitKind !== 'block' ? PANE_TRACED : PANE_PASS
 }
 
 /**

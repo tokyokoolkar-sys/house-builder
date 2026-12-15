@@ -1,10 +1,11 @@
-import { Color, MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import { Color, Mesh, MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { useLookStore } from '../../core/look'
 import type { Glass, GlassUnit } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { glassCacheSize, glassMaterial, isClearGlass, siteGlass } from './glassMaterial'
+import { glassCacheSize, glassInfo, glassMaterial, isClearGlass, paneKind, siteGlass } from './glassMaterial'
+import { glassUnitData, GLASS_UNIT, onePaneUnit, PANE_PASS, PANE_TRACED } from '../../scene/gi/glass/unitData'
 import { glassOfItem } from './glassModel'
 import { blockTexture, PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture } from './patterns'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
@@ -246,5 +247,56 @@ describe('glassMaterial with a glass unit (SPEC v34 rule 7)', () => {
     expect(siteGlass(classic, ribs, 'new', true, { kind: 'double' })).toBe(glassMaterial(ribs, { kind: 'double' }))
     expect(siteGlass(classic, ribs, 'classic', true, { kind: 'double' })).toBe(classic)
     expect(siteGlass(classic, ribs, 'new', false, { kind: 'double' })).toBe(classic)
+  })
+})
+
+describe('glassInfo and paneKind (SPEC v35 rule 2)', () => {
+  it.each(['none', 'ribs', 'blocks', 'hammered'] as const)('%s glass: its material says its glass value, and whether it is clear', (pattern) => {
+    for (const roughness of [0, 0.3, 0.31]) {
+      const value = glass({ pattern, roughness })
+      const info = glassInfo(glassMaterial(value))
+      expect(info).toMatchObject({ pattern, roughness })
+      expect(isClearGlass(info!)).toBe(pattern === 'none' && roughness <= 0.3)
+    }
+  })
+
+  it('survives the cache, adds nothing to it, and says nothing of other materials', () => {
+    const value = glass({ tint: 'blue', roughness: 0.2 })
+    const material = glassMaterial(value)
+    const size = glassCacheSize()
+    expect(glassInfo(glassMaterial({ ...value }))).toEqual(value)
+    expect(glassMaterial({ ...value })).toBe(material)
+    expect(glassCacheSize()).toEqual(size)
+    expect(glassInfo(new MeshPhysicalMaterial())).toBeUndefined()
+    // Classic's glass is not New glass.
+    expect(glassInfo(siteGlass(new MeshStandardMaterial(), value, 'classic') as MeshStandardMaterial)).toBeUndefined()
+  })
+
+  const pane = (unit?: ReturnType<typeof glassUnitData>) => {
+    const mesh = new Mesh()
+    if (unit) mesh.userData[GLASS_UNIT] = unit
+    return mesh
+  }
+
+  it('traced only for clear glass with unit data, not bent and not Block', () => {
+    const clear = glassMaterial(glass({ roughness: 0.3 }))
+    const double = glassUnitData('w@0', 'double', -0.01, 0.024, 0.008)
+    expect(paneKind(pane(double), clear)).toBe(PANE_TRACED)
+    expect(paneKind(pane(onePaneUnit('r', 0.012)), clear)).toBe(PANE_TRACED)
+    // No unit data: drawn as today, never guessed.
+    expect(paneKind(pane(), clear)).toBe(PANE_PASS)
+    expect(paneKind(pane(onePaneUnit('b', 0.01, true)), clear)).toBe(PANE_PASS)
+    expect(paneKind(pane(double), glassMaterial(glass({ roughness: 0.31 })))).toBe(PANE_PASS)
+    expect(paneKind(pane(double), glassMaterial(glass({ pattern: 'ribs' })))).toBe(PANE_PASS)
+    // Not New glass at all.
+    expect(paneKind(pane(double), new MeshStandardMaterial())).toBe(0)
+  })
+
+  it('a Block and a Thin clear pane share one material and get different kinds', () => {
+    const value = glass({ tint: 'grey' })
+    const block = glassMaterial(value, { kind: 'block' })
+    expect(glassMaterial(value, { kind: 'thin' })).toBe(block)
+    expect(paneKind(pane(glassUnitData('a@0', 'block', 0, 0.08, 0.08)), block)).toBe(PANE_PASS)
+    expect(paneKind(pane(glassUnitData('b@0', 'thin', 0, 0.01, 0.01)), block)).toBe(PANE_TRACED)
   })
 })

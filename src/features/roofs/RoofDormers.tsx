@@ -25,6 +25,7 @@ import { dormerParts, fittedDormers, roofFaces, topOf, type DormerShape } from '
 import { dormerRoofGeometry, dormerWallGeometry, dormerWindowParts } from './dormerGeometry'
 import { RoofHandle } from './RoofHandle'
 import { SHINGLE_TILE } from './roofGeometry'
+import { ownedUnit, unitUserData } from '../../scene/gi/glass/unitData'
 
 const noRaycast = () => null
 const HANDLE_RADIUS = 0.12
@@ -36,7 +37,7 @@ const GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, meta
 /** v5's steel window frames, as OpeningMeshes draws them */
 const OPENING_METAL = [0.4, 0.6] as const
 
-function WindowPart({ part, frame, pane, inert }: { part: OpeningPart; frame: MeshStandardMaterial; pane: MeshStandardMaterial; inert: boolean }) {
+function WindowPart({ part, frame, pane, inert, owner }: { part: OpeningPart; frame: MeshStandardMaterial; pane: MeshStandardMaterial; inert: boolean; owner: string }) {
   const [x, y, z] = part.size
   const shaped = part.outline || part.slant ? JSON.stringify({ outline: part.outline, slant: part.slant }) : null
   // v21: glass keeps its pattern upright (glassUVs); only its coordinates change.
@@ -47,11 +48,14 @@ function WindowPart({ part, frame, pane, inert }: { part: OpeningPart; frame: Me
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the part
   }, [x, y, z, shaped, glass])
   useEffect(() => () => geometry.dispose(), [geometry])
+  // v35 (SPEC v35 rule 4): the window's glass is a one-pane unit (Thin) of its drawn thickness, keyed by its dormer.
+  const userData = useMemo(() => (part.unit ? unitUserData(ownedUnit(owner, part.unit)) : undefined), [part, owner])
   return (
     <mesh
       position={part.position}
       geometry={geometry}
       material={glass ? pane : frame}
+      userData={userData}
       castShadow={part.castShadow}
       receiveShadow
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
@@ -98,7 +102,7 @@ function DormerMesh({ dormer, shape, roofId, inert, onClick }: DormerMeshProps) 
       {/* The window's own z runs out of the front, down the face. */}
       <group position={[centre.x, centre.y, centre.z]} rotation={[0, Math.atan2(out.x, out.z), 0]}>
         {windowParts.map((part, i) => (
-          <WindowPart key={i} part={part} frame={frame} pane={pane} inert={inert} />
+          <WindowPart key={i} part={part} frame={frame} pane={pane} inert={inert} owner={`dormer:${roofId}:${dormer.id}`} />
         ))}
       </group>
     </group>

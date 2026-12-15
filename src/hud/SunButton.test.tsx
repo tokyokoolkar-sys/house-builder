@@ -60,6 +60,7 @@ describe('the Sun popover', () => {
     usePhotoStore.setState({ photo: 'off' })
     const markup = html(<SunPopover onClose={() => {}} />)
     expect(markup).not.toContain('Bounced light')
+    expect(markup).not.toContain('Traced glass')
     const row = /<div class="popover-row setting-row"><span>Photo textures<\/span>(.*?)<\/div><\/div>/.exec(markup)?.[1] ?? ''
     expect(row).toMatch(/aria-pressed="true"[^>]*>Off</)
     usePhotoStore.setState({ photo: 'on' })

@@ -1,5 +1,7 @@
 // v29 DDGI, "Bounced light" (see GIMount): runs the probe volume each frame, before the effects draw. Puts
 // window.__ddgi on the page for the orchestrator's measurements.
+// v35: the traced glass (SPEC v35 rule 1) is made with DDGI's system and attached to it; it follows the Traced glass
+// setting with Bounced light and the look, and builds nothing until it acts (tracedGlassSystem.ts).
 // One system is kept per renderer and scene across mounts: Plan and Elevation unmount the view, and coming back
 // within KEEP_MS finds the probes' buffers and the house's BVH ready. Turning the setting off lets it go for good.
 import { useFrame, useThree } from '@react-three/fiber'
@@ -8,16 +10,20 @@ import type { Camera, Group, Scene } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { useBounceStore } from '../../core/bounce'
 import { currentLook, onLookChange } from '../../core/look'
+import { tracedGlassActs, useTracedGlassStore } from '../../core/tracedGlass'
 import { DDGISystem, type DDGIHook } from './ddgiSystem'
+import { TracedGlassSystem, type TracedGlassHook } from './glass/tracedGlassSystem'
 import { trackInput } from './inputHold'
 
-type HookWindow = { __ddgi?: DDGIHook }
+type HookWindow = { __ddgi?: DDGIHook & { glass?: TracedGlassHook } }
 
 /** how long an unmounted system is kept for a return to New (ms) */
 const KEEP_MS = 60_000
 
 interface Kept {
   system: DDGISystem
+  /** v35: the traced glass, attached to `system` */
+  glass: TracedGlassSystem
   renderer: WebGPURenderer
   scene: Scene
   timer: ReturnType<typeof setTimeout> | null
@@ -26,7 +32,7 @@ interface Kept {
 let kept: Kept | null = null
 
 /** The kept system for this renderer and scene, or a new one (a kept one for another is let go). */
-function systemFor(renderer: WebGPURenderer, scene: Scene): DDGISystem {
+function systemFor(renderer: WebGPURenderer, scene: Scene): Kept {
   if (kept && (kept.renderer !== renderer || kept.scene !== scene)) {
     if (kept.timer !== null) clearTimeout(kept.timer)
     kept.system.dispose()
@@ -35,15 +41,20 @@ function systemFor(renderer: WebGPURenderer, scene: Scene): DDGISystem {
   if (kept) {
     if (kept.timer !== null) clearTimeout(kept.timer)
     kept.timer = null
-    return kept.system
+    return kept
   }
   const system = new DDGISystem(renderer, scene, { content: () => null })
-  kept = { system, renderer, scene, timer: null }
-  return system
+  const glass = new TracedGlassSystem(system, { scene, attach: (layers) => system.attachGlass(glass, layers) })
+  system.attachGlass(glass)
+  kept = { system, glass, renderer, scene, timer: null }
+  return kept
 }
 
 /** Whether the stores ask for the probes now: the setting On and the New look drawn (as GIMount mounts this). */
 const wanted = () => useBounceStore.getState().bounce === 'on' && currentLook() === 'new'
+
+/** Whether Traced glass acts now (this view draws only on WebGPU). */
+const glassActs = () => tracedGlassActs(useTracedGlassStore.getState().tracedGlass, useBounceStore.getState().bounce, currentLook(), true)
 
 /**
  * The view unmounted: the system turns off (v28's picture at once), and is kept for KEEP_MS unless the setting was
@@ -76,7 +87,7 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
 
   // Made in the effect, not during render, so React's double mount in development gets two whole lifetimes.
   useEffect(() => {
-    const system = systemFor(gl, scene)
+    const { system, glass } = systemFor(gl, scene)
     const input = trackInput()
     system.setSources({
       content: () => content.current,
@@ -88,16 +99,24 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
     // little later, and the materials are repainted for the look at once (see features/finishes/materials.ts). Coming
     // back before React renders (Off then On, or New, Classic, New, in one task) leaves this view mounted and its
     // effect as it was, so the store's own change must turn the probes on again.
-    const follow = () => system.setEnabled(wanted())
+    // v35: the traced glass first, so turning off takes it back to today's glass before the probes' light goes (DDGI's
+    // leave does it again, in the same order).
+    const follow = () => {
+      glass.setWanted(glassActs())
+      system.setEnabled(wanted())
+    }
     follow()
     const stopLook = onLookChange(follow)
     const stopBounce = useBounceStore.subscribe(follow)
-    const hook = system.hook()
+    const stopTraced = useTracedGlassStore.subscribe(follow)
+    const hook = Object.assign(system.hook(), { glass: glass.hook() })
     const page = window as unknown as HookWindow
     page.__ddgi = hook
     return () => {
       stopLook()
       stopBounce()
+      stopTraced()
+      glass.setWanted(false)
       input.stop()
       letGo(system)
       if (page.__ddgi === hook) delete page.__ddgi

@@ -36,6 +36,7 @@ import {
   type NodeBuilder,
 } from 'three/webgpu'
 import { fragmentIrradiance, fragmentReach, type DDGIVolume } from './DDGIVolume'
+import { GLASS_MARK, glassOutput } from './glass/contract'
 
 type AnyNode = Node & Record<string, unknown> & { context(values: object): AnyNode; mul(value: unknown): AnyNode }
 
@@ -181,6 +182,18 @@ export class DDGIEnvironmentNode extends EnvironmentNode {
   }
 }
 
+/**
+ * v35 traced glass (contract.ts): a material's output as the physical class passes it on: through the live GlassOutput
+ * when the material carries GLASS_MARK set to that output's token, else `base` itself, the very node it was given, so an
+ * unmarked material's shader is exactly Bounced light's. `base` is vec4(outgoingLight, alpha); three adds the fog after
+ * (NodeMaterial.setupOutput), so a traced pane is fogged as the pane is.
+ */
+export function tracedOutput(material: object, builder: NodeBuilder, base: Node): Node {
+  const live = glassOutput.current
+  if (live === null || (material as Record<string, unknown>)[GLASS_MARK] !== live.token) return base
+  return live.output(builder, base)
+}
+
 /** A node material class whose environment node is swapped for the probes' one. */
 type WithEnvironment = new () => { setupEnvironment(builder: NodeBuilder): EnvironmentNode | null }
 
@@ -197,7 +210,8 @@ type OwnEnvironment = { envMap?: unknown; envNode?: unknown }
 /**
  * The node material classes the renderer's library hands out for MeshStandardMaterial and MeshPhysicalMaterial (glass
  * included) while DDGI is on: three's own, with the environment node above for a material the system has marked
- * (PROBE_MARK), and exactly three's otherwise. Made per volume, so the classes carry it.
+ * (PROBE_MARK), and exactly three's otherwise. v35: the physical class also passes a glass material marked with
+ * GLASS_MARK through the traced glass's output (tracedOutput). Made per volume, so the classes carry it.
  * A material with its own envMap (or envNode) keeps three's environment as it is, with no probes and no occlusion:
  * its own map says what surrounds it, not the scene's sky. No house material sets one today.
  */
@@ -214,6 +228,11 @@ export function ddgiMaterialClasses(volume: DDGIVolume): { standard: WithEnviron
   class DDGIPhysicalNodeMaterial extends MeshPhysicalNodeMaterial {
     setupEnvironment(builder: NodeBuilder): EnvironmentNode | null {
       return swap(this as OwnEnvironment, super.setupEnvironment(builder))
+    }
+
+    // v35: clear glass marked for the traced look (GLASS_MARK) has its output traced; every other material keeps its own.
+    setupOutput(builder: NodeBuilder, outputNode: Node): Node {
+      return super.setupOutput(builder, tracedOutput(this, builder, outputNode))
     }
   }
   return { standard: DDGIStandardNodeMaterial, physical: DDGIPhysicalNodeMaterial }
