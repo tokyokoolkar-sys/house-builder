@@ -13,7 +13,7 @@
 //   `glassUniforms.share` fades it in: 0 must draw exactly `base` (built with If/select, never mix: rule 7).
 // - Unit data: every glass pane mesh carries GlassUnitData in `userData[GLASS_UNIT]` (unitData.ts); a pane is known by
 //   its `paneKey`, never by mesh identity (rule 6).
-import type { DataArrayTexture, Mesh, Object3D, Scene, Texture } from 'three'
+import type { DataArrayTexture, Material, Mesh, Object3D, Scene, Texture } from 'three'
 import { DataArrayTexture as ArrayTexture, NoColorSpace, SRGBColorSpace } from 'three'
 import { renderGroup, uniform } from 'three/tsl'
 import type { Node, NodeBuilder, StorageBufferNode, UniformNode } from 'three/webgpu'
@@ -25,10 +25,39 @@ export { GLASS_UNIT, PANE_PASS, PANE_TRACED, paneKeyOf, unitDataOf, type GlassUn
 /**
  * The material property that marks a clear glass material for the traced look. Set to the live GlassOutput's token;
  * three copies a material's properties onto the node material it builds and keys its shader by them, so a marked
- * material's shaders are told apart from its unmarked ones (as PROBE_MARK is). Glass materials have no node fields,
- * so material.clone() loses nothing (OBSTACLES v33); the compile ahead sets the mark on its copies itself.
+ * material's shaders are told apart from its unmarked ones (as PROBE_MARK is). material.clone() copies neither this nor
+ * GLASS_REFRESH, so the compile ahead marks its copies itself. Set and cleared only with markGlass and unmarkGlass,
+ * which keep GLASS_REFRESH with it.
  */
 export const GLASS_MARK = 'tracedGlass'
+
+/**
+ * The material property markGlass sets to a node. three (r187) uploads a draw's storage buffers and rebinds them only
+ * on a full refresh of its render object, which comes each draw only when the material has a Node-valued property
+ * (NodeMaterialObserver.containsNode); glass materials have none, so a marked pane's draw would keep the contents and
+ * the buffers it first bound: `needsUpdate` on glassData, shading or glassObjects, and a grown buffer swapped in as its
+ * node's value, never reached the shader (P0 gate 2; a compute pass refreshes every dispatch, so DDGI's own kernels do
+ * not need this). Only marked materials carry it: unmarked draws refresh as on main.
+ */
+export const GLASS_REFRESH = 'tracedGlassRefresh'
+
+/** Marks a clear glass material for `token` (GLASS_MARK with GLASS_REFRESH); its shader is built again when changed. */
+export function markGlass(material: Material, token: string): void {
+  const record = material as unknown as Record<string, unknown>
+  if (record[GLASS_MARK] === token && record[GLASS_REFRESH] === glassUniforms.share) return
+  record[GLASS_MARK] = token
+  record[GLASS_REFRESH] = glassUniforms.share
+  material.needsUpdate = true
+}
+
+/** Undoes markGlass: the material draws and refreshes as an unmarked one again. */
+export function unmarkGlass(material: Material): void {
+  const record = material as unknown as Record<string, unknown>
+  if (!(GLASS_MARK in record) && !(GLASS_REFRESH in record)) return
+  delete record[GLASS_MARK]
+  delete record[GLASS_REFRESH]
+  material.needsUpdate = true
+}
 
 /** The traced look's uniforms, in the render group (one value per frame for every pane). */
 export const glassUniforms: {
@@ -55,7 +84,14 @@ export interface GlassOutput {
 /** The GlassOutput the class hook uses; null (the default) leaves every material as Bounced light builds it. */
 export const glassOutput: { current: GlassOutput | null } = { current: null }
 
-/** One set of BVH buffers as the shaders read them (three-mesh-bvh's storage proxies and WGSL function nodes). */
+/**
+ * One set of BVH buffers as the shaders read them (three-mesh-bvh's storage proxies and WGSL function nodes). A second
+ * view shares the GIBVH's nodes and geometry and has its own records (P0 gate 2: each call reads its own records).
+ * three-mesh-bvh names its helpers in fixed WGSL (bvh_RaycastFirstHit, transformRay, intersectRange, ... and the
+ * AnyHit-suffixed set), so one shader may hold one first hit and one any-hit, from any views, but never two first hits
+ * (or two any-hits): "redeclaration of 'bvh_RaycastFirstHit'" (gate 2). getShapecastFn's `name` renames only the outer
+ * function.
+ */
 export interface BVHView {
   storage: unknown
   fns: {
