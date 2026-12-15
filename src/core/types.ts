@@ -224,8 +224,8 @@ export interface Opening extends OpeningSpec {
   locked?: true
 }
 export type OpeningDepth = Side | 'middle'
-/** v16: a facade layer's look: vertical louvres, horizontal louvres, a perforated screen, or boards. */
-export type FacadeKind = 'louvreV' | 'louvreH' | 'screen' | 'boards'
+/** v16: a facade layer's look: vertical louvres, horizontal louvres, a perforated screen, or boards. v36: or a pattern. */
+export type FacadeKind = 'louvreV' | 'louvreH' | 'screen' | 'boards' | 'pattern'
 /** v16: a layer standing just in front of one face of a wall (SPEC v16 rules 12–15). Lengths in metres. */
 export interface Facade {
   kind: FacadeKind
@@ -240,7 +240,103 @@ export interface Facade {
   finish: TrimFinish
   /** louvres only: the layer runs across the wall's openings too */
   overOpenings?: true
+  /** v36 (save v22, SPEC v36 rule 2): the cell, layout and rules; present exactly when kind is 'pattern' */
+  pattern?: FacadePattern
 }
+/**
+ * v36 (save v22, SPEC v36 rule 2): a cell repeated over a face by a layout, each copy changed by the rules. Lengths in
+ * metres on the face, from the face's start (the wall's start node, or the screen's first) and its bottom.
+ */
+export interface FacadePattern {
+  cell: FacadeCell
+  /** fixed: the cell's own size, trimmed at the face's ends; stretch: a whole number of cells over the face; count: countX × countY */
+  fit: 'fixed' | 'stretch' | 'count'
+  /** count only: cells across and up, 1..400 */
+  countX: number
+  countY: number
+  /** the joint between cells across and up, 0..0.5 */
+  jointX: number
+  jointY: number
+  /** fractions 0..1 of a pitch: row j shifts sideways by j·rowOffset pitches (mod 1), column i up by i·colOffset */
+  rowOffset: number
+  colOffset: number
+  /** the layout's start on the face, -10..10 */
+  offsetX: number
+  offsetY: number
+  /** a copy meeting an opening's clear rectangle is dropped (skip) or cut round it (cut) */
+  atOpenings: 'skip' | 'cut'
+  /** a rectangle on the face the pattern fills; absent = the whole face */
+  band?: { x0: number; x1: number; y0: number; y1: number }
+  /** applied in order; two on one property add */
+  rules: FacadeRule[]
+  /** the preset it started from, by name */
+  preset?: string
+}
+/** v36: the repeated box, w × h on the face and d out of it, holding at most CELL_PARTS_MAX parts. */
+export interface FacadeCell {
+  w: number
+  h: number
+  d: number
+  parts: CellPart[]
+}
+export type CellPartKind = 'box' | 'wedge' | 'cylinder' | 'prism' | 'panel' | 'mesh'
+/**
+ * v36: one solid of a cell. (x, y, z) is its centre from the cell's centre on the face, z out of the face; sizes in
+ * metres; pitch, yaw and roll in degrees. A mesh is a woven sheet whose open ratio is fixed at 0.5.
+ */
+export interface CellPart {
+  kind: CellPartKind
+  x: number
+  y: number
+  z: number
+  sx: number
+  sy: number
+  sz: number
+  pitch: number
+  yaw: number
+  roll: number
+  material: FacadeMaterial
+  /** prism only, at least 3 points: its outline across the face (x along, z up, as a Vec2 holds them) */
+  outline?: Vec2[]
+  /** panel only: a perforated sheet; open is its open ratio 0..0.8 */
+  holes?: { shape: 'round' | 'square'; pitch: number; open: number }
+}
+export type FacadeMaterialKind = 'brick' | 'terracotta' | 'corten' | 'aluminium' | 'timber' | 'grc' | 'concrete' | 'painted' | 'glass'
+/** v36: what a cell part is made of, and its colour */
+export interface FacadeMaterial {
+  kind: FacadeMaterialKind
+  color: ColorRef
+}
+export type FacadeRuleProperty = 'push' | 'turn' | 'tilt' | 'size' | 'omit' | 'shade' | 'open'
+export type FacadeEase = 'linear' | 'in' | 'out' | 'inOut' | 'step'
+/**
+ * v36: a driver's value 0..1 at a copy, eased, sets a property between min and max: push (metres out of the face),
+ * turn (degrees about the cell's vertical axis), tilt (about its horizontal axis along the face), size (a scale),
+ * shade (darker − or lighter +, a fraction), open (a panel's open ratio). Omit drops the copy where the eased value is
+ * at least 0.5 (min and max unused).
+ */
+export interface FacadeRule {
+  property: FacadeRuleProperty
+  driver: FacadeDriver
+  min: number
+  max: number
+  ease: FacadeEase
+}
+/**
+ * v36: a number 0..1 over the face. Positions are face metres from its start and bottom (a curve's points as Vec2s,
+ * x along, z up). Wave: direction in degrees (0 along the face, 90 up it), length in metres, phase 0..1. Image:
+ * greyscale bytes, base64, width × height at most 64 × 64, white = 1, stretched over the face or band.
+ */
+export type FacadeDriver =
+  | { kind: 'constant'; value: number }
+  | { kind: 'wave'; direction: number; length: number; phase: number }
+  | { kind: 'point'; x: number; y: number; radius: number }
+  | { kind: 'curve'; points: Vec2[]; radius: number }
+  | { kind: 'noise'; scale: number; seed: number }
+  | { kind: 'height' }
+  | { kind: 'openings'; radius: number }
+  | { kind: 'image'; data: string; width: number; height: number }
+export type FacadeDriverKind = FacadeDriver['kind']
 export interface FloorShape {
   id: Id
   levelId: Id
@@ -343,7 +439,8 @@ export interface RoofShape {
 }
 /** v15: a railing's look: bars (posts and vertical bars under a top rail), glass (a clear panel), or solid (a low wall). */
 /** v19: picket, slatted, panel and wire are fences (SPEC v19 rule 7), up to RAILING_FENCE_MAX */
-export type RailingKind = 'bars' | 'glass' | 'solid' | 'picket' | 'slatted' | 'panel' | 'wire'
+/** v36 (save v22, SPEC v36 rule 14): a screen is a freestanding pattern on the line, up to SCREEN_MAX */
+export type RailingKind = 'bars' | 'glass' | 'solid' | 'picket' | 'slatted' | 'panel' | 'wire' | 'screen'
 /** v15: a railing placed along an open polyline on a level, as a column is placed: it stands on its level's floor. */
 export interface Railing {
   id: Id
@@ -358,6 +455,8 @@ export interface Railing {
   base?: number
   /** v21 (save v16): the panel's glass (used only when kind is 'glass'); absent = DEFAULT_GLASS */
   glass?: Glass
+  /** v36 (save v22, SPEC v36 rule 14): the screen's pattern layer (used only when kind is 'screen'); absent = none */
+  facade?: Facade
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
