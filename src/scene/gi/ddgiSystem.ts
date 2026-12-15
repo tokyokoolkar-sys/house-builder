@@ -70,6 +70,7 @@ import { DDGIVolume } from './DDGIVolume'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
 import { giMeshes, meshKinds, meshSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
+import type { GlassClient } from './glass/contract'
 
 /**
  * The blend, by time rather than by frame: each frame a texel keeps h = exp(-dt / tau) of what it had, dt the real time
@@ -258,6 +259,8 @@ export interface DDGIHook {
   readonly compiled: boolean
   /** how long the last compile ahead took (ms) */
   readonly lastCompileMs: number
+  /** v35: how many times a BVH buffer has grown in place (its storage node kept, the trace not built again) */
+  readonly bvhGrowths: number
 }
 
 type Range = { start: number; count: number; vertexStart: number; vertexCount: number }
@@ -305,16 +308,21 @@ const _inverse = new Matrix4()
  *   cluster tree (about 25 ms). Each geometry's BVH is kept across updates (the library clears its own cache).
  * - the packed data goes into buffers it keeps (with headroom), and the storage members always point at those, so the
  *   compiled trace kernel stays bound to the same GPU buffers and need not be built again after an edit (the library
- *   makes new buffers on every update, and its proxies resolve when a kernel is built). `generation` counts the times
- *   a kept buffer had to grow, which does mean a new kernel.
+ *   makes new buffers on every update, and its proxies resolve when a kernel is built). v35: each kept buffer has one
+ *   storage node for the GIBVH's whole life; a buffer that must grow becomes a new attribute set as that node's value,
+ *   which three binds in place (a storage binding whose attribute changed gets a new bind group, Bindings._update, and
+ *   a storage array is runtime-sized in WGSL), so growing needs no new kernel or shader either. `generation` counts the
+ *   nodes made (a new node does mean a new kernel), `growths` the times a kept buffer grew.
  * - only the meshes giMeshes chose are traced: the library packs a mesh's children with it, so any child it was not
  *   given is written as hidden (see writeObjectRecord).
  */
-class GIBVH extends BVHComputeData {
+export class GIBVH extends BVHComputeData {
   private readonly built = new WeakMap<BufferGeometry, { bvh: MeshBVH; version: string }>()
-  private readonly kept: Partial<Record<StorageKey, { attribute: StorageBufferAttribute; node: unknown }>> = {}
+  private readonly kept: Partial<Record<StorageKey, { attribute: StorageBufferAttribute; node: { value: StorageBufferAttribute } }>> = {}
   allowed = new Set<Object3D>()
   generation = 0
+  /** how many times a kept buffer has grown (its node kept, its value swapped) */
+  growths = 0
   /** set after the first update: until then there is nothing to trace */
   ready = false
   /** the longest the last update ran without yielding (ms) */
@@ -538,16 +546,26 @@ class GIBVH extends BVHComputeData {
     this.longestSlice = Math.max(longest, performance.now() - start)
   }
 
-  /** New packed data for `key` copied into the kept buffer (grown when it does not fit), which the storage member uses. */
+  /**
+   * New packed data for `key` copied into the kept buffer, which the storage member uses. The member's node is made
+   * once; a buffer that no longer fits is replaced by a larger one set as the same node's value (see the class comment).
+   */
   private keep(key: StorageKey, data: Uint32Array) {
     let kept = this.kept[key]
-    if (!kept || kept.attribute.array.length < data.length) {
-      kept?.attribute.dispose()
-      const attribute = new StorageBufferAttribute(new Uint32Array(Math.ceil(data.length * HEADROOM)), 1)
-      const node = storage(attribute, STORAGE_TYPES[key] as never, 0).toReadOnly().setName(STORAGE_NAMES[key])
+    const fresh = () => new StorageBufferAttribute(new Uint32Array(Math.ceil(data.length * HEADROOM)), 1)
+    if (!kept) {
+      const attribute = fresh()
+      const node = storage(attribute, STORAGE_TYPES[key] as never, 0).toReadOnly().setName(STORAGE_NAMES[key]) as unknown as { value: StorageBufferAttribute }
       kept = { attribute, node }
       this.kept[key] = kept
       this.generation++
+    } else if (kept.attribute.array.length < data.length) {
+      const old = kept.attribute
+      kept.attribute = fresh()
+      kept.node.value = kept.attribute
+      // Its GPU buffer goes (three listens for the event); the next frame binds the new one.
+      old.dispose()
+      this.growths++
     }
     // What lies past the new data is old and unreferenced: the traversal reaches nodes, records and vertices only
     // through offsets the new data holds.
@@ -943,6 +961,8 @@ export class DDGISystem {
   private proxies: { v28: Scene; probes: Scene } | null = null
   private compileTarget: RenderTarget | null = null
   private copies: { meshes: Object3D[]; materials: Material[] } | null = null
+  /** v35: the traced glass, called at fixed points (GlassClient in glass/contract.ts) */
+  private glass: GlassClient | null = null
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -951,6 +971,15 @@ export class DDGISystem {
   ) {
     this.sources = { camera: noCamera, inputHeld: notHeld, ...(typeof content === 'function' ? { content } : content) }
     this.applyLayout(this.layout)
+  }
+
+  /**
+   * v35: the traced glass this system calls from now on (null: none). The client's frame() runs each traced frame after
+   * the switch step, beforeLeave() when turning off (before probeShare 0, in the same call), afterEngage() when the
+   * switch reaches 'on', dispose() when this system is freed. Attaching does not free a client attached before.
+   */
+  attachGlass(client: GlassClient | null) {
+    this.glass = client
   }
 
   /** The house, the camera and the input state to follow from now on (a remount hands its own). */
@@ -1185,6 +1214,7 @@ export class DDGISystem {
     this.engaged = true
     this.uniforms.probeShare.value = 1
     this.quietFills()
+    this.glass?.afterEngage()
   }
 
   /** Marks every lit material in the scene and lines up the meshes drawn with them (see advanceSwitch). */
@@ -1213,6 +1243,8 @@ export class DDGISystem {
   private leave() {
     this.phase = 'leaving'
     this.engaged = false
+    // The traced glass goes back to today's look in this same frame, before the probes' light does.
+    this.glass?.beforeLeave()
     this.uniforms.probeShare.value = 0
     for (const [light, intensity] of this.fills) light.intensity = intensity
     this.fills.clear()
@@ -1416,6 +1448,7 @@ export class DDGISystem {
       this.warm += dt
       this.advanceSwitch()
       if (this.phase === 'on') this.followMaterials()
+      this.glass?.frame()
     } catch (error) {
       this.fail(error)
     }
@@ -1543,6 +1576,8 @@ export class DDGISystem {
   dispose() {
     if (this.disposed) return
     this.setEnabled(false)
+    this.glass?.dispose()
+    this.glass = null
     // Every mesh back as it was now: there are no more frames to do it a batch at a time.
     for (const mesh of this.refreshing) refreshMesh(mesh)
     this.refreshing = []
@@ -2052,6 +2087,9 @@ export class DDGISystem {
       },
       get lastCompileMs() {
         return system.lastCompileMs
+      },
+      get bvhGrowths() {
+        return system.bvh?.growths ?? 0
       },
     }
   }

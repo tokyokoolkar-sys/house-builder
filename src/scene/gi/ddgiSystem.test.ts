@@ -1,9 +1,9 @@
 // The dev hook (window.__ddgi) takes only usable numbers: a NaN, an infinity, zero or a negative is ignored (a sky
 // intensity of 0 is allowed).
-import { Box3, PointLight, Scene, Vector3 } from 'three'
+import { Box3, BoxGeometry, Mesh, MeshStandardMaterial, PointLight, Scene, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
-import { DDGISystem } from './ddgiSystem'
+import { DDGISystem, GIBVH } from './ddgiSystem'
 
 const stubRenderer = () => ({ library: { materialNodes: new Map() }, compute() {} })
 
@@ -254,5 +254,72 @@ describe('the dev hook', () => {
     h.setDtOverride(null)
     expect(read()).toBeNull()
     system.dispose()
+  })
+})
+
+describe('the BVH buffers (v35)', () => {
+  /** `count` boxes in a row, each its own geometry */
+  const boxes = (count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const mesh = new Mesh(new BoxGeometry(1, 1 + i * 0.01, 1), new MeshStandardMaterial())
+      mesh.position.set(i * 2, 0, 0)
+      mesh.updateMatrixWorld()
+      return mesh
+    })
+
+  it('a buffer that must grow keeps its storage node and swaps its value: no new trace kernel', async () => {
+    type Kept = Record<'nodes' | 'objects' | 'geometry', { attribute: { array: Uint32Array; addEventListener(type: string, fn: () => void): void }; node: { value: unknown } }>
+    const first = boxes(2)
+    const bvh = new GIBVH(first, { attributes: { position: 'vec4f' } })
+    bvh.allowed = new Set(first)
+    expect(await bvh.refresh()).toBe(true)
+    const kept = (bvh as unknown as { kept: Kept }).kept
+    const keys = ['nodes', 'objects', 'geometry'] as const
+    const nodes = keys.map((key) => kept[key].node)
+    const attributes = keys.map((key) => kept[key].attribute)
+    const generation = bvh.generation
+    const disposed: string[] = []
+    keys.forEach((key, i) => attributes[i].addEventListener('dispose', () => disposed.push(key)))
+    // Twenty times the objects: every buffer outgrows its headroom.
+    const many = boxes(40)
+    bvh.objects = many
+    bvh.allowed = new Set(many)
+    expect(await bvh.refresh()).toBe(true)
+    keys.forEach((key, i) => {
+      expect(kept[key].node).toBe(nodes[i])
+      expect(kept[key].attribute).not.toBe(attributes[i])
+      expect(kept[key].node.value).toBe(kept[key].attribute)
+      expect(kept[key].attribute.array.length).toBeGreaterThan(attributes[i].array.length)
+    })
+    expect(disposed.sort()).toEqual(['geometry', 'nodes', 'objects'])
+    expect(bvh.generation).toBe(generation)
+    expect(bvh.growths).toBe(3)
+    // Back to fewer: the grown buffers are kept as they are.
+    bvh.objects = first
+    bvh.allowed = new Set(first)
+    expect(await bvh.refresh()).toBe(true)
+    expect(bvh.growths).toBe(3)
+    expect(bvh.generation).toBe(generation)
+    bvh.dispose()
+  })
+})
+
+describe('the traced glass client (v35)', () => {
+  it('is told when Bounced light leaves (before probeShare goes to 0) and when the system is freed', () => {
+    const { system } = hook()
+    const calls: string[] = []
+    system.attachGlass({
+      frame: () => calls.push('frame'),
+      beforeLeave: () => calls.push(`beforeLeave:${system.engaged}`),
+      afterEngage: () => calls.push('afterEngage'),
+      dispose: () => calls.push('dispose'),
+    })
+    system.setEnabled(true)
+    // A stub renderer and an empty scene: nothing is traced, so no traced frame and no switch.
+    system.frame()
+    system.setEnabled(false)
+    expect(calls).toEqual(['beforeLeave:false'])
+    system.dispose()
+    expect(calls).toEqual(['beforeLeave:false', 'dispose'])
   })
 })
