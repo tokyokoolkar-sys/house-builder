@@ -241,7 +241,7 @@ wax and curtains, not facades.
    (a house is a few thousand triangles, so the rebuild should take milliseconds).
    Built first as a throwaway test on a real house on the user's machine. **Stop
    and decide here** if it can't hold 20 FPS.
-7. **Raytraced glass.** (reopened 2026-12-15 as v35: the user tried the spike and wants it, see DECISIONS "v35 traced glass". Before:) (measured 2026-12-14 as the v32 spike, not built: the street view through the glass-block screen was not plainly better, see DECISIONS "v32 raytraced glass"; the spike stays on local branch `v32-glass`, `?rtglass=1`) Accurate reflections and see-through glass, better denoising.
+7. **Raytraced glass.** (built 2026-12-15 as v35 "Traced glass", SPEC v35. Reopened that day: the user tried the spike and wants it, see DECISIONS "v35 traced glass". Before:) (measured 2026-12-14 as the v32 spike, not built: the street view through the glass-block screen was not plainly better, see DECISIONS "v32 raytraced glass"; the spike stays on local branch `v32-glass`, `?rtglass=1`) Accurate reflections and see-through glass, better denoising.
 7a. **Glass thickness** (asked by the user, 2026-12-14; shipped 2026-12-14 as v34, see SPEC "v34"). Today every pane is a fixed 1 cm
    box (`GLASS_THICKNESS` in `openingModel.ts`), whatever the glass. Wanted: a thickness per
    window or glass item, with presets (single, double and triple glazing with their gaps,

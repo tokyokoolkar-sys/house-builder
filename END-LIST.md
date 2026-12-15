@@ -15,13 +15,21 @@
 
 8. **Filtered drawn normal maps.** To fix a WebGPU bug with photo textures, New's drawn bump maps are now smoothed for everyone. Mortar lines on a wall seen at a grazing angle read about 1.5% softer, and are steadier into the distance; nothing else measurably changes. Classic is untouched. (DECISIONS "v31 photo textures".)
 
-9. **Raytraced glass (ROADMAP step 7).** Reopened 2026-12-15 as v35 (the user's eight answers in DECISIONS "v35 traced glass"). Before: measured, not built: the Optical Glass House from the street through its block screen was not plainly better (darker and streaky), and it costs about 27 ms of GPU per frame where glass fills the screen. Smaller gains were real: your own walls reflected in windows, glass seen behind glass, and the block screen bending the street from inside. Option: build only reflections and glass-behind-glass later, after glass thickness. To try the spike: `git switch v32-glass`, run it, open `?rtglass=1` in the New look. (DECISIONS "v32 raytraced glass".)
+9. **Raytraced glass (ROADMAP step 7).** Built 2026-12-15 as v35 "Traced glass", a setting under Bounced light, Off by default (SPEC v35). Not built in v35: tracing patterned or frosted glass (needs half resolution with temporal smoothing), glass on curved walls (draws as today), water and overlays in the rays.
 
 10. **Depth on photo brick and roof tiles (parallax, POM).** Measured, not built. It is cheap (about 0.1 ms GPU) and safe, but the depth shows plainly only on a brick wall right next to the camera at a grazing angle and on the roof seen up from the eaves. At a normal standing pose it is only a little better, the roof tiles get small notches at their edges when seen very flat, and oak floors look worse. Option: build it for brick and roof tiles only, inside Photo textures, WebGPU only, about 326 KB more download; the notches are still open. Not tried: self-shadowing (bricks casting tiny shadows onto the mortar), the change most likely to make it read at normal distances. To try the spike: `git switch v33-pom`, put Poly Haven's 1k Displacement JPGs of red_brick_03, grey_roof_tiles_02 and wood_floor into `public/textures/photo/v1/` as `brick_disp.jpg`, `shingle_disp.jpg` and `oak_disp.jpg`, run it, open `?pom=1` in the New look with Photo textures On. (DECISIONS "v33 result".)
 
 11. **Glass thickness shipped (v34).** Each window's Glass card has a Thickness group: Thin (old saves), Single, Laminated, Double, Triple, Block, Custom. New windows start as Double. Thin, Single and Laminated look alike, because the frame hides the glass edge; Double and Triple show their dark spacer, and Block shows mainly through its deeper glazing bars. Want Block to read more (a visible glass edge, or a block-joint pattern by default)? (DECISIONS "v34 result".)
 
 ## Known misses and rough edges
+
+- **Traced glass (v35) rough edges**, all with Traced glass On only:
+  - a sun shadow seen in a traced reflection has a hard edge (one shadow ray), where the screen's shadows are soft;
+  - looking through two windows in a row, the ground's grid lines are missing (the grid is not in the screen copy);
+  - photo textures in traced hits are about 2% darker than on screen (their layer is shrunk in sRGB; fix in `textureLayers.ts` `read()`);
+  - two glass meshes with the same pane key would share one pane record (counted in the proxy's `duplicates`; not seen in any house);
+  - for 60 s after Traced glass goes Off, its panes stay in Bounced light's BVH (so a quick On again needs no rebuild); SPEC rule 7 holds from load and after that minute;
+  - `GlassHost.queueRefresh` and its branch in `frame()` are unused (the switch marks per material).
 
 - Closing a room's openings settles in 1.01-1.05 s with bounced light, about 50 ms over the 1 s line.
 - Switching Bounced light On for the first time in a page: one frame of 44-50 ms (no margin on a slower GPU).
