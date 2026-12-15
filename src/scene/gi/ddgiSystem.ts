@@ -1626,10 +1626,13 @@ export class DDGISystem implements GlassHost {
     return batch.length
   }
 
-  /** The material takes the probes' environment node (PROBE_MARK), under a shader key of its own. */
+  /**
+   * The material takes the probes' environment node (PROBE_MARK), under a shader key of its own. Its version is noted
+   * again each time (followMaterials, before each draw): a change drawn since the mark (v35: the traced glass's own
+   * marks, a repaint in place) made render data with the probes, which the leave must make again too.
+   */
   private mark(material: Material) {
-    if (this.marked.has(material)) return
-    ;(material as unknown as Record<string, unknown>)[PROBE_MARK] = this.volume.uuid
+    if (!this.marked.has(material)) (material as unknown as Record<string, unknown>)[PROBE_MARK] = this.volume.uuid
     this.marked.set(material, material.version)
   }
 

@@ -329,6 +329,36 @@ describe('the traced glass client (v35)', () => {
   })
 })
 
+describe('turning off after a material changed while on (v35)', () => {
+  it("makes again the render data drawn since a change (the traced glass's mark); a change in the leave's own task is three's", async () => {
+    const scene = new Scene()
+    const drawn = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    const repainted = new Mesh(new BoxGeometry(), new MeshStandardMaterial())
+    scene.add(drawn, repainted)
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
+    const inner = system as unknown as { startSwitch(): void; followMaterials(): void; refreshBatch(): number }
+    system.setEnabled(true)
+    inner.startSwitch()
+    // The switch's own batch, done.
+    inner.refreshBatch()
+    inner.followMaterials()
+    // A change after the mark, then a frame (followMaterials runs before each draw): drawn with the probes since.
+    drawn.material.needsUpdate = true
+    inner.followMaterials()
+    // A change in the same task as turning off (the look's repaint): three makes that render data again itself.
+    repainted.material.needsUpdate = true
+    const refreshed = new Map<Mesh, number>([
+      [drawn, 0],
+      [repainted, 0],
+    ])
+    for (const mesh of refreshed.keys()) mesh.addEventListener('dispose', () => refreshed.set(mesh, refreshed.get(mesh)! + 1))
+    system.setEnabled(false)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect([...refreshed.values()]).toEqual([1, 0])
+    system.dispose()
+  })
+})
+
 describe('the traced glass in the BVH (v35 P1, design A)', () => {
   type Kept = { attribute: { array: Uint32Array }; node: { value: { array: Uint32Array } } }
   type Inner = {
