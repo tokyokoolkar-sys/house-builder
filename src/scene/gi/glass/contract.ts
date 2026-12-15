@@ -99,6 +99,8 @@ export interface BVHView {
     raycastFirstHit: unknown
     /** an any-hit on this view that never enters the glass proxy object (shadow and visibility rays) */
     opaqueAnyHit: unknown
+    // The glass view's fns also carry the BVH's vertex readers (getTriangleIndices, getVertexPosition, getVertex), shared
+    // helpers that any number of views may call in one shader.
   }
 }
 
@@ -123,13 +125,18 @@ export interface GlassHost {
   readonly lampData: Float32Array
   /** the materials take the probes (DDGI's phase is 'on') */
   readonly engaged: boolean
-  /** null until a BVH with the glass proxy is live */
+  /**
+   * null until a BVH built with glass wanted is live (its proxy holds every pane; in a scene without glass there is no
+   * proxy and proxyObject is 0xffffffff). The same object while its buffers live; a new one when they are made again.
+   */
   views(): GlassViews | null
   /**
    * The pane index in the live proxy of the pane this mesh draws, found by the paneKey of its unit data (unitDataOf),
    * never by mesh identity: a remounted mesh with the same paneKey finds the same pane at once. -1 when the mesh has
    * no unit data or its paneKey is not in the live proxy (a pane added since the last rebuild). Called per draw
-   * (an object-group uniform), so it is one Map lookup.
+   * (an object-group uniform), so it is one Map lookup. An InstancedMesh (a railing's glass panels of one size, one
+   * GlassUnitData for all) is one pane per instance: this is its first pane's index, and instance i's pane is this plus
+   * i (consecutive, in instance order), each with a unit id of its own.
    */
   paneIndex(mesh: Object3D): number
   /** include the glass proxy and the shading buffer from the next rebuild (an incremental refresh if a BVH is live) */

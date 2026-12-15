@@ -17,11 +17,15 @@ export const GLASS_UNIT = 'glassUnit'
  *   elsewhere in the house may remount the glass meshes (rule 6), and the same pane must keep the same paneKey.
  *   Unrelated edits (another wall moved, a floor changed) keep it; an edit of the opening itself may change it.
  * - `z`: the pane centre's offset from the unit's centre along the pane's local +Z, which for a unit of several panes is
- *   the unit's axis (openingModel makes all of those: rectangles, outlines, corner runs).
+ *   the unit's axis (openingModel makes all of those: rectangles, outlines, corner runs). Relative to the unit's centre
+ *   only, never to the mesh's origin: an outline pane's mesh stands at the opening's centre (partPosition), so a pane's
+ *   centre is taken from its geometry's bounds (the pane record's centre, layout.ts), and the unit's centre is that
+ *   minus z along the axis.
  * - `depth`: the drawn unit's whole depth; `glass`: the sum of its panes' depths. A one-pane unit has z 0 and
  *   depth = glass = its drawn thickness.
  * - `bent`: the pane is bent along a curved wall (world-space geometry, no flat face): never traced (rule 2).
- * An InstancedMesh of railing panels carries one GlassUnitData for all its instances: they are equal one-pane units.
+ * An InstancedMesh of railing panels carries one GlassUnitData for all its instances: they are equal one-pane units,
+ * and each instance is a pane and a unit of its own in the traced glass (GlassHost.paneIndex).
  */
 export interface GlassUnitData {
   key: string

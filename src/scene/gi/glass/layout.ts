@@ -43,9 +43,13 @@ export const HIT_FLAGS = {
  * `glassData` buffer (hit records first, then pane records: one buffer for the binding budget):
  * p0 tint rgb (linear, GLASS_TINT_COLOR), kind (PaneKind: 1 traced, 2 pass-through);
  * p1 opacity (one pane's, GLASS_TINT_OPACITY), glass (m), depth (m), unit id (u32);
- * p2 z (m), the pane's half depth (m), roughness, 0.
+ * p2 z (m), the pane's half depth (m), roughness, 0;
+ * p3 the pane's centre (world, m): the centre of its geometry's bounds, never its mesh's origin (an outline pane's
+ *    mesh stands at the opening's centre, bentGeometry's partPosition), 0.
+ * Unit ids count from 1 (0 is no unit), one per unit and one per instance of an instanced pane mesh (railing panels);
+ * an instanced mesh's panes are consecutive, in instance order, from its first (GlassHost.paneIndex).
  */
-export const PANE_VEC4S = 3
+export const PANE_VEC4S = 4
 export const PANE_WORDS = PANE_VEC4S * VEC4
 export const PANE = {
   tint: 0,
@@ -57,6 +61,7 @@ export const PANE = {
   z: 8,
   half: 9,
   roughness: 10,
+  centre: 12,
 } as const
 
 /** The vec4 where the pane records start, after room for `hitCapacity` hit records. */

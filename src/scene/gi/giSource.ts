@@ -2,6 +2,7 @@
 // site ground included: floors and ceilings that cast none still stop light and colour the bounce. Glass, ghosts,
 // overlays, tool lines and the sky are left out.
 import { MeshPhysicalMaterial, type BufferGeometry, type Material, type Mesh, type Object3D } from 'three'
+import { glassInfo } from '../../features/glass/glassMaterial'
 
 const trianglesOf = (geometry: BufferGeometry) =>
   Math.floor((geometry.index ? geometry.index.count : (geometry.attributes.position?.count ?? 0)) / 3)
@@ -57,6 +58,35 @@ export function giMeshes(root: Object3D): Mesh[] {
       mesh.userData[UNTRACED] !== true &&
       !isLineMesh(mesh) &&
       solidMaterials(mesh)
+    if (take) found.push(mesh)
+    for (const child of object.children) visit(child, insideMesh || take)
+  }
+  visit(root, false)
+  return found
+}
+
+/**
+ * v35 traced glass (SPEC v35 rules 2, 5): the glass panes under `root` the glass rays see, traced or pass-through alike
+ * (paneKind sorts them): visible all the way up, with triangles, drawn with one New glass material (glassInfo), and not
+ * a spacer (UNTRACED). Fat lines are never ones; a pane inside a pane already taken is skipped, as giMeshes does. An
+ * instanced mesh (a railing's panels of one size) is one entry: each of its instances is a pane of the proxy.
+ * giMeshes never takes glass (solid() rejects it), so the two lists never share a mesh.
+ */
+export function glassPanes(root: Object3D): Mesh[] {
+  const found: Mesh[] = []
+  const visit = (object: Object3D, insideMesh: boolean) => {
+    if (!object.visible) return
+    const mesh = object as Mesh
+    const take =
+      !insideMesh &&
+      mesh.isMesh === true &&
+      !Array.isArray(mesh.material) &&
+      !!mesh.material &&
+      glassInfo(mesh.material) !== undefined &&
+      !!mesh.geometry?.attributes.position &&
+      trianglesOf(mesh.geometry) > 0 &&
+      mesh.userData[UNTRACED] !== true &&
+      !isLineMesh(mesh)
     if (take) found.push(mesh)
     for (const child of object.children) visit(child, insideMesh || take)
   }

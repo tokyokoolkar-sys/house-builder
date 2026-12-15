@@ -1,7 +1,9 @@
-import { BoxGeometry, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, Texture } from 'three'
+import { BoxGeometry, BufferGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, Texture } from 'three'
 import { describe, expect, it } from 'vitest'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
-import { giMeshes, giTag, meshKinds, meshSignature } from './giSource'
+import { DEFAULT_GLASS } from '../../core/constants'
+import { glassMaterial } from '../../features/glass/glassMaterial'
+import { giMeshes, giTag, glassPanes, meshKinds, meshSignature, UNTRACED } from './giSource'
 
 const box = new BoxGeometry(1, 1, 1)
 function mesh(options: { cast?: boolean; receive?: boolean; material?: MeshStandardMaterial | MeshBasicMaterial | MeshPhysicalMaterial } = {}) {
@@ -139,5 +141,24 @@ describe('meshSignature', () => {
     expect(Array.from(indexed.geometry.index!.array)).not.toEqual(order)
     expect(plain.geometry.index?.version).toBe(0)
     expect(meshSignature([indexed, plain])).toBe(before)
+  })
+})
+
+describe('glassPanes (v35)', () => {
+  it('takes every visible New glass pane once (an instanced one as one entry), never spacers, Classic glass or a pane inside one taken', () => {
+    const root = new Group()
+    const glass = glassMaterial(DEFAULT_GLASS)
+    const pane = new Mesh(box, glass)
+    const inner = new Mesh(box, glass)
+    pane.add(inner)
+    const panels = new InstancedMesh(box, glass, 3)
+    const spacer = new Mesh(box, glass)
+    spacer.userData[UNTRACED] = true
+    const classic = new Mesh(box, new MeshStandardMaterial({ transparent: true, opacity: 0.35 }))
+    const wall = mesh()
+    root.add(pane, panels, spacer, classic, wall)
+    expect(glassPanes(root)).toEqual([pane, panels])
+    // The probes never see glass.
+    expect(giMeshes(root)).toEqual([wall])
   })
 })
