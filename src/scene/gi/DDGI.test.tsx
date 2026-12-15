@@ -4,9 +4,10 @@
 // the system go for good. GIMount is mounted as the page mounts it, with a stand-in system (no GPU).
 import { act, createRef } from 'react'
 import type { Group } from 'three'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useBounceStore } from '../../core/bounce'
 import { useLookStore } from '../../core/look'
+import { startingTracedGlass, useTracedGlassStore } from '../../core/tracedGlass'
 import { useUI } from '../../core/ui'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
 import { GIMount } from './GIMount'
@@ -20,6 +21,10 @@ const made = vi.hoisted(() => {
     turns: boolean[] = []
     disposals = 0
     disposalsOnceOff = 0
+    /** v35: what attachGlass was handed, in order, and what the traced glass asked of the BVH */
+    attached: { client: { dispose(): void } | null; layers: unknown }[] = []
+    glassWanted = false
+    engaged = false
     constructor() {
       made.systems.push(this)
     }
@@ -29,6 +34,15 @@ const made = vi.hoisted(() => {
       this.turns.push(on)
     }
     setSources() {}
+    attachGlass(client: { dispose(): void } | null, layers?: unknown) {
+      this.attached.push({ client, layers })
+    }
+    setGlassWanted(on: boolean) {
+      this.glassWanted = on
+    }
+    views() {
+      return null
+    }
     hook() {
       return { system: this }
     }
@@ -36,11 +50,13 @@ const made = vi.hoisted(() => {
     dispose() {
       this.disposed = true
       this.disposals++
+      this.attached.at(-1)?.client?.dispose()
     }
     disposeOnceOff() {
       this.setEnabled(false)
       this.disposed = true
       this.disposalsOnceOff++
+      this.attached.at(-1)?.client?.dispose()
     }
   }
   return { systems: [] as StubSystem[], StubSystem }
@@ -49,7 +65,7 @@ vi.mock('../renderer', () => ({ rendererChoice: () => 'webgpu' }))
 vi.mock('./ddgiSystem', () => ({ DDGISystem: made.StubSystem }))
 vi.mock('./inputHold', () => ({ trackInput: () => ({ held: () => false, stop: () => {} }) }))
 
-type Page = { __ddgi?: { system: unknown } }
+type Page = { __ddgi?: { system: unknown; glass?: { wanted: boolean; phase: string } } }
 const page = () => (globalThis as unknown as { window: Page }).window
 
 let rig: RigRoot | null = null
@@ -72,9 +88,16 @@ async function settle() {
   for (let i = 0; i < 5; i++) await act(async () => await new Promise((resolve) => setTimeout(resolve, 0)))
 }
 
+// The view's lazy chunk loaded once before the tests (it holds the traced glass's shader modules): each test's own
+// lazy import then settles within settle().
+beforeAll(async () => {
+  await import('./DDGI')
+})
+
 beforeEach(() => {
   vi.stubGlobal('window', {})
   made.systems.length = 0
+  useTracedGlassStore.setState({ tracedGlass: 'off' })
 })
 
 afterEach(async () => {
@@ -163,5 +186,65 @@ describe('DDGI follows the setting and the look', () => {
     await act(async () => useBounceStore.setState({ bounce: 'off' }))
     await settle()
     expect([system.enabled, system.disposalsOnceOff]).toEqual([false, 1])
+  })
+})
+
+describe('the traced glass follows its setting with Bounced light and the look (v35)', () => {
+  it('is made and attached with the system, and asks for nothing while its setting is Off', async () => {
+    const system = await engaged()
+    expect(system.attached).toHaveLength(1)
+    expect(system.attached[0].layers).toBeUndefined()
+    expect(system.glassWanted).toBe(false)
+    expect(page().__ddgi?.glass?.wanted).toBe(false)
+  })
+
+  it('On acts at once; Bounced light Off stops it and keeps the stored On; Bounced light On again brings it back', async () => {
+    useTracedGlassStore.setState({ tracedGlass: 'on' })
+    const system = await engaged()
+    const glass = page().__ddgi!.glass!
+    expect([glass.wanted, glass.phase, system.glassWanted]).toEqual([true, 'preparing', true])
+    // Its texture layers, attached once it is wanted.
+    expect(system.attached).toHaveLength(2)
+    expect(system.attached[1].layers).toBeDefined()
+    await act(async () => {
+      useBounceStore.setState({ bounce: 'off' })
+      expect([glass.wanted, glass.phase]).toEqual([false, 'off'])
+    })
+    await settle()
+    expect(useTracedGlassStore.getState().tracedGlass).toBe('on')
+    await act(async () => useBounceStore.setState({ bounce: 'on' }))
+    await settle()
+    expect(made.systems).toHaveLength(2)
+    expect(page().__ddgi?.glass?.wanted).toBe(true)
+    expect(made.systems[1].glassWanted).toBe(true)
+  })
+
+  it('follows its own setting and the look while Bounced light stays On', async () => {
+    const system = await engaged()
+    const glass = page().__ddgi!.glass!
+    useTracedGlassStore.setState({ tracedGlass: 'on' })
+    expect(glass.wanted).toBe(true)
+    useTracedGlassStore.setState({ tracedGlass: 'off' })
+    expect(glass.wanted).toBe(false)
+    useTracedGlassStore.setState({ tracedGlass: 'on' })
+    await act(async () => {
+      useLookStore.setState({ look: 'classic' })
+      expect(glass.wanted).toBe(false)
+      useLookStore.setState({ look: 'new' })
+    })
+    await settle()
+    expect(glass.wanted).toBe(true)
+    expect(system.turns).toEqual([true, false, true])
+  })
+
+  it('?rtglass=1 with Bounced light Off loads and makes nothing', async () => {
+    useTracedGlassStore.setState({ tracedGlass: startingTracedGlass('?rtglass=1', null) })
+    useBounceStore.setState({ bounce: 'off' })
+    useLookStore.setState({ look: 'new' })
+    rig = await mountRig(<GIMount content={createRef<Group>()} />)
+    await settle()
+    expect(made.systems).toHaveLength(0)
+    expect(page().__ddgi).toBeUndefined()
+    expect(useTracedGlassStore.getState().tracedGlass).toBe('on')
   })
 })
