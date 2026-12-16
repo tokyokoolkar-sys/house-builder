@@ -125,7 +125,8 @@ function EditPart({ target, part, index, gizmoRef }: PartProps) {
         }}
       >
         <PartMaterial part={part} />
-        {selected ? <Edges color={COLOR_POP} lineWidth={2} threshold={20} /> : null}
+        {/* Drawn over everything, so a part inside another still shows when selected. */}
+        {selected ? <Edges color={COLOR_POP} lineWidth={2} threshold={20} depthTest={false} renderOrder={2} /> : null}
       </mesh>
       {selected && mesh && !drawing ? (
         <TransformControls
