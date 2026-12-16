@@ -7,7 +7,7 @@ import type { FacadeCell } from '../../../core/types'
 import { OptionButton, OptionGroup } from '../../../hud/controls'
 import type { CellEditorTarget } from '../editorStore'
 import { deleteCell, nextCellName, placeCell, saveCell, useSavedCells } from './cellParts'
-import { addKind, AT_CAP, duplicateSelected, PART_LABELS, partNames, removePart, select, setPopover, useEditorView } from './editorView'
+import { addKind, AT_CAP, duplicateSelected, PART_LABELS, partNames, removePart, scrollShown, select, setPopover, useEditorView } from './editorView'
 
 /** The six add buttons, greyed once the cell holds CELL_PARTS_MAX parts. */
 export function AddParts({ count }: { count: number }) {
@@ -55,10 +55,12 @@ export function PartList({ cell }: { cell: FacadeCell }) {
   )
 }
 
-/** Brings a list opened at the card's foot into view. */
+/** Brings a list opened at the card's foot into view (through scrollShown: never return scrollIntoView's result). */
 function useShown() {
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  useEffect(() => {
+    scrollShown(ref.current)
+  }, [])
   return ref
 }
 

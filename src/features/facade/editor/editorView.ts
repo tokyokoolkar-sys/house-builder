@@ -173,6 +173,14 @@ export function escape(): void {
   else useCellEditor.getState().close()
 }
 
+/**
+ * Scrolls an element into view and returns nothing. Chrome (156 on) returns a Promise from scrollIntoView; an effect
+ * that handed that back gave React a clean-up that is no function, and closing Save cell blanked the whole app.
+ */
+export function scrollShown(element: Element | null): void {
+  element?.scrollIntoView?.({ block: 'nearest' })
+}
+
 export const isTypingTarget = (target: EventTarget | null): boolean => {
   const element = target as Partial<HTMLElement> | null
   const tag = element?.tagName
