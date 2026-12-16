@@ -31,7 +31,10 @@ export function newFacade(kind: FacadeKind): Facade {
 
 const roundMillimetre = (metres: number) => Math.round(metres * 1000) / 1000
 
-/** Picks a kind for a side's layer; null takes the layer away. The layer's numbers and finish stay when only its kind changes. */
+/**
+ * Picks a kind for a side's layer; null takes the layer away. Between the old kinds the layer's numbers and finish stay;
+ * from a pattern (or none) the kind starts with its own defaults.
+ */
 export function setFacadeKind(wallId: Id, side: Side, kind: FacadeKind | null): boolean {
   const { doc, commit } = useHouse.getState()
   const wall = doc.walls[wallId]
@@ -45,7 +48,7 @@ export function setFacadeKind(wallId: Id, side: Side, kind: FacadeKind | null): 
       if (target.facade && !Object.keys(target.facade).length) delete target.facade
       return
     }
-    target.facade = { ...target.facade, [side]: facadeLimits(current ? { ...current, kind } : newFacade(kind)) }
+    target.facade = { ...target.facade, [side]: facadeLimits(current && current.kind !== 'pattern' ? { ...current, kind } : newFacade(kind)) }
   })
   return true
 }
@@ -189,9 +192,26 @@ export const RULE_RANGES: Record<FacadeRuleProperty, { min: number; max: number 
   open: { min: 0, max: 0.5 },
 }
 
-/** An image driver with no picture yet: one black pixel (0 everywhere), so the rule is valid until one is chosen. */
-export const NO_IMAGE = { kind: 'image', data: 'AA==', width: 1, height: 1 } as const satisfies FacadeDriver
-export const isNoImage = (driver: FacadeDriver): boolean => driver.kind === 'image' && driver.width * driver.height === 1
+/**
+ * An image driver with no picture yet: one black pixel (0 everywhere), so the rule is valid until one is chosen. It is
+ * marked by its data: "AB==" reads as that one 0 byte, but no picture is ever written so (base64 writes it "AA=="), so a
+ * real 1 × 1 picture is never taken for it.
+ */
+export const NO_IMAGE = { kind: 'image', data: 'AB==', width: 1, height: 1 } as const satisfies FacadeDriver
+export const isNoImage = (driver: FacadeDriver): boolean =>
+  driver.kind === 'image' && driver.data === NO_IMAGE.data && driver.width === 1 && driver.height === 1
+
+/**
+ * Where a rule is now in a stack that may have changed since it was at `index` (a picture read while the rules move):
+ * the same rule, by its content; -1 when it is gone or cannot be told from another like it.
+ */
+export function ruleIndexOf(rules: readonly FacadeRule[], rule: FacadeRule, index: number): number {
+  const text = JSON.stringify(rule)
+  const same = (other: FacadeRule | undefined) => other !== undefined && JSON.stringify(other) === text
+  if (same(rules[index])) return index
+  const found = rules.flatMap((other, i) => (same(other) ? [i] : []))
+  return found.length === 1 ? found[0] : -1
+}
 
 /** A driver of a kind with its starting numbers, placed on a face of this size. */
 export function newDriver(kind: FacadeDriverKind, face: FaceSize): FacadeDriver {

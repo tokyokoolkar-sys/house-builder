@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FACADE_DRIVER_KINDS, FACADE_EASES, FACADE_PATTERN as L, FACADE_RULE_PROPERTIES } from '../../../core/constants'
 import { imageBytes } from '../../../core/facadePattern'
+import { useHouse } from '../../../core/store'
 import type { FacadeDriver, FacadeDriverKind, FacadeEase, FacadePattern, FacadeRule, FacadeRuleProperty, Id, Side } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import {
@@ -13,6 +14,7 @@ import {
   NO_IMAGE,
   nextSeed,
   removeRule,
+  ruleIndexOf,
   withDriver,
   withDriverKind,
   withRule,
@@ -21,7 +23,7 @@ import {
 } from '../facadeEdit'
 import { CardNumber } from './fields'
 import { degrees, metres, plain } from './fieldSession'
-import { readImageFile, thumbnailUrl, type ImageDriver } from './imageDriver'
+import { imageFailureText, readImageFile, thumbnailUrl, type ImageDriver } from './imageDriver'
 import { stopPlacing, togglePlacing, useFacePlacing } from './placingStore'
 
 const PROPERTY_LABELS: Record<FacadeRuleProperty, string> = {
@@ -66,6 +68,8 @@ const POSITION = { min: -100, max: 100, step: 0.01 }
 
 /** One edit of the stack under its undo label; `reorders` when it moves or removes a rule. */
 type Change = (label: string, fn: PatternChange, reorders?: boolean) => void
+/** A picture read for the rule that was at `index` when it was chosen; it goes to that rule wherever it is by then. */
+type PlaceImage = (rule: FacadeRule, index: number, driver: FacadeDriver) => void
 
 interface StackProps {
   wallId: Id
@@ -113,7 +117,7 @@ function Phase({ value, onCommit }: { value: number; onCommit: (value: number) =
   )
 }
 
-function ImageChooser({ driver, onDriver }: { driver: ImageDriver; onDriver: (driver: FacadeDriver) => void }) {
+function ImageChooser({ rule, index, driver, onDriver, placeImage }: { rule: FacadeRule; index: number; driver: ImageDriver; onDriver: (driver: FacadeDriver) => void; placeImage: PlaceImage }) {
   const input = useRef<HTMLInputElement>(null)
   const empty = isNoImage(driver)
   const thumbnail = useMemo(() => {
@@ -144,14 +148,17 @@ function ImageChooser({ driver, onDriver }: { driver: ImageDriver; onDriver: (dr
           const file = event.target.files?.[0]
           event.target.value = ''
           if (!file) return
-          readImageFile(file).then(onDriver, () => useUI.getState().toast(`"${file.name}" is not a picture this browser can read`))
+          readImageFile(file).then(
+            (picked) => placeImage(rule, index, picked),
+            (error: unknown) => useUI.getState().toast(imageFailureText(error, file.name)),
+          )
         }}
       />
     </div>
   )
 }
 
-function DriverFields({ rule, index, onDriver }: { rule: FacadeRule; index: number; onDriver: (driver: FacadeDriver) => void }) {
+function DriverFields({ rule, index, onDriver, placeImage }: { rule: FacadeRule; index: number; onDriver: (driver: FacadeDriver) => void; placeImage: PlaceImage }) {
   const placing = useFacePlacing((s) => (s.placing?.ruleIndex === index ? s.placing.kind : null))
   const curveSoFar = useFacePlacing((s) => (s.placing?.ruleIndex === index ? s.curve.length : 0))
   const driver = rule.driver
@@ -205,7 +212,7 @@ function DriverFields({ rule, index, onDriver }: { rule: FacadeRule; index: numb
     case 'openings':
       return num('Radius', driver.radius, L.radius, 0.05, metres(2), (radius) => ({ ...driver, radius }))
     case 'image':
-      return <ImageChooser driver={driver} onDriver={onDriver} />
+      return <ImageChooser rule={rule} index={index} driver={driver} onDriver={onDriver} placeImage={placeImage} />
   }
 }
 
@@ -215,7 +222,7 @@ function startPlacing(ruleIndex: number, kind: 'point' | 'curve') {
   togglePlacing({ ruleIndex, kind })
 }
 
-function RuleCard({ rule, index, count, face, change }: { rule: FacadeRule; index: number; count: number; face: FaceSize; change: Change }) {
+function RuleCard({ rule, index, count, face, change, placeImage }: { rule: FacadeRule; index: number; count: number; face: FaceSize; change: Change; placeImage: PlaceImage }) {
   const range = L.rule[rule.property]
   const look = rule.property === 'omit' ? null : PROPERTY_FORMAT[rule.property]
   return (
@@ -256,7 +263,7 @@ function RuleCard({ rule, index, count, face, change }: { rule: FacadeRule; inde
           </button>
         </span>
       </div>
-      <DriverFields rule={rule} index={index} onDriver={(driver) => change('Facade rule driver', withDriver(index, driver))} />
+      <DriverFields rule={rule} index={index} onDriver={(driver) => change('Facade rule driver', withDriver(index, driver))} placeImage={placeImage} />
       {look ? (
         <>
           <CardNumber label="Min" value={rule.min} rule={{ ...range, step: look.step }} format={look.format} onCommit={(min) => change('Facade rule min', withRule(index, { min }))} />
@@ -282,6 +289,12 @@ export function RuleStack({ wallId, side, pattern, face }: StackProps) {
     // A point or curve being placed names its rule by its place in the stack, which a move or a removal changes.
     if (reorders) stopPlacing()
     editPattern(wallId, side, label, fn)
+  }
+  const placeImage: PlaceImage = (rule, index, driver) => {
+    const rules = useHouse.getState().doc.walls[wallId]?.facade?.[side]?.pattern?.rules ?? []
+    const at = ruleIndexOf(rules, rule, index)
+    if (at < 0) return useUI.getState().toast('The rule changed while the picture was read; choose it again')
+    editPattern(wallId, side, 'Facade rule driver', withDriver(at, driver))
   }
   return (
     <div className="pc-rules">
@@ -311,7 +324,7 @@ export function RuleStack({ wallId, side, pattern, face }: StackProps) {
       {pattern.rules.length ? (
         <ol className="pc-rule-list">
           {pattern.rules.map((rule, index) => (
-            <RuleCard key={index} rule={rule} index={index} count={pattern.rules.length} face={face} change={change} />
+            <RuleCard key={index} rule={rule} index={index} count={pattern.rules.length} face={face} change={change} placeImage={placeImage} />
           ))}
         </ol>
       ) : (

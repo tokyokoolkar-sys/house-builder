@@ -54,14 +54,42 @@ export function imageDriverOf(picture: Picture, makeCanvas: CanvasMaker = domCan
   return { kind: 'image', data: base64(greyscale(data, width, height)), width, height }
 }
 
-/** A chosen file as an image driver; rejects when the file does not decode as a picture. */
+/** The largest file "Choose image…" reads, bytes (20 MB): a bigger one is refused before it is decoded. */
+export const IMAGE_FILE_MAX = 20 * 1024 * 1024
+
+/** Why a chosen file was not used: too large to read, or not a picture this browser decodes. */
+export class ImageFileError extends Error {
+  constructor(readonly reason: 'tooLarge' | 'decode') {
+    super(reason === 'tooLarge' ? 'Picture too large' : 'Not a picture')
+  }
+}
+
+/**
+ * A chosen file as an image driver. Rejects with an ImageFileError when it is over IMAGE_FILE_MAX or does not decode;
+ * anything else that fails (no 2D canvas) rejects as it is. A file's pixel size is not known before it decodes, so it is
+ * decoded whole and drawn shrunk.
+ */
 export async function readImageFile(file: Blob): Promise<ImageDriver> {
-  const bitmap = await createImageBitmap(file)
+  if (file.size > IMAGE_FILE_MAX) throw new ImageFileError('tooLarge')
+  if (typeof createImageBitmap !== 'function') throw new Error('This browser cannot read pictures')
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch {
+    throw new ImageFileError('decode')
+  }
   try {
     return imageDriverOf(bitmap)
   } finally {
     bitmap.close()
   }
+}
+
+/** The toast for a file readImageFile did not take: "could not read" only when it did not decode. */
+export function imageFailureText(error: unknown, name: string): string {
+  if (error instanceof ImageFileError && error.reason === 'tooLarge') return 'That picture is too large; pick one under 20 MB'
+  if (error instanceof ImageFileError) return `Could not read "${name}": it is not a picture this browser can read`
+  return `Could not use "${name}": ${error instanceof Error ? error.message : String(error)}`
 }
 
 /** An image driver drawn back as a picture's data URL, for the card's 64 px thumbnail; null where there is no canvas. */
