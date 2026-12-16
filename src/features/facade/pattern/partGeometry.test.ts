@@ -2,6 +2,7 @@ import { Matrix4, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadManifold, solidInfo } from '../../../core/csg'
 import type { CellPart } from '../../../core/types'
+import { settleHeldCaches } from './heldCache'
 import { BRICK_UV, CYLINDER_SIDES, copyMatrix, holdPartGeometry, PART_GEOMETRY_MAX, partGeometry, partGeometryCount, partKey, partMatrix, SOLID_UV } from './partGeometry'
 import { copy, part } from './patternTestKit'
 
@@ -65,11 +66,16 @@ describe('part geometry (SPEC v36 rule 7)', () => {
     let disposed = false
     held.addEventListener('dispose', () => void (disposed = true))
     for (let i = 0; i < 3 * PART_GEOMETRY_MAX; i++) partGeometry(part({ sx: 0.2 + i * 0.001 }))
+    // Nothing is swept before a whole settle has passed unused (heldCache).
+    settleHeldCaches()
+    settleHeldCaches()
     expect(partGeometryCount()).toBeLessThanOrEqual(PART_GEOMETRY_MAX)
     expect(disposed).toBe(false)
     expect(partGeometry(part({ sx: 0.1234 }))).toBe(held)
     release()
     for (let i = 0; i < 2 * PART_GEOMETRY_MAX; i++) partGeometry(part({ sy: 0.2 + i * 0.001 }))
+    settleHeldCaches()
+    settleHeldCaches()
     expect(disposed).toBe(true)
   })
 
