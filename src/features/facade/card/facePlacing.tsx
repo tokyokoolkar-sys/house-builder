@@ -17,7 +17,7 @@ import { handleColor, pixelsPerMetre } from '../../../scene/handleLook'
 import { arcOf } from '../../walls/arc'
 import { editPattern, withDriver } from '../facadeEdit'
 import { faceFrame, faceToWorld, roundCentimetre, worldToFace, type FaceFrame } from './faceFrame'
-import { handleSpecs, placedDriver, type HandleSpec } from './faceHandles'
+import { dragPreview, handleSpecs, placedDriver, type HandleSpec } from './faceHandles'
 import { stopPlacing, useFacePlacing } from './placingStore'
 
 /** Handles and lines stand this far out of the face, so they are not lost in it. */
@@ -104,7 +104,7 @@ interface HandleProps {
 /** One draggable handle: previews in the placing store while held, one commit on release. */
 function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
   const mesh = useRef<Mesh>(null)
-  const session = useRef<{ end: (commit: boolean) => void; from: { x: number; y: number }; moved: boolean } | null>(null)
+  const session = useRef<{ end: (commit: boolean) => void; from: { x: number; y: number }; moved: boolean; doc: unknown } | null>(null)
   const [hovered, setHovered] = useState(false)
   const held = useFacePlacing((s) => s.drag?.handle === spec.name)
   useScreenSize(mesh, HANDLE_RADIUS)
@@ -118,7 +118,7 @@ function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
     target.setPointerCapture(event.pointerId)
     const end = (commit: boolean) => {
       if (!session.current) return
-      const { moved } = session.current
+      const { moved, doc } = session.current
       session.current = null
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
@@ -126,7 +126,8 @@ function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
       const { drag } = useFacePlacing.getState()
       if (drag?.handle !== spec.name) return
       useFacePlacing.setState({ drag: null })
-      if (commit && moved) editPattern(wall.id, side, spec.label, () => drag.pattern)
+      // An undo (or any other change) while held wins: the drag ends without putting its pattern back.
+      if (commit && moved && useHouse.getState().doc === doc) editPattern(wall.id, side, spec.label, () => drag.pattern)
     }
     const released = (up: PointerEvent) => {
       if (up.button === 0) end(true)
@@ -134,7 +135,7 @@ function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
     const cancelled = () => end(false)
     window.addEventListener('pointerup', released)
     window.addEventListener('pointercancel', cancelled)
-    session.current = { end, from: { x: event.clientX, y: event.clientY }, moved: false }
+    session.current = { end, from: { x: event.clientX, y: event.clientY }, moved: false, doc: useHouse.getState().doc }
     useFacePlacing.setState({ drag: { handle: spec.name, pattern: stored } })
   }
 
@@ -142,12 +143,12 @@ function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
     event.stopPropagation()
     const active = session.current
     if (!active) return
-    if (!(event.buttons & 1)) return active.end(false)
+    if (!(event.buttons & 1) || useHouse.getState().doc !== active.doc) return active.end(false)
     active.moved ||= Math.hypot(event.clientX - active.from.x, event.clientY - active.from.y) > clickSlop()
     if (!active.moved) return
     const point = facePointOf(event, frame, plane)
     if (!point) return
-    useFacePlacing.setState({ drag: { handle: spec.name, pattern: spec.drag(point)(stored) } })
+    useFacePlacing.setState({ drag: { handle: spec.name, pattern: dragPreview(spec, point, stored) } })
   }
 
   return (
@@ -202,11 +203,16 @@ function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored:
     finishCurve()
     return true
   })
-  useToolKey('Escape', () => {
-    if (!placing) return
-    stopPlacing()
-    return true
-  })
+  // Asked first: Esc while placing only stops placing; the selection and the card stay (a second Esc is as before).
+  useToolKey(
+    'Escape',
+    () => {
+      if (!placing) return
+      stopPlacing()
+      return true
+    },
+    true,
+  )
 
   if (!frame || !plane) return null
   const shown = drag?.pattern ?? stored

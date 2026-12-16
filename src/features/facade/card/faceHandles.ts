@@ -1,5 +1,6 @@
 // v36 (SPEC v36 rule 11): what the face handles do, apart from drawing them: which handles a pattern has and the
 // change a drag of each makes, and the driver a click on the face places. Pure.
+import { patternLimits } from '../../../core/facadePattern'
 import type { FacadeDriver, FacadePattern, Vec2 } from '../../../core/types'
 import { withBandEdge, withDriver, type PatternBand, type PatternChange } from '../facadeEdit'
 
@@ -46,6 +47,10 @@ export function handleSpecs(pattern: FacadePattern): HandleSpec[] {
   }
   return specs
 }
+
+/** What a drag of a handle to `point` shows while held: its change pulled through the limits its commit is (editPattern). */
+export const dragPreview = (spec: HandleSpec, point: { x: number; y: number }, stored: FacadePattern): FacadePattern =>
+  patternLimits(spec.drag(point)(structuredClone(stored)))
 
 /** The driver a click on the face places, for the rule being placed; null when that rule is not a point or curve. */
 export function placedDriver(driver: FacadeDriver, kind: 'point' | 'curve', at: { x: number; y: number } | null, curve: Vec2[]): FacadeDriver | null {
