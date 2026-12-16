@@ -1,6 +1,6 @@
 // v36 (SPEC v36 rule 13): the cell editor's parts: add one of each kind (up to CELL_PARTS_MAX), the list to select and
 // remove them, and the saved cells (Save cell, Place cell) kept in this browser.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CELL_PART_KINDS, CELL_PARTS_MAX } from '../../../core/constants'
 import { useUI } from '../../../core/ui'
 import type { FacadeCell } from '../../../core/types'
@@ -55,14 +55,22 @@ export function PartList({ cell }: { cell: FacadeCell }) {
   )
 }
 
+/** Brings a list opened at the card's foot into view. */
+function useShown() {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  return ref
+}
+
 function SaveForm({ cell }: { cell: FacadeCell }) {
   const [name, setName] = useState(() => nextCellName())
+  const shown = useShown()
   const save = () => {
     if (saveCell(name, cell)) useUI.getState().toast(`Saved ${name.trim() || 'the cell'}`)
     setPopover(null)
   }
   return (
-    <div className="cell-popover" role="group" aria-label="Save cell">
+    <div ref={shown} className="cell-popover" role="group" aria-label="Save cell">
       <input
         type="text"
         className="cell-name"
@@ -84,8 +92,9 @@ function SaveForm({ cell }: { cell: FacadeCell }) {
 
 function PlaceList({ target }: { target: CellEditorTarget }) {
   const cells = useSavedCells((s) => s.cells)
+  const shown = useShown()
   return (
-    <div className="cell-popover" role="group" aria-label="Saved cells">
+    <div ref={shown} className="cell-popover" role="group" aria-label="Saved cells">
       {cells.length === 0 ? <p className="cell-hint">No saved cells yet. Save cell keeps this one.</p> : null}
       {cells.map((one, index) => (
         <div key={`${one.saved}-${index}`} className="popover-row">

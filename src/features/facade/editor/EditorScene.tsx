@@ -55,7 +55,7 @@ function PartMaterial({ part, faded = false }: { part: CellPart; faded?: boolean
   const texture = useSheetTexture(part)
   const glass = part.material.kind === 'glass'
   const metal = part.material.kind === 'aluminium' || part.material.kind === 'corten'
-  const shown = glass ? 0.4 : 1
+  const shown = glass ? 0.3 : 1
   const color = resolveColor(part.material.color)
   return (
     <meshStandardMaterial
