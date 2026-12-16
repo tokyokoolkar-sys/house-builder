@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { patternLimits } from '../../../core/facadePattern'
 import { facadeLimits } from '../../../core/openingShape'
 import { placeCopies } from '../pattern/placeCopies'
+import { buildHints } from './hints'
 import { PRESET_GROUPS, PRESETS, presetNamed, presetOf } from './presets'
 
 /** a 4 × 3 m face with no openings */
@@ -55,12 +56,16 @@ describe('the facade presets (SPEC v36 rule 10)', () => {
     expect(placeCopies(preset.make().pattern!, FACE)).toHaveLength(count)
   })
 
+  it('raises no "Hard to build" hint as picked', () => {
+    for (const preset of PRESETS) if ('make' in preset) expect([preset.name, buildHints(preset.make().pattern!)]).toEqual([preset.name, []])
+  })
+
   it('makes a new layer each time, so editing one never edits the next', () => {
     const preset = presetNamed('Wave')
     if (!preset || !('make' in preset)) throw new Error('Wave')
     const first = preset.make()
     first.pattern!.rules[0].max = 0
-    expect(preset.make().pattern!.rules[0].max).toBe(0.09)
+    expect(preset.make().pattern!.rules[0].max).toBe(0.05)
   })
 
   it('takes its numbers from the brief', () => {
@@ -72,7 +77,7 @@ describe('the facade presets (SPEC v36 rule 10)', () => {
     expect(make('Sawtooth')).toMatchObject({ gap: 0, pattern: { cell: { w: 0.16, h: 0.075, d: 0.12 }, fit: 'stretch', rowOffset: 0.5 } })
     expect(make('Sawtooth').pattern!.cell.parts[0]).toMatchObject({ kind: 'box', sx: 0.215, sy: 0.065, sz: 0.1, z: 0.04, yaw: 45, material: { kind: 'brick', color: '#b5603c' } })
     expect(make('Wave').pattern!.rules).toEqual([
-      { property: 'push', driver: { kind: 'wave', direction: 25, length: 6, phase: 0 }, min: 0, max: 0.09, ease: 'inOut' },
+      { property: 'push', driver: { kind: 'wave', direction: 25, length: 6, phase: 0 }, min: 0, max: 0.05, ease: 'inOut' },
       { property: 'turn', driver: { kind: 'wave', direction: 25, length: 6, phase: 0 }, min: 0, max: 20, ease: 'inOut' },
     ])
     expect(make('Hit-and-miss').pattern!.cell.parts[0]).toMatchObject({ x: -0.1125, sx: 0.215 })

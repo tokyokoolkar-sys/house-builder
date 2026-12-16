@@ -65,8 +65,11 @@ describe('shade hints in both hemispheres (SPEC v36 rule 12)', () => {
 })
 
 describe('"Hard to build" (SPEC v36 rule 12)', () => {
-  it('brick pushed past half the cell depth (the Wave preset pushes 90 mm on a 100 mm cell)', () => {
-    expect(buildHints(make('Wave').pattern!)).toEqual(['Hard to build: brick pushed out past half the cell depth'])
+  it('brick pushed past half the cell depth (the Wave preset pushed to 90 mm on its 100 mm cell); 50 mm is fine', () => {
+    const p = make('Wave').pattern!
+    expect(buildHints(p)).toEqual([])
+    p.rules[0].max = 0.09
+    expect(buildHints(p)).toEqual(['Hard to build: brick pushed out past half the cell depth'])
   })
 
   it('brick turned past 20°, either way', () => {

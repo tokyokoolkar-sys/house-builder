@@ -87,7 +87,8 @@ export const PRESETS: readonly Preset[] = [
       pattern([0.225, 0.075, 0.1], [part('box', BRICK, M.brick, { z: 0.05 })], {
         rowOffset: 0.5,
         rules: [
-          { property: 'push', driver: { ...WAVE }, min: 0, max: 0.09, ease: 'inOut' },
+          // v36 merge: half the cell's depth, the most rule 12 calls buildable, so the preset raises no hint of its own.
+          { property: 'push', driver: { ...WAVE }, min: 0, max: 0.05, ease: 'inOut' },
           { property: 'turn', driver: { ...WAVE }, min: 0, max: 20, ease: 'inOut' },
         ],
       }),
