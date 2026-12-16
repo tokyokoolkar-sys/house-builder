@@ -110,7 +110,10 @@ export function CellEditorOverlay({ target }: { target: CellEditorTarget }) {
   const root = useRef<HTMLDivElement>(null)
   useHouseAside()
   useEditorKeys()
-  useEffect(() => root.current?.focus(), [])
+  // A block body: an effect never returns a DOM call's result (OBSTACLES.md, "Save cell blanked the whole app").
+  useEffect(() => {
+    root.current?.focus()
+  }, [])
   if (!pattern) return null
   return (
     <div ref={root} className="hud cell-editor" role="dialog" aria-modal="true" aria-label="Cell editor" tabIndex={-1}>
