@@ -24,6 +24,7 @@ import type { PartName, PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import { lockedIn } from '../../core/visibility'
 import type { ColorRef, HouseDoc, Id, Selection, Side, Vec2, WallFinish } from '../../core/types'
+import { hostLayer, screenHost, wallHost, type PatternHost } from '../facade/card/patternHost'
 import { slabEdgeFinish } from '../finishes/roomFinishes'
 import { roomPart } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomSelectionAt } from '../rooms/roomFinish'
@@ -47,9 +48,9 @@ export type Target = {
   finish: FinishPart
 } & ({ selection: Selection } | { levelId: Id })
 
-/** The colours of a side's pattern parts, or undefined while that side has no pattern layer. */
-function patternColours(doc: HouseDoc, id: Id, side: Side): ColorRef[] | undefined {
-  const layer = Object.hasOwn(doc.walls, id) ? doc.walls[id].facade?.[side] : undefined
+/** The colours of a host's pattern parts (a wall side's, v36 a screen's), or undefined while it has no pattern layer. */
+function patternColours(doc: HouseDoc, host: PatternHost): ColorRef[] | undefined {
+  const layer = hostLayer(doc, host)
   return layer?.kind === 'pattern' ? (layer.pattern?.cell.parts ?? []).map((part) => part.material.color) : undefined
 }
 
@@ -60,21 +61,21 @@ const colourOnlyParts = new WeakSet<FinishPart>()
  * v36 (SPEC v36 rule 8): a pattern layer is painted as a frame is, all at once: the brush's colour goes to every part's
  * material (each keeps its kind: no finish kind is a part material's), in the stroke's one commit. It reads as its
  * first part's colour, and while its parts differ any colour is a change. A layer with no parts has nothing to paint.
- * Picked up, it gives its colour and leaves the brush's kind.
+ * Picked up, it gives its colour and leaves the brush's kind. v36 (SPEC v36 rule 14): a screen's pattern is painted so.
  */
-const patternSidePart = (id: Id, side: Side): FinishPart => {
+const patternPart = (host: PatternHost): FinishPart => {
   const part: FinishPart = {
   title: 'Facade',
   family: 'trim',
   kinds: [],
   read: (doc) => {
-    const colours = patternColours(doc, id, side)
+    const colours = patternColours(doc, host)
     return colours?.length ? { kind: 'pattern', color: colours[0] } : undefined
   },
   write: (draft, finish) => {
-    for (const one of draft.walls[id]?.facade?.[side]?.pattern?.cell.parts ?? []) one.material.color = finish.color
+    for (const one of hostLayer(draft, host)?.pattern?.cell.parts ?? []) one.material.color = finish.color
   },
-  unset: (doc) => new Set(patternColours(doc, id, side)).size > 1,
+  unset: (doc) => new Set(patternColours(doc, host)).size > 1,
   }
   colourOnlyParts.add(part)
   return part
@@ -92,7 +93,7 @@ export function pickedUp(doc: HouseDoc, target: Target): Pick<Brush, 'color'> | 
 
 /** A side's facade layer: a pattern's parts, or an old kind's finish. */
 const facadePart = (doc: HouseDoc, id: Id, side: Side): FinishPart =>
-  doc.walls[id]?.facade?.[side]?.kind === 'pattern' ? patternSidePart(id, side) : facadeSidePart(id, side)
+  doc.walls[id]?.facade?.[side]?.kind === 'pattern' ? patternPart(wallHost(id, side)) : facadeSidePart(id, side)
 
 function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): FinishPart | null {
   const { kind, id } = selection
@@ -128,8 +129,8 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
       // A repeat's copies are painted through their members (v12, the repeat track).
       return null
     case 'railing':
-      // v15 track R: a railing's parts are not painted yet.
-      return null
+      // v15 track R: a railing's parts are not painted yet. v36: a screen's pattern is, all of it at once.
+      return part === 'body' && doc.railings[id]?.kind === 'screen' ? patternPart(screenHost(id)) : null
     case 'furniture':
       // v18 rule 3: paint ignores furniture.
       return null
@@ -219,6 +220,8 @@ export function partLabel(doc: HouseDoc, target: Target): string {
       return `${capital(selection.kind)} · ${capital(part)}`
     case 'void':
       return 'Railing'
+    case 'railing':
+      return doc.railings[selection.id]?.kind === 'screen' ? 'Screen' : 'Railing'
     default:
       return capital(selection.kind)
   }

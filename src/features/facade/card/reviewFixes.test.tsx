@@ -56,10 +56,10 @@ describe('the face in 3D (items 1, 2)', () => {
     vi.stubGlobal('window', new EventTarget())
     useHouse.getState().load(docWith({ w: [0, 0, 4, 0] }))
     setFacadePreset('w', 'left', 'Stack')
-    editPattern('w', 'left', 'Add facade rule', addRule('push', FACE))
-    editPattern('w', 'left', 'Facade rule driver', withDriverKind(0, 'point', FACE))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Add facade rule', addRule('push', FACE))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade rule driver', withDriverKind(0, 'point', FACE))
     useUI.setState({ tool: 'select', editing, selection: { kind: 'wall', id: 'w' }, selected: [{ kind: 'wall', id: 'w' }] } as never)
-    setCardFace({ wallId: 'w', side: 'left' })
+    setCardFace({ kind: 'wall', wallId: 'w', side: 'left' })
     await mount(
       <>
         <FrontCamera />
@@ -100,7 +100,7 @@ describe('the face in 3D (items 1, 2)', () => {
 
   it('an undo during a handle drag stays undone after release, and nothing is committed', async () => {
     await setup()
-    editPattern('w', 'left', 'Facade joint across', withNumber('jointX', 0.01))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade joint across', withNumber('jointX', 0.01))
     await advance()
     const steps = useHouse.getState().past.length
     await send('Down', onFace(2, 1.5))
@@ -203,12 +203,12 @@ describe('drag preview and the cut cap (items 8, 9)', () => {
   it('the preview of a drag is pulled through the same limits as its commit', () => {
     useHouse.getState().load(docWith({ w: [0, 0, 4, 0] }))
     setFacadePreset('w', 'left', 'Stack')
-    editPattern('w', 'left', 'Facade band', withBand(startingBand(FACE)))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade band', withBand(startingBand(FACE)))
     const stored = pattern()
     const spec = handleSpecs(stored).find((s) => s.name === 'band:x0')!
     const preview = dragPreview(spec, { x: 5.0004, y: 1 }, stored)
     expect(preview.band).toEqual({ x0: 4, x1: 5, y0: 0, y1: 3 })
-    editPattern('w', 'left', spec.label, () => preview)
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, spec.label, () => preview)
     expect(pattern()).toEqual(preview)
     expect(stored.band).toEqual({ x0: 0, x1: 4, y0: 0, y1: 3 })
   })

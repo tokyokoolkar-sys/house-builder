@@ -97,29 +97,29 @@ describe('the pattern card\'s edits (SPEC v36 rule 11)', () => {
     ['rule', addRule('push', FACE), (p) => p.rules.length, 1],
   ]
   it.each(edits)('%s is one undo step', (_, change, read, value) => {
-    oneStep(() => editPattern('w', 'left', 'Facade edit', change), 'Facade edit')
+    oneStep(() => editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade edit', change), 'Facade edit')
     expect(read(pattern())).toEqual(value)
   })
 
   it('a change that changes nothing, or a side with no pattern, commits nothing', () => {
     const steps = house().past.length
-    expect(editPattern('w', 'left', 'Facade fit', withFit('stretch'))).toBe(false)
-    expect(editPattern('w', 'right', 'Facade fit', withFit('count'))).toBe(false)
+    expect(editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade fit', withFit('stretch'))).toBe(false)
+    expect(editPattern({ kind: 'wall', wallId: 'w', side: 'right' }, 'Facade fit', withFit('count'))).toBe(false)
     expect(house().past.length).toBe(steps)
   })
 
   it('pulls a typed number into its limits', () => {
-    editPattern('w', 'left', 'Facade joint', withNumber('jointX', 3))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade joint', withNumber('jointX', 3))
     expect(pattern().jointX).toBe(0.5)
-    editPattern('w', 'left', 'Facade count', withNumber('countX', 12.6))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade count', withNumber('countX', 12.6))
     expect(pattern().countX).toBe(13)
   })
 
   it('the band goes back to the whole face, and an edge moves alone', () => {
-    editPattern('w', 'left', 'Facade band', withBand(startingBand(FACE)))
-    editPattern('w', 'left', 'Facade band', withBandEdge('y0', 1.2))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade band', withBand(startingBand(FACE)))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade band', withBandEdge('y0', 1.2))
     expect(pattern().band).toEqual({ x0: 0, x1: 4, y0: 1.2, y1: 3 })
-    editPattern('w', 'left', 'Facade band', withBand(null))
+    editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade band', withBand(null))
     expect(pattern().band).toBeUndefined()
   })
 })
@@ -127,7 +127,7 @@ describe('the pattern card\'s edits (SPEC v36 rule 11)', () => {
 describe('the rule stack (SPEC v36 rule 11)', () => {
   const base = (): FacadePattern => {
     setFacadePreset('w', 'left', 'Stack')
-    for (const property of ['push', 'turn', 'omit'] as const) editPattern('w', 'left', 'Add facade rule', addRule(property, FACE))
+    for (const property of ['push', 'turn', 'omit'] as const) editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Add facade rule', addRule(property, FACE))
     return pattern()
   }
 
@@ -144,12 +144,12 @@ describe('the rule stack (SPEC v36 rule 11)', () => {
 
   it('each stack edit is one undo step', () => {
     base()
-    oneStep(() => editPattern('w', 'left', 'Move facade rule', moveRule(0, 1)))
-    oneStep(() => editPattern('w', 'left', 'Remove facade rule', removeRule(2)))
-    oneStep(() => editPattern('w', 'left', 'Facade rule ease', withRule(0, { ease: 'step' })))
-    oneStep(() => editPattern('w', 'left', 'Facade rule max', withRule(0, { max: 0.03 })))
-    oneStep(() => editPattern('w', 'left', 'Facade rule driver', withDriverKind(0, 'noise', FACE)))
-    oneStep(() => editPattern('w', 'left', 'Facade rule driver', withDriver(0, { kind: 'noise', scale: 2, seed: 7 })))
+    oneStep(() => editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Move facade rule', moveRule(0, 1)))
+    oneStep(() => editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Remove facade rule', removeRule(2)))
+    oneStep(() => editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade rule ease', withRule(0, { ease: 'step' })))
+    oneStep(() => editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade rule max', withRule(0, { max: 0.03 })))
+    oneStep(() => editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade rule driver', withDriverKind(0, 'noise', FACE)))
+    oneStep(() => editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade rule driver', withDriver(0, { kind: 'noise', scale: 2, seed: 7 })))
   })
 
   it('a new property takes its own range; a new driver kind its starting numbers', () => {

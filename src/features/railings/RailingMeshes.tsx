@@ -19,6 +19,7 @@ import { railingBoxes, type RailingBox } from './railingGeometry'
 import { useRailingEditDraft } from './railingDrag'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
+import { ScreenView } from './screen/ScreenView'
 
 const noRaycast = () => null
 /** the clear glass the openings use; v21: the Classic look's (SPEC v21 rule R1) */
@@ -77,6 +78,14 @@ function RailingView({ railing, pickable, selecting }: { railing: Railing; picka
     useUI.getState().setSelection({ kind: 'railing', id: railing.id })
   }
   if (place.relation === 'above' || hidden) return null
+  // v36 (SPEC v36 rule 14): a screen draws its pattern, never posts, rails or glass.
+  if (railing.kind === 'screen') {
+    return (
+      <group onClick={selecting ? select : undefined}>
+        <ScreenView railing={railing} base={base} pickable={pickable} selecting={selecting} />
+      </group>
+    )
+  }
   const steel = surfaceMaterial('trim', railing.finish)
   const parts: { part: RailingBox['part']; material: MeshStandardMaterial }[] = [
     { part: 'steel', material: steel },

@@ -39,5 +39,36 @@ export function worldToFace(frame: FaceFrame, [px, py, pz]: [number, number, num
   return { x: (px - ox) * frame.along[0] + (pz - oz) * frame.along[1], y: py - oy }
 }
 
+/**
+ * v36 (SPEC v36 rule 14): one flat stretch of a face, from x0 to x1 in face metres: a wall side's whole face, or one
+ * segment of a screen's unfolded line (its frame then gives face metres of the whole line).
+ */
+export interface FacePiece {
+  frame: FaceFrame
+  x0: number
+  x1: number
+}
+
+/** The piece a face point at `x` lies on: the first that reaches it, else the last. */
+export const pieceAt = (pieces: readonly FacePiece[], x: number): FacePiece => pieces.find((piece) => x <= piece.x1) ?? pieces[pieces.length - 1]
+
+/** The world point at face metres (x, y) of a face in pieces, on the piece holding x. */
+export const piecesToWorld = (pieces: readonly FacePiece[], x: number, y: number, lift = 0): [number, number, number] => faceToWorld(pieceAt(pieces, x).frame, x, y, lift)
+
+/** A line of face points as world points, bent at every joint between pieces that it crosses. */
+export function pathToWorld(pieces: readonly FacePiece[], points: readonly { x: number; y: number }[], lift = 0): [number, number, number][] {
+  const joints = pieces.slice(0, -1).map((piece) => piece.x1)
+  const out: [number, number, number][] = []
+  points.forEach((p, i) => {
+    const q = points[i - 1]
+    if (q && q.x !== p.x) {
+      const crossed = joints.filter((x) => (x - q.x) * (x - p.x) < 0).sort((a, b) => (p.x > q.x ? a - b : b - a))
+      for (const x of crossed) out.push(piecesToWorld(pieces, x, q.y + ((p.y - q.y) * (x - q.x)) / (p.x - q.x), lift))
+    }
+    out.push(piecesToWorld(pieces, p.x, p.y, lift))
+  })
+  return out
+}
+
 /** Face metres rounded to a centimetre, as a handle drags and a click places. */
 export const roundCentimetre = (metres: number): number => Math.round(metres * 100) / 100

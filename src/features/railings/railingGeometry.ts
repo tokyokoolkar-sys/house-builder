@@ -3,6 +3,7 @@
 import { GLASS_RAIL_THICKNESS, PARAPET_THICKNESS, RAILING_POST_GAP } from '../../core/constants'
 import type { Railing, Vec2 } from '../../core/types'
 import { isFence } from './railingKinds'
+import { screenDepth } from './screen/screenFace'
 
 /** A post is at each node and at least every this many metres between (a bays limit). */
 export const POST_MAX_GAP = 1.0
@@ -206,12 +207,12 @@ function fenceBoxes(kind: Railing['kind'], length: number, top: number, box: Box
 
 /**
  * What stops the walker: one thin rectangle per segment, on the plan, from the railing's foot to its top (the Solid
- * shape of core/plan: its corners on the plan).
+ * shape of core/plan: its corners on the plan). v36 (SPEC v36 rule 14): a screen's is as thick as its cells and their
+ * largest push either way (it stands centred), from `facade` and the height its face is laid out over.
  */
-export function railingWalls(nodes: readonly Vec2[], kind: Railing['kind']): Vec2[][] {
-  // v36: nothing of a screen stops the walker yet (track E).
-  if (kind === 'screen') return []
-  const half = railingThickness(kind) / 2
+export function railingWalls(nodes: readonly Vec2[], kind: Railing['kind'], screen?: Pick<Railing, 'facade' | 'height'>): Vec2[][] {
+  const own = kind === 'screen' ? screenDepth({ kind, nodes: [...nodes], facade: screen?.facade, height: screen?.height ?? 0 }) : railingThickness(kind)
+  const half = Math.max(own, MIN_BLOCKER_THICKNESS) / 2
   return railingSegments(nodes).flatMap(([a, b]) => {
     const run = runOf(a, b)
     if (run.length < 1e-9) return []

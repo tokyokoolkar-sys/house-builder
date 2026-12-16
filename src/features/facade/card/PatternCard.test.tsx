@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PATTERN_COPIES_MAX, PATTERN_CUT_MAX } from '../../../core/constants'
@@ -10,6 +11,18 @@ import { countsText, countWarnings, patternCounts, thousands, wallPatternFace } 
 
 const wall = () => useHouse.getState().doc.walls.w
 
+/** A server render sees each store's first state: the store's state as it is now is lent to it for the render. */
+function markup(element: ReactElement): string {
+  const first = useHouse.getInitialState() as object
+  const saved = { ...first }
+  Object.assign(first, useHouse.getState())
+  try {
+    return renderToStaticMarkup(element)
+  } finally {
+    Object.assign(first, saved)
+  }
+}
+
 beforeEach(() => {
   // A 4 m wall, the ground level's 3 m high, facing north on its left (a → b runs +x).
   useHouse.getState().load(docWith({ w: [0, 0, 4, 0] }))
@@ -17,21 +30,21 @@ beforeEach(() => {
 
 describe('the facade picker (SPEC v36 rule 10)', () => {
   it('shows the side\'s choice, closed', () => {
-    expect(renderToStaticMarkup(<FacadePicker wall={wall()} side="left" label="Facade · Side A" />)).toContain('aria-label="Facade · Side A: None"')
+    expect(markup(<FacadePicker host={{ kind: 'wall', wallId: 'w', side: 'left' }} label="Facade · Side A" />)).toContain('aria-label="Facade · Side A: None"')
     setFacadePreset('w', 'left', 'Hit-and-miss')
-    const html = renderToStaticMarkup(<FacadePicker wall={wall()} side="left" label="Facade · Side A" />)
+    const html = markup(<FacadePicker host={{ kind: 'wall', wallId: 'w', side: 'left' }} label="Facade · Side A" />)
     expect(html).toContain('Hit-and-miss')
     expect(html).toContain('Brick')
     expect(html).toContain('aria-expanded="false"')
     setFacadeKind('w', 'left', 'boards')
-    expect(renderToStaticMarkup(<FacadePicker wall={wall()} side="left" label="Facade" />)).toContain('aria-label="Facade: Boards"')
+    expect(markup(<FacadePicker host={{ kind: 'wall', wallId: 'w', side: 'left' }} label="Facade" />)).toContain('aria-label="Facade: Boards"')
   })
 })
 
 describe('the pattern card (SPEC v36 rule 11)', () => {
   it('a pattern layer shows Edit cell, every layout row, the rule stack and its counts', () => {
     setFacadePreset('w', 'left', 'Wave')
-    const html = renderToStaticMarkup(<PatternCard wall={wall()} side="left" />)
+    const html = markup(<PatternCard host={{ kind: 'wall', wallId: 'w', side: 'left' }} />)
     for (const text of ['Edit cell', 'Fixed size', 'Stretch to fit', 'Count', 'Joints', 'Row offset', 'Column offset', 'At openings', 'Whole face', 'Gap', 'Add rule']) {
       expect(html).toContain(text)
     }
@@ -44,7 +57,7 @@ describe('the pattern card (SPEC v36 rule 11)', () => {
   it('a curved wall greys the card and says why', () => {
     setFacadePreset('w', 'left', 'Stack')
     useHouse.getState().commit('Bend', (draft) => void (draft.walls.w.bulge = 0.5))
-    const html = renderToStaticMarkup(<PatternCard wall={wall()} side="left" />)
+    const html = markup(<PatternCard host={{ kind: 'wall', wallId: 'w', side: 'left' }} />)
     expect(html).toContain('Straight walls only')
     expect(html).toMatch(/<fieldset class="pc-body" disabled/)
     expect(html).not.toContain('copies')
@@ -53,7 +66,7 @@ describe('the pattern card (SPEC v36 rule 11)', () => {
   it("names the face's direction and a shade hint", () => {
     setFacadePreset('w', 'right', 'Fins')
     // The right face of a → b along +x looks plan +z: south with north up the plan, the sun side at latitude 35.
-    const html = renderToStaticMarkup(<FacadeHintLines wall={wall()} side="right" />)
+    const html = markup(<FacadeHintLines host={{ kind: 'wall', wallId: 'w', side: 'right' }} />)
     expect(html).toContain('Faces S')
     expect(html).toContain('Sun side: horizontal shading suits')
   })

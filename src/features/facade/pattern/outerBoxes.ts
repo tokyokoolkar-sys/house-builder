@@ -8,6 +8,8 @@ import type { Copy } from './placeCopies'
 /** An outer box on the face: its rectangle, and its depth out of the face (metres). */
 export interface OuterBox extends FaceRect {
   depth: number
+  /** v36 E2 (a face seen from both sides, a screen): where the box starts, behind the face (metres, below 0); 0 without */
+  back?: number
 }
 
 /** The thinnest a box is, metres: copies pushed back into the face still have a layer to meet. */
@@ -27,11 +29,28 @@ export function layerDepth(pattern: FacadePattern, copies: readonly Copy[], gap:
   return Math.max(DEPTH_MIN, gap + pattern.cell.d + push)
 }
 
-/** The layer's outer boxes on its face (SPEC v36 rule 8), from the face's start along. None when nothing is shown. */
-export function outerBoxes(pattern: FacadePattern, face: PatternFace, copies: readonly Copy[], gap: number): OuterBox[] {
+/**
+ * v36 E2 review: how far the copies of a face seen from both sides (a screen) reach, out of and back behind it: from the
+ * gap and the least push to the gap, the cell's depth and the most push, never thinner than DEPTH_MIN. A wall's layer
+ * never comes here: there a cell pushed back goes into the wall (layerDepth).
+ */
+function twoSidedDepth(pattern: FacadePattern, copies: readonly Copy[], gap: number): { back: number; depth: number } {
+  const pushes = copies.length ? copies.map((copy) => copy.push) : [0]
+  const back = gap + Math.min(...pushes)
+  return { back, depth: Math.max(back + DEPTH_MIN, gap + pattern.cell.d + Math.max(...pushes)) }
+}
+
+/**
+ * The layer's outer boxes on its face (SPEC v36 rule 8), from the face's start along. None when nothing is shown. v36
+ * E2 review: a face seen from both sides (`twoSided`, a screen) has boxes that hold its copies pushed back as well as
+ * out, tight to them; a wall's (the default) are as before.
+ */
+export function outerBoxes(pattern: FacadePattern, face: PatternFace, copies: readonly Copy[], gap: number, twoSided = false): OuterBox[] {
   const shown = shownRect(pattern, face)
   if (!shown) return []
-  const depth = layerDepth(pattern, copies, gap)
+  const both = twoSided ? twoSidedDepth(pattern, copies, gap) : null
+  const depth = both ? both.depth : layerDepth(pattern, copies, gap)
+  const back = both && both.back !== 0 ? { back: both.back } : {}
   let runs: [number, number][] = [[shown.x0, shown.x1]]
   for (const clear of face.openings.map(clearOf)) {
     if (clear.y1 <= shown.y0 || clear.y0 >= shown.y1) continue
@@ -43,5 +62,5 @@ export function outerBoxes(pattern: FacadePattern, face: PatternFace, copies: re
       return out
     })
   }
-  return runs.filter(([from, to]) => to - from > EPS).map(([x0, x1]) => ({ x0, x1, y0: shown.y0, y1: shown.y1, depth }))
+  return runs.filter(([from, to]) => to - from > EPS).map(([x0, x1]) => ({ x0, x1, y0: shown.y0, y1: shown.y1, depth, ...back }))
 }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FACADE_DRIVER_KINDS, FACADE_EASES, FACADE_PATTERN as L, FACADE_RULE_PROPERTIES } from '../../../core/constants'
 import { imageBytes } from '../../../core/facadePattern'
 import { useHouse } from '../../../core/store'
-import type { FacadeDriver, FacadeDriverKind, FacadeEase, FacadePattern, FacadeRule, FacadeRuleProperty, Id, Side } from '../../../core/types'
+import type { FacadeDriver, FacadeDriverKind, FacadeEase, FacadePattern, FacadeRule, FacadeRuleProperty } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import {
   addRule,
@@ -24,6 +24,7 @@ import {
 import { CardNumber } from './fields'
 import { degrees, metres, plain } from './fieldSession'
 import { imageFailureText, readImageFile, thumbnailUrl, type ImageDriver } from './imageDriver'
+import { hostLayer, type PatternHost } from './patternHost'
 import { stopPlacing, togglePlacing, useFacePlacing } from './placingStore'
 
 const PROPERTY_LABELS: Record<FacadeRuleProperty, string> = {
@@ -72,8 +73,7 @@ type Change = (label: string, fn: PatternChange, reorders?: boolean) => void
 type PlaceImage = (rule: FacadeRule, index: number, driver: FacadeDriver) => void
 
 interface StackProps {
-  wallId: Id
-  side: Side
+  host: PatternHost
   pattern: FacadePattern
   face: FaceSize
 }
@@ -283,18 +283,18 @@ function RuleCard({ rule, index, count, face, change, placeImage }: { rule: Faca
   )
 }
 
-export function RuleStack({ wallId, side, pattern, face }: StackProps) {
+export function RuleStack({ host, pattern, face }: StackProps) {
   const [adding, setAdding] = useState(false)
   const change: Change = (label, fn, reorders = false) => {
     // A point or curve being placed names its rule by its place in the stack, which a move or a removal changes.
     if (reorders) stopPlacing()
-    editPattern(wallId, side, label, fn)
+    editPattern(host, label, fn)
   }
   const placeImage: PlaceImage = (rule, index, driver) => {
-    const rules = useHouse.getState().doc.walls[wallId]?.facade?.[side]?.pattern?.rules ?? []
+    const rules = hostLayer(useHouse.getState().doc, host)?.pattern?.rules ?? []
     const at = ruleIndexOf(rules, rule, index)
     if (at < 0) return useUI.getState().toast('The rule changed while the picture was read; choose it again')
-    editPattern(wallId, side, 'Facade rule driver', withDriver(at, driver))
+    editPattern(host, 'Facade rule driver', withDriver(at, driver))
   }
   return (
     <div className="pc-rules">

@@ -5,6 +5,7 @@ import { patternLimits } from '../../core/facadePattern'
 import { facadeLimits } from '../../core/openingShape'
 import { useHouse } from '../../core/store'
 import type { Facade, FacadeDriver, FacadeDriverKind, FacadeKind, FacadePattern, FacadeRule, FacadeRuleProperty, Id, Side, Wall } from '../../core/types'
+import { hostLayer, type PatternHost } from './card/patternHost'
 import { presetNamed } from './card/presets'
 
 /** The numbers a card types, and the undo label each change is committed under. */
@@ -107,21 +108,40 @@ export function setFacadePreset(wallId: Id, side: Side, name: string): boolean {
   return true
 }
 
+/**
+ * v36 (SPEC v36 rule 14): picks a pattern preset for a screen railing, one undo step "Facade: <name>". The old kinds
+ * need a wall (their members hang off it), so a screen takes only patterns: false, and no commit, for any other.
+ */
+export function setScreenPreset(railingId: Id, name: string): boolean {
+  const preset = presetNamed(name)
+  const { doc, commit } = useHouse.getState()
+  const railing = doc.railings[railingId]
+  if (!preset || 'old' in preset || railing?.kind !== 'screen') return false
+  const next = facadeLimits(preset.make())
+  if (JSON.stringify(railing.facade) === JSON.stringify(next)) return false
+  commit(`Facade: ${preset.name}`, (draft) => void (draft.railings[railingId].facade = next))
+  return true
+}
+
+/** Picks a preset for a host's layer: a wall side's as setFacadePreset does, a screen's as setScreenPreset. */
+export const setHostPreset = (host: PatternHost, name: string): boolean =>
+  host.kind === 'wall' ? setFacadePreset(host.wallId, host.side, name) : setScreenPreset(host.railingId, name)
+
 /** A change to a pattern: the pattern as it is in, the pattern it becomes out (or the same object for none). */
 export type PatternChange = (pattern: FacadePattern) => FacadePattern
 
 /**
- * Applies a change to a side's pattern under one undo label, pulled into its limits (SPEC v36 rule 3). False, and no
- * commit, when the side has no pattern or the change changes nothing.
+ * Applies a change to a host's pattern (a wall side's, or v36 a screen's) under one undo label, pulled into its limits
+ * (SPEC v36 rule 3). False, and no commit, when the host has no pattern or the change changes nothing.
  */
-export function editPattern(wallId: Id, side: Side, label: string, change: PatternChange): boolean {
+export function editPattern(host: PatternHost, label: string, change: PatternChange): boolean {
   const { doc, commit } = useHouse.getState()
-  const current = doc.walls[wallId]?.facade?.[side]?.pattern
+  const current = hostLayer(doc, host)?.pattern
   if (!current) return false
   const next = patternLimits(change(structuredClone(current)))
   if (JSON.stringify(next) === JSON.stringify(current)) return false
   commit(label, (draft) => {
-    const target = draft.walls[wallId]?.facade?.[side]
+    const target = hostLayer(draft, host)
     if (target?.kind === 'pattern') target.pattern = next
   })
   return true

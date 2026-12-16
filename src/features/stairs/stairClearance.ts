@@ -186,7 +186,7 @@ function blockers(doc: HouseDoc, stair: Stair, zone: Zone): Vec2[][] {
   for (const other of Object.values(doc.stairs)) {
     if (other.levelId === levelId && other.id !== stair.id) out.push(stairFootprint(other, stairRise(doc, other)))
   }
-  for (const railing of Object.values(doc.railings)) if (railing.levelId === levelId) out.push(...railingWalls(railing.nodes, railing.kind))
+  for (const railing of Object.values(doc.railings)) if (railing.levelId === levelId) out.push(...railingWalls(railing.nodes, railing.kind, railing))
   // (f) v26: raised platforms, hidden ones too, as walls: one higher than a step over the zone's floor is in the way;
   // the one the zone stands on, or one a step up, is floor (floorAt).
   for (const platform of Object.values(doc.floors)) {

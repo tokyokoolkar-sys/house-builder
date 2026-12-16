@@ -7,11 +7,13 @@ import type { RailingKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
-import { clampRailingHeight, useRailingSettings, stepRailingHeight } from './railingSettings'
+import { pickedKind, useRailingSettings, stepRailingHeight } from './railingSettings'
 import { editRailing, editRailingGlass } from './railingEdit'
 import { GlassControls } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
 import { railingMax } from './railingKinds'
+import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/PatternCard'
+import { screenHost } from '../facade/card/patternHost'
 
 const KINDS: { kind: RailingKind; label: string }[] = [
   { kind: 'bars', label: 'Bars' },
@@ -22,6 +24,8 @@ const KINDS: { kind: RailingKind; label: string }[] = [
   { kind: 'slatted', label: 'Slatted' },
   { kind: 'panel', label: 'Panel' },
   { kind: 'wire', label: 'Wire' },
+  // v36 (SPEC v36 rule 14): the freestanding screen, up to 6 m, carrying one pattern.
+  { kind: 'screen', label: 'Screen' },
 ]
 
 const formatHeight = (height: number) => `${height.toFixed(2)} m`
@@ -58,9 +62,21 @@ export function RailingOptions() {
   const { kind, height } = useRailingSettings()
   return (
     <>
-      <KindField value={kind} onChange={(next) => useRailingSettings.setState({ kind: next, height: clampRailingHeight(height, next) })} />
+      <KindField value={kind} onChange={(next) => useRailingSettings.setState(pickedKind({ kind, height }, next))} />
       <HeightField value={height} kind={kind} onChange={(next) => useRailingSettings.setState({ height: next })} />
       <p className="column-hint">Click points along an edge; double-click or Enter to finish.</p>
+    </>
+  )
+}
+
+/** v36 (SPEC v36 rule 14): a screen's pattern, with the wall's own pattern card; it has no posts, rails or glass to finish. */
+function ScreenControls({ id, pattern }: { id: string; pattern: boolean }) {
+  const host = screenHost(id)
+  return (
+    <>
+      <FacadePicker host={host} label="Pattern" />
+      <FacadeHintLines host={host} />
+      {pattern ? <PatternCard host={host} /> : null}
     </>
   )
 }
@@ -70,6 +86,15 @@ export function SelectedRailingOptions() {
   const id = useUI((s) => (s.selection?.kind === 'railing' ? s.selection.id : undefined))
   const railing = useHouse((s) => (id ? s.doc.railings[id] : undefined))
   if (!railing) return null
+  if (railing.kind === 'screen') {
+    return (
+      <>
+        <KindField value={railing.kind} onChange={(kind) => editRailing(railing.id, { kind })} />
+        <HeightField value={railing.height} kind={railing.kind} onChange={(height) => editRailing(railing.id, { height })} />
+        <ScreenControls key={'screen:' + railing.id} id={railing.id} pattern={railing.facade?.kind === 'pattern'} />
+      </>
+    )
+  }
   return (
     <>
       <KindField value={railing.kind} onChange={(kind) => editRailing(railing.id, { kind })} />

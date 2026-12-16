@@ -216,7 +216,7 @@ export function boxRaycast(boxes: readonly OuterBox[]) {
     _inverse.copy(this.matrixWorld).invert()
     _ray.copy(raycaster.ray).applyMatrix4(_inverse)
     for (const b of boxes) {
-      _box.min.set(b.x0, b.y0, 0)
+      _box.min.set(b.x0, b.y0, b.back ?? 0)
       _box.max.set(b.x1, b.y1, b.depth)
       if (!_ray.intersectBox(_box, _point)) continue
       const point = _point.clone().applyMatrix4(this.matrixWorld)

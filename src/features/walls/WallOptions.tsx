@@ -23,6 +23,7 @@ import { FACADE } from '../../core/constants'
 import type { Facade } from '../../core/types'
 import { FACADE_STEP, setFacadeNumber, setFacadeOverOpenings, stepFacade, type FacadeNumber, isLouvre } from '../facade/facadeEdit'
 import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/PatternCard'
+import { wallHost } from '../facade/card/patternHost'
 import { setToRoof } from './toRoofEdit'
 import './walls.css'
 
@@ -72,9 +73,9 @@ function FacadeControls({ wall, side }: { wall: Wall; side: Side }) {
   const facade: Facade | undefined = wall.facade?.[side]
   return (
     <>
-      <FacadePicker wall={wall} side={side} label={`Facade · ${SIDE_NAMES[side]}`} />
-      <FacadeHintLines wall={wall} side={side} />
-      {facade?.kind === 'pattern' ? <PatternCard wall={wall} side={side} /> : null}
+      <FacadePicker host={wallHost(wall.id, side)} label={`Facade · ${SIDE_NAMES[side]}`} />
+      <FacadeHintLines host={wallHost(wall.id, side)} />
+      {facade?.kind === 'pattern' ? <PatternCard host={wallHost(wall.id, side)} /> : null}
       {facade && facade.kind !== 'pattern'
         ? FACADE_NUMBERS.map(({ key, label }) => (
             <OptionGroup key={key} label={label}>
