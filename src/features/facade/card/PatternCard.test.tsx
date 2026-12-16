@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { PATTERN_COPIES_MAX } from '../../../core/constants'
+import { PATTERN_COPIES_MAX, PATTERN_CUT_MAX } from '../../../core/constants'
 import { useHouse } from '../../../core/store'
 import type { FacadePattern } from '../../../core/types'
 import { addOpening, docWith } from '../../walls/testDocs'
 import { setFacadeKind, setFacadePreset } from '../facadeEdit'
 import { FacadeHintLines, FacadePicker, PatternCard } from './PatternCard'
-import { CLIPPED_COPIES_MAX, countsText, countWarnings, patternCounts, thousands, wallPatternFace } from './patternFace'
+import { countsText, countWarnings, patternCounts, thousands, wallPatternFace } from './patternFace'
 
 const wall = () => useHouse.getState().doc.walls.w
 
@@ -73,7 +73,7 @@ describe('the counts line (SPEC v36 rules 3 and 7)', () => {
     expect(thousands(20000)).toBe('20 000')
     expect(countsText({ copies: 1020, clipped: 0, stopped: false })).toBe('1 020 copies')
     expect(countsText({ copies: 1, clipped: 1, stopped: false })).toBe('1 copy · 1 cut')
-    expect(countWarnings({ copies: PATTERN_COPIES_MAX, clipped: CLIPPED_COPIES_MAX + 1, stopped: true })).toEqual(['Stopped at 20 000 copies', 'Only 2 000 cut copies are drawn'])
+    expect(countWarnings({ copies: PATTERN_COPIES_MAX, clipped: PATTERN_CUT_MAX + 1, stopped: true })).toEqual(['Stopped at 20 000 copies', 'Only 2 000 cut copies are drawn'])
   })
 
   it('a pattern too fine for its face stops at 20 000 copies', () => {

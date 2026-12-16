@@ -1,14 +1,11 @@
 // v36 (SPEC v36 rule 11): the face a wall side's pattern covers, as the engine reads it, and the card's counts line.
 // Face metres: x along from the wall's start node, y up from the wall's bottom (phase A's engine). Pure.
-import { PATTERN_COPIES_MAX } from '../../../core/constants'
+import { PATTERN_COPIES_MAX, PATTERN_CUT_MAX } from '../../../core/constants'
 import { bottomOf, wallTop } from '../../../core/levels'
 import type { FacadePattern, HouseDoc, Wall } from '../../../core/types'
 import { arcLength } from '../../walls/arc'
 import type { PatternFace } from '../pattern/drivers'
 import { placeCopies } from '../pattern/placeCopies'
-
-/** SPEC v36 rule 7: at most this many cut copies are drawn on a face; the card says when more are dropped. */
-export const CLIPPED_COPIES_MAX = 2000
 
 /** A wall's face: its length along the wall, its height from its bottom to its top, and its openings' outlines. */
 export function wallPatternFace(doc: HouseDoc, wall: Wall): PatternFace {
@@ -51,6 +48,6 @@ export function countsText({ copies, clipped }: PatternCounts): string {
 export function countWarnings({ clipped, stopped }: PatternCounts): string[] {
   const out: string[] = []
   if (stopped) out.push(`Stopped at ${thousands(PATTERN_COPIES_MAX)} copies`)
-  if (clipped > CLIPPED_COPIES_MAX) out.push(`Only ${thousands(CLIPPED_COPIES_MAX)} cut copies are drawn`)
+  if (clipped > PATTERN_CUT_MAX) out.push(`Only ${thousands(PATTERN_CUT_MAX)} cut copies are drawn`)
   return out
 }
