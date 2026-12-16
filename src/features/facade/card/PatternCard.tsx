@@ -1,17 +1,19 @@
 // v36 (SPEC v36 rules 10–12): the facade part of the wall card. The picker (None, then the presets by group), the hint
 // lines, and for a pattern layer its card: fit, joints, offsets, openings, band, gap, "Edit cell", the rule stack and
-// the counts line. Every change is one undo step (facadeEdit).
+// the counts line. Every change is one undo step (facadeEdit). v36 rule 14: the same card serves a screen railing, its
+// host; a screen takes only pattern presets, has no gap (its cells stand centred), no openings and no compass point
+// (it faces both ways).
 import { useEffect, useMemo, useState } from 'react'
 import { FACADE, FACADE_PATTERN as L } from '../../../core/constants'
 import { useHouse } from '../../../core/store'
-import type { FacadePattern, Side, Wall } from '../../../core/types'
+import type { FacadePattern } from '../../../core/types'
 import { arcOf } from '../../walls/arc'
 import {
   editPattern,
   PATTERN_NUMBER_LABELS,
   setFacadeKind,
   setFacadeNumber,
-  setFacadePreset,
+  setHostPreset,
   startingBand,
   withAtOpenings,
   withBand,
@@ -26,22 +28,27 @@ import type { PatternFace } from '../pattern/drivers'
 import { CardNumber, CardRow, Segmented } from './fields'
 import { metres, plain } from './fieldSession'
 import { facadeHints } from './hints'
-import { countsText, countWarnings, faceKey, patternCounts, wallPatternFace } from './patternFace'
+import { hostFace, hostKey, hostLayer, hostPresetGroups, hostTakesNone, type PatternHost } from './patternHost'
+import { buildHints } from './hints'
+import { countsText, countWarnings, faceKey, patternCounts } from './patternFace'
 import { openCellEditor, setCardFace } from './placingStore'
-import { PRESET_GROUPS, PRESETS, presetOf } from './presets'
+import { PRESETS, presetOf } from './presets'
 import { RuleStack } from './RuleStack'
 import './pattern.css'
 
-/** The facade picker for one side (rule 10): the current choice, opening onto None and every preset by group. */
-export function FacadePicker({ wall, side, label }: { wall: Wall; side: Side; label: string }) {
+/**
+ * The facade picker for one host (rule 10): the current choice, opening onto None and every preset by group. A screen
+ * (rule 14) is offered its patterns only: no None (it is its pattern) and no old kinds (they need a wall).
+ */
+export function FacadePicker({ host, label }: { host: PatternHost; label: string }) {
   const [open, setOpen] = useState(false)
-  const facade = wall.facade?.[side]
+  const facade = useHouse((s) => hostLayer(s.doc, host))
   const current = presetOf(facade)
   const name = !facade ? 'None' : (current?.name ?? 'Pattern')
   const pick = (preset: string | null) => {
     setOpen(false)
-    if (preset === null) setFacadeKind(wall.id, side, null)
-    else setFacadePreset(wall.id, side, preset)
+    if (preset !== null) setHostPreset(host, preset)
+    else if (host.kind === 'wall') setFacadeKind(host.wallId, host.side, null)
   }
   return (
     <div
@@ -63,10 +70,12 @@ export function FacadePicker({ wall, side, label }: { wall: Wall; side: Side; la
       </button>
       {open ? (
         <div className="pc-picker-panel">
-          <button type="button" className="pc-choice pc-none" aria-pressed={!facade} onClick={() => pick(null)}>
-            None
-          </button>
-          {PRESET_GROUPS.map((group) => (
+          {!hostTakesNone(host) ? null : (
+            <button type="button" className="pc-choice pc-none" aria-pressed={!facade} onClick={() => pick(null)}>
+              None
+            </button>
+          )}
+          {hostPresetGroups(host).map((group) => (
             <div key={group} className="pc-picker-section" role="group" aria-label={group}>
               <span className="pc-group-label">{group}</span>
               <div className="pc-picker-grid">
@@ -84,17 +93,21 @@ export function FacadePicker({ wall, side, label }: { wall: Wall; side: Side; la
   )
 }
 
-/** The face's compass point and any soft hint for its layer (rule 12). */
-export function FacadeHintLines({ wall, side }: { wall: Wall; side: Side }) {
+/** The face's compass point and any soft hint for its layer (rule 12). A screen faces both ways: its build hints only. */
+export function FacadeHintLines({ host }: { host: PatternHost }) {
   const site = useHouse((s) => s.doc.site)
-  const facade = wall.facade?.[side]
+  const facade = useHouse((s) => hostLayer(s.doc, host))
+  const wall = useHouse((s) => (host.kind === 'wall' ? s.doc.walls[host.wallId] : undefined))
   if (!facade) return null
-  const { compass, lines } = facadeHints(facade, wall, side, site)
+  const { compass, lines } = host.kind === 'wall' && wall ? facadeHints(facade, wall, host.side, site) : { compass: null, lines: facade.pattern ? buildHints(facade.pattern) : [] }
+  if (compass === null && !lines.length) return null
   return (
     <div className="pc-hints">
-      <span className="pc-compass" title="The way this face looks, from the site's north">
-        Faces {compass}
-      </span>
+      {compass === null ? null : (
+        <span className="pc-compass" title="The way this face looks, from the site's north">
+          Faces {compass}
+        </span>
+      )}
       {lines.map((line) => (
         <p key={line} className="pc-hint">
           {line}
@@ -132,14 +145,16 @@ const BAND_EDGES: [keyof PatternBand, string][] = [
 ]
 const FACE_POSITION = { min: -100, max: 100, step: 0.01 }
 
-function PatternControls({ wall, side, pattern, face }: { wall: Wall; side: Side; pattern: FacadePattern; face: PatternFace }) {
-  const gap = wall.facade?.[side]?.gap ?? FACADE.gap.default
-  const set = (label: string, change: PatternChange) => editPattern(wall.id, side, label, change)
+function PatternControls({ host, pattern, face }: { host: PatternHost; pattern: FacadePattern; face: PatternFace }) {
+  const gap = useHouse((s) => hostLayer(s.doc, host)?.gap ?? FACADE.gap.default)
+  // A screen's cells stand centred on its line, and it has no openings: no gap, no "At openings" (rule 14).
+  const wall = host.kind === 'wall' ? host : null
+  const set = (label: string, change: PatternChange) => editPattern(host, label, change)
   const number = (key: PatternNumber) => (value: number) => set(PATTERN_NUMBER_LABELS[key], withNumber(key, value))
   const parts = pattern.cell.parts.length
   return (
     <>
-      <button type="button" className="pc-edit-cell" onClick={() => openCellEditor({ wallId: wall.id, side })}>
+      <button type="button" className="pc-edit-cell" onClick={() => openCellEditor(host)}>
         <span>Edit cell</span>
         <span className="pc-meta">{`${parts} ${parts === 1 ? 'part' : 'parts'} · ${pattern.cell.w.toFixed(3)} × ${pattern.cell.h.toFixed(3)} m`}</span>
       </button>
@@ -175,17 +190,19 @@ function PatternControls({ wall, side, pattern, face }: { wall: Wall; side: Side
         <CardNumber label="Across" value={pattern.offsetX} rule={{ ...L.offset, step: 0.01 }} format={metres(2)} onCommit={number('offsetX')} />
         <CardNumber label="Up" value={pattern.offsetY} rule={{ ...L.offset, step: 0.01 }} format={metres(2)} onCommit={number('offsetY')} />
       </CardRow>
-      <CardRow label="At openings">
-        <Segmented
-          label="At openings"
-          value={pattern.atOpenings}
-          options={[
-            ['skip', 'Skip'],
-            ['cut', 'Cut'],
-          ]}
-          onChange={(at) => set('Facade at openings', withAtOpenings(at))}
-        />
-      </CardRow>
+      {wall ? (
+        <CardRow label="At openings">
+          <Segmented
+            label="At openings"
+            value={pattern.atOpenings}
+            options={[
+              ['skip', 'Skip'],
+              ['cut', 'Cut'],
+            ]}
+            onChange={(at) => set('Facade at openings', withAtOpenings(at))}
+          />
+        </CardRow>
+      ) : null}
       <CardRow label="Band">
         <Segmented
           label="Band"
@@ -209,33 +226,38 @@ function PatternControls({ wall, side, pattern, face }: { wall: Wall; side: Side
             ))
           : null}
       </CardRow>
-      <CardRow label="Gap">
-        <CardNumber bare label="Gap" value={gap} rule={{ min: FACADE.gap.min, max: FACADE.gap.max, step: 0.01 }} format={metres(2)} onCommit={(value) => setFacadeNumber(wall.id, side, 'gap', value)} />
-      </CardRow>
-      <RuleStack wallId={wall.id} side={side} pattern={pattern} face={face} />
+      {wall ? (
+        <CardRow label="Gap">
+          <CardNumber bare label="Gap" value={gap} rule={{ min: FACADE.gap.min, max: FACADE.gap.max, step: 0.01 }} format={metres(2)} onCommit={(value) => setFacadeNumber(wall.wallId, wall.side, 'gap', value)} />
+        </CardRow>
+      ) : null}
+      <RuleStack host={host} pattern={pattern} face={face} />
     </>
   )
 }
 
-/** A pattern layer's card (rule 11). Greyed on a curved wall, where the layer is not drawn. */
-export function PatternCard({ wall, side }: { wall: Wall; side: Side }) {
+/** A pattern layer's card (rule 11), on a wall's side or a screen. Greyed on a curved wall, where the layer is not drawn. */
+export function PatternCard({ host }: { host: PatternHost }) {
   const doc = useHouse((s) => s.doc)
-  const pattern = wall.facade?.[side]?.pattern
+  const pattern = hostLayer(doc, host)?.pattern
+  const at = hostKey(host)
   // The face's handles show while this card is open.
   useEffect(() => {
-    setCardFace({ wallId: wall.id, side })
+    setCardFace(host)
     return () => setCardFace(null)
-  }, [wall.id, side])
-  const key = faceKey(wallPatternFace(doc, wall))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `at` is the host by value
+  }, [at])
+  const key = faceKey(hostFace(doc, host) ?? { length: 0, height: 0, openings: [] })
   const face = useMemo(() => JSON.parse(key) as PatternFace, [key])
   const counts = useMemo(() => (pattern ? patternCounts(pattern, face) : null), [pattern, face])
   if (!pattern) return null
-  const curved = Boolean(arcOf(wall))
+  const wall = host.kind === 'wall' ? doc.walls[host.wallId] : undefined
+  const curved = Boolean(wall && arcOf(wall))
   return (
     <div className="pattern-card">
       {curved ? <p className="pc-warn">Straight walls only</p> : null}
       <fieldset className="pc-body" disabled={curved}>
-        <PatternControls wall={wall} side={side} pattern={pattern} face={face} />
+        <PatternControls host={host} pattern={pattern} face={face} />
       </fieldset>
       {counts && !curved ? (
         <div className="pc-counts" role="status">

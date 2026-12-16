@@ -33,13 +33,13 @@ beforeEach(async () => {
   vi.stubGlobal('window', new EventTarget())
   useHouse.getState().load(docWith({ w: [0, 0, 4, 0] }))
   setFacadePreset('w', 'left', 'Stack')
-  editPattern('w', 'left', 'Add facade rule', addRule('push', FACE))
-  editPattern('w', 'left', 'Facade rule driver', withDriverKind(0, 'point', FACE))
-  editPattern('w', 'left', 'Add facade rule', addRule('turn', FACE))
-  editPattern('w', 'left', 'Facade rule driver', withDriverKind(1, 'curve', FACE))
-  editPattern('w', 'left', 'Facade band', withBand(startingBand(FACE)))
+  editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Add facade rule', addRule('push', FACE))
+  editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade rule driver', withDriverKind(0, 'point', FACE))
+  editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Add facade rule', addRule('turn', FACE))
+  editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade rule driver', withDriverKind(1, 'curve', FACE))
+  editPattern({ kind: 'wall', wallId: 'w', side: 'left' }, 'Facade band', withBand(startingBand(FACE)))
   useUI.setState({ tool: 'select', selection: { kind: 'wall', id: 'w' } })
-  setCardFace({ wallId: 'w', side: 'left' })
+  setCardFace({ kind: 'wall', wallId: 'w', side: 'left' })
   await mount(
     <>
       <FrontCamera />

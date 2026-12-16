@@ -1,23 +1,26 @@
 // v36 (SPEC v36 rule 11): a pattern's points, curves and band on its face in 3D, while its card is open. Placing a
 // point: a dot follows the pointer over the face and a click sets it. Drawing a curve: each click adds a point, Enter or
 // a double click ends it, Esc gives it up. Otherwise each point, curve vertex and band edge is a handle that drags
-// along the face. Every click and every drag is one undo step. Face metres as phase A's engine (faceFrame).
+// along the face. Every click and every drag is one undo step. Face metres as phase A's engine (faceFrame). v36 rule 14:
+// a screen's face is its line unfolded, in pieces (one per segment); a face point lies on the piece holding its x.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, Plane, Vector3, type Intersection, type Ray, type Raycaster } from 'three'
 import { COLOR_POP, HANDLE_COLOR } from '../../../core/constants'
 import { bottomOf, useLevelPlace, wallTop } from '../../../core/levels'
 import { clickSlop, touchScale } from '../../../core/pointer'
 import { useHouse } from '../../../core/store'
 import { useToolKey } from '../../../core/toolKeys'
-import type { FacadePattern, Side, Wall } from '../../../core/types'
+import type { FacadePattern, Railing, Side, Wall } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { HandleRim } from '../../../scene/HandleRim'
 import { handleColor, pixelsPerMetre } from '../../../scene/handleLook'
+import { screenPattern, screenSegments, segmentFrame } from '../../railings/screen/screenFace'
 import { arcOf } from '../../walls/arc'
 import { editPattern, withDriver } from '../facadeEdit'
-import { faceFrame, faceToWorld, roundCentimetre, worldToFace, type FaceFrame } from './faceFrame'
+import { faceFrame, faceToWorld, pathToWorld, piecesToWorld, roundCentimetre, worldToFace, type FaceFrame, type FacePiece } from './faceFrame'
 import { dragPreview, handleSpecs, placedDriver, type HandleSpec } from './faceHandles'
+import { hostKey, type PatternHost } from './patternHost'
 import { stopPlacing, useFacePlacing } from './placingStore'
 
 /** Handles and lines stand this far out of the face, so they are not lost in it. */
@@ -40,11 +43,23 @@ function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection
 
 const planeOf = (frame: FaceFrame) => new Plane().setFromNormalAndCoplanarPoint(new Vector3(frame.out[0], 0, frame.out[1]), new Vector3(...frame.origin))
 
-/** Where a pointer ray meets the face, in face metres rounded to a centimetre; null when it misses. */
-function facePointOf(event: ThreeEvent<PointerEvent | MouseEvent>, frame: FaceFrame, plane: Plane): { x: number; y: number } | null {
-  if (!event.ray.intersectPlane(plane, hit)) return null
-  const p = worldToFace(frame, [hit.x, hit.y, hit.z])
-  return { x: roundCentimetre(p.x), y: roundCentimetre(p.y) }
+/**
+ * Where a pointer ray meets the face, in face metres rounded to a centimetre; null when it misses. On a face in pieces,
+ * the nearest piece whose stretch holds the point it meets (the first and last reach on past the face's ends).
+ */
+function facePointOf(ray: Ray, pieces: readonly FacePiece[], planes: readonly Plane[]): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null
+  let nearest = Infinity
+  pieces.forEach((piece, i) => {
+    if (!ray.intersectPlane(planes[i], hit)) return
+    const p = worldToFace(piece.frame, [hit.x, hit.y, hit.z])
+    if ((i > 0 && p.x < piece.x0 - 1e-9) || (i < pieces.length - 1 && p.x > piece.x1 + 1e-9)) return
+    const distance = ray.origin.distanceTo(hit)
+    if (distance >= nearest) return
+    nearest = distance
+    best = { x: roundCentimetre(p.x), y: roundCentimetre(p.y) }
+  })
+  return best
 }
 
 type Point3 = [number, number, number]
@@ -94,15 +109,14 @@ function useScreenSize(mesh: RefObject<Mesh | null>, radius: number) {
 
 interface HandleProps {
   spec: HandleSpec
-  frame: FaceFrame
-  plane: Plane
-  wall: Wall
-  side: Side
+  pieces: readonly FacePiece[]
+  planes: readonly Plane[]
+  host: PatternHost
   stored: FacadePattern
 }
 
 /** One draggable handle: previews in the placing store while held, one commit on release. */
-function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
+function FaceHandle({ spec, pieces, planes, host, stored }: HandleProps) {
   const mesh = useRef<Mesh>(null)
   const session = useRef<{ end: (commit: boolean) => void; from: { x: number; y: number }; moved: boolean; doc: unknown } | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -127,7 +141,7 @@ function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
       if (drag?.handle !== spec.name) return
       useFacePlacing.setState({ drag: null })
       // An undo (or any other change) while held wins: the drag ends without putting its pattern back.
-      if (commit && moved && useHouse.getState().doc === doc) editPattern(wall.id, side, spec.label, () => drag.pattern)
+      if (commit && moved && useHouse.getState().doc === doc) editPattern(host, spec.label, () => drag.pattern)
     }
     const released = (up: PointerEvent) => {
       if (up.button === 0) end(true)
@@ -146,7 +160,7 @@ function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
     if (!(event.buttons & 1) || useHouse.getState().doc !== active.doc) return active.end(false)
     active.moved ||= Math.hypot(event.clientX - active.from.x, event.clientY - active.from.y) > clickSlop()
     if (!active.moved) return
-    const point = facePointOf(event, frame, plane)
+    const point = facePointOf(event.ray, pieces, planes)
     if (!point) return
     useFacePlacing.setState({ drag: { handle: spec.name, pattern: dragPreview(spec, point, stored) } })
   }
@@ -155,7 +169,7 @@ function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
     <mesh
       ref={mesh}
       name={`facade-handle:${spec.name}`}
-      position={faceToWorld(frame, spec.x, spec.y, LIFT)}
+      position={piecesToWorld(pieces, spec.x, spec.y, LIFT)}
       renderOrder={10}
       raycast={raycastFirst}
       onPointerDown={onPointerDown}
@@ -174,17 +188,21 @@ function FaceHandle({ spec, frame, plane, wall, side, stored }: HandleProps) {
   )
 }
 
-function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored: FacadePattern }) {
-  const { base } = useLevelPlace(wall.levelId)
-  const top = useHouse((s) => wallTop(s.doc, wall))
+interface FaceProps {
+  host: PatternHost
+  /** the face's flat stretches, in order along it */
+  pieces: readonly FacePiece[]
+  /** face metres from its bottom to its top */
+  height: number
+  stored: FacadePattern
+}
+
+function FaceHandlesOf({ host, pieces, height, stored }: FaceProps) {
   const placing = useFacePlacing((s) => s.placing)
   const curve = useFacePlacing((s) => s.curve)
   const drag = useFacePlacing((s) => s.drag)
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
-  const bottom = base + bottomOf(wall)
-  const height = Math.max(0, top - bottomOf(wall))
-  const frame = useMemo(() => faceFrame(wall, side, bottom), [wall, side, bottom])
-  const plane = useMemo(() => (frame ? planeOf(frame) : null), [frame])
+  const planes = useMemo(() => pieces.map((piece) => planeOf(piece.frame)), [pieces])
   const rule = placing ? stored.rules[placing.ruleIndex] : undefined
 
   // A rule that is no longer a point or curve (undo, another driver) ends the placing.
@@ -195,7 +213,7 @@ function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored:
   const finishCurve = () => {
     if (!placing || placing.kind !== 'curve' || !rule) return
     const driver = placedDriver(rule.driver, 'curve', null, useFacePlacing.getState().curve)
-    if (driver) editPattern(wall.id, side, 'Draw facade curve', withDriver(placing.ruleIndex, driver))
+    if (driver) editPattern(host, 'Draw facade curve', withDriver(placing.ruleIndex, driver))
     stopPlacing()
   }
   useToolKey('Enter', () => {
@@ -214,18 +232,19 @@ function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored:
     true,
   )
 
-  if (!frame || !plane) return null
+  if (!pieces.length) return null
   const shown = drag?.pattern ?? stored
-  const at = (x: number, y: number) => faceToWorld(frame, x, y, LIFT)
+  const at = (x: number, y: number) => piecesToWorld(pieces, x, y, LIFT)
+  const path = (points: { x: number; y: number }[]) => pathToWorld(pieces, points, LIFT)
 
   const onClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation()
     if (!placing || !rule || event.delta > clickSlop()) return
-    const point = facePointOf(event, frame, plane)
+    const point = facePointOf(event.ray, pieces, planes)
     if (!point) return
     if (placing.kind === 'point') {
       const driver = placedDriver(rule.driver, 'point', point, [])
-      if (driver) editPattern(wall.id, side, 'Place facade point', withDriver(placing.ruleIndex, driver))
+      if (driver) editPattern(host, 'Place facade point', withDriver(placing.ruleIndex, driver))
       stopPlacing()
       return
     }
@@ -233,60 +252,97 @@ function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored:
   }
 
   const lines: Point3[][] = []
-  for (const r of shown.rules) if (r.driver.kind === 'curve') lines.push(r.driver.points.map((p) => at(p.x, p.z)))
+  for (const r of shown.rules) if (r.driver.kind === 'curve') lines.push(path(r.driver.points.map((p) => ({ x: p.x, y: p.z }))))
   const band = shown.band
-  if (band) lines.push([at(band.x0, band.y0), at(band.x1, band.y0), at(band.x1, band.y1), at(band.x0, band.y1), at(band.x0, band.y0)])
-  const drawn = curve.map((p) => at(p.x, p.z))
-  const preview = hover && placing?.kind === 'curve' ? [...drawn, at(hover.x, hover.y)] : drawn
-  const rotationY = Math.atan2(frame.out[0], frame.out[1])
+  if (band) lines.push(path([{ x: band.x0, y: band.y0 }, { x: band.x1, y: band.y0 }, { x: band.x1, y: band.y1 }, { x: band.x0, y: band.y1 }, { x: band.x0, y: band.y0 }]))
+  const drawn = curve.map((p) => ({ x: p.x, y: p.z }))
+  const preview = path(hover && placing?.kind === 'curve' ? [...drawn, hover] : drawn)
 
   return (
     <group name="facade-face-handles">
       <Polylines lines={lines} color={HANDLE_COLOR} />
       {placing ? (
         <>
-          <mesh
-            name="facade-face-catcher"
-            position={at(frame.length / 2, height / 2)}
-            rotation-y={rotationY}
-            raycast={raycastFirst}
-            // A press on the face places; it never starts the wall's own drag beneath.
-            onPointerDown={(event) => event.stopPropagation()}
-            onPointerMove={(event) => {
-              event.stopPropagation()
-              setHover(facePointOf(event, frame, plane))
-            }}
-            onPointerOut={() => setHover(null)}
-            onClick={onClick}
-            onDoubleClick={(event) => {
-              event.stopPropagation()
-              finishCurve()
-            }}
-          >
-            <planeGeometry args={[frame.length + 2 * MARGIN, height + 2 * MARGIN]} />
-            <meshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} />
-          </mesh>
+          {pieces.map((piece, i) => {
+            // The catcher reaches MARGIN past the face's own ends, not past the joints between its pieces.
+            const from = i === 0 ? piece.x0 - MARGIN : piece.x0
+            const to = i === pieces.length - 1 ? piece.x1 + MARGIN : piece.x1
+            return (
+              <mesh
+                key={i}
+                name="facade-face-catcher"
+                position={faceToWorld(piece.frame, (from + to) / 2, height / 2, LIFT)}
+                rotation-y={Math.atan2(piece.frame.out[0], piece.frame.out[1])}
+                raycast={raycastFirst}
+                // A press on the face places; it never starts the wall's own drag beneath.
+                onPointerDown={(event) => event.stopPropagation()}
+                onPointerMove={(event) => {
+                  event.stopPropagation()
+                  setHover(facePointOf(event.ray, pieces, planes))
+                }}
+                onPointerOut={() => setHover(null)}
+                onClick={onClick}
+                onDoubleClick={(event) => {
+                  event.stopPropagation()
+                  finishCurve()
+                }}
+              >
+                <planeGeometry args={[to - from, height + 2 * MARGIN]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} />
+              </mesh>
+            )
+          })}
           {hover ? <Dot at={at(hover.x, hover.y)} color={COLOR_POP} radius={HANDLE_RADIUS * 0.8} /> : null}
-          {curve.map((p, i) => (
-            <Dot key={i} at={at(p.x, p.z)} color={COLOR_POP} radius={HANDLE_RADIUS * 0.8} />
+          {drawn.map((p, i) => (
+            <Dot key={i} at={at(p.x, p.y)} color={COLOR_POP} radius={HANDLE_RADIUS * 0.8} />
           ))}
           <Polylines lines={[preview]} color={COLOR_POP} />
         </>
       ) : (
-        handleSpecs(shown).map((spec) => <FaceHandle key={spec.name} spec={spec} frame={frame} plane={plane} wall={wall} side={side} stored={stored} />)
+        handleSpecs(shown).map((spec) => <FaceHandle key={spec.name} spec={spec} pieces={pieces} planes={planes} host={host} stored={stored} />)
       )}
     </group>
   )
 }
 
-/** Mounted beside the walls: the handles of the face whose pattern card is open, for the selected straight wall. */
+/** A straight wall side's face: one piece, from its start node, standing on its bottom. */
+function WallFaceHandles({ host, wall, side, stored }: { host: PatternHost; wall: Wall; side: Side; stored: FacadePattern }) {
+  const { base } = useLevelPlace(wall.levelId)
+  const top = useHouse((s) => wallTop(s.doc, wall))
+  const bottom = base + bottomOf(wall)
+  const pieces = useMemo(() => {
+    const frame = faceFrame(wall, side, bottom)
+    return frame ? [{ frame, x0: 0, x1: frame.length }] : []
+  }, [wall, side, bottom])
+  return <FaceHandlesOf host={host} pieces={pieces} height={Math.max(0, top - bottomOf(wall))} stored={stored} />
+}
+
+/** v36 (SPEC v36 rule 14): a screen's face, one piece per segment of its line, standing on the railing's foot. */
+function ScreenFaceHandles({ host, railing, stored }: { host: PatternHost; railing: Railing; stored: FacadePattern }) {
+  const { base } = useLevelPlace(railing.levelId)
+  const bottom = base + (railing.base ?? 0)
+  const pieces = useMemo(() => screenSegments(railing.nodes).map((segment) => ({ frame: segmentFrame(segment, bottom), x0: segment.s0, x1: segment.s1 })), [railing.nodes, bottom])
+  return <FaceHandlesOf host={host} pieces={pieces} height={railing.height} stored={stored} />
+}
+
+/**
+ * Mounted beside the walls: the handles of the face whose pattern card is open, for the selected straight wall or (v36)
+ * the selected screen.
+ */
 export function PatternFaceHandles() {
   const face = useFacePlacing((s) => s.face)
   const tool = useUI((s) => s.tool)
-  const selected = useUI((s) => (s.selection?.kind === 'wall' ? s.selection.id : null))
-  const wall = useHouse((s) => (face ? s.doc.walls[face.wallId] : undefined))
-  if (!face || !wall || tool !== 'select' || selected !== wall.id) return null
+  const selection = useUI((s) => s.selection)
+  const wall = useHouse((s) => (face?.kind === 'wall' ? s.doc.walls[face.wallId] : undefined))
+  const railing = useHouse((s) => (face?.kind === 'railing' ? s.doc.railings[face.railingId] : undefined))
+  if (!face || tool !== 'select') return null
+  if (face.kind === 'railing') {
+    const pattern = railing ? screenPattern(railing) : null
+    if (!railing || !pattern || selection?.kind !== 'railing' || selection.id !== railing.id) return null
+    return <ScreenFaceHandles key={hostKey(face)} host={face} railing={railing} stored={railing.facade!.pattern!} />
+  }
+  if (!wall || selection?.kind !== 'wall' || selection.id !== wall.id) return null
   const pattern = wall.facade?.[face.side]?.pattern
   if (!pattern || arcOf(wall)) return null
-  return <FaceHandlesOf key={`${wall.id}:${face.side}`} wall={wall} side={face.side} stored={pattern} />
+  return <WallFaceHandles key={hostKey(face)} host={face} wall={wall} side={face.side} stored={pattern} />
 }
