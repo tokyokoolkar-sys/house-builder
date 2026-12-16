@@ -190,8 +190,10 @@ export function pointRefused(points: readonly Vec2[], next: Vec2): 'crossing' | 
   return null
 }
 
-/** Whether the points close into an outline: at least 3, with area, no edge crossing another. */
-export const outlineCloses = (points: readonly Vec2[]) => points.length >= 3 && isSimplePolygon(points)
+const isPoint = (p: Vec2) => Number.isFinite(p.x) && Number.isFinite(p.z)
+
+/** Whether the points close into an outline: at least 3, all numbers, with area, no edge crossing another. */
+export const outlineCloses = (points: readonly Vec2[]) => points.length >= 3 && points.every(isPoint) && isSimplePolygon(points)
 
 const bounds = (points: readonly Vec2[]) => {
   const xs = points.map((p) => p.x)
@@ -201,25 +203,39 @@ const bounds = (points: readonly Vec2[]) => {
 }
 
 /**
+ * An outline as it is stored: each point to the millimetre, round a centre on the millimetre (the middle of its box), so
+ * the rounding moves no point against another. Null when what would be stored does not close.
+ */
+function keptOutline(points: readonly Vec2[]) {
+  const onGrid = points.map((p) => ({ x: mm(p.x), z: mm(p.z) }))
+  const box = bounds(onGrid)
+  const [cx, cz] = [mm(box.cx), mm(box.cz)]
+  const outline = onGrid.map((p) => ({ x: mm(p.x - cx), z: mm(p.z - cz) }))
+  return outlineCloses(outline) ? { outline, cx, cz, w: box.w, h: box.h } : null
+}
+
+/**
  * A prism with an outline drawn on the cell's front plane (cell metres, x along, z up): the prism is centred on the
  * outline's box and sized to it, square to the face (its angles back to 0), keeping its depth and how far out it sits.
- * Its outline is kept relative to its centre. Null when the points do not close into an outline or the part is no prism.
+ * Its outline is kept relative to its centre. Null when the points do not close into an outline, also once kept to the
+ * millimetre, or the part is no prism.
  */
 export function drawnOutline(cell: FacadeCell, index: number, points: readonly Vec2[]): FacadeCell | null {
   if (!has(cell, index) || cell.parts[index].kind !== 'prism' || !outlineCloses(points)) return null
-  const box = bounds(points)
+  const kept = keptOutline(points)
+  if (!kept) return null
   const part: CellPart = {
     ...cell.parts[index],
-    x: mm(clamp(box.cx, L.partOffset)),
-    y: mm(clamp(box.cz, L.partOffset)),
-    sx: mm(clamp(box.w, L.partSize)),
-    sy: mm(clamp(box.h, L.partSize)),
+    x: mm(clamp(kept.cx, L.partOffset)),
+    y: mm(clamp(kept.cz, L.partOffset)),
+    sx: mm(clamp(kept.w, L.partSize)),
+    sy: mm(clamp(kept.h, L.partSize)),
     pitch: 0,
     yaw: 0,
     roll: 0,
-    outline: points.map((p) => ({ x: mm(p.x - box.cx), z: mm(p.z - box.cz) })),
+    outline: kept.outline,
   }
-  return withPart(cell, index, part)
+  return outlineCloses(shownOutline(part)) ? withPart(cell, index, part) : null
 }
 
 /** Turns a part-local vector into the cell's frame (three's 'XYZ' order: roll, then yaw, then pitch). */
@@ -242,27 +258,29 @@ export function shownOutline(part: CellPart): Vec2[] {
 
 /**
  * A prism with one outline point dragged to `to` (in the prism's unturned frame, as shownOutline gives it). The other
- * points stay where they show; the prism is re-centred and resized round the new outline. Null when it would cross itself.
+ * points stay where they show; the prism is re-centred and resized round the new outline. Null when it would cross itself
+ * (also once kept to the millimetre) or `to` is no point.
  */
 export function moveOutlinePoint(cell: FacadeCell, index: number, point: number, to: Vec2): FacadeCell | null {
-  if (!has(cell, index)) return null
+  if (!has(cell, index) || !isPoint(to)) return null
   const part = cell.parts[index]
   const shown = shownOutline(part)
   if (part.kind !== 'prism' || point < 0 || point >= shown.length) return null
   const moved = shown.map((p, i) => (i === point ? { x: to.x, z: to.z } : p))
   if (!outlineCloses(moved)) return null
-  const box = bounds(moved)
-  const shift = turnVector({ x: box.cx, y: box.cz, z: 0 }, part)
+  const kept = keptOutline(moved)
+  if (!kept) return null
+  const shift = turnVector({ x: kept.cx, y: kept.cz, z: 0 }, part)
   const next: CellPart = {
     ...part,
     x: mm(clamp(part.x + shift.x, L.partOffset)),
     y: mm(clamp(part.y + shift.y, L.partOffset)),
     z: mm(clamp(part.z + shift.z, L.partOffset)),
-    sx: mm(clamp(box.w, L.partSize)),
-    sy: mm(clamp(box.h, L.partSize)),
-    outline: moved.map((p) => ({ x: mm(p.x - box.cx), z: mm(p.z - box.cz) })),
+    sx: mm(clamp(kept.w, L.partSize)),
+    sy: mm(clamp(kept.h, L.partSize)),
+    outline: kept.outline,
   }
-  return withPart(cell, index, next)
+  return outlineCloses(shownOutline(next)) ? withPart(cell, index, next) : null
 }
 
 // ---------- one undo step ----------
@@ -270,7 +288,8 @@ export function moveOutlinePoint(cell: FacadeCell, index: number, point: number,
 /**
  * Applies an edit to the editor's target as one commit of the house, labelled (e.g. "Cell: move part"); the cell is held
  * in its limits (patternLimits). `also` changes the rest of the house in the same step (a custom colour remembered).
- * False, and nothing committed, when the target is gone or the edit is refused.
+ * True only when a step was made: false when the target is gone, the edit is refused, it changes nothing, or the house
+ * dropped the commit (it is only being viewed).
  */
 export function editCell(
   target: CellEditorTarget,
@@ -290,7 +309,7 @@ export function editCell(
     kept.cell = structuredClone(cell)
     also?.(draft)
   })
-  return true
+  return useHouse.getState().doc !== house.doc
 }
 
 /** A part's colour, remembered among the house's custom colours as every finish's is, in the same step. */

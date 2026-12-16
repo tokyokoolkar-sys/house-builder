@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { CELL_PARTS_MAX } from '../../../core/constants'
 import { defaultPattern } from '../../../core/facadePattern'
 import { useHouse } from '../../../core/store'
-import type { CellPart, FacadeCell } from '../../../core/types'
+import type { CellPart, FacadeCell, Vec2 } from '../../../core/types'
+import { useUI, type Viewing } from '../../../core/ui'
 import {
   addPart,
   deletePart,
@@ -31,6 +32,10 @@ const full = (): FacadeCell => {
   const one = cell()
   one.parts = Array.from({ length: CELL_PARTS_MAX }, () => structuredClone(one.parts[0]))
   return one
+}
+/** The same numbers every run. */
+function seeded(seed: number) {
+  return () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
 }
 const cellNow = () => patternAt(useHouse.getState().doc, WALL)!.cell
 const steps = () => useHouse.getState().past.map((entry) => entry.label)
@@ -161,6 +166,56 @@ describe('a prism outline', () => {
     expect(moveOutlinePoint(quad, 1, 1, { x: -0.05, z: 0.3 })).toBeNull()
   })
 
+  it('stores a drawn outline that still closes once kept to the millimetre', () => {
+    const random = seeded(7)
+    let tried = 0
+    for (let k = 0; k < 4000; k++) {
+      const span = 3 + Math.floor(random() * 150)
+      const points: Vec2[] = Array.from({ length: 3 + Math.floor(random() * 5) }, () => ({
+        x: Math.round(random() * span) / 1000,
+        z: Math.round(random() * span) / 1000,
+      }))
+      if (!outlineCloses(points)) continue
+      tried++
+      const drawn = drawnOutline(addPart(cell(), 'prism')!.cell, 1, points)
+      // Points on the millimetre (as the grid gives them) are never refused, and what is stored closes.
+      expect(drawn).not.toBeNull()
+      expect(outlineCloses(drawn!.parts[1].outline!)).toBe(true)
+      expect(outlineCloses(shownOutline(drawn!.parts[1]))).toBe(true)
+    }
+    expect(tried).toBeGreaterThan(1000)
+  })
+
+  it('keeps a dragged outline closing once kept to the millimetre, as stored and as shown', () => {
+    const random = seeded(11)
+    const quad = drawnOutline(addPart(cell(), 'prism')!.cell, 1, [
+      { x: -0.04, z: -0.03 },
+      { x: 0.04, z: -0.03 },
+      { x: 0.04, z: 0.03 },
+      { x: -0.04, z: 0.03 },
+    ])!
+    let tried = 0
+    for (let k = 0; k < 4000; k++) {
+      const to = { x: (random() - 0.5) * 0.12, z: (random() - 0.5) * 0.1 }
+      const moved = moveOutlinePoint(quad, 1, Math.floor(random() * 4), to)
+      if (!moved) continue
+      tried++
+      expect(outlineCloses(moved.parts[1].outline!)).toBe(true)
+      expect(outlineCloses(shownOutline(moved.parts[1]))).toBe(true)
+    }
+    expect(tried).toBeGreaterThan(1000)
+  })
+
+  it('refuses an outline with a point that is no number', () => {
+    const nan = [{ x: Number.NaN, z: 0 }, { x: 0.01, z: 0 }, { x: 0, z: 0.01 }]
+    expect(outlineCloses(nan)).toBe(false)
+    expect(outlineCloses([{ x: Infinity, z: 0 }, ...nan.slice(1)])).toBe(false)
+    const prism = addPart(cell(), 'prism')!.cell
+    expect(drawnOutline(prism, 1, nan)).toBeNull()
+    expect(moveOutlinePoint(prism, 1, 0, { x: Number.NaN, z: 0 })).toBeNull()
+    expect(moveOutlinePoint(prism, 1, 0, { x: 0, z: -Infinity })).toBeNull()
+  })
+
   it('turns vectors in three.js "XYZ" order', () => {
     const v = turnVector({ x: 1, y: 0, z: 0 }, { pitch: 0, yaw: 90, roll: 0 })
     expect(v.x).toBeCloseTo(0)
@@ -197,6 +252,18 @@ describe('one undo step each', () => {
     expect(steps()).toEqual(['Cell: colour'])
     expect(cellNow().parts[0].material.color).toBe('#336699')
     expect(useHouse.getState().doc.customColors[0]).toBe('#336699')
+  })
+
+  it('says no step was made when the house dropped the commit (view mode) or nothing changed', () => {
+    expect(editCell(WALL, 'Cell: move part', (one) => setPart(one, 0, { x: 0 }))).toBe(false)
+    useUI.setState({ viewing: { slice: 'g', roofs: true } as unknown as Viewing })
+    try {
+      expect(editCell(WALL, 'Cell: move part', (one) => setPart(one, 0, { x: 0.1 }))).toBe(false)
+    } finally {
+      useUI.setState({ viewing: null })
+    }
+    expect(steps()).toEqual([])
+    expect(editCell(WALL, 'Cell: move part', (one) => setPart(one, 0, { x: 0.1 }))).toBe(true)
   })
 
   it('commits nothing once the pattern is gone', () => {
