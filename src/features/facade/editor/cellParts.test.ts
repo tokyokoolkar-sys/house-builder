@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultPattern } from '../../../core/facadePattern'
 import { useHouse } from '../../../core/store'
 import { useUI } from '../../../core/ui'
-import { patternAt } from './cellEdit'
+import { MATERIAL_NATURAL, patternAt } from './cellEdit'
 import { CELLS_KEY, CELLS_NOT_KEPT, deleteCell, nextCellName, placeCell, readCells, saveCell, useSavedCells } from './cellParts'
 import { patternDoc, WALL } from './testCells'
 
@@ -69,6 +69,18 @@ describe('saved cells', () => {
     expect(read[0].cell.parts).toEqual([fin().parts[0]])
     storage.items.set(CELLS_KEY, '{nope')
     expect(readCells(storage)).toEqual([])
+  })
+
+  it("drops a stored prism whose outline crosses itself, and gives a colour that is none its material's own", () => {
+    const storage = memoryStorage()
+    const bow = { ...fin().parts[1], outline: [{ x: -0.05, z: -0.05 }, { x: 0.05, z: 0.05 }, { x: 0.05, z: -0.05 }, { x: -0.05, z: 0.05 }] }
+    const odd = { ...fin().parts[0], material: { kind: 'timber', color: 'not-a-colour' } }
+    const cell = { ...fin(), parts: [bow, odd, fin().parts[1]] }
+    storage.items.set(CELLS_KEY, JSON.stringify([{ name: 'odd', saved: 1, cell }]))
+    const read = readCells(storage)[0].cell
+    expect(read.parts.map((p) => p.kind)).toEqual(['box', 'prism'])
+    expect(read.parts[0].material).toEqual({ kind: 'timber', color: MATERIAL_NATURAL.timber })
+    expect(read.parts[1]).toEqual(fin().parts[1])
   })
 
   it('says so when the storage is full, and loses nothing: the list stays for this page, the cell in the house', () => {

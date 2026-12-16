@@ -2,10 +2,11 @@
 // saved parts are), never in the house file; placing one replaces the open pattern's cell in one undo step.
 import { create } from 'zustand'
 import { defaultPattern, patternLimits } from '../../../core/facadePattern'
+import { isColorRef } from '../../../core/finishes'
 import { useUI } from '../../../core/ui'
-import type { FacadeCell } from '../../../core/types'
+import type { CellPart, FacadeCell } from '../../../core/types'
 import type { CellEditorTarget } from '../editorStore'
-import { editCell } from './cellEdit'
+import { editCell, MATERIAL_NATURAL, outlineCloses } from './cellEdit'
 
 export const CELLS_KEY = 'house-builder:cells'
 
@@ -39,11 +40,22 @@ function isPartShape(value: unknown): boolean {
   return value.holes === undefined || (isRecord(value.holes) && typeof value.holes.shape === 'string' && finite(value.holes.pitch, value.holes.open))
 }
 
-/** A stored cell held in its limits, or null when it is not one. Parts that cannot be parts are dropped, as a save drops them. */
+/** A colour that is no colour becomes the material's own. */
+const coloured = (part: CellPart): CellPart =>
+  isColorRef(part.material.color) ? part : { ...part, material: { ...part.material, color: MATERIAL_NATURAL[part.material.kind] ?? MATERIAL_NATURAL.brick } }
+/** A prism whose outline does not close is no part. */
+const closes = (part: CellPart) => part.kind !== 'prism' || outlineCloses(part.outline ?? [])
+
+/**
+ * A stored cell held in its limits, or null when it is not one. Parts that cannot be parts are dropped, as a save drops
+ * them: a prism whose outline crosses itself among them (before the cap is applied, so it takes no other part's place).
+ */
 export function cellOf(value: unknown): FacadeCell | null {
   if (!isRecord(value) || !finite(value.w, value.h, value.d) || !Array.isArray(value.parts)) return null
-  const parts = value.parts.filter(isPartShape) as FacadeCell['parts']
-  return patternLimits({ ...defaultPattern(), cell: { w: value.w as number, h: value.h as number, d: value.d as number, parts } }).cell
+  const parts = (value.parts.filter(isPartShape) as CellPart[]).map(coloured).filter(closes)
+  const cell = patternLimits({ ...defaultPattern(), cell: { w: value.w as number, h: value.h as number, d: value.d as number, parts } }).cell
+  // The limits pull outline points in; one pulled into a crossing goes too.
+  return { ...cell, parts: cell.parts.filter(closes) }
 }
 
 function savedOf(value: unknown): SavedCell | null {
