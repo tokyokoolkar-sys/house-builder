@@ -13,8 +13,9 @@
 //
 // So a value handed out is never disposed before its mesh can hold it. Should a hold still come for a value already
 // swept (a render committed more than a whole settle after it ran), it does not fail silently: the value is taken back
-// (under its old key, or a key of its own when that one has a new value), held, and a warning says so once. Its dispose
-// callback has run by then, which three recovers from (it uploads a disposed geometry or texture again when drawn).
+// under a key of its own, held, and a warning says so once. Never under its old key: its dispose callback has run by
+// then (a material variant's owner has dropped its follow record), so the next get for that key must make a fresh value
+// rather than hand out the stale one. three recovers a disposed geometry or texture (it uploads it again when drawn).
 
 /** How often the generation moves on, milliseconds. */
 export const SETTLE_MS = 500
@@ -108,7 +109,8 @@ export class HeldCache<V> {
       this.warned = true
       console.warn('A pattern part, material or texture was held after it was let go; it is kept again.')
     }
-    const free = this.entries.has(old) ? `${old}#${this.readopted}` : old
+    // A key no get asks for: the late holder keeps it until it lets go, and the next get under `old` makes a fresh value.
+    const free = `${old}#late${this.readopted}`
     const entry: Entry<V> = { value, holders: 0, stamp: generation }
     this.entries.set(free, entry)
     this.keys.set(value, free)

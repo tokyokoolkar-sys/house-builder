@@ -1,8 +1,8 @@
 import type { MeshStandardMaterial } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HeldCache, settleHeldCaches } from './heldCache'
 import { holdPartGeometry, PART_GEOMETRY_MAX, partGeometry } from './partGeometry'
-import { followBase, patternMaterial } from './patternMaterials'
+import { followBase, holdPatternMaterial, patternMaterial } from './patternMaterials'
 import { part } from './patternTestKit'
 
 const counter = (max = 2) => {
@@ -153,6 +153,32 @@ describe('HeldCache under the pattern’s own caches', () => {
       expect(patternMaterial(material, 'classic', { sheet: sheet(0.01) })).toBe(first)
     } finally {
       base.color.copy(colour)
+    }
+  })
+
+  it('a variant swept and then held late is never handed out again: the next mesh gets a fresh one that follows its base (review)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const material = { kind: 'aluminium', color: '#ffffff' } as const
+    const sheet = (pitch: number) => ({ kind: 'holes', shape: 'round', pitch, open: 0.5 }) as const
+    const first = patternMaterial(material, 'new', { sheet: sheet(0.0123) }) as MeshStandardMaterial
+    for (let i = 1; i < 70; i++) patternMaterial(material, 'new', { sheet: sheet(0.0123 + i * 0.001) })
+    settled()
+    settled()
+    // the late hold: a render committed more than a whole settle after it ran
+    const release = holdPatternMaterial(first)
+    const base = patternMaterial(material, 'new') as MeshStandardMaterial
+    const colour = base.color.clone()
+    try {
+      const next = patternMaterial(material, 'new', { sheet: sheet(0.0123) }) as MeshStandardMaterial
+      expect(next).not.toBe(first)
+      base.color.setRGB(0.2, 0.3, 0.4)
+      followBase(next)
+      expect(next.color.r).toBeCloseTo(0.2, 6)
+      expect(next.alphaMap).not.toBeNull()
+    } finally {
+      base.color.copy(colour)
+      release()
+      warn.mockRestore()
     }
   })
 })
