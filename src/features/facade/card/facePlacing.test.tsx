@@ -72,7 +72,7 @@ describe('the face handles (SPEC v36 rule 11)', () => {
     useHouse.getState().load(docWith({ w: [0, 0, 4, 0] }))
     setFacadePreset('w', 'left', 'Stack')
     useUI.setState({ tool: 'select', selection: { kind: 'wall', id: 'w' } })
-    setCardFace({ wallId: 'w', side: 'left' })
+    setCardFace({ kind: 'wall', wallId: 'w', side: 'left' })
     await mount(<PatternFaceHandles />)
     expect(names()).toContain('facade-face-handles')
     const counts: number[] = []
