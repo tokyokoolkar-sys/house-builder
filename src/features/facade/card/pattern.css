@@ -1,0 +1,450 @@
+/* v36: the facade picker and the pattern card, inside the wall card (264 px wide). Two calm colours (sand, sage) and
+   the pop for the one primary action and a live placing; meta lines in mono. Denser than the rest of the card so a
+   whole pattern fits: 32 px controls, 12 px labels. */
+
+.pc-picker {
+  display: grid;
+  gap: 6px;
+}
+
+.pc-row-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.hud .pc-picker-button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'group chevron' 'name chevron';
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--sand);
+  text-align: left;
+}
+
+.pc-picker-group {
+  grid-area: group;
+  font: 600 10px/1.2 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.pc-picker-name {
+  grid-area: name;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pc-chevron {
+  grid-area: chevron;
+  display: inline-block;
+  transition: transform 160ms ease-out;
+}
+
+/* What opens hints that it opens: the chevron dips on hover, and turns while open. */
+.pc-picker-button:hover .pc-chevron,
+.pc-picker-button:focus-visible .pc-chevron,
+.pc-small:hover .pc-chevron {
+  transform: translateY(2px);
+}
+
+.pc-picker-button[aria-expanded='true'] .pc-chevron,
+.pc-small[aria-expanded='true'] .pc-chevron {
+  transform: rotate(180deg);
+}
+
+.pc-picker-panel {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgb(236 223 195 / 0.45);
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.08);
+}
+
+.pc-picker-section {
+  display: grid;
+  gap: 4px;
+}
+
+.pc-group-label {
+  font: 600 10px/1.2 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.pc-picker-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.hud .pc-choice {
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: var(--cream);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.hud .pc-choice:hover:not([aria-pressed='true']) {
+  background: var(--sand);
+}
+
+.hud .pc-choice[aria-pressed='true'] {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.pc-hints {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.pc-compass,
+.pc-meta,
+.pc-counts {
+  font: 500 11px/1.35 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color: var(--ink-soft);
+}
+
+.options-card .pc-hint {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.options-card .pc-warn {
+  font-size: 12px;
+  font-weight: 600;
+  color: #8a3b17;
+}
+
+.pattern-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.pc-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pc-body:disabled {
+  opacity: 0.45;
+}
+
+.hud .pc-edit-cell {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--pop);
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 0 rgb(82 40 18 / 0.55);
+}
+
+.hud .pc-edit-cell .pc-meta {
+  color: rgb(251 244 230 / 0.85);
+}
+
+.hud .pc-edit-cell:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgb(82 40 18 / 0.55);
+}
+
+.pc-row {
+  display: grid;
+  gap: 4px;
+}
+
+.pc-seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--sand);
+}
+
+.hud .pc-seg button {
+  flex: 1 1 0;
+  min-height: 30px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.hud .pc-seg button[aria-pressed='true'] {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.pc-number {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1.4fr) 30px;
+  align-items: center;
+  gap: 4px;
+}
+
+.pc-number:has(> :first-child.pc-step) {
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+}
+
+.pc-number-label {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.hud .pc-step,
+.hud .pc-icon,
+.hud .pc-quick {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: var(--sand);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hud .pc-quick[aria-pressed='true'] {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.pc-number input {
+  width: 0;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 12px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  text-align: center;
+}
+
+.pc-number input:hover {
+  border-color: rgb(0 0 0 / 0.12);
+}
+
+.pc-number input:focus {
+  outline: none;
+  border-color: var(--pop);
+  background: var(--cream);
+}
+
+.pc-stagger {
+  display: grid;
+  grid-template-columns: 30px 30px 30px minmax(0, 1fr);
+  gap: 4px;
+}
+
+.pc-stagger .pc-number {
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+}
+
+.pc-rules {
+  display: grid;
+  gap: 6px;
+}
+
+.pc-rules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hud .pc-small {
+  min-height: 30px;
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: var(--sand);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hud .pc-small[aria-pressed='true'] {
+  background: var(--pop);
+  color: var(--cream);
+}
+
+.pc-wide {
+  width: 100%;
+}
+
+.pc-menu {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.hud .pc-menu button {
+  min-height: 30px;
+  border-radius: 8px;
+  background: var(--sand);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hud .pc-menu button:hover {
+  background: var(--sage);
+}
+
+.pc-rule-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-rule {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgb(236 223 195 / 0.55);
+}
+
+.pc-rule-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: 'property by driver' 'tools tools tools';
+  align-items: center;
+  gap: 4px;
+}
+
+.pc-rule-head select {
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pc-rule-head select:first-child {
+  grid-area: property;
+}
+
+.pc-rule-head select:nth-of-type(2) {
+  grid-area: driver;
+}
+
+.pc-by {
+  grid-area: by;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.pc-rule-tools {
+  grid-area: tools;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.pc-ease {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.hud .pc-ease button {
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+  border-radius: 7px;
+  background: var(--cream);
+}
+
+.hud .pc-ease button[aria-pressed='true'] {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.pc-ease path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pc-slider {
+  grid-column: span 2;
+  min-height: 30px;
+  accent-color: var(--ink);
+}
+
+.options-card .pc-slider {
+  min-height: 30px;
+}
+
+.pc-slider-value {
+  font: 600 12px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  text-align: right;
+}
+
+.pc-image {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px;
+  align-items: start;
+}
+
+.pc-image-face {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--cream);
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.15);
+  font-size: 10px;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.pc-image-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.pc-image-actions {
+  display: grid;
+  gap: 4px;
+}
+
+.pc-counts {
+  display: grid;
+  gap: 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(36 27 19 / 0.1);
+}

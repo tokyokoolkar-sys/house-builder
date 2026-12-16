@@ -20,8 +20,9 @@ import { LowWallOptions } from './LowWallOptions'
 import { pitchedRoofsOf, roofCoversWall } from './toRoof'
 import { arcOf } from './arc'
 import { FACADE } from '../../core/constants'
-import type { FacadeKind, Facade } from '../../core/types'
-import { FACADE_STEP, setFacadeKind, setFacadeNumber, setFacadeOverOpenings, stepFacade, type FacadeNumber, isLouvre } from '../facade/facadeEdit'
+import type { Facade } from '../../core/types'
+import { FACADE_STEP, setFacadeNumber, setFacadeOverOpenings, stepFacade, type FacadeNumber, isLouvre } from '../facade/facadeEdit'
+import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/PatternCard'
 import { setToRoof } from './toRoofEdit'
 import './walls.css'
 
@@ -56,14 +57,10 @@ function BandControls({ wall, side }: { wall: Wall; side: Side }) {
   )
 }
 
-/** v16 (rule 12): the facade layer's kind, numbers and "over openings" for one side, under the part switch. */
-const FACADE_KINDS_SHOWN: [FacadeKind | null, string][] = [
-  [null, 'None'],
-  ['louvreV', 'Louvres ↕'],
-  ['louvreH', 'Louvres ↔'],
-  ['screen', 'Screen'],
-  ['boards', 'Boards'],
-]
+/**
+ * v16 (rule 12): the facade layer's kind, numbers and "over openings" for one side, under the part switch. v36 (SPEC
+ * v36 rules 10–12): the kind is picked from the presets, the face's hints follow, and a pattern layer has its own card.
+ */
 const FACADE_NUMBERS: { key: FacadeNumber; label: string }[] = [
   { key: 'gap', label: 'Gap' },
   { key: 'depth', label: 'Depth' },
@@ -75,14 +72,10 @@ function FacadeControls({ wall, side }: { wall: Wall; side: Side }) {
   const facade: Facade | undefined = wall.facade?.[side]
   return (
     <>
-      <OptionGroup label={`Facade · ${SIDE_NAMES[side]}`}>
-        {FACADE_KINDS_SHOWN.map(([kind, label]) => (
-          <OptionButton key={label} selected={(facade?.kind ?? null) === kind} onClick={() => setFacadeKind(wall.id, side, kind)}>
-            {label}
-          </OptionButton>
-        ))}
-      </OptionGroup>
-      {facade
+      <FacadePicker wall={wall} side={side} label={`Facade · ${SIDE_NAMES[side]}`} />
+      <FacadeHintLines wall={wall} side={side} />
+      {facade?.kind === 'pattern' ? <PatternCard wall={wall} side={side} /> : null}
+      {facade && facade.kind !== 'pattern'
         ? FACADE_NUMBERS.map(({ key, label }) => (
             <OptionGroup key={key} label={label}>
               <NumberField

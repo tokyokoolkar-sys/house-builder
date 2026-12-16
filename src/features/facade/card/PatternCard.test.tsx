@@ -1,0 +1,85 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { PATTERN_COPIES_MAX } from '../../../core/constants'
+import { useHouse } from '../../../core/store'
+import type { FacadePattern } from '../../../core/types'
+import { addOpening, docWith } from '../../walls/testDocs'
+import { setFacadeKind, setFacadePreset } from '../facadeEdit'
+import { FacadeHintLines, FacadePicker, PatternCard } from './PatternCard'
+import { CLIPPED_COPIES_MAX, countsText, countWarnings, patternCounts, thousands, wallPatternFace } from './patternFace'
+
+const wall = () => useHouse.getState().doc.walls.w
+
+beforeEach(() => {
+  // A 4 m wall, the ground level's 3 m high, facing north on its left (a → b runs +x).
+  useHouse.getState().load(docWith({ w: [0, 0, 4, 0] }))
+})
+
+describe('the facade picker (SPEC v36 rule 10)', () => {
+  it('shows the side\'s choice, closed', () => {
+    expect(renderToStaticMarkup(<FacadePicker wall={wall()} side="left" label="Facade · Side A" />)).toContain('aria-label="Facade · Side A: None"')
+    setFacadePreset('w', 'left', 'Hit-and-miss')
+    const html = renderToStaticMarkup(<FacadePicker wall={wall()} side="left" label="Facade · Side A" />)
+    expect(html).toContain('Hit-and-miss')
+    expect(html).toContain('Brick')
+    expect(html).toContain('aria-expanded="false"')
+    setFacadeKind('w', 'left', 'boards')
+    expect(renderToStaticMarkup(<FacadePicker wall={wall()} side="left" label="Facade" />)).toContain('aria-label="Facade: Boards"')
+  })
+})
+
+describe('the pattern card (SPEC v36 rule 11)', () => {
+  it('a pattern layer shows Edit cell, every layout row, the rule stack and its counts', () => {
+    setFacadePreset('w', 'left', 'Wave')
+    const html = renderToStaticMarkup(<PatternCard wall={wall()} side="left" />)
+    for (const text of ['Edit cell', 'Fixed size', 'Stretch to fit', 'Count', 'Joints', 'Row offset', 'Column offset', 'At openings', 'Whole face', 'Gap', 'Add rule']) {
+      expect(html).toContain(text)
+    }
+    expect(html).toContain('740 copies')
+    expect(html).toContain('aria-label="Rule 1 property"')
+    expect(html).toContain('aria-label="Rule 2 ease"')
+    expect(html).not.toContain('Straight walls only')
+  })
+
+  it('a curved wall greys the card and says why', () => {
+    setFacadePreset('w', 'left', 'Stack')
+    useHouse.getState().commit('Bend', (draft) => void (draft.walls.w.bulge = 0.5))
+    const html = renderToStaticMarkup(<PatternCard wall={wall()} side="left" />)
+    expect(html).toContain('Straight walls only')
+    expect(html).toMatch(/<fieldset class="pc-body" disabled/)
+    expect(html).not.toContain('copies')
+  })
+
+  it("names the face's direction and a shade hint", () => {
+    setFacadePreset('w', 'right', 'Fins')
+    // The right face of a → b along +x looks plan +z: south with north up the plan, the sun side at latitude 35.
+    const html = renderToStaticMarkup(<FacadeHintLines wall={wall()} side="right" />)
+    expect(html).toContain('Faces S')
+    expect(html).toContain('Sun side: horizontal shading suits')
+  })
+})
+
+describe('the counts line (SPEC v36 rules 3 and 7)', () => {
+  it("measures the face from the wall's bottom, with its openings", () => {
+    const doc = addOpening(docWith({ w: [0, 0, 4, 0] }), 'o', 'w', 2, 'door')
+    const face = wallPatternFace(doc, doc.walls.w)
+    expect(face.length).toBe(4)
+    expect(face.height).toBeGreaterThan(2)
+    const door = doc.openings.o
+    expect(face.openings).toEqual([{ x0: 2 - door.width / 2, x1: 2 + door.width / 2, y0: door.sill, y1: door.sill + door.height }])
+  })
+
+  it('says copies, cut copies, and the two limits', () => {
+    expect(thousands(20000)).toBe('20 000')
+    expect(countsText({ copies: 1020, clipped: 0, stopped: false })).toBe('1 020 copies')
+    expect(countsText({ copies: 1, clipped: 1, stopped: false })).toBe('1 copy · 1 cut')
+    expect(countWarnings({ copies: PATTERN_COPIES_MAX, clipped: CLIPPED_COPIES_MAX + 1, stopped: true })).toEqual(['Stopped at 20 000 copies', 'Only 2 000 cut copies are drawn'])
+  })
+
+  it('a pattern too fine for its face stops at 20 000 copies', () => {
+    setFacadePreset('w', 'left', 'Stack')
+    const fine: FacadePattern = { ...wall().facade!.left!.pattern!, fit: 'fixed', cell: { w: 0.02, h: 0.02, d: 0.01, parts: [] } }
+    const counts = patternCounts(fine, { length: 40, height: 12, openings: [] })
+    expect(counts).toMatchObject({ copies: PATTERN_COPIES_MAX, stopped: true })
+  })
+})
