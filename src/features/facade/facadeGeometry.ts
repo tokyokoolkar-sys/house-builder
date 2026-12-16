@@ -6,7 +6,10 @@ import { bottomOf, wallTop } from '../../core/levels'
 import { facadeLimits } from '../../core/openingShape'
 import type { Facade, HouseDoc, Side, Vec2, Wall } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
-import { arcLength, arcOf, leftNormalAt, pointAt } from '../walls/arc'
+import { arcLength, arcOf, leftNormalAt, pointAt, tangentAt } from '../walls/arc'
+import type { PatternFace } from './pattern/drivers'
+import { outerBoxes } from './pattern/outerBoxes'
+import { placeCopies } from './pattern/placeCopies'
 
 /** The clear space a layer keeps around each opening's bounding box, metres (v36: kept in core/constants). */
 export { FACADE_CLEAR }
@@ -52,6 +55,29 @@ export function openingClears(doc: HouseDoc, wall: Wall): Rect[] {
       y0: bottom + opening.sill - FACADE_CLEAR,
       y1: bottom + opening.sill + opening.height + FACADE_CLEAR,
     }))
+}
+
+/**
+ * v36 (SPEC v36 rule 7): a straight wall's face as a pattern covers it: its length, its height from its bottom to its
+ * top, and its openings' own outlines, x along from the wall's start and y up from its bottom.
+ */
+export function patternFaceOf(doc: HouseDoc, wall: Wall): PatternFace {
+  return {
+    length: lengthOf(wall),
+    height: wallTop(doc, wall) - bottomOf(wall),
+    openings: Object.values(doc.openings)
+      .filter((opening) => opening.wallId === wall.id)
+      .map((opening) => ({ x0: opening.offset - opening.width / 2, x1: opening.offset + opening.width / 2, y0: opening.sill, y1: opening.sill + opening.height })),
+  }
+}
+
+/**
+ * v36: where a straight wall's face is, in plan: the point on it at the wall's start, the way along it (a→b) and the way
+ * out of it. A pattern's face-local frame is these with y up (mirrored on the left face, whose out is a→b's left).
+ */
+export function faceFrame(wall: Wall, side: Side): { origin: Vec2; along: Vec2; out: Vec2 } {
+  const n = leftNormalAt(wall, 0)
+  return { origin: facePoint(wall, side, 0, 0), along: tangentAt(wall, 0), out: { x: SIGN[side] * n.x, z: SIGN[side] * n.z } }
 }
 
 /** Whether a kind over the openings is cut around them: every kind but louvres with "over openings" on. */
@@ -148,12 +174,34 @@ export function facadeMembers(doc: HouseDoc, wall: Wall, side: Side, cutTop = In
   return members
 }
 
-/** The boxes the walker meets from one face's layer: one per run, `gap + depth` deep from the face (`gap + size` for a screen), bottom to top (rule 15). */
-export function facadeWalkerBoxes(doc: HouseDoc, wall: Wall, side: Side): { corners: [Vec2, Vec2, Vec2, Vec2]; y0: number; y1: number }[] {
+type WalkerBox = { corners: [Vec2, Vec2, Vec2, Vec2]; y0: number; y1: number }
+
+/**
+ * v36 (SPEC v36 rule 8): a pattern layer's walker boxes, its outer boxes (one per run, the band's or face's bottom to
+ * top, broken at the openings), `gap + cell depth + the most any copy is pushed` deep. None on a curved wall, where a
+ * pattern is not drawn.
+ */
+function patternWalkerBoxes(doc: HouseDoc, wall: Wall, side: Side, facade: Facade): WalkerBox[] {
+  if (arcOf(wall) || !facade.pattern) return []
+  const face = patternFaceOf(doc, wall)
+  if (face.height <= 0) return []
+  const bottom = bottomOf(wall)
+  return outerBoxes(facade.pattern, face, placeCopies(facade.pattern, face), facade.gap).map((box) => ({
+    corners: [facePoint(wall, side, box.x0, 0), facePoint(wall, side, box.x1, 0), facePoint(wall, side, box.x1, box.depth), facePoint(wall, side, box.x0, box.depth)],
+    y0: bottom + box.y0,
+    y1: bottom + box.y1,
+  }))
+}
+
+/**
+ * The boxes the walker meets from one face's layer: one per run, `gap + depth` deep from the face (`gap + size` for a
+ * screen), bottom to top (rule 15). v36: a pattern's are its outer boxes (patternWalkerBoxes).
+ */
+export function facadeWalkerBoxes(doc: HouseDoc, wall: Wall, side: Side): WalkerBox[] {
   const stored = wall.facade?.[side]
-  // v36: nor does the walker meet a pattern yet (SPEC v36 rule 8, track B).
-  if (!stored || stored.kind === 'pattern') return []
+  if (!stored) return []
   const facade = facadeLimits(stored)
+  if (facade.kind === 'pattern') return patternWalkerBoxes(doc, wall, side, facade)
   const bottom = bottomOf(wall)
   const top = wallTop(doc, wall)
   if (top <= bottom) return []
