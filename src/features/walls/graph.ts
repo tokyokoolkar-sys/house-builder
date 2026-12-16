@@ -1,6 +1,7 @@
 // Adding and bending walls so that every junction is an endpoint.
 import { GROUND_LEVEL_ID, OPENING_END_MARGIN } from '../../core/constants'
 import { lotHalf, type HasLot } from '../../core/lot'
+import { facadesOnPiece } from '../../core/facadePattern'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
@@ -98,7 +99,12 @@ export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): I
   ids.forEach((id, i) => {
     const bulge = subBulge(wall, stops[i], stops[i + 1])
     // A deep copy: pieces must not share finish objects.
-    doc.walls[id] = { ...structuredClone(wall), id, a: { ...ends[i] }, b: { ...ends[i + 1] }, bulge }
+    const piece: Wall = { ...structuredClone(wall), id, a: { ...ends[i] }, b: { ...ends[i + 1] }, bulge }
+    // v36 (SPEC v36 rule 5): a pattern is measured from the piece's own start; a band wholly off the piece leaves it none.
+    const facade = facadesOnPiece(piece.facade, stops[i], stops[i + 1])
+    if (facade) piece.facade = facade
+    else delete piece.facade
+    doc.walls[id] = piece
   })
   for (const opening of openings) {
     const piece = starts.findLastIndex((start) => start <= opening.offset)

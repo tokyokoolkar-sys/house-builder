@@ -1,6 +1,7 @@
 // v16: an opening's outline and the springing of an arch (SPEC v16 rules 1, 2, 6). All pure: the outline is the
 // hole's shape in the opening's own frame, x along the wall from its centre and z up from its sill, counter-clockwise.
 import { ARCH_RISE_MIN, DEFAULT_GLASS, FACADE } from './constants'
+import { defaultPattern, patternLimits } from './facadePattern'
 import type { Facade, Opening, OpeningShape, OpeningSpec, Vec2 } from './types'
 
 /** Curves are sampled at least this often per half circle (SPEC v16 rule 6). */
@@ -112,5 +113,8 @@ export function facadeLimits(f: Facade): Facade {
   }
   const louvre = f.kind === 'louvreV' || f.kind === 'louvreH'
   if (!louvre || f.overOpenings !== true) delete kept.overOpenings
+  // v36: a pattern's own numbers too; only a pattern layer has one.
+  if (f.kind === 'pattern') kept.pattern = patternLimits(f.pattern ?? defaultPattern())
+  else delete kept.pattern
   return kept
 }

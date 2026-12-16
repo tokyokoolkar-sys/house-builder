@@ -1,14 +1,15 @@
 // The facade layer's geometry (SPEC v16 rules 13 and 15): where each louvre, board or screen panel stands, in the
 // wall's own frame, and the boxes the walker meets. Pure: no three.js, no store.
 // Heights are metres above the wall's level floor, as wallTop gives them; a point is (along, out) from the face.
+import { FACADE_CLEAR } from '../../core/constants'
 import { bottomOf, wallTop } from '../../core/levels'
 import { facadeLimits } from '../../core/openingShape'
 import type { Facade, HouseDoc, Side, Vec2, Wall } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
 import { arcLength, arcOf, leftNormalAt, pointAt } from '../walls/arc'
 
-/** The clear space a layer keeps around each opening's bounding box, metres. */
-export const FACADE_CLEAR = 0.05
+/** The clear space a layer keeps around each opening's bounding box, metres (v36: kept in core/constants). */
+export { FACADE_CLEAR }
 /** On a curve, a horizontal member is broken into straight pieces no longer than this, metres. */
 export const CURVE_PIECE = 0.25
 
@@ -105,7 +106,8 @@ export function facadeRuns(doc: HouseDoc, wall: Wall, facade: Facade): [number, 
 /** The layer's members on one face of a wall, from its bottom to its top (or to `cutTop`, floor-relative). */
 export function facadeMembers(doc: HouseDoc, wall: Wall, side: Side, cutTop = Infinity): FacadeMember[] {
   const stored = wall.facade?.[side]
-  if (!stored) return []
+  // v36: a pattern is not drawn as members (SPEC v36 rule 7 draws it in track B).
+  if (!stored || stored.kind === 'pattern') return []
   const facade = facadeLimits(stored)
   const length = lengthOf(wall)
   const bottom = bottomOf(wall)
@@ -149,7 +151,8 @@ export function facadeMembers(doc: HouseDoc, wall: Wall, side: Side, cutTop = In
 /** The boxes the walker meets from one face's layer: one per run, `gap + depth` deep from the face (`gap + size` for a screen), bottom to top (rule 15). */
 export function facadeWalkerBoxes(doc: HouseDoc, wall: Wall, side: Side): { corners: [Vec2, Vec2, Vec2, Vec2]; y0: number; y1: number }[] {
   const stored = wall.facade?.[side]
-  if (!stored) return []
+  // v36: nor does the walker meet a pattern yet (SPEC v36 rule 8, track B).
+  if (!stored || stored.kind === 'pattern') return []
   const facade = facadeLimits(stored)
   const bottom = bottomOf(wall)
   const top = wallTop(doc, wall)

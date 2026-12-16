@@ -93,10 +93,12 @@ export function barCount(bay: number): number {
 
 /**
  * The boxes of a railing, one segment at a time. Bars: posts, vertical bars and a top rail. Glass: posts, a clear panel
- * and a top rail. Solid: one body, centred on the line, with no posts.
+ * and a top rail. Solid: one body, centred on the line, with no posts. Screen: none.
  */
 export function railingBoxes(railing: Pick<Railing, 'nodes' | 'kind' | 'height'>): RailingBox[] {
   const out: RailingBox[] = []
+  // v36: a screen has no posts or rails; its pattern is drawn on its own (SPEC v36 rule 14, track E).
+  if (railing.kind === 'screen') return out
   const top = railing.height
   for (const [a, b] of railingSegments(railing.nodes)) {
     const run = runOf(a, b)
@@ -207,6 +209,8 @@ function fenceBoxes(kind: Railing['kind'], length: number, top: number, box: Box
  * shape of core/plan: its corners on the plan).
  */
 export function railingWalls(nodes: readonly Vec2[], kind: Railing['kind']): Vec2[][] {
+  // v36: nothing of a screen stops the walker yet (track E).
+  if (kind === 'screen') return []
   const half = railingThickness(kind) / 2
   return railingSegments(nodes).flatMap(([a, b]) => {
     const run = runOf(a, b)

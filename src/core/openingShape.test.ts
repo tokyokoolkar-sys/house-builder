@@ -110,7 +110,7 @@ describe('facadeLimits', () => {
   })
 
   it('pulls each number into its limits', () => {
-    expect(facadeLimits({ ...layer, gap: 9, depth: 0, size: 5 })).toEqual({ ...layer, gap: 0.5, depth: 0.02, size: 0.3, spacing: 0.31 })
+    expect(facadeLimits({ ...layer, gap: 9, depth: 0, size: 5 })).toEqual({ ...layer, gap: 1, depth: 0.02, size: 0.3, spacing: 0.31 }) // v36: the gap reaches 1 m
   })
 
   it('keeps the spacing at least the size plus 1 cm', () => {

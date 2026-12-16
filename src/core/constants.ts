@@ -9,7 +9,12 @@ import type {
   DormerStyle,
   FloorFinishKind,
   FreeShapeKind,
+  CellPartKind,
+  FacadeDriverKind,
+  FacadeEase,
   FacadeKind,
+  FacadeMaterialKind,
+  FacadeRuleProperty,
   OpeningFill,
   OpeningPreset,
   OpeningShape,
@@ -61,6 +66,8 @@ export const RAILING_MIN = 0.3
 export const RAILING_MAX = 1.5
 /** v19: a fence kind's height stops here instead (SPEC v19 rule 7); see railingMax */
 export const RAILING_FENCE_MAX = 1.8
+/** v36 (SPEC v36 rule 14): a freestanding screen's height stops here instead */
+export const SCREEN_MAX = 6
 /** v15: a stair's handrail, metres over the line of its treads' nosings */
 export const HANDRAIL_HEIGHT = 0.9
 /** v15: the clear gap between a bars railing's vertical bars */
@@ -210,16 +217,66 @@ export const ROUND_MAX = 3
 export const CORNER_ANGLE_MIN = 60
 export const CORNER_ANGLE_MAX = 150
 /** v16: the facade layer's kinds, and its limits in metres (spacing's least is size + overSize) */
-export const FACADE_KINDS: readonly FacadeKind[] = ['louvreV', 'louvreH', 'screen', 'boards']
+export const FACADE_KINDS: readonly FacadeKind[] = ['louvreV', 'louvreH', 'screen', 'boards', 'pattern'] // v36: pattern, from save v22
 export const FACADE = {
-  /** the air between the face and the layer's back */
-  gap: { min: 0, max: 0.5, default: 0.05 },
+  /** the air between the face and the layer's back; v36: up to 1 m (presets set 0.3 for screens and slats) */
+  gap: { min: 0, max: 1, default: 0.05 },
   /** each member's depth out from the wall */
   depth: { min: 0.02, max: 0.4, default: 0.1 },
   /** each member's width, or a screen's thickness */
   size: { min: 0.02, max: 0.3, default: 0.05 },
   /** centre to centre, or a screen's hole pitch; never less than size + overSize */
   spacing: { max: 1, default: 0.15, overSize: 0.01 },
+} as const
+/** v16: the clear space a facade layer keeps around each opening's bounding box, metres (v36: a pattern's too) */
+export const FACADE_CLEAR = 0.05
+/** v36 (SPEC v36 rule 2): a pattern's cell holds at most this many parts */
+export const CELL_PARTS_MAX = 24
+/** v36 (SPEC v36 rule 3): a face's or a screen's layout stops adding copies here */
+export const PATTERN_COPIES_MAX = 20000
+/** v36 (SPEC v36 rule 2): the kinds a pattern's parts, materials, rules, eases and drivers may have */
+export const CELL_PART_KINDS: readonly CellPartKind[] = ['box', 'wedge', 'cylinder', 'prism', 'panel', 'mesh']
+export const FACADE_MATERIAL_KINDS: readonly FacadeMaterialKind[] = ['brick', 'terracotta', 'corten', 'aluminium', 'timber', 'grc', 'concrete', 'painted', 'glass']
+export const FACADE_RULE_PROPERTIES: readonly FacadeRuleProperty[] = ['push', 'turn', 'tilt', 'size', 'omit', 'shade', 'open']
+export const FACADE_EASES: readonly FacadeEase[] = ['linear', 'in', 'out', 'inOut', 'step']
+export const FACADE_DRIVER_KINDS: readonly FacadeDriverKind[] = ['constant', 'wave', 'point', 'curve', 'noise', 'height', 'openings', 'image']
+/**
+ * v36 (SPEC v36 rule 3): a pattern's limits and defaults, metres and degrees. A part's centre and a prism outline's
+ * points are held within partOffset of the cell's centre (parts may stick out of the cell, not without end).
+ */
+export const FACADE_PATTERN = {
+  cellW: { min: 0.02, max: 3 },
+  cellH: { min: 0.02, max: 3 },
+  cellD: { min: 0.005, max: 1 },
+  partSize: { min: 0.005, max: 3 },
+  partOffset: { min: -3, max: 3 },
+  joint: { min: 0, max: 0.5, default: 0 },
+  count: { min: 1, max: 400, default: 10 },
+  /** rowOffset and colOffset, fractions of a pitch */
+  stagger: { min: 0, max: 1 },
+  offset: { min: -10, max: 10, default: 0 },
+  /** each rule's min and max, by property (omit's are unused) */
+  rule: {
+    push: { min: -1, max: 1 },
+    turn: { min: -90, max: 90 },
+    tilt: { min: -90, max: 90 },
+    size: { min: 0.1, max: 3 },
+    shade: { min: -1, max: 1 },
+    open: { min: 0, max: 0.8 },
+    omit: { min: 0, max: 1 },
+  },
+  waveLength: { min: 0.1, max: 100, default: 6 },
+  radius: { min: 0.05, max: 100, default: 1 },
+  noiseScale: { min: 0.05, max: 100, default: 1 },
+  /** a noise seed is a whole number in this range */
+  seed: { min: -2147483648, max: 2147483647 },
+  /** an image driver's picture, pixels a side */
+  image: { min: 1, max: 64 },
+  /** a perforated panel's hole pitch and open ratio */
+  holePitch: { min: 0.005, max: 1, default: 0.05 },
+  holeOpen: { min: 0, max: 0.8, default: 0.3 },
+  /** a mesh part's open ratio, fixed */
+  meshOpen: 0.5,
 } as const
 /** v21 (save v16): a pane grid of up to 12 across and 6 down, so a glass wall can carry a mullion grid */
 export const PANES_ACROSS_MAX = 12

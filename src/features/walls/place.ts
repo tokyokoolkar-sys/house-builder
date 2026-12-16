@@ -5,6 +5,7 @@ import { arcLength, arcOf, liesAlong, tangentAt } from './arc'
 import { keepInRepeats, onLot, splitWall, splitWallsAlong, wallsMeeting } from './graph'
 import { pointKey, samePoint } from './planar'
 import { wallThickness } from '../../core/wallFaces'
+import { samePatterns } from '../../core/facadePattern'
 
 export const ALREADY = 'A wall already stands here'
 const BLOCKED = "Walls can't cross a door or window"
@@ -62,8 +63,12 @@ export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } 
 
 // v12: walls of another thickness, or off their lines differently, stay two walls; v13: so do walls of two bottoms;
 // v16: and walls with other facade layers; v17: and walls of two low tops, or one up to the roof and one not.
+// v36: a pattern is compared once the two are laid end to end (samePatterns), measured from the first one's start.
 const healKey = (w: Wall) =>
-  JSON.stringify([w.finish, w.band ?? null, w.height ?? null, w.heightTo ?? null, wallThickness(w), w.offset ?? 0, w.base ?? 0, w.facade ?? null, w.low ?? null, w.toRoof ?? false])
+  JSON.stringify([w.finish, w.band ?? null, w.height ?? null, w.heightTo ?? null, wallThickness(w), w.offset ?? 0, w.base ?? 0, layersApartFromPatterns(w.facade), w.low ?? null, w.toRoof ?? false])
+/** Each side's layer without its pattern's numbers, which move with where the wall starts. */
+const layersApartFromPatterns = (facade: Wall['facade']) =>
+  facade ? Object.fromEntries(Object.entries(facade).map(([side, layer]) => [side, { ...layer, pattern: layer.pattern ? true : undefined }])) : null
 const sameFields = (p: Wall, q: Wall) => healKey(p) === healKey(q)
 
 /** Whether two walls meeting end to end at a point continue one line or one circle. */
@@ -123,6 +128,9 @@ export function healJoints(next: HouseDoc, points: readonly Vec2[]): void {
     }
     if (!continues(first, second)) continue
     const length = arcLength(first)
+    // v36 (SPEC v36 rule 5): the joined wall keeps the first one's layers, as it keeps its finish, so the second's
+    // pattern must be the first's carried on past the joint.
+    if (!samePatterns(first.facade, second.facade, length)) continue
     const joined: Wall = { ...first, b: second.b, bulge: joinedBulge(first, second) }
     delete next.walls[second.id]
     next.walls[first.id] = joined

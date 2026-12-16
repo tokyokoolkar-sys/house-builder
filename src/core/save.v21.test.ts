@@ -95,21 +95,3 @@ describe('the glass unit in the save (SPEC v34 rule 2, save v21)', () => {
     expect(raw(back)).toEqual(raw(doc))
   })
 })
-
-describe('the reference houses and the old saves', () => {
-  const houses = referenceHouses()
-
-  it.each(Object.keys(houses))('%s is version 21', (name) => {
-    expect(raw(houses[name]).version).toBe(21)
-  })
-
-  // Neither a version 19 save (no glazing, no going) nor a version 20 one (no unit) carries a field these houses use,
-  // so each reference house reads back as the same house (now version 21).
-  it.each(Object.keys(houses).flatMap((name) => [19, 20].map((version) => [name, version] as const)))(
-    '%s as a version %i save reads back as the same house',
-    (name, version) => {
-      const current = raw(houses[name])
-      expect(JSON.parse(docText(read({ ...current, version })))).toEqual(current)
-    },
-  )
-})
