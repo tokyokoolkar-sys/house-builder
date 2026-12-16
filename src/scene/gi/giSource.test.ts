@@ -1,9 +1,9 @@
-import { BoxGeometry, BufferGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, Texture } from 'three'
+import { BoxGeometry, BufferGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, SphereGeometry, Texture } from 'three'
 import { describe, expect, it } from 'vitest'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from '../../features/glass/glassMaterial'
-import { giMeshes, giTag, glassPanes, meshKinds, meshSignature, UNTRACED } from './giSource'
+import { giMeshes, giTag, glassPanes, meshKinds, meshSignature, surfaceSignature, UNTRACED, type SurfaceLayers } from './giSource'
 
 const box = new BoxGeometry(1, 1, 1)
 function mesh(options: { cast?: boolean; receive?: boolean; material?: MeshStandardMaterial | MeshBasicMaterial | MeshPhysicalMaterial } = {}) {
@@ -141,6 +141,83 @@ describe('meshSignature', () => {
     expect(Array.from(indexed.geometry.index!.array)).not.toEqual(order)
     expect(plain.geometry.index?.version).toBe(0)
     expect(meshSignature([indexed, plain])).toBe(before)
+  })
+})
+
+describe('meshSignature and instanced meshes (v36)', () => {
+  it('changes when the copies move or are shaded in place, the count kept', () => {
+    const copies = new InstancedMesh(box, new MeshStandardMaterial(), 4)
+    const before = meshSignature([copies])
+    expect(meshSignature([copies])).toBe(before)
+    copies.setMatrixAt(2, new Matrix4().makeTranslation(0, 0.5, 0))
+    copies.instanceMatrix.needsUpdate = true
+    const moved = meshSignature([copies])
+    expect(moved).not.toBe(before)
+    // The first colour gives the mesh its colours; each change after it is a new version.
+    copies.setColorAt(1, new Color(0.5, 0.5, 0.5))
+    const coloured = meshSignature([copies])
+    expect(coloured).not.toBe(moved)
+    copies.setColorAt(1, new Color(0.2, 0.5, 0.5))
+    copies.instanceColor!.needsUpdate = true
+    expect(meshSignature([copies])).not.toBe(coloured)
+  })
+})
+
+describe('surfaceSignature (v36)', () => {
+  const layersWith = (layer: number): SurfaceLayers => ({ layerOf: () => layer, readable: () => true })
+
+  it('is the same while nothing a surface reads has changed, whatever the count of copies', () => {
+    const a = mesh()
+    const copies = new InstancedMesh(box, new MeshStandardMaterial(), 20000)
+    const before = surfaceSignature([a, copies])
+    copies.setMatrixAt(5, new Matrix4().makeTranslation(1, 0, 0))
+    a.position.x = 3
+    a.updateMatrixWorld()
+    // Placement is meshSignature's: the surfaces' fingerprint does not see it.
+    expect(surfaceSignature([a, copies])).toBe(before)
+    expect(surfaceSignature([copies, a])).not.toBe(before)
+  })
+
+  it('changes with a colour edited in place, a material swapped, a map landing, the copies shaded and the vertex colours', () => {
+    const material = new MeshStandardMaterial()
+    const a = new Mesh(box.clone(), material)
+    const copies = new InstancedMesh(box, new MeshStandardMaterial(), 3)
+    const seen = new Set<string>()
+    const take = () => {
+      const signature = surfaceSignature([a, copies])
+      expect(seen.has(signature)).toBe(false)
+      seen.add(signature)
+    }
+    take()
+    material.color.setRGB(0.3, 0.6, 0.9)
+    take()
+    material.roughness = 0.4
+    take()
+    const map = new Texture()
+    material.map = map
+    take()
+    map.needsUpdate = true
+    take()
+    map.repeat.set(2, 2)
+    take()
+    copies.setColorAt(0, new Color(1, 0, 0))
+    take()
+    copies.instanceColor!.needsUpdate = true
+    take()
+    a.geometry.setAttribute('color', a.geometry.attributes.position.clone())
+    take()
+    a.geometry.attributes.color.needsUpdate = true
+    take()
+    a.material = new MeshStandardMaterial()
+    take()
+  })
+
+  it("with the glass rays' layers, changes when a map's layer lands; without them, never for that", () => {
+    const material = new MeshStandardMaterial({ map: new Texture() })
+    const a = new Mesh(box, material)
+    expect(surfaceSignature([a], layersWith(-1))).not.toBe(surfaceSignature([a], layersWith(3)))
+    expect(surfaceSignature([a], layersWith(3))).toBe(surfaceSignature([a], layersWith(3)))
+    expect(surfaceSignature([a])).toBe(surfaceSignature([a]))
   })
 })
 

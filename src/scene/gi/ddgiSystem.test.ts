@@ -1,7 +1,8 @@
 // The dev hook (window.__ddgi) takes only usable numbers: a NaN, an infinity, zero or a negative is ignored (a sky
 // intensity of 0 is allowed).
-import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, PointLight, Scene, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Vector3, type BufferGeometry } from 'three'
+import { validateBounds, type MeshBVH } from 'three-mesh-bvh'
+import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from '../../features/glass/glassMaterial'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
@@ -439,8 +440,8 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     const glass = kept(bvh).glassObjects!.attribute.array
     const length = recordLength(bvh)
     const objects = bvh.getAllObjectInfo().length
-    // A box is six objects (one per geometry group), the proxy one.
-    expect(objects).toBe(3 * 6 + 1)
+    // v36: a box of one material is one object (one BVH root, its groups ignored), the proxy one.
+    expect(objects).toBe(3 + 1)
     const differ: number[] = []
     for (let i = 0; i < objects * length; i++) if (probes[i] !== glass[i]) differ.push(i)
     expect(bvh.proxyObject).toBe(bvh.getAllObjectInfo().find((info) => bvh.extra.includes(info.object))!.objectIndex)
@@ -517,14 +518,14 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     await empty.build(true)
     const bvh = inner(empty.system).bvh!
     expect(bvh.extra).toEqual([])
-    expect(bvh.getAllObjectInfo()).toHaveLength(3 * 6)
+    expect(bvh.getAllObjectInfo()).toHaveLength(3)
     expect(empty.system.views()!.proxyObject.value).toBe(0xffffffff)
     expect(empty.system.hook().glassPanes).toBe(0)
     empty.system.dispose()
     const off = house()
     await off.build(false)
     const plain = inner(off.system).bvh!
-    expect(plain.getAllObjectInfo()).toHaveLength(3 * 6)
+    expect(plain.getAllObjectInfo()).toHaveLength(3)
     for (const key of ['glassObjects', 'glassData', 'shading'] as const) expect(plain.keptNode(key)).toBeNull()
     expect(off.system.views()).toBeNull()
     off.system.dispose()
@@ -608,6 +609,191 @@ describe('the GlassHost (v35 P1)', () => {
     expect(memoryOf()).toBe(memory)
     system.attachGlass(client, { ...noLayers })
     expect(memoryOf()).not.toBe(memory)
+    system.dispose()
+  })
+})
+
+describe('pattern facades in the BVH (v36, SPEC v36 rule 9)', () => {
+  type Built = { bvh: MeshBVH & { indirect: boolean; _roots: ArrayBuffer[] }; version: string }
+  const built = (bvh: GIBVH, geometry: BufferGeometry) =>
+    (bvh as unknown as { built: WeakMap<BufferGeometry, { indirect?: Built; grouped?: Built }> }).built.get(geometry)
+  const several = () => Array.from({ length: 6 }, () => new MeshStandardMaterial())
+  async function traced(meshes: Mesh[]) {
+    for (const mesh of meshes) mesh.updateMatrixWorld()
+    const bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
+    bvh.allowed = new Set(meshes)
+    expect(await bvh.refresh()).toBe(true)
+    return bvh
+  }
+  const recordsOf = (bvh: GIBVH, object: Mesh) => bvh.getAllObjectInfo().filter((info) => info.object === object)
+  /** the triangles of the packed index of one record, each as its sorted vertex ids, sorted */
+  function packedTriangles(bvh: GIBVH, info: ReturnType<GIBVH['getAllObjectInfo']>[number]) {
+    const geometry = (bvh as unknown as { kept: Record<string, { attribute: { array: Uint32Array } }> }).kept.geometry.attribute.array
+    const triangles: string[] = []
+    for (let t = 0; t < info.primitiveCount; t++) {
+      const at = info.indexOffset + (info.primitiveOffset + t) * 3
+      triangles.push([geometry[at], geometry[at + 1], geometry[at + 2]].sort((a, b) => a - b).join(','))
+    }
+    return triangles.sort()
+  }
+  function geometryTriangles(geometry: BufferGeometry) {
+    const index = geometry.index!
+    const triangles: string[] = []
+    for (let i = 0; i < index.count; i += 3) triangles.push([index.getX(i), index.getX(i + 1), index.getX(i + 2)].sort((a, b) => a - b).join(','))
+    return triangles.sort()
+  }
+
+  it('a mesh of one material is one object over its whole grouped geometry (one root); a mesh of several keeps one per group', async () => {
+    const single = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial())
+    const grouped = new Mesh(new BoxGeometry(1, 1, 1), several())
+    grouped.position.x = 3
+    const copies = new InstancedMesh(new BoxGeometry(0.2, 0.06, 0.1), new MeshStandardMaterial(), 50)
+    for (let i = 0; i < 50; i++) copies.setMatrixAt(i, new Matrix4().makeTranslation(-3, i * 0.08, 0))
+    const bvh = await traced([single, grouped, copies])
+    const one = built(bvh, single.geometry)!
+    expect(one.indirect?.bvh.indirect).toBe(true)
+    expect(one.indirect?.bvh._roots).toHaveLength(1)
+    expect(one.grouped).toBeUndefined()
+    expect(built(bvh, grouped.geometry)!.grouped?.bvh._roots).toHaveLength(6)
+    expect(built(bvh, grouped.geometry)!.indirect).toBeUndefined()
+    expect(recordsOf(bvh, single).map((info) => [info.group, info.primitiveCount])).toEqual([[0, 12]])
+    expect(recordsOf(bvh, grouped).map((info) => info.group).sort()).toEqual([0, 1, 2, 3, 4, 5])
+    // One object per copy, not six: the TLAS of a facade of N copies has N primitives.
+    expect(recordsOf(bvh, copies)).toHaveLength(50)
+    expect(new Set(recordsOf(bvh, copies).map((info) => info.instanceId)).size).toBe(50)
+    // The packed index of a one-root object is its whole geometry; the index itself is left as it was.
+    expect(packedTriangles(bvh, recordsOf(bvh, single)[0])).toEqual(geometryTriangles(single.geometry))
+    expect(Array.from(single.geometry.index!.array)).toEqual(Array.from(new BoxGeometry(1, 1, 1).index!.array))
+    bvh.dispose()
+  })
+
+  it('keeps a BVH per geometry and build: a geometry shared by a mesh of one material and one of several is traced right by both', async () => {
+    // Faces of many triangles, so that a one-root BVH left over a re-sorted index would show in its bounds.
+    const shared = new BoxGeometry(1, 1, 1, 6, 6, 6)
+    const single = new Mesh(shared, new MeshStandardMaterial())
+    const bvh = await traced([single])
+    const first = built(bvh, shared)!.indirect!
+    expect(validateBounds(first.bvh)).toBe(true)
+    // A mesh of several materials on the same geometry: its grouped build sorts the index, so the one-root BVH is built
+    // again after it.
+    const grouped = new Mesh(shared, several())
+    grouped.position.x = 2
+    grouped.updateMatrixWorld()
+    bvh.objects = [single, grouped]
+    bvh.allowed = new Set([single, grouped])
+    expect(await bvh.refresh()).toBe(true)
+    const both = built(bvh, shared)!
+    expect(both.indirect).toBeDefined()
+    expect(both.indirect).not.toBe(first)
+    expect(both.indirect!.bvh._roots).toHaveLength(1)
+    expect(both.grouped!.bvh._roots).toHaveLength(6)
+    expect(validateBounds(both.indirect!.bvh)).toBe(true)
+    expect(validateBounds(both.grouped!.bvh)).toBe(true)
+    expect(recordsOf(bvh, single)).toHaveLength(1)
+    expect(recordsOf(bvh, grouped)).toHaveLength(6)
+    expect(packedTriangles(bvh, recordsOf(bvh, single)[0])).toEqual(geometryTriangles(shared))
+    // Nothing changed: neither is built again.
+    const kept = { ...both }
+    expect(await bvh.refresh()).toBe(true)
+    expect(built(bvh, shared)!.indirect).toBe(kept.indirect)
+    expect(built(bvh, shared)!.grouped).toBe(kept.grouped)
+    bvh.dispose()
+  })
+
+  type Inner = {
+    checkScene(now: number): void
+    refreshSurfaces(): void
+    refreshGlass(): void
+    rebuild(meshes: Mesh[], panes: Mesh[] | null, giSignature?: string): Promise<void>
+    building: boolean
+    fastRegion: Box3
+    bvh: GIBVH | null
+    surfaces: { array: Float32Array } | null
+    clock: number
+  }
+  const inner = (system: DDGISystem) => system as unknown as Inner
+
+  function facadeHouse() {
+    const scene = new Scene()
+    const root = new Group()
+    scene.add(root)
+    const wall = new Mesh(new BoxGeometry(4, 3, 0.2), new MeshStandardMaterial())
+    wall.position.set(0, 1.5, 0)
+    wall.castShadow = true
+    const bricks = new InstancedMesh(new BoxGeometry(0.2, 0.06, 0.1), new MeshStandardMaterial(), 100)
+    for (let i = 0; i < 100; i++) bricks.setMatrixAt(i, new Matrix4().makeTranslation((i % 10) * 0.25 - 1.2, 0.1 + Math.floor(i / 10) * 0.08, 0.2))
+    bricks.castShadow = true
+    root.add(wall, bricks)
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => root })
+    let now = 0
+    /** a scene check, then another once a settled edit would be rebuilt; resolves when the rebuild (if any) is done */
+    const settle = async () => {
+      inner(system).checkScene((now += 1000))
+      inner(system).checkScene((now += 300))
+      await vi.waitFor(() => expect(inner(system).building).toBe(false))
+    }
+    return { scene, wall, bricks, system, settle }
+  }
+
+  it("a same-count edit of the copies' matrices or colours is rebuilt, and resets the probes round where the copies are now", async () => {
+    const { bricks, system, settle } = facadeHouse()
+    system.setEnabled(true)
+    await settle()
+    expect(system.bvhBuilds).toBe(1)
+    await settle()
+    expect(system.bvhBuilds).toBe(1)
+    // Past the first build's fast window (a reset inside an open one widens its region).
+    inner(system).clock = 10
+    bricks.setMatrixAt(7, new Matrix4().makeTranslation(30, 1, 0.2))
+    bricks.instanceMatrix.needsUpdate = true
+    await settle()
+    expect(system.bvhBuilds).toBe(2)
+    // The copy's new place is inside the reset: the instanced bounds were computed again.
+    expect(inner(system).fastRegion.containsPoint(new Vector3(30, 1, 0.2))).toBe(true)
+    inner(system).clock = 20
+    bricks.setColorAt(3, new Color(0.4, 0.2, 0.1))
+    await settle()
+    expect(system.bvhBuilds).toBe(3)
+    bricks.setColorAt(3, new Color(0.1, 0.2, 0.4))
+    bricks.instanceColor!.needsUpdate = true
+    await settle()
+    expect(system.bvhBuilds).toBe(4)
+    // The copy's colour is in its surface.
+    const index = inner(system).bvh!.getAllObjectInfo().find((info) => info.object === bricks && info.instanceId === 3)!.objectIndex
+    expect(inner(system).surfaces!.array[index * 4 + 2]).toBeCloseTo(0.4)
+    system.dispose()
+  })
+
+  it('a scene check that finds nothing changed writes no surfaces or glass records; a repaint writes them once', async () => {
+    const { scene, wall, system, settle } = facadeHouse()
+    const pane = new Mesh(new BoxGeometry(0.8, 1, 0.01), glassMaterial(DEFAULT_GLASS))
+    pane.position.set(0, 1, 0.5)
+    pane.userData = unitUserData(onePaneUnit('p0', 0.01))
+    scene.children[0].add(pane)
+    system.setEnabled(true)
+    system.setGlassWanted(true)
+    await settle()
+    expect(system.views()).not.toBeNull()
+    const bvh = inner(system).bvh!
+    const walk = vi.spyOn(bvh, 'getAllObjectInfo')
+    const refreshes = system.hook().surfaceRefreshes
+    for (let i = 0; i < 5; i++) {
+      inner(system).refreshSurfaces()
+      inner(system).refreshGlass()
+    }
+    expect(walk).not.toHaveBeenCalled()
+    expect(system.hook().surfaceRefreshes).toBe(refreshes)
+    ;(wall.material as MeshStandardMaterial).color.setRGB(0.25, 0.5, 1)
+    inner(system).refreshSurfaces()
+    inner(system).refreshGlass()
+    expect(walk).toHaveBeenCalledTimes(2)
+    expect(system.hook().surfaceRefreshes).toBe(refreshes + 2)
+    const index = bvh.getAllObjectInfo().find((info) => info.object === wall)!.objectIndex
+    expect([...inner(system).surfaces!.array.slice(index * 4, index * 4 + 3)]).toEqual([0.25, 0.5, 1])
+    walk.mockClear()
+    inner(system).refreshSurfaces()
+    inner(system).refreshGlass()
+    expect(walk).not.toHaveBeenCalled()
     system.dispose()
   })
 })
