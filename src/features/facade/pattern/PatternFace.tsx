@@ -39,6 +39,12 @@ export interface PatternFaceProps {
   top?: number
   /** rays hit the layer's outer boxes when on; the meshes carry `userData` (pick tags) either way */
   hit?: { on: boolean; userData?: Record<string, unknown> }
+  /**
+   * v36 (SPEC v36 rule 14): draw only this stretch of the face, face metres along (a screen's segment). The layout is
+   * the whole face's; copies wholly outside the window are left out and copies crossing its edge are cut there, as at
+   * the face's own edges. The frame still maps face metres, so a segment's frame is shifted back by `x0`.
+   */
+  window?: { x0: number; x1: number }
 }
 
 interface MeshProps {
@@ -177,14 +183,24 @@ function CutMesh({ draw, look, mesh }: { draw: CutDraw; look: Look; mesh: MeshPr
   return <mesh geometry={draw.geometry} material={material} castShadow={kind !== 'glass'} receiveShadow name={mesh.name} raycast={mesh.raycast} userData={mesh.userData} />
 }
 
+/**
+ * The pattern as a window of its face judges it: its band (the whole face without one) narrowed to the window, so the
+ * copies, the cut region and the outer boxes are those of that stretch. Only the judging: the layout is the pattern's.
+ */
+function windowed(pattern: FacadePattern, face: { length: number; height: number }, window: { x0: number; x1: number }): FacadePattern {
+  const band = pattern.band ?? { x0: 0, x1: face.length, y0: 0, y1: face.height }
+  return { ...pattern, band: { ...band, x0: Math.max(band.x0, window.x0), x1: Math.min(band.x1, window.x1) } }
+}
+
 /** A pattern on one face (SPEC v36 rule 7). */
-export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit }: PatternFaceProps) {
+export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit, window }: PatternFaceProps) {
   // Every commit clones the doc, so the layout is kept by value.
-  const key = JSON.stringify([pattern, length, height, openings, gap, top])
+  const key = JSON.stringify([pattern, length, height, openings, gap, top, window])
   const layout = useMemo(() => {
     const face = { length, height, openings }
-    const copies = drawnCopies(pattern, face, placeCopies(pattern, face), top)
-    return { copies, batches: batchesOf(pattern.cell, copies), cut: cutPlan(copies).cut, region: clipRegion(pattern, face, top), boxes: outerBoxes(pattern, face, copies, gap) }
+    const judged = window ? windowed(pattern, face, window) : pattern
+    const copies = drawnCopies(judged, face, placeCopies(pattern, face), top)
+    return { copies, batches: batchesOf(pattern.cell, copies), cut: cutPlan(copies).cut, region: clipRegion(judged, face, top), boxes: outerBoxes(judged, face, copies, gap) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds every input by value
   }, [key])
   // The cut copies drawn: this layout's, or until they are ready the previous layout's (an edit never blanks them).
