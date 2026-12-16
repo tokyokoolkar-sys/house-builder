@@ -3,7 +3,8 @@
 .hud.cell-editor {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  /* over everything of the house's (its paint cursor is 20) */
+  z-index: 30;
   pointer-events: auto;
   background: #efe7d8;
   font-family: Inter, system-ui, sans-serif;
