@@ -2,6 +2,7 @@
 // being placed on it, and a handle drag in progress (shown in place of the stored pattern until it is released).
 import { create } from 'zustand'
 import type { FacadePattern, Id, Side, Vec2 } from '../../../core/types'
+import { useCellEditor } from '../editorStore'
 
 export interface CardFace {
   wallId: Id
@@ -43,3 +44,9 @@ export function togglePlacing(next: Placing): void {
 }
 
 export const stopPlacing = (): void => useFacePlacing.setState({ placing: null, curve: [] })
+
+/** "Edit cell" (SPEC v36 rule 13): opens track D's cell editor on this face through the shared store; placing stops first. */
+export function openCellEditor({ wallId, side }: CardFace): void {
+  stopPlacing()
+  useCellEditor.getState().open({ kind: 'wall', wallId, side })
+}

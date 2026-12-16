@@ -6,7 +6,6 @@ import { FACADE, FACADE_PATTERN as L } from '../../../core/constants'
 import { useHouse } from '../../../core/store'
 import type { FacadePattern, Side, Wall } from '../../../core/types'
 import { arcOf } from '../../walls/arc'
-import { useCellEditor } from '../editorStore'
 import {
   editPattern,
   PATTERN_NUMBER_LABELS,
@@ -28,7 +27,7 @@ import { CardNumber, CardRow, Segmented } from './fields'
 import { metres, plain } from './fieldSession'
 import { facadeHints } from './hints'
 import { countsText, countWarnings, faceKey, patternCounts, wallPatternFace } from './patternFace'
-import { setCardFace } from './placingStore'
+import { openCellEditor, setCardFace } from './placingStore'
 import { PRESET_GROUPS, PRESETS, presetOf } from './presets'
 import { RuleStack } from './RuleStack'
 import './pattern.css'
@@ -45,7 +44,15 @@ export function FacadePicker({ wall, side, label }: { wall: Wall; side: Side; la
     else setFacadePreset(wall.id, side, preset)
   }
   return (
-    <div className="pc-picker">
+    <div
+      className="pc-picker"
+      onKeyDown={(event) => {
+        // Esc closes the open list, not the card.
+        if (event.key !== 'Escape' || !open) return
+        event.stopPropagation()
+        setOpen(false)
+      }}
+    >
       <span className="pc-row-label">{label}</span>
       <button type="button" className="pc-picker-button" aria-expanded={open} aria-label={`${label}: ${name}`} onClick={() => setOpen(!open)}>
         <span className="pc-picker-group">{facade ? (current?.group ?? 'Custom') : 'No layer'}</span>
@@ -55,14 +62,7 @@ export function FacadePicker({ wall, side, label }: { wall: Wall; side: Side; la
         </span>
       </button>
       {open ? (
-        <div
-          className="pc-picker-panel"
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return
-            event.stopPropagation()
-            setOpen(false)
-          }}
-        >
+        <div className="pc-picker-panel">
           <button type="button" className="pc-choice pc-none" aria-pressed={!facade} onClick={() => pick(null)}>
             None
           </button>
@@ -139,7 +139,7 @@ function PatternControls({ wall, side, pattern, face }: { wall: Wall; side: Side
   const parts = pattern.cell.parts.length
   return (
     <>
-      <button type="button" className="pc-edit-cell" onClick={() => useCellEditor.getState().open({ kind: 'wall', wallId: wall.id, side })}>
+      <button type="button" className="pc-edit-cell" onClick={() => openCellEditor({ wallId: wall.id, side })}>
         <span>Edit cell</span>
         <span className="pc-meta">{`${parts} ${parts === 1 ? 'part' : 'parts'} · ${pattern.cell.w.toFixed(3)} × ${pattern.cell.h.toFixed(3)} m`}</span>
       </button>
