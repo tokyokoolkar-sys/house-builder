@@ -12,10 +12,11 @@ export const CYLINDER_SIDES = 16
 
 /**
  * How a part's faces take their texture coordinates: metres on the face (most), one point inside one brick of the
- * drawn brick finish (a brick part is one brick, never a patch of the wall's coursing), or a sheet's (panel, mesh):
- * metres on its front and back, and on its edges a point of the hole texture that is always solid.
+ * drawn brick finish (a brick part is one brick, never a patch of the wall's coursing), a sheet's (panel, mesh):
+ * metres on its front and back, and on its edges a point of the hole texture that is always solid, or a timber
+ * solid's grain: metres with u along the part's longest side on every face that has it (the grain runs along u).
  */
-export type UvMode = 'metres' | 'brick' | 'sheet'
+export type UvMode = 'metres' | 'brick' | 'sheet' | 'grain'
 
 /**
  * A point inside one brick both of the wall's drawn brick tile (one metre: 4 bricks across, 16 courses up; the first
@@ -27,8 +28,10 @@ export const BRICK_UV: readonly [number, number] = [0.174, 0.958]
 /** A corner of a hole or mesh tile: solid in every one (holes are centred, a mesh's threads cross at the corners). */
 export const SOLID_UV: readonly [number, number] = [0, 0]
 
-export const uvModeOf = (part: Pick<CellPart, 'kind' | 'material'>): UvMode =>
-  part.kind === 'panel' || part.kind === 'mesh' ? 'sheet' : part.material.kind === 'brick' ? 'brick' : 'metres'
+export function uvModeOf(part: Pick<CellPart, 'kind' | 'material'>): UvMode {
+  if (part.kind === 'panel' || part.kind === 'mesh') return 'sheet'
+  return part.material.kind === 'brick' ? 'brick' : part.material.kind === 'timber' ? 'grain' : 'metres'
+}
 
 /** What shapes a part's geometry, as a key: its kind, its sizes (its coordinates are metres), its outline and its UV mode. */
 export function partKey(part: CellPart): string {
@@ -117,13 +120,17 @@ function unitSolid(part: CellPart): BufferGeometry {
 
 /**
  * Coordinates per triangle from its normal's main axis, in metres of the part (its unit corner times its size), or
- * the fixed points of the brick and sheet modes. Exported for the cut copies, whose cap faces are set the same way.
+ * the fixed points of the brick and sheet modes; in grain mode the face's two metre coordinates are swapped where the
+ * second runs along the longest side (x when sides tie), so u runs along it. Exported for the cut copies, whose cap
+ * faces are set the same way.
  */
 export function setUvs(geometry: BufferGeometry, mode: UvMode, size: readonly [number, number, number], only?: (triangle: number) => boolean): void {
   const position = geometry.getAttribute('position')
   const uv = (geometry.getAttribute('uv') as BufferAttribute | undefined) ?? new BufferAttribute(new Float32Array(position.count * 2), 2)
   const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
   const [sx, sy, sz] = size
+  // The axis the grain runs along: 0 x, 1 y, 2 z.
+  const long = sx >= sy && sx >= sz ? 0 : sy >= sz ? 1 : 2
   for (let t = 0; t < position.count / 3; t++) {
     if (only && !only(t)) continue
     a.fromBufferAttribute(position, 3 * t)
@@ -136,10 +143,11 @@ export function setUvs(geometry: BufferGeometry, mode: UvMode, size: readonly [n
       if (mode === 'brick') uv.setXY(i, BRICK_UV[0], BRICK_UV[1])
       else if (mode === 'sheet' && !facing) uv.setXY(i, SOLID_UV[0], SOLID_UV[1])
       else {
-        const [x, y, z] = [(position.getX(i) + 0.5) * sx, (position.getY(i) + 0.5) * sy, (position.getZ(i) + 0.5) * sz]
-        if (facing) uv.setXY(i, x, y)
-        else if (nx >= ny) uv.setXY(i, z, y)
-        else uv.setXY(i, x, z)
+        const metres = [(position.getX(i) + 0.5) * sx, (position.getY(i) + 0.5) * sy, (position.getZ(i) + 0.5) * sz]
+        // The face's axes, u then v: x, y facing out; z, y facing along x; x, z facing up or down.
+        const [a, b] = facing ? [0, 1] : nx >= ny ? [2, 1] : [0, 2]
+        if (mode === 'grain' && b === long) uv.setXY(i, metres[b], metres[a])
+        else uv.setXY(i, metres[a], metres[b])
       }
     }
   }
