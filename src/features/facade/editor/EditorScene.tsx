@@ -3,7 +3,7 @@
 import { Edges, OrbitControls, TransformControls } from '@react-three/drei'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { BoxGeometry, DoubleSide, EdgesGeometry, FrontSide, Matrix4, type BufferGeometry, type InstancedMesh, type Mesh } from 'three'
+import { BoxGeometry, Color, DoubleSide, EdgesGeometry, FrontSide, Matrix4, type BufferGeometry, type InstancedMesh, type Mesh } from 'three'
 import { COLOR_POP } from '../../../core/constants'
 import { resolveColor } from '../../../core/finishes'
 import { useHouse } from '../../../core/store'
@@ -19,7 +19,12 @@ const noRaycast = () => null
 /** the cell's box */
 const BOX_EDGE = '#5c4d3e'
 const BACKGROUND = '#efe7d8'
-const REPEAT_OPACITY = 0.2
+/** how far the faded repeat's colours are taken toward the background */
+const REPEAT_FADE = 0.62
+/** the sample face, a little faded too, so the cell's parts stand out on it */
+const FACE_FADE = 0.35
+/** px a press may travel and still be a click */
+const CLICK_SLOP = 3
 
 /** A part's solid, built again only when its kind or outline changes. */
 function usePartGeometry(part: CellPart): BufferGeometry {
@@ -42,16 +47,20 @@ function useSheetTexture(part: CellPart) {
   return texture
 }
 
-/** A part's look: its material's colour, flat; glass see-through, a sheet cut by its pattern. */
-function PartMaterial({ part, opacity = 1 }: { part: CellPart; opacity?: number }) {
+/**
+ * A part's look: its material's colour, flat; glass see-through, a sheet cut by its pattern. Faded (the repeat), the
+ * colour is taken toward the background rather than made see-through, so overlapping copies do not pile up.
+ */
+function PartMaterial({ part, faded = false }: { part: CellPart; faded?: boolean }) {
   const texture = useSheetTexture(part)
   const glass = part.material.kind === 'glass'
   const metal = part.material.kind === 'aluminium' || part.material.kind === 'corten'
-  const shown = glass ? opacity * 0.4 : opacity
+  const shown = glass ? 0.4 : 1
+  const color = resolveColor(part.material.color)
   return (
     <meshStandardMaterial
       key={texture ? 'sheet' : 'solid'}
-      color={resolveColor(part.material.color)}
+      color={faded ? new Color(color).lerp(new Color(BACKGROUND), REPEAT_FADE) : color}
       roughness={glass ? 0.1 : 0.8}
       metalness={metal ? 0.2 : 0}
       transparent={shown < 1}
@@ -108,8 +117,9 @@ function EditPart({ target, part, index, gizmoRef }: PartProps) {
         rotation={[part.pitch * DEG, part.yaw * DEG, part.roll * DEG]}
         scale={[part.sx, part.sy, part.sz]}
         onClick={(event: ThreeEvent<MouseEvent>) => {
-          // While an outline is drawn the grid in front takes the click.
-          if (drawing) return
+          // While an outline is drawn the grid in front takes the click; a press that dragged (the gizmo, the camera)
+          // is no click, even when R3F calls it one because it ended on a part it began on.
+          if (drawing || event.delta > CLICK_SLOP) return
           event.stopPropagation()
           select(index)
         }}
@@ -152,7 +162,7 @@ function RepeatPart({ part, spots }: { part: CellPart; spots: [number, number][]
   if (spots.length === 0) return null
   return (
     <instancedMesh key={`${spots.length}-${geometry.uuid}`} ref={ref} args={[geometry, undefined, spots.length]} raycast={noRaycast}>
-      <PartMaterial part={part} opacity={REPEAT_OPACITY} />
+      <PartMaterial part={part} faded />
     </instancedMesh>
   )
 }
@@ -169,7 +179,7 @@ function SampleFace({ pattern, color }: { pattern: FacadePattern; color: ColorRe
   return (
     <mesh position={[0, 0, -0.001]} raycast={noRaycast}>
       <planeGeometry args={[w, h]} />
-      <meshStandardMaterial color={resolveColor(color)} roughness={0.95} />
+      <meshStandardMaterial color={new Color(resolveColor(color)).lerp(new Color(BACKGROUND), FACE_FADE)} roughness={0.95} />
     </mesh>
   )
 }

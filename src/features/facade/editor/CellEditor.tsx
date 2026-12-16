@@ -9,18 +9,22 @@ import { useHouse } from '../../../core/store'
 import type { ColorRef, FacadePattern } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { OptionButton } from '../../../hud/controls'
-import { kindLabel } from '../../../hud/finishLabels'
 import { Toasts } from '../../../hud/Toasts'
 import { useCellEditor, type CellEditorTarget } from '../editorStore'
 import { patternAt } from './cellEdit'
 import { EditorCanvas } from './EditorScene'
-import { editorClipboard, editorKeyDown, GIZMO_LABELS, setGizmo, useEditorView, type Gizmo } from './editorView'
+import { editorClipboard, editorKeyDown, GIZMO_LABELS, partNames, setGizmo, useEditorView, type Gizmo } from './editorView'
 import { CellSizeFields, PartFields } from './PartFields'
 import { AddParts, PartList, SavedCells } from './PartList'
 import './cellEditor.css'
 
-/** The top bar's name for the pattern: its preset's, or "Custom pattern". */
-const patternName = (pattern: FacadePattern) => (pattern.preset ? kindLabel(pattern.preset) : 'Custom pattern')
+/** The top bar's name for the pattern: its preset's as written ("Sawtooth"; an id like "hitAndMiss" spelled out), or "Custom pattern". */
+function patternName(pattern: FacadePattern): string {
+  const name = pattern.preset?.trim()
+  if (!name) return 'Custom pattern'
+  const spaced = name.replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`)
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
 
 const GIZMO_KEYS: Record<Gizmo, string> = { translate: 'W', rotate: 'E', scale: 'R' }
 
@@ -93,7 +97,7 @@ function EditorCard({ target, pattern }: { target: CellEditorTarget; pattern: Fa
       <CellSizeFields target={target} cell={cell} />
       <AddParts count={cell.parts.length} />
       <PartList cell={cell} />
-      {part && selected !== null ? <PartFields key={selected} target={target} index={selected} part={part} /> : <p className="cell-hint">Click a part to move, turn or size it.</p>}
+      {part && selected !== null ? <PartFields key={selected} target={target} index={selected} part={part} name={partNames(cell)[selected]} /> : <p className="cell-hint">Click a part to move, turn or size it.</p>}
       <SavedCells target={target} cell={cell} />
     </aside>
   )

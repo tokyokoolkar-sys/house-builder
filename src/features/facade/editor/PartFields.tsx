@@ -9,7 +9,7 @@ import { ColourRow } from '../../../hud/FinishPicker'
 import type { FieldRule } from '../../../hud/fieldValue'
 import type { CellEditorTarget } from '../editorStore'
 import { editCell, editPartColor, setCellSize, setHoles, setMaterialKind, setPart, type PartField } from './cellEdit'
-import { cancelOutline, finishOutline, MATERIAL_LABELS, PART_LABELS, startOutline, useEditorView } from './editorView'
+import { cancelOutline, finishOutline, MATERIAL_LABELS, startOutline, useEditorView } from './editorView'
 import { numberHandlers, shownNumber } from './typedNumber'
 
 interface TypedNumberProps {
@@ -157,11 +157,11 @@ function OutlineButtons() {
 }
 
 /** The selected part's numbers, material and colour. */
-export function PartFields({ target, index, part }: { target: CellEditorTarget; index: number; part: CellPart }) {
+export function PartFields({ target, index, part, name }: { target: CellEditorTarget; index: number; part: CellPart; name: string }) {
   const customs = useHouse((s) => s.doc.customColors)
   return (
     <>
-      <OptionGroup label={`${PART_LABELS[part.kind]} ${index + 1}`}>
+      <OptionGroup label={name}>
         {FIELDS.map((row) => (
           <div key={row[0].key} className="cell-numbers">
             {row.map(({ key, label, name, unit, rule, undo }) => (

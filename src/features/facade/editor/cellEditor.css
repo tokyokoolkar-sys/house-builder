@@ -85,9 +85,13 @@
   margin-top: 0;
 }
 
-.cell-editor-card .option-group + *,
-.cell-editor-card .cell-hint + * {
+.cell-editor-card > .option-group + *,
+.cell-editor-card > .cell-hint + * {
   margin-top: 16px;
+}
+
+.option-row > .cell-hint {
+  flex-basis: 100%;
 }
 
 .options-card .cell-hint {

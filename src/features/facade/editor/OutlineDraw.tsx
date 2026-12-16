@@ -48,6 +48,8 @@ export function OutlineDraw({ cell }: { cell: FacadeCell }) {
         onPointerOut={() => setHover(null)}
         onClick={(event) => {
           event.stopPropagation()
+          // A press that turned the camera adds no point.
+          if (event.delta > 3) return
           outlineClick(at(event), span * 0.04)
         }}
       >
@@ -91,7 +93,7 @@ export function OutlineHandles({ target, part, index }: { target: CellEditorTarg
   const shown = shownOutline(part)
   const points = shown.map((p, i) => (drag?.point === i ? drag.to : p))
   const front = part.sz / 2
-  const dot = Math.max(part.sx, part.sy) * 0.04
+  const dot = Math.max(part.sx, part.sy) * 0.025
   // The pointer's ray met with the prism's front face, in its own frame.
   const onFace = (event: ThreeEvent<PointerEvent>): Vec2 | null => {
     const normal = new Vector3(0, 0, 1).transformDirection(frame)

@@ -107,7 +107,7 @@ export function faceSize(pattern: Pick<FacadePattern, 'cell' | 'jointX' | 'joint
 /** The camera framed to the cell: from the front, a little up and to the right, the cell and some repeat in view. */
 export function frameCamera(cell: { w: number; h: number; d: number }) {
   const span = Math.max(cell.w, cell.h, cell.d)
-  const distance = span * 4.2
+  const distance = span * 6
   const length = Math.hypot(0.35, 0.25, 1)
   const position: [number, number, number] = [(0.35 / length) * distance, (0.25 / length) * distance, cell.d / 2 + distance / length]
   return { position, fov: 35, near: span / 200, far: distance * 60 }
