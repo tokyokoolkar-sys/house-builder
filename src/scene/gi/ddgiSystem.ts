@@ -80,7 +80,7 @@ import {
 } from './ddgiKernels'
 import { DDGIVolume } from './DDGIVolume'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
-import { giMeshes, glassPanes, meshKinds, meshSignature, surfaceSignature } from './giSource'
+import { giMeshes, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 import { noLayers, unitDataOf, type BVHView, type GlassClient, type GlassHost, type GlassViews, type TextureLayers } from './glass/contract'
 import { HIT_VEC4S, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE_VEC4S, PANE_WORDS, paneBaseOf, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -947,24 +947,21 @@ interface MeshRecord {
 
 type InstancedLike = Mesh & {
   isInstancedMesh?: boolean
-  instanceMatrix?: { version: number }
-  instanceColor?: { version: number } | null
   boundingBox?: Box3 | null
   computeBoundingBox?(): void
 }
 
 /**
  * One mesh's part of meshSignature: the same things, for telling which meshes an edit changed. v36: an instanced mesh's
- * instance matrix and colour versions too (an edit that keeps the count).
+ * instance matrices and colours too, by content (instanceContent): an edit that keeps the count is one, the same
+ * matrices set again are not.
  */
 function meshKey(mesh: Mesh): string {
   const geometry = mesh.geometry
   const position = geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
   const index = geometry.index as { version?: number } | null
   const count = (mesh as Mesh & { count?: number }).count ?? 1
-  const instanced = mesh as InstancedLike
-  const instances = instanced.isInstancedMesh ? `${instanced.instanceMatrix?.version ?? 0}/${instanced.instanceColor?.version ?? '-'}` : ''
-  return `${geometry.uuid}:${position?.data?.version ?? position?.version ?? 0}:${index?.version ?? 0}:${count}:${instances}:${mesh.matrixWorld.elements.join(',')}`
+  return `${geometry.uuid}:${position?.data?.version ?? position?.version ?? 0}:${index?.version ?? 0}:${count}:${instanceContent(mesh)}:${mesh.matrixWorld.elements.join(',')}`
 }
 
 /**
@@ -980,6 +977,9 @@ function worldBox(mesh: Mesh, target: Box3): Box3 {
   if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
   return target.copy(mesh.geometry.boundingBox as Box3).applyMatrix4(mesh.matrixWorld)
 }
+
+/** A changed region widened by FAST_REGION_MARGIN, or the whole volume when it holds it. */
+const widened = (region: Box3): Box3 => (region.containsBox(EVERYWHERE) ? EVERYWHERE.clone() : region.expandByScalar(FAST_REGION_MARGIN))
 
 interface Kernels {
   /** the buffers the trace was built around (see traceKey): it is built again only when one of them is replaced */
@@ -1230,9 +1230,10 @@ export class DDGISystem implements GlassHost {
   /** v35: how long the last proxy merge took (ms) */
   lastProxyMs = 0
   /**
-   * v36 (SPEC v36 rule 9 c): what the surfaces and the hit records were last written from (surfaceSignature), so a scene
-   * check that finds the same writes neither; and how many times a check has written them (their walk over every
-   * record: a facade's thousands of instances).
+   * v36 (SPEC v36 rule 9 c): what the surfaces and the hit records were last written from (surfaceSignature; for the
+   * glass records, with the layers and the panes' materials: glassSource), so a scene check that finds the same writes
+   * neither; and how many times a check has written them (their walk over every record: a facade's thousands of
+   * instances).
    */
   private surfacesFrom = ''
   private glassFrom = ''
@@ -2237,6 +2238,11 @@ export class DDGISystem implements GlassHost {
       const root = this.sources.content()
       // The house's bounds (the content, without the scenery); the whole scene would include the sky box.
       const layout = traced ? probeLayout(root ? houseBounds(root) : new Box3()) : this.layout
+      // v36: a repaint in the same commit as this rebuild, found as refreshSurfaces would have (before the records and
+      // the BVH are replaced): a repainted mesh whose key is the same is in no changed region, and would get no reset.
+      const repaintStart = performance.now()
+      const repainted = meshes.length > 0 ? this.repaintedRegion() : null
+      const repaintMs = repainted ? performance.now() - repaintStart : 0
       const region = traced ? this.changedRegion(meshes) : null
       this.giMeshCount = meshes.length
       this.traced = meshes
@@ -2254,7 +2260,7 @@ export class DDGISystem implements GlassHost {
       const mergeStart = performance.now()
       const proxy = panes ? mergeGlass(panes) : null
       this.lastProxyMs = panes ? performance.now() - mergeStart : 0
-      if (panes) await nextTask()
+      if (panes || repainted) await nextTask()
       if (this.disposed) return
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
@@ -2272,11 +2278,13 @@ export class DDGISystem implements GlassHost {
       this.goLive(bvh, proxy, panes !== null)
       const moved = !sameLayout(layout, this.layout)
       if (moved) this.applyLayout(layout)
-      this.lastBvhBlockMs = Math.max(this.lastProxyMs, bvh.longestSlice + (performance.now() - surfacesStart))
+      this.lastBvhBlockMs = Math.max(this.lastProxyMs + repaintMs, bvh.longestSlice + (performance.now() - surfacesStart))
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
       this.giSignature = giSignature
-      if (region) this.reset(moved ? EVERYWHERE : region)
+      if (region && moved) this.reset(EVERYWHERE)
+      else if (region && repainted) this.reset(region.union(repainted))
+      else if (region || repainted) this.reset((region ?? repainted) as Box3)
     } catch (error) {
       if (this.disposed) return
       this.fail(error)
@@ -2308,7 +2316,7 @@ export class DDGISystem implements GlassHost {
     const before = this.liveGlass
     this.liveGlass = { proxy, hitCapacity: before?.hitCapacity ?? 0, paneCapacity: before?.paneCapacity ?? 0, records: before?.records ?? new Float32Array(0) }
     this.livePanes = proxy?.paneIndex ?? new Map()
-    this.glassFrom = surfaceSignature(bvh.objects as Object3D[], this.layers)
+    this.glassFrom = this.glassSource(bvh)
     this.writeGlassRecords(bvh, true)
     this.glassUniformsOf().proxyObject.value = bvh.proxyObject
   }
@@ -2353,12 +2361,12 @@ export class DDGISystem implements GlassHost {
 
   /**
    * v35: the glass records written again at a check that found the scene the same (repaints, layers landing). v36: only
-   * when what they are written from changed (surfaceSignature with the layers).
+   * when what they are written from changed (glassSource).
    */
   private refreshGlass() {
     const { bvh } = this
     if (!bvh?.ready || !this.liveGlass) return
-    const from = surfaceSignature(bvh.objects as Object3D[], this.layers)
+    const from = this.glassSource(bvh)
     if (from === this.glassFrom) return
     this.glassFrom = from
     this.surfaceRefreshes++
@@ -2392,7 +2400,31 @@ export class DDGISystem implements GlassHost {
     if (from === this.surfacesFrom) return
     this.surfacesFrom = from
     this.surfaceRefreshes++
-    const array = surfaces.array as Float32Array
+    const { next, region } = this.surfaceDiff(bvh, surfaces.array as Float32Array)
+    if (region.isEmpty()) return
+    ;(surfaces.array as Float32Array).set(next)
+    surfaces.needsUpdate = true
+    // The rest tau is long, so a repaint takes the fast blend (round what was repainted) rather than seconds to show.
+    this.reset(widened(region))
+  }
+
+  /**
+   * v36: the region refreshSurfaces would reset for a repaint not yet written (null when there is none), for a rebuild
+   * to reset with its own: the live BVH's surfaces against what its objects would write now. Walks the records only
+   * when what they are written from changed (surfaceSignature).
+   */
+  private repaintedRegion(): Box3 | null {
+    const { bvh, surfaces } = this
+    if (!bvh?.ready || !surfaces || surfaceSignature(bvh.objects as Object3D[]) === this.surfacesFrom) return null
+    const { region } = this.surfaceDiff(bvh, surfaces.array as Float32Array)
+    return region.isEmpty() ? null : widened(region)
+  }
+
+  /**
+   * What `bvh`'s objects would write as surfaces now (`next`), and the bounds of the meshes whose surfaces differ from
+   * `array` (each from its record: the whole volume for one without).
+   */
+  private surfaceDiff(bvh: GIBVH, array: Float32Array): { next: Float32Array; region: Box3 } {
     const infos = bvh.getAllObjectInfo()
     const next = new Float32Array(Math.max(2, infos.length) * 4)
     for (const info of infos) writeSurface(next, info.objectIndex, info.object, info.instanceId, info.group)
@@ -2403,11 +2435,16 @@ export class DDGISystem implements GlassHost {
       const record = this.records.get(info.object as Mesh)
       region.union(record ? record.box : EVERYWHERE)
     }
-    if (region.isEmpty()) return
-    array.set(next)
-    surfaces.needsUpdate = true
-    // The rest tau is long, so a repaint takes the fast blend (round what was repainted) rather than seconds to show.
-    this.reset(region.containsBox(EVERYWHERE) ? EVERYWHERE : region.expandByScalar(FAST_REGION_MARGIN))
+    return { next, region }
+  }
+
+  /**
+   * v36: what the glass records are written from: the BVH's objects as surfaceSignature has them with the layers, and
+   * (pane records are read from the panes' materials, edited in place without a version) paneSignature of the panes.
+   */
+  private glassSource(bvh: GIBVH): string {
+    const panes = this.liveGlass?.proxy?.panes ?? []
+    return `${surfaceSignature(bvh.objects as Object3D[], this.layers)}|${paneSignature(panes.map((pane) => pane.material))}`
   }
 
   private applyLayout(layout: ProbeLayout) {

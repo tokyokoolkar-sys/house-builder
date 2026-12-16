@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from '../../features/glass/glassMaterial'
-import { giMeshes, giTag, glassPanes, meshKinds, meshSignature, surfaceSignature, UNTRACED, type SurfaceLayers } from './giSource'
+import { giMeshes, giTag, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature, UNTRACED, type SurfaceLayers } from './giSource'
 
 const box = new BoxGeometry(1, 1, 1)
 function mesh(options: { cast?: boolean; receive?: boolean; material?: MeshStandardMaterial | MeshBasicMaterial | MeshPhysicalMaterial } = {}) {
@@ -161,6 +161,33 @@ describe('meshSignature and instanced meshes (v36)', () => {
     copies.instanceColor!.needsUpdate = true
     expect(meshSignature([copies])).not.toBe(coloured)
   })
+
+  it('is the same when the same matrices and colours are set again and marked for upload (a repeat at every commit)', () => {
+    const copies = new InstancedMesh(box, new MeshStandardMaterial(), 4)
+    const place = (x: number) => {
+      for (let i = 0; i < 4; i++) copies.setMatrixAt(i, new Matrix4().makeTranslation(i + x, 0, 0))
+      for (let i = 0; i < 4; i++) copies.setColorAt(i, new Color(i / 4, 0.5, 0.5))
+      copies.instanceMatrix.needsUpdate = true
+      copies.instanceColor!.needsUpdate = true
+    }
+    place(0)
+    const before = meshSignature([copies])
+    const content = instanceContent(copies)
+    place(0)
+    expect(meshSignature([copies])).toBe(before)
+    expect(instanceContent(copies)).toBe(content)
+    // The hash is kept for the version it was taken at: data changed without a new version (which three would not
+    // upload either) reads as before, until it is marked.
+    copies.instanceMatrix.array[12] = 9
+    expect(meshSignature([copies])).toBe(before)
+    copies.instanceMatrix.needsUpdate = true
+    expect(meshSignature([copies])).not.toBe(before)
+    expect(instanceContent(copies)).not.toBe(content)
+    place(0)
+    expect(meshSignature([copies])).toBe(before)
+    expect(instanceContent(copies)).toBe(content)
+    expect(instanceContent(mesh())).toBe('')
+  })
 })
 
 describe('surfaceSignature (v36)', () => {
@@ -202,6 +229,7 @@ describe('surfaceSignature (v36)', () => {
     take()
     copies.setColorAt(0, new Color(1, 0, 0))
     take()
+    copies.setColorAt(0, new Color(0, 1, 0))
     copies.instanceColor!.needsUpdate = true
     take()
     a.geometry.setAttribute('color', a.geometry.attributes.position.clone())
@@ -218,6 +246,29 @@ describe('surfaceSignature (v36)', () => {
     expect(surfaceSignature([a], layersWith(-1))).not.toBe(surfaceSignature([a], layersWith(3)))
     expect(surfaceSignature([a], layersWith(3))).toBe(surfaceSignature([a], layersWith(3)))
     expect(surfaceSignature([a])).toBe(surfaceSignature([a]))
+  })
+})
+
+describe('paneSignature (v36)', () => {
+  it("changes with a pane material's colour, opacity or roughness edited in place, and with another material", () => {
+    const material = new MeshPhysicalMaterial({ transparent: true, opacity: 0.3, roughness: 0.1 })
+    const other = new MeshPhysicalMaterial({ transparent: true, opacity: 0.3, roughness: 0.1 })
+    const seen = new Set<string>()
+    const take = (materials = [material, material]) => {
+      const signature = paneSignature(materials)
+      expect(seen.has(signature)).toBe(false)
+      seen.add(signature)
+      expect(paneSignature(materials)).toBe(signature)
+    }
+    take()
+    material.color.setRGB(0.8, 0.9, 1)
+    take()
+    material.opacity = 0.5
+    take()
+    material.roughness = 0.4
+    take()
+    take([material, other])
+    take([material])
   })
 })
 

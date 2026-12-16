@@ -9,7 +9,7 @@ import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { DDGISystem, GIBVH, PROXY_VISIBLE } from './ddgiSystem'
 import { giMeshes, glassPanes, meshSignature } from './giSource'
 import { noLayers } from './glass/contract'
-import { HIT, HIT_FLAGS, HIT_WORDS, OBJECT_VISIBLE_WORD, paneBaseOf, SHADING, SHADING_WORDS } from './glass/layout'
+import { HIT, HIT_FLAGS, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE, PANE_WORDS, paneBaseOf, SHADING, SHADING_WORDS, VEC4 } from './glass/layout'
 import { onePaneUnit, unitUserData } from './glass/unitData'
 
 const stubRenderer = () => ({ library: { materialNodes: new Map() }, compute() {} })
@@ -795,5 +795,104 @@ describe('pattern facades in the BVH (v36, SPEC v36 rule 9)', () => {
     inner(system).refreshGlass()
     expect(walk).not.toHaveBeenCalled()
     system.dispose()
+  })
+
+  /** facadeHouse with a mesh far from the wall, for an edit whose changed region does not reach the wall */
+  function farHouse() {
+    const house = facadeHouse()
+    const far = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial())
+    far.position.set(0, 1, 30)
+    far.castShadow = true
+    house.scene.children[0].add(far)
+    return { ...house, far }
+  }
+  const sameBricks = (bricks: InstancedMesh) => {
+    const matrix = new Matrix4()
+    for (let i = 0; i < bricks.count; i++) bricks.setMatrixAt(i, bricks.getMatrixAt(i, matrix))
+    bricks.instanceMatrix.needsUpdate = true
+  }
+
+  it('the same matrices set again (the repeat copies and roof beams at every commit) are no rebuild; a copy really moved is', async () => {
+    const { bricks, system, settle } = facadeHouse()
+    system.setEnabled(true)
+    await settle()
+    for (let i = 0; i < 3; i++) {
+      sameBricks(bricks)
+      await settle()
+    }
+    expect(system.bvhBuilds).toBe(1)
+    bricks.setMatrixAt(7, new Matrix4().makeTranslation(-1, 2, 0.2))
+    bricks.instanceMatrix.needsUpdate = true
+    await settle()
+    expect(system.bvhBuilds).toBe(2)
+    system.dispose()
+  })
+
+  it('a repaint in the same commit as copies set again in place resets the probes round the repainted wall', async () => {
+    const { wall, bricks, system, settle } = farHouse()
+    system.setEnabled(true)
+    await settle()
+    inner(system).clock = 10
+    ;(wall.material as MeshStandardMaterial).color.setRGB(1, 0, 0)
+    sameBricks(bricks)
+    await settle()
+    expect(system.bvhBuilds).toBe(1)
+    const index = inner(system).bvh!.getAllObjectInfo().find((info) => info.object === wall)!.objectIndex
+    expect(inner(system).surfaces!.array[index * 4]).toBeCloseTo(1)
+    expect(inner(system).fastRegion.containsPoint(new Vector3(0, 1.5, 0))).toBe(true)
+    system.dispose()
+  })
+
+  it('a repaint in the same commit as a rebuild elsewhere resets the probes round both', async () => {
+    const { wall, far, system, settle } = farHouse()
+    system.setEnabled(true)
+    await settle()
+    inner(system).clock = 10
+    ;(wall.material as MeshStandardMaterial).color.setRGB(1, 0, 0)
+    // A quarter turn of a cube: rebuilt, and the house's bounds (so the probes' layout) stay as they were.
+    far.rotation.y = Math.PI / 2
+    await settle()
+    expect(system.bvhBuilds).toBe(2)
+    const { fastRegion } = inner(system)
+    expect(fastRegion.containsBox(new Box3(new Vector3(-1e8, -1e8, -1e8), new Vector3(1e8, 1e8, 1e8)))).toBe(false)
+    expect(fastRegion.containsPoint(new Vector3(0, 1, 30))).toBe(true)
+    expect(fastRegion.containsPoint(new Vector3(0, 1.5, 0))).toBe(true)
+    const index = inner(system).bvh!.getAllObjectInfo().find((info) => info.object === wall)!.objectIndex
+    expect(inner(system).surfaces!.array[index * 4]).toBeCloseTo(1)
+    // Written with the rebuild: the next check finds nothing to write.
+    const refreshes = system.hook().surfaceRefreshes
+    await settle()
+    expect(system.hook().surfaceRefreshes).toBe(refreshes)
+    system.dispose()
+  })
+
+  it("a pane's material edited in place (its colour, opacity or roughness) writes the glass records again", async () => {
+    const { scene, system, settle } = facadeHouse()
+    const material = glassMaterial(DEFAULT_GLASS)
+    const pane = new Mesh(new BoxGeometry(0.8, 1, 0.01), material)
+    pane.position.set(0, 1, 0.5)
+    pane.userData = unitUserData(onePaneUnit('p0', 0.01))
+    scene.children[0].add(pane)
+    const { roughness } = material
+    try {
+      system.setEnabled(true)
+      system.setGlassWanted(true)
+      await settle()
+      const paneRecord = () => {
+        const { records } = (system as unknown as { liveGlass: { records: Float32Array } }).liveGlass
+        return records.subarray(system.views()!.paneBase.value * VEC4, system.views()!.paneBase.value * VEC4 + PANE_WORDS)
+      }
+      expect(paneRecord()[PANE.roughness]).toBeCloseTo(roughness)
+      const refreshes = system.hook().surfaceRefreshes
+      inner(system).refreshGlass()
+      expect(system.hook().surfaceRefreshes).toBe(refreshes)
+      material.roughness = roughness + 0.25
+      inner(system).refreshGlass()
+      expect(system.hook().surfaceRefreshes).toBe(refreshes + 1)
+      expect(paneRecord()[PANE.roughness]).toBeCloseTo(roughness + 0.25)
+    } finally {
+      material.roughness = roughness
+      system.dispose()
+    }
   })
 })
