@@ -67,6 +67,21 @@ describe('the face handles (SPEC v36 rule 11)', () => {
     )
   })
 
+  it('draws no empty set of lines when no rule has a curve and there is no band (WebGPU warns about zero vertices)', async () => {
+    await unmount()
+    useHouse.getState().load(docWith({ w: [0, 0, 4, 0] }))
+    setFacadePreset('w', 'left', 'Stack')
+    useUI.setState({ tool: 'select', selection: { kind: 'wall', id: 'w' } })
+    setCardFace({ wallId: 'w', side: 'left' })
+    await mount(<PatternFaceHandles />)
+    expect(names()).toContain('facade-face-handles')
+    const counts: number[] = []
+    scene().traverse((o) => {
+      if ((o as { isLineSegments?: boolean }).isLineSegments) counts.push((o as unknown as { geometry: { getAttribute: (n: string) => { count: number } } }).geometry.getAttribute('position').count)
+    })
+    expect(counts).toEqual([])
+  })
+
   it('shows none once the card closes', async () => {
     await unmount()
     setCardFace(null)

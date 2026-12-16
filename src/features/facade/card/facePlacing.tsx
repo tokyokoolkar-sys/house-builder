@@ -61,6 +61,8 @@ function Polylines({ lines, color }: { lines: Point3[][]; color: string }) {
     return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(flat, 3))
   }, [key])
   useEffect(() => () => geometry.dispose(), [geometry])
+  // No segments draws nothing: WebGPU warns about a draw of zero vertices.
+  if (geometry.getAttribute('position').count === 0) return null
   return (
     <lineSegments geometry={geometry} renderOrder={9} raycast={noRaycast}>
       <lineBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
