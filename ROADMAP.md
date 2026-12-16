@@ -168,7 +168,8 @@ checks and were found by the user. So:
    beams, half-height walls, niches, built-in shelving.
 9. **Openings and facade.** Corner windows that wrap a corner, arched openings, curved
    doors and curved bare holes; screens, louvres and cladding as their own layer
-   (the glass-block wall in B2 needs this).
+   (the glass-block wall in B2 needs this). Parametric facades built 2026-12-16 as v36 (SPEC v36): a
+   repeated cell on a wall face or a freestanding screen, with an isolated cell editor and variation rules.
 10. **Furniture and fixtures.** Beds, kitchen runs, bathroom fittings and more, at real
     sizes, to tell whether a room works.
 11. **Site.** Terrain and slopes, paths, fences, pools, planting.

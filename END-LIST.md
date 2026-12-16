@@ -21,6 +21,8 @@
 
 11. **Glass thickness shipped (v34).** Each window's Glass card has a Thickness group: Thin (old saves), Single, Laminated, Double, Triple, Block, Custom. New windows start as Double. Thin, Single and Laminated look alike, because the frame hides the glass edge; Double and Triple show their dark spacer, and Block shows mainly through its deeper glazing bars. Want Block to read more (a visible glass edge, or a block-joint pattern by default)? (DECISIONS "v34 result".)
 
+12. **Parametric facades shipped (v36).** A wall face (Facade, then a pattern preset) or a freestanding Screen (Railing, Kind Screen) carries a repeated cell: Edit cell opens an isolated editor to build any cell from boxes, wedges, cylinders, prisms, panels and meshes; rules vary push, turn, tilt, size, leave-out and shade by a wave, a point, a curve, noise, height, distance to windows or an uploaded picture. My call: the Wave preset pushes 5 cm, not the 9 cm first planned, so a preset never raises its own "Hard to build" hint; the hint shows from about half the cell depth. Not in v36: SPEC "Not in v36". (DECISIONS "v36 tracks A-D merged", "v36 E2", "v36 verified whole".)
+
 ## Known misses and rough edges
 
 - **Traced glass (v35) rough edges**, all with Traced glass On only:
@@ -37,6 +39,7 @@
 - With bounced light On, a lamp's quick update follows a dragged fixture without a cap on its region.
 - Dev only: a hot reload while bounced light is switching can leave a stale material class until a page reload; a compile that never settles keeps its copies.
 - A full test run once failed with its output cut off; every rerun since passed. Watch for a timing test.
+- **Parametric facades (v36) rough edges:** a mirrored screen puts its pushed and off-centre parts on the other side of the line (walls do the same); every copy turned or tilted at 20 000 copies takes 13-16 ms to judge per edit (unturned 0.6 ms); in New with Bounced light, white parts up close read washed out (as a plain white wall does); aluminium's brushed streaks barely show at 6 m.
 - Photo textures: Off keeps the loaded maps in memory for the page; stairs, membrane, lawn, water and glass stay drawn; ghosts and the selection glow show the photo; the brick's blue albedo sits at 1.98% against the 2% line.
 - Bounced light On after load, 40-room house, photo On: one fix-round run showed one frame of 55-60 ms in 7 of 10 switches; my re-run on the merged build gave a worst of 38.6 ms with photo On and 38.4 ms with it Off, nothing over 50. Treat it as machine noise until seen again. The v33 spike's control run on code equal to main saw 50-70 ms frames at that switch (up to 6 over 50 ms), so the switch is borderline on this machine.
 - Glass thickness: arched and round windows have no spacer. The "last used" thickness resets on reload. The card says "44 mm: 44 glass" for a Custom slab. A corner pair formed by moving a window can carry two different units until one half is edited. The thickness is set one window at a time (the app has no multi-selection).
