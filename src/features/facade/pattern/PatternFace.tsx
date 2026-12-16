@@ -96,6 +96,8 @@ interface CutDraw {
 
 /** Hands the frame back every this many milliseconds while the cut copies are worked out. */
 const SLICE_MS = 8
+/** manifold failing to load is said once a page. */
+let warnedLoad = false
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 /**
@@ -156,6 +158,9 @@ async function cutDraws(cell: FacadeCell, cut: readonly Copy[], region: ClipRegi
   }
 }
 
+const disposeDraws = (draws: readonly CutDraw[] | null) => draws?.forEach(({ geometry }) => geometry.dispose())
+
+
 function CutMesh({ draw, look, mesh }: { draw: CutDraw; look: Look; mesh: MeshProps }) {
   const { kind } = draw.part.material
   const material = useMemo(() => patternMaterial({ kind, color: '#ffffff' }, look, { sheet: draw.sheet, vertexColors: true }), [kind, look, draw.sheet])
@@ -185,13 +190,23 @@ export function PatternFace({ pattern, length, height, openings, frame, look, ke
   useEffect(() => {
     if (!pending) return
     let stopped = false
-    void cutDraws(pattern.cell, layout.cut, layout.region, gap, () => stopped).then((draws) => {
-      if (!stopped && draws) setCut({ layout, draws, ready: true })
-    })
+    cutDraws(pattern.cell, layout.cut, layout.region, gap, () => stopped).then(
+      (draws) => {
+        if (!stopped && draws) setCut({ layout, draws, ready: true })
+      },
+      (error: unknown) => {
+        // manifold did not load (offline, say): no cut copies rather than the old layout's, and no retry until an edit.
+        if (!warnedLoad) {
+          warnedLoad = true
+          console.warn('Pattern facades: the cut copies are not drawn, the cutting library did not load.', error)
+        }
+        if (!stopped) setCut({ layout, draws: null, ready: true })
+      },
+    )
     return () => void (stopped = true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the layout is made from `key`
   }, [layout, pending])
-  useEffect(() => () => cut.draws?.forEach(({ geometry }) => geometry.dispose()), [cut.draws])
+  useEffect(() => () => disposeDraws(cut.draws), [cut.draws])
   const raycast = useMemo(() => (hit?.on ? boxRaycast(layout.boxes) : noRaycast), [hit?.on, layout.boxes])
   const mesh = (name: string): MeshProps => ({ name: `${keyPrefix}:${name}`, raycast, userData: hit?.userData })
   const draws = cut.draws ?? []
