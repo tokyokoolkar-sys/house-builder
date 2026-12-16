@@ -377,3 +377,18 @@ The user: "the UI is too crowded … we need something more like the arrow or no
 - **Q5 Widths unchanged:** laptop and desktop first, finger tablets from 768 px still work, no phone layout. Where the bar has no room to float (tablets) it sits along the bottom edge.
 - **Q6 The feel:** The Sims 4 build mode (work on the thing, little else), with Revit's click-to-type dimensions and Archicad's small palette by the clicked part as working references.
 - Next: round 2 (bar contents per kind, More, the facade panel, finish swatch against the Paint tool, new handles, tool cards, the View button), then a throwaway prototype on the window and the wall before any spec.
+
+## v37 controls at the object: round 2, the user's answers (2026-12-16)
+"Yes" to all eleven:
+- **Q1 The bar's contents.** Every bar: the kind's name, six icons (turn left, turn right, duplicate, delete, hide, lock), at most two drop-downs, the finish swatches, More. Size presets join the value you click to type (a wall's thickness offers 10/15/20/30 cm). Per kind: wall Facade ▾ and Up to roof (only under a roof), swatches Side A/B, More: Stands at, lower band, Edit pattern, Make smooth; door/window Type ▾ (presets and fill in one list) and Shape ▾, swatch Frame (+ Door), More: glass, Opens, Depth, arch rise, Corner window; roof Style ▾, Slopes/Ends, More: ceiling and beams, mansard, dormers, high side, railing on free edges; floor Top/Sides, More: railing on free edges; void Railing ▾ and swatch; stair Shape ▾, More: turn, landing, going, railing, handrail; column Section ▾; railing Kind ▾ (screen: Pattern ▾), More: glass, the screen's pattern; room its name typed on the bar, Floor/Ceiling; furniture one swatch; shape Makes ▾, More: Lift, Detach; 2+ selected: Mirror ←→, Mirror ↑↓, Join/Break apart as icons. Every More also holds Repeat, Save as part, Add to selection.
+- **Q2 The More card** opens where today's card sits, hugs its content, sections fold showing their values; open while the same object stays selected, closed by deselecting or Esc.
+- **Q3 The facade panel:** More → Edit pattern opens a wider panel on the right (pattern and rules, one section open at a time); the screen railing uses it too; the cell editor unchanged.
+- **Q4 Finishes:** a swatch opens the finish picker at the swatch; the Paint tool stays the brush.
+- **Q5 New handles:** railing height; stair climb (at the top step); roof height above the walls (`baseArrow`, unused today); Stands at on walls and columns; furniture width, depth, height; pitch on shed, hip and butterfly. Stair going and landing stay in More.
+- **Q6 Labels never pile up:** each handle's value beside it; where two would overlap, the farther hides until its handle is hovered.
+- **Q7 The bar's place:** just above the selection on screen, below when there is no room; never over a handle; above the tool bar when the selection fills the view or the window is under 1024 px.
+- **Q8 Tool cards** (a drawing tool, nothing selected) stay on the left, slimmed the same way.
+- **Q9 The top bar:** Edit, Undo, Redo · Orbit, Plan, Elevation, Walk · Cutaway · Display ▾ (Show: Clearances, Dimensions, Image, Sun & wind, Grid; Look and sun; Blur) · View mode, Parts, Hidden · Projects ▾ (with Export, Import, Clear the lot). "Display", because "View" is view mode (V).
+- **Q10 The tool bar:** labels from 1440 px; narrower, icons with key numbers and the name on hover; cards stop above it.
+- **Q11 Motion:** the motion audit's plans 001 (press), 002 (bar and More grow in from the object, 150 ms), 004 (3D respects reduced motion), 005 (toasts), and 003 (Elevation side turns swing about 250 ms instead of cutting).
+- Next: a throwaway prototype of the bar on the window and the wall for the user to try, before any spec.
