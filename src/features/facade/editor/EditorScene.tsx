@@ -1,8 +1,8 @@
 // v36 (SPEC v36 rule 13): the cell editor's 3D view, on its own canvas: the cell's box as edges, a sample of the face,
 // the repeat faded round the cell, and the parts, selected by click and moved, turned and sized with the gizmo.
 import { Edges, OrbitControls, TransformControls } from '@react-three/drei'
-import { Canvas, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { BoxGeometry, Color, DoubleSide, EdgesGeometry, FrontSide, Matrix4, type BufferGeometry, type InstancedMesh, type Mesh } from 'three'
 import { COLOR_POP } from '../../../core/constants'
 import { resolveColor } from '../../../core/finishes'
@@ -10,7 +10,7 @@ import { useHouse } from '../../../core/store'
 import type { CellPart, ColorRef, FacadeCell, FacadePattern } from '../../../core/types'
 import type { CellEditorTarget } from '../editorStore'
 import { editCell, patternAt, setPart, type PartPatch } from './cellEdit'
-import { faceSize, frameCamera, partMatrix, repeatSpots, sheetTexture, unitGeometry } from './editorGeometry'
+import { faceSize, frameCamera, orbit, partMatrix, repeatSpots, sheetTexture, unitGeometry } from './editorGeometry'
 import { GIZMO_LABELS, select, SNAP_MOVE, SNAP_TURN, useEditorView, type Gizmo } from './editorView'
 import { OutlineDraw, OutlineHandles } from './OutlineDraw'
 
@@ -94,12 +94,60 @@ interface PartProps {
   gizmoRef: RefObject<{ axis: string | null } | null>
 }
 
+/** What the editor uses of three-stdlib's TransformControls (its axis is private in the typings). */
+interface GizmoControls {
+  axis: string | null
+  domElement: HTMLElement | null
+  connect: (element: HTMLElement) => void
+  dispose: () => void
+}
+
+/**
+ * drei's gizmo on a part's mesh, let go of when it goes: drei never disposes it (its listeners on the canvas and the
+ * page would stay), and a drag cut short by a Delete or an undo would leave the camera held.
+ */
+function PartGizmo({ mesh, gizmoRef, onRelease }: { mesh: Mesh; gizmoRef: PartProps['gizmoRef']; onRelease: () => void }) {
+  const gizmo = useEditorView((s) => s.gizmo)
+  const snap = useEditorView((s) => s.snap)
+  const get = useThree((s) => s.get)
+  const [controls, setControls] = useState<GizmoControls | null>(null)
+  const hold = useCallback(
+    (one: unknown) => {
+      const held = one as GizmoControls | null
+      gizmoRef.current = held
+      setControls(held)
+    },
+    [gizmoRef],
+  )
+  useEffect(() => {
+    if (!controls) return
+    // Listening again after a cleanup that was not the last (React's strict mode runs effects twice); adding a listener
+    // it already has adds nothing.
+    if (controls.domElement) controls.connect(controls.domElement)
+    return () => {
+      controls.dispose()
+      orbit(get, true)
+    }
+  }, [controls, get])
+  return (
+    <TransformControls
+      ref={hold}
+      object={mesh}
+      mode={gizmo}
+      size={0.8}
+      translationSnap={snap ? SNAP_MOVE : null}
+      rotationSnap={snap ? SNAP_TURN * DEG : null}
+      scaleSnap={snap ? SNAP_MOVE : null}
+      onMouseUp={onRelease}
+    />
+  )
+}
+
 function EditPart({ target, part, index, gizmoRef }: PartProps) {
   const geometry = usePartGeometry(part)
   const selected = useEditorView((s) => s.selected === index)
   const drawing = useEditorView((s) => s.drawing !== null)
   const gizmo = useEditorView((s) => s.gizmo)
-  const snap = useEditorView((s) => s.snap)
   const [mesh, setMesh] = useState<Mesh | null>(null)
   const release = () => {
     if (!mesh) return
@@ -128,21 +176,7 @@ function EditPart({ target, part, index, gizmoRef }: PartProps) {
         {/* Drawn over everything, so a part inside another still shows when selected. */}
         {selected ? <Edges color={COLOR_POP} lineWidth={2} threshold={20} depthTest={false} renderOrder={2} /> : null}
       </mesh>
-      {selected && mesh && !drawing ? (
-        <TransformControls
-          ref={(controls) => {
-            // Its axis (private in its typings) says whether the pointer is on the gizmo.
-            gizmoRef.current = controls as unknown as { axis: string | null } | null
-          }}
-          object={mesh}
-          mode={gizmo}
-          size={0.8}
-          translationSnap={snap ? SNAP_MOVE : null}
-          rotationSnap={snap ? SNAP_TURN * DEG : null}
-          scaleSnap={snap ? SNAP_MOVE : null}
-          onMouseUp={release}
-        />
-      ) : null}
+      {selected && mesh && !drawing ? <PartGizmo mesh={mesh} gizmoRef={gizmoRef} onRelease={release} /> : null}
     </>
   )
 }

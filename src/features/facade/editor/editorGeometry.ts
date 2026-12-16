@@ -1,5 +1,6 @@
 // v36 (SPEC v36 rule 13): what the cell editor draws: each part kind as a unit solid, a part's matrix, and the faded
 // repeat's spots round the cell. Unit solids are 1 × 1 × 1 and centred, scaled by the part's sizes.
+import type { RootState } from '@react-three/fiber'
 import { BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, Euler, ExtrudeGeometry, Matrix4, Quaternion, RepeatWrapping, Shape, Vector3 } from 'three'
 import { FACADE_PATTERN as L } from '../../../core/constants'
 import type { CellPart, CellPartKind, FacadePattern, Vec2 } from '../../../core/types'
@@ -155,4 +156,13 @@ export function sheetTexture(kind: CellPartKind, sx: number, sy: number, holes?:
   texture.wrapS = texture.wrapT = RepeatWrapping
   texture.repeat.set(Math.max(1, sx / pitch), Math.max(1, sy / pitch))
   return texture
+}
+
+/**
+ * Holds the view's camera still (a point or the gizmo dragged) or lets it go. Whatever holds it lets it go when it goes,
+ * a drag cut short by a Delete or an undo included, so the camera is never left stuck.
+ */
+export function orbit(get: () => RootState, on: boolean): void {
+  const controls = get().controls as unknown as { enabled: boolean } | null
+  if (controls) controls.enabled = on
 }

@@ -2,14 +2,15 @@
 // that would cross an edge is refused), the first point or Enter closes it, Esc cancels. Once drawn, the selected
 // prism's outline points show as handles that drag on its front face, one undo step a drag.
 import { Line } from '@react-three/drei'
-import { useThree, type RootState, type ThreeEvent } from '@react-three/fiber'
-import { useMemo, useState } from 'react'
+import { useThree, type ThreeEvent } from '@react-three/fiber'
+import { useEffect, useMemo, useState } from 'react'
 import { Euler, Matrix4, Plane, Quaternion, Vector3 } from 'three'
 import { COLOR_POP } from '../../../core/constants'
 import { useUI } from '../../../core/ui'
 import type { CellPart, FacadeCell, Vec2 } from '../../../core/types'
 import type { CellEditorTarget } from '../editorStore'
 import { editCell, mm, moveOutlinePoint, shownOutline } from './cellEdit'
+import { orbit } from './editorGeometry'
 import { CROSSING, outlineClick, SNAP_MOVE, useEditorView } from './editorView'
 
 const DEG = Math.PI / 180
@@ -71,12 +72,6 @@ export function OutlineDraw({ cell }: { cell: FacadeCell }) {
 /** R3F's event target, which captures the pointer for the object it was pressed on. */
 const captured = (event: ThreeEvent<PointerEvent>) => event.target as unknown as Partial<Pick<Element, 'setPointerCapture' | 'releasePointerCapture'>>
 
-/** Holds the camera still while a point is dragged, and lets it go after. */
-function orbit(get: () => RootState, on: boolean): void {
-  const controls = get().controls as unknown as { enabled: boolean } | null
-  if (controls) controls.enabled = on
-}
-
 /** The prism's frame without its sizes: where its outline points show, on its front face. */
 function frameOf(part: CellPart): Matrix4 {
   return new Matrix4().compose(
@@ -89,6 +84,11 @@ function frameOf(part: CellPart): Matrix4 {
 export function OutlineHandles({ target, part, index }: { target: CellEditorTarget; part: CellPart; index: number }) {
   const get = useThree((s) => s.get)
   const [drag, setDrag] = useState<{ point: number; to: Vec2 } | null>(null)
+  const dragging = drag !== null
+  // The camera is held while a point is dragged; let go also when the handles go mid-drag (a Delete, an undo).
+  useEffect(() => {
+    if (dragging) return () => orbit(get, true)
+  }, [dragging, get])
   const frame = useMemo(() => frameOf(part), [part])
   const shown = shownOutline(part)
   const points = shown.map((p, i) => (drag?.point === i ? drag.to : p))
@@ -111,7 +111,13 @@ export function OutlineHandles({ target, part, index }: { target: CellEditorTarg
     setDrag(null)
     const from = shown[drag.point]
     if (Math.hypot(from.x - drag.to.x, from.z - drag.to.z) < 0.0005) return
-    if (!editCell(target, 'Cell: outline point', (cell) => moveOutlinePoint(cell, index, drag.point, drag.to))) useUI.getState().toast(CROSSING)
+    let refused = false
+    editCell(target, 'Cell: outline point', (cell) => {
+      const moved = moveOutlinePoint(cell, index, drag.point, drag.to)
+      refused = moved === null
+      return moved
+    })
+    if (refused) useUI.getState().toast(CROSSING)
   }
   return (
     <group matrix={frame} matrixAutoUpdate={false}>
