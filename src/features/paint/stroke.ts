@@ -1,7 +1,7 @@
 // The life of one stroke (and the pick-up), as the paint tool drives it: parts are collected while the
 // button is down and painted together when it lets go.
 import { useHouse } from '../../core/store'
-import { paintStroke, type Target } from './brush'
+import { paintStroke, pickedUp, type Target } from './brush'
 import { useBrush } from './brushStore'
 
 /** how far apart, in pixels, a fast drag is sampled so it skips no part */
@@ -36,6 +36,6 @@ export function endStroke(): void {
 
 /** Loads the part's finish and colour into the brush. No commit; Colour only stays as it is. */
 export function pickUp(target: Target | null): void {
-  const finish = target?.finish.read(useHouse.getState().doc)
-  if (target && finish) useBrush.setState({ family: target.finish.family, kind: finish.kind, color: finish.color })
+  const loaded = target && pickedUp(useHouse.getState().doc, target)
+  if (loaded) useBrush.setState(loaded)
 }

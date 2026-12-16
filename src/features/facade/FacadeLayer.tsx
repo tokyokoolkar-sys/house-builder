@@ -14,6 +14,7 @@ import { useLook } from '../../core/look'
 import { surfaceMaterial } from '../finishes/materials'
 import { useWallCutHeight } from '../walls/cutStore'
 import { facadeMembers, type FacadeMember } from './facadeGeometry'
+import { PatternLayer } from './pattern/PatternLayer'
 import { screenMaterial } from './screenMaterial'
 
 const SIDES: Side[] = ['left', 'right']
@@ -89,8 +90,7 @@ function WallFacades({ wall }: { wall: Wall }) {
   const layers = useMemo(
     () => SIDES.flatMap((side) => {
       const layer = wall.facade?.[side]
-      // v36: a pattern layer draws nothing yet (track B).
-      return layer && layer.kind !== 'pattern' ? [{ side, layer, members: facadeMembers(doc, wall, side, cutTop) }] : []
+      return layer ? [{ side, layer, members: facadeMembers(doc, wall, side, cutTop) }] : []
     }),
     [doc, wall, cutTop],
   )
@@ -106,6 +106,10 @@ function WallFacades({ wall }: { wall: Wall }) {
       } : undefined}
     >
       {layers.map(({ side, layer, members }) => {
+        // v36 (SPEC v36 rule 7): a pattern is its copies, drawn on the face.
+        if (layer.kind === 'pattern') {
+          return <PatternLayer key={side} doc={doc} wall={wall} side={side} layer={layer} cutTop={cutTop} pickable={raycast !== noRaycast} userData={pickData({ part: partOf(side) })} />
+        }
         if (members.length === 0) return null
         if (layer.kind !== 'screen') return <Instances key={side} members={members} finish={layer.finish} part={partOf(side)} raycast={raycast} />
         return members.map((member, i) => (

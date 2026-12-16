@@ -23,7 +23,7 @@ import { levelIndex } from '../../core/levels'
 import type { PartName, PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import { lockedIn } from '../../core/visibility'
-import type { ColorRef, HouseDoc, Id, Selection, Vec2, WallFinish } from '../../core/types'
+import type { ColorRef, HouseDoc, Id, Selection, Side, Vec2, WallFinish } from '../../core/types'
 import { slabEdgeFinish } from '../finishes/roomFinishes'
 import { roomPart } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomSelectionAt } from '../rooms/roomFinish'
@@ -47,6 +47,53 @@ export type Target = {
   finish: FinishPart
 } & ({ selection: Selection } | { levelId: Id })
 
+/** The colours of a side's pattern parts, or undefined while that side has no pattern layer. */
+function patternColours(doc: HouseDoc, id: Id, side: Side): ColorRef[] | undefined {
+  const layer = Object.hasOwn(doc.walls, id) ? doc.walls[id].facade?.[side] : undefined
+  return layer?.kind === 'pattern' ? (layer.pattern?.cell.parts ?? []).map((part) => part.material.color) : undefined
+}
+
+/** Parts whose kind is none the brush paints (a pattern's): picking one up takes only its colour. */
+const colourOnlyParts = new WeakSet<FinishPart>()
+
+/**
+ * v36 (SPEC v36 rule 8): a pattern layer is painted as a frame is, all at once: the brush's colour goes to every part's
+ * material (each keeps its kind: no finish kind is a part material's), in the stroke's one commit. It reads as its
+ * first part's colour, and while its parts differ any colour is a change. A layer with no parts has nothing to paint.
+ * Picked up, it gives its colour and leaves the brush's kind.
+ */
+const patternSidePart = (id: Id, side: Side): FinishPart => {
+  const part: FinishPart = {
+  title: 'Facade',
+  family: 'trim',
+  kinds: [],
+  read: (doc) => {
+    const colours = patternColours(doc, id, side)
+    return colours?.length ? { kind: 'pattern', color: colours[0] } : undefined
+  },
+  write: (draft, finish) => {
+    for (const one of draft.walls[id]?.facade?.[side]?.pattern?.cell.parts ?? []) one.material.color = finish.color
+  },
+  unset: (doc) => new Set(patternColours(doc, id, side)).size > 1,
+  }
+  colourOnlyParts.add(part)
+  return part
+}
+
+/**
+ * What picking a part up loads into the brush: its finish's family, kind and colour; only its colour for a part whose
+ * kind is none the brush paints (a pattern layer's). Null when it has no finish.
+ */
+export function pickedUp(doc: HouseDoc, target: Target): Pick<Brush, 'color'> | Pick<Brush, 'family' | 'kind' | 'color'> | null {
+  const finish = target.finish.read(doc)
+  if (!finish) return null
+  return colourOnlyParts.has(target.finish) ? { color: finish.color } : { family: target.finish.family, kind: finish.kind, color: finish.color }
+}
+
+/** A side's facade layer: a pattern's parts, or an old kind's finish. */
+const facadePart = (doc: HouseDoc, id: Id, side: Side): FinishPart =>
+  doc.walls[id]?.facade?.[side]?.kind === 'pattern' ? patternSidePart(id, side) : facadeSidePart(id, side)
+
 function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): FinishPart | null {
   const { kind, id } = selection
   switch (kind) {
@@ -54,8 +101,8 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
       if (part === 'sideA') return wallSidePart(id, 'left')
       if (part === 'sideB') return wallSidePart(id, 'right')
       if (part === 'bandA') return wallBandPart(id, 'left')
-      if (part === 'facadeA') return facadeSidePart(id, 'left')
-      if (part === 'facadeB') return facadeSidePart(id, 'right')
+      if (part === 'facadeA') return facadePart(doc, id, 'left')
+      if (part === 'facadeB') return facadePart(doc, id, 'right')
       return part === 'bandB' ? wallBandPart(id, 'right') : null
     case 'opening':
       if (part === 'door') return openingLeafPart(id)

@@ -1,4 +1,5 @@
-// v36 phase A (SPEC v36): a pattern facade and a screen railing are data only, drawn and walked by later tracks.
+// v36 phase A (SPEC v36): a screen railing is data only, drawn and walked by a later track. A pattern facade's members
+// stay empty: track B draws and walks it as copies instead (pattern/PatternFace, patternLayer.test.tsx).
 import type { ReactNode } from 'react'
 import { Mesh } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +13,7 @@ import { railingBoxes, railingWalls } from '../railings/railingGeometry'
 import { docWith } from '../walls/testDocs'
 import { mountScene } from '../walls/testRig'
 import { FacadeLayer } from './FacadeLayer'
-import { facadeMembers, facadeWalkerBoxes } from './facadeGeometry'
+import { facadeMembers } from './facadeGeometry'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
 
@@ -29,12 +30,17 @@ function house(): HouseDoc {
 }
 /** The same house with neither. */
 const bare = (): HouseDoc => docWith({ w: [0, 0, 4, 0] })
+/** The bare house with only the screen railing. */
+function screened(): HouseDoc {
+  const doc = bare()
+  doc.railings.r = screen
+  return doc
+}
 
-describe('a pattern facade and a screen are not drawn or walked yet', () => {
-  it('a pattern gives no members and no walker boxes', () => {
+describe('a screen is not drawn or walked yet', () => {
+  it('a pattern gives no members (it is drawn as copies)', () => {
     const doc = house()
     expect(facadeMembers(doc, doc.walls.w, 'left')).toEqual([])
-    expect(facadeWalkerBoxes(doc, doc.walls.w, 'right')).toEqual([])
   })
 
   it('a screen has no boxes and no walls for the walker', () => {
@@ -42,8 +48,8 @@ describe('a pattern facade and a screen are not drawn or walked yet', () => {
     expect(railingWalls(screen.nodes, 'screen')).toEqual([])
   })
 
-  it('the walker meets nothing more for them', () => {
-    expect(meetings(house()).blockers.length).toBe(meetings(bare()).blockers.length)
+  it('the walker meets nothing more for it', () => {
+    expect(meetings(screened()).blockers.length).toBe(meetings(bare()).blockers.length)
   })
 })
 
@@ -59,9 +65,8 @@ describe('as drawn', () => {
     return count
   }
 
-  it('a wall with a pattern on both faces adds no meshes, where boards do', async () => {
+  it('boards add meshes', async () => {
     const none = await meshesOf(bare(), <FacadeLayer />)
-    expect(await meshesOf(house(), <FacadeLayer />)).toBe(none)
     const boarded = bare()
     boarded.walls.w.facade = { left: { ...pattern, kind: 'boards', pattern: undefined } }
     expect(await meshesOf(boarded, <FacadeLayer />)).toBeGreaterThan(none)
