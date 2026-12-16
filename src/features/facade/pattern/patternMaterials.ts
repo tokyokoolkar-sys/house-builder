@@ -1,11 +1,13 @@
 // v36 (SPEC v36 rules 7, 8 and 15): what a cell part is drawn with, per look. Brick, concrete and painted wear the wall
 // finishes of today (their drawn patterns, switching with the look in place, as the facade layer's trim does);
-// terracotta, corten, aluminium, timber and GRC are flat colours for now (their drawn finishes come later, here only);
-// glass is the look's glass: New glass in New (not traced: it carries no unit data), Classic's own otherwise.
+// terracotta, corten, aluminium, timber and GRC wear their own drawn finishes (patternFinishes), the same map in both
+// looks, with New's normal map in New as the wall finishes have; glass is the look's glass: New glass in New (not
+// traced: it carries no unit data), Classic's own otherwise.
 //
 // Every material is made in white: a part's colour, shaded by its copy, is the instance colour (or a cut copy's vertex
 // colour), which the material's colour multiplies. So one material serves every colour of a kind, and the drawn
-// finish's headroom is kept (surfaceMaterial raises its white as it would raise any colour).
+// finish's headroom is kept (surfaceMaterial raises its white as it would raise any colour; a drawn finish's white is
+// raised by its map's mean, so the map averages to the colour chosen).
 import { Color, MeshStandardMaterial, type DataTexture, type Material, type Texture, type Vector2 } from 'three'
 import { DEFAULT_GLASS } from '../../../core/constants'
 import { resolveColor } from '../../../core/finishes'
@@ -14,6 +16,7 @@ import type { CellPart, ColorRef, FacadeMaterial, FacadeMaterialKind } from '../
 import { surfaceMaterial } from '../../finishes/materials'
 import { siteGlass } from '../../glass/glassMaterial'
 import { HeldCache } from './heldCache'
+import { finishMap, finishMean, finishNormal, isDrawnKind, type DrawnKind } from './patternFinishes'
 import { holdPatternTexture, holesTexture, meshTexture, openBin, type HoleShape } from './patternTextures'
 
 const WHITE = '#ffffff'
@@ -22,8 +25,8 @@ const WHITE_LINEAR = new Color(1, 1, 1)
 /** The wall finish kind each finish-wearing material reuses. */
 const FINISHED: Partial<Record<FacadeMaterialKind, string>> = { brick: 'brick', concrete: 'concrete', painted: 'plaster' }
 
-/** roughness, metalness of the flat kinds (lower metalness than true metal, as the trim's: Classic has no environment) */
-export const FLAT: Partial<Record<FacadeMaterialKind, readonly [number, number]>> = {
+/** roughness, metalness of the drawn kinds (lower metalness than true metal, as the trim's: Classic has no environment) */
+export const FLAT: Readonly<Record<DrawnKind, readonly [number, number]>> = {
   terracotta: [0.8, 0],
   corten: [0.75, 0.25],
   aluminium: [0.4, 0.35],
@@ -46,20 +49,31 @@ export function sheetOf(part: CellPart, open: number | null): Sheet | null {
 
 const sheetKey = (sheet: Sheet | null | undefined) => (!sheet ? '' : sheet.kind === 'mesh' ? 'mesh' : `${sheet.shape}:${sheet.pitch}:${sheet.open}`)
 
-const flats = new Map<FacadeMaterialKind, MeshStandardMaterial>()
+const drawn = new Map<string, MeshStandardMaterial>()
+
+/**
+ * A drawn kind's shared material in a look: its map (the same in both looks) and, in New, its normal map; white raised
+ * by the map's mean, so the colour multiplying it reads as chosen. Roughness and metalness are FLAT's in both looks.
+ */
+function drawnMaterial(kind: DrawnKind, look: Look): MeshStandardMaterial {
+  const key = `${kind}|${look}`
+  let material = drawn.get(key)
+  if (!material) {
+    const [roughness, metalness] = FLAT[kind]
+    material = new MeshStandardMaterial({ color: WHITE, map: finishMap(kind), roughness, metalness })
+    material.color.multiplyScalar(1 / finishMean(kind))
+    if (look === 'new') material.normalMap = finishNormal(kind)
+    drawn.set(key, material)
+  }
+  return material
+}
 
 /** The shared material of a kind in this look, in white. */
 function baseMaterial(kind: FacadeMaterialKind, look: Look): Material {
   const finished = FINISHED[kind]
   if (finished) return surfaceMaterial('wall', { kind: finished, color: WHITE })
-  if (kind === 'glass') return siteGlass(CLASSIC_GLASS, DEFAULT_GLASS, look)
-  let flat = flats.get(kind)
-  if (!flat) {
-    const [roughness, metalness] = FLAT[kind] ?? [0.9, 0]
-    flat = new MeshStandardMaterial({ color: WHITE, roughness, metalness })
-    flats.set(kind, flat)
-  }
-  return flat
+  if (isDrawnKind(kind)) return drawnMaterial(kind, look)
+  return siteGlass(CLASSIC_GLASS, DEFAULT_GLASS, look)
 }
 
 /** How many sheet and cut-copy materials are kept beyond those a mounted mesh holds (each hole pitch is a key). */

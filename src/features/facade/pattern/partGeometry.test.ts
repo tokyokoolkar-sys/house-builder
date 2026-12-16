@@ -1,8 +1,9 @@
 import { Matrix4, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadManifold, solidInfo } from '../../../core/csg'
-import type { CellPart } from '../../../core/types'
-import { BRICK_UV, CYLINDER_SIDES, copyMatrix, holdPartGeometry, PART_GEOMETRY_MAX, partGeometry, partGeometryCount, partKey, partMatrix, SOLID_UV } from './partGeometry'
+import type { CellPart, FacadeMaterial } from '../../../core/types'
+import { cutPiece } from './cutCopies'
+import { BRICK_UV, CYLINDER_SIDES, copyMatrix, holdPartGeometry, PART_GEOMETRY_MAX, partGeometry, partGeometryCount, partKey, partMatrix, SOLID_UV, uvModeOf } from './partGeometry'
 import { copy, part } from './patternTestKit'
 
 beforeAll(async () => {
@@ -57,6 +58,61 @@ describe('part geometry (SPEC v36 rule 7)', () => {
     expect(Math.min(...uvs)).toBeCloseTo(0, 6)
     const brick = uvsOf(part({ material: { kind: 'brick', color: '#b5603c' } }))
     for (let i = 0; i < brick.length; i += 2) expect([brick[i], brick[i + 1]]).toEqual([expect.closeTo(BRICK_UV[0], 6), expect.closeTo(BRICK_UV[1], 6)])
+  })
+
+  it('timber’s grain runs along the part’s longest side: u is metres along it on every face that has it (SPEC v36 rule 15)', () => {
+    const timber: FacadeMaterial = { kind: 'timber', color: '#a0703c' }
+    expect(uvModeOf(part({ material: timber }))).toBe('grain')
+    expect(uvModeOf(part({ kind: 'panel', material: timber }))).toBe('sheet')
+    expect(uvModeOf(part({ material: { kind: 'corten', color: '#8a4a2a' } }))).toBe('metres')
+    // A slat along x, a fin up y, a blade out along z: on each face holding the long side, u spans it and v the other side.
+    for (const [size, long] of [[[2, 0.05, 0.1], 0], [[0.05, 3, 0.2], 1], [[0.1, 0.05, 1.5], 2]] as const) {
+      const [sx, sy, sz] = size
+      const geometry = partGeometry(part({ sx, sy, sz, material: timber }))
+      const position = geometry.getAttribute('position')
+      const uv = geometry.getAttribute('uv')
+      const normal = geometry.getAttribute('normal')
+      for (let t = 0; t < position.count / 3; t++) {
+        const n = [normal.getX(3 * t), normal.getY(3 * t), normal.getZ(3 * t)].map(Math.abs)
+        const across = n.indexOf(Math.max(...n))
+        if (across === long) continue // the end grain
+        const other = [0, 1, 2].find((axis) => axis !== long && axis !== across)!
+        for (let i = 3 * t; i < 3 * t + 3; i++) {
+          const metres = [position.getX(i) + 0.5, position.getY(i) + 0.5, position.getZ(i) + 0.5].map((p, axis) => p * size[axis])
+          expect([uv.getX(i), uv.getY(i)]).toEqual([expect.closeTo(metres[long], 6), expect.closeTo(metres[other], 6)])
+        }
+      }
+    }
+    // The same slat as concrete keeps today's coordinates.
+    expect(uvsOf(part({ sx: 0.05, sy: 3, sz: 0.2 }))).not.toEqual(uvsOf(part({ sx: 0.05, sy: 3, sz: 0.2, material: timber })))
+  })
+
+  it('a cut timber copy keeps its whole faces’ grain coordinates, so it reads as its whole copies do', () => {
+    const fin = part({ sx: 0.05, sy: 2, sz: 0.2, material: { kind: 'timber', color: '#a0703c' } })
+    const placement = partMatrix(fin, new Matrix4().makeTranslation(1, 1, 0))
+    // An opening's clear rectangle takes the fin's top half.
+    const piece = cutPiece(fin, placement, { shown: { x0: -10, y0: -10, x1: 10, y1: 10 }, clears: [{ x0: 0, y0: 1, x1: 2, y1: 3 }] })!
+    const whole = partGeometry(fin)
+    const wholeUv = whole.getAttribute('uv')
+    // A corner of a face: where it is (placed) and which way its face looks (the placement only moves and sizes).
+    const cornerKey = (p: Vector3, n: Vector3) => [...p.toArray().map((v) => v.toFixed(4)), ...n.toArray().map((v) => Math.round(v))].join(',')
+    const corners = new Map<string, [number, number]>()
+    const [wholePosition, wholeNormal] = [whole.getAttribute('position'), whole.getAttribute('normal')]
+    for (let i = 0; i < wholePosition.count; i++) {
+      const placed = at(placement, wholePosition.getX(i), wholePosition.getY(i), wholePosition.getZ(i))
+      corners.set(cornerKey(placed, new Vector3().fromBufferAttribute(wholeNormal, i)), [wholeUv.getX(i), wholeUv.getY(i)])
+    }
+    // Every corner of the piece's bottom (uncut) half that is a corner of the whole fin's face keeps its coordinates.
+    const [position, normal, uv] = [piece.getAttribute('position'), piece.getAttribute('normal'), piece.getAttribute('uv')]
+    let kept = 0
+    for (let i = 0; i < position.count; i++) {
+      const key = cornerKey(new Vector3().fromBufferAttribute(position, i), new Vector3().fromBufferAttribute(normal, i))
+      const [u, v] = corners.get(key) ?? []
+      if (u === undefined || position.getY(i) > 0.5) continue
+      expect([uv.getX(i), uv.getY(i)]).toEqual([expect.closeTo(u, 5), expect.closeTo(v!, 5)])
+      kept++
+    }
+    expect(kept).toBeGreaterThan(0)
   })
 
   it('keeps at most PART_GEOMETRY_MAX geometries nobody holds, never disposing a held one', () => {

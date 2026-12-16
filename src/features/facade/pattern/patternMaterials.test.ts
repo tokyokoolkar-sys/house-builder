@@ -2,10 +2,12 @@ import { Color, MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector2 } f
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_GLASS } from '../../../core/constants'
 import type { ColorRef, FacadeMaterialKind } from '../../../core/types'
+import { textureMean } from '../../../scene/gi/albedo'
 import { surfaceMaterial } from '../../finishes/materials'
 import { glassMaterial } from '../../glass/glassMaterial'
 import { part } from './patternTestKit'
 import { FLAT, followBase, holdPatternMaterial, PATTERN_MATERIAL_MAX, patternMaterial, patternMaterialCount, shadedColor, sheetOf } from './patternMaterials'
+import { DRAWN_KINDS, finishMap, finishMean, finishNormal } from './patternFinishes'
 import { holesTexture, meshTexture, PATTERN_TEXTURE_MAX, patternTextureCount } from './patternTextures'
 
 const of = (kind: FacadeMaterialKind, color: ColorRef = '#123456') => ({ kind, color })
@@ -18,15 +20,115 @@ describe('a part’s material (SPEC v36 rules 7 and 15)', () => {
     expect(patternMaterial(of('painted'), 'new')).toBe(surfaceMaterial('wall', { kind: 'plaster', color: '#ffffff' }))
   })
 
-  it('the other solids are flat white colours with their own roughness and metalness, one per kind', () => {
-    for (const kind of ['terracotta', 'corten', 'aluminium', 'timber', 'grc'] as const) {
+  it('the other solids wear their drawn finishes, the same map in both looks, New’s normal map in New, one per kind and look', () => {
+    for (const kind of DRAWN_KINDS) {
       const material = patternMaterial(of(kind), 'new') as MeshStandardMaterial
-      expect(material).toBeInstanceOf(MeshStandardMaterial)
-      expect([material.roughness, material.metalness]).toEqual(FLAT[kind])
-      expect(rgb(material.color)).toEqual([1, 1, 1])
-      expect(material.map).toBeNull()
-      expect(patternMaterial(of(kind, '#ff0000'), 'classic')).toBe(material)
+      const classic = patternMaterial(of(kind), 'classic') as MeshStandardMaterial
+      for (const m of [material, classic]) {
+        expect(m).toBeInstanceOf(MeshStandardMaterial)
+        expect([m.roughness, m.metalness]).toEqual(FLAT[kind])
+        expect(m.map).toBe(finishMap(kind))
+        expect(m.vertexColors).toBe(false)
+      }
+      expect(material.normalMap).toBe(finishNormal(kind))
+      expect(classic.normalMap).toBeNull()
+      expect(patternMaterial(of(kind, '#ff0000'), 'new')).toBe(material)
+      expect(patternMaterial(of(kind, '#ff0000'), 'classic')).toBe(classic)
+      expect(classic).not.toBe(material)
     }
+  })
+
+  it('a drawn finish is made in white raised by its map’s mean: a chosen colour reads as chosen, to bounced light too', () => {
+    for (const kind of DRAWN_KINDS) {
+      for (const look of ['new', 'classic'] as const) {
+        const material = patternMaterial(of(kind), look) as MeshStandardMaterial
+        const [r, g, b] = material.color.toArray()
+        expect(r).toBeCloseTo(1 / finishMean(kind), 9)
+        expect([g, b]).toEqual([r, r])
+        // What bounced light reads (colour × the map's mean), at once: white, so an instance colour multiplies to itself.
+        const mean = textureMean(material.map!)!
+        expect(mean.map((m) => m * r)).toEqual([expect.closeTo(1, 9), expect.closeTo(1, 9), expect.closeTo(1, 9)])
+      }
+    }
+  })
+
+  it('a cut copy and a sheet of a drawn kind keep its map, and follow it', () => {
+    for (const kind of DRAWN_KINDS) {
+      const base = patternMaterial(of(kind), 'new') as MeshStandardMaterial
+      const cut = patternMaterial(of(kind), 'new', { vertexColors: true }) as MeshStandardMaterial
+      expect(cut).not.toBe(base)
+      expect(cut.vertexColors).toBe(true)
+      expect([cut.map, cut.normalMap, cut.color.getHex()]).toEqual([base.map, base.normalMap, base.color.getHex()])
+      const woven = patternMaterial(of(kind), 'classic', { sheet: { kind: 'mesh' } }) as MeshStandardMaterial
+      expect([woven.map, woven.normalMap, woven.alphaMap, woven.alphaTest]).toEqual([finishMap(kind), null, meshTexture(), 0.5])
+    }
+    const base = patternMaterial(of('timber'), 'new') as MeshStandardMaterial
+    const cut = patternMaterial(of('timber'), 'new', { vertexColors: true }) as MeshStandardMaterial
+    const map = base.map
+    try {
+      base.map = new Texture()
+      followBase(cut)
+      expect(cut.map).toBe(base.map)
+      expect(cut.vertexColors).toBe(true)
+    } finally {
+      base.map = map
+      followBase(cut)
+    }
+    expect(cut.map).toBe(finishMap('timber'))
+  })
+
+  it('brick, concrete, painted, glass and their sheets and cut copies are as before the drawn finishes came (SPEC v36 rule 15)', () => {
+    // Recorded from these materials before the drawn finishes: type, colour, roughness, metalness, whether there is a
+    // map, a normal map and an alpha map, alpha test, vertex colours, opacity, transparent.
+    const sheet = sheetOf(part({ kind: 'panel', holes: { shape: 'round', pitch: 0.04, open: 0.3 } }), null)!
+    const options = { '{}': {}, '{"vertexColors":true': { vertexColors: true }, '{"sheet":{"kind":"ho': { sheet }, '{"sheet":{"kind":"me': { sheet: { kind: 'mesh' as const } } }
+    const now: Record<string, string> = {}
+    for (const look of ['new', 'classic'] as const) {
+      for (const kind of ['brick', 'concrete', 'painted', 'glass'] as const) {
+        for (const [name, option] of Object.entries(options)) {
+          const m = patternMaterial(of(kind), look, option) as MeshStandardMaterial & { alphaMap: Texture | null }
+          const fields = [m.type.replace('Material', ''), m.color.toArray().map((v) => +v.toFixed(6)).join(' '), m.roughness, m.metalness]
+          now[[look, kind, name].join('|')] = [...fields, +!!m.map, +!!m.normalMap, +!!m.alphaMap, m.alphaTest, +m.vertexColors, m.opacity, +m.transparent].join(',')
+          // The very maps: the wall finish's for brick and concrete, the sheet's holes or weave.
+          if (kind === 'brick' || kind === 'concrete') expect(m.map).toBe(surfaceMaterial('wall', { kind, color: '#ffffff' }).map)
+          if ('sheet' in option) expect(m.alphaMap).toBe(option.sheet.kind === 'mesh' ? meshTexture() : holesTexture('round', 0.04, 0.3))
+        }
+      }
+    }
+    expect(now).toEqual({
+    "new|brick|{}": "MeshStandard,1 1 1,0.95,0,1,0,0,0,0,1,0",
+    "new|brick|{\"vertexColors\":true": "MeshStandard,1 1 1,0.95,0,1,0,0,0,1,1,0",
+    "new|brick|{\"sheet\":{\"kind\":\"ho": "MeshStandard,1 1 1,0.95,0,1,0,1,0.5,0,1,0",
+    "new|brick|{\"sheet\":{\"kind\":\"me": "MeshStandard,1 1 1,0.95,0,1,0,1,0.5,0,1,0",
+    "new|concrete|{}": "MeshStandard,1 1 1,0.93,0,1,0,0,0,0,1,0",
+    "new|concrete|{\"vertexColors\":true": "MeshStandard,1 1 1,0.93,0,1,0,0,0,1,1,0",
+    "new|concrete|{\"sheet\":{\"kind\":\"ho": "MeshStandard,1 1 1,0.93,0,1,0,1,0.5,0,1,0",
+    "new|concrete|{\"sheet\":{\"kind\":\"me": "MeshStandard,1 1 1,0.93,0,1,0,1,0.5,0,1,0",
+    "new|painted|{}": "MeshStandard,1 1 1,0.92,0,0,0,0,0,0,1,0",
+    "new|painted|{\"vertexColors\":true": "MeshStandard,1 1 1,0.92,0,0,0,0,0,1,1,0",
+    "new|painted|{\"sheet\":{\"kind\":\"ho": "MeshStandard,1 1 1,0.92,0,0,0,1,0.5,0,1,0",
+    "new|painted|{\"sheet\":{\"kind\":\"me": "MeshStandard,1 1 1,0.92,0,0,0,1,0.5,0,1,0",
+    "new|glass|{}": "MeshPhysical,0.806952 0.887923 0.904661,0.05,0,0,0,0,0,0,0.18,1",
+    "new|glass|{\"vertexColors\":true": "MeshPhysical,0.806952 0.887923 0.904661,0.05,0,0,0,0,0,1,0.18,1",
+    "new|glass|{\"sheet\":{\"kind\":\"ho": "MeshPhysical,0.806952 0.887923 0.904661,0.05,0,0,0,1,0.5,0,0.18,1",
+    "new|glass|{\"sheet\":{\"kind\":\"me": "MeshPhysical,0.806952 0.887923 0.904661,0.05,0,0,0,1,0.5,0,0.18,1",
+    "classic|brick|{}": "MeshStandard,1 1 1,0.95,0,1,0,0,0,0,1,0",
+    "classic|brick|{\"vertexColors\":true": "MeshStandard,1 1 1,0.95,0,1,0,0,0,1,1,0",
+    "classic|brick|{\"sheet\":{\"kind\":\"ho": "MeshStandard,1 1 1,0.95,0,1,0,1,0.5,0,1,0",
+    "classic|brick|{\"sheet\":{\"kind\":\"me": "MeshStandard,1 1 1,0.95,0,1,0,1,0.5,0,1,0",
+    "classic|concrete|{}": "MeshStandard,1 1 1,0.93,0,1,0,0,0,0,1,0",
+    "classic|concrete|{\"vertexColors\":true": "MeshStandard,1 1 1,0.93,0,1,0,0,0,1,1,0",
+    "classic|concrete|{\"sheet\":{\"kind\":\"ho": "MeshStandard,1 1 1,0.93,0,1,0,1,0.5,0,1,0",
+    "classic|concrete|{\"sheet\":{\"kind\":\"me": "MeshStandard,1 1 1,0.93,0,1,0,1,0.5,0,1,0",
+    "classic|painted|{}": "MeshStandard,1 1 1,0.92,0,0,0,0,0,0,1,0",
+    "classic|painted|{\"vertexColors\":true": "MeshStandard,1 1 1,0.92,0,0,0,0,0,1,1,0",
+    "classic|painted|{\"sheet\":{\"kind\":\"ho": "MeshStandard,1 1 1,0.92,0,0,0,1,0.5,0,1,0",
+    "classic|painted|{\"sheet\":{\"kind\":\"me": "MeshStandard,1 1 1,0.92,0,0,0,1,0.5,0,1,0",
+    "classic|glass|{}": "MeshStandard,0.62396 0.791298 0.863157,0.85,0,0,0,0,0,0,0.35,1",
+    "classic|glass|{\"vertexColors\":true": "MeshStandard,0.62396 0.791298 0.863157,0.85,0,0,0,0,0,1,0.35,1",
+    "classic|glass|{\"sheet\":{\"kind\":\"ho": "MeshStandard,0.62396 0.791298 0.863157,0.85,0,0,0,1,0.5,0,0.35,1",
+    "classic|glass|{\"sheet\":{\"kind\":\"me": "MeshStandard,0.62396 0.791298 0.863157,0.85,0,0,0,1,0.5,0,0.35,1"
+  })
   })
 
   it('glass is New glass in New, Classic’s own in Classic', () => {
