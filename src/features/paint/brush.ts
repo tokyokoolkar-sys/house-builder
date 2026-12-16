@@ -53,12 +53,17 @@ function patternColours(doc: HouseDoc, id: Id, side: Side): ColorRef[] | undefin
   return layer?.kind === 'pattern' ? (layer.pattern?.cell.parts ?? []).map((part) => part.material.color) : undefined
 }
 
+/** Parts whose kind is none the brush paints (a pattern's): picking one up takes only its colour. */
+const colourOnlyParts = new WeakSet<FinishPart>()
+
 /**
  * v36 (SPEC v36 rule 8): a pattern layer is painted as a frame is, all at once: the brush's colour goes to every part's
  * material (each keeps its kind: no finish kind is a part material's), in the stroke's one commit. It reads as its
  * first part's colour, and while its parts differ any colour is a change. A layer with no parts has nothing to paint.
+ * Picked up, it gives its colour and leaves the brush's kind.
  */
-const patternSidePart = (id: Id, side: Side): FinishPart => ({
+const patternSidePart = (id: Id, side: Side): FinishPart => {
+  const part: FinishPart = {
   title: 'Facade',
   family: 'trim',
   kinds: [],
@@ -67,10 +72,23 @@ const patternSidePart = (id: Id, side: Side): FinishPart => ({
     return colours?.length ? { kind: 'pattern', color: colours[0] } : undefined
   },
   write: (draft, finish) => {
-    for (const part of draft.walls[id]?.facade?.[side]?.pattern?.cell.parts ?? []) part.material.color = finish.color
+    for (const one of draft.walls[id]?.facade?.[side]?.pattern?.cell.parts ?? []) one.material.color = finish.color
   },
   unset: (doc) => new Set(patternColours(doc, id, side)).size > 1,
-})
+  }
+  colourOnlyParts.add(part)
+  return part
+}
+
+/**
+ * What picking a part up loads into the brush: its finish's family, kind and colour; only its colour for a part whose
+ * kind is none the brush paints (a pattern layer's). Null when it has no finish.
+ */
+export function pickedUp(doc: HouseDoc, target: Target): Pick<Brush, 'color'> | Pick<Brush, 'family' | 'kind' | 'color'> | null {
+  const finish = target.finish.read(doc)
+  if (!finish) return null
+  return colourOnlyParts.has(target.finish) ? { color: finish.color } : { family: target.finish.family, kind: finish.kind, color: finish.color }
+}
 
 /** A side's facade layer: a pattern's parts, or an old kind's finish. */
 const facadePart = (doc: HouseDoc, id: Id, side: Side): FinishPart =>

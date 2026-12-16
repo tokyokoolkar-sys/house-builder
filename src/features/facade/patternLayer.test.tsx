@@ -9,6 +9,8 @@ import type { Facade, HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { meetings } from '../../scene/walk/meets'
 import { paintStroke, partLabel, targetAt, type Brush } from '../paint/brush'
+import { useBrush } from '../paint/brushStore'
+import { pickUp } from '../paint/stroke'
 import { addOpening, docWith } from '../walls/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
 import { FacadeLayer } from './FacadeLayer'
@@ -197,6 +199,14 @@ describe('the brush on a pattern layer (SPEC v36 rule 8)', () => {
     expect(useHouse.getState().past.length).toBe(steps + 1)
     paintStroke([target], { ...brush, color: '#b5603c' })
     expect(useHouse.getState().past.length).toBe(steps + 1)
+  })
+
+  it('picked up, gives its first part’s colour and keeps the brush’s kind', () => {
+    useBrush.setState({ family: 'wall', kind: 'brick', color: 'sage', colourOnly: false, stroke: [] })
+    const target = targetAt(useHouse.getState().doc, { selection: { kind: 'wall', id: 'w' } }, 'facadeA', { x: 1, z: 0 })!
+    pickUp(target)
+    expect(useBrush.getState()).toMatchObject({ family: 'wall', kind: 'brick', color: '#b5603c' })
+    expect(useHouse.getState().past).toHaveLength(0)
   })
 
   it('a layer with no parts has nothing to paint', () => {
