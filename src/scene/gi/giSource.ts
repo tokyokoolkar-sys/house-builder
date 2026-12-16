@@ -1,8 +1,9 @@
 // v29 DDGI (SPEC v29 rule 4): what the probes' rays see. Every visible opaque mesh that casts or takes a shadow, the
 // site ground included: floors and ceilings that cast none still stop light and colour the bounce. Glass, ghosts,
 // overlays, tool lines and the sky are left out.
-import { MeshPhysicalMaterial, type BufferGeometry, type Material, type Mesh, type Object3D } from 'three'
+import { MeshPhysicalMaterial, type BufferGeometry, type Color, type Material, type Mesh, type Object3D, type Texture, type Vector2 } from 'three'
 import { glassInfo } from '../../features/glass/glassMaterial'
+import type { TextureLayers } from './glass/contract'
 
 const trianglesOf = (geometry: BufferGeometry) =>
   Math.floor((geometry.index ? geometry.index.count : (geometry.attributes.position?.count ?? 0)) / 3)
@@ -140,9 +141,64 @@ function mixString(hash: number, text: string): number {
   return hash
 }
 
+function mixFloat(hash: number, value: number): number {
+  floatWords[0] = value
+  return mix(hash, floatBits[0])
+}
+
+type InstanceData = { version: number; array: ArrayLike<number> & ArrayBufferView }
+type Instanced = Mesh & { isInstancedMesh?: boolean; instanceMatrix?: InstanceData; instanceColor?: InstanceData | null }
+
+/** each instance attribute's content hash, and the version it was taken at */
+const contents = new WeakMap<InstanceData, { version: number; hash: number }>()
+
+/**
+ * v36: a hash of an instance attribute's data (FNV-1a over its words), taken again only when its version moved since
+ * it was last taken. The version alone is not enough: the repeat copies and the roof beams set the same matrices
+ * again, and mark them for upload, on every commit; hashing what they hold keeps an unrelated commit from reading as
+ * an edit. It costs a pass over the data (about 0.3 ms for 20 000 copies' matrices and colours), and only for a
+ * version that moved.
+ */
+function contentOf(data: InstanceData): number {
+  const seen = contents.get(data)
+  if (seen && seen.version === data.version) return seen.hash
+  const array = data.array
+  let hash = 2166136261
+  if (array.byteLength === array.length * 4) {
+    const words = new Uint32Array(array.buffer, array.byteOffset, array.byteLength / 4)
+    for (let i = 0; i < words.length; i++) hash = Math.imul(hash ^ words[i], 16777619)
+  } else {
+    for (let i = 0; i < array.length; i++) hash = mixFloat(hash, array[i])
+  }
+  hash >>>= 0
+  contents.set(data, { version: data.version, hash })
+  return hash
+}
+
+/**
+ * v36: an instanced mesh's per-instance data as content hashes: its matrices', and its colours' or none; empty for
+ * any other mesh. The part of meshSignature and of the DDGI system's per-mesh key that sees an edit keeping the count.
+ */
+export function instanceContent(mesh: Mesh): string {
+  const instanced = mesh as Instanced
+  if (!instanced.isInstancedMesh) return ''
+  const matrices = instanced.instanceMatrix ? contentOf(instanced.instanceMatrix) : 0
+  return `${matrices}/${instanced.instanceColor ? contentOf(instanced.instanceColor) : '-'}`
+}
+
+/** v36: instanceContent mixed in (no colours is not a hash of 0); a mesh that is not instanced mixes a 0. */
+function mixInstances(hash: number, mesh: Mesh): number {
+  const instanced = mesh as Instanced
+  if (!instanced.isInstancedMesh) return mix(hash, 0)
+  hash = mix(mix(hash, 1), instanced.instanceMatrix ? contentOf(instanced.instanceMatrix) : 0)
+  return instanced.instanceColor ? mix(mix(hash, 1), contentOf(instanced.instanceColor)) : mix(hash, 0)
+}
+
 /**
  * A cheap fingerprint of what the rays see: each mesh and its geometry (uuid), the versions of its geometry's position
- * and index data, and its world matrix. Any change means the BVH no longer matches the scene. Building a BVH does not
+ * and index data, its world matrix and (v36, SPEC v36 rule 9 b) a hash of an instanced mesh's instance matrices and
+ * colours (instanceContent), so an edit that keeps the count (a facade's copies moved or shaded in place) is seen and
+ * the same matrices set again are not. Any change means the BVH no longer matches the scene. Building a BVH does not
  * change it: three-mesh-bvh reorders an index in place without bumping its version, and gives an unindexed geometry a
  * new index at version 0, which reads as no index did (see the test).
  */
@@ -154,10 +210,94 @@ export function meshSignature(meshes: Mesh[]): string {
     hash = mix(hash, versionOf(mesh.geometry.attributes.position))
     hash = mix(hash, versionOf(mesh.geometry.index))
     hash = mix(hash, (mesh as Mesh & { count?: number }).count ?? 1)
-    for (const element of mesh.matrixWorld.elements) {
-      floatWords[0] = element
-      hash = mix(hash, floatBits[0])
-    }
+    hash = mixInstances(hash, mesh)
+    for (const element of mesh.matrixWorld.elements) hash = mixFloat(hash, element)
   }
   return `${meshes.length}:${hash.toString(16)}`
+}
+
+type Surface = Material & {
+  color?: Color
+  map?: Texture | null
+  normalMap?: Texture | null
+  normalScale?: Vector2
+  roughness?: number
+  metalness?: number
+  emissive?: Color
+  emissiveIntensity?: number
+  vertexColors?: boolean
+}
+
+const mixColour = (hash: number, colour: Color | undefined): number =>
+  colour ? mixFloat(mixFloat(mixFloat(hash, colour.r), colour.g), colour.b) : mix(hash, 0)
+
+/** A map as a surface reads it: which texture, its version (a picture landing moves it), its uv transform, its layer. */
+function mixTexture(hash: number, texture: Texture | null | undefined, slot: 'albedo' | 'normal', layers: SurfaceLayers | undefined): number {
+  if (!texture) return mix(hash, 0)
+  hash = mix(mix(hash, texture.id), texture.version)
+  for (const value of [texture.repeat.x, texture.repeat.y, texture.offset.x, texture.offset.y, texture.center.x, texture.center.y]) hash = mixFloat(hash, value)
+  if (layers) hash = mix(mix(hash, layers.layerOf(texture, slot) + 1), layers.readable(texture) ? 1 : 0)
+  return hash
+}
+
+/** Everything of a material a surface or a hit record is written from (colours are edited in place, unversioned). */
+function mixMaterial(hash: number, material: Material, layers: SurfaceLayers | undefined): number {
+  const surface = material as Surface
+  hash = mix(mix(mix(hash, material.version), material.side), surface.vertexColors ? 1 : 0)
+  hash = mixColour(hash, surface.color)
+  hash = mixTexture(hash, surface.map, 'albedo', layers)
+  hash = mixTexture(hash, surface.normalMap, 'normal', layers)
+  hash = mixFloat(mixFloat(hash, surface.normalScale?.x ?? 1), surface.normalScale?.y ?? 1)
+  hash = mixFloat(mixFloat(hash, surface.roughness ?? 1), surface.metalness ?? 0)
+  hash = mixColour(hash, surface.emissive)
+  return mixFloat(hash, surface.emissiveIntensity ?? 1)
+}
+
+/** what surfaceSignature asks of the glass rays' texture layers */
+export type SurfaceLayers = Pick<TextureLayers, 'layerOf' | 'readable'>
+
+/**
+ * v36 (SPEC v36 rule 9 c): a cheap fingerprint of what the probes' surfaces and (with `layers`) the glass rays' hit
+ * records are written from, besides the geometry and placement meshSignature covers: each object's materials (their
+ * colours, maps with their versions and uv transforms, sides, vertex colours, roughness, metalness, emissive), its
+ * instance colours (as instanceContent hashes them) and its geometry's vertex colours' version; with `layers`, the
+ * layer and readability of each map. The same fingerprint means the same surfaces and records, so a scene check that
+ * finds the scene unchanged writes nothing. It walks the objects and their materials, and the instances only when their
+ * data's version moved: a facade of 20 000 copies is one mesh.
+ */
+export function surfaceSignature(objects: readonly Object3D[], layers?: SurfaceLayers): string {
+  let hash = 2166136261
+  const seen = new Set<Material>()
+  for (const object of objects) {
+    const mesh = object as Mesh
+    hash = mix(hash, mesh.id)
+    if (!mesh.isMesh) continue
+    hash = mixInstances(hash, mesh)
+    const colours = mesh.geometry?.attributes.color
+    hash = mix(hash, colours ? versionOf(colours) + 1 : 0)
+    for (const material of materialsOf(mesh)) {
+      hash = mix(hash, material.id)
+      if (seen.has(material)) continue
+      seen.add(material)
+      hash = mixMaterial(hash, material, layers)
+    }
+  }
+  return `${objects.length}:${hash.toString(16)}`
+}
+
+/**
+ * v36: what the glass rays' pane records are read from of each pane's material (records.ts writePaneRecord): its colour,
+ * opacity and roughness, which an edit in place changes without a version, and the glass it was made for. The DDGI
+ * system compares it, with surfaceSignature, before writing the glass records again at a scene check.
+ */
+export function paneSignature(materials: readonly Material[]): string {
+  let hash = 2166136261
+  for (const material of materials) {
+    const lit = material as Surface
+    hash = mix(mix(hash, material.id), material.version)
+    hash = mixColour(hash, lit.color)
+    hash = mixFloat(mixFloat(hash, material.opacity), lit.roughness ?? 0)
+    hash = mixString(hash, glassInfo(material)?.tint ?? '-')
+  }
+  return `${materials.length}:${hash.toString(16)}`
 }

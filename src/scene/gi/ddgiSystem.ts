@@ -80,7 +80,7 @@ import {
 } from './ddgiKernels'
 import { DDGIVolume } from './DDGIVolume'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
-import { giMeshes, glassPanes, meshKinds, meshSignature } from './giSource'
+import { giMeshes, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 import { noLayers, unitDataOf, type BVHView, type GlassClient, type GlassHost, type GlassViews, type TextureLayers } from './glass/contract'
 import { HIT_VEC4S, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE_VEC4S, PANE_WORDS, paneBaseOf, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -241,6 +241,8 @@ export interface DDGIHook {
   readonly lastError: string | null
   /** the longest the last rebuild held the main thread in one go (ms): the library's packing, or one slice */
   readonly lastBvhBlockMs: number
+  /** v36: the times a scene check wrote the surfaces or the glass records again (something they read had changed) */
+  readonly surfaceRefreshes: number
   readonly reflectionOcclusion: boolean
   setReflectionOcclusion(on: boolean): void
   /** the trace kernels built so far: it stays the same across rebuilds unless a buffer had to grow */
@@ -327,6 +329,17 @@ const isPlainMesh = (mesh: PlainMesh) =>
 /** A geometry's data versions: geometry edited in place keeps its object, and these tell. */
 const geometryVersion = (geometry: BufferGeometry) =>
   `${(geometry.attributes.position as { version?: number }).version ?? 0}:${geometry.index?.version ?? 0}`
+
+/**
+ * v36 (SPEC v36 rule 9 a): whether a plain mesh is traced with one BVH root over its whole geometry (an indirect BVH,
+ * its groups ignored): a mesh with one material, which reads no group (materialOf). A grouped geometry (a BoxGeometry
+ * has six) would otherwise be six roots, six TLAS primitives and six object records per instance: the cost of a facade
+ * of thousands of copies. A mesh with several materials keeps one root per group, each its own object and material.
+ */
+const oneRoot = (mesh: Mesh) => !Array.isArray(mesh.material)
+
+/** a geometry's BVH as GIBVH built it, and the data versions it was built from */
+type Built = { bvh: MeshBVH; version: string }
 
 const _record = new Matrix4()
 /** thrown inside GIBVH's update when a later update or dispose has replaced it */
@@ -422,7 +435,8 @@ function opaqueAnyHitFn(view: { storage: { objects: unknown }; fns: { getTriangl
  *   slices: the changed geometries' BVHs, the cluster tree, then the geometry and node packing, yielding to the page
  *   whenever a slice has run SLICE_MS, and the buffers swapped in one step at the end. One update in one go held the
  *   main thread for about 55 ms on the 40-room house even when one wall had changed; its longest piece is now the
- *   cluster tree (about 25 ms). Each geometry's BVH is kept across updates (the library clears its own cache).
+ *   cluster tree (about 25 ms). Each geometry's BVH is kept across updates (the library clears its own cache). v36: a
+ *   mesh of one material has one root over its whole geometry (indirect, see oneRoot), not one per group.
  * - the packed data goes into buffers it keeps (with headroom), and the storage members always point at those, so the
  *   compiled trace kernel stays bound to the same GPU buffers and need not be built again after an edit (the library
  *   makes new buffers on every update, and its proxies resolve when a kernel is built). v35: each kept buffer has one
@@ -439,7 +453,8 @@ function opaqueAnyHitFn(view: { storage: { objects: unknown }; fns: { getTriangl
  *   same nodes and geometry with the glass records, with its own first hit and opaqueAnyHit.
  */
 export class GIBVH extends BVHComputeData {
-  private readonly built = new WeakMap<BufferGeometry, { bvh: MeshBVH; version: string }>()
+  /** each plain geometry's BVHs, by how they are built: one root (indirect) or one per group (see oneRoot) */
+  private readonly built = new WeakMap<BufferGeometry, { indirect?: Built; grouped?: Built }>()
   private readonly kept: Partial<Record<KeptKey, { attribute: StorageBufferAttribute; node: { value: StorageBufferAttribute } }>> = {}
   allowed = new Set<Object3D>()
   generation = 0
@@ -467,15 +482,35 @@ export class GIBVH extends BVHComputeData {
     range.count = geometry.index ? geometry.index.count : geometry.attributes.position.count
     range.vertexStart = 0
     range.vertexCount = geometry.attributes.position.count
-    const version = geometryVersion(geometry)
-    let entry = this.built.get(geometry)
+    const indirect = oneRoot(mesh)
     // update() builds these first, in slices. A geometry new or changed during one of its pauses is built here, in the
     // cluster tree's one call, rather than traced stale; update() then packs exactly the BVH returned here.
-    if (!entry || entry.version !== version) {
-      entry = { bvh: new MeshBVH(geometry, { strategy: SAH }), version }
-      this.built.set(geometry, entry)
+    return (this.upToDate(geometry, indirect) ?? this.build(geometry, indirect)).bvh
+  }
+
+  /** The geometry's BVH built this way, while it still matches the geometry's data; undefined when it must be built. */
+  private upToDate(geometry: BufferGeometry, indirect: boolean): Built | undefined {
+    const both = this.built.get(geometry)
+    const entry = indirect ? both?.indirect : both?.grouped
+    return entry && entry.version === geometryVersion(geometry) ? entry : undefined
+  }
+
+  /**
+   * The geometry's BVH built this way, kept. A grouped build sorts the geometry's index in place (its version kept),
+   * which the triangle order of a one-root BVH built before it no longer fits: that one is dropped, to be built after
+   * (a geometry shared by a mesh of one material and a mesh of several, as the facades' unit box could be).
+   */
+  private build(geometry: BufferGeometry, indirect: boolean): Built {
+    const entry = { bvh: new MeshBVH(geometry, { strategy: SAH, indirect }), version: geometryVersion(geometry) }
+    let both = this.built.get(geometry)
+    if (!both) this.built.set(geometry, (both = {}))
+    if (indirect) {
+      both.indirect = entry
+    } else {
+      both.grouped = entry
+      both.indirect = undefined
     }
-    return entry.bvh
+    return entry
   }
 
   /** The library's update, done as `refresh` does it. */
@@ -520,21 +555,25 @@ export class GIBVH extends BVHComputeData {
     }
 
     // 1. The BVHs of geometries that are new or changed (the library's walk: the given meshes and their children).
+    // v36: the grouped ones first, as a grouped build drops the geometry's one-root BVH (see build).
     const root = this.getRootObject()
-    const stale = new Set<BufferGeometry>()
+    const grouped = new Set<BufferGeometry>()
+    const indirect = new Set<BufferGeometry>()
     let total = 0
     root.traverse((object) => {
       const mesh = object as PlainMesh
       if (!mesh.isMesh) return
       total++
       if (!isPlainMesh(mesh)) return
-      const entry = this.built.get(mesh.geometry)
-      if (!entry || entry.version !== geometryVersion(mesh.geometry)) stale.add(mesh.geometry)
+      ;(oneRoot(mesh) ? indirect : grouped).add(mesh.geometry)
     })
-    for (const geometry of stale) {
-      current()
-      this.built.set(geometry, { bvh: new MeshBVH(geometry, { strategy: SAH }), version: geometryVersion(geometry) })
-      await pause()
+    for (const [geometries, oneRooted] of [[grouped, false], [indirect, true]] as const) {
+      for (const geometry of geometries) {
+        if (this.upToDate(geometry, oneRooted)) continue
+        current()
+        this.build(geometry, oneRooted)
+        await pause()
+      }
     }
     // Non-plain meshes (skinned, morphed, batched) go through the library's own getBVH, which may build.
     const bvhOf = (object: Object3D, instanceId: number, target: Range) => {
@@ -906,25 +945,41 @@ interface MeshRecord {
   box: Box3
 }
 
-/** One mesh's part of meshSignature: the same things, for telling which meshes an edit changed. */
+type InstancedLike = Mesh & {
+  isInstancedMesh?: boolean
+  boundingBox?: Box3 | null
+  computeBoundingBox?(): void
+}
+
+/**
+ * One mesh's part of meshSignature: the same things, for telling which meshes an edit changed. v36: an instanced mesh's
+ * instance matrices and colours too, by content (instanceContent): an edit that keeps the count is one, the same
+ * matrices set again are not.
+ */
 function meshKey(mesh: Mesh): string {
   const geometry = mesh.geometry
   const position = geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
   const index = geometry.index as { version?: number } | null
   const count = (mesh as Mesh & { count?: number }).count ?? 1
-  return `${geometry.uuid}:${position?.data?.version ?? position?.version ?? 0}:${index?.version ?? 0}:${count}:${mesh.matrixWorld.elements.join(',')}`
+  return `${geometry.uuid}:${position?.data?.version ?? position?.version ?? 0}:${index?.version ?? 0}:${count}:${instanceContent(mesh)}:${mesh.matrixWorld.elements.join(',')}`
 }
 
-/** A mesh's world bounds (an instanced mesh's over all its instances). */
+/**
+ * A mesh's world bounds (an instanced mesh's over all its instances). Asked only for a mesh whose key changed: v36, an
+ * instanced mesh's bounds are computed again then, as its instances may have moved in place (three keeps the first).
+ */
 function worldBox(mesh: Mesh, target: Box3): Box3 {
-  const instanced = mesh as Mesh & { isInstancedMesh?: boolean; boundingBox?: Box3 | null; computeBoundingBox?(): void }
+  const instanced = mesh as InstancedLike
   if (instanced.isInstancedMesh && instanced.computeBoundingBox) {
-    if (!instanced.boundingBox) instanced.computeBoundingBox()
+    instanced.computeBoundingBox()
     return target.copy(instanced.boundingBox as Box3).applyMatrix4(mesh.matrixWorld)
   }
   if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
   return target.copy(mesh.geometry.boundingBox as Box3).applyMatrix4(mesh.matrixWorld)
 }
+
+/** A changed region widened by FAST_REGION_MARGIN, or the whole volume when it holds it. */
+const widened = (region: Box3): Box3 => (region.containsBox(EVERYWHERE) ? EVERYWHERE.clone() : region.expandByScalar(FAST_REGION_MARGIN))
 
 interface Kernels {
   /** the buffers the trace was built around (see traceKey): it is built again only when one of them is replaced */
@@ -1174,6 +1229,15 @@ export class DDGISystem implements GlassHost {
   heldRecords = 0
   /** v35: how long the last proxy merge took (ms) */
   lastProxyMs = 0
+  /**
+   * v36 (SPEC v36 rule 9 c): what the surfaces and the hit records were last written from (surfaceSignature; for the
+   * glass records, with the layers and the panes' materials: glassSource), so a scene check that finds the same writes
+   * neither; and how many times a check has written them (their walk over every record: a facade's thousands of
+   * instances).
+   */
+  private surfacesFrom = ''
+  private glassFrom = ''
+  surfaceRefreshes = 0
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -1197,6 +1261,8 @@ export class DDGISystem implements GlassHost {
     // A held record keeps its last layer while its map refills: a number from other layers would name another picture.
     if (layers !== this.layers) this.layerMemory = layerMemory()
     this.layers = layers
+    // The records are written again at the next check, against these layers.
+    this.glassFrom = ''
   }
 
   /** GlassHost: DDGI's lamp buffer as the trace has it this frame (8 floats a lamp, lampCount of them lit). */
@@ -2172,6 +2238,11 @@ export class DDGISystem implements GlassHost {
       const root = this.sources.content()
       // The house's bounds (the content, without the scenery); the whole scene would include the sky box.
       const layout = traced ? probeLayout(root ? houseBounds(root) : new Box3()) : this.layout
+      // v36: a repaint in the same commit as this rebuild, found as refreshSurfaces would have (before the records and
+      // the BVH are replaced): a repainted mesh whose key is the same is in no changed region, and would get no reset.
+      const repaintStart = performance.now()
+      const repainted = meshes.length > 0 ? this.repaintedRegion() : null
+      const repaintMs = repainted ? performance.now() - repaintStart : 0
       const region = traced ? this.changedRegion(meshes) : null
       this.giMeshCount = meshes.length
       this.traced = meshes
@@ -2189,7 +2260,7 @@ export class DDGISystem implements GlassHost {
       const mergeStart = performance.now()
       const proxy = panes ? mergeGlass(panes) : null
       this.lastProxyMs = panes ? performance.now() - mergeStart : 0
-      if (panes) await nextTask()
+      if (panes || repainted) await nextTask()
       if (this.disposed) return
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
@@ -2207,11 +2278,13 @@ export class DDGISystem implements GlassHost {
       this.goLive(bvh, proxy, panes !== null)
       const moved = !sameLayout(layout, this.layout)
       if (moved) this.applyLayout(layout)
-      this.lastBvhBlockMs = Math.max(this.lastProxyMs, bvh.longestSlice + (performance.now() - surfacesStart))
+      this.lastBvhBlockMs = Math.max(this.lastProxyMs + repaintMs, bvh.longestSlice + (performance.now() - surfacesStart))
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
       this.giSignature = giSignature
-      if (region) this.reset(moved ? EVERYWHERE : region)
+      if (region && moved) this.reset(EVERYWHERE)
+      else if (region && repainted) this.reset(region.union(repainted))
+      else if (region || repainted) this.reset((region ?? repainted) as Box3)
     } catch (error) {
       if (this.disposed) return
       this.fail(error)
@@ -2243,6 +2316,7 @@ export class DDGISystem implements GlassHost {
     const before = this.liveGlass
     this.liveGlass = { proxy, hitCapacity: before?.hitCapacity ?? 0, paneCapacity: before?.paneCapacity ?? 0, records: before?.records ?? new Float32Array(0) }
     this.livePanes = proxy?.paneIndex ?? new Map()
+    this.glassFrom = this.glassSource(bvh)
     this.writeGlassRecords(bvh, true)
     this.glassUniformsOf().proxyObject.value = bvh.proxyObject
   }
@@ -2285,15 +2359,23 @@ export class DDGISystem implements GlassHost {
     this.glassUniformsOf().paneBase.value = paneBase
   }
 
-  /** v35: the glass records written again at a check that found the scene the same (repaints, layers landing). */
+  /**
+   * v35: the glass records written again at a check that found the scene the same (repaints, layers landing). v36: only
+   * when what they are written from changed (glassSource).
+   */
   private refreshGlass() {
     const { bvh } = this
     if (!bvh?.ready || !this.liveGlass) return
+    const from = this.glassSource(bvh)
+    if (from === this.glassFrom) return
+    this.glassFrom = from
+    this.surfaceRefreshes++
     this.writeGlassRecords(bvh, false)
   }
 
   /** Every BVH object's surface into the kept buffer, grown (and the trace built again) when they no longer fit. */
   private writeSurfaces(bvh: GIBVH) {
+    this.surfacesFrom = surfaceSignature(bvh.objects as Object3D[])
     const infos = bvh.getAllObjectInfo()
     // At least two entries: three reads a one-element storage buffer as a single value.
     const needed = Math.max(2, infos.length) * 4
@@ -2307,11 +2389,42 @@ export class DDGISystem implements GlassHost {
     this.surfaces.needsUpdate = true
   }
 
-  /** A repaint changes a colour without changing geometry: the surfaces are written again when they differ. */
+  /**
+   * A repaint changes a colour without changing geometry: the surfaces are written again when they differ. v36: only
+   * looked at when what they are written from changed (surfaceSignature), not at every check.
+   */
   private refreshSurfaces() {
     const { bvh, surfaces } = this
     if (!bvh?.ready || !surfaces) return
-    const array = surfaces.array as Float32Array
+    const from = surfaceSignature(bvh.objects as Object3D[])
+    if (from === this.surfacesFrom) return
+    this.surfacesFrom = from
+    this.surfaceRefreshes++
+    const { next, region } = this.surfaceDiff(bvh, surfaces.array as Float32Array)
+    if (region.isEmpty()) return
+    ;(surfaces.array as Float32Array).set(next)
+    surfaces.needsUpdate = true
+    // The rest tau is long, so a repaint takes the fast blend (round what was repainted) rather than seconds to show.
+    this.reset(widened(region))
+  }
+
+  /**
+   * v36: the region refreshSurfaces would reset for a repaint not yet written (null when there is none), for a rebuild
+   * to reset with its own: the live BVH's surfaces against what its objects would write now. Walks the records only
+   * when what they are written from changed (surfaceSignature).
+   */
+  private repaintedRegion(): Box3 | null {
+    const { bvh, surfaces } = this
+    if (!bvh?.ready || !surfaces || surfaceSignature(bvh.objects as Object3D[]) === this.surfacesFrom) return null
+    const { region } = this.surfaceDiff(bvh, surfaces.array as Float32Array)
+    return region.isEmpty() ? null : widened(region)
+  }
+
+  /**
+   * What `bvh`'s objects would write as surfaces now (`next`), and the bounds of the meshes whose surfaces differ from
+   * `array` (each from its record: the whole volume for one without).
+   */
+  private surfaceDiff(bvh: GIBVH, array: Float32Array): { next: Float32Array; region: Box3 } {
     const infos = bvh.getAllObjectInfo()
     const next = new Float32Array(Math.max(2, infos.length) * 4)
     for (const info of infos) writeSurface(next, info.objectIndex, info.object, info.instanceId, info.group)
@@ -2322,11 +2435,16 @@ export class DDGISystem implements GlassHost {
       const record = this.records.get(info.object as Mesh)
       region.union(record ? record.box : EVERYWHERE)
     }
-    if (region.isEmpty()) return
-    array.set(next)
-    surfaces.needsUpdate = true
-    // The rest tau is long, so a repaint takes the fast blend (round what was repainted) rather than seconds to show.
-    this.reset(region.containsBox(EVERYWHERE) ? EVERYWHERE : region.expandByScalar(FAST_REGION_MARGIN))
+    return { next, region }
+  }
+
+  /**
+   * v36: what the glass records are written from: the BVH's objects as surfaceSignature has them with the layers, and
+   * (pane records are read from the panes' materials, edited in place without a version) paneSignature of the panes.
+   */
+  private glassSource(bvh: GIBVH): string {
+    const panes = this.liveGlass?.proxy?.panes ?? []
+    return `${surfaceSignature(bvh.objects as Object3D[], this.layers)}|${paneSignature(panes.map((pane) => pane.material))}`
   }
 
   private applyLayout(layout: ProbeLayout) {
@@ -2456,6 +2574,9 @@ export class DDGISystem implements GlassHost {
       setReflectionOcclusion: (on) => system.setReflectionOcclusion(on),
       get lastBvhBlockMs() {
         return system.lastBvhBlockMs
+      },
+      get surfaceRefreshes() {
+        return system.surfaceRefreshes
       },
       get traceBuilds() {
         return system.traceBuilds
