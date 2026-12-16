@@ -64,13 +64,16 @@ export function screenPattern(railing: Pick<Railing, 'kind' | 'facade'>): Facade
 const pushes = new Map<string, number>()
 const PUSHES_KEPT = 64
 
-/** The most any copy of the face is pushed out of it, metres; never below 0 (cells pushed back stay in the depth). */
+/**
+ * The most any copy of the face is pushed out of it or back behind it, metres (v36 E2 review: a push runs −1..1, and a
+ * screen has no wall behind it, so a cell pushed back stands behind the line); 0 with no push rules.
+ */
 export function screenPush(pattern: FacadePattern, face: PatternFace): number {
   if (!pattern.rules.some((rule) => rule.property === 'push')) return 0
   const key = JSON.stringify([pattern, face])
   const kept = pushes.get(key)
   if (kept !== undefined) return kept
-  const most = placeCopies(pattern, face).reduce((top, copy) => Math.max(top, copy.push), 0)
+  const most = placeCopies(pattern, face).reduce((top, copy) => Math.max(top, Math.abs(copy.push)), 0)
   pushes.set(key, most)
   if (pushes.size > PUSHES_KEPT) pushes.delete(pushes.keys().next().value!)
   return most
@@ -78,7 +81,7 @@ export function screenPush(pattern: FacadePattern, face: PatternFace): number {
 
 /**
  * How deep a screen is across its line (SPEC v36 rule 14; decision 7): the cell's depth and its largest push on either
- * side, since the cells stand centred. 0 for a railing that is no screen or carries no pattern.
+ * side, out or back, since the cells stand centred. 0 for a railing that is no screen or carries no pattern.
  */
 export function screenDepth(railing: Pick<Railing, 'kind' | 'facade' | 'nodes' | 'height'>): number {
   const pattern = screenPattern(railing)
@@ -89,12 +92,12 @@ export function screenDepth(railing: Pick<Railing, 'kind' | 'facade' | 'nodes' |
 export const SCREEN_PICK_MIN = 0.05
 
 /**
- * One box per segment, centred on the line, as long as the segment and as high as the screen, the cell's depth thick
- * (at least SCREEN_PICK_MIN): what a click on a screen meets whatever its copies (none, or all left out), and the
- * railing tool's ghost. Heights from the railing's foot.
+ * One box per segment, centred on the line, as long as the segment and as high as the screen, as thick as the screen is
+ * deep (screenDepth: the cells pushed out or back inside it; at least SCREEN_PICK_MIN): what a click on a screen meets
+ * whatever its copies (none, or all left out), and the railing tool's ghost. Heights from the railing's foot.
  */
 export function screenBoxes(railing: Pick<Railing, 'kind' | 'facade' | 'nodes' | 'height'>): RailingBox[] {
-  const thickness = Math.max(screenPattern(railing)?.cell.d ?? 0, SCREEN_PICK_MIN)
+  const thickness = Math.max(screenDepth(railing), SCREEN_PICK_MIN)
   return screenSegments(railing.nodes).map((segment) => {
     const half = (segment.s1 - segment.s0) / 2
     return {

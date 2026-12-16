@@ -50,6 +50,7 @@ export function ScreenView({ railing, base, pickable, selecting }: ScreenViewPro
               keyPrefix={`screen:${railing.id}:${i}`}
               hit={{ on: pickable || painting, userData }}
               window={{ x0: segment.s0, x1: segment.s1 }}
+              twoSided
             />
           ))
         : null}

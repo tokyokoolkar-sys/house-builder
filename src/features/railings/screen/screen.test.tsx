@@ -31,7 +31,9 @@ import { RailingOptions, SelectedRailingOptions } from '../RailingOptions'
 import { SCREEN_HEIGHT } from '../railingKinds'
 import { clampRailingHeight, pickedKind, useRailingSettings } from '../railingSettings'
 import { segmentMatrix } from './screenDraw'
-import { SCREEN_PICK_MIN, screenBoxes, screenFace, screenFacade, screenPattern, screenSegments } from './screenFace'
+import { SCREEN_PICK_MIN, screenBoxes, screenDepth, screenFace, screenFacade, screenPattern, screenPush, screenSegments } from './screenFace'
+import { layerDepth, outerBoxes } from '../../facade/pattern/outerBoxes'
+import { placeCopies } from '../../facade/pattern/placeCopies'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
 
@@ -315,5 +317,81 @@ describe('a screen as drawn (SPEC v36 rules 7, 9 and 14)', () => {
     // The outer box's near face: half the cell's depth before the line.
     expect(hits[0].point.z).toBeCloseTo(-screenFacade().pattern!.cell.d / 2, 6)
     await rig.unmount()
+  })
+})
+
+/** A constant push on every copy (metres; negative is back behind the line). */
+const pushedBy = (push: number, railing = screen()) =>
+  withPattern(railing, (p) => ({ ...p, rules: [{ property: 'push', driver: { kind: 'constant', value: 1 }, min: 0, max: push, ease: 'linear' }] }))
+
+describe('cells pushed back or out (v36 E2 review)', () => {
+  const D = screenFacade().pattern!.cell.d
+
+  it('the walker box encloses cells pushed back behind the line (the reviewer’s case: Slats, push −0.5)', () => {
+    const r = pushedBy(-0.5)
+    const copies = placeCopies(r.facade!.pattern!, screenFace(r))
+    expect(Math.min(...copies.map((c) => c.push))).toBeCloseTo(-0.5, 9)
+    expect(screenPush(r.facade!.pattern!, screenFace(r))).toBeCloseTo(0.5, 9)
+    expect(screenDepth(r)).toBeCloseTo(D + 1, 9)
+    const [first] = railingWalls(r.nodes, 'screen', r)
+    const zs = first.map((p) => p.z)
+    // The cells stand from −d/2 + push to d/2 + push across the first segment (its out is +z).
+    expect(Math.min(...zs)).toBeLessThanOrEqual(-D / 2 - 0.5 + 1e-9)
+    expect(Math.min(...zs)).toBeCloseTo(-0.525, 9)
+  })
+
+  it('cells pushed out are enclosed the same way, on the other side', () => {
+    const r = pushedBy(0.3)
+    const [first] = railingWalls(r.nodes, 'screen', r)
+    expect(Math.max(...first.map((p) => p.z))).toBeCloseTo(D / 2 + 0.3, 9)
+  })
+
+  it('the pick box is as thick as the walker’s: it encloses the pushed cells', () => {
+    expect(screenBoxes(pushedBy(-0.5)).map((b) => b.thickness)).toEqual([D + 1, D + 1].map((v) => expect.closeTo(v, 9)))
+    expect(screenBoxes(screen()).map((b) => b.thickness)).toEqual([SCREEN_PICK_MIN, SCREEN_PICK_MIN])
+  })
+
+  async function mount(doc: HouseDoc): Promise<Rig> {
+    useHouse.getState().load(doc)
+    return mountScene(<RailingMeshes />)
+  }
+  const firstCopy = (rig: Rig) => {
+    const part = rig.find((o): o is InstancedMesh => o instanceof InstancedMesh && o.name === 'screen:s:0:part0')[0]
+    const m = new Matrix4()
+    part.getMatrixAt(0, m)
+    return { part, centre: new Vector3().setFromMatrixPosition(m.premultiply(part.matrixWorld)) }
+  }
+
+  it('Measure’s first hit is at the pushed-back copy, not in the air before it (the reviewer’s case)', async () => {
+    useUI.setState({ tool: 'measure' })
+    const rig = await mount(docOf(pushedBy(-0.5)))
+    const { part, centre } = firstCopy(rig)
+    expect(centre.z).toBeCloseTo(-0.5, 6)
+    const hits = new Raycaster(new Vector3(centre.x, centre.y, 5), new Vector3(0, 0, -1)).intersectObject(part, false)
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits[0].point.z).toBeCloseTo(centre.z + D / 2, 6)
+    expect(hits[0].point.z).toBeCloseTo(-0.475, 6)
+    // From behind, the first hit is the copy's back.
+    const back = new Raycaster(new Vector3(centre.x, centre.y, -5), new Vector3(0, 0, 1)).intersectObject(part, false)
+    expect(back[0].point.z).toBeCloseTo(-0.525, 6)
+    await rig.unmount()
+  })
+
+  it('a click on a pushed-back copy selects the screen', async () => {
+    const rig = await mount(docOf(pushedBy(-0.5)))
+    const { centre } = firstCopy(rig)
+    await rig.click([centre.x, centre.y, centre.z + D / 2])
+    expect(useUI.getState().selection).toEqual({ kind: 'railing', id: 's' })
+    await rig.unmount()
+  })
+
+  it('a wall’s layer is as before: cells pushed back go into the wall, its outer boxes start at the face', () => {
+    const pattern = pushedBy(-0.5).facade!.pattern!
+    const face = { length: 3, height: 2.4, openings: [] }
+    const copies = placeCopies(pattern, face)
+    expect(layerDepth(pattern, copies, 0)).toBe(0.005)
+    const boxes = outerBoxes(pattern, face, copies, 0)
+    expect(boxes).toEqual([{ x0: 0, x1: 3, y0: 0, y1: 2.4, depth: 0.005 }])
+    expect(boxes[0]).not.toHaveProperty('back')
   })
 })

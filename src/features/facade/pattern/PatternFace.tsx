@@ -45,6 +45,11 @@ export interface PatternFaceProps {
    * the face's own edges. The frame still maps face metres, so a segment's frame is shifted back by `x0`.
    */
   window?: { x0: number; x1: number }
+  /**
+   * v36 E2 review: the face is seen from both sides (a screen, no wall behind it): its outer boxes hold the copies
+   * pushed back behind the face as well as out of it. A wall's layer leaves it off: its cells pushed back go into the wall.
+   */
+  twoSided?: boolean
 }
 
 interface MeshProps {
@@ -193,14 +198,14 @@ function windowed(pattern: FacadePattern, face: { length: number; height: number
 }
 
 /** A pattern on one face (SPEC v36 rule 7). */
-export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit, window }: PatternFaceProps) {
+export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit, window, twoSided = false }: PatternFaceProps) {
   // Every commit clones the doc, so the layout is kept by value.
-  const key = JSON.stringify([pattern, length, height, openings, gap, top, window])
+  const key = JSON.stringify([pattern, length, height, openings, gap, top, window, twoSided])
   const layout = useMemo(() => {
     const face = { length, height, openings }
     const judged = window ? windowed(pattern, face, window) : pattern
     const copies = drawnCopies(judged, face, placeCopies(pattern, face), top)
-    return { copies, batches: batchesOf(pattern.cell, copies), cut: cutPlan(copies).cut, region: clipRegion(judged, face, top), boxes: outerBoxes(judged, face, copies, gap) }
+    return { copies, batches: batchesOf(pattern.cell, copies), cut: cutPlan(copies).cut, region: clipRegion(judged, face, top), boxes: outerBoxes(judged, face, copies, gap, twoSided) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds every input by value
   }, [key])
   // The cut copies drawn: this layout's, or until they are ready the previous layout's (an edit never blanks them).
