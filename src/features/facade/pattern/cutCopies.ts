@@ -1,0 +1,146 @@
+// v36 (SPEC v36 rule 7): the cut copies. A copy that crosses the face's (or band's) edge, or with "cut" an opening's
+// clear rectangle, is drawn as its own geometry: each part, placed on the face, less everything outside the face (or
+// band) and inside the clear rectangles, all extruded through the depth. Manifold caps every cut, so a cut copy is
+// still a closed solid. Pieces are kept by their part, their placement (to 0.1 mm) and the cutters they met.
+//
+// At most CUT_COPIES_MAX copies of a face are cut; the rest are dropped and not drawn. The card learns how many from
+// `cutPlan(placeCopies(pattern, face)).dropped` (pure, no store): the same numbers PatternFace draws from.
+import { BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
+import { cutGeometry } from '../../../core/csg'
+import type { CellPart, FacadePattern } from '../../../core/types'
+import { clearOf, type FaceRect, type PatternFace } from './drivers'
+import { shownRect } from './outerBoxes'
+import { partGeometry, partKey, setUvs, uvModeOf } from './partGeometry'
+import type { Copy } from './placeCopies'
+
+/** The most copies of one face drawn cut. */
+export const CUT_COPIES_MAX = 2000
+/** How far the cutters reach beyond the face and out of it, metres: past any part (sizes and offsets are at most 3 m). */
+const REACH = 20
+/** A placement is keyed to this, metres (0.1 mm). */
+const KEY_STEP = 1e-4
+/** How many cut pieces are kept. */
+export const CUT_CACHE_MAX = 8192
+
+/** The copies cut, the first CUT_COPIES_MAX clipped ones in the layout's order, and how many clipped ones are dropped. */
+export function cutPlan(copies: readonly Copy[]): { cut: Copy[]; dropped: number } {
+  const clipped = copies.filter((copy) => copy.clipped)
+  return { cut: clipped.slice(0, CUT_COPIES_MAX), dropped: Math.max(0, clipped.length - CUT_COPIES_MAX) }
+}
+
+/** What a cut copy keeps: the shown rectangle (the band within the face, below any cut height), less the clear rectangles. */
+export interface ClipRegion {
+  shown: FaceRect
+  clears: FaceRect[]
+}
+
+/** A pattern's clip region on a face, its top lowered to `top` when given. Clear rectangles count only when cut at openings. */
+export function clipRegion(pattern: FacadePattern, face: PatternFace, top = Infinity): ClipRegion {
+  const shown = shownRect(pattern, face) ?? { x0: 0, y0: 0, x1: 0, y1: 0 }
+  return { shown: { ...shown, y1: Math.min(shown.y1, top) }, clears: pattern.atOpenings === 'cut' ? face.openings.map(clearOf) : [] }
+}
+
+/** The rectangles a cut takes away: the four sides beyond the shown rectangle, and the clear rectangles. */
+function cutterRects({ shown, clears }: ClipRegion): FaceRect[] {
+  const { x0, y0, x1, y1 } = shown
+  return [
+    { x0: x0 - REACH, y0: y0 - REACH, x1: x0, y1: y1 + REACH },
+    { x0: x1, y0: y0 - REACH, x1: x1 + REACH, y1: y1 + REACH },
+    { x0, y0: y0 - REACH, x1, y1: y0 },
+    { x0, y0: y1, x1, y1: y1 + REACH },
+    ...clears,
+  ]
+}
+
+/** A rectangle extruded through the depth, as a closed box. */
+function prism(r: FaceRect): BufferGeometry {
+  return new BoxGeometry(r.x1 - r.x0, r.y1 - r.y0, 2 * REACH).translate((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0)
+}
+
+const round = (value: number) => Math.round(value / KEY_STEP)
+const meets = (a: FaceRect, b: FaceRect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+
+/** Kept pieces, oldest use first; null is a piece with nothing left (or one manifold refused). */
+const cache = new Map<string, BufferGeometry | null>()
+
+function remember(key: string, piece: BufferGeometry | null): BufferGeometry | null {
+  cache.set(key, piece)
+  for (const old of cache.keys()) {
+    if (cache.size <= CUT_CACHE_MAX) break
+    cache.get(old)?.dispose()
+    cache.delete(old)
+  }
+  return piece
+}
+
+/**
+ * One part of one copy, cut (SPEC v36 rule 7): its solid placed by `placement` (face-local: the copy's matrix times the
+ * part's), less the region's cutters it meets. Face-local, unindexed, with normals and coordinates (the cap faces take
+ * them as the part's own faces would: metres, or a brick's or a sheet's fixed point). Null when nothing is left, or
+ * when manifold refuses the solid (a prism whose outline crosses itself). Needs manifold loaded (loadManifold).
+ * The piece is shared through the cache: copy it before changing it.
+ */
+export function cutPiece(part: CellPart, placement: Matrix4, region: ClipRegion): BufferGeometry | null {
+  const placed = partGeometry(part).clone().applyMatrix4(placement)
+  placed.computeBoundingBox()
+  const box = placed.boundingBox!
+  const extent: FaceRect = { x0: box.min.x, y0: box.min.y, x1: box.max.x, y1: box.max.y }
+  const met = cutterRects(region).filter((r) => meets(extent, r))
+  const key = [partKey(part), ...placement.elements.map(round), ...met.flatMap((r) => [r.x0, r.y0, r.x1, r.y1].map(round))].join(',')
+  if (cache.has(key)) {
+    const kept = cache.get(key)!
+    cache.delete(key)
+    cache.set(key, kept)
+    placed.dispose()
+    return kept
+  }
+  if (met.length === 0) return remember(key, placed)
+  const cutters = met.map(prism)
+  const cut = cutGeometry(placed, cutters, { cutFaceGroup: 1 })
+  for (const cutter of [placed, ...cutters]) cutter.dispose()
+  if (cut instanceof Error || cut.getAttribute('position').count === 0) {
+    if (!(cut instanceof Error)) cut.dispose()
+    return remember(key, null)
+  }
+  // The caps the cutters opened (group 1) take the part's own kind of coordinates; then the piece is one material's.
+  const opened = new Set<number>()
+  for (const { start, count, materialIndex } of cut.groups) {
+    if (materialIndex === 1) for (let t = start / 3; t < (start + count) / 3; t++) opened.add(t)
+  }
+  const mode = uvModeOf(part)
+  if (mode !== 'metres') setUvs(cut, mode, [1, 1, 1], (t) => opened.has(t))
+  cut.clearGroups()
+  return remember(key, cut)
+}
+
+/** How many pieces are kept, for the tests. */
+export const cutCacheSize = () => cache.size
+
+/**
+ * Pieces of one part, each painted its copy's colour, as one geometry (positions, normals, coordinates, colours); null
+ * when there are none.
+ */
+export function mergePieces(pieces: readonly { piece: BufferGeometry; color: readonly [number, number, number] }[]): BufferGeometry | null {
+  if (pieces.length === 0) return null
+  const total = pieces.reduce((sum, { piece }) => sum + piece.getAttribute('position').count, 0)
+  const position = new Float32Array(total * 3)
+  const normal = new Float32Array(total * 3)
+  const uv = new Float32Array(total * 2)
+  const color = new Float32Array(total * 3)
+  let at = 0
+  for (const { piece, color: [r, g, b] } of pieces) {
+    const count = piece.getAttribute('position').count
+    position.set(piece.getAttribute('position').array as Float32Array, at * 3)
+    normal.set(piece.getAttribute('normal').array as Float32Array, at * 3)
+    uv.set(piece.getAttribute('uv').array as Float32Array, at * 2)
+    for (let i = 0; i < count; i++) color.set([r, g, b], (at + i) * 3)
+    at += count
+  }
+  const merged = new BufferGeometry()
+  merged.setAttribute('position', new BufferAttribute(position, 3))
+  merged.setAttribute('normal', new BufferAttribute(normal, 3))
+  merged.setAttribute('uv', new BufferAttribute(uv, 2))
+  merged.setAttribute('color', new BufferAttribute(color, 3))
+  merged.computeBoundingSphere()
+  return merged
+}
