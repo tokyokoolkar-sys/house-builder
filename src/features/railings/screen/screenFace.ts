@@ -48,6 +48,12 @@ export function screenSegments(nodes: readonly Vec2[]): ScreenSegment[] {
   return out
 }
 
+/**
+ * v36 E2 review: whether a line has any length to carry a screen. One with all its points in one spot has no segment:
+ * it would draw nothing and could not be picked, so the tool, a node's drag and a change of kind refuse to make it.
+ */
+export const hasScreenLength = (nodes: readonly Vec2[]): boolean => screenSegments(nodes).length > 0
+
 /** A screen's face: the line unfolded, as high as the railing, no openings. */
 export function screenFace(railing: Pick<Railing, 'nodes' | 'height'>): PatternFace {
   const segments = screenSegments(railing.nodes)

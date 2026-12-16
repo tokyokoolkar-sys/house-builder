@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Railing, Vec2 } from '../../core/types'
+import { hasScreenLength } from './screen/screenFace'
 
 export interface RailingEdit {
   /** the railing as the drag began */
@@ -31,11 +32,13 @@ export function moveWhole(railing: Railing, dx: number, dz: number): Railing {
 
 /**
  * One commit for a finished drag, unless the house changed while it was held (an undo, say): then the release
- * commits nothing, so the redo survives. Returns whether it committed.
+ * commits nothing, so the redo survives. v36 E2 review: nor does a drag that leaves a screen no length (all its points
+ * in one spot); the screen stays as it was. Returns whether it committed.
  */
 export function commitRailingEdit(label: string, pressedOn: HouseDoc, next: Railing): boolean {
   const { doc, commit } = useHouse.getState()
   if (doc !== pressedOn || !doc.railings[next.id]) return false
+  if (next.kind === 'screen' && !hasScreenLength(next.nodes)) return false
   commit(label, (draft) => void (draft.railings[next.id] = structuredClone(next)))
   return true
 }

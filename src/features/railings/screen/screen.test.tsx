@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { copyText, parseClip } from '../../../core/clipboard'
-import { GROUND_LEVEL_ID, SCREEN_MAX } from '../../../core/constants'
+import { GROUND_LEVEL_ID, LOT_DEFAULT, SCREEN_MAX } from '../../../core/constants'
 import { emptyDoc } from '../../../core/doc'
 import { DEFAULT_FINISH } from '../../../core/finishes'
 import { extractGroup, insertClip } from '../../../core/group'
@@ -22,7 +22,9 @@ import { giMeshes } from '../../../scene/gi/giSource'
 import { meetings } from '../../../scene/walk/meets'
 import { presetNamed } from '../../facade/card/presets'
 import { mountScene, type Rig } from '../../walls/testRig'
-import { moveWhole } from '../railingDrag'
+import { commitRailingEdit, movePoint, moveWhole } from '../railingDrag'
+import { useRailingDraft } from '../railingDraft'
+import { pointAlong, shortenToLot } from '../../sizes/typedSize'
 import { editRailing, finishRailing } from '../railingEdit'
 import { railingBoxes, railingWalls } from '../railingGeometry'
 import { freeEdgeRailings } from '../railingPlace'
@@ -393,5 +395,49 @@ describe('cells pushed back or out (v36 E2 review)', () => {
     const boxes = outerBoxes(pattern, face, copies, 0)
     expect(boxes).toEqual([{ x0: 0, x1: 3, y0: 0, y1: 2.4, depth: 0.005 }])
     expect(boxes[0]).not.toHaveProperty('back')
+  })
+})
+
+describe('a screen of no length is refused (v36 E2 review)', () => {
+  const spot = { x: 1, z: 1 }
+
+  it('the tool refuses to finish a screen whose points are all in one spot, as it refuses one point, and keeps the draft', () => {
+    useRailingSettings.setState({ kind: 'screen', height: SCREEN_HEIGHT })
+    useRailingDraft.setState({ points: [spot, { ...spot }] })
+    expect(finishRailing([spot, { ...spot }])).toBe(false)
+    expect(useHouse.getState().doc.railings).toEqual({})
+    expect(useRailingDraft.getState().points).toHaveLength(2)
+    // A railing of another kind is as before.
+    useRailingSettings.setState({ kind: 'bars', height: 1 })
+    expect(finishRailing([spot, { ...spot }])).toBe(true)
+  })
+
+  it('a typed length shortened to nothing at the lot’s edge cannot make one either', () => {
+    useRailingSettings.setState({ kind: 'screen', height: SCREEN_HEIGHT })
+    const edge = { x: LOT_DEFAULT / 2, z: 0 }
+    const typed = shortenToLot({ lot: { w: LOT_DEFAULT, d: LOT_DEFAULT } }, edge, pointAlong(edge, { x: edge.x + 5, z: 0 }, 2))
+    expect(Math.hypot(typed.x - edge.x, typed.z - edge.z)).toBeLessThan(1e-9)
+    expect(finishRailing([edge, typed])).toBe(false)
+    expect(useHouse.getState().doc.railings).toEqual({})
+  })
+
+  it('a node dragged onto the other end commits nothing; a drag that leaves it a length commits', () => {
+    const two = screen({ nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }] })
+    useHouse.getState().load(docOf(two))
+    const pressedOn = useHouse.getState().doc
+    expect(commitRailingEdit('Move railing point', pressedOn, movePoint(two, 1, { x: 0, z: 0 }))).toBe(false)
+    expect(useHouse.getState().doc.railings.s.nodes).toEqual(two.nodes)
+    // With a third node the line keeps a length: allowed (the segment of no length is left out).
+    const three = screen()
+    useHouse.getState().load(docOf(three))
+    expect(commitRailingEdit('Move railing point', useHouse.getState().doc, movePoint(three, 1, L_NODES[0]))).toBe(true)
+  })
+
+  it('a railing of no length is not turned into a screen', () => {
+    useHouse.getState().load(docOf(screen({ kind: 'bars', height: 1, facade: undefined, nodes: [spot, { ...spot }] })))
+    const steps = useHouse.getState().past.length
+    editRailing('s', { kind: 'screen' })
+    expect(useHouse.getState().doc.railings.s.kind).toBe('bars')
+    expect(useHouse.getState().past.length).toBe(steps)
   })
 })

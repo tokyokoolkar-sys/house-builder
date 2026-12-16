@@ -8,14 +8,18 @@ import { clearPoints } from './railingDraft'
 import { clampRailingHeight, useRailingSettings } from './railingSettings'
 import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
-import { screenFacade } from './screen/screenFace'
+import { hasScreenLength, screenFacade } from './screen/screenFace'
 
-/** Writes the railing through the points: a railing needs two. Returns whether it was written. */
+/**
+ * Writes the railing through the points: a railing needs two, and (v36 E2 review) a screen a length between them.
+ * Returns whether it was written; when not, the points stay to go on with.
+ */
 export function finishRailing(points: readonly Vec2[]): boolean {
   if (points.length < 2) return false
   const { doc, commit } = useHouse.getState()
   const levelId = currentLevel().id
   const { kind, height } = useRailingSettings.getState()
+  if (kind === 'screen' && !hasScreenLength(points)) return false
   const id = crypto.randomUUID()
   const railing = railingOf(id, levelId, [...points], kind, railingBaseAt(doc, levelId, points[0]), height)
   // v36 (SPEC v36 rule 14): a new screen carries the Slats pattern, shown at once.
@@ -37,6 +41,8 @@ export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number
   // v19: a fence turned back into a railing comes down to the railing's maximum.
   const next = { kind, height: clampRailingHeight(patch.height ?? current.height, kind) }
   if (next.kind === current.kind && next.height === current.height) return
+  // v36 E2 review: a railing of no length is not made a screen (it would draw nothing and could not be picked).
+  if (next.kind === 'screen' && current.kind !== 'screen' && !hasScreenLength(current.nodes)) return
   const pattern = kind === 'screen' && current.facade?.kind !== 'pattern' ? screenFacade() : null
   commit('Edit railing', (draft) => {
     draft.railings[id].kind = next.kind
