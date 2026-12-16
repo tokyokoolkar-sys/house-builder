@@ -17,6 +17,7 @@ import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../size
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { railingBoxes } from './railingGeometry'
+import { screenBoxes } from './screen/screenFace'
 import { finishRailing } from './railingEdit'
 import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './railingDraft'
 import { railingSnap } from './railingSnap'
@@ -43,7 +44,8 @@ function GhostInstances({ group, base }: { group: SizedGroup; base: number }) {
 function Ghost({ points, cursor }: { points: readonly Vec2[]; cursor: Vec2 | null }) {
   const { kind, height } = useRailingSettings()
   const nodes = cursor ? [...points, cursor] : [...points]
-  const boxes = nodes.length >= 2 ? railingBoxes({ nodes, kind, height }) : []
+  // v36: a screen's ghost is its face along the line (its pattern comes once it is placed).
+  const boxes = nodes.length < 2 ? [] : kind === 'screen' ? screenBoxes({ nodes, kind, height }) : railingBoxes({ nodes, kind, height })
   const base = useActiveLevel().base
   return (
     <group>

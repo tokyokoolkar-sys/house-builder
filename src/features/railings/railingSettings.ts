@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { RAILING_HEIGHT, RAILING_MIN } from '../../core/constants'
 import type { RailingKind } from '../../core/types'
-import { railingMax } from './railingKinds'
+import { railingMax, SCREEN_HEIGHT } from './railingKinds'
 
 export interface RailingSettings {
   kind: RailingKind
@@ -16,7 +16,17 @@ export const useRailingSettings = create<RailingSettings>()(() => ({ kind: 'bars
 
 /** A height in RAILING_MIN..railingMax(kind) (v19: a fence goes higher), in 0.05 steps as the card shows them. */
 export const clampRailingHeight = (height: number, kind: RailingKind): number =>
-  Math.min(railingMax(kind), Math.max(RAILING_MIN, Math.round(height / RAILING_HEIGHT_STEP) * RAILING_HEIGHT_STEP))
+  // Divided by the steps per metre (20, exact), so 2.4 comes out 2.4, not 2.4000000000000004.
+  Math.min(railingMax(kind), Math.max(RAILING_MIN, Math.round(height / RAILING_HEIGHT_STEP) / Math.round(1 / RAILING_HEIGHT_STEP)))
+
+/**
+ * The tool's next railing after its kind is picked: the height held to the kind; v36: a screen starts at SCREEN_HEIGHT,
+ * and a kind picked after a screen comes down to its own maximum.
+ */
+export const pickedKind = (settings: RailingSettings, kind: RailingKind): RailingSettings => ({
+  kind,
+  height: clampRailingHeight(kind === 'screen' && settings.kind !== 'screen' ? SCREEN_HEIGHT : settings.height, kind),
+})
 
 /** One step up or down from a height, clamped for the kind. */
 export const stepRailingHeight = (height: number, direction: 1 | -1, kind: RailingKind): number =>

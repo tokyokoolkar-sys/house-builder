@@ -1,5 +1,6 @@
-// v36 phase A (SPEC v36): a screen railing is data only, drawn and walked by a later track. A pattern facade's members
-// stay empty: track B draws and walks it as copies instead (pattern/PatternFace, patternLayer.test.tsx).
+// v36 phase A (SPEC v36): a pattern facade's members stay empty: track B draws and walks it as copies instead
+// (pattern/PatternFace, patternLayer.test.tsx). A screen railing has no posts or rails: track E2 draws and walks its
+// pattern instead (railings/screen, screen.test.tsx).
 import type { ReactNode } from 'react'
 import { Mesh } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,9 +8,7 @@ import { defaultPattern } from '../../core/facadePattern'
 import { useHouse } from '../../core/store'
 import type { Facade, HouseDoc, Railing } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { meetings } from '../../scene/walk/meets'
-import { RailingMeshes } from '../railings/RailingMeshes'
-import { railingBoxes, railingWalls } from '../railings/railingGeometry'
+import { railingBoxes } from '../railings/railingGeometry'
 import { docWith } from '../walls/testDocs'
 import { mountScene } from '../walls/testRig'
 import { FacadeLayer } from './FacadeLayer'
@@ -30,26 +29,15 @@ function house(): HouseDoc {
 }
 /** The same house with neither. */
 const bare = (): HouseDoc => docWith({ w: [0, 0, 4, 0] })
-/** The bare house with only the screen railing. */
-function screened(): HouseDoc {
-  const doc = bare()
-  doc.railings.r = screen
-  return doc
-}
 
-describe('a screen is not drawn or walked yet', () => {
+describe('a pattern and a screen have none of the old parts', () => {
   it('a pattern gives no members (it is drawn as copies)', () => {
     const doc = house()
     expect(facadeMembers(doc, doc.walls.w, 'left')).toEqual([])
   })
 
-  it('a screen has no boxes and no walls for the walker', () => {
+  it('a screen has no post, rail or glass boxes', () => {
     expect(railingBoxes(screen)).toEqual([])
-    expect(railingWalls(screen.nodes, 'screen')).toEqual([])
-  })
-
-  it('the walker meets nothing more for it', () => {
-    expect(meetings(screened()).blockers.length).toBe(meetings(bare()).blockers.length)
   })
 })
 
@@ -70,13 +58,5 @@ describe('as drawn', () => {
     const boarded = bare()
     boarded.walls.w.facade = { left: { ...pattern, kind: 'boards', pattern: undefined } }
     expect(await meshesOf(boarded, <FacadeLayer />)).toBeGreaterThan(none)
-  })
-
-  it('a screen railing adds no meshes, where bars do', async () => {
-    const none = await meshesOf(bare(), <RailingMeshes />)
-    expect(await meshesOf(house(), <RailingMeshes />)).toBe(none)
-    const barred = bare()
-    barred.railings.r = { ...screen, kind: 'bars', height: 1 }
-    expect(await meshesOf(barred, <RailingMeshes />)).toBeGreaterThan(none)
   })
 })
