@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { CELL_PARTS_MAX } from '../../../core/constants'
 import { useHouse } from '../../../core/store'
-import type { CellPartKind, FacadeCell, FacadeMaterialKind, Vec2 } from '../../../core/types'
+import type { CellPart, CellPartKind, FacadeCell, FacadeMaterialKind, HouseDoc, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { useCellEditor, type CellEditorTarget } from '../editorStore'
 import { addPart, deletePart, drawnOutline, duplicatePart, editCell, outlineCloses, patternAt, pointRefused } from './cellEdit'
@@ -98,8 +98,9 @@ export function addKind(kind: CellPartKind): boolean {
 
 export function removePart(index: number): boolean {
   const open = target()
-  if (!open || !editCell(open, 'Cell: delete part', (cell) => deletePart(cell, index))) return false
+  // The selection as it was: the doc's change has followed it already, but a part's twin can fool that.
   const { selected } = useEditorView.getState()
+  if (!open || !editCell(open, 'Cell: delete part', (cell) => deletePart(cell, index))) return false
   if (selected !== null) select(selected === index ? null : selected > index ? selected - 1 : selected)
   return true
 }
@@ -132,12 +133,21 @@ export function finishOutline(): boolean {
   const open = target()
   const { selected, drawing } = useEditorView.getState()
   if (!open || selected === null || !drawing) return false
-  if (!outlineCloses(drawing) || !editCell(open, 'Cell: outline', (cell) => drawnOutline(cell, selected, drawing))) {
+  let refused = !outlineCloses(drawing)
+  const done =
+    !refused &&
+    editCell(open, 'Cell: outline', (cell) => {
+      const drawn = drawnOutline(cell, selected, drawing)
+      refused = drawn === null
+      return drawn
+    })
+  if (refused) {
     useUI.getState().toast(TOO_FEW)
     return false
   }
+  // Drawn: kept as one step, or the same outline again (no step).
   useEditorView.setState({ drawing: null })
-  return true
+  return done
 }
 
 /** A click on the drawing grid: closes the outline on its first point, else adds a point unless it would cross an edge. */
@@ -179,10 +189,9 @@ export function editorKeyDown(event: EditorKey): void {
   if (!target() || isTypingTarget(event.target)) return
   event.stopPropagation()
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
-  const house = useHouse.getState()
   if (event.ctrlKey || event.metaKey) {
-    if (key === 'z' && !event.shiftKey) house.undo()
-    else if (key === 'z' || key === 'y') house.redo()
+    if (key === 'z' && !event.shiftKey) editorUndo()
+    else if (key === 'z' || key === 'y') editorRedo()
     else if (key === 'd') {
       if (!event.repeat) duplicateSelected()
     } else return
@@ -228,21 +237,80 @@ export function editorClipboard(event: Pick<ClipboardEvent, 'target' | 'stopProp
   if (target() && !isTypingTarget(event.target)) event.stopPropagation()
 }
 
-// Each opening starts with nothing selected; a target whose pattern is gone (an undo took it, the wall was deleted)
-// closes the editor; a selection the doc no longer has (an undo took the part) lets go.
-function follow(): void {
-  const open = target()
-  if (!open) return
-  const pattern = patternAt(useHouse.getState().doc, open)
-  if (!pattern) {
-    useCellEditor.getState().close()
-    return
-  }
-  const { selected } = useEditorView.getState()
-  if (selected !== null && selected >= pattern.cell.parts.length) select(null)
+type HistoryEntry = ReturnType<typeof useHouse.getState>['past'][number]
+
+/**
+ * The house's history as it stood when the editor opened: its newest step and its next redo. Undo and redo inside the
+ * editor reach only the steps made since (SPEC v36 rule 13), so a Ctrl+Z here never takes back a wall moved before.
+ * An entry is the same object for as long as it stays in the history, however far the editor undoes and redoes.
+ */
+let opening: { past?: HistoryEntry; future?: HistoryEntry } = {}
+
+/** One step back, unless that would go past the editor's opening; quietly nothing then. */
+export function editorUndo(): boolean {
+  const { past, undo } = useHouse.getState()
+  if (past.length === 0 || past.at(-1) === opening.past) return false
+  undo()
+  return true
 }
+
+/** One step forward, only a step undone since the editor opened. */
+export function editorRedo(): boolean {
+  const { future, redo } = useHouse.getState()
+  if (future.length === 0 || future.at(-1) === opening.future) return false
+  redo()
+  return true
+}
+
+const keyOf = (part: CellPart) => JSON.stringify(part)
+
+/**
+ * Where a cell's part `index` is once the cell has changed, or null when it is gone. A cell where only that part changed
+ * (it was moved, sized, recoloured) keeps it in place; otherwise it is found by what it is, the same among its twins
+ * (the second of two identical boxes stays the second).
+ */
+export function followPart(before: readonly CellPart[], after: readonly CellPart[], index: number): number | null {
+  const part = before[index]
+  if (!part) return null
+  const keys = after.map(keyOf)
+  if (before.length === after.length && before.every((one, i) => i === index || keyOf(one) === keys[i])) return index
+  const key = keyOf(part)
+  const twin = before.slice(0, index).filter((one) => keyOf(one) === key).length
+  const found = keys.flatMap((one, i) => (one === key ? [i] : []))
+  return found[twin] ?? null
+}
+
+/** A target whose pattern is gone (the wall deleted, its layer no pattern) closes the editor. */
+function closeIfGone(): boolean {
+  const open = target()
+  if (open && !patternAt(useHouse.getState().doc, open)) {
+    useCellEditor.getState().close()
+    return true
+  }
+  return false
+}
+
+/** The selection follows its part through a change of the doc (an edit, an undo, a redo); it lets go when the part is gone. */
+function followDoc(before: HouseDoc): void {
+  const open = target()
+  if (!open || closeIfGone()) return
+  const { selected } = useEditorView.getState()
+  if (selected === null) return
+  const now = patternAt(useHouse.getState().doc, open)!.cell.parts
+  const next = followPart(patternAt(before, open)?.cell.parts ?? [], now, selected)
+  if (next === null) select(null)
+  else if (next !== selected) useEditorView.setState({ selected: next })
+}
+
+// Each opening starts with nothing selected and marks where the history stood.
 useCellEditor.subscribe((state, previous) => {
-  if (state.target !== previous.target) useEditorView.setState({ ...FIRST })
-  follow()
+  if (state.target !== previous.target) {
+    useEditorView.setState({ ...FIRST })
+    const { past, future } = useHouse.getState()
+    opening = { past: past.at(-1), future: future.at(-1) }
+  }
+  closeIfGone()
 })
-useHouse.subscribe(follow)
+useHouse.subscribe((state, previous) => {
+  if (state.doc !== previous.doc) followDoc(previous.doc)
+})

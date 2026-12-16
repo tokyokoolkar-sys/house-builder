@@ -5,11 +5,11 @@ import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useHouse } from '../../../core/store'
-import { useUI } from '../../../core/ui'
+import { useUI, type Viewing } from '../../../core/ui'
 import { useCellEditor } from '../editorStore'
 import { editCell, patternAt, setPart } from './cellEdit'
 import { CellEditor, CellEditorOverlay } from './CellEditor'
-import { addKind, CROSSING, editorClipboard, editorKeyDown, outlineClick, useEditorView, type EditorKey } from './editorView'
+import { addKind, CROSSING, editorClipboard, editorKeyDown, followPart, outlineClick, removePart, select, useEditorView, type EditorKey } from './editorView'
 import { numberHandlers } from './typedNumber'
 import { patternDoc, WALL } from './testCells'
 
@@ -93,7 +93,8 @@ describe('opening and closing', () => {
       draft.walls.a.facade = patternDoc().walls.a.facade
     })
     useCellEditor.getState().open(WALL)
-    press('z', { ctrlKey: true })
+    // Not the editor's Ctrl+Z (it stops at the opening): the house's history moved under it.
+    useHouse.getState().undo()
     expect(useCellEditor.getState().target).toBeNull()
   })
 })
@@ -149,6 +150,78 @@ describe('keys', () => {
     press('z', { ctrlKey: true, shiftKey: true })
     expect(parts()[0].x).toBe(0.1)
     expect(useCellEditor.getState().target).toEqual(WALL)
+  })
+
+  it('undoes and redoes only the steps made since the editor opened', () => {
+    useCellEditor.getState().close()
+    const moveWall = (x: number) =>
+      useHouse.getState().commit('Move wall', (draft) => {
+        draft.walls.a.b = { x, z: 0 }
+      })
+    moveWall(5)
+    moveWall(6)
+    useHouse.getState().undo()
+    useCellEditor.getState().open(WALL)
+    // The wall move undone before the opening is not the editor's to redo.
+    press('z', { ctrlKey: true, shiftKey: true })
+    expect(useHouse.getState().doc.walls.a.b.x).toBe(5)
+    addKind('box')
+    press('z', { ctrlKey: true })
+    press('z', { ctrlKey: true })
+    expect(parts()).toHaveLength(1)
+    expect(useHouse.getState().doc.walls.a.b.x).toBe(5)
+    expect(useCellEditor.getState().target).toEqual(WALL)
+    press('y', { ctrlKey: true })
+    press('y', { ctrlKey: true })
+    expect(parts()).toHaveLength(2)
+    expect(useHouse.getState().past.map((e) => e.label)).toEqual(['Move wall', 'Cell: add box'])
+  })
+
+  it('keeps the selected part selected when an undo brings back a part before it', () => {
+    addKind('wedge')
+    addKind('cylinder')
+    select(2)
+    removePart(0)
+    expect(parts()[useEditorView.getState().selected!].kind).toBe('cylinder')
+    press('z', { ctrlKey: true })
+    expect(parts().map((p) => p.kind)).toEqual(['box', 'wedge', 'cylinder'])
+    expect(useEditorView.getState().selected).toBe(2)
+    // Its own edits keep it too.
+    editCell(WALL, 'Cell: move part', (cell) => setPart(cell, 2, { x: 0.03 }))
+    press('z', { ctrlKey: true })
+    expect(useEditorView.getState().selected).toBe(2)
+  })
+
+  it('keeps the selected last part when a part before it is deleted, and lets go of a deleted one', () => {
+    addKind('wedge')
+    addKind('cylinder')
+    select(2)
+    removePart(0)
+    expect(useEditorView.getState().selected).toBe(1)
+    expect(parts()[1].kind).toBe('cylinder')
+    removePart(1)
+    expect(useEditorView.getState().selected).toBeNull()
+  })
+
+  it('follows a part by what it is, and among identical twins by its place among them', () => {
+    const [box, wedge] = [parts()[0], { ...parts()[0], kind: 'wedge' as const }]
+    const moved = { ...box, x: 0.04 }
+    expect(followPart([wedge, box, box], [box, box], 2)).toBe(1)
+    expect(followPart([box, box], [box], 1)).toBeNull()
+    expect(followPart([wedge, box], [wedge, moved], 1)).toBe(1)
+    expect(followPart([wedge, box], [moved, wedge, box], 0)).toBe(1)
+    expect(followPart([wedge, box], [box], 0)).toBeNull()
+  })
+
+  it('adds nothing, selects nothing and draws nothing while the house is only viewed', () => {
+    useUI.setState({ viewing: { slice: 'g', roofs: true } as unknown as Viewing })
+    try {
+      expect(addKind('prism')).toBe(false)
+    } finally {
+      useUI.setState({ viewing: null })
+    }
+    expect(parts()).toHaveLength(1)
+    expect(useEditorView.getState()).toMatchObject({ selected: null, drawing: null })
   })
 
   it('lets go of a selection an undo took away', () => {
