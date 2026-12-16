@@ -7,7 +7,7 @@
 // `cutPlan(drawnCopies(pattern, face, placeCopies(pattern, face))).dropped` (pure, no store; drawnCopies is in
 // patternDraw): the same numbers PatternFace draws from.
 import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
-import { CELL_PARTS_MAX, PATTERN_CUT_MAX } from '../../../core/constants'
+import { PATTERN_CUT_MAX } from '../../../core/constants'
 import { cutGeometry } from '../../../core/csg'
 import type { CellPart, FacadePattern } from '../../../core/types'
 import { clearOf, type FaceRect, type PatternFace } from './drivers'
@@ -22,10 +22,15 @@ const REACH = 20
 /** A placement is keyed to this, metres (0.1 mm). */
 const KEY_STEP = 1e-4
 /**
- * How many cut pieces are kept: every part of a face's most cut copies, so redrawing one face never misses its own.
- * Pieces are never on the GPU (each face's are merged before drawing); a box's piece is about 1 kB.
+ * How much of cut pieces is kept, bytes of attribute data (CPU memory: pieces are never on the GPU, each face's are
+ * merged before drawing), the least recently used going first. A box's piece is about 1.2 kB and a cylinder's 6 kB, so
+ * about 35 000 box pieces or 7 800 cylinder pieces fit: every piece of a face's most cut copies (2 000) of up to 17
+ * box parts, or 3 cylinder parts, so redrawing such a face never misses its own. Faces cut more than that are cut
+ * again in part when redrawn.
  */
-export const CUT_CACHE_MAX = CUT_COPIES_MAX * CELL_PARTS_MAX
+export const CUT_CACHE_BYTES = 48 * 1024 * 1024
+/** What one kept piece costs beyond its arrays: its key and its place in the cache. */
+const ENTRY_BYTES = 256
 
 /** The copies cut, the first CUT_COPIES_MAX clipped ones in the layout's order, and how many clipped ones are dropped. */
 export function cutPlan(copies: readonly Copy[]): { cut: Copy[]; dropped: number } {
@@ -66,14 +71,26 @@ const round = (value: number) => Math.round(value / KEY_STEP)
 const meets = (a: FaceRect, b: FaceRect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 
 /** Kept pieces, oldest use first; null is a piece with nothing left (or one manifold refused). */
-const cache = new Map<string, BufferGeometry | null>()
+const cache = new Map<string, { piece: BufferGeometry | null; bytes: number }>()
+let cacheBytes = 0
+
+/** What a kept piece costs: its arrays' bytes and ENTRY_BYTES. */
+export function pieceBytes(piece: BufferGeometry | null): number {
+  let bytes = ENTRY_BYTES
+  if (!piece) return bytes
+  for (const attribute of Object.values(piece.attributes)) bytes += (attribute.array as ArrayLike<number> & { byteLength: number }).byteLength
+  return bytes + (piece.index?.array.byteLength ?? 0)
+}
 
 function remember(key: string, piece: BufferGeometry | null): BufferGeometry | null {
-  cache.set(key, piece)
-  for (const old of cache.keys()) {
-    if (cache.size <= CUT_CACHE_MAX) break
-    cache.get(old)?.dispose()
+  const bytes = pieceBytes(piece)
+  cache.set(key, { piece, bytes })
+  cacheBytes += bytes
+  for (const [old, entry] of cache) {
+    if (cacheBytes <= CUT_CACHE_BYTES || old === key) break
+    entry.piece?.dispose()
     cache.delete(old)
+    cacheBytes -= entry.bytes
   }
   return piece
 }
@@ -90,11 +107,11 @@ function pieceOf(part: CellPart, placement: Matrix4, region: ClipRegion): { key:
 
 /** A kept piece, as a use (it becomes the newest); undefined when it is not kept. */
 function kept(key: string): BufferGeometry | null | undefined {
-  if (!cache.has(key)) return undefined
-  const piece = cache.get(key)!
+  const entry = cache.get(key)
+  if (!entry) return undefined
   cache.delete(key)
-  cache.set(key, piece)
-  return piece
+  cache.set(key, entry)
+  return entry.piece
 }
 
 /** cutPiece's answer when it is kept (no manifold needed), else undefined. */
@@ -132,8 +149,9 @@ export function cutPiece(part: CellPart, placement: Matrix4, region: ClipRegion)
   return remember(key, cut)
 }
 
-/** How many pieces are kept, for the tests. */
+/** How many pieces are kept, and their bytes, for the tests. */
 export const cutCacheSize = () => cache.size
+export const cutCacheBytes = () => cacheBytes
 
 /**
  * Pieces of one part, each painted its copy's colour, as one geometry (positions, normals, coordinates, colours); null

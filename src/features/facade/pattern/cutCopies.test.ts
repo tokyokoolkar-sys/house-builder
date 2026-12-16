@@ -1,8 +1,8 @@
 import { Matrix4 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { CELL_PARTS_MAX, FACADE_CLEAR } from '../../../core/constants'
+import { FACADE_CLEAR } from '../../../core/constants'
 import { loadManifold, solidInfo } from '../../../core/csg'
-import { cachedPiece, clipRegion, CUT_CACHE_MAX, CUT_COPIES_MAX, cutCacheSize, cutPiece, cutPlan, mergePieces, type ClipRegion } from './cutCopies'
+import { cachedPiece, clipRegion, CUT_CACHE_BYTES, CUT_COPIES_MAX, cutCacheBytes, cutCacheSize, cutPiece, cutPlan, mergePieces, pieceBytes, type ClipRegion } from './cutCopies'
 import { BRICK_UV, copyMatrix, partMatrix } from './partGeometry'
 import { copy, part, pattern } from './patternTestKit'
 
@@ -24,9 +24,32 @@ const volumeOf = (geometry: NonNullable<ReturnType<typeof cutPiece>>) => {
 }
 
 describe('cut copies (SPEC v36 rule 7)', () => {
-  it('keeps every piece of a face’s most cut copies, each of the most parts: redrawing a face never misses', () => {
-    expect(CUT_CACHE_MAX).toBeGreaterThanOrEqual(CUT_COPIES_MAX * CELL_PARTS_MAX)
+  it('keeps at most CUT_CACHE_BYTES of pieces, the least recently used going first', () => {
+    // Cylinders (6 kB each) placed clear of every cutter: kept whole, with no manifold work.
+    const open: ClipRegion = { shown: { x0: -1000, y0: -1000, x1: 1000, y1: 1000 }, clears: [] }
+    const cylinder = part({ kind: 'cylinder' })
+    const at = (i: number) => copyMatrix(copy({ x: (i % 100) * 0.5, y: Math.floor(i / 100) * 0.5 }), 0).multiply(partMatrix(cylinder))
+    const one = pieceBytes(cutPiece(cylinder, at(0), open))
+    const fit = Math.floor(CUT_CACHE_BYTES / one)
+    for (let i = 1; i < fit + 500; i++) cutPiece(cylinder, at(i), open)
+    expect(cutCacheBytes()).toBeLessThanOrEqual(CUT_CACHE_BYTES)
+    expect(cachedPiece(cylinder, at(0), open)).toBeUndefined()
+    expect(cachedPiece(cylinder, at(fit + 499), open)).not.toBeUndefined()
+    // What fits: about 7 800 cylinder pieces.
+    expect(fit).toBeGreaterThan(7500)
+    expect(fit).toBeLessThan(8500)
   })
+
+  it('keeps every piece of a typical face’s most cut copies: 2 000 copies of nine boxes, cut, redraw without a miss', () => {
+    const parts = Array.from({ length: 9 }, (_, i) => part({ x: (i % 3) * 0.06 - 0.06, y: Math.floor(i / 3) * 0.06 - 0.06, sx: 0.05, sy: 0.05, sz: 0.05 }))
+    // Every copy half over the face's left edge, so every piece is cut by manifold.
+    const edge: ClipRegion = { shown: { x0: 0, y0: 0, x1: 100, y1: 1000 }, clears: [] }
+    const placements = Array.from({ length: CUT_COPIES_MAX }, (_, i) => copyMatrix(copy({ x: 0.0001 * (i % 7), y: i * 0.3 }), 0))
+    for (const copyAt of placements) for (const p of parts) cutPiece(p, copyAt.clone().multiply(partMatrix(p)), edge)
+    let missed = 0
+    for (const copyAt of placements) for (const p of parts) if (cachedPiece(p, copyAt.clone().multiply(partMatrix(p)), edge) === undefined) missed++
+    expect(missed).toBe(0)
+  }, 60_000)
 
   it('gives a kept piece without manifold, and undefined for one not kept', () => {
     const { p, matrix } = placed(0.987, 1.5)
