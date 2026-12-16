@@ -7,7 +7,7 @@
 // `cutPlan(drawnCopies(pattern, face, placeCopies(pattern, face))).dropped` (pure, no store; drawnCopies is in
 // patternDraw): the same numbers PatternFace draws from.
 import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
-import { CELL_PARTS_MAX } from '../../../core/constants'
+import { CELL_PARTS_MAX, PATTERN_CUT_MAX } from '../../../core/constants'
 import { cutGeometry } from '../../../core/csg'
 import type { CellPart, FacadePattern } from '../../../core/types'
 import { clearOf, type FaceRect, type PatternFace } from './drivers'
@@ -15,8 +15,8 @@ import { shownRect } from './outerBoxes'
 import { partGeometry, partKey, setUvs, uvModeOf } from './partGeometry'
 import type { Copy } from './placeCopies'
 
-/** The most copies of one face drawn cut. */
-export const CUT_COPIES_MAX = 2000
+/** The most copies of one face drawn cut (the card warns past the same number). */
+export const CUT_COPIES_MAX = PATTERN_CUT_MAX
 /** How far the cutters reach beyond the face and out of it, metres: past any part (sizes and offsets are at most 3 m). */
 const REACH = 20
 /** A placement is keyed to this, metres (0.1 mm). */

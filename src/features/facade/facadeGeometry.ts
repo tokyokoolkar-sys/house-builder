@@ -64,7 +64,7 @@ export function openingClears(doc: HouseDoc, wall: Wall): Rect[] {
 export function patternFaceOf(doc: HouseDoc, wall: Wall): PatternFace {
   return {
     length: lengthOf(wall),
-    height: wallTop(doc, wall) - bottomOf(wall),
+    height: Math.max(0, wallTop(doc, wall) - bottomOf(wall)),
     openings: Object.values(doc.openings)
       .filter((opening) => opening.wallId === wall.id)
       .map((opening) => ({ x0: opening.offset - opening.width / 2, x1: opening.offset + opening.width / 2, y0: opening.sill, y1: opening.sill + opening.height })),

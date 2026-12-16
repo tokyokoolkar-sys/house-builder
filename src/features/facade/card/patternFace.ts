@@ -1,22 +1,14 @@
 // v36 (SPEC v36 rule 11): the face a wall side's pattern covers, as the engine reads it, and the card's counts line.
 // Face metres: x along from the wall's start node, y up from the wall's bottom (phase A's engine). Pure.
 import { PATTERN_COPIES_MAX, PATTERN_CUT_MAX } from '../../../core/constants'
-import { bottomOf, wallTop } from '../../../core/levels'
-import type { FacadePattern, HouseDoc, Wall } from '../../../core/types'
-import { arcLength } from '../../walls/arc'
+import type { FacadePattern } from '../../../core/types'
+import { patternFaceOf } from '../facadeGeometry'
 import type { PatternFace } from '../pattern/drivers'
+import { drawnCopies } from '../pattern/patternDraw'
 import { placeCopies } from '../pattern/placeCopies'
 
-/** A wall's face: its length along the wall, its height from its bottom to its top, and its openings' outlines. */
-export function wallPatternFace(doc: HouseDoc, wall: Wall): PatternFace {
-  return {
-    length: arcLength(wall),
-    height: Math.max(0, wallTop(doc, wall) - bottomOf(wall)),
-    openings: Object.values(doc.openings)
-      .filter((opening) => opening.wallId === wall.id)
-      .map((opening) => ({ x0: opening.offset - opening.width / 2, x1: opening.offset + opening.width / 2, y0: opening.sill, y1: opening.sill + opening.height })),
-  }
-}
+/** A wall's face: its length along the wall, its height from its bottom to its top, and its openings' outlines (the drawing's own). */
+export const wallPatternFace = patternFaceOf
 
 /** The face as text, so a card recounts only when the face itself changes. */
 export const faceKey = (face: PatternFace): string => JSON.stringify(face)
@@ -30,9 +22,11 @@ export interface PatternCounts {
   stopped: boolean
 }
 
+/** The copies as the wall draws them (v36 merge: the drawing's own judgement of what is cut, skipped or left out). */
 export function patternCounts(pattern: FacadePattern, face: PatternFace): PatternCounts {
-  const copies = placeCopies(pattern, face)
-  return { copies: copies.length, clipped: copies.filter((copy) => copy.clipped).length, stopped: copies.length >= PATTERN_COPIES_MAX }
+  const placed = placeCopies(pattern, face)
+  const copies = drawnCopies(pattern, face, placed)
+  return { copies: copies.length, clipped: copies.filter((copy) => copy.clipped).length, stopped: placed.length >= PATTERN_COPIES_MAX }
 }
 
 /** A count with a space between thousands: "20 000". */
