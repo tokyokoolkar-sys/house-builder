@@ -1,4 +1,5 @@
 import { useKeyboardShortcuts, useRightClick } from './core/keyboard'
+import { CellEditor } from './features/facade/editor/CellEditor'
 import { Hud } from './hud/Hud'
 import { MeterOverlay } from './scene/meter/MeterOverlay'
 import { meterRequested } from './scene/meter/meterStore'
@@ -14,6 +15,7 @@ export function App() {
       <Scene />
       {refParams() ? null : <Hud />}
       {meterRequested() ? <MeterOverlay /> : null}
+      <CellEditor />
     </main>
   )
 }

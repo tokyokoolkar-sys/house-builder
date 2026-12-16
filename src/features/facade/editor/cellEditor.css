@@ -1,0 +1,215 @@
+/* v36 (SPEC v36 rule 13): the cell editor, over the whole window. It borrows the HUD's controls (.hud), but takes the
+   pointer everywhere, as the house underneath is set aside. */
+.hud.cell-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: auto;
+  background: #efe7d8;
+  font-family: Inter, system-ui, sans-serif;
+  color: var(--ink);
+  user-select: none;
+}
+
+.cell-editor:focus {
+  outline: none;
+}
+
+.cell-editor-view {
+  position: absolute;
+  inset: 0;
+}
+
+/* Clicks land on the canvas's wrapper, where the view listens; the house's right click listens for a canvas only. */
+.cell-editor-view canvas {
+  pointer-events: none;
+}
+
+.cell-editor-bar {
+  position: absolute;
+  top: var(--edge);
+  left: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 8px 8px 20px;
+  border-radius: 999px;
+}
+
+.cell-editor-bar h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hud .cell-editor-done {
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--cream);
+  font-weight: 700;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
+}
+
+.cell-editor-tools {
+  position: absolute;
+  bottom: var(--edge);
+  left: calc((100% - 320px) / 2);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 20px;
+}
+
+.cell-editor-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 6px;
+  background: rgb(36 27 19 / 0.18);
+}
+
+.options-card.cell-editor-card {
+  top: var(--edge);
+  right: var(--edge);
+  bottom: var(--edge);
+  left: auto;
+  width: 320px;
+  max-height: none;
+}
+
+.cell-editor-card .option-group {
+  margin-top: 0;
+}
+
+.cell-editor-card .option-group + *,
+.cell-editor-card .cell-hint + * {
+  margin-top: 16px;
+}
+
+.options-card .cell-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.cell-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.cell-numbers + .cell-numbers {
+  margin-top: 6px;
+}
+
+.cell-number {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.cell-number em {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.cell-number input,
+.cell-name {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid rgb(36 27 19 / 0.14);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.5);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+.cell-number input:focus,
+.cell-name:focus {
+  outline: none;
+  border-color: var(--pop);
+  background: var(--cream);
+}
+
+.cell-parts {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cell-part-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud .cell-part-name {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: rgb(36 27 19 / 0.05);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hud .cell-part-name[aria-pressed='true'] {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.hud .cell-part-remove {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  color: var(--ink-soft);
+}
+
+.hud .cell-part-remove:hover {
+  background: rgb(36 27 19 / 0.08);
+  color: var(--ink);
+}
+
+.cell-popover {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.08);
+}
+
+.cell-popover .popover-row,
+.cell-popover .cell-hint {
+  grid-column: 1 / -1;
+}
+
+.cell-popover .popover-row {
+  grid-template-columns: 1fr auto;
+}
+
+.cell-popover .popover-row .option-row {
+  grid-column: auto;
+}
