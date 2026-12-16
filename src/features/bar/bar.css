@@ -1,0 +1,282 @@
+/* v37 prototype (?bar): the bar at the selected object, its panels, the More card's head, and the typed size labels. */
+
+.hud .sel-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  white-space: nowrap;
+  /* Hidden until the tracker has placed it, so it never flashes in the corner. */
+  visibility: hidden;
+  will-change: transform;
+}
+
+.hud .sel-bar[data-spot] {
+  visibility: visible;
+}
+
+.sel-bar-name {
+  padding: 0 8px 0 9px;
+  font-weight: 700;
+}
+
+.sel-bar-group {
+  display: flex;
+  gap: 1px;
+}
+
+.sel-bar-sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.hud .sel-bar-icon,
+.hud .sel-bar-swatch {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.hud .sel-bar-icon:hover:not(:disabled),
+.hud .sel-bar-drop:hover,
+.hud .sel-bar-swatch:hover,
+.hud .sel-bar-more:hover {
+  background: var(--sand);
+}
+
+.hud .sel-bar-icon[aria-pressed='true'],
+.hud .sel-bar-drop[aria-pressed='true'],
+.hud .sel-bar-more[aria-pressed='true'],
+.hud .sel-bar-drop[aria-expanded='true'],
+.hud .sel-bar-swatch[aria-expanded='true'] {
+  background: var(--sage);
+}
+
+.hud .sel-bar-icon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.hud .sel-bar-drop {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+}
+
+.sel-bar-drop-label {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.sel-bar-drop-value {
+  font-weight: 600;
+}
+
+.sel-bar-chevron {
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+
+.sel-bar-swatch-face {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.hud .sel-bar-more {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px 0 8px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.sel-bar-slot {
+  position: relative;
+}
+
+/* A panel over the bar or under it, whichever has more room, scrolling inside what is left. */
+.sel-bar-pop {
+  position: absolute;
+  min-width: 180px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  overflow: auto;
+  white-space: normal;
+}
+
+.sel-bar-pop.wide {
+  width: 264px;
+  padding: 14px 16px;
+}
+
+.sel-bar-pop[data-dir='up'] {
+  bottom: calc(100% + 10px);
+}
+
+.sel-bar-pop[data-dir='down'] {
+  top: calc(100% + 10px);
+}
+
+.sel-bar-pop[data-align='start'] {
+  left: -5px;
+}
+
+.sel-bar-pop[data-align='end'] {
+  right: -5px;
+}
+
+.sel-bar-menu {
+  display: grid;
+  gap: 1px;
+}
+
+.hud .sel-bar-choice {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.hud .sel-bar-choice:hover {
+  background: var(--sand);
+}
+
+.hud .sel-bar-choice[aria-checked='true'] {
+  background: var(--sage);
+  font-weight: 600;
+}
+
+.sel-bar-menu-group {
+  display: grid;
+  gap: 1px;
+  margin-top: 6px;
+}
+
+.sel-bar-menu-heading {
+  padding: 4px 12px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+/* More: today's card, with a close button in its head. */
+.bar-more-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.options-card .bar-more-head h2 {
+  margin: 0;
+}
+
+.hud .bar-more-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.hud .bar-more-close:hover {
+  background: var(--sand);
+}
+
+/* A size on the object, typed into on a click. Outside the HUD (drei's Html), so it is styled here in full. */
+.value-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font: 600 12px/1 Inter, system-ui, sans-serif;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.value-tag-show {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font: inherit;
+  color: inherit;
+  cursor: text;
+}
+
+.value-tag-show:hover {
+  background: #fff;
+  box-shadow: var(--shadow), inset 0 0 0 1.5px var(--ink);
+}
+
+.value-tag-caption {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+.value-tag-input {
+  width: 7ch;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: var(--shadow), inset 0 0 0 1.5px var(--ink);
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  outline: none;
+}
+
+.value-tag-picks {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.value-tag-picks button {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.value-tag-picks button:hover {
+  background: var(--sand);
+}
+
+.value-tag-picks button[aria-pressed='true'] {
+  background: var(--sage);
+}

@@ -14,15 +14,22 @@ import { formatMetres } from '../walls/label'
 import { useWallCutHeight, wallLeftNormalAt, wallPointAt } from '../walls'
 import { hasSillArrow, withHead, withSill } from './arrowEdit'
 import { isDragging } from './drag'
-import { placedOf, placedProblem, resizeOpening } from './edit'
+import { editOpening, placedOf, placedProblem, resizeOpening } from './edit'
 import { useOpeningGhost } from './ghostStore'
 import { openingTopFor } from './limit'
 import { frameCentre, frameDepth } from './openingModel'
 import { hiddenByCut } from './placement'
 import { useResizePreview } from './resizeStore'
+import { openingShape } from '../../core/openingShape'
+import { BAR_ON } from '../bar/barFlag'
+import { typedMetres } from '../bar/typedValue'
+import { ValueTag, type TypedValue } from '../bar/ValueTag'
+import { cardPatch } from './spec'
 
 /** how far the arrows stand in front of the wall face */
 const FACE_GAP = 0.03
+
+const vector = ({ x, y, z }: { x: number; y: number; z: number }): [number, number, number] => [x, y, z]
 
 function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
   const preview = useResizePreview((s) => (s.preview?.id === opening.id ? s.preview.placed : null))
@@ -51,9 +58,28 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
   }
   const committed = placedOf(opening).spec
   const head = committed.sill + committed.height
+  // v37 prototype (?bar): the sizes shown on the object take a typed value through the card's own path: the same
+  // range, step and opening rules as its fields, one commit, a toast when refused.
+  const cardEdit = (patch: Partial<OpeningSpec>) => {
+    const asked = cardPatch(committed, patch)
+    if (asked.toast) useUI.getState().toast(asked.toast)
+    if (asked.spec !== committed) editOpening(opening.id, asked.spec)
+  }
+  const sized = (name: string, caption: string, key: 'width' | 'height' | 'sill', min: number, max: number): TypedValue => ({
+    name,
+    caption,
+    value: committed[key],
+    format: formatMetres,
+    parse: (text) => typedMetres(text, { min, max, step: METRE_STEPS.step }),
+    commit: (value) => cardEdit({ [key]: value }),
+  })
+  // A round opening's width and height are one diameter, which stays on the card.
+  const round = openingShape(committed) === 'round'
   return (
     <>
+      {BAR_ON && !round ? <ValueTag typed={sized('Width', 'W', 'width', OPENING_MIN_SIZE, 10)} position={vector(at(spec.sill + spec.height / 2))} /> : null}
       <ArrowHandle
+        typed={BAR_ON && !round ? sized('Height', 'H', 'height', OPENING_MIN_SIZE, 6) : undefined}
         name="head"
         at={at(spec.sill + spec.height)}
         direction={{ x: 0, y: 1, z: 0 }}
@@ -67,6 +93,7 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
       />
       {hasSillArrow(committed) ? (
         <ArrowHandle
+          typed={BAR_ON ? sized('Sill', 'Sill', 'sill', 0, 6) : undefined}
           name="sill"
           at={at(spec.sill)}
           direction={{ x: 0, y: -1, z: 0 }}

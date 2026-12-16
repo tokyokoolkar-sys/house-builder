@@ -14,7 +14,9 @@ import { METRE_STEPS } from '../../scene/arrowMath'
 import { formatMetres } from './label'
 import { heightRange, setWallHeight, wallHeightProblem } from './wallHeight'
 import { wallLeftNormalAt, wallLength, wallPointAt, wallPolyline } from './wallMath'
-import { outsideSide, setWallThickness, withThickness } from './thickness'
+import { outsideSide, setWallThickness, THICKNESS_PICKS, withThickness } from './thickness'
+import { BAR_ON } from '../bar/barFlag'
+import { typedCentimetres, typedMetres } from '../bar/typedValue'
 
 const GHOST_OPACITY = 0.35
 /** where along the wall the height arrow stands, as a share of its length */
@@ -94,6 +96,21 @@ function ThicknessArrow({ wall }: { wall: Wall }) {
         value={wallThickness(wall)}
         rule={{ min: WALL_THICKNESS_MIN, max: WALL_THICKNESS_MAX, ...THICKNESS_STEPS }}
         format={formatCentimetres}
+        // v37 prototype (?bar): typed in centimetres, with the card's four picks one press away.
+        typed={
+          BAR_ON
+            ? {
+                name: 'Thickness',
+                caption: 'T',
+                value: wallThickness(wall),
+                format: formatCentimetres,
+                draftOf: (metres) => String(Math.round(metres * 100)),
+                parse: (text) => typedCentimetres(text, { min: WALL_THICKNESS_MIN, max: WALL_THICKNESS_MAX, step: THICKNESS_STEPS.step }),
+                commit: (metres) => void setWallThickness(wall.id, metres),
+                picks: THICKNESS_PICKS,
+              }
+            : undefined
+        }
         onDrag={(value) => setDraft(value)}
         onEnd={(value) => {
           setDraft(null)
@@ -128,6 +145,19 @@ function Arrow({ wall }: { wall: Wall }) {
         value={top}
         rule={{ min, max, ...METRE_STEPS }}
         format={formatMetres}
+        // v37 prototype (?bar): typed as the card's Height field takes it; setWallHeight says why with a toast when refused.
+        typed={
+          BAR_ON
+            ? {
+                name: 'Height',
+                caption: 'H',
+                value: top,
+                format: formatMetres,
+                parse: (text) => typedMetres(text, { min, max, step: METRE_STEPS.step }),
+                commit: (height) => setWallHeight(wall.id, height),
+              }
+            : undefined
+        }
         onDrag={(value) => {
           const problem = wallHeightProblem(useHouse.getState().doc, wall.id, value)
           if (problem) return problem

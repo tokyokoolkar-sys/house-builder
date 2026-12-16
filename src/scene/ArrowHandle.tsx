@@ -9,6 +9,7 @@ import { useToolKey } from '../core/toolKeys'
 import type { HouseDoc } from '../core/types'
 import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
+import { ValueTag, type TypedValue } from '../features/bar/ValueTag'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
 import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, pixelsPerMetre } from './handleLook'
 import { clickSlop } from '../core/pointer'
@@ -104,6 +105,8 @@ export interface ArrowHandleProps {
   onEnd: (value: number | null) => void
   /** the undo step's name, for screen readers: "Change wall height" */
   label: string
+  /** v37 prototype (?bar): the size shown at the arrow's tip while it is not held, which a click lets you type */
+  typed?: TypedValue
 }
 
 interface Session {
@@ -287,6 +290,8 @@ export function ArrowHandle(props: ArrowHandleProps) {
           <Html position={[0, 1.4, 0]} center zIndexRange={[0, 0]} style={labelStyle}>
             {format(held)}
           </Html>
+        ) : props.typed ? (
+          <ValueTag typed={props.typed} position={[0, 1.55, 0]} />
         ) : null}
       </group>
     </group>

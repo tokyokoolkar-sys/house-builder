@@ -1,10 +1,20 @@
 // Shared building blocks for the tools' Options components, so every options
 // card looks and behaves the same. Numbers are NumberFields, never sliders (SPEC v7 Q3);
 // a plain checkbox inside the card is already styled.
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { fieldValue, type FieldRule } from './fieldValue'
 
+/** v37 prototype (?bar): the groups a card leaves out, by label: the sizes its object's arrows already show. */
+const HiddenGroups = createContext<ReadonlySet<string>>(new Set())
+
+/** Leaves out every OptionGroup inside whose label is in `labels`. */
+export function HideGroups({ labels, children }: { labels: ReadonlySet<string>; children: ReactNode }) {
+  return <HiddenGroups.Provider value={labels}>{children}</HiddenGroups.Provider>
+}
+
 export function OptionGroup({ label, children }: { label: string; children: ReactNode }) {
+  const hidden = useContext(HiddenGroups)
+  if (hidden.has(label)) return null
   return (
     <fieldset className="option-group">
       <legend>{label}</legend>

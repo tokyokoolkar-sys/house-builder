@@ -3,6 +3,8 @@ import { lazy, Suspense, useRef } from 'react'
 import type { Group } from 'three'
 import { useUI } from '../core/ui'
 import { ViewLock } from '../features/view/ViewLock'
+import { BAR_ON } from '../features/bar/barFlag'
+import { BarTracker } from '../features/bar/BarTracker'
 import { allFeatures } from '../hud/tools'
 import { CameraRig } from './CameraRig'
 import { FAR, START_POSITION } from './cameraView'
@@ -87,6 +89,8 @@ export function Scene() {
       <ViewLock />
       <PointerTracker content={content} />
       <TouchGuard />
+      {/* v37 prototype (?bar): moves the bar at the selected object with the camera. */}
+      {BAR_ON ? <BarTracker /> : null}
       {meterRequested() ? <Meter /> : null}
       {/* postprocessing is WebGL only: the trial draws its effects with three's node passes. */}
       {WEBGPU ? (

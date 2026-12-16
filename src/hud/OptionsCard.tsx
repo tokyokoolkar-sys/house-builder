@@ -1,7 +1,10 @@
 import { usePlacing } from '../core/groupActions'
 import type { ToolId } from '../core/types'
 import { useEditing, useUI } from '../core/ui'
+import { BAR_KINDS, BAR_ON, HANDLED_SIZES } from '../features/bar/barFlag'
+import { useBar } from '../features/bar/barStore'
 import { CardRow } from './CardRow'
+import { HideGroups } from './controls'
 import { DraftButtons, PlacingCancel, TurnButton } from './DraftButtons'
 import { DRAFT_TOOLS, TURN_TOOLS } from './draftKeys'
 import { GroupCard } from './GroupCard'
@@ -38,6 +41,8 @@ export function OptionsCard() {
   const selectedKind = useUI((s) => (s.tool === 'select' ? (s.selection?.kind ?? null) : null))
   const groupSize = useUI((s) => (s.tool === 'select' ? s.selected.length : 0))
   const placing = usePlacing((s) => s.placing !== null)
+  const editing = useEditing()
+  const more = useBar((s) => s.more)
   if (!tool) return null
   // A group being placed can be cancelled from the card, as Esc cancels it (SPEC v20 20c rule 3).
   const cancel = placing ? <PlacingCancel /> : null
@@ -54,6 +59,26 @@ export function OptionsCard() {
   }
   // Under the select tool, a selected object's own card replaces the hint.
   const panel = selectedKind ? selectionPanel(selectedKind) : undefined
+  // v37 prototype (?bar): the bar at the object stands in for the card, which opens from its More, without the rows the
+  // bar holds and the sizes the arrows show (DECISIONS v37 round 2 Q2).
+  if (panel && selectedKind && BAR_ON && !editing && BAR_KINDS.has(selectedKind)) {
+    if (!more) return null
+    return (
+      <section className="options-card bar-more" aria-label={`${panel.label}: more`}>
+        {cancel}
+        <div className="bar-more-head">
+          <h2>{panel.label}</h2>
+          <button type="button" className="bar-more-close" aria-label="Close" title="Close (Esc)" onClick={() => useBar.getState().setMore(false)}>
+            ×
+          </button>
+        </div>
+        <CardRow keepOnly />
+        <HideGroups labels={HANDLED_SIZES[selectedKind] ?? new Set()}>
+          <panel.Options />
+        </HideGroups>
+      </section>
+    )
+  }
   if (panel) {
     return (
       <section className="options-card" aria-label={`${panel.label} options`}>

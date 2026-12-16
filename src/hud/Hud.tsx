@@ -2,6 +2,7 @@ import { useUI } from '../core/ui'
 import { SlicePicker } from '../features/view/SlicePicker'
 import { ActionCluster } from './ActionCluster'
 import { ChallengeBrief } from '../features/sitediagram/ChallengeBrief'
+import { SelectionBar } from '../features/bar/SelectionBar'
 import { ElevationArrows } from './ElevationArrows'
 import './hud.css'
 import { LevelPicker } from './LevelPicker'
@@ -17,6 +18,7 @@ export function Hud() {
       <ActionCluster />
       {viewing ? <SlicePicker /> : <LevelPicker />}
       {viewing ? null : <OptionsCard />}
+      {viewing ? null : <SelectionBar />}
       <ElevationArrows />
       <WalkHud />
       <Toasts />
