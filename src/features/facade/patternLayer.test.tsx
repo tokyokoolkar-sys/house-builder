@@ -13,7 +13,7 @@ import { addOpening, docWith } from '../walls/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
 import { FacadeLayer } from './FacadeLayer'
 import { facadeMembers, facadeWalkerBoxes, patternFaceOf } from './facadeGeometry'
-import { copiesUnder } from './pattern/patternDraw'
+import { drawnCopies } from './pattern/patternDraw'
 import { part, pattern } from './pattern/patternTestKit'
 import { placeCopies } from './pattern/placeCopies'
 
@@ -130,7 +130,8 @@ describe('a wall’s pattern layer, drawn (SPEC v36 rule 7)', () => {
     useUI.setState({ cutaway: 'down' })
     const doc = house()
     const p = doc.walls.w.facade!.left!.pattern!
-    const under = copiesUnder(p.cell, placeCopies(p, patternFaceOf(doc, doc.walls.w)), WALL_CUT_HEIGHT).filter((c) => !c.clipped).length
+    const face = patternFaceOf(doc, doc.walls.w)
+    const under = drawnCopies(p, face, placeCopies(p, face), WALL_CUT_HEIGHT).filter((c) => !c.clipped).length
     const rig = await drawn(doc)
     const brick = patternMeshes(rig).find((m) => m.name === 'facade:w:left:part0') as InstancedMesh
     expect(brick.count).toBe(under)

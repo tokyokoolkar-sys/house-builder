@@ -1,8 +1,9 @@
 // v36 (SPEC v36 rules 7 and 8): a pattern face as drawn: its instanced meshes, their matrices and colours, the cut
 // copies once ready, and the outer boxes rays hit.
-import { act } from 'react'
+import { act, useState } from 'react'
 import { Color, InstancedMesh, Matrix4, Mesh, Raycaster, Vector3, type Object3D } from 'three'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Look } from '../../../core/look'
 import type { FacadePattern } from '../../../core/types'
 import { mountScene, type Rig } from '../../walls/testRig'
 import { PatternFace } from './PatternFace'
@@ -130,6 +131,123 @@ describe('PatternFace (SPEC v36 rule 7)', () => {
   it('a cell with no parts draws nothing', async () => {
     const rig = await mount(pattern({ cell: { w: 0.3, h: 0.3, d: 0.1, parts: [] } }))
     expect(named(rig, 't:')).toHaveLength(0)
+    await rig.unmount()
+  })
+})
+
+/** A face whose look and pattern a test can change, as the app does (a look switch, an edit). */
+const host: { setLook: (look: Look) => void; setPattern: (p: FacadePattern) => void } = { setLook: () => {}, setPattern: () => {} }
+function Host({ initial }: { initial: FacadePattern }) {
+  const [look, setLook] = useState<Look>('new')
+  const [p, setPattern] = useState(initial)
+  Object.assign(host, { setLook, setPattern })
+  return <PatternFace pattern={p} length={face.length} height={face.height} openings={face.openings} frame={new Matrix4()} look={look} keyPrefix="t" gap={0.05} hit={{ on: true }} />
+}
+
+/** Every instance's matrix and colour, by mesh name and order. */
+function instances(rig: Rig): string[] {
+  const m = new Matrix4()
+  const c = new Color()
+  return instanced(rig).flatMap((mesh) =>
+    Array.from({ length: mesh.count }, (_, i) => {
+      mesh.getMatrixAt(i, m)
+      mesh.getColorAt(i, c)
+      return `${mesh.name} ${m.elements.map((v) => v.toFixed(5)).join(',')} ${c.toArray().map((v) => v.toFixed(5)).join(',')}`
+    }),
+  )
+}
+
+describe('PatternFace across a look switch', () => {
+  const holes = pattern({ cell: { w: 0.3, h: 0.3, d: 0.1, parts: [part({ kind: 'panel', sx: 0.28, sy: 0.28, sz: 0.01, holes: { shape: 'round', pitch: 0.05, open: 0.3 }, material: { kind: 'aluminium', color: '#c0c4c8' } })] } })
+  const glass = pattern({ cell: { w: 0.3, h: 0.3, d: 0.1, parts: [part({ material: { kind: 'glass', color: '#ffffff' } })] } })
+  for (const [label, p] of [['a panel with holes', holes], ['a glass box', glass]] as const) {
+    it(`keeps every instance of ${label} in place, New → Classic → New`, async () => {
+      const rig = await mountScene(<Host initial={p} />)
+      const before = instances(rig)
+      expect(before.length).toBeGreaterThan(0)
+      expect(before.some((line) => line.includes('1.00000,0.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,0.00000,1.00000'))).toBe(false)
+      const material = instanced(rig)[0].material
+      await act(async () => host.setLook('classic'))
+      expect(instanced(rig)[0].material).not.toBe(material)
+      expect(instances(rig)).toEqual(before)
+      await act(async () => host.setLook('new'))
+      expect(instances(rig)).toEqual(before)
+      await rig.unmount()
+    })
+  }
+})
+
+describe('PatternFace’s parts that stick out of their cell', () => {
+  const stickingOut = (atOpenings: 'cut' | 'skip') => pattern({ cell: { w: 0.25, h: 0.25, d: 0.1, parts: [part({ x: 0.2, sx: 0.2 })] }, atOpenings })
+  /** Instances whose box meets the window's clear rectangle. */
+  const overWindow = (rig: Rig) => {
+    let meets = 0
+    for (const mesh of instanced(rig)) {
+      mesh.geometry.computeBoundingBox()
+      for (let i = 0; i < mesh.count; i++) {
+        const box = mesh.geometry.boundingBox!.clone().applyMatrix4(instanceAt(mesh, i))
+        if (box.min.x < 1.25 - 1e-6 && box.max.x > 0.75 + 1e-6 && box.min.y < 1.05 - 1e-6 && box.max.y > 0.45 + 1e-6) meets++
+      }
+    }
+    return meets
+  }
+
+  it('cut: no whole instance meets the clear rectangle; the copy is drawn cut', async () => {
+    const rig = await mountScene(<PatternFace pattern={stickingOut('cut')} length={face.length} height={face.height} openings={face.openings} frame={new Matrix4()} look="new" keyPrefix="t" gap={0} />)
+    expect(overWindow(rig)).toBe(0)
+    await until(() => named(rig, 't:cut').length > 0)
+    expect(named(rig, 't:cut')).toHaveLength(1)
+    await rig.unmount()
+  })
+
+  it('skip: nothing is drawn over the clear rectangle', async () => {
+    const rig = await mountScene(<PatternFace pattern={stickingOut('skip')} length={face.length} height={face.height} openings={face.openings} frame={new Matrix4()} look="new" keyPrefix="t" gap={0} />)
+    expect(overWindow(rig)).toBe(0)
+    expect(instanced(rig)[0].count).toBeGreaterThan(0)
+    await rig.unmount()
+  })
+})
+
+describe('PatternFace’s cut copies through an edit', () => {
+  const cutBoxes = () => pattern({ cell: { w: 0.3, h: 0.3, d: 0.1, parts: [part()] }, atOpenings: 'cut' })
+  // Every slice runs over its time, so cutting with manifold always hands the frame back (a timer) between pieces, as
+  // a face of many cut copies does: nothing cut that way can land within the render that asked for it.
+  beforeEach(() => {
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 100))
+  })
+  afterEach(() => void vi.restoreAllMocks())
+
+  it('an offset change keeps the cut copies drawn in the very next render, then shows the new ones', async () => {
+    const p = cutBoxes()
+    const rig = await mountScene(<Host initial={p} />)
+    await until(() => named(rig, 't:cut').length > 0)
+    const before = named(rig, 't:cut')[0].geometry
+    await act(async () => host.setPattern({ ...p, offsetX: 0.001 }))
+    expect(named(rig, 't:cut')).toHaveLength(1)
+    await until(() => named(rig, 't:cut')[0].geometry !== before)
+    expect(named(rig, 't:cut')[0].geometry).not.toBe(before)
+    await rig.unmount()
+  })
+
+  it('a layout whose pieces are all kept is drawn cut on its first render', async () => {
+    const p = cutBoxes()
+    const first = await mountScene(<Host initial={p} />)
+    await until(() => named(first, 't:cut').length > 0)
+    const count = named(first, 't:cut')[0].geometry.getAttribute('position').count
+    await first.unmount()
+    const again = await mountScene(<Host initial={p} />)
+    expect(named(again, 't:cut')).toHaveLength(1)
+    expect(named(again, 't:cut')[0].geometry.getAttribute('position').count).toBe(count)
+    await again.unmount()
+  })
+
+  it('a layout with nothing to cut draws no cut copies, the old ones gone', async () => {
+    const p = cutBoxes()
+    const rig = await mountScene(<Host initial={p} />)
+    await until(() => named(rig, 't:cut').length > 0)
+    await act(async () => host.setPattern({ ...p, atOpenings: 'skip', cell: { ...p.cell, parts: [part({ sx: 0.05, sy: 0.05 })] }, fit: 'stretch' }))
+    expect(named(rig, 't:cut')).toHaveLength(0)
     await rig.unmount()
   })
 })
