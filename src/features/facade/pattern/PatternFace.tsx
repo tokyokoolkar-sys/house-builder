@@ -96,6 +96,10 @@ interface CutDraw {
 
 /** Hands the frame back every this many milliseconds while the cut copies are worked out. */
 const SLICE_MS = 8
+/** The most kept pieces merged while rendering; a larger kept layout is merged in slices, the old draws shown meanwhile. */
+const KEPT_NOW_MAX = 500
+/** manifold failing to load is said once a page. */
+let warnedLoad = false
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 /**
@@ -130,8 +134,9 @@ function* drawSteps(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, 
   return draws
 }
 
-/** The cut copies' draws now, when every piece is kept; null otherwise. */
+/** The cut copies' draws now, when every piece is kept and they are few enough to merge at once; null otherwise. */
 function keptDraws(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, gap: number): CutDraw[] | null {
+  if (cut.length * cell.parts.length > KEPT_NOW_MAX) return null
   const steps = drawSteps(cell, cut, region, gap, true)
   for (;;) {
     const step = steps.next()
@@ -156,6 +161,15 @@ async function cutDraws(cell: FacadeCell, cut: readonly Copy[], region: ClipRegi
   }
 }
 
+const disposeDraws = (draws: readonly CutDraw[] | null) => draws?.forEach(({ geometry }) => geometry.dispose())
+
+/**
+ * The draws a face last merged while rendering, by its state setter (the same function in every render of one face,
+ * committed or not, so this is the face's own slot without a ref read in render). When the next adjust finds them
+ * not the ones committed, the render that made them was thrown away: they are disposed.
+ */
+const mergedBy = new WeakMap<object, CutDraw[]>()
+
 function CutMesh({ draw, look, mesh }: { draw: CutDraw; look: Look; mesh: MeshProps }) {
   const { kind } = draw.part.material
   const material = useMemo(() => patternMaterial({ kind, color: '#ffffff' }, look, { sheet: draw.sheet, vertexColors: true }), [kind, look, draw.sheet])
@@ -178,20 +192,35 @@ export function PatternFace({ pattern, length, height, openings, frame, look, ke
   // draws are set while rendering, as React adjusts state to a prop's change.
   const [cut, setCut] = useState<{ layout: typeof layout | null; draws: CutDraw[] | null; ready: boolean }>({ layout: null, draws: null, ready: true })
   if (cut.layout !== layout) {
+    // Draws merged by a render React threw away are disposed here, by the next adjust (see mergedBy).
+    const left = mergedBy.get(setCut)
+    if (left && left !== cut.draws) disposeDraws(left)
     const kept = layout.cut.length === 0 ? null : keptDraws(pattern.cell, layout.cut, layout.region, gap)
+    if (kept) mergedBy.set(setCut, kept)
+    else mergedBy.delete(setCut)
     setCut({ layout, draws: layout.cut.length === 0 ? null : (kept ?? cut.draws), ready: layout.cut.length === 0 || kept !== null })
   }
   const pending = !cut.ready
   useEffect(() => {
     if (!pending) return
     let stopped = false
-    void cutDraws(pattern.cell, layout.cut, layout.region, gap, () => stopped).then((draws) => {
-      if (!stopped && draws) setCut({ layout, draws, ready: true })
-    })
+    cutDraws(pattern.cell, layout.cut, layout.region, gap, () => stopped).then(
+      (draws) => {
+        if (!stopped && draws) setCut({ layout, draws, ready: true })
+      },
+      (error: unknown) => {
+        // manifold did not load (offline, say): no cut copies rather than the old layout's, and no retry until an edit.
+        if (!warnedLoad) {
+          warnedLoad = true
+          console.warn('Pattern facades: the cut copies are not drawn, the cutting library did not load.', error)
+        }
+        if (!stopped) setCut({ layout, draws: null, ready: true })
+      },
+    )
     return () => void (stopped = true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the layout is made from `key`
   }, [layout, pending])
-  useEffect(() => () => cut.draws?.forEach(({ geometry }) => geometry.dispose()), [cut.draws])
+  useEffect(() => () => disposeDraws(cut.draws), [cut.draws])
   const raycast = useMemo(() => (hit?.on ? boxRaycast(layout.boxes) : noRaycast), [hit?.on, layout.boxes])
   const mesh = (name: string): MeshProps => ({ name: `${keyPrefix}:${name}`, raycast, userData: hit?.userData })
   const draws = cut.draws ?? []

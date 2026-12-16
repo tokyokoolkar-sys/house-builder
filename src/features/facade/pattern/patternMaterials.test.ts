@@ -5,6 +5,7 @@ import type { ColorRef, FacadeMaterialKind } from '../../../core/types'
 import { textureMean } from '../../../scene/gi/albedo'
 import { surfaceMaterial } from '../../finishes/materials'
 import { glassMaterial } from '../../glass/glassMaterial'
+import { settleHeldCaches } from './heldCache'
 import { part } from './patternTestKit'
 import { FLAT, followBase, holdPatternMaterial, PATTERN_MATERIAL_MAX, patternMaterial, patternMaterialCount, shadedColor, sheetOf } from './patternMaterials'
 import { DRAWN_KINDS, finishMap, finishMean, finishNormal } from './patternFinishes'
@@ -223,6 +224,8 @@ describe('the kept materials and textures (SPEC v36 rule 7, the cell editor drag
     let disposed = false
     held.addEventListener('dispose', () => void (disposed = true))
     for (let i = 0; i < 3 * PATTERN_MATERIAL_MAX; i++) patternMaterial(of('timber'), 'new', { sheet: sheetAt(0.031 + i * 0.0001) })
+    // Nothing is swept before a whole settle has passed unused (heldCache); a texture's last user goes one settle earlier.
+    for (let i = 0; i < 4; i++) settleHeldCaches()
     expect(patternMaterialCount()).toBeLessThanOrEqual(PATTERN_MATERIAL_MAX)
     expect(patternTextureCount()).toBeLessThanOrEqual(PATTERN_TEXTURE_MAX)
     expect(disposed).toBe(false)
@@ -230,6 +233,7 @@ describe('the kept materials and textures (SPEC v36 rule 7, the cell editor drag
     expect(held.alphaMap).toBe(holesTexture('round', 0.0301, 0.3))
     release()
     for (let i = 0; i < 2 * PATTERN_MATERIAL_MAX; i++) patternMaterial(of('timber'), 'new', { sheet: sheetAt(0.05 + i * 0.0001) })
+    for (let i = 0; i < 2; i++) settleHeldCaches()
     expect(disposed).toBe(true)
   })
 })

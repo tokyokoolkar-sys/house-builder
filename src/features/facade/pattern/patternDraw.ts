@@ -1,7 +1,7 @@
 // v36 (SPEC v36 rules 7 and 8): what PatternFace draws, worked out: which copies are drawn whole, cut or not at all
 // (judged on where their parts reach, not on the cell's box), the batches (one instanced mesh per part and sheet),
 // each instance's matrix and colour, the face frame of a wall side, and the raycast that meets the layer's outer boxes.
-import { Box3, Color, Matrix4, Ray, Vector3, type InstancedMesh, type Intersection, type Object3D, type Raycaster } from 'three'
+import { Box3, Color, Euler, Matrix4, Quaternion, Ray, Vector3, type InstancedMesh, type Intersection, type Object3D, type Raycaster } from 'three'
 import { bottomOf } from '../../../core/levels'
 import type { CellPart, FacadeCell, FacadePattern, Side, Wall } from '../../../core/types'
 import { faceFrame } from '../facadeGeometry'
@@ -39,10 +39,88 @@ export function batchesOf(cell: FacadeCell, copies: readonly Copy[]): Batch[] {
   })
 }
 
-const UNIT = new Box3(new Vector3(-0.5, -0.5, -0.5), new Vector3(0.5, 0.5, 0.5))
+const DEG = Math.PI / 180
+const UNIT_CORNERS = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].flatMap((y) => [-0.5, 0.5].map((z) => new Vector3(x, y, z))))
+
+/**
+ * A cell's parts as points: every part's unit box corners placed by its matrix (cell-local, x y z in turn), and the
+ * box round them in x and y. Worked out once per cell, so each copy only moves points (or, unturned, one box).
+ */
+interface CellPoints {
+  points: Float64Array
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+function cellPoints(cell: FacadeCell): CellPoints | null {
+  if (cell.parts.length === 0) return null
+  const points = new Float64Array(cell.parts.length * 24)
+  const matrix = new Matrix4()
+  const corner = new Vector3()
+  let at = 0
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const part of cell.parts) {
+    partMatrix(part, matrix)
+    for (const unit of UNIT_CORNERS) {
+      corner.copy(unit).applyMatrix4(matrix)
+      points[at++] = corner.x
+      points[at++] = corner.y
+      points[at++] = corner.z
+      x0 = Math.min(x0, corner.x)
+      y0 = Math.min(y0, corner.y)
+      x1 = Math.max(x1, corner.x)
+      y1 = Math.max(y1, corner.y)
+    }
+  }
+  return { points, x0, y0, x1, y1 }
+}
+
+const _euler = new Euler()
+const _turn = new Quaternion()
+const _at = new Vector3()
+const _size = new Vector3()
 const _copy = new Matrix4()
-const _part = new Matrix4()
-const _placed = new Box3()
+
+/**
+ * A copy's extent into `out` (x0, y0, x1, y1): the cell's points under the copy's matrix (the same as copyMatrix
+ * makes, with no allocation). An unturned, untilted copy only scales and moves, so the cell's box is moved instead.
+ */
+function extentInto(cell: CellPoints, copy: Copy, out: Float64Array): void {
+  const sx = copy.scale * copy.scaleX
+  const sy = copy.scale * copy.scaleY
+  if (copy.turn === 0 && copy.tilt === 0) {
+    out[0] = copy.x + Math.min(sx * cell.x0, sx * cell.x1)
+    out[2] = copy.x + Math.max(sx * cell.x0, sx * cell.x1)
+    out[1] = copy.y + Math.min(sy * cell.y0, sy * cell.y1)
+    out[3] = copy.y + Math.max(sy * cell.y0, sy * cell.y1)
+    return
+  }
+  _turn.setFromEuler(_euler.set(copy.tilt * DEG, copy.turn * DEG, 0, 'YXZ'))
+  const e = _copy.compose(_at.set(copy.x, copy.y, 0), _turn, _size.set(sx, sy, copy.scale)).elements
+  const [ax, bx, cx, dx, ay, by, cy, dy] = [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13]]
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  const { points } = cell
+  for (let i = 0; i < points.length; i += 3) {
+    const px = points[i]
+    const py = points[i + 1]
+    const pz = points[i + 2]
+    const x = ax * px + bx * py + cx * pz + dx
+    const y = ay * px + by * py + cy * pz + dy
+    if (x < x0) x0 = x
+    if (x > x1) x1 = x
+    if (y < y0) y0 = y
+    if (y > y1) y1 = y
+  }
+  out[0] = x0
+  out[1] = y0
+  out[2] = x1
+  out[3] = y1
+}
 
 /**
  * A copy's drawn extent on the face (face-local x and y): the box round every part's unit box placed by the part's and
@@ -50,41 +128,48 @@ const _placed = new Box3()
  * so never less than the parts' true outline. Null for a cell with no parts.
  */
 export function copyExtent(cell: FacadeCell, copy: Copy): FaceRect | null {
-  if (cell.parts.length === 0) return null
-  const all = new Box3()
-  copyMatrix(copy, 0, _copy)
-  for (const part of cell.parts) all.union(_placed.copy(UNIT).applyMatrix4(_part.multiplyMatrices(_copy, partMatrix(part, _part))))
-  return { x0: all.min.x, y0: all.min.y, x1: all.max.x, y1: all.max.y }
+  const points = cellPoints(cell)
+  if (!points) return null
+  const out = new Float64Array(4)
+  extentInto(points, copy, out)
+  return { x0: out[0], y0: out[1], x1: out[2], y1: out[3] }
 }
 
 /** Slack for parts flush with an edge. */
 const EDGE = 1e-6
-const meets = (a: FaceRect, b: FaceRect) => a.x0 < b.x1 - EDGE && b.x0 < a.x1 - EDGE && a.y0 < b.y1 - EDGE && b.y0 < a.y1 - EDGE
-const inside = (a: FaceRect, b: FaceRect) => a.x0 >= b.x0 - EDGE && a.x1 <= b.x1 + EDGE && a.y0 >= b.y0 - EDGE && a.y1 <= b.y1 + EDGE
+/** Whether the extent (x0, y0, x1, y1) meets a rectangle, or lies inside it. */
+const meets = (e: Float64Array, b: FaceRect) => e[0] < b.x1 - EDGE && b.x0 < e[2] - EDGE && e[1] < b.y1 - EDGE && b.y0 < e[3] - EDGE
+const inside = (e: Float64Array, b: FaceRect) => e[0] >= b.x0 - EDGE && e[2] <= b.x1 + EDGE && e[1] >= b.y0 - EDGE && e[3] <= b.y1 + EDGE
 
 /**
  * The copies as drawn (SPEC v36 rule 7), from the layout's: clipping judged again on each copy's extent (copyExtent),
  * since parts may stick out of the cell and copies turn. A copy reaching above `top` (a cut wall's stub, face-local)
  * is left out, as is one reaching nowhere on the shown face (band); one meeting an opening's clear rectangle is left
  * out with "skip", and with "cut" is clipped (left out when wholly inside one); one crossing the shown face's edge is
- * clipped. So no whole copy crosses an opening or the face's edge. The rest are drawn whole.
+ * clipped. So no whole copy crosses an opening or the face's edge. The rest are drawn whole. A copy is handed on as it
+ * came when its clipping stands.
  */
 export function drawnCopies(pattern: FacadePattern, face: PatternFace, copies: readonly Copy[], top?: number): Copy[] {
   const shown = shownRect(pattern, face)
   if (!shown) return []
+  const cell = cellPoints(pattern.cell)
+  if (!cell) return [...copies]
   const clears = face.openings.map(clearOf)
   const limit = top !== undefined && Number.isFinite(top) ? top : Infinity
+  const skip = pattern.atOpenings === 'skip'
+  const extent = new Float64Array(4)
   const drawn: Copy[] = []
-  for (const copy of copies) {
-    const extent = copyExtent(pattern.cell, copy)
-    if (!extent) {
-      drawn.push(copy)
-      continue
+  copies: for (const copy of copies) {
+    extentInto(cell, copy, extent)
+    if (extent[3] > limit + EDGE || !meets(extent, shown)) continue
+    let met = false
+    for (const clear of clears) {
+      if (!meets(extent, clear)) continue
+      if (skip || inside(extent, clear)) continue copies
+      met = true
     }
-    if (extent.y1 > limit + EDGE || !meets(extent, shown)) continue
-    const met = clears.filter((clear) => meets(extent, clear))
-    if (met.length > 0 && (pattern.atOpenings === 'skip' || met.some((clear) => inside(extent, clear)))) continue
-    drawn.push({ ...copy, clipped: met.length > 0 || !inside(extent, shown) })
+    const clipped = met || !inside(extent, shown)
+    drawn.push(copy.clipped === clipped ? copy : { ...copy, clipped })
   }
   return drawn
 }
