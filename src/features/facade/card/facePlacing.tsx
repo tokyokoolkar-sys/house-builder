@@ -2,10 +2,9 @@
 // point: a dot follows the pointer over the face and a click sets it. Drawing a curve: each click adds a point, Enter or
 // a double click ends it, Esc gives it up. Otherwise each point, curve vertex and band edge is a handle that drags
 // along the face. Every click and every drag is one undo step. Face metres as phase A's engine (faceFrame).
-import { Line } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { DoubleSide, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { COLOR_POP, HANDLE_COLOR } from '../../../core/constants'
 import { bottomOf, useLevelPlace, wallTop } from '../../../core/levels'
 import { clickSlop, touchScale } from '../../../core/pointer'
@@ -46,6 +45,27 @@ function facePointOf(event: ThreeEvent<PointerEvent | MouseEvent>, frame: FaceFr
   if (!event.ray.intersectPlane(plane, hit)) return null
   const p = worldToFace(frame, [hit.x, hit.y, hit.z])
   return { x: roundCentimetre(p.x), y: roundCentimetre(p.y) }
+}
+
+type Point3 = [number, number, number]
+
+/**
+ * Polylines drawn over everything, one pixel wide: plain line segments, which both renderers draw (drei's Line uses a
+ * material the WebGPU renderer of the New look cannot build).
+ */
+function Polylines({ lines, color }: { lines: Point3[][]; color: string }) {
+  const key = JSON.stringify(lines)
+  const geometry = useMemo(() => {
+    const flat: number[] = []
+    for (const points of JSON.parse(key) as Point3[][]) for (let i = 1; i < points.length; i++) flat.push(...points[i - 1], ...points[i])
+    return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(flat, 3))
+  }, [key])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <lineSegments geometry={geometry} renderOrder={9} raycast={noRaycast}>
+      <lineBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+    </lineSegments>
+  )
 }
 
 /** A dot that keeps a least size on screen. */
@@ -206,7 +226,7 @@ function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored:
     useFacePlacing.setState((s) => ({ curve: [...s.curve, { x: point.x, z: point.y }] }))
   }
 
-  const lines: [number, number, number][][] = []
+  const lines: Point3[][] = []
   for (const r of shown.rules) if (r.driver.kind === 'curve') lines.push(r.driver.points.map((p) => at(p.x, p.z)))
   const band = shown.band
   if (band) lines.push([at(band.x0, band.y0), at(band.x1, band.y0), at(band.x1, band.y1), at(band.x0, band.y1), at(band.x0, band.y0)])
@@ -216,7 +236,7 @@ function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored:
 
   return (
     <group name="facade-face-handles">
-      {lines.map((points, i) => (points.length > 1 ? <Line key={i} points={points} color={HANDLE_COLOR} lineWidth={2} depthTest={false} renderOrder={9} raycast={noRaycast} /> : null))}
+      <Polylines lines={lines} color={HANDLE_COLOR} />
       {placing ? (
         <>
           <mesh
@@ -224,6 +244,8 @@ function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored:
             position={at(frame.length / 2, height / 2)}
             rotation-y={rotationY}
             raycast={raycastFirst}
+            // A press on the face places; it never starts the wall's own drag beneath.
+            onPointerDown={(event) => event.stopPropagation()}
             onPointerMove={(event) => {
               event.stopPropagation()
               setHover(facePointOf(event, frame, plane))
@@ -242,7 +264,7 @@ function FaceHandlesOf({ wall, side, stored }: { wall: Wall; side: Side; stored:
           {curve.map((p, i) => (
             <Dot key={i} at={at(p.x, p.z)} color={COLOR_POP} radius={HANDLE_RADIUS * 0.8} />
           ))}
-          {preview.length > 1 ? <Line points={preview} color={COLOR_POP} lineWidth={2} depthTest={false} renderOrder={9} raycast={noRaycast} /> : null}
+          <Polylines lines={[preview]} color={COLOR_POP} />
         </>
       ) : (
         handleSpecs(shown).map((spec) => <FaceHandle key={spec.name} spec={spec} frame={frame} plane={plane} wall={wall} side={side} stored={stored} />)

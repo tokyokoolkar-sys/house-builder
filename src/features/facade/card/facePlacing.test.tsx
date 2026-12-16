@@ -12,8 +12,6 @@ import { faceFrame, faceToWorld } from './faceFrame'
 import { PatternFaceHandles } from './facePlacing'
 import { setCardFace, togglePlacing, useFacePlacing } from './placingStore'
 
-vi.mock('@react-three/drei', () => ({ Line: () => null }))
-
 const FACE = { length: 4, height: 3 }
 const wall = () => useHouse.getState().doc.walls.w
 const rules = (): FacadeRule[] => wall().facade!.left!.pattern!.rules
