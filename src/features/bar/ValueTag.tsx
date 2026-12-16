@@ -63,10 +63,9 @@ export function ValueTag({ typed, position = [0, 0, 0] }: { typed: TypedValue; p
               className="value-tag-input"
               value={draft}
               autoFocus
-              onFocus={(event) => {
-                const input = event.currentTarget
-                requestAnimationFrame(() => input.select())
-              }}
+              // At once: the box mounts holding the bare number, and keys typed straight after the click must replace it
+              // (a select a frame later left "1.6" in front of them, and "1.61.5" applied nothing).
+              onFocus={(event) => event.currentTarget.select()}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={onKeyDown}
               onBlur={(event) => {
