@@ -7,6 +7,7 @@ import { cutWallIds } from './cutaway'
 import { setCutWalls } from './cutStore'
 import { DrawTool } from './DrawTool'
 import { FacadeLayer } from '../facade/FacadeLayer'
+import { PatternFaceHandles } from '../facade/card/facePlacing'
 import { JunctionHandles } from './JunctionHandles'
 import { WallArrows } from './WallArrows'
 import { WallMeshes } from './WallMeshes'
@@ -40,6 +41,8 @@ export function WallsLayer() {
       <CutawayTracker />
       <WallMeshes />
       <FacadeLayer />
+      {/* v36: the open pattern card's points, curves and band on the face (SPEC v36 rule 11). */}
+      <PatternFaceHandles />
       <SelectedWallHandle />
       <JunctionHandles />
       <WallArrows />
