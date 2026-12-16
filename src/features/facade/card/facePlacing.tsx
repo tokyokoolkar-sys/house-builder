@@ -43,23 +43,35 @@ function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection
 
 const planeOf = (frame: FaceFrame) => new Plane().setFromNormalAndCoplanarPoint(new Vector3(frame.out[0], 0, frame.out[1]), new Vector3(...frame.origin))
 
+/** Where a ray meets one piece's plane, face metres, and how far along the ray; null when it misses or the stretch. */
+function pieceHit(ray: Ray, pieces: readonly FacePiece[], planes: readonly Plane[], i: number): { x: number; y: number; distance: number } | null {
+  const piece = pieces[i]
+  if (!piece || !ray.intersectPlane(planes[i], hit)) return null
+  const p = worldToFace(piece.frame, [hit.x, hit.y, hit.z])
+  if ((i > 0 && p.x < piece.x0 - 1e-9) || (i < pieces.length - 1 && p.x > piece.x1 + 1e-9)) return null
+  return { x: p.x, y: p.y, distance: ray.origin.distanceTo(hit) }
+}
+
 /**
  * Where a pointer ray meets the face, in face metres rounded to a centimetre; null when it misses. On a face in pieces,
- * the nearest piece whose stretch holds the point it meets (the first and last reach on past the face's ends).
+ * the nearest piece whose stretch holds the point it meets (the first and last reach on past the face's ends). v36 E2
+ * review: a piece's plane goes on past the face, so on a face in pieces a hit counts only within the face's height
+ * (and the catcher's margin), and the piece whose catcher the event met (`prefer`) comes first. Only when no piece's
+ * hit is within the height (a handle dragged far above) is the nearest taken, as a face of one piece (a wall) always does.
  */
-function facePointOf(ray: Ray, pieces: readonly FacePiece[], planes: readonly Plane[]): { x: number; y: number } | null {
-  let best: { x: number; y: number } | null = null
-  let nearest = Infinity
-  pieces.forEach((piece, i) => {
-    if (!ray.intersectPlane(planes[i], hit)) return
-    const p = worldToFace(piece.frame, [hit.x, hit.y, hit.z])
-    if ((i > 0 && p.x < piece.x0 - 1e-9) || (i < pieces.length - 1 && p.x > piece.x1 + 1e-9)) return
-    const distance = ray.origin.distanceTo(hit)
-    if (distance >= nearest) return
-    nearest = distance
-    best = { x: roundCentimetre(p.x), y: roundCentimetre(p.y) }
-  })
-  return best
+function facePointOf(ray: Ray, pieces: readonly FacePiece[], planes: readonly Plane[], height: number, prefer?: number): { x: number; y: number } | null {
+  const hits = pieces.map((_, i) => pieceHit(ray, pieces, planes, i))
+  const within = (h: { y: number } | null) => pieces.length === 1 || (h !== null && h.y >= -MARGIN && h.y <= height + MARGIN)
+  const preferred = prefer === undefined ? null : hits[prefer]
+  const nearest = (list: typeof hits) => list.reduce<(typeof hits)[number]>((best, h) => (h && (!best || h.distance < best.distance) ? h : best), null)
+  const best = preferred && within(preferred) ? preferred : (nearest(hits.filter(within)) ?? nearest(hits))
+  return best ? { x: roundCentimetre(best.x), y: roundCentimetre(best.y) } : null
+}
+
+/** The piece whose catcher an event met, if it met one. */
+const caughtPiece = (event: ThreeEvent<PointerEvent | MouseEvent>): number | undefined => {
+  const piece: unknown = event.object.userData.facePiece
+  return typeof piece === 'number' ? piece : undefined
 }
 
 type Point3 = [number, number, number]
@@ -113,10 +125,12 @@ interface HandleProps {
   planes: readonly Plane[]
   host: PatternHost
   stored: FacadePattern
+  /** face metres from its bottom to its top */
+  height: number
 }
 
 /** One draggable handle: previews in the placing store while held, one commit on release. */
-function FaceHandle({ spec, pieces, planes, host, stored }: HandleProps) {
+function FaceHandle({ spec, pieces, planes, host, stored, height }: HandleProps) {
   const mesh = useRef<Mesh>(null)
   const session = useRef<{ end: (commit: boolean) => void; from: { x: number; y: number }; moved: boolean; doc: unknown } | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -160,7 +174,7 @@ function FaceHandle({ spec, pieces, planes, host, stored }: HandleProps) {
     if (!(event.buttons & 1) || useHouse.getState().doc !== active.doc) return active.end(false)
     active.moved ||= Math.hypot(event.clientX - active.from.x, event.clientY - active.from.y) > clickSlop()
     if (!active.moved) return
-    const point = facePointOf(event.ray, pieces, planes)
+    const point = facePointOf(event.ray, pieces, planes, height)
     if (!point) return
     useFacePlacing.setState({ drag: { handle: spec.name, pattern: dragPreview(spec, point, stored) } })
   }
@@ -240,7 +254,7 @@ function FaceHandlesOf({ host, pieces, height, stored }: FaceProps) {
   const onClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation()
     if (!placing || !rule || event.delta > clickSlop()) return
-    const point = facePointOf(event.ray, pieces, planes)
+    const point = facePointOf(event.ray, pieces, planes, height, caughtPiece(event))
     if (!point) return
     if (placing.kind === 'point') {
       const driver = placedDriver(rule.driver, 'point', point, [])
@@ -274,11 +288,12 @@ function FaceHandlesOf({ host, pieces, height, stored }: FaceProps) {
                 position={faceToWorld(piece.frame, (from + to) / 2, height / 2, LIFT)}
                 rotation-y={Math.atan2(piece.frame.out[0], piece.frame.out[1])}
                 raycast={raycastFirst}
+                userData={{ facePiece: i }}
                 // A press on the face places; it never starts the wall's own drag beneath.
                 onPointerDown={(event) => event.stopPropagation()}
                 onPointerMove={(event) => {
                   event.stopPropagation()
-                  setHover(facePointOf(event.ray, pieces, planes))
+                  setHover(facePointOf(event.ray, pieces, planes, height, caughtPiece(event)))
                 }}
                 onPointerOut={() => setHover(null)}
                 onClick={onClick}
@@ -299,7 +314,7 @@ function FaceHandlesOf({ host, pieces, height, stored }: FaceProps) {
           <Polylines lines={[preview]} color={COLOR_POP} />
         </>
       ) : (
-        handleSpecs(shown).map((spec) => <FaceHandle key={spec.name} spec={spec} pieces={pieces} planes={planes} host={host} stored={stored} />)
+        handleSpecs(shown).map((spec) => <FaceHandle key={spec.name} spec={spec} pieces={pieces} planes={planes} host={host} stored={stored} height={height} />)
       )}
     </group>
   )

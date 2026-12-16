@@ -136,6 +136,61 @@ describe('a screen’s face in pieces', () => {
   })
 })
 
+/** A camera standing at `at`, looking at `look`. */
+function PlacedCamera({ at, look }: { at: [number, number, number]; look: [number, number, number] }) {
+  const camera = useThree((s) => s.camera)
+  useLayoutEffect(() => {
+    camera.up.set(0, 1, 0)
+    camera.position.set(...at)
+    camera.lookAt(...look)
+    camera.updateMatrixWorld()
+  }, [camera, at, look])
+  return null
+}
+
+describe('a click lands on the segment it meets (v36 E2 review)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', new EventTarget())
+    editPattern(HOST, 'Add facade rule', addRule('push', { length: 5, height: 2.4 }))
+    editPattern(HOST, 'Facade rule driver', withDriver(0, { kind: 'point', x: 4, y: 1, radius: 1 }))
+    useUI.setState({ tool: 'select', selection: { kind: 'railing', id: 's' } })
+    setCardFace(HOST)
+  })
+
+  afterEach(async () => {
+    await unmount()
+    setCardFace(null)
+    vi.unstubAllGlobals()
+  })
+
+  const placing = async (at: [number, number, number], look: [number, number, number]) => {
+    await mount(
+      <>
+        <PlacedCamera at={at} look={look} />
+        <PatternFaceHandles />
+      </>,
+    )
+    togglePlacing({ ruleIndex: 0, kind: 'point' })
+    await advance()
+  }
+  const placed = () => layer()?.pattern?.rules[0].driver
+
+  it('a click on the first segment seen from high over the second places the point on the first, not on the second’s plane above the face', async () => {
+    // The reviewer's case: the ray to face (1, 1) on the first segment meets the second segment's plane 4.2 m up,
+    // above the face, so that hit counts not.
+    await placing([6, 9, 1.2], [0, 0, 0])
+    // Aimed at the face point itself (the catcher it passes through stands LIFT out of it).
+    await click([1, 1, 0])
+    expect(placed()).toMatchObject({ kind: 'point', x: 1, y: 1 })
+  })
+
+  it('a click exactly at the joint, from inside the corner, places the point at the joint', async () => {
+    await placing([0, 1.2, 3], [3, 1.2, 0])
+    await click([3, 1.2, 0])
+    expect(placed()).toMatchObject({ kind: 'point', x: 3, y: 1.2 })
+  })
+})
+
 /** Stands the camera off the screen's second segment (x = 3), looking at it from +x. */
 function SideCamera() {
   const camera = useThree((s) => s.camera)
