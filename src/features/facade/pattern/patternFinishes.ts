@@ -105,7 +105,7 @@ function corten(size: number): FinishSpec['grey'] {
     const mottle = fbm(x, y, 24, 24, 3, 25) - 0.5
     const grain = hash(i, j, 27)
     const speckle = grain < 0.06 ? -0.12 * (1 - grain / 0.06) : grain > 0.97 ? 0.05 : 0
-    return 0.89 + 0.3 * blotch + 0.12 * mottle + speckle + 0.03 * (hash(i, j, 28) - 0.5)
+    return 0.9 + 0.5 * blotch + 0.18 * mottle + speckle + 0.03 * (hash(i, j, 28) - 0.5)
   }
 }
 
@@ -116,7 +116,7 @@ function aluminium(size: number): FinishSpec['grey'] {
     const row = hash(j, 0, 31) - 0.5
     const band = noise(0, j / size, 1, 64, 34) - 0.5
     const wander = noise(u, j / size, 4, size, 32) - 0.5
-    return 0.95 + 0.035 * row + 0.03 * band + 0.03 * wander * row * 2 + 0.006 * (hash(i, j, 33) - 0.5)
+    return 0.94 + 0.05 * row + 0.035 * band + 0.04 * wander * row * 2 + 0.006 * (hash(i, j, 33) - 0.5)
   }
 }
 
