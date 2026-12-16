@@ -1,8 +1,8 @@
 import { Matrix4 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { FACADE_CLEAR } from '../../../core/constants'
+import { CELL_PARTS_MAX, FACADE_CLEAR } from '../../../core/constants'
 import { loadManifold, solidInfo } from '../../../core/csg'
-import { clipRegion, CUT_COPIES_MAX, cutCacheSize, cutPiece, cutPlan, mergePieces, type ClipRegion } from './cutCopies'
+import { cachedPiece, clipRegion, CUT_CACHE_MAX, CUT_COPIES_MAX, cutCacheSize, cutPiece, cutPlan, mergePieces, type ClipRegion } from './cutCopies'
 import { BRICK_UV, copyMatrix, partMatrix } from './partGeometry'
 import { copy, part, pattern } from './patternTestKit'
 
@@ -24,6 +24,17 @@ const volumeOf = (geometry: NonNullable<ReturnType<typeof cutPiece>>) => {
 }
 
 describe('cut copies (SPEC v36 rule 7)', () => {
+  it('keeps every piece of a face’s most cut copies, each of the most parts: redrawing a face never misses', () => {
+    expect(CUT_CACHE_MAX).toBeGreaterThanOrEqual(CUT_COPIES_MAX * CELL_PARTS_MAX)
+  })
+
+  it('gives a kept piece without manifold, and undefined for one not kept', () => {
+    const { p, matrix } = placed(0.987, 1.5)
+    expect(cachedPiece(p, matrix, region)).toBeUndefined()
+    const piece = cutPiece(p, matrix, region)
+    expect(cachedPiece(p, matrix, region)).toBe(piece)
+  })
+
   it('a copy half over an opening is a closed solid of half the part', () => {
     const { p, matrix } = placed(1, 1.5)
     const piece = cutPiece(p, matrix, region)!

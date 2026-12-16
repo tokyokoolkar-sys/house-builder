@@ -2,7 +2,7 @@ import { Matrix4, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadManifold, solidInfo } from '../../../core/csg'
 import type { CellPart } from '../../../core/types'
-import { BRICK_UV, CYLINDER_SIDES, copyMatrix, partGeometry, partKey, partMatrix, SOLID_UV } from './partGeometry'
+import { BRICK_UV, CYLINDER_SIDES, copyMatrix, holdPartGeometry, PART_GEOMETRY_MAX, partGeometry, partGeometryCount, partKey, partMatrix, SOLID_UV } from './partGeometry'
 import { copy, part } from './patternTestKit'
 
 beforeAll(async () => {
@@ -56,7 +56,35 @@ describe('part geometry (SPEC v36 rule 7)', () => {
     expect(Math.max(...uvs)).toBeCloseTo(0.4, 6)
     expect(Math.min(...uvs)).toBeCloseTo(0, 6)
     const brick = uvsOf(part({ material: { kind: 'brick', color: '#b5603c' } }))
-    for (let i = 0; i < brick.length; i += 2) expect([brick[i], brick[i + 1]]).toEqual([BRICK_UV[0], expect.closeTo(BRICK_UV[1], 6)])
+    for (let i = 0; i < brick.length; i += 2) expect([brick[i], brick[i + 1]]).toEqual([expect.closeTo(BRICK_UV[0], 6), expect.closeTo(BRICK_UV[1], 6)])
+  })
+
+  it('keeps at most PART_GEOMETRY_MAX geometries nobody holds, never disposing a held one', () => {
+    const held = partGeometry(part({ sx: 0.1234 }))
+    const release = holdPartGeometry(held)
+    let disposed = false
+    held.addEventListener('dispose', () => void (disposed = true))
+    for (let i = 0; i < 3 * PART_GEOMETRY_MAX; i++) partGeometry(part({ sx: 0.2 + i * 0.001 }))
+    expect(partGeometryCount()).toBeLessThanOrEqual(PART_GEOMETRY_MAX)
+    expect(disposed).toBe(false)
+    expect(partGeometry(part({ sx: 0.1234 }))).toBe(held)
+    release()
+    for (let i = 0; i < 2 * PART_GEOMETRY_MAX; i++) partGeometry(part({ sy: 0.2 + i * 0.001 }))
+    expect(disposed).toBe(true)
+  })
+
+  it('the brick point lies inside a brick of the drawn tile and of the photo map', () => {
+    const [u, v] = BRICK_UV
+    // Drawn (patterns.ts, 256 px a metre): the first brick of the top course, x 1..63 px, y 1..15 px from the top.
+    expect(u).toBeGreaterThan(1 / 256)
+    expect(u).toBeLessThan(63 / 256)
+    expect(v).toBeGreaterThan(1 - 15 / 256)
+    expect(v).toBeLessThan(1 - 1 / 256)
+    // Photo (brick_diff.jpg, 1024 px a metre, flipped on load): the brick at x 104..290, y 22..72 px from the top.
+    expect(u).toBeGreaterThan(104 / 1024)
+    expect(u).toBeLessThan(290 / 1024)
+    expect(v).toBeGreaterThan(1 - 72 / 1024)
+    expect(v).toBeLessThan(1 - 22 / 1024)
   })
 
   it('a sheet takes metres on its front and back and a solid point on its edges', () => {

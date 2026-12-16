@@ -3,6 +3,7 @@
 // normals and coordinates in metres on the part's faces, so the drawn finishes and the hole textures keep their size.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Euler, Matrix4, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
 import type { CellPart, Vec2 } from '../../../core/types'
+import { HeldCache } from './heldCache'
 import type { Copy } from './placeCopies'
 
 const DEG = Math.PI / 180
@@ -16,8 +17,13 @@ export const CYLINDER_SIDES = 16
  */
 export type UvMode = 'metres' | 'brick' | 'sheet'
 
-/** The point inside the first brick of the wall's drawn brick tile (one metre: 4 bricks across, 16 courses up). */
-export const BRICK_UV: readonly [number, number] = [0.125, 1 - 1 / 32]
+/**
+ * A point inside one brick both of the wall's drawn brick tile (one metre: 4 bricks across, 16 courses up; the first
+ * brick of the top course spans u 0..0.25, v 0.9375..1) and of the photo brick map (one metre too, at the same repeat:
+ * in brick_diff.jpg the brick it lands in spans about x 104..290, y 22..72 of 1024 from the top; the point is at x 178,
+ * y 43), so a brick part is one brick's colour with photo textures on or off.
+ */
+export const BRICK_UV: readonly [number, number] = [0.174, 0.958]
 /** A corner of a hole or mesh tile: solid in every one (holes are centred, a mesh's threads cross at the corners). */
 export const SOLID_UV: readonly [number, number] = [0, 0]
 
@@ -141,14 +147,19 @@ export function setUvs(geometry: BufferGeometry, mode: UvMode, size: readonly [n
   uv.needsUpdate = true
 }
 
-const cache = new Map<string, BufferGeometry>()
+/** How many part geometries are kept beyond those a mounted mesh holds (the cell editor drags sizes: each is a key). */
+export const PART_GEOMETRY_MAX = 64
 
-/** The part's unit geometry, the same object for every part shaped alike (see partKey). Never disposed: parts are few. */
+const cache = new HeldCache<BufferGeometry>(PART_GEOMETRY_MAX, (geometry) => geometry.dispose())
+
+/**
+ * The part's unit geometry, the same object for every part shaped alike (see partKey) while it is kept. A mesh drawing
+ * it holds it (holdPartGeometry) so it is never disposed under it; past PART_GEOMETRY_MAX the least recently used
+ * unheld ones are.
+ */
 export function partGeometry(part: CellPart): BufferGeometry {
-  const key = partKey(part)
-  let geometry = cache.get(key)
-  if (!geometry) {
-    geometry = unitSolid(part)
+  return cache.get(partKey(part), () => {
+    const geometry = unitSolid(part)
     geometry.deleteAttribute('uv')
     // Flat faces everywhere but round a cylinder, which keeps its own smooth normals.
     if (part.kind !== 'cylinder') {
@@ -158,10 +169,12 @@ export function partGeometry(part: CellPart): BufferGeometry {
     setUvs(geometry, uvModeOf(part), [part.sx, part.sy, part.sz])
     geometry.computeBoundingBox()
     geometry.computeBoundingSphere()
-    cache.set(key, geometry)
-  }
-  return geometry
+    return geometry
+  })
 }
+
+/** Keeps a part geometry from being disposed until the returned release is called: an effect's body and cleanup. */
+export const holdPartGeometry = (geometry: BufferGeometry): (() => void) => cache.hold(geometry)
 
 /** How many part geometries are kept, for the tests. */
 export const partGeometryCount = () => cache.size

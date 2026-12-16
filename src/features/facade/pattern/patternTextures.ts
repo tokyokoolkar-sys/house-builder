@@ -9,6 +9,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, UnsignedByteType } from 'three'
 import { FACADE_PATTERN } from '../../../core/constants'
 import type { CellPart } from '../../../core/types'
+import { HeldCache } from './heldCache'
 
 /** A tile's pixels a side. */
 export const TILE = 64
@@ -92,7 +93,10 @@ export function openRatio(data: Uint8Array): number {
 }
 
 const tiles = new Map<string, Uint8Array>()
-const textures = new Map<string, DataTexture>()
+/** How many hole textures are kept beyond those a kept material holds (the cell editor drags the pitch: each is a key). */
+export const PATTERN_TEXTURE_MAX = 64
+
+const textures = new HeldCache<DataTexture>(PATTERN_TEXTURE_MAX, (texture) => texture.dispose())
 
 function tileOf(key: string, isOpen: () => OpenAt): Uint8Array {
   let data = tiles.get(key)
@@ -105,27 +109,27 @@ function tileOf(key: string, isOpen: () => OpenAt): Uint8Array {
 
 /** A tile repeating once every `pitch` metres, mipmapped, shared under its key. */
 function textureOf(key: string, data: Uint8Array, pitch: number): DataTexture {
-  const sized = `${key}@${pitch}`
-  let texture = textures.get(sized)
-  if (!texture) {
-    texture = new DataTexture(data, TILE, TILE, RGBAFormat, UnsignedByteType)
+  return textures.get(`${key}@${pitch}`, () => {
+    const texture = new DataTexture(data, TILE, TILE, RGBAFormat, UnsignedByteType)
     texture.wrapS = texture.wrapT = RepeatWrapping
     texture.repeat.set(1 / pitch, 1 / pitch)
     texture.magFilter = LinearFilter
     texture.minFilter = LinearMipmapLinearFilter
     texture.generateMipmaps = true
     texture.needsUpdate = true
-    textures.set(sized, texture)
-  }
-  return texture
+    return texture
+  })
 }
+
+/** Keeps a texture from being disposed until the returned release is called (a material wearing it holds it). */
+export const holdPatternTexture = (texture: DataTexture): (() => void) => textures.hold(texture)
 
 /** The bytes of a hole tile, for the tests. */
 export const holeTile = (shape: HoleShape, open: number): Uint8Array => tileOf(`${shape}:${openBin(open)}`, () => holeTest(shape, openBin(open)))
 /** The bytes of the mesh tile, for the tests. */
 export const meshTile = (): Uint8Array => tileOf('mesh', weaveTest)
 
-/** A panel's holes at this pitch (metres) and open ratio (drawn at its bin). The same texture for the same arguments. */
+/** A panel's holes at this pitch (metres) and open ratio (drawn at its bin). The same texture for the same arguments while kept. */
 export function holesTexture(shape: HoleShape, pitch: number, open: number): DataTexture {
   const key = `${shape}:${openBin(open)}`
   return textureOf(key, holeTile(shape, open), pitch)

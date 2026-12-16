@@ -4,8 +4,10 @@
 // still a closed solid. Pieces are kept by their part, their placement (to 0.1 mm) and the cutters they met.
 //
 // At most CUT_COPIES_MAX copies of a face are cut; the rest are dropped and not drawn. The card learns how many from
-// `cutPlan(placeCopies(pattern, face)).dropped` (pure, no store): the same numbers PatternFace draws from.
-import { BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
+// `cutPlan(drawnCopies(pattern, face, placeCopies(pattern, face))).dropped` (pure, no store; drawnCopies is in
+// patternDraw): the same numbers PatternFace draws from.
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
+import { CELL_PARTS_MAX } from '../../../core/constants'
 import { cutGeometry } from '../../../core/csg'
 import type { CellPart, FacadePattern } from '../../../core/types'
 import { clearOf, type FaceRect, type PatternFace } from './drivers'
@@ -19,8 +21,11 @@ export const CUT_COPIES_MAX = 2000
 const REACH = 20
 /** A placement is keyed to this, metres (0.1 mm). */
 const KEY_STEP = 1e-4
-/** How many cut pieces are kept. */
-export const CUT_CACHE_MAX = 8192
+/**
+ * How many cut pieces are kept: every part of a face's most cut copies, so redrawing one face never misses its own.
+ * Pieces are never on the GPU (each face's are merged before drawing); a box's piece is about 1 kB.
+ */
+export const CUT_CACHE_MAX = CUT_COPIES_MAX * CELL_PARTS_MAX
 
 /** The copies cut, the first CUT_COPIES_MAX clipped ones in the layout's order, and how many clipped ones are dropped. */
 export function cutPlan(copies: readonly Copy[]): { cut: Copy[]; dropped: number } {
@@ -73,27 +78,41 @@ function remember(key: string, piece: BufferGeometry | null): BufferGeometry | n
   return piece
 }
 
+const _box = new Box3()
+
+/** A placed part's key in the cache, and the cutters its box (its unit box placed) meets. */
+function pieceOf(part: CellPart, placement: Matrix4, region: ClipRegion): { key: string; met: FaceRect[] } {
+  const box = _box.copy(partGeometry(part).boundingBox!).applyMatrix4(placement)
+  const extent: FaceRect = { x0: box.min.x, y0: box.min.y, x1: box.max.x, y1: box.max.y }
+  const met = cutterRects(region).filter((r) => meets(extent, r))
+  return { key: [partKey(part), ...placement.elements.map(round), ...met.flatMap((r) => [r.x0, r.y0, r.x1, r.y1].map(round))].join(','), met }
+}
+
+/** A kept piece, as a use (it becomes the newest); undefined when it is not kept. */
+function kept(key: string): BufferGeometry | null | undefined {
+  if (!cache.has(key)) return undefined
+  const piece = cache.get(key)!
+  cache.delete(key)
+  cache.set(key, piece)
+  return piece
+}
+
+/** cutPiece's answer when it is kept (no manifold needed), else undefined. */
+export const cachedPiece = (part: CellPart, placement: Matrix4, region: ClipRegion): BufferGeometry | null | undefined =>
+  kept(pieceOf(part, placement, region).key)
+
 /**
  * One part of one copy, cut (SPEC v36 rule 7): its solid placed by `placement` (face-local: the copy's matrix times the
  * part's), less the region's cutters it meets. Face-local, unindexed, with normals and coordinates (the cap faces take
  * them as the part's own faces would: metres, or a brick's or a sheet's fixed point). Null when nothing is left, or
- * when manifold refuses the solid (a prism whose outline crosses itself). Needs manifold loaded (loadManifold).
- * The piece is shared through the cache: copy it before changing it.
+ * when manifold refuses the solid (a prism whose outline crosses itself). Needs manifold loaded (loadManifold) unless
+ * the piece is kept. The piece is shared through the cache: copy it before changing it.
  */
 export function cutPiece(part: CellPart, placement: Matrix4, region: ClipRegion): BufferGeometry | null {
+  const { key, met } = pieceOf(part, placement, region)
+  const piece = kept(key)
+  if (piece !== undefined) return piece
   const placed = partGeometry(part).clone().applyMatrix4(placement)
-  placed.computeBoundingBox()
-  const box = placed.boundingBox!
-  const extent: FaceRect = { x0: box.min.x, y0: box.min.y, x1: box.max.x, y1: box.max.y }
-  const met = cutterRects(region).filter((r) => meets(extent, r))
-  const key = [partKey(part), ...placement.elements.map(round), ...met.flatMap((r) => [r.x0, r.y0, r.x1, r.y1].map(round))].join(',')
-  if (cache.has(key)) {
-    const kept = cache.get(key)!
-    cache.delete(key)
-    cache.set(key, kept)
-    placed.dispose()
-    return kept
-  }
   if (met.length === 0) return remember(key, placed)
   const cutters = met.map(prism)
   const cut = cutGeometry(placed, cutters, { cutFaceGroup: 1 })
