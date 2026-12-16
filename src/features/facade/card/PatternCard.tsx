@@ -28,7 +28,7 @@ import type { PatternFace } from '../pattern/drivers'
 import { CardNumber, CardRow, Segmented } from './fields'
 import { metres, plain } from './fieldSession'
 import { facadeHints } from './hints'
-import { hostFace, hostKey, hostLayer, hostPresetGroups, hostTakesNone, type PatternHost } from './patternHost'
+import { hostFace, hostKey, hostLayer, hostPresetGroups, hostTakesNone, hostWindows, type PatternHost } from './patternHost'
 import { buildHints } from './hints'
 import { countsText, countWarnings, faceKey, patternCounts } from './patternFace'
 import { openCellEditor, setCardFace } from './placingStore'
@@ -249,7 +249,12 @@ export function PatternCard({ host }: { host: PatternHost }) {
   }, [at])
   const key = faceKey(hostFace(doc, host) ?? { length: 0, height: 0, openings: [] })
   const face = useMemo(() => JSON.parse(key) as PatternFace, [key])
-  const counts = useMemo(() => (pattern ? patternCounts(pattern, face) : null), [pattern, face])
+  // A screen counts as it is drawn, segment by segment (a copy cut at a joint once).
+  const windowsKey = JSON.stringify(hostWindows(doc, host))
+  const counts = useMemo(
+    () => (pattern ? patternCounts(pattern, face, (JSON.parse(windowsKey) as ReturnType<typeof hostWindows>) ?? undefined) : null),
+    [pattern, face, windowsKey],
+  )
   if (!pattern) return null
   const wall = host.kind === 'wall' ? doc.walls[host.wallId] : undefined
   const curved = Boolean(wall && arcOf(wall))

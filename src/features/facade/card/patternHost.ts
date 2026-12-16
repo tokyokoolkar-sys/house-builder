@@ -2,10 +2,11 @@
 // (the cell editor's own target type, so the card, the face handles and the editor name a pattern alike). The layer and
 // the face of each, read from a doc or a draft the same way. Pure.
 import type { Facade, HouseDoc, Id, Side } from '../../../core/types'
-import { screenFace } from '../../railings/screen/screenFace'
+import { screenFace, screenSegments } from '../../railings/screen/screenFace'
 import type { CellEditorTarget } from '../editorStore'
 import { patternFaceOf } from '../facadeGeometry'
 import type { PatternFace } from '../pattern/drivers'
+import type { FaceWindow } from '../pattern/windowLayout'
 import { PRESET_GROUPS, type PresetGroup } from './presets'
 
 /** A pattern's host: a wall's side, or a screen railing. */
@@ -40,4 +41,11 @@ export function hostFace(doc: HouseDoc, host: PatternHost): PatternFace | null {
   if (host.kind === 'wall') return Object.hasOwn(doc.walls, host.wallId) ? patternFaceOf(doc, doc.walls[host.wallId]) : null
   const railing = Object.hasOwn(doc.railings, host.railingId) ? doc.railings[host.railingId] : undefined
   return railing?.kind === 'screen' ? screenFace(railing) : null
+}
+
+/** The stretches the host's face is drawn in: a screen's segments (v36 E2 review); null for a wall's face, drawn whole. */
+export function hostWindows(doc: HouseDoc, host: PatternHost): FaceWindow[] | null {
+  if (host.kind === 'wall') return null
+  const railing = Object.hasOwn(doc.railings, host.railingId) ? doc.railings[host.railingId] : undefined
+  return railing?.kind === 'screen' ? screenSegments(railing.nodes).map((segment) => ({ x0: segment.s0, x1: segment.s1 })) : null
 }

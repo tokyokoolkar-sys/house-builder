@@ -6,6 +6,7 @@ import { patternFaceOf } from '../facadeGeometry'
 import type { PatternFace } from '../pattern/drivers'
 import { drawnCopies } from '../pattern/patternDraw'
 import { placeCopies } from '../pattern/placeCopies'
+import { windowedLayout, type FaceWindow } from '../pattern/windowLayout'
 
 /** A wall's face: its length along the wall, its height from its bottom to its top, and its openings' outlines (the drawing's own). */
 export const wallPatternFace = patternFaceOf
@@ -22,8 +23,15 @@ export interface PatternCounts {
   stopped: boolean
 }
 
-/** The copies as the wall draws them (v36 merge: the drawing's own judgement of what is cut, skipped or left out). */
-export function patternCounts(pattern: FacadePattern, face: PatternFace): PatternCounts {
+/**
+ * The copies as the wall draws them (v36 merge: the drawing's own judgement of what is cut, skipped or left out). v36
+ * E2 review: a face drawn in windows (a screen's segments) counts as it is drawn, a copy cut at a joint once.
+ */
+export function patternCounts(pattern: FacadePattern, face: PatternFace, windows?: readonly FaceWindow[]): PatternCounts {
+  if (windows) {
+    const { copies, clipped, stopped } = windowedLayout(pattern, face, windows)
+    return { copies, clipped, stopped }
+  }
   const placed = placeCopies(pattern, face)
   const copies = drawnCopies(pattern, face, placed)
   return { copies: copies.length, clipped: copies.filter((copy) => copy.clipped).length, stopped: placed.length >= PATTERN_COPIES_MAX }

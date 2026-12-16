@@ -9,6 +9,7 @@ import { pickData } from '../../../core/pick'
 import type { Railing } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { PatternFace } from '../../facade/pattern/PatternFace'
+import { windowedLayout } from '../../facade/pattern/windowLayout'
 import { segmentMatrix } from './screenDraw'
 import { screenBoxes, screenFace, screenPattern, screenSegments } from './screenFace'
 
@@ -35,9 +36,17 @@ export function ScreenView({ railing, base, pickable, selecting }: ScreenViewPro
   const userData = useMemo(() => pickData({ selection: { kind: 'railing', id: railing.id }, part: 'body' }), [railing.id])
   const depth = pattern?.cell.d ?? 0
   const frames = useMemo(() => segments.map((segment) => segmentMatrix(segment, base, depth)), [segments, base, depth])
+  // The face is laid out once for the whole screen, and each segment draws its window of it (v36 E2 review).
+  const windows = useMemo(() => segments.map((segment) => ({ x0: segment.s0, x1: segment.s1 })), [segments])
+  const layoutKey = JSON.stringify([pattern, face, windows])
+  const layout = useMemo(
+    () => (pattern && face.height > 0 ? windowedLayout(pattern, face, windows) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `layoutKey` holds every input by value
+    [layoutKey],
+  )
   return (
     <>
-      {pattern && face.height > 0
+      {pattern && layout
         ? segments.map((segment, i) => (
             <PatternFace
               key={i}
@@ -51,6 +60,7 @@ export function ScreenView({ railing, base, pickable, selecting }: ScreenViewPro
               hit={{ on: pickable || painting, userData }}
               window={{ x0: segment.s0, x1: segment.s1 }}
               twoSided
+              drawn={layout.windows[i]}
             />
           ))
         : null}

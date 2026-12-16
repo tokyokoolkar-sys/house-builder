@@ -9,7 +9,7 @@ import { presetNamed } from '../../facade/card/presets'
 import type { FaceFrame } from '../../facade/card/faceFrame'
 import type { RailingBox } from '../railingGeometry'
 import type { PatternFace } from '../../facade/pattern/drivers'
-import { placeCopies } from '../../facade/pattern/placeCopies'
+import { layoutOf } from '../../facade/pattern/windowLayout'
 
 /** The preset a new screen carries (SPEC v36 rule 14; decision 1). */
 export const SCREEN_PRESET = 'Slats'
@@ -73,7 +73,7 @@ export function screenPush(pattern: FacadePattern, face: PatternFace): number {
   const key = JSON.stringify([pattern, face])
   const kept = pushes.get(key)
   if (kept !== undefined) return kept
-  const most = placeCopies(pattern, face).reduce((top, copy) => Math.max(top, Math.abs(copy.push)), 0)
+  const most = layoutOf(pattern, face).reduce((top, copy) => Math.max(top, Math.abs(copy.push)), 0)
   pushes.set(key, most)
   if (pushes.size > PUSHES_KEPT) pushes.delete(pushes.keys().next().value!)
   return most

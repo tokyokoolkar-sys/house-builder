@@ -18,6 +18,7 @@ import { copyMatrix, holdPartGeometry, partGeometry, partMatrix } from './partGe
 import { batchesOf, boxRaycast, drawnCopies, fillBatch, sheetName, type Batch } from './patternDraw'
 import { followBase, holdPatternMaterial, patternMaterial, shadedColor, sheetOf, type Sheet } from './patternMaterials'
 import { placeCopies, type Copy } from './placeCopies'
+import { windowed, type WindowDraw } from './windowLayout'
 
 const noRaycast = () => null
 
@@ -50,6 +51,11 @@ export interface PatternFaceProps {
    * pushed back behind the face as well as out of it. A wall's layer leaves it off: its cells pushed back go into the wall.
    */
   twoSided?: boolean
+  /**
+   * v36 E2 review: this window's copies as the whole face's one layout judged them (windowedLayout), so a face in
+   * windows is laid out once and its cut copies are capped over the whole face. Without it the face lays itself out.
+   */
+  drawn?: WindowDraw
 }
 
 interface MeshProps {
@@ -188,26 +194,17 @@ function CutMesh({ draw, look, mesh }: { draw: CutDraw; look: Look; mesh: MeshPr
   return <mesh geometry={draw.geometry} material={material} castShadow={kind !== 'glass'} receiveShadow name={mesh.name} raycast={mesh.raycast} userData={mesh.userData} />
 }
 
-/**
- * The pattern as a window of its face judges it: its band (the whole face without one) narrowed to the window, so the
- * copies, the cut region and the outer boxes are those of that stretch. Only the judging: the layout is the pattern's.
- */
-function windowed(pattern: FacadePattern, face: { length: number; height: number }, window: { x0: number; x1: number }): FacadePattern {
-  const band = pattern.band ?? { x0: 0, x1: face.length, y0: 0, y1: face.height }
-  return { ...pattern, band: { ...band, x0: Math.max(band.x0, window.x0), x1: Math.min(band.x1, window.x1) } }
-}
-
 /** A pattern on one face (SPEC v36 rule 7). */
-export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit, window, twoSided = false }: PatternFaceProps) {
+export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit, window, twoSided = false, drawn }: PatternFaceProps) {
   // Every commit clones the doc, so the layout is kept by value.
   const key = JSON.stringify([pattern, length, height, openings, gap, top, window, twoSided])
   const layout = useMemo(() => {
     const face = { length, height, openings }
     const judged = window ? windowed(pattern, face, window) : pattern
-    const copies = drawnCopies(judged, face, placeCopies(pattern, face), top)
-    return { copies, batches: batchesOf(pattern.cell, copies), cut: cutPlan(copies).cut, region: clipRegion(judged, face, top), boxes: outerBoxes(judged, face, copies, gap, twoSided) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds every input by value
-  }, [key])
+    const copies = drawn ? drawn.copies : drawnCopies(judged, face, placeCopies(pattern, face), top)
+    return { copies, batches: batchesOf(pattern.cell, copies), cut: drawn ? drawn.cut : cutPlan(copies).cut, region: clipRegion(judged, face, top), boxes: outerBoxes(judged, face, copies, gap, twoSided) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds every input by value, `drawn` is kept by its maker
+  }, [key, drawn])
   // The cut copies drawn: this layout's, or until they are ready the previous layout's (an edit never blanks them).
   // A new layout whose pieces are all kept (an undo, a look's return, a face drawn again) is drawn cut at once: its
   // draws are set while rendering, as React adjusts state to a prop's change.
