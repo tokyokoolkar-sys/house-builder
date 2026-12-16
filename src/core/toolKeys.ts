@@ -4,21 +4,24 @@ export type ToolKey = 'Escape' | 'Enter' | 'R' | 'Backspace'
 /** Return true to consume the key. For Backspace that means nothing gets deleted. */
 export type ToolKeyHandler = () => boolean | void
 
-const handlers: Record<ToolKey, Set<ToolKeyHandler>> = {
-  Escape: new Set(),
-  Enter: new Set(),
-  R: new Set(),
-  Backspace: new Set(),
+const keySets = (): Record<ToolKey, Set<ToolKeyHandler>> => ({ Escape: new Set(), Enter: new Set(), R: new Set(), Backspace: new Set() })
+const handlers = keySets()
+/** v36: handlers asked first; one that consumes the key keeps it from the rest (a gesture that owns the key while it runs). */
+const firstHandlers = keySets()
+
+export function subscribeToolKey(key: ToolKey, handler: ToolKeyHandler, first = false): () => void {
+  const set = (first ? firstHandlers : handlers)[key]
+  set.add(handler)
+  return () => void set.delete(handler)
 }
 
-export function subscribeToolKey(key: ToolKey, handler: ToolKeyHandler): () => void {
-  handlers[key].add(handler)
-  return () => void handlers[key].delete(handler)
-}
-
-/** Runs every subscriber; true if any of them consumed the key. */
+/** Runs every subscriber; true if any of them consumed the key. A first subscriber that consumes it ends it there. */
 export function emitToolKey(key: ToolKey): boolean {
   let consumed = false
+  for (const handler of [...firstHandlers[key]]) {
+    if (handler() === true) consumed = true
+  }
+  if (consumed) return true
   for (const handler of [...handlers[key]]) {
     if (handler() === true) consumed = true
   }
@@ -28,14 +31,14 @@ export function emitToolKey(key: ToolKey): boolean {
 /**
  * Subscribes while mounted. Layers are always mounted, so either mount the
  * subscribing component only while your tool is active, or check the tool in
- * the handler.
+ * the handler. `first`: asked before the others, and when it consumes the key they never hear it.
  */
-export function useToolKey(key: ToolKey, handler: ToolKeyHandler): void {
+export function useToolKey(key: ToolKey, handler: ToolKeyHandler, first = false): void {
   const latest = useRef(handler)
   useLayoutEffect(() => {
     latest.current = handler
   })
-  useEffect(() => subscribeToolKey(key, () => latest.current()), [key])
+  useEffect(() => subscribeToolKey(key, () => latest.current(), first), [key, first])
 }
 
 // v14 typed sizes (SPEC v14 rule 11): while a drawing has points, digits, ".", "x", "c" and "m" build a size.

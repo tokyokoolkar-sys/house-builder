@@ -234,6 +234,8 @@ export const FACADE_CLEAR = 0.05
 export const CELL_PARTS_MAX = 24
 /** v36 (SPEC v36 rule 3): a face's or a screen's layout stops adding copies here */
 export const PATTERN_COPIES_MAX = 20000
+/** v36 (SPEC v36 rule 7): at most this many cut copies are drawn on a face; past it the rest are dropped (the card says so) */
+export const PATTERN_CUT_MAX = 2000
 /** v36 (SPEC v36 rule 2): the kinds a pattern's parts, materials, rules, eases and drivers may have */
 export const CELL_PART_KINDS: readonly CellPartKind[] = ['box', 'wedge', 'cylinder', 'prism', 'panel', 'mesh']
 export const FACADE_MATERIAL_KINDS: readonly FacadeMaterialKind[] = ['brick', 'terracotta', 'corten', 'aluminium', 'timber', 'grc', 'concrete', 'painted', 'glass']
