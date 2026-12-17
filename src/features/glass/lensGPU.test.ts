@@ -1,8 +1,11 @@
 // WebGPU's glass lens (SPEC "Glass lens" rules 1, 3, 8): which lighting model a material gets, the library install,
 // Bounced light's class on the lens's, and the backdrop's node graph built to WGSL without a GPU.
-import { BoxGeometry, Mesh, Vector4 } from 'three'
-import { MeshPhysicalNodeMaterial, PhysicalLightingModel } from 'three/webgpu'
+import { AmbientLight, BoxGeometry, Mesh, Vector4 } from 'three'
+import { lights } from 'three/tsl'
+import { MeshPhysicalNodeMaterial, PhysicalLightingModel, StandardNodeLibrary } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_GLASS } from '../../core/constants'
+import { glassMaterial } from './glassMaterial'
 import { ddgiMaterialClasses } from '../../scene/gi/ddgiEnvironment'
 import { bindingCounts, fragmentWgsl } from '../../scene/gi/glass/shaderTestKit'
 import { LENS_BLOCK, LENS_MARK, type LensMark } from './lens'
@@ -44,6 +47,19 @@ describe('the lighting model (rules 1, 8)', () => {
 })
 
 describe('installLens', () => {
+  it('in three\'s real library: a New block glass becomes a marked lens node material with the lens model, clear glass three\'s', () => {
+    const library = new StandardNodeLibrary()
+    expect(installLens({ library })).toBe(true)
+    const block = glassMaterial({ ...DEFAULT_GLASS, pattern: 'blocks', block: { w: 0.235, h: 0.05, joint: 0.006 } })
+    const node = library.fromMaterial(block) as unknown as LensPhysicalNodeMaterial & Record<string, unknown>
+    expect(node).toBeInstanceOf(LensPhysicalNodeMaterial)
+    expect(node[LENS_MARK]).toBe('blocks')
+    expect((node[LENS_BLOCK] as Vector4).toArray()).toEqual([0.241, 0.056, 0.235, 0.05])
+    expect(node.setupLightingModel()).toBeInstanceOf(LensLightingModel)
+    const clear = library.fromMaterial(glassMaterial(DEFAULT_GLASS)) as unknown as LensPhysicalNodeMaterial
+    expect(clear.setupLightingModel()).not.toBeInstanceOf(LensLightingModel)
+  })
+
   it('replaces three\'s own physical class in the library, once, and nobody else\'s', () => {
     const library = { materialNodes: new Map<string, unknown>([['MeshPhysicalMaterial', MeshPhysicalNodeMaterial]]) }
     expect(installLens({ library })).toBe(true)
@@ -72,6 +88,18 @@ describe('the backdrop\'s node graph (rules 2, 3, 5)', () => {
     expect(source).toContain('texture_depth_2d')
     expect(source.match(/var\s+\w+\s*:\s*texture_depth_2d/g)).toHaveLength(1)
     expect(bindingCounts(source).textures).toBeGreaterThanOrEqual(2)
+    expect(source).toContain('refract(')
+  })
+
+  it('the lens model\'s own start builds: lit by a light, the shader reads the depth and the scene through the lens', () => {
+    new StandardNodeLibrary() // registers three's light node classes on the lights
+    const material = marked('blocks')
+    material.normalMap = blockTexture(0.025, 0.107, 0.232)
+    ;(material as unknown as Record<string, unknown>)[LENS_BLOCK] = new Vector4(0.241, 0.056, 0.235, 0.05)
+    material.lightsNode = lights([new AmbientLight()])
+    const source = fragmentWgsl(new Mesh(new BoxGeometry(1, 1, 0.08), material))
+    expect(source.match(/var\s+\w+\s*:\s*texture_depth_2d/g)).toHaveLength(1)
+    expect(source).toMatch(/747796405/)
     expect(source).toContain('refract(')
   })
 

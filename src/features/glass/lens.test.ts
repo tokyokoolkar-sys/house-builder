@@ -118,8 +118,10 @@ describe('one image per block (rule 5)', () => {
       const x = ((px + 0.5) / cols - 0.5) * 0.241
       const y = ((py + 0.5) / rows - 0.5) * 0.056
       const [su, sv] = pillowSlope(x, y, block)
-      expect(Math.abs(lean[0] - su)).toBeLessThan(0.02)
+      // u's leans are small (under 0.05), so it is held tighter; one byte of the map is 0.008.
+      expect(Math.abs(lean[0] - su)).toBeLessThan(0.01)
       expect(Math.abs(lean[1] - sv)).toBeLessThan(0.02)
+      expect(Math.sign(lean[0])).toBe(Math.sign(su))
     }
     expect(pillowSlope(0.12, 0, block)).toEqual([0, 0])
   })
