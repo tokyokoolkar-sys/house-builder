@@ -221,7 +221,7 @@ describe('the marks (rules 1, 8)', () => {
 describe('the tuned values (rule 5)', () => {
   it('are fixed: the shared value objects hold them, and no dev knobs reach the page', async () => {
     for (const [name, value] of Object.entries(LENS_START)) expect(lensKnobs[name as keyof typeof LENS_START].value).toBe(value)
-    expect(LENS_START.tilt).toBe(0.08)
+    expect(LENS_START.tilt).toBe(0.05)
     expect('exposeLensKnobs' in (await import('./lens'))).toBe(false)
   })
 })

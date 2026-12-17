@@ -121,10 +121,12 @@ export const LENS_START = {
   curvature: 0.62,
   /**
    * a block's fixed tilt, at most this slope either way on each axis: it moves the block's piece by (n - 1) x tilt x D,
-   * 24 cm at 6 m behind. 0.03 (9 cm) left the trees' outlines whole from the street; 0.08 breaks them up and across, as
-   * in the photo, and from 1.5 m the in-block fade has taken it out
+   * 15 cm at 6 m behind, at every distance (the in-block fade does not touch it). Tried on the Optical Glass House: 0.03
+   * (9 cm) left the trees' outlines whole from the street; 0.08 (24 cm) broke them both ways, as in the photo, but turned
+   * the stair behind the screen into a dark jumble from 1.5 m; 0.05 breaks the outlines from the street and keeps the
+   * stair readable from 1.5 and 2 m
    */
-  tilt: 0.08,
+  tilt: 0.05,
   /** the in-block lens fades in from this many pixels per course (the tile's shorter side) ... */
   fadeFrom: 3,
   /** ... to full at this many: a 56 mm course is about 9 px at 7 m, 2 to 3 px from the street */
