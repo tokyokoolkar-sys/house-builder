@@ -26,7 +26,10 @@ checks and were found by the user. So:
   previous version's.
 - **Watching a real user:** the architect friend builds one real project and notes each
   time they get stuck or reach for something that isn't there. Their list reorders
-  this roadmap.
+  this roadmap. First feedback (via the user, 2026-12-18): "it needs the complex parametric
+  facade". Next facade step: pattern facades on curved walls and wrapping round a corner; the friend
+  tries v36 on the live demo and sends where he got stuck, with one or two reference
+  buildings (DECISIONS "Facade round 4").
 
 ## Versions (decided 2026-12-08)
 
