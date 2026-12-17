@@ -4,17 +4,19 @@ import { act } from 'react'
 import { InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bottomOf } from '../../../core/levels'
+import { facadeLimits } from '../../../core/openingShape'
 import { pickOf, partOf } from '../../../core/pick'
 import { useHouse } from '../../../core/store'
 import type { Facade, FacadePattern, HouseDoc, Side, Vec2, Wall } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { wallSides } from '../../../core/wallFaces'
-import { arcLength, arcOf, leftNormalAt, pointAt } from '../../walls/arc'
+import { arcLength, arcOf, leftNormalAt, pointAt, polyline } from '../../walls/arc'
 import { addOpening, docWith } from '../../walls/testDocs'
 import { mountScene, type Rig } from '../../walls/testRig'
 import { faceFrame as straightFrame, curvedFacePieces, faceToWorld, worldToFace } from '../card/faceFrame'
 import { CURVE_HINT, faceCompass, meetOnCurve, screenCurveHints, wallCurveHints } from '../card/hints'
 import { hostFace } from '../card/patternHost'
+import { presetNamed } from '../card/presets'
 import { CURVE_PIECE, FACE_RADIUS_MIN, facadeWalkerBoxes, faceLine, patternFaceOf } from '../facadeGeometry'
 import { FacadeLayer } from '../FacadeLayer'
 import { drawnCopies, wallFaceMatrix } from './patternDraw'
@@ -274,6 +276,9 @@ describe('drawing on a curved wall (SPEC v38 rule 9; right when B)', () => {
       const r = radiusAt(wall, { x: hit.point.x, z: hit.point.z })
       const front = line.radius + (line.ratio > 1 ? 0.1 : -0.1)
       expect(Math.abs(r - front)).toBeLessThan(0.005)
+      // Its normal, turned into the world by the mesh's own frame (the left face's mirror too), faces back at the ray.
+      const normal = hit.face!.normal.clone().transformDirection(hit.object.matrixWorld)
+      expect(normal.dot(ray.ray.direction)).toBeLessThan(-0.99)
       expect(pickOf(hit.object)).toMatchObject({ selection: { kind: 'wall', id: 'w' } })
       expect(partOf({ object: hit.object, face: null })).toBe(side === 'left' ? 'facadeA' : 'facadeB')
       await rig.unmount()
@@ -354,24 +359,48 @@ describe('the card on a curved face (SPEC v38 rule 10)', () => {
 })
 
 describe('"Hard to build" on the inside of a curve (SPEC v38 rule 3)', () => {
-  const cells = (over: Partial<FacadePattern> = {}) => pattern({ cell: { w: 0.25, h: 0.25, d: 0.1, parts: [part()] }, jointX: 0, ...over })
+  /** A cell its part fills across: 25 cm wide, 10 cm deep, from the line out. */
+  const FULL = { w: 0.25, h: 0.25, d: 0.1, parts: [part({ sx: 0.25, sz: 0.1, z: 0.05 })] }
+  const cells = (over: Partial<FacadePattern> = {}) => pattern({ cell: FULL, jointX: 0, ...over })
+  /** A part's plan corners: `w` wide about the copy's centre, from the line to `d` out of it. */
+  const box = (w: number, d: number): Vec2[] => [-w / 2, w / 2].flatMap((x) => [0, d].map((z) => ({ x, z })))
 
-  it('flat cells meet when their fronts’ angle is wider than a pitch’s: tight radius, deep cells, small joints, larger sizes', () => {
-    expect(meetOnCurve(cells(), 1, 0.1)).toBe(true)
-    expect(meetOnCurve(cells({ jointX: 0.02 }), 10, 0.1)).toBe(false)
-    expect(meetOnCurve(cells({ jointX: 0.02 }), 1, 0.1)).toBe(true)
-    // Within a millimetre is touching, not meeting.
-    expect(meetOnCurve(cells(), 40, 0.1)).toBe(false)
-    // A size rule up to 1.3 widens the fronts: 0.325 m cells at 0.27 m pitch meet even on a wide curve.
-    const sized = cells({ jointX: 0.02, rules: [{ property: 'size', driver: { kind: 'constant', value: 1 }, min: 1, max: 1.3, ease: 'linear' }] })
-    expect(meetOnCurve(sized, 10, 0.1)).toBe(true)
-    // Cells reaching past the centre always meet.
-    expect(meetOnCurve(cells({ jointX: 0.4 }), 0.05, 0.1)).toBe(true)
+  it('flat parts meet when their span at the front is wider than a pitch’s angle, more than on a straight line', () => {
+    // Parts filling their cells: they meet on a 10 m curve (2.5 mm), only touch on a 40 m one (0.6 mm).
+    expect(meetOnCurve(cells(), 10, box(0.25, 0.1), 0)).toBe(true)
+    expect(meetOnCurve(cells(), 40, box(0.25, 0.1), 0)).toBe(false)
+    // Two centimetres between parts: room enough at 10 m, not at 1 m.
+    expect(meetOnCurve(cells(), 10, box(0.23, 0.1), 0)).toBe(false)
+    expect(meetOnCurve(cells(), 1, box(0.23, 0.1), 0)).toBe(true)
+    // Thin deep fins far apart never meet; pushed toward the centre they meet sooner.
+    expect(meetOnCurve(cells({ cell: { ...FULL, w: 0.3 } }), 2.4, box(0.05, 0.3), 0)).toBe(false)
+    expect(meetOnCurve(cells(), 40, box(0.25, 0.1), 0.3)).toBe(true)
+    // Parts overlapping by design (2 cm on a straight line) count only what the curve adds.
+    expect(meetOnCurve(cells(), 40, box(0.27, 0.1), 0)).toBe(false)
+    expect(meetOnCurve(cells(), 2.5, box(0.27, 0.1), 0)).toBe(true)
+    // Parts reaching past the centre always meet; none never do.
+    expect(meetOnCurve(cells(), 0.05, box(0.25, 0.1), 0)).toBe(true)
+    expect(meetOnCurve(cells(), 1, [], 0)).toBe(false)
+  })
+
+  it('v38 B review: measured on the parts drawn, not the cell’s box: sparse presets stay quiet, touching tiles speak', () => {
+    const SAG = 2 * (1 - Math.cos(Math.PI / 4))
+    const balcony = [{ x: 0, z: 0 }, ...polyline({ a: { x: 1.5, z: 0 }, b: { x: 3.5, z: 2 }, bulge: SAG })]
+    const said = (name: string) => {
+      const preset = presetNamed(name)
+      if (!preset || !('make' in preset)) throw new Error(name)
+      const facade = facadeLimits(preset.make())
+      const doc = docWith({ w: [0, 0, 4, 0] })
+      doc.walls.w.bulge = 1
+      return [wallCurveHints(facade, doc.walls.w, 'right').length > 0, screenCurveHints(facade.pattern!, balcony).length > 0]
+    }
+    for (const name of ['Fins', 'Slats', 'Glass blocks', 'Stack']) expect(said(name), name).toEqual([false, false])
+    expect(said('Sawtooth tiles')).toEqual([true, true])
   })
 
   it('a curved wall says so on its concave face only', () => {
     for (const bulge of [1, -1]) {
-      const doc = curved(bulge, 'left', { jointX: 0 })
+      const doc = curved(bulge, 'left', { jointX: 0, cell: FULL })
       doc.walls.w.facade!.right = doc.walls.w.facade!.left
       const concave = bulge > 0 ? 'right' : 'left'
       for (const side of ['left', 'right'] as const) {
@@ -379,22 +408,22 @@ describe('"Hard to build" on the inside of a curve (SPEC v38 rule 3)', () => {
       }
     }
     // Wide joints on the same wall: nothing to say.
-    const roomy = curved(1, 'right', { jointX: 0.05 })
+    const roomy = curved(1, 'right', { jointX: 0.05, cell: FULL })
     expect(wallCurveHints(roomy.walls.w.facade!.right!, roomy.walls.w, 'right')).toEqual([])
     // A straight wall: nothing.
     const flat = docWith({ w: [0, 0, 4, 0] })
-    expect(wallCurveHints(layer({ jointX: 0 }), flat.walls.w, 'right')).toEqual([])
+    expect(wallCurveHints(layer({ jointX: 0, cell: FULL }), flat.walls.w, 'right')).toEqual([])
   })
 
   it('v38 B review: the inside face counts as inside even standing on the centre line; a face too tight to carry a pattern says only that', () => {
     // A 1 m chord bowing 0.5 m (radius 0.5 m) whose thickness lies all to its left: the right face is the centre line.
     const doc = docWith({ w: [0, 0, 1, 0] })
     Object.assign(doc.walls.w, { bulge: 0.5, thickness: 0.2, offset: 0.1 })
-    const flush = { ...layer({ jointX: 0 }), gap: 0 }
+    const flush = { ...layer({ jointX: 0, cell: FULL }), gap: 0 }
     expect(faceLine(doc.walls.w, 'right', 0)!.ratio).toBeCloseTo(1, 12)
     expect(wallCurveHints(flush, doc.walls.w, 'right')).toEqual([CURVE_HINT])
     expect(wallCurveHints(flush, doc.walls.w, 'left')).toEqual([])
-    const tight = curved(2, 'right', { jointX: 0 })
+    const tight = curved(2, 'right', { jointX: 0, cell: FULL })
     tight.walls.w.thickness = 4.1
     expect(wallCurveHints(tight.walls.w.facade!.right!, tight.walls.w, 'right')).toEqual([])
   })
@@ -403,7 +432,8 @@ describe('"Hard to build" on the inside of a curve (SPEC v38 rule 3)', () => {
     // A 3 m leg, then 0.3 m turning 9°: one stretch; the copies there turn over 0.3 m, a radius of 1.9 m (not 10.5 m).
     const turn = (9 * Math.PI) / 180
     const nodes = [{ x: 0, z: 0 }, { x: 3, z: 0 }, { x: 3 + 0.3 * Math.cos(turn), z: 0.3 * Math.sin(turn) }]
-    expect(screenCurveHints(cells({ cell: { w: 0.25, h: 0.25, d: 0.2, parts: [part()] }, jointX: 0.005 }), nodes)).toEqual([CURVE_HINT])
+    const deep = cells({ cell: { w: 0.25, h: 0.25, d: 0.2, parts: [part({ sx: 0.25, sz: 0.2, z: 0.1 })] }, jointX: 0.005 })
+    expect(screenCurveHints(deep, nodes)).toEqual([CURVE_HINT])
   })
 
   it('a screen says so where a stretch bends tightly; its square corners do not', () => {

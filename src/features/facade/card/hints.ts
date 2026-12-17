@@ -1,6 +1,7 @@
 // v36 (SPEC v36 rule 12): the card's soft hints. The face's compass direction from the site, a line for a shade preset
 // on a poor face, and "Hard to build" for brick turned or pushed too far; v38 (SPEC v38 rule 3) for flat cells meeting
 // on the inside of a curve. Never blocking. Pure.
+import { Matrix4, Vector3 } from 'three'
 import { FACADE_PATTERN } from '../../../core/constants'
 import { facadeLimits } from '../../../core/openingShape'
 import type { Facade, FacadePattern, Side, Site, Vec2, Wall } from '../../../core/types'
@@ -8,6 +9,7 @@ import { screenSegments, screenStretches } from '../../railings/screen/screenFac
 import { compassName } from '../../sitediagram/bearings'
 import { FACE_RADIUS_MIN, faceLine, type FaceWall } from '../facadeGeometry'
 import { arcLength, leftNormalAt } from '../../walls/arc'
+import { partMatrix } from '../pattern/partGeometry'
 import { isShadePreset } from './presets'
 
 /** Brick turned further than this either way is hard to lay, degrees. */
@@ -88,34 +90,66 @@ const pushOut = (pattern: FacadePattern) => Math.max(0, held(reach(pattern, 'pus
 const pushEither = (pattern: FacadePattern) =>
   Math.max(pushOut(pattern), -held(reach(pattern, 'push', (min, max) => Math.min(min, max)), FACADE_PATTERN.rule.push))
 
+/** The corners of a unit part (every part's shape lies within them, scaled and turned by partMatrix). */
+const CORNERS = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].flatMap((y) => [-0.5, 0.5].map((z) => new Vector3(x, y, z))))
+
 /**
- * v38 (SPEC v38 rule 3): whether flat copies standing on a line of radius `radius`, reaching `reach` metres from it
- * toward its centre, meet their neighbours there: their front corners (half the cell's width out, at its largest size)
- * pass each other when the cell's angle there is wider than the angle of a pitch along the line.
+ * A cell's parts in plan, as drawn at their largest size: their box corners, x across from the copy's centre and z out
+ * of its line (the copy stands `back` metres behind the line: 0 on a wall, half the cell's depth on a screen).
  */
-export function meetOnCurve(pattern: FacadePattern, radius: number, reach: number): boolean {
+function footprint(pattern: FacadePattern, back: number): Vec2[] {
+  const size = largest(pattern)
+  const [m, p] = [new Matrix4(), new Vector3()]
+  return pattern.cell.parts.flatMap((part) => {
+    partMatrix(part, m)
+    return CORNERS.map((corner) => {
+      p.copy(corner).applyMatrix4(m)
+      return { x: p.x * size, z: p.z * size - back }
+    })
+  })
+}
+
+/**
+ * v38 (SPEC v38 rule 3): whether flat copies of a pattern, standing on a line of radius `radius`, meet their neighbours
+ * more than they do on a straight line. `corners` are the cell's parts in plan (footprint), `inward` metres of push
+ * carry them toward the centre, and `toward` says which way of z that is. A copy's parts span the angles atan(x / r) of
+ * their corners about the centre, r the radius each corner stands at; two neighbours, a pitch's angle apart, meet when
+ * that span is wider. Their overlap in metres, at the deepest corner's radius, is measured against the straight line's
+ * (parts wider than the pitch overlap there too, by design); more than MEET_MIN more is a meeting.
+ */
+export function meetOnCurve(pattern: FacadePattern, radius: number, corners: readonly Vec2[], inward: number, toward: 1 | -1 = 1): boolean {
+  if (!corners.length) return false
   const pitch = Math.max(pattern.cell.w + pattern.jointX, 0.005)
-  const inner = radius - reach
-  if (inner <= 0) return true
-  return inner * (2 * Math.atan((pattern.cell.w * largest(pattern)) / 2 / inner) - pitch / radius) > MEET_MIN
+  let [low, high, deepest, left, right] = [Infinity, -Infinity, -Infinity, Infinity, -Infinity]
+  for (const { x, z } of corners) {
+    const depth = toward * z + inward
+    const r = radius - depth
+    if (r <= 0) return true
+    const angle = Math.atan2(x, r)
+    low = Math.min(low, angle)
+    high = Math.max(high, angle)
+    deepest = Math.max(deepest, depth)
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+  }
+  const curved = (high - low - pitch / radius) * (radius - deepest)
+  return curved > Math.max(0, right - left - pitch) + MEET_MIN
 }
 
 /**
  * v38: a curved wall side's line for meeting cells: only its concave face (the inside of the curve) can, and only one
- * that carries a pattern (FACE_RADIUS_MIN). The cells reach their depth at their largest size, plus their push out.
+ * that carries a pattern (FACE_RADIUS_MIN). Out of that face is toward the centre; the push out carries cells further.
  */
 export function wallCurveHints(facade: Facade, wall: FaceWall, side: Side): string[] {
   const line = facade.pattern ? faceLine(wall, side, facadeLimits(facade).gap) : null
   if (!facade.pattern || !line || !line.concave || line.radius <= FACE_RADIUS_MIN) return []
-  const reach = facade.pattern.cell.d * largest(facade.pattern) + pushOut(facade.pattern)
-  return meetOnCurve(facade.pattern, line.radius, reach) ? [CURVE_HINT] : []
+  return meetOnCurve(facade.pattern, line.radius, footprint(facade.pattern, 0), pushOut(facade.pattern)) ? [CURVE_HINT] : []
 }
 
 /**
  * v38: a screen's line for meeting cells: the tightest bend inside any stretch. The drawing turns a node's `turn`
  * within half the shorter of its two segments either side (faceBend.ts), so neighbouring copies there turn as on a
- * radius of that segment's length over the turn. The cells reach half their depth at their largest size, plus their
- * largest push either way from the line.
+ * radius of that segment's length over the turn. Its cells stand across the line, so either side may be the inside.
  */
 export function screenCurveHints(pattern: FacadePattern, nodes: readonly Vec2[]): string[] {
   let tightest = Infinity
@@ -127,7 +161,9 @@ export function screenCurveHints(pattern: FacadePattern, nodes: readonly Vec2[])
     }
   }
   if (!Number.isFinite(tightest)) return []
-  return meetOnCurve(pattern, tightest, (pattern.cell.d / 2) * largest(pattern) + pushEither(pattern)) ? [CURVE_HINT] : []
+  const corners = footprint(pattern, pattern.cell.d / 2)
+  const push = pushEither(pattern)
+  return meetOnCurve(pattern, tightest, corners, push, 1) || meetOnCurve(pattern, tightest, corners, push, -1) ? [CURVE_HINT] : []
 }
 
 /** Every hint line for a side's layer, the compass line first: "Faces SW". */
