@@ -125,6 +125,23 @@ describe('a railing made by "Railing on free edges" round a curved platform', ()
   })
 })
 
+describe('a long winding fence stays cheap to lay out', () => {
+  // 240 m of half circles of 0.5 m radius, bending left and right in turn: one stretch of about 9 000 pieces of 2.6 cm,
+  // the most pieces a stretch gets per metre (the review's worst case: 145 ms at 960 m before the pieces were searched).
+  const winding: Vec2[] = Array.from({ length: 240 / (Math.PI * 0.5) | 0 }, (_, i) =>
+    polyline({ a: { x: i, z: 0 }, b: { x: i + 1, z: 0 }, bulge: i % 2 === 0 ? 0.5 : -0.5 }).slice(i === 0 ? 0 : 1),
+  ).flat()
+
+  it.each(['picket', 'bars', 'glass', 'slatted'] as const)('%s in under 50 ms', (kind) => {
+    railingBoxes(railing(winding, kind)) // warm up the JIT
+    const start = performance.now()
+    const count = railingBoxes(railing(winding, kind)).length
+    const ms = performance.now() - start
+    console.info(`winding ${kind}: ${winding.length} points, ${count} boxes in ${ms.toFixed(2)} ms`)
+    expect(ms).toBeLessThan(50)
+  })
+})
+
 describe('corners keep their posts', () => {
   const corner: Vec2[] = [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 1.5 }]
   const round = (boxes: RailingBox[]) => boxes.map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v * 1e9) / 1e9 : v])))

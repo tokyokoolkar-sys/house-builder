@@ -407,7 +407,8 @@ The user: "the UI is too crowded … we need something more like the arrow or no
 ## Railings on curves (the user's report, 2026-12-18)
 
 - The user saw a curved balcony railing whose bars turned thick and crowded where it bends. Cause: every straight piece was laid out on its own, and a curve is stored as pieces of at most 10 cm, so each piece got a 5 cm post at both ends and no bars (a straight 1.5 m into a quarter circle of 2 m radius: 35 posts and 8 bars instead of 6 and 25). Glass on a curve showed no glass at all, and a picket fence became a solid wall of posts.
-- Fixed by laying a railing out along its whole line between corners (a turn over 10°; a curve's pieces turn 3° at most): SPEC v15 rule 7. Square corners draw exactly as before, so straight railings and fences do not change.
+- Fixed by laying a railing out along its whole line between corners (a turn over 10°; a curve's pieces turn 3° at most): SPEC v15 rule 7. The 10° is mine, not the user's. Square corners draw as before: the ten railings of the reference houses and the 40-room house draw identically (the review's check against the old code).
+- Review (2026-12-18), changes it confirmed, kept: a straight edge with an extra node on it (a floor drawn with one, then "Railing on free edges") or a bend of 10° or less loses the post at that node and is spaced again along the edge; the old layout's glass panel of negative length on a piece shorter than a post is gone. Cost it found: a curved railing draws as more instanced meshes, because boxes cut at a bay's end get lengths of their own (a balcony arc up to 10 against 3; a 240 m fence winding on 0.5 m curves about 65 against 1). Its other finding, slow layout on long tight curves (145 ms at 960 m), is fixed: the pieces are found by binary search, and a 240 m winding fence lays out in under 7 ms for every kind (budget test, 50 ms).
 
 ## Tool bar without key numbers (the user, 2026-12-18)
 

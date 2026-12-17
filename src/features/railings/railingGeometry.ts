@@ -5,7 +5,7 @@ import type { Railing, Vec2 } from '../../core/types'
 import { isFence } from './railingKinds'
 import { screenDepth } from './screen/screenFace'
 
-/** A post is at each node and at least every this many metres between (a bays limit). */
+/** A post is at each corner (RAILING_CORNER_TURN) and at least every this many metres along the line between (a bay's limit). */
 export const POST_MAX_GAP = 1.0
 /** v19: a fence's posts stand at least every this many metres (SPEC v19 rule 7) */
 export const FENCE_POST_GAP = 2.0
@@ -121,18 +121,30 @@ function layoutOf(stretch: readonly Piece[], out: RailingBox[]): Layout {
   }
   return {
     span(part, from, to, y0, y1, thickness, side) {
-      for (const piece of stretch) {
+      for (let i = firstEndingAtOrAfter(stretch, from); i < stretch.length && stretch[i].from < to; i++) {
+        const piece = stretch[i]
         const a = Math.max(from, piece.from)
         const b = Math.min(to, piece.to)
         if (b - a > 1e-9) out.push(boxOn(piece, part, a, b, y0, y1, thickness, side))
       }
     },
     at(part, from, to, y0, y1, thickness, side) {
-      const mid = (from + to) / 2
-      const piece = stretch.find((p) => mid <= p.to) ?? stretch[stretch.length - 1]
-      return boxOn(piece, part, from, to, y0, y1, thickness, side)
+      const i = firstEndingAtOrAfter(stretch, (from + to) / 2)
+      return boxOn(stretch[Math.min(i, stretch.length - 1)], part, from, to, y0, y1, thickness, side)
     },
   }
+}
+
+/** The first piece whose end is at or past `s` (the stretch's length when none is): a binary search, since a curve has thousands. */
+function firstEndingAtOrAfter(stretch: readonly Piece[], s: number): number {
+  let lo = 0
+  let hi = stretch.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (stretch[mid].to < s) lo = mid + 1
+    else hi = mid
+  }
+  return lo
 }
 
 /** How thick a railing's kind is, never under MIN_BLOCKER_THICKNESS. */
