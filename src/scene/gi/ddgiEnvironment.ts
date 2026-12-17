@@ -29,12 +29,12 @@ import {
 } from 'three/tsl'
 import {
   EnvironmentNode,
-  MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
   NodeUpdateType,
   type Node,
   type NodeBuilder,
 } from 'three/webgpu'
+import { LensPhysicalNodeMaterial } from '../../features/glass/lensGPU'
 import { fragmentIrradiance, fragmentReach, type DDGIVolume } from './DDGIVolume'
 import { GLASS_MARK, glassOutput } from './glass/contract'
 
@@ -225,7 +225,8 @@ export function ddgiMaterialClasses(volume: DDGIVolume): { standard: WithEnviron
       return swap(this as OwnEnvironment, super.setupEnvironment(builder))
     }
   }
-  class DDGIPhysicalNodeMaterial extends MeshPhysicalNodeMaterial {
+  // Glass lens: on the lens's class, so a lens material keeps its lighting model with Bounced light On (lensGPU.ts).
+  class DDGIPhysicalNodeMaterial extends LensPhysicalNodeMaterial {
     setupEnvironment(builder: NodeBuilder): EnvironmentNode | null {
       return swap(this as OwnEnvironment, super.setupEnvironment(builder))
     }

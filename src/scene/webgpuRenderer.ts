@@ -1,6 +1,7 @@
 // The WebGPU renderer (ROADMAP B4), the default where the browser has a WebGPU adapter (renderer.ts). Loaded only then,
 // so the WebGL page never fetches three's WebGPU build.
 import { WebGPURenderer } from 'three/webgpu'
+import { installLens } from '../features/glass/lensGPU'
 import { setPreparing } from './preparing'
 
 /** The page's address with `renderer=webgl`, for a reload when WebGPU cannot start. Other parameters are kept. */
@@ -40,7 +41,12 @@ export async function createWebGPURenderer(
   } catch (error) {
     failure = error
   }
-  if (failure === null) return renderer
+  if (failure === null) {
+    // Glass lens (SPEC "Glass lens"): the lens's physical class in the node library, before Bounced light can take
+    // the library's classes as the ones to restore.
+    installLens(renderer)
+    return renderer
+  }
   console.warn('WebGPU could not start; reloading with WebGL', failure)
   reload(webglFallbackUrl(location.href))
   return new Promise<WebGPURenderer>(() => {})

@@ -79,6 +79,7 @@ import {
   type VolumeUniforms,
 } from './ddgiKernels'
 import { DDGIVolume } from './DDGIVolume'
+import { copyLens } from '../../features/glass/lens'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
 import { giMeshes, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
@@ -1045,6 +1046,20 @@ function takesProbes(material: Material): boolean {
 const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).filter(Boolean)
 
 /**
+ * The compile-ahead copy of a material the probes light, keyed as the material itself is once marked in place (the
+ * switch's mark): three keys a shader by the values of the material's own properties in order, and by its
+ * onBeforeCompile (RenderObject.getMaterialCacheKey). clone() leaves out a glass lens's marks and hook, which the
+ * material has before its probe mark, so they go on first (copyLens) and the probe mark last. In the other order a lens
+ * glass's copy compiled a shader the glass never used (review of the glass lens, 2026-12-17).
+ */
+export function probeMarkedCopy(material: Material, volume: string): Material {
+  const copy = material.clone()
+  copyLens(material, copy)
+  ;(copy as unknown as Record<string, unknown>)[PROBE_MARK] = volume
+  return copy
+}
+
+/**
  * Roughly the key of the shader a mesh casts its shadow with: three keys it by the geometry's attributes, the
  * instancing and receiveShadow (the shadow material is the same for all), and the key does not change when the
  * material is marked.
@@ -1881,8 +1896,7 @@ export class DDGISystem implements GlassHost {
       if (!takesProbes(material)) return material
       let copy = marked.get(material)
       if (!copy) {
-        copy = material.clone()
-        ;(copy as unknown as Record<string, unknown>)[PROBE_MARK] = this.volume.uuid
+        copy = probeMarkedCopy(material, this.volume.uuid)
         marked.set(material, copy)
       }
       return copy

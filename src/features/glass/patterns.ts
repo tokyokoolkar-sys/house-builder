@@ -38,12 +38,12 @@ function ribs(): Float32Array {
   return lum
 }
 
-/** the recessed border round a block, as a share of the tile; half of it falls on each side */
-const BLOCK_BORDER = 0.08
+/** the recessed border round a block, as a share of the tile; half of it falls on each side (the lens reads it too) */
+export const BLOCK_BORDER = 0.08
 /** how deep the border is sunk, and how far its edge ramps, pixels: a 45 degree bevel */
 const BLOCK_DEPTH = 4
-/** how much the block's face rises in its middle: a slight pillow */
-const BLOCK_PILLOW = 10
+/** how much the block's face rises in its middle: a slight pillow (the lens takes it out again, see lens.ts) */
+export const BLOCK_PILLOW = 10
 
 /**
  * One square block per tile: a sunk border, a bevel up to the face, and the face pillowed slightly.
