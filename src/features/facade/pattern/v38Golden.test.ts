@@ -2,7 +2,10 @@
 // pattern copies and their world matrices (three reference houses, several presets and one cut variant), square-cornered
 // screens' copies and world matrices, and the older kinds' members and walker boxes on a curved wall. Each face is kept
 // as its counts and, per matrix element, the sum and the sum of squares over its copies (so the order of copies does not
-// matter), compared to 1e-6. GOLDEN_WRITE=1 writes the file instead (only ever from the code the file pins).
+// matter), and per frequency the sum of sin and cos of a weighted sum of each matrix's elements (so one copy moved by a
+// tenth of a millimetre, or two copies swapping their turns, shows); compared to 1e-6 (the waves to 1e-5, absolute).
+// GOLDEN_WRITE=1 writes the file instead, only ever from the code the file pins: commit 8b3133e (v36's drawing, with
+// screenDraws pulled out unchanged), after the v38 Part A review.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { Matrix4 } from 'three'
 import { describe, expect, it } from 'vitest'
@@ -31,18 +34,31 @@ interface Digest {
   cut: number
   sums: number[]
   squares: number[]
+  /** per frequency in WAVES: Σ sin(f·h), Σ cos(f·h) over the matrices, h a weighted sum of each one's elements */
+  waves: number[]
 }
+
+/** Fixed weights for the elements, none alike, so no two elements trade places unseen. */
+const WEIGHTS = Array.from({ length: 16 }, (_, k) => 0.3 + ((k * 0.6180339887) % 1) * 0.7)
+const WAVES = [97, 991]
 
 function digest(matrices: Matrix4[], whole: number, cut: number): Digest {
   const sums = new Array<number>(16).fill(0)
   const squares = new Array<number>(16).fill(0)
+  const waves = new Array<number>(WAVES.length * 2).fill(0)
   for (const m of matrices) {
+    let h = 0
     m.elements.forEach((e, k) => {
       sums[k] += e
       squares[k] += e * e
+      h += e * WEIGHTS[k]
+    })
+    WAVES.forEach((f, i) => {
+      waves[2 * i] += Math.sin(f * h)
+      waves[2 * i + 1] += Math.cos(f * h)
     })
   }
-  return { whole, cut, sums, squares }
+  return { whole, cut, sums, squares, waves }
 }
 
 /** The world matrices of a face's whole copies (per part) and cut copies' placements, under `place` (face → world). */
@@ -198,6 +214,7 @@ function expectDigest(key: string, got: Digest, want: Digest | undefined) {
   expect([got.whole, got.cut], key).toEqual([want!.whole, want!.cut])
   got.sums.forEach((s, k) => expect(close(s, want!.sums[k]), `${key} sum ${k}: ${s} vs ${want!.sums[k]}`).toBe(true))
   got.squares.forEach((s, k) => expect(close(s, want!.squares[k]), `${key} square ${k}`).toBe(true))
+  got.waves.forEach((w, k) => expect(Math.abs(w - want!.waves[k]), `${key} wave ${k}: ${w} vs ${want!.waves[k]}`).toBeLessThan(1e-5))
 }
 
 describe('v38 golden: what v36 drew stays put (SPEC v38 rule 4)', () => {
