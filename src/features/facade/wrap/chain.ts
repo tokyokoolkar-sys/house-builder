@@ -1,9 +1,8 @@
 // v38 (SPEC v38 rule 11): which wall faces a wrap round corners runs through. Pure: no React, no three.
 import { distance } from '../../../core/geometry'
 import type { HouseDoc, Id, Side, Vec2, Wall } from '../../../core/types'
-import { wallRisesInto } from '../../../core/levels'
+import { wallRisesInto, wallsOnLevel } from '../../../core/levels'
 import { arcLength, closestAlong, curveBounds, pointAt, type Bounds } from '../../walls/arc'
-import { wallsMeeting } from '../../walls/graph'
 import { pointKey, samePoint } from '../../walls/planar'
 
 /** One face of a wrap: a wall's side, and whether the wrap runs along it b → a. */
@@ -55,7 +54,9 @@ function meetingsOf(doc: HouseDoc): EndsAt {
     let meeting = kept.get(key)
     if (!meeting) {
       meeting = { ends: new Map(), walls: [] }
-      for (const other of wallsMeeting(doc, wall)) {
+      // The walls an edit of this wall can meet (graph's wallsMeeting, which the store's wraps cannot import).
+      const levels = doc.levels.filter(({ id }) => id === wall.levelId || wallRisesInto(doc, wall, id))
+      for (const other of new Set(levels.flatMap(({ id }) => wallsOnLevel(doc, id)))) {
         for (const end of [0, 1] as const) {
           const at = pointKey(end === 0 ? other.a : other.b)
           meeting.ends.set(at, [...(meeting.ends.get(at) ?? []), { wall: other, end }])

@@ -13,6 +13,8 @@ import { settleJoins } from '../features/shapes/join/joins'
 import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 import { recordsOf } from './collections'
 import { useLastPointer } from './pointer'
+import { settleWraps } from '../features/facade/wrap/settle'
+import { followActiveLevel, keepActiveLevel } from './levels'
 
 interface HistoryEntry {
   /** what the commit did, e.g. "Delete wall" */
@@ -90,6 +92,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     // Published docs are never mutated: the change happens on a copy.
     const draft = structuredClone(doc)
     mutate(draft)
+    // v38 (SPEC v38 rules 16, 17 and 19): a wrap's faces edited together and re-formed, in the same undo step.
+    settleWraps(doc, draft)
     // v12: copies are shown, never stored.
     if (import.meta.env.DEV) assertNoVirtual(draft)
     // A change that changes nothing (a shape turned that its wall holds, say) is no undo step.
@@ -124,7 +128,10 @@ export const useHouse = create<HouseState>()((set, get) => ({
       return
     }
     useUI.setState({ selection: null, selected: [], hoveredNode: null, pickedNode: null })
-    set({ doc: structuredClone(doc), ...stacks([], []) })
+    const loaded = structuredClone(doc)
+    // v38: a file's wraps re-formed as an edit would leave them.
+    settleWraps(null, loaded)
+    set({ doc: loaded, ...stacks([], []) })
   },
 
   deleteWall: (id) => {
@@ -256,6 +263,11 @@ export const useHouse = create<HouseState>()((set, get) => ({
     return true
   },
 }))
+
+// The levels' followers (core/levels), subscribed here once the store is made, so its imports may import levels.
+useHouse.subscribe((state) => keepActiveLevel(state.doc))
+useHouse.subscribe(followActiveLevel)
+useUI.subscribe(followActiveLevel)
 
 // Whatever removed it (delete, undo, a feature's commit), a missing object cannot stay selected.
 useHouse.subscribe((state) => {

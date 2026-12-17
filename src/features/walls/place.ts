@@ -34,8 +34,15 @@ export function reversedWall(wall: Wall, openings: readonly Opening[]): { wall: 
     finish: { left: wall.finish.right, right: wall.finish.left },
   }
   if (wall.band) reversed.band = swapSides(wall.band)
-  // v16: a facade layer stays on its physical face, as the finish does.
-  if (wall.facade) reversed.facade = swapSides(wall.facade)
+  // v16: a facade layer stays on its physical face, as the finish does. v38: a face in a wrap now runs the other way
+  // along its wall; its `at` stays, measured at the same node (SPEC v38 rule 12).
+  if (wall.facade) {
+    reversed.facade = swapSides(wall.facade)
+    for (const side of ['left', 'right'] as const) {
+      const layer = reversed.facade[side]
+      if (layer?.wrap) reversed.facade[side] = { ...layer, wrap: { ...layer.wrap, back: !layer.wrap.back } }
+    }
+  }
   // v12: the body stays where it is, and so does each frame's face: left and right swap with the direction.
   if (wall.offset) reversed.offset = -wall.offset
   const otherSide = (o: Opening): Opening =>
@@ -67,8 +74,9 @@ export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } 
 const healKey = (w: Wall) =>
   JSON.stringify([w.finish, w.band ?? null, w.height ?? null, w.heightTo ?? null, wallThickness(w), w.offset ?? 0, w.base ?? 0, layersApartFromPatterns(w.facade), w.low ?? null, w.toRoof ?? false])
 /** Each side's layer without its pattern's numbers, which move with where the wall starts. */
+// v38: and a wrap by its id alone (each face's `at` and `back` are its own).
 const layersApartFromPatterns = (facade: Wall['facade']) =>
-  facade ? Object.fromEntries(Object.entries(facade).map(([side, layer]) => [side, { ...layer, pattern: layer.pattern ? true : undefined }])) : null
+  facade ? Object.fromEntries(Object.entries(facade).map(([side, layer]) => [side, { ...layer, pattern: layer.pattern ? true : undefined, wrap: layer.wrap?.id }])) : null
 const sameFields = (p: Wall, q: Wall) => healKey(p) === healKey(q)
 
 /** Whether two walls meeting end to end at a point continue one line or one circle. */

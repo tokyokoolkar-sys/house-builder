@@ -4,7 +4,6 @@
 import type { HouseDoc, Side, Vec2, Wall } from '../../../core/types'
 import { wallSides } from '../../../core/wallFaces'
 import { arcLength, arcOf, circleCircle, leftNormalAt, lineCircle, pointAt, tangentAt } from '../../walls/arc'
-import { reversedWall } from '../../walls/place'
 import { faceLine, FACE_RADIUS_MIN } from '../facadeGeometry'
 import { otherSide, type WrapChain, type WrapFace } from './chain'
 
@@ -107,11 +106,15 @@ function joint(before: Line | null, length: number, after: Line | null, node: Ve
 function walked(doc: HouseDoc, face: WrapFace): { wall: Wall; side: Side } | null {
   const wall = doc.walls[face.wallId]
   if (!wall) return null
-  return face.back ? { wall: reversedWall(wall, []).wall, side: otherSide(face.side) } : { wall, side: face.side }
+  if (!face.back) return { wall, side: face.side }
+  // The wall drawn the other way, as reversedWall draws it (its body where it was), for its line only.
+  const back: Wall = { ...wall, a: wall.b, b: wall.a, bulge: -wall.bulge }
+  if (wall.offset) back.offset = -wall.offset
+  return { wall: back, side: otherSide(face.side) }
 }
 
 /** The face's length on its line (patternFaceOf's): a curved line's arc, none for one too tight. */
-function faceLength(wall: Wall, side: Side, gap: number): number {
+export function faceLength(wall: Wall, side: Side, gap: number): number {
   const line = faceLine(wall, side, gap)
   return arcLength(wall) * (!line ? 1 : line.radius > FACE_RADIUS_MIN ? line.ratio : 0)
 }

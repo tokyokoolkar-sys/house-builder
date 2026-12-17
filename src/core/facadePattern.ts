@@ -182,11 +182,39 @@ export function shiftPattern(pattern: FacadePattern, by: number): FacadePattern 
 }
 
 /**
+ * v38 (SPEC v38 rule 21): the pattern seen from the other end of its face: wrap metres X become `about` − X. The band,
+ * the points and curves turn round `about`, a wave's direction and phase with them, so every rule's value stays where
+ * it was on the face; noise and images do not turn (they may move), nor do the cells themselves.
+ */
+export function mirrorPattern(pattern: FacadePattern, about: number): FacadePattern {
+  const driver = (d: FacadeDriver): FacadeDriver => {
+    if (d.kind === 'point') return { ...d, x: about - d.x }
+    if (d.kind === 'curve') return { ...d, points: d.points.map((p) => ({ x: about - p.x, z: p.z })) }
+    if (d.kind === 'wave') {
+      const cos = Math.cos((d.direction * Math.PI) / 180)
+      return { ...d, direction: angle(180 - d.direction), phase: fraction(d.phase + (about * cos) / d.length) }
+    }
+    return d
+  }
+  const mirrored: FacadePattern = { ...pattern, rules: pattern.rules.map((rule) => ({ ...rule, driver: driver(rule.driver) })) }
+  if (pattern.band) mirrored.band = { ...pattern.band, x0: about - pattern.band.x1, x1: about - pattern.band.x0 }
+  return mirrored
+}
+
+/**
+ * v38 (SPEC v38 rule 21): a wrapped face's pattern measured from its own start, as the face alone lays it out: its wrap
+ * metres X are `at` + its own x, or on a face the wrap runs back along (`length` metres long) `at` + `length` − x.
+ */
+export const unwrappedPattern = (pattern: FacadePattern, wrap: { at: number; back: boolean }, length: number): FacadePattern =>
+  wrap.back ? mirrorPattern(pattern, wrap.at + length) : shiftPattern(pattern, -wrap.at)
+
+/**
  * A layer on the piece of its wall from `start` to `end` metres along it, measured from the piece's own start; none
- * when its band lies wholly off the piece. A layer of the four old kinds is the same on every piece.
+ * when its band lies wholly off the piece. A layer of the four old kinds is the same on every piece. v38: a layer in a
+ * wrap is the same on every piece too: its numbers are the wrap's metres, and the pieces stay in the wrap (rule 17).
  */
 export function layerOnPiece(layer: Facade, start: number, end: number): Facade | undefined {
-  if (!layer.pattern) return layer
+  if (!layer.pattern || layer.wrap) return layer
   const { band } = layer.pattern
   if (band && (band.x1 <= start + 1e-9 || band.x0 >= end - 1e-9)) return undefined
   return { ...layer, pattern: shiftPattern(layer.pattern, -start) }
@@ -222,6 +250,9 @@ export function samePatterns(first: Partial<Record<Side, Facade>> | undefined, s
     const p = first?.[side]?.pattern
     const q = second?.[side]?.pattern
     if (!p || !q) return !p && !q
+    // v38: two faces of one wrap hold one pattern in the wrap's metres, nothing to carry on.
+    const [u, v] = [first?.[side]?.wrap, second?.[side]?.wrap]
+    if (u && v && u.id === v.id) return patternKey(p) === patternKey(q)
     return patternKey(p) === patternKey(shiftPattern(q, length))
   })
 }
