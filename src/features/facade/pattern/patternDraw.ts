@@ -6,6 +6,7 @@ import { bottomOf } from '../../../core/levels'
 import type { CellPart, FacadeCell, FacadePattern, Side, Wall } from '../../../core/types'
 import { faceFrame } from '../facadeGeometry'
 import { clearOf, type FaceRect, type PatternFace } from './drivers'
+import type { FaceBend } from './faceBend'
 import { shownRect, type OuterBox } from './outerBoxes'
 import { copyMatrix, partMatrix } from './partGeometry'
 import { shadedColor, sheetOf, type Sheet } from './patternMaterials'
@@ -174,17 +175,28 @@ export function drawnCopies(pattern: FacadePattern, face: PatternFace, copies: r
   return drawn
 }
 
+/**
+ * v38 (SPEC v38 rule 1): where a copy of a bent face stands: a whole copy by the line under its centre; a cut one
+ * reaching past one end of the stretch by the line at that end (FaceBend.cutPlace), so its halves meet on the line.
+ */
+export function copyPlace(bend: FaceBend, cell: FacadeCell, copy: Copy, target?: Matrix4): Matrix4 {
+  const extent = copy.clipped ? copyExtent(cell, copy) : null
+  return extent ? bend.cutPlace(copy.x, extent.x0, extent.x1, target) : bend.place(copy.x, target)
+}
+
 /** An instance's matrix: the copy's place times the part's. */
 export const instanceMatrix = (copy: Copy, part: CellPart, gap: number, target = new Matrix4()): Matrix4 =>
   copyMatrix(copy, gap, target).multiply(partMatrix(part))
 
-/** Writes a batch's matrices and colours into its mesh. */
-export function fillBatch(mesh: InstancedMesh, batch: Batch, gap: number): void {
+/** Writes a batch's matrices and colours into its mesh; v38: on a bent face each copy placed by `bend` first. */
+export function fillBatch(mesh: InstancedMesh, batch: Batch, gap: number, bend?: FaceBend): void {
   const part = partMatrix(batch.part)
   const matrix = new Matrix4()
+  const placed = new Matrix4()
   const color = new Color()
   batch.copies.forEach((copy, i) => {
-    mesh.setMatrixAt(i, copyMatrix(copy, gap, matrix).multiply(part))
+    copyMatrix(copy, gap, matrix).multiply(part)
+    mesh.setMatrixAt(i, bend ? bend.place(copy.x, placed).multiply(matrix) : matrix)
     mesh.setColorAt(i, shadedColor(batch.part.material.color, copy.shade, color))
   })
   mesh.instanceMatrix.needsUpdate = true
@@ -207,22 +219,57 @@ function boxNormal(box: Box3, point: Vector3): Vector3 {
   return normal
 }
 
+/** v38: an outer box that rays meet, with where it stands when its face is bent (face-local round its middle → the mesh's). */
+export type RayBox = OuterBox & { place?: Matrix4 }
+
+const _alongA = new Vector3()
+const _alongB = new Vector3()
+
 /**
- * A raycast that meets the layer's outer boxes (face-local, under the mesh's own frame) instead of its triangles. The
- * hit's face normal is the met box face's, in object space as a mesh's own hits give theirs.
+ * v38 (SPEC v38 rule 2): a bent face's outer boxes broken at its line's nodes (the bend's breaks), each piece flat and
+ * placed at its middle. Flat pieces leave a wedge between them on the outside of the turn; each piece reaches into its
+ * neighbour's far enough to close it (its depth times the half-turn's tangent, and a millimetre), so no ray slips through.
  */
-export function boxRaycast(boxes: readonly OuterBox[]) {
+export function bentBoxes(boxes: readonly OuterBox[], bend: FaceBend): RayBox[] {
+  return boxes.flatMap((box) => {
+    const edges = [box.x0, ...bend.breaks(box.x0, box.x1), box.x1]
+    const pieces = edges.slice(1).map((x1, i) => ({ ...box, x0: edges[i], x1, place: bend.place((edges[i] + x1) / 2) }))
+    const reach = Math.abs(box.back ?? 0) + Math.abs(box.depth)
+    for (let i = 1; i < pieces.length; i++) {
+      const turn = _alongA.setFromMatrixColumn(pieces[i - 1].place, 0).angleTo(_alongB.setFromMatrixColumn(pieces[i].place, 0))
+      const pad = reach * Math.tan(turn / 2) + 0.001
+      pieces[i - 1].x1 += pad
+      pieces[i].x0 -= pad
+    }
+    return pieces
+  })
+}
+
+const _placed = new Matrix4()
+const _flatRay = new Ray()
+
+/**
+ * A raycast that meets the layer's outer boxes (face-local, under the mesh's own frame, or v38 a bent face's box under
+ * its own place) instead of its triangles. The hit's face normal is the met box face's, in object space as a mesh's own
+ * hits give theirs (v38: turned by the box's place).
+ */
+export function boxRaycast(boxes: readonly RayBox[]) {
   return function raycast(this: Object3D, raycaster: Raycaster, intersects: Intersection[]): void {
     _inverse.copy(this.matrixWorld).invert()
-    _ray.copy(raycaster.ray).applyMatrix4(_inverse)
+    _flatRay.copy(raycaster.ray).applyMatrix4(_inverse)
     for (const b of boxes) {
+      const world = b.place ? _placed.multiplyMatrices(this.matrixWorld, b.place) : this.matrixWorld
+      if (b.place) _ray.copy(raycaster.ray).applyMatrix4(_inverse.copy(world).invert())
+      else _ray.copy(_flatRay)
       _box.min.set(b.x0, b.y0, b.back ?? 0)
       _box.max.set(b.x1, b.y1, b.depth)
       if (!_ray.intersectBox(_box, _point)) continue
-      const point = _point.clone().applyMatrix4(this.matrixWorld)
+      const point = _point.clone().applyMatrix4(world)
       const distance = raycaster.ray.origin.distanceTo(point)
       if (distance < raycaster.near || distance > raycaster.far) continue
-      intersects.push({ distance, point, object: this, face: { a: 0, b: 0, c: 0, normal: boxNormal(_box, _point), materialIndex: 0 }, faceIndex: 0 })
+      const normal = boxNormal(_box, _point)
+      if (b.place) normal.transformDirection(b.place)
+      intersects.push({ distance, point, object: this, face: { a: 0, b: 0, c: 0, normal, materialIndex: 0 }, faceIndex: 0 })
     }
   }
 }

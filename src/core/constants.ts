@@ -72,6 +72,12 @@ export const SCREEN_MAX = 6
 export const HANDRAIL_HEIGHT = 0.9
 /** v15: the clear gap between a bars railing's vertical bars */
 export const RAILING_POST_GAP = 0.12
+/**
+ * 2026-12-18: where a railing's line turns by more than this at a node, the node is a corner and has its own post; v38
+ * (SPEC v38 rule 5): a screen's line is cut into stretches there. A curve is stored as pieces that turn by 3° at most
+ * (walls/arc.ts), so its points never count.
+ */
+export const RAILING_CORNER_TURN = (10 * Math.PI) / 180
 /** v15: a solid railing's body, centred on its line */
 export const PARAPET_THICKNESS = 0.15
 /** v15: a glass railing's panel */

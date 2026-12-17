@@ -6,7 +6,7 @@
 // At most CUT_COPIES_MAX copies of a face are cut; the rest are dropped and not drawn. The card learns how many from
 // `cutPlan(drawnCopies(pattern, face, placeCopies(pattern, face))).dropped` (pure, no store; drawnCopies is in
 // patternDraw): the same numbers PatternFace draws from.
-import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Matrix4 } from 'three'
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Matrix3, Matrix4, Vector3 } from 'three'
 import { PATTERN_CUT_MAX } from '../../../core/constants'
 import { cutGeometry } from '../../../core/csg'
 import type { CellPart, FacadePattern } from '../../../core/types'
@@ -155,20 +155,30 @@ export const cutCacheBytes = () => cacheBytes
 
 /**
  * Pieces of one part, each painted its copy's colour, as one geometry (positions, normals, coordinates, colours); null
- * when there are none.
+ * when there are none. v38 (SPEC v38 rule 1): a piece with a `place` matrix (a copy on a bent face, rigid) is moved by
+ * it, its normals turned with it.
  */
-export function mergePieces(pieces: readonly { piece: BufferGeometry; color: readonly [number, number, number] }[]): BufferGeometry | null {
+export function mergePieces(pieces: readonly { piece: BufferGeometry; color: readonly [number, number, number]; place?: Matrix4 }[]): BufferGeometry | null {
   if (pieces.length === 0) return null
   const total = pieces.reduce((sum, { piece }) => sum + piece.getAttribute('position').count, 0)
   const position = new Float32Array(total * 3)
   const normal = new Float32Array(total * 3)
   const uv = new Float32Array(total * 2)
   const color = new Float32Array(total * 3)
+  const point = new Vector3()
+  const turn = new Matrix3()
   let at = 0
-  for (const { piece, color: [r, g, b] } of pieces) {
+  for (const { piece, color: [r, g, b], place } of pieces) {
     const count = piece.getAttribute('position').count
     position.set(piece.getAttribute('position').array as Float32Array, at * 3)
     normal.set(piece.getAttribute('normal').array as Float32Array, at * 3)
+    if (place) {
+      turn.getNormalMatrix(place)
+      for (let i = at; i < at + count; i++) {
+        point.fromArray(position, i * 3).applyMatrix4(place).toArray(position, i * 3)
+        point.fromArray(normal, i * 3).applyMatrix3(turn).normalize().toArray(normal, i * 3)
+      }
+    }
     uv.set(piece.getAttribute('uv').array as Float32Array, at * 2)
     for (let i = 0; i < count; i++) color.set([r, g, b], (at + i) * 3)
     at += count

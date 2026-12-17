@@ -1,7 +1,8 @@
-// v36 (SPEC v36 rule 14): a screen railing drawn: its one pattern laid out over the unfolded line, each segment drawing
-// its stretch (PatternFace's window), the cells centred on the line. Its copies select the railing as a wall's select
-// their wall, and an unseen box per segment keeps a screen with no copies selectable: drawn only for picking (no
-// shadow, left out by the light and the outline, and by Measure, which picks under its own tool).
+// v36 (SPEC v36 rule 14): a screen railing drawn: its one pattern laid out over the unfolded line, each stretch (v38:
+// the line between its bends over RAILING_CORNER_TURN) drawing its part (PatternFace's window), the cells centred on the
+// line. Its copies select the railing as a wall's select their wall, and an unseen box per segment keeps a screen with
+// no copies selectable: drawn only for picking (no shadow, left out by the light and the outline, and by Measure, which
+// picks under its own tool).
 import { useMemo } from 'react'
 import { Mesh } from 'three'
 import { useLook } from '../../../core/look'
@@ -47,6 +48,7 @@ export function ScreenView({ railing, base, pickable, selecting }: ScreenViewPro
           height={draw.face.height}
           openings={draw.face.openings}
           frame={draw.frame}
+          bend={draw.bend ?? undefined}
           look={look}
           keyPrefix={`screen:${railing.id}:${i}`}
           hit={{ on: pickable || painting, userData }}

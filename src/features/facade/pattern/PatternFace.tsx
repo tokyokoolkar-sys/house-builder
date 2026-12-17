@@ -15,7 +15,8 @@ import { cachedPiece, clipRegion, cutPiece, cutPlan, mergePieces, type ClipRegio
 import type { FaceRect } from './drivers'
 import { outerBoxes } from './outerBoxes'
 import { copyMatrix, holdPartGeometry, partGeometry, partMatrix } from './partGeometry'
-import { batchesOf, boxRaycast, drawnCopies, fillBatch, sheetName, type Batch } from './patternDraw'
+import type { FaceBend } from './faceBend'
+import { batchesOf, bentBoxes, boxRaycast, copyPlace, drawnCopies, fillBatch, sheetName, type Batch } from './patternDraw'
 import { followBase, holdPatternMaterial, patternMaterial, shadedColor, sheetOf, type Sheet } from './patternMaterials'
 import { placeCopies, type Copy } from './placeCopies'
 import { windowed, type WindowDraw } from './windowLayout'
@@ -56,6 +57,11 @@ export interface PatternFaceProps {
    * windows is laid out once and its cut copies are capped over the whole face. Without it the face lays itself out.
    */
   drawn?: WindowDraw
+  /**
+   * v38 (SPEC v38 rule 1): the face stands on a line that turns: each copy is placed by the bend at its centre, under
+   * `frame`. Without it the face is flat (one frame).
+   */
+  bend?: FaceBend
 }
 
 interface MeshProps {
@@ -76,7 +82,7 @@ function useWorn(material: Material, geometry?: BufferGeometry): void {
  * and material are props, not constructor arguments, so a new material (a look change) is swapped in on the same mesh;
  * every new mesh, batch or material is filled again all the same.
  */
-function BatchMesh({ batch, gap, look, mesh }: { batch: Batch; gap: number; look: Look; mesh: MeshProps }) {
+function BatchMesh({ batch, gap, bend, look, mesh }: { batch: Batch; gap: number; bend?: FaceBend; look: Look; mesh: MeshProps }) {
   const ref = useRef<InstancedMesh>(null)
   const geometry = partGeometry(batch.part)
   const { kind } = batch.part.material
@@ -84,8 +90,8 @@ function BatchMesh({ batch, gap, look, mesh }: { batch: Batch; gap: number; look
   useWorn(material, geometry)
   const count = batch.copies.length
   useLayoutEffect(() => {
-    if (ref.current) fillBatch(ref.current, batch, gap)
-  }, [batch, gap, count, geometry, material])
+    if (ref.current) fillBatch(ref.current, batch, gap, bend)
+  }, [batch, gap, bend, count, geometry, material])
   const glass = kind === 'glass'
   return (
     <instancedMesh
@@ -123,13 +129,13 @@ const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
  * Every cut copy's pieces, part by part, merged per part and sheet; a step between pieces. Kept pieces only when
  * `keptOnly` (null at the first one not kept), else cut with manifold (loaded) when need be.
  */
-function* drawSteps(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, gap: number, keptOnly: boolean): Generator<void, CutDraw[] | null> {
+function* drawSteps(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, gap: number, keptOnly: boolean, bend?: FaceBend): Generator<void, CutDraw[] | null> {
   const draws: CutDraw[] = []
   const matrix = new Matrix4()
   const color = new Color()
   for (const [index, part] of cell.parts.entries()) {
     const placed = partMatrix(part)
-    const bySheet = new Map<string, { sheet: Sheet | null; pieces: { piece: BufferGeometry; color: [number, number, number] }[] }>()
+    const bySheet = new Map<string, { sheet: Sheet | null; pieces: { piece: BufferGeometry; color: [number, number, number]; place?: Matrix4 }[] }>()
     for (const copy of cut) {
       yield
       copyMatrix(copy, gap, matrix).multiply(placed)
@@ -140,7 +146,7 @@ function* drawSteps(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, 
       const name = sheetName(sheet)
       const entry = bySheet.get(name) ?? { sheet, pieces: [] }
       shadedColor(part.material.color, copy.shade, color)
-      entry.pieces.push({ piece, color: [color.r, color.g, color.b] })
+      entry.pieces.push({ piece, color: [color.r, color.g, color.b], place: bend && copyPlace(bend, cell, copy) })
       bySheet.set(name, entry)
     }
     for (const { sheet, pieces } of bySheet.values()) {
@@ -152,9 +158,9 @@ function* drawSteps(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, 
 }
 
 /** The cut copies' draws now, when every piece is kept and they are few enough to merge at once; null otherwise. */
-function keptDraws(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, gap: number): CutDraw[] | null {
+function keptDraws(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, gap: number, bend?: FaceBend): CutDraw[] | null {
   if (cut.length * cell.parts.length > KEPT_NOW_MAX) return null
-  const steps = drawSteps(cell, cut, region, gap, true)
+  const steps = drawSteps(cell, cut, region, gap, true, bend)
   for (;;) {
     const step = steps.next()
     if (step.done) return step.value
@@ -162,10 +168,10 @@ function keptDraws(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, g
 }
 
 /** Works out every cut copy's pieces off the frame path, handing the frame back every SLICE_MS; null when stopped. */
-async function cutDraws(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, gap: number, stopped: () => boolean): Promise<CutDraw[] | null> {
+async function cutDraws(cell: FacadeCell, cut: readonly Copy[], region: ClipRegion, gap: number, stopped: () => boolean, bend?: FaceBend): Promise<CutDraw[] | null> {
   await loadManifold()
   if (stopped()) return null
-  const steps = drawSteps(cell, cut, region, gap, false)
+  const steps = drawSteps(cell, cut, region, gap, false, bend)
   let slice = performance.now()
   for (;;) {
     const step = steps.next()
@@ -195,14 +201,15 @@ function CutMesh({ draw, look, mesh }: { draw: CutDraw; look: Look; mesh: MeshPr
 }
 
 /** A pattern on one face (SPEC v36 rule 7). */
-export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit, window, twoSided = false, drawn }: PatternFaceProps) {
-  // Every commit clones the doc, so the layout is kept by value.
-  const key = JSON.stringify([pattern, length, height, openings, gap, top, window, twoSided])
+export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit, window, twoSided = false, drawn, bend }: PatternFaceProps) {
+  // Every commit clones the doc, so the layout is kept by value (v38: and the bend, by its key).
+  const key = JSON.stringify([pattern, length, height, openings, gap, top, window, twoSided, bend?.key ?? null])
   const layout = useMemo(() => {
     const face = { length, height, openings }
     const judged = window ? windowed(pattern, face, window) : pattern
     const copies = drawn ? drawn.copies : drawnCopies(judged, face, placeCopies(pattern, face), top)
-    return { copies, batches: batchesOf(pattern.cell, copies), cut: drawn ? drawn.cut : cutPlan(copies).cut, region: clipRegion(judged, face, top), boxes: outerBoxes(judged, face, copies, gap, twoSided) }
+    const boxes = outerBoxes(judged, face, copies, gap, twoSided)
+    return { copies, batches: batchesOf(pattern.cell, copies), cut: drawn ? drawn.cut : cutPlan(copies).cut, region: clipRegion(judged, face, top), boxes: bend ? bentBoxes(boxes, bend) : boxes, bend }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds every input by value, `drawn` is kept by its maker
   }, [key, drawn])
   // The cut copies drawn: this layout's, or until they are ready the previous layout's (an edit never blanks them).
@@ -213,7 +220,7 @@ export function PatternFace({ pattern, length, height, openings, frame, look, ke
     // Draws merged by a render React threw away are disposed here, by the next adjust (see mergedBy).
     const left = mergedBy.get(setCut)
     if (left && left !== cut.draws) disposeDraws(left)
-    const kept = layout.cut.length === 0 ? null : keptDraws(pattern.cell, layout.cut, layout.region, gap)
+    const kept = layout.cut.length === 0 ? null : keptDraws(pattern.cell, layout.cut, layout.region, gap, layout.bend)
     if (kept) mergedBy.set(setCut, kept)
     else mergedBy.delete(setCut)
     setCut({ layout, draws: layout.cut.length === 0 ? null : (kept ?? cut.draws), ready: layout.cut.length === 0 || kept !== null })
@@ -222,7 +229,7 @@ export function PatternFace({ pattern, length, height, openings, frame, look, ke
   useEffect(() => {
     if (!pending) return
     let stopped = false
-    cutDraws(pattern.cell, layout.cut, layout.region, gap, () => stopped).then(
+    cutDraws(pattern.cell, layout.cut, layout.region, gap, () => stopped, layout.bend).then(
       (draws) => {
         if (!stopped && draws) setCut({ layout, draws, ready: true })
       },
@@ -245,7 +252,7 @@ export function PatternFace({ pattern, length, height, openings, frame, look, ke
   return (
     <group matrix={frame} matrixAutoUpdate={false}>
       {layout.batches.map((batch) => (
-        <BatchMesh key={`${batch.index}:${sheetName(batch.sheet)}`} batch={batch} gap={gap} look={look} mesh={mesh(`part${batch.index}`)} />
+        <BatchMesh key={`${batch.index}:${sheetName(batch.sheet)}`} batch={batch} gap={gap} bend={layout.bend} look={look} mesh={mesh(`part${batch.index}`)} />
       ))}
       {draws.map((draw) => (
         <CutMesh key={`cut:${draw.index}:${sheetName(draw.sheet)}`} draw={draw} look={look} mesh={mesh(`cut${draw.index}`)} />

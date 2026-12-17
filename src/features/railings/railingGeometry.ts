@@ -1,6 +1,6 @@
 // v15 track R: a railing as plain boxes on its level (SPEC v15 rules 7 and 11). The meshes draw these boxes and the
 // walker stops at the same segments, so the two always agree. Heights are metres above the railing's base.
-import { GLASS_RAIL_THICKNESS, PARAPET_THICKNESS, RAILING_POST_GAP } from '../../core/constants'
+import { GLASS_RAIL_THICKNESS, PARAPET_THICKNESS, RAILING_CORNER_TURN, RAILING_POST_GAP } from '../../core/constants'
 import type { Railing, Vec2 } from '../../core/types'
 import { isFence } from './railingKinds'
 import { screenDepth } from './screen/screenFace'
@@ -68,11 +68,7 @@ export function railingSegments(nodes: readonly Vec2[]): [Vec2, Vec2][] {
   return nodes.slice(1).map((b, i) => [nodes[i], b])
 }
 
-/**
- * 2026-12-18: where the line turns by more than this at a node, the node is a corner and has its own post. A curve is
- * stored as pieces that turn by 3° at most (walls/arc.ts), so its points never count.
- */
-export const RAILING_CORNER_TURN = (10 * Math.PI) / 180
+export { RAILING_CORNER_TURN }
 
 /** One straight piece of a stretch: where it starts, its run, and its metres along the stretch. */
 interface Piece {

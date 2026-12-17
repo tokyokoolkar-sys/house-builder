@@ -3,6 +3,7 @@
 // together and as high as the railing, with no openings. The copies are laid out once over that face, so drivers,
 // offsets and bands run on round its corners; each segment draws the stretch [s0, s1] of it. The cells stand centred
 // on the line (no wall is behind them), so both faces see the same copies. Pure: plain numbers, no React, no three.
+import { RAILING_CORNER_TURN } from '../../../core/constants'
 import { facadeLimits } from '../../../core/openingShape'
 import type { Facade, FacadePattern, Railing, Vec2 } from '../../../core/types'
 import { presetNamed } from '../../facade/card/presets'
@@ -44,6 +45,30 @@ export function screenSegments(nodes: readonly Vec2[]): ScreenSegment[] {
     if (length < 1e-9) continue
     out.push({ a, b, ux: (b.x - a.x) / length, uz: (b.z - a.z) / length, s0: along, s1: along + length })
     along += length
+  }
+  return out
+}
+
+/** v38 (SPEC v38 rule 5): a run of segments with no bend over RAILING_CORNER_TURN between them, drawn as one face. */
+export interface ScreenStretch {
+  segments: ScreenSegment[]
+  /** face metres where it starts and ends */
+  s0: number
+  s1: number
+}
+
+/** The angle between two segments' directions, radians (0 for a straight run on). */
+const turnBetween = (p: ScreenSegment, q: ScreenSegment) => Math.acos(Math.min(1, Math.max(-1, p.ux * q.ux + p.uz * q.uz)))
+
+/** A screen's line cut at every bend over RAILING_CORNER_TURN (SPEC v38 rule 5); none for a line of no length. */
+export function screenStretches(segments: readonly ScreenSegment[]): ScreenStretch[] {
+  const out: ScreenStretch[] = []
+  for (const segment of segments) {
+    const last = out[out.length - 1]
+    if (last && turnBetween(last.segments[last.segments.length - 1], segment) <= RAILING_CORNER_TURN) {
+      last.segments.push(segment)
+      last.s1 = segment.s1
+    } else out.push({ segments: [segment], s0: segment.s0, s1: segment.s1 })
   }
   return out
 }
