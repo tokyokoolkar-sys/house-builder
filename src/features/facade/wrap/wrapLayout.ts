@@ -2,6 +2,7 @@
 // runs from its earliest stretch start to its latest stretch end in wrap metres; each face draws its stretch (a window,
 // up to its own top) on its own line through a frame that maps wrap metres to the level's space. Pure: three's Matrix4.
 import { Matrix4 } from 'three'
+import { PATTERN_COPIES_MAX } from '../../../core/constants'
 import { bottomOf, wallTop } from '../../../core/levels'
 import { facadeLimits } from '../../../core/openingShape'
 import type { Facade, FacadePattern, HouseDoc, Id, Side } from '../../../core/types'
@@ -12,7 +13,7 @@ import { wallFaceMatrix } from '../pattern/patternDraw'
 import { wallBendFrame, wallFaceBend } from '../pattern/wallBend'
 import { windowedLayout, type FaceWindow, type WindowDraw, type WindowedLayout } from '../pattern/windowLayout'
 import { faceKey, wrapChain, type WrapChain, type WrapFace } from './chain'
-import { atsAlong, wrapStretches, type WrapStretch } from './stretch'
+import { atsAlong, keptAts, wrapStretches, type WrapStretch } from './stretch'
 
 /** One face's part of a wrap. */
 export interface WrapFaceDraw {
@@ -39,7 +40,7 @@ export interface WrapLayout {
   closed: boolean
   faces: WrapFaceDraw[]
   /** the counts over the whole wrap (a copy crossing a joint counted once) */
-  counts: Pick<WindowedLayout, 'copies' | 'clipped' | 'stopped'>
+  counts: Pick<WindowedLayout, 'copies' | 'clipped' | 'stopped' | 'cap'>
 }
 
 /** The layer of a face, when it is a pattern in the wrap `id`. */
@@ -69,14 +70,16 @@ function reversed(chain: WrapChain): WrapChain {
 
 /**
  * The run of the wrap `id` that holds the member with the least `at` (a tie: the lowest wall id), walked the way its
- * stored `back` says, and that member's `at`. Members it does not reach stay out (re-forming, rule 17, splits them).
+ * stored `back` says, and each of its faces' stored `at`. Members it does not reach stay out (re-forming, rule 17,
+ * splits them).
  */
-export function wrapRun(doc: HouseDoc, id: string): { chain: WrapChain; firstAt: number } | null {
+export function wrapRun(doc: HouseDoc, id: string): { chain: WrapChain; stored: number[] } | null {
   const members = wrapMembers(doc, id)
   if (!members.length) return null
   const first = members.reduce((best, m) => (m.at < best.at ? m : best))
-  const chain = wrapChain(doc, first, (face) => wrapped(doc, face, id) !== undefined)
-  return { chain: first.back ? reversed(chain) : chain, firstAt: first.at }
+  const walked = wrapChain(doc, first, (face) => wrapped(doc, face, id) !== undefined)
+  const chain = first.back ? reversed(walked) : walked
+  return { chain, stored: chain.faces.map((face) => wrapped(doc, face, id)!.wrap!.at) }
 }
 
 /** A bend read in wrap metres: the face's own, `at` metres on. */
@@ -93,15 +96,15 @@ function shifted(bend: FaceBend, at: number): FaceBend {
 /** Laid-out wraps kept by value, so a commit elsewhere keeps each face's copies (and its cut pieces) as they were. */
 const layouts = new Map<string, WindowedLayout>()
 const LAYOUTS_KEPT = 8
-function keptLayout(pattern: FacadePattern, face: PatternFace, windows: readonly FaceWindow[], top: number | undefined): WindowedLayout {
-  const key = JSON.stringify([pattern, face, windows, top ?? null])
+function keptLayout(pattern: FacadePattern, face: PatternFace, windows: readonly FaceWindow[], top: number | undefined, cap: number): WindowedLayout {
+  const key = JSON.stringify([pattern, face, windows, top ?? null, cap])
   const kept = layouts.get(key)
   if (kept) {
     layouts.delete(key)
     layouts.set(key, kept)
     return kept
   }
-  const laid = windowedLayout(pattern, face, windows, top)
+  const laid = windowedLayout(pattern, face, windows, top, cap)
   layouts.set(key, laid)
   if (layouts.size > LAYOUTS_KEPT) layouts.delete(layouts.keys().next().value!)
   return laid
@@ -119,7 +122,8 @@ export function wrapLayout(doc: HouseDoc, id: string, top?: number): WrapLayout 
   const layer = facadeLimits(wrapped(doc, run.chain.faces[0], id)!) as Facade & { pattern: FacadePattern }
   const stretches = wrapStretches(doc, run.chain, layer.gap)
   if (!stretches.length) return null
-  const ats = atsAlong(stretches, run.firstAt)
+  // As re-forming (rule 19) keeps them: the stored ones, on a settled doc.
+  const ats = keptAts(atsAlong(stretches, 0), run.stored)
   const openings: FaceRect[] = []
   const parts = stretches.map((stretch, k) => {
     const wall = doc.walls[stretch.face.wallId]
@@ -135,14 +139,15 @@ export function wrapLayout(doc: HouseDoc, id: string, top?: number): WrapLayout 
   const start = Math.min(...parts.map((p) => p.window.x0))
   const end = Math.max(...parts.map((p) => p.window.x1))
   const face: PatternFace = { start, length: Math.max(0, end - start), height: Math.max(...parts.map((p) => p.height)), openings }
-  const laid = keptLayout(layer.pattern, face, parts.map((p) => p.window), top)
+  // The copy cap counts as on the faces alone (rule 18): PATTERN_COPIES_MAX each.
+  const laid = keptLayout(layer.pattern, face, parts.map((p) => p.window), top, PATTERN_COPIES_MAX * parts.length)
   const faces = parts.map(({ stretch, at, window }, k): WrapFaceDraw => {
     const base = bottomOf(stretch.wall)
     const bent = wallFaceBend(stretch.wall, stretch.side, layer.gap, base, { from: stretch.s0, to: stretch.s1 })
     const frame = bent ? wallBendFrame(stretch.side) : wallFaceMatrix(stretch.wall, stretch.side).multiply(new Matrix4().makeTranslation(-at, 0, 0))
     return { face: stretch.face, stretch, at, window, frame, bend: bent ? shifted(bent, at) : null, drawn: laid.windows[k] }
   })
-  return { id, layer, face, closed: run.chain.closed, faces, counts: { copies: laid.copies, clipped: laid.clipped, stopped: laid.stopped } }
+  return { id, layer, face, closed: run.chain.closed, faces, counts: { copies: laid.copies, clipped: laid.clipped, stopped: laid.stopped, cap: laid.cap } }
 }
 
 /** Each doc's wraps laid out once however many faces ask: by wrap id and top. */

@@ -121,8 +121,9 @@ export function faceLength(wall: Wall, side: Side, gap: number): number {
 
 /**
  * Each face's stretch of a chain (SPEC v38 rule 14), the layer `gap` out: from a joint, or the wall's start at a free
- * end or a stop, to the next joint or the wall's end. A stretch that would end before it starts is left empty, at the
- * middle of the two. None when a wall of the chain is missing.
+ * end or a stop, to the next joint or the wall's end. A stretch that would end before it starts (a wall shorter than
+ * its corners take) is left empty, at the middle of the two, and the faces either side of it meet each other instead,
+ * so one wrap metre is one place there too. None when a wall of the chain is missing.
  */
 export function wrapStretches(doc: HouseDoc, chain: WrapChain, gap: number): WrapStretch[] {
   const faces = chain.faces.map((face) => walked(doc, face))
@@ -140,10 +141,29 @@ export function wrapStretches(doc: HouseDoc, chain: WrapChain, gap: number): Wra
     stretches[k].s1 = s1
     stretches[next].s0 = s0
   }
-  for (const stretch of stretches) {
-    if (stretch.s1 >= stretch.s0) continue
+  const empty = new Set<number>()
+  // The nearest face not left empty, a step on (+1) or back (−1) from k; null past a free end or all round a ring.
+  const live = (k: number, step: 1 | -1): number | null => {
+    for (let i = 1; i < count; i++) {
+      const j = chain.closed ? (((k + step * i) % count) + count) % count : k + step * i
+      if (j < 0 || j >= count) return null
+      if (!empty.has(j)) return j
+    }
+    return null
+  }
+  for (let left = count; left > 0; left--) {
+    const k = stretches.findIndex((stretch, i) => !empty.has(i) && stretch.s1 < stretch.s0)
+    if (k < 0) break
+    const stretch = stretches[k]
     const middle = (stretch.s0 + stretch.s1) / 2
     stretch.s0 = stretch.s1 = middle
+    empty.add(k)
+    const [before, after] = [live(k, -1), live(k, 1)]
+    if (before === null || after === null || before === after) continue
+    const near = lines[k] ? pointOn(lines[k], middle) : pointAt(stretch.wall, arcLength(stretch.wall) / 2)
+    const [s1, s0] = joint(lines[before], stretches[before].length, lines[after], near)
+    stretches[before].s1 = s1
+    stretches[after].s0 = s0
   }
   return stretches
 }
@@ -162,4 +182,23 @@ export function atsAlong(stretches: readonly WrapStretch[], firstAt: number): nu
   const ats = [firstAt]
   for (let k = 1; k < stretches.length; k++) ats.push(ats[k - 1] + stretches[k - 1].s1 - stretches[k].s0)
   return ats
+}
+
+/** `at`s this close are one: float noise from working them out again. */
+const SAME_AT = 1e-6
+
+/**
+ * v38 (SPEC v38 rule 19): the run's `at`s following on from one another (`along`, from 0), all moved by the one amount that keeps the
+ * most faces' stored `at` (a tie: the first face's), so the fewest faces' copies move.
+ */
+export function keptAts(along: readonly number[], stored: readonly number[]): number[] {
+  const shifts = along.map((at, k) => stored[k] - at)
+  let best = shifts[0]
+  let most = 0
+  for (const shift of shifts) {
+    const count = shifts.filter((other) => Math.abs(other - shift) <= SAME_AT).length
+    if (count > most) [best, most] = [shift, count]
+  }
+  // The faces already there keep their own number exactly, so a settled doc settles to itself.
+  return along.map((at, k) => (Math.abs(at + best - stored[k]) <= SAME_AT ? stored[k] : at + best))
 }

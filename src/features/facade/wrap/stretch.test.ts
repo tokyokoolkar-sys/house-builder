@@ -149,3 +149,22 @@ describe('atsAlong (SPEC v38 rules 12 and 19)', () => {
     expect(atsAlong(stretches, -2)[1]).toBeCloseTo(2 + 2 * D, 9)
   })
 })
+
+describe('an empty stretch (C2 review)', () => {
+  it('the faces either side of a wall shorter than its corners meet each other: one wrap metre, one place', () => {
+    // A ring with a 2.8 cm chamfer at one corner; its inside (right) faces.
+    const doc = docWith({ p1: [0, 0, 4, 0], p2: [4, 0, 4.02, 0.02], p3: [4.02, 0.02, 4.02, 4], p4: [4.02, 4, 0, 4], p5: [0, 4, 0, 0] })
+    const chain = chainFrom(doc, 'p1', 'right')
+    expect(chain.closed).toBe(true)
+    const stretches = wrapStretches(doc, chain, GAP)
+    const [p1, p2, p3] = stretches
+    expect(p2.s1).toBe(p2.s0)
+    const ats = atsAlong(stretches, 0)
+    expect(ats[0] + p1.s1).toBeCloseTo(ats[2] + p3.s0, 9)
+    const [end, start] = [stretchPoint(p1, p1.s1), stretchPoint(p3, p3.s0)]
+    expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeLessThan(1e-9)
+    // The corner where the two inside lines meet.
+    expect(end.x).toBeCloseTo(4.02 - D, 9)
+    expect(end.z).toBeCloseTo(D, 9)
+  })
+})

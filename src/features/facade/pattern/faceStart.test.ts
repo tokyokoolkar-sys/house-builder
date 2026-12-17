@@ -47,3 +47,14 @@ describe('a face starting anywhere (SPEC v38 rule 13)', () => {
     expect(windowed(brick('fixed'), face, { x0: -3, x1: 1, y1: 2 }).band).toEqual({ x0: -2, x1: 1, y0: 0, y1: 2 })
   })
 })
+
+describe('column offsets on a face starting anywhere (C2 review)', () => {
+  it('a column keeps its rise wherever the face starts', () => {
+    const pattern = { ...brick('fixed'), colOffset: 0.3, rowOffset: 0, offsetX: 0.07 }
+    const at = (face: Parameters<typeof placeCopies>[1]) =>
+      Object.fromEntries(placeCopies(pattern, face).filter((c) => c.x > 1 && c.x < 3 && c.y < 0.2).map((c) => [c.x.toFixed(6), c.y.toFixed(9)]))
+    const own = at({ length: 4, height: 2, openings: [] })
+    expect(Object.keys(own).length).toBeGreaterThan(3)
+    for (const start of [-0.3, -1.3, -4.25, 0.6]) expect(at({ length: 4 - start, height: 2, openings: [], start }), String(start)).toEqual(own)
+  })
+})

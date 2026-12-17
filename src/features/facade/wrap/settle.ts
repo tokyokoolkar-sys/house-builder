@@ -4,7 +4,7 @@ import { unwrappedPattern } from '../../../core/facadePattern'
 import { facadeLimits } from '../../../core/openingShape'
 import type { Facade, HouseDoc, Id, Side } from '../../../core/types'
 import { wrapChain, type WrapChain } from './chain'
-import { atsAlong, faceLength, wrapStretches } from './stretch'
+import { atsAlong, faceLength, keptAts, wrapStretches } from './stretch'
 
 type Member = { wallId: Id; side: Side; at: number; back: boolean }
 const SIDES = ['left', 'right'] as const
@@ -60,25 +60,6 @@ function reversed(chain: WrapChain): WrapChain {
   const faces = chain.faces.map((face) => ({ ...face, back: !face.back })).reverse()
   if (chain.closed) faces.unshift(faces.pop()!)
   return { faces, closed: chain.closed }
-}
-
-/** `at`s this close are one: float noise from working them out again. */
-const SAME_AT = 1e-6
-
-/**
- * Rule 19: the run's `at`s following on from one another (`along`, from 0), all moved by the one amount that keeps the
- * most faces' stored `at` (a tie: the first face's), so the fewest faces' copies move.
- */
-function keptAts(along: readonly number[], stored: readonly number[]): number[] {
-  const shifts = along.map((at, k) => stored[k] - at)
-  let best = shifts[0]
-  let most = 0
-  for (const shift of shifts) {
-    const count = shifts.filter((other) => Math.abs(other - shift) <= SAME_AT).length
-    if (count > most) [best, most] = [shift, count]
-  }
-  // The faces already there keep their own number exactly, so a settled doc settles to itself.
-  return along.map((at, k) => (Math.abs(at + best - stored[k]) <= SAME_AT ? stored[k] : at + best))
 }
 
 /** Rule 16: one change to a face of a wrap, copied to every face of it (the first changed face's, by wall id). */

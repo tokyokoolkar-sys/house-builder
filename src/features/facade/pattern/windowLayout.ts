@@ -32,16 +32,16 @@ export function windowed(pattern: FacadePattern, face: PatternFace, window: Face
 const layouts = new Map<string, Copy[]>()
 const LAYOUTS_KEPT = 8
 
-/** The face's layout (placeCopies), kept by value; shared, so never changed by its readers. */
-export function layoutOf(pattern: FacadePattern, face: PatternFace): Copy[] {
-  const key = JSON.stringify([pattern, face])
+/** The face's layout (placeCopies, up to `cap` copies), kept by value; shared, so never changed by its readers. */
+export function layoutOf(pattern: FacadePattern, face: PatternFace, cap = PATTERN_COPIES_MAX): Copy[] {
+  const key = JSON.stringify([pattern, face, cap])
   const kept = layouts.get(key)
   if (kept) {
     layouts.delete(key)
     layouts.set(key, kept)
     return kept
   }
-  const placed = placeCopies(pattern, face)
+  const placed = placeCopies(pattern, face, cap)
   layouts.set(key, placed)
   if (layouts.size > LAYOUTS_KEPT) layouts.delete(layouts.keys().next().value!)
   return placed
@@ -59,8 +59,10 @@ export interface WindowedLayout {
   copies: number
   /** of them, cut at a window's edge, the band's or the face's, each once */
   clipped: number
-  /** the layout stopped at PATTERN_COPIES_MAX */
+  /** the layout stopped at its cap */
   stopped: boolean
+  /** v38: the copies it stops at (PATTERN_COPIES_MAX; a wrap's, that many per face) */
+  cap: number
 }
 
 const CORNERS = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].flatMap((y) => [-0.5, 0.5].map((z) => new Vector3(x, y, z))))
@@ -84,10 +86,10 @@ type Placed = Copy & { at: number }
 /**
  * The face laid out once and judged per window (SPEC v36 rule 14): each window's copies as drawnCopies judges them
  * there, the cut copies capped over the whole face (PATTERN_CUT_MAX distinct copies, the layout's first), and the
- * counts with a copy that crosses a window's edge counted once.
+ * counts with a copy that crosses a window's edge counted once. Laid out up to `cap` copies.
  */
-export function windowedLayout(pattern: FacadePattern, face: PatternFace, windows: readonly FaceWindow[], top?: number): WindowedLayout {
-  const placed = layoutOf(pattern, face)
+export function windowedLayout(pattern: FacadePattern, face: PatternFace, windows: readonly FaceWindow[], top?: number, cap = PATTERN_COPIES_MAX): WindowedLayout {
+  const placed = layoutOf(pattern, face, cap)
   const tagged: Placed[] = placed.map((copy, at) => ({ ...copy, at }))
   const reach = reachOf(pattern, placed)
   const drawnAt = new Set<number>()
@@ -106,6 +108,7 @@ export function windowedLayout(pattern: FacadePattern, face: PatternFace, window
     windows: judged.map((copies) => ({ copies, cut: copies.filter((copy) => copy.clipped && cutAt.has(copy.at)) })),
     copies: drawnAt.size,
     clipped: clippedAt.size,
-    stopped: placed.length >= PATTERN_COPIES_MAX,
+    stopped: placed.length >= cap,
+    cap,
   }
 }

@@ -187,3 +187,28 @@ describe('wrapLayout (SPEC v38 rule 13)', () => {
     expect(wrapLayout(doc, 'nothing')).toBeNull()
   })
 })
+
+describe('C2 review', () => {
+  it('a big wrap counts its copy cap per face: every face as full as alone', () => {
+    // A ring of 40 walls round a circle, each about 4.4 m.
+    const n = 40
+    const r = (4.4 * n) / (2 * Math.PI)
+    const point = (k: number) => [r * Math.cos((2 * Math.PI * k) / n), r * Math.sin((2 * Math.PI * k) / n)]
+    const ends = Object.fromEntries(Array.from({ length: n }, (_, k) => [`r${String(k).padStart(2, '0')}`, [...point(k), ...point(k + 1)] as Ends]))
+    const doc = wrap(docWith(ends), 'r00', 'right')
+    const layout = wrapLayout(doc, 'w')!
+    expect(layout.faces.length).toBe(n)
+    expect(layout.counts.stopped).toBe(false)
+    const tops = layout.faces.map((f) => Math.max(...f.drawn.copies.map((c) => c.y)))
+    for (const top of tops) expect(top).toBeGreaterThan(2.5)
+  })
+
+  it('the face holding the least at keeps it, though the chain starts before it', () => {
+    // A short return w, then v round an inside corner: v's stretch starts later than w's ends, so v's at is the lower.
+    const doc = wrap(docWith({ w: [0, 0, 0.2, 0], v: [0.2, 0, 0.2, 3] }), 'v', 'right')
+    const stored = Object.fromEntries(Object.values(doc.walls).map((wall) => [wall.id, wall.facade!.right!.wrap!.at]))
+    expect(stored.v).toBeLessThan(stored.w)
+    const layout = wrapLayout(doc, 'w')!
+    expect(Object.fromEntries(layout.faces.map((f) => [f.face.wallId, f.at]))).toEqual(stored)
+  })
+})

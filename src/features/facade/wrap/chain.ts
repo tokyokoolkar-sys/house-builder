@@ -50,12 +50,13 @@ type EndsAt = (wall: Wall, p: Vec2) => End[] | null
 function meetingsOf(doc: HouseDoc): EndsAt {
   const kept = new Map<string, Meeting>()
   const meetingOf = (wall: Wall): Meeting => {
-    const key = doc.levels.filter(({ id }) => id === wall.levelId || wallRisesInto(doc, wall, id)).map(({ id }) => id).join('\n')
+    // The levels it stands on or rises into: their walls are the ones it can meet (graph's wallsMeeting, which the
+    // store's wraps cannot import).
+    const levels = doc.levels.filter(({ id }) => id === wall.levelId || wallRisesInto(doc, wall, id))
+    const key = levels.map(({ id }) => id).join('\n')
     let meeting = kept.get(key)
     if (!meeting) {
       meeting = { ends: new Map(), walls: [] }
-      // The walls an edit of this wall can meet (graph's wallsMeeting, which the store's wraps cannot import).
-      const levels = doc.levels.filter(({ id }) => id === wall.levelId || wallRisesInto(doc, wall, id))
       for (const other of new Set(levels.flatMap(({ id }) => wallsOnLevel(doc, id)))) {
         for (const end of [0, 1] as const) {
           const at = pointKey(end === 0 ? other.a : other.b)
