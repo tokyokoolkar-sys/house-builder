@@ -5,7 +5,7 @@ import { docWith, type Ends } from '../../walls/testDocs'
 import { wrapChain, type WrapFace } from './chain'
 
 const face = (wallId: string, side: Side, back = false): WrapFace => ({ wallId, side, back })
-const anyFace = (_face: WrapFace) => true
+const anyFace: (face: WrapFace) => boolean = () => true
 const chainOf = (doc: HouseDoc, start: WrapFace | { wallId: string; side: Side }, canJoin = anyFace) =>
   wrapChain(doc, { wallId: start.wallId, side: start.side }, canJoin)
 
