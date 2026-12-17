@@ -2,7 +2,7 @@
 // Face metres: x along from the face's start (the wall's start node), y up from its bottom.
 import { PATTERN_COPIES_MAX } from '../../../core/constants'
 import type { FacadePattern } from '../../../core/types'
-import { clearOf, regionOf, type DriverFace, type FaceRect, type PatternFace } from './drivers'
+import { clearOf, faceRect, regionOf, type DriverFace, type FaceRect, type PatternFace } from './drivers'
 import { applyRules } from './rules'
 
 /** One copy of the cell: its centre on the face and what the layout and the rules make of it. */
@@ -44,6 +44,8 @@ const fraction = (value: number) => {
   const kept = part < 0 ? part + 1 : part
   return kept >= 1 ? 0 : kept
 }
+/** The whole part fraction leaves: value − fraction(value), an integer. */
+const turns = (value: number) => Math.round(value - fraction(value))
 const overlaps = (a: FaceRect, b: FaceRect) => a.x0 < b.x1 - EPS && b.x0 < a.x1 - EPS && a.y0 < b.y1 - EPS && b.y0 < a.y1 - EPS
 const inside = (a: FaceRect, b: FaceRect) => a.x0 >= b.x0 - EPS && a.x1 <= b.x1 + EPS && a.y0 >= b.y0 - EPS && a.y1 <= b.y1 + EPS
 
@@ -53,13 +55,14 @@ const inside = (a: FaceRect, b: FaceRect) => a.x0 >= b.x0 - EPS && a.x1 <= b.x1 
  * i·colOffset pitches (each mod 1, after the offsets). A copy whose box (after its own scale, before its turn) lies
  * wholly off the face or band is left out, and one the rules omit; one crossing their edge is clipped. At openings,
  * "skip" leaves out a copy meeting a clear rectangle and "cut" keeps it clipped (unless it lies wholly inside one).
- * Stops at PATTERN_COPIES_MAX copies.
+ * Stops at `cap` copies (PATTERN_COPIES_MAX; v38 a wrap's, that many per face).
  */
-export function placeCopies(pattern: FacadePattern, face: PatternFace): Copy[] {
+export function placeCopies(pattern: FacadePattern, face: PatternFace, cap = PATTERN_COPIES_MAX): Copy[] {
   const driverFace: DriverFace = pattern.band ? { ...face, band: pattern.band } : face
   const region = regionOf(driverFace)
   // What is drawn: the band within the face.
-  const shown: FaceRect = { x0: Math.max(region.x0, 0), y0: Math.max(region.y0, 0), x1: Math.min(region.x1, face.length), y1: Math.min(region.y1, face.height) }
+  const whole = faceRect(face)
+  const shown: FaceRect = { x0: Math.max(region.x0, whole.x0), y0: Math.max(region.y0, 0), x1: Math.min(region.x1, whole.x1), y1: Math.min(region.y1, face.height) }
   if (shown.x1 - shown.x0 <= EPS || shown.y1 - shown.y0 <= EPS) return []
   const { cell } = pattern
   const across = pitchOf(pattern.fit, cell.w, pattern.jointX, region.x1 - region.x0, pattern.countX)
@@ -67,11 +70,19 @@ export function placeCopies(pattern: FacadePattern, face: PatternFace): Copy[] {
   const clears = face.openings.map(clearOf)
   const cols = Math.ceil((region.x1 - region.x0) / across.pitch) + 1
   const rows = Math.ceil((region.y1 - region.y0) / up.pitch) + 1
+  // v38 (SPEC v38 rule 13): fixed-size columns over a whole face stand from face metre 0 wherever the face starts (a
+  // wrap's, so no copy moves when walls before it come or go); a refit layout and a band's stand from their start.
+  const anchor = pattern.fit === 'fixed' && !pattern.band ? -region.x0 : 0
   const out: Copy[] = []
   for (let j = -1; j <= rows; j++) {
-    const shiftX = fraction(j * pattern.rowOffset + pattern.offsetX / across.pitch)
+    const unanchored = j * pattern.rowOffset + pattern.offsetX / across.pitch
+    const shifted = unanchored + anchor / across.pitch
+    const shiftX = fraction(shifted)
+    // Each column's colOffset counted from the anchor, so a column keeps its rise wherever the face starts (the same
+    // count as before on a face from 0).
+    const first = turns(unanchored) - turns(shifted)
     for (let i = -1; i <= cols; i++) {
-      const shiftY = fraction(i * pattern.colOffset + pattern.offsetY / up.pitch)
+      const shiftY = fraction((i + first) * pattern.colOffset + pattern.offsetY / up.pitch)
       const x = region.x0 + across.pitch * (i + 0.5 + shiftX)
       const y = region.y0 + up.pitch * (j + 0.5 + shiftY)
       const rules = applyRules(pattern.rules, x, y, driverFace)
@@ -88,7 +99,7 @@ export function placeCopies(pattern: FacadePattern, face: PatternFace): Copy[] {
       }
       const { push, turn, tilt, scale, shade, open } = rules
       out.push({ x, y, push, turn, tilt, scale, shade, open, scaleX: across.scale, scaleY: up.scale, clipped })
-      if (out.length >= PATTERN_COPIES_MAX) return out
+      if (out.length >= cap) return out
     }
   }
   return out

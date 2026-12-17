@@ -20,7 +20,8 @@ import { handleColor, pixelsPerMetre } from '../../../scene/handleLook'
 import { screenPattern, screenSegments, segmentFrame } from '../../railings/screen/screenFace'
 import { arcOf } from '../../walls/arc'
 import { editPattern, withDriver } from '../facadeEdit'
-import { curvedFacePieces, faceFrame, faceToWorld, pathToWorld, piecesToWorld, roundCentimetre, worldToFace, type FaceFrame, type FacePiece } from './faceFrame'
+import { curvedFacePieces, faceFrame, faceToWorld, pathToWorld, piecesToWorld, roundCentimetre, worldToFace, wrapPieces, type FaceFrame, type FacePiece } from './faceFrame'
+import { wrapDrawOf, type WrapLayout } from '../wrap/wrapLayout'
 import { dragPreview, handleSpecs, placedDriver, type HandleSpec } from './faceHandles'
 import { hostKey, type PatternHost } from './patternHost'
 import { stopPlacing, useFacePlacing } from './placingStore'
@@ -344,6 +345,14 @@ function WallFaceHandles({ host, wall, side, stored }: { host: PatternHost; wall
   return <FaceHandlesOf host={host} pieces={pieces} height={Math.max(0, top - bottomOf(wall))} stored={stored} />
 }
 
+/** v38 (SPEC v38 rule 13): a wrapped face's handles over the whole wrap, in wrap metres (its band and points are the wrap's). */
+function WrapFaceHandles({ host, wall, layout, stored }: { host: PatternHost; wall: Wall; layout: WrapLayout; stored: FacadePattern }) {
+  const { base } = useLevelPlace(wall.levelId)
+  const walls = useHouse((s) => s.doc.walls)
+  const pieces = useMemo(() => wrapPieces(walls, layout.faces, layout.layer.gap, base), [walls, layout, base])
+  return <FaceHandlesOf host={host} pieces={pieces} height={layout.face.height} stored={stored} />
+}
+
 /** v36 (SPEC v36 rule 14): a screen's face, one piece per segment of its line, standing on the railing's foot. */
 function ScreenFaceHandles({ host, railing, stored }: { host: PatternHost; railing: Railing; stored: FacadePattern }) {
   const { base } = useLevelPlace(railing.levelId)
@@ -361,6 +370,7 @@ export function PatternFaceHandles() {
   const tool = useUI((s) => s.tool)
   const selection = useUI((s) => s.selection)
   const wall = useHouse((s) => (face?.kind === 'wall' ? s.doc.walls[face.wallId] : undefined))
+  const wrapped = useHouse((s) => (face?.kind === 'wall' ? (wrapDrawOf(s.doc, face.wallId, face.side)?.layout ?? null) : null))
   const railing = useHouse((s) => (face?.kind === 'railing' ? s.doc.railings[face.railingId] : undefined))
   if (!face || tool !== 'select') return null
   if (face.kind === 'railing') {
@@ -371,5 +381,6 @@ export function PatternFaceHandles() {
   if (!wall || selection?.kind !== 'wall' || selection.id !== wall.id) return null
   const pattern = wall.facade?.[face.side]?.pattern
   if (!pattern) return null
+  if (wrapped) return <WrapFaceHandles key={hostKey(face)} host={face} wall={wall} layout={wrapped} stored={pattern} />
   return <WallFaceHandles key={hostKey(face)} host={face} wall={wall} side={face.side} stored={pattern} />
 }

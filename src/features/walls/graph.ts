@@ -2,6 +2,8 @@
 import { GROUND_LEVEL_ID, OPENING_END_MARGIN } from '../../core/constants'
 import { lotHalf, type HasLot } from '../../core/lot'
 import { facadesOnPiece } from '../../core/facadePattern'
+import { facadeLimits } from '../../core/openingShape'
+import { faceLength } from '../facade/wrap/stretch'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { distance } from '../../core/geometry'
 import { wallRisesInto, wallsOnLevel } from '../../core/levels'
@@ -104,6 +106,15 @@ export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): I
     const facade = facadesOnPiece(piece.facade, stops[i], stops[i + 1])
     if (facade) piece.facade = facade
     else delete piece.facade
+    // v38 (SPEC v38 rules 12 and 17): each piece of a wrapped face keeps the wrap with its own `at`, the wrap's metres
+    // at its own start (at its end when the wrap runs back), along the face's line, so no copy moves.
+    for (const side of ['left', 'right'] as const) {
+      const layer = piece.facade?.[side]
+      if (!layer?.wrap) continue
+      const ratio = length > 0 ? faceLength(wall, side, facadeLimits(layer).gap) / length : 1
+      const from = layer.wrap.back ? length - stops[i + 1] : stops[i]
+      piece.facade = { ...piece.facade, [side]: { ...layer, wrap: { ...layer.wrap, at: layer.wrap.at + ratio * from } } }
+    }
     doc.walls[id] = piece
   })
   for (const opening of openings) {

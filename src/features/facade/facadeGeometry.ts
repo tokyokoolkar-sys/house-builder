@@ -36,7 +36,7 @@ const SIGN: Record<Side, 1 | -1> = { left: 1, right: -1 }
 const LOUVRE = new Set(['louvreV', 'louvreH'])
 
 /** The point `along` metres from a and `out` metres beyond the wall's face on `side`. */
-function facePoint(wall: Wall, side: Side, along: number, out: number): Vec2 {
+export function facePoint(wall: Wall, side: Side, along: number, out: number): Vec2 {
   const sides = wallSides(wall)
   const reach = SIGN[side] * ((side === 'left' ? sides.left : sides.right) + out)
   const p = pointAt(wall, along)
@@ -139,7 +139,7 @@ function without(rect: Rect, holes: readonly Rect[]): Rect[] {
 const lengthOf = (wall: Wall) => arcLength(wall)
 
 /** Breaks [from, to] into pieces no longer than CURVE_PIECE on a curve; one piece on a straight wall. */
-function alongPieces(wall: Wall, from: number, to: number): [number, number][] {
+export function alongPieces(wall: Wall, from: number, to: number): [number, number][] {
   if (!arcOf(wall)) return [[from, to]]
   const count = Math.max(1, Math.ceil((to - from) / CURVE_PIECE - 1e-9))
   return Array.from({ length: count }, (_, i) => [from + ((to - from) * i) / count, from + ((to - from) * (i + 1)) / count])
@@ -209,7 +209,7 @@ export function facadeMembers(doc: HouseDoc, wall: Wall, side: Side, cutTop = In
   return members
 }
 
-type WalkerBox = { corners: [Vec2, Vec2, Vec2, Vec2]; y0: number; y1: number }
+export type WalkerBox = { corners: [Vec2, Vec2, Vec2, Vec2]; y0: number; y1: number }
 
 /**
  * v36 (SPEC v36 rule 8): a pattern layer's walker boxes, its outer boxes (one per run, the band's or face's bottom to

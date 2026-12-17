@@ -91,9 +91,9 @@ function savedWith(change: (pattern: Raw) => void): Raw {
 const readPattern = (value: Raw): FacadePattern | undefined => read(value).walls.w.facade?.left?.pattern
 
 describe('pattern facades in the save (SPEC v36 rule 4, save v22)', () => {
-  it('a new house is version 22', () => {
-    expect(emptyDoc().version).toBe(22)
-    expect(raw(house()).version).toBe(22)
+  it('a new house is version 23 (v38: wraps)', () => {
+    expect(emptyDoc().version).toBe(23)
+    expect(raw(house()).version).toBe(23)
   })
 
   it('round-trips every part kind, material, rule property, ease and driver kind, and a screen', () => {
@@ -101,6 +101,8 @@ describe('pattern facades in the save (SPEC v36 rule 4, save v22)', () => {
     const back = read(raw(doc))
     expect(back).toEqual(doc)
     expect(raw(back)).toEqual(raw(doc))
+    // v38: the same house as a version 22 save, its every pattern read as before.
+    expect(raw(read({ ...raw(doc), version: 22 }))).toEqual(raw(doc))
   })
 
   it('is not read before version 22: the side is left with no layer, as an unknown kind is', () => {
@@ -218,13 +220,14 @@ describe('the freestanding screen in the save (SPEC v36 rule 14)', () => {
 describe('the reference houses and the old saves', () => {
   const houses = referenceHouses()
 
-  it.each(Object.keys(houses))('%s is version 22', (name) => {
-    expect(raw(houses[name]).version).toBe(22)
+  it.each(Object.keys(houses))('%s is version 23', (name) => {
+    expect(raw(houses[name]).version).toBe(23)
   })
 
-  // Neither a version 19 save (no glazing, no going), a version 20 one (no unit) nor a version 21 one (no pattern, no
-  // screen) carries a field these houses use, so each reference house reads back as the same house (now version 22).
-  it.each(Object.keys(houses).flatMap((name) => [19, 20, 21].map((version) => [name, version] as const)))(
+  // Neither a version 19 save (no glazing, no going), a version 20 one (no unit), a version 21 one (no pattern, no
+  // screen) nor a version 22 one (no wrap) carries a field these houses use, so each reference house reads back as the
+  // same house (now version 23).
+  it.each(Object.keys(houses).flatMap((name) => [19, 20, 21, 22].map((version) => [name, version] as const)))(
     '%s as a version %i save reads back as the same house',
     (name, version) => {
       const current = raw(houses[name])

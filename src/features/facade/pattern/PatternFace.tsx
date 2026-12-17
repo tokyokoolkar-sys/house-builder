@@ -12,14 +12,14 @@ import type { Look } from '../../../core/look'
 import { loadManifold } from '../../../core/csg'
 import type { CellPart, FacadeCell, FacadePattern } from '../../../core/types'
 import { cachedPiece, clipRegion, cutPiece, cutPlan, mergePieces, type ClipRegion } from './cutCopies'
-import type { FaceRect } from './drivers'
+import type { FaceRect, PatternFace as PatternFaceShape } from './drivers'
 import { outerBoxes } from './outerBoxes'
 import { copyMatrix, holdPartGeometry, partGeometry, partMatrix } from './partGeometry'
 import type { FaceBend } from './faceBend'
 import { batchesOf, bentBoxes, boxRaycast, copyPlace, drawnCopies, fillBatch, sheetName, type Batch } from './patternDraw'
 import { followBase, holdPatternMaterial, patternMaterial, shadedColor, sheetOf, type Sheet } from './patternMaterials'
 import { placeCopies, type Copy } from './placeCopies'
-import { windowed, type WindowDraw } from './windowLayout'
+import { windowed, type FaceWindow, type WindowDraw } from './windowLayout'
 
 const noRaycast = () => null
 
@@ -28,6 +28,8 @@ export interface PatternFaceProps {
   /** the face's size, metres: along from its start, up from its bottom */
   length: number
   height: number
+  /** v38 (SPEC v38 rule 13): face metres where the face starts (a wrap's may be below 0); 0 when left out */
+  start?: number
   /** the openings on the face, their own outlines (the clear space round them is added by the layout) */
   openings: FaceRect[]
   /** face-local → the parent's space: x along, y up, z out of the face (a face drawn from its wall's start may mirror) */
@@ -46,7 +48,7 @@ export interface PatternFaceProps {
    * the whole face's; copies wholly outside the window are left out and copies crossing its edge are cut there, as at
    * the face's own edges. The frame still maps face metres, so a segment's frame is shifted back by `x0`.
    */
-  window?: { x0: number; x1: number }
+  window?: FaceWindow
   /**
    * v36 E2 review: the face is seen from both sides (a screen, no wall behind it): its outer boxes hold the copies
    * pushed back behind the face as well as out of it. A wall's layer leaves it off: its cells pushed back go into the wall.
@@ -201,11 +203,11 @@ function CutMesh({ draw, look, mesh }: { draw: CutDraw; look: Look; mesh: MeshPr
 }
 
 /** A pattern on one face (SPEC v36 rule 7). */
-export function PatternFace({ pattern, length, height, openings, frame, look, keyPrefix, gap = 0, top, hit, window, twoSided = false, drawn, bend }: PatternFaceProps) {
+export function PatternFace({ pattern, length, height, start, openings, frame, look, keyPrefix, gap = 0, top, hit, window, twoSided = false, drawn, bend }: PatternFaceProps) {
   // Every commit clones the doc, so the layout is kept by value (v38: and the bend, by its key).
-  const key = JSON.stringify([pattern, length, height, openings, gap, top, window, twoSided, bend?.key ?? null])
+  const key = JSON.stringify([pattern, length, height, start ?? 0, openings, gap, top, window, twoSided, bend?.key ?? null])
   const layout = useMemo(() => {
-    const face = { length, height, openings }
+    const face: PatternFaceShape = { length, height, openings, start }
     const judged = window ? windowed(pattern, face, window) : pattern
     const copies = drawn ? drawn.copies : drawnCopies(judged, face, placeCopies(pattern, face), top)
     const boxes = outerBoxes(judged, face, copies, gap, twoSided)

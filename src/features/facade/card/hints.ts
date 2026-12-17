@@ -73,6 +73,8 @@ export function buildHints(pattern: FacadePattern): string[] {
 
 /** v38 (SPEC v38 rule 3): the line for flat cells meeting on the inside of a curve. */
 export const CURVE_HINT = 'Hard to build: cells meet on the inside of the curve'
+/** v38: a wrap round an inside corner. */
+export const CORNER_HINT = 'Hard to build: cells meet at an inside corner'
 /** Fronts overlapping by less than this, metres, are taken as touching, not meeting. */
 const MEET_MIN = 0.001
 

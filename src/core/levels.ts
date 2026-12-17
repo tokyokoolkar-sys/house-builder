@@ -644,20 +644,22 @@ export function stepActiveLevel(step: 1 | -1): void {
   if (index >= 0 && index < doc.levels.length) useUI.getState().setActiveLevel(doc.levels[index].id)
 }
 
-// Whatever removed it (delete, undo, load), the active level falls back to the ground.
-useHouse.subscribe((state) => {
+/**
+ * Whatever removed it (delete, undo, load), the active level falls back to the ground. v38: subscribed by the store
+ * (its module's end), so that nothing the store imports needs the store made first.
+ */
+export function keepActiveLevel(doc: HouseDoc): void {
   const { activeLevelId, setActiveLevel } = useUI.getState()
-  if (levelIndex(state.doc, activeLevelId) < 0) setActiveLevel(GROUND_LEVEL_ID)
-})
+  if (levelIndex(doc, activeLevelId) < 0) setActiveLevel(GROUND_LEVEL_ID)
+}
 
 // The column tool's height follows the active level: switching levels, or changing the active
-// level's height, resets it to that height. The card can still set another height for the next columns.
+// level's height, resets it to that height. The card can still set another height for the next columns. v38: the
+// store subscribes it, with keepActiveLevel.
 let followed = { id: GROUND_LEVEL_ID, height: WALL_HEIGHT }
-function followActiveLevel(): void {
+export function followActiveLevel(): void {
   const { id, height } = activeLevel(useHouse.getState().doc, useUI.getState().activeLevelId)
   if (id === followed.id && height === followed.height) return
   followed = { id, height }
   useUI.getState().setColumnSettings({ height })
 }
-useHouse.subscribe(followActiveLevel)
-useUI.subscribe(followActiveLevel)

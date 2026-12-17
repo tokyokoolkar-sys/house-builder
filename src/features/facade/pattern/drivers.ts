@@ -17,6 +17,8 @@ export interface PatternFace {
   length: number
   height: number
   openings: FaceRect[]
+  /** v38 (SPEC v38 rule 13): face metres where the face starts, `length` before its end; 0 when left out (a wrap's may be below) */
+  start?: number
 }
 /** A face as the drivers see it: with the pattern's band, when it has one. */
 export type DriverFace = PatternFace & { band?: FacadePattern['band'] }
@@ -40,9 +42,15 @@ export function ease(kind: FacadeEase, t: number): number {
   }
 }
 
+/** The face, from its start to its end, as a rectangle. */
+export const faceRect = (face: PatternFace): FaceRect => {
+  const start = face.start ?? 0
+  return { x0: start, y0: 0, x1: start + face.length, y1: face.height }
+}
+
 /** The band, or else the whole face, as a rectangle. */
 export const regionOf = (face: DriverFace): FaceRect =>
-  face.band ? { x0: face.band.x0, y0: face.band.y0, x1: face.band.x1, y1: face.band.y1 } : { x0: 0, y0: 0, x1: face.length, y1: face.height }
+  face.band ? { x0: face.band.x0, y0: face.band.y0, x1: face.band.x1, y1: face.band.y1 } : faceRect(face)
 
 /** An opening's clear rectangle: FACADE_CLEAR round it. */
 export const clearOf = (o: FaceRect): FaceRect => ({ x0: o.x0 - FACADE_CLEAR, y0: o.y0 - FACADE_CLEAR, x1: o.x1 + FACADE_CLEAR, y1: o.y1 + FACADE_CLEAR })

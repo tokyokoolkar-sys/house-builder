@@ -43,6 +43,7 @@ import type {
 import { recordsOf } from './collections'
 import { onLot } from './lot'
 import { normalDeg } from '../features/furniture/furnitureKinds'
+import { unwrappedLayer } from '../features/facade/wrap/settle'
 
 /** What a group holds: whole objects, as stored. The clipboard's text is this, with a header. */
 export interface Clip {
@@ -122,6 +123,18 @@ export interface ExtractOptions {
   copy?: boolean
 }
 
+/**
+ * v38 (SPEC v38 rules 17 and 21): a wall as a copy carries it (copy, duplicate, the clipboard, saved parts): each face
+ * in a wrap keeps the pattern unwrapped, measured from its own start.
+ */
+function copiedWall(doc: HouseDoc, id: Id): Wall {
+  const wall = structuredClone(doc.walls[id])
+  for (const side of ['left', 'right'] as const) {
+    if (wall.facade?.[side]?.wrap) wall.facade = { ...wall.facade, [side]: structuredClone(unwrappedLayer(doc, id, side)) }
+  }
+  return wall
+}
+
 /** Copies the selected objects out of the doc. */
 export function extractGroup(doc: HouseDoc, picked: readonly Selection[], options: ExtractOptions = {}): Extracted {
   const kept = (kind: 'opening' | 'shape', thing: Flagged) => !options.copy || !(isLocked(doc, kind, thing) || isHidden(doc, kind, thing))
@@ -132,7 +145,7 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
     : picked
   const ids = (kind: Selection['kind']) => new Set(selected.filter((s) => s.kind === kind).map((s) => s.id))
   const wallIds = ids('wall')
-  const walls = [...wallIds].filter((id) => has(doc.walls, id)).map((id) => structuredClone(doc.walls[id]))
+  const walls = [...wallIds].filter((id) => has(doc.walls, id)).map((id) => (options.copy ? copiedWall(doc, id) : structuredClone(doc.walls[id])))
   const openings = Object.values(doc.openings).filter((o) => wallIds.has(o.wallId) && kept('opening', o)).map((o) => structuredClone(o))
   // An attached shape travels with its wall, selected or not; selected without it, it stays on its wall.
   const attached = Object.values(doc.shapes)
@@ -296,8 +309,13 @@ function placeWallShape(
     return { wall: placed, openings: held(placed, openings), shapes }
   }
   // Mirroring flips the bulge's sense and the sides; drawing it b→a flips both back, so each face
-  // keeps its finish. Openings measure from the other end; the leaves stay on their face.
+  // keeps its finish. Openings measure from the other end; the leaves stay on their face. v38: a wrap now runs the
+  // other way along it, from the same node (SPEC v38 rule 17).
   const placed = { ...wall, a: b, b: a }
+  for (const side of ['left', 'right'] as const) {
+    const layer = placed.facade?.[side]
+    if (layer?.wrap) placed.facade = { ...placed.facade, [side]: { ...layer, wrap: { ...layer.wrap, back: !layer.wrap.back } } }
+  }
   return {
     wall: placed,
     openings: held(placed, openings.map((o) => ({ ...o, offset: length - o.offset }))),
