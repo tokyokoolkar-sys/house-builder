@@ -69,7 +69,7 @@ import {
   viewportDepthTexture,
   viewportOpaqueMipTexture,
 } from 'three/tsl'
-import { MeshPhysicalNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu'
+import { MeshPhysicalNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu'
 import { BLOCK_MAP_SCALE, HASH_COLUMN, HASH_FLIP, LENS_BLOCK, LENS_FACING_MIN, lensKnobs, lensMarkOf, PILLOW_SHARE, setLensSamples, type LensKnob, type LensMark } from './lens'
 
 // TSL's typings are deep; as in traceNodes.ts, nodes are handled through these short names, cast where three's types
@@ -81,18 +81,17 @@ type V3 = Node<'vec3'>
 type V4 = Node<'vec4'>
 type Sampled = Node & { sample(uv: Node): Node }
 
-/** A knob as a uniform of the render group: one value a render for every lens shader, taken from lens.ts's knob. */
-const live = (knob: LensKnob): F =>
-  (uniform(knob.value).setGroup(renderGroup) as unknown as UniformNode<'float', number>).onRenderUpdate(() => knob.value) as unknown as F
+/** A lens value (lens.ts) as a uniform of the render group, shared by every lens shader. */
+const fixed = (knob: LensKnob): F => uniform(knob.value).setGroup(renderGroup) as unknown as F
 
-/** The knobs as the shaders read them (made once: every lens shader shares them). */
+/** The values as the shaders read them (made once: every lens shader shares them). */
 const knobs = {
-  curvature: live(lensKnobs.curvature),
-  tilt: live(lensKnobs.tilt),
-  fadeFrom: live(lensKnobs.fadeFrom),
-  fadeTo: live(lensKnobs.fadeTo),
-  maxBehind: live(lensKnobs.maxBehind),
-  strength: { ribs: live(lensKnobs.ribs), blocks: live(lensKnobs.blocks), hammered: live(lensKnobs.hammered) },
+  curvature: fixed(lensKnobs.curvature),
+  tilt: fixed(lensKnobs.tilt),
+  fadeFrom: fixed(lensKnobs.fadeFrom),
+  fadeTo: fixed(lensKnobs.fadeTo),
+  maxBehind: fixed(lensKnobs.maxBehind),
+  strength: { ribs: fixed(lensKnobs.ribs), blocks: fixed(lensKnobs.blocks), hammered: fixed(lensKnobs.hammered) },
 }
 
 // One node each for the screen's colour and depth, sampled through `.sample`: every read shares one copy a render.

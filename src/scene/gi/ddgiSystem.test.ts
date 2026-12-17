@@ -6,7 +6,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from '../../features/glass/glassMaterial'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
-import { DDGISystem, GIBVH, PROXY_VISIBLE } from './ddgiSystem'
+// @ts-expect-error three ships no types for RenderObject; the test calls its own key function, unchanged.
+import RenderObject from 'three/src/renderers/common/RenderObject.js'
+import { PROBE_MARK } from './ddgiEnvironment'
+import { DDGISystem, GIBVH, probeMarkedCopy, PROXY_VISIBLE } from './ddgiSystem'
 import { giMeshes, glassPanes, meshSignature } from './giSource'
 import { noLayers } from './glass/contract'
 import { HIT, HIT_FLAGS, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE, PANE_WORDS, paneBaseOf, SHADING, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -893,6 +896,38 @@ describe('pattern facades in the BVH (v36, SPEC v36 rule 9)', () => {
     } finally {
       material.roughness = roughness
       system.dispose()
+    }
+  })
+})
+
+describe('the compile-ahead copy keys as its material once marked (glass lens review, 2026-12-17)', () => {
+  // three's own key for a material, as a WebGPU draw takes it (RenderObject.getMaterialCacheKey).
+  const keyOf = (material: object): number =>
+    RenderObject.prototype.getMaterialCacheKey.call({
+      object: {},
+      material,
+      renderer: { backend: { isWebGPUBackend: true } },
+      scene: {},
+      _nodes: { getCustomProgramCacheKey: (m: { customProgramCacheKey: () => string }) => m.customProgramCacheKey() },
+      clippingContextCacheKey: '',
+      context: { stateKey: '' },
+    })
+
+  it('for lens glass of each pattern, frosted glass and a plain lit material', () => {
+    const materials = [
+      ...(['ribs', 'blocks', 'hammered'] as const).map((pattern) => glassMaterial({ ...DEFAULT_GLASS, pattern, roughness: 0.05 })),
+      glassMaterial({ ...DEFAULT_GLASS, roughness: 0.6 }),
+      new MeshStandardMaterial(),
+    ]
+    for (const material of materials) {
+      const copy = probeMarkedCopy(material, 'volume')
+      const marked = material as unknown as Record<string, unknown>
+      marked[PROBE_MARK] = 'volume' // as the switch marks the material in place
+      try {
+        expect(keyOf(copy)).toBe(keyOf(material))
+      } finally {
+        delete marked[PROBE_MARK] // the glass is the shared cached one
+      }
     }
   })
 })

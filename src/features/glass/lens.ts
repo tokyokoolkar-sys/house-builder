@@ -89,7 +89,11 @@ export function markLens(material: Material, glass: Glass): void {
   keyBySamples(material)
 }
 
-/** Gives a copy of a lens material (material.clone() leaves them out) the original's lens marks. */
+/**
+ * Gives a copy of a lens material (material.clone() leaves them out) the original's lens marks and its compile hook, in
+ * the original's order: three keys a shader by the values of a material's own properties in order, and by its
+ * onBeforeCompile (RenderObject.getMaterialCacheKey), so only then does the copy key as the original does.
+ */
 export function copyLens(from: Material, to: Material): void {
   const source = from as unknown as Record<string, unknown>
   const target = to as unknown as Record<string, unknown>
@@ -97,16 +101,17 @@ export function copyLens(from: Material, to: Material): void {
   target[LENS_MARK] = source[LENS_MARK]
   if (source[LENS_BLOCK]) target[LENS_BLOCK] = source[LENS_BLOCK]
   keyBySamples(to)
+  if (Object.hasOwn(from, 'onBeforeCompile')) to.onBeforeCompile = from.onBeforeCompile
 }
 
-/** A tuning value both renderers read live: WebGL holds the object itself as a uniform, WebGPU copies it each render. */
+/** A lens value both renderers share: WebGL holds the object itself as a uniform, WebGPU makes a uniform of its value. */
 export interface LensKnob {
   value: number
 }
 
 /**
- * Starting values (rule 5: tuned against the 2026-12-07 photo; live dev knobs while tuning, see exposeLensKnobs). The
- * arithmetic: a block face of curvature c (1 / R) is a thin lens of power (n - 1) c, so with the camera L metres before
+ * The lens's values (rule 5), tuned against the 2026-12-07 photo on the Optical Glass House (2026-12-17; the live dev
+ * knobs used for it are gone, as rule 5 asks). The arithmetic: a block face of curvature c (1 / R) is a thin lens of power (n - 1) c, so with the camera L metres before
  * the pane and the scene D metres behind it a block's content is scaled by (L + D) / L - D (n - 1) c (lensMagnification).
  * Near 0 a block shows one patch; L = 7, D = 6 gives c = 0.62 (R = 1.6 m). With it, at 1.5 m a block shows a piece of
  * the garden 3.1 times its own width (plain glass: 5), and at 20 m an upside-down piece about half its width.
@@ -116,9 +121,10 @@ export const LENS_START = {
   curvature: 0.62,
   /**
    * a block's fixed tilt, at most this slope either way on each axis: it moves the block's piece by (n - 1) x tilt x D,
-   * 9 cm at 6 m behind, about one course of the garden seen through the screen at 7 m
+   * 24 cm at 6 m behind. 0.03 (9 cm) left the trees' outlines whole from the street; 0.08 breaks them up and across, as
+   * in the photo, and from 1.5 m the in-block fade has taken it out
    */
-  tilt: 0.03,
+  tilt: 0.08,
   /** the in-block lens fades in from this many pixels per course (the tile's shorter side) ... */
   fadeFrom: 3,
   /** ... to full at this many: a 56 mm course is about 9 px at 7 m, 2 to 3 px from the street */
@@ -147,7 +153,7 @@ export const LENS_START = {
 
 export type LensKnobName = keyof typeof LENS_START
 
-/** The live knobs, one object per value, shared by every lens shader. */
+/** The values as objects, one per value, shared by every lens shader. */
 export const lensKnobs: Record<LensKnobName, LensKnob> = Object.fromEntries(
   Object.entries(LENS_START).map(([name, value]) => [name, { value }]),
 ) as Record<LensKnobName, LensKnob>
@@ -276,40 +282,3 @@ export function blockSlope(tile: Vec2, block: Vector4, fade: number, knobs: Bloc
 /** Rule 5's arithmetic: how much a block of curvature c scales what is D metres behind it, seen from L metres before it. */
 export const lensMagnification = (before: number, behind: number, curvature: number, ior: number) =>
   (before + behind) / before - behind * (ior - 1) * curvature
-
-/** What a page sees as `window.__lens` (dev builds only, see exposeLensKnobs). */
-export type LensConsole = Record<LensKnobName | 'R', number> & { show(): Record<LensKnobName, number>; reset(): void }
-
-/**
- * Dev builds only (rule 5: live knobs while tuning, removed before merge): `window.__lens`, one property per knob, read
- * and set from the console; every lens shader follows at its next frame, no reload. `R` is 1 / curvature.
- */
-export function exposeLensKnobs(target: object): LensConsole {
-  const values = () => Object.fromEntries(Object.entries(lensKnobs).map(([name, knob]) => [name, knob.value])) as Record<LensKnobName, number>
-  const hook = {
-    show: values,
-    reset: () => {
-      for (const name of Object.keys(LENS_START) as LensKnobName[]) lensKnobs[name].value = LENS_START[name]
-    },
-  } as LensConsole
-  for (const name of Object.keys(LENS_START) as LensKnobName[]) {
-    Object.defineProperty(hook, name, {
-      enumerable: true,
-      get: () => lensKnobs[name].value,
-      set: (value: number) => {
-        lensKnobs[name].value = Number(value)
-      },
-    })
-  }
-  Object.defineProperty(hook, 'R', {
-    enumerable: true,
-    get: () => (lensKnobs.curvature.value === 0 ? Infinity : 1 / lensKnobs.curvature.value),
-    set: (value: number) => {
-      lensKnobs.curvature.value = Number(value) > 0 && Number.isFinite(Number(value)) ? 1 / Number(value) : 0
-    },
-  })
-  ;(target as { __lens?: LensConsole }).__lens = hook
-  return hook
-}
-
-if (import.meta.env.DEV && typeof window !== 'undefined') exposeLensKnobs(window)

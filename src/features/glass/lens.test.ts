@@ -11,7 +11,6 @@ import {
   blockSlope,
   copyLens,
   exitDirection,
-  exposeLensKnobs,
   LENS_BLOCK,
   LENS_MARK,
   LENS_START,
@@ -219,19 +218,10 @@ describe('the marks (rules 1, 8)', () => {
   })
 })
 
-describe('the dev knobs (rule 5)', () => {
-  it('reads and sets every knob live, R as 1 / curvature, and resets to the starting values', () => {
-    const page = {} as { __lens?: ReturnType<typeof exposeLensKnobs> }
-    const hook = exposeLensKnobs(page)
-    expect(page.__lens).toBe(hook)
-    hook.tilt = 0.05
-    expect(lensKnobs.tilt.value).toBe(0.05)
-    hook.R = 2
-    expect(lensKnobs.curvature.value).toBe(0.5)
-    expect(hook.R).toBe(2)
-    hook.R = Infinity
-    expect(lensKnobs.curvature.value).toBe(0)
-    hook.reset()
-    expect(hook.show()).toEqual(LENS_START)
+describe('the tuned values (rule 5)', () => {
+  it('are fixed: the shared value objects hold them, and no dev knobs reach the page', async () => {
+    for (const [name, value] of Object.entries(LENS_START)) expect(lensKnobs[name as keyof typeof LENS_START].value).toBe(value)
+    expect(LENS_START.tilt).toBe(0.08)
+    expect('exposeLensKnobs' in (await import('./lens'))).toBe(false)
   })
 })
