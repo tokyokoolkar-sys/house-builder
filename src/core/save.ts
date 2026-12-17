@@ -1485,13 +1485,20 @@ export function docText(doc: HouseDoc, space?: number): string {
     delete copy.glass
     return copy
   }
+  // v38 (SPEC v38 rule 12): only a wall's face is in a wrap; a screen's layer never carries one.
+  const unwrapped = (item: Railing) => {
+    if (!item.facade?.wrap) return item
+    const facade = { ...item.facade }
+    delete facade.wrap
+    return { ...item, facade }
+  }
   const sameSite = doc.site.latitude === DEFAULT_SITE.latitude && doc.site.north === DEFAULT_SITE.north && !doc.site.context
   return JSON.stringify(
     {
       ...doc,
       site: sameSite ? undefined : doc.site,
       openings: Object.fromEntries(Object.entries(doc.openings).map(([id, item]) => [id, omitted(item)])),
-      railings: Object.fromEntries(Object.entries(doc.railings).map(([id, item]) => [id, omitted(item)])),
+      railings: Object.fromEntries(Object.entries(doc.railings).map(([id, item]) => [id, omitted(unwrapped(item))])),
     },
     null,
     space,

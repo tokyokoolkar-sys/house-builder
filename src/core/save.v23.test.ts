@@ -92,5 +92,9 @@ describe('save v23: wraps (SPEC v38 rule 12)', () => {
     const back = read(withScreen)
     expect(back.walls.v.facade?.right).not.toHaveProperty('wrap')
     expect(back.railings.s.facade).not.toHaveProperty('wrap')
+    // Nor is one written from a screen's layer.
+    const screen = read(withScreen)
+    screen.railings.s.facade = { ...screen.railings.s.facade!, wrap: { id: 'q', at: 0, back: false } }
+    expect(docText(screen)).not.toContain('"wrap":{"id":"q"')
   })
 })

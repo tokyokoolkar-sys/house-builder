@@ -69,6 +69,25 @@ describe('wrapChain (SPEC v38 rule 11)', () => {
     expect(chainOf(near, face('w1', 'right')).closed).toBe(true)
   })
 
+  it('judges a node the same from either wall: a tall wall meets the level it rises into', () => {
+    // t rises from the ground into the first level, where x ends at the node t shares with g.
+    const doc = docWith({ g: [0, 0, 4, 0], t: [4, 0, 4, 3], x: [4, 0, 8, 0] })
+    doc.levels.push({ id: 'first', height: 3 } as HouseDoc['levels'][number])
+    doc.walls.t.heightTo = 'first'
+    doc.walls.x.levelId = 'first'
+    expect(chainOf(doc, face('g', 'left')).faces).toEqual([face('g', 'left')])
+    expect(chainOf(doc, face('t', 'left')).faces).toEqual([face('t', 'left')])
+    // And a wall up there passing through the node in its middle.
+    doc.walls.x = { ...doc.walls.x, a: { x: 2, z: -2 }, b: { x: 6, z: 2 } }
+    expect(chainOf(doc, face('g', 'left')).faces).toEqual([face('g', 'left')])
+    expect(chainOf(doc, face('t', 'left')).faces).toEqual([face('t', 'left')])
+  })
+
+  it('an end that only comes near a node is no T', () => {
+    const doc = docWith({ ...BOX, e: [4.00005, 4, 7, 7] })
+    expect(chainOf(doc, face('w1', 'right')).closed).toBe(true)
+  })
+
   it('stops at a wall standing at another base (bottoms differing over 1 mm)', () => {
     const doc = docWith({ w: [0, 0, 4, 0], v: [4, 0, 4, 3], x: [4, 3, 0, 3] })
     doc.walls.x.base = 0.3
