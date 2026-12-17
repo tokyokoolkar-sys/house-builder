@@ -9,9 +9,8 @@ import { pickData } from '../../../core/pick'
 import type { Railing } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { PatternFace } from '../../facade/pattern/PatternFace'
-import { windowedLayout } from '../../facade/pattern/windowLayout'
-import { segmentMatrix } from './screenDraw'
-import { screenBoxes, screenFace, screenPattern, screenSegments } from './screenFace'
+import { screenDraws } from './screenDraw'
+import { screenBoxes } from './screenFace'
 
 const noRaycast = () => null
 
@@ -29,41 +28,33 @@ export function ScreenView({ railing, base, pickable, selecting }: ScreenViewPro
   const look = useLook()
   // The brush paints a screen's pattern (SPEC v36 rule 8), so its copies meet the paint tool's rays too.
   const painting = useUI((s) => s.tool === 'paint')
-  const pattern = useMemo(() => screenPattern(railing), [railing])
-  const face = screenFace(railing)
-  const segments = useMemo(() => screenSegments(railing.nodes), [railing.nodes])
   const boxes = useMemo(() => screenBoxes(railing), [railing])
   const userData = useMemo(() => pickData({ selection: { kind: 'railing', id: railing.id }, part: 'body' }), [railing.id])
-  const depth = pattern?.cell.d ?? 0
-  const frames = useMemo(() => segments.map((segment) => segmentMatrix(segment, base, depth)), [segments, base, depth])
-  // The face is laid out once for the whole screen, and each segment draws its window of it (v36 E2 review).
-  const windows = useMemo(() => segments.map((segment) => ({ x0: segment.s0, x1: segment.s1 })), [segments])
-  const layoutKey = JSON.stringify([pattern, face, windows])
-  const layout = useMemo(
-    () => (pattern && face.height > 0 ? windowedLayout(pattern, face, windows) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `layoutKey` holds every input by value
-    [layoutKey],
+  // The face is laid out once for the whole screen, and each stretch draws its window of it (v36 E2 review).
+  const drawKey = JSON.stringify([railing.kind, railing.facade, railing.nodes, railing.height, base])
+  const draws = useMemo(
+    () => screenDraws(railing, base),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `drawKey` holds every input by value
+    [drawKey],
   )
   return (
     <>
-      {pattern && layout
-        ? segments.map((segment, i) => (
-            <PatternFace
-              key={i}
-              pattern={pattern}
-              length={face.length}
-              height={face.height}
-              openings={face.openings}
-              frame={frames[i]}
-              look={look}
-              keyPrefix={`screen:${railing.id}:${i}`}
-              hit={{ on: pickable || painting, userData }}
-              window={{ x0: segment.s0, x1: segment.s1 }}
-              twoSided
-              drawn={layout.windows[i]}
-            />
-          ))
-        : null}
+      {draws.map((draw, i) => (
+        <PatternFace
+          key={i}
+          pattern={draw.pattern}
+          length={draw.face.length}
+          height={draw.face.height}
+          openings={draw.face.openings}
+          frame={draw.frame}
+          look={look}
+          keyPrefix={`screen:${railing.id}:${i}`}
+          hit={{ on: pickable || painting, userData }}
+          window={draw.window}
+          twoSided
+          drawn={draw.drawn}
+        />
+      ))}
       {boxes.map((box, i) => (
         <mesh
           key={`pick:${i}`}
