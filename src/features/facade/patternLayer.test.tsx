@@ -96,6 +96,21 @@ describe('a wall’s pattern layer, drawn (SPEC v36 rule 7)', () => {
     await rig.unmount()
   })
 
+  it('a click on it selects its wall; a drag released on it (a handle dragged across a wrap’s corner) does not', async () => {
+    const rig = await drawn(house())
+    const brick = patternMeshes(rig).find((m) => m.name === 'facade:w:left:part0') as InstancedMesh
+    brick.computeBoundingBox()
+    const top = brick.boundingBox!.clone().applyMatrix4(brick.matrixWorld).max.y
+    useUI.getState().setSelection(null)
+    await rig.send('Down', [0.5, top, -0.175], 1)
+    await rig.send('Up', [3.5, top, -0.175])
+    await rig.send('Click', [3.5, top, -0.175])
+    expect(useUI.getState().selection).toBeNull()
+    await rig.click([3.5, top, -0.175])
+    expect(useUI.getState().selection).toEqual({ kind: 'wall', id: 'w' })
+    await rig.unmount()
+  })
+
   it('a house without pattern facades makes the same meshes as before; a pattern on one face leaves the old layers as they were', async () => {
     const old = house()
     delete old.walls.w.facade

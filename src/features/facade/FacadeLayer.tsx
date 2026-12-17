@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three'
 import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { pickData } from '../../core/pick'
+import { clickSlop } from '../../core/pointer'
 import { useView } from '../../core/view'
 import type { Side, TrimFinish, Wall } from '../../core/types'
 import type { PartName } from '../../core/pick'
@@ -101,6 +102,8 @@ function WallFacades({ wall }: { wall: Wall }) {
       position-y={base}
       userData={pickData({ selection: { kind: 'wall', id: wall.id } })}
       onClick={selecting ? (event) => {
+        // A drag released here (a handle dragged across a wrap's corner, SPEC v38 rule 13) is no click, as on the wall.
+        if (event.delta > clickSlop()) return
         event.stopPropagation()
         useUI.getState().setSelection({ kind: 'wall', id: wall.id })
       } : undefined}
