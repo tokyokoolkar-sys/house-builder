@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useHouse } from '../../../core/store'
 import type { HouseDoc } from '../../../core/types'
 import { useUI } from '../../../core/ui'
+import { arcLength, pointAt } from '../../walls/arc'
 import { splitWall } from '../../walls/graph'
 import { healJoints, reversedWall } from '../../walls/place'
 import { docWith, type Ends } from '../../walls/testDocs'
@@ -124,6 +125,41 @@ describe('re-forming (SPEC v38 rules 17 and 19)', () => {
     const kept = new Set(copies(after))
     const lost = copies(before).filter((c) => !kept.has(c))
     expect(lost.length).toBeLessThanOrEqual(40)
+  })
+
+  it('a ring’s seam wall split keeps every copy, whichever way its new piece’s id sorts (C3 review)', () => {
+    for (const newId of ['00first', 'zzlast']) {
+      load(wrapped(docWith(BOX), 'w1', 'left'))
+      const before = windows(doc())
+      const uuid = crypto.randomUUID
+      crypto.randomUUID = () => newId as ReturnType<typeof crypto.randomUUID>
+      try {
+        commit((d) => void splitWall(d, d.walls.w1, [{ x: 1.5, z: 0 }]))
+      } finally {
+        crypto.randomUUID = uuid
+      }
+      const after = windows(doc())
+      expect(after['w1:left'][0], newId).toBe(before['w1:left'][0])
+      expect(after[`${newId}:left`][0], newId).toBe(1.5 + before['w1:left'][0])
+      for (const key of ['w2:left', 'w3:left', 'w4:left']) expect(after[key], `${newId} ${key}`).toEqual(before[key])
+    }
+  })
+
+  it('a curved wall the wrap runs back along split: each piece’s at along the face’s line', () => {
+    const house = wrapped(docWith({ a: [0, 0, 4, 0], b: [4, 3, 4, 0] }), 'a', 'left')
+    house.walls.b.bulge = 0.4
+    load(settled(house))
+    const before = windows(doc())
+    commit((d) => void splitWall(d, d.walls.b, [pointAt(d.walls.b, arcLength(d.walls.b) / 2)]))
+    const after = windows(doc())
+    expect(Object.keys(after)).toHaveLength(3)
+    expect(after['a:left']).toEqual(before['a:left'])
+    // The pieces' windows cover the old one, end to end.
+    const pieces = Object.entries(after).filter(([k]) => k !== 'a:left').map(([, w]) => w).sort((p, q) => p[1] - q[1])
+    expect(pieces[0][1]).toBeCloseTo(before['b:right'][1], 9)
+    expect(pieces[1][2]).toBeCloseTo(before['b:right'][2], 9)
+    expect(pieces[0][2]).toBeCloseTo(pieces[1][1], 9)
+    expect(settled(doc())).toEqual(doc())
   })
 
   it('a T splits a run in two: the bigger keeps the id, the other a new one, every at kept', () => {
