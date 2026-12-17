@@ -115,11 +115,11 @@ describe('a wall’s pattern layer, drawn (SPEC v36 rule 7)', () => {
     await after.unmount()
   })
 
-  it('draws nothing on a curved wall, nor on a hidden one', async () => {
+  it('v38 (SPEC v38 rule 9): draws on a curved wall too; nothing on a hidden one', async () => {
     const curved = house()
     curved.walls.w.bulge = 0.5
     const a = await drawn(curved)
-    expect(patternMeshes(a)).toHaveLength(0)
+    expect(patternMeshes(a).length).toBeGreaterThan(0)
     await a.unmount()
     const hidden = house()
     hidden.walls.w.hidden = true
@@ -161,14 +161,16 @@ describe('the walker meets a pattern layer (SPEC v36 rule 8)', () => {
     })()).blockers.length).toBe(2)
   })
 
-  it('a band’s boxes run from its bottom to its top; a curved wall’s pattern has none', () => {
+  it('a band’s boxes run from its bottom to its top; v38 (rule 9): a curved wall’s are broken along the curve', () => {
     const doc = house()
     doc.walls.w.facade!.left!.pattern!.band = { x0: 0, x1: 4, y0: 1.8, y1: 2.4 }
     const boxes = facadeWalkerBoxes(doc, doc.walls.w, 'left')
     expect(boxes.length).toBeGreaterThan(0)
     expect(boxes.every((b) => b.y0 === 1.8 && b.y1 === 2.4)).toBe(true)
     doc.walls.w.bulge = 0.4
-    expect(facadeWalkerBoxes(doc, doc.walls.w, 'left')).toEqual([])
+    const curved = facadeWalkerBoxes(doc, doc.walls.w, 'left')
+    expect(curved.length).toBeGreaterThan(10)
+    expect(curved.every((b) => b.y0 === 1.8 && b.y1 === 2.4)).toBe(true)
   })
 })
 

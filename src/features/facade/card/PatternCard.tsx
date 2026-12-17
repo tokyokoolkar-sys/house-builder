@@ -27,9 +27,8 @@ import {
 import type { PatternFace } from '../pattern/drivers'
 import { CardNumber, CardRow, Segmented } from './fields'
 import { metres, plain } from './fieldSession'
-import { facadeHints } from './hints'
 import { hostFace, hostKey, hostLayer, hostPresetGroups, hostTakesNone, hostWindows, type PatternHost } from './patternHost'
-import { buildHints } from './hints'
+import { buildHints, facadeHints, screenCurveHints } from './hints'
 import { countsText, countWarnings, faceKey, patternCounts } from './patternFace'
 import { openCellEditor, setCardFace } from './placingStore'
 import { PRESETS, presetOf } from './presets'
@@ -98,8 +97,12 @@ export function FacadeHintLines({ host }: { host: PatternHost }) {
   const site = useHouse((s) => s.doc.site)
   const facade = useHouse((s) => hostLayer(s.doc, host))
   const wall = useHouse((s) => (host.kind === 'wall' ? s.doc.walls[host.wallId] : undefined))
+  const nodes = useHouse((s) => (host.kind === 'railing' ? s.doc.railings[host.railingId]?.nodes : undefined))
   if (!facade) return null
-  const { compass, lines } = host.kind === 'wall' && wall ? facadeHints(facade, wall, host.side, site) : { compass: null, lines: facade.pattern ? buildHints(facade.pattern) : [] }
+  const { compass, lines } =
+    host.kind === 'wall' && wall
+      ? facadeHints(facade, wall, host.side, site)
+      : { compass: null, lines: facade.pattern ? [...buildHints(facade.pattern), ...(nodes ? screenCurveHints(facade.pattern, nodes) : [])] : [] }
   if (compass === null && !lines.length) return null
   return (
     <div className="pc-hints">
@@ -236,7 +239,10 @@ function PatternControls({ host, pattern, face }: { host: PatternHost; pattern: 
   )
 }
 
-/** A pattern layer's card (rule 11), on a wall's side or a screen. Greyed on a curved wall, where the layer is not drawn. */
+/**
+ * A pattern layer's card (rule 11), on a wall's side or a screen. v38 (SPEC v38 rule 8): a curved wall's face works as a
+ * straight one's; a face curving too tightly to carry a pattern says so.
+ */
 export function PatternCard({ host }: { host: PatternHost }) {
   const doc = useHouse((s) => s.doc)
   const pattern = hostLayer(doc, host)?.pattern
@@ -257,14 +263,14 @@ export function PatternCard({ host }: { host: PatternHost }) {
   )
   if (!pattern) return null
   const wall = host.kind === 'wall' ? doc.walls[host.wallId] : undefined
-  const curved = Boolean(wall && arcOf(wall))
+  const tight = Boolean(wall && arcOf(wall) && face.length <= 0)
   return (
     <div className="pattern-card">
-      {curved ? <p className="pc-warn">Straight walls only</p> : null}
-      <fieldset className="pc-body" disabled={curved}>
+      {tight ? <p className="pc-warn">This face curves too tightly to carry a pattern</p> : null}
+      <fieldset className="pc-body">
         <PatternControls host={host} pattern={pattern} face={face} />
       </fieldset>
-      {counts && !curved ? (
+      {counts && !tight ? (
         <div className="pc-counts" role="status">
           <span>{countsText(counts)}</span>
           {countWarnings(counts).map((warning) => (

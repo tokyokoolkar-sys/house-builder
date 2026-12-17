@@ -2,12 +2,14 @@
 // point: a dot follows the pointer over the face and a click sets it. Drawing a curve: each click adds a point, Enter or
 // a double click ends it, Esc gives it up. Otherwise each point, curve vertex and band edge is a handle that drags
 // along the face. Every click and every drag is one undo step. Face metres as phase A's engine (faceFrame). v36 rule 14:
-// a screen's face is its line unfolded, in pieces (one per segment); a face point lies on the piece holding its x.
+// a screen's face is its line unfolded, in pieces (one per segment); a face point lies on the piece holding its x. v38
+// (SPEC v38 rule 10): a curved wall's face is in pieces along its line the same way.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, Plane, Vector3, type Intersection, type Ray, type Raycaster } from 'three'
 import { COLOR_POP, HANDLE_COLOR } from '../../../core/constants'
 import { bottomOf, useLevelPlace, wallTop } from '../../../core/levels'
+import { facadeLimits } from '../../../core/openingShape'
 import { clickSlop, touchScale } from '../../../core/pointer'
 import { useHouse } from '../../../core/store'
 import { useToolKey } from '../../../core/toolKeys'
@@ -18,7 +20,7 @@ import { handleColor, pixelsPerMetre } from '../../../scene/handleLook'
 import { screenPattern, screenSegments, segmentFrame } from '../../railings/screen/screenFace'
 import { arcOf } from '../../walls/arc'
 import { editPattern, withDriver } from '../facadeEdit'
-import { faceFrame, faceToWorld, pathToWorld, piecesToWorld, roundCentimetre, worldToFace, type FaceFrame, type FacePiece } from './faceFrame'
+import { curvedFacePieces, faceFrame, faceToWorld, pathToWorld, piecesToWorld, roundCentimetre, worldToFace, type FaceFrame, type FacePiece } from './faceFrame'
 import { dragPreview, handleSpecs, placedDriver, type HandleSpec } from './faceHandles'
 import { hostKey, type PatternHost } from './patternHost'
 import { stopPlacing, useFacePlacing } from './placingStore'
@@ -322,15 +324,23 @@ function FaceHandlesOf({ host, pieces, height, stored }: FaceProps) {
   )
 }
 
-/** A straight wall side's face: one piece, from its start node, standing on its bottom. */
+/**
+ * A wall side's face standing on its bottom: a straight one as one piece from its start node; v38 (SPEC v38 rule 10) a
+ * curved one in pieces along its line (curvedFacePieces).
+ */
 function WallFaceHandles({ host, wall, side, stored }: { host: PatternHost; wall: Wall; side: Side; stored: FacadePattern }) {
   const { base } = useLevelPlace(wall.levelId)
   const top = useHouse((s) => wallTop(s.doc, wall))
+  const gap = useHouse((s) => {
+    const layer = s.doc.walls[wall.id]?.facade?.[side]
+    return layer ? facadeLimits(layer).gap : 0
+  })
   const bottom = base + bottomOf(wall)
   const pieces = useMemo(() => {
+    if (arcOf(wall)) return curvedFacePieces(wall, side, gap, bottom)
     const frame = faceFrame(wall, side, bottom)
     return frame ? [{ frame, x0: 0, x1: frame.length }] : []
-  }, [wall, side, bottom])
+  }, [wall, side, gap, bottom])
   return <FaceHandlesOf host={host} pieces={pieces} height={Math.max(0, top - bottomOf(wall))} stored={stored} />
 }
 
@@ -343,8 +353,8 @@ function ScreenFaceHandles({ host, railing, stored }: { host: PatternHost; raili
 }
 
 /**
- * Mounted beside the walls: the handles of the face whose pattern card is open, for the selected straight wall or (v36)
- * the selected screen.
+ * Mounted beside the walls: the handles of the face whose pattern card is open, for the selected wall (v38: a curved
+ * one too) or (v36) the selected screen.
  */
 export function PatternFaceHandles() {
   const face = useFacePlacing((s) => s.face)
@@ -360,6 +370,6 @@ export function PatternFaceHandles() {
   }
   if (!wall || selection?.kind !== 'wall' || selection.id !== wall.id) return null
   const pattern = wall.facade?.[face.side]?.pattern
-  if (!pattern || arcOf(wall)) return null
+  if (!pattern) return null
   return <WallFaceHandles key={hostKey(face)} host={face} wall={wall} side={face.side} stored={pattern} />
 }

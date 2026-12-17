@@ -57,17 +57,44 @@ export function openingClears(doc: HouseDoc, wall: Wall): Rect[] {
     }))
 }
 
+/** What a face's line needs of its wall: where it runs and how thick it is. */
+export type FaceWall = Pick<Wall, 'a' | 'b' | 'bulge' | 'thickness' | 'offset'>
+
+/** v38 (SPEC v38 rule 8): a concave face line this tight or tighter (metres of radius) carries no pattern. */
+export const FACE_RADIUS_MIN = 0.01
+
 /**
- * v36 (SPEC v36 rule 7): a straight wall's face as a pattern covers it: its length, its height from its bottom to its
- * top, and its openings' own outlines, x along from the wall's start and y up from its bottom.
+ * v38 (SPEC v38 rule 8): a curved wall side's line, its face moved out by `gap`: its radius, and that over the centre
+ * line's (face metres per centre-line metre). Null on a straight wall. The left face is the outside of a curve bowing
+ * left (positive bulge), the right face the inside, and the other way round.
  */
-export function patternFaceOf(doc: HouseDoc, wall: Wall): PatternFace {
+export function faceLine(wall: FaceWall, side: Side, gap: number): { radius: number; ratio: number } | null {
+  const arc = arcOf(wall)
+  if (!arc) return null
+  const radius = arc.radius + Math.sign(arc.sweep) * SIGN[side] * (wallSides(wall)[side] + gap)
+  return { radius, ratio: radius / arc.radius }
+}
+
+/**
+ * v36 (SPEC v36 rule 7): a wall side's face as a pattern covers it: its length, its height from its bottom to its top,
+ * and its openings' own outlines, x along from the wall's start and y up from its bottom. v38 (rule 8): on a curved wall
+ * x runs along the side's line (the face `gap` out), so the length and the openings (swept along the centre line) are
+ * scaled by the line's ratio; a line of FACE_RADIUS_MIN or less has no length. A straight wall's face is as in v36.
+ */
+export function patternFaceOf(doc: HouseDoc, wall: Wall, side: Side = 'left', gap = 0): PatternFace {
+  const line = faceLine(wall, side, gap)
+  const ratio = !line ? 1 : line.radius > FACE_RADIUS_MIN ? line.ratio : 0
   return {
-    length: lengthOf(wall),
+    length: lengthOf(wall) * ratio,
     height: Math.max(0, wallTop(doc, wall) - bottomOf(wall)),
     openings: Object.values(doc.openings)
       .filter((opening) => opening.wallId === wall.id)
-      .map((opening) => ({ x0: opening.offset - opening.width / 2, x1: opening.offset + opening.width / 2, y0: opening.sill, y1: opening.sill + opening.height })),
+      .map((opening) => ({
+        x0: (opening.offset - opening.width / 2) * ratio,
+        x1: (opening.offset + opening.width / 2) * ratio,
+        y0: opening.sill,
+        y1: opening.sill + opening.height,
+      })),
   }
 }
 
@@ -178,19 +205,23 @@ type WalkerBox = { corners: [Vec2, Vec2, Vec2, Vec2]; y0: number; y1: number }
 
 /**
  * v36 (SPEC v36 rule 8): a pattern layer's walker boxes, its outer boxes (one per run, the band's or face's bottom to
- * top, broken at the openings), `gap + cell depth + the most any copy is pushed` deep. None on a curved wall, where a
- * pattern is not drawn.
+ * top, broken at the openings), `gap + cell depth + the most any copy is pushed` deep. v38 (rule 9): on a curved wall
+ * each run is broken into pieces of at most CURVE_PIECE, each a plan quadrilateral between the face and the depth.
  */
 function patternWalkerBoxes(doc: HouseDoc, wall: Wall, side: Side, facade: Facade): WalkerBox[] {
-  if (arcOf(wall) || !facade.pattern) return []
-  const face = patternFaceOf(doc, wall)
-  if (face.height <= 0) return []
+  if (!facade.pattern) return []
+  const face = patternFaceOf(doc, wall, side, facade.gap)
+  if (face.height <= 0 || face.length <= 0) return []
   const bottom = bottomOf(wall)
-  return outerBoxes(facade.pattern, face, placeCopies(facade.pattern, face), facade.gap).map((box) => ({
-    corners: [facePoint(wall, side, box.x0, 0), facePoint(wall, side, box.x1, 0), facePoint(wall, side, box.x1, box.depth), facePoint(wall, side, box.x0, box.depth)],
-    y0: bottom + box.y0,
-    y1: bottom + box.y1,
-  }))
+  // Face metres back to the centre line's, where facePoint measures.
+  const ratio = faceLine(wall, side, facade.gap)?.ratio ?? 1
+  return outerBoxes(facade.pattern, face, placeCopies(facade.pattern, face), facade.gap).flatMap((box) =>
+    alongPieces(wall, box.x0 / ratio, box.x1 / ratio).map(([s0, s1]): WalkerBox => ({
+      corners: [facePoint(wall, side, s0, 0), facePoint(wall, side, s1, 0), facePoint(wall, side, s1, box.depth), facePoint(wall, side, s0, box.depth)],
+      y0: bottom + box.y0,
+      y1: bottom + box.y1,
+    })),
+  )
 }
 
 /**

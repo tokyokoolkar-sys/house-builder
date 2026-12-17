@@ -4,6 +4,7 @@
 import type { Facade, HouseDoc, Id, Side } from '../../../core/types'
 import { screenFace, screenSegments, screenStretches } from '../../railings/screen/screenFace'
 import type { CellEditorTarget } from '../editorStore'
+import { facadeLimits } from '../../../core/openingShape'
 import { patternFaceOf } from '../facadeGeometry'
 import type { PatternFace } from '../pattern/drivers'
 import type { FaceWindow } from '../pattern/windowLayout'
@@ -38,7 +39,12 @@ export function hostLayer(doc: HouseDoc, host: PatternHost): Facade | undefined 
 
 /** The face the host's pattern covers (a wall's, or a screen's unfolded line); null when the host is gone. */
 export function hostFace(doc: HouseDoc, host: PatternHost): PatternFace | null {
-  if (host.kind === 'wall') return Object.hasOwn(doc.walls, host.wallId) ? patternFaceOf(doc, doc.walls[host.wallId]) : null
+  if (host.kind === 'wall') {
+    if (!Object.hasOwn(doc.walls, host.wallId)) return null
+    // v38 (SPEC v38 rule 8): a curved face is measured along its line, the face moved out by the layer's gap.
+    const layer = doc.walls[host.wallId].facade?.[host.side]
+    return patternFaceOf(doc, doc.walls[host.wallId], host.side, layer ? facadeLimits(layer).gap : 0)
+  }
   const railing = Object.hasOwn(doc.railings, host.railingId) ? doc.railings[host.railingId] : undefined
   return railing?.kind === 'screen' ? screenFace(railing) : null
 }

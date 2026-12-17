@@ -1,7 +1,10 @@
 // v36 (SPEC v36 rule 11): a straight wall side's face in the world, so the card's handles and clicks speak face metres
-// (x along from the wall's start node, y up from its bottom), as phase A's engine does. Pure: plain numbers only.
+// (x along from the wall's start node, y up from its bottom), as phase A's engine does; v38 a curved one in pieces along
+// its line. Pure: plain numbers only.
 import type { Side, Wall } from '../../../core/types'
 import { wallSides } from '../../../core/wallFaces'
+import { arcLength, leftNormalAt, pointAt } from '../../walls/arc'
+import { CURVE_PIECE, FACE_RADIUS_MIN, faceLine } from '../facadeGeometry'
 
 export interface FaceFrame {
   /** the face's start at its bottom, world metres */
@@ -25,6 +28,35 @@ export function faceFrame(wall: Pick<Wall, 'a' | 'b' | 'thickness' | 'offset'>, 
   const reach = sign * wallSides(wall)[side]
   // + 0 turns a -0 into 0.
   return { origin: [wall.a.x + left[0] * reach, bottom, wall.a.z + left[1] * reach], along, out: [left[0] * sign + 0, left[1] * sign + 0], length }
+}
+
+/**
+ * v38 (SPEC v38 rule 10): a curved wall side's face as pieces for the card's handles and clicks, one per CURVE_PIECE
+ * along its line (the face `gap` out, where the cells' backs stand), each flat on its chord, standing at world height
+ * `bottom`. Face metres as the layout's (x along the line); none on a straight wall or a face with no length.
+ */
+export function curvedFacePieces(wall: Wall, side: Side, gap: number, bottom: number): FacePiece[] {
+  const line = faceLine(wall, side, gap)
+  if (!line || line.radius <= FACE_RADIUS_MIN) return []
+  const reach = wallSides(wall)[side] + gap
+  const sign = side === 'left' ? 1 : -1
+  const end = arcLength(wall) * line.ratio
+  const at = (x: number) => {
+    const along = x / line.ratio
+    const p = pointAt(wall, along)
+    const n = leftNormalAt(wall, along)
+    return { x: p.x + sign * n.x * reach, z: p.z + sign * n.z * reach }
+  }
+  const count = Math.max(1, Math.ceil(end / CURVE_PIECE - 1e-9))
+  return Array.from({ length: count }, (_, i) => {
+    const [x0, x1] = [(end * i) / count, (end * (i + 1)) / count]
+    const [p, q] = [at(x0), at(x1)]
+    const chord = Math.hypot(q.x - p.x, q.z - p.z) || 1
+    const along: [number, number] = [(q.x - p.x) / chord, (q.z - p.z) / chord]
+    // Out of the face, as a straight face's: the chord's left normal, turned for the right side (+ 0 drops a -0).
+    const out: [number, number] = [sign * along[1] + 0, -sign * along[0] + 0]
+    return { frame: { origin: [p.x - along[0] * x0, bottom, p.z - along[1] * x0], along, out, length: x1 - x0 }, x0, x1 }
+  })
 }
 
 /** The world point at face metres (x, y), `lift` metres out of the face. */

@@ -54,12 +54,24 @@ describe('the pattern card (SPEC v36 rule 11)', () => {
     expect(html).not.toContain('Straight walls only')
   })
 
-  it('a curved wall greys the card and says why', () => {
+  it('v38 (SPEC v38 rule 10): a curved wall’s card works as a straight one’s, its copies counted along the face', () => {
     setFacadePreset('w', 'left', 'Stack')
     useHouse.getState().commit('Bend', (draft) => void (draft.walls.w.bulge = 0.5))
     const html = markup(<PatternCard host={{ kind: 'wall', wallId: 'w', side: 'left' }} />)
-    expect(html).toContain('Straight walls only')
-    expect(html).toMatch(/<fieldset class="pc-body" disabled/)
+    expect(html).not.toContain('Straight walls only')
+    expect(html).not.toMatch(/<fieldset class="pc-body" disabled/)
+    expect(html).toContain('copies')
+  })
+
+  it('v38 (rule 8): a face curving too tightly to carry a pattern says so and counts nothing', () => {
+    setFacadePreset('w', 'right', 'Stack')
+    // A half circle on a 4 m chord: radius 2 m, so a 4.1 m thick wall's inside face passes its centre.
+    useHouse.getState().commit('Bend', (draft) => {
+      draft.walls.w.bulge = 2
+      draft.walls.w.thickness = 4.1
+    })
+    const html = markup(<PatternCard host={{ kind: 'wall', wallId: 'w', side: 'right' }} />)
+    expect(html).toContain('This face curves too tightly to carry a pattern')
     expect(html).not.toContain('copies')
   })
 

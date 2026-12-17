@@ -83,6 +83,14 @@ export function polylineBend(nodes: readonly Vec2[], s0: number, base: number, b
     const [ax, az, ox, oz] = [tangent.x, tangent.z, -tangent.z, tangent.x]
     return target.set(ax, 0, ox, px - ax * x - ox * back, 0, 1, 0, base, az, 0, oz, pz - az * x - oz * back, 0, 0, 0, 1)
   }
+  return bendOf(start, end, place, s.slice(1, -1), JSON.stringify([points, s0, base, back]))
+}
+
+/**
+ * A bend from its stretch [start, end] in face metres, its copy-by-copy place (carrying straight on past either end),
+ * the x where its boxes break, and its key: the cut copies' rule (cutPlace) is the same for every line.
+ */
+export function bendOf(start: number, end: number, place: (x: number, target?: Matrix4) => Matrix4, nodes: readonly number[], key: string): FaceBend {
   return {
     place,
     cutPlace(x, x0, x1, target) {
@@ -93,8 +101,8 @@ export function polylineBend(nodes: readonly Vec2[], s0: number, base: number, b
       return place(x, target)
     },
     breaks(x0, x1) {
-      return s.slice(1, -1).filter((at) => at > x0 + 1e-9 && at < x1 - 1e-9)
+      return nodes.filter((at) => at > x0 + 1e-9 && at < x1 - 1e-9)
     },
-    key: JSON.stringify([points, s0, base, back]),
+    key,
   }
 }
