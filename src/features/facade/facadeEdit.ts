@@ -99,7 +99,10 @@ export function setFacadePreset(wallId: Id, side: Side, name: string): boolean {
   const { doc, commit } = useHouse.getState()
   const wall = doc.walls[wallId]
   if (!wall) return false
-  const next = facadeLimits(preset.make())
+  const made = facadeLimits(preset.make())
+  // v38 (SPEC v38 rule 23): a preset picked on a wrapped face stays wrapped (and goes to every face of the wrap).
+  const wrap = wall.facade?.[side]?.wrap
+  const next = wrap && made.kind === 'pattern' ? { ...made, wrap } : made
   if (JSON.stringify(wall.facade?.[side]) === JSON.stringify(next)) return false
   commit(`Facade: ${preset.name}`, (draft) => {
     const target = draft.walls[wallId]

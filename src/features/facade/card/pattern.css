@@ -449,3 +449,19 @@
   padding-top: 6px;
   border-top: 1px solid rgb(36 27 19 / 0.1);
 }
+
+/* v38: the "Wrap round corners" switch, a row of its own under the controls. */
+.pc-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pc-wrap .pc-meta {
+  margin-left: auto;
+}
+.pc-wrap:has(input:disabled) {
+  color: var(--ink-soft);
+}

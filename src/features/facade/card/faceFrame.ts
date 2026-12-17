@@ -1,6 +1,7 @@
 // v36 (SPEC v36 rule 11): a straight wall side's face in the world, so the card's handles and clicks speak face metres
 // (x along from the wall's start node, y up from its bottom), as phase A's engine does; v38 a curved one in pieces along
 // its line. Pure: plain numbers only.
+import { bottomOf } from '../../../core/levels'
 import type { Side, Wall } from '../../../core/types'
 import { wallSides } from '../../../core/wallFaces'
 import { arcLength, arcOf, leftNormalAt, pointAt } from '../../walls/arc'
@@ -104,3 +105,47 @@ export function pathToWorld(pieces: readonly FacePiece[], points: readonly { x: 
 
 /** Face metres rounded to a centimetre, as a handle drags and a click places. */
 export const roundCentimetre = (metres: number): number => Math.round(metres * 100) / 100
+
+/** A piece read in wrap metres `at` on from its own (v38). */
+function pieceOn({ frame, x0, x1 }: FacePiece, at: number): FacePiece {
+  const [ox, oy, oz] = frame.origin
+  return { frame: { ...frame, origin: [ox - frame.along[0] * at, oy, oz - frame.along[1] * at] }, x0: x0 + at, x1: x1 + at }
+}
+/** A piece read in wrap metres running the other way: its own metre x is wrap metre `about` − x (v38). */
+function pieceBack({ frame, x0, x1 }: FacePiece, about: number): FacePiece {
+  const [ox, oy, oz] = frame.origin
+  const along: [number, number] = [-frame.along[0] + 0, -frame.along[1] + 0]
+  return { frame: { ...frame, origin: [ox + frame.along[0] * about, oy, oz + frame.along[1] * about], along }, x0: about - x1, x1: about - x0 }
+}
+
+/** One face of a wrap as wrapPieces reads it (a WrapFaceDraw's). */
+export interface WrapPieceFace {
+  face: { wallId: string; side: Side; back: boolean }
+  at: number
+  window: { x0: number; x1: number }
+  stretch: { length: number }
+}
+
+/**
+ * v38 (SPEC v38 rule 13): a wrap's faces as one face in wrap metres for the card's handles and clicks: each face's own
+ * pieces (a straight face's one, a curved face's along its line) read `at` on, turned round on a face the wrap runs
+ * back along, and cut to its stretch (reaching on to it round an outside corner), in the order the wrap runs. `base`
+ * is the level's world height.
+ */
+export function wrapPieces(walls: Readonly<Record<string, Wall>>, faces: readonly WrapPieceFace[], gap: number, base: number): FacePiece[] {
+  const out: FacePiece[] = []
+  for (const { face, at, window, stretch } of faces) {
+    const wall = walls[face.wallId]
+    if (!wall) continue
+    const bottom = base + bottomOf(wall)
+    const straight = arcOf(wall) ? null : faceFrame(wall, face.side, bottom)
+    const own = straight ? [{ frame: straight, x0: 0, x1: straight.length }] : curvedFacePieces(wall, face.side, gap, bottom)
+    const read = face.back ? own.map((piece) => pieceBack(piece, at + stretch.length)).reverse() : own.map((piece) => pieceOn(piece, at))
+    const kept = read.map((piece) => ({ ...piece, x0: Math.max(piece.x0, window.x0), x1: Math.min(piece.x1, window.x1) })).filter((piece) => piece.x1 > piece.x0 + 1e-9)
+    if (!kept.length) continue
+    kept[0] = { ...kept[0], x0: window.x0 }
+    kept[kept.length - 1] = { ...kept[kept.length - 1], x1: window.x1 }
+    out.push(...kept)
+  }
+  return out
+}

@@ -19,8 +19,10 @@ export interface PatternCounts {
   copies: number
   /** of them, cut at an edge or an opening */
   clipped: number
-  /** the layout stopped at PATTERN_COPIES_MAX (rule 3) */
+  /** the layout stopped at its cap (rule 3) */
   stopped: boolean
+  /** v38: the copies it stops at, when not PATTERN_COPIES_MAX (a wrap's, that many per face) */
+  cap?: number
 }
 
 /**
@@ -47,9 +49,9 @@ export function countsText({ copies, clipped }: PatternCounts): string {
 }
 
 /** The warnings of rules 3 and 7, in that order. */
-export function countWarnings({ clipped, stopped }: PatternCounts): string[] {
+export function countWarnings({ clipped, stopped, cap }: PatternCounts): string[] {
   const out: string[] = []
-  if (stopped) out.push(`Stopped at ${thousands(PATTERN_COPIES_MAX)} copies`)
+  if (stopped) out.push(`Stopped at ${thousands(cap ?? PATTERN_COPIES_MAX)} copies`)
   if (clipped > PATTERN_CUT_MAX) out.push(`Only ${thousands(PATTERN_CUT_MAX)} cut copies are drawn`)
   return out
 }

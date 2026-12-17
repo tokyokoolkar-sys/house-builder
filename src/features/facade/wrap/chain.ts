@@ -102,6 +102,13 @@ function neighbour(doc: HouseDoc, endsAt: EndsAt, face: WrapFace, ahead: boolean
 }
 
 /**
+ * The face a walk from `face` reaches through its wall's end ahead (or behind) by the rules of rule 11 whatever face
+ * it is (so a face in a wrap too), or null where a walk stops there.
+ */
+export const faceBeyond = (doc: HouseDoc, face: WrapFace, ahead: boolean): WrapFace | null =>
+  doc.walls[face.wallId] ? neighbour(doc, meetingsOf(doc), face, ahead, () => true) : null
+
+/**
  * The faces a wrap started from a face runs through (SPEC v38 rule 11), walked in the face's own direction (a → b):
  * an open chain from its free end behind the face, a ring from the face itself (its seam at the face's start).
  * No faces when the wall is missing or `canJoin` turns the face itself away. `canJoin` must answer the same for a face

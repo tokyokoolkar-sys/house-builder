@@ -168,3 +168,10 @@ export function wrapDrawOf(doc: HouseDoc, wallId: Id, side: Side, top?: number):
   const draw = layout?.faces.find((f) => faceKey(f.face) === faceKey({ wallId, side }))
   return layout && draw ? { layout, draw } : null
 }
+
+/**
+ * v38: whether any joint of the wrap turns toward its faces (an inside corner): a face's stretch then stops short of its
+ * own end, and the cells of the two faces meet there.
+ */
+export const insideCorner = (layout: WrapLayout): boolean =>
+  layout.faces.some(({ stretch }) => stretch.s0 > 1e-6 || stretch.s1 < stretch.length - 1e-6)

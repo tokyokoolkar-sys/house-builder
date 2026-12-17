@@ -28,7 +28,9 @@ import type { PatternFace } from '../pattern/drivers'
 import { CardNumber, CardRow, Segmented } from './fields'
 import { metres, plain } from './fieldSession'
 import { hostFace, hostKey, hostLayer, hostPresetGroups, hostTakesNone, hostWindows, type PatternHost } from './patternHost'
-import { buildHints, facadeHints, screenCurveHints } from './hints'
+import { buildHints, CORNER_HINT, facadeHints, screenCurveHints } from './hints'
+import { insideCorner, wrapDrawOf } from '../wrap/wrapLayout'
+import { unwrapFace, wrapFace, wrapPlan } from '../wrap/switch'
 import { countsText, countWarnings, faceKey, patternCounts } from './patternFace'
 import { openCellEditor, setCardFace } from './placingStore'
 import { PRESETS, presetOf } from './presets'
@@ -98,11 +100,17 @@ export function FacadeHintLines({ host }: { host: PatternHost }) {
   const facade = useHouse((s) => hostLayer(s.doc, host))
   const wall = useHouse((s) => (host.kind === 'wall' ? s.doc.walls[host.wallId] : undefined))
   const nodes = useHouse((s) => (host.kind === 'railing' ? s.doc.railings[host.railingId]?.nodes : undefined))
+  // v38: a wrap round an inside corner says its cells meet there.
+  const corner = useHouse((s) => {
+    const draw = host.kind === 'wall' ? wrapDrawOf(s.doc, host.wallId, host.side) : null
+    return draw ? insideCorner(draw.layout) : false
+  })
   if (!facade) return null
-  const { compass, lines } =
+  const { compass, lines: own } =
     host.kind === 'wall' && wall
       ? facadeHints(facade, wall, host.side, site)
       : { compass: null, lines: facade.pattern ? [...buildHints(facade.pattern), ...(nodes ? screenCurveHints(facade.pattern, nodes) : [])] : [] }
+  const lines = corner ? [...own, CORNER_HINT] : own
   if (compass === null && !lines.length) return null
   return (
     <div className="pc-hints">
@@ -240,6 +248,22 @@ function PatternControls({ host, pattern, face }: { host: PatternHost; pattern: 
 }
 
 /**
+ * v38 (SPEC v38 rule 15): "Wrap round corners", off by default. On, the pattern runs on round every corner of the chain
+ * from this face (rule 11); off, each face keeps it from its own start. Greyed where there is no corner to wrap round.
+ */
+function WrapSwitch({ wallId, side, faces }: { wallId: string; side: 'left' | 'right'; faces: number }) {
+  const can = useHouse((s) => faces > 0 || wrapPlan(s.doc, wallId, side) !== null)
+  const on = faces > 0
+  return (
+    <label className="pc-wrap" title={can ? undefined : 'This face meets no other wall end to end'}>
+      <input type="checkbox" checked={on} disabled={!can} onChange={(event) => (event.target.checked ? wrapFace(wallId, side) : unwrapFace(wallId, side))} />
+      Wrap round corners
+      {can ? null : <span className="pc-meta">No corner</span>}
+    </label>
+  )
+}
+
+/**
  * A pattern layer's card (rule 11), on a wall's side or a screen. v38 (SPEC v38 rule 8): a curved wall's face works as a
  * straight one's; a face curving too tightly to carry a pattern says so.
  */
@@ -253,14 +277,18 @@ export function PatternCard({ host }: { host: PatternHost }) {
     return () => setCardFace(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `at` is the host by value
   }, [at])
-  const key = faceKey(hostFace(doc, host) ?? { length: 0, height: 0, openings: [] })
+  // v38 (SPEC v38 rule 13): a wrapped face's pattern is the wrap's, laid out and counted over all its faces.
+  const wrapped = host.kind === 'wall' ? wrapDrawOf(doc, host.wallId, host.side) : null
+  const own = faceKey(hostFace(doc, host) ?? { length: 0, height: 0, openings: [] })
+  const key = wrapped ? faceKey(wrapped.layout.face) : own
   const face = useMemo(() => JSON.parse(key) as PatternFace, [key])
-  // A screen counts as it is drawn, segment by segment (a copy cut at a joint once).
-  const windowsKey = JSON.stringify(hostWindows(doc, host))
-  const counts = useMemo(
-    () => (pattern ? patternCounts(pattern, face, (JSON.parse(windowsKey) as ReturnType<typeof hostWindows>) ?? undefined) : null),
-    [pattern, face, windowsKey],
+  // A screen counts as it is drawn, segment by segment (a copy cut at a joint once); a wrap face by face.
+  const windowsKey = JSON.stringify(wrapped ? null : hostWindows(doc, host))
+  const ownCounts = useMemo(
+    () => (pattern && !wrapped ? patternCounts(pattern, face, (JSON.parse(windowsKey) as ReturnType<typeof hostWindows>) ?? undefined) : null),
+    [pattern, face, windowsKey, wrapped],
   )
+  const counts = wrapped ? wrapped.layout.counts : ownCounts
   if (!pattern) return null
   const wall = host.kind === 'wall' ? doc.walls[host.wallId] : undefined
   const tight = Boolean(wall && arcOf(wall) && face.length <= 0)
@@ -270,9 +298,10 @@ export function PatternCard({ host }: { host: PatternHost }) {
       <fieldset className="pc-body">
         <PatternControls host={host} pattern={pattern} face={face} />
       </fieldset>
+      {host.kind === 'wall' ? <WrapSwitch wallId={host.wallId} side={host.side} faces={wrapped?.layout.faces.length ?? 0} /> : null}
       {counts && !tight ? (
         <div className="pc-counts" role="status">
-          <span>{countsText(counts)}</span>
+          <span>{wrapped ? `${countsText(counts)} · ${wrapped.layout.faces.length} faces` : countsText(counts)}</span>
           {countWarnings(counts).map((warning) => (
             <p key={warning} className="pc-warn">
               {warning}
