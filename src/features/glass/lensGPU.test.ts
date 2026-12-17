@@ -1,6 +1,6 @@
 // WebGPU's glass lens (SPEC "Glass lens" rules 1, 3, 8): which lighting model a material gets, the library install,
 // Bounced light's class on the lens's, and the backdrop's node graph built to WGSL without a GPU.
-import { AmbientLight, BoxGeometry, Mesh, Vector4 } from 'three'
+import { AmbientLight, BoxGeometry, Mesh, MeshPhysicalMaterial, Vector4 } from 'three'
 import { lights } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, PhysicalLightingModel, StandardNodeLibrary } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +8,7 @@ import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from './glassMaterial'
 import { ddgiMaterialClasses } from '../../scene/gi/ddgiEnvironment'
 import { bindingCounts, fragmentWgsl } from '../../scene/gi/glass/shaderTestKit'
-import { LENS_BLOCK, LENS_MARK, type LensMark } from './lens'
+import { copyLens, LENS_BLOCK, LENS_MARK, LENS_SAMPLES, type LensMark } from './lens'
 import { installLens, lensBackdrop, LensLightingModel, LensPhysicalNodeMaterial } from './lensGPU'
 import { blockTexture } from './patterns'
 
@@ -70,6 +70,21 @@ describe('installLens', () => {
     expect(installLens({ library: taken })).toBe(false)
     expect(taken.materialNodes.get('MeshPhysicalMaterial')).toBe(other)
     expect(installLens({})).toBe(false)
+  })
+
+  it('keys a lens glass by the samples of the target being drawn, as an enumerable property three keys by', () => {
+    const renderer = { library: { materialNodes: new Map<string, unknown>([['MeshPhysicalMaterial', MeshPhysicalNodeMaterial]]) }, currentSamples: 1 }
+    expect(installLens(renderer)).toBe(true)
+    const glass = glassMaterial({ ...DEFAULT_GLASS, pattern: 'blocks' }) as unknown as Record<string, unknown>
+    expect(Object.keys(glass)).toContain(LENS_SAMPLES)
+    expect(glass[LENS_SAMPLES]).toBe('1')
+    renderer.currentSamples = 4
+    expect(glass[LENS_SAMPLES]).toBe('4')
+    // A compile-ahead copy keys the same way; clear glass carries no key at all.
+    const copy = new MeshPhysicalMaterial()
+    copyLens(glass as never, copy)
+    expect((copy as unknown as Record<string, unknown>)[LENS_SAMPLES]).toBe('4')
+    expect(Object.keys(glassMaterial(DEFAULT_GLASS))).not.toContain(LENS_SAMPLES)
   })
 })
 

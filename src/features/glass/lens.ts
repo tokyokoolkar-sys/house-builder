@@ -58,12 +58,35 @@ export function lensBlockOf(glass: Glass): Vector4 | null {
   return new Vector4(glass.size, glass.size, face, face)
 }
 
+/**
+ * The material property that keys a lens shader by the samples of the target it is drawn into. WebGPU's lens reads the
+ * scene's depth, which it must declare multisampled or not, and three shares one shader across targets by the material's
+ * key alone (NodeManager.getForRender). The page draws to the canvas (1 sample) and into the effects scene pass (4), so a
+ * shader built for one was used for the other and WebGPU refused its pipeline (seen on 5206, 2026-12-17). three reads an
+ * enumerable property into the key each time it keys a draw (RenderObject.getMaterialCacheKey), so this one is a getter
+ * that asks the renderer the lens was installed in (lensGPU.ts installLens); WebGL never asks (an empty string).
+ */
+export const LENS_SAMPLES = 'glassLensSamples'
+
+let samplesNow: () => string = () => ''
+
+/** Sets where LENS_SAMPLES reads the current target's samples from (lensGPU.ts installLens). */
+export function setLensSamples(read: () => string): void {
+  samplesNow = read
+}
+
+/** Defines LENS_SAMPLES on a lens material: enumerable, so it is in the key; read live, so each target keys apart. */
+function keyBySamples(material: Material): void {
+  Object.defineProperty(material, LENS_SAMPLES, { enumerable: true, configurable: true, get: () => samplesNow() })
+}
+
 /** Marks a material made for `glass` (drawn through the transmission pass, SPEC v21 R4) as a lens material. */
 export function markLens(material: Material, glass: Glass): void {
   const record = material as unknown as Record<string, unknown>
   record[LENS_MARK] = glass.pattern
   const block = lensBlockOf(glass)
   if (block) record[LENS_BLOCK] = block
+  keyBySamples(material)
 }
 
 /** Gives a copy of a lens material (material.clone() leaves them out) the original's lens marks. */
@@ -73,6 +96,7 @@ export function copyLens(from: Material, to: Material): void {
   if (lensMarkOf(from) === null) return
   target[LENS_MARK] = source[LENS_MARK]
   if (source[LENS_BLOCK]) target[LENS_BLOCK] = source[LENS_BLOCK]
+  keyBySamples(to)
 }
 
 /** A tuning value both renderers read live: WebGL holds the object itself as a uniform, WebGPU copies it each render. */

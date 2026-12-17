@@ -11,6 +11,7 @@
 // its own backdrop (a second screen sample) is never built.
 //
 // Loaded with the WebGPU renderer only (webgpuRenderer.ts, ddgiEnvironment.ts): the WebGL page never fetches it.
+import { DepthTexture } from 'three'
 import {
   abs,
   attenuationColor,
@@ -53,6 +54,7 @@ import {
   renderGroup,
   roughness,
   screenSize,
+  screenUV,
   select,
   specularColorBlended,
   specularF90,
@@ -68,7 +70,7 @@ import {
   viewportOpaqueMipTexture,
 } from 'three/tsl'
 import { MeshPhysicalNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu'
-import { BLOCK_MAP_SCALE, HASH_COLUMN, HASH_FLIP, LENS_BLOCK, LENS_FACING_MIN, lensKnobs, lensMarkOf, PILLOW_SHARE, type LensKnob, type LensMark } from './lens'
+import { BLOCK_MAP_SCALE, HASH_COLUMN, HASH_FLIP, LENS_BLOCK, LENS_FACING_MIN, lensKnobs, lensMarkOf, PILLOW_SHARE, setLensSamples, type LensKnob, type LensMark } from './lens'
 
 // TSL's typings are deep; as in traceNodes.ts, nodes are handled through these short names, cast where three's types
 // lose the node's kind (a swizzle of a reference, a texture's sample).
@@ -96,8 +98,27 @@ const knobs = {
 // One node each for the screen's colour and depth, sampled through `.sample`: every read shares one copy a render.
 // The colour is the one three's transmission reads for front-sided glass (viewportOpaqueMipTexture's singleton).
 const sceneColour = viewportOpaqueMipTexture() as unknown as Sampled
-const sceneDepth = viewportDepthTexture() as unknown as Sampled
 const viewport = cameraViewport as unknown as V4
+
+/**
+ * The depth copy for targets of one sample count: its own texture per count, not three's shared one. A depth copy is
+ * made multisampled or not by the first target it is copied from, and a shader declares it as it stands when the shader
+ * is built. The page draws straight to the canvas (1 sample) until the effects pipeline takes over, then into the scene
+ * pass (4), so one shared copy was 1-sampled when the scene pass's shader was built and 4-sampled when it was bound, and
+ * WebGPU refused the pipeline (seen on 5206, 2026-12-17). A lens shader is keyed by its target's samples (lens.ts LENS_SAMPLES),
+ * so each copy is only ever made and read at one count.
+ */
+const depthBySamples = new Map<number, Sampled>()
+const sceneDepthFor = (samples: number): Sampled => {
+  let depth = depthBySamples.get(samples)
+  if (!depth) {
+    // The third argument (the texture) is in three's code (setParameterLength(0, 3)), not yet in its types.
+    const ownDepth = viewportDepthTexture as unknown as (uv: unknown, level: null, texture: DepthTexture) => unknown
+    depth = ownDepth(screenUV, null, new DepthTexture()) as Sampled
+    depthBySamples.set(samples, depth)
+  }
+  return depth
+}
 
 /** A view-space point projected: clip coordinates (w <= 0 is behind the camera). */
 const clipOf = (point: V3): V4 => cameraProjectionMatrix.mul(vec4(point, 1)) as unknown as V4
@@ -116,7 +137,7 @@ const offScreen = (clip: V4, place: V2): B =>
   clip.w.lessThanEqual(0).or(min(place.x, place.y).lessThan(0)).or(max(place.x, place.y).greaterThan(1))
 
 /** The view-space depth (negative z) of the opaque scene at a texel of the viewport. */
-const sceneZAt = (texel: V2): F => perspectiveDepthToViewZ(sceneDepth.sample(texel), cameraNear, cameraFar)
+const sceneZAt = (depth: Sampled, texel: V2): F => perspectiveDepthToViewZ(depth.sample(texel), cameraNear, cameraFar)
 
 /** A unit vector, or zero where there is none (a pane seen exactly edge on). */
 const unitOrZero = (v: V3): V3 => select(dot(v, v).greaterThan(1e-24), normalize(v), vec3(0))
@@ -168,8 +189,10 @@ function blockLean(): V3 {
  * The transmitted view of a lens material with this mark, as three's getIBLVolumeRefraction returns it (vec4: the
  * light through, with the Fresnel and the tint taken off, and the alpha three's opaque-drawn glass carries), but read
  * where the exit ray reaches the distance behind (rules 2, 3). Its blur is three's, from the roughness (rule 7).
+ * `samples` is the target's (see sceneDepthFor).
  */
-export function lensBackdrop(mark: LensMark): V4 {
+export function lensBackdrop(mark: LensMark, samples = 1): V4 {
+  const sceneDepth = sceneDepthFor(samples)
   const build = Fn(() => {
     const view = normalize(cameraPosition.sub(positionWorld)).toVar()
     const geometric = normalize(normalWorldGeometry)
@@ -196,15 +219,19 @@ export function lensBackdrop(mark: LensMark): V4 {
     const pane = (positionView as unknown as V3).toVar()
     const exitView = (cameraViewMatrix.mul(vec4(exit, 0)) as unknown as V4).xyz.toVar()
     const straight = placeOf(clipOf(pane))
-    const behind = clamp(length(pane).mul(sceneZAt(texelOf(straight)).div(pane.z).sub(1)), 0, knobs.maxBehind)
+    const behind = clamp(length(pane).mul(sceneZAt(sceneDepth, texelOf(straight)).div(pane.z).sub(1)), 0, knobs.maxBehind)
     const firstClip = clipOf(pane.add(exitView.mul(behind)))
     const first = placeOf(firstClip)
-    const landedZ = sceneZAt(texelOf(first)).toVar()
+    const landedZ = sceneZAt(sceneDepth, texelOf(first)).toVar()
     const behindThere = clamp(landedZ.sub(pane.z).div(min(exitView.z, -1e-4)), 0, knobs.maxBehind)
     const secondClip = clipOf(pane.add(exitView.mul(behindThere)))
     const second = placeOf(secondClip)
-    // Something in front of the pane where the ray lands, or the ray off the screen: the straight-through pixel.
-    const fallBack = landedZ.greaterThan(pane.z).or(offScreen(firstClip, first)).or(offScreen(secondClip, second))
+    // Something in front of the pane where the ray lands or at the pixel read, or the ray off the screen: the
+    // straight-through pixel, which shows what is behind the pane (the pane is seen there). The pixel read is tested
+    // too: without it a red box in front of the screen showed in blocks up to 128 px from its outline (5206, 2026-12-17).
+    const readZ = sceneZAt(sceneDepth, texelOf(second))
+    const inFront = landedZ.greaterThan(pane.z).or(readZ.greaterThan(pane.z))
+    const fallBack = inFront.or(offScreen(firstClip, first)).or(offScreen(secondClip, second))
     const place = select(fallBack, straight, second)
     // three's sample and its blur (getTransmissionSample), front side: lens glass is front-sided.
     const lod = log2(viewport.z).mul(roughness.mul(clamp(ior.mul(2).sub(2), 0, 1)))
@@ -240,7 +267,8 @@ export class LensLightingModel extends PhysicalLightingModel {
   start(builder: NodeBuilder): void {
     super.start(builder)
     const context = builder.context as unknown as { backdrop: Node | null; backdropAlpha: Node | null }
-    const backdrop = lensBackdrop(this.mark)
+    // The samples three judges the depth copy by before it exists (WebGPUUtils.getTextureSampleData).
+    const backdrop = lensBackdrop(this.mark, Math.max(1, (builder.renderer as { currentSamples?: number }).currentSamples ?? 1))
     context.backdrop = backdrop
     context.backdropAlpha = transmission
     ;(diffuseColor as unknown as V4).a.mulAssign(mix(1, backdrop.a, transmission))
@@ -282,5 +310,7 @@ export function installLens(renderer: object): boolean {
   if (!library || library.materialNodes.get('MeshPhysicalMaterial') !== MeshPhysicalNodeMaterial) return false
   // NodeLibrary.addMaterial refuses to replace a type it has, so its map is set directly (as ddgiSystem's applyClasses).
   library.materialNodes.set('MeshPhysicalMaterial', LensPhysicalNodeMaterial)
+  const samples = renderer as { currentSamples?: number }
+  setLensSamples(() => String(samples.currentSamples ?? 0))
   return true
 }
