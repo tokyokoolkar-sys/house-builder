@@ -264,11 +264,6 @@ export const useHouse = create<HouseState>()((set, get) => ({
   },
 }))
 
-// The levels' followers (core/levels), subscribed here once the store is made, so its imports may import levels.
-useHouse.subscribe((state) => keepActiveLevel(state.doc))
-useHouse.subscribe(followActiveLevel)
-useUI.subscribe(followActiveLevel)
-
 // Whatever removed it (delete, undo, a feature's commit), a missing object cannot stay selected.
 useHouse.subscribe((state) => {
   const { selected, setSelected } = useUI.getState()
@@ -295,3 +290,9 @@ useUI.subscribe((state, previous) => {
   if (!state.pickedNode || (state.selection === previous.selection && state.selected === previous.selected)) return
   if (selectionKey(state) !== selectionKey(previous)) state.setPickedNode(null)
 })
+
+// The levels' followers (core/levels), subscribed here last, as they were when levels subscribed them itself (after
+// the store's own), so that the store's imports may import levels.
+useHouse.subscribe((state) => keepActiveLevel(state.doc))
+useHouse.subscribe(followActiveLevel)
+useUI.subscribe(followActiveLevel)
