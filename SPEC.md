@@ -112,7 +112,7 @@ Camera: perspective, orbit around the lot centre. Right-drag orbit, middle-drag 
 
 ## HUD (foundation)
 
-- Bottom-centre frosted pill toolbar (blur + saturate + subtle noise + light rim): one button per tool with its hotkey, active tool in the pop colour. Buttons at least 44 px.
+- Bottom-centre frosted pill toolbar (blur + saturate + subtle noise + light rim): one button per tool (icon and label; its hotkey only in the tooltip and `aria-keyshortcuts`, not drawn on the button since 2026-12-18), active tool in the pop colour. Buttons at least 44 px.
 - Bottom-left floating options card (no outline, soft drop shadow) showing the active tool's `Options`.
 - Top-right small cluster: undo, redo, cutaway mode, blur toggle, export, import.
 - Toasts bottom-centre above the toolbar, 2.5 s.

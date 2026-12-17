@@ -18,7 +18,6 @@ export function Toolbar() {
           title={`${tool.label} (${tool.hotkey})`}
           onClick={() => setTool(tool.id)}
         >
-          <kbd aria-hidden="true">{tool.hotkey}</kbd>
           {toolIcons[tool.id]}
           <span className="tool-label">{tool.label}</span>
         </button>

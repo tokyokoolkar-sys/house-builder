@@ -403,3 +403,7 @@ The user: "the UI is too crowded … we need something more like the arrow or no
   - A glass unit's thickness no longer moves the view through patterned glass (the distance behind does); it still deepens the tint, as before.
   - Square block glass without `glass.block` (v21 saves) gets the per-block lens too, on its square grid (lens.ts `lensBlockOf`), so old block glass looks like new.
   - WebGL can pull something close in front of the glass into it at its outline (a box 3 m in front: slivers about 25 px wide at 800 px); WebGPU tests the depth and does not.
+
+## Tool bar without key numbers (the user, 2026-12-18)
+
+- The small key numbers (1-9, 0, N, F, O, M) are no longer drawn on the tool buttons, so the bar reads cleaner. The keys still work; a button's tooltip still names its key ("Wall (2)"), and `aria-keyshortcuts` still carries it.
