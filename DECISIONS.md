@@ -404,6 +404,11 @@ The user: "the UI is too crowded … we need something more like the arrow or no
   - Square block glass without `glass.block` (v21 saves) gets the per-block lens too, on its square grid (lens.ts `lensBlockOf`), so old block glass looks like new.
   - WebGL can pull something close in front of the glass into it at its outline (a box 3 m in front: slivers about 25 px wide at 800 px); WebGPU tests the depth and does not.
 
+## Railings on curves (the user's report, 2026-12-18)
+
+- The user saw a curved balcony railing whose bars turned thick and crowded where it bends. Cause: every straight piece was laid out on its own, and a curve is stored as pieces of at most 10 cm, so each piece got a 5 cm post at both ends and no bars (a straight 1.5 m into a quarter circle of 2 m radius: 35 posts and 8 bars instead of 6 and 25). Glass on a curve showed no glass at all, and a picket fence became a solid wall of posts.
+- Fixed by laying a railing out along its whole line between corners (a turn over 10°; a curve's pieces turn 3° at most): SPEC v15 rule 7. Square corners draw exactly as before, so straight railings and fences do not change.
+
 ## Tool bar without key numbers (the user, 2026-12-18)
 
 - The small key numbers (1-9, 0, N, F, O, M) are no longer drawn on the tool buttons, so the bar reads cleaner. The keys still work; a button's tooltip still names its key ("Wall (2)"), and `aria-keyshortcuts` still carries it.
