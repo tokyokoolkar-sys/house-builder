@@ -1,6 +1,6 @@
 // v36 (SPEC v36 rule 11): a straight wall side's face in the world, so the card's handles and clicks speak face metres
 // (x along from the wall's start node, y up from its bottom), as phase A's engine does; v38 a curved one in pieces along
-// its line. Pure: plain numbers only.
+// its line, and a wrap's faces as one face in wrap metres. Pure: plain numbers only.
 import { bottomOf } from '../../../core/levels'
 import type { Side, Wall } from '../../../core/types'
 import { wallSides } from '../../../core/wallFaces'
