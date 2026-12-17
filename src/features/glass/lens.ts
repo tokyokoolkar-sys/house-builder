@@ -124,7 +124,7 @@ export const LENS_START = {
    * 15 cm at 6 m behind, at every distance (the in-block fade does not touch it). Tried on the Optical Glass House: 0.03
    * (9 cm) left the trees' outlines whole from the street; 0.05 and 0.08 (24 cm) both break them both ways, and in the
    * same light both look alike from 7 m and from 1.5 m at the stair (an earlier "0.08 is a dark jumble" was Bounced
-   * light's darker room, not the tilt). 0.05 is the merged value; 0.08 is the user's to choose
+   * light's darker room, not the tilt). The user chose 0.05 (2026-12-17)
    */
   tilt: 0.05,
   /** the in-block lens fades in from this many pixels per course (the tile's shorter side) ... */
