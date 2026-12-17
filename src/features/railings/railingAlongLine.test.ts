@@ -2,7 +2,9 @@
 // curved balcony the bars turned thick and crowded). A curve is stored as pieces of at most 10 cm, so laying out each
 // piece on its own put a 5 cm post at both ends of every piece and no bars between.
 import { describe, expect, it } from 'vitest'
-import type { RailingKind, Vec2 } from '../../core/types'
+import { GROUND_LEVEL_ID } from '../../core/constants'
+import { emptyDoc } from '../../core/doc'
+import type { FloorShape, RailingKind, Vec2 } from '../../core/types'
 import { polyline } from '../walls/arc'
 import {
   BAR_SIZE,
@@ -13,12 +15,14 @@ import {
   PICKET_GAP,
   PICKET_THICKNESS,
   PICKET_WIDTH,
+  POST_MAX_GAP,
   POST_SIZE,
   postStations,
   RAILING_CORNER_TURN,
   railingBoxes,
   type RailingBox,
 } from './railingGeometry'
+import { freeEdgeRailings } from './railingPlace'
 
 const TOP = 1
 /** A straight 1.5 m, then a quarter circle of radius 2 bending on from it without a kink, sampled as walls are. */
@@ -97,6 +101,27 @@ describe('a railing along a curve (laid out along the whole line)', () => {
     const boards = boxes.filter((b) => Math.abs(b.thickness - PICKET_THICKNESS) < 1e-9 && !b.shape)
     expect(boards).toHaveLength(bays * boardCount(span, PICKET_WIDTH, PICKET_GAP))
     expect(boards.every((b) => Math.abs(b.length - PICKET_WIDTH) < 1e-9)).toBe(true)
+  })
+})
+
+describe('a railing made by "Railing on free edges" round a curved platform', () => {
+  // A 4 m square platform 1.2 m up whose east edge bows out 1 m: the button's own path, as the user's balcony was made.
+  const nodes: Vec2[] = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }]
+  const floor = { id: 'f', levelId: GROUND_LEVEL_ID, nodes, bulges: [0, 1, 0, 0], finish: { kind: 'oak', color: 'chalk' }, height: 1.2, sideFinish: { kind: 'plaster', color: 'chalk' } } as FloorShape
+  const made = freeEdgeRailings({ ...emptyDoc(), floors: { f: floor } }, { kind: 'floor', id: 'f' }, () => 'new')
+
+  it('is one railing whose line holds the curve as many short pieces', () => {
+    expect(made).toHaveLength(1)
+    expect(made[0].nodes.length).toBeGreaterThan(20)
+  })
+
+  it('gets posts at most POST_MAX_GAP apart along its line and never crowded, curve included', () => {
+    const line = made[0].nodes
+    const places = postPlaces(line, railingBoxes({ ...made[0], height: TOP }))
+    const gaps = places.slice(1).map((s, i) => s - places[i])
+    // An end or corner post is drawn as halves clipped to the line, each centred a quarter post off the station.
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(POST_MAX_GAP + POST_SIZE / 2 + 1e-6)
+    expect(Math.min(...gaps)).toBeGreaterThan(0.45)
   })
 })
 
