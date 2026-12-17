@@ -161,7 +161,7 @@ describe('the face measured on a raised wall (item 5)', () => {
     const doc = addOpening(docWith({ w: [0, 0, 4, 0] }), 'o', 'w', 2, 'windowSmall')
     doc.walls.w.base = 0.6
     const w = doc.walls.w
-    const face = wallPatternFace(doc, w)
+    const face = wallPatternFace(doc, w, 'left', 0)
     expect(face.height).toBeCloseTo(wallTop(doc, w) - 0.6, 9)
     const [clear] = openingClears(doc, w)
     const [rect] = face.openings

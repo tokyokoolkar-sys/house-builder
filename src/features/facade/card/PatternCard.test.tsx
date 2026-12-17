@@ -87,7 +87,7 @@ describe('the pattern card (SPEC v36 rule 11)', () => {
 describe('the counts line (SPEC v36 rules 3 and 7)', () => {
   it("measures the face from the wall's bottom, with its openings", () => {
     const doc = addOpening(docWith({ w: [0, 0, 4, 0] }), 'o', 'w', 2, 'door')
-    const face = wallPatternFace(doc, doc.walls.w)
+    const face = wallPatternFace(doc, doc.walls.w, 'left', 0)
     expect(face.length).toBe(4)
     expect(face.height).toBeGreaterThan(2)
     const door = doc.openings.o

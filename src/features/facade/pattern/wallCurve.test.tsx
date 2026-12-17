@@ -20,7 +20,8 @@ import { FacadeLayer } from '../FacadeLayer'
 import { drawnCopies, wallFaceMatrix } from './patternDraw'
 import { part, pattern } from './patternTestKit'
 import { placeCopies } from './placeCopies'
-import { wallFaceBend } from './wallBend'
+import { wallBendFrame, wallFaceBend } from './wallBend'
+import { meshWrongWay } from './windingTestKit'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
 
@@ -120,7 +121,7 @@ describe('the face of a curved wall side (SPEC v38 rule 8)', () => {
   it('a straight wall’s face is v36’s whatever the side and gap', () => {
     const doc = docWith({ w: [0, 0, 4, 0] })
     addOpening(doc, 'o', 'w', 2, 'windowSmall')
-    expect(patternFaceOf(doc, doc.walls.w, 'right', 0.3)).toEqual(patternFaceOf(doc, doc.walls.w))
+    expect(patternFaceOf(doc, doc.walls.w, 'right', 0.3)).toEqual(patternFaceOf(doc, doc.walls.w, 'left', 0))
   })
 
   it('a concave line of FACE_RADIUS_MIN or less has no face: nothing drawn, no boxes, no bend', async () => {
@@ -140,6 +141,7 @@ describe('the face of a curved wall side (SPEC v38 rule 8)', () => {
 
 describe('a copy on a curved face stands flat on its line (SPEC v38 rules 1 and 8)', () => {
   it('copy-local (x, 0, gap) is the line’s point x along it; the frame is tangent there and keeps the straight frame’s hand', () => {
+    // As on a straight wall, a left face's mirror is its group's (wallBendFrame); each copy's own place keeps its hand.
     for (const bulge of [1, -0.8]) {
       for (const side of ['left', 'right'] as const) {
         const wall = curved(bulge, side).walls.w
@@ -148,7 +150,8 @@ describe('a copy on a curved face stands flat on its line (SPEC v38 rules 1 and 
         const end = arcLength(wall) * line.ratio
         const straight = wallFaceMatrix(docWith({ s: [0, 0, 4, 0] }).walls.s, side).determinant()
         for (const x of [0, 0.4, end / 2, end - 0.1, end]) {
-          const m = bend.place(x)
+          expect(bend.place(x).determinant()).toBeGreaterThan(0)
+          const m = wallBendFrame(side).clone().multiply(bend.place(x))
           const p = new Vector3(x, 0, GAP).applyMatrix4(m)
           expect(radiusAt(wall, { x: p.x, z: p.z })).toBeCloseTo(line.radius, 9)
           expect(Math.abs(angleAt(wall, { x: p.x, z: p.z })) * line.radius).toBeCloseTo(x, 9)
@@ -173,7 +176,7 @@ describe('a copy on a curved face stands flat on its line (SPEC v38 rules 1 and 
       const flat = wallFaceMatrix(docWith({ w: [0, 0, 4, 0] }).walls.w, side)
       for (const x of [0.3, 2, 3.7]) {
         const local = new Matrix4().makeTranslation(x, 1, GAP)
-        const a = bend.place(x).multiply(local).elements
+        const a = wallBendFrame(side).clone().multiply(bend.place(x)).multiply(local).elements
         const b = flat.clone().multiply(local).elements
         a.forEach((e, k) => expect(e).toBeCloseTo(b[k], 3))
       }
@@ -225,7 +228,7 @@ describe('drawing on a curved wall (SPEC v38 rule 9; right when B)', () => {
       addOpening(flat, 'd', 'w', (face.openings[0].x0 + face.openings[0].x1) / 2, 'door')
       flat.openings.d.width = face.openings[0].x1 - face.openings[0].x0
       flat.walls.w.facade = { left: layer({ atOpenings }) }
-      expect(patternFaceOf(flat, flat.walls.w).openings[0].x0).toBeCloseTo(face.openings[0].x0, 9)
+      expect(patternFaceOf(flat, flat.walls.w, 'left', GAP).openings[0].x0).toBeCloseTo(face.openings[0].x0, 9)
       const counts = async (d: HouseDoc) => {
         const rig = await drawn(d)
         if (atOpenings === 'cut') await until(() => patternMeshes(rig).some((m) => m.name.includes(':cut')))
@@ -236,6 +239,21 @@ describe('drawing on a curved wall (SPEC v38 rule 9; right when B)', () => {
       const [a, b] = [await counts(doc), await counts(flat)]
       expect(a).toEqual(b)
       if (atOpenings === 'cut') expect(a.cut).toBeGreaterThan(0)
+    }
+  })
+
+  it('v38 B review: every face, whole copies and cut pieces, turns its front to the viewer as three culls it', async () => {
+    for (const bulge of [0, 1, -1]) {
+      for (const side of ['left', 'right'] as const) {
+        const doc = curved(bulge, side, { atOpenings: 'cut' })
+        addOpening(doc, 'd', 'w', 2.2, 'door')
+        const rig = await drawn(doc)
+        await until(() => patternMeshes(rig).some((m) => m.name.includes(':cut')))
+        const meshes = patternMeshes(rig)
+        expect(meshes.some((m) => m.name.includes(':cut')), `bulge ${bulge} ${side}: cut pieces`).toBe(true)
+        for (const mesh of meshes) expect(meshWrongWay(mesh), `bulge ${bulge} ${side} ${mesh.name}`).toBe(0)
+        await rig.unmount()
+      }
     }
   })
 
@@ -366,6 +384,26 @@ describe('"Hard to build" on the inside of a curve (SPEC v38 rule 3)', () => {
     // A straight wall: nothing.
     const flat = docWith({ w: [0, 0, 4, 0] })
     expect(wallCurveHints(layer({ jointX: 0 }), flat.walls.w, 'right')).toEqual([])
+  })
+
+  it('v38 B review: the inside face counts as inside even standing on the centre line; a face too tight to carry a pattern says only that', () => {
+    // A 1 m chord bowing 0.5 m (radius 0.5 m) whose thickness lies all to its left: the right face is the centre line.
+    const doc = docWith({ w: [0, 0, 1, 0] })
+    Object.assign(doc.walls.w, { bulge: 0.5, thickness: 0.2, offset: 0.1 })
+    const flush = { ...layer({ jointX: 0 }), gap: 0 }
+    expect(faceLine(doc.walls.w, 'right', 0)!.ratio).toBeCloseTo(1, 12)
+    expect(wallCurveHints(flush, doc.walls.w, 'right')).toEqual([CURVE_HINT])
+    expect(wallCurveHints(flush, doc.walls.w, 'left')).toEqual([])
+    const tight = curved(2, 'right', { jointX: 0 })
+    tight.walls.w.thickness = 4.1
+    expect(wallCurveHints(tight.walls.w.facade!.right!, tight.walls.w, 'right')).toEqual([])
+  })
+
+  it('v38 B review: a screen’s bend is as tight as the drawing turns it, over the shorter segment', () => {
+    // A 3 m leg, then 0.3 m turning 9°: one stretch; the copies there turn over 0.3 m, a radius of 1.9 m (not 10.5 m).
+    const turn = (9 * Math.PI) / 180
+    const nodes = [{ x: 0, z: 0 }, { x: 3, z: 0 }, { x: 3 + 0.3 * Math.cos(turn), z: 0.3 * Math.sin(turn) }]
+    expect(screenCurveHints(cells({ cell: { w: 0.25, h: 0.25, d: 0.2, parts: [part()] }, jointX: 0.005 }), nodes)).toEqual([CURVE_HINT])
   })
 
   it('a screen says so where a stretch bends tightly; its square corners do not', () => {

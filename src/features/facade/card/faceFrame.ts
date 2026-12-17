@@ -3,8 +3,8 @@
 // its line. Pure: plain numbers only.
 import type { Side, Wall } from '../../../core/types'
 import { wallSides } from '../../../core/wallFaces'
-import { arcLength, leftNormalAt, pointAt } from '../../walls/arc'
-import { CURVE_PIECE, FACE_RADIUS_MIN, faceLine } from '../facadeGeometry'
+import { arcLength, arcOf, leftNormalAt, pointAt } from '../../walls/arc'
+import { FACE_RADIUS_MIN, faceLine, linePieces } from '../facadeGeometry'
 
 export interface FaceFrame {
   /** the face's start at its bottom, world metres */
@@ -31,9 +31,9 @@ export function faceFrame(wall: Pick<Wall, 'a' | 'b' | 'thickness' | 'offset'>, 
 }
 
 /**
- * v38 (SPEC v38 rule 10): a curved wall side's face as pieces for the card's handles and clicks, one per CURVE_PIECE
- * along its line (the face `gap` out, where the cells' backs stand), each flat on its chord, standing at world height
- * `bottom`. Face metres as the layout's (x along the line); none on a straight wall or a face with no length.
+ * v38 (SPEC v38 rule 10): a curved wall side's face as pieces for the card's handles and clicks, as many as the drawing's
+ * (linePieces) along its line (the face `gap` out, where the cells' backs stand), each flat on its chord, standing at
+ * world height `bottom`. Face metres as the layout's (x along the line); none on a straight wall or a face with no length.
  */
 export function curvedFacePieces(wall: Wall, side: Side, gap: number, bottom: number): FacePiece[] {
   const line = faceLine(wall, side, gap)
@@ -47,7 +47,7 @@ export function curvedFacePieces(wall: Wall, side: Side, gap: number, bottom: nu
     const n = leftNormalAt(wall, along)
     return { x: p.x + sign * n.x * reach, z: p.z + sign * n.z * reach }
   }
-  const count = Math.max(1, Math.ceil(end / CURVE_PIECE - 1e-9))
+  const count = linePieces(end, arcOf(wall)?.sweep ?? 0)
   return Array.from({ length: count }, (_, i) => {
     const [x0, x1] = [(end * i) / count, (end * (i + 1)) / count]
     const [p, q] = [at(x0), at(x1)]

@@ -64,7 +64,7 @@ const census = (rig: Rig) =>
 describe('a wall’s pattern layer, drawn (SPEC v36 rule 7)', () => {
   it('draws each part’s whole copies on the face, picked as that side’s facade', async () => {
     const doc = house()
-    const face = patternFaceOf(doc, doc.walls.w)
+    const face = patternFaceOf(doc, doc.walls.w, 'left', 0.05)
     const whole = placeCopies(doc.walls.w.facade!.left!.pattern!, face).filter((c) => !c.clipped).length
     const rig = await drawn(doc)
     const meshes = patternMeshes(rig).filter((m): m is InstancedMesh => m instanceof InstancedMesh)
@@ -132,7 +132,7 @@ describe('a wall’s pattern layer, drawn (SPEC v36 rule 7)', () => {
     useUI.setState({ cutaway: 'down' })
     const doc = house()
     const p = doc.walls.w.facade!.left!.pattern!
-    const face = patternFaceOf(doc, doc.walls.w)
+    const face = patternFaceOf(doc, doc.walls.w, 'left', 0.05)
     const under = drawnCopies(p, face, placeCopies(p, face), WALL_CUT_HEIGHT).filter((c) => !c.clipped).length
     const rig = await drawn(doc)
     const brick = patternMeshes(rig).find((m) => m.name === 'facade:w:left:part0') as InstancedMesh
@@ -153,7 +153,7 @@ describe('the walker meets a pattern layer (SPEC v36 rule 8)', () => {
     // Left of +x is −z: from the face at −0.075 out to −0.075 − (0.05 + 0.1 + 0.1).
     expect(boxes[0].corners[0].z).toBeCloseTo(-0.075, 9)
     expect(boxes[0].corners[3].z).toBeCloseTo(-0.325, 9)
-    expect([boxes[0].y0, boxes[0].y1]).toEqual([0, patternFaceOf(doc, doc.walls.w).height])
+    expect([boxes[0].y0, boxes[0].y1]).toEqual([0, patternFaceOf(doc, doc.walls.w, 'left', 0.05).height])
     expect(meetings(doc).blockers.length - meetings((() => {
       const bare = house()
       delete bare.walls.w.facade

@@ -64,16 +64,24 @@ export type FaceWall = Pick<Wall, 'a' | 'b' | 'bulge' | 'thickness' | 'offset'>
 export const FACE_RADIUS_MIN = 0.01
 
 /**
- * v38 (SPEC v38 rule 8): a curved wall side's line, its face moved out by `gap`: its radius, and that over the centre
- * line's (face metres per centre-line metre). Null on a straight wall. The left face is the outside of a curve bowing
- * left (positive bulge), the right face the inside, and the other way round.
+ * v38 (SPEC v38 rule 8): a curved wall side's line, its face moved out by `gap`: its radius, that over the centre
+ * line's (face metres per centre-line metre), and whether it is the inside of the curve. Null on a straight wall. The
+ * left face is the outside of a curve bowing left (positive bulge), the right face the inside, and the other way round.
  */
-export function faceLine(wall: FaceWall, side: Side, gap: number): { radius: number; ratio: number } | null {
+export function faceLine(wall: FaceWall, side: Side, gap: number): { radius: number; ratio: number; concave: boolean } | null {
   const arc = arcOf(wall)
   if (!arc) return null
-  const radius = arc.radius + Math.sign(arc.sweep) * SIGN[side] * (wallSides(wall)[side] + gap)
-  return { radius, ratio: radius / arc.radius }
+  const way = Math.sign(arc.sweep) * SIGN[side]
+  const radius = arc.radius + way * (wallSides(wall)[side] + gap)
+  return { radius, ratio: radius / arc.radius, concave: way < 0 }
 }
+
+/** v38 review: the widest turn one flat piece of a curved face's line spans (so a very tight line still bends). */
+export const CURVE_PIECE_TURN = Math.PI / 18
+
+/** How many flat pieces a curved face's line of `length` metres turning `sweep` radians is drawn and handled in. */
+export const linePieces = (length: number, sweep: number): number =>
+  Math.max(1, Math.ceil(length / CURVE_PIECE - 1e-9), Math.ceil(Math.abs(sweep) / CURVE_PIECE_TURN - 1e-9))
 
 /**
  * v36 (SPEC v36 rule 7): a wall side's face as a pattern covers it: its length, its height from its bottom to its top,
@@ -81,7 +89,7 @@ export function faceLine(wall: FaceWall, side: Side, gap: number): { radius: num
  * x runs along the side's line (the face `gap` out), so the length and the openings (swept along the centre line) are
  * scaled by the line's ratio; a line of FACE_RADIUS_MIN or less has no length. A straight wall's face is as in v36.
  */
-export function patternFaceOf(doc: HouseDoc, wall: Wall, side: Side = 'left', gap = 0): PatternFace {
+export function patternFaceOf(doc: HouseDoc, wall: Wall, side: Side, gap: number): PatternFace {
   const line = faceLine(wall, side, gap)
   const ratio = !line ? 1 : line.radius > FACE_RADIUS_MIN ? line.ratio : 0
   return {

@@ -1,6 +1,7 @@
 // v38 Part A (SPEC v38 rules 1, 2, 5, 6 and 7): a screen along a curve. Its line is cut into stretches only at bends over
 // RAILING_CORNER_TURN; on a bent stretch each copy stands flat on the line under its centre, along its tangent, so a
 // curve cuts no more copies than a straight line of the same length; copies cut at a stretch's end meet on the line.
+import { act } from 'react'
 import { BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../../core/constants'
@@ -16,6 +17,7 @@ import { presetNamed } from '../../facade/card/presets'
 import { mergePieces } from '../../facade/pattern/cutCopies'
 import { polylineBend } from '../../facade/pattern/faceBend'
 import { bentBoxes, boxRaycast } from '../../facade/pattern/patternDraw'
+import { meshWrongWay } from '../../facade/pattern/windingTestKit'
 import { polyline } from '../../walls/arc'
 import { mountScene } from '../../walls/testRig'
 import { RailingMeshes } from '../RailingMeshes'
@@ -185,6 +187,19 @@ describe('a screen along a curve, as drawn (SPEC v38 rule 5; Right when A)', () 
     const fromLeg = joint.clone().applyMatrix4(leg.place(crossing))
     expect(fromCurve.distanceTo(fromLeg)).toBeLessThan(1e-6)
     expect(Math.hypot(fromCurve.x - last.x, fromCurve.z - last.z)).toBeLessThan(1e-6)
+  })
+
+  it('v38 B review: every face of a screen, straight or bent, whole or cut, turns its front to the viewer', async () => {
+    for (const nodes of [STRAIGHT, BALCONY]) {
+      useHouse.getState().load(docOf(screen(nodes, 'Wave')))
+      const rig = await mountScene(<RailingMeshes />)
+      const isCut = (o: Mesh) => /^screen:s:\d+:cut/.test(o.name)
+      for (let i = 0; i < 100 && !rig.find((o): o is Mesh => o instanceof Mesh && isCut(o)).length; i++) await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+      const meshes = rig.find((o): o is Mesh => o instanceof Mesh && o.name.startsWith('screen:s:'))
+      expect(meshes.some(isCut)).toBe(true)
+      for (const mesh of meshes) expect(meshWrongWay(mesh), `${nodes.length} nodes ${mesh.name}`).toBe(0)
+      await rig.unmount()
+    }
   })
 
   it('draws one face of meshes for the whole curve, each copy where screenDraws places it', async () => {

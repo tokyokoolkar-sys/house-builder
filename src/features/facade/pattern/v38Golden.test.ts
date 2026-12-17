@@ -118,7 +118,7 @@ function wallFaces(name: string, doc: HouseDoc, out: Record<string, Digest>): vo
       for (const [label, make] of LAYERS) {
         const facade = make()
         const p = facade.pattern!
-        const face = patternFaceOf(doc, wall)
+        const face = patternFaceOf(doc, wall, side, facade.gap)
         if (face.height <= 0) continue
         const copies = drawnCopies(p, face, placeCopies(p, face))
         const { cut } = cutPlan(copies)
