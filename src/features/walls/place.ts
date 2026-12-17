@@ -6,6 +6,8 @@ import { keepInRepeats, onLot, splitWall, splitWallsAlong, wallsMeeting } from '
 import { pointKey, samePoint } from './planar'
 import { wallThickness } from '../../core/wallFaces'
 import { samePatterns } from '../../core/facadePattern'
+import { facadeLimits } from '../../core/openingShape'
+import { faceLength } from '../facade/wrap/stretch'
 
 export const ALREADY = 'A wall already stands here'
 const BLOCKED = "Walls can't cross a door or window"
@@ -140,6 +142,15 @@ export function healJoints(next: HouseDoc, points: readonly Vec2[]): void {
     // pattern must be the first's carried on past the joint.
     if (!samePatterns(first.facade, second.facade, length)) continue
     const joined: Wall = { ...first, b: second.b, bulge: joinedBulge(first, second) }
+    // v38 (SPEC v38 rule 12): a face a wrap runs back along has its `at` beside the wall's end node, which is now the
+    // second wall's: its `at` there (the first's less the second's face where they are not one wrap).
+    for (const side of ['left', 'right'] as const) {
+      const layer = joined.facade?.[side]
+      if (!layer?.wrap?.back) continue
+      const other = second.facade?.[side]?.wrap
+      const at = other?.id === layer.wrap.id ? other.at : layer.wrap.at - faceLength(second, side, facadeLimits(layer).gap)
+      joined.facade = { ...joined.facade, [side]: { ...layer, wrap: { ...layer.wrap, at } } }
+    }
     delete next.walls[second.id]
     next.walls[first.id] = joined
     // A repeat that held the joined-in wall keeps the whole wall now (SPEC v13 rule 15).

@@ -158,6 +158,18 @@ describe('re-forming (SPEC v38 rules 17 and 19)', () => {
     expect(after['v:left']).toEqual(before['v:left'])
   })
 
+  it('two halves of a wall the wrap runs back along heal into one, every copy kept (C3 review)', () => {
+    // v drawn first: the wrap runs back along f and s, right side.
+    load(wrapped(docWith({ f: [0, 0, 2, 0], s: [2, 0, 4, 0], v: [0, 0, 0, 3] }), 'v', 'left'))
+    expect(doc().walls.s.facade!.right!.wrap!.back).toBe(true)
+    const before = windows(doc())
+    commit((d) => healJoints(d, [{ x: 2, z: 0 }]))
+    expect(doc().walls.s).toBeUndefined()
+    const after = windows(doc())
+    expect(after['v:left']).toEqual(before['v:left'])
+    expect(after['f:right']).toEqual([before['s:right'][0], before['s:right'][1], before['f:right'][2]])
+  })
+
   it('a load works out every at again, kept where most faces stand', () => {
     const house = wrapped(docWith(BOX), 'w1', 'left')
     const good = structuredClone(wrapsOf(house))
