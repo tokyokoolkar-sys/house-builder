@@ -2,7 +2,7 @@
 // shown rectangle (the band within the face), runs broken at each opening's clear span that reaches into it, as the
 // old kinds' layers break at the openings they skip. Pure: no React, no three. Face metres, as placeCopies'.
 import type { FacadePattern } from '../../../core/types'
-import { clearOf, regionOf, type FaceRect, type PatternFace } from './drivers'
+import { clearOf, faceRect, regionOf, type FaceRect, type PatternFace } from './drivers'
 import type { Copy } from './placeCopies'
 
 /** An outer box on the face: its rectangle, and its depth out of the face (metres). */
@@ -19,7 +19,8 @@ const EPS = 1e-9
 /** The band within the face (the whole face without one); null when they do not meet. */
 export function shownRect(pattern: FacadePattern, face: PatternFace): FaceRect | null {
   const region = regionOf(pattern.band ? { ...face, band: pattern.band } : face)
-  const shown = { x0: Math.max(region.x0, 0), y0: Math.max(region.y0, 0), x1: Math.min(region.x1, face.length), y1: Math.min(region.y1, face.height) }
+  const whole = faceRect(face)
+  const shown = { x0: Math.max(region.x0, whole.x0), y0: Math.max(region.y0, 0), x1: Math.min(region.x1, whole.x1), y1: Math.min(region.y1, face.height) }
   return shown.x1 - shown.x0 > EPS && shown.y1 - shown.y0 > EPS ? shown : null
 }
 

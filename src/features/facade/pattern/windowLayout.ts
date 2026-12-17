@@ -5,7 +5,7 @@
 import { Matrix4, Vector3 } from 'three'
 import { PATTERN_COPIES_MAX, PATTERN_CUT_MAX } from '../../../core/constants'
 import type { FacadePattern } from '../../../core/types'
-import type { PatternFace } from './drivers'
+import { faceRect, type PatternFace } from './drivers'
 import { partMatrix } from './partGeometry'
 import { drawnCopies } from './patternDraw'
 import { placeCopies, type Copy } from './placeCopies'
@@ -14,15 +14,18 @@ import { placeCopies, type Copy } from './placeCopies'
 export interface FaceWindow {
   x0: number
   x1: number
+  /** v38 (SPEC v38 rule 13): the stretch's own top, face metres up (a wrap's lower wall); the face's when left out */
+  y1?: number
 }
 
 /**
  * The pattern as a window of its face judges it: its band (the whole face without one) narrowed to the window, so the
  * copies, the cut region and the outer boxes are those of that stretch. Only the judging: the layout is the pattern's.
  */
-export function windowed(pattern: FacadePattern, face: { length: number; height: number }, window: FaceWindow): FacadePattern {
-  const band = pattern.band ?? { x0: 0, x1: face.length, y0: 0, y1: face.height }
-  return { ...pattern, band: { ...band, x0: Math.max(band.x0, window.x0), x1: Math.min(band.x1, window.x1) } }
+export function windowed(pattern: FacadePattern, face: PatternFace, window: FaceWindow): FacadePattern {
+  const band = pattern.band ?? faceRect(face)
+  const y1 = window.y1 === undefined ? band.y1 : Math.min(band.y1, window.y1)
+  return { ...pattern, band: { x0: Math.max(band.x0, window.x0), x1: Math.min(band.x1, window.x1), y0: band.y0, y1 } }
 }
 
 /** Layouts kept by value: a few faces, each laid out once however many windows, walker boxes and cards read it. */

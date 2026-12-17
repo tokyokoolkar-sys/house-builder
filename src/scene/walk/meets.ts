@@ -23,7 +23,7 @@ import { RAIL_WIDTH, stairRuns, voidRuns, type Run } from '../../features/voids/
 import { isMounted } from '../../features/furniture/furnitureKinds'
 import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
 import { trunkSize } from '../../features/furniture/plants'
-import { facadeWalkerBoxes } from '../../features/facade/facadeGeometry'
+import { layerWalkerBoxes } from '../../features/facade/wrap/wrapWalker'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms, type OpenEnd } from '../../features/walls/footprint'
 import { cornerPairs } from '../../features/openings/corner'
@@ -482,7 +482,7 @@ function facadeBlockers(view: HouseDoc): Solid[] {
     if (isHidden(view, 'wall', wall)) continue
     const base = levelBase(view, wall.levelId)
     for (const side of ['left', 'right'] as const) {
-      for (const box of facadeWalkerBoxes(view, wall, side)) blockers.push(solid(box.corners, base + box.y0, base + box.y1))
+      for (const box of layerWalkerBoxes(view, wall, side)) blockers.push(solid(box.corners, base + box.y0, base + box.y1))
     }
   }
   return blockers

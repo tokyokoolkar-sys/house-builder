@@ -98,6 +98,10 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
             if (!wall) break
             const wallId = copyId(id)
             const copy: Wall = { ...structuredClone(wall), id: wallId, a: moved(wall.a, step), b: moved(wall.b, step) }
+            // v38 (SPEC v38 rule 17): each cell's copies of a wrap's faces are a wrap of their own, laid out as the original.
+            for (const layer of Object.values(copy.facade ?? {})) {
+              if (layer.wrap) layer.wrap = { ...layer.wrap, id: copyId(layer.wrap.id) }
+            }
             if (step.y !== 0) {
               // Up (v13): the copy stands higher, or is left out like a door that does not fit.
               const base = raisedWallBase(doc, wall, carried.get(id) ?? [], step.y)
