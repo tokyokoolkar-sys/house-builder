@@ -116,5 +116,7 @@ export function facadeLimits(f: Facade): Facade {
   // v36: a pattern's own numbers too; only a pattern layer has one.
   if (f.kind === 'pattern') kept.pattern = patternLimits(f.pattern ?? defaultPattern())
   else delete kept.pattern
+  // v38: only a pattern layer can be one face of a wrap.
+  if (f.kind !== 'pattern') delete kept.wrap
   return kept
 }

@@ -242,6 +242,19 @@ export interface Facade {
   overOpenings?: true
   /** v36 (save v22, SPEC v36 rule 2): the cell, layout and rules; present exactly when kind is 'pattern' */
   pattern?: FacadePattern
+  /** v38 (save v23, SPEC v38 rule 12): a wall face's place in a wrap round corners; only on a wall's pattern layer */
+  wrap?: FacadeWrap
+}
+/**
+ * v38 (save v23, SPEC v38 rule 12): one face of a wrap. Every face of a wrap holds the same layer (rule 20) and its
+ * own `at` and `back`: `at` is the wrap's face metres at the point of this face's line beside the wall's start node
+ * (its end node when `back`), and `back` says the wrap runs b → a along this wall.
+ */
+export interface FacadeWrap {
+  /** shared by every face of the wrap, 1..64 characters */
+  id: string
+  at: number
+  back: boolean
 }
 /**
  * v36 (save v22, SPEC v36 rule 2): a cell repeated over a face by a layout, each copy changed by the rules. Lengths in
@@ -687,7 +700,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 22 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens
+  version: 23 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

@@ -92,8 +92,8 @@ const readPattern = (value: Raw): FacadePattern | undefined => read(value).walls
 
 describe('pattern facades in the save (SPEC v36 rule 4, save v22)', () => {
   it('a new house is version 22', () => {
-    expect(emptyDoc().version).toBe(22)
-    expect(raw(house()).version).toBe(22)
+    expect(emptyDoc().version).toBe(23)
+    expect(raw(house()).version).toBe(23)
   })
 
   it('round-trips every part kind, material, rule property, ease and driver kind, and a screen', () => {
@@ -219,7 +219,7 @@ describe('the reference houses and the old saves', () => {
   const houses = referenceHouses()
 
   it.each(Object.keys(houses))('%s is version 22', (name) => {
-    expect(raw(houses[name]).version).toBe(22)
+    expect(raw(houses[name]).version).toBe(23)
   })
 
   // Neither a version 19 save (no glazing, no going), a version 20 one (no unit) nor a version 21 one (no pattern, no

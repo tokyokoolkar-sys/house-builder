@@ -168,6 +168,7 @@ import type {
   Void,
   Wall,
   WallFinish,
+  FacadeWrap,
 } from './types'
 import { useUI } from './ui'
 import { assertNoVirtual } from './virtual'
@@ -545,6 +546,15 @@ function facade(value: unknown, path: string, version: number): Facade | undefin
   return facadeLimits(read)
 }
 
+/** v38 (save v23): a wrap's id (1..64 characters), a finite `at` and a boolean `back`; undefined for anything else. */
+function wrapOf(value: unknown): FacadeWrap | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const { id, at, back } = value as Record<string, unknown>
+  if (typeof id !== 'string' || id.length < 1 || id.length > 64) return undefined
+  if (typeof at !== 'number' || !Number.isFinite(at) || typeof back !== 'boolean') return undefined
+  return { id, at, back }
+}
+
 function wall(f: Fields, id: string, path: string, context: Context): Wall {
   const read: Wall = {
     id,
@@ -573,7 +583,10 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     for (const s of SIDES) {
       if (layers[s] === undefined) continue
       const layer = facade(layers[s], `${path}.facade.${s}`, context.version)
-      if (layer) facades[s] = layer
+      if (!layer) continue
+      // v38 (save v23, SPEC v38 rule 12): a pattern face's place in a wrap; one that does not read drops the wrap only.
+      const wrap = context.version >= 23 && layer.kind === 'pattern' ? wrapOf(object(layers[s], `${path}.facade.${s}`).wrap) : undefined
+      facades[s] = wrap ? { ...layer, wrap } : layer
     }
     if (Object.keys(facades).length) read.facade = facades
   }
@@ -1362,9 +1375,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 19 &&
     version !== 20 &&
     version !== 21 &&
-    version !== 22
+    version !== 22 &&
+    version !== 23
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 or 22')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22 or 23')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1417,8 +1431,8 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    // v36 (save v22): pattern facades and screens.
-    version: 22,
+    // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners.
+    version: 23,
     levels: docLevels,
     site: savedSite,
     walls,
