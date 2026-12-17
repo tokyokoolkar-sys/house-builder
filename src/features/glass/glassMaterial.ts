@@ -7,6 +7,8 @@ import { isThin, paneCount, paneOpacity, thickestPane } from './glassUnit'
 import { GLASS_TINT_COLOR, GLASS_TINT_OPACITY } from './tints'
 import { blockKey, blockTexture, PATTERN_STRENGTH, PATTERN_THICKNESS, patternTexture, patternTextureCount, type DrawnPattern } from './patterns'
 import { PANE_PASS, PANE_TRACED, unitDataOf, type PaneKind } from '../../scene/gi/glass/unitData'
+import { markLens } from './lens'
+import { lensBeforeCompile } from './lensGL'
 
 /** at most this rough, unpatterned glass stays on the clear path (SPEC v21 rule R3) */
 export const CLEAR_ROUGHNESS_MAX = 0.3
@@ -133,6 +135,10 @@ function makeGlass(glass: Glass, layering: Layering | null): MeshPhysicalMateria
     const strength = PATTERN_STRENGTH[glass.pattern]
     material.normalScale.set(strength, strength)
   }
+  // Glass lens (SPEC "Glass lens" rules 1, 8): the backdrop is read where the exit ray reaches the distance behind.
+  // WebGPU reads the mark (lensGPU.ts); WebGL compiles the lens in (lensGL.ts). The glass's key above is unchanged.
+  markLens(material, glass)
+  material.onBeforeCompile = lensBeforeCompile
   return material
 }
 

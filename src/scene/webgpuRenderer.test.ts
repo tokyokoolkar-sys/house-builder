@@ -11,6 +11,9 @@ vi.mock('three/webgpu', () => ({
     }
   },
 }))
+// The glass lens's classes extend three's node classes, which the mock above leaves out (lensGPU.test.ts tests them).
+const lens = vi.hoisted(() => ({ installLens: vi.fn() }))
+vi.mock('../features/glass/lensGPU', () => lens)
 
 import { createWebGPURenderer, webglFallbackUrl } from './webgpuRenderer'
 
@@ -66,6 +69,9 @@ describe('createWebGPURenderer', () => {
     const renderer = await createWebGPURenderer({} as HTMLCanvasElement, false, reload)
     expect(renderer).toBeTruthy()
     expect(reload).not.toHaveBeenCalled()
+    // Glass lens: the lens's class goes into a started renderer's library, and only then.
+    expect(lens.installLens).toHaveBeenCalledWith(renderer)
+    expect(lens.installLens).toHaveBeenCalledTimes(1)
     start.mode = 'reject'
   })
 })

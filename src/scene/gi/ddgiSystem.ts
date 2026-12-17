@@ -79,6 +79,7 @@ import {
   type VolumeUniforms,
 } from './ddgiKernels'
 import { DDGIVolume } from './DDGIVolume'
+import { copyLens } from '../../features/glass/lens'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
 import { giMeshes, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
@@ -1883,6 +1884,8 @@ export class DDGISystem implements GlassHost {
       if (!copy) {
         copy = material.clone()
         ;(copy as unknown as Record<string, unknown>)[PROBE_MARK] = this.volume.uuid
+        // Glass lens: clone() leaves the lens marks out; without them the copy would compile another shader.
+        copyLens(material, copy)
         marked.set(material, copy)
       }
       return copy
