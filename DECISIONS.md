@@ -502,3 +502,31 @@ v39, curved voids:
   2. **Arrival:** no frame over **50 ms** from the first map's arrival to 2 s after the last, with all 21 arriving at once and with 21 picks one a second, on WebGPU and WebGL, Bounced light On and Off.
   3. **Pipelines:** **zero** WebGPU pipeline or validation errors over 20 undelayed loads with the textures preassigned, and over switches with the textures shown (New and Classic, Bounced light Off and On, Photo textures Off and On).
   4. **Failure:** `leather_red_02` keeps its drawn finish with one warning and nothing else fails; the real cross-origin run decodes with no CORS error.
+- **Results (2026-12-18).** Headless Chrome on this machine (RTX 3060), frame cap off; the house is v15 with every wall side its own colour (37 finish materials). Scripts in the session scratchpad (`v40/trial.mjs`).
+  1. **Memory: measured; 21 is over the line, so a cap is needed.** Chrome's GPU process, dedicated memory, above an empty-catalog base of 274 MB (WebGPU) and 227 MB (WebGL):
+
+     | Textures | WebGPU | WebGL |
+     |---|---|---|
+     | 5 | +55 MB | +60 MB |
+     | 10 | +115 MB | +125 MB |
+     | 21 | +289 MB | +295 MB |
+     | all removed | 276 MB (99 % back) | 227 MB (100 % back) |
+     | one texture on 1 surface | +19 MB | +12 MB |
+     | the same texture on 4 surfaces at other scales and turns | +51 MB | +12 MB |
+
+     About 14 MB a texture against 16.8 MB by arithmetic. On WebGPU each scale or turn of a texture is its own GPU copy (about 11 MB more each), as `photo.ts` says; WebGL shares one. **Proposed cap: 16 textures a house** (about 225 MB at 14 MB each), with the same picture at another scale or turn sharing one GPU copy on WebGPU too (scale and turn applied in the material, not by a second Texture). If that sharing proves hard, each scale or turn counts toward the 16.
+  2. **Arrival: fails all at once, passes one material per frame.**
+     - **All at once, after the page settled:** WebGPU 37 ms, WebGPU with Bounced light one 177 ms frame, WebGL one 89 ms frame.
+     - **One material's maps per frame:** WebGPU 6 ms, with Bounced light 30 ms, WebGL 9 ms, and all 21 are shown within 70–300 ms. **The build paces arrivals one material per frame.**
+     - **During a saved house's load:** the load already has frames of 260–990 ms with no textures (pipeline compiles, Bounced light's first build); with 21 textures the longest frame is no longer, and 0–2 more frames go over 50 ms.
+     - **21 picks one a second:** arrivals stay under 50 ms everywhere (worst 49 ms, WebGPU with Bounced light). The pick itself (a rebuild, as picking a kind is) costs 11 ms on WebGPU and 88 ms on WebGL. With Bounced light, **the first pick of a page costs one 1.25 s frame**: the one-time compile of the new shader variant (colour, normal and roughness maps). Bounced light's BVH is not rebuilt (still 1 build). Later picks cost 65–150 ms.
+  3. **Pipelines: pass.** Zero WebGPU pipeline or validation messages over 20 undelayed loads with 21 textures preassigned (10 with Bounced light), and over the switch sequence (Classic, New, Bounced light on/off/on, Photo textures on/off, Classic, New). After it, all 21 textures are back in their slots. Switch frames match the same sequence with no textures: 161–281 ms with none against 181–293 ms with them.
+  4. **Failure and real download: pass.** `leather_red_02` keeps its drawn finish with one warning, and nothing else fails. From `dl.polyhaven.org` itself, all 21 arrive with no CORS error, 1.6–3.1 s each including decode.
+- **Catalog facts found on the way:**
+  - **Complete sets:** 871 of 877 textures have all three 1k JPGs. The six without a 1k colour map offer named colour variants instead, with names that differ (`coll1`, `col_01`, `col_1`, `page`, `diff_png`): `book_pattern`, `church_bricks_02`, `fabric_pattern_05`, `fabric_pattern_07`, `leather_red_02`, `leather_red_03`.
+  - **Download size:** median 2.1 MB, 95th percentile 3.0 MB, largest 5.4 MB.
+  - **Correction:** only 28 textures are truly not square (sides more than 1 % apart), not 128. The earlier count compared float sizes exactly.
+  - **Normal tilt:** the mean tilt of the 21 normal maps is under 3° for 14 of them, but `factory_wall` is 22°, `snow_02` 13°, and `sandstone_cracks`, `cobblestone_floor_04`, `aerial_asphalt_01` and `plywood` are 4–7°. v31 re-centred its maps offline; catalog maps arrive at run time.
+  - **Thumbnails:** they are lit renders, 33–89 % as bright as the flat colour map, so they cannot give a texture's mean colour. The snapshot needs each colour map's own mean.
+  - **UVs:** in metres on every surface kind the 14 reference houses draw (UV-to-world ratio 0.8–1.08). Furniture and shapes are not in those houses and are unchecked.
+- **Not measured:** another GPU or a phone; 512 px maps (by arithmetic a quarter of the memory); a real network slower than this one; Classic fetching nothing (the trial skips fetching in Classic by construction, so the build needs its own test).
