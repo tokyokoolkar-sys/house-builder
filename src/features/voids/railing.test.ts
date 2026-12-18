@@ -155,7 +155,7 @@ describe('voidRuns', () => {
       railingFinish: { kind: 'metal', color: '#6e757d' },
     }
     doc.voids.b = thin
-    const onLine = (z: number) => (run: [{ z: number }, { z: number }]) => run[0].z === z && run[1].z === z
+    const onLine = (z: number) => (run: Run) => run[0].z === z && run[1].z === z
     expect(edges(doc, thin).some(onLine(1))).toBe(false)
     expect(edges(doc, thin).some(onLine(1.1))).toBe(true)
     expect(edges(doc, doc.voids.a).some(onLine(1))).toBe(false)
