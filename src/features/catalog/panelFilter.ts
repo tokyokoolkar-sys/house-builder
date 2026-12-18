@@ -36,8 +36,12 @@ export function chipsFor(entries: readonly CatalogEntry[], usedIds: readonly str
 
 const OWN: Partial<Record<FinishFamily, string>> = { wall: 'wall', floor: 'floor', roof: 'roofing' }
 
-/** The chip the panel opens on for a part of this family: its own category when the list has it, else All. */
-export function openingChip(family: FinishFamily, chips: readonly Chip[]): string {
+/**
+ * The chip the panel opens on for a part of this family: its own category when the list has it, else All. v41: for the
+ * brush (no family), "Used in this house" when the house uses any, else All.
+ */
+export function openingChip(family: FinishFamily | null, chips: readonly Chip[]): string {
+  if (family === null) return chips.some((chip) => chip.key === USED) ? USED : ALL
   const own = OWN[family]
   return own && chips.some((chip) => chip.key === own) ? own : ALL
 }

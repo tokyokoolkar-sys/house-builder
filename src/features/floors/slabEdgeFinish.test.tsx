@@ -118,7 +118,7 @@ describe('the brush', () => {
   })
 
   it('sets an unset edge even with the finish the first piece already shows, so the other pieces follow', () => {
-    paintStroke([edge('l1', -2), edge('l1', 2)], { family: 'wall', ...BRICK, colourOnly: false })
+    paintStroke([edge('l1', -2), edge('l1', 2)], { family: 'wall', kind: BRICK.kind, color: BRICK.color, colourOnly: false })
     expect(level('l1').slabEdge).toEqual(BRICK)
   })
 
