@@ -9,6 +9,7 @@ import { FAR, START_POSITION } from './cameraView'
 import { Diorama, FloatShadow } from './Diorama'
 import { Effects } from './Effects'
 import { GIMount } from './gi/GIMount'
+import { CatalogHost } from '../features/catalog/CatalogHost'
 import { Grid } from './Grid'
 import { GroupLayer } from './GroupLayer'
 import { PlacingLayer } from './PlacingLayer'
@@ -86,6 +87,7 @@ export function Scene() {
       <EditingLayers />
       <ViewLock />
       <PointerTracker content={content} />
+      <CatalogHost />
       <TouchGuard />
       {meterRequested() ? <Meter /> : null}
       {/* postprocessing is WebGL only: the trial draws its effects with three's node passes. */}

@@ -1,6 +1,8 @@
 // The WebGPU renderer (ROADMAP B4), the default where the browser has a WebGPU adapter (renderer.ts). Loaded only then,
 // so the WebGL page never fetches three's WebGPU build.
 import { WebGPURenderer } from 'three/webgpu'
+import { CATALOG_NODES } from '../features/catalog/catalogNodes'
+import { setCatalogNodes } from '../features/catalog/nodeSlots'
 import { installLens } from '../features/glass/lensGPU'
 import { setPreparing } from './preparing'
 
@@ -45,6 +47,8 @@ export async function createWebGPURenderer(
     // Glass lens (SPEC "Glass lens"): the lens's physical class in the node library, before Bounced light can take
     // the library's classes as the ones to restore.
     installLens(renderer)
+    // v40: the catalog textures' shared nodes, for materials.ts (kept out of the main bundle with three's WebGPU build).
+    setCatalogNodes(CATALOG_NODES)
     return renderer
   }
   console.warn('WebGPU could not start; reloading with WebGL', failure)

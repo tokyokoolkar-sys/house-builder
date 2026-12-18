@@ -81,6 +81,7 @@ import {
 import { DDGIVolume } from './DDGIVolume'
 import { copyLens } from '../../features/glass/lens'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
+import { copyNodeSlots } from '../../features/catalog/nodeSlots'
 import { giMeshes, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 import { noLayers, unitDataOf, type BVHView, type GlassClient, type GlassHost, type GlassViews, type TextureLayers } from './glass/contract'
@@ -1055,6 +1056,8 @@ const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? 
 export function probeMarkedCopy(material: Material, volume: string): Material {
   const copy = material.clone()
   copyLens(material, copy)
+  // v40: a catalog texture's node slots, which clone() leaves out (nodeSlots.ts), before the probe mark too.
+  copyNodeSlots(material, copy)
   ;(copy as unknown as Record<string, unknown>)[PROBE_MARK] = volume
   return copy
 }
@@ -1220,9 +1223,12 @@ export class DDGISystem implements GlassHost {
   private compileRun: Promise<void> | null = null
   /** dispose once the switch back to v28 is done (see disposeOnceOff) */
   private disposeWhenOff = false
-  private proxies: { v28: Scene; probes: Scene } | null = null
+  private proxies: { v28: Scene; probes: Scene; shapes?: Scene } | null = null
   private compileTarget: RenderTarget | null = null
   private copies: { meshes: Object3D[]; materials: Material[] } | null = null
+  /** v40: compileShapes' copies, freed with the compile ahead's; and the shapes they were made for since turning on */
+  private shapeCopies: { meshes: Object3D[]; materials: Material[] } = { meshes: [], materials: [] }
+  private shapeKeys = new Set<string>()
   /** v35: the traced glass, called at fixed points (GlassClient in glass/contract.ts) */
   private glass: GlassClient | null = null
   /** v35: traced glass wanted: rebuilds include the glass proxy, the shading buffer and the glass records */
@@ -1382,6 +1388,40 @@ export class DDGISystem implements GlassHost {
     if (!camera || typeof renderer.compileAsync !== 'function' || this.disposed) return
     this.ensureCompileTarget()
     await this.compileThrough(renderer as CompilingRenderer, root, framingCamera(camera, this.sources.content()), proxy, this.sceneLights())
+  }
+
+  /**
+   * v40 (SPEC v40 rule 7): compiles ahead, while on, the probe shaders of materials not drawn yet. `root` holds copies of
+   * real meshes, placed where those are, each wearing the material it is about to wear and keyed by `userData.shapeKey`;
+   * each material is probe-marked as followMaterials will mark it, and the whole goes through the compile ahead's path.
+   * A key already compiled since turning on is skipped. The copies stay until turned off, as the compile ahead's do.
+   */
+  async compileShapes(root: Group): Promise<void> {
+    if (this.phase !== 'on' || this.disposed) return
+    await this.runCompile(async () => {
+      if (this.phase !== 'on' || this.disposed) return
+      const group = new Group()
+      group.matrixWorldAutoUpdate = false
+      const mark = (material: Material) => {
+        if (!takesProbes(material)) return material
+        const copy = probeMarkedCopy(material, this.volume.uuid)
+        this.shapeCopies.materials.push(copy)
+        return copy
+      }
+      for (const child of [...root.children]) {
+        const mesh = child as Mesh
+        const key = String(mesh.userData.shapeKey)
+        if (this.shapeKeys.has(key)) continue
+        this.shapeKeys.add(key)
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(mark) : mark(mesh.material)
+        group.children.push(mesh)
+        this.shapeCopies.meshes.push(mesh)
+      }
+      if (group.children.length === 0) return
+      this.proxies ??= { v28: new Scene(), probes: new Scene() }
+      this.proxies.shapes ??= new Scene()
+      await this.compileInto(group, this.proxies.shapes)
+    })
   }
 
   /** The house, the camera and the input state to follow from now on (a remount hands its own). */
@@ -1942,6 +1982,10 @@ export class DDGISystem implements GlassHost {
 
   /** The compile's copies: freeing them lets three free what it made for them. */
   private releaseCopies() {
+    for (const mesh of this.shapeCopies.meshes) refreshMesh(mesh)
+    for (const material of this.shapeCopies.materials) material.dispose()
+    this.shapeCopies = { meshes: [], materials: [] }
+    this.shapeKeys.clear()
     if (!this.copies) return
     for (const mesh of this.copies.meshes) refreshMesh(mesh)
     for (const material of this.copies.materials) material.dispose()

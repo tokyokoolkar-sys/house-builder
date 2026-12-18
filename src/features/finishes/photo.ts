@@ -128,7 +128,7 @@ function texture(image: ImageBitmap, repeat: number, colorSpace: string): Textur
  * then uploads the bitmap a second time. Here only this Texture's own version is set (to the first's, above 0, so
  * either renderer treats it as ready rather than binding a placeholder); the source's version is left alone.
  */
-function share(first: Texture, repeat: number): Texture {
+export function share(first: Texture, repeat: number): Texture {
   const t = new Texture()
   t.source = first.source
   t.mapping = first.mapping
