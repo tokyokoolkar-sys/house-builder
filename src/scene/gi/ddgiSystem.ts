@@ -1394,7 +1394,8 @@ export class DDGISystem implements GlassHost {
    * v40 (SPEC v40 rule 7): compiles ahead, while on, the probe shaders of materials not drawn yet. `root` holds copies of
    * real meshes, placed where those are, each wearing the material it is about to wear and keyed by `userData.shapeKey`;
    * each material is probe-marked as followMaterials will mark it, and the whole goes through the compile ahead's path.
-   * A key already compiled since turning on is skipped. The copies stay until turned off, as the compile ahead's do.
+   * A key already compiled since turning on is skipped; a key counts as compiled once its compile has ended. The copies
+   * stay until turned off, as the compile ahead's do.
    */
   async compileShapes(root: Group): Promise<void> {
     if (this.phase !== 'on' || this.disposed) return
@@ -1408,11 +1409,12 @@ export class DDGISystem implements GlassHost {
         this.shapeCopies.materials.push(copy)
         return copy
       }
+      const keys = new Set<string>()
       for (const child of [...root.children]) {
         const mesh = child as Mesh
         const key = String(mesh.userData.shapeKey)
-        if (this.shapeKeys.has(key)) continue
-        this.shapeKeys.add(key)
+        if (this.shapeKeys.has(key) || keys.has(key)) continue
+        keys.add(key)
         mesh.material = Array.isArray(mesh.material) ? mesh.material.map(mark) : mark(mesh.material)
         group.children.push(mesh)
         this.shapeCopies.meshes.push(mesh)
@@ -1421,6 +1423,8 @@ export class DDGISystem implements GlassHost {
       this.proxies ??= { v28: new Scene(), probes: new Scene() }
       this.proxies.shapes ??= new Scene()
       await this.compileInto(group, this.proxies.shapes)
+      // Turned off or disposed meanwhile: the keys went with the copies (releaseCopies), and stay gone.
+      if (this.phase === 'on' && !this.disposed) for (const key of keys) this.shapeKeys.add(key)
     })
   }
 

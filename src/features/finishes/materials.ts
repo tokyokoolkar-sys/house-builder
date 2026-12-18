@@ -7,7 +7,7 @@ import { currentPhoto, usePhotoStore } from '../../core/photo'
 import type { CatalogTexture, Finish } from '../../core/types'
 import { rendererChoice } from '../../scene/renderer'
 import { catalogEntry, type CatalogEntry } from '../catalog/catalogList'
-import { catalogDrawn, catalogFailed, catalogMaps, catalogStandIns, onCatalogChange, onCatalogRelease, watchCatalog, type CatalogMaps } from '../catalog/catalogMaps'
+import { catalogDrawn, catalogFailed, catalogMaps, catalogReady, catalogStandIns, onCatalogChange, onCatalogRelease, watchCatalog, type CatalogMaps } from '../catalog/catalogMaps'
 import { textureRepeat } from '../catalog/catalogRules'
 import { catalogNodes, NODE_SLOTS, UV_KEYS } from '../catalog/nodeSlots'
 import { newSurface } from './newLook'
@@ -59,8 +59,10 @@ interface Variant {
   plain: boolean
   /** plain, tinted, or with its own roughness and metalness: New leaves those as they are */
   keepsSurface: boolean
-  /** v40: drawn tinted (an invalid edit), so never textured (catalogShapeCopies) */
+  /** v40: drawn tinted (an invalid edit), so never textured (catalogShapeCopy) */
   tinted: boolean
+  /** v40: drawn glowing (selected): takes a texture already here at once (paintCatalog) */
+  glow: boolean
   classic: { roughness: number; metalness: number; normalScale: Vector2 }
   /**
    * v31: a patterned, untinted material of a kind with photo maps. What it is drawn with without them (its drawn map
@@ -271,6 +273,13 @@ function paintCatalog(variant: Variant): void {
     return
   }
   if (catalog.shown === 'kind') {
+    // Its shaders compiled ahead first, where that is needed (catalogWarm.ts); the kind meanwhile, and the download
+    // (its arrival comes back here and waits too). Not for a selected part whose texture is already here: selecting a
+    // textured part shows its texture at once (its shader then builds as any selection's does).
+    if (!(variant.glow && catalogReady(id)) && !catalogGate(material, catalog.arrived)) {
+      catalogMaps(id, catalog.arrived)
+      return
+    }
     showStandIns(variant, entry)
     material.needsUpdate = true
   }
@@ -327,6 +336,9 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
       depthWrite: !fade,
       side: doubleSided ? DoubleSide : FrontSide,
     })
+    // v40: the node slots as own properties now, on every finish material, before anything else is added: their place is
+    // part of the shader's key (nodeSlots.ts), so a textured finish drawing its kind keys as the same finish untextured.
+    if (webgpu()) for (const slot of NODE_SLOTS) slotsOf(material)[slot] = null
     // The pattern was stored darker by its headroom (sRGB); raise the colour by as much (linear).
     const headroom = material.map ? patternFor(family, finish.kind)?.headroom : undefined
     if (headroom) material.color.multiplyScalar(headroom ** SRGB_GAMMA)
@@ -339,11 +351,10 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
       plain,
       keepsSurface: plain || tint !== undefined || surface !== undefined,
       tinted: tint !== undefined,
+      glow: glow !== undefined,
       classic: { roughness, metalness, normalScale: material.normalScale.clone() },
     }
     if (catalog) {
-      // The node slots as own properties now, before any mark: their order is part of the shader's key (nodeSlots.ts).
-      if (webgpu()) for (const slot of NODE_SLOTS) slotsOf(material)[slot] = null
       variant.catalog = { texture: { ...texture }, drawnMap: material.map, drawnColor: material.color.clone(), shown: 'kind', maps: null, own: [], arrived: () => paintCatalog(variant) }
     } else if (material.map && tint === undefined && photoKind(family, finish.kind)) {
       // finishColor: the colour as the user chose it (linear), before the pattern's headroom raised it.
@@ -357,14 +368,25 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
 }
 
 /**
- * v40 (SPEC v40 rule 7): for a finish's material, the material a pick of a texture would make of it, as a copy to compile
+ * v40 (SPEC v40 rule 7): whether a textured material may leave its kind for its texture now; if not, `release` is called
+ * once it may. catalogWarm.ts sets it; until then, and in tests, always.
+ */
+type CatalogGate = (material: MeshStandardMaterial, release: () => void) => boolean
+let catalogGate: CatalogGate = () => true
+
+export function setCatalogGate(gate: CatalogGate | null): void {
+  catalogGate = gate ?? (() => true)
+}
+
+/**
+ * v40 (SPEC v40 rule 7): for a finish's material, the material it is or would be with a texture, as a copy to compile
  * ahead: its own properties in its own order (a clone), then the node slots, as surfaceMaterial makes a textured one,
- * with the stand-ins in the slots and the texture's surface. Null for a material already textured, tinted, or not a
- * finish's, and on WebGPU before the nodes are there.
+ * with the stand-ins in the slots and the texture's surface. Null for a material tinted, not a finish's, or already
+ * drawing its texture, and on WebGPU before the nodes are there.
  */
 export function catalogShapeCopy(material: Material): MeshStandardMaterial | null {
   const variant = variants.get(material as MeshStandardMaterial)
-  if (!variant || variant.catalog || variant.tinted) return null
+  if (!variant || variant.tinted || (variant.catalog && variant.catalog.shown !== 'kind')) return null
   const nodes = catalogNodes()
   if (webgpu() && !nodes) return null
   const standIns = catalogStandIns()

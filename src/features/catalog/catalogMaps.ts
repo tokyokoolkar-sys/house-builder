@@ -5,8 +5,9 @@
 // browser's cache for 4 hours). An id's three maps are fetched once a page, from URLs built from the list, decoded and
 // re-centred in a worker, and become three Textures that every material of that id shares: on WebGPU each Texture is
 // one GPU texture, so the id is one copy whatever its scales and turns (those are in the material's nodes,
-// catalogNodes.ts); on WebGL each material takes Textures on the same source (one upload). Materials wait for their maps
-// with a callback, and the callbacks are called one a frame. A download that fails warns once for that id and is not
+// catalogNodes.ts); on WebGL each material takes Textures on the same source (one upload). Arrived maps go on the GPU
+// one a frame before any material has them (a material's three uploads in one frame measured 50-100 ms with Bounced
+// light On); materials then wait for their maps with a callback, and the callbacks are called one a frame. A download that fails warns once for that id and is not
 // asked again this page; the id draws its kind.
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three'
 import { useHouse } from '../../core/store'
@@ -37,6 +38,13 @@ let watching = false
 let houseIds: readonly string[] = []
 let drawn: ReadonlySet<string> = new Set()
 let waiterFailed = false
+/** puts a texture on the GPU ahead of its first draw (CatalogHost: the renderer's initTexture) */
+let upload: ((texture: Texture) => void) | null = null
+
+/** The renderer's upload, while there is one. */
+export function setCatalogUpload(given: ((texture: Texture) => void) | null): void {
+  upload = given
+}
 
 /** Sets a texture's sampler settings: the stand-ins' and the maps' are the same, so a swap makes no new shader. */
 function sampled(texture: Texture, colorSpace: string): Texture {
@@ -126,8 +134,23 @@ function arrived(reply: MapsReply): void {
   }
   // The exact mean for bounced light (albedo.ts), from the list: a 1k photo's small downscale is not.
   if (entry) maps.colour.userData.meanLinear = [...entry.mean]
-  loads.set(reply.id, { status: 'ready', maps, bitmaps: [...reply.maps] })
-  queue.push(...load.waiting)
+  const bitmaps = [...reply.maps]
+  const current = () => loads.get(reply.id) === load
+  // Still 'loading' while the maps go up, one a frame; ready, and the waiting materials called, after. Let go meanwhile
+  // (and not asked for again), they are freed instead.
+  const uploads = [maps.colour, maps.normal, maps.rough].map((texture) => () => {
+    if (current() && !load.released) upload?.(texture)
+  })
+  queue.push(...uploads, () => {
+    if (!current() || load.released) {
+      for (const texture of Object.values(maps)) texture.dispose()
+      for (const bitmap of bitmaps) bitmap.close()
+      if (current()) loads.delete(reply.id)
+      return
+    }
+    loads.set(reply.id, { status: 'ready', maps, bitmaps })
+    queue.push(...load.waiting)
+  })
   pace()
 }
 
@@ -151,6 +174,9 @@ export function catalogMaps(id: string, onReady: () => void): CatalogMaps | null
   }
   return load.status === 'ready' ? load.maps : null
 }
+
+/** Whether the id's maps are here (on the GPU, ready for a material). */
+export const catalogReady = (id: string): boolean => loads.get(id)?.status === 'ready'
 
 /** Whether the id's download failed this page (it then draws its kind). */
 export const catalogFailed = (id: string): boolean => loads.get(id)?.status === 'failed'

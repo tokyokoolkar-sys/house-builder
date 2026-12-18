@@ -5,7 +5,10 @@ import {
   CATALOG_CAP,
   drawnTextureIds,
   isCatalogId,
+  MAP_PIXELS,
+  mapSize,
   meanHex,
+  ROUGH_PIXELS,
   mayPick,
   sameFinish,
   textureIds,
@@ -109,5 +112,32 @@ describe('comparing finishes (rule 2)', () => {
   it('kind and colour still count', () => {
     expect(sameFinish(plain, { ...plain, kind: 'brick' })).toBe(false)
     expect(sameFinish(plain, { ...plain, color: 'ink' })).toBe(false)
+  })
+})
+
+describe('decoded map sizes (SPEC v40 rule 6)', () => {
+  it('keeps a map within its pixel budget as it is', () => {
+    expect(mapSize(1024, 1024, MAP_PIXELS)).toEqual([1024, 1024])
+    expect(mapSize(1024, 512, MAP_PIXELS)).toEqual([1024, 512])
+    expect(mapSize(512, 512, ROUGH_PIXELS)).toEqual([512, 512])
+  })
+  it('shrinks a bigger one to the budget, keeping its shape', () => {
+    const [w, h] = mapSize(1024, 2048, MAP_PIXELS)
+    expect(w * h).toBeLessThanOrEqual(MAP_PIXELS)
+    expect(h / w).toBeCloseTo(2, 2)
+    expect(mapSize(1024, 1024, ROUGH_PIXELS)).toEqual([512, 512])
+    const [rw, rh] = mapSize(1024, 2048, ROUGH_PIXELS)
+    expect(rw * rh).toBeLessThanOrEqual(ROUGH_PIXELS)
+    expect(rh / rw).toBeCloseTo(2, 1)
+  })
+  it('never goes below one pixel a side', () => {
+    expect(mapSize(1, 100000, 16)).toEqual([1, 16])
+  })
+  it('puts 16 sets with mipmaps under 256 MiB whatever their shape', () => {
+    const bytes = (w: number, h: number) => w * h * 4 * (4 / 3)
+    for (const [w, h] of [[1024, 1024], [1024, 2048], [2048, 1024], [1024, 512]] as const) {
+      const set = 2 * bytes(...mapSize(w, h, MAP_PIXELS)) + bytes(...mapSize(w, h, ROUGH_PIXELS))
+      expect(16 * set).toBeLessThan(256 * 2 ** 20)
+    }
   })
 })

@@ -6,6 +6,25 @@ import type { CatalogTexture, ColorRef, Finish, HouseDoc } from '../../core/type
 export const CATALOG_CAP = 16
 export const TEXTURE_SCALE_MIN = 0.1
 export const TEXTURE_SCALE_MAX = 10
+
+/**
+ * The most pixels a decoded colour or normal map keeps, and a roughness map (SPEC v40 rule 6): a square 1k set with
+ * mipmaps is then 12 MiB of GPU memory, so 16 stay under 256 MiB whatever their shape (a 1k map of a 1 × 2 m texture is
+ * 1024 × 2048).
+ */
+export const MAP_PIXELS = 1024 * 1024
+export const ROUGH_PIXELS = 512 * 512
+
+/** A map's decoded size: as it is within `maxPixels`, else shrunk to it with its shape kept; at least 1 px a side. */
+export function mapSize(width: number, height: number, maxPixels: number): [number, number] {
+  if (width * height <= maxPixels) return [width, height]
+  const shrink = Math.sqrt(maxPixels / (width * height))
+  const w = Math.max(1, Math.floor(width * shrink))
+  const h = Math.max(1, Math.floor(height * shrink))
+  if (w * h <= maxPixels) return [w, h]
+  // A side held at 1 px leaves the other the whole budget.
+  return w === 1 ? [1, Math.floor(maxPixels)] : [Math.floor(maxPixels), 1]
+}
 const ID_MAX = 80
 /** a Poly Haven slug (lower-case words joined by `_`), with an optional `:<version>` for a colour version */
 const ID = /^[a-z0-9]+(?:_[a-z0-9]+)*(?::[a-z0-9]+(?:_[a-z0-9]+)*)?$/
