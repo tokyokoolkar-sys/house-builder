@@ -9,7 +9,7 @@ import { isHidden } from '../../core/lockFlags'
 import { wallReach } from '../../core/wallFaces'
 import { floorBulges, floorOutline } from '../floors/floorOutline'
 import { edgeOf } from '../roofs/outline'
-import { arcLength, arcOf, closestAlong, pointAt, sampleCount, subBulge, tangentAt, type Curve } from '../walls/arc'
+import { arcLength, arcOf, closestAlong, pointAt, subBulge, tangentAt, type Curve } from '../walls/arc'
 import { SLAB_PROUD, slabTest, stairHoles } from '../floors/slab'
 import { reachesAbove } from '../stairs/landing'
 
@@ -20,6 +20,13 @@ export const RAIL_HEIGHT = 0.04
 export const GLASS_THICKNESS = 0.012
 export const GLASS_BOTTOM = 0.1
 export const GLASS_TOP = 0.95
+/**
+ * v39: a curved railing's straight pieces stand at most this far inside the arc at their middles (5 mm), and turn at
+ * most RAIL_TURN each. Coarser than a wall's curve sampling: each piece is a mesh of its own, and at 3° a round void's
+ * railing was 240 meshes, its draw calls taking a WebGL frame from 1.5 to 19 ms with three of them.
+ */
+export const RAIL_SAG = 0.005
+export const RAIL_TURN = Math.PI / 12
 
 /** a wall this close to an edge's line, and parallel to it, stands where the railing would */
 const WALL_REACH = 0.1
@@ -390,14 +397,22 @@ const spot = (p: Vec2) => `${p.x.toFixed(4)},${p.z.toFixed(4)}`
 /** The turn about y that points a box along u, as a straight run's: atan2(a.z - b.z, b.x - a.x). */
 const turnAlong = (u: Vec2) => Math.atan2(-u.z, u.x)
 
+/** v39: the fewest equal steps that keep a curved run within RAIL_SAG of its arc and turning at most RAIL_TURN each. */
+function railSteps(curve: Curve): number {
+  const arc = arcOf(curve)
+  if (!arc) return 1
+  const most = Math.min(RAIL_TURN, 2 * Math.acos(Math.max(-1, 1 - RAIL_SAG / arc.radius)))
+  return Math.max(1, Math.ceil(Math.abs(arc.sweep) / most - SLACK))
+}
+
 /**
- * v39: a curved run in equal steps, no longer or wider than a wall's curve is drawn with (walls/arc sampleCount), a
- * whole number of them in each bay between posts; the bays as a straight run's, at most POST_GAP_MAX along the arc.
+ * v39: a curved run in equal steps (railSteps), a whole number of them in each bay between posts; the bays as a
+ * straight run's, at most POST_GAP_MAX along the arc.
  */
 function arcSteps(curve: Curve): { points: Vec2[]; bays: number; perBay: number } {
   const length = arcLength(curve)
   const bays = Math.max(1, Math.ceil(length / POST_GAP_MAX - SLACK))
-  const perBay = Math.ceil(sampleCount(curve) / bays)
+  const perBay = Math.ceil(railSteps(curve) / bays)
   const count = bays * perBay
   const points = Array.from({ length: count + 1 }, (_, j) => (j === 0 ? curve.a : j === count ? curve.b : pointAt(curve, (length * j) / count)))
   return { points, bays, perBay }

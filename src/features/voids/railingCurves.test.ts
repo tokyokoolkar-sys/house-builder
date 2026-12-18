@@ -10,7 +10,7 @@ import type { HouseDoc, Vec2, Void } from '../../core/types'
 import { meetings } from '../../scene/walk/meets'
 import { standAt, walkStep, walkWorld, type WalkInput, type WalkState, type WalkWorld } from '../../scene/walk/walker'
 import { arcLength, arcOf, closestAlong, pointAt, tangentAt } from '../walls/arc'
-import { POST_GAP_MAX, POST_SIZE, RAIL_WIDTH, railingParts, runPieces, voidRuns, type Run } from './railing'
+import { POST_GAP_MAX, POST_SIZE, RAIL_SAG, RAIL_TURN, RAIL_WIDTH, railingParts, runPieces, voidRuns, type Run } from './railing'
 import { addWall, at, house, rect } from './testDocs'
 
 const voidOf = (nodes: Vec2[], bulges?: number[]): Void => ({
@@ -158,18 +158,21 @@ describe('a curved run’s posts, rail and glass (rule 8)', () => {
   })
 
   it('draws the rail in short straight pieces along the arc, each lengthened just enough to close its joints', () => {
-    expect(parts.rails.length).toBeGreaterThan(10)
+    // Radius 1.45 m, 87.3° of sweep: a piece may turn 2·acos(1 - 0.005/1.45) = 9.5° (RAIL_SAG), so 10 pieces, 5 a bay.
+    const { radius, sweep } = arcOf(curve)!
+    expect(parts.rails).toHaveLength(10)
+    const step = Math.abs(sweep) / parts.rails.length
     for (const rail of parts.rails) {
-      // A chord's middle: inside the arc by the piece's sagitta, a few tenths of a millimetre.
-      expect(offArc(rail.at)).toBeLessThan(0.001)
-      expect(rail.length).toBeLessThan(0.1 + RAIL_WIDTH)
+      // A chord's middle (an end piece's shifted along it for the end's half width): inside the arc by at most the
+      // piece's sagitta, which is within RAIL_SAG.
+      expect(offArc(rail.at)).toBeLessThan(radius * (1 - Math.cos(step / 2)) + 1e-9)
+      expect(offArc(rail.at)).toBeLessThan(RAIL_SAG)
     }
-    // Their lengths add up to the arc's, plus half the rail's width at each end and, at each joint, the width times
-    // tan(half the turn there): about the width times half the sweep in all.
+    // Their lengths are the chords', plus half the rail's width at each end and, at each joint, the width times
+    // tan(half the turn there).
     const total = parts.rails.reduce((sum, rail) => sum + rail.length, 0)
-    const sweep = Math.abs(arcOf(curve)!.sweep)
-    expect(total).toBeGreaterThan(length + RAIL_WIDTH + (RAIL_WIDTH * sweep) / 2 - 0.003)
-    expect(total).toBeLessThan(length + RAIL_WIDTH + (RAIL_WIDTH * sweep) / 2 + 0.001)
+    const chords = parts.rails.length * 2 * radius * Math.sin(step / 2)
+    expect(total).toBeCloseTo(chords + RAIL_WIDTH + (parts.rails.length - 1) * RAIL_WIDTH * Math.tan(step / 2), 9)
     // Neighbours meet: each piece's end reaches its neighbour's start, so no gap opens on the outside.
     const ends = (rail: (typeof parts.rails)[number]) => {
       const u = { x: Math.cos(rail.turn), z: -Math.sin(rail.turn) }
@@ -185,10 +188,23 @@ describe('a curved run’s posts, rail and glass (rule 8)', () => {
 
   it('fills each bay with glass pieces, the post’s width left at each post', () => {
     const bays = Math.ceil(length / POST_GAP_MAX)
+    const { radius, sweep } = arcOf(curve)!
+    expect(parts.panels).toHaveLength(10)
+    const step = Math.abs(sweep) / parts.panels.length
     const glass = parts.panels.reduce((sum, panel) => sum + panel.length, 0)
-    expect(glass).toBeGreaterThan(length - bays * POST_SIZE - 0.005)
-    expect(glass).toBeLessThan(length - bays * POST_SIZE + 0.001)
-    for (const panel of parts.panels) expect(offArc(panel.at)).toBeLessThan(0.001)
+    expect(glass).toBeCloseTo(parts.panels.length * 2 * radius * Math.sin(step / 2) - bays * POST_SIZE, 9)
+    for (const panel of parts.panels) expect(offArc(panel.at)).toBeLessThan(RAIL_SAG)
+  })
+
+  it('cuts a curve no finer than it needs: at most RAIL_SAG off the arc and RAIL_TURN a piece, a whole number a bay', () => {
+    const pieces = (radius: number) => runPieces([at(-radius, 0), at(radius, 0), radius]).length
+    // 0.25 m (the smallest round void): 15° a piece, 12 in its one bay.
+    expect(pieces(0.25)).toBe(12)
+    // 1 m: 11.5° a piece (5 mm) needs 16; 3 bays, so 6 each.
+    expect(pieces(1)).toBe(18)
+    // 5 m: 5.1° a piece needs 36; 14 bays, so 3 each.
+    expect(pieces(5)).toBe(42)
+    expect(RAIL_TURN).toBeCloseTo(Math.PI / 12, 12)
   })
 
   it('a straight run’s parts are as before', () => {
