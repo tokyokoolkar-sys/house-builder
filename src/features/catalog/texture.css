@@ -1,0 +1,225 @@
+/* v40 (SPEC v40 rules 3 and 8): the "Poly Haven textures" panel beside the options card, and a card's Texture row.
+   The card's cream and sand family; the current texture is ringed as a pressed finish tile is. */
+
+.texture-panel {
+  /* Beside the card that opened it: --beside is that card's right edge and the gap, measured when it opens (a level's
+     card sits further right than the options card). */
+  --texture-panel-left: var(--beside, calc(var(--edge) + min(264px, 100% - 2 * var(--edge)) + 12px));
+  position: absolute;
+  left: var(--texture-panel-left);
+  bottom: var(--edge);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(440px, calc(100% - var(--texture-panel-left) - 2 * var(--edge)));
+  height: min(600px, calc(100% - 2 * var(--above-toolbar)));
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  animation: texture-panel-in 160ms ease-out;
+}
+
+@keyframes texture-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .texture-panel {
+    animation: none;
+  }
+}
+
+.texture-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.texture-panel-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.hud .option-button.texture-close {
+  min-width: 44px;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.texture-search {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.18);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.texture-search::placeholder {
+  color: var(--ink-soft);
+}
+
+/* One row of chips that scrolls sideways: 55 categories do not wrap into a panel. */
+.texture-chips {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: thin;
+}
+
+/* .option-button.texture-chip: hud.css loads after this file, and its option buttons stack their content. */
+.hud .option-button.texture-chip {
+  flex: none;
+  flex-direction: row;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.texture-chip-count {
+  font-weight: 500;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.texture-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  align-content: start;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.hud .texture-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.hud .texture-tile[aria-pressed='true'] {
+  background: var(--sage);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.texture-tile-face {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+.texture-tile-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* No broken-image box while a thumbnail has no src yet. */
+.texture-tile-face img:not([src]) {
+  visibility: hidden;
+}
+
+.texture-tile-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.texture-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.texture-empty .option-button {
+  margin-top: 8px;
+}
+
+@media (hover: hover) {
+  .hud .texture-tile:hover:not([aria-pressed='true']),
+  .hud .texture-current:hover {
+    background: rgb(255 255 255 / 0.65);
+  }
+}
+
+/* The card's row. */
+.texture-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hud .texture-current {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 12px;
+  background: var(--sand);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.texture-current img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+.options-card .texture-note {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.texture-actions .option-button {
+  flex: 1 1 0;
+}
+
+/* The card is lifted above the toolbar here (hud.css): so is the panel. */
+@media (max-width: 1100px) {
+  .texture-panel {
+    bottom: var(--above-toolbar);
+    height: min(560px, calc(100% - var(--above-toolbar) - 88px));
+  }
+}
+
+/* No room beside the card: the panel covers it. */
+@media (max-width: 760px) {
+  .texture-panel {
+    left: var(--edge);
+    right: var(--edge);
+    width: auto;
+    z-index: 2;
+  }
+}

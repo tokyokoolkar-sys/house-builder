@@ -55,6 +55,9 @@ export function drawnTextureIds(ids: readonly string[]): ReadonlySet<string> {
   return new Set([...new Set(ids)].sort().slice(0, CATALOG_CAP))
 }
 
+/** What a pick beyond the cap says (rule 4). */
+export const CAP_TOAST = `This house uses ${CATALOG_CAP} Poly Haven textures, the most it can hold. Remove one to add another.`
+
 /**
  * Whether a pick of this id may be committed (rule 4): always for an id the house uses (`before`), else only if the house
  * as the pick leaves it (`after`) holds at most CATALOG_CAP ids, so a part may swap its only use of one id for another.

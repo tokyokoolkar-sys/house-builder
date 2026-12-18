@@ -125,6 +125,8 @@ function WallFinishes({ wall }: { wall: Wall }) {
       label: 'Facade',
       part: wall.facade?.[bandSide] ? facadeSidePart(wall.id, bandSide) : undefined,
       header: <FacadeControls wall={wall} side={bandSide} />,
+      // v40: a screen copies the material with its holes and a pattern builds its own: both draw the kind.
+      noTexture: wall.facade?.[bandSide]?.kind === 'screen' || wall.facade?.[bandSide]?.kind === 'pattern',
     },
   ]
   return <FinishPicker parts={parts} onPart={(key) => (key === 'left' || key === 'right') && setBandSide(key)} />

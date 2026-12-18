@@ -1,7 +1,7 @@
 // The railing cards (SPEC v15 rule 8): the tool's card sets the next railing; a selected railing's card edits it, one
 // commit per change.
 import { RAILING_MIN } from '../../core/constants'
-import { railingPart } from '../../core/finishEdit'
+import { railingToolPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { RailingKind } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -102,7 +102,7 @@ export function SelectedRailingOptions() {
       {railing.kind === 'glass' ? (
         <GlassControls key={'glass:' + railing.id} glass={glassOfItem(railing)} onChange={(glass) => editRailingGlass(railing.id, glass)} />
       ) : null}
-      <FinishPicker key={'finish:' + railing.id} parts={[{ key: 'railing', label: 'Railing', part: railingPart(railing.id) }]} />
+      <FinishPicker key={'finish:' + railing.id} parts={[{ key: 'railing', label: 'Railing', part: railingToolPart(railing.id) }]} />
     </>
   )
 }

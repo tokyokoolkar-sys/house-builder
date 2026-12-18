@@ -604,6 +604,8 @@ body {
   max-width: calc(100% - 2 * var(--edge));
   /* never in the way of a click on the scene */
   pointer-events: none;
+  /* above every panel (v40: the texture panel's cap toast lands under it) */
+  z-index: 3;
 }
 
 .toast {

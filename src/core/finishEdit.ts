@@ -293,6 +293,17 @@ export const railingPart = (id: Id): FinishPart =>
     (shape, finish) => void (shape.railingFinish = finish as never),
   )
 
+/** v40: a railing drawn with the railing tool, its own finish (railingPart above is a void's edge railing). */
+export const railingToolPart = (id: Id): FinishPart =>
+  part(
+    'Railing',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.railings, id),
+    (railing) => railing.finish,
+    (railing, finish) => void (railing.finish = finish as never),
+  )
+
 /**
  * v18: a piece of furniture, all of it one part. A piece with no finish of its own is drawn in its room's default
  * (furnitureKinds), which the card shows; the first pick stores one.

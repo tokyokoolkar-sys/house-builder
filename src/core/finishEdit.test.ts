@@ -7,6 +7,7 @@ import {
   openingFramePart,
   openingLeafPart,
   railingPart,
+  railingToolPart,
   roofEndsPart,
   roofSlopeKinds,
   roofSlopesPart,
@@ -74,6 +75,7 @@ beforeEach(() => {
   doc.columns.c = { id: 'c', levelId: 'ground', at: { x: 0, z: 0 }, section: 'round', width: 0.3, height: 3, finish: { kind: 'metal', color: '#6e757d' } }
   doc.stairs.s = { id: 's', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } }
   doc.voids.v = { id: 'v', levelId: 'up', nodes: [], railing: true, railingFinish: { kind: 'metal', color: '#6e757d' } }
+  doc.railings.v = { id: 'v', levelId: 'ground', nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }], kind: 'bars', height: 1, finish: { kind: 'metal', color: '#6e757d' } }
   useHouse.getState().load(doc)
 })
 
@@ -172,6 +174,16 @@ describe('the other parts', () => {
     expect(doc.stairs.s.finish).toEqual({ kind: 'concrete', color: NATURAL.stair.concrete })
     expect(doc.voids.v.railingFinish.kind).toBe('painted')
     expect(house().past).toHaveLength(7)
+  })
+
+  it('edits a railing drawn with the railing tool, not a void’s railing of the same id (v40: its card’s picker was empty)', () => {
+    expect(railingToolPart('v').read(house().doc)).toEqual({ kind: 'metal', color: '#6e757d' })
+    setPartKind(railingToolPart('v'), 'painted')
+    setPartColor(railingToolPart('v'), 'ink')
+    const doc = house().doc
+    expect(doc.railings.v.finish).toMatchObject({ kind: 'painted', color: 'ink' })
+    expect(doc.voids.v.railingFinish).toEqual({ kind: 'metal', color: '#6e757d' })
+    expect(railingToolPart('none').read(doc)).toBeUndefined()
   })
 
   it('offers membrane for flat roofs only', () => {

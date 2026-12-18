@@ -52,7 +52,8 @@ describe('the shape card', () => {
     ['prism', ['Depth']],
   ])('sizes a %s by its own fields, then Lift', (kind, sizes) => {
     select({ outline: kind === 'prism' ? [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 0, z: 1 }] : undefined }, kind)
-    expect(legends(html())).toEqual(['Makes', ...sizes, 'Lift', 'Finish', 'Colour'])
+    // v40: and the Texture row under Colour (SPEC v40 rule 3).
+    expect(legends(html())).toEqual(['Makes', ...sizes, 'Lift', 'Finish', 'Colour', 'Texture'])
   })
 
   it('is titled "Shape" and starts with the card row, every button live', () => {
@@ -68,6 +69,7 @@ describe('the shape card', () => {
     select({ mode: 'cut' })
     expect(legends(html())).not.toContain('Finish')
     expect(legends(html())).not.toContain('Colour')
+    expect(legends(html())).not.toContain('Texture')
   })
 
   it('says "On wall" with Detach only while attached', () => {
