@@ -8,7 +8,7 @@ import { NumberField, OptionGroup } from '../../hud/controls'
 import { CATALOG_CAP, drawnTextureIds, TEXTURE_SCALE_MAX, TEXTURE_SCALE_MIN, textureIds } from './catalogRules'
 import { loadCatalog, thumbUrl } from './catalogList'
 import { useCatalogList } from './useCatalogList'
-import { chooseTexture, releaseTextureChooser, useTextureChooser } from './textureChooser'
+import { chooseTexture, closeTextureChooser, releaseTextureChooser, useTextureChooser } from './textureChooser'
 import './texture.css'
 
 const SCALE_RULE = { min: TEXTURE_SCALE_MIN, max: TEXTURE_SCALE_MAX, step: 0.05 }
@@ -36,7 +36,8 @@ export function TextureRow({ part, finish }: { part: FinishPart; finish: AnyFini
   }, [id])
 
   // The getter is read at close: a pick turns "Choose…" into the texture's button, which this same ref then holds.
-  const choose = () => chooseTexture(part, owner, () => opener.current)
+  // Pressed again while its panel is open, it closes it (as its aria-expanded says).
+  const choose = () => (open ? closeTextureChooser() : chooseTexture(part, owner, () => opener.current))
 
   if (!texture || !id) {
     return (

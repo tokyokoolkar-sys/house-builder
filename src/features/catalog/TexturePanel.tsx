@@ -7,7 +7,7 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { CAP_TOAST, meanHex, textureIds } from './catalogRules'
 import { loadCatalog, thumbUrl, type CatalogEntry } from './catalogList'
-import { closeTextureChooser, returnFocus, useTextureChooser, type TextureChooser } from './textureChooser'
+import { closeTextureChooser, keyStaysInPanel, returnFocus, useTextureChooser, type TextureChooser } from './textureChooser'
 import { chipsFor, openingChip, shownEntries } from './panelFilter'
 import { useCatalogList } from './useCatalogList'
 import './texture.css'
@@ -123,9 +123,10 @@ function Panel({ chooser }: { chooser: TextureChooser }) {
       role="dialog"
       aria-label="Poly Haven textures"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.stopPropagation()
-        closeTextureChooser()
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          closeTextureChooser()
+        } else if (keyStaysInPanel(event)) event.stopPropagation()
       }}
     >
       <header className="texture-panel-head">

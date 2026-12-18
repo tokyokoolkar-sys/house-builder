@@ -1,12 +1,13 @@
 // The finish picker every card shares: a part switch when the object has several parts, a Finish row of
 // small tiles (one per kind), and a Colour row (the palette, the house's recent customs, "Custom…"). v40: and a
 // Texture row (SPEC v40 rule 3), which stands in place of the Finish and Colour rows while a texture is on.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PALETTE_COLORS, PALETTE_HEX } from '../core/constants'
 import { setPartColor, setPartKind, type AnyFinish, type FinishPart } from '../core/finishEdit'
 import { isPaletteColor, resolveColor, type FinishFamily } from '../core/finishes'
 import { useHouse } from '../core/store'
 import type { ColorRef } from '../core/types'
+import { untextured } from '../features/catalog/catalogRules'
 import { TextureRow } from '../features/catalog/TextureRow'
 import { finishThumbnail } from '../features/finishes/thumbnails'
 import { customChipKey } from './chipKey'
@@ -157,7 +158,10 @@ export function FinishPicker({ parts, onPart }: PickerProps) {
   const [chosen, setChosen] = useState(parts[0]?.key)
   const customs = useHouse((s) => s.doc.customColors)
   const active = parts.find((p) => p.key === chosen) ?? parts[0]
-  const finish = useHouse((s) => (active?.part ? active.part.read(s.doc) : undefined))
+  const read = useHouse((s) => (active?.part ? active.part.read(s.doc) : undefined))
+  const unset = useHouse((s) => active?.part?.unset?.(s.doc) === true)
+  // An unset part (a slab edge as the ceiling below) shows its stand-in untextured, as a pick on it starts from (v40).
+  const finish = useMemo(() => (read && unset ? untextured(read) : read), [read, unset])
   if (!active) return null
   const part = active.part
   return (

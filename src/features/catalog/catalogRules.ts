@@ -71,6 +71,14 @@ export function textureRepeat(size: readonly [number, number], scale: number, un
   return [unit / (size[0] * scale), unit / (size[1] * scale)]
 }
 
+/** The finish without its texture: what a part that draws no texture (a screen, a pattern, an unset stand-in) keeps. */
+export function untextured<F extends { texture?: CatalogTexture }>(finish: F): F {
+  if (!finish.texture) return finish
+  const copy = { ...finish }
+  delete copy.texture
+  return copy
+}
+
 /** A linear mean colour as sRGB `#rrggbb`, each channel clamped to 0..1 (NaN as 0). */
 export function meanHex(mean: readonly [number, number, number]): ColorRef {
   const channel = (linear: number) => {

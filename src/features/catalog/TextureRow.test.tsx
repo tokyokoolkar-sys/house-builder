@@ -71,6 +71,16 @@ describe('the Texture row', () => {
     expect(html).toContain('class="finish-tile"')
   })
 
+  it('an unset part (a slab edge as the ceiling below) shows its stand-in untextured: "Choose…", not the stand-in’s texture', () => {
+    load(wall('w', BRICK))
+    const standIn = { ...wallSidePart('w', 'left'), unset: () => true }
+    const html = render([{ key: 'left', label: 'Side A', part: standIn }])
+    expect(html).toContain('Choose…')
+    expect(html).toContain('class="finish-tile"')
+    expect(html).not.toContain('Turn 90°')
+    expect(html).not.toContain('red_brick')
+  })
+
   it('beyond the cap: "Not drawn" on a texture past the first 16 in id order', () => {
     const walls = Array.from({ length: CATALOG_CAP }, (_, i) => wall(`t${i}`, { id: `a_${String(i).padStart(2, '0')}`, scale: 1, turn: 0 }))
     load(...walls, wall('w', { id: 'zz_last', scale: 1, turn: 0 }))

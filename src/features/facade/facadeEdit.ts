@@ -5,6 +5,7 @@ import { patternLimits } from '../../core/facadePattern'
 import { facadeLimits } from '../../core/openingShape'
 import { useHouse } from '../../core/store'
 import type { Facade, FacadeDriver, FacadeDriverKind, FacadeKind, FacadePattern, FacadeRule, FacadeRuleProperty, Id, Side, Wall } from '../../core/types'
+import { untextured } from '../catalog/catalogRules'
 import { hostLayer, type PatternHost } from './card/patternHost'
 import { presetNamed } from './card/presets'
 
@@ -49,7 +50,10 @@ export function setFacadeKind(wallId: Id, side: Side, kind: FacadeKind | null): 
       if (target.facade && !Object.keys(target.facade).length) delete target.facade
       return
     }
-    target.facade = { ...target.facade, [side]: facadeLimits(current && current.kind !== 'pattern' ? { ...current, kind } : newFacade(kind)) }
+    const made = current && current.kind !== 'pattern' ? { ...current, kind } : newFacade(kind)
+    // v40 (SPEC v40 rule 5): a screen or a pattern draws its kind and its card has no Texture row, so it drops the texture.
+    if (kind === 'screen' || kind === 'pattern') made.finish = untextured(made.finish)
+    target.facade = { ...target.facade, [side]: facadeLimits(made) }
   })
   return true
 }

@@ -39,6 +39,15 @@ export function returnFocus(): void {
   if (target?.isConnected) target.focus()
 }
 
+/**
+ * Whether a key pressed in the panel stays there. Its chips, tiles and × are buttons, which the house's shortcuts do not
+ * treat as typing (core/keyboard isTypingTarget), so a letter or Delete there would turn or delete the selected part; a
+ * combination with Ctrl, ⌘ or Alt (undo, redo) goes on.
+ */
+export function keyStaysInPanel(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
+  return !event.ctrlKey && !event.metaKey && !event.altKey
+}
+
 /** Closes the panel if this row opened it (the row is going). */
 export function releaseTextureChooser(owner: string): void {
   if (useTextureChooser.getState().open?.owner === owner) closeTextureChooser(false)
