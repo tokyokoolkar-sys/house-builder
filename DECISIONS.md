@@ -459,3 +459,27 @@ The user: "the UI is too crowded … we need something more like the arrow or no
 - Left open from the second review (not defects as the rules read): after a neighbour of a curved face is deleted, about 20 whole copies appear on the curved face where its stretch end moved (none lost; not proven to be only uncovered rows); a wall ending unsplit on a wrap wall's middle does not stop the wrap (rule 11 lists it as a stop; the app's tools split the wall there, after which re-forming is right); moving a ring joint on a 2–2 tie carries the copies of a wall that did not change (the tie rule).
 - Also found while building: `core/levels` subscribed to the store when first imported, so anything the store imports could not import it (the settle hook needs the chain walk, which reads levels). The level followers are now subscribed by the store at its end.
 
+
+## v39 curved voids and v40 Poly Haven texture catalog: the user's answers (2026-12-18)
+
+The user asked for "a textures catalog for every texture Poly Haven offers" and "void can be curved", and said yes to all thirteen recommendations.
+
+Facts checked first (2026-12-18): Poly Haven lists 877 textures in about 40 categories; 30 of 31 sampled have a 1k JPG colour and GL normal map (`leather_red_03` has colour variants `coll1`/`coll2` instead); colour + normal + roughness at 1k is about 2 MB per texture (largest sampled 3.3 MB); a 128 px WebP thumbnail is 4.4 KB (`cdn.polyhaven.com/asset_img/thumbs/<id>.png?width=128&height=128&quality=70&format=webp`); `api.polyhaven.com`, `dl.polyhaven.org` and the thumbnails all send `Access-Control-Allow-Origin: *`; real sizes run from 0.1 m to 90 m, 128 are not square. The API's terms (github.com/Poly-Haven/Public-API ToS.md): free for any use, commercial included; requests must carry a Referer or user agent naming the app; using the live API to surface Poly Haven content needs a visible credit (a label naming Poly Haven is enough); the assets are CC0. The app sets no referrer policy, so browsers send the site's origin as Referer. Drawn floors have had `bulges` since v19 (`floorOutline` turns them into points); voids have straight edges only and `voids/railing.ts` treats only straight walls as walls.
+
+v40, the texture catalog:
+1. Source: pictures downloaded from Poly Haven on demand at 1k (colour, GL normal, roughness); the list kept as a snapshot in the repo, refreshed by a script; thumbnails from Poly Haven's CDN. Nothing of Poly Haven's is committed beyond the list.
+2. Save: a finish keeps its kind and colour and gains the Poly Haven id, a scale and a turn. Classic, offline or a failed download draw the kind as today. Old saves load unchanged.
+3. Colour: a catalog texture shows its own photographed colour, untinted. Picking one sets the finish colour to the texture's average, so Classic and offline draw a close match. While a texture is on, the card shows it (thumbnail, name, Scale, Turn, Remove) in place of kind and colour; Remove leaves that kind and colour.
+4. A picked texture draws in New whatever "Photo textures" says; the three v31 photo kinds stay as they are. Accepted: no per-texture side-by-side, so a textured surface may read brighter or darker than drawn neighbours.
+5. Surfaces: every surface with a finish today (wall sides, lower bands, platform sides, roof ends, ceilings, slab edges, floors, room floors, ground finishes, roofs, frames, door leaves, columns, railings, beams, stairs, shapes, furniture). The catalog opens on the fitting category (Wall, Floor, Roofing), All one click away. Pattern facade cells keep their own materials.
+6. Size: real size from Poly Haven's dimensions, a Scale field 0.1×–10× and a Turn 90° button per surface.
+7. Picker: a "Texture" row in each finish card opens a panel titled "Poly Haven textures" (the credit), with search over names and tags, category chips, a grid that loads only visible thumbnails, and "Used in this house" first.
+8. Identification: the site's address sent as Referer by the browser; scripts use a generic client name.
+- Set by the orchestrator: a trial build first (as v31) measures GPU memory with about 20 different textures and proposes a cap, with no frame over 50 ms when maps arrive and zero WebGPU pipeline errors; ids read from a save are checked as strict slugs and downloads go only to Poly Haven's hosts; a house with no catalog texture and a closed catalog contacts Poly Haven not at all and draws exactly as today; the snapshot carries each texture's mean colour for bounced light.
+
+v39, curved voids:
+9. A void edge bends with the same handle as floor and roof edges (edit mode), one bulge per edge as floors; the slab hole, rooms, walker, standing, side arrows, adding a point, mirror, clipboard and repeats follow the curve. Old saves load unchanged.
+10. A round void: two points joined by two curved edges, as a roof outline may be.
+11. The railing on a curved edge bends smoothly, top rail and glass alike, posts at most 1.2 m apart.
+12. A curved void edge lying along a curved wall (within 10 cm) counts as along the wall: no railing there. Bending a void edge near a curved wall snaps it onto that wall's curve.
+13. Order: v39 curved voids first (save v24), then v40 the catalog (trial build first, save v25); each tested, merged and pushed on its own, with a push question each time.
