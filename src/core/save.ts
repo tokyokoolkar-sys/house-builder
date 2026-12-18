@@ -656,10 +656,16 @@ function floor(f: Fields, id: string, path: string, context: Context): FloorShap
 }
 
 function voidShape(f: Fields, id: string, path: string, context: Context): Void {
+  // v39 (save v24, SPEC v39 rule 1): curved edges, and a round void of 2 points, are read from v24 only.
+  const curved = context.version >= 24
+  const nodes = curved ? roofNodes(f.nodes, `${path}.nodes`) : outline(f.nodes, `${path}.nodes`)
+  const bulges = curved ? floorBulges(f.bulges, `${path}.bulges`, nodes.length) : undefined
+  if (nodes.length === 2 && (!bulges || bulges.some((b) => b === 0))) fail(`${path}.bulges`, 'two curved edges when there are only 2 points')
   return {
     id,
     levelId: levelId(f, path, context),
-    nodes: outline(f.nodes, `${path}.nodes`),
+    nodes,
+    ...defined({ bulges }),
     railing: boolean(f.railing, `${path}.railing`),
     railingFinish:
       context.version >= 5
@@ -1376,9 +1382,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 20 &&
     version !== 21 &&
     version !== 22 &&
-    version !== 23
+    version !== 23 &&
+    version !== 24
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22 or 23')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23 or 24')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1431,8 +1438,8 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners.
-    version: 23,
+    // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids.
+    version: 24,
     levels: docLevels,
     site: savedSite,
     walls,

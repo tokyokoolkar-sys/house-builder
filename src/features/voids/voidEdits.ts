@@ -19,10 +19,16 @@ export function addVoid(levelId: Id, nodes: readonly Vec2[]): void {
   })
 }
 
-export function moveVoidPoint(id: Id, nodes: Vec2[]): void {
+/** v39: with the bulges the move left (absent = all straight), as a floor's point move. */
+export function moveVoidPoint(id: Id, nodes: Vec2[], bulges?: number[]): void {
   const { doc, commit } = useHouse.getState()
   if (!Object.hasOwn(doc.voids, id)) return
-  commit('Move void point', (draft) => void (draft.voids[id].nodes = nodes))
+  commit('Move void point', (draft) => {
+    const target = draft.voids[id]
+    target.nodes = nodes
+    if (bulges) target.bulges = bulges
+    else delete target.bulges
+  })
 }
 
 /** No commit when the railing is already so. */

@@ -173,8 +173,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     // Removing a point can fold the outline onto itself or flatten it. A roof is judged
     // with its curves; its 2-point form needs two of them, which the check above never leaves.
     const kept = shapes[id].nodes.filter((_, i) => i !== index)
-    // v19: a floor with curved edges is judged with them too, as a roof is.
-    const bent = kind === 'roof' ? roof?.bulges : kind === 'floor' ? get().doc.floors[id]?.bulges : undefined
+    // v19: a floor with curved edges is judged with them too, as a roof is; v39 a void's too.
+    const bent = kind === 'roof' ? roof?.bulges : kind === 'floor' ? get().doc.floors[id]?.bulges : get().doc.voids[id]?.bulges
     if (!(bent ? isSimpleOutline(kept, joinBulges(bent, index)) : isSimplePolygon(kept))) {
       useUI.getState().toast("Removing that point would make the shape cross itself")
       return false
@@ -187,8 +187,9 @@ export const useHouse = create<HouseState>()((set, get) => ({
         draft.roofs[id].bulges = joinBulges(draft.roofs[id].bulges, index)
         draft.roofs[id].overhangs = joinOverhangs(draft.roofs[id].overhangs, index)
       }
-      // v19: a floor keeps one bulge per edge, and none at all once every edge is straight (as the save writes it).
-      const floor = kind === 'floor' ? draft.floors[id] : undefined
+      // v19: a floor keeps one bulge per edge, and none at all once every edge is straight (as the save writes it);
+      // v39 a void too.
+      const floor = kind === 'floor' ? draft.floors[id] : kind === 'void' ? draft.voids[id] : undefined
       if (floor?.bulges) {
         const bulges = joinBulges(floor.bulges, index)
         if (bulges.some((b) => b !== 0)) floor.bulges = bulges

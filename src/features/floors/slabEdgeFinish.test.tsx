@@ -73,8 +73,8 @@ describe('the save', () => {
   it('leaves a house without the field exactly as it was', () => {
     const read = parse(house()) as HouseDoc
     // v19: read back as version 16 (v21 adds the site), on the 24 m lot.
-    expect(read).toEqual({ ...house(), version: 23, railings: {}, furniture: {}, roomLabels: {}, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
-    expect(read.version).toBe(23)
+    expect(read).toEqual({ ...house(), version: 24, railings: {}, furniture: {}, roomLabels: {}, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
+    expect(read.version).toBe(24)
     for (const one of read.levels) expect(Object.hasOwn(one, 'slabEdge')).toBe(false)
   })
 

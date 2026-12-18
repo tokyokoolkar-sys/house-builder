@@ -12,6 +12,7 @@ import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { useFloorGeometry } from '../floors/floorGeometry'
+import { floorOutline } from '../floors/floorOutline'
 import { previewMaterial } from '../floors/materials'
 import { Railing } from './RailingMeshes'
 import { useVoidDrag, type NodeHandlers } from './useVoidDrag'
@@ -102,11 +103,14 @@ function Outline({ nodes }: { nodes: readonly Vec2[] }) {
 /** Edit mode's handles on the selected void, with its outline and the shape being dragged filled in. */
 function Points({ shape }: { shape: Void }) {
   const { drag, handlersFor } = useVoidDrag(shape)
-  const nodes = drag ? drag.nodes : shape.nodes
+  // v39 (SPEC v39 rule 2): what is drawn is the outline with its curves; the handles stand on the points.
+  const outlined = drag ? { nodes: drag.nodes, bulges: drag.bulges } : shape
+  const nodes = outlined.nodes
+  const outline = floorOutline(outlined)
   return (
     <>
-      {drag ? <DragFill nodes={nodes} invalid={!drag.valid} /> : null}
-      <Outline nodes={nodes} />
+      {drag ? <DragFill nodes={outline} invalid={!drag.valid} /> : null}
+      <Outline nodes={outline} />
       {nodes.map((node, index) => (
         <Handle key={index} id={shape.id} index={index} at={node} held={drag?.index === index} handlers={handlersFor(index)} />
       ))}
@@ -117,7 +121,7 @@ function Points({ shape }: { shape: Void }) {
 /** The selected void: its outline, and its points in edit mode (SPEC v9 Q7). Leaving edit mode abandons a drag. */
 function Selected({ shape }: { shape: Void }) {
   const editing = useEditing()
-  return editing ? <Points shape={shape} /> : <Outline nodes={shape.nodes} />
+  return editing ? <Points shape={shape} /> : <Outline nodes={floorOutline(shape)} />
 }
 
 function DragFill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) {
@@ -138,7 +142,7 @@ function VoidView({ shape }: { shape: Void }) {
   return (
     <group position-y={base} userData={pickData({ selection: { kind: 'void', id: shape.id } })}>
       <Railing shape={shape} pickable={relation === 'active' || selecting || painting} />
-      {selecting ? <PickSurface id={shape.id} nodes={shape.nodes} /> : null}
+      {selecting ? <PickSurface id={shape.id} nodes={floorOutline(shape)} /> : null}
       {/* Unmounted by leaving its level or the select tool, which abandons a drag. */}
       {selecting && selected ? <Selected shape={shape} /> : null}
     </group>

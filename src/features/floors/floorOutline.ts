@@ -104,3 +104,14 @@ export function moveFloorNode<T extends Outlined>(floor: T, index: number, to: V
   })
   return withFloorBulges({ ...floor, nodes }, bulges)
 }
+
+/**
+ * v39 (SPEC v39 rule 4): as moveFloorNode, but a round outline (2 points, two half circles) stays round: both bulges
+ * follow the new chord's half circle. Whether it then stays on the lot is the caller's check (curvesOnLot).
+ */
+export function moveOutlineNode<T extends Outlined>(shape: T, index: number, to: Vec2, lot: HasLot): T {
+  if (shape.nodes.length !== 2) return moveFloorNode(shape, index, to, lot)
+  const nodes = shape.nodes.map((p, i) => (i === index ? { x: to.x, z: to.z } : p))
+  const half = distance(nodes[0], nodes[1]) / 2
+  return withFloorBulges({ ...shape, nodes }, floorBulges(shape).map((bulge) => Math.sign(bulge) * half))
+}

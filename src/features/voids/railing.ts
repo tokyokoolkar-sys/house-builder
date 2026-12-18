@@ -7,6 +7,7 @@ import { stairArrival, stairDirection, stairFootprint, stairPlan, stairPoint } f
 import type { HouseDoc, Stair, Vec2, Void, Wall } from '../../core/types'
 import { isHidden } from '../../core/lockFlags'
 import { wallReach } from '../../core/wallFaces'
+import { floorOutline } from '../floors/floorOutline'
 import { SLAB_PROUD, slabTest, stairHoles } from '../floors/slab'
 import { reachesAbove } from '../stairs/landing'
 
@@ -127,7 +128,8 @@ export function guarded(
 export function voidRuns(doc: HouseDoc, shape: Void): Run[] {
   if (!shape.railing) return []
   const floor = slabTest(doc, shape.levelId)
-  const others = [...stairHoles(doc, shape.levelId), ...Object.values(doc.voids).filter((v) => v.levelId === shape.levelId && v.id !== shape.id).map((v) => v.nodes)]
+  // v39: another void by its curved outline.
+  const others = [...stairHoles(doc, shape.levelId), ...Object.values(doc.voids).filter((v) => v.levelId === shape.levelId && v.id !== shape.id).map((v) => floorOutline(v))]
   const open = (p: Vec2) => others.some((hole) => pointInPolygon(p, hole))
   const walls = wallsOnLevel(doc, shape.levelId)
   // v12: past the thickest wall the void could run along.
@@ -172,7 +174,7 @@ export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
       .map((other) => stairFootprint(other, stairRise(doc, other))),
     ...Object.values(doc.voids)
       .filter((v) => v.levelId === above.id)
-      .map((v) => v.nodes),
+      .map((v) => floorOutline(v)),
   ]
   const open = (p: Vec2) => others.some((hole) => pointInPolygon(p, hole))
   const walls = wallsOnLevel(doc, above.id)

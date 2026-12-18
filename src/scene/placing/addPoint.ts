@@ -28,8 +28,8 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   const shape = doc[`${kind}s`][id]
   if (!shape) return false
   const roof = kind === 'roof' ? doc.roofs[id] : null
-  // v19: a floor's curved edges split as a roof's do.
-  const floor = kind === 'floor' ? doc.floors[id] : null
+  // v19: a floor's curved edges split as a roof's do; v39 a void's too.
+  const floor = kind === 'floor' ? doc.floors[id] : kind === 'void' ? doc.voids[id] : null
   const bulges = roof?.bulges ?? (floor ? floorBulges(floor) : [])
 
   // A roof's visible edge, the eave, lies its overhang beyond the outer wall face: outside only.
@@ -76,7 +76,7 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
       const curve = edgeOf(shape.nodes, bulges, edge)
       const halves = insertAt(bulges, edge + 1, curve.bulge === 0 ? 0 : subBulge(curve, along, arcLength(curve)))
       if (curve.bulge !== 0) halves[edge] = subBulge(curve, 0, along)
-      draft.floors[id].bulges = halves
+      ;(kind === 'void' ? draft.voids[id] : draft.floors[id]).bulges = halves
     }
     if (!roof) return
     const curve = edgeOf(shape.nodes, bulges, edge)

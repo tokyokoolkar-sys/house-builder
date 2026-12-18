@@ -11,6 +11,7 @@ import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { reachesAbove } from '../stairs/landing'
 import { polyline } from '../walls/arc'
 import { roomsFor } from '../walls/useRooms'
+import { floorOutline } from './floorOutline'
 
 /**
  * An automatic slab reaches this far past the outer wall face. Flush, its chalk edge would
@@ -87,7 +88,8 @@ export function faceAlong(walls: readonly Wall[], p: Vec2, q: Vec2, direction: V
     const along = points.slice(1).some((b, i) => alongStretches(p, q, [[points[i], b]]).length > 0)
     if (!along) continue
     const [a, b] = [points[0], points.at(-1)!]
-    // The left normal of a→b, as in walls/arc.ts; a curved wall by its chord, which bows the same way.
+    // The left normal of a→b, as in walls/arc.ts; a curved wall by its chord, which bows the same way. v39: right
+    // for every point of an arc, as none is more than a half circle (voidCurves.test, an offset ring).
     const left = (b.z - a.z) * direction.x - (b.x - a.x) * direction.z > 0
     const sides = wallSides(wall)
     face = Math.max(face ?? 0, left ? sides.left : sides.right)
@@ -227,13 +229,15 @@ export function slabHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
   // Along a wall below, a void reaches the wall's far face: the wall stands up into the open
   // space, with no sliver of slab on top of it.
   const below = wallsOnLevel(doc, doc.levels[index - 1].id)
+  // v39 (SPEC v39 rules 2 and 7): a void's outline with its curves.
   const voids = Object.values(doc.voids)
     .filter((v) => v.levelId === levelId)
-    .map(({ nodes }) => {
-      const { ring, along } = splitAlong(tidyRing(nodes), below)
+    .map((shape) => {
+      const outline = floorOutline(shape)
+      const { ring, along } = splitAlong(tidyRing(outline), below)
       const normals = outwardNormals(ring)
       const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
-      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) + SLAB_PROUD : 0)) : tidyRing(nodes)
+      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) + SLAB_PROUD : 0)) : tidyRing(outline)
     })
   return [...stairHoles(doc, levelId), ...voids]
 }
