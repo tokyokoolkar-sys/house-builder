@@ -6,6 +6,9 @@
 // probeMarkedCopy) takes them here, in the same order: three keys a shader by the material's own properties in order
 // (RenderObject.getMaterialCacheKey).
 
+/** v40: set in a material's userData while it shows a catalog texture (its stand-ins or its maps), for traced glass */
+export const CATALOG_SHOWN = 'catalogShown'
+
 export const NODE_SLOTS = ['contextNode', 'normalNode'] as const
 
 /** the userData keys materials.ts sets and the nodes read: one copy covers 1 / (sx, sy) UV units; cos and sin of the turn */

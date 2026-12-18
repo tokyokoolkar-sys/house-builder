@@ -9,7 +9,7 @@ import { rendererChoice } from '../../scene/renderer'
 import { catalogEntry, type CatalogEntry } from '../catalog/catalogList'
 import { catalogDrawn, catalogFailed, catalogMaps, catalogReady, catalogStandIns, onCatalogChange, onCatalogRelease, watchCatalog, type CatalogMaps } from '../catalog/catalogMaps'
 import { textureRepeat } from '../catalog/catalogRules'
-import { catalogNodes, NODE_SLOTS, UV_KEYS } from '../catalog/nodeSlots'
+import { CATALOG_SHOWN, catalogNodes, NODE_SLOTS, UV_KEYS } from '../catalog/nodeSlots'
 import { newSurface } from './newLook'
 import { finishNormalMap } from './normalMaps'
 import { patternFor } from './patterns'
@@ -187,14 +187,20 @@ function paintLook(variant: Variant, isNew: boolean): void {
 const slotsOf = (material: MeshStandardMaterial) => material as unknown as Record<(typeof NODE_SLOTS)[number], unknown>
 const webgpu = () => rendererChoice() === 'webgpu'
 
-/** The kind's map, colour and shape back; its normals and surface are paintKind's. */
+/**
+ * The kind's map, colour, shape and surface back; its normals, and New's surface for a material without a fixed one,
+ * are paintKind's (a fixed `surface` or `plain` material keeps the values it was made with, which the stand-ins changed).
+ */
 function showKind(variant: Variant): void {
-  const { material, catalog } = variant
+  const { material, catalog, classic } = variant
   if (!catalog) return
   material.map = catalog.drawnMap
   material.color.copy(catalog.drawnColor)
   material.roughnessMap = null
+  material.roughness = classic.roughness
+  material.metalness = classic.metalness
   if (webgpu()) for (const slot of NODE_SLOTS) slotsOf(material)[slot] = null
+  delete material.userData[CATALOG_SHOWN]
   catalog.shown = 'kind'
 }
 
@@ -210,6 +216,7 @@ function showStandIns(variant: Variant, entry: CatalogEntry): void {
   material.roughness = 1
   material.metalness = 0
   material.color.setRGB(...entry.mean)
+  material.userData[CATALOG_SHOWN] = true
   const nodes = catalogNodes()
   if (webgpu() && nodes) {
     const [sx, sy] = textureRepeat(entry.size, catalog.texture.scale, unit)

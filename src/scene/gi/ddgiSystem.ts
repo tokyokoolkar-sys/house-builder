@@ -1398,6 +1398,12 @@ export class DDGISystem implements GlassHost {
    * stay until turned off, as the compile ahead's do.
    */
   async compileShapes(root: Group): Promise<void> {
+    // Turning on, the compile ahead copies the scene as it is and the switch marks what it copied: a material let go
+    // meanwhile would build its probes' shader in a frame. It waits, a frame at a time, until the probes are on (and
+    // compiles) or off.
+    while ((this.phase === 'warming' || this.phase === 'switching') && !this.disposed) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
     if (this.phase !== 'on' || this.disposed) return
     await this.runCompile(async () => {
       if (this.phase !== 'on' || this.disposed) return

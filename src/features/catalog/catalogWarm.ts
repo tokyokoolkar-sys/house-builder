@@ -146,16 +146,28 @@ const queued = new Set<Material>()
 let runQueued = false
 /** released, one a frame */
 const releases: Array<() => void> = []
+let releasing = false
+let releaseFailed = false
 
+/** One release a frame; one that throws is reported once a page and the rest still go. */
 function releaseOneAFrame(): void {
+  if (releasing) return
+  releasing = true
   requestAnimationFrame(function step() {
-    releases.shift()?.()
+    try {
+      releases.shift()?.()
+    } catch (error) {
+      if (!releaseFailed) {
+        releaseFailed = true
+        console.error('Poly Haven textures: a material failed to take its texture', error)
+      }
+    }
     if (releases.length) requestAnimationFrame(step)
+    else releasing = false
   })
 }
 
 function release(materials: Iterable<Material>): void {
-  const idle = releases.length === 0
   for (const material of materials) {
     const go = held.get(material)
     held.delete(material)
@@ -163,7 +175,7 @@ function release(materials: Iterable<Material>): void {
     passed.add(material)
     if (go) releases.push(go)
   }
-  if (idle && releases.length) releaseOneAFrame()
+  if (releases.length) releaseOneAFrame()
 }
 
 function releaseAll(): void {

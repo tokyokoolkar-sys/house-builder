@@ -23,7 +23,8 @@ export interface CatalogMaps {
 }
 
 type Load =
-  | { status: 'loading'; waiting: Set<() => void>; released: boolean }
+  /** `answered` once the worker's maps are in hand (going up to the GPU) */
+  | { status: 'loading'; waiting: Set<() => void>; released: boolean; answered?: true }
   | { status: 'ready'; maps: CatalogMaps; bitmaps: ImageBitmap[] }
   | { status: 'failed' }
 
@@ -84,8 +85,17 @@ export function catalogStandIns(): CatalogMaps {
 
 function workerFor(): Worker {
   if (!worker) {
-    worker = new Worker(new URL('./catalogWorker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = (event: MessageEvent<MapsReply>) => arrived(event.data)
+    const made = new Worker(new URL('./catalogWorker.ts', import.meta.url), { type: 'module' })
+    made.onmessage = (event: MessageEvent<MapsReply>) => arrived(event.data)
+    // The worker could not start or died (its own errors come back as replies): every id it held fails, as a failed
+    // download does, and the next id asked for gets a new worker.
+    made.onerror = made.onmessageerror = (event: Event) => {
+      event.preventDefault()
+      made.terminate()
+      if (worker === made) worker = null
+      for (const [id, load] of [...loads]) if (load.status === 'loading' && !load.answered) arrived({ id, error: 'the decoder stopped' })
+    }
+    worker = made
   }
   return worker
 }
@@ -125,6 +135,7 @@ function arrived(reply: MapsReply): void {
     if (load?.status === 'loading') loads.delete(reply.id)
     return
   }
+  load.answered = true
   const [colour, normal, rough] = reply.maps
   const entry = catalogEntry(reply.id)
   const maps: CatalogMaps = {
@@ -137,9 +148,10 @@ function arrived(reply: MapsReply): void {
   const bitmaps = [...reply.maps]
   const current = () => loads.get(reply.id) === load
   // Still 'loading' while the maps go up, one a frame; ready, and the waiting materials called, after. Let go meanwhile
-  // (and not asked for again), they are freed instead.
+  // (and not asked for again), they are freed instead. A map goes up even while let go: asked for again before the
+  // last step, every map must be on the GPU before a material takes it.
   const uploads = [maps.colour, maps.normal, maps.rough].map((texture) => () => {
-    if (current() && !load.released) upload?.(texture)
+    if (current()) upload?.(texture)
   })
   queue.push(...uploads, () => {
     if (!current() || load.released) {

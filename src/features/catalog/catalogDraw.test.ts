@@ -19,7 +19,7 @@ interface Page {
 }
 
 /** A fresh page on WebGL (the renderer before it settles) with a worker that answers `reply` for every id. */
-async function page(reply: 'maps' | 'error' = 'maps') {
+async function page(reply: 'maps' | 'error' | 'crash' = 'maps') {
   vi.resetModules()
   stubCanvas()
   const seen: Page = { posted: [], workers: 0, fetched: vi.fn() }
@@ -38,8 +38,15 @@ async function page(reply: 'maps' | 'error' = 'maps') {
       constructor() {
         seen.workers++
       }
+      onerror: ((event: Event) => void) | null = null
+      onmessageerror: ((event: Event) => void) | null = null
+      terminate() {}
       postMessage({ id }: { id: string }) {
         seen.posted.push(id)
+        if (reply === 'crash') {
+          setTimeout(() => this.onerror?.(new Event('error')), 0)
+          return
+        }
         const data = reply === 'maps' ? { id, maps: [bitmap(), bitmap(), bitmap()], tilt: 0 } : { id, error: 'HTTP 404' }
         setTimeout(() => this.onmessage?.({ data }), 0)
       }
@@ -187,6 +194,55 @@ describe('what a textured finish draws (rule 5)', () => {
     await settle()
     expect(seen.posted).toContain(ids[16])
     expect(beyond.color.getHex()).toBe(0xffffff)
+  })
+
+  it('back to its kind after the stand-ins, a fixed-surface or plain material keeps the surface it was made with', async () => {
+    const { surfaceMaterial, wear, maps } = await page('error')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const frame = textured('red_brick')
+    wear(frame)
+    const fixed = surfaceMaterial('trim', frame, { surface: [0.4, 0.6] })
+    const plain = surfaceMaterial('roof', frame, { plain: true })
+    const made = { fixed: [fixed.roughness, fixed.metalness], plain: [plain.roughness, plain.metalness] }
+    const fixedUntextured = surfaceMaterial('trim', { kind: 'brick', color: '#8a4b3a' }, { surface: [0.4, 0.6] })
+    expect([fixedUntextured.roughness, fixedUntextured.metalness]).toEqual([0.4, 0.6])
+    await settle()
+    expect(maps.catalogFailed('red_brick')).toBe(true)
+    expect([fixed.roughness, fixed.metalness]).toEqual([0.4, 0.6])
+    expect([plain.roughness, plain.metalness]).toEqual(made.plain)
+    expect(made.fixed).toEqual([0.4, 0.6])
+  })
+
+  it('a worker that dies: every id it held draws its kind, with one warning each', async () => {
+    const { surfaceMaterial, wear, maps, seen } = await page('crash')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    wear(BRICK)
+    const plain = surfaceMaterial('wall', { kind: 'brick', color: '#8a4b3a' })
+    const material = surfaceMaterial('wall', BRICK)
+    await settle()
+    expect(maps.catalogFailed('red_brick')).toBe(true)
+    drawsKind(material, plain)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(seen.workers).toBe(1)
+  })
+
+  it('let go while its maps go up, then asked for again: every map is uploaded before a material takes it', async () => {
+    const { surfaceMaterial, wear, maps } = await page()
+    const uploaded = new Set<unknown>()
+    maps.setCatalogUpload((texture) => uploaded.add(texture))
+    wear(BRICK)
+    const material = surfaceMaterial('wall', BRICK)
+    // The worker's answer, then one frame: one map up.
+    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
+    wear(PLASTER)
+    await new Promise((r) => setTimeout(r, 0))
+    wear(BRICK)
+    await settle()
+    const ready = maps.catalogMaps('red_brick', () => {})
+    expect(ready).not.toBeNull()
+    for (const map of [ready!.colour, ready!.normal, ready!.rough]) expect(uploaded.has(map)).toBe(true)
+    expect(material.color.getHex()).toBe(0xffffff)
   })
 
   it('after a failed download: its kind, one warning, and not asked again this page', async () => {

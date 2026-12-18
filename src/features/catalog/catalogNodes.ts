@@ -33,8 +33,13 @@ const catalogContext = context({ getUV: () => turned })
 const tangentNormal = (materialReference('normalMap', 'texture') as unknown as V4).xyz.mul(2).sub(1)
 const backTurned = vec2(cos.mul(tangentNormal.x).sub(sin.mul(tangentNormal.y)), sin.mul(tangentNormal.x).add(cos.mul(tangentNormal.y)))
 
-/** The normal map, read at the material's UVs and turned back into the mesh's tangent frame (view space). */
-const catalogNormal = (TBNViewMatrix as unknown as Node<'mat3'>).mul(vec3(backTurned, tangentNormal.z)).normalize()
+/**
+ * The normal map, read at the material's UVs and turned back into the mesh's tangent frame (view space). Three builds a
+ * material's normal with getUV set to null (Normal.js, r187: `setupNormal().context({ getUV: null, … })`), so without a
+ * context of its own the map would be read at the mesh's UVs, unscaled and unturned. The tangent frame reads uv()
+ * itself, not getUV, so it stays the mesh's.
+ */
+const catalogNormal = context((TBNViewMatrix as unknown as Node<'mat3'>).mul(vec3(backTurned, tangentNormal.z)).normalize(), { getUV: () => turned })
 
 /** What webgpuRenderer.ts puts in nodeSlots.ts for materials.ts. */
 export const CATALOG_NODES: CatalogNodes = { contextNode: catalogContext, normalNode: catalogNormal }
