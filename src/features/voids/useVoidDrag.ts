@@ -5,13 +5,14 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
 import { levelBase } from '../../core/levels'
+import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import { fingerCancelled } from '../../core/pointer'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
-import { curvesOnLot, isFloorOutline, moveOutlineNode } from '../floors/floorOutline'
+import { curvesOnLot, floorOutline, isFloorOutline, moveOutlineNode } from '../floors/floorOutline'
 import { landNode, refusal, sameSpot } from '../floors/shape'
 import { moveVoidPoint } from './voidEdits'
 
@@ -24,6 +25,8 @@ export interface VoidDrag {
   /** v39: its bulges, the two edges at the node held as a floor's are, a round void kept round; absent = all straight */
   bulges?: number[]
   valid: boolean
+  /** v39: why it is refused, while it is: judged by its curves, and the lot's when they leave it */
+  refused?: string
 }
 
 export interface NodeHandlers {
@@ -58,7 +61,7 @@ export function useVoidDrag(shape: Void) {
 
   // A moved, valid outline is committed as one action; an invalid one is refused and reverted.
   const settle = (held: VoidDrag) => {
-    if (!held.valid) useUI.getState().toast(refusal(held.nodes))
+    if (!held.valid) useUI.getState().toast(held.refused ?? refusal(held.nodes))
     else if (!sameSpot(held.point, shape.nodes[held.index])) moveVoidPoint(shape.id, held.nodes, held.bulges)
   }
 
@@ -120,7 +123,8 @@ export function useVoidDrag(shape: Void) {
       // v39 (SPEC v39 rule 4): the edges at the node keep their bends; a round void stays round, and must stay on the lot.
       const doc = useHouse.getState().doc
       const moved = moveOutlineNode(shape, index, point, doc)
-      show({ index, point, nodes: moved.nodes, bulges: moved.bulges, valid: isFloorOutline(moved) && curvesOnLot(doc, moved) })
+      const refused = !isFloorOutline(moved) ? refusal(floorOutline(moved)) : !curvesOnLot(doc, moved) ? OFF_LOT : undefined
+      show({ index, point, nodes: moved.nodes, bulges: moved.bulges, valid: !refused, ...(refused ? { refused } : {}) })
     },
   })
 

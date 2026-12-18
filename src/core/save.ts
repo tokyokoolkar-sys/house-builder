@@ -660,7 +660,10 @@ function voidShape(f: Fields, id: string, path: string, context: Context): Void 
   const curved = context.version >= 24
   const nodes = curved ? roofNodes(f.nodes, `${path}.nodes`) : outline(f.nodes, `${path}.nodes`)
   const bulges = curved ? floorBulges(f.bulges, `${path}.bulges`, nodes.length) : undefined
-  if (nodes.length === 2 && (!bulges || bulges.some((b) => b === 0))) fail(`${path}.bulges`, 'two curved edges when there are only 2 points')
+  // Both bowed the same way round (one each side of the chord), or the two edges would close on no area.
+  if (nodes.length === 2 && (!bulges || bulges.some((b) => b === 0) || Math.sign(bulges[0]) !== Math.sign(bulges[1]))) {
+    fail(`${path}.bulges`, 'two curved edges bowed apart when there are only 2 points')
+  }
   return {
     id,
     levelId: levelId(f, path, context),

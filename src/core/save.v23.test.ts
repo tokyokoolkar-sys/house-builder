@@ -39,6 +39,10 @@ describe('save v23: wraps (SPEC v38 rule 12)', () => {
     expect(back.walls.v.facade?.left?.wrap).toEqual({ id: 'wrap-1', at: 4.25, back: false })
     expect(back.walls.v.facade?.right).not.toHaveProperty('wrap')
     expect(raw(back)).toEqual(value)
+    // v39: a file written as version 23 keeps its wraps too.
+    const v23 = read({ ...value, version: 23 })
+    expect(v23.walls.v.facade?.left?.wrap).toEqual({ id: 'wrap-1', at: 4.25, back: false })
+    expect(raw(v23)).toEqual(value)
   })
 
   it('a v22 file loads unchanged: a wrap in it is not read', () => {

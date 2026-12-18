@@ -67,10 +67,15 @@ describe('the save (rule 1)', () => {
     expect(parseDoc(JSON.stringify(roundOld))).toBeInstanceOf(Error)
   })
 
-  it('refuses a 2-point void whose edges are not both curved', () => {
+  it('refuses a 2-point void whose edges are not both curved, or both bow to one side (no area)', () => {
     const saved = JSON.parse(docText(withVoids(round('o', at(1.5, 0), 0.6))))
     saved.voids.o.bulges = [0.6, 0]
     expect(parseDoc(JSON.stringify(saved))).toBeInstanceOf(Error)
+    saved.voids.o.bulges = [0.6, -0.6]
+    expect(parseDoc(JSON.stringify(saved))).toBeInstanceOf(Error)
+    // Mirrored: both negative, a disc still.
+    saved.voids.o.bulges = [-0.6, -0.6]
+    expect(parseDoc(JSON.stringify(saved))).not.toBeInstanceOf(Error)
   })
 })
 
@@ -108,8 +113,39 @@ describe('the slab hole (rules 2 and 7)', () => {
     // point of the hole stands as far out, even by the ends of each half circle, where its chord runs across them.
     for (const id of ['n', 's']) doc.walls[id].offset = 0.05
     const offset = radii(doc)
-    expect(Math.max(...offset) - Math.min(...offset)).toBeLessThan(0.005)
-    expect(Math.min(...offset)).toBeGreaterThan(2.5 + 0.02)
+    const outer = 2.5 + WALL_THICKNESS / 2 + 0.05 + SLAB_PROUD
+    expect(Math.min(...offset)).toBeGreaterThan(outer - 0.005)
+    expect(Math.max(...offset)).toBeLessThan(outer + 0.005)
+  })
+
+  it('reaches the far face too when its points and samples fall elsewhere on the walls’ circle', () => {
+    const doc = emptyDoc()
+    doc.levels = [
+      { id: 'ground', height: 3 },
+      { id: 'l1', height: 3 },
+    ]
+    addWall(doc, 'n', 'ground', at(-2.5, 0), at(2.5, 0)).walls.n.bulge = 2.5
+    addWall(doc, 's', 'ground', at(2.5, 0), at(-2.5, 0)).walls.s.bulge = 2.5
+    const far = 2.5 + WALL_THICKNESS / 2 + SLAB_PROUD
+    const turn = (degrees: number, r = 2.5) => at(r * Math.cos((degrees * Math.PI) / 180), r * Math.sin((degrees * Math.PI) / 180))
+    // A round void turned 17°: its two points mid-wall, its samples between the walls'.
+    doc.voids.o = voidOf('o', [turn(17), turn(197)], [2.5, 2.5])
+    const ring = slabHoles(doc, 'l1')[0].map((p) => Math.hypot(p.x, p.z))
+    expect(Math.min(...ring)).toBeGreaterThan(far - 0.005)
+    expect(Math.max(...ring)).toBeLessThan(far + 0.005)
+    // A void whose one curved edge runs on the circle between two points mid-wall, its other edges straight inside.
+    delete doc.voids.o
+    const [p, q] = [turn(-30), turn(-110)]
+    const chord = Math.hypot(p.x - q.x, p.z - q.z)
+    const sagitta = 2.5 - Math.sqrt(2.5 ** 2 - (chord / 2) ** 2)
+    // From -30° to -110° the circle bows to the edge's right: a negative bulge.
+    doc.voids.v = voidOf('v', [p, q, at(0, 0)], [-sagitta, 0, 0])
+    const curve = floorOutline(doc.voids.v).slice(0, -1)
+    expect(curve.length).toBeGreaterThan(20)
+    for (const point of curve) expect(Math.hypot(point.x, point.z)).toBeCloseTo(2.5, 6)
+    const onArc = slabHoles(doc, 'l1')[0].filter((point) => Math.hypot(point.x, point.z) > 1)
+    expect(onArc).toHaveLength(curve.length)
+    for (const point of onArc) expect(Math.hypot(point.x, point.z)).toBeCloseTo(far, 2)
   })
 })
 
