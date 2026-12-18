@@ -237,7 +237,9 @@ function PaintController() {
   }, [doc, hover, edge])
   const stroking = stroke.length > 0
   const targets = stroking ? stroke : under
-  const latest = targets.at(-1)
+  // v41: a part the stroke is passing but leaves out (it takes no texture) is the one named.
+  const skipping = useBrush((s) => s.skipping)
+  const latest = skipping ?? targets.at(-1)
   const texture = useBrush((s) => s.texture)
   useLabel(latest ? partLabel(doc, latest, { texture }) : '')
   return <Fills targets={targets} stroking={stroking} />

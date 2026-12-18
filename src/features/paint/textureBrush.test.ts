@@ -107,6 +107,31 @@ describe('a stroke with a texture on the brush', () => {
   })
 })
 
+describe('a drag over a part that takes no texture (review)', () => {
+  it('names it by the pointer while it passes, though the stroke leaves it out', () => {
+    useBrush.setState({ ...textured })
+    addToStroke(wall('e', 'sideA'))
+    addToStroke(wall('n', 'facadeB'))
+    const { stroke, skipping } = useBrush.getState()
+    expect(stroke.map((one) => one.key)).toEqual([wall('e', 'sideA').key])
+    expect(skipping && partLabel(doc(), skipping, textured)).toBe('Facade · Side B · no texture')
+    addToStroke(wall('s', 'sideA'))
+    expect(useBrush.getState().skipping).toBeNull()
+    addToStroke(wall('n', 'facadeB'))
+    endStroke()
+    expect(useBrush.getState().skipping).toBeNull()
+  })
+
+  it('names it from the first sample too, and forgets it when the stroke is given up', async () => {
+    useBrush.setState({ ...textured })
+    addToStroke(wall('n', 'facadeA'))
+    expect(useBrush.getState().skipping?.key).toBe(wall('n', 'facadeA').key)
+    const { dropStroke } = await import('./stroke')
+    dropStroke()
+    expect(useBrush.getState().skipping).toBeNull()
+  })
+})
+
 describe('a brush without a texture', () => {
   it('still paints kind and colour, taking a texture off as before', () => {
     paintStroke([wall('e', 'sideA')], textured)
@@ -179,6 +204,12 @@ describe('picking up (Alt-click)', () => {
     pickUp(wall('n', 'facadeA'))
     expect(useBrush.getState().texture).toBeUndefined()
     expect(useBrush.getState().kind).toBe('plaster')
+  })
+
+  it('gives a facade screen untextured even when its saved finish holds one, as its card shows it (review)', () => {
+    const loaded = house()
+    loaded.walls.n.facade!.right!.finish = { kind: 'painted', color: '#5a1f12', texture: { id: 'red_brick', scale: 1, turn: 0 } }
+    expect(pickedUp(loaded, wall('n', 'facadeB', loaded))).toEqual({ family: 'trim', kind: 'painted', color: '#5a1f12', texture: undefined })
   })
 
   it("gives an unset part's stand-in untextured, as its card shows it", () => {

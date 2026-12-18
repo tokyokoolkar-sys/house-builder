@@ -8,6 +8,8 @@ import type { Brush, Target } from './brush'
 interface BrushState extends Brush {
   /** the parts of the stroke in progress, in the order they were first passed */
   stroke: readonly Target[]
+  /** v41: the part the stroke is passing that takes no texture (left out of it, but named by the pointer), else null */
+  skipping: Target | null
 }
 
 export const useBrush = create<BrushState>()(() => ({
@@ -17,6 +19,7 @@ export const useBrush = create<BrushState>()(() => ({
   colourOnly: false,
   texture: undefined,
   stroke: [],
+  skipping: null,
 }))
 
 type Naturals = Record<string, Record<string, ColorRef>>

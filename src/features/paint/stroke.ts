@@ -23,14 +23,22 @@ export function samples(from: ScreenPoint, to: ScreenPoint): ScreenPoint[] {
   }))
 }
 
-/** Adds a part to the stroke once; v41: with a texture on the brush, a part that takes none is left out (and unfilled). */
+/**
+ * Adds a part to the stroke once. v41: with a texture on the brush, a part that takes none is left out (and unfilled),
+ * but kept as the one being passed, so the pointer's label names it ("· no texture") until the stroke reaches another.
+ */
 export function addToStroke(target: Target | null): void {
-  const { stroke, texture } = useBrush.getState()
-  if (!target || (texture && !takesTexture(target))) return
-  if (!stroke.some((one) => one.key === target.key)) useBrush.setState({ stroke: [...stroke, target] })
+  const { stroke, texture, skipping } = useBrush.getState()
+  if (!target) return
+  if (texture && !takesTexture(target)) {
+    if (skipping?.key !== target.key) useBrush.setState({ skipping: target })
+    return
+  }
+  const known = stroke.some((one) => one.key === target.key)
+  if (!known || skipping) useBrush.setState({ ...(known ? {} : { stroke: [...stroke, target] }), skipping: null })
 }
 
-export const dropStroke = () => useBrush.setState({ stroke: [] })
+export const dropStroke = () => useBrush.setState({ stroke: [], skipping: null })
 
 export function endStroke(): void {
   const brush = useBrush.getState()

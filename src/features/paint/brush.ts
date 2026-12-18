@@ -102,12 +102,13 @@ type PickedUp = { color: ColorRef; texture: BrushTexture | undefined } & Partial
 /**
  * What picking a part up loads into the brush: its finish's family, kind, colour and (v41) texture, or no texture; only its
  * colour, and no texture, for a part whose kind is none the brush paints (a pattern layer's). An unset part's stand-in
- * comes untextured, as its card shows it. Null when it has no finish.
+ * and a part that draws no texture come untextured, as their cards show them. Null when it has no finish.
  */
 export function pickedUp(doc: HouseDoc, target: Target): PickedUp | null {
   const read = target.finish.read(doc)
   if (!read) return null
-  const finish = target.finish.unset?.(doc) ? untextured(read) : read
+  // A part drawing no texture (a screen whose saved finish holds one) gives what its card shows, as an unset stand-in.
+  const finish = target.finish.unset?.(doc) || noTextureParts.has(target.finish) ? untextured(read) : read
   if (colourOnlyParts.has(target.finish)) return { color: finish.color, texture: undefined }
   const texture = finish.texture ? { ...finish.texture, color: finish.color } : undefined
   return { family: target.finish.family, kind: finish.kind, color: finish.color, texture }
