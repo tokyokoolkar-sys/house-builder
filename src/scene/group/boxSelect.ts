@@ -29,7 +29,7 @@ export function boxSelection(doc: HouseDoc, levelId: Id, rect: Rect, project: Pr
 
   take('wall', doc.walls, (wall) => inside(polyline(wall)))
   take('floor', doc.floors, (floor) => inside(floorOutline(floor)))
-  take('void', doc.voids, (shape) => inside(shape.nodes))
+  take('void', doc.voids, (shape) => inside(floorOutline(shape)))
   // A roof is drawn up on its level's top, so that is where the box has to reach it.
   take('roof', doc.roofs, (roof) => inside(roof.nodes, levelTop(doc, levelId) + roof.baseOffset))
   take('column', doc.columns, ({ at, width }) => {

@@ -372,8 +372,10 @@ export interface Void {
   id: Id
   /** never the ground: the level whose slab it cuts */
   levelId: Id
-  /** at least 3 points, straight edges */
+  /** at least 3 points, or v39 exactly 2 joined by two curved edges (a round void, SPEC v39 rule 1) */
   nodes: Vec2[]
+  /** v39: one per edge (edge i runs nodes[i] → nodes[i+1]), as FloorShape.bulges; absent = all straight */
+  bulges?: number[]
   /** a railing along every edge that does not run along a wall of the level */
   railing: boolean
   /** the railing's posts and rail; the glass stays clear */
@@ -700,7 +702,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 23 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners
+  version: 24 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -738,6 +740,8 @@ export type ShapeKind = 'floor' | 'roof' | 'void'
 export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape' | 'repeat' | 'railing' | 'furniture' // v15: railing; v18: furniture
 /** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
 export type FloorMode = 'floor' | 'void'
+/** v39 (SPEC v39 rule 10): how the Void mode draws: by clicked points, or a circle by its centre and a point on it */
+export type VoidShape = 'points' | 'circle'
 /**
  * A room is selected by a point, since its RoomFinish may not exist yet: `id` names the RoomFinish
  * pinned in that room, or the id a first edit gives a new one (pinned at `at` on `levelId`).

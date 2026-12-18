@@ -493,8 +493,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     const single = (kind === 'furniture' ? 'furniture' : kind.slice(0, -1)) as Exclude<Selection['kind'], 'room' | 'repeat'>
     for (const original of (clip[kind] ?? []) as HouseDoc[K][Id][]) {
       const one = place({ ...structuredClone(original), id: newId(single as RepeatMember['kind'], original.id), levelId: level(original.levelId) })
-      // v19: a floor stays on the lot by its curve, not just its points.
-      const points = kind === 'floors' ? floorOutline(one as FloorShape) : 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
+      // v19: a floor stays on the lot by its curve, not just its points; v39 a void too.
+      const points = kind === 'floors' || kind === 'voids' ? floorOutline(one as FloorShape) : 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
       if (!points.every((p) => onLot(doc, p))) return OFF_LOT
       ;(next[kind] as Record<Id, typeof one>)[one.id] = one
       if (kind === 'rooms') {
@@ -507,7 +507,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   const problem =
     // v19: a floor's bulges, when it has any, follow its edges as a roof's do.
     add('floors', (f) => placeOutline(f, placement, f.bulges ? ['bulges'] : [])) ??
-    add('voids', (v) => placeOutline(v, placement, [])) ??
+    // v39: a void's too.
+    add('voids', (v) => placeOutline(v, placement, v.bulges ? ['bulges'] : [])) ??
     add('roofs', (r) => withDormerIds(placeRoof(r, placement), options.freshIds === true)) ??
     add('columns', (c) => ({ ...c, at: placePoint(c.at, placement) })) ??
     // v15: a railing is an open line, so a mirror keeps its order of points (not a closed outline's winding).

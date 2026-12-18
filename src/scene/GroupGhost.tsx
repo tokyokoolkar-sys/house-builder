@@ -61,7 +61,7 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
       for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base + bottom, height: top - bottom, thickness: wallThickness(wall) })
     }
     for (const f of clip.floors) edges(floorOutline(f), where(f.levelId).base, Math.max(PLATE, f.height))
-    for (const v of clip.voids) edges(v.nodes, where(v.levelId).base, PLATE)
+    for (const v of clip.voids) edges(floorOutline(v), where(v.levelId).base, PLATE)
     for (const r of clip.roofs) {
       const { base, height } = where(r.levelId)
       edges(r.nodes, base + height, PLATE * 2)

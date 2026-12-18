@@ -19,7 +19,7 @@ import { shapeCorners } from '../../features/shapes/geometry'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from '../../features/stairs/stairGeometry'
 import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
-import { RAIL_WIDTH, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
+import { RAIL_WIDTH, runPieces, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
 import { isMounted } from '../../features/furniture/furnitureKinds'
 import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
 import { trunkSize } from '../../features/furniture/plants'
@@ -512,7 +512,8 @@ function holeRailings(doc: HouseDoc, view: HouseDoc): Solid[] {
   for (const shape of Object.values(view.voids)) {
     if (isHidden(view, 'void', shape) || levelIndex(view, shape.levelId) < 0) continue
     const foot = levelBase(view, shape.levelId)
-    for (const run of voidRuns(doc, shape)) out.push(body(run, foot))
+    // v39 (SPEC v39 rule 9): a curved run by each straight piece it is drawn in.
+    for (const run of voidRuns(doc, shape)) for (const piece of runPieces(run)) out.push(body(piece, foot))
   }
   // Stair holes: the stored stairs only. A repeat copy cuts no hole, so it has no railing (StairRailingMount).
   for (const stair of Object.values(doc.stairs)) {

@@ -91,9 +91,9 @@ function savedWith(change: (pattern: Raw) => void): Raw {
 const readPattern = (value: Raw): FacadePattern | undefined => read(value).walls.w.facade?.left?.pattern
 
 describe('pattern facades in the save (SPEC v36 rule 4, save v22)', () => {
-  it('a new house is version 23 (v38: wraps)', () => {
-    expect(emptyDoc().version).toBe(23)
-    expect(raw(house()).version).toBe(23)
+  it('a new house is version 24 (v39: curved voids)', () => {
+    expect(emptyDoc().version).toBe(24)
+    expect(raw(house()).version).toBe(24)
   })
 
   it('round-trips every part kind, material, rule property, ease and driver kind, and a screen', () => {
@@ -220,13 +220,13 @@ describe('the freestanding screen in the save (SPEC v36 rule 14)', () => {
 describe('the reference houses and the old saves', () => {
   const houses = referenceHouses()
 
-  it.each(Object.keys(houses))('%s is version 23', (name) => {
-    expect(raw(houses[name]).version).toBe(23)
+  it.each(Object.keys(houses))('%s is version 24', (name) => {
+    expect(raw(houses[name]).version).toBe(24)
   })
 
   // Neither a version 19 save (no glazing, no going), a version 20 one (no unit), a version 21 one (no pattern, no
   // screen) nor a version 22 one (no wrap) carries a field these houses use, so each reference house reads back as the
-  // same house (now version 23).
+  // same house (now version 24).
   it.each(Object.keys(houses).flatMap((name) => [19, 20, 21, 22].map((version) => [name, version] as const)))(
     '%s as a version %i save reads back as the same house',
     (name, version) => {

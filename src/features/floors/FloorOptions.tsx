@@ -3,7 +3,7 @@ import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { HeightField, KindTiles, SideChips } from './FloorControls'
 
-/** The floor tool's card: Floor | Void first; Floor mode shows the settings for the next floor. */
+/** The floor tool's card: Floor | Void first; Floor mode shows the settings for the next floor, Void mode its shape. */
 export function FloorOptions() {
   const mode = useUI((s) => s.floorMode)
   const setMode = useUI((s) => s.setFloorMode)
@@ -17,7 +17,28 @@ export function FloorOptions() {
           Void
         </OptionButton>
       </OptionGroup>
-      {mode === 'floor' ? <NewFloorOptions /> : <p className="floor-hint">Click points to cut a void in this level&apos;s floor.</p>}
+      {mode === 'floor' ? <NewFloorOptions /> : <NewVoidOptions />}
+    </>
+  )
+}
+
+/** v39 (SPEC v39 rule 10): Points, as before, or Circle; the choice is kept for the page. */
+function NewVoidOptions() {
+  const shape = useUI((s) => s.voidShape)
+  const setShape = useUI((s) => s.setVoidShape)
+  return (
+    <>
+      <OptionGroup label="Shape">
+        <OptionButton selected={shape === 'points'} onClick={() => setShape('points')}>
+          Points
+        </OptionButton>
+        <OptionButton selected={shape === 'circle'} onClick={() => setShape('circle')}>
+          Circle
+        </OptionButton>
+      </OptionGroup>
+      <p className="floor-hint">
+        {shape === 'points' ? "Click points to cut a void in this level's floor." : 'Click the centre, then a point on the edge, to cut a round void.'}
+      </p>
     </>
   )
 }

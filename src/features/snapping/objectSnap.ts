@@ -73,8 +73,8 @@ export function snapTargets(doc: HouseDoc, levelId: Id, options: TargetOptions =
     if (shape.levelId !== levelId || skip.has(shape.id)) continue
     for (const at of shape.nodes) targets.push({ kind: 'point', at, mark: 'corner', owner: shape.id })
   }
-  // v19: a floor's curved edge offers its middle, as a curved wall does (its corners are its nodes still).
-  for (const floor of Object.values(doc.floors)) {
+  // v19: a floor's curved edge offers its middle, as a curved wall does (its corners are its nodes still); v39 a void's.
+  for (const floor of [...Object.values(doc.floors), ...Object.values(doc.voids)]) {
     if (floor.levelId !== levelId || skip.has(floor.id) || !floor.bulges) continue
     floor.nodes.forEach((_, i) => {
       const edge = edgeOf(floor.nodes, floorBulges(floor), i)

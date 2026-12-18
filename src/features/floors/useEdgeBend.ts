@@ -1,29 +1,36 @@
 // v19 (SPEC rule 6): bending one edge of a selected floor by the handle at its middle, as a roof's edge bends
 // (roofs/RoofHandles `dragEdge`): the pointer's distance from the chord asks for a bend, caught by a smooth bend in
 // snap reach; the curve is held to the lot and a bend that crosses the outline is refused. One commit on release.
+// v39 (SPEC v39 rule 3): a void's edges bend the same way, caught by a curved wall's circle too (voids/voidBend).
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
-import { wallsOnLevel } from '../../core/levels'
+import { levelBase, wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import type { FloorShape } from '../../core/types'
+import type { FloorShape, HouseDoc, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { snapRoofBend } from '../roofs/draft'
 import { edgeBulgeUnder } from '../roofs/handles'
 import { edgeOf } from '../roofs/outline'
 import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
+import { bendWalls, wallCircleBulge } from '../voids/voidBend'
 import { curveLength, curvePointAt } from '../walls'
 import { bendFloorEdge, floorBulges } from './floorOutline'
 import { handlePlaneY } from './platformGeometry'
 import { clickSlop, doubleTap, fingerCancelled, fromFinger } from '../../core/pointer'
 
 export const BEND_LABEL = 'Bend floor edge'
+export const VOID_BEND_LABEL = 'Bend void edge'
 
-export interface EdgeBend {
+/** what a bend handle bends: a floor, or v39 a void */
+export type Bendable = FloorShape | Void
+export type BendKind = 'floor' | 'void'
+
+export interface EdgeBend<T extends Bendable = FloorShape> {
   index: number
-  /** the floor as bent so far: the last bend that was not refused */
-  floor: FloorShape
+  /** the floor (or void) as bent so far: the last bend that was not refused */
+  floor: T
   /** why the pointer's bend is refused, while it is */
   refused: string | null
 }
@@ -39,22 +46,27 @@ export interface BendHandlers {
 const level = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
-/** One commit, unless the floor is gone or has changed since the press; nothing when the bend is the floor's own. */
-export function commitBend(from: FloorShape, to: FloorShape): void {
+const storedIn = (doc: HouseDoc, kind: BendKind, id: string): Bendable | undefined => (kind === 'floor' ? doc.floors[id] : doc.voids[id])
+
+/** One commit, unless the floor (or void) is gone or has changed since the press; nothing when the bend is its own. */
+export function commitBend<T extends Bendable>(from: T, to: T, kind: BendKind = 'floor'): void {
   const { doc, commit } = useHouse.getState()
-  const current = doc.floors[from.id]
+  const current = storedIn(doc, kind, from.id)
   if (!current || JSON.stringify(current) !== JSON.stringify(from) || JSON.stringify(from) === JSON.stringify(to)) return
-  commit(BEND_LABEL, (draft) => {
-    const floor = draft.floors[from.id]
-    if (to.bulges) floor.bulges = [...to.bulges]
-    else delete floor.bulges
+  commit(kind === 'floor' ? BEND_LABEL : VOID_BEND_LABEL, (draft) => {
+    const shape = storedIn(draft, kind, from.id)!
+    if (to.bulges) shape.bulges = [...to.bulges]
+    else delete shape.bulges
   })
 }
 
-/** `enabled` is false once the handles go (edit mode left, level changed), which abandons a bend. */
-export function useEdgeBend(floor: FloorShape, enabled: boolean) {
-  const [bend, setBend] = useState<EdgeBend | null>(null)
-  const active = useRef<EdgeBend | null>(null)
+/**
+ * `enabled` is false once the handles go (edit mode left, level changed), which abandons a bend. A void's handles are
+ * dragged on its level's floor and its edges caught by the curved walls of its level and the one below too.
+ */
+export function useEdgeBend<T extends Bendable>(floor: T, enabled: boolean, kind: BendKind = 'floor') {
+  const [bend, setBend] = useState<EdgeBend<T> | null>(null)
+  const active = useRef<EdgeBend<T> | null>(null)
   const session = useRef<{ end: (commit: boolean) => void; from: { x: number; y: number }; moved: boolean } | null>(null)
   useEffect(() => () => session.current?.end(false), [])
   useEffect(() => {
@@ -66,14 +78,14 @@ export function useEdgeBend(floor: FloorShape, enabled: boolean) {
     return true
   })
 
-  const show = (next: EdgeBend | null) => {
+  const show = (next: EdgeBend<T> | null) => {
     active.current = next
     setBend(next)
   }
 
   const straighten = (index: number) => {
     const straight = bendFloorEdge(floor, index, 0, useHouse.getState().doc)
-    if (typeof straight !== 'string') commitBend(floor, straight)
+    if (typeof straight !== 'string') commitBend(floor, straight, kind)
   }
 
   const handlersFor = (index: number): BendHandlers => ({
@@ -95,7 +107,7 @@ export function useEdgeBend(floor: FloorShape, enabled: boolean) {
         target.releasePointerCapture(event.pointerId)
         if (!commit || !finished || !held?.moved || useHouse.getState().doc !== pressedOn) return
         if (finished.refused) useUI.getState().toast(finished.refused)
-        else commitBend(floor, finished.floor)
+        else commitBend(floor, finished.floor, kind)
       }
       const onUp = () => end(true)
       window.addEventListener('pointerup', onUp)
@@ -116,14 +128,18 @@ export function useEdgeBend(floor: FloorShape, enabled: boolean) {
       now.moved ||= Math.hypot(event.clientX - now.from.x, event.clientY - now.from.y) > clickSlop()
       if (!now.moved) return
       const { doc } = useHouse.getState()
-      const y = handlePlaneY(doc, floor)
+      const y = kind === 'floor' ? handlePlaneY(doc, floor as FloorShape) : levelBase(doc, floor.levelId)
       level.constant = -y
       if (!event.ray.intersectPlane(level, hit)) return
       const point = { x: hit.x, z: hit.z }
       const bulges = floorBulges(floor)
       const { a, b } = edgeOf(floor.nodes, bulges, index)
-      const raw = edgeBulgeUnder(a, b, point, wallsOnLevel(doc, floor.levelId))
-      const smooth = objectSnapAllowed(event.nativeEvent) ? snapRoofBend(raw, { nodes: floor.nodes, bulges }, index, eventSnapRadius(event, point, y)) : null
+      const walls = kind === 'floor' ? wallsOnLevel(doc, floor.levelId) : bendWalls(doc, floor.levelId)
+      const raw = edgeBulgeUnder(a, b, point, walls)
+      const snapping = objectSnapAllowed(event.nativeEvent)
+      // v39: a void's edge takes a curved wall's circle first.
+      const circle = snapping && kind === 'void' ? wallCircleBulge(a, b, point, walls) : null
+      const smooth = circle ?? (snapping ? snapRoofBend(raw, { nodes: floor.nodes, bulges }, index, eventSnapRadius(event, point, y)) : null)
       const result = bendFloorEdge(floor, index, smooth ?? raw, doc)
       if (typeof result === 'string') return show({ ...held, refused: result })
       if (smooth === null) clearSnapMark()

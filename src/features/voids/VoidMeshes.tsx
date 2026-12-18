@@ -12,6 +12,11 @@ import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { useFloorGeometry } from '../floors/floorGeometry'
+import { BendHandle } from '../floors/EdgeBendHandle'
+import { floorBulges, floorOutline } from '../floors/floorOutline'
+import { useEdgeBend } from '../floors/useEdgeBend'
+import { edgeOf } from '../roofs/outline'
+import { arcLength, pointAt } from '../walls/arc'
 import { previewMaterial } from '../floors/materials'
 import { Railing } from './RailingMeshes'
 import { useVoidDrag, type NodeHandlers } from './useVoidDrag'
@@ -99,17 +104,31 @@ function Outline({ nodes }: { nodes: readonly Vec2[] }) {
   return <Line points={outline} color={HANDLE_COLOR} lineWidth={3} depthTest={false} renderOrder={1} raycast={noRaycast} />
 }
 
-/** Edit mode's handles on the selected void, with its outline and the shape being dragged filled in. */
+/**
+ * Edit mode's handles on the selected void, with its outline and the shape being dragged filled in. v39 (SPEC v39
+ * rule 3): a sphere at each edge's middle bends it, as a floor's; a round void has none.
+ */
 function Points({ shape }: { shape: Void }) {
   const { drag, handlersFor } = useVoidDrag(shape)
-  const nodes = drag ? drag.nodes : shape.nodes
+  // Mounted only while the handles show, so unmounting is what abandons a bend.
+  const { bend, handlersFor: bendHandlersFor } = useEdgeBend(shape, true, 'void')
+  // v39 (SPEC v39 rule 2): what is drawn is the outline with its curves; the handles stand on the points.
+  const outlined = drag ? { nodes: drag.nodes, bulges: drag.bulges } : bend ? bend.floor : shape
+  const nodes = outlined.nodes
+  const outline = floorOutline(outlined)
   return (
     <>
-      {drag ? <DragFill nodes={nodes} invalid={!drag.valid} /> : null}
-      <Outline nodes={nodes} />
+      {drag || bend ? <DragFill nodes={outline} invalid={drag ? !drag.valid : bend?.refused !== null} /> : null}
+      <Outline nodes={outline} />
       {nodes.map((node, index) => (
         <Handle key={index} id={shape.id} index={index} at={node} held={drag?.index === index} handlers={handlersFor(index)} />
       ))}
+      {!drag && nodes.length >= 3
+        ? nodes.map((_, index) => {
+            const edge = edgeOf(nodes, floorBulges(outlined), index)
+            return <BendHandle key={`edge:${index}`} at={pointAt(edge, arcLength(edge) / 2)} y={HANDLE_Y} held={bend?.index === index} handlers={bendHandlersFor(index)} />
+          })
+        : null}
     </>
   )
 }
@@ -117,7 +136,7 @@ function Points({ shape }: { shape: Void }) {
 /** The selected void: its outline, and its points in edit mode (SPEC v9 Q7). Leaving edit mode abandons a drag. */
 function Selected({ shape }: { shape: Void }) {
   const editing = useEditing()
-  return editing ? <Points shape={shape} /> : <Outline nodes={shape.nodes} />
+  return editing ? <Points shape={shape} /> : <Outline nodes={floorOutline(shape)} />
 }
 
 function DragFill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) {
@@ -138,7 +157,7 @@ function VoidView({ shape }: { shape: Void }) {
   return (
     <group position-y={base} userData={pickData({ selection: { kind: 'void', id: shape.id } })}>
       <Railing shape={shape} pickable={relation === 'active' || selecting || painting} />
-      {selecting ? <PickSurface id={shape.id} nodes={shape.nodes} /> : null}
+      {selecting ? <PickSurface id={shape.id} nodes={floorOutline(shape)} /> : null}
       {/* Unmounted by leaving its level or the select tool, which abandons a drag. */}
       {selecting && selected ? <Selected shape={shape} /> : null}
     </group>

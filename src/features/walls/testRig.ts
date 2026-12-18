@@ -50,8 +50,8 @@ export async function mountScene(content: ReactNode) {
 
   const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
 
-  /** Sends one DOM pointer event aimed at a world point. */
-  async function send(type: EventName, [x, y, z]: World, buttons = 0) {
+  /** Sends one DOM pointer event aimed at a world point; `ctrlKey` held as Ctrl is (object snapping off). */
+  async function send(type: EventName, [x, y, z]: World, buttons = 0, ctrlKey = false) {
     const { camera, scene, events: manager } = store.getState()
     scene.updateMatrixWorld(true)
     const ndc = new THREE.Vector3(x, y, z).project(camera)
@@ -65,6 +65,7 @@ export async function mountScene(content: ReactNode) {
         button: 0,
         buttons,
         shiftKey: false,
+        ctrlKey,
         offsetX,
         offsetY,
         clientX: offsetX,

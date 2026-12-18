@@ -4,14 +4,15 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Plane, Vector3 } from 'three'
-import { isSimplePolygon } from '../../core/geometry'
 import { levelBase } from '../../core/levels'
+import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import { fingerCancelled } from '../../core/pointer'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
+import { curvesOnLot, floorOutline, isFloorOutline, moveOutlineNode } from '../floors/floorOutline'
 import { landNode, refusal, sameSpot } from '../floors/shape'
 import { moveVoidPoint } from './voidEdits'
 
@@ -21,7 +22,11 @@ export interface VoidDrag {
   point: Vec2
   /** the whole outline with the node moved */
   nodes: Vec2[]
+  /** v39: its bulges, the two edges at the node held as a floor's are, a round void kept round; absent = all straight */
+  bulges?: number[]
   valid: boolean
+  /** v39: why it is refused, while it is: judged by its curves, and the lot's when they leave it */
+  refused?: string
 }
 
 export interface NodeHandlers {
@@ -56,8 +61,8 @@ export function useVoidDrag(shape: Void) {
 
   // A moved, valid outline is committed as one action; an invalid one is refused and reverted.
   const settle = (held: VoidDrag) => {
-    if (!held.valid) useUI.getState().toast(refusal(held.nodes))
-    else if (!sameSpot(held.point, shape.nodes[held.index])) moveVoidPoint(shape.id, held.nodes)
+    if (!held.valid) useUI.getState().toast(held.refused ?? refusal(held.nodes))
+    else if (!sameSpot(held.point, shape.nodes[held.index])) moveVoidPoint(shape.id, held.nodes, held.bulges)
   }
 
   const handlersFor = (index: number): NodeHandlers => ({
@@ -69,7 +74,7 @@ export function useVoidDrag(shape: Void) {
 
       const target = event.target as Element
       target.setPointerCapture(event.pointerId)
-      active.current = { index, point: shape.nodes[index], nodes: shape.nodes, valid: true }
+      active.current = { index, point: shape.nodes[index], nodes: shape.nodes, bulges: shape.bulges, valid: true }
       // An undo or any other change while held leaves the outline it was dragging behind: the release commits nothing.
       const pressedOn = useHouse.getState().doc
 
@@ -115,8 +120,11 @@ export function useVoidDrag(shape: Void) {
         exclude: new Set([shape.id]),
       })
       if (sameSpot(point, held.point)) return
-      const nodes = shape.nodes.map((node, i) => (i === index ? point : node))
-      show({ index, point, nodes, valid: isSimplePolygon(nodes) })
+      // v39 (SPEC v39 rule 4): the edges at the node keep their bends; a round void stays round, and must stay on the lot.
+      const doc = useHouse.getState().doc
+      const moved = moveOutlineNode(shape, index, point, doc)
+      const refused = !isFloorOutline(moved) ? refusal(floorOutline(moved)) : !curvesOnLot(doc, moved) ? OFF_LOT : undefined
+      show({ index, point, nodes: moved.nodes, bulges: moved.bulges, valid: !refused, ...(refused ? { refused } : {}) })
     },
   })
 

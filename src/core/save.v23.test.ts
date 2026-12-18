@@ -29,23 +29,27 @@ const wallsOf = (value: Raw) => value.walls as Things
 const faceOf = (value: Raw, wall: string, side: 'left' | 'right') => (wallsOf(value)[wall].facade as Record<string, Raw>)[side]
 
 describe('save v23: wraps (SPEC v38 rule 12)', () => {
-  it('a new house is version 23; a v23 file round-trips its wraps', () => {
-    expect(emptyDoc().version).toBe(23)
+  it('a new house is version 24, and its wraps round-trip', () => {
+    expect(emptyDoc().version).toBe(24)
     const value = raw(house())
-    expect(value.version).toBe(23)
+    expect(value.version).toBe(24)
     expect(faceOf(value, 'v', 'left').wrap).toEqual({ id: 'wrap-1', at: 4.25, back: false })
     const back = read(value)
     expect(back.walls.w.facade?.left?.wrap).toEqual({ id: 'wrap-1', at: 0, back: false })
     expect(back.walls.v.facade?.left?.wrap).toEqual({ id: 'wrap-1', at: 4.25, back: false })
     expect(back.walls.v.facade?.right).not.toHaveProperty('wrap')
     expect(raw(back)).toEqual(value)
+    // v39: a file written as version 23 keeps its wraps too.
+    const v23 = read({ ...value, version: 23 })
+    expect(v23.walls.v.facade?.left?.wrap).toEqual({ id: 'wrap-1', at: 4.25, back: false })
+    expect(raw(v23)).toEqual(value)
   })
 
   it('a v22 file loads unchanged: a wrap in it is not read', () => {
     const value = raw(house())
     const v22 = { ...value, version: 22 }
     const back = read(v22)
-    expect(back.version).toBe(23)
+    expect(back.version).toBe(24)
     expect(back.walls.w.facade?.left).not.toHaveProperty('wrap')
     expect(back.walls.v.facade?.left).not.toHaveProperty('wrap')
     // Everything else as it was.

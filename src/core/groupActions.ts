@@ -28,7 +28,7 @@ export function clipPoints(clip: Clip): Vec2[] {
   return [
     ...clip.walls.flatMap((wall) => polyline(wall)),
     ...clip.floors.flatMap((f) => floorOutline(f)),
-    ...clip.voids.flatMap((v) => v.nodes),
+    ...clip.voids.flatMap((v) => floorOutline(v)),
     ...clip.roofs.flatMap((r) => r.nodes),
     ...clip.columns.map((c) => c.at),
     ...clip.stairs.flatMap((s) => stairCorners(clip, s)),

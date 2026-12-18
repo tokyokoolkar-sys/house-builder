@@ -1,7 +1,7 @@
 // Floors the user made: meshes, and while one is selected its outline and, in edit mode, its node handles.
 import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
 import { Line } from '../../scene/lines/Line'
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { BufferGeometry, Mesh } from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import { GROUND_LEVEL_ID, HANDLE_COLOR } from '../../core/constants'
@@ -21,7 +21,8 @@ import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, previewMaterial } from
 import { pitRim, platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
-import { useEdgeBend, type BendHandlers } from './useEdgeBend'
+import { BendHandle } from './EdgeBendHandle'
+import { useEdgeBend } from './useEdgeBend'
 import { floorBulges, floorOutline, isCurvedFloor } from './floorOutline'
 import { edgeOf } from '../roofs/outline'
 import { arcLength, pointAt } from '../walls/arc'
@@ -33,8 +34,6 @@ import { clickSlop, tappedNode } from '../../core/pointer'
 
 const HANDLE_RADIUS = 0.16
 const HANDLE_HOVER_SCALE = 1.35
-/** the bend handle at an edge's middle: a sphere, as a roof edge's is */
-const BEND_RADIUS = 0.11
 /** handles and the outline sit this far above the floor's top */
 const HANDLE_LIFT = 0.02
 const OUTLINE_LIFT = 0.015
@@ -100,30 +99,6 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
       {/* Transparent, as its rim is, so the rim draws first. */}
       <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
       <HandleRim shape="circle" radius={HANDLE_RADIUS} renderOrder={10} />
-    </mesh>
-  )
-}
-
-/** The sphere at an edge's middle (v19): drag to bend the edge, double-click to straighten it. */
-function BendHandle({ at, y, held, handlers }: { at: Vec2; y: number; held: boolean; handlers: BendHandlers }) {
-  const [hovered, setHovered] = useState(false)
-  return (
-    <mesh
-      position={[at.x, y, at.z]}
-      renderOrder={10}
-      onPointerOver={(event) => {
-        event.stopPropagation()
-        setHovered(true)
-      }}
-      onPointerOut={() => setHovered(false)}
-      onPointerDown={handlers.onPointerDown}
-      onPointerMove={handlers.onPointerMove}
-      onDoubleClick={handlers.onDoubleClick}
-      onClick={handlers.onClick}
-    >
-      <sphereGeometry args={[BEND_RADIUS, 20, 14]} />
-      <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
-      <HandleRim shape="sphere" radius={BEND_RADIUS} renderOrder={10} />
     </mesh>
   )
 }
