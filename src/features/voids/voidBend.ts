@@ -10,28 +10,30 @@ export const CIRCLE_END_REACH = 0.1
 /** how near the wall itself the edge's middle, as the pointer bends it, must come */
 export const CIRCLE_MIDDLE_REACH = 0.3
 
-/** The walls a void's edge may follow: its own level's and the level below's. */
+/** The walls a void's edge may follow: its own level's and the level below's, each once (a tall wall is on both). */
 export function bendWalls(doc: HouseDoc, levelId: Id): Wall[] {
   const index = levelIndex(doc, levelId)
   const below = index > 0 ? wallsOnLevel(doc, doc.levels[index - 1].id) : []
-  return [...wallsOnLevel(doc, levelId), ...below]
+  return [...new Map([...wallsOnLevel(doc, levelId), ...below].map((wall) => [wall.id, wall])).values()]
 }
 
 /**
  * The bulge that lays edge a→b on a curved wall's circle, the pointer at `pointer`: when both ends lie within
  * CIRCLE_END_REACH of the circle and the edge's middle as the pointer bends it within CIRCLE_MIDDLE_REACH of the wall.
- * The arc has the circle's radius (so with both ends on the circle it is the circle itself), bows to the pointer's side
- * and is never more than a half circle. The wall the middle comes nearest wins; null when none catches it.
+ * The arc runs through both ends and the point where the circle crosses the edge's middle line nearest the pointer
+ * (which must be within CIRCLE_MIDDLE_REACH of it), so its middle lies on the wall and, with both ends on the circle, it
+ * is the circle itself; ends off the circle leave it off by about as much (phase 2 review). Never more than a half
+ * circle. The wall the middle comes nearest wins; null when none catches it.
  */
 export function wallCircleBulge(a: Vec2, b: Vec2, pointer: Vec2, walls: readonly Wall[]): number | null {
   const chord = distance(a, b)
   if (chord === 0) return null
   // The chord's left normal: a positive bulge bows that way (walls/arc).
   const left = { x: (b.z - a.z) / chord, z: -(b.x - a.x) / chord }
-  const away = (pointer.x - (a.x + b.x) / 2) * left.x + (pointer.z - (a.z + b.z) / 2) * left.z
-  if (away === 0) return null
+  const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
+  const away = (pointer.x - mid.x) * left.x + (pointer.z - mid.z) * left.z
   // The edge's middle as the pointer bends it: on the chord's bisector, level with the pointer.
-  const middle = { x: (a.x + b.x) / 2 + left.x * away, z: (a.z + b.z) / 2 + left.z * away }
+  const middle = { x: mid.x + left.x * away, z: mid.z + left.z * away }
   let best: { bulge: number; off: number } | null = null
   for (const wall of walls) {
     const arc = arcOf(wall)
@@ -39,14 +41,16 @@ export function wallCircleBulge(a: Vec2, b: Vec2, pointer: Vec2, walls: readonly
     const { center, radius } = arc
     const offCircle = (p: Vec2) => Math.abs(distance(p, center) - radius)
     if (offCircle(a) > CIRCLE_END_REACH || offCircle(b) > CIRCLE_END_REACH) continue
-    // The circle bows away from its centre: a bend towards the centre is not on it (a half circle's centre is on the chord).
-    const centre = (center.x - (a.x + b.x) / 2) * left.x + (center.z - (a.z + b.z) / 2) * left.z
-    if (Math.abs(centre) > 1e-6 && Math.sign(centre) === Math.sign(away)) continue
     const off = distance(middle, pointAt(wall, closestAlong(wall, middle)))
     if (off > CIRCLE_MIDDLE_REACH) continue
-    // r - √(r² - (c/2)²); a chord as long as the diameter (or, off the circle, a hair longer) is a half circle.
-    const sagitta = Math.min(chord / 2, radius - Math.sqrt(Math.max(0, radius * radius - (chord * chord) / 4)))
-    if (!best || off < best.off) best = { bulge: Math.sign(away) * sagitta, off }
+    // The middle line mid + left·s meets the circle where s² + 2ks + c = 0.
+    const k = (mid.x - center.x) * left.x + (mid.z - center.z) * left.z
+    const c = (mid.x - center.x) ** 2 + (mid.z - center.z) ** 2 - radius * radius
+    const d = k * k - c
+    if (d < 0) continue
+    const s = [-k - Math.sqrt(d), -k + Math.sqrt(d)].sort((p, q) => Math.abs(p - away) - Math.abs(q - away))[0]
+    if (Math.abs(s - away) > CIRCLE_MIDDLE_REACH || s === 0) continue
+    if (!best || off < best.off) best = { bulge: Math.sign(s) * Math.min(Math.abs(s), chord / 2), off }
   }
   return best?.bulge ?? null
 }
