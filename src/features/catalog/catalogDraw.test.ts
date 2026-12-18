@@ -155,6 +155,20 @@ describe('what a textured finish draws (rule 5)', () => {
     expect(material.color.getHex()).toBe(0xffffff)
   })
 
+  it('on a facade screen: its kind, a copy the catalog does not follow, nothing asked for', async () => {
+    const { surfaceMaterial, wear, seen } = await page()
+    const { screenMaterial } = await import('../facade/screenMaterial')
+    const frame = { kind: 'metal', color: '#8a4b3a', texture: { id: 'red_brick', scale: 1, turn: 0 } } as const
+    wear(frame)
+    const screen = screenMaterial(frame, 2, 1, 0.1)
+    const plain = surfaceMaterial('trim', { kind: 'metal', color: '#8a4b3a' })
+    await settle()
+    expect(screen.map).toBe(plain.map)
+    expect(screen.color.getHex()).toBe(plain.color.getHex())
+    expect(screen.userData).not.toHaveProperty('catalogShown')
+    expect(seen.posted).toEqual([])
+  })
+
   it('for an id the list does not hold: its kind, nothing asked for', async () => {
     const { surfaceMaterial, wear, seen } = await page()
     const unlisted = textured('not_in_the_list_09')
