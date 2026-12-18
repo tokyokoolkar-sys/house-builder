@@ -40,13 +40,21 @@ function shaderKey(material: Material): string {
 }
 
 const bitmap = () => ({ width: 4, height: 4, close: () => {} })
+/** frames asked for and not yet run: a test ends only once the catalog's frame loops have */
+let frames = 0
 
 /** A fresh page on WebGPU, with the catalog's nodes, its list and a worker that answers at once. */
 async function page() {
   vi.resetModules()
   stubCanvas()
   vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({}) } })
-  vi.stubGlobal('requestAnimationFrame', (step: (t: number) => void) => setTimeout(() => step(0), 0))
+  vi.stubGlobal('requestAnimationFrame', (step: (t: number) => void) => {
+    frames++
+    return setTimeout(() => {
+      frames--
+      step(0)
+    }, 0)
+  })
   vi.stubGlobal(
     'Worker',
     class {
@@ -79,7 +87,9 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0))
 }
 
-afterEach(() => {
+afterEach(async () => {
+  for (let i = 0; i < 5000 && frames > 0; i++) await new Promise((r) => setTimeout(r, 0))
+  expect(frames).toBe(0)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })

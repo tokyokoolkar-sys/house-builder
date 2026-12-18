@@ -1,6 +1,7 @@
 // The one way a change to an existing roof reaches the document.
 import { ROOF_PITCH_MAX } from '../../core/constants'
 import { DEFAULT_FINISH, NATURAL, withKind } from '../../core/finishes'
+import { sameFinish } from '../catalog/catalogRules'
 import { carryParapets, roofTopOnLevel } from '../../core/parapets'
 import { useHouse } from '../../core/store'
 import type { RoofShape, RoofStyle } from '../../core/types'
@@ -33,9 +34,6 @@ export function commitRoof(label: string, from: RoofShape, to: RoofShape): void 
   })
   if (removed) useUI.getState().toast(removedDormersMessage(removed))
 }
-
-const sameFinish = (a: { kind: string; color: string }, b: { kind: string; color: string }) =>
-  a.kind === b.kind && a.color === b.color
 
 /** A shed with its high side on edge `edge` (SPEC v15 rule 13); edge 0 is left out, as a save does (absent = 0). */
 export function withHighEdge(roof: RoofShape, edge: number): RoofShape {

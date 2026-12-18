@@ -1,6 +1,7 @@
 // The commits that change an opening already on a wall, and the opening tool's own spec.
 // The cards and the resize handles go through here, so every refusal says why in the same words.
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { sameFinish } from '../catalog/catalogRules'
 import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Glass, GlassUnit, HouseDoc, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
@@ -62,7 +63,8 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   // while its frame is still the old style's default: a frame the user chose stays.
   const restyled = next.spec.fill === 'glass' && next.spec.style !== opening.style
   const oldDefault = DEFAULT_FINISH.frame(opening.style)
-  const keepsDefault = opening.frame.kind === oldDefault.kind && opening.frame.color === oldDefault.color
+  // v40: a textured frame is one the user chose (sameFinish compares the texture too).
+  const keepsDefault = sameFinish(opening.frame, oldDefault)
   commit(`${verb} ${FILL_LABELS[next.spec.fill].toLowerCase()}`, (draft) => {
     Object.assign(draft.openings[id], structuredClone(next.spec), { offset: next.offset })
     // v16: a spec that is a rectangle again, or no longer an arch, drops the fields it no longer has.

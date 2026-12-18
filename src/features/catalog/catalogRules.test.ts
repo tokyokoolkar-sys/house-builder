@@ -71,11 +71,25 @@ describe('the ids a house uses and the cap (rule 4)', () => {
       }
     }
     expect(textureIds(doc)).toHaveLength(CATALOG_CAP)
-    expect(mayPick(doc, 't_3')).toBe(true)
-    expect(mayPick(doc, 'new_one')).toBe(false)
+    const picked = (into: string, id: string) => {
+      const after = structuredClone(doc)
+      after.walls[into].finish.right = { ...after.walls[into].finish.right, texture: tex(id) }
+      return after
+    }
+    const someWall = walls[0].id
+    expect(mayPick(doc, picked(someWall, 't_3'), 't_3')).toBe(true)
+    expect(mayPick(doc, picked(someWall, 'new_one'), 'new_one')).toBe(false)
+    // In place of the only use of another id: the house stays at the cap.
+    const swapped = structuredClone(doc)
+    swapped.walls[someWall].finish.left = { ...swapped.walls[someWall].finish.left, texture: tex('new_one') }
+    expect(mayPick(doc, swapped, 'new_one')).toBe(true)
   })
   it('lets any id be picked under the cap', () => {
-    expect(mayPick(house(), 'red_brick')).toBe(true)
+    const doc = house()
+    const after = structuredClone(doc)
+    const first = Object.values(after.walls)[0]
+    first.finish.left = { ...first.finish.left, texture: tex('red_brick') }
+    expect(mayPick(doc, after, 'red_brick')).toBe(true)
   })
 })
 

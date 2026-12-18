@@ -55,10 +55,12 @@ export function drawnTextureIds(ids: readonly string[]): ReadonlySet<string> {
   return new Set([...new Set(ids)].sort().slice(0, CATALOG_CAP))
 }
 
-/** Whether a pick of this id may be committed: always for an id the house uses, else only under the cap. */
-export function mayPick(doc: HouseDoc, id: string): boolean {
-  const ids = textureIds(doc)
-  return ids.includes(id) || ids.length < CATALOG_CAP
+/**
+ * Whether a pick of this id may be committed (rule 4): always for an id the house uses (`before`), else only if the house
+ * as the pick leaves it (`after`) holds at most CATALOG_CAP ids, so a part may swap its only use of one id for another.
+ */
+export function mayPick(before: HouseDoc, after: HouseDoc, id: string): boolean {
+  return textureIds(before).includes(id) || textureIds(after).length <= CATALOG_CAP
 }
 
 /** UV repeats for one copy covering size × scale metres, where one UV unit covers `unit` metres. */
