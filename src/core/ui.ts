@@ -37,6 +37,7 @@ import type {
   Id,
   ToolId,
   Vec3,
+  VoidShape,
   WallFinish,
 } from './types'
 
@@ -135,6 +136,8 @@ interface UIState {
   floorMaterial: FloorFinishKind
   /** what the floor tool draws: floors (platforms) or voids */
   floorMode: FloorMode
+  /** v39: how Void mode draws, kept for the page */
+  voidShape: VoidShape
   /** what the floor tool gives a new floor besides its finish: a platform's height and sides */
   floorSettings: FloorSettings
   roofStyle: RoofStyle
@@ -179,6 +182,7 @@ interface UIState {
   toggleOpeningFlip: () => void
   setFloorMaterial: (material: FloorFinishKind) => void
   setFloorMode: (mode: FloorMode) => void
+  setVoidShape: (shape: VoidShape) => void
   setFloorSettings: (patch: Partial<FloorSettings>) => void
   setRoofStyle: (style: RoofStyle) => void
   setRoofPitchDeg: (deg: number) => void
@@ -237,6 +241,7 @@ export const useUI = create<UIState>()((set) => ({
   openingFlip: false,
   floorMaterial: 'oak',
   floorMode: 'floor',
+  voidShape: 'points',
   floorSettings: { height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } },
   roofStyle: 'flat',
   roofPitchDeg: ROOF_PITCH_DEFAULT,
@@ -296,6 +301,7 @@ export const useUI = create<UIState>()((set) => ({
   toggleOpeningFlip: () => set((s) => ({ openingFlip: !s.openingFlip })),
   setFloorMaterial: (floorMaterial) => set({ floorMaterial }),
   setFloorMode: (floorMode) => set({ floorMode }),
+  setVoidShape: (voidShape) => set({ voidShape }),
   setFloorSettings: (patch) => set((s) => ({ floorSettings: { ...s.floorSettings, ...patch } })),
   setRoofStyle: (roofStyle) => set({ roofStyle }),
   setRoofPitchDeg: (deg) =>

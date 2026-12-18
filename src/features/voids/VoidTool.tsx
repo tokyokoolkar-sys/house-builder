@@ -1,20 +1,24 @@
 // The floor tool in Void mode: click to place nodes, close on the first node or Enter. It mirrors
 // the floor tool's controller. Mounted only while drawing voids, and per level, so leaving either
-// drops a half-drawn shape.
+// drops a half-drawn shape. v39 (SPEC v39 rule 10): in Circle shape, a centre and a point on the edge
+// make a round void; changing the shape drops a half-drawn one too.
 import { Line } from '../../scene/lines/Line'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
+import { OFF_LOT } from '../../core/pullEdge'
+import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { curvesOnLot, floorOutline } from '../floors/floorOutline'
 import { useFloorGeometry } from '../floors/floorGeometry'
 import { previewMaterial } from '../floors/materials'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from '../floors/shape'
 import { clearSnapMark, useSnapRadius } from '../snapping'
-import { addVoid, GROUND_REFUSAL } from './voidEdits'
+import { addVoid, circleVoid, GROUND_REFUSAL, MIN_VOID_RADIUS, SMALL_CIRCLE } from './voidEdits'
 import { clickSlop, tapAllowed } from '../../core/pointer'
 
 const NODE_RADIUS = 0.12
@@ -40,8 +44,16 @@ function Fill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) 
 }
 
 export function VoidTool() {
-  const [nodes, setNodes] = useState<readonly Vec2[]>([])
-  // The snapped cursor, drawn only while the pointer is over the lot.
+  const shape = useUI((s) => s.voidShape)
+  return shape === 'circle' ? <CircleTool /> : <PointsTool />
+}
+
+/**
+ * The pointer both shapes draw with: a click on an upper level's floor gives `onPoint` the point snapped as a node
+ * is (Ctrl turns object snapping off) and the raw one; on the ground it is refused. Also the snapped cursor, drawn
+ * only while the pointer is over the lot.
+ */
+function useVoidPointer(onPoint: (snapped: Vec2, raw: Vec2) => void) {
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const shown = useRef<Vec2 | null>(null)
 
@@ -55,18 +67,6 @@ export function VoidTool() {
   }
   // Leaving the tool (or the level) drops the marker with the half-drawn shape.
   useEffect(() => () => clearSnapMark(), [])
-  // Closing now would be invalid. Only a shape of three or more nodes can close at all.
-  const invalid = nodes.length >= MIN_SHAPE_NODES && !canClose(nodes)
-
-  const close = () => {
-    if (!canClose(nodes)) {
-      useUI.getState().toast(refusal(nodes))
-      return
-    }
-    addVoid(currentLevel().id, nodes)
-    setNodes([])
-    clearSnapMark()
-  }
 
   const pointer = useGroundPointer(base, {
     onMove: (_point, event) => {
@@ -81,10 +81,7 @@ export function VoidTool() {
         return
       }
       ctrl.current = event.nativeEvent.ctrlKey
-      // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
-      const snapped = snap(point, event.nativeEvent.ctrlKey)
-      if (closesShape(nodes, point) || closesShape(nodes, snapped)) close()
-      else setNodes(addNode(nodes, snapped))
+      onPoint(snap(point, event.nativeEvent.ctrlKey), point)
     },
   })
 
@@ -100,6 +97,29 @@ export function VoidTool() {
     if (next === null) clearSnapMark()
     shown.current = next
     setCursor(next)
+  })
+  return { base, cursor }
+}
+
+function PointsTool() {
+  const [nodes, setNodes] = useState<readonly Vec2[]>([])
+  // Closing now would be invalid. Only a shape of three or more nodes can close at all.
+  const invalid = nodes.length >= MIN_SHAPE_NODES && !canClose(nodes)
+
+  const close = () => {
+    if (!canClose(nodes)) {
+      useUI.getState().toast(refusal(nodes))
+      return
+    }
+    addVoid(currentLevel().id, nodes)
+    setNodes([])
+    clearSnapMark()
+  }
+
+  // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
+  const { base, cursor } = useVoidPointer((snapped, point) => {
+    if (closesShape(nodes, point) || closesShape(nodes, snapped)) close()
+    else setNodes(addNode(nodes, snapped))
   })
 
   // A key the tool has nothing to do with falls through: the handler returns false.
@@ -137,6 +157,64 @@ export function VoidTool() {
       {nodes.map((node, i) => (
         <Dot key={i} at={node} radius={NODE_RADIUS} color={color} />
       ))}
+      {cursor ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
+    </group>
+  )
+}
+
+/** Why the circle can't be cut, or null when it can: too small, or reaching off the lot. */
+function circleRefusal(circle: ReturnType<typeof circleVoid>): string | null {
+  if (circle.radius < MIN_VOID_RADIUS - 1e-9) return SMALL_CIRCLE
+  return curvesOnLot(useHouse.getState().doc, circle) ? null : OFF_LOT
+}
+
+/** v39 (SPEC v39 rule 10): the first click sets the centre, the second a point on the edge; one commit "Add void". */
+function CircleTool() {
+  const [centre, setCentre] = useState<Vec2 | null>(null)
+  const { base, cursor } = useVoidPointer((snapped) => {
+    if (!centre) {
+      setCentre(snapped)
+      return
+    }
+    const circle = circleVoid(centre, snapped)
+    const refused = circleRefusal(circle)
+    // Refused, the centre stays for another try.
+    if (refused) {
+      useUI.getState().toast(refused)
+      return
+    }
+    addVoid(currentLevel().id, circle.nodes, circle.bulges)
+    setCentre(null)
+    clearSnapMark()
+  })
+
+  const drop = () => {
+    if (!centre) return false
+    setCentre(null)
+    clearSnapMark()
+    return true
+  }
+  // Escape or Backspace drops the centre; with none, the key falls through.
+  useToolKey('Escape', drop)
+  useToolKey('Backspace', drop)
+
+  // After the first click the circle follows the cursor.
+  const circle = centre && cursor && !sameSpot(centre, cursor) ? circleVoid(centre, cursor) : null
+  const invalid = circle !== null && circleRefusal(circle) !== null
+  const color = invalid ? COLOR_INVALID : COLOR_POP
+  const outline = circle ? floorOutline(circle) : null
+  return (
+    <group position-y={base}>
+      {outline ? <Fill nodes={outline} invalid={invalid} /> : null}
+      {outline ? (
+        <Line
+          points={[...outline, outline[0]].map(({ x, z }) => [x, PREVIEW_Y, z] as [number, number, number])}
+          color={color}
+          lineWidth={2}
+          raycast={noRaycast}
+        />
+      ) : null}
+      {centre ? <Dot at={centre} radius={NODE_RADIUS} color={color} /> : null}
       {cursor ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
     </group>
   )

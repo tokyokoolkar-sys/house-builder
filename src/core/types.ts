@@ -740,6 +740,8 @@ export type ShapeKind = 'floor' | 'roof' | 'void'
 export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape' | 'repeat' | 'railing' | 'furniture' // v15: railing; v18: furniture
 /** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
 export type FloorMode = 'floor' | 'void'
+/** v39 (SPEC v39 rule 10): how the Void mode draws: by clicked points, or a circle by its centre and a point on it */
+export type VoidShape = 'points' | 'circle'
 /**
  * A room is selected by a point, since its RoomFinish may not exist yet: `id` names the RoomFinish
  * pinned in that room, or the id a first edit gives a new one (pinned at `at` on `levelId`).
