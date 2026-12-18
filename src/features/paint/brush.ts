@@ -23,14 +23,19 @@ import { levelIndex } from '../../core/levels'
 import type { PartName, PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import { lockedIn } from '../../core/visibility'
-import type { ColorRef, HouseDoc, Id, Selection, Side, Vec2, WallFinish } from '../../core/types'
+import type { CatalogTexture, ColorRef, HouseDoc, Id, Selection, Side, Vec2, WallFinish } from '../../core/types'
 import { hostLayer, screenHost, wallHost, type PatternHost } from '../facade/card/patternHost'
-import { sameFinish } from '../catalog/catalogRules'
+import { mayPick, sameFinish, untextured } from '../catalog/catalogRules'
 import { slabEdgeFinish } from '../finishes/roomFinishes'
 import { roomPart } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomSelectionAt } from '../rooms/roomFinish'
 import { keyOf, membersOf } from '../shapes/join/joins'
 import { roomsFor } from '../walls/useRooms'
+
+/** v41: a Poly Haven texture on the brush, with the colour it paints (the list's mean, or the part's it was picked up from). */
+export interface BrushTexture extends CatalogTexture {
+  color: ColorRef
+}
 
 export interface Brush {
   /** the group the kind was picked from: it decides the card's tiles, not what can be painted */
@@ -39,6 +44,8 @@ export interface Brush {
   color: ColorRef
   /** every part keeps its own kind */
   colourOnly: boolean
+  /** v41 (SPEC v41): while set, a stroke paints this texture in its own colour and every part keeps its kind */
+  texture?: BrushTexture
 }
 
 /** One part under the pointer: of an object, or of a level (its slab edge, which nothing selects). */
@@ -57,6 +64,12 @@ function patternColours(doc: HouseDoc, host: PatternHost): ColorRef[] | undefine
 
 /** Parts whose kind is none the brush paints (a pattern's): picking one up takes only its colour. */
 const colourOnlyParts = new WeakSet<FinishPart>()
+
+/** v41: parts that draw no texture (a facade screen or pattern, SPEC v40 rule 5): a texture stroke leaves them alone. */
+const noTextureParts = new WeakSet<FinishPart>()
+
+/** Whether a part can wear a texture (SPEC v41): every part but a facade screen or pattern (a wall's or a screen railing's). */
+export const takesTexture = (target: Target): boolean => !noTextureParts.has(target.finish)
 
 /**
  * v36 (SPEC v36 rule 8): a pattern layer is painted as a frame is, all at once: the brush's colour goes to every part's
@@ -79,22 +92,35 @@ const patternPart = (host: PatternHost): FinishPart => {
   unset: (doc) => new Set(patternColours(doc, host)).size > 1,
   }
   colourOnlyParts.add(part)
+  noTextureParts.add(part)
   return part
 }
 
+/** What a pick-up loads: always the texture, so a part without one takes the brush's off (a merge would keep it). */
+type PickedUp = { color: ColorRef; texture: BrushTexture | undefined } & Partial<Pick<Brush, 'family' | 'kind'>>
+
 /**
- * What picking a part up loads into the brush: its finish's family, kind and colour; only its colour for a part whose
- * kind is none the brush paints (a pattern layer's). Null when it has no finish.
+ * What picking a part up loads into the brush: its finish's family, kind, colour and (v41) texture, or no texture; only its
+ * colour, and no texture, for a part whose kind is none the brush paints (a pattern layer's). An unset part's stand-in
+ * comes untextured, as its card shows it. Null when it has no finish.
  */
-export function pickedUp(doc: HouseDoc, target: Target): Pick<Brush, 'color'> | Pick<Brush, 'family' | 'kind' | 'color'> | null {
-  const finish = target.finish.read(doc)
-  if (!finish) return null
-  return colourOnlyParts.has(target.finish) ? { color: finish.color } : { family: target.finish.family, kind: finish.kind, color: finish.color }
+export function pickedUp(doc: HouseDoc, target: Target): PickedUp | null {
+  const read = target.finish.read(doc)
+  if (!read) return null
+  const finish = target.finish.unset?.(doc) ? untextured(read) : read
+  if (colourOnlyParts.has(target.finish)) return { color: finish.color, texture: undefined }
+  const texture = finish.texture ? { ...finish.texture, color: finish.color } : undefined
+  return { family: target.finish.family, kind: finish.kind, color: finish.color, texture }
 }
 
-/** A side's facade layer: a pattern's parts, or an old kind's finish. */
-const facadePart = (doc: HouseDoc, id: Id, side: Side): FinishPart =>
-  doc.walls[id]?.facade?.[side]?.kind === 'pattern' ? patternPart(wallHost(id, side)) : facadeSidePart(id, side)
+/** A side's facade layer: a pattern's parts, or an old kind's finish (a screen's drawing no texture, SPEC v40 rule 5). */
+function facadePart(doc: HouseDoc, id: Id, side: Side): FinishPart {
+  const kind = doc.walls[id]?.facade?.[side]?.kind
+  if (kind === 'pattern') return patternPart(wallHost(id, side))
+  const part = facadeSidePart(id, side)
+  if (kind === 'screen') noTextureParts.add(part)
+  return part
+}
 
 function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): FinishPart | null {
   const { kind, id } = selection
@@ -200,8 +226,16 @@ const WALL_LABELS: Partial<Record<PartName, string>> = {
 
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
 
-/** The label by the pointer: "Wall · Side B", "Door · Frame", "Column", "Level 1 · Slab edge". */
-export function partLabel(doc: HouseDoc, target: Target): string {
+/**
+ * The label by the pointer: "Wall · Side B", "Door · Frame", "Column", "Level 1 · Slab edge"; v41: with a texture on the
+ * brush, a part that takes none says so ("Facade · Side B · no texture").
+ */
+export function partLabel(doc: HouseDoc, target: Target, brush?: Pick<Brush, 'texture'>): string {
+  const name = partName(doc, target)
+  return brush?.texture && !takesTexture(target) ? `${name} · no texture` : name
+}
+
+function partName(doc: HouseDoc, target: Target): string {
   // The number is the one the level picker shows.
   if (!('selection' in target)) return `Level ${levelIndex(doc, target.levelId)} · Slab edge`
   const { selection, part } = target
@@ -228,8 +262,15 @@ export function partLabel(doc: HouseDoc, target: Target): string {
   }
 }
 
-/** What a part showing `current` becomes under the brush; a kind it cannot take leaves its own. */
+/**
+ * What a part showing `current` becomes under the brush; a kind it cannot take leaves its own. v41: a texture on the brush
+ * goes on in its colour, the part keeping its kind (each part gets its own texture object: the doc is a tree).
+ */
 export function painted(brush: Brush, current: AnyFinish, kinds: readonly string[]): AnyFinish {
+  if (brush.texture) {
+    const { id, scale, turn, color } = brush.texture
+    return { kind: current.kind, color, texture: { id, scale, turn } }
+  }
   const keep = brush.colourOnly || !kinds.includes(brush.kind)
   return { kind: keep ? current.kind : brush.kind, color: brush.color }
 }
@@ -251,8 +292,15 @@ function withJoinMembers(doc: HouseDoc, targets: readonly Target[]): Target[] {
   return out
 }
 
-/** Paints every part of a stroke in one commit, "Paint N parts" ("Paint 1 part"); nothing that would change = no commit. */
-export function paintStroke(hits: readonly Target[], brush: Brush): void {
+/** What a stroke did: committed, nothing to commit, or (v41) refused because it would bring the house a 17th texture. */
+export type StrokeResult = 'painted' | 'unchanged' | 'full'
+
+/**
+ * Paints every part of a stroke in one commit, "Paint N parts" ("Paint 1 part"); nothing that would change = no commit.
+ * v41: with a texture on the brush, parts that take none are left out, the texture's colour is not remembered as a recent
+ * colour, and the whole stroke is refused when it would leave the house holding more ids than the cap (SPEC v40 rule 4).
+ */
+export function paintStroke(hits: readonly Target[], brush: Brush): StrokeResult {
   const { doc, commit } = useHouse.getState()
   const targets = withJoinMembers(doc, hits)
   const changes = new Map<string, { target: Target; finish: AnyFinish }>()
@@ -260,6 +308,7 @@ export function paintStroke(hits: readonly Target[], brush: Brush): void {
   const rooms = new Map<string, Selection>()
   for (let target of targets) {
     if (changes.has(target.key)) continue
+    if (brush.texture && !takesTexture(target)) continue
     if ('selection' in target && target.selection.kind === 'room') {
       const object = target.key.slice(0, target.key.lastIndexOf(':'))
       const first = rooms.get(object)
@@ -272,9 +321,16 @@ export function paintStroke(hits: readonly Target[], brush: Brush): void {
     // v40: sameFinish compares the texture too, so a brush of a textured part's own kind and colour takes the texture off.
     if (target.finish.unset?.(doc) || !sameFinish(finish, current)) changes.set(target.key, { target, finish })
   }
-  if (!changes.size) return
-  commit(changes.size === 1 ? 'Paint 1 part' : `Paint ${changes.size} parts`, (draft) => {
+  if (!changes.size) return 'unchanged'
+  const write = (draft: HouseDoc) => {
     for (const { target, finish } of changes.values()) target.finish.write(draft, { ...finish })
-    draft.customColors = rememberCustom(draft.customColors, brush.color)
-  })
+    if (!brush.texture) draft.customColors = rememberCustom(draft.customColors, brush.color)
+  }
+  if (brush.texture) {
+    const after = structuredClone(doc)
+    write(after)
+    if (!mayPick(doc, after, brush.texture.id)) return 'full'
+  }
+  commit(changes.size === 1 ? 'Paint 1 part' : `Paint ${changes.size} parts`, write)
+  return 'painted'
 }

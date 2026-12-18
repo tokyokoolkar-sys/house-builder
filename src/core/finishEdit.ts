@@ -4,7 +4,7 @@ import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_F
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
 import { useHouse } from './store'
 import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
-import { isCatalogId, mayPick, meanHex, sameFinish, TEXTURE_SCALE_MAX, TEXTURE_SCALE_MIN } from '../features/catalog/catalogRules'
+import { holdTextureScale, isCatalogId, mayPick, meanHex, sameFinish } from '../features/catalog/catalogRules'
 import type { CatalogTexture, ColorRef, Finish, FloorFinishKind, HouseDoc, Id, RoofStyle, Side, WallFinish } from './types'
 
 /** A finish as the cards handle it: any family's kind is a string here. */
@@ -88,8 +88,8 @@ function applyTexture(part: FinishPart, label: string, change: (texture: Catalog
 
 /** The texture's scale (Scale 2 draws it twice as big), held within 0.1..10 at two decimals. */
 export function setPartTextureScale(part: FinishPart, scale: number): boolean {
-  if (!Number.isFinite(scale)) return false
-  const held = Math.round(Math.min(TEXTURE_SCALE_MAX, Math.max(TEXTURE_SCALE_MIN, scale)) * 100) / 100
+  const held = holdTextureScale(scale)
+  if (held === null) return false
   return applyTexture(part, 'texture scale', (texture) => ({ ...texture, scale: held }))
 }
 

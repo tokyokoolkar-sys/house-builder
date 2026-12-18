@@ -59,6 +59,11 @@ describe('the chips', () => {
     expect(openingChip('stair', chips)).toBe(ALL)
     expect(openingChip('wall', chipsFor(LIST.slice(1, 3), []))).toBe(ALL)
   })
+
+  it('opens for the brush (no part) on "Used in this house" when the house uses any, else All (SPEC v41)', () => {
+    expect(openingChip(null, chipsFor(LIST, []))).toBe(ALL)
+    expect(openingChip(null, chipsFor(LIST, [LIST[1].id]))).toBe(USED)
+  })
 })
 
 describe('the search (every word in the name or the tags, any case)', () => {

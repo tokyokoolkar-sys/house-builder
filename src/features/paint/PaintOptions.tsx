@@ -1,4 +1,5 @@
-// The brush's card: every finish kind, grouped by what takes it, the colour, and "Colour only".
+// The brush's card: every finish kind, grouped by what takes it, the colour, (v41) the texture, and "Colour only". With a
+// texture loaded, the texture stands in place of the finishes and the colour, and "Colour only" is hidden (SPEC v41).
 import { FLOOR_FINISH_KINDS, ROOF_FINISH_KINDS, STAIR_FINISH_KINDS, TRIM_FINISH_KINDS, WALL_FINISH_KINDS } from '../../core/constants'
 import { NATURAL, resolveColor, type FinishFamily } from '../../core/finishes'
 import { useHouse } from '../../core/store'
@@ -8,6 +9,7 @@ import { PickToggle } from '../../hud/StickyToggles'
 import { ColourRow } from '../../hud/FinishPicker'
 import { kindLabel } from '../../hud/finishLabels'
 import { finishThumbnail } from '../finishes/thumbnails'
+import { BrushTextureRow } from './BrushTextureRow'
 import { setBrushKind, useBrush } from './brushStore'
 import './paint.css'
 
@@ -25,7 +27,16 @@ export function PaintOptions() {
   const picked = useBrush((s) => s.kind)
   const color = useBrush((s) => s.color)
   const colourOnly = useBrush((s) => s.colourOnly)
+  const textured = useBrush((s) => s.texture !== undefined)
   const customs = useHouse((s) => s.doc.customColors)
+  if (textured) {
+    return (
+      <div className="finish-picker">
+        <BrushTextureRow />
+        <PickToggle />
+      </div>
+    )
+  }
   return (
     <div className="finish-picker">
       <OptionGroup label="Finish">
@@ -63,6 +74,7 @@ export function PaintOptions() {
         </div>
       </OptionGroup>
       <ColourRow color={color} customs={customs} onColor={(next) => useBrush.setState({ color: next })} />
+      <BrushTextureRow />
       <label className="paint-only">
         <input type="checkbox" checked={colourOnly} onChange={(event) => useBrush.setState({ colourOnly: event.target.checked })} />
         Colour only

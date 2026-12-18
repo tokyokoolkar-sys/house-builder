@@ -155,7 +155,8 @@ function Fills({ targets, stroking }: { targets: readonly Target[]; stroking: bo
   const scene = useThree((s) => s.scene)
   const group = useRef<Group>(null)
   const doc = useHouse((s) => s.doc)
-  const color = useBrush((s) => s.color)
+  // v41: with a texture loaded, a stroke shows the colour it paints, the texture's.
+  const color = useBrush((s) => s.texture?.color ?? s.color)
   const level = useUI((s) => s.activeLevelId)
   const cutaway = useUI((s) => s.cutaway)
   const cut = useCutStore((s) => s.cut)
@@ -237,7 +238,8 @@ function PaintController() {
   const stroking = stroke.length > 0
   const targets = stroking ? stroke : under
   const latest = targets.at(-1)
-  useLabel(latest ? partLabel(doc, latest) : '')
+  const texture = useBrush((s) => s.texture)
+  useLabel(latest ? partLabel(doc, latest, { texture }) : '')
   return <Fills targets={targets} stroking={stroking} />
 }
 

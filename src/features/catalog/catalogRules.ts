@@ -66,6 +66,12 @@ export function mayPick(before: HouseDoc, after: HouseDoc, id: string): boolean 
   return textureIds(before).includes(id) || textureIds(after).length <= CATALOG_CAP
 }
 
+/** A texture's scale held within 0.1..10 at two decimals (the card's and the brush's Scale), or null for no number. */
+export function holdTextureScale(scale: number): number | null {
+  if (!Number.isFinite(scale)) return null
+  return Math.round(Math.min(TEXTURE_SCALE_MAX, Math.max(TEXTURE_SCALE_MIN, scale)) * 100) / 100
+}
+
 /** UV repeats for one copy covering size × scale metres, where one UV unit covers `unit` metres. */
 export function textureRepeat(size: readonly [number, number], scale: number, unit: number): [number, number] {
   return [unit / (size[0] * scale), unit / (size[1] * scale)]

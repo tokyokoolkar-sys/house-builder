@@ -1,8 +1,7 @@
 // v40 (SPEC v40 rule 8): the "Poly Haven textures" panel, beside the card whose Texture row opened it. A search field,
 // category chips, and a grid of thumbnails each loaded only once scrolled into view. Picking closes it (a pick beyond
 // the cap toasts and leaves it open); Escape and × close it.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { setPartTexture } from '../../core/finishEdit'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { CAP_TOAST, meanHex, textureIds } from './catalogRules'
@@ -58,13 +57,13 @@ function useLazyThumbs() {
 }
 
 function Panel({ chooser }: { chooser: TextureChooser }) {
-  const { part } = chooser
   const list = useCatalogList()
   const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const usedKey = useHouse((s) => textureIds(s.doc).join(' '))
-  const currentId = useHouse((s) => part.read(s.doc)?.texture?.id)
+  // What the target wears now: a card's part (in the house) or (v41) the brush (in its own store).
+  const currentId = useSyncExternalStore(chooser.current.subscribe, chooser.current.get)
   const grid = useRef<HTMLDivElement | null>(null)
   const chipRow = useRef<HTMLDivElement>(null)
   const section = useRef<HTMLElement>(null)
@@ -91,7 +90,7 @@ function Panel({ chooser }: { chooser: TextureChooser }) {
   const entries = useMemo(() => (list ? [...list.values()] : NO_ENTRIES), [list])
   const used = useMemo(() => (usedKey ? usedKey.split(' ') : []), [usedKey])
   const chips = useMemo(() => chipsFor(entries, used), [entries, used])
-  const chip = picked && chips.some((c) => c.key === picked) ? picked : openingChip(part.family, chips)
+  const chip = picked && chips.some((c) => c.key === picked) ? picked : openingChip(chooser.family, chips)
   const shown = useMemo(() => shownEntries(entries, chip, query, used), [entries, chip, query, used])
 
   // A new chip or search starts the grid at its top.
@@ -109,7 +108,7 @@ function Panel({ chooser }: { chooser: TextureChooser }) {
   }, [list, chip])
 
   const pick = (entry: CatalogEntry) => {
-    if (setPartTexture(part, entry.id, entry.mean) === 'full') {
+    if (chooser.pick(entry) === 'full') {
       useUI.getState().toast(CAP_TOAST)
       return
     }
