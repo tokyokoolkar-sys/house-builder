@@ -43,6 +43,12 @@ export type Run = [Vec2, Vec2] | [Vec2, Vec2, number]
 /** The run as a curve: straight while it has no bulge. */
 export const runCurve = (run: Run): Curve => ({ a: run[0], b: run[1], bulge: run[2] ?? 0 })
 
+/**
+ * The run as a curve with an arc, or null: a bulge too small for one (walls/planar TOLERANCE) is straight, as the slab
+ * draws its edge. A short guarded stretch of a gently bowed edge carries such a bulge.
+ */
+const curvedRun = (run: Run): Curve | null => (run[2] && arcOf(runCurve(run)) ? runCurve(run) : null)
+
 /** The stretches of one edge, in metres from `a`, that lie along some wall. */
 function walled(a: Vec2, b: Vec2, walls: readonly Wall[]): [number, number][] {
   const length = distance(a, b)
@@ -109,8 +115,12 @@ function arcRuns(curve: Curve, walls: readonly Wall[]): Run[] {
     const u = tangentAt(curve, t)
     return arcs.some((wall) => {
       const s = closestAlong(wall, p)
-      if (distance(p, pointAt(wall, s)) > WALL_REACH + SLACK) return false
+      const q = pointAt(wall, s)
+      if (distance(p, q) > WALL_REACH + SLACK) return false
       const w = tangentAt(wall, s)
+      // Beside the wall, not past its end: from a point within its span the nearest is square to it, as a straight
+      // edge's cut stops at a straight wall's end (walled); past the end the nearest is the end, off along the tangent.
+      if (Math.abs((p.x - q.x) * w.x + (p.z - q.z) * w.z) > 1e-6) return false
       return Math.abs(u.x * w.z - u.z * w.x) <= ARC_PARALLEL
     })
   }
@@ -123,7 +133,7 @@ function arcRuns(curve: Curve, walls: readonly Wall[]): Run[] {
 const beyondWalls = (walls: readonly Wall[]) => Math.max(WALL_THICKNESS / 2, ...walls.map(wallReach)) + SLAB_PROUD + 0.03
 /** just past the edge, where another hole would already have begun */
 const NEAR = 0.005
-/** the step a run is walked in to find where floor starts and stops; each change is then halved down to SLACK */
+/** the step a run is walked in to find where floor starts and stops; each change is then halved down to 0.1 mm */
 const WALK = 0.05
 
 /**
@@ -420,8 +430,9 @@ function arcSteps(curve: Curve): { points: Vec2[]; bays: number; perBay: number 
 
 /** v39 (SPEC v39 rule 9): the straight pieces a run is drawn in: itself, or a curved run's steps along its arc. */
 export function runPieces(run: Run): Run[] {
-  if (!run[2]) return [[run[0], run[1]]]
-  const { points } = arcSteps(runCurve(run))
+  const curve = curvedRun(run)
+  if (!curve) return [[run[0], run[1]]]
+  const { points } = arcSteps(curve)
   return points.slice(1).map((q, j): Run => [points[j], q])
 }
 
@@ -461,8 +472,9 @@ export function railingParts(runs: readonly Run[]): RailingParts {
   const rails: Bar[] = []
   const panels: Bar[] = []
   for (const run of runs) {
-    if (run[2]) {
-      arcParts(runCurve(run), posts, rails, panels)
+    const curve = curvedRun(run)
+    if (curve) {
+      arcParts(curve, posts, rails, panels)
       continue
     }
     const [a, b] = run

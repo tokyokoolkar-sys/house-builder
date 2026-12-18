@@ -102,6 +102,20 @@ describe('where a curved edge’s railing runs (rule 8)', () => {
     }
   })
 
+  it('stops along a curved wall exactly at the wall’s end, as a straight edge does', () => {
+    // A unit round void about the origin; on level 1 a half-circle wall on its +z half. Its top half (edge 1) runs along
+    // the wall; its bottom half is railed right to the wall's ends, not 10 cm short of them (the reviewer's case).
+    const doc = house()
+    addWall(doc, 'arc', 'l1', at(1, 0), at(-1, 0)).walls.arc.bulge = 1
+    const runs = voidRuns(withVoid(disc(1), doc), disc(1))
+    expect(runs).toHaveLength(1)
+    const [a, b, bulge] = runs[0]
+    // Where it stops is found by halving the walk's step down to 0.1 mm (stretches).
+    expect(distance(a, at(-1, 0))).toBeLessThan(0.001)
+    expect(distance(b, at(1, 0))).toBeLessThan(0.001)
+    expect(bulge).toBeCloseTo(1, 3)
+  })
+
   it('a straight edge is never along a curved wall, nor a curved edge along a straight one', () => {
     // A square whose north edge, z = -2.45, touches the inside of the ring 5 cm in from its line.
     const square = voidOf(rect(-0.2, -2.45, 0.2, -1.85))
@@ -221,6 +235,25 @@ describe('a curved run’s posts, rail and glass (rule 8)', () => {
     ])
     const half = arcLength({ a: at(0.9, 0), b: at(2.1, 0), bulge: 0.6 })
     expect(round.posts).toHaveLength(2 * Math.ceil(half / POST_GAP_MAX))
+  })
+})
+
+describe('a run bowed less than an arc can be (walls/planar TOLERANCE, 1e-6 m)', () => {
+  it('draws and walks as the straight run, as the slab draws its edge', () => {
+    const tiny: Run = [at(0, 0), at(2, 0), 1e-7]
+    expect(runPieces(tiny)).toEqual([[at(0, 0), at(2, 0)]])
+    expect(railingParts([tiny])).toEqual(railingParts([[at(0, 0), at(2, 0)]]))
+  })
+
+  it('a 5.6 m edge bowed 1 cm, left a few centimetres of guard by another void, draws and walks (the reviewer’s crash)', () => {
+    const shape = voidOf(rect(-2.8, -1.5, 2.8, 0.5), [0.01, 0, 0, 0])
+    const doc = withVoid(shape)
+    doc.voids.w = { ...voidOf(rect(-2.75, -1.9, 2.9, -1.512)), id: 'w' }
+    const runs = voidRuns(doc, shape)
+    // The guarded leftover of the bowed edge carries a bulge under the tolerance.
+    expect(runs.some((run) => run[2] !== undefined && Math.abs(run[2]) <= 1e-6)).toBe(true)
+    expect(() => railingParts(runs)).not.toThrow()
+    expect(() => meetings(doc)).not.toThrow()
   })
 })
 
