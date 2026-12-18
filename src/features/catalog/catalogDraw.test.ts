@@ -5,7 +5,7 @@
 import type { MeshStandardMaterial } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NATURAL, type FinishFamily } from '../../core/finishes'
-import type { Finish, HouseDoc } from '../../core/types'
+import type { ColorRef, Finish, HouseDoc, WallFinish } from '../../core/types'
 import { stubCanvas } from '../finishes/canvasStub'
 import { textureRepeat } from './catalogRules'
 
@@ -60,7 +60,7 @@ async function page(reply: 'maps' | 'error' = 'maps') {
     const doc: HouseDoc = structuredClone(store.useHouse.getState().doc)
     doc.walls = {}
     finishes.forEach((finish, i) => {
-      doc.walls[`w${i}`] = { id: `w${i}`, levelId: doc.levels[0].id, a: { x: 0, z: i }, b: { x: 4, z: i }, bulge: 0, finish: { left: finish, right: PLASTER } }
+      doc.walls[`w${i}`] = { id: `w${i}`, levelId: doc.levels[0].id, a: { x: 0, z: i }, b: { x: 4, z: i }, bulge: 0, finish: { left: finish as WallFinish, right: PLASTER as WallFinish } }
     })
     store.useHouse.getState().load(doc)
   }
@@ -92,7 +92,7 @@ function drawsKind(material: MeshStandardMaterial, plain: MeshStandardMaterial) 
 describe('quiet when unused (rule 9)', () => {
   it('a house with no texture makes no worker, fetches nothing and loads no list', async () => {
     const { surfaceMaterial, list, seen } = await page()
-    for (const [family, kinds] of Object.entries(NATURAL) as [FinishFamily, Record<string, string>][]) {
+    for (const [family, kinds] of Object.entries(NATURAL) as [FinishFamily, Record<string, ColorRef>][]) {
       for (const [kind, color] of Object.entries(kinds)) surfaceMaterial(family, { kind, color })
     }
     await settle()
