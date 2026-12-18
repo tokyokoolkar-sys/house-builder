@@ -91,6 +91,8 @@ function workerFor(): Worker {
     // download does, and the next id asked for gets a new worker.
     made.onerror = made.onmessageerror = (event: Event) => {
       event.preventDefault()
+      // Only for the worker in use: one already let go has failed its ids.
+      if (worker !== made) return
       made.terminate()
       if (worker === made) worker = null
       for (const [id, load] of [...loads]) if (load.status === 'loading' && !load.answered) arrived({ id, error: 'the decoder stopped' })

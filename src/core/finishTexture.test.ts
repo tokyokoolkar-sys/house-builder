@@ -9,6 +9,7 @@ import {
   setPartKind,
   setPartTexture,
   setPartTextureScale,
+  slabEdgePart,
   turnPartTexture,
   wallSidePart,
 } from './finishEdit'
@@ -78,6 +79,17 @@ describe('setPartTexture (rule 3)', () => {
 
   it('does nothing for an object that is gone', () => {
     expect(setPartTexture(wallSidePart('gone', 'left'), 'red_brick', MEAN)).toBe('unchanged')
+  })
+})
+
+describe('an unset part (rule 2)', () => {
+  it('a colour picked on it keeps the stand-in’s kind, not its texture', () => {
+    house().commit('Level', (draft) => void draft.levels.push({ id: 'up', height: 3 }))
+    const ceiling = { kind: 'brick' as const, color: '#a85d42' as const, texture: { id: 'red_brick', scale: 1, turn: 0 as const } }
+    const edge = slabEdgePart('up', () => ceiling)
+    expect(edge.unset?.(house().doc)).toBe(true)
+    expect(setPartColor(edge, 'sage')).toBe(true)
+    expect(house().doc.levels.find((level) => level.id === 'up')?.slabEdge).toEqual({ kind: 'brick', color: 'sage' })
   })
 })
 

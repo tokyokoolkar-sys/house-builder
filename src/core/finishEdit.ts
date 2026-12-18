@@ -30,10 +30,13 @@ const natural = (family: FinishFamily) => NATURAL[family] as Record<string, Colo
 /** Commits `next` as the part's finish, with `color` remembered; false (and no commit) when nothing changes. */
 function apply(part: FinishPart, label: string, next: (current: AnyFinish) => AnyFinish, color?: ColorRef): boolean {
   const { doc, commit } = useHouse.getState()
-  const current = part.read(doc)
-  if (!current) return false
+  const read = part.read(doc)
+  if (!read) return false
+  // v40: an unset part's stand-in (a slab edge showing the ceiling below) gives its kind and colour, not its texture.
+  const unset = part.unset?.(doc) === true
+  const current: AnyFinish = unset ? { kind: read.kind, color: read.color } : read
   const finish = next(current)
-  if (!part.unset?.(doc) && sameFinish(finish, current)) return false
+  if (!unset && sameFinish(finish, current)) return false
   commit(label, (draft) => {
     part.write(draft, { ...finish })
     if (color) draft.customColors = rememberCustom(draft.customColors, color)
