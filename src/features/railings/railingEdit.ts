@@ -7,6 +7,7 @@ import { currentLevel } from '../../core/levels'
 import { clearPoints } from './railingDraft'
 import { clampRailingHeight, useRailingSettings } from './railingSettings'
 import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
+import { untextured } from '../catalog/catalogRules'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
 import { hasScreenLength, screenFacade } from './screen/screenFace'
 
@@ -48,6 +49,8 @@ export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number
     draft.railings[id].kind = next.kind
     draft.railings[id].height = next.height
     if (pattern) draft.railings[id].facade = pattern
+    // v40 (SPEC v40 rule 5): a screen draws its kind and its card has no finish rows, so it drops the texture.
+    if (next.kind === 'screen') draft.railings[id].finish = untextured(draft.railings[id].finish)
   })
 }
 

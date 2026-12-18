@@ -10,6 +10,7 @@ import type { TextureLayers } from './contract'
 import { noLayers } from './contract'
 import { HIT, HIT_FLAGS, HIT_WORDS, PANE, PANE_WORDS, SHADING, SHADING_WORDS } from './layout'
 import { mergeGlass } from './proxy'
+import { CATALOG_SHOWN } from '../../../features/catalog/nodeSlots'
 import { layerMemory, packShading, writeHitRecord, writePaneRecord } from './records'
 import { glassUnitData, unitUserData } from './unitData'
 
@@ -27,6 +28,24 @@ function texture(mean?: [number, number, number]) {
 }
 
 describe('writeHitRecord', () => {
+  it('v40: a surface showing a catalog texture is seen in its mean, with no layers (its maps take none)', () => {
+    const map = texture([0.2, 0.1, 0.05])
+    const normalMap = texture()
+    const material = new MeshStandardMaterial({ color: 0xffffff, map, normalMap })
+    material.userData[CATALOG_SHOWN] = true
+    const mesh = new Mesh(new BoxGeometry(), material)
+    mesh.updateMatrixWorld()
+    const records = new Float32Array(HIT_WORDS)
+    const asked: Texture[] = []
+    const layers: TextureLayers = { ...noLayers, layerOf: (t) => (t && asked.push(t), 7), readable: () => true }
+    expect(writeHitRecord(records, 0, { object: mesh, instance: 0, group: 0, shadingOffset: 0 }, layers, layerMemory())).toBe('flat')
+    const { f32, i32 } = words(records)
+    expect([i32[HIT.albedoLayer], i32[HIT.normalLayer]]).toEqual([-1, -1])
+    expect([...f32.slice(0, 3)]).toEqual([0.2, 0.1, 0.05].map((v) => expect.closeTo(v, 6)))
+    expect(f32[HIT.meanFallback]).toBe(1)
+    expect(asked).toEqual([])
+  })
+
   it('writes every field of a textured, emissive, vertex-coloured object at its offset', () => {
     const map = texture()
     map.repeat.set(2, 3)

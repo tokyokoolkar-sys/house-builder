@@ -87,6 +87,7 @@ import {
   REPEAT_TOTAL_MAX,
 } from './constants'
 import { arcLength } from '../features/walls/arc'
+import { isCatalogId, TEXTURE_SCALE_MAX, TEXTURE_SCALE_MIN } from '../features/catalog/catalogRules'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
 import { imageBytes, patternLimits } from './facadePattern'
@@ -117,6 +118,7 @@ import {
 } from './projects'
 import { useHouse } from './store'
 import type {
+  CatalogTexture,
   CellPart,
   CellPartKind,
   ColorRef,
@@ -286,12 +288,30 @@ function color(value: unknown, path: string): ColorRef {
   return value
 }
 
+/**
+ * The version of the file being read, for the one finish reader that every reader of a finish calls (readDoc sets it):
+ * passing it through every caller would touch two dozen readers for one field.
+ */
+let fileVersion = 0
+
+/** v40 (save v25, SPEC v40 rule 2): a catalog texture: its id, scale and quarter turns, and nothing else. */
+function catalogTexture(value: unknown, path: string): CatalogTexture {
+  const t = object(value, path)
+  if (!isCatalogId(t.id)) fail(`${path}.id`, 'a Poly Haven texture id')
+  const scale = number(t.scale, `${path}.scale`)
+  if (scale < TEXTURE_SCALE_MIN || scale > TEXTURE_SCALE_MAX) fail(`${path}.scale`, `a number from ${TEXTURE_SCALE_MIN} to ${TEXTURE_SCALE_MAX}`)
+  return { id: t.id, scale, turn: integer(t.turn, 0, 3, `${path}.turn`) as CatalogTexture['turn'] }
+}
+
 function finish<K extends string>(value: unknown, kinds: readonly K[], path: string): Finish<K> {
   const f = object(value, path)
-  return {
+  const read: Finish<K> = {
     kind: oneOf(f.kind, kinds, `${path}.kind`),
     color: color(f.color, `${path}.color`),
   }
+  // Read from v25 only: an older file has none (and one written in by hand is not read, as with every later field).
+  if (fileVersion >= 25 && f.texture !== undefined) read.texture = catalogTexture(f.texture, `${path}.texture`)
+  return read
 }
 
 const wallFinish = (value: unknown, path: string): WallFinish => finish(value, WALL_FINISH_KINDS, path)
@@ -1361,6 +1381,15 @@ function customColors(value: unknown): string[] {
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
+  fileVersion = typeof doc.version === 'number' ? doc.version : 0
+  try {
+    return readDocFields(doc)
+  } finally {
+    fileVersion = 0
+  }
+}
+
+function readDocFields(doc: Fields): HouseDoc {
   const version = doc.version
   if (
     version !== 1 &&
@@ -1386,9 +1415,10 @@ function readDoc(value: unknown): HouseDoc {
     version !== 21 &&
     version !== 22 &&
     version !== 23 &&
-    version !== 24
+    version !== 24 &&
+    version !== 25
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23 or 24')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24 or 25')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1441,8 +1471,9 @@ function readDoc(value: unknown): HouseDoc {
     else wall.low = Math.round(head * 1e6) / 1e6
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
-    // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids.
-    version: 24,
+    // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
+    // v40 (save v25): catalog textures.
+    version: 25,
     levels: docLevels,
     site: savedSite,
     walls,

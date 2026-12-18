@@ -9,6 +9,7 @@ import { Color, DoubleSide, Matrix4, Vector2, Vector4, type BufferGeometry, type
 import { packOct16 } from 'three-mesh-bvh/src/webgpu/utils/packBVHBufferUtils.js'
 import { glassInfo } from '../../../features/glass/glassMaterial'
 import { GLASS_TINT_OPACITY } from '../../../features/glass/tints'
+import { CATALOG_SHOWN } from '../../../features/catalog/nodeSlots'
 import { textureMean } from '../albedo'
 import type { TextureLayers } from './contract'
 import { HIT, HIT_FLAGS, HIT_WORDS, PANE, PANE_WORDS, SHADING, SHADING_WORDS } from './layout'
@@ -86,6 +87,7 @@ function uvTransform(texture: Texture, repeat: Vector2, offset: Vector2) {
 
 /** A map's layer for this write: its own once it has landed; while it fills, the one the record had; -1 when none. */
 type LayerUse = { layer: number; held: boolean; unreadable: boolean }
+const NO_LAYER: LayerUse = { layer: -1, held: false, unreadable: false }
 function layerFor(texture: Texture | null | undefined, slot: 'albedo' | 'normal', layers: TextureLayers, before: number | undefined): LayerUse {
   if (!texture) return { layer: -1, held: false, unreadable: false }
   const layer = layers.layerOf(texture, slot)
@@ -136,10 +138,13 @@ export function writeHitRecord(target: Float32Array, offset: number, hit: HitSou
   u32[at + HIT.flags] = sides | (colours ? HIT_FLAGS.vertexColours : 0)
 
   const before = material ? memory.get(material) : undefined
-  const albedo = layerFor(material?.map, 'albedo', layers, before?.albedo)
-  const normal = layerFor(material?.normalMap, 'normal', layers, before?.normal)
+  // v40: a catalog texture is seen in its mean, as Bounced light sees it (SPEC v40 rule 7): its maps' scale and turn
+  // are in the material's nodes, which the records do not read, and its maps take no layers.
+  const catalog = material?.userData[CATALOG_SHOWN] === true
+  const albedo = catalog ? NO_LAYER : layerFor(material?.map, 'albedo', layers, before?.albedo)
+  const normal = catalog ? NO_LAYER : layerFor(material?.normalMap, 'normal', layers, before?.normal)
   let outcome: HitOutcome = albedo.held || normal.held ? 'held' : 'textured'
-  if (albedo.unreadable && material?.map) {
+  if ((catalog || albedo.unreadable) && material?.map) {
     const mean = textureMean(material.map)
     if (mean) _colour.multiply(_mean.setRGB(mean[0], mean[1], mean[2]))
     f32[at + HIT.meanFallback] = 1

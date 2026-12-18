@@ -22,10 +22,11 @@ function holeTexture(): CanvasTexture {
 
 /**
  * A screen panel's own material: a copy of the cached trim material (never the cached one itself, which frames and
- * leaves of the same finish share) with the hole tile repeated once per spacing.
+ * leaves of the same finish share) with the hole tile repeated once per spacing. v40: of the finish without its
+ * texture, so a screen draws its kind (SPEC v40 rule 5): a copy is not followed as the catalog's maps come and go.
  */
 export function screenMaterial(finish: TrimFinish, length: number, height: number, spacing: number): MeshStandardMaterial {
-  const material = surfaceMaterial('trim', finish).clone()
+  const material = surfaceMaterial('trim', { kind: finish.kind, color: finish.color }).clone()
   const holes = holeTexture()
   holes.wrapS = holes.wrapT = RepeatWrapping
   holes.repeat.set(length / spacing, height / spacing)

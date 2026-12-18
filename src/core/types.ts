@@ -30,10 +30,23 @@ export type PaletteColor =
   | 'ink'
 /** a palette name, or any colour as '#rrggbb' (lower case); read it through resolveColor (core/finishes) */
 export type ColorRef = PaletteColor | `#${string}`
-/** What a surface is made of and its colour. Textured kinds show their pattern tinted by the colour. */
+/**
+ * v40 (save v25, SPEC v40 rule 2): a Poly Haven texture on a finish, by its catalog id. `scale` 0.1–10 (2 draws it twice
+ * as big); `turn` quarter turns.
+ */
+export interface CatalogTexture {
+  id: string
+  scale: number
+  turn: 0 | 1 | 2 | 3
+}
+/**
+ * What a surface is made of and its colour. Textured kinds show their pattern tinted by the colour. v40: a catalog
+ * texture, when there is one, is drawn instead in the New look (its colour is then the texture's mean).
+ */
 export interface Finish<K extends string> {
   kind: K
   color: ColorRef
+  texture?: CatalogTexture
 }
 export type WallFinishKind = 'plaster' | 'brick' | 'wood' | 'stone' | 'concrete'
 /** v19: the last five are ground finishes (SPEC v19 rule 5), drawn on floors on the lot. v24: glass, drawn floors only (SPEC v24 F1) */
@@ -702,7 +715,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 24 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids
+  version: 25 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

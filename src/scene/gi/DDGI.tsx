@@ -11,6 +11,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { useBounceStore } from '../../core/bounce'
 import { currentLook, onLookChange } from '../../core/look'
 import { tracedGlassActs, useTracedGlassStore } from '../../core/tracedGlass'
+import { setShapeCompiler } from '../../features/catalog/catalogWarm'
 import { DDGISystem, type DDGIHook } from './ddgiSystem'
 import { TracedGlassSystem, type TracedGlassHook } from './glass/tracedGlassSystem'
 import { trackInput } from './inputHold'
@@ -109,6 +110,8 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
     const stopLook = onLookChange(follow)
     const stopBounce = useBounceStore.subscribe(follow)
     const stopTraced = useTracedGlassStore.subscribe(follow)
+    // v40: the catalog's compile ahead for a pick (catalogWarm.ts) goes through this system while it is on.
+    setShapeCompiler(system)
     const hook = Object.assign(system.hook(), { glass: glass.hook() })
     const page = window as unknown as HookWindow
     page.__ddgi = hook
@@ -118,6 +121,7 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
       stopTraced()
       glass.setWanted(false)
       input.stop()
+      setShapeCompiler(null)
       letGo(system)
       if (page.__ddgi === hook) delete page.__ddgi
     }

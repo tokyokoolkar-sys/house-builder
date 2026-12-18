@@ -80,6 +80,7 @@ export const NATURAL: {
 /** `finish` with another kind; its colour follows the kind only if it was the old kind's own. */
 export function withKind<K extends string>(finish: Finish<K>, kind: K, natural: Record<K, ColorRef>): Finish<K> {
   return {
+    ...finish,
     kind,
     color: finish.color === natural[finish.kind] ? natural[kind] : finish.color,
   }

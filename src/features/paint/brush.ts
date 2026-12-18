@@ -25,6 +25,7 @@ import { useHouse } from '../../core/store'
 import { lockedIn } from '../../core/visibility'
 import type { ColorRef, HouseDoc, Id, Selection, Side, Vec2, WallFinish } from '../../core/types'
 import { hostLayer, screenHost, wallHost, type PatternHost } from '../facade/card/patternHost'
+import { sameFinish } from '../catalog/catalogRules'
 import { slabEdgeFinish } from '../finishes/roomFinishes'
 import { roomPart } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomSelectionAt } from '../rooms/roomFinish'
@@ -268,7 +269,8 @@ export function paintStroke(hits: readonly Target[], brush: Brush): void {
     const current = target.finish.read(doc)
     if (!current) continue
     const finish = painted(brush, current, target.finish.kinds)
-    if (target.finish.unset?.(doc) || finish.kind !== current.kind || finish.color !== current.color) changes.set(target.key, { target, finish })
+    // v40: sameFinish compares the texture too, so a brush of a textured part's own kind and colour takes the texture off.
+    if (target.finish.unset?.(doc) || !sameFinish(finish, current)) changes.set(target.key, { target, finish })
   }
   if (!changes.size) return
   commit(changes.size === 1 ? 'Paint 1 part' : `Paint ${changes.size} parts`, (draft) => {

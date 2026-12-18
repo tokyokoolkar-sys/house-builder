@@ -4,7 +4,8 @@ import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_F
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
 import { useHouse } from './store'
 import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
-import type { ColorRef, Finish, FloorFinishKind, HouseDoc, Id, RoofStyle, Side, WallFinish } from './types'
+import { isCatalogId, mayPick, meanHex, sameFinish, TEXTURE_SCALE_MAX, TEXTURE_SCALE_MIN } from '../features/catalog/catalogRules'
+import type { CatalogTexture, ColorRef, Finish, FloorFinishKind, HouseDoc, Id, RoofStyle, Side, WallFinish } from './types'
 
 /** A finish as the cards handle it: any family's kind is a string here. */
 export type AnyFinish = Finish<string>
@@ -29,10 +30,13 @@ const natural = (family: FinishFamily) => NATURAL[family] as Record<string, Colo
 /** Commits `next` as the part's finish, with `color` remembered; false (and no commit) when nothing changes. */
 function apply(part: FinishPart, label: string, next: (current: AnyFinish) => AnyFinish, color?: ColorRef): boolean {
   const { doc, commit } = useHouse.getState()
-  const current = part.read(doc)
-  if (!current) return false
+  const read = part.read(doc)
+  if (!read) return false
+  // v40: an unset part's stand-in (a slab edge showing the ceiling below) gives its kind and colour, not its texture.
+  const unset = part.unset?.(doc) === true
+  const current: AnyFinish = unset ? { kind: read.kind, color: read.color } : read
   const finish = next(current)
-  if (!part.unset?.(doc) && finish.kind === current.kind && finish.color === current.color) return false
+  if (!unset && sameFinish(finish, current)) return false
   commit(label, (draft) => {
     part.write(draft, { ...finish })
     if (color) draft.customColors = rememberCustom(draft.customColors, color)
@@ -45,9 +49,58 @@ export function setPartKind(part: FinishPart, kind: string): boolean {
   return apply(part, `${part.title} finish`, (current) => withKind(current, kind, natural(part.family)))
 }
 
-/** Picks a colour for the part and keeps its kind. A custom colour goes to the front of the house's recent ones. */
+/** Picks a colour for the part and keeps its kind (and texture). A custom colour goes to the front of the house's recent ones. */
 export function setPartColor(part: FinishPart, color: ColorRef): boolean {
-  return apply(part, `${part.title} colour`, (current) => ({ kind: current.kind, color }), color)
+  return apply(part, `${part.title} colour`, (current) => ({ ...current, color }), color)
+}
+
+/** What a texture pick did: committed, nothing to commit, or refused because the house holds CATALOG_CAP ids. */
+export type TexturePick = 'picked' | 'unchanged' | 'full'
+
+/**
+ * v40 (SPEC v40 rules 3-4): gives the part a catalog texture at scale 1 and no turn, its colour the texture's mean
+ * (`mean`, linear, from the list) and its kind kept, as one commit; the mean is not added to the recent colours. Refused
+ * ('full', no commit) when the house would then hold more than CATALOG_CAP ids, unless it uses this one already.
+ */
+export function setPartTexture(part: FinishPart, id: string, mean: readonly [number, number, number]): TexturePick {
+  const { doc } = useHouse.getState()
+  const current = part.read(doc)
+  if (!current || !isCatalogId(id)) return 'unchanged'
+  const finish: AnyFinish = { kind: current.kind, color: meanHex(mean), texture: { id, scale: 1, turn: 0 } }
+  const after = structuredClone(doc)
+  part.write(after, finish)
+  if (!mayPick(doc, after, id)) return 'full'
+  return apply(part, `${part.title} texture`, () => finish) ? 'picked' : 'unchanged'
+}
+
+/** A change to the part's texture as one commit; false (and no commit) when it has none or nothing changes. */
+function applyTexture(part: FinishPart, label: string, change: (texture: CatalogTexture) => CatalogTexture | undefined): boolean {
+  const current = part.read(useHouse.getState().doc)
+  if (!current?.texture) return false
+  const texture = change(current.texture)
+  return apply(part, `${part.title} ${label}`, (finish) => {
+    const next: AnyFinish = { ...finish }
+    if (texture) next.texture = texture
+    else delete next.texture
+    return next
+  })
+}
+
+/** The texture's scale (Scale 2 draws it twice as big), held within 0.1..10 at two decimals. */
+export function setPartTextureScale(part: FinishPart, scale: number): boolean {
+  if (!Number.isFinite(scale)) return false
+  const held = Math.round(Math.min(TEXTURE_SCALE_MAX, Math.max(TEXTURE_SCALE_MIN, scale)) * 100) / 100
+  return applyTexture(part, 'texture scale', (texture) => ({ ...texture, scale: held }))
+}
+
+/** A quarter turn more ("Turn 90°"), back to none after four. */
+export function turnPartTexture(part: FinishPart): boolean {
+  return applyTexture(part, 'texture turn', (texture) => ({ ...texture, turn: ((texture.turn + 1) % 4) as CatalogTexture['turn'] }))
+}
+
+/** Takes the texture off, leaving the kind and the colour. */
+export function removePartTexture(part: FinishPart): boolean {
+  return applyTexture(part, 'texture removed', () => undefined)
 }
 
 /** A part that lives in a field of a draft doc object. */
@@ -238,6 +291,17 @@ export const railingPart = (id: Id): FinishPart =>
     (doc) => own(doc.voids, id),
     (shape) => shape.railingFinish,
     (shape, finish) => void (shape.railingFinish = finish as never),
+  )
+
+/** v40: a railing drawn with the railing tool, its own finish (railingPart above is a void's edge railing). */
+export const railingToolPart = (id: Id): FinishPart =>
+  part(
+    'Railing',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.railings, id),
+    (railing) => railing.finish,
+    (railing, finish) => void (railing.finish = finish as never),
   )
 
 /**

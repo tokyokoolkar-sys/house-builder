@@ -38,10 +38,13 @@ const hit = new Vector3()
 
 type StairLook = 'solid' | 'ghost' | 'invalid'
 
-/** Treads and stringers in a stair's finish: wooden treads sit on steel stringers, concrete and metal are all one. */
-function stairMaterials({ kind, color }: StairFinish): { tread: MeshStandardMaterial; stringer: MeshStandardMaterial } {
-  const tread = surfaceMaterial('stair', { kind, color })
-  return { tread, stringer: kind === 'wood' ? surfaceMaterial('trim', DEFAULT_FINISH.steel()) : tread }
+/**
+ * Treads and stringers in a stair's finish: wooden treads sit on steel stringers, concrete and metal are all one. v40:
+ * the treads wear the finish whole, texture and all.
+ */
+function stairMaterials(finish: StairFinish): { tread: MeshStandardMaterial; stringer: MeshStandardMaterial } {
+  const tread = surfaceMaterial('stair', finish)
+  return { tread, stringer: finish.kind === 'wood' ? surfaceMaterial('trim', DEFAULT_FINISH.steel()) : tread }
 }
 
 function StairMaterial({ look, material }: { look: StairLook; material: MeshStandardMaterial }) {
