@@ -129,6 +129,20 @@ describe('the walls standing on a level’s floor', () => {
     expect(above(slabOf(raised)).every((t) => Math.abs(t.x[0] - 3.075) < 1e-6)).toBe(true)
   })
 
+  it('take in a wall of the level below rising past the floor beside the slab, as under it', () => {
+    // The ground's east wall goes on north from the room's corner and rises through l1: the last 7.5 cm of l1's slab
+    // side along x = 3.075 lie in its outer face, above the floor as under it.
+    const doc = addWall(house(), 'tall', 'ground', at(3, 2), at(3, 6))
+    doc.walls.tall.heightTo = 'l1'
+    const left = above(slabOf(doc)).filter((t) => Math.abs(t.x[0] - 3.075) < 1e-6 && Math.abs(t.x[1] - 3.075) < 1e-6)
+    expect(left.every((t) => t.z[1] <= 2 + 1e-6)).toBe(true)
+    // A hidden one draws nothing there, so the side stays.
+    const hidden = addWall(house(), 'tall', 'ground', at(3, 2), at(3, 6))
+    hidden.walls.tall.heightTo = 'l1'
+    hidden.walls.tall.hidden = true
+    expect(above(slabOf(hidden)).some((t) => Math.abs(t.x[0] - 3.075) < 1e-6 && t.z[1] > 2 + 1e-3)).toBe(true)
+  })
+
   it('are the ground’s walls too, for the platforms there', () => {
     expect(floorWallBodies(house(), 'ground').length).toBeGreaterThanOrEqual(4)
   })

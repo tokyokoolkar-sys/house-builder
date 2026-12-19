@@ -12,7 +12,7 @@ import { openCornerEnds } from '../openings/corner'
 import { solidOutlines } from '../railings/railingBody'
 import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
 import { flatRoofOutline } from '../roofs/surface'
-import { wallPrisms, type Prism } from '../walls/footprint'
+import { wallPrisms, type OpenEnd, type Prism } from '../walls/footprint'
 import { wallBands, type Band } from '../walls/joins'
 import { roomsFor } from '../walls/useRooms'
 import { levelSlabOutlines } from './fit'
@@ -53,8 +53,9 @@ const bodiesOf = new WeakMap<HouseDoc, Map<string, Vec2[][]>>()
  * The plan of every piece of the walls drawn on this level's floor that is solid from the floor up to `height`, as
  * drawn there: each a convex ring, a door, a window whose sill is lower or a corner window leaving its stretch open,
  * a wall lower than that left out. With them the solid railings standing on the floor and as high, each run's body
- * (SPEC v43 J3, Q5: solid railings fuse; bars, screens and glass stop at the face). Hidden ones draw nothing, so are
- * left out. `height`: what the side giving way to them reaches, a slab's (the default) or a platform's top.
+ * (SPEC v43 J3, Q5: solid railings fuse; bars, screens and glass stop at the face). And the walls of the levels below
+ * rising past the floor as high, solid there (lowerWallBodies). Hidden ones draw nothing, so are left out. `height`:
+ * what the side giving way to them reaches, a slab's (the default) or a platform's top.
  */
 export function floorWallBodies(doc: HouseDoc, levelId: Id, height = STRIP): Vec2[][] {
   const view = houseView(doc)
@@ -79,6 +80,7 @@ export function floorWallBodies(doc: HouseDoc, levelId: Id, height = STRIP): Vec
       if (isHidden(view, 'railing', railing)) continue
       for (const ring of solidOutlines(view, railing)) found.push(...convex(ring))
     }
+    found.push(...lowerWallBodies(view, levelId, 0, height, open))
     levels.set(key, found)
   }
   return found
@@ -299,26 +301,36 @@ export function throughWallBodies(doc: HouseDoc, levelId: Id): Vec2[][] {
   let levels = throughOf.get(view)
   if (!levels) throughOf.set(view, (levels = new Map()))
   let found = levels.get(levelId)
-  if (found) return found
-  found = []
+  if (!found) levels.set(levelId, (found = lowerWallBodies(view, levelId, -SLAB_THICKNESS, 0)))
+  return found
+}
+
+/**
+ * The plan of every piece of the walls of the levels below that is solid from `from` to `to` above this level's floor
+ * (under it when negative): each a convex ring, an opening there leaving its stretch out, a hidden wall nothing. `open`:
+ * the corner windows' open ends (openCornerEnds), above the floor.
+ */
+function lowerWallBodies(view: HouseDoc, levelId: Id, from: number, to: number, open?: Map<Id, OpenEnd[]>): Vec2[][] {
+  const found: Vec2[][] = []
   const index = levelIndex(view, levelId)
-  if (index >= 1) {
-    const bands = wallBands(view, levelId)
-    const floor = levelBase(view, levelId)
-    const openings = Object.values(view.openings)
-    for (const wall of Object.values(view.walls)) {
-      if (levelIndex(view, wall.levelId) >= index || isHidden(view, 'wall', wall)) continue
-      // The slabs' thickness, from the wall's own bottom.
-      const low = floor - SLAB_THICKNESS - (levelBase(view, wall.levelId) + bottomOf(wall))
-      const band = bands.get(wall.id)?.find((b) => b.bottom <= low + SLAB_THICKNESS / 2 && low + SLAB_THICKNESS / 2 <= b.top)
-      if (!band || band.bottom > low + 1e-9 || band.top < low + SLAB_THICKNESS - 1e-9) continue
-      const solid = (prism: Prism) => prism.corners.every((c) => (c.bottom ?? prism.bottom) <= low + 1e-9 && (c.top ?? prism.top) >= low + SLAB_THICKNESS - 1e-9)
-      for (const prism of wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom)) {
-        if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
-      }
-    }
+  if (index < 1) return found
+  const bands = wallBands(view, levelId)
+  const floor = levelBase(view, levelId)
+  const openings = Object.values(view.openings)
+  for (const wall of Object.values(view.walls)) {
+    if (levelIndex(view, wall.levelId) >= index || isHidden(view, 'wall', wall)) continue
+    // The zone, from the wall's own bottom.
+    const own = levelBase(view, wall.levelId) + bottomOf(wall)
+    const [low, high] = [floor + from - own, floor + to - own]
+    const middle = (low + high) / 2
+    const band = bands.get(wall.id)?.find((b) => b.bottom <= middle && middle <= b.top)
+    if (!band || band.bottom > low + 1e-9 || band.top < high - 1e-9) continue
+    const solid = (prism: Prism) => prism.corners.every((c) => (c.bottom ?? prism.bottom) <= low + 1e-9 && (c.top ?? prism.top) >= high - 1e-9)
+    const prisms = open
+      ? wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom, null, open.get(wall.id) ?? [])
+      : wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom)
+    for (const prism of prisms) if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
   }
-  levels.set(levelId, found)
   return found
 }
 
