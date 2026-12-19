@@ -31,7 +31,7 @@ function Arrows({ floor }: { floor: FloorShape }) {
     <PullArrows
       nodes={floor.nodes}
       bulges={floor.bulges}
-      y={base + platformTop(floor.height, 0)}
+      y={base + platformTop(floor.height)}
       label="Resize floor"
       onCommit={(began, nodes, bulges) => resizeFloor(floor.id, began, nodes, bulges)}
     />

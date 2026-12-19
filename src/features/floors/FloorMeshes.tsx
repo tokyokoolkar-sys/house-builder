@@ -18,7 +18,7 @@ import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
 import { drawnFloorTop, useFloorCuts, useFloorWallBodies, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs, useStairHoles } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, previewMaterial } from './materials'
-import { pitRim, platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
+import { pitRim, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { straightEdges } from './flush'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
@@ -162,7 +162,6 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const rooms = useRooms(floor.levelId)
   // Chalk (SlabMesh's own) until the level's slab edge is set.
   const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
-  const rank = useHouse((s) => platformRank(s.doc, floor.id))
   // v14: a hidden floor draws nothing, outline and points included.
   const hidden = useIsHidden('floor', floor)
   // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
@@ -175,7 +174,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const nodes = floorOutline(shape)
   const curved = isCurvedFloor(shape)
   // Handles and the outline sit at the platform's top, or FLOOR_Y for a flat floor, as they always did.
-  const top = platformTop(floor.height, rank)
+  const top = platformTop(floor.height)
   // Every mesh is built from the flush outline: edges on a wall's line reach its face (SPEC v11 rule 2).
   // v42 (SPEC v42 rule F2): upstairs, edges over the walls below reach their far face.
   const flushed = useFlushedOutline(floor.levelId, nodes, curved, floor.height, curved ? straightEdges(shape) : undefined, floor.id)

@@ -1,79 +1,24 @@
 // A platform is a floor raised above its level's floor. Its top is the floor's own triangles at the
 // raised height; its sides are one quad per outline edge, from the level floor up to the top.
 // Pure except the hook at the end, and tested.
-import polygonClipping from 'polygon-clipping'
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { AUTO_FLOOR_Y, FLOOR_Y, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from '../../core/constants'
 import { pointInPolygon, signedArea } from '../../core/geometry'
 import { levelBase } from '../../core/levels'
-import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
 import { besideStretches } from './besideWalls'
-import { floorOutline } from './floorOutline'
 
 const NO_BODIES: Vec2[][] = []
 
-/** Overlapping platforms of one height are lifted this much per rank, so their tops never share a plane. */
-export const PLATFORM_LIFT_STEP = 0.0005
-/** Ranks past this share the last lift. */
-export const PLATFORM_MAX_RANKS = 10
-
 /**
- * Where a floor's top stands above its level's floor. A flat floor (height 0) keeps its
- * old height exactly, so nothing about it changes.
+ * Where a floor's top stands above its level's floor. A flat floor (height 0) keeps its old height exactly, so nothing
+ * about it changes. v43 J3: a platform stands at its height. v14 lifted each a hair per platform of its height before
+ * it, so that the later won where they overlapped; F4 (v42) cuts the earlier there, so the lift only made a step.
  */
-export function platformTop(height: number, rank: number): number {
-  if (height === 0) return FLOOR_Y
-  return height + Math.min(rank, PLATFORM_MAX_RANKS) * PLATFORM_LIFT_STEP
+export function platformTop(height: number): number {
+  return height === 0 ? FLOOR_Y : height
 }
-
-const ranksOf = new WeakMap<HouseDoc, Map<Id, number>>()
-
-/**
- * A platform's rank among those of its level and height: one above the highest of those before it in the document
- * that it overlaps, else 0. Each rank is lifted a hair higher, so the later one wins where they overlap; platforms
- * meeting edge to edge stand level (v43 J3; v42 ranked every one before it, a half-millimetre step where they met).
- */
-export function platformRank(doc: HouseDoc, id: Id): number {
-  const floor = doc.floors[id]
-  if (!floor || floor.height === 0) return 0
-  let ranks = ranksOf.get(doc)
-  if (!ranks) ranksOf.set(doc, (ranks = platformRanks(doc)))
-  return ranks.get(id) ?? 0
-}
-
-function platformRanks(doc: HouseDoc): Map<Id, number> {
-  const ranks = new Map<Id, number>()
-  const before: { floor: FloorShape; ring: [number, number][]; box: number[]; rank: number }[] = []
-  for (const floor of Object.values(doc.floors)) {
-    if (floor.height === 0) continue
-    const ring = floorOutline(floor).map((p) => [p.x, p.z] as [number, number])
-    const box = [Math.min(...ring.map((p) => p[0])), Math.min(...ring.map((p) => p[1])), Math.max(...ring.map((p) => p[0])), Math.max(...ring.map((p) => p[1]))]
-    let rank = 0
-    for (const other of before) {
-      if (other.floor.levelId !== floor.levelId || other.floor.height !== floor.height || other.rank + 1 <= rank) continue
-      if (other.box[0] >= box[2] || box[0] >= other.box[2] || other.box[1] >= box[3] || box[1] >= other.box[3]) continue
-      if (overlapArea(ring, other.ring) > OVERLAP_MIN) rank = other.rank + 1
-    }
-    ranks.set(floor.id, rank)
-    before.push({ floor, ring, box, rank })
-  }
-  return ranks
-}
-
-/** Platforms sharing less than this, square metres, only meet. */
-const OVERLAP_MIN = 1e-6
-
-function overlapArea(a: [number, number][], b: [number, number][]): number {
-  try {
-    return polygonClipping.intersection([a], [b]).reduce((sum, [outer, ...holes]) => sum + Math.abs(ringArea(outer)) - holes.reduce((h, r) => h + Math.abs(ringArea(r)), 0), 0)
-  } catch {
-    // The clipper failed on a degenerate outline: treat the two as overlapping, as v42 ranked every one.
-    return Infinity
-  }
-}
-
-const ringArea = (ring: readonly [number, number][]) => ring.reduce((sum, [x, z], i) => sum + (x * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * z) / 2, 0)
 
 export interface SideMesh {
   /** x, y, z per vertex: four per edge, so every quad has its own normal */

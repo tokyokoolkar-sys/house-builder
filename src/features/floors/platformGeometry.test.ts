@@ -6,7 +6,6 @@ import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
 import {
   formatPlatformHeight,
   handlePlaneY,
-  platformRank,
   platformSides,
   platformTop,
   roomFloorHeights,
@@ -46,57 +45,13 @@ function docWith(floors: FloorShape[]): HouseDoc {
 }
 
 describe('platformTop', () => {
-  it('is the flat floor height at height 0, whatever its rank', () => {
-    expect(platformTop(0, 0)).toBe(FLOOR_Y)
-    expect(platformTop(0, 5)).toBe(FLOOR_Y)
+  it('is the flat floor height at height 0', () => {
+    expect(platformTop(0)).toBe(FLOOR_Y)
   })
 
-  it('is the platform height at rank 0', () => {
-    expect(platformTop(0.45, 0)).toBe(0.45)
-  })
-
-  it('lifts each rank by 0.0005 m', () => {
-    expect(platformTop(0.45, 3)).toBeCloseTo(0.4515, 10)
-  })
-
-  it('stops lifting after 10 ranks', () => {
-    expect(platformTop(0.45, 10)).toBeCloseTo(0.455, 10)
-    expect(platformTop(0.45, 25)).toBeCloseTo(0.455, 10)
-  })
-})
-
-describe('platformRank', () => {
-  it('ranks same-level, same-height platforms in document order', () => {
-    const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'ground', 0.45), floor('c', 'ground', 0.3)])
-
-    expect(platformRank(doc, 'a')).toBe(0)
-    expect(platformRank(doc, 'b')).toBe(1)
-    expect(platformRank(doc, 'c')).toBe(0)
-  })
-
-  it('ignores platforms on other levels', () => {
-    const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'l1', 0.45)])
-
-    expect(platformRank(doc, 'b')).toBe(0)
-  })
-
-  it('is 0 for a flat floor', () => {
-    const doc = docWith([floor('a', 'ground', 0), floor('b', 'ground', 0)])
-
-    expect(platformRank(doc, 'b')).toBe(0)
-  })
-
-  // v43 J3: platforms meeting edge to edge stand level; only where they overlap does the later one stand higher.
-  it('ranks only platforms that overlap one before them, one above the highest of those', () => {
-    const at = (id: string, dx: number) => ({ ...floor(id, 'ground', 0.45), nodes: square.map(({ x, z }) => ({ x: x + dx, z })) })
-    // a and b meet edge to edge; c overlaps b; d lies over both b and c; e stands apart.
-    const doc = docWith([at('a', 0), at('b', 2), at('c', 3), at('d', 2.5), at('e', 10)])
-
-    expect(platformRank(doc, 'a')).toBe(0)
-    expect(platformRank(doc, 'b')).toBe(0)
-    expect(platformRank(doc, 'c')).toBe(1)
-    expect(platformRank(doc, 'd')).toBe(2)
-    expect(platformRank(doc, 'e')).toBe(0)
+  // v43 J3: no lift per platform before it; F4 cuts the earlier where a later one of its height lies.
+  it('is the platform height, exactly', () => {
+    expect(platformTop(0.45)).toBe(0.45)
   })
 })
 
