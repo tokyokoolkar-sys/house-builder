@@ -226,6 +226,23 @@ describe('a curve leaving a straight face (v43 rule f)', () => {
     expect(offsets([...wall, ...floor])).toEqual([expect.objectContaining({ a: 'wall:c', b: 'floor:f', by: expect.closeTo(0.003, 4) })])
   })
 
+  it('still finds a step beside two wide straight faces turned a degree (not chords of a curve)', () => {
+    // A roof's two 1.5 m faces turned 1° from each other, one 3 mm off the wall face it overlaps.
+    const turn = (1 * Math.PI) / 180
+    const wall = quad('wall:w', 'paint', [0, 0, 0, 1.4], [0, 3])
+    const near = quad('roof:r', 'paint', [-0.003, 0, -0.003, 1.5], [2.8, 3.2])
+    const far = quad('roof:r', 'paint', [-0.003, 1.5, -0.003 - 1.5 * Math.sin(turn), 1.5 + 1.5 * Math.cos(turn)], [2.8, 3.2])
+    expect(offsets([wall, near, far])).toEqual([expect.objectContaining({ a: 'wall:w', b: 'roof:r', by: expect.closeTo(0.003, 5) })])
+  })
+
+  it('still finds a jog on a curve whose chords fall between the curve’s below (each takes its own)', () => {
+    // Radius 2 m; the edge's chords start half a chord on from the wall's, so each crosses two of them turned 1.5°.
+    const wall = arc('wall:c', [7, 3], 2, 240, 180, [0, 3])
+    const floor = (out: (k: number) => number) => arc('floor:f', [7, 3], 2, 238.5, 181.5, [3, 3.2], out)
+    expect(offsets([...wall, ...floor(() => 0)])).toEqual([])
+    expect(offsets([...wall, ...floor((k) => (k === 10 ? 0.003 : 0))])).toEqual([expect.objectContaining({ a: 'wall:c', b: 'floor:f' })])
+  })
+
   it('still finds a straight railing turned a degree off the straight wall it meets (neither part curved)', () => {
     const wall = quad('wall:w', 'paint', [0, 0, 0, 2], [0, 3])
     const turn = (1 * Math.PI) / 180
@@ -250,12 +267,36 @@ describe('faces back to back (v43)', () => {
     expect(fitSeams([wall, half, right], []).map((s) => s.kind)).toEqual(['proud'])
   })
 
-  it('still finds the step at a long face covered all but its last 3 cm', () => {
-    // A 10 m slab side covered back to back but for its last 3 cm, where the wall face beside it steps 3 mm out.
+  it('still finds the step at a long face covered all but its last centimetre', () => {
+    // A 10 m slab side covered back to back but for its last 1 cm, where the wall face beside it steps 3 mm out.
     const long = quad('room:a', 'paint', [4.7, -5, 4.7, 5], [3.3, 3.5])
-    const covering = quad('room:b', 'paint', [4.7, 4.97, 4.7, -5], [3.3, 3.5])
+    const covering = quad('room:b', 'paint', [4.7, 4.99, 4.7, -5], [3.3, 3.5])
     const stepped = quad('wall:w', 'paint', [4.703, 4.9, 4.703, 5], [3.3, 3.5])
     expect(fitSeams([long, covering, stepped], []).some((s) => s.kind === 'proud' && [s.a, s.b].includes('room:a'))).toBe(true)
+  })
+
+  it('still finds the step beside a square notch left uncovered in a big face', () => {
+    // A 10 m × 3 m face covered back to back but for a 6 cm square at one top corner, where a face 3 mm out meets it.
+    const face = quad('wall:a', 'paint', [0, -5, 0, 5], [0, 3])
+    const below = quad('wall:b', 'paint', [0, 5, 0, -5], [0, 2.94])
+    const beside = quad('wall:b', 'paint', [0, 4.94, 0, -5], [2.94, 3])
+    const stepped = quad('floor:s', 'paint', [-0.003, 4.94, -0.003, 6], [2.94, 3])
+    expect(fitSeams([face, below, beside, stepped], []).some((s) => [s.a, s.b].includes('wall:a'))).toBe(true)
+  })
+
+  it('leaves a face covered all but a strip under half a millimetre wide', () => {
+    const short = quad('room:a', 'paint', [4.7, -0.9997, 4.7, 1], [3.3, 3.5])
+    expect(fitSeams([wall, short, right], [])).toEqual([])
+  })
+
+  it('takes no cover from a face turned a few degrees, half a metre off', () => {
+    // A face at x = 0 with a step beside it; another facing nearly the other way, turned 3°, whose plane runs through
+    // the origin (as the first's does) but which stands half a metre off it here.
+    const face = quad('wall:a', 'paint', [0, 9, 0, 10], [0, 3])
+    const t = Math.tan((3 * Math.PI) / 180)
+    const turned = quad('wall:b', 'paint', [10 * t, 10, 9 * t, 9], [0, 3])
+    const stepped = quad('wall:c', 'paint', [-0.003, 10, -0.003, 11], [0, 3])
+    expect(fitSeams([face, turned, stepped], []).some((s) => s.kind === 'proud' && [s.a, s.b].includes('wall:a'))).toBe(true)
   })
 
   it('leaves a face behind glass seen: glass hides nothing', () => {

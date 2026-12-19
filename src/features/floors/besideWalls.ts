@@ -215,11 +215,14 @@ export function wallRests(doc: HouseDoc): Map<Id, RestLeft> {
       }
       return cover
     }
+    // Every outline that bounds what fills it: one entering a piece between the points it is tested at (a void
+    // narrower than SAMPLE) leaves part of it bare.
+    const bounds = [...outlines, ...holes, ...drawn, ...stairs, ...tall]
     for (const { wall, band } of walls) {
       const pieces = wallPrisms(wall, [], SLAB_THICKNESS, band.ends, 0).map((prism) => prism.corners)
       if (!pieces.length) continue
       const hits = pieces.flatMap((ring) => samplesIn(ring).map(on))
-      if (hits.every(Boolean)) found.set(wall.id, [])
+      if (hits.every(Boolean) && !pieces.some((piece) => bounds.some((ring) => enters(ring, piece)))) found.set(wall.id, [])
       else if (hits.some(Boolean)) {
         const filled = covering()
         const left = filled && minus(pieces, [], filled)
@@ -343,6 +346,26 @@ export function throughWallBodiesKey(doc: HouseDoc, levelId: Id): string {
   let key = levels.get(levelId)
   if (key === undefined) levels.set(levelId, (key = JSON.stringify(throughWallBodies(doc, levelId))))
   return key
+}
+
+/**
+ * Whether the outline `ring` passes into the convex `piece`: a corner of it inside by more than INSET, or an edge of
+ * it crossing one of the piece's (an outline along the piece's edge, or touching it at a corner, does not).
+ */
+function enters(ring: readonly Vec2[], piece: readonly Vec2[]): boolean {
+  const box = (points: readonly Vec2[]) => [Math.min(...points.map((p) => p.x)), Math.min(...points.map((p) => p.z)), Math.max(...points.map((p) => p.x)), Math.max(...points.map((p) => p.z))]
+  const [a, b] = [box(ring), box(piece)]
+  if (a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3]) return false
+  const side = (p: Vec2, q: Vec2, r: Vec2) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x)
+  const edges = (points: readonly Vec2[]) => points.map((p, i) => [p, points[(i + 1) % points.length]] as const)
+  const fromEdge = (p: Vec2, [q, r]: readonly [Vec2, Vec2]) => Math.abs(side(q, r, p)) / (Math.hypot(r.x - q.x, r.z - q.z) || 1)
+  if (ring.some((p) => pointInPolygon(p, piece) && edges(piece).every((edge) => fromEdge(p, edge) > INSET))) return true
+  return edges(ring).some(([p, q]) =>
+    edges(piece).some(([r, s]) => {
+      const [d1, d2, d3, d4] = [side(p, q, r), side(p, q, s), side(r, s, p), side(r, s, q)]
+      return ((d1 > 1e-12 && d2 < -1e-12) || (d1 < -1e-12 && d2 > 1e-12)) && ((d3 > 1e-12 && d4 < -1e-12) || (d3 < -1e-12 && d4 > 1e-12))
+    }),
+  )
 }
 
 /** Points just inside a convex ring, along every edge (its corners included) and at its middle. */

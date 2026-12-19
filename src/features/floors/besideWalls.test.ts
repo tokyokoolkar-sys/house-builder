@@ -249,6 +249,17 @@ describe('a wall’s rest', () => {
     doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(-1, -2.5, 1, -1), railing: true, railingFinish: { kind: 'metal', color: '#6e757d' } }
     expect(coveredRests(doc).has('l1-0')).toBe(false)
   })
+
+  it('stays over a void narrower than the spacing of the points it is tested at, and only there', () => {
+    // 5 cm across the strip under the wall at z = -2, between two of the points a quarter metre apart along it.
+    const doc = house()
+    doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(-0.3, -2.5, -0.25, -1), railing: true, railingFinish: { kind: 'metal', color: '#6e757d' } }
+    const left = wallRests(doc).get('l1-0')!
+    expect(left.length).toBeGreaterThan(0)
+    const xs = left.flatMap((polygon) => polygon[0].map((p) => p.x))
+    expect(Math.min(...xs)).toBeCloseTo(-0.3, 6)
+    expect(Math.max(...xs)).toBeCloseTo(-0.25, 6)
+  })
 })
 
 describe('a platform beside a wall', () => {

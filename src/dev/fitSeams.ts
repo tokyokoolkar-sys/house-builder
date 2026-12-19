@@ -63,6 +63,12 @@ export const SEAM = {
   BEND: 5,
   /** v43 (rule f): a part is curved where it has upright faces turned from each other by more than nothing and this little */
   CURVE: Math.cos((10 * Math.PI) / 180),
+  /**
+   * v43 (rule f): a face is a chord of a curve, standing inside it by its sag, only where that sag is under this: arc.ts
+   * cuts a wall's or a floor's curve at most 10 cm and 3° a piece (a sag under 0.7 mm). Wider faces turned a little (a
+   * roof's two faces a degree apart) are no curve's, and a railing's own chords (railSteps, up to 5 mm off) show.
+   */
+  CHORD_SAG: 0.001,
 } as const
 
 type V3 = [number, number, number]
@@ -233,15 +239,26 @@ function trianglesOf(faces: readonly FitFace[], walls: readonly FitWall[]): Tri[
 /** The part of triangle `b` (in a's plane) over triangle `a`, as a polygon (Sutherland–Hodgman). */
 const ringArea = (ring: readonly [number, number][]) => Math.abs(ring.reduce((sum, [x, y], k) => sum + x * ring[(k + 1) % ring.length][1] - ring[(k + 1) % ring.length][0] * y, 0)) / 2
 
-/** The area the pieces cover together, each counted once where they overlap. */
-function unionArea(pieces: readonly [number, number][][]): number {
-  if (pieces.length === 1) return ringArea(pieces[0])
+const ringLength = (ring: readonly [number, number][]) => ring.reduce((sum, [x, y], k) => sum + Math.hypot(ring[(k + 1) % ring.length][0] - x, ring[(k + 1) % ring.length][1] - y), 0)
+
+/**
+ * What the pieces leave of a triangle (all in its plane): the area, and the widest piece's width, twice its area over
+ * its outline's length (a strip's width; half a square's side). A piece two pieces cover counts once.
+ */
+function uncovered(triangle: [number, number][], pieces: readonly [number, number][][]): { area: number; widest: number } {
   try {
-    const [first, ...rest] = pieces.map((piece) => [piece])
-    return polygonClipping.union(first, ...rest).reduce((sum, [outer, ...holes]) => sum + ringArea(outer) - holes.reduce((h, ring) => h + ringArea(ring), 0), 0)
+    const left = polygonClipping.difference([triangle], ...pieces.map((piece) => [piece]))
+    let [area, widest] = [0, 0]
+    for (const [outer, ...holes] of left) {
+      const size = ringArea(outer) - holes.reduce((sum, ring) => sum + ringArea(ring), 0)
+      const outline = ringLength(outer) + holes.reduce((sum, ring) => sum + ringLength(ring), 0)
+      area += size
+      if (outline > 0) widest = Math.max(widest, (2 * size) / outline)
+    }
+    return { area, widest }
   } catch {
     // The clipper failed on slivers: read the face as seen.
-    return 0
+    return { area: ringArea(triangle), widest: Infinity }
   }
 }
 
@@ -298,7 +315,7 @@ function patternOff(a: Tri, b: Tri, x: V3): number {
  * of parts is reported once per kind, at its worst.
  */
 /** v43 (rule f): the last fitSeams call's offsets read as a curve leaving a face, with where the two touch (to check by hand) */
-export const curvesLeaving: (FitSeam & { touch: { x: number; y: number; z: number }; apart: number; turn: number })[] = []
+export const curvesLeaving: (FitSeam & { touch: { x: number; y: number; z: number }; apart: number; turn: number; why: 'chords' | 'leaving' })[] = []
 
 /** v43: the last fitSeams call's triangles left out as covered back to back, with the parts covering them (to check by hand) */
 export const backedFaces: { part: string; centre: V3; n: V3; area: number; covered: number; by: string[] }[] = []
@@ -332,9 +349,15 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
         const [ia, ib] = list[i] < list[j] ? [list[i], list[j]] : [list[j], list[i]]
         if (Math.max(first[ia][0], first[ib][0]) !== gx || Math.max(first[ia][1], first[ib][1]) !== gz) continue
         const [a, b] = [tris[ia], tris[ib]]
-        if (a.part === b.part || a.flat || b.flat || dot(a.n, b.n) > -SEAM.FACING || Math.abs(a.d + b.d) > SEAM.FLICKER) continue
+        if (a.part === b.part || a.flat || b.flat || dot(a.n, b.n) > -SEAM.FACING) continue
+        // b must reach a's plane (corners each side of it, or one in it) ...
+        const sides = b.p.map((p) => dot(a.n, p) - a.d)
+        if (Math.min(...sides) > SEAM.FLICKER || Math.max(...sides) < -SEAM.FLICKER) continue
         const overlap = clip(b.p.map((p) => on(a, p)), a.p.map((p) => on(a, p)))
         if (overlap.length < 3) continue
+        // ... and lie in it all over the overlap, not only where its plane crosses (a face turned a few degrees).
+        const lifted = overlap.map(([x, y]) => [0, 1, 2].map((k) => a.t[k] * x + a.w[k] * y + a.n[k] * a.d) as V3)
+        if (lifted.some((q) => Math.abs(dot(b.n, q) - b.d) > SEAM.FLICKER)) continue
         // b's plane runs across the other way (its normal is a's turned round), so its across is a's negated.
         for (const [i, other, piece] of [[ia, b, overlap], [ib, a, overlap.map(([x, y]) => [-x, y] as [number, number])]] as const) {
           // Glass hides nothing behind it.
@@ -345,15 +368,15 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
       }
   const hiddenTris = new Set<number>()
   for (const [i, list] of pieces) {
-    const { p, n } = tris[i]
+    const tri = tris[i]
+    const { p, n } = tri
     const area = len(crossV(sub(p[1], p[0]), sub(p[2], p[0]))) / 2
-    const amount = unionArea(list)
-    // Seen where more of it is left uncovered than a strip FLICKER wide along its longest edge (a share of a long face
-    // would hide a step centimetres wide at its end).
-    const longest = Math.max(...p.map((q, k) => len(sub(p[(k + 1) % 3], q))))
-    if (area - amount > SEAM.FLICKER * longest) continue
+    const left = uncovered(p.map((q) => on(tri, q)), list)
+    // Seen where any piece left uncovered is wider than FLICKER (a share of the area would hide a notch a few
+    // centimetres across in a big face, or a strip at the end of a long one).
+    if (left.widest > SEAM.FLICKER) continue
     hiddenTris.add(i)
-    backedFaces.push({ part: faces[tris[i].face].key, centre: lerp(lerp(p[0], p[1], 0.5), p[2], 1 / 3), n, area, covered: amount, by: [...(coveredBy.get(i) ?? [])] })
+    backedFaces.push({ part: faces[tri.face].key, centre: lerp(lerp(p[0], p[1], 0.5), p[2], 1 / 3), n, area, covered: area - left.area, by: [...(coveredBy.get(i) ?? [])] })
   }
   const unseen = (i: number) => hiddenTris.has(i)
   const worst = new Map<string, FitSeam>()
@@ -426,11 +449,12 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
             }
         }
       }
-  // An offset between a curved part and another is the curve leaving the other's face, not a step standing off it, where
-  // the two touch close enough by (within the reach of a BEND curve) and their faces are turned from each other enough to
-  // have opened the gap since (a wedge from the touch: turn × distance = gap; a curve: twice that; a step: none). The
-  // touch is where an edge of one lies on the other (sampled, as `touching`), or a corner of one lies in the other's
-  // plane: a curved wall's face tangent to a floor's edge where the edge's face starts inside the wall.
+  // An offset between a curved part and another is no step where it is no more than the two chords' sags (two cuts of
+  // one curve), or where the curve leaves a face that bends far less (a straight one): the two touch close enough by
+  // (within the reach of a BEND curve) and their faces are turned from each other enough to have opened the gap since (a
+  // wedge from the touch: turn × distance = gap; a curve: twice that; a step: none). The touch is where an edge of one
+  // lies on the other (sampled, as `touching`), or a corner of one lies in the other's plane: a curved wall's face
+  // tangent to a floor's edge where the edge's face starts inside the wall.
   const cornersOf = new Map<number, V3[]>()
   for (const tri of tris) {
     if (tri.flat) continue
@@ -439,20 +463,13 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
     else cornersOf.set(tri.part, [...tri.p])
   }
   for (const { a, b, by, at } of offsets) {
-    if (!curved.has(a) && !curved.has(b)) {
+    const [ca, cb] = [curved.get(a), curved.get(b)]
+    if (!ca && !cb) {
       report('proud', a, b, by, at)
       continue
     }
-    const reach = Math.sqrt(2 * by * SEAM.BEND)
     const turn = Math.abs(a.n[0] * b.n[2] - a.n[2] * b.n[0])
-    const opens = (q: V3) => {
-      const apart = Math.hypot(q[0] - at[0], q[2] - at[2])
-      return apart <= reach && turn * apart >= by / 2
-    }
-    const lying = (part: number, on: Tri) => (cornersOf.get(part) ?? []).filter((q) => Math.abs(dot(on.n, q) - on.d) < SEAM.FLICKER)
-    const touch = touches.get(pairOf(a, b))?.find(opens) ?? lying(b.part, a).find(opens) ?? lying(a.part, b).find(opens)
-    if (!touch) report('proud', a, b, by, at)
-    else
+    const leaving = (touch: V3, why: 'chords' | 'leaving') =>
       curvesLeaving.push({
         kind: 'proud',
         top: a.flat,
@@ -463,19 +480,76 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
         touch: { x: touch[0], y: touch[1], z: touch[2] },
         apart: Math.hypot(touch[0] - at[0], touch[2] - at[2]),
         turn: (Math.asin(Math.min(1, turn)) * 180) / Math.PI,
+        why,
       })
+    // Two parts cut from one curve each take their own chords, each standing inside the curve by up to its sag: that far
+    // apart is the chords, not a step.
+    if (by <= (ca?.sag ?? 0) + (cb?.sag ?? 0)) {
+      leaving(at, 'chords')
+      continue
+    }
+    // Only a face that bends far less than the curve beside it (a straight one) is left by it; two bending alike (an edge
+    // on the curve below it) never leave each other, and an offset between them is a step.
+    const [ka, kb] = [ca?.bend ?? 0, cb?.bend ?? 0]
+    if (Math.min(ka, kb) > Math.max(ka, kb) / 4) {
+      report('proud', a, b, by, at)
+      continue
+    }
+    const reach = Math.sqrt(2 * by * SEAM.BEND)
+    const opens = (q: V3) => {
+      const apart = Math.hypot(q[0] - at[0], q[2] - at[2])
+      return apart <= reach && turn * apart >= by / 2
+    }
+    const lying = (part: number, on: Tri) => (cornersOf.get(part) ?? []).filter((q) => Math.abs(dot(on.n, q) - on.d) < SEAM.FLICKER)
+    const touch = touches.get(pairOf(a, b))?.find(opens) ?? lying(b.part, a).find(opens) ?? lying(a.part, b).find(opens)
+    if (!touch) report('proud', a, b, by, at)
+    else leaving(touch, 'leaving')
   }
   return [...worst.values()]
 }
 
-/** v43 (rule f): the upright triangles of curved parts, those with another upright face turned from theirs by under 10°. */
-function curvedPlanes(tris: readonly Tri[]): Set<Tri> {
-  const normals = new Map<number, V3[]>()
+/**
+ * v43 (rule f): the upright triangles of curved parts, those with another upright face of their part turned from theirs
+ * by under 10°, and how each bends: `bend`, radians a metre (the angle to the nearest-turned face over its own width;
+ * a straight run beside a curve's chord bends little), and `sag`, how far a chord stands inside the curve it is cut from
+ * (angle × width / 8, the narrower of the two; 0 past CHORD_SAG, no curve's chord).
+ */
+function curvedPlanes(tris: readonly Tri[]): Map<Tri, { bend: number; sag: number }> {
+  // Each part's upright planes, with how wide each is along the face.
+  const planes = new Map<number, Map<string, { n: V3; from: number; to: number }>>()
   for (const tri of tris) {
     if (tri.flat) continue
-    const list = normals.get(tri.part) ?? []
-    if (!list.some((n) => dot(n, tri.n) > 1 - 1e-9)) list.push(tri.n)
-    normals.set(tri.part, list)
+    let mine = planes.get(tri.part)
+    if (!mine) planes.set(tri.part, (mine = new Map()))
+    let plane = mine.get(tri.plane)
+    if (!plane) mine.set(tri.plane, (plane = { n: tri.n, from: Infinity, to: -Infinity }))
+    for (const p of tri.p) {
+      const s = dot(p, tri.t)
+      plane.from = Math.min(plane.from, s)
+      plane.to = Math.max(plane.to, s)
+    }
   }
-  return new Set(tris.filter((tri) => !tri.flat && normals.get(tri.part)!.some((n) => dot(n, tri.n) >= SEAM.CURVE && dot(n, tri.n) <= 1 - 1e-9)))
+  const curves = new Map<string, { bend: number; sag: number } | null>()
+  const out = new Map<Tri, { bend: number; sag: number }>()
+  for (const tri of tris) {
+    if (tri.flat) continue
+    const key = `${tri.part}|${tri.plane}`
+    if (!curves.has(key)) {
+      const mine = planes.get(tri.part)!
+      const own = mine.get(tri.plane)!
+      let nearest: { angle: number; width: number } | null = null
+      for (const other of mine.values()) {
+        const c = dot(other.n, own.n)
+        if (c < SEAM.CURVE || c > 1 - 1e-9) continue
+        const angle = Math.acos(c)
+        if (!nearest || angle < nearest.angle) nearest = { angle, width: other.to - other.from }
+      }
+      const width = own.to - own.from
+      const sag = nearest ? (nearest.angle * Math.min(width, nearest.width)) / 8 : 0
+      curves.set(key, nearest && width > 0 ? { bend: nearest.angle / width, sag: sag <= SEAM.CHORD_SAG ? sag : 0 } : null)
+    }
+    const curve = curves.get(key)
+    if (curve) out.set(tri, curve)
+  }
+  return out
 }
