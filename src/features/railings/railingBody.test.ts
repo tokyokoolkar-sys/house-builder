@@ -2,6 +2,7 @@
 // and ends on the face of a wall it meets.
 import { describe, expect, it } from 'vitest'
 import { PARAPET_THICKNESS } from '../../core/constants'
+import { signedArea } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Railing, Vec2 } from '../../core/types'
 import { polyline } from '../walls/arc'
 import { docWith } from '../walls/testDocs'
@@ -411,5 +412,55 @@ describe('second review of R8, R10 and joins (v43)', () => {
     doc.floors.f = floor('f', [at(0, -3.25), at(6, -3.25), at(6, 2), at(0, 2)])
     const [run] = solidRuns(doc, solid([at(1, -3), at(4, -3)]))
     expect(run.left + run.right).toBeGreaterThan(0)
+  })
+})
+
+describe('third review of R8 (v43)', () => {
+  /** A point's distance from the run from p to q. */
+  const fromRun = (x: Vec2, p: Vec2, q: Vec2) => {
+    const [dx, dz] = [q.x - p.x, q.z - p.z]
+    const t = Math.max(0, Math.min(1, ((x.x - p.x) * dx + (x.z - p.z) * dz) / (dx * dx + dz * dz)))
+    return Math.hypot(x.x - p.x - dx * t, x.z - p.z - dz * t)
+  }
+
+  it('leaves the body of a railing that ends just outside a wall’s face, from past its end, as it is', () => {
+    const nodes = [at(0.905, -5.39), at(0.94, -4.99), at(0.94, -3)]
+    const doc = storeys({}, { w: [1, -5, 1, -10] })
+    expect(solidOutlines(doc, solid(nodes))).toEqual(solidOutlines(storeys({}), solid(nodes)))
+  })
+
+  it('leaves a railing inside the walls as it is, its last point in their corner or just past a wall’s end', () => {
+    const corner = storeys({}, { A: [0, 0, 5, 0], B: [0, 0, 0, 5] })
+    const inA = [at(0.5333, -0.0233), at(0.4342, -0.0095), at(0.3344, -0.0037), at(0.2344, -0.0059), at(0.1349, -0.016), at(0.0366, -0.0341), at(-0.06, -0.06)]
+    const outlines = solidOutlines(corner, solid(inA))
+    outlines.forEach((q, i) => q.forEach((c) => expect(fromRun(c, inA[i], inA[i + 1])).toBeLessThanOrEqual(0.3)))
+    // No run folded onto a point: each keeps a body.
+    for (const q of outlines) expect(Math.abs(signedArea(q))).toBeGreaterThan(0.005)
+    // Just past a wall's free end, the same.
+    const wall = storeys({}, { w: [1, -5, 1, -10] })
+    const inW = [at(1.0651, -5.5842), at(1.06, -5.48), at(1.057, -5.38), at(1.055, -5.28), at(1.053, -5.18), at(1.051, -5.08), at(1.05, -4.99)]
+    solidOutlines(wall, solid(inW)).forEach((q, i) => q.forEach((c) => expect(fromRun(c, inW[i], inW[i + 1])).toBeLessThanOrEqual(0.3)))
+  })
+
+  it('keeps a short run narrowed into a wall joined to the run before it, at a real turn (R10 with item 4)', () => {
+    // The second run lies in the wall along its west face, narrowed to it: its mitre with the first, deeper run would
+    // reach past its end, so the two meet on the turn's bisector, both at the same corner.
+    const nodes = [at(0.6912, -5.8399), at(0.9274, -5.1288), at(0.9255, -4.9153)]
+    const [first, second] = solidOutlines(storeys({}, { w: [1, -5, 1, -10] }), solid(nodes))
+    expect(second[0]).toEqual(first[1])
+    expect(second[3]).toEqual(first[2])
+    // Nothing past the railing's end along its last run, and both runs keep their way round.
+    const u = { x: nodes[2].x - nodes[1].x, z: nodes[2].z - nodes[1].z }
+    for (const c of [...first, ...second]) expect((c.x - nodes[2].x) * u.x + (c.z - nodes[2].z) * u.z).toBeLessThanOrEqual(1e-9)
+    expect(signedArea(first) * signedArea(second)).toBeGreaterThan(0)
+  })
+
+  it('ends square, rather than on a near face behind the side’s other corner, and keeps the turn before joined (R4)', () => {
+    // The last run's left side crosses the wall's near face just after the turn: an end on that face would fold the run.
+    const nodes = [at(0.795, -6.059), at(0.854, -5.214), at(0.978, -4.936)]
+    const [first, second] = solidOutlines(storeys({}, { w: [1, -5, 1, -10] }), solid(nodes))
+    expect(second[0]).toEqual(first[1])
+    expect(second[3]).toEqual(first[2])
+    expect(signedArea(first) * signedArea(second)).toBeGreaterThan(0)
   })
 })

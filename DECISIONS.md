@@ -766,3 +766,13 @@ Two more reviewers tried to break the fixes above, one on floors, one on railing
 - **R10 folded a body** placed out of a tall wall by a floor edge (a negative depth): such a body now stays where it is. Found on the way: a run inside a wall that runs on past the wall's free end along its line stood 3 cm out of the far face beside the wall; R10 now narrows it, its sides going on in the wall's faces past the end.
 - Results after (details on this PC): on the 23 houses no step, no NaN, no far corner, and only the corner above and two floors (by 0.00007 m², W5) changed; the one jog flagged was there before.
 
+
+## v43 phase 2, third review (2026-12-19)
+
+A third reviewer tried to break the second round (R8 and W5 attacked; R10, item 4, the floor boxes and S1 not). Confirmed and fixed, each with a test first:
+- **R8 cut body standing in open air on the railing's own side** where its end lay just outside a wall's face, beside it, and its next point was past the wall's end (48 of 1520 swept approaches; up to 38 cm of side moved). The first point clear of the wall was read on that wall alone, so a point a centimetre past its end counted as clear and "slantwise" picked the wrong face. The clear point is now read on every wall of the level, ends by half a wall, and an end outside the wall's faces has the other face far.
+- **R8 folded runs onto a point** when the railing lay inside the walls and ran out past an end or into a corner (corners up to 0.49 m from their run). Fixed by the same clear point; a stop that would still leave a moved corner more than three thicknesses from its run, or turn a run inside out, is now not made.
+- Found on the way (from phase 2's R10 with the pre-v43 fold rule): a short run narrowed into a wall, after a real turn, came apart from the run before it (its mitre reached past its end, so it was squared alone; 8 of 1208 swept ends, none on the houses). A run that would fold now has its shared points on the turn's bisector for both runs; and an end no longer lands on a near face behind its side's other corner (R4), which folded runs whose side crosses the face just after a turn. Only runs that folded before change.
+- Not changed: R10 narrowing a run inside a wall that pokes out of a face (the poke is what goes, as R10 says); a slantwise approach from past a wall's end losing a sliver beside the wall past the face it heads for (R8 as written).
+- Sweeps after (details on this PC): free ends 0 runs apart and body beside the wall past its far face equal to phase 2's first commit (46/46); L corner 0 of 1500; curved walls and a T junction 0 NaN, flip, far corner or joint apart among the 61 changed of 15000; on the 23 houses nothing changed against the second round.
+

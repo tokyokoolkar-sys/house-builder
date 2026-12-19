@@ -257,6 +257,10 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
   const depth = (i: number) => runs[i].left + runs[i].right
   // A railing whose last point is its first closes on itself: its first and last runs meet there, mitred.
   const closed = nodes.length > 3 && Math.hypot(nodes[0].x - nodes.at(-1)!.x, nodes[0].z - nodes.at(-1)!.z) < 1e-9
+  /** Points where the runs on either side meet on the turn's bisector whatever their turn (a run there would fold). */
+  const bisected = new Set<number>()
+  /** a point's index in `bisected`: a closed railing's last point is its first */
+  const pointOf = (j: number) => (closed && j === nodes.length - 1 ? 0 : j)
   /** Where side `side` of run i ends at node j (its start j = i, its end j = i + 1). */
   const corner = (i: number, j: number, side: 1 | -1): Vec2 => {
     const node = nodes[j]
@@ -270,20 +274,28 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
       const [q, v] = sideLine(other, side)
       const hit = meet(p, u, q, v)
       const limit = MITRE_LIMIT * Math.max(depth(i), depth(other))
-      // v43: sides at different depths meet far down the runs when they barely turn; past half of either run (into it) they
-      // join on the turn's bisector instead, at the depths' mean (where equal depths would meet). A real turn keeps its mitre.
       const offset = (k: number) => (side === 1 ? runs[k].left : -runs[k].right)
+      /** Both runs' side at the point: on the turn's bisector, at the depths' mean (where equal depths would meet). */
+      const bisector = (): Vec2 | null => {
+        const [ni, no] = [leftOf(dirs[i]!), leftOf(dirs[other]!)]
+        const sum = Math.hypot(ni.x + no.x, ni.z + no.z)
+        const reach = (offset(i) + offset(other)) / 2 / Math.max(sum / 2, 1e-9)
+        return sum > 1e-9 && Math.abs(reach) <= limit ? { x: node.x + ((ni.x + no.x) / sum) * reach, z: node.z + ((ni.z + no.z) / sum) * reach } : null
+      }
+      if (bisected.has(pointOf(j))) {
+        const joined = bisector()
+        if (joined) return joined
+      }
+      // v43: sides at different depths meet far down the runs when they barely turn; past half of either run (into it) they
+      // join on the bisector instead. A real turn keeps its mitre.
       if (hit && Math.abs(offset(i) - offset(other)) > 1e-9 && Math.abs(cross(dirs[i]!, dirs[other]!)) < BARELY) {
         // The run coming into the point and the one going on from it.
         const [into, on] = j === i ? [other, i] : [i, other]
         const back = -dot({ x: hit.x - node.x, z: hit.z - node.z }, dirs[into]!)
         const ahead = dot({ x: hit.x - node.x, z: hit.z - node.z }, dirs[on]!)
         if (back > lengths[into] / 2 || ahead > lengths[on] / 2 || Math.hypot(hit.x - node.x, hit.z - node.z) > limit) {
-          const [ni, no] = [leftOf(dirs[i]!), leftOf(dirs[other]!)]
-          const sum = Math.hypot(ni.x + no.x, ni.z + no.z)
-          const cosHalf = sum / 2
-          const reach = (offset(i) + offset(other)) / 2 / Math.max(cosHalf, 1e-9)
-          if (sum > 1e-9 && Math.abs(reach) <= limit) return { x: node.x + ((ni.x + no.x) / sum) * reach, z: node.z + ((ni.z + no.z) / sum) * reach }
+          const joined = bisector()
+          if (joined) return joined
         }
       }
       if (!hit || Math.hypot(hit.x - node.x, hit.z - node.z) > limit) return square(i, node, side)
@@ -305,21 +317,33 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
       const hit = meet(p, u, facePoint, seg.u)
       if (!hit) continue
       // Met at a shallow angle the face lies far along the side: as a mitre, no further than MITRE_LIMIT depths from the
-      // square end, and never back past the run's other end (the side would fold over itself).
+      // square end, and never back past the run's other point or the side's other corner (the side would fold over
+      // itself; v43: the corner too, so a run whose side crosses the face just after a turn keeps that turn's corner).
       const at = square(i, node, side)
-      const along = dot({ x: hit.x - nodes[i].x, z: hit.z - nodes[i].z }, dirs[i]!)
-      const behind = j === i ? along > lengths[i] : along < 0
+      const k = j === i ? i + 1 : i
+      const shared = j === i ? k < dirs.length : k > 0
+      const other = shared ? corner(i, k, side) : square(i, nodes[k], side)
+      const behind = [nodes[k], other].some((p) => {
+        const along = dot({ x: hit.x - p.x, z: hit.z - p.z }, dirs[i]!)
+        return j === i ? along > 0 : along < 0
+      })
       if (Math.hypot(hit.x - at.x, hit.z - at.z) > MITRE_LIMIT * depth(i) || behind) continue
       return hit
     }
     return square(i, node, side)
   }
+  const forward = (outline: Vec2[], u: Vec2) =>
+    [[0, 1], [3, 2]].every(([p, q]) => dot({ x: outline[q].x - outline[p].x, z: outline[q].z - outline[p].z }, u) >= -1e-9)
+  const quad = (i: number) => [corner(i, i, 1), corner(i, i + 1, 1), corner(i, i + 1, -1), corner(i, i, -1)]
+  // A run shorter than its neighbours' mitres reach turns inside out (a side running backwards). Its points shared with
+  // a neighbour join on the bisector, for both runs, so the two stay joined; a run still inside out then ends square.
+  dirs.forEach((u, i) => {
+    if (u && !forward(quad(i), u)) for (const j of [i, i + 1]) bisected.add(pointOf(j))
+  })
   const outlines = dirs.flatMap((u, i) => {
     if (!u) return []
-    const outline = [corner(i, i, 1), corner(i, i + 1, 1), corner(i, i + 1, -1), corner(i, i, -1)]
-    // A run shorter than its neighbours' mitres reach turns inside out (a side running backwards): it ends square.
-    const forward = (p: Vec2, q: Vec2) => dot({ x: q.x - p.x, z: q.z - p.z }, u) >= -1e-9
-    if (forward(outline[0], outline[1]) && forward(outline[3], outline[2])) return [outline]
+    const outline = quad(i)
+    if (forward(outline, u)) return [outline]
     const [a, b] = [nodes[i], nodes[i + 1]]
     return [[square(i, a, 1), square(i, b, 1), square(i, b, -1), square(i, a, -1)]]
   })
@@ -368,10 +392,28 @@ function intoFarFace(outlines: Vec2[][], nodes: readonly Vec2[], level: readonly
   )
   const faced = [...met].flatMap((wall) => {
     const segs = level.filter((s) => s.wall === wall)
-    const found = farFace(segs, inward)
+    const found = farFace(segs, inward, level)
     return found ? [{ segs, ...found }] : []
   })
-  for (const wall of faced) stopAtFarFace(outlines, end, wall, faced)
+  for (const wall of faced) {
+    const before = outlines.map((outline) => outline.map((p) => ({ ...p })))
+    stopAtFarFace(outlines, end, wall, faced)
+    // A cut that would leave a corner far from its run, or turn a run inside out, is no stop at a face: undone.
+    const sound = outlines.every((outline, i) => {
+      const moved = outline.filter((p, k) => p.x !== before[i][k].x || p.z !== before[i][k].z)
+      if (!moved.length) return true
+      const far = moved.some((p) => fromSegment(p, nodes[i], nodes[i + 1]) > MITRE_LIMIT * PARAPET_THICKNESS)
+      return !far && signedArea(outline) * signedArea(before[i]) > 0
+    })
+    if (!sound) before.forEach((outline, i) => outline.forEach((p, k) => (outlines[i][k] = p)))
+  }
+}
+
+/** How far p lies from the segment a-b. */
+function fromSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const [dx, dz] = [b.x - a.x, b.z - a.z]
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t)
 }
 
 /** Whether q lies beside piece k of a wall: between its ends, a joint between two pieces split on their bisector. */
@@ -385,10 +427,12 @@ function besidePiece(segs: readonly Seg[], k: number, q: Vec2): boolean {
 
 /**
  * The face an end stops at, of a wall it meets: the one away from the side the railing comes from, where its first point
- * clear of the wall lies. Wholly inside the wall, none; come from past the wall's end along its line, none (it has no
- * far side); come from past its end slantwise, the face it heads for.
+ * clear of the walls lies (outside every wall of the level, its ends by half a wall: a point in the corner of two walls,
+ * or a centimetre past a wall's end, is in the walls). Wholly inside the walls, none; come from past the wall's end
+ * along its line, none (it has no far side); come from past its end slantwise, the face away from the end where the end
+ * lies outside the wall's faces, else the face it heads for.
  */
-function farFace(segs: readonly Seg[], inward: readonly Vec2[]): Omit<Faced, 'segs'> | null {
+function farFace(segs: readonly Seg[], inward: readonly Vec2[], level: readonly Seg[]): Omit<Faced, 'segs'> | null {
   const sides = wallSides(segs[0].wall)
   /** Where q lies across the wall (off its line, positive on its left) by the piece it lies beside, else the nearest. */
   const place = (q: Vec2): { off: number; beside: boolean; s: Seg } => {
@@ -402,15 +446,20 @@ function farFace(segs: readonly Seg[], inward: readonly Vec2[]): Omit<Faced, 'se
     }
     return best!
   }
-  const index = inward.findIndex((q, i) => {
-    if (i === 0) return false
-    const { off, beside } = place(q)
-    return !beside || off > sides.left || off < -sides.right
-  })
+  const inWalls = (q: Vec2) =>
+    level.some((s) => {
+      const t = dot({ x: q.x - s.a.x, z: q.z - s.a.z }, s.u)
+      const halfWall = Math.max(wallSides(s.wall).left, wallSides(s.wall).right)
+      return t >= -halfWall && t <= s.length + halfWall && overBody(s, q, 0)
+    })
+  const index = inward.findIndex((q, i) => i > 0 && !inWalls(q))
   if (index < 0) return null
   const from = place(inward[index])
   if (from.beside || from.off > sides.left || from.off < -sides.right) return { far: from.off > 0 ? -1 : 1, runs: index }
-  // From past the wall's end, between its faces' lines: along the wall, no far side; slantwise, the face it heads for.
+  // From past the wall's end, between its faces' lines: an end outside the faces has the other face far; along the
+  // wall, no far side; slantwise, the face it heads for.
+  const end = place(inward[0])
+  if (end.off > sides.left || end.off < -sides.right) return { far: end.off > 0 ? -1 : 1, runs: index }
   const length = Math.hypot(inward[0].x - inward[1].x, inward[0].z - inward[1].z)
   if (length < 1e-9) return null
   const heading = { x: (inward[0].x - inward[1].x) / length, z: (inward[0].z - inward[1].z) / length }
