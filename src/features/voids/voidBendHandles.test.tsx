@@ -14,7 +14,7 @@ import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { BEND_RADIUS } from '../floors/EdgeBendHandle'
 import { FLOOR_CROSSES } from '../floors/floorOutline'
-import { SLAB_PROUD, slabHoles } from '../floors/slab'
+import { slabHoles } from '../floors/slab'
 import { VOID_BEND_LABEL } from '../floors/useEdgeBend'
 import { arcOf } from '../walls/arc'
 import { isMesh, mountScene, type Rig, type World } from '../walls/testRig'
@@ -156,7 +156,7 @@ describe('bending a void edge', () => {
       expect(arc.center.x).toBeCloseTo(0, 6)
       expect(arc.center.z).toBeCloseTo(0, 6)
       expect(history()).toEqual([VOID_BEND_LABEL])
-      const far = R + WALL_THICKNESS / 2 + SLAB_PROUD
+      const far = R + WALL_THICKNESS / 2
       const onArc = slabHoles(useHouse.getState().doc, 'l1')[0].filter((p) => Math.hypot(p.x, p.z) > 1.5)
       expect(onArc.length).toBeGreaterThan(20)
       for (const p of onArc) expect(Math.hypot(p.x, p.z)).toBeCloseTo(far, 2)

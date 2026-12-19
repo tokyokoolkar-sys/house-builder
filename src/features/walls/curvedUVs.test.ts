@@ -49,3 +49,16 @@ describe('a quarter-circle wall’s pattern', () => {
     }
   })
 })
+
+describe('a wall’s pattern up its faces (SPEC v43 J2)', () => {
+  it('counts v from the house’s ground: lifted by the height the wall stands at', () => {
+    const prisms = wallPrisms(wall, [], WALL_HEIGHT, wallJoins([wall]).get('w')!)
+    // The two faces (the chalk surface holds the flat top too, laid along and across).
+    const faces = prismSurfaces(prisms, wall, undefined, 3.1).filter((surface) => surface.finish.color !== 'chalk')
+    expect(faces).toHaveLength(2)
+    for (const surface of faces) {
+      const ys = surface.positions.filter((_, i) => i % 3 === 1)
+      surface.uvs.filter((_, i) => i % 2 === 1).forEach((v, i) => expect(v).toBeCloseTo(ys[i] + 3.1, 9))
+    }
+  })
+})

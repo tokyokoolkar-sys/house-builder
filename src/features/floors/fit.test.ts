@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { WALL_THICKNESS } from '../../core/constants'
 import type { FloorShape, HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { roofCuts } from '../roofs/roofCuts'
+import { roofGeometry } from '../roofs/roofGeometry'
 import { flatRoofOutline } from '../roofs/surface'
 import { wallBands } from '../walls/joins'
 import { docWith, type Ends } from '../walls/testDocs'
@@ -10,8 +11,8 @@ import { floorCuts, isPatch, levelSlabOutlines, roomSlabCuts } from './fit'
 import { drawnOutline, flushOutline } from './flush'
 import { grownAlong, restingWalls } from './slab'
 
-/** a wall's far face and the slab's 2 mm past it (SLAB_PROUD) */
-const REACH = WALL_THICKNESS / 2 + 0.002
+/** a wall's far face: the slab reaches it exactly (v43 J3; v42 stood it 2 mm past) */
+const REACH = WALL_THICKNESS / 2
 const plaster = { kind: 'plaster', color: 'chalk' } as const
 
 /** A 4 × 4 room from (x, z) to (x + 4, z + 4), as four walls named by `prefix`. */
@@ -95,7 +96,7 @@ describe('an upstairs floor over the walls below (rule F2)', () => {
     const doc = storeys(square('g'))
     doc.walls.gs.thickness = 0.3
     const outline = drawnOutline(doc, floor('f', 'l1', rect(0, 0, 4, 4)))
-    expect(bounds(outline).z[0]).toBeCloseTo(-(0.15 + 0.002), 6)
+    expect(bounds(outline).z[0]).toBeCloseTo(-0.15, 6)
   })
 
   it('grows only the edges that run along a wall below: a balcony past the house keeps its outer edges', () => {
@@ -187,12 +188,12 @@ describe('a part with a corner at a free wall end (rules F2, F6)', () => {
     expect(bounds(drawnOutline(doc, f)).x[1]).toBeCloseTo(bounds(before).x[1], 9)
   })
 
-  it('carries a wall along part of an edge on to its free end’s face, so the edge steps there', () => {
+  it('moves an edge a wall runs along for part of its length out whole, with no step at the wall’s free end (v43 W1)', () => {
     const doc = storeys({ half: [0, 0, 2, 0] })
     const outline = drawnOutline(doc, floor('f', 'l1', rect(0, 0, 4, 2)))
     const out = outline.filter((p) => Math.abs(p.z + REACH) < 1e-6)
     expect(Math.min(...out.map((p) => p.x))).toBeCloseTo(-REACH, 6)
-    expect(Math.max(...out.map((p) => p.x))).toBeCloseTo(2 + WALL_THICKNESS / 2, 6)
+    expect(Math.max(...out.map((p) => p.x))).toBeCloseTo(4, 6)
     expect(bounds(outline).x[1]).toBeCloseTo(4, 6)
   })
 
@@ -292,6 +293,30 @@ describe('room slabs meeting (rule F3)', () => {
 })
 
 describe('a flat roof under the level above (rule F5)', () => {
+  it('is cut cleanly where its edge, flush with the wall face (v43 J3), runs on the slab’s own edge', () => {
+    // Every edge held by a wall (its face 0.075 out), the slab of a room over the west half reaching the same faces:
+    // the roof's west, north and south edges and the slab's lie on the same lines.
+    const roof = flatRoof('r', rect(0, 0, 8, 4))
+    const slab = rect(-0.075, -0.075, 4.075, 4.075)
+    const geometry = roofGeometry(roof, 3, true, [0.075, 0.075, 0.075, 0.075], [], [], undefined, undefined, [slab])
+    geometry.computeBoundingBox()
+    const { min, max } = geometry.boundingBox!
+    expect([min.x, max.x, min.z, max.z]).toEqual([expect.closeTo(4.075, 6), expect.closeTo(8.075, 6), expect.closeTo(-0.075, 6), expect.closeTo(4.075, 6)])
+    // No sliver left along the shared lines: the top is the east half and no more.
+    const position = geometry.getAttribute('position')
+    const index = geometry.getIndex()
+    const corner = (i: number) => {
+      const k = index ? index.getX(i) : i
+      return [position.getX(k), position.getY(k), position.getZ(k)]
+    }
+    let up = 0
+    for (let i = 0; i < (index ?? position).count; i += 3) {
+      const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)]
+      if (Math.min(a[1], b[1], c[1]) > max.y - 1e-6) up += Math.abs((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) / 2
+    }
+    expect(up).toBeCloseTo(4 * 4.15, 5)
+  })
+
   it('is cut where the level above has its slab and its floors', () => {
     const doc = storeys({ ...square('g'), ...square('h', 4) }, square('u'))
     doc.floors.t = floor('t', 'l1', rect(4, 0, 8, 4))
@@ -303,6 +328,9 @@ describe('a flat roof under the level above (rule F5)', () => {
   it('cuts nothing out of a roof well above the slab, a pitched roof or a roof on the top level', () => {
     const doc = storeys(square('g'), square('u'))
     expect(roofCuts(doc, flatRoof('r', rect(0, 0, 4, 4), { baseOffset: 0.5 }))).toEqual([])
+    // v43 (J3): a terrace lowered through the slab's thickness shares it too, so it is cut; one wholly under it is not.
+    expect(roofCuts(doc, flatRoof('r', rect(0, 0, 4, 4), { baseOffset: -0.1 }))).toEqual(levelSlabOutlines(doc, 'l1'))
+    expect(roofCuts(doc, flatRoof('r', rect(0, 0, 4, 4), { baseOffset: -0.2 }))).toEqual([])
     expect(roofCuts(doc, flatRoof('r', rect(0, 0, 4, 4), { style: 'gable' }))).toEqual([])
     expect(roofCuts(doc, flatRoof('r', rect(0, 0, 4, 4), { levelId: 'l1' }))).toEqual([])
   })

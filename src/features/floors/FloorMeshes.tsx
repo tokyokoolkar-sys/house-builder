@@ -12,13 +12,14 @@ import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
+import { useLevelRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
-import { drawnFloorTop, useFloorCuts, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs, useStairHoles } from './floorGeometry'
+import { drawnFloorTop, useFloorCuts, useFloorWallBodies, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs, useStairHoles } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, previewMaterial } from './materials'
-import { pitRim, platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
+import { pitRim, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
 import { straightEdges } from './flush'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
@@ -109,10 +110,15 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
  * Casts and receives shadows; picked on either face. Where a cut shape overlaps it, one carved solid instead.
  */
 function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface; base: number }) {
-  const built = usePlatformSides(nodes, top)
+  // v43 (SPEC v43 J3): its sides give way to the faces of the walls standing on the level's floor beside it.
+  const beside = useFloorWallBodies(floor.levelId, top)
+  const built = usePlatformSides(nodes, top, beside)
   // The sides come without texture coordinates: lay the pattern along each of them, in metres.
-  const sides = useMemo(() => uprightFaceUVs(built), [built])
-  const carved = useCutPlatform(`platform:${floor.id}`, nodes, top, base)
+  // v43 (SPEC v43 J2): v counts from the house's ground (the platform's group stands at its level's base), u along the
+  // level's runs.
+  const runs = useLevelRuns(floor.levelId)
+  const sides = useMemo(() => uprightFaceUVs(built, undefined, { lift: base, runs: runs.runs }), [built, base, runs])
+  const carved = useCutPlatform(`platform:${floor.id}`, nodes, top, base, runs)
   // A glass floor's sides are glass too, and it casts and takes no shadow (SPEC v24 rules 1-3).
   const glass = isGlassFloor(floor.finish)
   const shadows = !glass
@@ -134,9 +140,10 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
  * A sunken floor's pit walls: from the floor's top up to the ground, facing in, in the wall paint (v13 rule 16);
  * in a room, up to the room floor's top around the pit, so no strip of grass shows at its rim (SPEC v14 rule 21).
  */
-function PitSides({ nodes, top, floor, surface, rim }: { nodes: readonly Vec2[]; top: number; floor: FloorShape; surface: Surface; rim: number }) {
+function PitSides({ nodes, top, floor, surface, rim, base }: { nodes: readonly Vec2[]; top: number; floor: FloorShape; surface: Surface; rim: number; base: number }) {
   const built = usePitSides(nodes, top, rim)
-  const sides = useMemo(() => uprightFaceUVs(built), [built])
+  const runs = useLevelRuns(floor.levelId)
+  const sides = useMemo(() => uprightFaceUVs(built, undefined, { lift: base, runs: runs.runs }), [built, base, runs])
   return <mesh geometry={sides} material={wallMaterial(floor.sideFinish)} castShadow receiveShadow userData={pickData({ part: 'sides' })} {...surface} />
 }
 
@@ -160,7 +167,6 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const rooms = useRooms(floor.levelId)
   // Chalk (SlabMesh's own) until the level's slab edge is set.
   const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
-  const rank = useHouse((s) => platformRank(s.doc, floor.id))
   // v14: a hidden floor draws nothing, outline and points included.
   const hidden = useIsHidden('floor', floor)
   // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
@@ -173,10 +179,10 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const nodes = floorOutline(shape)
   const curved = isCurvedFloor(shape)
   // Handles and the outline sit at the platform's top, or FLOOR_Y for a flat floor, as they always did.
-  const top = platformTop(floor.height, rank)
+  const top = platformTop(floor.height)
   // Every mesh is built from the flush outline: edges on a wall's line reach its face (SPEC v11 rule 2).
   // v42 (SPEC v42 rule F2): upstairs, edges over the walls below reach their far face.
-  const flushed = useFlushedOutline(floor.levelId, nodes, curved, floor.height, curved ? straightEdges(shape) : undefined)
+  const flushed = useFlushedOutline(floor.levelId, nodes, curved, floor.height, curved ? straightEdges(shape) : undefined, floor.id)
   // A flat floor covering no room sits a hair under the room floor, with no lip (SPEC v11 rule 3).
   const sheetTop = floor.height === 0 ? drawnFloorTop(rooms, nodes) : top
   const geometry = useFloorGeometry(flushed, sheetTop)
@@ -215,14 +221,14 @@ function FloorView({ floor }: { floor: FloorShape }) {
         <>
           <GroundFloor nodes={flushed} top={sheetTop} geometry={cutTop} floor={floor} surface={surface} />
           {/* A sunken floor (v13): its pit's walls go down from its top to the ground, and the ground has the hole. */}
-          {floor.height < 0 ? <PitSides nodes={flushed} top={sheetTop} floor={floor} surface={surface} rim={rim} /> : null}
+          {floor.height < 0 ? <PitSides nodes={flushed} top={sheetTop} floor={floor} surface={surface} rim={rim} base={base} /> : null}
         </>
       ) : (
         <>
           {/* v42 (SPEC v42 rule F3): a patch upstairs is a pad on the level's slabs, its underside on the level's floor,
               and past them a slab of its own under the pad; any other floor a slab from a slab's thickness down. */}
-          <SlabMesh outline={flushed} holes={slabHoles} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
-          {patchOn.length ? <SlabMesh outline={flushed} holes={patchBody} top={0} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
+          <SlabMesh outline={flushed} holes={slabHoles} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
+          {patchOn.length ? <SlabMesh outline={flushed} holes={patchBody} top={0} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
         </>
       )}
       {drag || bend ? (

@@ -1,0 +1,408 @@
+// v43 (SPEC v43 J3): where the walls standing on an upper level's floor meet that level's slabs. A slab's side gives way
+// above the floor to the walls' faces there, and a wall's rest (the slab-thick piece it stands on) to the slab under it.
+import { SLAB_THICKNESS } from '../../core/constants'
+import polygonClipping, { type Polygon } from 'polygon-clipping'
+import { pointInPolygon, signedArea } from '../../core/geometry'
+import { bottomOf, levelBase, levelIndex, levelTop } from '../../core/levels'
+import { isHidden } from '../../core/lockFlags'
+import type { FloorFinish, HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { houseView } from '../../core/view'
+import { roomLook } from '../finishes/roomFinishes'
+import { openCornerEnds } from '../openings/corner'
+import { solidOutlines } from '../railings/railingBody'
+import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
+import { flatRoofOutline } from '../roofs/surface'
+import { wallPrisms, type OpenEnd, type Prism } from '../walls/footprint'
+import { wallBands, type Band } from '../walls/joins'
+import { roomsFor } from '../walls/useRooms'
+import { drawnOf, levelSlabOutlines } from './fit'
+import { slabHoles, stairHoles } from './slab'
+
+/** how far a wall's face may lie off a slab's side and still be in it */
+export const BESIDE_TOUCH = 0.001
+/** how high above the floor the walls are read for a slab: past the highest top its side reaches there (a patch's) */
+const STRIP = 0.05
+
+interface Standing {
+  wall: Wall
+  band: Band
+}
+
+const standingOf = new WeakMap<HouseDoc, Map<Id, Standing[]>>()
+
+/** The walls of a level standing on its floor (not on a platform), each with its lowest band. */
+function standing(view: HouseDoc, levelId: Id): Standing[] {
+  let levels = standingOf.get(view)
+  if (!levels) standingOf.set(view, (levels = new Map()))
+  let found = levels.get(levelId)
+  if (!found) {
+    const bands = levelIndex(view, levelId) < 0 ? new Map<Id, Band[]>() : wallBands(view, levelId)
+    found = Object.values(view.walls).flatMap((wall) => {
+      const band = wall.levelId === levelId && bottomOf(wall) === 0 ? bands.get(wall.id)?.[0] : undefined
+      return band && band.bottom <= 1e-9 ? [{ wall, band }] : []
+    })
+    levels.set(levelId, found)
+  }
+  return found
+}
+
+const bodiesOf = new WeakMap<HouseDoc, Map<string, Vec2[][]>>()
+
+/**
+ * The plan of every piece of the walls drawn on this level's floor that is solid from the floor up to `height`, as
+ * drawn there: each a convex ring, a door, a window whose sill is lower or a corner window leaving its stretch open,
+ * a wall lower than that left out. With them the solid railings standing on the floor and as high, each run's body
+ * (SPEC v43 J3, Q5: solid railings fuse; bars, screens and glass stop at the face). And the walls of the levels below
+ * rising past the floor as high, solid there (lowerWallBodies). Hidden ones draw nothing, so are left out. `height`:
+ * what the side giving way to them reaches, a slab's (the default) or a platform's top.
+ */
+export function floorWallBodies(doc: HouseDoc, levelId: Id, height = STRIP): Vec2[][] {
+  const view = houseView(doc)
+  let levels = bodiesOf.get(view)
+  if (!levels) bodiesOf.set(view, (levels = new Map()))
+  const key = `${levelId}|${height}`
+  let found = levels.get(key)
+  if (!found) {
+    const openings = Object.values(view.openings)
+    const open = openCornerEnds(view)
+    const solid = (prism: Prism) =>
+      prism.corners.every((corner) => (corner.bottom ?? prism.bottom) <= 1e-9 && (corner.top ?? prism.top) >= height - 1e-9)
+    found = standing(view, levelId)
+      .filter(({ wall }) => !isHidden(view, 'wall', wall))
+      .flatMap(({ wall, band }) =>
+        wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
+          .filter(solid)
+          .map((prism) => prism.corners.map(({ x, z }) => ({ x, z }))),
+      )
+    for (const railing of Object.values(view.railings)) {
+      if (railing.levelId !== levelId || railing.kind !== 'solid' || (railing.base ?? 0) !== 0 || railing.height < height - 1e-9) continue
+      if (isHidden(view, 'railing', railing)) continue
+      for (const ring of solidOutlines(view, railing)) found.push(...convex(ring))
+    }
+    found.push(...lowerWallBodies(view, levelId, 0, height, open))
+    levels.set(key, found)
+  }
+  return found
+}
+
+/** A ring as convex rings: itself when it is convex, else split at a corner turning the other way (a run's body has four). */
+function convex(ring: readonly Vec2[]): Vec2[][] {
+  const turn = (i: number) => {
+    const [a, b, c] = [ring[(i + ring.length - 1) % ring.length], ring[i], ring[(i + 1) % ring.length]]
+    return (b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)
+  }
+  const sign = Math.sign(signedArea(ring))
+  const reflex = ring.findIndex((_, i) => turn(i) * sign < -1e-12)
+  if (reflex < 0 || ring.length !== 4) return [ring.map(({ x, z }) => ({ x, z }))]
+  const at = (k: number) => ({ ...ring[(reflex + k) % 4] })
+  return [
+    [at(0), at(1), at(2)],
+    [at(0), at(2), at(3)],
+  ]
+}
+
+const keysOf = new WeakMap<HouseDoc, Map<string, string>>()
+
+/** floorWallBodies as text, the same text while they are the same (for a hook's selector). */
+export function floorWallBodiesKey(doc: HouseDoc, levelId: Id, height = STRIP): string {
+  let levels = keysOf.get(doc)
+  if (!levels) keysOf.set(doc, (levels = new Map()))
+  const at = `${levelId}|${height}`
+  let key = levels.get(at)
+  if (key === undefined) levels.set(at, (key = JSON.stringify(floorWallBodies(doc, levelId, height))))
+  return key
+}
+
+/** sin of the widest angle between a body's edge and a side for the edge to count as running along it */
+const ALONG = 0.05
+
+/**
+ * The stretches of p→q, as fractions of it in order and not overlapping, that lie in one of these convex rings or on
+ * its boundary, a face running along p→q counting up to BESIDE_TOUCH off it. A ring crossing p→q covers it exactly
+ * where it does.
+ */
+export function besideStretches(bodies: readonly (readonly Vec2[])[], p: Vec2, q: Vec2): [number, number][] {
+  const d = { x: q.x - p.x, z: q.z - p.z }
+  const length = Math.hypot(d.x, d.z)
+  if (length < 1e-9 || !bodies.length) return []
+  const [x0, x1, z0, z1] = [Math.min(p.x, q.x) - BESIDE_TOUCH, Math.max(p.x, q.x) + BESIDE_TOUCH, Math.min(p.z, q.z) - BESIDE_TOUCH, Math.max(p.z, q.z) + BESIDE_TOUCH]
+  const found: [number, number][] = []
+  for (const ring of bodies) {
+    if (ring.length < 3 || ring.every((c) => c.x < x0) || ring.every((c) => c.x > x1) || ring.every((c) => c.z < z0) || ring.every((c) => c.z > z1)) continue
+    const centre = { x: ring.reduce((s, c) => s + c.x, 0) / ring.length, z: ring.reduce((s, c) => s + c.z, 0) / ring.length }
+    let [from, to] = [0, 1]
+    for (let i = 0; i < ring.length && from < to; i++) {
+      const a = ring[i]
+      const b = ring[(i + 1) % ring.length]
+      const edge = Math.hypot(b.x - a.x, b.z - a.z)
+      if (edge < 1e-9) continue
+      // The edge's normal into the ring, and how far outside it a point may be: BESIDE_TOUCH for an edge along p→q.
+      let n = { x: -(b.z - a.z) / edge, z: (b.x - a.x) / edge }
+      if ((centre.x - a.x) * n.x + (centre.z - a.z) * n.z < 0) n = { x: -n.x, z: -n.z }
+      const slack = Math.abs(d.x * n.x + d.z * n.z) / length < ALONG ? BESIDE_TOUCH : 0
+      // In the half-plane where (p + t·d - a)·n >= -slack.
+      const start = (p.x - a.x) * n.x + (p.z - a.z) * n.z + slack
+      const rate = d.x * n.x + d.z * n.z
+      if (Math.abs(rate) < 1e-12) {
+        if (start < 0) from = to
+        continue
+      }
+      const t = -start / rate
+      if (rate > 0) from = Math.max(from, t)
+      else to = Math.min(to, t)
+    }
+    if (to - from > 1e-9) found.push([from, to])
+  }
+  found.sort(([s], [t]) => s - t)
+  const merged: [number, number][] = []
+  for (const [s, t] of found) {
+    const last = merged.at(-1)
+    if (last && s <= last[1] + 1e-9) last[1] = Math.max(last[1], t)
+    else merged.push([s, t])
+  }
+  return merged
+}
+
+/** a glass floor (as materials' isGlassFloor, kept out of this geometry) */
+const isGlass = (finish: FloorFinish) => finish.kind === 'glass'
+
+/** how far apart the points a wall's rest is tried at lie along each edge of its pieces, at most */
+const SAMPLE = 0.25
+/** how far inside a piece's edge those points lie */
+const INSET = 0.001
+
+/** What of a wall's rest is drawn, on the plan: polygons, each an outline and its holes; none when it all gives way. */
+export type RestLeft = Vec2[][][]
+
+const restsOf = new WeakMap<HouseDoc, Map<Id, RestLeft>>()
+
+/**
+ * The walls of the upper levels whose rest gives way, in whole or in part, to what fills its strip: the level's slabs,
+ * the rooms' (where no void or stair opens them) and the floors drawn flat on the level (where no stair opens them),
+ * the walls of the levels below drawn through the strip (throughWallBodies: the walls rising through the level,
+ * which the slabs stop in, and a split level's lower walls), and the flat roofs of the level below that fill the
+ * strip's whole height (a terrace as thick as the slab or thicker). Per wall, what of its rest is still drawn (none
+ * when all of it stands on them); a wall standing on none of them is not in it and keeps its whole rest. Glass joins
+ * only glass (SPEC v43 Q7): a glass slab fills nothing.
+ */
+export function wallRests(doc: HouseDoc): Map<Id, RestLeft> {
+  const view = houseView(doc)
+  let found = restsOf.get(view)
+  if (found) return found
+  found = new Map()
+  for (const level of view.levels.slice(1)) {
+    const walls = standing(view, level.id)
+    if (!walls.length) continue
+    const rooms = roomsFor(view, level.id)
+    const outlines = levelSlabOutlines(view, level.id).filter((_, i) => !isGlass(roomLook(view, level.id, rooms[i]).floor))
+    const holes = slabHoles(view, level.id)
+    const drawn = Object.values(view.floors)
+      .filter((floor) => floor.levelId === level.id && floor.height === 0 && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && !isGlass(floor.finish))
+      // The outline each floor is drawn with, worked out once per doc (drawnOf): the floors' meshes ask for it too.
+      .map((floor) => drawnOf(view, floor))
+    const stairs = stairHoles(view, level.id)
+    const tall = [...throughWallBodies(view, level.id), ...terraces(view, level.id)]
+    const on = (p: Vec2) =>
+      (outlines.some((o) => pointInPolygon(p, o)) && !holes.some((h) => pointInPolygon(p, h))) ||
+      (drawn.some((o) => pointInPolygon(p, o)) && !stairs.some((h) => pointInPolygon(p, h))) ||
+      tall.some((ring) => pointInPolygon(p, ring))
+    // What fills the strip, worked out for the first wall only partly on it; null when the clipper gave up on it.
+    let cover: Vec2[][][] | null | undefined
+    const covering = () => {
+      if (cover === undefined) {
+        const [rooms, floors] = [minus(outlines, holes), minus(drawn, stairs)]
+        cover = rooms && floors ? [...rooms, ...floors, ...tall.map((ring) => [ring])] : null
+      }
+      return cover
+    }
+    // Every outline that bounds what fills it: one entering a piece between the points it is tested at (a void
+    // narrower than SAMPLE) leaves part of it bare.
+    const bounds = [...outlines, ...holes, ...drawn, ...stairs, ...tall].map((ring) => ({ ring, box: boxOf(ring) }))
+    const bare = (piece: readonly Vec2[]) => {
+      const box = boxOf(piece)
+      return bounds.some((bound) => overlaps(bound.box, box) && enters(bound.ring, piece))
+    }
+    for (const { wall, band } of walls) {
+      const pieces = wallPrisms(wall, [], SLAB_THICKNESS, band.ends, 0).map((prism) => prism.corners)
+      if (!pieces.length) continue
+      const hits = pieces.flatMap((ring) => samplesIn(ring).map(on))
+      if (hits.every(Boolean) && !pieces.some(bare)) found.set(wall.id, [])
+      else if (hits.some(Boolean)) {
+        const filled = covering()
+        const left = filled && minus(pieces, [], filled)
+        if (left) found.set(wall.id, left)
+      }
+    }
+  }
+  restsOf.set(view, found)
+  return found
+}
+
+/** The walls whose rest gives way in whole (wallRests with nothing left). */
+export function coveredRests(doc: HouseDoc): Set<Id> {
+  return new Set([...wallRests(doc)].filter(([, left]) => !left.length).map(([id]) => id))
+}
+
+/** wallRests of one wall as text: '' for its whole rest, else what is left of it (the same text while it is the same). */
+export function wallRestKey(doc: HouseDoc, wallId: Id): string {
+  const left = wallRests(doc).get(wallId)
+  return left ? JSON.stringify(left) : ''
+}
+
+/** the clipper's grid, per metre: a tenth of a millimetre */
+const GRID = 10000
+
+/**
+ * The union of `rings` less the union of `holes` and of the polygons `less`, as polygons (an outline and its holes,
+ * first points not repeated). On the clipper's grid, with every corner given put back where it was. Null when the
+ * clipper gives up (and whatever asked keeps what it had).
+ */
+function minus(rings: readonly (readonly Vec2[])[], holes: readonly (readonly Vec2[])[], less: readonly (readonly (readonly Vec2[])[])[] = []): Vec2[][][] | null {
+  if (!rings.length) return []
+  const given = new Map<string, Vec2>()
+  const grid = (ring: readonly Vec2[]): [number, number][] =>
+    ring.map((p) => {
+      const q: [number, number] = [Math.round(p.x * GRID), Math.round(p.z * GRID)]
+      if (!given.has(`${q[0]},${q[1]}`)) given.set(`${q[0]},${q[1]}`, p)
+      return q
+    })
+  const back = ([x, z]: readonly [number, number]): Vec2 => {
+    const p = Number.isInteger(x) && Number.isInteger(z) ? given.get(`${x},${z}`) : undefined
+    return p ? { x: p.x, z: p.z } : { x: x / GRID, z: z / GRID }
+  }
+  try {
+    const [first, ...others] = rings.map((ring) => [grid(ring)] as Polygon)
+    const whole = polygonClipping.union(first, ...others)
+    const cut = [...holes.map((ring) => [grid(ring)] as Polygon), ...less.map((polygon) => polygon.map(grid) as Polygon)]
+    const left = cut.length ? polygonClipping.difference(whole, ...cut) : whole
+    return left.map((polygon) => polygon.map((ring) => ring.slice(1).map(back))).filter((polygon) => Math.abs(signedArea(polygon[0])) > 1e-6)
+  } catch {
+    return null
+  }
+}
+
+/** The outlines of the flat roofs of the level below this one that fill its slabs' thickness from bottom to top. */
+function terraces(view: HouseDoc, levelId: Id): Vec2[][] {
+  const below = view.levels[levelIndex(view, levelId) - 1]
+  if (!below) return []
+  const floor = levelBase(view, levelId)
+  return Object.values(view.roofs)
+    .filter((roof) => {
+      if (roof.levelId !== below.id || drawnStyle(roof) !== 'flat' || isHidden(view, 'roof', roof)) return false
+      const bottom = levelTop(view, below.id) + (roof.baseOffset ?? 0)
+      return bottom <= floor - SLAB_THICKNESS + 1e-6 && bottom + (roof.slabThickness ?? FLAT_THICKNESS) >= floor - 1e-6
+    })
+    .map((roof) => flatRoofOutline(view, roof))
+}
+
+const throughOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
+
+/**
+ * The plan of every piece of the walls of the levels below drawn through this level's slabs' whole thickness (under
+ * its floor): the walls rising through it, and on a split level the lower walls still standing at its height. Each a
+ * convex ring; an opening there leaves its stretch out, a hidden wall draws nothing. The slabs' sides give way to them
+ * below the floor and the walls' rests over them, as above the floor to the walls standing on it (floorWallBodies).
+ */
+export function throughWallBodies(doc: HouseDoc, levelId: Id): Vec2[][] {
+  const view = houseView(doc)
+  let levels = throughOf.get(view)
+  if (!levels) throughOf.set(view, (levels = new Map()))
+  let found = levels.get(levelId)
+  if (!found) levels.set(levelId, (found = lowerWallBodies(view, levelId, -SLAB_THICKNESS, 0)))
+  return found
+}
+
+/**
+ * The plan of every piece of the walls of the levels below that is solid from `from` to `to` above this level's floor
+ * (under it when negative): each a convex ring, an opening there leaving its stretch out, a hidden wall nothing. `open`:
+ * the corner windows' open ends (openCornerEnds), above the floor.
+ */
+function lowerWallBodies(view: HouseDoc, levelId: Id, from: number, to: number, open?: Map<Id, OpenEnd[]>): Vec2[][] {
+  const found: Vec2[][] = []
+  const index = levelIndex(view, levelId)
+  if (index < 1) return found
+  const bands = wallBands(view, levelId)
+  const floor = levelBase(view, levelId)
+  const openings = Object.values(view.openings)
+  for (const wall of Object.values(view.walls)) {
+    if (levelIndex(view, wall.levelId) >= index || isHidden(view, 'wall', wall)) continue
+    // The zone, from the wall's own bottom.
+    const own = levelBase(view, wall.levelId) + bottomOf(wall)
+    const [low, high] = [floor + from - own, floor + to - own]
+    const middle = (low + high) / 2
+    const band = bands.get(wall.id)?.find((b) => b.bottom <= middle && middle <= b.top)
+    if (!band || band.bottom > low + 1e-9 || band.top < high - 1e-9) continue
+    const solid = (prism: Prism) => prism.corners.every((c) => (c.bottom ?? prism.bottom) <= low + 1e-9 && (c.top ?? prism.top) >= high - 1e-9)
+    const prisms = open
+      ? wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom, null, open.get(wall.id) ?? [])
+      : wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom)
+    for (const prism of prisms) if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
+  }
+  return found
+}
+
+const throughKeysOf = new WeakMap<HouseDoc, Map<Id, string>>()
+
+/** throughWallBodies as text, the same text while they are the same (for a hook's selector). */
+export function throughWallBodiesKey(doc: HouseDoc, levelId: Id): string {
+  let levels = throughKeysOf.get(doc)
+  if (!levels) throughKeysOf.set(doc, (levels = new Map()))
+  let key = levels.get(levelId)
+  if (key === undefined) levels.set(levelId, (key = JSON.stringify(throughWallBodies(doc, levelId))))
+  return key
+}
+
+type Box = [minX: number, minZ: number, maxX: number, maxZ: number]
+function boxOf(points: readonly Vec2[]): Box {
+  const box: Box = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const p of points) {
+    box[0] = Math.min(box[0], p.x)
+    box[1] = Math.min(box[1], p.z)
+    box[2] = Math.max(box[2], p.x)
+    box[3] = Math.max(box[3], p.z)
+  }
+  return box
+}
+const overlaps = (a: Box, b: Box) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
+
+/**
+ * Whether the outline `ring` passes into the convex `piece`: a corner of it inside by more than INSET, or an edge of
+ * it crossing one of the piece's (an outline along the piece's edge, or touching it at a corner, does not).
+ */
+function enters(ring: readonly Vec2[], piece: readonly Vec2[]): boolean {
+  const side = (p: Vec2, q: Vec2, r: Vec2) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x)
+  const edges = (points: readonly Vec2[]) => points.map((p, i) => [p, points[(i + 1) % points.length]] as const)
+  const fromEdge = (p: Vec2, [q, r]: readonly [Vec2, Vec2]) => Math.abs(side(q, r, p)) / (Math.hypot(r.x - q.x, r.z - q.z) || 1)
+  if (ring.some((p) => pointInPolygon(p, piece) && edges(piece).every((edge) => fromEdge(p, edge) > INSET))) return true
+  return edges(ring).some(([p, q]) =>
+    edges(piece).some(([r, s]) => {
+      const [d1, d2, d3, d4] = [side(p, q, r), side(p, q, s), side(r, s, p), side(r, s, q)]
+      return ((d1 > 1e-12 && d2 < -1e-12) || (d1 < -1e-12 && d2 > 1e-12)) && ((d3 > 1e-12 && d4 < -1e-12) || (d3 < -1e-12 && d4 > 1e-12))
+    }),
+  )
+}
+
+/** Points just inside a convex ring, along every edge (its corners included) and at its middle. */
+function samplesIn(ring: readonly Vec2[]): Vec2[] {
+  const centre = { x: ring.reduce((s, c) => s + c.x, 0) / ring.length, z: ring.reduce((s, c) => s + c.z, 0) / ring.length }
+  const points = [centre]
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    if (length < 1e-9) return
+    const u = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
+    let n = { x: -u.z, z: u.x }
+    if ((centre.x - a.x) * n.x + (centre.z - a.z) * n.z < 0) n = { x: -n.x, z: -n.z }
+    const count = Math.max(1, Math.ceil(length / SAMPLE))
+    for (let k = 0; k <= count; k++) {
+      // Along the edge, held INSET off its ends, INSET in from it, and INSET on towards the middle: at a sharp corner
+      // the first two alone can land back on the neighbouring edge.
+      const s = Math.min(length - INSET, Math.max(INSET, (length * k) / count))
+      const point = { x: a.x + u.x * s + n.x * INSET, z: a.z + u.z * s + n.z * INSET }
+      const towards = Math.hypot(centre.x - point.x, centre.z - point.z)
+      const step = towards > INSET ? INSET / towards : 0
+      points.push({ x: point.x + (centre.x - point.x) * step, z: point.z + (centre.z - point.z) * step })
+    }
+  })
+  return points
+}

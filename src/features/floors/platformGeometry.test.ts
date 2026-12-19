@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
-import { FLOOR_Y, PLATFORM_HEIGHT_MAX } from '../../core/constants'
+import { AUTO_FLOOR_Y, FLOOR_Y, PLATFORM_HEIGHT_MAX } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
 import {
   formatPlatformHeight,
   handlePlaneY,
-  platformRank,
   platformSides,
   platformTop,
+  roomFloorHeights,
   stepPlatformHeight,
 } from './platformGeometry'
 
@@ -45,44 +45,13 @@ function docWith(floors: FloorShape[]): HouseDoc {
 }
 
 describe('platformTop', () => {
-  it('is the flat floor height at height 0, whatever its rank', () => {
-    expect(platformTop(0, 0)).toBe(FLOOR_Y)
-    expect(platformTop(0, 5)).toBe(FLOOR_Y)
+  it('is the flat floor height at height 0', () => {
+    expect(platformTop(0)).toBe(FLOOR_Y)
   })
 
-  it('is the platform height at rank 0', () => {
-    expect(platformTop(0.45, 0)).toBe(0.45)
-  })
-
-  it('lifts each rank by 0.0005 m', () => {
-    expect(platformTop(0.45, 3)).toBeCloseTo(0.4515, 10)
-  })
-
-  it('stops lifting after 10 ranks', () => {
-    expect(platformTop(0.45, 10)).toBeCloseTo(0.455, 10)
-    expect(platformTop(0.45, 25)).toBeCloseTo(0.455, 10)
-  })
-})
-
-describe('platformRank', () => {
-  it('ranks same-level, same-height platforms in document order', () => {
-    const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'ground', 0.45), floor('c', 'ground', 0.3)])
-
-    expect(platformRank(doc, 'a')).toBe(0)
-    expect(platformRank(doc, 'b')).toBe(1)
-    expect(platformRank(doc, 'c')).toBe(0)
-  })
-
-  it('ignores platforms on other levels', () => {
-    const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'l1', 0.45)])
-
-    expect(platformRank(doc, 'b')).toBe(0)
-  })
-
-  it('is 0 for a flat floor', () => {
-    const doc = docWith([floor('a', 'ground', 0), floor('b', 'ground', 0)])
-
-    expect(platformRank(doc, 'b')).toBe(0)
+  // v43 J3: no lift per platform before it; F4 cuts the earlier where a later one of its height lies.
+  it('is the platform height, exactly', () => {
+    expect(platformTop(0.45)).toBe(0.45)
   })
 })
 
@@ -203,5 +172,46 @@ describe('stepPlatformHeight below flat (v13)', () => {
 
   it('stops at flat when no minimum is given (every other level)', () => {
     expect(stepPlatformHeight(0, -1)).toBe(0)
+  })
+})
+
+describe('room floor heights (v43 J3: a lift only for a room inside a room)', () => {
+  const square = (id: string, x0: number, z0: number, x1: number, z1: number) => ({
+    id,
+    polygon: [
+      { x: x0, z: z0 },
+      { x: x1, z: z0 },
+      { x: x1, z: z1 },
+      { x: x0, z: z1 },
+    ],
+  })
+
+  it('puts rooms side by side at the slab’s top, whatever their size, as the drawn floors meeting them', () => {
+    const heights = roomFloorHeights([square('big', 0, 0, 6, 4), square('small', 6, 0, 8, 2), square('mid', 0, 4, 4, 7)])
+    expect([...heights.values()]).toEqual([AUTO_FLOOR_Y, AUTO_FLOOR_Y, AUTO_FLOOR_Y])
+  })
+
+  it('lifts a room a hair for each room it lies in, so the inner floor wins', () => {
+    const heights = roomFloorHeights([square('inner', 1, 1, 2, 2), square('outer', 0, 0, 6, 4), square('middle', 0.5, 0.5, 3, 3), square('beside', 6, 0, 8, 2)])
+    expect(heights.get('outer')).toBe(AUTO_FLOOR_Y)
+    expect(heights.get('beside')).toBe(AUTO_FLOOR_Y)
+    expect(heights.get('middle')).toBeCloseTo(AUTO_FLOOR_Y + 0.0005, 9)
+    expect(heights.get('inner')).toBeCloseTo(AUTO_FLOOR_Y + 0.001, 9)
+  })
+
+  it('lifts a concave room inside a concave one, though the average of its corners lies outside the outer room', () => {
+    // The outer room is a C open to the east; the inner one a C round its notch, all of it inside the outer room.
+    const outer = { id: 'outer', polygon: [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 4 }, { x: 4, z: 4 }, { x: 4, z: 6 }, { x: 10, z: 6 }, { x: 10, z: 10 }, { x: 0, z: 10 }] }
+    const inner = { id: 'inner', polygon: [{ x: 1, z: 1 }, { x: 9, z: 1 }, { x: 9, z: 3 }, { x: 3, z: 3 }, { x: 3, z: 7 }, { x: 9, z: 7 }, { x: 9, z: 9 }, { x: 1, z: 9 }] }
+    // The inner room's corner average, (5.5, 5), lies in the outer room's notch.
+    expect(inner.polygon.reduce((sum, p) => sum + p.x / inner.polygon.length, 0)).toBeCloseTo(5.5, 9)
+    const heights = roomFloorHeights([outer, inner])
+    expect(heights.get('outer')).toBe(AUTO_FLOOR_Y)
+    expect(heights.get('inner')).toBeCloseTo(AUTO_FLOOR_Y + 0.0005, 9)
+  })
+
+  it('keeps a room touching its outer room’s walls from inside lifted too', () => {
+    const heights = roomFloorHeights([square('outer', 0, 0, 6, 4), square('corner', 0, 0, 2, 2)])
+    expect(heights.get('corner')).toBeCloseTo(AUTO_FLOOR_Y + 0.0005, 9)
   })
 })

@@ -9,6 +9,7 @@ import { cuttersTouching, type Cutter } from './cutters'
 import { slabTriangles } from '../../floors/slab'
 import { joinGeometries, outlineSolid } from './solids'
 import { useCutGeometry, useCuttersTouching } from './useCut'
+import { NO_RUNS, type UprightRuns } from '../../finishes/levelRuns'
 
 /** a cutter's centre this close to a wall's centre line is on neither side */
 const ON_LINE = 1e-6
@@ -53,9 +54,9 @@ const PLATFORM_UNDERSIDE = 2
 const SHEET_REST = 1
 
 /** The outline's solid, made again only when its coordinates change. */
-function useOutlineSolid(nodes: readonly Vec2[], top: number, sidesGroup: number, bottomGroup: number): { solid: BufferGeometry; outline: string } {
+function useOutlineSolid(nodes: readonly Vec2[], top: number, sidesGroup: number, bottomGroup: number, lift = 0, runs: UprightRuns = NO_RUNS): { solid: BufferGeometry; outline: string } {
   const outline = JSON.stringify(nodes)
-  const solid = useMemo(() => outlineSolid(JSON.parse(outline), top, sidesGroup, bottomGroup), [outline, top, sidesGroup, bottomGroup])
+  const solid = useMemo(() => outlineSolid(JSON.parse(outline), top, sidesGroup, bottomGroup, { lift, runs: runs.runs }), [outline, top, sidesGroup, bottomGroup, lift, runs])
   useEffect(() => () => solid.dispose(), [solid])
   return { solid, outline }
 }
@@ -98,10 +99,10 @@ export function useCutSheet(key: string, nodes: readonly Vec2[], top: number, sh
  * A platform with what cut shapes take out of it: one geometry, the top in group 0 and the sides in group 1,
  * the faces a cut opens in the top's finish. Null while nothing cuts it, and it is drawn as before.
  */
-export function useCutPlatform(key: string, nodes: readonly Vec2[], top: number, y: number): BufferGeometry | null {
-  const { solid, outline } = useOutlineSolid(nodes, top, PLATFORM_SIDES, PLATFORM_UNDERSIDE)
+export function useCutPlatform(key: string, nodes: readonly Vec2[], top: number, y: number, runs: UprightRuns = NO_RUNS): BufferGeometry | null {
+  const { solid, outline } = useOutlineSolid(nodes, top, PLATFORM_SIDES, PLATFORM_UNDERSIDE, y, runs)
   const world = new Matrix4().makeTranslation(0, y, 0)
-  const shown = useCutGeometry(`${key}:${outline}:${top}`, solid, world, { faceGroup: () => TOP, hiddenGroup: PLATFORM_UNDERSIDE })
+  const shown = useCutGeometry(`${key}:${outline}:${top}:${runs.key}`, solid, world, { faceGroup: () => TOP, hiddenGroup: PLATFORM_UNDERSIDE })
   return shown === solid ? null : shown
 }
 

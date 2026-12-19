@@ -2,7 +2,6 @@ import type { BufferGeometry } from 'three'
 import { describe, expect, it } from 'vitest'
 import { WALL_HEIGHT } from '../../core/constants'
 import type { RoofShape, Vec2 } from '../../core/types'
-import { SLAB_PROUD } from '../floors/slab'
 import {
   drawnStyle,
   gableLift,
@@ -44,13 +43,13 @@ function box(geometry: BufferGeometry) {
 }
 
 describe('a roof under a level above', () => {
-  it('sits a flat roof on the wall tops like a slab: underside on the base, thickness upward, edge just past the wall face', () => {
+  it('sits a flat roof on the wall tops like a slab: underside on the base, thickness upward, edge on the wall face', () => {
     const { min, max } = box(roofGeometry(roof({ overhangs: [0, 0, 0, 0], slabThickness: 0.3 }), WALL_HEIGHT, true))
     expect(min.y).toBeCloseTo(WALL_HEIGHT, 6)
     expect(max.y).toBeCloseTo(WALL_HEIGHT + 0.3, 6)
-    // Out past the wall face (0.075) by more than the upper slab's 2 mm, so no two faces share a plane.
-    expect(min.x).toBeCloseTo(-(0.075 + HUNG_ROOF_PROUD), 6)
-    expect(HUNG_ROOF_PROUD).toBeGreaterThan(SLAB_PROUD)
+    // v43 (SPEC v43 J3): flush with the wall face (0.075), as the upper slab beside it now is: one face, no step.
+    expect(min.x).toBeCloseTo(-0.075, 6)
+    expect(HUNG_ROOF_PROUD).toBe(0)
   })
 
   it('thickens a terrace upward only, up to the 0.5 m maximum', () => {

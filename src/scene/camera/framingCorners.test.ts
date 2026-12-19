@@ -61,7 +61,8 @@ describe('houseBox frames a flat roof as drawn (v26)', () => {
   }
   // Two frames move, to the drawn roof's own edge: before v26 a flat roof was framed without its edge supports, so the
   // cottage's porch was framed 0.075 past its drawn eave (5.179) and optical-glass's flat roof 0.025 short of it (4.525).
-  before.cottage[3] = 5.104000091552734
+  // v43 (SPEC v43 J3): the porch is a terrace under the upper level, whose edge now lies on the wall face (5.1), not 4 mm past.
+  before.cottage[3] = 5.1
   before['optical-glass'][1] = -4.550000190734863
   before['optical-glass'][3] = 4.550000190734863
   it.each(Object.keys(referenceHouses()))('%s frames as before', (name) => {

@@ -6,7 +6,7 @@ import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Path, Shape, S
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
-import { outlineRunUVs, uprightFaceUVs } from '../finishes/uv'
+import { outlineRunUVs, uprightFaceUVs, type UprightPlace } from '../finishes/uv'
 import { isSimplePolygon } from '../../core/geometry'
 import type { EdgeFace } from './edgeSupports'
 import { circleOf, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
@@ -156,6 +156,11 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
   // Rotating by -90° about x maps the extrusion's depth onto world height.
   geometry.rotateX(-Math.PI / 2)
   geometry.translate(0, top + baseOffset, 0)
+  // v43 (SPEC v43 J2): the edge's v up from the house's ground, as every upright face's.
+  const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
+  for (const { start, count, materialIndex } of geometry.groups)
+    if (materialIndex === SLAB_TRIM) for (let i = start; i < start + count; i++) uv.setY(i, position.getY(i))
+  uv.needsUpdate = true
   return geometry
 }
 
@@ -727,10 +732,12 @@ export const isPitched = (style: RoofStyle): boolean => style !== 'flat'
 /**
  * A flat roof on a level with another level above is that level's terrace: it sits on the wall tops
  * like the slab of the level above, [base, base + thickness], and its edge reaches this far past
- * the outer wall face. Flush, it would lie in the plane of the wall below; at the upper slab's
- * SLAB_PROUD it would lie in the slab's.
+ * the outer wall face. v43 (SPEC v43 J3): none. The slab beside it now reaches the face exactly, so the
+ * terrace's edge lies flush with it and with the wall below, one face where it was a 4 mm step; the walls
+ * standing on it give way to it as they do to a slab (wallRests). RoofMeshes and flatRoofOutline both
+ * read it, so they keep one rule.
  */
-export const HUNG_ROOF_PROUD = 0.004
+export const HUNG_ROOF_PROUD = 0
 
 /**
  * A roof's geometry on the level whose top is `top`; left out, the ground floor's wall top. Every roof's
@@ -795,6 +802,8 @@ export function roofCutPieces(
   holes: readonly Vec2[][] = [],
   /** R2: the faces of the walls a pitched roof is built on, as roofGeometry takes them */
   faces?: readonly EdgeFace[],
+  /** v43 (SPEC v43 J2): the runs the ends' faces take u from, as the roof drawn whole */
+  place: UprightPlace = {},
 ): RoofCutPiece[] {
   const style = drawnStyle(roof)
   if (style === 'flat') return [{ solid: drawn, faceGroup: SLAB_TRIM }]
@@ -809,7 +818,7 @@ export function roofCutPieces(
       : gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, gable)
   return [
     ...slopes.map((slope) => ({ solid: buildGeometry(slope), faceGroup: GABLE_SLOPES })),
-    ...ends.map((end) => ({ solid: uprightFaceUVs(buildGeometry([...end.faces, ...endClosing(end)]), GABLE_ENDS), faceGroup: GABLE_ENDS, hiddenGroup: GABLE_END_CLOSING })),
+    ...ends.map((end) => ({ solid: uprightFaceUVs(buildGeometry([...end.faces, ...endClosing(end)]), GABLE_ENDS, place), faceGroup: GABLE_ENDS, hiddenGroup: GABLE_END_CLOSING })),
   ]
 }
 

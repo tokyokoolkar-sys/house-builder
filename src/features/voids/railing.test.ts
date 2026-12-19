@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { WALL_THICKNESS } from '../../core/constants'
 import { stairArrival } from '../../core/stairs'
 import type { HouseDoc, Stair, Void, Wall } from '../../core/types'
-import { SLAB_PROUD } from '../floors/slab'
 import { type Run, railingParts, railingRuns, stairRuns, voidRuns } from './railing'
 import { addWall, at, house, rect } from './testDocs'
 
@@ -184,7 +183,7 @@ describe('voidRuns', () => {
   it('stops where the floor stops: past the room, or at a stair hole', () => {
     const doc = house()
     // Reaches past the east wall: rails only up to the slab edge.
-    const EDGE = 3 + WALL_THICKNESS / 2 + SLAB_PROUD
+    const EDGE = 3 + WALL_THICKNESS / 2
     const past: Void = {
       id: 'p',
       levelId: 'l1',

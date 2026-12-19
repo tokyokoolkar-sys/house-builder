@@ -6,19 +6,24 @@ import { levelBase, levelIndex, levelTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { isHidden } from '../../core/lockFlags'
 import { drawnOf, levelSlabOutlines, remembered } from '../floors/fit'
-import { drawnStyle } from './roofGeometry'
+import { drawnStyle, FLAT_THICKNESS } from './roofGeometry'
 import { flatRoofOutline } from './surface'
 
-/** an underside this far under a slab's still counts as at its height */
+/** a roof reaching less than this far into a slab's thickness does not count as at its height */
 const UNDER = 0.0025
 
-/** True when the roof's underside lies within the thickness of the slab of the level above (its underside to its top). */
+/**
+ * True when the roof's slab shares height with the slab of the level above (its underside to its top). v43 (SPEC v43
+ * J3): any of it, not only its underside, since a terrace's edge now lies on the wall face as the slab's does, and so
+ * would share the slab's side where both are drawn.
+ */
 function underTheLevelAbove(doc: HouseDoc, roof: RoofShape): boolean {
   const above = doc.levels[levelIndex(doc, roof.levelId) + 1]
   if (!above) return false
   const bottom = levelTop(doc, roof.levelId) + (roof.baseOffset ?? 0)
+  const top = bottom + (roof.slabThickness ?? FLAT_THICKNESS)
   const floor = levelBase(doc, above.id)
-  return bottom >= floor - SLAB_THICKNESS - UNDER && bottom <= floor + AUTO_FLOOR_Y
+  return bottom <= floor + AUTO_FLOOR_Y && top >= floor - SLAB_THICKNESS + UNDER
 }
 
 /**

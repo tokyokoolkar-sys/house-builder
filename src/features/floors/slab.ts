@@ -4,19 +4,24 @@ import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clippi
 import { ShapeUtils, Vector2 } from 'three'
 import { SLAB_THICKNESS, WALL_THICKNESS } from '../../core/constants'
 import { wallSides, wallThickness } from '../../core/wallFaces'
-import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
+import { distance, isSimplePolygon, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelBase, levelIndex, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { roomFinishFor } from '../rooms/roomFinish'
 import { reachesAbove } from '../stairs/landing'
 import { polyline } from '../walls/arc'
+import type { Room } from '../walls/rooms'
 import { freeEndReach, type FreeEnd } from '../walls/freeEnds'
 import { roomsFor } from '../walls/useRooms'
 import { floorOutline } from './floorOutline'
+import { besideStretches } from './besideWalls'
 
 /**
- * An automatic slab reaches this far past the outer wall face. Flush, its chalk edge would
- * lie in the same plane as the painted face of the wall below, and the two would flicker.
+ * How far a slab's edge inside a wall rising through its level stops past that wall's inner face, into its body,
+ * hidden there (and a drawn floor's edge along a wall, inside its face). v43 (SPEC v43 J3): every other slab edge
+ * reaches its wall's face exactly; v42 stood those this far past it too, so that they never lay in the face of the wall
+ * standing on the slab. That wall now leaves out what of it would lie there (its rest, the hair above the floor).
  */
 export const SLAB_PROUD = 0.002
 
@@ -27,14 +32,20 @@ const MITRE_FLOOR = 0.1
 
 /** above this (a cosine, 45°), edges moved by different amounts meet in a square step, not a mitre */
 const STEP_BELOW = Math.SQRT1_2
+/** v43: a corner drawn at 45° reads as one wherever it lies (its cosine computed a hair over STEP_BELOW is still 45°) */
+const AT_45 = 1e-9
+/** v43: at a point (a corner sharper than 135°, below -STEP_BELOW) whose moved edges' lines meet farther off than this
+ * many times the larger move, or never, `grow` asked to square points ends square there */
+const MITRE_LIMIT = 8
 
 /**
  * A ring with each edge moved out (away from the inside) by its own distance; a negative one moves
  * it in. Corners are where the moved edges meet, capped where an edge all but doubles back. Where
  * two edges at a shallow corner move by different amounts their lines meet far off (or never), so
- * the corner becomes a square step between the two instead.
+ * the corner becomes a square step between the two instead; at a corner that all but doubles back (a point), a
+ * square end.
  */
-export function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
+export function grow(ring: readonly Vec2[], push: (i: number) => number, squarePoints = false): Vec2[] {
   const way = Math.sign(signedArea(ring))
   const normals = ring.map((p, i) => {
     const q = ring[(i + 1) % ring.length]
@@ -47,21 +58,26 @@ export function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[]
     const [d1, d2] = [push(h), push(i)]
     const c = n1.x * n2.x + n1.z * n2.z
     const differ = Math.abs(d1 - d2) >= SAME
-    if (differ && c > STEP_BELOW) {
-      return [
-        { x: p.x + n1.x * d1, z: p.z + n1.z * d1 },
-        { x: p.x + n2.x * d2, z: p.z + n2.z * d2 },
-      ]
-    }
+    const square = [
+      { x: p.x + n1.x * d1, z: p.z + n1.z * d1 },
+      { x: p.x + n2.x * d2, z: p.z + n2.z * d2 },
+    ]
+    if (differ && c > STEP_BELOW + AT_45) return square
+    // v43 (SPEC v43 rule W3): asked to (a floor reaching over the walls below), a point (a corner sharper than 135°) both
+    // of whose edges move out squares off where their lines meet farther off than MITRE_LIMIT times the larger move, or
+    // never, instead of leaving them slanting to it. Moved in, the lines of a point cross: it stays a point.
+    const point = squarePoints && c < -STEP_BELOW && d1 >= 0 && d2 >= 0
     if (!differ || 1 - c * c < SAME) {
       const d = (d1 + d2) / 2
+      if (point && (differ || (Math.abs(d) >= SAME && 1 + c < 2 / MITRE_LIMIT ** 2))) return square
       const scale = d / Math.max(MITRE_FLOOR, 1 + c)
       return { x: p.x + (n1.x + n2.x) * scale, z: p.z + (n1.z + n2.z) * scale }
     }
     // The point that lies d1 out along n1 and d2 out along n2 (here at least 45° apart).
     const k1 = (d1 - c * d2) / (1 - c * c)
     const k2 = (d2 - c * d1) / (1 - c * c)
-    return { x: p.x + k1 * n1.x + k2 * n2.x, z: p.z + k1 * n1.z + k2 * n2.z }
+    const meet = { x: p.x + k1 * n1.x + k2 * n2.x, z: p.z + k1 * n1.z + k2 * n2.z }
+    return point && distance(meet, p) > MITRE_LIMIT * Math.max(Math.abs(d1), Math.abs(d2)) ? square : meet
   })
 }
 
@@ -193,42 +209,175 @@ const tidyRing = (polygon: readonly Vec2[]) => polygon.filter((p, i) => distance
  * A room pushed out to the outer face of the walls around it, mitred at its corners. Along a tall
  * wall rising through the level (`tall`) it stops a hair inside that wall's inner face instead, so
  * the tall wall stands whole, its windows uncut; an edge only partly along one steps where it ends.
+ * A glass room's slab (`glass`) stands SLAB_PROUD past the walls' faces instead, as every slab did in v42 (SPEC v43 J3
+ * f): its walls keep their rest inside it, glass joining only glass, and the rest's face must not lie in the glass's side.
  */
-export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = [], walls: readonly Wall[] = []): Vec2[] {
+export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = [], walls: readonly Wall[] = [], glass = false): Vec2[] {
   const { ring, along } = splitAlong(tidyRing(polygon), tall)
   const normals = outwardNormals(ring)
   const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
   // v12: each edge to the face of its own wall (`walls`, the room's), which may be thicker or off its line.
   return grow(ring, (i) => {
     const n = normals[i]
-    return along[i]
-      ? SLAB_PROUD - faceAlong(tall, ...edge(i), { x: -n.x, z: -n.z })
-      : faceAlong(walls, ...edge(i), n) + SLAB_PROUD
+    if (along[i]) return SLAB_PROUD - faceAlong(tall, ...edge(i), { x: -n.x, z: -n.z })
+    const face = faceAlong(walls, ...edge(i), n)
+    return face > 1e-9 && glass ? face + SLAB_PROUD : face
   })
 }
 
 /**
- * v42 (SPEC v42 rule F2): the outline with each stretch that runs along one of these walls carried out to that wall's
- * face away from the outline, SLAB_PROUD past it (as a void along the walls below, and a slab along its own); the rest
- * stays. The outline itself when no stretch runs along one.
+ * v42 (SPEC v42 rule F2): the outline carried out to the face of each of these walls it runs along, away from the
+ * outline (v43 J3: to the face exactly; v42 SLAB_PROUD past it). v43 (SPEC v43 rules W1-W3): an edge that runs along a wall for any part of its length
+ * moves out whole, and every edge joined to it without a real corner moves out as far (evenRuns), so no step is left
+ * where a wall stops or curves away. The outline itself when no edge runs along one.
  */
-export function grownAlong(polygon: readonly Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[] = [], straight?: readonly [Vec2, Vec2][]): Vec2[] {
-  const { ring, along } = splitAlong(tidyRing(polygon), walls, ends)
+export function grownAlong(
+  polygon: readonly Vec2[],
+  walls: readonly Wall[],
+  ends: readonly FreeEnd[] = [],
+  straight?: readonly [Vec2, Vec2][],
+  tall: readonly Wall[] = [],
+): Vec2[] {
+  const grown = grownBy(tidyRing(polygon), walls, ends, straight)
+  if (!grown) return [...polygon]
+  // v43 (SPEC v43 rule W5): where an edge runs inside a wall rising through the level, it stops INSIDE_TALL short of
+  // that wall's outer face, whatever its run reaches: the tall wall stands whole, no lip of floor on its face. Edges are
+  // split where they enter such a wall only when one is held back.
+  if (tall.length) {
+    const { ring, along } = splitAlong(tidyRing(polygon), tall)
+    const split = grownBy(ring, walls, ends, straight)
+    const normals = outwardNormals(ring)
+    const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
+    const capped = split?.reach.map((r, i) => (along[i] ? Math.min(r, (faceFrom(tall, ...edge(i), normals[i]) ?? faceAlong(tall, ...edge(i), normals[i])) - INSIDE_TALL) : r))
+    if (split && capped?.some((r, i) => r < split.reach[i])) return simpleRing(grow(ring, (i) => capped[i], true))
+  }
+  return simpleRing(grow(grown.ring, (i) => grown.reach[i], true))
+}
+
+/** v43 (W5): an edge inside a wall rising through the level stops this far inside its outer face, metres */
+const INSIDE_TALL = 0.001
+
+/**
+ * v43 (W5): how far along `direction` the face of a wall lying along edge p→q stands from the nearer of p and q, measured
+ * to the face of each piece of the wall the edge runs along (an edge a centimetre off a wall's line, or a degree off it,
+ * is along it too); the least of these, or null when no wall lies along the edge.
+ */
+function faceFrom(walls: readonly Wall[], p: Vec2, q: Vec2, direction: Vec2): number | null {
+  let least: number | null = null
+  for (const wall of walls) {
+    const sides = wallSides(wall)
+    const points = wallLine(wall, [])
+    points.slice(1).forEach((b, k) => {
+      const a = points[k]
+      const length = distance(a, b)
+      if (length <= SAME || !alongStretches(p, q, [[a, b]]).length) return
+      // The piece's left normal (u.z, -u.x), as wallSides reads its left; the face on the side `direction` points to.
+      const left = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
+      const facing = left.x * direction.x + left.z * direction.z > 0
+      const n = facing ? left : { x: -left.x, z: -left.z }
+      const side = facing ? sides.left : sides.right
+      const lean = n.x * direction.x + n.z * direction.z
+      for (const r of [p, q]) {
+        const reach = (side - ((r.x - a.x) * n.x + (r.z - a.z) * n.z)) / lean
+        least = least === null ? reach : Math.min(least, reach)
+      }
+    })
+  }
+  return least
+}
+
+/** grownAlong's reach for each edge of the ring (W1-W3), or null when no edge runs along a wall. */
+function grownBy(ring: Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[], straight?: readonly [Vec2, Vec2][]): { ring: Vec2[]; reach: number[] } | null {
   const normals = outwardNormals(ring)
+  const chords = chordsOf(walls, ends)
   const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
   // A piece of one of the `straight` edges (all, when left out): a curve's chords take no end faces.
   const onStraight = (p: Vec2, q: Vec2) => !straight || straight.some(([a, b]) => onSegment(p, a, b) && onSegment(q, a, b))
   // An edge along a wall reaches its side face (carried on to a free end's face); one through a free end, that end's
-  // face (F2b).
-  const reach = ring.map((_, i) => {
-    if (along[i]) return faceAlong(walls, ...edge(i), normals[i], WALL_THICKNESS / 2, ends) + SLAB_PROUD
-    if (!onStraight(...edge(i))) return 0
-    const end = freeEndReach(ends, ...edge(i), normals[i])
-    return end > 0 ? end + SLAB_PROUD : 0
+  // face (F2b); the farther of the two when both.
+  const own = ring.map((_, i) => {
+    const side = alongStretches(...edge(i), chords).length ? faceAlong(walls, ...edge(i), normals[i], WALL_THICKNESS / 2, ends) : 0
+    const end = onStraight(...edge(i)) ? freeEndReach(ends, ...edge(i), normals[i]) : 0
+    return Math.max(side, end)
   })
-  if (!reach.some((r) => r > 0)) return [...polygon]
-  return grow(ring, (i) => reach[i])
+  if (!own.some((r) => r > 0)) return null
+  return { ring, reach: evenRuns(normals, own) }
 }
+
+/**
+ * v43 (SPEC v43 rule W2): each edge's reach raised to the most of its run, the edges between two real corners (where
+ * `grow` would meet them in a step, under 45°), so a reach changes only at a real corner. A ring with no real corner is
+ * one run.
+ */
+function evenRuns(normals: readonly Vec2[], reach: readonly number[]): number[] {
+  const count = reach.length
+  // A real corner where edge i starts.
+  const corner = normals.map((n, i) => {
+    const before = normals[(i + count - 1) % count]
+    return before.x * n.x + before.z * n.z <= STEP_BELOW + AT_45
+  })
+  const first = corner.indexOf(true)
+  if (first < 0) return reach.map(() => Math.max(...reach))
+  const even = [...reach]
+  let start = first
+  do {
+    const run: number[] = []
+    let i = start
+    do {
+      run.push(i)
+      i = (i + 1) % count
+    } while (!corner[i])
+    const most = Math.max(...run.map((k) => reach[k]))
+    for (const k of run) even[k] = most
+    start = i
+  } while (start !== first)
+  return even
+}
+
+/**
+ * v43 (SPEC v43 rule W3): the ring without the loops a hollow curve tighter than its reach folds into it: its largest
+ * piece once the crossings are untied. The ring itself when nothing crosses, and when untying it would close a hole
+ * (a slot drawn into the floor whose sides moved into each other): one ring cannot keep the hole open, so it stays as
+ * it was moved, which still leaves the pocket uncovered.
+ */
+function simpleRing(ring: Vec2[]): Vec2[] {
+  if (isSimplePolygon(ring)) return ring
+  const pieces = polygonClipping.union([ring.map((p) => [p.x, p.z] as [number, number])])
+  if (!pieces.length) return ring
+  const largest = pieces.reduce((a, b) => (Math.abs(ringArea(b[0])) > Math.abs(ringArea(a[0])) ? b : a))
+  return largest.length > 1 ? ring : largest[0].slice(0, -1).map(([x, z]) => ({ x, z }))
+}
+
+/**
+ * v43 (SPEC v43 rule W4): the outline grown over the walls below, less what its growth covers of the other floors flat
+ * on its level (`beside`, as drawn on their own points): own ∪ (grown − beside), its largest piece, wound as `grown`.
+ * `grown` itself when it covers none of them, or when the cut would leave a hole.
+ */
+export function clearOfBeside(own: readonly Vec2[], grown: Vec2[], beside: readonly (readonly Vec2[])[]): Vec2[] {
+  const box = boxOf(grown)
+  const hits = beside.filter((ring) => ring.length >= 3 && boxesMeet(box, boxOf(ring)))
+  if (!hits.length) return grown
+  const asPolygon = (ring: readonly Vec2[]): Polygon => [ring.map((p) => [p.x, p.z] as [number, number])]
+  try {
+    const cut = polygonClipping.difference(asPolygon(grown), ...hits.map(asPolygon))
+    const pieces = polygonClipping.union(asPolygon(own), ...cut)
+    if (!pieces.length) return grown
+    const largest = pieces.reduce((a, b) => (Math.abs(ringArea(b[0])) > Math.abs(ringArea(a[0])) ? b : a))
+    if (largest.length > 1 || Math.abs(ringArea(largest[0])) >= Math.abs(signedArea(grown)) - 1e-9) return grown
+    const ring = largest[0].slice(0, -1).map(([x, z]) => ({ x, z }))
+    return Math.sign(signedArea(ring)) === Math.sign(signedArea(grown)) ? ring : ring.reverse()
+  } catch {
+    return grown
+  }
+}
+
+type Box = [minX: number, minZ: number, maxX: number, maxZ: number]
+const boxOf = (ring: readonly Vec2[]): Box =>
+  ring.reduce<Box>((b, p) => [Math.min(b[0], p.x), Math.min(b[1], p.z), Math.max(b[2], p.x), Math.max(b[3], p.z)], [Infinity, Infinity, -Infinity, -Infinity])
+const boxesMeet = (a: Box, b: Box) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
+
+/** A closed polygon-clipping ring's signed area. */
+const ringArea = (ring: readonly [number, number][]) => signedArea(ring.slice(0, -1).map(([x, z]) => ({ x, z })))
 
 /** a wall's top this close to a level's slab underside carries it */
 const CARRIES = 0.01
@@ -251,6 +400,11 @@ export const roomWalls = (doc: HouseDoc, ids: readonly Id[]): Wall[] => ids.flat
 /** The walls rising into this level from below, which its slabs stop short of. */
 export const tallInto = (doc: HouseDoc, levelId: Id): Wall[] => wallsOnLevel(doc, levelId).filter((wall) => wall.levelId !== levelId)
 
+/** v43 (SPEC v43 J3 f): a room whose floor is glass, whose slab slabOutline stands a hair past its walls' faces */
+export function glassRoom(doc: HouseDoc, levelId: Id, room: Room): boolean {
+  return roomFinishFor(doc, levelId, room)?.floor.kind === 'glass'
+}
+
 /**
  * True when this level's floor slab is solid at `p`: inside a room's slab outline (which reaches
  * the outer wall faces, so a wall's centre line under the room counts), and in no stair hole and
@@ -266,7 +420,7 @@ export function slabTest(doc: HouseDoc, levelId: Id): (p: Vec2) => boolean {
   if (levelIndex(doc, levelId) < 1) return () => false
   const holes = slabHoles(doc, levelId)
   const tall = tallInto(doc, levelId)
-  const outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds)))
+  const outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds), glassRoom(doc, levelId, room)))
   return (p) => !holes.some((hole) => pointInPolygon(p, hole)) && outlines.some((outline) => pointInPolygon(p, outline))
 }
 
@@ -298,7 +452,7 @@ export function slabHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
       const { ring, along } = splitAlong(tidyRing(outline), below)
       const normals = outwardNormals(ring)
       const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
-      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) + SLAB_PROUD : 0)) : tidyRing(outline)
+      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) : 0)) : tidyRing(outline)
     })
   return [...stairHoles(doc, levelId), ...voids]
 }
@@ -355,11 +509,43 @@ function difference(outline: readonly Vec2[], holes: readonly Vec2[][]): { steps
  */
 function cut(outline: readonly Vec2[], holes: readonly Vec2[][]): Piece[] {
   const { steps, polygons } = difference(outline, holes)
+  // v43 (SPEC v43 J3): a corner the clipper was given goes back where it was, off its grid, so a side along a wall's
+  // face stays in that face; only the corners it makes (where edges cross) keep the grid.
+  const given = new Map<string, Vec2>()
+  for (const p of [...outline, ...holes.flat()]) {
+    const key = `${Math.round(p.x * steps)},${Math.round(p.z * steps)}`
+    if (!given.has(key)) given.set(key, p)
+  }
+  const back = ([x, z]: readonly [number, number]): Vec2 => {
+    const p = Number.isInteger(x) && Number.isInteger(z) ? given.get(`${x},${z}`) : undefined
+    return p ? { x: p.x, z: p.z } : { x: x / steps, z: z / steps }
+  }
   return polygons.map((polygon) => {
     // The clipper repeats each ring's first point at its end.
-    const [outer, ...inner] = polygon.map((ring) => ring.slice(1).map(([x, z]) => ({ x: x / steps, z: z / steps })))
+    const [outer, ...inner] = withTouches(polygon.map((ring) => ring.slice(1))).map((ring) => ring.map(back))
     return { outline: outer, holes: inner }
   })
+}
+
+/**
+ * v43 (SPEC v43 J3): the rings of one piece with every corner of another ring that lies inside one of their edges added
+ * to that edge. The clipper may leave a hole touching the outline (or another hole) at a point inside an edge there;
+ * the triangulation fills such a piece wrongly unless both rings have a corner at the touch. On the clipper's grid.
+ */
+function withTouches(rings: readonly (readonly [number, number])[][]): [number, number][][] {
+  return rings.map((ring, r) =>
+    ring.flatMap((p, i) => {
+      const q = ring[(i + 1) % ring.length]
+      const [dx, dz] = [q[0] - p[0], q[1] - p[1]]
+      const length2 = dx * dx + dz * dz
+      const inside = rings
+        .flatMap((other, o) => (o === r ? [] : other))
+        .map((c): [number, [number, number]] => [((c[0] - p[0]) * dx + (c[1] - p[1]) * dz) / length2, [c[0], c[1]]])
+        .filter(([t, c]) => t > 1e-9 && t < 1 - 1e-9 && Math.abs((c[0] - p[0]) * dz - (c[1] - p[1]) * dx) <= 1e-6 * Math.sqrt(length2))
+        .sort(([s], [t]) => s - t)
+      return [[p[0], p[1]] as [number, number], ...inside.map(([, c]) => c)]
+    }),
+  )
 }
 
 const vectors = (ring: readonly Vec2[]) => ring.map((p) => new Vector2(p.x, p.z))
@@ -390,30 +576,61 @@ export interface SlabTriangles {
   uvs: Float32Array
   /** corner ranges: [0] the top, which takes the floor material; [1] the edge and underside, chalk */
   groups: [{ start: number; count: number }, { start: number; count: number }]
+  /** v43: some side was left out beside a wall (slabTriangles' `beside` or `through`), so the solid is open there */
+  open: boolean
 }
 
-/** The closed solid, or solids, between heights `bottom` and `top`: the outline minus the holes. */
+/**
+ * The closed solid, or solids, between heights `bottom` and `top`: the outline minus the holes. v43 (SPEC v43 J3): with
+ * `beside` (the plan of the walls standing on the level's floor, floorWallBodies), a side is left out above the level's
+ * floor (y = 0) wherever it lies in one of them or along its face (besideStretches): that wall's face is there. With
+ * `through` (the walls of the levels below drawn through the slab's thickness, throughWallBodies), likewise under the
+ * floor. The solid is then open there; a side none of them touches is drawn as before.
+ */
 export function slabTriangles(
   outline: readonly Vec2[],
   holes: readonly Vec2[][],
   bottom: number,
   top: number,
+  beside: readonly (readonly Vec2[])[] = [],
+  through: readonly (readonly Vec2[])[] = [],
 ): SlabTriangles {
   const corners: number[] = []
   const corner = (p: Vec2, y: number) => corners.push(p.x, y, p.z)
+  const side = (p: Vec2, q: Vec2, low: number, high: number) => {
+    corner(p, low)
+    corner(q, low)
+    corner(q, high)
+    corner(p, low)
+    corner(q, high)
+    corner(p, high)
+  }
   const pieces = cut(outline, holes)
   const floor = floorOf(pieces)
   for (const triangle of floor) for (const p of triangle) corner(p, top)
   const topCount = corners.length / 3
   // The ceiling: the same triangles, wound the other way.
   for (const [a, b, c] of floor) for (const p of [a, c, b]) corner(p, bottom)
+  const level = Math.max(bottom, 0)
+  let open = false
   for (const [p, q] of boundary(pieces)) {
-    corner(p, bottom)
-    corner(q, bottom)
-    corner(q, top)
-    corner(p, bottom)
-    corner(q, top)
-    corner(p, top)
+    const gone = top > level ? besideStretches(beside, p, q) : []
+    const under = bottom < level ? besideStretches(through, p, q) : []
+    if (!gone.length && !under.length) {
+      side(p, q, bottom, top)
+      continue
+    }
+    open = true
+    // Split where a stretch starts or ends, on both sides of the floor, so no piece has a corner inside another's edge.
+    const at = (t: number): Vec2 => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t })
+    const cuts = [...new Set([0, ...[...gone, ...under].flat().filter((t) => t > 1e-9 && t < 1 - 1e-9), 1])].sort((s, t) => s - t)
+    const within = (stretches: [number, number][], t: number) => stretches.some(([s, u]) => s <= t && t <= u)
+    for (let k = 1; k < cuts.length; k++) {
+      const [from, to] = [at(cuts[k - 1]), at(cuts[k])]
+      const middle = (cuts[k - 1] + cuts[k]) / 2
+      if (bottom < level && !within(under, middle)) side(from, to, bottom, level)
+      if (top > level && !within(gone, middle)) side(from, to, level, top)
+    }
   }
 
   const positions = Float32Array.from(corners)
@@ -425,5 +642,6 @@ export function slabTriangles(
       { start: 0, count: topCount },
       { start: topCount, count: positions.length / 3 - topCount },
     ],
+    open,
   }
 }

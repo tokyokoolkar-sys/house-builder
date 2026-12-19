@@ -18,7 +18,6 @@ import { FloorsLayer } from './FloorsLayer'
 vi.mock('@react-three/drei', async (importOriginal) => ({ ...(await importOriginal<typeof import('@react-three/drei')>()), Html: () => null }))
 import { floorMaterial } from './materials'
 import { wallSnapTargets } from './shape'
-import { SLAB_PROUD } from './slab'
 
 // There is no canvas to paint the textures on here.
 vi.mock('./textures', () => ({
@@ -148,8 +147,8 @@ describe('automatic floors per level', () => {
     const box = worldBox(slab)
     expect(box.min.y).toBeCloseTo(BASE - SLAB_THICKNESS)
     expect(box.max.y).toBeCloseTo(BASE + AUTO_FLOOR_Y)
-    expect(box.max.x).toBeCloseTo(4 + 0.075 + SLAB_PROUD, 4)
-    expect(box.min.z).toBeCloseTo(-4 - 0.075 - SLAB_PROUD, 4)
+    expect(box.max.x).toBeCloseTo(4 + 0.075, 4)
+    expect(box.min.z).toBeCloseTo(-4 - 0.075, 4)
     expect(topOf(slab)).toBe(floorMaterial(DEFAULT_FINISH.floor('oak')))
     const [, chalk] = slab.material as MeshStandardMaterial[]
     expect(`#${chalk.color.getHexString()}`).toBe(PALETTE_HEX.chalk)

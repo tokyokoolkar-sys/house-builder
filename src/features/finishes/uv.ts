@@ -1,12 +1,34 @@
 // Texture coordinates in metres for surfaces the geometry builders leave without usable ones.
-import { BufferAttribute, Vector2, Vector3, type BufferGeometry, type ExtrudeGeometry, type UVGenerator } from 'three'
+import { BufferAttribute, Vector2, Vector3, type BufferGeometry, type ExtrudeGeometry, type Matrix4, type UVGenerator } from 'three'
+import type { Vec2 } from '../../core/types'
+import { type LaidFace, layRuns, type PlanFace, type RunLookup } from './runs'
+
+/** Where a geometry is drawn, for its upright faces' texture (SPEC v43 J2). */
+export interface UprightPlace {
+  /** the height its mesh is placed at, so v counts from the house's ground (y = 0); left out, 0 */
+  lift?: number
+  /** where its mesh stands in the house, when it is turned or moved across too (lift is then left out) */
+  world?: Matrix4
+  /** the runs its faces take u from where they lie in one (its level's walls', then its floors' edges), in that order */
+  runs?: readonly RunLookup[]
+}
+
+/** One upright triangle: its corners' indices, where they stand in plan and how high, and the way it faces. */
+interface Upright {
+  corners: [number, number, number]
+  plan: Vec2[]
+  ys: number[]
+  n: Vec2
+}
 
 /**
- * Lays a texture on the upright faces of the geometry (or of one material group): u runs along the face
- * at its position in the house, v up from y = 0, both in metres, so a pattern lines up from face to face.
- * Other faces keep their coordinates. Safe to run again on the same geometry.
+ * Lays a texture on the upright faces of the geometry (or of every group of one material), in metres: v up from the
+ * house's ground, u along the face to your right as you face it (SPEC v43 J2). A face lying in one of the `runs` takes
+ * u from it; any other runs on through the geometry's own faces joined without a real corner (runs.ts), its longest
+ * face at its place in the house, so a pattern lines up from face to face and from part to part. Other faces keep their
+ * coordinates. Safe to run again on the same geometry.
  */
-export function uprightFaceUVs(geometry: BufferGeometry, group?: number): BufferGeometry {
+export function uprightFaceUVs(geometry: BufferGeometry, group?: number, { lift = 0, world, runs = [] }: UprightPlace = {}): BufferGeometry {
   const position = geometry.getAttribute('position')
   const index = geometry.getIndex()
   let uv = geometry.getAttribute('uv')
@@ -14,32 +36,133 @@ export function uprightFaceUVs(geometry: BufferGeometry, group?: number): Buffer
     uv = new BufferAttribute(new Float32Array(position.count * 2), 2)
     geometry.setAttribute('uv', uv)
   }
-  const range = group === undefined ? undefined : geometry.groups.find((g) => g.materialIndex === group)
-  if (group !== undefined && !range) return geometry
-  const start = range?.start ?? 0
-  const count = range?.count ?? (index ? index.count : position.count)
+  const all = { start: 0, count: index ? index.count : position.count }
+  const ranges = group === undefined ? [all] : geometry.groups.filter((g) => g.materialIndex === group)
   const vertex = (i: number) => (index ? index.getX(i) : i)
-  for (let i = start; i + 2 < start + count; i += 3) {
-    const [a, b, c] = [vertex(i), vertex(i + 1), vertex(i + 2)]
-    const ux = position.getX(b) - position.getX(a)
-    const uy = position.getY(b) - position.getY(a)
-    const uz = position.getZ(b) - position.getZ(a)
-    const vx = position.getX(c) - position.getX(a)
-    const vy = position.getY(c) - position.getY(a)
-    const vz = position.getZ(c) - position.getZ(a)
-    // The face normal; a face leaning more than 45 degrees off upright is a top or underside.
-    const nx = uy * vz - uz * vy
-    const ny = uz * vx - ux * vz
-    const nz = ux * vy - uy * vx
-    const horizontal = Math.hypot(nx, nz)
-    if (horizontal < Math.abs(ny) || horizontal === 0) continue
-    // Along the face: the normal turned a quarter about the vertical.
-    const tx = -nz / horizontal
-    const tz = nx / horizontal
-    for (const v of [a, b, c]) uv.setXY(v, position.getX(v) * tx + position.getZ(v) * tz, position.getY(v))
+  const at = new Vector3()
+  const place = (i: number) => (world ? at.fromBufferAttribute(position, i).applyMatrix4(world) : at.set(position.getX(i), position.getY(i) + lift, position.getZ(i)))
+  const faces: Upright[] = []
+  for (const { start, count } of ranges)
+    for (let i = start; i + 2 < start + count; i += 3) {
+      const corners: [number, number, number] = [vertex(i), vertex(i + 1), vertex(i + 2)]
+      const points = corners.map((k) => place(k).clone())
+      const [a, b, c] = points
+      const [ux, uy, uz] = [b.x - a.x, b.y - a.y, b.z - a.z]
+      const [vx, vy, vz] = [c.x - a.x, c.y - a.y, c.z - a.z]
+      // The face normal; a face leaning more than 45 degrees off upright is a top or underside.
+      const nx = uy * vz - uz * vy
+      const ny = uz * vx - ux * vz
+      const nz = ux * vy - uy * vx
+      const horizontal = Math.hypot(nx, nz)
+      if (horizontal < Math.abs(ny) || horizontal === 0) continue
+      faces.push({ corners, plan: points.map((p) => ({ x: p.x, z: p.z })), ys: points.map((p) => p.y), n: { x: nx / horizontal, z: nz / horizontal } })
+    }
+  // Each flat piece takes one line of u (so u keeps its scale over it): from the runs it lies in, carried on between
+  // (runs.ts), else its own.
+  const { pieces, pieceOf } = flatPieces(faces)
+  const laid = layRuns(pieces, runs)
+  const lines = new Map(laid.map((face) => [face.source, face]))
+  // Where its runs start again, and where the runs it takes u from do (the breaks it shows), each with the heights of the
+  // pieces showing it.
+  const heights = new Map<number, [number, number]>()
+  for (const face of faces) {
+    const piece = pieceOf.get(face)
+    if (piece === undefined) continue
+    const [low, high] = heights.get(piece) ?? [Infinity, -Infinity]
+    heights.set(piece, [Math.min(low, ...face.ys), Math.max(high, ...face.ys)])
   }
+  const breaks = new Map<LaidFace, [number, number]>()
+  for (const face of laid) {
+    const ys = heights.get(face.source)
+    if (!ys) continue
+    for (const at of [face.breaks ? face : null, face.from?.breaks ? face.from : null]) {
+      if (!at) continue
+      const was = breaks.get(at)
+      breaks.set(at, was ? [Math.min(was[0], ys[0]), Math.max(was[1], ys[1])] : ys)
+    }
+  }
+  for (const face of faces) {
+    // A sliver with no length along its plane: at its place, as a face on its own.
+    const { c, d } = lines.get(pieceOf.get(face) ?? -1) ?? { c: 0, d: { x: face.n.z, z: -face.n.x } }
+    face.corners.forEach((k, j) => uv.setXY(k, c + face.plan[j].x * d.x + face.plan[j].z * d.z, face.ys[j]))
+  }
+  // Where a closed run it was laid by starts again, for the fit check (the one break J2 allows such a run).
+  // A copy of the user data: a cloned geometry shares its source's.
+  geometry.userData = { ...geometry.userData }
+  if (breaks.size) geometry.userData.runBreaks = [...breaks].map(([{ a, n }, y]): RunBreak => ({ x: a.x, z: a.z, n: { x: n.x, z: n.z }, y }))
+  else delete geometry.userData.runBreaks
   uv.needsUpdate = true
   return geometry
+}
+
+/** Where a run starts again: a plan point, the way the run faces there, and the heights of the faces showing it (geometry.userData.runBreaks). */
+export interface RunBreak {
+  x: number
+  z: number
+  n: Vec2
+  y: [number, number]
+}
+
+/** Faces this close in the way they face (unit vectors' parts) and across (metres) are one plane. */
+const SAME_TURN = 2e-3
+const SAME_PLANE = 0.001
+
+/** A plane's bin: the way it faces and how far out, each in steps of the tolerance, as one number. */
+const binOf = (xi: number, zi: number, oi: number) => xi + 600 + 1201 * (zi + 600 + 1201 * oi)
+
+/**
+ * The upright faces' flat pieces: in each plane (bins so a neighbouring bin is looked in too), the stretches its faces
+ * cover along it, touching ones as one; and each face's piece.
+ */
+function flatPieces(faces: readonly Upright[]): { pieces: PlanFace[]; pieceOf: Map<Upright, number> } {
+  const planes = new Map<number, { n: Vec2; off: number; faces: Upright[] }[]>()
+  for (const face of faces) {
+    const { n } = face
+    const off = n.x * face.plan[0].x + n.z * face.plan[0].z
+    const [xi, zi, oi] = [Math.round(n.x / SAME_TURN), Math.round(n.z / SAME_TURN), Math.round(off / SAME_PLANE)]
+    let plane: { n: Vec2; off: number; faces: Upright[] } | undefined
+    for (let x = xi - 1; x <= xi + 1 && !plane; x++)
+      for (let z = zi - 1; z <= zi + 1 && !plane; z++)
+        for (let o = oi - 1; o <= oi + 1 && !plane; o++)
+          plane = planes.get(binOf(x, z, o))?.find((p) => Math.abs(p.n.x - n.x) <= SAME_TURN && Math.abs(p.n.z - n.z) <= SAME_TURN && Math.abs(p.off - off) <= SAME_PLANE)
+    if (plane) plane.faces.push(face)
+    else {
+      const key = binOf(xi, zi, oi)
+      const list = planes.get(key)
+      if (list) list.push({ n, off, faces: [face] })
+      else planes.set(key, [{ n, off, faces: [face] }])
+    }
+  }
+  const pieces: PlanFace[] = []
+  const pieceOf = new Map<Upright, number>()
+  for (const list of planes.values())
+    for (const { n, off, faces: inPlane } of list) {
+      const d = { x: n.z, z: -n.x }
+      const spans = inPlane
+        .map((face) => {
+          const [p, q, r] = face.plan.map((p) => p.x * d.x + p.z * d.z)
+          return { face, from: Math.min(p, q, r), to: Math.max(p, q, r) }
+        })
+        .sort((p, q) => p.from - q.from)
+      let open: { from: number; to: number; faces: Upright[] } | null = null
+      const close = () => {
+        if (!open) return
+        const point = (s: number) => ({ x: n.x * off + d.x * s, z: n.z * off + d.z * s })
+        for (const face of open.faces) pieceOf.set(face, pieces.length)
+        pieces.push({ a: point(open.from), b: point(open.to), facing: n })
+      }
+      for (const span of spans) {
+        if (open && span.from <= open.to + SAME_PLANE) {
+          open.to = Math.max(open.to, span.to)
+          open.faces.push(span.face)
+        } else {
+          close()
+          open = { from: span.from, to: span.to, faces: [span.face] }
+        }
+      }
+      close()
+    }
+  return { pieces, pieceOf }
 }
 
 /**

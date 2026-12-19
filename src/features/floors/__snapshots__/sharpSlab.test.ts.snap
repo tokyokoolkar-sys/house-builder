@@ -37,20 +37,20 @@ exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0
 exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.3 walls carrying every edge on 1`] = `
 [
   [
-    -0.076,
-    0.131635861,
+    -0.075,
+    0.129903811,
   ],
   [
     0,
-    -0.152,
+    -0.15,
   ],
   [
-    5.198090257,
-    -0.152,
+    5.195483806,
+    -0.15,
   ],
   [
-    4.425678213,
-    2.73068099,
+    4.424420961,
+    2.727645714,
   ],
 ]
 `;
@@ -58,20 +58,20 @@ exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0
 exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.3 walls carrying every edge on 2`] = `
 [
   [
-    4.425678213,
-    2.73068099,
+    4.424420961,
+    2.727645714,
   ],
   [
-    5.198090257,
-    -0.152,
+    5.195483806,
+    -0.15,
   ],
   [
     0,
-    -0.152,
+    -0.15,
   ],
   [
-    -0.076,
-    0.131635861,
+    -0.075,
+    0.129903811,
   ],
 ]
 `;
@@ -113,20 +113,20 @@ exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0
 exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.15 walls carrying every edge on 1`] = `
 [
   [
-    -0.0385,
-    0.066683956,
+    -0.0375,
+    0.064951905,
   ],
   [
     0,
-    -0.077,
+    -0.075,
   ],
   [
-    5.100348354,
-    -0.077,
+    5.097741903,
+    -0.075,
   ],
   [
-    4.378531242,
-    2.616858133,
+    4.37727399,
+    2.613822857,
   ],
 ]
 `;
@@ -134,20 +134,20 @@ exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0
 exports[`sharp slab outlines stay as they were (R3 corners) > 30 degree wedge, 0.15 walls carrying every edge on 2`] = `
 [
   [
-    4.378531242,
-    2.616858133,
+    4.37727399,
+    2.613822857,
   ],
   [
-    5.100348354,
-    -0.077,
+    5.097741903,
+    -0.075,
   ],
   [
     0,
-    -0.077,
+    -0.075,
   ],
   [
-    -0.0385,
-    0.066683956,
+    -0.0375,
+    0.064951905,
   ],
 ]
 `;
@@ -189,23 +189,23 @@ exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,
 exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.3 walls carrying every edge on 1`] = `
 [
   [
-    -0.152,
-    -0.152,
+    -0.15,
+    -0.15,
   ],
   [
     4,
-    -0.152,
+    -0.15,
   ],
   [
-    4.107480231,
-    0.107480231,
+    4.106066017,
+    0.106066017,
   ],
   [
-    0.107480231,
-    4.107480231,
+    0.106066017,
+    4.106066017,
   ],
   [
-    -0.152,
+    -0.15,
     4,
   ],
 ]
@@ -214,24 +214,24 @@ exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,
 exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.3 walls carrying every edge on 2`] = `
 [
   [
-    -0.152,
+    -0.15,
     4,
   ],
   [
-    0.107480231,
-    4.107480231,
+    0.106066017,
+    4.106066017,
   ],
   [
-    4.107480231,
-    0.107480231,
+    4.106066017,
+    0.106066017,
   ],
   [
     4,
-    -0.152,
+    -0.15,
   ],
   [
-    -0.152,
-    -0.152,
+    -0.15,
+    -0.15,
   ],
 ]
 `;
@@ -273,23 +273,23 @@ exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,
 exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.15 walls carrying every edge on 1`] = `
 [
   [
-    -0.077,
-    -0.077,
+    -0.075,
+    -0.075,
   ],
   [
     4,
-    -0.077,
+    -0.075,
   ],
   [
-    4.054447222,
-    0.054447222,
+    4.053033009,
+    0.053033009,
   ],
   [
-    0.054447222,
-    4.054447222,
+    0.053033009,
+    4.053033009,
   ],
   [
-    -0.077,
+    -0.075,
     4,
   ],
 ]
@@ -298,24 +298,24 @@ exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,
 exports[`sharp slab outlines stay as they were (R3 corners) > right triangle (0,0)-(4,0)-(0,4), 0.15 walls carrying every edge on 2`] = `
 [
   [
-    -0.077,
+    -0.075,
     4,
   ],
   [
-    0.054447222,
-    4.054447222,
+    0.053033009,
+    4.053033009,
   ],
   [
-    4.054447222,
-    0.054447222,
+    4.053033009,
+    0.053033009,
   ],
   [
     4,
-    -0.077,
+    -0.075,
   ],
   [
-    -0.077,
-    -0.077,
+    -0.075,
+    -0.075,
   ],
 ]
 `;
@@ -534,11 +534,11 @@ exports[`sharp slab outlines stay as they were (R3 corners) > the reference hous
       ],
       [
         10,
-        4.077,
+        4.075,
       ],
       [
         4.073,
-        4.077,
+        4.075,
       ],
     ],
   ],
@@ -604,20 +604,20 @@ exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,
 exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.3 walls carrying every edge on 1`] = `
 [
   [
-    -0.152,
-    -0.152,
+    -0.15,
+    -0.15,
   ],
   [
     6,
-    -0.152,
+    -0.15,
   ],
   [
-    6.036865415,
-    0.14746166,
+    6.036380344,
+    0.145521375,
   ],
   [
-    -0.152,
-    1.694678014,
+    -0.15,
+    1.692116461,
   ],
 ]
 `;
@@ -625,20 +625,20 @@ exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,
 exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.3 walls carrying every edge on 2`] = `
 [
   [
-    -0.152,
-    1.694678014,
+    -0.15,
+    1.692116461,
   ],
   [
-    6.036865415,
-    0.14746166,
+    6.036380344,
+    0.145521375,
   ],
   [
     6,
-    -0.152,
+    -0.15,
   ],
   [
-    -0.152,
-    -0.152,
+    -0.15,
+    -0.15,
   ],
 ]
 `;
@@ -680,20 +680,20 @@ exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,
 exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.15 walls carrying every edge on 1`] = `
 [
   [
-    -0.077,
-    -0.077,
+    -0.075,
+    -0.075,
   ],
   [
     6,
-    -0.077,
+    -0.075,
   ],
   [
-    6.018675243,
-    0.074700973,
+    6.018190172,
+    0.072760688,
   ],
   [
-    -0.077,
-    1.598619783,
+    -0.075,
+    1.59605823,
   ],
 ]
 `;
@@ -701,20 +701,20 @@ exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,
 exports[`sharp slab outlines stay as they were (R3 corners) > triangle (0,0)-(6,0)-(0,1.5), 0.15 walls carrying every edge on 2`] = `
 [
   [
-    -0.077,
-    1.598619783,
+    -0.075,
+    1.59605823,
   ],
   [
-    6.018675243,
-    0.074700973,
+    6.018190172,
+    0.072760688,
   ],
   [
     6,
-    -0.077,
+    -0.075,
   ],
   [
-    -0.077,
-    -0.077,
+    -0.075,
+    -0.075,
   ],
 ]
 `;

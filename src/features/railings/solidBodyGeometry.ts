@@ -6,7 +6,8 @@ import type { Vec2 } from '../../core/types'
 
 const same = (p: Vec2, q: Vec2) => Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.z - q.z) < 1e-9
 
-export function solidBodyGeometry(outlines: readonly Vec2[][], height: number): BufferGeometry {
+/** `lift`: the height it stands at, so its sides' v counts from the house's ground (SPEC v43 J2). */
+export function solidBodyGeometry(outlines: readonly Vec2[][], height: number, lift = 0): BufferGeometry {
   const position: number[] = []
   const normal: number[] = []
   const uv: number[] = []
@@ -59,10 +60,10 @@ export function solidBodyGeometry(outlines: readonly Vec2[][], height: number): 
         [p.x, height, p.z],
       ]
       const uvs: [number, number][] = [
-        [0, 0],
-        [length, 0],
-        [length, height],
-        [0, height],
+        [0, lift],
+        [length, lift],
+        [length, height + lift],
+        [0, height + lift],
       ]
       triangle([corners[0], corners[1], corners[2]], [uvs[0], uvs[1], uvs[2]], [nx, 0, nz])
       triangle([corners[0], corners[2], corners[3]], [uvs[0], uvs[2], uvs[3]], [nx, 0, nz])

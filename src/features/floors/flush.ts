@@ -3,13 +3,14 @@
 // wall's face, so a terrace or balcony meets the house's outer corner instead of stopping at the
 // wall's centre line, half a wall short. The saved points never change: only the mesh reads this.
 import { wallsOnLevel } from '../../core/levels'
+import { isHidden } from '../../core/lockFlags'
 import { faceToward, wallReach } from '../../core/wallFaces'
 import { pointInPolygon } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { offsetPolygon } from '../roofs/geometry'
 import { floorOutline, isCurvedFloor } from './floorOutline'
 import { freeEnds } from '../walls/freeEnds'
-import { grownAlong, restingWalls, SLAB_PROUD } from './slab'
+import { clearOfBeside, grownAlong, restingWalls, SLAB_PROUD, tallInto } from './slab'
 
 /** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6) */
 export const ON_WALL = 0.01
@@ -74,8 +75,8 @@ function alongAWall(walls: readonly Wall[], a: Vec2, b: Vec2): boolean {
 }
 
 /**
- * How far edge a→b is drawn out past its line: a wall's half thickness plus SLAB_PROUD (2 mm, so the floor's
- * side never shares a plane with the wall's face) when the edge carries on a straight wall's line from one of
+ * How far edge a→b is drawn out past its line: to the wall's face (v43 J3: exactly; v42 SLAB_PROUD past it) when the
+ * edge carries on a straight wall's line from one of
  * that wall's ends (touching it there and running away from it), else 0.
  * Never grown: an edge that lies along a wall for part of its length (it is hidden in that wall), and an end
  * that sits inside another wall's span (a partition meeting an outer wall in a T: no face is exposed there).
@@ -100,7 +101,7 @@ export function edgeGrowth(walls: readonly Wall[], a: Vec2, b: Vec2, outward?: V
       // At an L corner the exposed face is the one away from the other wall: growing towards that wall would
       // line the floor up with the inner face and leave a strip past the corner.
       if (outward && walls.some((w) => w !== wall && leavesTowards(w, end, outward))) continue
-      grow = Math.max(grow, (outward ? faceToward(wall, outward) : wallReach(wall)) + SLAB_PROUD)
+      grow = Math.max(grow, outward ? faceToward(wall, outward) : wallReach(wall))
     }
   }
   return grow
@@ -140,10 +141,68 @@ export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[])
  * v42 rule F2): on an upper level a floor that is not a platform then reaches the far face of the walls below it
  * wherever its edge runs along one, curved edges chord by chord.
  */
-export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'> & { height?: number }): Vec2[] {
+export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'> & { id?: Id; height?: number }): Vec2[] {
   const curved = isCurvedFloor(floor)
-  const own = curved ? [...floorOutline(floor)] : flushOutline(doc, floor.levelId, floor.nodes)
-  return overWallsBelow(doc, floor.levelId, floor.height ?? 0, own, curved ? straightEdges(floor) : undefined)
+  const own = ownOutline(doc, floor)
+  // Beside is read around its outline with its curves (the meshes' `nodes`), so both find the same floors.
+  return overWallsBelow(doc, floor.levelId, floor.height ?? 0, own, curved ? straightEdges(floor) : undefined, () => floorsBeside(doc, floor, curved ? own : floor.nodes))
+}
+
+/** A floor's outline before it reaches over the walls below: its curves sampled, or its edges flush to its level's walls. */
+function ownOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'>): Vec2[] {
+  return isCurvedFloor(floor) ? [...floorOutline(floor)] : flushOutline(doc, floor.levelId, floor.nodes)
+}
+
+/** how far around a floor's outline another floor's points (and bends) may lie and still be beside it, metres */
+const BESIDE = 1
+
+/** The other floors flat on the floor's level, drawn (not hidden in any way), whose box comes within BESIDE of `outline`'s. */
+function floorsNear(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { id?: Id; height?: number }, outline: readonly Vec2[]): FloorShape[] {
+  if ((floor.height ?? 0) > 0 || !outline.length) return []
+  const xs = outline.map((p) => p.x)
+  const zs = outline.map((p) => p.z)
+  const [x0, z0, x1, z1] = [Math.min(...xs) - BESIDE, Math.min(...zs) - BESIDE, Math.max(...xs) + BESIDE, Math.max(...zs) + BESIDE]
+  return floorBoxes(doc)
+    .filter(({ floor: other, box: [ox0, oz0, ox1, oz1] }) => {
+      if (other.id === floor.id || other.levelId !== floor.levelId || other.height > 0 || other.nodes.length < 3) return false
+      return ox0 <= x1 && ox1 >= x0 && oz0 <= z1 && oz1 >= z0 && !isHidden(doc, 'floor', other)
+    })
+    .map(({ floor: other }) => other)
+}
+
+const boxes = new WeakMap<HouseDoc['floors'], { floor: FloorShape; box: [number, number, number, number] }[]>()
+/**
+ * Each floor's points' box, grown by its largest bend (a curve bows out at most that far); once per house as it is. A
+ * house in the store is never changed in place (commit copies it); one that is, a floor added, removed or swapped in
+ * its floors since, has its boxes made again. A floor's points changed in place are not seen.
+ */
+function floorBoxes(doc: HouseDoc): { floor: FloorShape; box: [number, number, number, number] }[] {
+  let found = boxes.get(doc.floors)
+  const ids = Object.keys(doc.floors)
+  if (found && (found.length !== ids.length || found.some(({ floor }) => doc.floors[floor.id] !== floor))) found = undefined
+  if (!found) {
+    found = Object.values(doc.floors).map((floor) => {
+      const bend = Math.max(0, ...(floor.bulges ?? []).map(Math.abs))
+      const xs = floor.nodes.map((p) => p.x)
+      const zs = floor.nodes.map((p) => p.z)
+      return { floor, box: [Math.min(...xs) - bend, Math.min(...zs) - bend, Math.max(...xs) + bend, Math.max(...zs) + bend] }
+    })
+    boxes.set(doc.floors, found)
+  }
+  return found
+}
+
+/** v43 (SPEC v43 rule W4): the outlines, before they reach over the walls below, of the floors beside this one (floorsNear). */
+export function floorsBeside(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { id?: Id; height?: number }, outline: readonly Vec2[]): Vec2[][] {
+  return floorsNear(doc, floor, outline).map((other) => ownOutline(doc, other))
+}
+
+/**
+ * What floorsBeside reads, as a key: the floors beside this one, their points and bends. By content, not by object: every
+ * commit copies the whole house, so a floor nobody touched is a new object with the same key.
+ */
+export function besideKey(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { id?: Id; height?: number }, outline: readonly Vec2[]): string {
+  return JSON.stringify(floorsNear(doc, floor, outline).map((other) => [other.id, other.nodes, other.bulges ?? null]))
 }
 
 /** A floor's straight edges, node to node: those whose bulge is 0. */
@@ -155,12 +214,22 @@ export function straightEdges(floor: Pick<FloorShape, 'nodes' | 'bulges'>): [Vec
  * F2 alone: the outline carried out over the walls of the level below (restingWalls); a platform's stays as it is.
  * F2b: its edges also reach the faces of those walls' free ends (freeEnds). A curved floor's outline is its sampled
  * curve: only the pieces on its straight edges (`straight`) do, never the chords of a curve (as a flat roof's curved
- * edge does not). Left out, every piece is straight.
+ * edge does not). Left out, every piece is straight. v43 (W4): less what that growth covers of the floors `beside` it.
  */
-export function overWallsBelow(doc: HouseDoc, levelId: Id, height: number, outline: readonly Vec2[], straight?: readonly [Vec2, Vec2][]): Vec2[] {
+export function overWallsBelow(
+  doc: HouseDoc,
+  levelId: Id,
+  height: number,
+  outline: readonly Vec2[],
+  straight?: readonly [Vec2, Vec2][],
+  beside: () => readonly (readonly Vec2[])[] = () => [],
+): Vec2[] {
   if (height > 0 || outline.length < 3) return [...outline]
   const walls = restingWalls(doc, levelId)
-  return walls.length ? grownAlong(outline, walls, freeEnds(doc, walls), straight) : [...outline]
+  if (!walls.length) return [...outline]
+  const grown = grownAlong(outline, walls, freeEnds(doc, walls), straight, tallInto(doc, levelId))
+  // v43 (SPEC v43 rule W4): what a whole edge moved out would cover of another floor flat on the level stays that floor's.
+  return grown.length === outline.length && grown.every((p, i) => p.x === outline[i].x && p.z === outline[i].z) ? grown : clearOfBeside(outline, grown, beside())
 }
 
 /** Points just inside the outline beside each edge's midpoint (2 cm in), plus the centroid when it falls inside. */

@@ -8,13 +8,25 @@ import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { roomsFor } from '../walls/useRooms'
 import { floorOutline } from './floorOutline'
 import { drawnOutline, overlapsRoom } from './flush'
-import { roomWalls, slabOutline, tallInto } from './slab'
+import { glassRoom, roomWalls, slabOutline, tallInto } from './slab'
 
-/** The room slabs of a level as their outlines (slabOutline): none on the ground, which has no slab. */
+/** Per doc, each level's slab outlines: every solid railing, drawn floor and roof of the level asks on every change. */
+const slabsOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
+
+/**
+ * The room slabs of a level as their outlines (slabOutline): none on the ground, which has no slab. Worked out once per
+ * doc (a doc is not changed in place once asked, as `remembered` says); the rings are shared, not to be changed.
+ */
 export function levelSlabOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
   if (levelIndex(doc, levelId) < 1) return []
-  const tall = tallInto(doc, levelId)
-  return roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds)))
+  let levels = slabsOf.get(doc)
+  if (!levels) slabsOf.set(doc, (levels = new Map()))
+  let outlines = levels.get(levelId)
+  if (!outlines) {
+    const tall = tallInto(doc, levelId)
+    levels.set(levelId, (outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds), glassRoom(doc, levelId, room)))))
+  }
+  return outlines
 }
 
 /** True when a flat drawn floor covers part of a room of its level: a finish patch, standing over the room's floor. */

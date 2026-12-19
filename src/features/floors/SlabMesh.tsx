@@ -4,10 +4,11 @@ import { useMemo } from 'react'
 import { Matrix4 } from 'three'
 import { AUTO_FLOOR_Y } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import type { FloorFinish, Vec2, WallFinish } from '../../core/types'
+import type { FloorFinish, Id, Vec2, WallFinish } from '../../core/types'
+import { useLevelRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutGeometry } from '../shapes/cut/useCut'
-import { useSlabGeometry } from './floorGeometry'
+import { useFloorWallBodies, useOpenSlabGeometry, useSlabGeometry, useThroughWallBodies } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, slabEdgeFor } from './materials'
 
 type SlabMeshProps = Omit<ThreeElements['mesh'], 'geometry' | 'material'> & {
@@ -22,6 +23,8 @@ type SlabMeshProps = Omit<ThreeElements['mesh'], 'geometry' | 'material'> & {
   bottom?: number
   /** the level's floor, where the group holding the slab stands: cut shapes carve the slab there; left out, never cut */
   base?: number
+  /** v43 (SPEC v43 J3): the slab's level, whose walls standing on its floor its sides give way to there; left out, none */
+  levelId?: Id
 }
 
 const CHALK = DEFAULT_FINISH.wall()
@@ -29,17 +32,27 @@ const CHALK = DEFAULT_FINISH.wall()
 const EDGE = 1
 
 /** Measured from its level's floor, so it goes in a group at the level's base. */
-export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, base, ...mesh }: SlabMeshProps) {
+export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, base, levelId, ...mesh }: SlabMeshProps) {
   const geometry = useSlabGeometry(outline, holes, top, bottom)
-  // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
-  const laid = useMemo(() => uprightFaceUVs(geometry, EDGE), [geometry])
-  // A cut shape passing through it opens a hole (SPEC v14 rule 17); the slab is a closed solid as it is drawn.
-  const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}${bottom === undefined ? '' : `:${bottom}`}`
-  // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
-  const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
-  const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE, floor })
   // A glass floor's sides are glass too (SPEC v24 rule 3); it casts and takes no shadow, so the light goes through it.
   const glass = isGlassFloor(material)
+  // v43 (SPEC v43 J3): as drawn, open where its sides give way to the walls on the floor; cut shapes carve the closed one.
+  // Glass joins only glass (Q7): a glass slab keeps its sides, as the walls' rests keep theirs over it.
+  const bodies = useFloorWallBodies(glass ? undefined : levelId)
+  const through = useThroughWallBodies(glass ? undefined : levelId)
+  const open = useOpenSlabGeometry(outline, holes, bodies, top, bottom, through)
+  // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
+  // v43 (SPEC v43 J2): v counts from the house's ground (the slab's group stands at its level's base), u along the
+  // level's runs.
+  const lift = base ?? 0
+  const runs = useLevelRuns(levelId)
+  const laid = useMemo(() => uprightFaceUVs(geometry, EDGE, { lift, runs: runs.runs }), [geometry, lift, runs])
+  const laidOpen = useMemo(() => (open ? uprightFaceUVs(open, EDGE, { lift, runs: runs.runs }) : laid), [open, laid, lift, runs])
+  // A cut shape passing through it opens a hole (SPEC v14 rule 17); the slab is a closed solid as it is drawn.
+  const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}${bottom === undefined ? '' : `:${bottom}`}:${runs.key}`
+  // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
+  const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
+  const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE, floor, uncut: laidOpen })
   const faces = glass ? [floorMaterial(material), floorMaterial(material)] : [floorMaterial(material), slabEdgeFor(edge)]
   return (
     <mesh

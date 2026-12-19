@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadManifold, solidInfo } from '../../../core/csg'
 import type { Vec2 } from '../../../core/types'
 import type { Prism } from '../../walls/footprint'
-import { cleanOutline, closedPrism, outlineSolid, withoutGroup } from './solids'
+import { cleanOutline, closedPrism, joinGeometries, outlineSolid, withoutGroup } from './solids'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -81,5 +81,17 @@ describe('withoutGroup', () => {
       { start: 0, count: 3, materialIndex: 0 },
       { start: 3, count: 3, materialIndex: 0 },
     ])
+  })
+})
+
+describe('joinGeometries', () => {
+  it('keeps where the runs its parts were laid by start again (SPEC v43 J2, for the fit check)', () => {
+    const part = (x: number) => {
+      const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([x, 0, 0, x + 1, 0, 0, x, 1, 0], 3))
+      geometry.userData.runBreaks = [{ x, z: 0, n: { x: 0, z: 1 }, y: [0, 1] }]
+      return geometry
+    }
+    const joined = joinGeometries([part(0), new BufferGeometry().setAttribute('position', new Float32BufferAttribute([5, 0, 0, 6, 0, 0, 5, 1, 0], 3)), part(2)])
+    expect(joined.userData.runBreaks.map((b: { x: number }) => b.x)).toEqual([0, 2])
   })
 })

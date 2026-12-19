@@ -3,14 +3,18 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { AUTO_FLOOR_Y, FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { houseView } from '../../core/view'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import type { Room } from '../walls/rooms'
 import { holedFloorGeometry } from './ceilingGeometry'
 import { floorCuts, patchSlabs } from './fit'
-import { flushOutline, overlapsRoom, overWallsBelow } from './flush'
+import { besideKey, floorsBeside, flushOutline, overlapsRoom, overWallsBelow } from './flush'
 import { freeAtTop } from '../walls/joins'
-import { restingWalls, SLAB_PROUD, slabHoles, slabTriangles, stairHoles } from './slab'
+import { floorWallBodiesKey, throughWallBodiesKey } from './besideWalls'
+import { restingWalls, slabHoles, slabTriangles, stairHoles } from './slab'
 import { floorTriangles } from './triangulate'
+
+const NO_BODIES: Vec2[][] = []
 
 export function floorGeometry(nodes: readonly Vec2[], y: number): BufferGeometry {
   const { positions, uvs, indices } = floorTriangles(nodes, y)
@@ -40,10 +44,11 @@ export function useFloorGeometry(nodes: readonly Vec2[], y: number): BufferGeome
 
 /**
  * The height a flat drawn floor's top stands at (SPEC v11 rule 3). Over a room it keeps FLOOR_Y; a floor that
- * covers no room (a terrace) sits 2 mm under the room floor, so it has no lip at the door.
+ * covers no room (a terrace) stands level with the room floor, so it has no lip at the door. v43 (SPEC v43 J3): level,
+ * where v42 set it 2 mm under so the two tops never shared a plane; F3 cuts it where it lies over the level's slabs.
  */
 export function drawnFloorTop(rooms: readonly Room[], nodes: readonly Vec2[]): number {
-  return overlapsRoom(rooms, nodes) ? FLOOR_Y : AUTO_FLOOR_Y - SLAB_PROUD
+  return overlapsRoom(rooms, nodes) ? FLOOR_Y : AUTO_FLOOR_Y
 }
 
 /** The walls a flush outline depends on, as a string: the same walls give the same key. v42: the walls under it too (F2). */
@@ -71,17 +76,21 @@ function useKeyed<T>(key: string, make: () => T): T {
  * drawn out to the wall's face. The same coordinates and walls give the same array; it is recomputed only when
  * either changes.
  */
-export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false, height = 0, straight?: readonly [Vec2, Vec2][]): Vec2[] {
+export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false, height = 0, straight?: readonly [Vec2, Vec2][], id?: Id): Vec2[] {
   const walls = useHouse((s) => flushKey(s.doc, levelId))
+  // v43 (SPEC v43 rule W4): the floors beside it, which what it grows over the walls below leaves alone. Read from the house
+  // as shown (a repeat's copies included), as the walker reads drawnOutline.
+  const beside = useHouse((s) => besideKey(houseView(s.doc), { id, levelId, height }, nodes))
   // v19: a floor with a curved edge never flushes to its own level's walls (flush `drawnOutline`): its sampled curve is
   // drawn as it is. v42 (F2): either then reaches over the walls below. The walls the key covers are all the result
   // depends on, so the current doc is read when it is made.
   // Raised or not changes what is read (a raised floor never reaches over the walls below), so it is in the key too.
   // v42 (F2b): a curved floor's straight edges (`straight`) take free wall ends' faces; its curves' chords do not.
   const straightKey = curved && straight ? JSON.stringify(straight) : ''
-  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}`, () => {
+  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}#${beside}`, () => {
     const doc = useHouse.getState().doc
-    return overWallsBelow(doc, levelId, height, curved ? [...nodes] : flushOutline(doc, levelId, nodes), curved ? (straight ?? []) : undefined)
+    const own = curved ? [...nodes] : flushOutline(doc, levelId, nodes)
+    return overWallsBelow(doc, levelId, height, own, curved ? (straight ?? []) : undefined, () => floorsBeside(houseView(doc), { id, levelId, height }, nodes))
   })
 }
 
@@ -115,9 +124,12 @@ export function useHoledTop(outline: readonly Vec2[], holes: readonly Vec2[][], 
   return holed ?? plain
 }
 
-/** Groups: [0] the top, [1] the edge and underside. */
-function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number): BufferGeometry {
-  const { positions, uvs, groups } = slabTriangles(outline, holes, bottom, top)
+/** Groups: [0] the top, [1] the edge and underside. With `beside`, null when no side gives way to a wall there. */
+function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number): BufferGeometry
+function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number, beside: readonly Vec2[][], through: readonly Vec2[][]): BufferGeometry | null
+function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number, beside?: readonly Vec2[][], through: readonly Vec2[][] = []): BufferGeometry | null {
+  const { positions, uvs, groups, open } = slabTriangles(outline, holes, bottom, top, beside, through)
+  if (beside && !open) return null
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
@@ -139,6 +151,40 @@ export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[]
   }, [key, top, bottom])
   useEffect(() => () => geometry.dispose(), [geometry])
   return geometry
+}
+
+/**
+ * v43 (SPEC v43 J3): the same slab with its sides left out above the floor along the faces of these walls (`beside`,
+ * floorWallBodies); null while none gives way, when the closed one is drawn.
+ */
+export function useOpenSlabGeometry(
+  outline: readonly Vec2[],
+  holes: readonly Vec2[][],
+  beside: readonly Vec2[][],
+  top = AUTO_FLOOR_Y,
+  bottom = -SLAB_THICKNESS,
+  through: readonly Vec2[][] = NO_BODIES,
+): BufferGeometry | null {
+  const key = JSON.stringify([outline, holes])
+  const geometry = useMemo(() => {
+    if (!beside.length && !through.length) return null
+    const [ring, cut] = JSON.parse(key) as [Vec2[], Vec2[][]]
+    return slabGeometry(ring, cut, top, bottom, beside, through)
+  }, [key, top, bottom, beside, through])
+  useEffect(() => () => geometry?.dispose(), [geometry])
+  return geometry
+}
+
+/** v43 (SPEC v43 J3): floorWallBodies of this level (to `height`), the same array while they are the same; none when left out. */
+export function useFloorWallBodies(levelId?: Id, height?: number): Vec2[][] {
+  const key = useHouse((s) => (levelId === undefined ? '' : floorWallBodiesKey(s.doc, levelId, height)))
+  return useMemo(() => (key ? (JSON.parse(key) as Vec2[][]) : NO_BODIES), [key])
+}
+
+/** v43 (SPEC v43 J3): throughWallBodies of this level, the same array while they are the same; none when left out. */
+export function useThroughWallBodies(levelId?: Id): Vec2[][] {
+  const key = useHouse((s) => (levelId === undefined ? '' : throughWallBodiesKey(s.doc, levelId)))
+  return useMemo(() => (key ? (JSON.parse(key) as Vec2[][]) : NO_BODIES), [key])
 }
 
 /** The stair holes in this level's slabs, re-rendering the caller only when one of them changes. */

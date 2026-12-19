@@ -13,6 +13,8 @@ import { usePlanHanging, usePlanSectioned, useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
 import type { OpenEnd } from './footprint'
 import { openCornerEnds } from '../openings/corner'
+import { wallRestKey } from '../floors/besideWalls'
+import { RestPieces } from './RestPieces'
 import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
 import { HangingOutline } from './HangingOutline'
@@ -21,6 +23,7 @@ import { skinSide } from './thickness'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallDown, emitWallMove, emitWallUp } from './wallPointer'
 import { pickData } from '../../core/pick'
+import { useWallRuns } from '../finishes/levelRuns'
 import { useIsHidden } from '../../core/visibility'
 import { clickSlop, fromFinger } from '../../core/pointer'
 
@@ -62,6 +65,10 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
     return cutHeight >= full - 1e-6 ? JSON.stringify(raisedTop(s.doc, own)) : 'null'
   })
   const raised = useMemo(() => JSON.parse(raisedKey) as TopPoint[] | null, [raisedKey])
+  // v43 (SPEC v43 J3): where the level's slabs lie under the wall they fill the strip its rest would; '' keeps it whole.
+  const rest = useHouse((s) => wallRestKey(s.doc, wall.id))
+  // v43 (SPEC v43 J2): the runs its faces and its rest's take u from.
+  const runs = useWallRuns(wall)
   // v24 (SPEC H6): in Plan, a wall hanging over the active level is only a dashed outline (and a footprint Select picks).
   const hanging = usePlanHanging(wall.id)
 
@@ -123,10 +130,14 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
         raised={raised}
         open={open}
         outside={outside}
+        runs={runs}
       />
-      {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
-          Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}
-      {base > 0 && bottom === 0 && bands.length > 0 && (
+      {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it. v43 (SPEC
+          v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. */}
+      {base > 0 && bottom === 0 && bands.length > 0 && rest !== '' && rest !== '[]' && (
+        <RestPieces pieces={rest} floor={base} raycast={active || picking ? Mesh.prototype.raycast : noRaycast} runs={runs} />
+      )}
+      {base > 0 && bottom === 0 && bands.length > 0 && rest === '' && (
         <group position-y={-SLAB_THICKNESS}>
           <WallBody
             wall={wall}
@@ -137,6 +148,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
             shadows
             raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
             cutY={base - SLAB_THICKNESS}
+            runs={runs}
           />
         </group>
       )}
