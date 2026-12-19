@@ -53,10 +53,13 @@ export const SEAM = {
   /** the plan grid faces are bucketed on */
   CELL: 1,
   /**
-   * v43 (rule f): the tightest curve read as leaving a face, metres of radius. A gap `g` where the same two parts also
-   * touch within √(2·g·BEND) of it is a curve (or a slight turn) leaving the other face, not a step standing off it.
+   * v43 (rule f): the tightest curve read as leaving a face, metres of radius. Between two parts one of which is curved,
+   * a gap `g` whose faces are turned from each other, where the two touch within √(2·g·BEND) of it in plan, is the curve
+   * leaving the other face, not a step standing off it (see fitSeams).
    */
   BEND: 5,
+  /** v43 (rule f): a part is curved where it has upright faces turned from each other by more than nothing and this little */
+  CURVE: Math.cos((10 * Math.PI) / 180),
 } as const
 
 type V3 = [number, number, number]
@@ -277,7 +280,11 @@ function patternOff(a: Tri, b: Tri, x: V3): number {
  * shared planes, not a seam; a top's edge over another's a few millimetres up is a step (proud), up to STEP. Each pair
  * of parts is reported once per kind, at its worst.
  */
+/** v43 (rule f): the last fitSeams call's offsets read as a curve leaving a face, with where the two touch (to check by hand) */
+export const curvesLeaving: (FitSeam & { touch: { x: number; y: number; z: number }; apart: number; turn: number })[] = []
+
 export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): FitSeam[] {
+  curvesLeaving.length = 0
   const tris = trianglesOf(faces, walls)
   // Each triangle in every cell its box (out by PROUD) covers; a pair is compared once, in the first cell both are in
   // (no set of pairs seen: a large house has tens of millions).
@@ -301,6 +308,7 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
     if (!seen || by > seen.by) worst.set(key, { kind, top: a.flat, a: faces[one.face].key, b: faces[other.face].key, by, at: { x: at[0], y: at[1], z: at[2] } })
   }
   // v43 (rule f): offsets are weighed once every pair is seen, against where the same two parts touch.
+  const curved = curvedPlanes(tris)
   const pairOf = (a: Tri, b: Tri) => (a.part <= b.part ? `${a.part}|${b.part}` : `${b.part}|${a.part}`)
   const touches = new Map<string, V3[]>()
   const offsets: { a: Tri; b: Tri; by: number; at: V3 }[] = []
@@ -361,12 +369,56 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
             }
         }
       }
-  // An offset is a step only where the two parts stand apart all along: where they touch close enough by (a curved
-  // wall leaving a straight floor edge, the two touching where it leaves), the gap is the curve turning away.
+  // An offset between a curved part and another is the curve leaving the other's face, not a step standing off it, where
+  // the two touch close enough by (within the reach of a BEND curve) and their faces are turned from each other enough to
+  // have opened the gap since (a wedge from the touch: turn × distance = gap; a curve: twice that; a step: none). The
+  // touch is where an edge of one lies on the other (sampled, as `touching`), or a corner of one lies in the other's
+  // plane: a curved wall's face tangent to a floor's edge where the edge's face starts inside the wall.
+  const cornersOf = new Map<number, V3[]>()
+  for (const tri of tris) {
+    if (tri.flat) continue
+    const list = cornersOf.get(tri.part)
+    if (list) list.push(...tri.p)
+    else cornersOf.set(tri.part, [...tri.p])
+  }
   for (const { a, b, by, at } of offsets) {
-    const reach = 2 * by * SEAM.BEND
-    const near = touches.get(pairOf(a, b))?.some((q) => (q[0] - at[0]) ** 2 + (q[1] - at[1]) ** 2 + (q[2] - at[2]) ** 2 <= reach)
-    if (!near) report('proud', a, b, by, at)
+    if (!curved.has(a) && !curved.has(b)) {
+      report('proud', a, b, by, at)
+      continue
+    }
+    const reach = Math.sqrt(2 * by * SEAM.BEND)
+    const turn = Math.abs(a.n[0] * b.n[2] - a.n[2] * b.n[0])
+    const opens = (q: V3) => {
+      const apart = Math.hypot(q[0] - at[0], q[2] - at[2])
+      return apart <= reach && turn * apart >= by / 2
+    }
+    const lying = (part: number, on: Tri) => (cornersOf.get(part) ?? []).filter((q) => Math.abs(dot(on.n, q) - on.d) < SEAM.FLICKER)
+    const touch = touches.get(pairOf(a, b))?.find(opens) ?? lying(b.part, a).find(opens) ?? lying(a.part, b).find(opens)
+    if (!touch) report('proud', a, b, by, at)
+    else
+      curvesLeaving.push({
+        kind: 'proud',
+        top: a.flat,
+        a: faces[a.face].key,
+        b: faces[b.face].key,
+        by,
+        at: { x: at[0], y: at[1], z: at[2] },
+        touch: { x: touch[0], y: touch[1], z: touch[2] },
+        apart: Math.hypot(touch[0] - at[0], touch[2] - at[2]),
+        turn: (Math.asin(Math.min(1, turn)) * 180) / Math.PI,
+      })
   }
   return [...worst.values()]
+}
+
+/** v43 (rule f): the upright triangles of curved parts, those with another upright face turned from theirs by under 10°. */
+function curvedPlanes(tris: readonly Tri[]): Set<Tri> {
+  const normals = new Map<number, V3[]>()
+  for (const tri of tris) {
+    if (tri.flat) continue
+    const list = normals.get(tri.part) ?? []
+    if (!list.some((n) => dot(n, tri.n) > 1 - 1e-9)) list.push(tri.n)
+    normals.set(tri.part, list)
+  }
+  return new Set(tris.filter((tri) => !tri.flat && normals.get(tri.part)!.some((n) => dot(n, tri.n) >= SEAM.CURVE && dot(n, tri.n) <= 1 - 1e-9)))
 }

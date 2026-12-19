@@ -8,8 +8,10 @@ import { distance, isSimplePolygon, pointAlong, pointInPolygon, signedArea } fro
 import { levelBase, levelIndex, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { roomFinishFor } from '../rooms/roomFinish'
 import { reachesAbove } from '../stairs/landing'
 import { polyline } from '../walls/arc'
+import type { Room } from '../walls/rooms'
 import { freeEndReach, type FreeEnd } from '../walls/freeEnds'
 import { roomsFor } from '../walls/useRooms'
 import { floorOutline } from './floorOutline'
@@ -207,10 +209,10 @@ const tidyRing = (polygon: readonly Vec2[]) => polygon.filter((p, i) => distance
  * A room pushed out to the outer face of the walls around it, mitred at its corners. Along a tall
  * wall rising through the level (`tall`) it stops a hair inside that wall's inner face instead, so
  * the tall wall stands whole, its windows uncut; an edge only partly along one steps where it ends.
- * `proud`: how far past the walls' faces (v43 J3: none, but SLAB_PROUD for a glass room's slab, whose walls keep their
- * rest inside it, glass joining only glass, so the rest's face never lies in the glass's side).
+ * A glass room's slab (`glass`) stands SLAB_PROUD past the walls' faces instead, as every slab did in v42 (SPEC v43 J3
+ * f): its walls keep their rest inside it, glass joining only glass, and the rest's face must not lie in the glass's side.
  */
-export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = [], walls: readonly Wall[] = [], proud = 0): Vec2[] {
+export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = [], walls: readonly Wall[] = [], glass = false): Vec2[] {
   const { ring, along } = splitAlong(tidyRing(polygon), tall)
   const normals = outwardNormals(ring)
   const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
@@ -219,7 +221,7 @@ export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = []
     const n = normals[i]
     if (along[i]) return SLAB_PROUD - faceAlong(tall, ...edge(i), { x: -n.x, z: -n.z })
     const face = faceAlong(walls, ...edge(i), n)
-    return face > 1e-9 ? face + proud : face
+    return face > 1e-9 && glass ? face + SLAB_PROUD : face
   })
 }
 
@@ -398,6 +400,11 @@ export const roomWalls = (doc: HouseDoc, ids: readonly Id[]): Wall[] => ids.flat
 /** The walls rising into this level from below, which its slabs stop short of. */
 export const tallInto = (doc: HouseDoc, levelId: Id): Wall[] => wallsOnLevel(doc, levelId).filter((wall) => wall.levelId !== levelId)
 
+/** v43 (SPEC v43 J3 f): a room whose floor is glass, whose slab slabOutline stands a hair past its walls' faces */
+export function glassRoom(doc: HouseDoc, levelId: Id, room: Room): boolean {
+  return roomFinishFor(doc, levelId, room)?.floor.kind === 'glass'
+}
+
 /**
  * True when this level's floor slab is solid at `p`: inside a room's slab outline (which reaches
  * the outer wall faces, so a wall's centre line under the room counts), and in no stair hole and
@@ -413,7 +420,7 @@ export function slabTest(doc: HouseDoc, levelId: Id): (p: Vec2) => boolean {
   if (levelIndex(doc, levelId) < 1) return () => false
   const holes = slabHoles(doc, levelId)
   const tall = tallInto(doc, levelId)
-  const outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds)))
+  const outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds), glassRoom(doc, levelId, room)))
   return (p) => !holes.some((hole) => pointInPolygon(p, hole)) && outlines.some((outline) => pointInPolygon(p, outline))
 }
 

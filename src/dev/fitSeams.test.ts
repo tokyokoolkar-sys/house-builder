@@ -191,27 +191,46 @@ describe('seams of a part drawn in several paints (v43 J1)', () => {
 })
 
 describe('a curve leaving a straight face (v43 rule f)', () => {
-  // A curved wall below, its outer face 1.075 m round (7, 3), drawn in 3° chords from straight west round to the
-  // south-west; a floor's edge over it runs straight on along x = 5.925, the curve's tangent where it ends.
-  const C = { x: 7, z: 3 }
-  const arcAt = (deg: number, r = 1.075) => [C.x + r * Math.cos((deg * Math.PI) / 180), C.z + r * Math.sin((deg * Math.PI) / 180)]
-  const chords = Array.from({ length: 10 }, (_, k) => {
-    const [from, to] = [-150 - 3 * k, -147 - 3 * k]
-    const [x0, z0] = arcAt(from - 3 >= -180 ? from - 3 : from)
-    const [x1, z1] = arcAt(to - 3)
-    return quad('wall:c', 'paint', [x0, z0, x1, z1], [0, 3])
-  })
-  const last = quad('wall:c', 'paint', [...arcAt(-177), ...arcAt(-180)] as number[], [0, 3])
-  const edge = (x: number) => quad('floor:f', 'paint', [x, -2, x, 9], [3, 3.2])
+  // A curve's 3° chords round `centre`, radius `r`, from `from`° to `to`°, as one part; y from y0 to y1. Going round
+  // clockwise on the plan (`from` above `to`), they face out from the centre.
+  const arc = (key: string, centre: number[], r: number, from: number, to: number, [y0, y1]: number[], out: (k: number) => number = () => 0) =>
+    Array.from({ length: Math.round(Math.abs(to - from) / 3) }, (_, k) => {
+      const step = Math.sign(to - from) * 3
+      const at = (deg: number, extra: number) => [centre[0] + (r + extra) * Math.cos((deg * Math.PI) / 180), centre[1] + (r + extra) * Math.sin((deg * Math.PI) / 180)]
+      // A chord pushed `out(k)` along its own normal stays parallel to the chord it was.
+      const lift = out(k) / Math.cos(((step / 2) * Math.PI) / 180)
+      return quad(key, 'paint', [...at(from + k * step, lift), ...at(from + (k + 1) * step, lift)], [y0, y1])
+    })
+  const edge = (x: number, z0: number, z1: number) => quad('floor:f', 'paint', [x, z0, x, z1], [3, 3.2])
+  const offsets = (faces: FitFace[]) => fitSeams(faces, []).filter((s) => s.kind === 'proud')
 
-  it('finds no step where the curve leaves the edge it touches', () => {
-    expect(fitSeams([...chords, last, edge(5.925)], []).filter((s) => s.kind === 'proud')).toEqual([])
+  it('finds no step where a curved wall below leaves the straight floor edge it touches', () => {
+    // Its outer face 1.075 m round (7, 3), from straight west round to the south-west; the edge runs on along x = 5.925.
+    expect(offsets([...arc('wall:c', [7, 3], 1.075, 210, 180, [0, 3]), edge(5.925, -2, 9)])).toEqual([])
+  })
+
+  it('finds none where a tall curved wall leaves a floor edge that starts 5 cm past the touch, inside the wall', () => {
+    // A tall curved wall on one of the user's houses: its face tangent to x = 11.075 at z = -4, curving in; the edge's face from z = -3.9477.
+    expect(offsets([...arc('wall:c', [10, -4], 1.075, 90, 0, [0, 6.2]), edge(11.075, 9, -3.9477)])).toEqual([])
   })
 
   it('still finds an edge standing 2 mm off the curve all along', () => {
-    const proud = fitSeams([...chords, last, edge(5.923)], []).filter((s) => s.kind === 'proud')
+    const proud = offsets([...arc('wall:c', [7, 3], 1.075, 210, 180, [0, 3]), edge(5.923, -2, 9)])
     expect(proud).toEqual([expect.objectContaining({ a: 'wall:c', b: 'floor:f' })])
     expect(proud[0].by).toBeGreaterThanOrEqual(0.002 - 1e-6)
+  })
+
+  it('still finds a jog: a curved edge flush on the curve below, one chord of it standing 3 mm out, parallel', () => {
+    const wall = arc('wall:c', [7, 3], 1.075, 240, 180, [0, 3])
+    const floor = arc('floor:f', [7, 3], 1.075, 240, 180, [3, 3.2], (k) => (k === 13 ? 0.003 : 0))
+    expect(offsets([...wall, ...floor])).toEqual([expect.objectContaining({ a: 'wall:c', b: 'floor:f', by: expect.closeTo(0.003, 4) })])
+  })
+
+  it('still finds a straight railing turned a degree off the straight wall it meets (neither part curved)', () => {
+    const wall = quad('wall:w', 'paint', [0, 0, 0, 2], [0, 3])
+    const turn = (1 * Math.PI) / 180
+    const railing = quad('railing:r', 'paint', [0, 0, 0.3 * Math.sin(turn), 0.3 * Math.cos(turn)], [0.5, 1.5])
+    expect(offsets([wall, railing])).toEqual([expect.objectContaining({ a: 'wall:w', b: 'railing:r' })])
   })
 })
 

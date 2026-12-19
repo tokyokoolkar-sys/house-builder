@@ -13,7 +13,7 @@ import { wallSides } from '../../core/wallFaces'
 import { drawnOutline } from '../../features/floors/flush'
 import { pitsOf } from '../../features/floors/groundPits'
 import { lotSquare } from '../../core/lot'
-import { roomWalls, slabHoles, slabOutline, stairHoles, tallInto } from '../../features/floors/slab'
+import { glassRoom, roomWalls, slabHoles, slabOutline, stairHoles, tallInto } from '../../features/floors/slab'
 import { instancedCopies } from '../../features/repeat/expand'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from '../../features/stairs/stairGeometry'
@@ -104,7 +104,7 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
     const tall = tallInto(view, level.id)
     for (const room of roomsFor(view, level.id)) {
       const rule: CutRule = { kind: 'slab', floor: base, top: base + AUTO_FLOOR_Y }
-      out.push(...cut(slabOutline(room.polygon, tall, roomWalls(view, room.wallIds)), base - SLAB_THICKNESS, base, holes, rule))
+      out.push(...cut(slabOutline(room.polygon, tall, roomWalls(view, room.wallIds), glassRoom(view, level.id, room)), base - SLAB_THICKNESS, base, holes, rule))
     }
   }
   return out

@@ -22,7 +22,7 @@ import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
 import { roomFloorHeights } from './platformGeometry'
 import { roomSlabCuts } from './fit'
-import { slabOutline, tallInto } from './slab'
+import { glassRoom, slabOutline, tallInto } from './slab'
 import { SlabMesh } from './SlabMesh'
 import { pickData } from '../../core/pick'
 import { clickSlop } from '../../core/pointer'
@@ -192,11 +192,20 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
   const heights = useNestedHeights(rooms)
   const tall = useHouse(useShallow((s) => tallInto(s.doc, levelId)))
   const allWalls = useHouse((s) => s.doc.walls)
+  const glass = useHouse(useShallow((s) => rooms.map((room) => glassRoom(s.doc, levelId, room))))
   // v42 (SPEC v42 rule F3): each room's slab less where its neighbours' stand, so no two lie over one strip.
   const slabs = useMemo(() => {
-    const outlines = rooms.map((room) => ({ polygon: room.polygon, slab: slabOutline(room.polygon, tall, room.wallIds.flatMap((id) => (allWalls[id] ? [allWalls[id]] : []))) }))
+    const outlines = rooms.map((room, i) => ({
+      polygon: room.polygon,
+      slab: slabOutline(
+        room.polygon,
+        tall,
+        room.wallIds.flatMap((id) => (allWalls[id] ? [allWalls[id]] : [])),
+        glass[i],
+      ),
+    }))
     return outlines.map((own, i) => ({ outline: own.slab, holes: [...holes, ...roomSlabCuts(outlines, i)] }))
-  }, [rooms, tall, allWalls, holes])
+  }, [rooms, tall, allWalls, holes, glass])
   if (relation === 'above') return null
   return (
     <group position-y={base} userData={pickData({ room: { levelId } })}>

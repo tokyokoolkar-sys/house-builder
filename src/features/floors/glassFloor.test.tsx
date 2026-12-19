@@ -222,3 +222,21 @@ describe('a glass floor over a void (SPEC v24 rules 4 and 6)', () => {
     expect(heightAt(walkWorld(bare), 0, 0, Infinity)).toBeCloseTo(0, 6)
   })
 })
+
+describe('a glass room upstairs (SPEC v43 J3 f)', () => {
+  /** The level above's square room, its floor finished as given. */
+  const finished = (kind: FloorShape['finish']['kind']) => {
+    const doc = twoStoreys()
+    doc.rooms.r = { id: 'r', levelId: 'l1', at: { x: 0, z: 0 }, floor: DEFAULT_FINISH.floor(kind), ceiling: { kind: 'paint', color: 'white' } } as never
+    return doc
+  }
+  const reach = (material: unknown) => Math.max(...rig.find(isMesh).filter((m) => materialsOf(m).includes(material as never)).map((m) => worldBox(m).max.x))
+
+  it('has its slab stand 2 mm past the walls’ outer faces, where another room’s slab is flush with them', async () => {
+    await open('l1', finished('glass'))
+    expect(reach(glassMaterial)).toBeCloseTo(4.077, 6)
+    await rig.unmount()
+    await open('l1', finished('oak'))
+    expect(reach(oakMaterial)).toBeCloseTo(4.075, 6)
+  })
+})

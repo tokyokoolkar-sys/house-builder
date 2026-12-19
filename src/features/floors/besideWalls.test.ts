@@ -1,11 +1,13 @@
 // v43 (SPEC v43 J3): a slab's side gives way above the level's floor to the faces of the walls standing there, and a
 // wall's rest gives way to the slab under it.
+import polygonClipping from 'polygon-clipping'
 import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import type { HouseDoc, Vec2 } from '../../core/types'
+import { roomsFor } from '../walls/useRooms'
 import { addWall, at, house, rect } from '../voids/testDocs'
 import { besideStretches, coveredRests, floorWallBodies, throughWallBodies, wallRests } from './besideWalls'
-import { levelSlabOutlines } from './fit'
+import { levelSlabOutlines, roomSlabCuts } from './fit'
 import { slabTriangles } from './slab'
 
 const BOTTOM = -0.2
@@ -193,6 +195,23 @@ describe('a wall’s rest', () => {
     expect(Math.min(...xs)).toBeCloseTo(3.075, 6)
     // On an ordinary level the walls below stop under the slab.
     expect(throughWallBodies(house(), 'l1')).toEqual([])
+  })
+
+  it('leaves a glass room and its neighbour sharing no strip of slab, whichever comes first', () => {
+    for (const glassAt of [at(-1.5, 0), at(1.5, 0)]) {
+      const doc = addWall(house(), 'mid', 'l1', at(0, -2), at(0, 2))
+      doc.rooms.g = { id: 'g', levelId: 'l1', at: glassAt, floor: { kind: 'glass', color: 'clear' }, ceiling: { kind: 'paint', color: 'white' } } as never
+      const rooms = roomsFor(doc, 'l1')
+      expect(rooms).toHaveLength(2)
+      const outlines = rooms.map((room, i) => ({ polygon: room.polygon, slab: levelSlabOutlines(doc, 'l1')[i] }))
+      const ring = (points: readonly Vec2[]) => [points.map((p) => [p.x, p.z] as [number, number])]
+      const [one, other] = outlines.map((own, i) => polygonClipping.difference(ring(own.slab), ...roomSlabCuts(outlines, i).map(ring)))
+      const area = (shape: [number, number][][][]) => shape.reduce((sum, [outer, ...holes]) => sum + [outer, ...holes].reduce((s, r, k) => s + (k ? -1 : 1) * Math.abs(r.reduce((a, [x, z], j) => a + x * r[(j + 1) % r.length][1] - r[(j + 1) % r.length][0] * z, 0) / 2), 0), 0)
+      expect(area(polygonClipping.intersection(one, other))).toBeLessThan(1e-9)
+      // Between them they still cover the whole, nothing lost at the shared wall, and the glass's 2 mm past the outer faces
+      // of its half: its end (4.154 m with the corners) and its two sides (to the shared wall's far face and 2 mm on).
+      expect(area(polygonClipping.union(one, other))).toBeCloseTo(6.15 * 4.15 + 0.002 * (4.154 + 2 * 3.152), 6)
+    }
   })
 
   it('stays whole over a glass room, whose slab stands 2 mm past the walls’ faces so the rest never lies in its side', () => {
