@@ -43,6 +43,22 @@ describe('uprightFaceUVs', () => {
     expect(Array.from(uprightFaceUVs(bare).getAttribute('uv').array)).toEqual(Array.from(once))
   })
 
+  it('counts v from the house’s ground: lifted by the height its mesh is placed at (SPEC v43 J2)', () => {
+    const uv = uprightFaceUVs(geometry(), undefined, { lift: 2.8 }).getAttribute('uv')
+    expect([0, 1, 2].map((i) => uv.getY(i))).toEqual([2.8, 2.8, 4.8].map((v) => Math.fround(v)))
+  })
+
+  it('lays every group of the material, not only the first (a cut roof has one per piece)', () => {
+    const built = geometry()
+    built.addGroup(0, 3, 1)
+    built.addGroup(3, 3, 1)
+    built.addGroup(6, 3, 0)
+    const uv = uprightFaceUVs(built, 1).getAttribute('uv')
+    expect(uv.getY(2)).toBe(2)
+    expect(uv.getY(5)).toBe(2)
+    expect(uv.getY(6)).toBe(0.5)
+  })
+
   it('works on one material group only', () => {
     const built = geometry()
     built.addGroup(0, 3, 0)
@@ -107,6 +123,14 @@ describe('a flat roof’s edge (SPEC v19 rule 3)', () => {
     const us = plan.map((p) => p.u)
     expect(length).toBeGreaterThan(4)
     expect(Math.abs(Math.max(...us) - Math.min(...us) - length) / length).toBeLessThan(0.01)
+  })
+
+  it('counts its edge’s v from the house’s ground (SPEC v43 J2)', () => {
+    const geometry = flatRoofGeometry([{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 3 }], { top: 5.6 })
+    const group = geometry.groups.find((g) => g.materialIndex === SLAB_TRIM)!
+    const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
+    for (let i = group.start; i < group.start + group.count; i++) expect(uv.getY(i)).toBeCloseTo(position.getY(i), 6)
+    expect(position.getY(group.start)).toBeGreaterThan(5)
   })
 
   it('keeps u continuous round the outline, its sides one after another', () => {

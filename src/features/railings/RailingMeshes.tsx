@@ -69,7 +69,7 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
 
 /** v42 (SPEC v42 rules R2-R5): a solid railing's body, fitted to the house, as one mesh. */
 function SolidBody({ outlines, height, base, material, pickable, railingId }: { outlines: Vec2[][]; height: number; base: number; material: MeshStandardMaterial; pickable: boolean; railingId: string }) {
-  const geometry = useMemo(() => solidBodyGeometry(outlines, height), [outlines, height])
+  const geometry = useMemo(() => solidBodyGeometry(outlines, height, base), [outlines, height, base])
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   const userData = useMemo(() => (pickable ? pickData({ selection: { kind: 'railing', id: railingId }, part: 'body' }) : undefined), [pickable, railingId])
   return (

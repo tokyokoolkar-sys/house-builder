@@ -156,6 +156,11 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
   // Rotating by -90° about x maps the extrusion's depth onto world height.
   geometry.rotateX(-Math.PI / 2)
   geometry.translate(0, top + baseOffset, 0)
+  // v43 (SPEC v43 J2): the edge's v up from the house's ground, as every upright face's.
+  const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
+  for (const { start, count, materialIndex } of geometry.groups)
+    if (materialIndex === SLAB_TRIM) for (let i = start; i < start + count; i++) uv.setY(i, position.getY(i))
+  uv.needsUpdate = true
   return geometry
 }
 

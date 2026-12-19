@@ -132,8 +132,8 @@ const finishOf = (wall: Wall, outside: Side | undefined, color: string): WallFin
 }
 
 /** The prisms' surfaces with each part under its mark. */
-const markedSurfaces = (prisms: readonly Prism[], wall: Wall, outside: Side | undefined) =>
-  prismSurfaces(prisms, marked(wall), outside && markedSkin(wall, outside))
+const markedSurfaces = (prisms: readonly Prism[], wall: Wall, outside: Side | undefined, lift = 0) =>
+  prismSurfaces(prisms, marked(wall), outside && markedSkin(wall, outside), lift)
 
 /** The surfaces as one geometry, each a group whose material index `groupOf` gives. */
 function surfaceGeometry(surfaces: readonly Surface[], groupOf: (surface: Surface) => number): BufferGeometry {
@@ -167,8 +167,8 @@ interface Groups {
 function CutPrism({ wall, outside, prism, y, groups, mesh }: { wall: Wall; outside?: Side; prism: Prism; y: number; groups: Groups; mesh: PrismMesh }) {
   const { marks, names } = groups
   const piece = useMemo(
-    () => surfaceGeometry(markedSurfaces([closedPrism(prism)], wall, outside), (surface) => marks.indexOf(surface.finish.color)),
-    [prism, wall, outside, marks],
+    () => surfaceGeometry(markedSurfaces([closedPrism(prism)], wall, outside, y), (surface) => marks.indexOf(surface.finish.color)),
+    [prism, wall, outside, marks, y],
   )
   useEffect(() => () => piece.dispose(), [piece])
   const key = `wall:${wall.id}:prism:${JSON.stringify(prism)}:${JSON.stringify(piece.groups)}`
@@ -190,8 +190,9 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
   const carved = useCutPrisms(prisms, cutY)
   const geometry = useMemo(() => {
     const kept = carved.size ? prisms.filter((prism) => !carved.has(prism)) : prisms
-    return surfaceGeometry(markedSurfaces(kept, wall, outside), (surface) => marks.indexOf(surface.finish.color))
-  }, [prisms, carved, wall, outside, marks])
+    // v43 (SPEC v43 J2): v counts from the house's ground; the wall stands at cutY.
+    return surfaceGeometry(markedSurfaces(kept, wall, outside, cutY ?? 0), (surface) => marks.indexOf(surface.finish.color))
+  }, [prisms, carved, wall, outside, marks, cutY])
   useEffect(() => () => geometry.dispose(), [geometry])
   const mesh: PrismMesh = { material: finishes.map(materialFor), userData: parts ? pickData({ parts: names }) : undefined, shadows, raycast }
 
@@ -221,15 +222,16 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
  * A box of the wall with its texture laid in metres: on its two faces along the wall from its a end and up from its
  * floor; v42, on its ends across the wall and up, on its top and bottom along the wall and across it.
  */
-function boxGeometry({ from, to, bottom, top }: WallBox, thickness: number): BoxGeometry {
+function boxGeometry({ from, to, bottom, top }: WallBox, thickness: number, lift: number): BoxGeometry {
   const geometry = new BoxGeometry(to - from, top - bottom, thickness)
   const position = geometry.getAttribute('position')
   const normal = geometry.getAttribute('normal')
   const uv = geometry.getAttribute('uv')
   for (let i = 0; i < uv.count; i++) {
     const [along, up, across] = [(from + to) / 2 + position.getX(i), (bottom + top) / 2 + position.getY(i), position.getZ(i)]
-    if (Math.abs(normal.getZ(i)) > 0.5) uv.setXY(i, along, up)
-    else if (Math.abs(normal.getX(i)) > 0.5) uv.setXY(i, across, up)
+    // v43 (SPEC v43 J2): v up from the house's ground, the wall standing `lift` up.
+    if (Math.abs(normal.getZ(i)) > 0.5) uv.setXY(i, along, up + lift)
+    else if (Math.abs(normal.getX(i)) > 0.5) uv.setXY(i, across, up + lift)
     else uv.setXY(i, along, across)
   }
   return geometry
@@ -272,7 +274,8 @@ function WallBoxMesh({ wall, box, finish, skin, material, names, shadows, raycas
   if (section) materials[BOX_TOP_FACE] = SECTION_MATERIAL
   // v12: a body off its line. The left side is the box's -z face, so an offset towards the left is -z.
   const across = -(wall.offset ?? 0)
-  const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }, thickness), [from, to, bottom, top, thickness])
+  const lift = cutY ?? 0
+  const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }, thickness, lift), [from, to, bottom, top, thickness, lift])
   useEffect(() => () => geometry.dispose(), [geometry])
   // Where the mesh stands in the house, as the groups below place it: at the wall's a end, turned along it.
   const world = new Matrix4()

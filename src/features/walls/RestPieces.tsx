@@ -29,8 +29,9 @@ export function RestPieces({ pieces, floor, raycast }: RestPiecesProps) {
     const built = new BufferGeometry()
     built.setAttribute('position', new BufferAttribute(Float32Array.from(corners), 3))
     built.computeVertexNormals()
-    return uprightFaceUVs(built)
-  }, [pieces])
+    // v43 (SPEC v43 J2): v counts from the house's ground; the pieces stand on the wall's floor.
+    return uprightFaceUVs(built, undefined, { lift: floor })
+  }, [pieces, floor])
   useEffect(() => () => geometry.dispose(), [geometry])
   const shown = useCutGeometry(`rest:${pieces}`, geometry, new Matrix4().makeTranslation(0, floor, 0))
   return <mesh geometry={shown} material={wallMaterial(DEFAULT_FINISH.wall())} castShadow receiveShadow raycast={raycast} />

@@ -41,8 +41,10 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, 
   const through = useThroughWallBodies(glass ? undefined : levelId)
   const open = useOpenSlabGeometry(outline, holes, bodies, top, bottom, through)
   // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
-  const laid = useMemo(() => uprightFaceUVs(geometry, EDGE), [geometry])
-  const laidOpen = useMemo(() => (open ? uprightFaceUVs(open, EDGE) : laid), [open, laid])
+  // v43 (SPEC v43 J2): v counts from the house's ground; the slab's group stands at its level's base.
+  const lift = base ?? 0
+  const laid = useMemo(() => uprightFaceUVs(geometry, EDGE, { lift }), [geometry, lift])
+  const laidOpen = useMemo(() => (open ? uprightFaceUVs(open, EDGE, { lift }) : laid), [open, laid, lift])
   // A cut shape passing through it opens a hole (SPEC v14 rule 17); the slab is a closed solid as it is drawn.
   const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}${bottom === undefined ? '' : `:${bottom}`}`
   // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.

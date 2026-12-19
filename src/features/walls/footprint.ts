@@ -332,7 +332,7 @@ export interface Surface {
  * within the band; v42: the ends and top what `skin` gives (SPEC v42 P1), chalk without one, as every other face (a
  * jamb). Pieces are cut at the band's top (see bandSplits), so no prism spans two finishes.
  */
-export function prismSurfaces(prisms: readonly Prism[], wall: Wall, skin?: WallSkin): Surface[] {
+export function prismSurfaces(prisms: readonly Prism[], wall: Wall, skin?: WallSkin, lift = 0): Surface[] {
   const surfaces = new Map<string, Surface>()
   const chalk = DEFAULT_FINISH.wall()
   // v19: on a curved wall `s` is metres along its middle line; a face's own metres are as many radians at its own
@@ -357,9 +357,10 @@ export function prismSurfaces(prisms: readonly Prism[], wall: Wall, skin?: WallS
     const run = face === 'end' ? acrossFace(points) : null
     for (const [x, y, z, s] of points) {
       surface.positions.push(x, y, z)
-      if (run) surface.uvs.push(x * run.x + z * run.z, y)
+      // v43 (SPEC v43 J2): v up from the house's ground, the wall standing `lift` up.
+      if (run) surface.uvs.push(x * run.x + z * run.z, y + lift)
       else if (face === 'top') surface.uvs.push(along(x, z, s), across(x, z))
-      else surface.uvs.push(face === 'chalk' ? s : along(x, z, s), y)
+      else surface.uvs.push(face === 'chalk' ? s : along(x, z, s), y + lift)
     }
   }
   return [...surfaces.values()]

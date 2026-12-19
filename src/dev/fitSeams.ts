@@ -300,13 +300,16 @@ function touching(a: Tri, b: Tri, walls: readonly FitWall[]): V3[] {
   return found
 }
 
-/** The pattern's offset in metres between two triangles at a point, modulo the tile. */
-function patternOff(a: Tri, b: Tri, x: V3): number {
+/** The pattern's offset in metres between two triangles at a point, modulo the tile: along u and along v. */
+function patternOffs(a: Tri, b: Tri, x: V3): [number, number] {
   const [ta, tb] = [textureAt(a, on(a, x)), textureAt(b, on(b, x))]
-  if (!ta || !tb) return 0
+  if (!ta || !tb) return [0, 0]
   const wrap = (v: number) => Math.abs(v - Math.round(v))
-  return Math.max(wrap(ta[0] - tb[0]) * Math.max(a.tile[0], b.tile[0]), wrap(ta[1] - tb[1]) * Math.max(a.tile[1], b.tile[1]))
+  return [wrap(ta[0] - tb[0]) * Math.max(a.tile[0], b.tile[0]), wrap(ta[1] - tb[1]) * Math.max(a.tile[1], b.tile[1])]
 }
+
+/** v43: the last fitSeams call's pattern breaks split along u and v, worst per pair (to tell a height offset from a run's) */
+export const patternSplits = new Map<string, { a: string; b: string; u: number; v: number }>()
 
 /**
  * v43 (J1): the seams between upright faces, and between tops (floors meeting floors). Faces inside a wall's body are
@@ -323,6 +326,7 @@ export const backedFaces: { part: string; centre: V3; n: V3; area: number; cover
 export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): FitSeam[] {
   curvesLeaving.length = 0
   backedFaces.length = 0
+  patternSplits.clear()
   const tris = trianglesOf(faces, walls)
   // Each triangle in every cell its box (out by PROUD) covers; a pair is compared once, in the first cell both are in
   // (no set of pairs seen: a large house has tens of millions).
@@ -444,8 +448,13 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
             [b, a],
           ] as const)
             for (const q of touching(x, y, walls)) {
-              const off = patternOff(x, y, q)
-              if (off > SEAM.PATTERN) report('pattern', a, b, off, q)
+              const [u, v] = patternOffs(x, y, q)
+              const off = Math.max(u, v)
+              if (off <= SEAM.PATTERN) continue
+              report('pattern', a, b, off, q)
+              const key = pairOf(a, b)
+              const seen = patternSplits.get(key)
+              if (!seen || off > Math.max(seen.u, seen.v)) patternSplits.set(key, { a: faces[a.face].key, b: faces[b.face].key, u, v })
             }
         }
       }

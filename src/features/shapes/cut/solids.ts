@@ -34,9 +34,10 @@ export function cleanOutline(nodes: readonly Vec2[]): Vec2[] {
 
 /**
  * An outline standing from y = 0 to `top`, closed: the top in group 0 with a floor's coordinates (x, z in
- * metres), the sides in `sidesGroup` with an upright face's (as a platform's sides), the underside in `bottomGroup`.
+ * metres), the sides in `sidesGroup` with an upright face's (as a platform's sides; v counted from the house's ground,
+ * the solid standing `lift` up), the underside in `bottomGroup`.
  */
-export function outlineSolid(nodes: readonly Vec2[], top: number, sidesGroup: number, bottomGroup: number): BufferGeometry {
+export function outlineSolid(nodes: readonly Vec2[], top: number, sidesGroup: number, bottomGroup: number, lift = 0): BufferGeometry {
   const outline = cleanOutline(nodes)
   const positions: number[] = []
   const uvs: number[] = []
@@ -67,7 +68,7 @@ export function outlineSolid(nodes: readonly Vec2[], top: number, sidesGroup: nu
   geometry.addGroup(0, counts[0], 0)
   geometry.addGroup(counts[0], counts[1], sidesGroup)
   geometry.addGroup(counts[0] + counts[1], counts[2], bottomGroup)
-  return uprightFaceUVs(geometry, sidesGroup)
+  return uprightFaceUVs(geometry, sidesGroup, { lift })
 }
 
 /**

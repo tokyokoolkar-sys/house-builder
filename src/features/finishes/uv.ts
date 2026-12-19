@@ -1,12 +1,20 @@
 // Texture coordinates in metres for surfaces the geometry builders leave without usable ones.
 import { BufferAttribute, Vector2, Vector3, type BufferGeometry, type ExtrudeGeometry, type UVGenerator } from 'three'
 
+type Attribute = ReturnType<BufferGeometry['getAttribute']>
+
+/** Where a geometry is drawn, for its upright faces' texture (SPEC v43 J2). */
+export interface UprightPlace {
+  /** the height its mesh is placed at, so v counts from the house's ground (y = 0); left out, 0 */
+  lift?: number
+}
+
 /**
- * Lays a texture on the upright faces of the geometry (or of one material group): u runs along the face
- * at its position in the house, v up from y = 0, both in metres, so a pattern lines up from face to face.
- * Other faces keep their coordinates. Safe to run again on the same geometry.
+ * Lays a texture on the upright faces of the geometry (or of every group of one material): u runs along the face
+ * at its position in the house, v up from the house's ground (y = 0, the mesh placed `lift` up), both in metres, so a
+ * pattern lines up from face to face. Other faces keep their coordinates. Safe to run again on the same geometry.
  */
-export function uprightFaceUVs(geometry: BufferGeometry, group?: number): BufferGeometry {
+export function uprightFaceUVs(geometry: BufferGeometry, group?: number, { lift = 0 }: UprightPlace = {}): BufferGeometry {
   const position = geometry.getAttribute('position')
   const index = geometry.getIndex()
   let uv = geometry.getAttribute('uv')
@@ -14,11 +22,14 @@ export function uprightFaceUVs(geometry: BufferGeometry, group?: number): Buffer
     uv = new BufferAttribute(new Float32Array(position.count * 2), 2)
     geometry.setAttribute('uv', uv)
   }
-  const range = group === undefined ? undefined : geometry.groups.find((g) => g.materialIndex === group)
-  if (group !== undefined && !range) return geometry
-  const start = range?.start ?? 0
-  const count = range?.count ?? (index ? index.count : position.count)
-  const vertex = (i: number) => (index ? index.getX(i) : i)
+  const all = { start: 0, count: index ? index.count : position.count }
+  const ranges = group === undefined ? [all] : geometry.groups.filter((g) => g.materialIndex === group)
+  for (const { start, count } of ranges) layUpright(position, uv, (i) => (index ? index.getX(i) : i), start, count, lift)
+  uv.needsUpdate = true
+  return geometry
+}
+
+function layUpright(position: Attribute, uv: Attribute, vertex: (i: number) => number, start: number, count: number, lift: number) {
   for (let i = start; i + 2 < start + count; i += 3) {
     const [a, b, c] = [vertex(i), vertex(i + 1), vertex(i + 2)]
     const ux = position.getX(b) - position.getX(a)
@@ -36,10 +47,8 @@ export function uprightFaceUVs(geometry: BufferGeometry, group?: number): Buffer
     // Along the face: the normal turned a quarter about the vertical.
     const tx = -nz / horizontal
     const tz = nx / horizontal
-    for (const v of [a, b, c]) uv.setXY(v, position.getX(v) * tx + position.getZ(v) * tz, position.getY(v))
+    for (const v of [a, b, c]) uv.setXY(v, position.getX(v) * tx + position.getZ(v) * tz, position.getY(v) + lift)
   }
-  uv.needsUpdate = true
-  return geometry
 }
 
 /**

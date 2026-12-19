@@ -113,7 +113,8 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
   const beside = useFloorWallBodies(floor.levelId, top)
   const built = usePlatformSides(nodes, top, beside)
   // The sides come without texture coordinates: lay the pattern along each of them, in metres.
-  const sides = useMemo(() => uprightFaceUVs(built), [built])
+  // v43 (SPEC v43 J2): v counts from the house's ground; the platform's group stands at its level's base.
+  const sides = useMemo(() => uprightFaceUVs(built, undefined, { lift: base }), [built, base])
   const carved = useCutPlatform(`platform:${floor.id}`, nodes, top, base)
   // A glass floor's sides are glass too, and it casts and takes no shadow (SPEC v24 rules 1-3).
   const glass = isGlassFloor(floor.finish)
@@ -136,9 +137,9 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
  * A sunken floor's pit walls: from the floor's top up to the ground, facing in, in the wall paint (v13 rule 16);
  * in a room, up to the room floor's top around the pit, so no strip of grass shows at its rim (SPEC v14 rule 21).
  */
-function PitSides({ nodes, top, floor, surface, rim }: { nodes: readonly Vec2[]; top: number; floor: FloorShape; surface: Surface; rim: number }) {
+function PitSides({ nodes, top, floor, surface, rim, base }: { nodes: readonly Vec2[]; top: number; floor: FloorShape; surface: Surface; rim: number; base: number }) {
   const built = usePitSides(nodes, top, rim)
-  const sides = useMemo(() => uprightFaceUVs(built), [built])
+  const sides = useMemo(() => uprightFaceUVs(built, undefined, { lift: base }), [built, base])
   return <mesh geometry={sides} material={wallMaterial(floor.sideFinish)} castShadow receiveShadow userData={pickData({ part: 'sides' })} {...surface} />
 }
 
@@ -216,7 +217,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
         <>
           <GroundFloor nodes={flushed} top={sheetTop} geometry={cutTop} floor={floor} surface={surface} />
           {/* A sunken floor (v13): its pit's walls go down from its top to the ground, and the ground has the hole. */}
-          {floor.height < 0 ? <PitSides nodes={flushed} top={sheetTop} floor={floor} surface={surface} rim={rim} /> : null}
+          {floor.height < 0 ? <PitSides nodes={flushed} top={sheetTop} floor={floor} surface={surface} rim={rim} base={base} /> : null}
         </>
       ) : (
         <>

@@ -53,9 +53,9 @@ const PLATFORM_UNDERSIDE = 2
 const SHEET_REST = 1
 
 /** The outline's solid, made again only when its coordinates change. */
-function useOutlineSolid(nodes: readonly Vec2[], top: number, sidesGroup: number, bottomGroup: number): { solid: BufferGeometry; outline: string } {
+function useOutlineSolid(nodes: readonly Vec2[], top: number, sidesGroup: number, bottomGroup: number, lift = 0): { solid: BufferGeometry; outline: string } {
   const outline = JSON.stringify(nodes)
-  const solid = useMemo(() => outlineSolid(JSON.parse(outline), top, sidesGroup, bottomGroup), [outline, top, sidesGroup, bottomGroup])
+  const solid = useMemo(() => outlineSolid(JSON.parse(outline), top, sidesGroup, bottomGroup, lift), [outline, top, sidesGroup, bottomGroup, lift])
   useEffect(() => () => solid.dispose(), [solid])
   return { solid, outline }
 }
@@ -99,7 +99,7 @@ export function useCutSheet(key: string, nodes: readonly Vec2[], top: number, sh
  * the faces a cut opens in the top's finish. Null while nothing cuts it, and it is drawn as before.
  */
 export function useCutPlatform(key: string, nodes: readonly Vec2[], top: number, y: number): BufferGeometry | null {
-  const { solid, outline } = useOutlineSolid(nodes, top, PLATFORM_SIDES, PLATFORM_UNDERSIDE)
+  const { solid, outline } = useOutlineSolid(nodes, top, PLATFORM_SIDES, PLATFORM_UNDERSIDE, y)
   const world = new Matrix4().makeTranslation(0, y, 0)
   const shown = useCutGeometry(`${key}:${outline}:${top}`, solid, world, { faceGroup: () => TOP, hiddenGroup: PLATFORM_UNDERSIDE })
   return shown === solid ? null : shown
