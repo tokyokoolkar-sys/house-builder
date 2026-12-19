@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { PARAPET_THICKNESS } from '../../core/constants'
 import type { FloorShape, HouseDoc, Railing, Vec2 } from '../../core/types'
+import { polyline } from '../walls/arc'
 import { docWith } from '../walls/testDocs'
 import { solidOutlines, solidRuns } from './railingBody'
 import { railingWalls } from './railingGeometry'
@@ -206,9 +207,9 @@ describe('a solid railing’s end runs into the wall it meets (v43 R8)', () => {
     const doc = storeys({}, { w: [1, -5, 1, -10] })
     const railing = solid([at(0.5, -9), at(1.05, -7)])
     expect(past(solidOutlines(doc, railing), 1.075)).toBeLessThanOrEqual(1e-9)
-    // Still a body: its west side runs on, the corner past the face is on it.
+    // Still a body: its west side runs on, the corner past the face a millimetre inside it (no end in the face's plane).
     const [quad] = solidOutlines(doc, railing)
-    expect(quad.some((p) => Math.abs(p.x - 1.075) < 1e-9)).toBe(true)
+    expect(quad.some((p) => Math.abs(p.x - 1.074) < 1e-9)).toBe(true)
   })
 
   it('stops there across several runs, when the end comes in along a curve', () => {
@@ -238,5 +239,127 @@ describe('a solid railing’s end runs into the wall it meets (v43 R8)', () => {
     const square = solidOutlines(doc, solid([at(-1, -7), at(1, -7)]))
     expect(square[0][1].x).toBeCloseTo(0.925, 9)
     expect(square[0][2].x).toBeCloseTo(0.925, 9)
+  })
+})
+
+describe('ends into a wall, wherever its walls are stored (v43 R8, review)', () => {
+  /** Every corner's reach past x = -0.075 (B's outer face) and z = -0.075 (A's outer face). */
+  const outside = (outlines: Vec2[][]) => Math.max(...outlines.flat().map((p) => Math.max(-0.075 - p.x, -0.075 - p.z)))
+
+  it('stops at the outer faces of both walls of a corner it runs into, in either order', () => {
+    const ends: Record<string, [number, number, number, number]> = { A: [0, 0, 5, 0], B: [0, 0, 0, 5] }
+    for (const order of [['A', 'B'], ['B', 'A']]) {
+      const doc = storeys({}, Object.fromEntries(order.map((k) => [k, ends[k]])))
+      for (const nodes of [[at(0.3, 3), at(-0.03, 0.03)], [at(3, 0.3), at(0.03, -0.03)], [at(0.6, 4), at(-0.05, 0.04)]]) {
+        expect(outside(solidOutlines(doc, solid(nodes)))).toBeLessThanOrEqual(1e-9)
+      }
+    }
+  })
+
+  it('leaves the body past a wall’s free end as it is: a railing running out of the wall along its line', () => {
+    const doc = storeys({}, { w: [1, -5, 1, -10] })
+    const railing = solid([at(1.03, -6), at(1.03, -4.5), at(0, -4)])
+    expect(solidOutlines(doc, railing).slice(1)).toEqual(solidOutlines(storeys({}), railing).slice(1))
+    // The first run's body past the wall's end, in the open, is still there.
+    const [first] = solidOutlines(doc, railing)
+    expect(Math.max(...first.map((p) => p.x))).toBeCloseTo(1.105, 9)
+  })
+
+  it('stops at the far face of a curved wall it runs into from outside, measured on the curve', () => {
+    // Bulge 1.5 on a 5 m chord bows to -x: radius 2.833, centre (1.3333, -7.5); the outside is -x.
+    const doc = storeys({}, { c: [0, -5, 0, -10] })
+    doc.walls.c.bulge = 1.5
+    const radius = (2.5 ** 2 + 1.5 ** 2) / 3
+    const centre = at(radius - 1.5, -7.5)
+    for (const degrees of [10, 20]) {
+      const r = (degrees * Math.PI) / 180
+      const end = at(-1.5 + 0.03, -7.5)
+      const railing = solid([at(end.x - 0.5 * Math.sin(r), end.z + 0.5 * Math.cos(r)), end])
+      const nearest = Math.min(...solidOutlines(doc, railing).flat().map((p) => Math.hypot(p.x - centre.x, p.z - centre.z)))
+      expect(nearest).toBeGreaterThanOrEqual(radius - 0.075 - 0.001)
+    }
+  })
+})
+
+describe('a run inside a wall of its own level stays inside it (v43 R10)', () => {
+  /** A ground wall rising through the first floor (6 m tall): a wall of the railing's own level. */
+  const tall = () => {
+    const doc = storeys({ t: [0, -3, 6, -3] })
+    doc.walls.t.height = 6
+    return doc
+  }
+  /** How far the body's corners reach out of the wall's faces z = -3.075 and -2.925 (negative: inside). */
+  const out = (quad: Vec2[]) => Math.max(...quad.map((p) => Math.abs(p.z + 3) - 0.075))
+
+  it('on the wall’s line: inside both faces, not on them', () => {
+    const [quad] = solidOutlines(tall(), solid([at(1, -3), at(4, -3)]))
+    expect(out(quad)).toBeLessThanOrEqual(-0.0005)
+  })
+
+  it('a centimetre off the line, and after a turn into it', () => {
+    expect(out(solidOutlines(tall(), solid([at(1, -2.99), at(4, -2.99)]))[0])).toBeLessThanOrEqual(-0.0005)
+    const [, second] = solidOutlines(tall(), solid([at(2, -1), at(2, -2.99), at(4, -2.99)]))
+    expect(out(second.slice(1, 3))).toBeLessThanOrEqual(-0.0005)
+  })
+
+  it('by a floor edge on the wall’s far face: still inside', () => {
+    // A floor whose edge lies 2 mm past the wall's south face: the railing by it would stand 2 mm proud of that face.
+    const doc = tall()
+    doc.floors.f = floor('f', [at(0, -3.077), at(6, -3.077), at(6, 2), at(0, 2)])
+    const [quad] = solidOutlines(doc, solid([at(1, -3), at(4, -3)]))
+    expect(out(quad)).toBeLessThanOrEqual(-0.0005)
+  })
+
+  it('along a curved wall, on its points: every run inside its faces', () => {
+    // A tall curved ground wall (bulge 0.6 on a 4 m chord: about 4.4° between its pieces), the railing on its points.
+    const doc = storeys({ c: [0, -3, 4, -3] })
+    doc.walls.c.height = 6
+    doc.walls.c.bulge = 0.6
+    const points = polyline(doc.walls.c)
+    const radius = (2 ** 2 + 0.6 ** 2) / 1.2
+    // The centre: on the chord's perpendicular through (2, -3), a radius from the arc's middle point.
+    const middle = points[Math.floor(points.length / 2)]
+    const centre = at(2, middle.z + Math.sign(-3 - middle.z) * radius)
+    // Off its line by a centimetre outward: a centred body would stand 1 cm out of the convex face.
+    const nodes = points.map((p) => {
+      const d = Math.hypot(p.x - centre.x, p.z - centre.z)
+      return at(centre.x + ((p.x - centre.x) * (d + 0.01)) / d, centre.z + ((p.z - centre.z) * (d + 0.01)) / d)
+    })
+    expect(points.length).toBeGreaterThan(6)
+    const reach = solidOutlines(doc, solid(nodes)).flatMap((q) => q.map((p) => Math.abs(Math.hypot(p.x - centre.x, p.z - centre.z) - radius)))
+    expect(Math.max(...reach)).toBeLessThanOrEqual(0.075)
+  })
+
+  it('where a narrowed run meets one 4° off it, the two join near their point: no spike down the runs', () => {
+    // Inside the wall along x = 1: run 1 comes in 4° off its line (not narrowed), run 2 runs along it (narrowed on +x).
+    const doc = storeys({}, { w: [1, -5, 1, -10] })
+    const r = (4 * Math.PI) / 180
+    const nodes = [at(0.3, -7.5), at(1.01 - 0.1 * Math.sin(r), -7 - 0.1 * Math.cos(r)), at(1.01, -7), at(1.01, -6.9)]
+    const runs = solidRuns(doc, solid(nodes))
+    expect(runs[2].left).toBeLessThan(runs[1].left - 0.005)
+    const outlines = solidOutlines(doc, solid(nodes))
+    /** A point's distance from the run from p to q. */
+    const fromRun = (x: Vec2, p: Vec2, q: Vec2) => {
+      const [dx, dz] = [q.x - p.x, q.z - p.z]
+      const t = Math.max(0, Math.min(1, ((x.x - p.x) * dx + (x.z - p.z) * dz) / (dx * dx + dz * dz)))
+      return Math.hypot(x.x - p.x - dx * t, x.z - p.z - dz * t)
+    }
+    // Run 1's corners where it meets run 2 (its start is a real 60° turn, mitred out of reach of this), and all of run 2's.
+    for (const c of [outlines[1][1], outlines[1][2]]) expect(fromRun(c, nodes[1], nodes[2])).toBeLessThanOrEqual(0.0751)
+    for (const c of outlines[2]) expect(fromRun(c, nodes[2], nodes[3])).toBeLessThanOrEqual(0.0751)
+    expect(outlines[2][0]).toEqual({ x: close(outlines[1][1].x), z: close(outlines[1][1].z) })
+  })
+
+  it('leaves a curve’s last runs, slantwise into the wall, to R8: no jog between runs', () => {
+    // The last run lies inside the wall along x = 1 (faces 0.925, 1.075), 22° off its line.
+    const doc = storeys({}, { w: [1, -5, 1, -10] })
+    const runs = solidRuns(doc, solid([at(0.7, -7.6), at(0.93, -7.0), at(0.97, -6.9)]))
+    expect(runs[1]).toEqual(runs[0])
+  })
+
+  it('leaves a run crossing the wall, or ending in it, to R4 and R8', () => {
+    const doc = tall()
+    const crossing = solid([at(2, -1), at(2, -5)])
+    expect(solidOutlines(doc, crossing)).toEqual(solidOutlines(storeys({}), crossing))
   })
 })

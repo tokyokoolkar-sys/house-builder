@@ -224,8 +224,34 @@ export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = []
  * moves out whole, and every edge joined to it without a real corner moves out as far (evenRuns), so no step is left
  * where a wall stops or curves away. The outline itself when no edge runs along one.
  */
-export function grownAlong(polygon: readonly Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[] = [], straight?: readonly [Vec2, Vec2][]): Vec2[] {
-  const ring = tidyRing(polygon)
+export function grownAlong(
+  polygon: readonly Vec2[],
+  walls: readonly Wall[],
+  ends: readonly FreeEnd[] = [],
+  straight?: readonly [Vec2, Vec2][],
+  tall: readonly Wall[] = [],
+): Vec2[] {
+  const grown = grownBy(tidyRing(polygon), walls, ends, straight)
+  if (!grown) return [...polygon]
+  // v43 (SPEC v43 rule W5): where an edge runs inside a wall rising through the level, it stops INSIDE_TALL short of
+  // that wall's outer face, whatever its run reaches: the tall wall stands whole, no lip of floor on its face. Edges are
+  // split where they enter such a wall only when one is held back.
+  if (tall.length) {
+    const { ring, along } = splitAlong(tidyRing(polygon), tall)
+    const split = grownBy(ring, walls, ends, straight)
+    const normals = outwardNormals(ring)
+    const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
+    const capped = split?.reach.map((r, i) => (along[i] ? Math.min(r, faceAlong(tall, ...edge(i), normals[i]) - INSIDE_TALL) : r))
+    if (split && capped?.some((r, i) => r < split.reach[i])) return simpleRing(grow(ring, (i) => capped[i], true))
+  }
+  return simpleRing(grow(grown.ring, (i) => grown.reach[i], true))
+}
+
+/** v43 (W5): an edge inside a wall rising through the level stops this far inside its outer face, metres */
+const INSIDE_TALL = 0.001
+
+/** grownAlong's reach for each edge of the ring (W1-W3), or null when no edge runs along a wall. */
+function grownBy(ring: Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[], straight?: readonly [Vec2, Vec2][]): { ring: Vec2[]; reach: number[] } | null {
   const normals = outwardNormals(ring)
   const chords = chordsOf(walls, ends)
   const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
@@ -238,9 +264,8 @@ export function grownAlong(polygon: readonly Vec2[], walls: readonly Wall[], end
     const end = onStraight(...edge(i)) ? freeEndReach(ends, ...edge(i), normals[i]) : 0
     return Math.max(side, end > 0 ? end + SLAB_PROUD : 0)
   })
-  if (!own.some((r) => r > 0)) return [...polygon]
-  const reach = evenRuns(normals, own)
-  return simpleRing(grow(ring, (i) => reach[i], true))
+  if (!own.some((r) => r > 0)) return null
+  return { ring, reach: evenRuns(normals, own) }
 }
 
 /**

@@ -3,8 +3,11 @@
 // wall's face and the next was not. Read from the outlines the app draws, not from the scene. Pure. Dev only.
 import { pointInPolygon } from '../core/geometry'
 import type { HouseDoc, Vec2 } from '../core/types'
+import { wallSides } from '../core/wallFaces'
 import { drawnOutline } from '../features/floors/flush'
 import { floorOutline } from '../features/floors/floorOutline'
+import { SLAB_PROUD, tallInto } from '../features/floors/slab'
+import { polyline } from '../features/walls/arc'
 
 /** One step: the part it is in (`floor:<id>`), the middle of the jog, and how far one side stands out of the other. */
 export interface FitStep {
@@ -83,16 +86,52 @@ function fromRing(p: Vec2, ring: readonly Vec2[]): number {
   return nearest
 }
 
-/** Every shown floor's outline, as drawn and as its own, with the floors of its level at its height as its cover. */
+/**
+ * Every shown floor's outline, as drawn and as its own, with its cover: the floors of its level at its height (W4), and
+ * for a floor flat on its level the bodies of the walls rising through that level (W5).
+ */
 export function docOutlines(doc: HouseDoc): FitOutline[] {
   const shown = Object.values(doc.floors).filter((floor) => !floor.hidden && floor.nodes.length >= 3)
   const drawn = new Map(shown.map((floor) => [floor.id, drawnOutline(doc, floor)]))
+  const tall = new Map<string, Vec2[][]>()
+  const tallOf = (levelId: string) => tall.get(levelId) ?? tall.set(levelId, tallBodies(doc, levelId)).get(levelId)!
   return shown.map((floor) => ({
     key: `floor:${floor.id}`,
     drawn: drawn.get(floor.id)!,
     own: floorOutline(floor),
-    cover: shown.filter((o) => o.id !== floor.id && o.levelId === floor.levelId && o.height === floor.height).map((o) => drawn.get(o.id)!),
+    cover: [
+      ...shown.filter((o) => o.id !== floor.id && o.levelId === floor.levelId && o.height === floor.height).map((o) => drawn.get(o.id)!),
+      ...(floor.height > 0 ? [] : tallOf(floor.levelId)),
+    ],
   }))
+}
+
+/**
+ * v43 (W5): the walls rising through the level, one ring per piece of each, SLAB_PROUD wider than its body all round.
+ * Where a floor edge enters such a wall it steps from a millimetre inside the wall's face to SLAB_PROUD past it, which
+ * is no step anyone sees: the wall stands in it.
+ */
+function tallBodies(doc: HouseDoc, levelId: string): Vec2[][] {
+  return tallInto(doc, levelId).flatMap((wall) => {
+    const sides = wallSides(wall)
+    const [left, right] = [sides.left + SLAB_PROUD, sides.right + SLAB_PROUD]
+    const points = polyline(wall)
+    return points.slice(1).flatMap((q, k) => {
+      const length = Math.hypot(q.x - points[k].x, q.z - points[k].z)
+      if (length < 1e-9) return []
+      const u = { x: (q.x - points[k].x) / length, z: (q.z - points[k].z) / length }
+      const a = { x: points[k].x - u.x * SLAB_PROUD, z: points[k].z - u.z * SLAB_PROUD }
+      const b = { x: q.x + u.x * SLAB_PROUD, z: q.z + u.z * SLAB_PROUD }
+      // The left normal of a→b (u.z, -u.x), as wallSides reads its left.
+      const n = { x: u.z, z: -u.x }
+      return [[
+        { x: a.x + n.x * left, z: a.z + n.z * left },
+        { x: b.x + n.x * left, z: b.z + n.z * left },
+        { x: b.x - n.x * right, z: b.z - n.z * right },
+        { x: a.x - n.x * right, z: a.z - n.z * right },
+      ]]
+    })
+  })
 }
 
 /** Every step in these outlines. */

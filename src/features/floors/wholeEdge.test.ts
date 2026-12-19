@@ -156,6 +156,30 @@ describe('what joins a moved edge without a real corner moves with it (v43 W2)',
 })
 
 describe('what whole edges leave alone (v43 W3, W4)', () => {
+  it('stops a millimetre inside a wall rising through its level, where the rest of its run moves out (W5)', () => {
+    // The ground wall s carries the floor; t, on the same line, rises 6 m through the floor's level.
+    const doc = below({ s: [0, 0, 4, 0], t: [4, 0, 8, 0] })
+    doc.walls.t.height = 6
+    const drawn = drawnOutline(doc, floor([P(0, 0), P(8, 0), P(8, 3), P(0, 3)]))
+    // Along s: out whole to its face and 2 mm past.
+    expect(pointInPolygon(P(2, -REACH + 0.0005), drawn)).toBe(true)
+    // Along t: inside its outer face (z = -0.075), not on it or past it.
+    expect(Math.min(...drawn.filter((p) => p.x > 4.01).map((p) => p.z))).toBeCloseTo(-WALL_THICKNESS / 2 + 0.001, 9)
+  })
+
+  it('a curve along a tall curved wall stays inside it; the straight run beside it moves out (W5)', () => {
+    // A quarter-circle tall wall c joins the straight ground wall s with no corner, as on a rounded corner.
+    const doc = below({ s: [0, 0, 4, 0], c: [4, 0, 5, 1] }, { c: QUARTER })
+    doc.walls.c.height = 6
+    const f = floor([P(0, 0), P(4, 0), P(5, 1), P(5, 3), P(0, 3)], [0, QUARTER, 0, 0, 0])
+    const drawn = drawnOutline(doc, f)
+    expect(pointInPolygon(P(2, -REACH + 0.0005), drawn)).toBe(true)
+    // Every drawn point near the curve lies inside the wall's outer face: within 1 + 0.075 of its centre (4, 1).
+    const near = drawn.filter((p) => p.x > 4.05 && p.z < 0.95)
+    expect(near.length).toBeGreaterThan(3)
+    for (const p of near) expect(Math.hypot(p.x - 4, p.z - 1)).toBeLessThanOrEqual(1 + WALL_THICKNESS / 2 - 0.0009)
+  })
+
   const ringOf = (outline: readonly Vec2[]) => [outline.map((p) => [p.x, p.z] as [number, number])]
   const overlap = (a: readonly Vec2[], b: readonly Vec2[]) =>
     polygonClipping.intersection(ringOf(a), ringOf(b)).reduce((sum, polygon) => sum + Math.abs(signedArea(polygon[0].map(([x, z]) => P(x, z)))), 0)
@@ -170,6 +194,24 @@ describe('what whole edges leave alone (v43 W3, W4)', () => {
     // Where b does not lie, the edge still moves out whole past the wall's end.
     expect(drawn.filter((p) => p.x < 3.99 && p.z < 0).map((p) => p.z)).toEqual(near(drawn.filter((p) => p.x < 3.99 && p.z < 0).map(() => -REACH)))
     expect(Math.min(...drawn.filter((p) => p.x < 3.99).map((p) => p.z))).toBeCloseTo(-REACH, 6)
+  })
+
+  it('finds a large floor beside it whose points all lie far off (W4, review)', () => {
+    const doc = below({ s: [0, 0, 2, 0] })
+    const a = { ...floor([P(0, 0), P(2, 0), P(2, 3), P(0, 3)]), id: 'a' }
+    const b = { ...floor([P(-10, -10), P(10, -10), P(10, 0), P(-10, 0)]), id: 'b' }
+    doc.floors = { a, b }
+    expect(overlap(drawnOutline(doc, a), b.nodes)).toBeLessThan(1e-9)
+  })
+
+  it('is not cut by a floor that is not drawn: hidden through its repeat (W4, review)', () => {
+    const doc = below({ s: [0, 0, 2, 0] })
+    const a = { ...floor([P(0, 0), P(8, 0), P(8, 3), P(0, 3)]), id: 'a' }
+    const b = { ...floor([P(4, -3), P(8, -3), P(8, 0), P(4, 0)]), id: 'b' }
+    doc.floors = { a, b }
+    doc.repeats = { r: { id: 'r', members: [{ kind: 'floor', id: 'b' }], along: { x: 0, y: 0, z: 10 }, count: 1, hidden: true } }
+    // Where b would lie, a still reaches the wall's face: b is not drawn.
+    expect(pointInPolygon(P(6, -0.04), drawnOutline(doc, a))).toBe(true)
   })
 
   it('moves out over a floor on another level, or one raised off the level, as before (W4)', () => {

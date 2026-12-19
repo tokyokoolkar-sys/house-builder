@@ -4,6 +4,7 @@ import { grow } from '../features/floors/slab'
 import { polyline } from '../features/walls/arc'
 import { docWith } from '../features/walls/testDocs'
 import { docOutlines, fitSteps, jogs, outlineSteps } from './fitSteps'
+import { pointInPolygon } from '../core/geometry'
 
 const P = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -69,5 +70,52 @@ describe('steps hidden by a floor beside (v43 S1, W4)', () => {
     expect(jogs(docOutlines(doc).find((o) => o.key === 'floor:a')!.drawn)).toHaveLength(1)
     // ...but b's top covers it: no step.
     expect(fitSteps(docOutlines(doc))).toEqual([])
+  })
+})
+
+describe('steps where a floor edge enters a wall rising through its level (v43 S1, W5)', () => {
+  const flat = (id: string, nodes: Vec2[], bulges?: number[]) =>
+    ({ id, levelId: 'l1', nodes, ...(bulges ? { bulges } : {}), finish: { kind: 'oak', color: '#b98a5e' }, height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } }) as FloorShape
+
+  it('does not count the jog at the tall wall’s end, straight on', () => {
+    const doc = docWith({ s: [0, 0, 4, 0], t: [4, 0, 8, 0] })
+    doc.levels.push({ id: 'l1', height: 3 })
+    doc.walls.t.height = 6
+    doc.floors = { a: flat('a', [P(0, 0), P(8, 0), P(8, 3), P(0, 3)]) }
+    expect(jogs(docOutlines(doc)[0].drawn)).toHaveLength(1)
+    expect(fitSteps(docOutlines(doc))).toEqual([])
+  })
+
+  it('does not count it where a tall curved wall leaves the straight wall below tangentially', () => {
+    // A quarter-circle tall wall c (centre (4, 1)) arrives heading east at (4, 0), on the line of the ground wall s.
+    const Q = 1 - Math.SQRT1_2
+    const doc = docWith({ s: [-4, 0, 4, 0], c: [3, 1, 4, 0] })
+    doc.levels.push({ id: 'l1', height: 3 })
+    doc.walls.c.height = 6
+    doc.walls.c.bulge = Q
+    const curve = polyline(doc.walls.c)
+    expect(Math.hypot(curve.at(-2)!.x - 4, curve.at(-2)!.z - 1)).toBeCloseTo(1, 9)
+    // The floor outside the circle: a cusp at (4, 0), where its curve along c turns back west along s.
+    doc.floors = { a: flat('a', [P(3, 1), P(4, 0), P(-4, 0), P(-4, 3), P(3, 3)], [Q, 0, 0, 0, 0]) }
+    const [outline] = docOutlines(doc)
+    expect(jogs(outline.drawn).length).toBeGreaterThan(0)
+    expect(fitSteps(docOutlines(doc))).toEqual([])
+  })
+
+  it('covers the tall wall’s body and SLAB_PROUD round it, no more', () => {
+    const doc = docWith({ s: [0, 0, 4, 0], t: [4, 0, 8, 0] })
+    doc.levels.push({ id: 'l1', height: 3 })
+    doc.walls.t.height = 6
+    doc.floors = { a: flat('a', [P(0, 0), P(8, 0), P(8, 3), P(0, 3)]) }
+    const [{ cover = [] }] = docOutlines(doc)
+    const covered = (p: Vec2) => cover.some((ring) => pointInPolygon(p, ring))
+    expect(covered(P(6, -0.0765))).toBe(true)
+    expect(covered(P(6, 0.0765))).toBe(true)
+    expect(covered(P(6, -0.0785))).toBe(false)
+    expect(covered(P(2, 0))).toBe(false)
+    // A wall standing on the floor's own level is not one rising through it.
+    doc.walls.t.levelId = 'l1'
+    doc.walls.t.height = undefined
+    expect(docOutlines(doc)[0].cover).toEqual([])
   })
 })

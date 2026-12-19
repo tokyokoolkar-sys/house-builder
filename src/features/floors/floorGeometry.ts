@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { AUTO_FLOOR_Y, FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
+import { houseView } from '../../core/view'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import type { Room } from '../walls/rooms'
 import { holedFloorGeometry } from './ceilingGeometry'
@@ -73,8 +74,9 @@ function useKeyed<T>(key: string, make: () => T): T {
  */
 export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false, height = 0, straight?: readonly [Vec2, Vec2][], id?: Id): Vec2[] {
   const walls = useHouse((s) => flushKey(s.doc, levelId))
-  // v43 (SPEC v43 rule W4): the floors beside it, which what it grows over the walls below leaves alone.
-  const beside = useHouse((s) => besideKey(s.doc, { id, levelId, height }, nodes))
+  // v43 (SPEC v43 rule W4): the floors beside it, which what it grows over the walls below leaves alone. Read from the house
+  // as shown (a repeat's copies included), as the walker reads drawnOutline.
+  const beside = useHouse((s) => besideKey(houseView(s.doc), { id, levelId, height }, nodes))
   // v19: a floor with a curved edge never flushes to its own level's walls (flush `drawnOutline`): its sampled curve is
   // drawn as it is. v42 (F2): either then reaches over the walls below. The walls the key covers are all the result
   // depends on, so the current doc is read when it is made.
@@ -84,7 +86,7 @@ export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = 
   return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}#${beside}`, () => {
     const doc = useHouse.getState().doc
     const own = curved ? [...nodes] : flushOutline(doc, levelId, nodes)
-    return overWallsBelow(doc, levelId, height, own, curved ? (straight ?? []) : undefined, () => floorsBeside(doc, { id, levelId, height }, nodes))
+    return overWallsBelow(doc, levelId, height, own, curved ? (straight ?? []) : undefined, () => floorsBeside(houseView(doc), { id, levelId, height }, nodes))
   })
 }
 
