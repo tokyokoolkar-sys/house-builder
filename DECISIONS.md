@@ -695,3 +695,13 @@ The user, with ten photos of two of their houses: a floor upstairs leaves a ledg
 - **Left as noted:** the reach is measured from a wall's drawn line, so a part drawn to the far face of an offset wall may be out of reach (none of the three houses has an offset wall).
 - **At the 10 cm reach, checked again:** the reviewer's fuzz (4000 random houses) finds no edge beside a wall tilting except where an edge is in reach of two walls meeting at a small angle (a sliver triangle, 0.9°): it goes onto the nearer, as O1 says, so it turns by that angle against the other. No doc comes out unreadable. Points worked out where two lines cross keep float noise (x −0.09999999999999964 for −0.1); rounding them to a nanometre tilted edges by a nanometre, so they are left as computed.
 - **The six reference files are older saves (v6–v20), so an import now moves their points:** cottage 2 (a roof's edge, 7.5 cm), optical-glass 16 (four voids drawn 10 cm inside walls, onto their lines), split-level 8 (a floor and a void drawn to the walls' inner faces). The fit check reads 0/0/0/0/0 on each after the move, as before it.
+
+## v43 round 1: parts fuse like water (the user's answers, 2026-12-19)
+The user, after v42: jagged lines remain on floors (with curves and angles), railings poke out or sit misaligned. "We need to use negate as a default game mechanic": walls meeting in a + should not overlap but connect, "like when a water meets another body of water". Asked for pictures to pick from (top views of each way). Found first (details on this PC): the jagged lines are steps where an upstairs floor covers a wall below only where that wall stands; some railings stop short of a wall or follow the wall below instead of the floor's edge.
+- **Walls crossing:** fuse into one (one solid, no inner faces).
+- **Floor over a wall below that stops part way:** the whole edge goes out to the wall's face (no step).
+- **Railing meeting a wall:** fuses into the wall.
+- **Parts that join:** walls with walls, floors with floors, floors with walls, railings with walls, roofs with walls.
+- **Who cuts whom:** neither; they fuse, "paint and all".
+- **Smooth blend** (rounded joins, like drops merging): the user likes it; noted for later, not now.
+
