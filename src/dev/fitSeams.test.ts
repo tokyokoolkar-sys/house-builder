@@ -249,6 +249,12 @@ describe('faces back to back (v43)', () => {
     const half = quad('room:a', 'paint', [4.7, -1, 4.7, 0], [3.3, 3.5])
     expect(fitSeams([wall, half, right], []).map((s) => s.kind)).toEqual(['proud'])
   })
+
+  it('counts a half two parts cover once: the face is still half seen', () => {
+    const half = quad('room:a', 'paint', [4.7, -1, 4.7, 0], [3.3, 3.5])
+    const again = quad('room:c', 'paint', [4.7, -1, 4.7, 0], [3.3, 3.5])
+    expect(fitSeams([wall, half, again, right], []).some((s) => s.kind === 'proud' && s.b === 'room:b')).toBe(true)
+  })
 })
 
 describe('seams measured where faces overlap (v43 J1)', () => {

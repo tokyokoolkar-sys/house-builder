@@ -2,6 +2,7 @@
 // other (an offset), when the two overlap in one plane (flicker), or when one paint's pattern starts again (a break).
 // This reads the upright triangles drawn, with each one's texture place, and finds all three.
 
+import polygonClipping from 'polygon-clipping'
 import type { FitWall } from './fitCheck'
 
 /** v43 (J1): one part's upright faces as the seam check reads them. */
@@ -230,6 +231,20 @@ function trianglesOf(faces: readonly FitFace[], walls: readonly FitWall[]): Tri[
 }
 
 /** The part of triangle `b` (in a's plane) over triangle `a`, as a polygon (Sutherland–Hodgman). */
+const ringArea = (ring: readonly [number, number][]) => Math.abs(ring.reduce((sum, [x, y], k) => sum + x * ring[(k + 1) % ring.length][1] - ring[(k + 1) % ring.length][0] * y, 0)) / 2
+
+/** The area the pieces cover together, each counted once where they overlap. */
+function unionArea(pieces: readonly [number, number][][]): number {
+  if (pieces.length === 1) return ringArea(pieces[0])
+  try {
+    const [first, ...rest] = pieces.map((piece) => [piece])
+    return polygonClipping.union(first, ...rest).reduce((sum, [outer, ...holes]) => sum + ringArea(outer) - holes.reduce((h, ring) => h + ringArea(ring), 0), 0)
+  } catch {
+    // The clipper failed on slivers: read the face as seen.
+    return 0
+  }
+}
+
 function clip(subject: [number, number][], by: [number, number][]): [number, number][] {
   const area = (by[1][0] - by[0][0]) * (by[2][1] - by[0][1]) - (by[2][0] - by[0][0]) * (by[1][1] - by[0][1])
   const clipper = area < 0 ? [...by].reverse() : by
@@ -285,8 +300,12 @@ function patternOff(a: Tri, b: Tri, x: V3): number {
 /** v43 (rule f): the last fitSeams call's offsets read as a curve leaving a face, with where the two touch (to check by hand) */
 export const curvesLeaving: (FitSeam & { touch: { x: number; y: number; z: number }; apart: number; turn: number })[] = []
 
+/** v43: the last fitSeams call's triangles left out as covered back to back, with the parts covering them (to check by hand) */
+export const backedFaces: { part: string; centre: V3; n: V3; area: number; covered: number; by: string[] }[] = []
+
 export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): FitSeam[] {
   curvesLeaving.length = 0
+  backedFaces.length = 0
   const tris = trianglesOf(faces, walls)
   // Each triangle in every cell its box (out by PROUD) covers; a pair is compared once, in the first cell both are in
   // (no set of pairs seen: a large house has tens of millions).
@@ -304,7 +323,9 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
   })
   // v43: a face another part's covers back to back (two bodies touching there, one each side, as two rooms' slabs
   // meeting) is inside them both, unseen: how much of each upright triangle is so covered.
-  const covered = new Float64Array(tris.length)
+  // Each triangle's pieces covered, in its own plane's (across, up); the same piece covered by two parts counts once.
+  const pieces = new Map<number, [number, number][][]>()
+  const coveredBy = new Map<number, Set<string>>()
   for (const { gx, gz, list } of grid.values())
     for (let i = 0; i < list.length; i++)
       for (let j = i + 1; j < list.length; j++) {
@@ -314,11 +335,22 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
         if (a.part === b.part || a.flat || b.flat || dot(a.n, b.n) > -SEAM.FACING || Math.abs(a.d + b.d) > SEAM.FLICKER) continue
         const overlap = clip(b.p.map((p) => on(a, p)), a.p.map((p) => on(a, p)))
         if (overlap.length < 3) continue
-        const area = Math.abs(overlap.reduce((sum, [x, y], k) => sum + x * overlap[(k + 1) % overlap.length][1] - overlap[(k + 1) % overlap.length][0] * y, 0)) / 2
-        covered[ia] += area
-        covered[ib] += area
+        // b's plane runs across the other way (its normal is a's turned round), so its across is a's negated.
+        for (const [i, other, piece] of [[ia, b, overlap], [ib, a, overlap.map(([x, y]) => [-x, y] as [number, number])]] as const) {
+          pieces.set(i, [...(pieces.get(i) ?? []), piece])
+          coveredBy.set(i, (coveredBy.get(i) ?? new Set()).add(faces[other.face].key))
+        }
       }
-  const unseen = (i: number) => covered[i] > 0 && covered[i] >= SEAM.BACKED * (len(crossV(sub(tris[i].p[1], tris[i].p[0]), sub(tris[i].p[2], tris[i].p[0]))) / 2)
+  const hiddenTris = new Set<number>()
+  for (const [i, list] of pieces) {
+    const { p, n } = tris[i]
+    const area = len(crossV(sub(p[1], p[0]), sub(p[2], p[0]))) / 2
+    const amount = unionArea(list)
+    if (amount < SEAM.BACKED * area) continue
+    hiddenTris.add(i)
+    backedFaces.push({ part: faces[tris[i].face].key, centre: lerp(lerp(p[0], p[1], 0.5), p[2], 1 / 3), n, area, covered: amount, by: [...(coveredBy.get(i) ?? [])] })
+  }
+  const unseen = (i: number) => hiddenTris.has(i)
   const worst = new Map<string, FitSeam>()
   const report = (kind: FitSeam['kind'], a: Tri, b: Tri, by: number, at: V3) => {
     const [one, other] = a.part <= b.part ? [a, b] : [b, a]
