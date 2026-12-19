@@ -45,6 +45,18 @@ describe('the slab under a wall with no floor', () => {
     expect(covered).toBe(true)
   })
 
+  it('draws no rest where a room’s slab lies under the wall (v43 J3): the slab fills that strip', async () => {
+    const square: Record<string, [number, number, number, number]> = { s: [0, 0, 4, 0], e: [4, 0, 4, 4], n: [4, 4, 0, 4], w: [0, 4, 0, 0] }
+    const doc = docWith(square)
+    doc.levels.push({ id: 'up', height: WALL_HEIGHT })
+    for (const [id, line] of Object.entries(square)) doc.walls[`u${id}`] = { ...wall(`u${id}`, line), levelId: 'up' }
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', activeLevelId: 'up' })
+    rig = await mountScene(<WallsLayer />)
+    const strip = boxes().filter((b) => b.max.y > WALL_HEIGHT + 1e-6 && b.min.y < WALL_HEIGHT + SLAB_THICKNESS - 1e-6)
+    expect(strip).toEqual([])
+  })
+
   it('gives a ground wall nothing below the ground', async () => {
     await open()
     expect(Math.min(...boxes().map((b) => b.min.y))).toBeCloseTo(0, 6)

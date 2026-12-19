@@ -221,8 +221,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
         <>
           {/* v42 (SPEC v42 rule F3): a patch upstairs is a pad on the level's slabs, its underside on the level's floor,
               and past them a slab of its own under the pad; any other floor a slab from a slab's thickness down. */}
-          <SlabMesh outline={flushed} holes={slabHoles} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
-          {patchOn.length ? <SlabMesh outline={flushed} holes={patchBody} top={0} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
+          <SlabMesh outline={flushed} holes={slabHoles} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
+          {patchOn.length ? <SlabMesh outline={flushed} holes={patchBody} top={0} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
         </>
       )}
       {drag || bend ? (

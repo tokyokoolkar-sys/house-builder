@@ -96,7 +96,7 @@ function RoomSlab({ levelId, base, room, holes, top, outline }: RoomSlabProps) {
   const edge = useSlabEdge(levelId, room.polygon)
   // The edge and underside are one material, which the brush paints as the level's slab edge.
   const tag = pickData({ room: { levelId, id: room.id }, parts: ['floor', 'slabEdge'] })
-  return <SlabMesh outline={outline} holes={holes} top={top} base={base} material={floor} edge={edge} userData={tag} {...pick} />
+  return <SlabMesh outline={outline} holes={holes} top={top} base={base} levelId={levelId} material={floor} edge={edge} userData={tag} {...pick} />
 }
 
 /** How far a ceiling hangs below the slab's underside, so the two do not fight for the same pixels. */

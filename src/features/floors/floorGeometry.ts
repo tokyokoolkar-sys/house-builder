@@ -10,6 +10,7 @@ import { holedFloorGeometry } from './ceilingGeometry'
 import { floorCuts, patchSlabs } from './fit'
 import { besideKey, floorsBeside, flushOutline, overlapsRoom, overWallsBelow } from './flush'
 import { freeAtTop } from '../walls/joins'
+import { floorWallBodiesKey } from './besideWalls'
 import { restingWalls, slabHoles, slabTriangles, stairHoles } from './slab'
 import { floorTriangles } from './triangulate'
 
@@ -121,9 +122,12 @@ export function useHoledTop(outline: readonly Vec2[], holes: readonly Vec2[][], 
   return holed ?? plain
 }
 
-/** Groups: [0] the top, [1] the edge and underside. */
-function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number): BufferGeometry {
-  const { positions, uvs, groups } = slabTriangles(outline, holes, bottom, top)
+/** Groups: [0] the top, [1] the edge and underside. With `beside`, null when no side gives way to a wall there. */
+function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number): BufferGeometry
+function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number, beside: readonly Vec2[][]): BufferGeometry | null
+function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number, beside?: readonly Vec2[][]): BufferGeometry | null {
+  const { positions, uvs, groups, open } = slabTriangles(outline, holes, bottom, top, beside)
+  if (beside && !open) return null
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
@@ -145,6 +149,29 @@ export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[]
   }, [key, top, bottom])
   useEffect(() => () => geometry.dispose(), [geometry])
   return geometry
+}
+
+/**
+ * v43 (SPEC v43 J3): the same slab with its sides left out above the floor along the faces of these walls (`beside`,
+ * floorWallBodies); null while none gives way, when the closed one is drawn.
+ */
+export function useOpenSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], beside: readonly Vec2[][], top = AUTO_FLOOR_Y, bottom = -SLAB_THICKNESS): BufferGeometry | null {
+  const key = JSON.stringify([outline, holes])
+  const geometry = useMemo(() => {
+    if (!beside.length) return null
+    const [ring, cut] = JSON.parse(key) as [Vec2[], Vec2[][]]
+    return slabGeometry(ring, cut, top, bottom, beside)
+  }, [key, top, bottom, beside])
+  useEffect(() => () => geometry?.dispose(), [geometry])
+  return geometry
+}
+
+const NO_BODIES: Vec2[][] = []
+
+/** v43 (SPEC v43 J3): floorWallBodies of this level, the same array while they are the same; none when left out. */
+export function useFloorWallBodies(levelId?: Id): Vec2[][] {
+  const key = useHouse((s) => (levelId === undefined ? '' : floorWallBodiesKey(s.doc, levelId)))
+  return useMemo(() => (key ? (JSON.parse(key) as Vec2[][]) : NO_BODIES), [key])
 }
 
 /** The stair holes in this level's slabs, re-rendering the caller only when one of them changes. */
