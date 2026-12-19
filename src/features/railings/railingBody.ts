@@ -239,7 +239,9 @@ function runsBy(doc: HouseDoc, railing: Railed, nodes: readonly Vec2[], under: r
 export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
   const nodes = distinct(railing.nodes)
   const { under, level } = wallsAround(doc, railing)
-  const runs = solidRuns(doc, railing, under, level)
+  // The runs as R2 placed them (on a wall below's faces, flush with a drawn edge, else centred), then R10 inside walls.
+  const placed = runsBy(doc, railing, nodes, under)
+  const runs = placed.map((run, i) => insideWall(run, nodes[i], nodes[i + 1], level))
   const lengths = nodes.slice(1).map((b, i) => Math.hypot(b.x - nodes[i].x, b.z - nodes[i].z))
   const dirs = nodes.slice(1).map((b, i) => (lengths[i] < 1e-9 ? null : { x: (b.x - nodes[i].x) / lengths[i], z: (b.z - nodes[i].z) / lengths[i] }))
   /** A side's line of run i: a point on it and its direction. */
@@ -257,10 +259,17 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
   const depth = (i: number) => runs[i].left + runs[i].right
   // A railing whose last point is its first closes on itself: its first and last runs meet there, mitred.
   const closed = nodes.length > 3 && Math.hypot(nodes[0].x - nodes.at(-1)!.x, nodes[0].z - nodes.at(-1)!.z) < 1e-9
-  /** Points where the runs on either side meet on the turn's bisector whatever their turn (a run there would fold). */
-  const bisected = new Set<number>()
-  /** a point's index in `bisected`: a closed railing's last point is its first */
-  const pointOf = (j: number) => (closed && j === nodes.length - 1 ? 0 : j)
+  /** Sides at points where the runs on either side meet on the turn's bisector whatever their turn (a run would fold). */
+  const bisected = new Set<string>()
+  /** a side at a point, as `bisected` keys it: a closed railing's last point is its first */
+  const keyOf = (j: number, side: 1 | -1) => `${closed && j === nodes.length - 1 ? 0 : j}:${side}`
+  /** the run sharing point j with run i, if any */
+  const besideAt = (i: number, j: number): number | null => {
+    let other = j === i ? i - 1 : i + 1
+    if (closed && other < 0) other = dirs.length - 1
+    if (closed && other >= dirs.length) other = 0
+    return other >= 0 && other < dirs.length && dirs[other] ? other : null
+  }
   /** Where side `side` of run i ends at node j (its start j = i, its end j = i + 1). */
   const corner = (i: number, j: number, side: 1 | -1): Vec2 => {
     const node = nodes[j]
@@ -282,7 +291,7 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
         const reach = (offset(i) + offset(other)) / 2 / Math.max(sum / 2, 1e-9)
         return sum > 1e-9 && Math.abs(reach) <= limit ? { x: node.x + ((ni.x + no.x) / sum) * reach, z: node.z + ((ni.z + no.z) / sum) * reach } : null
       }
-      if (bisected.has(pointOf(j))) {
+      if (bisected.has(keyOf(j, side))) {
         const joined = bisector()
         if (joined) return joined
       }
@@ -332,13 +341,32 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
     }
     return square(i, node, side)
   }
-  const forward = (outline: Vec2[], u: Vec2) =>
-    [[0, 1], [3, 2]].every(([p, q]) => dot({ x: outline[q].x - outline[p].x, z: outline[q].z - outline[p].z }, u) >= -1e-9)
+  /** the sides of an outline running backwards along its run */
+  const backwards = (outline: Vec2[], u: Vec2): (1 | -1)[] =>
+    ([[1, 0, 1], [-1, 3, 2]] as const).flatMap(([side, p, q]) => (dot({ x: outline[q].x - outline[p].x, z: outline[q].z - outline[p].z }, u) < -1e-9 ? [side] : []))
+  const forward = (outline: Vec2[], u: Vec2) => backwards(outline, u).length === 0
   const quad = (i: number) => [corner(i, i, 1), corner(i, i + 1, 1), corner(i, i + 1, -1), corner(i, i, -1)]
-  // A run shorter than its neighbours' mitres reach turns inside out (a side running backwards). Its points shared with
-  // a neighbour join on the bisector, for both runs, so the two stay joined; a run still inside out then ends square.
+  const centred = (k: number, side: 1 | -1) => Math.abs((side === 1 ? placed[k].left : placed[k].right) - PARAPET_THICKNESS / 2) < 1e-9
+  // A run shorter than its neighbours' mitres reach turns inside out (a side running backwards). Where that side's
+  // points are shared with a neighbour and neither run's side there was placed by R2 (on a face or an edge), both runs
+  // meet on the bisector, so the two stay joined; kept only if the run comes right and no neighbour turns inside out.
+  // A run still inside out ends square, alone.
+  const before = dirs.map((u, i) => !u || forward(quad(i), u))
   dirs.forEach((u, i) => {
-    if (u && !forward(quad(i), u)) for (const j of [i, i + 1]) bisected.add(pointOf(j))
+    if (!u) return
+    const added: string[] = []
+    for (const side of backwards(quad(i), u)) {
+      for (const j of [i, i + 1]) {
+        const other = besideAt(i, j)
+        const key = keyOf(j, side)
+        if (other === null || !centred(i, side) || !centred(other, side) || bisected.has(key)) continue
+        bisected.add(key)
+        added.push(key)
+      }
+    }
+    if (!added.length) return
+    const near = [i, besideAt(i, i), besideAt(i, i + 1)].filter((k): k is number => k !== null)
+    if (!forward(quad(i), u) || near.some((k) => before[k] && !forward(quad(k), dirs[k]!))) for (const key of added) bisected.delete(key)
   })
   const outlines = dirs.flatMap((u, i) => {
     if (!u) return []
@@ -446,13 +474,27 @@ function farFace(segs: readonly Seg[], inward: readonly Vec2[], level: readonly 
     }
     return best!
   }
-  const inWalls = (q: Vec2) =>
-    level.some((s) => {
+  // In a wall: between its faces beside one of its pieces (a curve's joints split on their bisectors), or past one of the
+  // wall's own two ends by up to half the wall.
+  const inWall = (wall: Wall, q: Vec2) => {
+    const pieces = level.filter((s) => s.wall === wall)
+    const halfWall = Math.max(wallSides(wall).left, wallSides(wall).right)
+    return pieces.some((s, k) => {
+      if (!overBody(s, q, 0)) return false
+      if (besidePiece(pieces, k, q)) return true
       const t = dot({ x: q.x - s.a.x, z: q.z - s.a.z }, s.u)
-      const halfWall = Math.max(wallSides(s.wall).left, wallSides(s.wall).right)
-      return t >= -halfWall && t <= s.length + halfWall && overBody(s, q, 0)
+      return (k === 0 && t < 0 && t >= -halfWall) || (k === pieces.length - 1 && t > s.length && t <= s.length + halfWall)
     })
-  const index = inward.findIndex((q, i) => i > 0 && !inWalls(q))
+  }
+  const others = [...new Set(level.map((s) => s.wall))].filter((wall) => wall !== segs[0].wall)
+  /** Clear of this wall: outside it, and in no other wall unless beside this one off its faces (it shows the side). */
+  const clear = (q: Vec2) => {
+    if (inWall(segs[0].wall, q)) return false
+    if (!others.some((wall) => inWall(wall, q))) return true
+    const p = place(q)
+    return p.beside && (p.off > sides.left || p.off < -sides.right)
+  }
+  const index = inward.findIndex((q, i) => i > 0 && clear(q))
   if (index < 0) return null
   const from = place(inward[index])
   if (from.beside || from.off > sides.left || from.off < -sides.right) return { far: from.off > 0 ? -1 : 1, runs: index }

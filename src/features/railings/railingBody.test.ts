@@ -385,6 +385,15 @@ describe('second review of R8, R10 and joins (v43)', () => {
     expect(first[1]).toEqual({ x: close(4.075), z: close(-0.15) })
   })
 
+  it('keeps a real corner on a thick wall below’s faces when the return after it is too short to keep its own (third review)', () => {
+    // The return, shorter than half the wall's thickness, folds whatever its corner: it ends square, the corner stays.
+    const doc = storeys({ s: [0, 0, 4, 0] })
+    doc.walls.s.thickness = 0.4
+    const [first] = solidOutlines(doc, solid([at(0, 0), at(4, 0), at(4, 0.05)]))
+    expect(first[1]).toEqual({ x: close(4.075), z: close(-0.2) })
+    expect(first[2]).toEqual({ x: close(3.925), z: close(0.2) })
+  })
+
   it('stops an end a little past a wall’s free end at the far face beside the wall', () => {
     const doc = storeys({}, { w: [1, -5, 1, -10] })
     expect(worst(solidOutlines(doc, solid([at(0.5, -7), at(1.05, -4.95)])), besideFar)).toBeLessThanOrEqual(1e-6)
@@ -438,7 +447,7 @@ describe('third review of R8 (v43)', () => {
     for (const q of outlines) expect(Math.abs(signedArea(q))).toBeGreaterThan(0.005)
     // Just past a wall's free end, the same.
     const wall = storeys({}, { w: [1, -5, 1, -10] })
-    const inW = [at(1.0651, -5.5842), at(1.06, -5.48), at(1.057, -5.38), at(1.055, -5.28), at(1.053, -5.18), at(1.051, -5.08), at(1.05, -4.99)]
+    const inW = [at(0.9523, -5.6649), at(0.9715, -5.497), at(0.9826, -5.3291), at(0.9822, -5.1612), at(0.9737, -4.9933)]
     solidOutlines(wall, solid(inW)).forEach((q, i) => q.forEach((c) => expect(fromRun(c, inW[i], inW[i + 1])).toBeLessThanOrEqual(0.3)))
   })
 
@@ -453,6 +462,23 @@ describe('third review of R8 (v43)', () => {
     const u = { x: nodes[2].x - nodes[1].x, z: nodes[2].z - nodes[1].z }
     for (const c of [...first, ...second]) expect((c.x - nodes[2].x) * u.x + (c.z - nodes[2].z) * u.z).toBeLessThanOrEqual(1e-9)
     expect(signedArea(first) * signedArea(second)).toBeGreaterThan(0)
+  })
+
+  it('reads a point just outside a curved wall’s convex face as clear of it, at the joints of its pieces too (R8)', () => {
+    // Wall c bulges 0.4 m on a 4 m chord: radius 5.2 about (2, 4.8). The railing comes from 2 mm outside its convex face.
+    const doc = storeys({}, { c: [0, 0, 4, 0] })
+    doc.walls.c.bulge = 0.4
+    const centre = at(2, 4.8)
+    const outlines = solidOutlines(doc, solid([at(2.1844881685255078, -0.47187583362193014), at(1.8548255461542653, -0.43615480046776106), at(1.7488705680001855, -0.3464727241762321)]))
+    const nearest = Math.min(...outlines.flat().map((p) => Math.hypot(p.x - centre.x, p.z - centre.z)))
+    expect(nearest).toBeGreaterThanOrEqual(5.2 - 0.075 - 0.001)
+  })
+
+  it('stops at the far face of a wall an end lies in when it comes from inside another wall, beside the first (R8)', () => {
+    // From inside wall A, through the stem B of the T (beside A, north of its faces), back into A: A's far face is south.
+    const doc = storeys({}, { A: [0, 0, 5, 0], B: [2.5, 0, 2.5, 4] })
+    const outlines = solidOutlines(doc, solid([at(1.8310880987826343, 0.05288957505960003), at(2.43158376698649, 0.1467055625342692), at(3.055745450223678, -0.03448723626066338)]))
+    expect(Math.min(...outlines.flat().filter((p) => p.x > 0.001 && p.x < 4.999).map((p) => p.z))).toBeGreaterThanOrEqual(-0.075 - 1e-6)
   })
 
   it('ends square, rather than on a near face behind the side’s other corner, and keeps the turn before joined (R4)', () => {
