@@ -1,6 +1,7 @@
 // R2: a pitched roof is built on the faces of the walls that hold its edges (SPEC R2 rules P1-P8). Every style on
 // centred 0.10, 0.15, 0.30 and 0.60 walls and on an offset 0.20 wall, overhang 0: the slopes reach the outer face, the
 // undersides sit on the wall tops there, the end pieces are flush with both faces. With every edge at 0.075 nothing moves.
+import { Vector3 } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { pointInPolygon } from '../../core/geometry'
@@ -14,6 +15,8 @@ import { faceTop, type SlopeFace } from './pitched'
 import { raisedRuns } from './raised'
 import { drawnStyle, gableSlopeFaces, GABLE_ENDS, isPitched, pitchedPiecesOf, roofCutPieces, roofGeometry } from './roofGeometry'
 import { roofSurfaceAt } from './surface'
+import { layRuns, RunLookup } from '../finishes/runs'
+import { uprightFaceUVs } from '../finishes/uv'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const RECT = [at(0, 0), at(6, 0), at(6, 4), at(0, 4)]
@@ -289,6 +292,42 @@ describe.each(SUPPORTS)('pitched roofs on %s walls, overhang 0 (T1)', (_, suppor
       expect(Math.min(...points.map(e.outBy))).toBeCloseTo(-inner, 3)
     }
     expect(seen.size).toBe(expected)
+  })
+
+  it('c2. a gable’s end pieces, as a cut draws them, take u from the runs as the roof drawn whole does (SPEC v43 J2)', () => {
+    const roof = roofOf('gable', RECT, RECT.map(() => 0))
+    const doc = houseUnder(roof, support)
+    const top = levelTop(doc, 'ground')
+    const faces = pitchedEdgeFaces(doc, roof)
+    // The walls' outer faces round the box, as runs whose u is 0.37 m on from where it would lie alone.
+    const ring = [at(-outer, -outer), at(6 + outer, -outer), at(6 + outer, 4 + outer), at(-outer, 4 + outer)]
+    const laid = layRuns(ring.map((a, i) => ({ a, b: ring[(i + 1) % 4], facing: at(ring[(i + 1) % 4].z - a.z, a.x - ring[(i + 1) % 4].x) })))
+    for (const face of laid) face.c += 0.37
+    const runs = [new RunLookup(laid)]
+    const whole = uprightFaceUVs(roofGeometry(roof, top, false, undefined, undefined, [], faces), GABLE_ENDS, { runs })
+    const ends = roofCutPieces(roof, whole, top, undefined, [], faces, { runs }).filter((p) => p.faceGroup === GABLE_ENDS)
+    expect(ends.length).toBeGreaterThanOrEqual(2)
+    const checked = new Map<unknown, number>()
+    for (const geometry of [whole, ...ends.map((p) => p.solid)]) {
+      const position = geometry.getAttribute('position')
+      const uv = geometry.getAttribute('uv')
+      const index = geometry.getIndex()
+      for (const group of geometry.groups.filter((g) => g.materialIndex === GABLE_ENDS))
+        for (let k = group.start; k + 2 < group.start + group.count; k += 3) {
+          const corners = [k, k + 1, k + 2].map((j) => (index ? index.getX(j) : j))
+          const p = corners.map((i) => new Vector3().fromBufferAttribute(position, i))
+          const normal = new Vector3().crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0]))
+          if (Math.hypot(normal.x, normal.z) < 0.99 * normal.length()) continue
+          // A triangle in a wall's outer face, facing its way, takes that face's u.
+          const face = laid.find((f) => f.n.x * normal.x + f.n.z * normal.z > 0 && p.every((q) => Math.abs(f.n.x * (q.x - f.a.x) + f.n.z * (q.z - f.a.z)) < 1e-6))
+          if (!face) continue
+          corners.forEach((i, j) => expect(uv.getX(i)).toBeCloseTo(face.c + p[j].x * face.d.x + p[j].z * face.d.z, 4))
+          checked.set(geometry, (checked.get(geometry) ?? 0) + 1)
+        }
+    }
+    // Both ends' outer faces, in the roof drawn whole and in the cut's pieces.
+    expect(checked.get(whole)).toBeGreaterThanOrEqual(2)
+    expect([...checked].filter(([geometry]) => geometry !== whole).length).toBeGreaterThanOrEqual(2)
   })
 
   it('d. a hip\'s corner eave is at the crossing of the two wall faces', () => {

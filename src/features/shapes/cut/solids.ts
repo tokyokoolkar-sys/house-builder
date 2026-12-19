@@ -116,6 +116,9 @@ export function joinGeometries(parts: readonly BufferGeometry[]): BufferGeometry
     // An unindexed copy made here is no one else's.
     if (part !== parts[i]) part.dispose()
   })
+  // v43 (SPEC v43 J2): where the runs its parts were laid by start again, for the fit check.
+  const breaks = parts.flatMap((part) => part.userData.runBreaks ?? [])
+  if (breaks.length) joined.userData.runBreaks = breaks
   return joined
 }
 

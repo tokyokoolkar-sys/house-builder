@@ -76,13 +76,24 @@ describe('seams (v43 J1): where two parts meet in a line', () => {
   it('leaves out a break where a closed run starts again (SPEC v43 J2), facing its way, and lists it', () => {
     const a = quad('wall:a', 'stone', [0, 0, 3, 0], [0, 3])
     const b = quad('wall:b', 'stone', [3, 0, 6, 0], [0, 3], 0)
-    expect(fitSeams([a, b], [], [{ x: 3, z: 0.004, n: { x: 0, z: 1 } }])).toEqual([])
+    const at = { x: 3, z: 0.004, n: { x: 0, z: 1 }, y: [0, 3] as [number, number], part: 'wall:b' }
+    expect(fitSeams([a, b], [], [at])).toEqual([])
     // Every point the two meet at is listed.
     expect(runBreaksSeen.length).toBeGreaterThan(0)
     for (const seen of runBreaksSeen) expect(seen).toEqual(expect.objectContaining({ a: 'wall:a', b: 'wall:b', by: expect.closeTo(1, 6) }))
     // Turned away, or more than a centimetre off along the face: still a break.
-    expect(fitSeams([a, b], [], [{ x: 3, z: 0, n: { x: 1, z: 0 } }]).map((s) => s.kind)).toEqual(['pattern'])
-    expect(fitSeams([a, b], [], [{ x: 3.02, z: 0, n: { x: 0, z: 1 } }]).map((s) => s.kind)).toEqual(['pattern'])
+    expect(fitSeams([a, b], [], [{ ...at, n: { x: 1, z: 0 } }]).map((s) => s.kind)).toEqual(['pattern'])
+    expect(fitSeams([a, b], [], [{ ...at, x: 3.02 }]).map((s) => s.kind)).toEqual(['pattern'])
+    // Above or below the faces whose run starts there (another storey), or recorded by neither part: still a break.
+    expect(fitSeams([a, b], [], [{ ...at, y: [6, 9] }]).map((s) => s.kind)).toEqual(['pattern'])
+    expect(fitSeams([a, b], [], [{ ...at, part: 'floor:f' }]).map((s) => s.kind)).toEqual(['pattern'])
+  })
+
+  it('reports a break in v where a run starts again: a run starts again along, not up', () => {
+    // u runs on (3 at the joint both sides), v starts again half a metre out.
+    const a = quad('railing:a', 'stone', [0, 0, 3, 0], [6, 9], 0)
+    const b = quad('floor:b', 'stone', [3, 0, 6, 0], [6, 9], 3, 2, 0.5)
+    expect(fitSeams([a, b], [], [{ x: 3, z: 0, n: { x: 0, z: 1 }, y: [6, 9], part: 'floor:b' }]).map((s) => s.kind)).toEqual(['pattern'])
   })
 
   it('finds a pattern break one above the other (v starting again) and across a gentle bend, not at a real corner', () => {

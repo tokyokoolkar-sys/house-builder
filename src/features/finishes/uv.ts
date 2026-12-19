@@ -1,7 +1,7 @@
 // Texture coordinates in metres for surfaces the geometry builders leave without usable ones.
 import { BufferAttribute, Vector2, Vector3, type BufferGeometry, type ExtrudeGeometry, type Matrix4, type UVGenerator } from 'three'
 import type { Vec2 } from '../../core/types'
-import { layRuns, type PlanFace, type RunLookup } from './runs'
+import { type LaidFace, layRuns, type PlanFace, type RunLookup } from './runs'
 
 /** Where a geometry is drawn, for its upright faces' texture (SPEC v43 J2). */
 export interface UprightPlace {
@@ -62,8 +62,25 @@ export function uprightFaceUVs(geometry: BufferGeometry, group?: number, { lift 
   const { pieces, pieceOf } = flatPieces(faces)
   const laid = layRuns(pieces, runs)
   const lines = new Map(laid.map((face) => [face.source, face]))
-  // Where its runs start again, and where the runs it takes u from do (the breaks it shows).
-  const breaks = [...new Set([...laid.filter((face) => face.breaks), ...laid.flatMap((face) => (face.from?.breaks ? [face.from] : []))])]
+  // Where its runs start again, and where the runs it takes u from do (the breaks it shows), each with the heights of the
+  // pieces showing it.
+  const heights = new Map<number, [number, number]>()
+  for (const face of faces) {
+    const piece = pieceOf.get(face)
+    if (piece === undefined) continue
+    const [low, high] = heights.get(piece) ?? [Infinity, -Infinity]
+    heights.set(piece, [Math.min(low, ...face.ys), Math.max(high, ...face.ys)])
+  }
+  const breaks = new Map<LaidFace, [number, number]>()
+  for (const face of laid) {
+    const ys = heights.get(face.source)
+    if (!ys) continue
+    for (const at of [face.breaks ? face : null, face.from?.breaks ? face.from : null]) {
+      if (!at) continue
+      const was = breaks.get(at)
+      breaks.set(at, was ? [Math.min(was[0], ys[0]), Math.max(was[1], ys[1])] : ys)
+    }
+  }
   for (const face of faces) {
     // A sliver with no length along its plane: at its place, as a face on its own.
     const { c, d } = lines.get(pieceOf.get(face) ?? -1) ?? { c: 0, d: { x: face.n.z, z: -face.n.x } }
@@ -72,17 +89,18 @@ export function uprightFaceUVs(geometry: BufferGeometry, group?: number, { lift 
   // Where a closed run it was laid by starts again, for the fit check (the one break J2 allows such a run).
   // A copy of the user data: a cloned geometry shares its source's.
   geometry.userData = { ...geometry.userData }
-  if (breaks.length) geometry.userData.runBreaks = breaks.map(({ a, n }): RunBreak => ({ x: a.x, z: a.z, n: { x: n.x, z: n.z } }))
+  if (breaks.size) geometry.userData.runBreaks = [...breaks].map(([{ a, n }, y]): RunBreak => ({ x: a.x, z: a.z, n: { x: n.x, z: n.z }, y }))
   else delete geometry.userData.runBreaks
   uv.needsUpdate = true
   return geometry
 }
 
-/** Where a closed run starts again: a plan point, and the way the run faces there (geometry.userData.runBreaks). */
+/** Where a run starts again: a plan point, the way the run faces there, and the heights of the faces showing it (geometry.userData.runBreaks). */
 export interface RunBreak {
   x: number
   z: number
   n: Vec2
+  y: [number, number]
 }
 
 /** Faces this close in the way they face (unit vectors' parts) and across (metres) are one plane. */

@@ -209,3 +209,33 @@ describe('runs laid from runs laid before (SPEC v43 J2: one source of u per face
     expect(laid.some((f) => f.breaks)).toBe(false)
   })
 })
+
+describe('runs found and seeded where they lie (v43 review)', () => {
+  it('finds a face that a long piece overlaps along it, whatever cells its middle and ends are in', () => {
+    const wall = layRuns([facingZ(v(13, 0), v(17, 0))])
+    const lookup = new RunLookup(wall)
+    expect(lookup.find(v(0, 1), [v(0, 0), v(40, 0)])).toBe(wall[0])
+    // A 40 m slab edge in its plane takes its u, not its own.
+    const [edge] = layRuns([facingZ(v(0, 0), v(40, 0))], [lookup])
+    expect(edge.from).toBe(wall[0])
+    expect(uOn(edge, v(15, 0))).toBeCloseTo(uOn(wall[0], v(15, 0)), 9)
+  })
+
+  it('carries u on into a piece that touches the run only at its joint and turns away, with no break', () => {
+    const lookup = new RunLookup(layRuns([facingZ(v(-1, 0), v(10, 0))]))
+    const t = Math.tan((5 * Math.PI) / 180)
+    const laid = layRuns([facingZ(v(0, 0), v(2, 0)), { a: v(2, 0), b: v(4, 2 * t), facing: v(-2 * t, 2) }], [lookup])
+    const [p, q] = [laid.find((f) => f.source === 0)!, laid.find((f) => f.source === 1)!]
+    expect(uOn(q, v(2, 0))).toBeCloseTo(uOn(p, v(2, 0)), 9)
+    expect(laid.some((f) => f.breaks)).toBe(false)
+  })
+
+  it('lines up runs in one plane where they meet, for faces a hair apart in the way they face far from the origin', () => {
+    // Two runs ten metres out, 0.8 m apart along, the second turned 1.5 mrad: one plane within a millimetre and SAME_TURN.
+    const turn = 0.0015
+    const laid = layRuns([facingZ(v(-4, 10), v(-0.5, 10)), { a: v(0.3, 10), b: v(4, 10 + 3.7 * turn), facing: v(-turn, 1) }])
+    const [a, b] = [laid.find((f) => f.source === 0)!, laid.find((f) => f.source === 1)!]
+    expect(a.run).not.toBe(b.run)
+    expect(uOn(b, b.a)).toBeCloseTo(uOn(a, b.a), 4)
+  })
+})

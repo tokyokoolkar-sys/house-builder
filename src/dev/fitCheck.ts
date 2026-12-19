@@ -9,7 +9,7 @@ import polygonClipping, { type Geom, type MultiPolygon, type Polygon } from 'pol
 import type { Mesh, Object3D } from 'three'
 import type { HouseDoc, Vec2 } from '../core/types'
 import { CATALOG_SHOWN, UV_KEYS } from '../features/catalog/nodeSlots'
-import { fitSeams, type FitFace, type FitSeam } from './fitSeams'
+import { fitSeams, type FitBreak, type FitFace, type FitSeam } from './fitSeams'
 import { docOutlines, fitSteps, type FitOutline, type FitStep } from './fitSteps'
 import type { RunBreak } from '../features/finishes/uv'
 
@@ -1086,10 +1086,11 @@ export async function runFitCheck(): Promise<
   const standIns = catalogStandIns()
   const { faces, read } = sceneFaces(scene, [standIns.colour, standIns.normal, standIns.rough])
   // v43 (J2): where the closed runs the shown meshes were laid by start again.
-  const breaks: RunBreak[] = []
+  const breaks: FitBreak[] = []
   scene.traverseVisible((object) => {
     const mesh = object as Mesh
-    if (mesh.isMesh) breaks.push(...((mesh.geometry?.userData?.runBreaks as RunBreak[] | undefined) ?? []))
+    const part = mesh.isMesh ? partKey(mesh) : null
+    if (part) breaks.push(...((mesh.geometry?.userData?.runBreaks as RunBreak[] | undefined) ?? []).map((at) => ({ ...at, part })))
   })
   useUI.getState().setActiveLevel(was)
   useUI.getState().setCutaway(cutaway)

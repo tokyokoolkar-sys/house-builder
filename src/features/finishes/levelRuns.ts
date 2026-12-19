@@ -34,7 +34,7 @@ const byDoc = new WeakMap<HouseDoc, Map<Id, LevelRuns>>()
 const byKey = new Map<string, readonly RunLookup[]>()
 const KEPT = 512
 
-/** A short key for laid faces: their ends and u, to a tenth of a millimetre, hashed. */
+/** A short key for laid faces: their ends and u, to a tenth of a millimetre, and which ends are open and break, hashed. */
 function keyOf(faces: readonly LaidFace[]): string {
   let [h1, h2] = [0x811c9dc5, 0x01000193]
   const mix = (value: number) => {
@@ -42,18 +42,23 @@ function keyOf(faces: readonly LaidFace[]): string {
     h1 = Math.imul(h1 ^ n, 0x01000193) >>> 0
     h2 = Math.imul(h2 ^ (n + 0x9e3779b9), 0x85ebca6b) >>> 0
   }
-  for (const face of faces) [face.a.x, face.a.z, face.b.x, face.b.z, face.c].forEach(mix)
+  for (const face of faces) [face.a.x, face.a.z, face.b.x, face.b.z, face.c, (face.open[0] ? 1 : 0) + (face.open[1] ? 2 : 0) + (face.breaks ? 4 : 0)].forEach(mix)
   return faces.length ? `${faces.length}:${h1.toString(36)}${h2.toString(36)}` : ''
 }
 
+/** The runs under a key, kept: the key read longest ago goes first (each doc reads the keys of the levels it left as they were). */
 function kept(faces: readonly LaidFace[]): UprightRuns {
   const key = keyOf(faces)
   if (!key) return NO_RUNS
-  if (!byKey.has(key)) {
-    byKey.set(key, [new RunLookup(faces)])
-    if (byKey.size > KEPT) byKey.delete(byKey.keys().next().value!)
-  }
-  return { key, runs: byKey.get(key)! }
+  const runs = byKey.get(key) ?? [new RunLookup(faces)]
+  keep(key, runs)
+  return { key, runs }
+}
+
+function keep(key: string, runs: readonly RunLookup[]) {
+  byKey.delete(key)
+  byKey.set(key, runs)
+  if (byKey.size > KEPT) byKey.delete(byKey.keys().next().value!)
 }
 
 /** A closed outline's edges, each facing out of it (`inward`: into it, as a hole's sides face). */
@@ -150,12 +155,13 @@ export function useLevelRuns(levelId: Id | undefined): UprightRuns {
 }
 
 /**
- * The runs worked out under a key. A key just read from the doc is always there (KEPT is far more than one doc makes);
- * one missing would lay faces by their own runs alone, so it is told.
+ * The runs worked out under a key. A key just read from the doc is always there (it was read last, and KEPT is far more
+ * than one doc makes); one missing would lay faces by their own runs alone, so it is told.
  */
 function lookupsOf(key: string): readonly RunLookup[] {
   const found = byKey.get(key)
   if (!found) console.error(`Upright runs ${key} were dropped before use: faces are laid by their own runs`)
+  else keep(key, found)
   return found ?? []
 }
 

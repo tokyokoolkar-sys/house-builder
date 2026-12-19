@@ -6,7 +6,7 @@ import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Path, Shape, S
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
-import { outlineRunUVs, uprightFaceUVs } from '../finishes/uv'
+import { outlineRunUVs, uprightFaceUVs, type UprightPlace } from '../finishes/uv'
 import { isSimplePolygon } from '../../core/geometry'
 import type { EdgeFace } from './edgeSupports'
 import { circleOf, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
@@ -802,6 +802,8 @@ export function roofCutPieces(
   holes: readonly Vec2[][] = [],
   /** R2: the faces of the walls a pitched roof is built on, as roofGeometry takes them */
   faces?: readonly EdgeFace[],
+  /** v43 (SPEC v43 J2): the runs the ends' faces take u from, as the roof drawn whole */
+  place: UprightPlace = {},
 ): RoofCutPiece[] {
   const style = drawnStyle(roof)
   if (style === 'flat') return [{ solid: drawn, faceGroup: SLAB_TRIM }]
@@ -816,7 +818,7 @@ export function roofCutPieces(
       : gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, gable)
   return [
     ...slopes.map((slope) => ({ solid: buildGeometry(slope), faceGroup: GABLE_SLOPES })),
-    ...ends.map((end) => ({ solid: uprightFaceUVs(buildGeometry([...end.faces, ...endClosing(end)]), GABLE_ENDS), faceGroup: GABLE_ENDS, hiddenGroup: GABLE_END_CLOSING })),
+    ...ends.map((end) => ({ solid: uprightFaceUVs(buildGeometry([...end.faces, ...endClosing(end)]), GABLE_ENDS, place), faceGroup: GABLE_ENDS, hiddenGroup: GABLE_END_CLOSING })),
   ]
 }
 

@@ -331,14 +331,28 @@ export const curvesLeaving: (FitSeam & { touch: { x: number; y: number; z: numbe
 /** v43: the last fitSeams call's triangles left out as covered back to back, with the parts covering them (to check by hand) */
 export const backedFaces: { part: string; centre: V3; n: V3; area: number; covered: number; by: string[] }[] = []
 
-export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[], breaks: readonly RunBreak[] = []): FitSeam[] {
+/** v43 (J2): where a run a shown mesh was laid by starts again, and that mesh's part */
+export interface FitBreak extends RunBreak {
+  part: string
+}
+
+export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[], breaks: readonly FitBreak[] = []): FitSeam[] {
   curvesLeaving.length = 0
   backedFaces.length = 0
   patternSplits.clear()
   runBreaksSeen.length = 0
-  // v43 (SPEC v43 J2): where a closed run starts again (uprightFaceUVs' runBreaks), a pattern may: its one break.
-  const atBreak = (a: Tri, b: Tri, q: V3) =>
-    breaks.some((at) => Math.hypot(q[0] - at.x, q[2] - at.z) <= SEAM.BREAK && [a, b].some((t) => (t.n[0] * at.n.x + t.n[2] * at.n.z) / (Math.hypot(t.n[0], t.n[2]) || 1) >= SEAM.CURVE_FACING))
+  // v43 (SPEC v43 J2): where a run starts again (uprightFaceUVs' runBreaks), a pattern may break along it (in u, not v),
+  // between the faces showing it: of the part that recorded it, at their heights, facing its way.
+  const atBreak = (a: Tri, b: Tri, q: V3, v: number) =>
+    v <= SEAM.PATTERN &&
+    breaks.some(
+      (at) =>
+        (at.part === faces[a.face].key || at.part === faces[b.face].key) &&
+        q[1] >= at.y[0] - SEAM.BREAK &&
+        q[1] <= at.y[1] + SEAM.BREAK &&
+        Math.hypot(q[0] - at.x, q[2] - at.z) <= SEAM.BREAK &&
+        [a, b].some((t) => (t.n[0] * at.n.x + t.n[2] * at.n.z) / (Math.hypot(t.n[0], t.n[2]) || 1) >= SEAM.CURVE_FACING),
+    )
   const tris = trianglesOf(faces, walls)
   // Each triangle in every cell its box (out by PROUD) covers; a pair is compared once, in the first cell both are in
   // (no set of pairs seen: a large house has tens of millions).
@@ -463,7 +477,7 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[], b
               const [u, v] = patternOffs(x, y, q)
               const off = Math.max(u, v)
               if (off <= SEAM.PATTERN) continue
-              if (atBreak(x, y, q)) {
+              if (atBreak(x, y, q, v)) {
                 runBreaksSeen.push({ a: faces[a.face].key, b: faces[b.face].key, by: off, at: { x: q[0], y: q[1], z: q[2] } })
                 continue
               }

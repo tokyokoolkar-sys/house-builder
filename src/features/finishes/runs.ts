@@ -134,9 +134,10 @@ export function layRuns(faces: readonly PlanFace[], before: readonly RunLookup[]
         const at = joint(chain[k], chain[k + 1])
         c[k] = c[k + 1] + dot(at, pieces[chain[k + 1]].d) - dot(at, pieces[chain[k]].d)
       }
-    // A face lying in one of the runs laid before takes its u there (along its own way, at its middle); faces between
-    // carry it on, from the first that lies in one round a closed run, and back to the start of an open one. Where a
-    // run comes back into one out of step, it starts again (the two ways there differ in length).
+    // A face lying in one of the runs laid before takes its u there (along its own way, where it touches the run: of its
+    // middle and ends, the nearest the run's plane, so one turning away from a joint in it carries the run on from the
+    // joint); faces between carry it on, from the first that lies in one round a closed run, and back to the start of an
+    // open one. Where a run comes back into one out of step, it starts again (the two ways there differ in length).
     const from = chain.map((i) => {
       const piece = pieces[i]
       for (const lookup of before) {
@@ -148,8 +149,11 @@ export function layRuns(faces: readonly PlanFace[], before: readonly RunLookup[]
     const seeds = chain.map((i, k) => {
       const [piece, found] = [pieces[i], from[k]]
       if (!found) return null
-      const middle = { x: (piece.a.x + piece.b.x) / 2, z: (piece.a.z + piece.b.z) / 2 }
-      return found.c + dot(middle, found.d) - dot(middle, piece.d)
+      const plane = dot(found.n, found.a)
+      const off = (p: Vec2) => Math.abs(dot(found.n, p) - plane)
+      let touch = { x: (piece.a.x + piece.b.x) / 2, z: (piece.a.z + piece.b.z) / 2 }
+      for (const end of [piece.a, piece.b]) if (off(end) < off(touch) - 1e-9) touch = end
+      return found.c + dot(touch, found.d) - dot(touch, piece.d)
     })
     const first = seeds.findIndex((seed) => seed !== null)
     const restarts = new Set<number>()
@@ -223,17 +227,22 @@ function alignPlanes(laid: LaidFace[], seeded: ReadonlySet<number>) {
     else ties.set(from, [{ to, by, at }])
   }
   for (const list of planes.values())
-    for (const { faces } of list) {
+    for (const { n, faces } of list) {
       if (faces.length < 2) continue
-      const along = faces.map((face) => ({ face, from: Math.min(dot(face.a, face.d), dot(face.b, face.d)), to: Math.max(dot(face.a, face.d), dot(face.b, face.d)) })).sort((p, q) => p.from - q.from)
+      // Along the plane's one way (each face's own would put faces turned a hair apart far from the origin out of step).
+      const way = { x: n.z, z: -n.x }
+      const along = faces.map((face) => ({ face, from: Math.min(dot(face.a, way), dot(face.b, way)), to: Math.max(dot(face.a, way), dot(face.b, way)) })).sort((p, q) => p.from - q.from)
       let reach = along[0]
       for (let k = 1; k < along.length; k++) {
         const next = along[k]
         const [a, b] = [reach.face.run, next.face.run]
         if (next.from <= reach.to + CARRY && a !== b && !(seeded.has(a) && seeded.has(b))) {
-          // u agrees where c + p·d does: the later run's shift is the earlier's plus the difference in c.
-          tie(a, b, reach.face.c - next.face.c, next.face.a)
-          tie(b, a, next.face.c - reach.face.c, next.face.a)
+          // u agrees where c + p·d does, where they meet: the later run's shift is the earlier's plus the difference in
+          // u there (in c alone only for faces facing exactly one way).
+          const at = next.face.a
+          const by = reach.face.c + dot(at, reach.face.d) - next.face.c - dot(at, next.face.d)
+          tie(a, b, by, at)
+          tie(b, a, -by, at)
         }
         if (next.to > reach.to) reach = next
       }
@@ -307,8 +316,10 @@ export class RunLookup {
     const seen = new Set<LaidFace>()
     let best: LaidFace | null = null
     let nearest = Infinity
-    for (const p of [middle, ...corners]) {
-      for (const face of this.grid.get(`${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`) ?? []) {
+    // Every cell along it (a long piece overlapping a short face anywhere along it), from a corner to the one furthest off.
+    const far = corners.reduce((q, p) => (Math.hypot(p.x - corners[0].x, p.z - corners[0].z) > Math.hypot(q.x - corners[0].x, q.z - corners[0].z) ? p : q), corners[0])
+    for (const cell of cellsAlong(corners[0], far)) {
+      for (const face of this.grid.get(cell) ?? []) {
         if (seen.has(face)) continue
         seen.add(face)
         if (dot(face.n, n) < FACING) continue
@@ -326,4 +337,23 @@ export class RunLookup {
     }
     return best
   }
+}
+
+/** The CELL cells a segment passes through, as RunLookup keys them, from p's to q's. */
+function cellsAlong(p: Vec2, q: Vec2): string[] {
+  let [x, z] = [Math.floor(p.x / CELL), Math.floor(p.z / CELL)]
+  const [x1, z1] = [Math.floor(q.x / CELL), Math.floor(q.z / CELL)]
+  const [dx, dz] = [q.x - p.x, q.z - p.z]
+  const [sx, sz] = [Math.sign(dx), Math.sign(dz)]
+  // How far along (0 at p, 1 at q) the next border across x, and across z, is; and how far one cell is.
+  let tx = dx === 0 ? Infinity : ((x + (sx > 0 ? 1 : 0)) * CELL - p.x) / dx
+  let tz = dz === 0 ? Infinity : ((z + (sz > 0 ? 1 : 0)) * CELL - p.z) / dz
+  const [ex, ez] = [dx === 0 ? Infinity : CELL / Math.abs(dx), dz === 0 ? Infinity : CELL / Math.abs(dz)]
+  const cells = [`${x},${z}`]
+  for (let steps = Math.abs(x1 - x) + Math.abs(z1 - z); steps > 0; steps--) {
+    if (tx < tz) [x, tx] = [x + sx, tx + ex]
+    else [z, tz] = [z + sz, tz + ez]
+    cells.push(`${x},${z}`)
+  }
+  return cells
 }

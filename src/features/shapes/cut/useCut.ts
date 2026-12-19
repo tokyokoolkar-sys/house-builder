@@ -119,7 +119,10 @@ export function useCutGeometry(targetKey: string | null, geometry: BufferGeometr
   const carved = useMemo(() => {
     if (key === null || !cutters.length || !ready) return null
     const at = new Matrix4().fromArray(JSON.parse(place))
-    return carve(`${key}@${place}`, solid, at, cutters, groups.split(',').map(Number), hiddenGroup)
+    const result = carve(`${key}@${place}`, solid, at, cutters, groups.split(',').map(Number), hiddenGroup)
+    // v43 (SPEC v43 J2): where the runs the solid was laid by start again, for the fit check (the key names the solid).
+    if (result.geometry && solid.userData.runBreaks) result.geometry.userData.runBreaks = solid.userData.runBreaks
+    return result
   }, [key, solid, place, cutters, ready, groups, hiddenGroup])
   useEffect(() => () => carved?.geometry?.dispose(), [carved])
 
