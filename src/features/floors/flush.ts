@@ -162,15 +162,28 @@ function floorsNear(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { id?: I
   const xs = outline.map((p) => p.x)
   const zs = outline.map((p) => p.z)
   const [x0, z0, x1, z1] = [Math.min(...xs) - BESIDE, Math.min(...zs) - BESIDE, Math.max(...xs) + BESIDE, Math.max(...zs) + BESIDE]
-  return Object.values(doc.floors).filter((other) => {
-    if (other.id === floor.id || other.levelId !== floor.levelId || other.height > 0 || other.nodes.length < 3) return false
-    // Its points' box, grown by its largest bend (a curve bows out at most that far).
-    const bend = Math.max(0, ...(other.bulges ?? []).map(Math.abs))
-    const ox = other.nodes.map((p) => p.x)
-    const oz = other.nodes.map((p) => p.z)
-    const meets = Math.min(...ox) - bend <= x1 && Math.max(...ox) + bend >= x0 && Math.min(...oz) - bend <= z1 && Math.max(...oz) + bend >= z0
-    return meets && !isHidden(doc, 'floor', other)
-  })
+  return floorBoxes(doc)
+    .filter(({ floor: other, box: [ox0, oz0, ox1, oz1] }) => {
+      if (other.id === floor.id || other.levelId !== floor.levelId || other.height > 0 || other.nodes.length < 3) return false
+      return ox0 <= x1 && ox1 >= x0 && oz0 <= z1 && oz1 >= z0 && !isHidden(doc, 'floor', other)
+    })
+    .map(({ floor: other }) => other)
+}
+
+const boxes = new WeakMap<HouseDoc['floors'], { floor: FloorShape; box: [number, number, number, number] }[]>()
+/** Each floor's points' box, grown by its largest bend (a curve bows out at most that far); once per house as it is. */
+function floorBoxes(doc: HouseDoc): { floor: FloorShape; box: [number, number, number, number] }[] {
+  let found = boxes.get(doc.floors)
+  if (!found) {
+    found = Object.values(doc.floors).map((floor) => {
+      const bend = Math.max(0, ...(floor.bulges ?? []).map(Math.abs))
+      const xs = floor.nodes.map((p) => p.x)
+      const zs = floor.nodes.map((p) => p.z)
+      return { floor, box: [Math.min(...xs) - bend, Math.min(...zs) - bend, Math.max(...xs) + bend, Math.max(...zs) + bend] }
+    })
+    boxes.set(doc.floors, found)
+  }
+  return found
 }
 
 /** v43 (SPEC v43 rule W4): the outlines, before they reach over the walls below, of the floors beside this one (floorsNear). */
@@ -178,20 +191,12 @@ export function floorsBeside(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> &
   return floorsNear(doc, floor, outline).map((other) => ownOutline(doc, other))
 }
 
-/** What floorsBeside reads, as a key: the floors beside this one, each as the stored object it is (a change makes a new one). */
+/**
+ * What floorsBeside reads, as a key: the floors beside this one, their points and bends. By content, not by object: every
+ * commit copies the whole house, so a floor nobody touched is a new object with the same key.
+ */
 export function besideKey(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { id?: Id; height?: number }, outline: readonly Vec2[]): string {
-  return floorsNear(doc, floor, outline)
-    .map((other) => `${other.id}@${stamp(other)}`)
-    .join(',')
-}
-
-const stamps = new WeakMap<object, number>()
-let stamped = 0
-/** A number for this object, the same while it is the same object. */
-function stamp(thing: object): number {
-  let n = stamps.get(thing)
-  if (n === undefined) stamps.set(thing, (n = ++stamped))
-  return n
+  return JSON.stringify(floorsNear(doc, floor, outline).map((other) => [other.id, other.nodes, other.bulges ?? null]))
 }
 
 /** A floor's straight edges, node to node: those whose bulge is 0. */
