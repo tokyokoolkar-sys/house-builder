@@ -105,3 +105,97 @@ describe('seams (v43 J1): where two parts meet in a line', () => {
     expect(found).toEqual([expect.objectContaining({ by: expect.closeTo(0.003, 6) })])
   })
 })
+
+/**
+ * A flat rectangle facing up at height y as two triangles, x0..x1 by z0..z1 on the plan; its texture place is (x, z)
+ * from (u0, v0) in metres, over a tile of `tile` metres.
+ */
+function top(key: string, paint: string, [x0, z0, x1, z1]: number[], y: number, u0 = 0, v0 = 0, tile = 2): FitFace {
+  // Wound so the normal points up: (x0,z1) → (x1,z1) → (x1,z0) has (b − a) × (c − a) along +y.
+  const p = [
+    [x0, z1],
+    [x1, z1],
+    [x1, z0],
+    [x0, z0],
+  ]
+  const order = [0, 1, 2, 0, 2, 3]
+  return {
+    key,
+    paint,
+    triangles: order.flatMap((i) => [p[i][0], y, p[i][1]]),
+    texture: order.flatMap((i) => [(p[i][0] - x0 + u0) / tile, (p[i][1] - z0 + v0) / tile]),
+  }
+}
+
+describe('seams on tops (v43 J1): where floors meet floors', () => {
+  it('finds a 2 mm step where two floors’ tops meet edge to edge', () => {
+    const room = top('room:r', 'oak', [0, 0, 4, 4], 0.01)
+    const terrace = top('floor:t', 'oak', [4, 0, 6, 4], 0.008, 4)
+    expect(fitSeams([room, terrace], [])).toEqual([expect.objectContaining({ kind: 'proud', by: expect.closeTo(0.002, 6) })])
+  })
+
+  it('finds nothing where tops meet flush with the pattern running on, or where a finish patch stands its centimetre', () => {
+    const room = top('room:r', 'oak', [0, 0, 4, 4], 0.01)
+    expect(fitSeams([room, top('floor:t', 'oak', [4, 0, 6, 4], 0.01, 4)], [])).toEqual([])
+    // A patch over the room's floor, a centimetre up (FLOOR_Y over AUTO_FLOOR_Y): its edge is a step by design.
+    expect(fitSeams([room, top('floor:p', 'rug', [1, 1, 2, 2], 0.02)], [])).toEqual([])
+  })
+
+  it('leaves overlapping tops to the shared-plane finding: no flicker from seams', () => {
+    const room = top('room:r', 'oak', [0, 0, 4, 4], 0.01)
+    expect(fitSeams([room, top('floor:t', 'stone', [3, 0, 6, 4], 0.0102)], [])).toEqual([])
+  })
+
+  it('finds a step where a top’s edge lies over another’s inside, a few millimetres up', () => {
+    const room = top('room:r', 'oak', [0, 0, 4, 4], 0.01)
+    expect(fitSeams([room, top('floor:t', 'stone', [3, 0, 6, 4], 0.014)], [])).toEqual([expect.objectContaining({ kind: 'proud', by: expect.closeTo(0.004, 6) })])
+  })
+
+  it('leaves out a step hidden in a wall’s body', () => {
+    // The two meet along x = 11, inside the wall standing on that line.
+    const room = top('room:r', 'oak', [7, -5, 11, 0], 0.01)
+    const terrace = top('floor:t', 'oak', [11, -5, 13, 0], 0.008, 4)
+    expect(fitSeams([room, terrace], [wallX])).toEqual([])
+  })
+
+  it('finds a pattern break between two tops of one paint meeting flush', () => {
+    const room = top('room:r', 'oak', [0, 0, 4, 4], 0.01)
+    const terrace = top('floor:t', 'oak', [4, 0, 6, 4], 0.01, 4.5)
+    expect(fitSeams([room, terrace], [])).toEqual([expect.objectContaining({ kind: 'pattern', by: expect.closeTo(0.5, 6) })])
+  })
+})
+
+describe('seams on tops (v43 J1): what is not read', () => {
+  it('reads no undersides and no walls’ tops', () => {
+    // A ceiling 4 mm under a slab's underside, both facing down: wound the other way round from `top`.
+    const down = (face: FitFace): FitFace => {
+      const t = Array.from(face.triangles)
+      const x = face.texture ? Array.from(face.texture) : null
+      for (let i = 0; i < t.length; i += 9) for (let k = 0; k < 3; k++) [t[i + 3 + k], t[i + 6 + k]] = [t[i + 6 + k], t[i + 3 + k]]
+      if (x) for (let i = 0; i < x.length; i += 6) for (let k = 0; k < 2; k++) [x[i + 2 + k], x[i + 4 + k]] = [x[i + 4 + k], x[i + 2 + k]]
+      return { ...face, triangles: t, texture: x }
+    }
+    expect(fitSeams([down(top('room:r:c', 'plaster', [0, 0, 4, 4], 2.996)), down(top('room:r:s', 'plaster', [-1, -1, 5, 5], 3))], [])).toEqual([])
+    expect(fitSeams([top('wall:w', 'stone', [4, 0, 4.15, 4], 3.003), top('floor:t', 'oak', [4.15, 0, 6, 4], 3.008)], [])).toEqual([])
+  })
+})
+
+describe('seams of a part drawn in several paints (v43 J1)', () => {
+  it('compares each face by its own paint, not its part’s first', () => {
+    // One wall drawn in two paints (its two sides, say); only the stone face meets the stone slab edge.
+    const plaster = quad('wall:w', 'plaster', [0, 0, 0, -5], [0, 1])
+    const stone = quad('wall:w', 'stone', [11.075, 0, 11.075, -5], [0, 3])
+    const edge = quad('floor:f', 'stone', [11.075, 0, 11.075, -5], [3, 3.2], 0.5)
+    expect(fitSeams([plaster, stone, edge], []).map((s) => s.kind)).toEqual(['pattern'])
+  })
+})
+
+describe('seams measured where faces overlap (v43 J1)', () => {
+  it('finds a long slab edge proud of a short chord of a curved wall beside it, measured at the overlap, not at the far centre', () => {
+    // A curved wall's chord, turned 1.5° from the slab edge, overlapping its last 4 mm.
+    const chord = quad('wall:c', 'paint', [11.0735, -3.9437, 11.075, -4], [0, 6.2])
+    const edge = quad('floor:f', 'paint', [11.077, 9.001, 11.077, -3.948], [3, 3.2])
+    const proud = fitSeams([chord, edge], []).filter((s) => s.kind === 'proud')
+    expect(proud).toEqual([expect.objectContaining({ by: expect.closeTo(0.0034, 3) })])
+  })
+})

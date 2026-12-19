@@ -1,12 +1,15 @@
 // v42 (SPEC v42 rule F1): the fit check. It measures what the scene draws, not what the doc says, so it sees what the
 // user sees: a part resting on a wall that leaves some of the wall's top bare (a ledge), a floor's edge that stops just
 // past a wall's face, two parts' surfaces in one plane (they flicker), and a sliver left between two parts at one
-// height; v43 (S1), a jog drawing added to a floor's edge (fitSteps). Dev only: nothing in the app imports this. In a
+// height; v43 (S1), a jog drawing added to a floor's edge (fitSteps); v43 (J1), seams: faces a hair proud of each other,
+// flickering, or one paint's pattern starting again where parts meet (fitSeams, read by sceneFaces). Dev only: nothing in the app imports this. In a
 // page of the dev server:
 //   const { runFitCheck } = await import('/src/dev/fitCheck.ts'); const report = await runFitCheck()
 import polygonClipping, { type Geom, type MultiPolygon, type Polygon } from 'polygon-clipping'
 import type { Object3D } from 'three'
 import type { HouseDoc, Vec2 } from '../core/types'
+import { CATALOG_SHOWN, UV_KEYS } from '../features/catalog/nodeSlots'
+import { fitSeams, type FitFace, type FitSeam } from './fitSeams'
 import { docOutlines, fitSteps, type FitOutline, type FitStep } from './fitSteps'
 
 /** One drawn part: every triangle it shows, in world coordinates (x, y, z per corner, three corners per triangle). */
@@ -913,6 +916,105 @@ export function sceneParts(scene: Object3D): FitPart[] {
   return [...byKey].map(([key, triangles]) => ({ key, triangles }))
 }
 
+/** v43 (J1): what sceneFaces read, counted, so that no seam found can be told from nothing read. */
+export interface SceneFaces {
+  faces: FitFace[]
+  /** faces: one per part and paint; textured: of those, the ones drawn with a pattern; standIns: drawn flat in a
+   * texture's mean colour while its maps are on the way (no pattern yet) */
+  read: { faces: number; textured: number; standIns: number }
+}
+
+interface Painted {
+  color?: { getHexString(): string }
+  roughness?: number
+  metalness?: number
+  map?: PatternMap | null
+  normalMap?: PatternMap | null
+  userData: Record<string, unknown>
+}
+interface PatternMap {
+  source: { uuid: string }
+  matrix: { elements: ArrayLike<number> }
+  matrixAutoUpdate: boolean
+  updateMatrix(): void
+}
+
+/**
+ * v43 (J1): every shown, picked mesh of the scene as faces, one per part and paint (sceneParts' meshes; a mesh drawing
+ * several materials by group, each group with its own). The paint is what the look draws: colour, roughness,
+ * metalness and the pattern's image (the colour map, else the normal map); a texture's stand-ins (`standIns`: flat in
+ * its mean colour) draw no pattern. The texture place, in tiles, is the mesh's uv through the catalog's turn and scale
+ * where WebGPU draws a catalog texture (its userData), then the pattern's own uv matrix (repeat, turn, offset), as both
+ * renderers draw it.
+ */
+export function sceneFaces(scene: Object3D, standIns: readonly object[]): SceneFaces {
+  const byPaint = new Map<string, FitFace & { triangles: number[]; texture: number[] | null; standIn: boolean }>()
+  scene.updateMatrixWorld(true)
+  scene.traverse((object) => {
+    const mesh = object as Object3D & {
+      isMesh?: boolean
+      isInstancedMesh?: boolean
+      count?: number
+      instanceMatrix?: { array: ArrayLike<number> }
+      geometry?: import('three').BufferGeometry
+      material?: Painted | Painted[]
+    }
+    if (!mesh.isMesh || !mesh.geometry || !mesh.material || !shown(mesh)) return
+    if (/Line/.test(mesh.geometry.type) || mesh.geometry.type === 'InstancedBufferGeometry') return
+    const key = partKey(mesh)
+    if (!key) return
+    const geometry = mesh.geometry
+    const position = geometry.getAttribute('position')
+    if (!position) return
+    const uv = geometry.getAttribute('uv')
+    const index = geometry.getIndex()
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    const ranges =
+      Array.isArray(mesh.material) && geometry.groups.length
+        ? geometry.groups.map((g) => ({ start: g.start, count: g.count, material: materials[g.materialIndex ?? 0] }))
+        : [{ start: 0, count: index ? index.count : position.count, material: materials[0] }]
+    const w = mesh.matrixWorld.elements
+    const instances = mesh.isInstancedMesh && mesh.instanceMatrix ? (mesh.count ?? 0) : 1
+    for (const range of ranges) {
+      const material = range.material
+      if (!material) continue
+      const map = material.map ?? null
+      const standIn = !!map && standIns.includes(map)
+      const pattern = standIn ? null : (map ?? material.normalMap ?? null)
+      const paint = `${material.color?.getHexString() ?? ''}|${+(material.roughness ?? 0).toFixed(3)}|${+(material.metalness ?? 0).toFixed(3)}|${pattern?.source.uuid ?? ''}`
+      const textured = !!pattern && !!uv
+      const id = `${key}|${paint}|${textured}`
+      let face = byPaint.get(id)
+      if (!face) byPaint.set(id, (face = { key, paint, triangles: [], texture: textured ? [] : null, standIn }))
+      // The catalog's turn and scale (WebGPU, catalogNodes), then the pattern's uv matrix (three's, column-major).
+      const data = material.userData
+      const turned = data[CATALOG_SHOWN] && typeof data[UV_KEYS.sx] === 'number'
+      const [sx, sy, cos, sin] = turned ? [UV_KEYS.sx, UV_KEYS.sy, UV_KEYS.cos, UV_KEYS.sin].map((k) => data[k] as number) : [1, 1, 1, 0]
+      if (pattern?.matrixAutoUpdate) pattern.updateMatrix()
+      const e = pattern?.matrix.elements
+      const end = Math.min(range.start + range.count, index ? index.count : position.count)
+      for (let n = 0; n < instances; n++) {
+        const m = mesh.isInstancedMesh && mesh.instanceMatrix ? multiply(w, mesh.instanceMatrix.array, n * 16) : w
+        for (let k = range.start; k < end; k++) {
+          const i = index ? index.getX(k) : k
+          const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)]
+          face.triangles.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14])
+          if (face.texture && uv && e) {
+            const [u0, v0] = [uv.getX(i), uv.getY(i)]
+            const [u, v] = [sx * (cos * u0 + sin * v0), sy * (cos * v0 - sin * u0)]
+            face.texture.push(e[0] * u + e[3] * v + e[6], e[1] * u + e[4] * v + e[7])
+          }
+        }
+      }
+    }
+  })
+  const faces = [...byPaint.values()]
+  return {
+    faces: faces.map(({ key, paint, triangles, texture }) => ({ key, paint, triangles, texture })),
+    read: { faces: faces.length, textured: faces.filter((f) => f.texture).length, standIns: faces.filter((f) => f.standIn).length },
+  }
+}
+
 /** a × b for two column-major 4 × 4 matrices, b read from `offset` in its array. */
 function multiply(a: ArrayLike<number>, b: ArrayLike<number>, offset: number): number[] {
   const out = new Array<number>(16)
@@ -950,7 +1052,7 @@ export async function docWalls(doc: HouseDoc): Promise<FitWall[]> {
  * Runs the check on the house on screen: shows every level (the top one active), waits for it to draw, reads the scene,
  * puts the active level back. Logs each kind of finding as a table and returns the report.
  */
-export async function runFitCheck(): Promise<FitReport & { counts: Record<string, number> }> {
+export async function runFitCheck(): Promise<FitReport & { seams: FitSeam[]; read: SceneFaces['read']; counts: Record<string, number> }> {
   const { useHouse } = await import('../core/store')
   const { useUI } = await import('../core/ui')
   const url = performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes('@react-three_fiber.js'))
@@ -961,9 +1063,16 @@ export async function runFitCheck(): Promise<FitReport & { counts: Record<string
   const was = useUI.getState().activeLevelId
   useUI.getState().setActiveLevel(doc.levels.at(-1)!.id)
   await new Promise((resolve) => setTimeout(resolve, 600))
-  const parts = sceneParts(store.getState().scene)
+  const scene = store.getState().scene
+  const parts = sceneParts(scene)
+  // v43 (J1): the faces with their paint, a texture's stand-ins drawing no pattern.
+  const { catalogStandIns } = await import('../features/catalog/catalogMaps')
+  const standIns = catalogStandIns()
+  const { faces, read } = sceneFaces(scene, [standIns.colour, standIns.normal, standIns.rough])
   useUI.getState().setActiveLevel(was)
-  const report = fitCheck(parts, await docWalls(doc), docRailings(doc), docOutlines(doc))
+  const walls = await docWalls(doc)
+  const report = fitCheck(parts, walls, docRailings(doc), docOutlines(doc))
+  const seams = fitSeams(faces, walls)
   const counts = {
     ledges: report.ledges.length,
     nearMisses: report.nearMisses.length,
@@ -971,7 +1080,10 @@ export async function runFitCheck(): Promise<FitReport & { counts: Record<string
     gaps: report.gaps.length,
     railings: report.railings.length,
     steps: report.steps.length,
+    proud: seams.filter((seam) => seam.kind === 'proud').length,
+    flicker: seams.filter((seam) => seam.kind === 'flicker').length,
+    pattern: seams.filter((seam) => seam.kind === 'pattern').length,
   }
-  for (const rows of Object.values(report)) if ((rows as unknown[]).length) console.table(rows)
-  return { ...report, counts }
+  for (const rows of [...Object.values(report), seams]) if ((rows as unknown[]).length) console.table(rows)
+  return { ...report, seams, read, counts }
 }

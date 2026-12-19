@@ -32,6 +32,10 @@ export const SEAM = {
   FLICKER: 0.0005,
   /** planes further apart than this are a real step, not a seam */
   PROUD: 0.01,
+  /** tops further apart than this are a step by design (a finish patch stands a centimetre on its room's floor) */
+  STEP: 0.0075,
+  /** a face whose normal is within 2.6° of straight up is a top, as the fit check's flats */
+  FLAT: Math.cos((2.6 * Math.PI) / 180),
   /** faces within 5° of each other face one way */
   FACING: Math.cos((5 * Math.PI) / 180),
   /** faces meeting at less than a real corner (W2's 45°) carry one pattern on */
@@ -52,13 +56,18 @@ type V3 = [number, number, number]
 
 interface Tri {
   part: number
+  /** the face it was given in (its paint) */
+  face: number
   /** this triangle's plane among its part's (a curve's pieces each have one) */
   plane: string
   p: [V3, V3, V3]
-  /** unit normal, horizontal */
+  /** unit normal: horizontal for an upright face, straight up for a top */
   n: V3
-  /** across the face along the plane, horizontal: (-n.z, 0, n.x) */
+  /** the plane's two axes: across an upright face (-n.z, 0, n.x) and up; x and z for a top */
   t: V3
+  w: V3
+  /** a top, not an upright face */
+  flat: boolean
   d: number
   tex: [[number, number], [number, number], [number, number]] | null
   /** metres a tile covers along u and v here */
@@ -74,8 +83,8 @@ const crossV = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a
 const len = (a: V3) => Math.hypot(a[0], a[1], a[2])
 const lerp = (a: V3, b: V3, s: number): V3 => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s]
 
-/** A point's place on the face's plane: across it (s) and up (y). */
-const on = (tri: Tri, q: V3): [number, number] => [dot(q, tri.t), q[1]]
+/** A point's place on the face's plane, along its two axes (across and up for an upright face, x and z for a top). */
+const on = (tri: Tri, q: V3): [number, number] => [dot(q, tri.t), dot(q, tri.w)]
 
 /** Barycentric weights of a plane point (s, y) in a triangle given by its corners' (s, y). */
 function weights(q: [number, number], a: [number, number], b: [number, number], c: [number, number]): V3 | null {
@@ -143,14 +152,17 @@ function hidden(q: V3, walls: readonly FitWall[]): boolean {
 
 const round = (x: number, step: number) => Math.round(x / step)
 
-/** The upright triangles of every face, hidden ones left out, each with its plane's outline edges. */
+/** The upright and flat triangles of every face, upright ones hidden in a wall left out, each with its plane's outline edges. */
 function trianglesOf(faces: readonly FitFace[], walls: readonly FitWall[]): Tri[] {
   const out: Tri[] = []
   // A part is its key: faces given under one key are one part.
   const first = new Map<string, number>()
   faces.forEach((face, index) => first.has(face.key) || first.set(face.key, index))
-  faces.forEach((face) => {
+  faces.forEach((face, faceIndex) => {
     const part = first.get(face.key)!
+    // Tops are read where floors meet floors: a floor's, a room's floor, a roof's (a terrace on a flat roof). A wall's
+    // top lies under what rests on it, and an underside is hidden by the ceiling under it or meets a wall's face.
+    const tops = /^(floor|room|roof):/.test(face.key)
     const mine: Tri[] = []
     for (let i = 0; i + 8 < face.triangles.length; i += 9) {
       const T = face.triangles
@@ -161,21 +173,28 @@ function trianglesOf(faces: readonly FitFace[], walls: readonly FitWall[]): Tri[
       ]
       const normal = crossV(sub(p[1], p[0]), sub(p[2], p[0]))
       const size = len(normal)
-      if (size < 1e-12 || Math.abs(normal[1]) / size > 0.045) continue
-      const flat = Math.hypot(normal[0], normal[2])
-      const n: V3 = [normal[0] / flat, 0, normal[2] / flat]
+      if (size < 1e-12) continue
+      const flat = Math.abs(normal[1]) / size >= SEAM.FLAT
+      if (flat ? !tops || normal[1] < 0 : Math.abs(normal[1]) / size > 0.045) continue
+      const across = Math.hypot(normal[0], normal[2])
+      const n: V3 = flat ? [0, Math.sign(normal[1]), 0] : [normal[0] / across, 0, normal[2] / across]
+      // A top's centre may lie in a wall where most of it does not: its points are read where it meets (touching).
       const centre = lerp(lerp(p[0], p[1], 0.5), p[2], 1 / 3)
-      if (hidden(centre, walls)) continue
+      if (!flat && hidden(centre, walls)) continue
       const k = (i / 9) * 6
       const X = face.texture
       const tex = X ? ([[X[k], X[k + 1]], [X[k + 2], X[k + 3]], [X[k + 4], X[k + 5]]] as Tri['tex']) : null
-      const d = dot(n, p[0])
+      // A top at its mean height (its corners within 2.6° of level).
+      const d = flat ? (n[1] * (p[0][1] + p[1][1] + p[2][1])) / 3 : dot(n, p[0])
       mine.push({
         part,
-        plane: `${round(Math.atan2(n[2], n[0]), 0.002)}:${round(d, 0.0001)}`,
+        face: faceIndex,
+        plane: flat ? `f${n[1]}:${round(d, 0.0001)}` : `${round(Math.atan2(n[2], n[0]), 0.002)}:${round(d, 0.0001)}`,
         p,
         n,
-        t: [-n[2], 0, n[0]],
+        t: flat ? [1, 0, 0] : [-n[2], 0, n[0]],
+        w: flat ? [0, 0, 1] : [0, 1, 0],
+        flat,
         d,
         tex,
         tile: tex ? tileOf(p, tex) : [0, 0],
@@ -221,15 +240,18 @@ function clip(subject: [number, number][], by: [number, number][]): [number, num
   return out
 }
 
-/** Where outline edges of `b` lie on `a` (within TOUCH in a's plane, within PROUD across it): sample points. */
-function touching(a: Tri, b: Tri): V3[] {
+/**
+ * Where outline edges of `b` lie on `a` (within TOUCH in a's plane, within PROUD across it) and no wall hides them:
+ * sample points.
+ */
+function touching(a: Tri, b: Tri, walls: readonly FitWall[]): V3[] {
   const corners = a.p.map((p) => on(a, p))
   const found: V3[] = []
   for (const [p, q] of b.outline)
     for (const s of [0.25, 0.5, 0.75]) {
       const x = lerp(p, q, s)
       if (Math.abs(dot(a.n, x) - a.d) > SEAM.PROUD) continue
-      if (fromTriangle(on(a, x), corners) <= SEAM.TOUCH) found.push(x)
+      if (fromTriangle(on(a, x), corners) <= SEAM.TOUCH && !hidden(x, walls)) found.push(x)
     }
   return found
 }
@@ -243,51 +265,57 @@ function patternOff(a: Tri, b: Tri, x: V3): number {
 }
 
 /**
- * v43 (J1): the seams between upright faces. Faces inside a wall's body are hidden and left out; a part's own pieces in
- * one plane never meet themselves. Each pair of parts is reported once per kind, at its worst.
+ * v43 (J1): the seams between upright faces, and between tops (floors meeting floors). Faces inside a wall's body are
+ * hidden and left out; a part's own pieces in one plane never meet themselves. Tops that overlap are the fit check's
+ * shared planes, not a seam; a top's edge over another's a few millimetres up is a step (proud), up to STEP. Each pair
+ * of parts is reported once per kind, at its worst.
  */
 export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): FitSeam[] {
   const tris = trianglesOf(faces, walls)
-  const grid = new Map<string, number[]>()
+  // Each triangle in every cell its box (out by PROUD) covers; a pair is compared once, in the first cell both are in
+  // (no set of pairs seen: a large house has tens of millions).
+  const cell = (v: number) => Math.floor(v / SEAM.CELL)
+  const first = tris.map((tri) => [cell(tri.box[0] - SEAM.PROUD), cell(tri.box[1] - SEAM.PROUD)] as const)
+  const grid = new Map<string, { gx: number; gz: number; list: number[] }>()
   tris.forEach((tri, i) => {
-    const m = SEAM.PROUD
-    for (let gx = Math.floor((tri.box[0] - m) / SEAM.CELL); gx <= Math.floor((tri.box[2] + m) / SEAM.CELL); gx++)
-      for (let gz = Math.floor((tri.box[1] - m) / SEAM.CELL); gz <= Math.floor((tri.box[3] + m) / SEAM.CELL); gz++) {
+    for (let gx = first[i][0]; gx <= cell(tri.box[2] + SEAM.PROUD); gx++)
+      for (let gz = first[i][1]; gz <= cell(tri.box[3] + SEAM.PROUD); gz++) {
         const key = `${gx},${gz}`
-        const list = grid.get(key) ?? []
-        list.push(i)
-        grid.set(key, list)
+        let here = grid.get(key)
+        if (!here) grid.set(key, (here = { gx, gz, list: [] }))
+        here.list.push(i)
       }
   })
   const worst = new Map<string, FitSeam>()
   const report = (kind: FitSeam['kind'], a: Tri, b: Tri, by: number, at: V3) => {
-    const [first, second] = a.part <= b.part ? [a, b] : [b, a]
-    const key = `${kind}|${first.part}|${second.part}`
+    const [one, other] = a.part <= b.part ? [a, b] : [b, a]
+    const key = `${kind}|${one.part}|${other.part}`
     const seen = worst.get(key)
-    if (!seen || by > seen.by) worst.set(key, { kind, a: faces[first.part].key, b: faces[second.part].key, by, at: { x: at[0], y: at[1], z: at[2] } })
+    if (!seen || by > seen.by) worst.set(key, { kind, a: faces[one.face].key, b: faces[other.face].key, by, at: { x: at[0], y: at[1], z: at[2] } })
   }
-  const done = new Set<string>()
-  for (const list of grid.values())
+  for (const { gx, gz, list } of grid.values())
     for (let i = 0; i < list.length; i++)
       for (let j = i + 1; j < list.length; j++) {
         const [ia, ib] = list[i] < list[j] ? [list[i], list[j]] : [list[j], list[i]]
-        const pair = `${ia},${ib}`
-        if (done.has(pair)) continue
-        done.add(pair)
+        if (Math.max(first[ia][0], first[ib][0]) !== gx || Math.max(first[ia][1], first[ib][1]) !== gz) continue
         const [a, b] = [tris[ia], tris[ib]]
         if (a.part === b.part && a.plane === b.plane) continue
+        // Neither an offset nor a pattern between faces turned a real corner or more apart.
+        if (dot(a.n, b.n) < SEAM.CORNER) continue
         if (a.box[0] > b.box[2] + SEAM.PROUD || b.box[0] > a.box[2] + SEAM.PROUD || a.box[1] > b.box[3] + SEAM.PROUD || b.box[1] > a.box[3] + SEAM.PROUD) continue
         const facing = dot(a.n, b.n)
-        // Offsets and flicker, between two parts facing one way.
-        if (a.part !== b.part && facing >= SEAM.FACING) {
+        // Offsets and flicker, between two parts facing one way (two tops: only where an edge meets, see above).
+        if (a.part !== b.part && facing >= SEAM.FACING && a.flat === b.flat) {
           const overlap = clip(b.p.map((p) => on(a, p)), a.p.map((p) => on(a, p)))
           const xs = overlap.map((q) => q[0])
           const ys = overlap.map((q) => q[1])
           const wide = overlap.length >= 3 && Math.max(...xs) - Math.min(...xs) > SEAM.OVERLAP && Math.max(...ys) - Math.min(...ys) > SEAM.OVERLAP
-          if (wide) {
-            const apart = Math.abs(dot(a.n, lerp(lerp(b.p[0], b.p[1], 0.5), b.p[2], 1 / 3)) - a.d)
+          if (wide && !a.flat) {
+            // How far apart they are where they overlap: from the overlap's middle on a's plane to b's (a long face
+            // beside a short, slightly turned one is far from it at its own middle).
             const centre = [xs.reduce((s, x) => s + x, 0) / xs.length, ys.reduce((s, y) => s + y, 0) / ys.length]
-            const at: V3 = [a.t[0] * centre[0] + a.n[0] * a.d, centre[1], a.t[2] * centre[0] + a.n[2] * a.d]
+            const at = [0, 1, 2].map((k) => a.t[k] * centre[0] + a.w[k] * centre[1] + a.n[k] * a.d) as V3
+            const apart = Math.abs(dot(b.n, at) - b.d)
             if (apart < SEAM.FLICKER) report('flicker', a, b, apart, at)
             else if (apart <= SEAM.PROUD) report('proud', a, b, apart, at)
           } else {
@@ -295,20 +323,20 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
               [a, b],
               [b, a],
             ] as const) {
-              const meets = touching(x, y)
+              const meets = touching(x, y, walls)
               if (!meets.length) continue
               const apart = Math.max(...meets.map((q) => Math.abs(dot(x.n, q) - x.d)))
-              if (apart >= SEAM.FLICKER && apart <= SEAM.PROUD) report('proud', a, b, apart, meets[0])
+              if (apart >= SEAM.FLICKER && apart <= (a.flat ? SEAM.STEP : SEAM.PROUD)) report('proud', a, b, apart, meets[0])
             }
           }
         }
         // Pattern breaks, between faces of one paint meeting at less than a real corner.
-        if (a.tex && b.tex && faces[a.part].paint === faces[b.part].paint && facing >= SEAM.CORNER) {
+        if (a.tex && b.tex && faces[a.face].paint === faces[b.face].paint && facing >= SEAM.CORNER) {
           for (const [x, y] of [
             [a, b],
             [b, a],
           ] as const)
-            for (const q of touching(x, y)) {
+            for (const q of touching(x, y, walls)) {
               const off = patternOff(x, y, q)
               if (off > SEAM.PATTERN) report('pattern', a, b, off, q)
             }
