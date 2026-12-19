@@ -481,6 +481,35 @@ describe('third review of R8 (v43)', () => {
     expect(Math.min(...outlines.flat().filter((p) => p.x > 0.001 && p.x < 4.999).map((p) => p.z))).toBeGreaterThanOrEqual(-0.075 - 1e-6)
   })
 
+  it('keeps a run inside a wall inside its faces where a neighbour out of the wall joins it (R10 over item 4 and the fold join)', () => {
+    // Run 2 lies along the wall, narrowed into it (R10); its neighbours come in from outside. Where the two join, the
+    // narrowed side keeps its line and the other side meets it there.
+    const thin = storeys({}, { w: [0, 0, 4, 0] })
+    thin.walls.w.thickness = 0.1
+    const a = solidOutlines(thin, solid([at(1.9313, -0.0318), at(1.9813, 0.0195), at(2.0313, -0.0092), at(3.2313, -0.0148), at(3.2813, 0.0225), at(3.584, 1.7404)]))
+    for (const c of a[2]) expect(Math.abs(c.z)).toBeLessThanOrEqual(0.05)
+    const T = storeys({}, { w: [0, 0, 4, 0], e: [2, 0, 2, 3] })
+    const b = solidOutlines(T, solid([at(1.1727, -0.0639), at(1.7727, -0.0393), at(2.9727, -0.0361), at(3.1727, 0.0023)]))
+    for (const c of b[1]) expect(Math.abs(c.z)).toBeLessThanOrEqual(0.075)
+    // A turn of under 10° into a run narrowed into the wall (item 4's join).
+    const c = solidOutlines(T, solid([at(1.3478, -1.1056), at(0.9428, 0.0276), at(1.1428, -0.0463), at(1.7428, -0.0667), at(2.9428, 0.0092), at(3.1428, 0.0275), at(3.7147, 1.6191)]))
+    expect(c[2][1].z).toBeGreaterThanOrEqual(-0.075)
+  })
+
+  it('leaves a railing doubling back on itself square at the turn, its runs whole, a short run kept in a wall before it', () => {
+    // A wall of the level along z = -11 under the short runs east (narrowed into it); then the railing turns back west.
+    const doc = storeys({}, { t: [1.5, -11, 3, -11] })
+    const nodes = [at(1.9, -10.995), at(1.95, -10.999), at(2, -11), at(-10, -11)]
+    // Every run's left corners on its left, its right corners on its right: no side crosses over (a half-turn is no
+    // gentle bend, so the run back keeps its own square end).
+    solidOutlines(doc, solid(nodes)).forEach((q, i) => {
+      const [a, b] = [nodes[i], nodes[i + 1]]
+      const side = (c: Vec2) => (c.x - a.x) * (b.z - a.z) - (c.z - a.z) * (b.x - a.x)
+      for (const k of [0, 1]) expect(side(q[k])).toBeGreaterThan(0)
+      for (const k of [2, 3]) expect(side(q[k])).toBeLessThan(0)
+    })
+  })
+
   it('ends square, rather than on a near face behind the side’s other corner, and keeps the turn before joined (R4)', () => {
     // The last run's left side crosses the wall's near face just after the turn: an end on that face would fold the run.
     const nodes = [at(0.795, -6.059), at(0.854, -5.214), at(0.978, -4.936)]

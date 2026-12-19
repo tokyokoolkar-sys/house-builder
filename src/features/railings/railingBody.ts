@@ -257,6 +257,8 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
     return { x: at.x + n.x * off, z: at.z + n.z * off }
   }
   const depth = (i: number) => runs[i].left + runs[i].right
+  /** whether R10 moved this side of run k (into a wall of its level) */
+  const walled = (k: number, side: 1 | -1) => (side === 1 ? runs[k].left !== placed[k].left : runs[k].right !== placed[k].right)
   // A railing whose last point is its first closes on itself: its first and last runs meet there, mitred.
   const closed = nodes.length > 3 && Math.hypot(nodes[0].x - nodes.at(-1)!.x, nodes[0].z - nodes.at(-1)!.z) < 1e-9
   /** Sides at points where the runs on either side meet on the turn's bisector whatever their turn (a run would fold). */
@@ -286,6 +288,9 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
       const offset = (k: number) => (side === 1 ? runs[k].left : -runs[k].right)
       /** Both runs' side at the point: on the turn's bisector, at the depths' mean (where equal depths would meet). */
       const bisector = (): Vec2 | null => {
+        // A side R10 keeps inside a wall keeps its line where it joins a side that is not: the other meets it there.
+        const [walledI, walledO] = [walled(i, side), walled(other, side)]
+        if (walledI !== walledO && dot(dirs[i]!, dirs[other]!) > 0) return square(walledI ? i : other, node, side)
         const [ni, no] = [leftOf(dirs[i]!), leftOf(dirs[other]!)]
         const sum = Math.hypot(ni.x + no.x, ni.z + no.z)
         const reach = (offset(i) + offset(other)) / 2 / Math.max(sum / 2, 1e-9)
@@ -297,7 +302,8 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
       }
       // v43: sides at different depths meet far down the runs when they barely turn; past half of either run (into it) they
       // join on the bisector instead. A real turn keeps its mitre.
-      if (hit && Math.abs(offset(i) - offset(other)) > 1e-9 && Math.abs(cross(dirs[i]!, dirs[other]!)) < BARELY) {
+      // (A half-turn back is no gentle bend: the runs must point the same way.)
+      if (hit && Math.abs(offset(i) - offset(other)) > 1e-9 && Math.abs(cross(dirs[i]!, dirs[other]!)) < BARELY && dot(dirs[i]!, dirs[other]!) > 0) {
         // The run coming into the point and the one going on from it.
         const [into, on] = j === i ? [other, i] : [i, other]
         const back = -dot({ x: hit.x - node.x, z: hit.z - node.z }, dirs[into]!)
