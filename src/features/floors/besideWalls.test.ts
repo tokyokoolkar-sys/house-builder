@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { addWall, at, house, rect } from '../voids/testDocs'
-import { coveredRests, floorWallBodies, wallRests } from './besideWalls'
+import { besideStretches, coveredRests, floorWallBodies, wallRests } from './besideWalls'
 import { levelSlabOutlines } from './fit'
 import { slabTriangles } from './slab'
 
@@ -195,5 +195,33 @@ describe('a platform beside a wall', () => {
     expect(onEdge.map(([, z0, , z1]) => [Math.min(z0, z1), Math.max(z0, z1)])).toEqual([[expect.closeTo(2, 6), expect.closeTo(4, 6)]])
     expect(xs).toHaveLength(4)
     expect(platformSides(nodes, 0.45).positions.length).toBe(4 * 12)
+  })
+})
+
+describe('solid railings standing on the floor', () => {
+  const terrace = () => {
+    const doc = house()
+    doc.floors.t = { id: 't', levelId: 'l1', nodes: rect(3, -1, 7, 1), height: 0, finish: { kind: 'stone', color: 'sand' } } as never
+    doc.railings.r = { id: 'r', levelId: 'l1', nodes: [at(7, -1), at(7, 1)], kind: 'solid', height: 1, finish: { kind: 'paint', color: 'white' } } as never
+    return doc
+  }
+
+  it('are what the floor’s side gives way to along its edge, flush with it', () => {
+    const stretches = besideStretches(floorWallBodies(terrace(), 'l1'), at(7, -1), at(7, 1))
+    expect(stretches).toEqual([[expect.closeTo(0, 6), expect.closeTo(1, 6)]])
+  })
+
+  it('leave out bars, glass, a railing on a platform and a hidden one', () => {
+    const along = (doc: ReturnType<typeof terrace>) => besideStretches(floorWallBodies(doc, 'l1'), at(7, -1), at(7, 1))
+    for (const change of [
+      (doc: ReturnType<typeof terrace>) => void (doc.railings.r.kind = 'bars'),
+      (doc: ReturnType<typeof terrace>) => void (doc.railings.r.kind = 'glass'),
+      (doc: ReturnType<typeof terrace>) => void (doc.railings.r.base = 0.45),
+      (doc: ReturnType<typeof terrace>) => void (doc.railings.r.hidden = true),
+    ]) {
+      const doc = terrace()
+      change(doc)
+      expect(along(doc)).toEqual([])
+    }
   })
 })

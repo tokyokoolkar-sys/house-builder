@@ -9,6 +9,7 @@ import type { FloorFinish, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
 import { openCornerEnds } from '../openings/corner'
+import { solidOutlines } from '../railings/railingBody'
 import { wallPrisms } from '../walls/footprint'
 import { wallBands, type Band } from '../walls/joins'
 import { roomsFor } from '../walls/useRooms'
@@ -48,7 +49,9 @@ const bodiesOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
 
 /**
  * The plan of every piece of the walls drawn on this level's floor, from the floor up, as they are drawn there: each a
- * convex ring, a door or a corner window leaving its stretch open. Hidden walls draw nothing, so are left out.
+ * convex ring, a door or a corner window leaving its stretch open. With them the solid railings standing on the floor,
+ * each run's body (SPEC v43 J3, Q5: solid railings fuse; bars, screens and glass stop at the face). Hidden ones draw
+ * nothing, so are left out.
  */
 export function floorWallBodies(doc: HouseDoc, levelId: Id): Vec2[][] {
   const view = houseView(doc)
@@ -65,9 +68,29 @@ export function floorWallBodies(doc: HouseDoc, levelId: Id): Vec2[][] {
           .filter((prism) => prism.bottom <= 1e-9)
           .map((prism) => prism.corners.map(({ x, z }) => ({ x, z }))),
       )
+    for (const railing of Object.values(view.railings)) {
+      if (railing.levelId !== levelId || railing.kind !== 'solid' || (railing.base ?? 0) !== 0 || isHidden(view, 'railing', railing)) continue
+      for (const ring of solidOutlines(view, railing)) found.push(...convex(ring))
+    }
     levels.set(levelId, found)
   }
   return found
+}
+
+/** A ring as convex rings: itself when it is convex, else split at a corner turning the other way (a run's body has four). */
+function convex(ring: readonly Vec2[]): Vec2[][] {
+  const turn = (i: number) => {
+    const [a, b, c] = [ring[(i + ring.length - 1) % ring.length], ring[i], ring[(i + 1) % ring.length]]
+    return (b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)
+  }
+  const sign = Math.sign(signedArea(ring))
+  const reflex = ring.findIndex((_, i) => turn(i) * sign < -1e-12)
+  if (reflex < 0 || ring.length !== 4) return [ring.map(({ x, z }) => ({ x, z }))]
+  const at = (k: number) => ({ ...ring[(reflex + k) % 4] })
+  return [
+    [at(0), at(1), at(2)],
+    [at(0), at(2), at(3)],
+  ]
 }
 
 const keysOf = new WeakMap<HouseDoc, Map<Id, string>>()
