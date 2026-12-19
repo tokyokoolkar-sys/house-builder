@@ -207,17 +207,19 @@ const tidyRing = (polygon: readonly Vec2[]) => polygon.filter((p, i) => distance
  * A room pushed out to the outer face of the walls around it, mitred at its corners. Along a tall
  * wall rising through the level (`tall`) it stops a hair inside that wall's inner face instead, so
  * the tall wall stands whole, its windows uncut; an edge only partly along one steps where it ends.
+ * `proud`: how far past the walls' faces (v43 J3: none, but SLAB_PROUD for a glass room's slab, whose walls keep their
+ * rest inside it, glass joining only glass, so the rest's face never lies in the glass's side).
  */
-export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = [], walls: readonly Wall[] = []): Vec2[] {
+export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = [], walls: readonly Wall[] = [], proud = 0): Vec2[] {
   const { ring, along } = splitAlong(tidyRing(polygon), tall)
   const normals = outwardNormals(ring)
   const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
   // v12: each edge to the face of its own wall (`walls`, the room's), which may be thicker or off its line.
   return grow(ring, (i) => {
     const n = normals[i]
-    return along[i]
-      ? SLAB_PROUD - faceAlong(tall, ...edge(i), { x: -n.x, z: -n.z })
-      : faceAlong(walls, ...edge(i), n)
+    if (along[i]) return SLAB_PROUD - faceAlong(tall, ...edge(i), { x: -n.x, z: -n.z })
+    const face = faceAlong(walls, ...edge(i), n)
+    return face > 1e-9 ? face + proud : face
   })
 }
 

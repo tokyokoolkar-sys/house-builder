@@ -195,6 +195,15 @@ describe('a wall’s rest', () => {
     expect(throughWallBodies(house(), 'l1')).toEqual([])
   })
 
+  it('stays whole over a glass room, whose slab stands 2 mm past the walls’ faces so the rest never lies in its side', () => {
+    const doc = house()
+    doc.rooms.g = { id: 'g', levelId: 'l1', at: at(0, 0), floor: { kind: 'glass', color: 'clear' }, ceiling: { kind: 'paint', color: 'white' } } as never
+    expect(coveredRests(doc).size).toBe(0)
+    const [slab] = levelSlabOutlines(doc, 'l1')
+    expect(Math.max(...slab.map((p) => p.x))).toBeCloseTo(3.077, 6)
+    expect(Math.max(...levelSlabOutlines(house(), 'l1')[0].map((p) => p.x))).toBeCloseTo(3.075, 6)
+  })
+
   it('is not filled by a glass floor (glass joins only glass)', () => {
     const doc = house()
     addWall(doc, 'out', 'l1', at(4, 0), at(6, 0))

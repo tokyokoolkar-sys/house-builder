@@ -190,6 +190,31 @@ describe('seams of a part drawn in several paints (v43 J1)', () => {
   })
 })
 
+describe('a curve leaving a straight face (v43 rule f)', () => {
+  // A curved wall below, its outer face 1.075 m round (7, 3), drawn in 3° chords from straight west round to the
+  // south-west; a floor's edge over it runs straight on along x = 5.925, the curve's tangent where it ends.
+  const C = { x: 7, z: 3 }
+  const arcAt = (deg: number, r = 1.075) => [C.x + r * Math.cos((deg * Math.PI) / 180), C.z + r * Math.sin((deg * Math.PI) / 180)]
+  const chords = Array.from({ length: 10 }, (_, k) => {
+    const [from, to] = [-150 - 3 * k, -147 - 3 * k]
+    const [x0, z0] = arcAt(from - 3 >= -180 ? from - 3 : from)
+    const [x1, z1] = arcAt(to - 3)
+    return quad('wall:c', 'paint', [x0, z0, x1, z1], [0, 3])
+  })
+  const last = quad('wall:c', 'paint', [...arcAt(-177), ...arcAt(-180)] as number[], [0, 3])
+  const edge = (x: number) => quad('floor:f', 'paint', [x, -2, x, 9], [3, 3.2])
+
+  it('finds no step where the curve leaves the edge it touches', () => {
+    expect(fitSeams([...chords, last, edge(5.925)], []).filter((s) => s.kind === 'proud')).toEqual([])
+  })
+
+  it('still finds an edge standing 2 mm off the curve all along', () => {
+    const proud = fitSeams([...chords, last, edge(5.923)], []).filter((s) => s.kind === 'proud')
+    expect(proud).toEqual([expect.objectContaining({ a: 'wall:c', b: 'floor:f' })])
+    expect(proud[0].by).toBeGreaterThanOrEqual(0.002 - 1e-6)
+  })
+})
+
 describe('seams measured where faces overlap (v43 J1)', () => {
   it('finds a long slab edge proud of a short chord of a curved wall beside it, measured at the overlap, not at the far centre', () => {
     // A curved wall's chord, turned 1.5° from the slab edge, overlapping its last 4 mm.

@@ -52,6 +52,11 @@ export const SEAM = {
   OVERLAP: 0.001,
   /** the plan grid faces are bucketed on */
   CELL: 1,
+  /**
+   * v43 (rule f): the tightest curve read as leaving a face, metres of radius. A gap `g` where the same two parts also
+   * touch within √(2·g·BEND) of it is a curve (or a slight turn) leaving the other face, not a step standing off it.
+   */
+  BEND: 5,
 } as const
 
 type V3 = [number, number, number]
@@ -295,6 +300,16 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
     const seen = worst.get(key)
     if (!seen || by > seen.by) worst.set(key, { kind, top: a.flat, a: faces[one.face].key, b: faces[other.face].key, by, at: { x: at[0], y: at[1], z: at[2] } })
   }
+  // v43 (rule f): offsets are weighed once every pair is seen, against where the same two parts touch.
+  const pairOf = (a: Tri, b: Tri) => (a.part <= b.part ? `${a.part}|${b.part}` : `${b.part}|${a.part}`)
+  const touches = new Map<string, V3[]>()
+  const offsets: { a: Tri; b: Tri; by: number; at: V3 }[] = []
+  const touch = (a: Tri, b: Tri, at: V3) => {
+    const key = pairOf(a, b)
+    const list = touches.get(key)
+    if (list) list.push(at)
+    else touches.set(key, [at])
+  }
   for (const { gx, gz, list } of grid.values())
     for (let i = 0; i < list.length; i++)
       for (let j = i + 1; j < list.length; j++) {
@@ -319,7 +334,7 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
             const at = [0, 1, 2].map((k) => a.t[k] * centre[0] + a.w[k] * centre[1] + a.n[k] * a.d) as V3
             const apart = Math.abs(dot(b.n, at) - b.d)
             if (apart < SEAM.FLICKER) report('flicker', a, b, apart, at)
-            else if (apart <= SEAM.PROUD) report('proud', a, b, apart, at)
+            else if (apart <= SEAM.PROUD) offsets.push({ a, b, by: apart, at })
           } else {
             for (const [x, y] of [
               [a, b],
@@ -327,8 +342,10 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
             ] as const) {
               const meets = touching(x, y, walls)
               if (!meets.length) continue
-              const apart = Math.max(...meets.map((q) => Math.abs(dot(x.n, q) - x.d)))
-              if (apart >= SEAM.FLICKER && apart <= (a.flat ? SEAM.STEP : SEAM.PROUD)) report('proud', a, b, apart, meets[0])
+              const gaps = meets.map((q) => Math.abs(dot(x.n, q) - x.d))
+              gaps.forEach((gap, k) => gap < SEAM.FLICKER && touch(a, b, meets[k]))
+              const apart = Math.max(...gaps)
+              if (apart >= SEAM.FLICKER && apart <= (a.flat ? SEAM.STEP : SEAM.PROUD)) offsets.push({ a, b, by: apart, at: meets[gaps.indexOf(apart)] })
             }
           }
         }
@@ -344,5 +361,12 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
             }
         }
       }
+  // An offset is a step only where the two parts stand apart all along: where they touch close enough by (a curved
+  // wall leaving a straight floor edge, the two touching where it leaves), the gap is the curve turning away.
+  for (const { a, b, by, at } of offsets) {
+    const reach = 2 * by * SEAM.BEND
+    const near = touches.get(pairOf(a, b))?.some((q) => (q[0] - at[0]) ** 2 + (q[1] - at[1]) ** 2 + (q[2] - at[2]) ** 2 <= reach)
+    if (!near) report('proud', a, b, by, at)
+  }
   return [...worst.values()]
 }

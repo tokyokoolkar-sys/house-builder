@@ -5,10 +5,12 @@ import { pointInPolygon } from '../../core/geometry'
 import { levelIndex } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import { roomFinishFor } from '../rooms/roomFinish'
+import type { Room } from '../walls/rooms'
 import { roomsFor } from '../walls/useRooms'
 import { floorOutline } from './floorOutline'
 import { drawnOutline, overlapsRoom } from './flush'
-import { roomWalls, slabOutline, tallInto } from './slab'
+import { roomWalls, SLAB_PROUD, slabOutline, tallInto } from './slab'
 
 /** Per doc, each level's slab outlines: every solid railing, drawn floor and roof of the level asks on every change. */
 const slabsOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
@@ -24,7 +26,9 @@ export function levelSlabOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
   let outlines = levels.get(levelId)
   if (!outlines) {
     const tall = tallInto(doc, levelId)
-    levels.set(levelId, (outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds)))))
+    // v43 (SPEC v43 J3): a glass room's slab stands SLAB_PROUD past its walls' faces, as every slab did in v42.
+    const glass = (room: Room) => roomFinishFor(doc, levelId, room)?.floor.kind === 'glass'
+    levels.set(levelId, (outlines = roomsFor(doc, levelId).map((room) => slabOutline(room.polygon, tall, roomWalls(doc, room.wallIds), glass(room) ? SLAB_PROUD : 0))))
   }
   return outlines
 }
