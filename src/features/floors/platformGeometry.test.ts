@@ -85,6 +85,19 @@ describe('platformRank', () => {
 
     expect(platformRank(doc, 'b')).toBe(0)
   })
+
+  // v43 J3: platforms meeting edge to edge stand level; only where they overlap does the later one stand higher.
+  it('ranks only platforms that overlap one before them, one above the highest of those', () => {
+    const at = (id: string, dx: number) => ({ ...floor(id, 'ground', 0.45), nodes: square.map(({ x, z }) => ({ x: x + dx, z })) })
+    // a and b meet edge to edge; c overlaps b; d lies over both b and c; e stands apart.
+    const doc = docWith([at('a', 0), at('b', 2), at('c', 3), at('d', 2.5), at('e', 10)])
+
+    expect(platformRank(doc, 'a')).toBe(0)
+    expect(platformRank(doc, 'b')).toBe(0)
+    expect(platformRank(doc, 'c')).toBe(1)
+    expect(platformRank(doc, 'd')).toBe(2)
+    expect(platformRank(doc, 'e')).toBe(0)
+  })
 })
 
 /** Whether the stored normal of each side quad points out of the solid: off the outline, away from its inside. */
