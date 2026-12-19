@@ -107,8 +107,8 @@ describe('steps where a floor edge enters a wall rising through its level (v43 S
     doc.levels.push({ id: 'l1', height: 3 })
     doc.walls.t.height = 6
     doc.floors = { a: flat('a', [P(0, 0), P(8, 0), P(8, 3), P(0, 3)]) }
-    const [{ cover = [] }] = docOutlines(doc)
-    const covered = (p: Vec2) => cover.some((ring) => pointInPolygon(p, ring))
+    const [{ tall = [] }] = docOutlines(doc)
+    const covered = (p: Vec2) => tall.some((ring) => pointInPolygon(p, ring))
     expect(covered(P(6, -0.0765))).toBe(true)
     expect(covered(P(6, 0.0765))).toBe(true)
     expect(covered(P(6, -0.0785))).toBe(false)
@@ -116,6 +116,27 @@ describe('steps where a floor edge enters a wall rising through its level (v43 S
     // A wall standing on the floor's own level is not one rising through it.
     doc.walls.t.levelId = 'l1'
     doc.walls.t.height = undefined
-    expect(docOutlines(doc)[0].cover).toEqual([])
+    expect(docOutlines(doc)[0].tall).toEqual([])
+  })
+
+  it('does not count the step where the tall wall’s face lies inside the run’s reach: the walls step there too (second review)', () => {
+    const doc = docWith({ s: [0, 0, 4, 0], t: [4, 0, 8, 0] })
+    doc.levels.push({ id: 'l1', height: 3 })
+    doc.walls.t.height = 6
+    doc.walls.t.offset = -0.05
+    doc.floors = { a: flat('a', [P(0, 0), P(8, 0), P(8, 3), P(0, 3)]) }
+    expect(fitSteps(docOutlines(doc))).toEqual([])
+    doc.walls.t.offset = 0
+    doc.walls.s.thickness = 0.4
+    expect(fitSteps(docOutlines(doc))).toEqual([])
+  })
+
+  it('counts a jog that only crosses a tall wall’s body, both its ends outside it (second review)', () => {
+    const drawn = [P(0, -0.2), P(4, -0.2), P(4, 0.2), P(8, 0.2), P(8, 3), P(0, 3)]
+    const own = [P(0, 0), P(8, 0), P(8, 3), P(0, 3)]
+    const body = [P(3.925, -0.1), P(4.075, -0.1), P(4.075, 0.1), P(3.925, 0.1)]
+    expect(outlineSteps('floor:a', drawn, own, [], [body])).toHaveLength(1)
+    // One end inside it: the edge entering the wall.
+    expect(outlineSteps('floor:a', drawn, own, [], [[P(3.925, 0.15), P(4.075, 0.15), P(4.075, 0.3), P(3.925, 0.3)]])).toEqual([])
   })
 })

@@ -167,6 +167,20 @@ describe('what whole edges leave alone (v43 W3, W4)', () => {
     expect(Math.min(...drawn.filter((p) => p.x > 4.01).map((p) => p.z))).toBeCloseTo(-WALL_THICKNESS / 2 + 0.001, 9)
   })
 
+  it('stops inside a tall wall’s face measured from the wall, not from its own edge (W5, second review)', () => {
+    // The floor's edge a centimetre outside the walls' line (along them within F2's 2 cm): t's face is still at -0.075.
+    const doc = below({ s: [0, 0, 4, 0], t: [4, 0, 8, 0] })
+    doc.walls.t.height = 6
+    const off = drawnOutline(doc, floor([P(0, -0.01), P(8, -0.01), P(8, 3), P(0, 3)]))
+    expect(Math.min(...off.filter((p) => p.x > 4.001).map((p) => p.z))).toBeGreaterThanOrEqual(-WALL_THICKNESS / 2 + 0.0009)
+    // A short tall wall a degree and a half off the edge: inside its face at both of its ends.
+    const slant = below({ s: [0, 0, 4, 0], t: [4, 0.015, 5, -0.015] })
+    slant.walls.t.height = 6
+    const drawn = drawnOutline(slant, floor([P(0, 0), P(5, 0), P(5, 3), P(0, 3)]))
+    const face = (x: number) => 0.015 - 0.03 * (x - 4) - WALL_THICKNESS / 2
+    for (const p of drawn.filter((q) => q.x > 4.001 && q.z < 0)) expect(p.z).toBeGreaterThanOrEqual(face(p.x) + 0.0009 - 1e-9)
+  })
+
   it('a curve along a tall curved wall stays inside it; the straight run beside it moves out (W5)', () => {
     // A quarter-circle tall wall c joins the straight ground wall s with no corner, as on a rounded corner.
     const doc = below({ s: [0, 0, 4, 0], c: [4, 0, 5, 1] }, { c: QUARTER })
@@ -212,6 +226,15 @@ describe('what whole edges leave alone (v43 W3, W4)', () => {
     doc.repeats = { r: { id: 'r', members: [{ kind: 'floor', id: 'b' }], along: { x: 0, y: 0, z: 10 }, count: 1, hidden: true } }
     // Where b would lie, a still reaches the wall's face: b is not drawn.
     expect(pointInPolygon(P(6, -0.04), drawnOutline(doc, a))).toBe(true)
+  })
+
+  it('sees a floor added to the same floors in place (W4, second review)', () => {
+    const doc = below({ s: [0, 0, 2, 0] })
+    const a = { ...floor([P(0, 0), P(8, 0), P(8, 3), P(0, 3)]), id: 'a' }
+    doc.floors = { a }
+    expect(pointInPolygon(P(6, -0.04), drawnOutline(doc, a))).toBe(true)
+    doc.floors.b = { ...floor([P(4, -3), P(8, -3), P(8, 0), P(4, 0)]), id: 'b' }
+    expect(pointInPolygon(P(6, -0.04), drawnOutline(doc, a))).toBe(false)
   })
 
   it('moves out over a floor on another level, or one raised off the level, as before (W4)', () => {

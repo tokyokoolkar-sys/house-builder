@@ -256,13 +256,14 @@ describe('ends into a wall, wherever its walls are stored (v43 R8, review)', () 
     }
   })
 
-  it('leaves the body past a wall’s free end as it is: a railing running out of the wall along its line', () => {
+  it('a railing running out of a wall along its line: inside the wall beside it, flush with its face past its end', () => {
     const doc = storeys({}, { w: [1, -5, 1, -10] })
     const railing = solid([at(1.03, -6), at(1.03, -4.5), at(0, -4)])
-    expect(solidOutlines(doc, railing).slice(1)).toEqual(solidOutlines(storeys({}), railing).slice(1))
-    // The first run's body past the wall's end, in the open, is still there.
-    const [first] = solidOutlines(doc, railing)
-    expect(Math.max(...first.map((p) => p.x))).toBeCloseTo(1.105, 9)
+    const [first, second] = solidOutlines(doc, railing)
+    // Its far side on the wall's far face less a millimetre, beside the wall and on past its end; nothing past it.
+    expect(Math.max(...first.map((p) => p.x))).toBeCloseTo(1.074, 9)
+    // The run beyond it keeps its body, joined to the first.
+    expect(second[0]).toEqual({ x: close(first[1].x), z: close(first[1].z) })
   })
 
   it('stops at the far face of a curved wall it runs into from outside, measured on the curve', () => {
@@ -361,5 +362,54 @@ describe('a run inside a wall of its own level stays inside it (v43 R10)', () =>
     const doc = tall()
     const crossing = solid([at(2, -1), at(2, -5)])
     expect(solidOutlines(doc, crossing)).toEqual(solidOutlines(storeys({}), crossing))
+  })
+})
+
+describe('second review of R8, R10 and joins (v43)', () => {
+  const lerp = (p: Vec2, q: Vec2, s: number) => at(p.x + (q.x - p.x) * s, p.z + (q.z - p.z) * s)
+  /** Points over each quad, its corners and edges included. */
+  const samples = (q: Vec2[]) => {
+    const out: Vec2[] = []
+    for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) out.push(lerp(lerp(q[0], q[1], i / 40), lerp(q[3], q[2], i / 40), j / 40))
+    return out
+  }
+  const worst = (outlines: Vec2[][], f: (p: Vec2) => number) => Math.max(0, ...outlines.flatMap(samples).map(f))
+  /** Past x = 1.075 beside the wall along x = 1 from z = -5 to -10. */
+  const besideFar = (p: Vec2) => (p.z <= -5.001 && p.z >= -10 ? p.x - 1.075 : 0)
+
+  it('keeps a real 90° corner over a thick wall below on the wall’s faces', () => {
+    const doc = storeys({ s: [0, 0, 4, 0] })
+    doc.walls.s.thickness = 0.3
+    const [first] = solidOutlines(doc, solid([at(0, 0), at(4, 0), at(4, 0.2)]))
+    expect(first[1]).toEqual({ x: close(4.075), z: close(-0.15) })
+  })
+
+  it('stops an end a little past a wall’s free end at the far face beside the wall', () => {
+    const doc = storeys({}, { w: [1, -5, 1, -10] })
+    expect(worst(solidOutlines(doc, solid([at(0.5, -7), at(1.05, -4.95)])), besideFar)).toBeLessThanOrEqual(1e-6)
+    expect(worst(solidOutlines(doc, solid([at(0.9, -4), at(1.06, -5.2)])), besideFar)).toBeLessThanOrEqual(1e-6)
+  })
+
+  it('stops an end at the convex face of a curved wall, between two of its pieces too', () => {
+    const doc = storeys({}, { c: [0, -5, 0, -10] })
+    doc.walls.c.bulge = 0.4
+    const radius = (2.5 ** 2 + 0.4 ** 2) / 0.8
+    const centre = at(radius - 0.4, -7.5)
+    const pastConvex = (p: Vec2) => radius + 0.075 - Math.hypot(p.x - centre.x, p.z - centre.z)
+    expect(worst(solidOutlines(doc, solid([at(-0.2169, -8.5667), at(-0.4177, -8.2207)])), (p) => -pastConvex(p))).toBeLessThanOrEqual(1e-6)
+  })
+
+  it('a short last run into an L corner stays inside both walls', () => {
+    const doc = storeys({}, { A: [0, 0, 5, 0], B: [0, 0, 0, 5] })
+    const out = (p: Vec2) => Math.max(p.z >= 0.001 && p.z <= 5 ? -0.075 - p.x : 0, p.x >= 0.001 && p.x <= 5 ? -0.075 - p.z : 0)
+    expect(worst(solidOutlines(doc, solid([at(2, 1.5), at(0.3, 0.15), at(0, 0), at(-0.07, -0.07)])), out)).toBeLessThanOrEqual(1e-6)
+  })
+
+  it('R10 never folds a body: one placed wholly outside the wall by a floor edge stays as it was', () => {
+    const doc = storeys({ t: [0, -3, 6, -3] })
+    doc.walls.t.height = 6
+    doc.floors.f = floor('f', [at(0, -3.25), at(6, -3.25), at(6, 2), at(0, 2)])
+    const [run] = solidRuns(doc, solid([at(1, -3), at(4, -3)]))
+    expect(run.left + run.right).toBeGreaterThan(0)
   })
 })

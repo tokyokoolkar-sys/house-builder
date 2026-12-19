@@ -33,6 +33,8 @@ const MITRE_LIMIT = 3
 const INSIDE = 0.001
 /** under one degree of turn, runs end square at their shared point */
 const SQUARE_TURN = Math.sin(Math.PI / 180)
+/** v43: under ten degrees of turn, sides at different depths may join on the turn's bisector (they barely turn) */
+const BARELY = Math.sin(Math.PI / 18)
 /** what a railing stands by has its top this near the railing's foot, metres */
 const AT_FOOT = 0.03
 
@@ -116,33 +118,47 @@ export function solidRuns(doc: HouseDoc, railing: Railed, under = wallsAround(do
 }
 
 /**
- * v43 (SPEC v43 rule R10): a run along a wall of its own level (a wall rising through the floor, say), its points and
- * middle all inside that wall, has each side kept INSIDE within the wall's faces, measured across from each of those three
- * points: the wall hides it, with no face in the wall's plane and none standing out of it. A run slantwise into a wall is
- * an end's, which R8 stops at the far face. Any other run as it is.
+ * v43 (SPEC v43 rule R10): a run along a wall of its own level (a wall rising through the floor, say), its middle inside
+ * that wall and each of its points inside it or past one of the wall's own ends on its line, has each side kept INSIDE
+ * within the wall's faces, measured across from each point inside: the wall hides it, with no face in the wall's plane
+ * and none standing out of it, and past the wall's end its sides go on in the wall's faces. A body R2 placed out of the
+ * wall (by a drawn edge), its middle outside the wall's faces, stays where it is. A run slantwise into a wall is an
+ * end's, which R8 stops at the far face. Any other run as it is.
  */
 function insideWall(run: BodyRun, a: Vec2, b: Vec2, level: readonly Seg[]): BodyRun {
   const length = Math.hypot(b.x - a.x, b.z - a.z)
   if (length < 1e-9) return run
   const n = leftOf({ x: (b.x - a.x) / length, z: (b.z - a.z) / length })
   const points = [a, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, b]
+  // The body's middle across the run, from its line.
+  const middle = (run.left - run.right) / 2
   for (const wall of new Set(level.map((s) => s.wall))) {
     const sides = wallSides(wall)
     const segs = level.filter((s) => s.wall === wall)
-    // Each point's room to either side along the run's left normal, against the chord it lies over; null when outside.
-    const room = points.map((p) => {
-      // Of the wall's pieces it lies over, the one most along the run (a point a curve's two pieces share lies over both).
-      // Where two pieces join, a point a little past either's end still lies in the wall; past the wall's own ends, not.
-      // (A point drawn on the wall's end lies within a centimetre of it.)
-      const halfWall = Math.max(sides.left, sides.right)
+    const halfWall = Math.max(sides.left, sides.right)
+    const along = (s: Seg) => Math.abs(cross(n, leftOf(s.u))) <= ALONG
+    const within = (s: Seg, p: Vec2) => overBody(s, p, 0)
+    const t = (s: Seg, p: Vec2) => dot({ x: p.x - s.a.x, z: p.z - s.a.z }, s.u)
+    // Each point's room to either side along the run's left normal, against the piece it lies in; 'past' beyond one of the
+    // wall's own ends on its line (nothing there to hide it, nothing to measure); null when neither.
+    const room = points.map((p, k): BodyRun | 'past' | null => {
+      // Of the wall's pieces it lies in, the one most along the run (a point a curve's two pieces share lies in both).
+      // Where two pieces join, a point a little past either's end still lies in the wall; past the wall's own ends, a
+      // point within a centimetre of the end (one drawn on it).
       let s: Seg | null = null
-      for (const [k, seg] of segs.entries()) {
-        const t = dot({ x: p.x - seg.a.x, z: p.z - seg.a.z }, seg.u)
-        const [from, to] = [k === 0 ? -OVER_WALL : -halfWall, k === segs.length - 1 ? seg.length + OVER_WALL : seg.length + halfWall]
-        if (t < from || t > to || !overBody(seg, p, 0)) continue
+      for (const [i, seg] of segs.entries()) {
+        const [from, to] = [i === 0 ? -OVER_WALL : -halfWall, i === segs.length - 1 ? seg.length + OVER_WALL : seg.length + halfWall]
+        if (t(seg, p) < from || t(seg, p) > to || !within(seg, p)) continue
         if (!s || Math.abs(cross(n, leftOf(seg.u))) < Math.abs(cross(n, leftOf(s.u)))) s = seg
       }
-      if (!s || Math.abs(cross(n, leftOf(s.u))) > ALONG) return null
+      if (!s) {
+        // The middle lies in the wall; an end may run on past the wall's first or last end, along it, between its faces' lines.
+        const [first, last] = [segs[0], segs[segs.length - 1]]
+        if (k !== 1 && along(first) && t(first, p) < 0 && within(first, p)) return 'past'
+        if (k !== 1 && along(last) && t(last, p) > last.length && within(last, p)) return 'past'
+        return null
+      }
+      if (!along(s)) return null
       const off = cross({ x: p.x - s.a.x, z: p.z - s.a.z }, s.u)
       const lean = dot(n, leftOf(s.u))
       if (Math.abs(lean) < 1e-9) return { left: Infinity, right: Infinity }
@@ -150,8 +166,10 @@ function insideWall(run: BodyRun, a: Vec2, b: Vec2, level: readonly Seg[]): Body
       return { left: ahead / Math.abs(lean), right: behind / Math.abs(lean) }
     })
     if (room.some((r) => r === null)) continue
-    const left = Math.min(...room.map((r) => r!.left)) - INSIDE
-    const right = Math.min(...room.map((r) => r!.right)) - INSIDE
+    const inside = room.filter((r): r is BodyRun => r !== 'past')
+    const left = Math.min(...inside.map((r) => r.left)) - INSIDE
+    const right = Math.min(...inside.map((r) => r.right)) - INSIDE
+    if (middle >= left || middle <= -right) continue
     return { left: Math.min(run.left, left), right: Math.min(run.right, right) }
   }
   return run
@@ -252,13 +270,15 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
       const [q, v] = sideLine(other, side)
       const hit = meet(p, u, q, v)
       const limit = MITRE_LIMIT * Math.max(depth(i), depth(other))
-      // v43: sides at different depths meet far down the runs when they barely turn; past half of either run they join on
-      // the turn's bisector instead, at the depths' mean (where equal depths would meet).
+      // v43: sides at different depths meet far down the runs when they barely turn; past half of either run (into it) they
+      // join on the turn's bisector instead, at the depths' mean (where equal depths would meet). A real turn keeps its mitre.
       const offset = (k: number) => (side === 1 ? runs[k].left : -runs[k].right)
-      if (hit && Math.abs(offset(i) - offset(other)) > 1e-9) {
-        const back = Math.abs(dot({ x: hit.x - node.x, z: hit.z - node.z }, dirs[i]!))
-        const ahead = Math.abs(dot({ x: hit.x - node.x, z: hit.z - node.z }, dirs[other]!))
-        if (back > lengths[i] / 2 || ahead > lengths[other] / 2 || Math.hypot(hit.x - node.x, hit.z - node.z) > limit) {
+      if (hit && Math.abs(offset(i) - offset(other)) > 1e-9 && Math.abs(cross(dirs[i]!, dirs[other]!)) < BARELY) {
+        // The run coming into the point and the one going on from it.
+        const [into, on] = j === i ? [other, i] : [i, other]
+        const back = -dot({ x: hit.x - node.x, z: hit.z - node.z }, dirs[into]!)
+        const ahead = dot({ x: hit.x - node.x, z: hit.z - node.z }, dirs[on]!)
+        if (back > lengths[into] / 2 || ahead > lengths[on] / 2 || Math.hypot(hit.x - node.x, hit.z - node.z) > limit) {
           const [ni, no] = [leftOf(dirs[i]!), leftOf(dirs[other]!)]
           const sum = Math.hypot(ni.x + no.x, ni.z + no.z)
           const cosHalf = sum / 2
@@ -310,11 +330,28 @@ export function solidOutlines(doc: HouseDoc, railing: Railed): Vec2[][] {
   return outlines
 }
 
+/** A convex piece of the plan: the points p with dot(p, n) <= c for each of its half-planes. */
+type Region = { n: Vec2; c: number }[]
+
+/** One wall an end meets, with the face it stops at: `far` 1 for its left face, -1 for its right. */
+interface Faced {
+  segs: readonly Seg[]
+  far: 1 | -1
+  /** how many runs, from the end, lie between the end and the first point clear of the wall */
+  runs: number
+}
+
+const unit = (v: Vec2): Vec2 => {
+  const length = Math.hypot(v.x, v.z) || 1
+  return { x: v.x / length, z: v.z / length }
+}
+
 /**
  * v43 (SPEC v43 rule R8): an end that runs into a wall of its own level too slantwise to stop on the near face (a curve's
- * end, say) stops at the far face instead: walking each side in from the end, the corners past that face move onto the
- * side's crossing with it, a millimetre (INSIDE) short of the face. The part inside the wall is hidden; nothing pokes out of the other side. Runs stay joined:
- * a corner two runs share moves for both. At a corner of two walls, each one's far face. Changes `outlines` in place.
+ * end, say) stops at the far face instead: each side of the body, walked from the first point clear of the wall to the
+ * end, stops where it first comes within INSIDE of that face beside the wall, and every corner beyond moves there, for
+ * every run it belongs to, so runs stay joined. Past the wall's own free ends nothing is past it; at a corner of two walls
+ * the end stops so for each, the corner's outside shared between them. Changes `outlines` in place.
  */
 function intoFarFace(outlines: Vec2[][], nodes: readonly Vec2[], level: readonly Seg[], end: 'start' | 'end'): void {
   const inward = end === 'start' ? nodes : [...nodes].reverse()
@@ -323,60 +360,233 @@ function intoFarFace(outlines: Vec2[][], nodes: readonly Vec2[], level: readonly
     level
       .filter((s) => {
         const t = dot({ x: node.x - s.a.x, z: node.z - s.a.z }, s.u)
-        const halfWall = Math.max(wallSides(s.wall).left, wallSides(s.wall).right)
-        return overBody(s, node, MEETS) && t >= -halfWall && t <= s.length + halfWall
+        // Past the wall's end as far as across it: an end in the corner of two walls meets both.
+        const reach = Math.max(wallSides(s.wall).left, wallSides(s.wall).right) + MEETS
+        return overBody(s, node, MEETS) && t >= -reach && t <= s.length + reach
       })
       .map((s) => s.wall),
   )
-  for (const wall of met) stopAtFarFace(outlines, inward, level.filter((s) => s.wall === wall), end)
+  const faced = [...met].flatMap((wall) => {
+    const segs = level.filter((s) => s.wall === wall)
+    const found = farFace(segs, inward)
+    return found ? [{ segs, ...found }] : []
+  })
+  for (const wall of faced) stopAtFarFace(outlines, end, wall, faced)
 }
 
-/** R8 for one wall (its chords `segs`): the corners past its far face, walked in from the end, onto the side's crossing. */
-function stopAtFarFace(outlines: Vec2[][], inward: readonly Vec2[], segs: readonly Seg[], end: 'start' | 'end'): void {
+/** Whether q lies beside piece k of a wall: between its ends, a joint between two pieces split on their bisector. */
+function besidePiece(segs: readonly Seg[], k: number, q: Vec2): boolean {
+  const s = segs[k]
+  const startNormal = k > 0 ? unit({ x: segs[k - 1].u.x + s.u.x, z: segs[k - 1].u.z + s.u.z }) : s.u
+  const endNormal = k < segs.length - 1 ? unit({ x: s.u.x + segs[k + 1].u.x, z: s.u.z + segs[k + 1].u.z }) : s.u
+  const b = { x: s.a.x + s.u.x * s.length, z: s.a.z + s.u.z * s.length }
+  return dot({ x: q.x - s.a.x, z: q.z - s.a.z }, startNormal) >= -1e-9 && dot({ x: q.x - b.x, z: q.z - b.z }, endNormal) <= 1e-9
+}
+
+/**
+ * The face an end stops at, of a wall it meets: the one away from the side the railing comes from, where its first point
+ * clear of the wall lies. Wholly inside the wall, none; come from past the wall's end along its line, none (it has no
+ * far side); come from past its end slantwise, the face it heads for.
+ */
+function farFace(segs: readonly Seg[], inward: readonly Vec2[]): Omit<Faced, 'segs'> | null {
   const sides = wallSides(segs[0].wall)
-  /** Where q lies across the wall (off its line, positive on its left) by the chord it lies beside; `beside` false past the wall's ends. */
-  const place = (q: Vec2): { off: number; beside: boolean } => {
-    let best: { off: number; beside: boolean; d: number } | null = null
-    for (const s of segs) {
+  /** Where q lies across the wall (off its line, positive on its left) by the piece it lies beside, else the nearest. */
+  const place = (q: Vec2): { off: number; beside: boolean; s: Seg } => {
+    let best: { off: number; beside: boolean; s: Seg; d: number } | null = null
+    for (const [k, s] of segs.entries()) {
       const t = dot({ x: q.x - s.a.x, z: q.z - s.a.z }, s.u)
       const off = cross({ x: q.x - s.a.x, z: q.z - s.a.z }, s.u)
-      const beside = t >= -1e-9 && t <= s.length + 1e-9
+      const beside = besidePiece(segs, k, q)
       const d = beside ? Math.abs(off) : Math.hypot(Math.max(-t, t - s.length, 0), off)
-      if (!best || (beside && !best.beside) || (beside === best.beside && d < best.d)) best = { off, beside, d }
+      if (!best || (beside && !best.beside) || (beside === best.beside && d < best.d)) best = { off, beside, s, d }
     }
     return best!
   }
-  // The side it comes from: where its first point clear of the wall lies. Wholly inside the wall, it is left as it is;
-  // come along the wall's line from past its end, it has no far side to stop at.
-  const from = inward.slice(1).map(place).find(({ off, beside }) => !beside || off > sides.left || off < -sides.right)
-  if (!from || (!from.beside && from.off <= sides.left && from.off >= -sides.right)) return
-  /** How far past the far face, less INSIDE, q lies, beside the wall (past its ends nothing is past it): the end stops a
-   *  millimetre inside the face, not in its plane. */
-  const past = (q: Vec2) => {
+  const index = inward.findIndex((q, i) => {
+    if (i === 0) return false
     const { off, beside } = place(q)
-    return beside ? (from.off > 0 ? -sides.right - off : off - sides.left) + INSIDE : -Infinity
+    return !beside || off > sides.left || off < -sides.right
+  })
+  if (index < 0) return null
+  const from = place(inward[index])
+  if (from.beside || from.off > sides.left || from.off < -sides.right) return { far: from.off > 0 ? -1 : 1, runs: index }
+  // From past the wall's end, between its faces' lines: along the wall, no far side; slantwise, the face it heads for.
+  const length = Math.hypot(inward[0].x - inward[1].x, inward[0].z - inward[1].z)
+  if (length < 1e-9) return null
+  const heading = { x: (inward[0].x - inward[1].x) / length, z: (inward[0].z - inward[1].z) / length }
+  if (Math.abs(cross(heading, from.s.u)) <= ALONG) return null
+  return { far: dot(heading, leftOf(from.s.u)) > 0 ? 1 : -1, runs: index }
+}
+
+/**
+ * The plan past a wall's far face (within `margin` of it) beside the wall, as convex regions, one per piece: a joint
+ * between two pieces split on their bisector, a free end square across, an end joined to another wall the end meets
+ * split with that wall's on the bisector of their two faces (the corner's outside shared between them).
+ */
+function pastRegions(wall: Faced, faced: readonly Faced[], margin: number): Region[] {
+  const { segs, far } = wall
+  const sides = wallSides(segs[0].wall)
+  const face = far === 1 ? sides.left : -sides.right
+  /** The far face's line of piece s: a point on it, the way along it. */
+  const faceLine = (s: Seg, of: Faced): [Vec2, Vec2] => {
+    const n = leftOf(s.u)
+    const side = of.far === 1 ? wallSides(s.wall).left : -wallSides(s.wall).right
+    return [{ x: s.a.x + n.x * side, z: s.a.z + n.z * side }, s.u]
   }
-  const last = outlines.length - 1
-  for (const [first, second] of [
-    [0, 1],
-    [3, 2],
-  ] as const) {
-    // The side's corners from the end inward: [outline, corner] pairs.
-    const walk: [number, number][] = []
-    if (end === 'end') for (let i = last; i >= 0; i--) walk.push([i, second], [i, first])
-    else for (let i = 0; i <= last; i++) walk.push([i, first], [i, second])
-    const m = walk.findIndex(([i, k]) => past(outlines[i][k]) <= 1e-9)
-    if (m <= 0) continue
-    // The crossing, by halving the piece between the last corner past the face and the first not past it (a curved
-    // wall's face is no straight line, and past its end nothing counts).
-    let inside = outlines[walk[m][0]][walk[m][1]]
-    let outside = outlines[walk[m - 1][0]][walk[m - 1][1]]
-    for (let k = 0; k < 48; k++) {
-      const mid = { x: (inside.x + outside.x) / 2, z: (inside.z + outside.z) / 2 }
-      if (past(mid) > 0) outside = mid
-      else inside = mid
+  const endOf = (s: Seg): Vec2 => ({ x: s.a.x + s.u.x * s.length, z: s.a.z + s.u.z * s.length })
+  /** The half-plane bounding this wall's end at `point` (the wall running away from it along `away`). */
+  const endBound = (point: Vec2, away: Vec2, piece: Seg): { n: Vec2; c: number } => {
+    for (const other of faced) {
+      if (other === wall) continue
+      const [first, last] = [other.segs[0], other.segs[other.segs.length - 1]]
+      const reach = Math.max(sides.left, sides.right, wallSides(first.wall).left, wallSides(first.wall).right) + MEETS
+      const joint = [
+        { at: first.a, piece: first, away: first.u },
+        { at: endOf(last), piece: last, away: { x: -last.u.x, z: -last.u.z } },
+      ].find((j) => Math.hypot(j.at.x - point.x, j.at.z - point.z) <= reach)
+      if (!joint) continue
+      const split = { x: away.x - joint.away.x, z: away.z - joint.away.z }
+      if (Math.hypot(split.x, split.z) < 1e-9) continue
+      const [p, u] = faceLine(piece, wall)
+      const [q, v] = faceLine(joint.piece, other)
+      const corner = meet(p, u, q, v) ?? point
+      // This wall's share: dot(x - corner, split) >= 0.
+      return { n: { x: -split.x, z: -split.z }, c: -dot(corner, split) }
     }
-    const hit = inside
-    for (const [i, k] of walk.slice(0, m)) outlines[i][k] = hit
+    return { n: { x: -away.x, z: -away.z }, c: -dot(point, away) }
   }
+  return segs.map((s, k) => {
+    const n = leftOf(s.u)
+    // Past the face: far on the left, dot(p, n) >= line + face - margin; on the right, <= line + face + margin.
+    const line = dot(s.a, n)
+    const pastFace = far === 1 ? { n: { x: -n.x, z: -n.z }, c: -(line + face - margin) } : { n, c: line + face + margin }
+    const start =
+      k > 0
+        ? (() => {
+            const m = unit({ x: segs[k - 1].u.x + s.u.x, z: segs[k - 1].u.z + s.u.z })
+            return { n: { x: -m.x, z: -m.z }, c: -dot(s.a, m) }
+          })()
+        : endBound(s.a, s.u, s)
+    const b = endOf(s)
+    const finish =
+      k < segs.length - 1
+        ? (() => {
+            const m = unit({ x: s.u.x + segs[k + 1].u.x, z: s.u.z + segs[k + 1].u.z })
+            return { n: m, c: dot(b, m) }
+          })()
+        : endBound(b, { x: -s.u.x, z: -s.u.z }, s)
+    return [pastFace, start, finish]
+  })
+}
+
+/**
+ * Where segment p→q runs inside the region: the parameters it enters and leaves at, the half-plane it enters by (-1: p
+ * lies in it) and the one it leaves by (-1: q lies in it); null when it only touches it.
+ */
+function through(p: Vec2, q: Vec2, region: Region): { from: number; to: number; by: number; out: number } | null {
+  const d = { x: q.x - p.x, z: q.z - p.z }
+  let [from, to, by, out] = [0, 1, -1, -1]
+  for (const [k, { n, c }] of region.entries()) {
+    // A point on the region's edge is outside it (a side R10 kept INSIDE of a face runs along R8's line, not into it).
+    const start = dot(p, n) - c + 1e-9
+    const step = dot(d, n)
+    if (Math.abs(step) < 1e-15) {
+      if (start > 0) return null
+      continue
+    }
+    const s = -start / step
+    if (step < 0 && s > from) [from, by] = [s, k]
+    if (step > 0 && s < to) [to, out] = [s, k]
+  }
+  return (to - from) * Math.hypot(d.x, d.z) > 1e-7 ? { from, to, by, out } : null
+}
+
+/** R8 for one wall: each side stopped where it goes past the far face for good, then the end's own edge kept off the face. */
+function stopAtFarFace(outlines: Vec2[][], end: 'start' | 'end', wall: Faced, faced: readonly Faced[]): void {
+  const last = outlines.length - 1
+  const regions = pastRegions(wall, faced, INSIDE)
+  /** A side's corners from the first point clear of the wall to the end, as [outline, corner] pairs. */
+  const sideOf = ([first, second]: readonly [number, number]): [number, number][] => {
+    const walk: [number, number][] = []
+    if (end === 'end') for (let i = last; i > last - wall.runs; i--) walk.push([i, second], [i, first])
+    else for (let i = 0; i < wall.runs; i++) walk.push([i, first], [i, second])
+    return walk.reverse()
+  }
+  const sides = ([[0, 1], [3, 2]] as const).map(sideOf)
+  const at = (on: Vec2[][], [i, k]: readonly [number, number]) => on[i][k]
+  /** The side's corners from piece j's end on moved onto `to`. */
+  const cutAt = (side: readonly [number, number][], j: number, to: Vec2, on: Vec2[][]) => {
+    for (const [i, k] of side.slice(j + 1)) on[i][k] = { ...to }
+  }
+  /**
+   * A stretch of the side past the face that runs on to the end, or leaves beside the wall past its end (or past a corner
+   * into another wall's share), is cut where it starts: the line it came in by is returned (null when it starts inside).
+   * One that turns back into the wall through the face is a body running in the wall (R10's), left as it is.
+   */
+  const stop = (side: readonly [number, number][]): { n: Vec2; c: number } | null => {
+    let open: { j: number; point: Vec2; by: { n: Vec2; c: number } | null } | null = null
+    for (let j = 0; j + 1 < side.length; j++) {
+      const [p, q] = [at(outlines, side[j]), at(outlines, side[j + 1])]
+      const length = Math.hypot(q.x - p.x, q.z - p.z)
+      // A corner two runs share is listed for each: no piece between them.
+      if (length < 1e-12) continue
+      // Each region's stretch of this piece, in order, those that meet (a curve's pieces share their bisectors) merged.
+      const stretches = regions
+        .flatMap((region) => {
+          const hit = through(p, q, region)
+          return hit ? [{ ...hit, region }] : []
+        })
+        .sort((x, y) => x.from - y.from)
+      const merged: { from: number; to: number; by: { n: Vec2; c: number } | null; leaves: 'on' | 'face' | 'side' }[] = []
+      for (const { from, to, by, out, region } of stretches) {
+        const leaves = out < 0 ? 'on' : out === 0 ? 'face' : 'side'
+        const prior = merged.at(-1)
+        if (prior && (from - prior.to) * length <= 1e-6) {
+          if (to > prior.to) Object.assign(prior, { to, leaves })
+        } else merged.push({ from, to, by: by >= 0 ? region[by] : null, leaves })
+      }
+      for (const stretch of merged) {
+        if (!(open && stretch.from * length <= 1e-6)) {
+          open = { j, point: { x: p.x + (q.x - p.x) * stretch.from, z: p.z + (q.z - p.z) * stretch.from }, by: stretch.by }
+        }
+        if (stretch.leaves === 'face') open = null
+        else if (stretch.leaves === 'side' || j + 2 === side.length) {
+          cutAt(side, open.j, open.point, outlines)
+          return open.by
+        }
+      }
+      if (open && !merged.some((stretch) => stretch.leaves === 'on')) open = null
+    }
+    return null
+  }
+  const entries = sides.map(stop)
+  // The end's own edge, between the two sides' last corners, may still cross the face (where the face ends at the wall's
+  // end, say): then both sides are cut on one line, the one a side came in by, else one bounding the region the edge
+  // crosses, whichever keeps the most of the body.
+  const atFace = pastRegions(wall, faced, 0)
+  const edge = (on: Vec2[][]) => (end === 'end' ? [on[last][1], on[last][2]] : [on[0][0], on[0][3]])
+  const crossed = (on: Vec2[][]) => atFace.filter((region) => through(edge(on)[0], edge(on)[1], region))
+  const crossing = crossed(outlines)
+  if (!crossing.length) return
+  const lines = [...entries.filter((h) => h !== null), ...crossing.flat()]
+  const kept = (on: Vec2[][]) =>
+    sides.reduce((sum, side) => sum + side.slice(1).reduce((length, ref, j) => length + Math.hypot(at(on, ref).x - at(on, side[j]).x, at(on, ref).z - at(on, side[j]).z), 0), 0)
+  let best: { on: Vec2[][]; kept: number } | null = null
+  for (const line of lines) {
+    const on = outlines.map((outline) => outline.map((p) => ({ ...p })))
+    for (const side of sides) {
+      // Each side at its first crossing into the line's side; one that starts there is not cut by it.
+      if (dot(at(on, side[0]), line.n) - line.c <= 0) continue
+      for (let j = 0; j + 1 < side.length; j++) {
+        const hit = through(at(on, side[j]), at(on, side[j + 1]), [line])
+        if (!hit) continue
+        const [p, q] = [at(on, side[j]), at(on, side[j + 1])]
+        cutAt(side, j, { x: p.x + (q.x - p.x) * hit.from, z: p.z + (q.z - p.z) * hit.from }, on)
+        break
+      }
+    }
+    if (crossed(on).length) continue
+    if (!best || kept(on) > best.kept) best = { on, kept: kept(on) }
+  }
+  if (best) best.on.forEach((outline, i) => outline.forEach((p, k) => (outlines[i][k] = p)))
 }

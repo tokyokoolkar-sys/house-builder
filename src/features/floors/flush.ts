@@ -171,9 +171,15 @@ function floorsNear(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { id?: I
 }
 
 const boxes = new WeakMap<HouseDoc['floors'], { floor: FloorShape; box: [number, number, number, number] }[]>()
-/** Each floor's points' box, grown by its largest bend (a curve bows out at most that far); once per house as it is. */
+/**
+ * Each floor's points' box, grown by its largest bend (a curve bows out at most that far); once per house as it is. A
+ * house in the store is never changed in place (commit copies it); one that is, a floor added, removed or swapped in
+ * its floors since, has its boxes made again. A floor's points changed in place are not seen.
+ */
 function floorBoxes(doc: HouseDoc): { floor: FloorShape; box: [number, number, number, number] }[] {
   let found = boxes.get(doc.floors)
+  const ids = Object.keys(doc.floors)
+  if (found && (found.length !== ids.length || found.some(({ floor }) => doc.floors[floor.id] !== floor))) found = undefined
   if (!found) {
     found = Object.values(doc.floors).map((floor) => {
       const bend = Math.max(0, ...(floor.bulges ?? []).map(Math.abs))

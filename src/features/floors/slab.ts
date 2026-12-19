@@ -241,7 +241,7 @@ export function grownAlong(
     const split = grownBy(ring, walls, ends, straight)
     const normals = outwardNormals(ring)
     const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
-    const capped = split?.reach.map((r, i) => (along[i] ? Math.min(r, faceAlong(tall, ...edge(i), normals[i]) - INSIDE_TALL) : r))
+    const capped = split?.reach.map((r, i) => (along[i] ? Math.min(r, (faceFrom(tall, ...edge(i), normals[i]) ?? faceAlong(tall, ...edge(i), normals[i])) - INSIDE_TALL) : r))
     if (split && capped?.some((r, i) => r < split.reach[i])) return simpleRing(grow(ring, (i) => capped[i], true))
   }
   return simpleRing(grow(grown.ring, (i) => grown.reach[i], true))
@@ -249,6 +249,35 @@ export function grownAlong(
 
 /** v43 (W5): an edge inside a wall rising through the level stops this far inside its outer face, metres */
 const INSIDE_TALL = 0.001
+
+/**
+ * v43 (W5): how far along `direction` the face of a wall lying along edge p→q stands from the nearer of p and q, measured
+ * to the face of each piece of the wall the edge runs along (an edge a centimetre off a wall's line, or a degree off it,
+ * is along it too); the least of these, or null when no wall lies along the edge.
+ */
+function faceFrom(walls: readonly Wall[], p: Vec2, q: Vec2, direction: Vec2): number | null {
+  let least: number | null = null
+  for (const wall of walls) {
+    const sides = wallSides(wall)
+    const points = wallLine(wall, [])
+    points.slice(1).forEach((b, k) => {
+      const a = points[k]
+      const length = distance(a, b)
+      if (length <= SAME || !alongStretches(p, q, [[a, b]]).length) return
+      // The piece's left normal (u.z, -u.x), as wallSides reads its left; the face on the side `direction` points to.
+      const left = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
+      const facing = left.x * direction.x + left.z * direction.z > 0
+      const n = facing ? left : { x: -left.x, z: -left.z }
+      const side = facing ? sides.left : sides.right
+      const lean = n.x * direction.x + n.z * direction.z
+      for (const r of [p, q]) {
+        const reach = (side - ((r.x - a.x) * n.x + (r.z - a.z) * n.z)) / lean
+        least = least === null ? reach : Math.min(least, reach)
+      }
+    })
+  }
+  return least
+}
 
 /** grownAlong's reach for each edge of the ring (W1-W3), or null when no edge runs along a wall. */
 function grownBy(ring: Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[], straight?: readonly [Vec2, Vec2][]): { ring: Vec2[]; reach: number[] } | null {

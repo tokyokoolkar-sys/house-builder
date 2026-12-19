@@ -23,6 +23,8 @@ export interface FitOutline {
   own: readonly Vec2[]
   /** v43 (W4): what is drawn beside it at its height (other floors' outlines): a jog inside or on one is hidden */
   cover?: readonly (readonly Vec2[])[]
+  /** v43 (W5): the bodies of the walls rising through its level: a jog with an end inside or on one is its edge entering that wall */
+  tall?: readonly (readonly Vec2[])[]
 }
 
 export const STEP = {
@@ -45,12 +47,12 @@ const unit = (p: Vec2, q: Vec2): Vec2 => {
   return { x: (q.x - p.x) / length, z: (q.z - p.z) / length }
 }
 
-/** Every jog in a closed ring of points (its last point joins its first). */
-export function jogs(points: readonly Vec2[]): { at: Vec2; by: number }[] {
+/** Every jog in a closed ring of points (its last point joins its first): its middle, its ends, how far it stands out. */
+export function jogs(points: readonly Vec2[]): { at: Vec2; by: number; ends: [Vec2, Vec2] }[] {
   const ring = points.filter((p, i) => Math.hypot(p.x - points[(i + 1) % points.length].x, p.z - points[(i + 1) % points.length].z) > SAME)
   const n = ring.length
   if (n < 4) return []
-  const found: { at: Vec2; by: number }[] = []
+  const found: { at: Vec2; by: number; ends: [Vec2, Vec2] }[] = []
   for (let i = 0; i < n; i++) {
     const [o, p, q, r] = [ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n], ring[(i + 2) % n]]
     const length = Math.hypot(q.x - p.x, q.z - p.z)
@@ -60,17 +62,28 @@ export function jogs(points: readonly Vec2[]): { at: Vec2; by: number }[] {
     const mean = unit({ x: 0, z: 0 }, { x: before.x + after.x, z: before.z + after.z })
     if (Math.abs(jog.x * mean.x + jog.z * mean.z) >= STEP.SAME_WAY) continue
     const by = Math.abs((q.x - p.x) * mean.z - (q.z - p.z) * mean.x)
-    if (by > STEP.LEAST) found.push({ at: { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }, by })
+    if (by > STEP.LEAST) found.push({ at: { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }, by, ends: [p, q] })
   }
   return found
 }
 
-/** The jogs drawing added to a part's outline: each in `drawn` with none of `own`'s near it. */
-export function outlineSteps(part: string, drawn: readonly Vec2[], own: readonly Vec2[], cover: readonly (readonly Vec2[])[] = []): FitStep[] {
+/**
+ * The jogs drawing added to a part's outline: each in `drawn` with none of `own`'s near it, none hidden in what is drawn
+ * beside it (`cover`, by its middle), and none where the edge enters a wall rising through its level (`tall`, by either
+ * end: the floor stops inside that wall's face, however far the rest of its run reaches, and steps there as the walls do).
+ */
+export function outlineSteps(
+  part: string,
+  drawn: readonly Vec2[],
+  own: readonly Vec2[],
+  cover: readonly (readonly Vec2[])[] = [],
+  tall: readonly (readonly Vec2[])[] = [],
+): FitStep[] {
   const meant = jogs(own)
+  const within = (p: Vec2, rings: readonly (readonly Vec2[])[]) => rings.some((ring) => pointInPolygon(p, ring) || fromRing(p, ring) <= STEP.COVERED)
   return jogs(drawn)
     .filter(({ at }) => !meant.some((m) => Math.hypot(m.at.x - at.x, m.at.z - at.z) <= STEP.MATCH))
-    .filter(({ at }) => !cover.some((ring) => pointInPolygon(at, ring) || fromRing(at, ring) <= STEP.COVERED))
+    .filter(({ at, ends }) => !within(at, cover) && !ends.some((p) => within(p, tall)))
     .map(({ at, by }) => ({ part, at, by }))
 }
 
@@ -99,17 +112,15 @@ export function docOutlines(doc: HouseDoc): FitOutline[] {
     key: `floor:${floor.id}`,
     drawn: drawn.get(floor.id)!,
     own: floorOutline(floor),
-    cover: [
-      ...shown.filter((o) => o.id !== floor.id && o.levelId === floor.levelId && o.height === floor.height).map((o) => drawn.get(o.id)!),
-      ...(floor.height > 0 ? [] : tallOf(floor.levelId)),
-    ],
+    cover: shown.filter((o) => o.id !== floor.id && o.levelId === floor.levelId && o.height === floor.height).map((o) => drawn.get(o.id)!),
+    tall: floor.height > 0 ? [] : tallOf(floor.levelId),
   }))
 }
 
 /**
  * v43 (W5): the walls rising through the level, one ring per piece of each, SLAB_PROUD wider than its body all round.
- * Where a floor edge enters such a wall it steps from a millimetre inside the wall's face to SLAB_PROUD past it, which
- * is no step anyone sees: the wall stands in it.
+ * Where a floor edge enters such a wall it steps from a millimetre inside the wall's face out to its run's reach: the
+ * wall stands in one end of the step, and where its face lies inside the walls below it, the walls step there too.
  */
 function tallBodies(doc: HouseDoc, levelId: string): Vec2[][] {
   return tallInto(doc, levelId).flatMap((wall) => {
@@ -135,4 +146,4 @@ function tallBodies(doc: HouseDoc, levelId: string): Vec2[][] {
 }
 
 /** Every step in these outlines. */
-export const fitSteps = (outlines: readonly FitOutline[]): FitStep[] => outlines.flatMap((o) => outlineSteps(o.key, o.drawn, o.own, o.cover))
+export const fitSteps = (outlines: readonly FitOutline[]): FitStep[] => outlines.flatMap((o) => outlineSteps(o.key, o.drawn, o.own, o.cover, o.tall))
