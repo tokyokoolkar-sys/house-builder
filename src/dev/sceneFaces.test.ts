@@ -56,7 +56,7 @@ describe('sceneFaces (v43 J1): each part’s faces with its paint and texture pl
       ['wall:a', null],
       ['wall:b', null],
     ])
-    expect(read).toEqual({ faces: 2, textured: 0, standIns: 1 })
+    expect(read).toEqual({ faces: 2, textured: 0, standIns: 1, parts: { wall: 2 } })
   })
 
   it('takes each group’s own material where a mesh draws several', () => {

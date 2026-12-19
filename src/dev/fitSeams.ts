@@ -19,6 +19,8 @@ export interface FitSeam {
   /** `proud`: faces facing one way, 0.5 mm to 1 cm apart where they meet or overlap; `flicker`: overlapping under 0.5 mm
    * apart; `pattern`: one paint's texture placed differently on either side of where two faces meet */
   kind: 'proud' | 'flicker' | 'pattern'
+  /** found between tops (floors meeting floors), not upright faces */
+  top: boolean
   a: string
   b: string
   /** metres apart (proud, flicker), or how far the pattern is out (pattern, the most found) */
@@ -291,7 +293,7 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
     const [one, other] = a.part <= b.part ? [a, b] : [b, a]
     const key = `${kind}|${one.part}|${other.part}`
     const seen = worst.get(key)
-    if (!seen || by > seen.by) worst.set(key, { kind, a: faces[one.face].key, b: faces[other.face].key, by, at: { x: at[0], y: at[1], z: at[2] } })
+    if (!seen || by > seen.by) worst.set(key, { kind, top: a.flat, a: faces[one.face].key, b: faces[other.face].key, by, at: { x: at[0], y: at[1], z: at[2] } })
   }
   for (const { gx, gz, list } of grid.values())
     for (let i = 0; i < list.length; i++)

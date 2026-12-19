@@ -921,7 +921,7 @@ export interface SceneFaces {
   faces: FitFace[]
   /** faces: one per part and paint; textured: of those, the ones drawn with a pattern; standIns: drawn flat in a
    * texture's mean colour while its maps are on the way (no pattern yet) */
-  read: { faces: number; textured: number; standIns: number }
+  read: { faces: number; textured: number; standIns: number; parts: Record<string, number> }
 }
 
 interface Painted {
@@ -1009,9 +1009,12 @@ export function sceneFaces(scene: Object3D, standIns: readonly object[]): SceneF
     }
   })
   const faces = [...byPaint.values()]
+  // Parts read, by kind (a part drawn in several paints once).
+  const parts: Record<string, number> = {}
+  for (const key of new Set(faces.map((f) => f.key))) parts[key.split(':')[0]] = (parts[key.split(':')[0]] ?? 0) + 1
   return {
     faces: faces.map(({ key, paint, triangles, texture }) => ({ key, paint, triangles, texture })),
-    read: { faces: faces.length, textured: faces.filter((f) => f.texture).length, standIns: faces.filter((f) => f.standIn).length },
+    read: { faces: faces.length, textured: faces.filter((f) => f.texture).length, standIns: faces.filter((f) => f.standIn).length, parts },
   }
 }
 
@@ -1052,7 +1055,9 @@ export async function docWalls(doc: HouseDoc): Promise<FitWall[]> {
  * Runs the check on the house on screen: shows every level (the top one active), waits for it to draw, reads the scene,
  * puts the active level back. Logs each kind of finding as a table and returns the report.
  */
-export async function runFitCheck(): Promise<FitReport & { seams: FitSeam[]; read: SceneFaces['read']; counts: Record<string, number> }> {
+export async function runFitCheck(): Promise<
+  FitReport & { seams: FitSeam[]; read: SceneFaces['read'] & { shown: Record<string, number> }; counts: Record<string, number> }
+> {
   const { useHouse } = await import('../core/store')
   const { useUI } = await import('../core/ui')
   const url = performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes('@react-three_fiber.js'))
@@ -1061,7 +1066,10 @@ export async function runFitCheck(): Promise<FitReport & { seams: FitSeam[]; rea
   const store = [...fiber._roots.values()][0].store
   const doc = useHouse.getState().doc
   const was = useUI.getState().activeLevelId
+  // v43: every level shown and the roofs on (the cutaway as the house opens), put back after.
+  const cutaway = useUI.getState().cutaway
   useUI.getState().setActiveLevel(doc.levels.at(-1)!.id)
+  useUI.getState().setCutaway('up')
   await new Promise((resolve) => setTimeout(resolve, 600))
   const scene = store.getState().scene
   const parts = sceneParts(scene)
@@ -1070,6 +1078,16 @@ export async function runFitCheck(): Promise<FitReport & { seams: FitSeam[]; rea
   const standIns = catalogStandIns()
   const { faces, read } = sceneFaces(scene, [standIns.colour, standIns.normal, standIns.rough])
   useUI.getState().setActiveLevel(was)
+  useUI.getState().setCutaway(cutaway)
+  // What the doc has shown, by kind, against what was read: a kind missing from the scene says so.
+  const { isHidden } = await import('../core/lockFlags')
+  const shown = {
+    wall: Object.values(doc.walls).filter((w) => !isHidden(doc, 'wall', w)).length,
+    floor: Object.values(doc.floors).filter((f) => !isHidden(doc, 'floor', f)).length,
+    roof: Object.values(doc.roofs).filter((r) => !isHidden(doc, 'roof', r)).length,
+    railing: Object.values(doc.railings).filter((r) => !isHidden(doc, 'railing', r)).length,
+  }
+  for (const [kind, count] of Object.entries(shown)) if ((read.parts[kind] ?? 0) < count) console.warn(`Fit check: ${count} ${kind}s shown in the doc, ${read.parts[kind] ?? 0} read`)
   const walls = await docWalls(doc)
   const report = fitCheck(parts, walls, docRailings(doc), docOutlines(doc))
   const seams = fitSeams(faces, walls)
@@ -1085,5 +1103,5 @@ export async function runFitCheck(): Promise<FitReport & { seams: FitSeam[]; rea
     pattern: seams.filter((seam) => seam.kind === 'pattern').length,
   }
   for (const rows of [...Object.values(report), seams]) if ((rows as unknown[]).length) console.table(rows)
-  return { ...report, seams, read, counts }
+  return { ...report, seams, read: { ...read, shown }, counts }
 }
