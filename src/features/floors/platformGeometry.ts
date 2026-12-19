@@ -136,10 +136,22 @@ export function usePitSides(nodes: readonly Vec2[], top: number, rim = 0): Buffe
 const NEST_STEP = 0.0005
 const MAX_NEST = Math.floor((FLOOR_Y - AUTO_FLOOR_Y) / NEST_STEP) - 1
 
-/** Each room's floor height above its level's floor, by its id: the larger the room, the lower. */
+/**
+ * Each room's floor height above its level's floor, by its id: a hair higher for each larger room it lies in, so rooms
+ * side by side all stand at AUTO_FLOOR_Y, level with the slab and the drawn floors they meet (v43 J3; v42 lifted every
+ * room but the largest by its rank in size, a half-millimetre step where a drawn floor met one).
+ */
 export function roomFloorHeights(rooms: readonly { id: string; polygon: readonly Vec2[] }[]): Map<string, number> {
-  const largestFirst = [...rooms].sort((p, q) => Math.abs(signedArea(q.polygon)) - Math.abs(signedArea(p.polygon)))
-  return new Map(largestFirst.map((room, rank) => [room.id, AUTO_FLOOR_Y + Math.min(rank, MAX_NEST) * NEST_STEP]))
+  const area = new Map(rooms.map((room) => [room.id, Math.abs(signedArea(room.polygon))]))
+  const centre = (polygon: readonly Vec2[]) => polygon.reduce((sum, p) => ({ x: sum.x + p.x / polygon.length, z: sum.z + p.z / polygon.length }), { x: 0, z: 0 })
+  const within = (inner: { polygon: readonly Vec2[] }, outer: { polygon: readonly Vec2[] }) =>
+    pointInPolygon(centre(inner.polygon), outer.polygon) && inner.polygon.every((p) => onOrInside(p, outer.polygon))
+  return new Map(
+    rooms.map((room) => {
+      const depth = rooms.filter((other) => other.id !== room.id && area.get(other.id)! > area.get(room.id)! && within(room, other)).length
+      return [room.id, AUTO_FLOOR_Y + Math.min(depth, MAX_NEST) * NEST_STEP]
+    }),
+  )
 }
 
 /** Inside the polygon or on its edge (the ray test alone counts a point on a +x or +z edge as outside). */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
-import { FLOOR_Y, PLATFORM_HEIGHT_MAX } from '../../core/constants'
+import { AUTO_FLOOR_Y, FLOOR_Y, PLATFORM_HEIGHT_MAX } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
 import {
@@ -9,6 +9,7 @@ import {
   platformRank,
   platformSides,
   platformTop,
+  roomFloorHeights,
   stepPlatformHeight,
 } from './platformGeometry'
 
@@ -203,5 +204,35 @@ describe('stepPlatformHeight below flat (v13)', () => {
 
   it('stops at flat when no minimum is given (every other level)', () => {
     expect(stepPlatformHeight(0, -1)).toBe(0)
+  })
+})
+
+describe('room floor heights (v43 J3: a lift only for a room inside a room)', () => {
+  const square = (id: string, x0: number, z0: number, x1: number, z1: number) => ({
+    id,
+    polygon: [
+      { x: x0, z: z0 },
+      { x: x1, z: z0 },
+      { x: x1, z: z1 },
+      { x: x0, z: z1 },
+    ],
+  })
+
+  it('puts rooms side by side at the slab’s top, whatever their size, as the drawn floors meeting them', () => {
+    const heights = roomFloorHeights([square('big', 0, 0, 6, 4), square('small', 6, 0, 8, 2), square('mid', 0, 4, 4, 7)])
+    expect([...heights.values()]).toEqual([AUTO_FLOOR_Y, AUTO_FLOOR_Y, AUTO_FLOOR_Y])
+  })
+
+  it('lifts a room a hair for each room it lies in, so the inner floor wins', () => {
+    const heights = roomFloorHeights([square('inner', 1, 1, 2, 2), square('outer', 0, 0, 6, 4), square('middle', 0.5, 0.5, 3, 3), square('beside', 6, 0, 8, 2)])
+    expect(heights.get('outer')).toBe(AUTO_FLOOR_Y)
+    expect(heights.get('beside')).toBe(AUTO_FLOOR_Y)
+    expect(heights.get('middle')).toBeCloseTo(AUTO_FLOOR_Y + 0.0005, 9)
+    expect(heights.get('inner')).toBeCloseTo(AUTO_FLOOR_Y + 0.001, 9)
+  })
+
+  it('keeps a room touching its outer room’s walls from inside lifted too', () => {
+    const heights = roomFloorHeights([square('outer', 0, 0, 6, 4), square('corner', 0, 0, 2, 2)])
+    expect(heights.get('corner')).toBeCloseTo(AUTO_FLOOR_Y + 0.0005, 9)
   })
 })
