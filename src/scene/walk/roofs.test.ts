@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { emptyDoc } from '../../core/doc'
-import { GROUND_LEVEL_ID, OPENING_PRESETS, STEP_UP, WALKER_RADIUS } from '../../core/constants'
+import { GROUND_LEVEL_ID, OPENING_PRESETS, PARAPET_THICKNESS, STEP_UP, WALKER_RADIUS } from '../../core/constants'
 import { levelBase, levelTop } from '../../core/levels'
 import type { FreeShape, HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
 import { freeEdgeRailings } from '../../features/railings/railingPlace'
-import { roofSurfaceAt } from '../../features/roofs/surface'
+import { flatRoofOutline, roofSurfaceAt } from '../../features/roofs/surface'
 import { walkStep, walkWorld, type WalkInput, type WalkState } from './walker'
 
 const still: WalkInput = { forward: false, back: false, left: false, right: false, run: false, look: { dx: 0, dy: 0 } }
@@ -74,7 +74,11 @@ describe('the walker and roofs (v15: flat roofs are walked on, pitched ones stop
     // A new doc, as every commit makes: the walk world is kept per doc.
     const railed: HouseDoc = { ...doc, railings: { parapet: parapets[0] } }
     const end = walk(railed, upstairs(railed), 8)
-    expect(end.position.x).toBeCloseTo(4 - 0.075 - WALKER_RADIUS, 3)
+    // v42 (R2): the parapet's outer face is flush with the deck's rim (past the wall's face by the roof's 4 mm), its
+    // body PARAPET_THICKNESS deep inside it.
+    const rim = Math.max(...flatRoofOutline(railed, railed.roofs.deck).map((p) => p.x))
+    expect(rim).toBeCloseTo(4.079, 9)
+    expect(end.position.x).toBeCloseTo(rim - PARAPET_THICKNESS - WALKER_RADIUS, 3)
     expect(end.position.y).toBeCloseTo(levelBase(doc, 'up') + STEP_UP, 9)
   })
 

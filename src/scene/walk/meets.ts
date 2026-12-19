@@ -543,7 +543,8 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     if (isHidden(view, 'railing', railing) || levelIndex(view, railing.levelId) < 0) continue
     // v15: a railing's every segment stops the walker from its foot to its top (rule 11).
     const foot = levelBase(view, railing.levelId) + (railing.base ?? 0)
-    for (const outline of railingWalls(railing.nodes, railing.kind, railing)) blockers.push(solid(outline, foot, foot + railing.height))
+    // v42 (R5): a solid railing's body as drawn, fitted to the house.
+    for (const outline of railingWalls(railing.nodes, railing.kind, railing, view)) blockers.push(solid(outline, foot, foot + railing.height))
   }
   blockers.push(...holeRailings(doc, view))
   for (const piece of Object.values(view.furniture)) {

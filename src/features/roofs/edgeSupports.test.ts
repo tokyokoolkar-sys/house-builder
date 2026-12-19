@@ -8,6 +8,8 @@ import { flatRoofGeometry } from './roofGeometry'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const half = WALL_THICKNESS / 2
+/** per edge, to a nanometre (a free end's face is worked out from its corner) */
+const close = (values: number[]) => values.map((v) => expect.closeTo(v, 9))
 
 function house(walls: [Vec2, Vec2, number?][], columns: [Vec2, number][] = []): HouseDoc {
   const doc = emptyDoc()
@@ -35,7 +37,11 @@ describe('edgeSupports', () => {
 
   it('is a wall face where a wall stands under the edge, and the drawn line where nothing does', () => {
     const doc = house([[at(1, 0), at(0, 0)], [at(0, 8), at(1, 8)], [at(1, 8), at(1, 0)]])
-    expect(edgeSupports(doc, roofOn(doc, strip))).toEqual([half, 0, half, half])
+    // v42 (F2b): x = 0 has no wall, but its corners are the free ends of the walls along z = 0 and z = 8, which reach
+    // half a wall past them (F6): it reaches their end faces.
+    expect(edgeSupports(doc, roofOn(doc, strip))).toEqual(close([half, half, half, half]))
+    const open = house([[at(1, 8), at(1, 0)]])
+    expect(edgeSupports(open, roofOn(open, strip))).toEqual(close([half, 0, half, half]))
   })
 
   it('counts a wall drawn the other way, or in pieces, when it stands along more than its thickness', () => {
@@ -68,17 +74,25 @@ describe('edgeSupports', () => {
     expect(edgeSupports(short, roofOn(short, square))[0]).toBe(half)
   })
 
-  it('does not hold an edge up with a wall that only ends on its line', () => {
+  it('does not hold an edge up with a wall that only ends on its line, but reaches that end\'s face (v42 F2b)', () => {
     const square = [at(0, 0), at(4, 0), at(4, 4), at(0, 4)]
     const doc = house([[at(2, 0), at(2, 3)]])
-    expect(edgeSupports(doc, roofOn(doc, square))[0]).toBe(0)
+    // The wall stands under the roof and ends on z = 0; its free end reaches half a wall past it (F6).
+    expect(edgeSupports(doc, roofOn(doc, square))[0]).toBeCloseTo(half, 9)
+    const outside = house([[at(2, 0), at(2, -3)]])
+    expect(edgeSupports(outside, roofOn(outside, square))[0]).toBe(0)
+    // Running away at a slant (reviewer): one corner of its end face pokes past the edge, but its body is outside.
+    const r = (20 * Math.PI) / 180
+    const slanted = house([[at(2, 0), at(2 + 3 * Math.cos(r), -3 * Math.sin(r))]])
+    expect(edgeSupports(slanted, roofOn(slanted, square))[0]).toBe(0)
   })
 
   it('is flush with the walls of a U-shaped house where it steps in', () => {
     const doc = house([[at(0, 0), at(2, 0)], [at(2, 0), at(2, 1)], [at(2, 1), at(6, 1)], [at(6, 1), at(6, 4)], [at(0, 4), at(0, 0)]])
     const rect = [at(0, 0), at(6, 0), at(6, 4), at(0, 4)]
-    // z = 0 is walled for 2 m (was 0); x = 6 and x = 0 as before; z = 4 has no wall.
-    expect(edgeSupports(doc, roofOn(doc, rect))).toEqual([half, half, 0, half])
+    // z = 0 is walled for 2 m (was 0); x = 6 and x = 0 as before; z = 4 has no wall, but both its corners are free
+    // wall ends (v42 F2b).
+    expect(edgeSupports(doc, roofOn(doc, rect))).toEqual(close([half, half, half, half]))
   })
 
   it('still takes a wall below a terrace edge when the wall above covers less than half of it', () => {
@@ -101,7 +115,8 @@ describe('edgeSupports', () => {
     const doc = house([[at(1, 8), at(1, 0)], [at(1, 0), at(0, 0)]])
     doc.levels.push({ id: 'up', height: 3 })
     doc.walls.up = { id: 'up', levelId: 'up', a: at(1, 0), b: at(1, 8), bulge: 0 } as Wall
-    expect(edgeSupports(doc, roofOn(doc, strip))).toEqual([half, 0, 0, 0])
+    // x = 0 and z = 8 each have a free wall end below at a corner (v42 F2b); x = 1 stops inside the wall above.
+    expect(edgeSupports(doc, roofOn(doc, strip))).toEqual(close([half, half, half, 0]))
   })
 
   it('takes a tall wall rising past the roof as holding it up, not standing on it', () => {
@@ -125,7 +140,11 @@ describe('a flat roof at overhang 0', () => {
     const strip = [at(1, 0), at(0, 0), at(0, 8), at(1, 8)]
     const doc = house([[at(1, 0), at(0, 0)], [at(0, 8), at(1, 8)], [at(1, 8), at(1, 0)]])
     const roof = flatRoofGeometry(strip, { overhangs: [0, 0, 0, 0], supports: edgeSupports(doc, roofOn(doc, strip)) })
-    expect(extent(roof, 'x').min).toBeCloseTo(0, 5)
+    // v42 (F2b): the open edge at x = 0 reaches the free wall ends' faces at its corners.
+    expect(extent(roof, 'x').min).toBeCloseTo(-half, 5)
+    const open = house([[at(1, 8), at(1, 0)]])
+    const lone = flatRoofGeometry(strip, { overhangs: [0, 0, 0, 0], supports: edgeSupports(open, roofOn(open, strip)) })
+    expect(extent(lone, 'x').min).toBeCloseTo(0, 5)
     expect(extent(roof, 'x').max).toBeCloseTo(1 + half, 5)
     expect(extent(roof, 'z').min).toBeCloseTo(-half, 5)
     expect(extent(roof, 'z').max).toBeCloseTo(8 + half, 5)

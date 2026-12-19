@@ -29,12 +29,15 @@ beforeEach(() => {
 })
 
 describe('a free shape moved with object snapping (SPEC v11 rule 1)', () => {
-  it('lands on a wall face in reach, the grid being the fallback', () => {
-    // The wall lies along x at z = 0: its near face is 7.5 cm out, and the shape centre rides on it.
-    moveShapeTo({ x: 2.05, z: 0.1 }, { radius: 0.3 })
+  it('lands on a wall face in reach with the wall line out of reach, the grid being the fallback', () => {
+    // The wall lies along x at z = 0: its near face is 7.5 cm out, and the shape centre rides on it (zoomed in).
+    moveShapeTo({ x: 2.05, z: 0.09 }, { radius: 0.05 })
     const at = useShapeDrag.getState().drag?.shape.at
     expect(at?.x).toBeCloseTo(2, 9)
     expect(at?.z).toBeCloseTo(0.075, 9)
+    // v42 S2: with the wall's line in reach too, the line wins.
+    moveShapeTo({ x: 2.05, z: 0.1 }, { radius: 0.3 })
+    expect(useShapeDrag.getState().drag?.shape.at.z).toBeCloseTo(0, 9)
   })
 
   it('goes to the grid with Ctrl', () => {

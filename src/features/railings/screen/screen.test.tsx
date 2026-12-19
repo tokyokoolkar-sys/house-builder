@@ -182,7 +182,8 @@ describe('the railing cards for a screen (decision 6)', () => {
   it('the tool offers Screen last, after the fences', () => {
     const html = markup(<RailingOptions />)
     const labels = [...html.matchAll(/class="option-button[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1])
-    expect(labels.slice(0, 8)).toEqual(['Bars', 'Glass', 'Solid', 'Picket', 'Slatted', 'Panel', 'Wire', 'Screen'])
+    // v42 (SPEC v42 R6): the Mode row (Points, Edge) comes first.
+    expect(labels.slice(0, 10)).toEqual(['Points', 'Edge', 'Bars', 'Glass', 'Solid', 'Picket', 'Slatted', 'Panel', 'Wire', 'Screen'])
   })
 
   it('a selected screen shows its height (to 6 m) and its pattern card, no finish and no glass', () => {

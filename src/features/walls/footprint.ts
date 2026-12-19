@@ -8,11 +8,12 @@ import { arcLength, arcOf, leftNormalAt, pointAt } from './arc'
 import type { HalfPlane, Join, Region, WallEnd } from './joins'
 import { TOLERANCE } from './planar'
 import { alongStations } from './wallMath'
-import { bandSplits, finishesAt, wallBoxes, type WallBox } from './wallShape'
+import { bandSplits, finishesAt, ON_END, wallBoxes, type WallBox, type WallSkin } from './wallShape'
 import { topLineAt, type TopPoint } from './toRoof'
 
 /** which paint an upright face takes; null for a seam inside the wall, which is not drawn */
-export type FaceKind = 'chalk' | 'left' | 'right' | null
+/** v42 (SPEC v42 P2): 'end' is a face at one of the wall's ends (a join's cut included); 'chalk', any other (a jamb). */
+export type FaceKind = 'chalk' | 'end' | 'left' | 'right' | null
 
 export interface Corner extends Vec2 {
   /** the face from this corner to the next */
@@ -32,8 +33,11 @@ export interface Prism {
   bottom: number
   /** the highest of its corners' tops */
   top: number
-  /** v16: a recess's sill or head beside a shaped opening wears the finish of the side it opens to; missing, chalk */
-  topFace?: Side
+  /**
+   * v16: a recess's sill or head beside a shaped opening wears the finish of the side it opens to; v42: the top of a
+   * piece reaching the top drawn is the wall's top ('top'); missing, chalk
+   */
+  topFace?: Side | 'top'
   bottomFace?: Side
 }
 
@@ -74,8 +78,8 @@ function clip(corners: Corner[], { nx, nz, min }: HalfPlane, edge: FaceKind = 'c
   return kept
 }
 
-/** The parts of the outline inside any of the regions, none of them overlapping. */
-function clipToAny(corners: Corner[], anyOf: Region[]): Corner[][] {
+/** The parts of the outline inside any of the regions, none of them overlapping; a region's cut is an `edge` face. */
+function clipToAny(corners: Corner[], anyOf: Region[], edge: FaceKind): Corner[][] {
   const kept: Corner[][] = []
   let rest = [corners]
   for (const region of anyOf) {
@@ -85,7 +89,7 @@ function clipToAny(corners: Corner[], anyOf: Region[]): Corner[][] {
       for (const plane of region) {
         // Cut off along a seam, which is not drawn; a later region may still take it.
         outside.push(clip(inside, { nx: -plane.nx, nz: -plane.nz, min: -plane.min }, null))
-        inside = clip(inside, plane)
+        inside = clip(inside, plane, edge)
       }
       kept.push(inside)
       return outside.filter((left) => left.length >= 3 && Math.abs(signedArea(left)) > SLIVER)
@@ -147,8 +151,12 @@ export function wallPrisms(
       return line[0] + (line[1] - line[0]) * t
     }
     const revealed = reveals ? (box.reveal ?? {}) : {}
+    const startsAtA = box.block === 0 || (box.block === undefined && box.from <= ON_END)
+    const stopsAtB = box.block === 1 || (box.block === undefined && box.to >= length - ON_END)
     const faces: Pick<Prism, 'topFace' | 'bottomFace'> = {}
+    // v42 (SPEC v42 P2): a piece reaching the top drawn has the wall's top over it (a raised wall's sloping top too).
     if (revealed.top) faces.topFace = revealed.top
+    else if (box.top >= height - TOLERANCE) faces.topFace = 'top'
     if (revealed.bottom) faces.bottomFace = revealed.bottom
     const sloped = raised && box.top >= height - TOLERANCE ? raised : null
     if (sloped) {
@@ -163,11 +171,14 @@ export function wallPrisms(
       const [s0, s1] = [along[i], along[i + 1]]
       const [l0, r0] = section(wall, length, s0)
       const [l1, r1] = section(wall, length, s1)
+      // v42 (SPEC v42 P2): a piece's first or last face is one of the wall's ends where its box starts at a or stops at b,
+      // to ON_END (a curved hole touching an end has its stations, and their boxes, stop a hair short of it); elsewhere
+      // it is a jamb (a corner block's face towards its corner window's hole is one).
       let corners: Corner[] = [
         { ...l0, face: 'left', s: s0 },
-        { ...l1, face: i + 2 === along.length ? (revealed.plus ?? 'chalk') : null, s: s1 },
+        { ...l1, face: i + 2 === along.length ? (revealed.plus ?? (stopsAtB ? 'end' : 'chalk')) : null, s: s1 },
         { ...r1, face: 'right', s: s1 },
-        { ...r0, face: i === 0 ? (revealed.minus ?? 'chalk') : null, s: s0 },
+        { ...r0, face: i === 0 ? (revealed.minus ?? (startsAtA ? 'end' : 'chalk')) : null, s: s0 },
       ]
       let planes: HalfPlane[]
       let unions: Region[][] = []
@@ -178,9 +189,10 @@ export function wallPrisms(
         planes = near.flatMap((end) => end.planes)
         unions = near.flatMap((end) => end.unions)
       }
-      for (const plane of planes) corners = clip(corners, plane)
+      // What a join cuts off is at the wall's end: the cut is an end face.
+      for (const plane of planes) corners = clip(corners, plane, 'end')
       let parts = [corners]
-      for (const anyOf of unions) parts = parts.flatMap((part) => clipToAny(part, anyOf))
+      for (const anyOf of unions) parts = parts.flatMap((part) => clipToAny(part, anyOf, 'end'))
       for (const part of parts) {
         if (part.length < 3 || Math.abs(signedArea(part)) <= SLIVER) continue
         if (!sloped && !box.bottomAt && !box.topAt) {
@@ -252,10 +264,11 @@ function cornerBlocks(
   return blocks
 }
 
-/** material order of the mesh built from prisms */
+/** material order of the mesh built from prisms (prismTriangles): the ends and top go with the chalk */
 export const PRISM_FACES = ['chalk', 'left', 'right'] as const
 
-type Face = (typeof PRISM_FACES)[number]
+/** v42: what a triangle of the prisms is: the wall's ends, its top, another chalk face (a jamb), or a side */
+type Face = 'chalk' | 'end' | 'top' | 'left' | 'right'
 /** x, y, z, and metres along the wall */
 type Point = [x: number, y: number, z: number, s: number]
 
@@ -284,11 +297,25 @@ function* prismFaces(prisms: readonly Prism[]): Generator<{ face: Face; prism: P
   }
 }
 
+/** The level direction of an upright triangle: from its first point to the farthest from it across the ground. */
+function acrossFace(points: readonly Point[]): Vec2 {
+  let best = { x: 0, z: 0, length: 0 }
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      const [x, z] = [points[j][0] - points[i][0], points[j][2] - points[i][2]]
+      const length = Math.hypot(x, z)
+      if (length > best.length + 1e-12) best = { x, z, length }
+    }
+  }
+  return best.length > 0 ? { x: best.x / best.length, z: best.z / best.length } : { x: 0, z: 0 }
+}
+
 /** Triangle corners (x, y, z, ...) for each of PRISM_FACES in turn. */
 export function prismTriangles(prisms: readonly Prism[]): [chalk: number[], left: number[], right: number[]] {
   const groups: [number[], number[], number[]] = [[], [], []]
   for (const { face, points } of prismFaces(prisms)) {
-    for (const [x, y, z] of points) groups[PRISM_FACES.indexOf(face)].push(x, y, z)
+    const group = face === 'left' || face === 'right' ? PRISM_FACES.indexOf(face) : 0
+    for (const [x, y, z] of points) groups[group].push(x, y, z)
   }
   return groups
 }
@@ -301,26 +328,38 @@ export interface Surface {
 }
 
 /**
- * The prisms' triangles grouped by what they wear: the chalk of the ends and top, and each side's finish,
- * or its lower band's where the prism stands wholly within the band. Pieces are cut at the band's top
- * (see bandSplits), so no prism spans two finishes.
+ * The prisms' triangles grouped by what they wear: each side's finish, or its lower band's where the prism stands wholly
+ * within the band; v42: the ends and top what `skin` gives (SPEC v42 P1), chalk without one, as every other face (a
+ * jamb). Pieces are cut at the band's top (see bandSplits), so no prism spans two finishes.
  */
-export function prismSurfaces(prisms: readonly Prism[], wall: Wall): Surface[] {
+export function prismSurfaces(prisms: readonly Prism[], wall: Wall, skin?: WallSkin): Surface[] {
   const surfaces = new Map<string, Surface>()
-  const end = DEFAULT_FINISH.wall()
+  const chalk = DEFAULT_FINISH.wall()
   // v19: on a curved wall `s` is metres along its middle line; a face's own metres are as many radians at its own
   // radius, so each corner's u is scaled by how far it stands from the centre (a pattern stretched by no more than float noise).
   const arc = arcOf(wall)
   const along = (x: number, z: number, s: number) => (arc ? (s * Math.hypot(x - arc.center.x, z - arc.center.z)) / arc.radius : s)
+  // v42: across the wall in metres, for its top: from the centre of its circle, or along its left normal.
+  const normal = arc ? null : leftNormalAt(wall, 0)
+  const across = (x: number, z: number) =>
+    arc ? Math.hypot(x - arc.center.x, z - arc.center.z) : (x - wall.a.x) * normal!.x + (z - wall.a.z) * normal!.z
+  const finishOf = (face: Face, top: number): WallFinish => {
+    if (face === 'left' || face === 'right') return finishesAt(wall, top)[face]
+    if (face === 'end' && skin) return skin.ends(top)
+    return face === 'top' && skin ? skin.top(top) : chalk
+  }
   for (const { face, prism, points } of prismFaces(prisms)) {
-    const finish = face === 'chalk' ? end : finishesAt(wall, prism.top)[face]
+    const finish = finishOf(face, prism.top)
     const key = `${finish.kind}:${finish.color}`
     let surface = surfaces.get(key)
     if (!surface) surfaces.set(key, (surface = { finish, positions: [], uvs: [] }))
-    // Only the faces that wear a pattern need coordinates; the chalk's are never read.
+    // v42: an end's u runs across it, along the face's own line (the same for both triangles of a face).
+    const run = face === 'end' ? acrossFace(points) : null
     for (const [x, y, z, s] of points) {
       surface.positions.push(x, y, z)
-      surface.uvs.push(face === 'chalk' ? s : along(x, z, s), y)
+      if (run) surface.uvs.push(x * run.x + z * run.z, y)
+      else if (face === 'top') surface.uvs.push(along(x, z, s), across(x, z))
+      else surface.uvs.push(face === 'chalk' ? s : along(x, z, s), y)
     }
   }
   return [...surfaces.values()]

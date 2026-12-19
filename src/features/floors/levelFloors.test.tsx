@@ -204,8 +204,14 @@ describe('drawn floors per level', () => {
 
   it('makes an upper floor a slab in its material, past the walls, over the automatic one', async () => {
     await open('l1', furnished())
-    const box = worldBox(tile()[0])
-    expect([box.min.y, box.max.y]).toEqual([expect.closeTo(BASE - SLAB_THICKNESS), expect.closeTo(BASE + FLOOR_Y)])
+    // v42 (SPEC v42 rule F3): it covers part of the room, so it is a pad on the room's slab and a slab of its own past it.
+    const [pad, body] = tile()
+    expect([worldBox(pad).min.y, worldBox(pad).max.y]).toEqual([expect.closeTo(BASE), expect.closeTo(BASE + FLOOR_Y)])
+    expect([worldBox(body).min.y, worldBox(body).max.y]).toEqual([expect.closeTo(BASE - SLAB_THICKNESS), expect.closeTo(BASE)])
+    // Its groups are the top (hidden under the pad) and the edge with the underside: the slab edge is painted there.
+    expect(body.userData.pick).toMatchObject({ parts: [null, 'slabEdge'] })
+    expect(pad.userData.pick).toMatchObject({ parts: ['top', 'slabEdge'] })
+    const box = worldBox(pad).union(worldBox(body))
     expect(box.max.x).toBeCloseTo(6)
     const auto = slabs().find((m) => topOf(m) === floorMaterial(DEFAULT_FINISH.floor('oak')))!
     expect(box.max.y).toBeGreaterThan(worldBox(auto).max.y)

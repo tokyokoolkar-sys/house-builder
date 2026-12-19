@@ -5,8 +5,8 @@ import { SLAB_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import { useView } from '../../core/view'
-import type { Id, Opening, Wall } from '../../core/types'
+import { houseView, useView } from '../../core/view'
+import type { Id, Opening, Side, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { usePlanHanging, usePlanSectioned, useWallCutHeight } from './cutStore'
@@ -17,6 +17,7 @@ import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
 import { HangingOutline } from './HangingOutline'
 import { raisedTop, type TopPoint } from './toRoof'
+import { skinSide } from './thickness'
 import { wallHit } from './wallMath'
 import { emitWallClick, emitWallDown, emitWallMove, emitWallUp } from './wallPointer'
 import { pickData } from '../../core/pick'
@@ -34,9 +35,11 @@ interface WallMeshProps {
   bands: Band[]
   /** v16: the ends cut out for a corner window */
   open: OpenEnd[]
+  /** v42: the side its unpainted ends and top follow (skinSide) */
+  outside: Side
 }
 
-function WallMesh({ wall, openings, bands, open }: WallMeshProps) {
+function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
   // v14: Plan's cut, whose top is drawn in the section colour.
   const section = usePlanSectioned(wall.id)
@@ -119,6 +122,7 @@ function WallMesh({ wall, openings, bands, open }: WallMeshProps) {
         section={section}
         raised={raised}
         open={open}
+        outside={outside}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it.
           Under a room's slab this sits inside it, a hair behind the slab's edge, and is not seen. */}
@@ -152,6 +156,12 @@ export function WallMeshes() {
   const bands = useMemo(() => wallBands({ ...useHouse.getState().doc, walls, levels }, activeId), [walls, levels, activeId])
   // v16: corner windows, found again from the walls and openings every time they change (SPEC v16 rule 9).
   const openEnds = useMemo(() => openCornerEnds({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
+  // v42 (SPEC v42 P1): the side each wall's unpainted ends and top wear, from the rooms beside it in the house as shown
+  // (the same doc the card reads it on, so both agree).
+  const outsides = useMemo(() => {
+    const view = houseView(useHouse.getState().doc)
+    return new Map(Object.values(walls).map((wall) => [wall.id, skinSide(view, wall)]))
+  }, [walls])
   const openingsByWall = useMemo(() => {
     const byWall = new Map<Id, Opening[]>()
     for (const opening of Object.values(openings)) {
@@ -167,6 +177,7 @@ export function WallMeshes() {
       openings={openingsByWall.get(wall.id) ?? NO_OPENINGS}
       bands={bands.get(wall.id) ?? NO_BANDS}
       open={openEnds.get(wall.id) ?? NO_OPEN}
+      outside={outsides.get(wall.id) ?? 'left'}
     />
   ))
 }

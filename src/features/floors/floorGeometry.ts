@@ -3,10 +3,13 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { AUTO_FLOOR_Y, FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Id, Vec2 } from '../../core/types'
+import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import type { Room } from '../walls/rooms'
-import { flushOutline, overlapsRoom } from './flush'
-import { SLAB_PROUD, slabHoles, slabTriangles, stairHoles } from './slab'
+import { holedFloorGeometry } from './ceilingGeometry'
+import { floorCuts, patchSlabs } from './fit'
+import { flushOutline, overlapsRoom, overWallsBelow } from './flush'
+import { freeAtTop } from '../walls/joins'
+import { restingWalls, SLAB_PROUD, slabHoles, slabTriangles, stairHoles } from './slab'
 import { floorTriangles } from './triangulate'
 
 export function floorGeometry(nodes: readonly Vec2[], y: number): BufferGeometry {
@@ -43,9 +46,16 @@ export function drawnFloorTop(rooms: readonly Room[], nodes: readonly Vec2[]): n
   return overlapsRoom(rooms, nodes) ? FLOOR_Y : AUTO_FLOOR_Y - SLAB_PROUD
 }
 
-/** The walls a flush outline depends on, as a string: the same walls give the same key. */
-const flushKey = (doc: HouseDoc, levelId: Id): string =>
-  JSON.stringify(wallsOnLevel(doc, levelId).map(({ id, a, b, bulge }) => [id, a.x, a.z, b.x, b.z, bulge]))
+/** The walls a flush outline depends on, as a string: the same walls give the same key. v42: the walls under it too (F2). */
+const flushKey = (doc: HouseDoc, levelId: Id): string => {
+  // v42 (F2b): which ends of the walls below are free depends on every wall at their height, so it is in the key.
+  const free = freeAtTop(doc)
+  return JSON.stringify(
+    [wallsOnLevel(doc, levelId), restingWalls(doc, levelId)].map((walls) =>
+      walls.map(({ id, a, b, bulge, thickness, offset }) => [id, a.x, a.z, b.x, b.z, bulge, thickness, offset, free.get(id)]),
+    ),
+  )
+}
 
 /** The value made for this key, handed back as the same array until the key changes (derived state, kept in state). */
 function useKeyed<T>(key: string, make: () => T): T {
@@ -61,16 +71,53 @@ function useKeyed<T>(key: string, make: () => T): T {
  * drawn out to the wall's face. The same coordinates and walls give the same array; it is recomputed only when
  * either changes.
  */
-export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false): Vec2[] {
-  const walls = useHouse((s) => (curved ? '' : flushKey(s.doc, levelId)))
-  // v19: a floor with a curved edge never flushes (flush `drawnOutline`): its sampled curve is drawn as it is.
-  // The walls the key covers are all the result depends on, so the current doc is read when it is made.
-  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : walls}`, () => (curved ? [...nodes] : flushOutline(useHouse.getState().doc, levelId, nodes)))
+export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false, height = 0, straight?: readonly [Vec2, Vec2][]): Vec2[] {
+  const walls = useHouse((s) => flushKey(s.doc, levelId))
+  // v19: a floor with a curved edge never flushes to its own level's walls (flush `drawnOutline`): its sampled curve is
+  // drawn as it is. v42 (F2): either then reaches over the walls below. The walls the key covers are all the result
+  // depends on, so the current doc is read when it is made.
+  // Raised or not changes what is read (a raised floor never reaches over the walls below), so it is in the key too.
+  // v42 (F2b): a curved floor's straight edges (`straight`) take free wall ends' faces; its curves' chords do not.
+  const straightKey = curved && straight ? JSON.stringify(straight) : ''
+  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}`, () => {
+    const doc = useHouse.getState().doc
+    return overWallsBelow(doc, levelId, height, curved ? [...nodes] : flushOutline(doc, levelId, nodes), curved ? (straight ?? []) : undefined)
+  })
+}
+
+/** The floor as stored, or with the points of a drag or bend in progress (`preview`), so the preview is cut as it will be. */
+const live = (doc: HouseDoc, floor: FloorShape, preview?: Pick<FloorShape, 'nodes' | 'bulges'>): FloorShape => {
+  const stored = doc.floors[floor.id] ?? floor
+  return preview ? { ...stored, nodes: preview.nodes, bulges: preview.bulges } : stored
+}
+
+/** v42 (SPEC v42 rule F3): the level's slabs under an upstairs patch (patchSlabs), the same array while they are the same. */
+export function usePatchSlabs(floor: FloorShape, preview?: Pick<FloorShape, 'nodes' | 'bulges'>): Vec2[][] {
+  const key = useHouse((s) => JSON.stringify(patchSlabs(s.doc, live(s.doc, floor, preview))))
+  return useMemo(() => JSON.parse(key) as Vec2[][], [key])
+}
+
+/** v42 (SPEC v42 rules F3, F4): what is cut out of a stored floor's meshes (floorCuts), the same array while it is the same. */
+export function useFloorCuts(floor: FloorShape, preview?: Pick<FloorShape, 'nodes' | 'bulges'>): Vec2[][] {
+  const key = useHouse((s) => JSON.stringify(floorCuts(s.doc, live(s.doc, floor, preview))))
+  return useMemo(() => JSON.parse(key) as Vec2[][], [key])
+}
+
+/** A flat top with these holes (holedFloorGeometry), or `plain` while there are none; released when it changes. */
+export function useHoledTop(outline: readonly Vec2[], holes: readonly Vec2[][], y: number, plain: BufferGeometry): BufferGeometry {
+  const key = holes.length ? JSON.stringify([outline, holes, y]) : ''
+  const holed = useMemo(() => {
+    if (!key) return null
+    const [ring, cut, top] = JSON.parse(key) as [Vec2[], Vec2[][], number]
+    return holedFloorGeometry(ring, cut, top)
+  }, [key])
+  useEffect(() => () => holed?.dispose(), [holed])
+  return holed ?? plain
 }
 
 /** Groups: [0] the top, [1] the edge and underside. */
-function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number): BufferGeometry {
-  const { positions, uvs, groups } = slabTriangles(outline, holes, -SLAB_THICKNESS, top)
+function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number): BufferGeometry {
+  const { positions, uvs, groups } = slabTriangles(outline, holes, bottom, top)
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
@@ -84,12 +131,12 @@ function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: n
  * the same hair above the floor as on the ground (AUTO_FLOOR_Y and up). Its underside rests on the wall
  * tops of the level below (v6: levelBase is their top plus the slab). Rebuilt when the outline's or a hole's coordinates change.
  */
-export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top = AUTO_FLOOR_Y): BufferGeometry {
+export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top = AUTO_FLOOR_Y, bottom = -SLAB_THICKNESS): BufferGeometry {
   const key = JSON.stringify([outline, holes])
   const geometry = useMemo(() => {
     const [ring, cut] = JSON.parse(key) as [Vec2[], Vec2[][]]
-    return slabGeometry(ring, cut, top)
-  }, [key, top])
+    return slabGeometry(ring, cut, top, bottom)
+  }, [key, top, bottom])
   useEffect(() => () => geometry.dispose(), [geometry])
   return geometry
 }

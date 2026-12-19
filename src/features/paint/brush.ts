@@ -31,6 +31,7 @@ import { roomPart } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomSelectionAt } from '../rooms/roomFinish'
 import { keyOf, membersOf } from '../shapes/join/joins'
 import { roomsFor } from '../walls/useRooms'
+import { wallSkinOf } from '../walls/wallSkinPart'
 
 /** v41: a Poly Haven texture on the brush, with the colour it paints (the list's mean, or the part's it was picked up from). */
 export interface BrushTexture extends CatalogTexture {
@@ -107,8 +108,10 @@ type PickedUp = { color: ColorRef; texture: BrushTexture | undefined } & Partial
 export function pickedUp(doc: HouseDoc, target: Target): PickedUp | null {
   const read = target.finish.read(doc)
   if (!read) return null
-  // A part drawing no texture (a screen whose saved finish holds one) gives what its card shows, as an unset stand-in.
-  const finish = target.finish.unset?.(doc) || noTextureParts.has(target.finish) ? untextured(read) : read
+  // A part drawing no texture (a screen whose saved finish holds one) gives what its card shows, as an unset stand-in
+  // does unless it is drawn whole (v42: a wall's ends).
+  const standIn = target.finish.unset?.(doc) === true && !target.finish.standInWhole
+  const finish = standIn || noTextureParts.has(target.finish) ? untextured(read) : read
   if (colourOnlyParts.has(target.finish)) return { color: finish.color, texture: undefined }
   const texture = finish.texture ? { ...finish.texture, color: finish.color } : undefined
   return { family: target.finish.family, kind: finish.kind, color: finish.color, texture }
@@ -132,6 +135,8 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
       if (part === 'bandA') return wallBandPart(id, 'left')
       if (part === 'facadeA') return facadePart(doc, id, 'left')
       if (part === 'facadeB') return facadePart(doc, id, 'right')
+      // v42 (SPEC v42 P3): its ends and its top.
+      if (part === 'ends' || part === 'top') return wallSkinOf(id, part)
       return part === 'bandB' ? wallBandPart(id, 'right') : null
     case 'opening':
       if (part === 'door') return openingLeafPart(id)
@@ -223,6 +228,8 @@ const WALL_LABELS: Partial<Record<PartName, string>> = {
   bandB: 'Lower band B',
   facadeA: 'Facade · Side A',
   facadeB: 'Facade · Side B',
+  ends: 'Ends',
+  top: 'Top',
 }
 
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1)

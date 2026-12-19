@@ -1,26 +1,22 @@
-// The white marker that says what a snap caught (SPEC v11 Q4): a dot on a wall end, a ring on a corner,
-// a triangle on a midpoint, a short bar along a face, a dashed line along a guide. Drawn over everything,
+// The white marker that says what a snap caught (SPEC v11 Q4, v42 S5): a dot on a wall end, a ring on a corner,
+// a triangle on a midpoint, the whole wall along a wall's line, a short bar along a face, a short dashed bar along a
+// part's edge, a dashed line along a guide; both lines where two cross. Each shape has a dark outline under it, so it
+// reads on a light wall top as on the grass (v42: a wall's line lies along the wall's top). Drawn over everything,
 // never picked. Shows whatever useSnapMark holds; tools clear it when their drag or draft ends.
 import { Line } from '../../scene/lines/Line'
 import { useEffect, useMemo } from 'react'
 import { DoubleSide } from 'three'
 import { HANDLE_COLOR } from '../../core/constants'
 import { useUI } from '../../core/ui'
-import type { Vec2 } from '../../core/types'
+import { markerLines } from './markerLines'
 import { useSnapMark } from './markStore'
 import { useSnapRadius } from './useSnapRadius'
 
 const noRaycast = () => null
 /** a hair above the plane the catch was found on */
 const LIFT = 0.02
-/** how far a guide is drawn either side of the catch, in metres */
-const GUIDE_REACH = 6
-
-function along(line: [Vec2, Vec2]): Vec2 {
-  const [a, b] = line
-  const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
-  return { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
-}
+/** the outline under the white: the app's ink (as the elevation marks) */
+const OUTLINE_COLOR = '#3a3632'
 
 export function SnapMarker() {
   const hit = useSnapMark((s) => s.hit)
@@ -30,51 +26,44 @@ export function SnapMarker() {
   const radiusAt = useSnapRadius()
   // Sized in pixels: the snap reach at that spot, so the marker reads the same at every zoom.
   const size = hit ? radiusAt(hit.at.x, hit.y, hit.at.z) * 0.5 : 0
-  const points = useMemo(() => {
-    if (!hit?.line || (hit.mark !== 'face' && hit.mark !== 'guide')) return null
-    const d = along(hit.line)
-    const reach = hit.mark === 'guide' ? GUIDE_REACH : size * 3
+  const lines = useMemo(() => {
+    if (!hit) return []
     const y = hit.y + LIFT
-    return [
-      [hit.at.x - d.x * reach, y, hit.at.z - d.z * reach],
-      [hit.at.x + d.x * reach, y, hit.at.z + d.z * reach],
-    ] as [number, number, number][]
+    return markerLines(hit, size).map(({ points, dashed }) => ({ dashed, points: points.map((p) => [p.x, y, p.z] as [number, number, number]) }))
   }, [hit, size])
   if (!hit) return null
   const position: [number, number, number] = [hit.at.x, hit.y + LIFT, hit.at.z]
-  const material = <meshBasicMaterial color={HANDLE_COLOR} side={DoubleSide} depthTest={false} depthWrite={false} transparent />
+  const material = (color: string) => <meshBasicMaterial color={color} side={DoubleSide} depthTest={false} depthWrite={false} transparent />
+  // The outline is the same shape a little larger, drawn first.
+  const pad = size * 0.25
+  const point = (outline: boolean) => (
+    <mesh position={position} rotation-x={-Math.PI / 2} raycast={noRaycast} renderOrder={outline ? 19 : 20}>
+      {hit.mark === 'end' && <circleGeometry args={[size + (outline ? pad : 0), 24]} />}
+      {hit.mark === 'corner' && <ringGeometry args={[size * 0.7 - (outline ? pad : 0), size * 1.1 + (outline ? pad : 0), 24]} />}
+      {hit.mark === 'mid' && <circleGeometry args={[size * 1.2 + (outline ? pad * 2 : 0), 3]} />}
+      {material(outline ? OUTLINE_COLOR : HANDLE_COLOR)}
+    </mesh>
+  )
+  const isPoint = hit.mark === 'end' || hit.mark === 'corner' || hit.mark === 'mid'
   return (
     <group>
-      {hit.mark === 'end' && (
-        <mesh position={position} rotation-x={-Math.PI / 2} raycast={noRaycast} renderOrder={20}>
-          <circleGeometry args={[size, 24]} />
-          {material}
-        </mesh>
-      )}
-      {hit.mark === 'corner' && (
-        <mesh position={position} rotation-x={-Math.PI / 2} raycast={noRaycast} renderOrder={20}>
-          <ringGeometry args={[size * 0.7, size * 1.1, 24]} />
-          {material}
-        </mesh>
-      )}
-      {hit.mark === 'mid' && (
-        <mesh position={position} rotation-x={-Math.PI / 2} raycast={noRaycast} renderOrder={20}>
-          <circleGeometry args={[size * 1.2, 3]} />
-          {material}
-        </mesh>
-      )}
-      {points && (
-        <Line
-          points={points}
-          color={HANDLE_COLOR}
-          lineWidth={2}
-          dashed={hit.mark === 'guide'}
-          dashSize={0.15}
-          gapSize={0.1}
-          depthTest={false}
-          renderOrder={20}
-          raycast={noRaycast}
-        />
+      {isPoint && point(true)}
+      {isPoint && point(false)}
+      {lines.flatMap(({ points, dashed }, i) =>
+        [true, false].map((outline) => (
+          <Line
+            key={`${i}${outline ? 'o' : ''}`}
+            points={points}
+            color={outline ? OUTLINE_COLOR : HANDLE_COLOR}
+            lineWidth={outline ? 5 : 2}
+            dashed={dashed}
+            dashSize={0.15}
+            gapSize={0.1}
+            depthTest={false}
+            renderOrder={outline ? 19 : 20}
+            raycast={noRaycast}
+          />
+        )),
       )}
     </group>
   )

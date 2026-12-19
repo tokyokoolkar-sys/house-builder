@@ -231,9 +231,13 @@ describe('drawing upstairs', () => {
 
   it("reads the pointer on the level's floor and adds the wall to that level", async () => {
     await open('l1', 'wall')
+    // Not about snapping: this rig's reach is 3.6 m (12 px at 0.3 m a pixel), so the ground wall's guide 3 m off,
+    // which catches upstairs since v42 S3, would take the point. objectSnap.test.ts covers that catch.
+    useUI.setState({ objectSnap: false })
     await rig.send('Down', [-8, base, -6], 1)
     await rig.send('Move', [8, base, -6], 1)
     await rig.send('Up', [8, base, -6])
+    useUI.setState({ objectSnap: true })
     expect(drawn().map((w) => [w.levelId, w.a, w.b])).toEqual([['l1', { x: -8, z: -6 }, { x: 8, z: -6 }]])
     expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Draw wall'])
   })

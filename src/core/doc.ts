@@ -3,7 +3,7 @@ import type { HouseDoc } from './types'
 
 export function emptyDoc(): HouseDoc {
   return {
-    version: 25, // v40 (save v25)
+    version: 26, // v40 (save v25); v42 (save v26): railings linked to an edge
     levels: [{ id: GROUND_LEVEL_ID, height: WALL_HEIGHT }],
     walls: {},
     openings: {},

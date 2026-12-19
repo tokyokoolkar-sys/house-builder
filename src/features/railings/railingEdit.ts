@@ -10,6 +10,9 @@ import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
 import { untextured } from '../catalog/catalogRules'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
 import { hasScreenLength, screenFacade } from './screen/screenFace'
+import type { RailingAlong } from '../../core/types'
+import { alongEdge } from './railingFollow'
+import { sameEdge } from './railingEdges'
 
 /**
  * Writes the railing through the points: a railing needs two, and (v36 E2 review) a screen a length between them.
@@ -27,6 +30,29 @@ export function finishRailing(points: readonly Vec2[]): boolean {
   if (kind === 'screen') railing.facade = screenFacade()
   commit('Railing', (draft) => void (draft.railings[id] = railing))
   clearPoints()
+  return true
+}
+
+export const EDGE_TAKEN = 'This edge already has a railing'
+
+/**
+ * v42 (SPEC v42 R6): Edge mode's click: a railing of the tool's kind and height along the whole edge, linked to it, in one
+ * commit. None, with a toast, where a railing is already linked to that edge; none for a screen too short to stand.
+ */
+export function addEdgeRailing(along: RailingAlong): boolean {
+  const { doc, commit } = useHouse.getState()
+  const target = alongEdge(doc, along)
+  if (!target) return false
+  if (Object.values(doc.railings).some((r) => r.along && sameEdge(r.along, along))) {
+    useUI.getState().toast(EDGE_TAKEN)
+    return false
+  }
+  const { kind, height } = useRailingSettings.getState()
+  if (kind === 'screen' && !hasScreenLength(target.nodes)) return false
+  const id = crypto.randomUUID()
+  const railing = { ...railingOf(id, target.levelId, target.nodes, kind, target.base, height), along: { ...along } }
+  if (kind === 'screen') railing.facade = screenFacade()
+  commit('Railing on edge', (draft) => void (draft.railings[id] = railing))
   return true
 }
 

@@ -1,13 +1,13 @@
 // Tall walls (v5): what is drawn, split, refused and joined on the levels a wall rises through.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { WALL_CUT_HEIGHT } from '../../core/constants'
+import { WALL_CUT_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { cutHeight, useCutStore } from './cutStore'
 import { wallPrisms } from './footprint'
 import { bendWall, insertWalls, type InsertResult, type Segment } from './graph'
-import { wallBands, wallJoins } from './joins'
+import { wallBands, wallJoins, type WallEnd } from './joins'
 import { addOpening, at, docWith, type Ends } from './testDocs'
 import { roomsFor } from './useRooms'
 import { wallBoxes } from './wallShape'
@@ -137,28 +137,31 @@ describe('joins at every height', () => {
   // A ground corner under the tall wall's b end, and nothing at its a end.
   const corner = { g: [4, 0, 4, 4] as Ends }
   const plain = (doc: HouseDoc) => wallJoins(Object.values(doc.walls).filter((w) => w.levelId === 'ground'))
+  /** v42 (SPEC v42 rule F6): these ends free, reaching half a plain wall past their point; the rest as joined. */
+  const freed = (pair: [WallEnd, WallEnd] | undefined, ...free: (0 | 1)[]) => pair!.map((cut, end) => (free.includes(end as 0 | 1) ? WALL_THICKNESS / 2 : cut))
 
   it('gives a plain house one band per wall, cut as before', () => {
     const doc = house(corner)
     delete doc.walls.tall.heightTo
     const bands = wallBands(doc, 'l1')
-    expect(bands.get('tall')).toEqual([{ bottom: 0, top: 3, ends: plain(doc).get('tall') }])
-    expect(bands.get('g')).toEqual([{ bottom: 0, top: 3, ends: plain(doc).get('g') }])
+    expect(bands.get('tall')).toEqual([{ bottom: 0, top: 3, ends: freed(plain(doc).get('tall'), 0) }])
+    expect(bands.get('g')).toEqual([{ bottom: 0, top: 3, ends: freed(plain(doc).get('g'), 1) }])
   })
 
   it('mitres a tall wall with its neighbours as far up as they stand, and ends it plain above', () => {
     const doc = house(corner)
     const [lower, upper] = wallBands(doc, 'l1').get('tall')!
-    expect(lower).toEqual({ bottom: 0, top: 3, ends: plain(doc).get('tall') })
-    expect(upper).toEqual({ bottom: 3, top: 6.2, ends: [0, 0] })
+    expect(lower).toEqual({ bottom: 0, top: 3, ends: freed(plain(doc).get('tall'), 0) })
+    // Above the corner both ends are free (v42 rule F6), as a lone wall's.
+    expect(upper).toEqual({ bottom: 3, top: 6.2, ends: [WALL_THICKNESS / 2, WALL_THICKNESS / 2] })
   })
 
   it('mitres a wall upstairs with the tall wall as it would on one level', () => {
     const doc = house(corner, { u: [4, 0, 4, 4] })
     const bands = wallBands(doc, 'l1')
     // The same corner above and below: one band, no seam.
-    expect(bands.get('tall')).toEqual([{ bottom: 0, top: 6.2, ends: plain(doc).get('tall') }])
-    expect(bands.get('u')).toEqual([{ bottom: 0, top: 3, ends: plain(doc).get('g') }])
+    expect(bands.get('tall')).toEqual([{ bottom: 0, top: 6.2, ends: freed(plain(doc).get('tall'), 0) }])
+    expect(bands.get('u')).toEqual([{ bottom: 0, top: 3, ends: freed(plain(doc).get('g'), 1) }])
   })
 
   it('cuts a tall wall through the slab as it is cut just above it: no seam under the floor', () => {
@@ -171,7 +174,7 @@ describe('joins at every height', () => {
 
   it('cuts nothing with walls that are not drawn, above the active level', () => {
     const doc = house({}, { u: [4, 0, 4, 4] })
-    expect(wallBands(doc, 'ground').get('tall')).toEqual([{ bottom: 0, top: 6.2, ends: [0, 0] }])
+    expect(wallBands(doc, 'ground').get('tall')).toEqual([{ bottom: 0, top: 6.2, ends: [WALL_THICKNESS / 2, WALL_THICKNESS / 2] }])
     expect(wallBands(doc, 'l1').get('tall')).toHaveLength(2)
   })
 })

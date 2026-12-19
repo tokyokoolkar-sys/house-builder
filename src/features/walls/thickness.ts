@@ -56,6 +56,20 @@ export function outsideSide(doc: HouseDoc, wall: Wall): Side | null {
   return null
 }
 
+const skinSides = new WeakMap<HouseDoc, Map<Id, Side>>()
+
+/**
+ * v42 (SPEC v42 P1): the side whose finish a wall's unpainted ends and top wear: its outside, else (a lone wall, a
+ * partition) side A. Worked out once per doc and wall, as every commit makes a new doc.
+ */
+export function skinSide(doc: HouseDoc, wall: Wall): Side {
+  let known = skinSides.get(doc)
+  if (!known) skinSides.set(doc, (known = new Map()))
+  let side = known.get(wall.id)
+  if (side === undefined) known.set(wall.id, (side = outsideSide(doc, wall) ?? 'left'))
+  return side
+}
+
 /**
  * The thickness and body a wall takes when set to `requested` (SPEC v12 rule 10). Clamped to the range and
  * rounded to the millimetre. With a room on one side only, the face on the side with no room keeps its place

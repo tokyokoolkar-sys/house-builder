@@ -2,7 +2,7 @@
 import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, type Material } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
-import { hasLevelAbove, useLevelPlace } from '../../core/levels'
+import { hasLevelAbove, levelIndex, levelRelation, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { RoofShape, Vec2 } from '../../core/types'
@@ -16,6 +16,7 @@ import { uprightFaceUVs } from '../finishes/uv'
 import { flatCornersOf, flatSupportsOf, roofFacesOf } from './roofEdges'
 import { MAX_PIECES, useCutPieces, type CutPiece } from '../shapes/cut/targets'
 import { useCuttersTouching } from '../shapes/cut/useCut'
+import { roofCuts } from './roofCuts'
 import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, warnOnce, type RaisedRun } from './roofGeometry'
 import { raisedRuns } from './raised'
 import { roofMaterialsFor } from './roofMaterials'
@@ -47,12 +48,19 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const corners = useHouse((s) => JSON.stringify(flatCornersOf(s.doc, shown) ?? null))
   // v15: the "up to roof" walls that take the place of the roof's ends (SPEC v15 rule 19), as a key too.
   const raised = useHouse((s) => JSON.stringify(raisedRuns(s.doc, shown)))
+  // v42 (SPEC v42 rule F5): where the level above or a later flat roof is drawn instead, as a key too ('[]' for none).
+  // The level above cuts only while it is drawn: with it above the active level, nothing stands on the roof.
+  const activeId = useUI((s) => s.activeLevelId)
+  const cuts = useHouse((s) => {
+    const above = s.doc.levels[levelIndex(s.doc, shown.levelId) + 1]
+    return JSON.stringify(roofCuts(s.doc, shown, !!above && levelRelation(s.doc, above.id, activeId) !== 'above'))
+  })
   // v17: where the roof's dormers stand, taken out of its slopes (SPEC v17 rule 12), as a key too.
   const holes = useMemo(() => JSON.stringify(dormerFootprints(shown, parsedFaces(faces))), [shown, faces])
   // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
   const geometry = useMemo(() => {
     const build = () => {
-      const built = roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces), parsedCorners(corners))
+      const built = roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces), parsedCorners(corners), JSON.parse(cuts) as Vec2[][])
       const style = drawnStyle(shown)
       return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
     }
@@ -61,9 +69,11 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
     } catch (error) {
       return fallbackGeometry(shown, top, error, parsedFaces(faces))
     }
-  }, [shown, top, underLevel, supports, faces, raised, holes, corners])
+  }, [shown, top, underLevel, supports, faces, raised, holes, corners, cuts])
   useEffect(() => () => geometry.dispose(), [geometry])
-  const pieces = useRoofCutPieces(shown, top, underLevel, corners === 'null' ? supports : `${supports}+${corners}`, faces, raised, holes, geometry)
+  // What the solid is built from joins the cut's key only when it is there, so a roof without it keeps its key.
+  const built = `${corners === 'null' ? supports : `${supports}+${corners}`}${cuts === '[]' ? '' : `+${cuts}`}`
+  const pieces = useRoofCutPieces(shown, top, underLevel, built, faces, raised, holes, geometry)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > clickSlop()) return

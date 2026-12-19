@@ -8,7 +8,8 @@ import { pointInPolygon } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { offsetPolygon } from '../roofs/geometry'
 import { floorOutline, isCurvedFloor } from './floorOutline'
-import { SLAB_PROUD } from './slab'
+import { freeEnds } from '../walls/freeEnds'
+import { grownAlong, restingWalls, SLAB_PROUD } from './slab'
 
 /** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6) */
 export const ON_WALL = 0.01
@@ -134,11 +135,32 @@ export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[])
 }
 
 /**
- * v19: the outline a floor is drawn and walked on. A floor with a curved edge is never flushed (SPEC v19 rule 6: a curved
- * edge never flushes to a wall), so it is its curve as drawn; a straight one is flushOutline of its nodes, as before.
+ * v19: the outline a floor is drawn and walked on. A floor with a curved edge is never flushed to the walls of its own
+ * level (SPEC v19 rule 6), so it is its curve as drawn; a straight one is flushOutline of its nodes, as before. v42 (SPEC
+ * v42 rule F2): on an upper level a floor that is not a platform then reaches the far face of the walls below it
+ * wherever its edge runs along one, curved edges chord by chord.
  */
-export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'>): Vec2[] {
-  return isCurvedFloor(floor) ? [...floorOutline(floor)] : flushOutline(doc, floor.levelId, floor.nodes)
+export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'> & { height?: number }): Vec2[] {
+  const curved = isCurvedFloor(floor)
+  const own = curved ? [...floorOutline(floor)] : flushOutline(doc, floor.levelId, floor.nodes)
+  return overWallsBelow(doc, floor.levelId, floor.height ?? 0, own, curved ? straightEdges(floor) : undefined)
+}
+
+/** A floor's straight edges, node to node: those whose bulge is 0. */
+export function straightEdges(floor: Pick<FloorShape, 'nodes' | 'bulges'>): [Vec2, Vec2][] {
+  return floor.nodes.flatMap((p, i): [Vec2, Vec2][] => ((floor.bulges?.[i] ?? 0) === 0 ? [[p, floor.nodes[(i + 1) % floor.nodes.length]]] : []))
+}
+
+/**
+ * F2 alone: the outline carried out over the walls of the level below (restingWalls); a platform's stays as it is.
+ * F2b: its edges also reach the faces of those walls' free ends (freeEnds). A curved floor's outline is its sampled
+ * curve: only the pieces on its straight edges (`straight`) do, never the chords of a curve (as a flat roof's curved
+ * edge does not). Left out, every piece is straight.
+ */
+export function overWallsBelow(doc: HouseDoc, levelId: Id, height: number, outline: readonly Vec2[], straight?: readonly [Vec2, Vec2][]): Vec2[] {
+  if (height > 0 || outline.length < 3) return [...outline]
+  const walls = restingWalls(doc, levelId)
+  return walls.length ? grownAlong(outline, walls, freeEnds(doc, walls), straight) : [...outline]
 }
 
 /** Points just inside the outline beside each edge's midpoint (2 cm in), plus the centroid when it falls inside. */

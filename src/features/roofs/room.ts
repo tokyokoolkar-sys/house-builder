@@ -5,6 +5,8 @@ import { curveLength, curvePointAt, type Room } from '../walls'
 import { edgeOf, pointInPolygon } from './outline'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { asMansard } from './mansard'
+import type { FloorShape } from '../../core/types'
+import { floorBulges, floorOutline } from '../floors/floorOutline'
 
 /** The room under the point; where rooms nest, the smallest. */
 export function roomAt(point: Vec2, rooms: readonly Room[]): Room | null {
@@ -12,6 +14,22 @@ export function roomAt(point: Vec2, rooms: readonly Room[]): Room | null {
   under.sort((p, q) => Math.abs(signedArea(p.polygon)) - Math.abs(signedArea(q.polygon)))
   return under[0] ?? null
 }
+
+/**
+ * v42 (SPEC v42 R7): what Room mode roofs at a point: the room under it; else a floor or platform of the level under it
+ * (where floors overlap, the smallest), its own outline with its bends, as a roof can take it. `key` names which.
+ */
+export function roofTargetAt(point: Vec2, rooms: readonly Room[], floors: readonly FloorShape[]): { key: string; outline: Room['outline'] } | null {
+  const room = roomAt(point, rooms)
+  if (room) return { key: `room:${room.id}`, outline: roofOutlineOfRoom(room.outline) }
+  const under = floors.filter((f) => pointInPolygon(point, floorOutline(f)))
+  under.sort((p, q) => Math.abs(signedArea(floorOutline(p))) - Math.abs(signedArea(floorOutline(q))))
+  const floor = under[0]
+  return floor ? { key: `floor:${floor.id}`, outline: floorRoofOutline(floor) } : null
+}
+
+/** v42 (SPEC v42 R7): a floor's outline, bends included, in a form a roof can take. */
+export const floorRoofOutline = (floor: FloorShape): Room['outline'] => roofOutlineOfRoom({ nodes: floor.nodes, bulges: floorBulges(floor) })
 
 /**
  * A copy of the room's outline in a form a roof can take. A half-circle room is

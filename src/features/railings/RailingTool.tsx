@@ -17,12 +17,17 @@ import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../size
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { railingBoxes } from './railingGeometry'
+import { solidOutlines } from './railingBody'
+import { railingBaseAt } from './railingPlace'
+import { useView } from '../../core/view'
+import { solidBodyGeometry } from './solidBodyGeometry'
 import { screenBoxes } from './screen/screenFace'
 import { finishRailing } from './railingEdit'
 import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './railingDraft'
 import { railingSnap } from './railingSnap'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
-import { useRailingSettings } from './railingSettings'
+import { useRailingMode, useRailingSettings } from './railingSettings'
+import { RailingEdgeTool } from './RailingEdgeTool'
 import { clickSlop, doubleTap, fromFinger, tapAllowed } from '../../core/pointer'
 
 const GHOST_OPACITY = 0.6
@@ -45,8 +50,19 @@ function Ghost({ points, cursor }: { points: readonly Vec2[]; cursor: Vec2 | nul
   const { kind, height } = useRailingSettings()
   const nodes = cursor ? [...points, cursor] : [...points]
   // v36: a screen's ghost is its face along the line (its pattern comes once it is placed).
-  const boxes = nodes.length < 2 ? [] : kind === 'screen' ? screenBoxes({ nodes, kind, height }) : railingBoxes({ nodes, kind, height })
-  const base = useActiveLevel().base
+  const level = useActiveLevel()
+  const base = level.base
+  // v42 (R2-R5): a solid ghost shows the body as it will stand, fitted to the house as drawn (repeat copies included), at
+  // the base it will be placed at.
+  const view = useView((v) => v)
+  const nodesKey = JSON.stringify(nodes)
+  const body = useMemo(
+    () => (kind === 'solid' && nodes.length >= 2 ? solidOutlines(view, { levelId: level.id, nodes, base: railingBaseAt(useHouse.getState().doc, level.id, nodes[0]) }) : null),
+    [kind, view, level.id, nodesKey], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const bodyGeometry = useMemo(() => (body ? solidBodyGeometry(body, height) : null), [body, height])
+  useLayoutEffect(() => () => bodyGeometry?.dispose(), [bodyGeometry])
+  const boxes = nodes.length < 2 || body ? [] : kind === 'screen' ? screenBoxes({ nodes, kind, height }) : railingBoxes({ nodes, kind, height })
   return (
     <group>
       {points.map((p, i) => (
@@ -55,6 +71,7 @@ function Ghost({ points, cursor }: { points: readonly Vec2[]; cursor: Vec2 | nul
           <meshStandardMaterial color={COLOR_POP} transparent opacity={GHOST_OPACITY} depthWrite={false} />
         </mesh>
       ))}
+      {bodyGeometry && <mesh geometry={bodyGeometry} material={GHOST_MATERIAL} position-y={base} raycast={noRaycast} />}
       {groupBySize(boxes).map((group) => (
         <GhostInstances key={group.key + '|' + group.boxes.length} group={group} base={base} />
       ))}
@@ -62,7 +79,13 @@ function Ghost({ points, cursor }: { points: readonly Vec2[]; cursor: Vec2 | nul
   )
 }
 
+/** v42 (SPEC v42 R6): the card's mode picks the tool: point by point, or a whole edge with one click. */
 export function RailingTool() {
+  const mode = useRailingMode((s) => s.mode)
+  return mode === 'edge' ? <RailingEdgeTool /> : <PointsTool />
+}
+
+function PointsTool() {
   const points = useRailingDraft((s) => s.points)
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const active = useActiveLevel()

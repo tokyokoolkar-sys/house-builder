@@ -159,8 +159,9 @@ export function FinishPicker({ parts, onPart }: PickerProps) {
   const customs = useHouse((s) => s.doc.customColors)
   const active = parts.find((p) => p.key === chosen) ?? parts[0]
   const read = useHouse((s) => (active?.part ? active.part.read(s.doc) : undefined))
-  const unset = useHouse((s) => active?.part?.unset?.(s.doc) === true)
-  // An unset part (a slab edge as the ceiling below) shows its stand-in untextured, as a pick on it starts from (v40).
+  // An unset part (a slab edge as the ceiling below) shows its stand-in untextured, as a pick on it starts from (v40);
+  // v42: one drawn whole (a wall's ends as its outside face) shows it whole.
+  const unset = useHouse((s) => active?.part?.unset?.(s.doc) === true && !active.part.standInWhole)
   const finish = useMemo(() => (read && unset ? untextured(read) : read), [read, unset])
   if (!active) return null
   const part = active.part

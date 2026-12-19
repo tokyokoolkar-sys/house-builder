@@ -12,18 +12,7 @@ interface MarkState {
 type Shown = MarkState['hit']
 
 /** Same catch, same place: tools call show every frame, and only a change should re-render the marker. */
-const sameHit = (p: Shown, q: Shown): boolean =>
-  p === q ||
-  (p !== null &&
-    q !== null &&
-    p.mark === q.mark &&
-    p.y === q.y &&
-    p.at.x === q.at.x &&
-    p.at.z === q.at.z &&
-    p.line?.[0].x === q.line?.[0].x &&
-    p.line?.[0].z === q.line?.[0].z &&
-    p.line?.[1].x === q.line?.[1].x &&
-    p.line?.[1].z === q.line?.[1].z)
+const sameHit = (p: Shown, q: Shown): boolean => p === q || (p !== null && q !== null && JSON.stringify(p) === JSON.stringify(q))
 
 export const useSnapMark = create<MarkState>()((set, get) => ({
   hit: null,

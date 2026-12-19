@@ -4,10 +4,11 @@
 // A terrace edge with a wall of the level above standing on it stops at the drawn line, inside that
 // wall, so it never shows in the room behind.
 import { signedArea } from '../../core/geometry'
-import { levelAbove, wallsOnLevel } from '../../core/levels'
+import { levelAbove, levelHeight, wallsOnLevel, wallTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
 import { WALL_THICKNESS } from '../../core/constants'
 import { faceToward, wallSides, wallThickness } from '../../core/wallFaces'
+import { freeEndReach, freeEnds } from '../walls/freeEnds'
 import { wallJoins, type HalfPlane, type WallEnd } from '../walls/joins'
 import { asOneLevel } from '../walls/wallShape'
 
@@ -69,6 +70,9 @@ function holding(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[
     .map(({ wall }) => wall)
 }
 
+/** a wall whose top is this close under its level's height reaches the roof on it */
+const REACHES = 0.01
+
 /** Per edge (edge i runs from node i to the next): its wall's outer face (v12: that wall's own), a column's half width, or 0. */
 export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): number[] {
   const walls = wallsOnLevel(doc, roof.levelId)
@@ -78,17 +82,19 @@ export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'n
   const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId)
   const count = roof.nodes.length
   const way = Math.sign(signedArea(roof.nodes)) || 1
+  // A low wall stops under the roof: its ends are not the roof's to cover.
+  const ends = freeEnds(doc, walls.filter((wall) => wallTop(doc, wall) >= levelHeight(doc, roof.levelId) - REACHES))
   return roof.nodes.map((a, i) => {
     const b = roof.nodes[(i + 1) % count]
     const bulge = roof.bulges[i] ?? 0
     if (covering(upstairs, a, b, bulge).length) return 0
     const under = holding(walls, a, b, bulge)
-    if (under.length) {
-      // The face out of the roof's outline (as slab.ts grows a ring), straight or curved.
-      const outward = { x: way * (b.z - a.z), z: -way * (b.x - a.x) }
-      return Math.max(...under.map((w) => faceToward(w, outward)))
-    }
+    // The face out of the roof's outline (as slab.ts grows a ring), straight or curved.
+    const outward = { x: way * (b.z - a.z), z: -way * (b.x - a.x) }
+    if (under.length) return Math.max(...under.map((w) => faceToward(w, outward)))
     if (bulge !== 0) return 0
+    // v42 (SPEC v42 rule F2): an edge through a free wall end at its corner reaches that end's face (F6).
+    const end = freeEndReach(ends, a, b, outward)
     const length = Math.hypot(b.x - a.x, b.z - a.z)
     if (length === 0) return 0
     const along = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
@@ -96,7 +102,7 @@ export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'n
     const at = (p: Vec2) => (p.x - a.x) * along.x + (p.z - a.z) * along.z
     // Otherwise the widest column standing on the edge.
     const standing = columns.filter((c) => offLine(c.at) <= ON_LINE && at(c.at) >= -ON_LINE && at(c.at) <= length + ON_LINE)
-    return standing.reduce((widest, c) => Math.max(widest, c.width / 2), 0)
+    return standing.reduce((widest, c) => Math.max(widest, c.width / 2), end)
   })
 }
 

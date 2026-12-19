@@ -185,8 +185,10 @@ describe('a cut through a level’s slab (SPEC v14 rule 17)', () => {
     const slabs = () => partMeshes('slabEdge').map((mesh) => areaFacing(mesh, 1, [0]))
     const before = slabs()
     await commit((draft) => void (draft.shapes.c = cutBox('c', { x: 0, z: 0 }, { x: 0.5, y: 0.7, z: 0.5 }, 2.5)))
-    // Both slabs over the box lose its section (the outer room's slab covers the inner one's area too).
-    expect(slabs().map((area, i) => before[i] - area).every((lost) => Math.abs(lost - 0.25) < 1e-3)).toBe(true)
+    // The inner room's slab over the box loses its section. v42 (SPEC v42 rule F3): the outer room's slab has the inner
+    // one's taken out of it (no two slabs over one spot), so it loses nothing here.
+    const lost = slabs().map((area, i) => before[i] - area).sort((p, q) => p - q)
+    expect(lost).toEqual([expect.closeTo(0, 3), expect.closeTo(0.25, 3)])
     expect(useCutState.getState().failed.size).toBe(0)
   })
 

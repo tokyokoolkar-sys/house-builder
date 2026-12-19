@@ -14,6 +14,10 @@ export const RAILING_HEIGHT_STEP = 0.05
 
 export const useRailingSettings = create<RailingSettings>()(() => ({ kind: 'bars', height: RAILING_HEIGHT }))
 
+/** v42 (SPEC v42 R6): how the tool places a railing: point by point, or along a whole edge with one click. */
+export type RailingMode = 'points' | 'edge'
+export const useRailingMode = create<{ mode: RailingMode }>()(() => ({ mode: 'points' }))
+
 /** A height in RAILING_MIN..railingMax(kind) (v19: a fence goes higher), in 0.05 steps as the card shows them. */
 export const clampRailingHeight = (height: number, kind: RailingKind): number =>
   // Divided by the steps per metre (20, exact), so 2.4 comes out 2.4, not 2.4000000000000004.

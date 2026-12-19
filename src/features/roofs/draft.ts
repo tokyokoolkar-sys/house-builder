@@ -3,7 +3,7 @@
 import { SNAP_RADIUS } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { clampToLot, type HasLot } from '../../core/lot'
-import { wallsOnLevel } from '../../core/levels'
+import { levelBelow, wallsOnLevel } from '../../core/levels'
 import { shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
 import type { HouseDoc, Id, RoofShape, RoofStyle, Side, Vec2, Wall } from '../../core/types'
 import { straightFaces, wallSides, wallThickness } from '../../core/wallFaces'
@@ -114,6 +114,13 @@ function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   return Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t))
 }
 
+/** v42 S3: the walls on this level and, upstairs, those of the level just below that are not on this one too. */
+function levelAndBelow(doc: HouseDoc, levelId: Id): Wall[] {
+  const own = wallsOnLevel(doc, levelId)
+  const under = levelBelow(doc, levelId)
+  return under ? [...own, ...wallsOnLevel(doc, under.id).filter((wall) => !own.includes(wall))] : own
+}
+
 /**
  * The outer face of each straight wall that p lies beyond: the face on the side with no room (outsideSide), and
  * only from outside it. A wall with no outside offers none. Walls well away from p are skipped, and outsideSide
@@ -121,7 +128,7 @@ function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
  */
 function outerFaceTargets(doc: HouseDoc, levelId: Id, p: Vec2, radius: number, exclude?: ReadonlySet<Id>): SnapTarget[] {
   const targets: SnapTarget[] = []
-  for (const wall of wallsOnLevel(doc, levelId)) {
+  for (const wall of levelAndBelow(doc, levelId)) {
     if (exclude?.has(wall.id)) continue
     const faces = straightFaces(wall)
     if (!faces) continue
@@ -149,7 +156,7 @@ function outerFaceTargets(doc: HouseDoc, levelId: Id, p: Vec2, radius: number, e
  * is offered only to a pointer beyond it, so a porch roof can still catch the face from outside.
  */
 export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id, snap: RoofSnap): Vec2 => {
-  const curves = Object.values(doc.walls).filter((wall) => wall.bulge !== 0 && wall.levelId === levelId)
+  const curves = levelAndBelow(doc, levelId).filter((wall) => wall.bulge !== 0)
   const columnCentres = Object.values(doc.columns)
     .filter((column) => column.levelId === levelId)
     .map((column): SnapTarget => ({ kind: 'point', at: column.at, mark: 'end', owner: column.id }))

@@ -7,7 +7,7 @@ import type { RailingKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
-import { pickedKind, useRailingSettings, stepRailingHeight } from './railingSettings'
+import { pickedKind, useRailingMode, useRailingSettings, stepRailingHeight } from './railingSettings'
 import { editRailing, editRailingGlass } from './railingEdit'
 import { GlassControls } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
@@ -60,11 +60,25 @@ function HeightField({ value, kind, onChange }: { value: number; kind: RailingKi
 /** The tool's card: the kind and height of the next railing. */
 export function RailingOptions() {
   const { kind, height } = useRailingSettings()
+  const mode = useRailingMode((s) => s.mode)
   return (
     <>
+      {/* v42 (SPEC v42 R6): Edge puts a railing along a whole edge with one click, and it follows that edge. */}
+      <OptionGroup label="Mode">
+        <OptionButton selected={mode === 'points'} onClick={() => useRailingMode.setState({ mode: 'points' })}>
+          Points
+        </OptionButton>
+        <OptionButton selected={mode === 'edge'} onClick={() => useRailingMode.setState({ mode: 'edge' })}>
+          Edge
+        </OptionButton>
+      </OptionGroup>
       <KindField value={kind} onChange={(next) => useRailingSettings.setState(pickedKind({ kind, height }, next))} />
       <HeightField value={height} kind={kind} onChange={(next) => useRailingSettings.setState({ height: next })} />
-      <p className="column-hint">Click points along an edge; double-click or Enter to finish.</p>
+      <p className="column-hint">
+        {mode === 'edge'
+          ? 'Click an edge of a floor, platform or flat roof: the railing runs all along it and follows it.'
+          : 'Click points along an edge; double-click or Enter to finish.'}
+      </p>
     </>
   )
 }

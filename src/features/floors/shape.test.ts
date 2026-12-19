@@ -168,9 +168,10 @@ describe('landNode (SPEC v11 rule 1)', () => {
 
   afterEach(() => useUI.setState({ objectSnap: true }))
 
-  it('lands a point near a wall face on the face, 7.5 cm from the wall line', () => {
+  it('lands a point near a wall on its line (v42 S2), and on the face only zoomed in, with the line out of reach', () => {
     useHouse.getState().load(wallDoc())
-    expect(land(at(1, 0.08))).toEqual(at(1, 0.075))
+    expect(land(at(1, 0.08))).toEqual(at(1, 0))
+    expect(land(at(1, 0.08), { radius: 0.05 })).toEqual(at(1, 0.075))
   })
 
   it('takes the grid with Ctrl held, with the switch off, or with nothing in reach', () => {

@@ -31,3 +31,13 @@ describe('column snapping (SPEC v11 Q2f)', () => {
     expect(hit?.at.z).toBeCloseTo(0.175, 9)
   })
 })
+
+describe('v42 S3: a column upstairs', () => {
+  it('catches the ends and faces of the walls below as the level’s own', () => {
+    const d = doc()
+    d.levels.push({ id: 'up', height: 3 })
+    expect(pickSnap({ x: 4.02, z: 0.01 }, columnSnapTargets(d, 'up', 0.2), 0.06)).toEqual({ at: { x: 4, z: 0 }, mark: 'end' })
+    const face = pickSnap({ x: 2, z: 0.16 }, columnSnapTargets(d, 'up', 0.2), 0.06)
+    expect(face?.mark).toBe('face')
+  })
+})

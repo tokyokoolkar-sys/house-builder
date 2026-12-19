@@ -5,7 +5,7 @@ import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } 
 import { useHouse } from './store'
 import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
 import { holdTextureScale, isCatalogId, mayPick, meanHex, sameFinish } from '../features/catalog/catalogRules'
-import type { CatalogTexture, ColorRef, Finish, FloorFinishKind, HouseDoc, Id, RoofStyle, Side, WallFinish } from './types'
+import type { CatalogTexture, ColorRef, Finish, FloorFinishKind, HouseDoc, Id, RoofStyle, Side, Wall, WallFinish } from './types'
 
 /** A finish as the cards handle it: any family's kind is a string here. */
 export type AnyFinish = Finish<string>
@@ -23,6 +23,11 @@ export interface FinishPart {
   write: (draft: HouseDoc, finish: AnyFinish) => void
   /** true while the doc stores nothing for it and `read` gives what stands in: then any pick is a change, even of that same finish */
   unset?: (doc: HouseDoc) => boolean
+  /**
+   * v42: its stand-in is drawn whole, texture and all (a wall's ends wearing its outside face), so the card and a pick-up
+   * show it so and a pick starts from it; left out, an unset part's stand-in counts without its texture (v40)
+   */
+  standInWhole?: true
 }
 
 const natural = (family: FinishFamily) => NATURAL[family] as Record<string, ColorRef>
@@ -32,9 +37,10 @@ function apply(part: FinishPart, label: string, next: (current: AnyFinish) => An
   const { doc, commit } = useHouse.getState()
   const read = part.read(doc)
   if (!read) return false
-  // v40: an unset part's stand-in (a slab edge showing the ceiling below) gives its kind and colour, not its texture.
+  // v40: an unset part's stand-in (a slab edge showing the ceiling below) gives its kind and colour, not its texture;
+  // v42: unless it is drawn whole.
   const unset = part.unset?.(doc) === true
-  const current: AnyFinish = unset ? { kind: read.kind, color: read.color } : read
+  const current: AnyFinish = unset && !part.standInWhole ? { kind: read.kind, color: read.color } : read
   const finish = next(current)
   if (!unset && sameFinish(finish, current)) return false
   commit(label, (draft) => {
@@ -330,6 +336,38 @@ export const shapePart = (id: Id): FinishPart =>
     (shape) => shape.finish,
     (shape, finish) => void (shape.finish = finish as never),
   )
+
+/** v42 (SPEC v42 P1, P3): a wall's two ends, or its top, as one part. */
+export type WallSkinPart = 'ends' | 'top'
+
+/**
+ * v42 (SPEC v42 P3): a wall's ends or its top. `shown` is what it wears while unpainted (its outside face's finish); it
+ * must give the same object for the same doc, as `read` is used as a store selector. It is drawn whole, texture and all.
+ */
+export const wallSkinPart = (id: Id, which: WallSkinPart, shown: (doc: HouseDoc, wall: Wall) => AnyFinish): FinishPart => ({
+  ...part(
+    which === 'ends' ? 'Wall ends' : 'Wall top',
+    'wall',
+    WALL_FINISH_KINDS,
+    (doc) => own(doc.walls, id),
+    (wall) => wall[which],
+    (wall, finish) => void (wall[which] = finish as never),
+  ),
+  read: (doc) => {
+    const wall = own(doc.walls, id)
+    return wall && (wall[which] ?? shown(doc, wall))
+  },
+  unset: (doc) => own(doc.walls, id)?.[which] === undefined,
+  standInWhole: true,
+})
+
+/** Back to "Same as outside": removes the wall's own ends or top finish. No commit when it has none. */
+export function resetWallSkin(id: Id, which: WallSkinPart): boolean {
+  const { doc, commit } = useHouse.getState()
+  if (!own(doc.walls, id)?.[which]) return false
+  commit(which === 'ends' ? 'Wall ends reset' : 'Wall top reset', (draft) => void delete draft.walls[id][which])
+  return true
+}
 
 /** The level whose slab can have an edge finish: any but the ground. */
 const upperLevel = (doc: HouseDoc, id: Id) => doc.levels.slice(1).find((level) => level.id === id)

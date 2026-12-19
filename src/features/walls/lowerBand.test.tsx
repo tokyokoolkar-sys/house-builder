@@ -179,12 +179,16 @@ describe('a wall with a band, drawn', () => {
     expect(faces()).toHaveLength(1)
   })
 
-  it('keeps a wall\'s ends and top chalk', async () => {
-    await open(banded({ left: band(1), right: band(1) }))
-    for (const mesh of wallMeshes()) {
-      const materials = mesh.material as MeshStandardMaterial[]
-      for (const i of [0, 1, 2, 3]) expect(materials[i].color.getHexString()).toBe('f3efe6')
-    }
+  it('v42 (SPEC v42 P1): a lone wall\'s ends and top wear side A at each height, its band below; its bottom stays chalk', async () => {
+    await open(banded({ left: band(1), right: band(1, SAGE) }))
+    const colours = wallMeshes()
+      .map((mesh) => (mesh.material as MeshStandardMaterial[]).map((m) => m.color.getHexString()))
+      .sort((p, q) => (p[0] < q[0] ? -1 : 1))
+    const sage = new MeshStandardMaterial({ color: '#9db08c' }).color.getHexString()
+    // The box under the band's top: its ends brick, its top (under the rest of the wall) chalk.
+    expect(colours).toContainEqual(['a85d42', 'a85d42', 'f3efe6', 'f3efe6', expect.any(String), 'a85d42'])
+    // The box over it: its ends and its top side A's sage.
+    expect(colours).toContainEqual([sage, sage, sage, 'f3efe6', expect.any(String), sage])
   })
 
   it('gives each curved wall prism its own finish too', async () => {

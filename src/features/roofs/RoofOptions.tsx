@@ -78,7 +78,7 @@ export function RoofOptions() {
       {style === 'gable' || style === 'butterfly' ? <p className="roof-hint">R turns the ridge</p> : null}
       {style === 'shed' ? <p className="roof-hint">The high side is edge 1; change it on the roof's card</p> : null}
       <p>
-        {mode === 'room' ? 'Click inside a closed room to roof it.' : 'Click to set points. Enter closes the shape.'}
+        {mode === 'room' ? 'Click inside a closed room, or a floor no room holds, to roof it.' : 'Click to set points. Enter closes the shape.'}
       </p>
     </>
   )

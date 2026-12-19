@@ -8,7 +8,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
 import { hasLevelAbove, levelTop, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Id, Vec2, Wall, WallFinish } from '../../core/types'
+import type { HouseDoc, Id, Vec2, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
@@ -21,6 +21,7 @@ import { pitsInRoom } from './groundPits'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
 import { roomFloorHeights } from './platformGeometry'
+import { roomSlabCuts } from './fit'
 import { slabOutline, tallInto } from './slab'
 import { SlabMesh } from './SlabMesh'
 import { pickData } from '../../core/pick'
@@ -81,17 +82,14 @@ interface RoomSlabProps {
   /** the level's floor, where the slabs' group stands */
   base: number
   room: Room
+  /** the level's holes and, v42 (SPEC v42 rule F3), where the level's other rooms' slabs stand instead */
   holes: Vec2[][]
   top: number
-  tall: Wall[]
+  /** the room's slab outline (slabOutline) */
+  outline: Vec2[]
 }
 
-function RoomSlab({ levelId, base, room, holes, top, tall }: RoomSlabProps) {
-  const allWalls = useHouse((s) => s.doc.walls)
-  const outline = useMemo(
-    () => slabOutline(room.polygon, tall, room.wallIds.flatMap((id) => (allWalls[id] ? [allWalls[id]] : []))),
-    [room.polygon, room.wallIds, tall, allWalls],
-  )
+function RoomSlab({ levelId, base, room, holes, top, outline }: RoomSlabProps) {
   const pick = useRoomPick(levelId)
   const { floor } = useRoomLook(levelId, room)
   // The level's own edge finish, else the ceiling colour of the room below.
@@ -193,18 +191,24 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
   const holes = useSlabHoles(levelId)
   const heights = useNestedHeights(rooms)
   const tall = useHouse(useShallow((s) => tallInto(s.doc, levelId)))
+  const allWalls = useHouse((s) => s.doc.walls)
+  // v42 (SPEC v42 rule F3): each room's slab less where its neighbours' stand, so no two lie over one strip.
+  const slabs = useMemo(() => {
+    const outlines = rooms.map((room) => ({ polygon: room.polygon, slab: slabOutline(room.polygon, tall, room.wallIds.flatMap((id) => (allWalls[id] ? [allWalls[id]] : []))) }))
+    return outlines.map((own, i) => ({ outline: own.slab, holes: [...holes, ...roomSlabCuts(outlines, i)] }))
+  }, [rooms, tall, allWalls, holes])
   if (relation === 'above') return null
   return (
     <group position-y={base} userData={pickData({ room: { levelId } })}>
-      {rooms.map((room) => (
+      {rooms.map((room, i) => (
         <RoomSlab
           key={room.id}
           levelId={levelId}
           base={base}
           room={room}
-          holes={holes}
+          holes={slabs[i].holes}
           top={heights.get(room.id)!}
-          tall={tall}
+          outline={slabs[i].outline}
         />
       ))}
     </group>

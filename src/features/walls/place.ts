@@ -73,8 +73,9 @@ export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } 
 // v12: walls of another thickness, or off their lines differently, stay two walls; v13: so do walls of two bottoms;
 // v16: and walls with other facade layers; v17: and walls of two low tops, or one up to the roof and one not.
 // v36: a pattern is compared once the two are laid end to end (samePatterns), measured from the first one's start.
+// v42 (SPEC v42 P4): and walls of two paints on their ends or tops.
 const healKey = (w: Wall) =>
-  JSON.stringify([w.finish, w.band ?? null, w.height ?? null, w.heightTo ?? null, wallThickness(w), w.offset ?? 0, w.base ?? 0, layersApartFromPatterns(w.facade), w.low ?? null, w.toRoof ?? false])
+  JSON.stringify([w.finish, w.band ?? null, w.height ?? null, w.heightTo ?? null, wallThickness(w), w.offset ?? 0, w.base ?? 0, layersApartFromPatterns(w.facade), w.low ?? null, w.toRoof ?? false, w.ends ?? null, w.top ?? null])
 /** Each side's layer without its pattern's numbers, which move with where the wall starts. */
 // v38: and a wrap by its id alone (each face's `at` and `back` are its own).
 const layersApartFromPatterns = (facade: Wall['facade']) =>

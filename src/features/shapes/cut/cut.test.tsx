@@ -128,6 +128,9 @@ function triangles(mesh: Mesh): { centre: Vector3; normal: Vector3; group: numbe
   return found
 }
 
+/** A 6 m wall alone: its free ends each reach half its 0.15 m past their points (SPEC v42 rule F6). */
+const LONE = 6 + 0.15
+
 /** The volume a closed mesh holds, in world space. */
 function volumeOf(mesh: Mesh): number {
   const geometry = mesh.geometry as BufferGeometry
@@ -153,7 +156,8 @@ describe('a cut through a wall (SPEC v10 Q17)', () => {
     doc.shapes.c = cutBox('c', { x: 0, z: 0 })
     await load(doc)
     const [mesh] = meshesOf('w')
-    expect(volumeOf(mesh)).toBeCloseTo(6 * 3 * 0.15 - 1 * 1 * 0.15, 4)
+    // v42 (SPEC v42 rule F6): its free ends reach half its thickness past their points, so it is 6.15 m long.
+    expect(volumeOf(mesh)).toBeCloseTo(LONE * 3 * 0.15 - 1 * 1 * 0.15, 4)
     for (const x of [-0.4, 0, 0.4]) for (const y of [1.1, 1.5, 1.9]) expect(across(x, y)).toBe('back')
     expect(across(0.6, 1.5)).toBe('w')
     expect(across(0, 0.9)).toBe('w')
@@ -280,7 +284,7 @@ describe('a cut through a wall (SPEC v10 Q17)', () => {
     doc.shapes.c = cutBox('c', { x: 0, z: 0 }, size, lift)
     await load(doc)
     for (const y of heights) expect(across(0, y)).toBeNull()
-    expect(volumeOf(meshesOf('w')[0])).toBeCloseTo(6 * 3 * 0.15 - size.x * size.y * 0.15, 4)
+    expect(volumeOf(meshesOf('w')[0])).toBeCloseTo(LONE * 3 * 0.15 - size.x * size.y * 0.15, 4)
     expect(useCutState.getState().failed.size).toBe(0)
   })
 

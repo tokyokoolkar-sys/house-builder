@@ -87,6 +87,7 @@ import {
   REPEAT_TOTAL_MAX,
 } from './constants'
 import { arcLength } from '../features/walls/arc'
+import { pointsOntoWallLines } from '../features/walls/ontoWallLines'
 import { isCatalogId, TEXTURE_SCALE_MAX, TEXTURE_SCALE_MIN } from '../features/catalog/catalogRules'
 import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
@@ -150,6 +151,7 @@ import type {
   OpeningSpec,
   Panes,
   Railing,
+  RailingAlong,
   RailingKind,
   Repeat,
   RepeatMember,
@@ -627,6 +629,9 @@ function wall(f: Fields, id: string, path: string, context: Context): Wall {
     delete read.heightTo
     delete read.toRoof
   }
+  // v42 (save v26, SPEC v42 P1): its painted ends and top; absent, they wear the outside face's finish.
+  if (context.version >= 26 && f.ends !== undefined) read.ends = wallFinish(f.ends, `${path}.ends`)
+  if (context.version >= 26 && f.top !== undefined) read.top = wallFinish(f.top, `${path}.top`)
   return read
 }
 
@@ -1155,10 +1160,34 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
       // the height is; below 0 is still refused.
       ...defined({ base: standing(f.base === undefined ? undefined : Math.min(RAILING_BASE_MAX(levelHeight), number(f.base, `${path}.base`)), `${path}.base`, RAILING_BASE_MAX(levelHeight)) }),
       ...shownFlags(f, path, version),
+      // v42 (save v26, SPEC v42 R6): the edge it follows, read from v26 only; one not well formed is dropped, not refused.
+      ...(version >= 26 ? defined({ along: alongOf(f.along) }) : {}),
     }
     return [[key, read] as const]
   })
   return Object.fromEntries(entries)
+}
+
+/** v42 (save v26): a railing's link to a floor's or flat roof's edge, when it is well formed; anything else is none. */
+function alongOf(value: unknown): RailingAlong | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { kind, id, edge } = value as Fields
+  if ((kind !== 'floor' && kind !== 'roof') || typeof id !== 'string' || typeof edge !== 'number' || !Number.isInteger(edge) || edge < 0) return undefined
+  return { kind, id, edge }
+}
+
+/**
+ * v42 (SPEC v42 R6): links to an edge the file does not have (its part gone, a roof not flat, on another level, fewer
+ * points than the edge) are dropped as the file is read. Nothing else is touched: opening a save moves nothing.
+ */
+function dropStaleLinks(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'railings'>): void {
+  for (const railing of Object.values(parts.railings)) {
+    const along = railing.along
+    if (!along) continue
+    const part = along.kind === 'floor' ? parts.floors[along.id] : parts.roofs[along.id]
+    const flat = along.kind === 'floor' || parts.roofs[along.id]?.style === 'flat'
+    if (!part || !flat || part.levelId !== railing.levelId || along.edge >= part.nodes.length) delete railing.along
+  }
 }
 
 /** v18 (since v14): a sink or hob along a kitchen run, its place pulled into the run; anything else is dropped. */
@@ -1416,9 +1445,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 22 &&
     version !== 23 &&
     version !== 24 &&
-    version !== 25
+    version !== 25 &&
+    version !== 26
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24 or 25')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 or 26')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1473,7 +1503,7 @@ function readDocFields(doc: Fields): HouseDoc {
   const parts: Omit<HouseDoc, 'repeats'> = {
     // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
     // v40 (save v25): catalog textures.
-    version: 25,
+    version: 26,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1491,6 +1521,7 @@ function readDocFields(doc: Fields): HouseDoc {
     customColors: version < 5 ? [] : customColors(doc.customColors),
     lot: savedLot,
   }
+  dropStaleLinks(parts)
   const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts, version) }
   // v19: a file before v15 loads exactly as it did: on the 24 m lot, with the old clamps, never fitted. From v15,
   // loading never moves an object because of the lot: a side a measured point lies past grows to hold it (up to
@@ -1502,6 +1533,12 @@ function readDocFields(doc: Fields): HouseDoc {
 
 /** A valid document (unknown fields dropped), or an Error saying what is wrong. */
 export function parseDoc(json: string): HouseDoc | Error {
+  const file = parseFile(json)
+  return file instanceof Error ? file : file.doc
+}
+
+/** parseDoc, with the version the file was saved at (the doc is always at the current one). */
+export function parseFile(json: string): { doc: HouseDoc; version: number } | Error {
   let value: unknown
   try {
     value = JSON.parse(json)
@@ -1509,10 +1546,38 @@ export function parseDoc(json: string): HouseDoc | Error {
     return new Error('The file is not valid JSON')
   }
   try {
-    return readDoc(value)
+    const doc = readDoc(value)
+    return { doc, version: (value as { version: number }).version }
   } catch (error) {
     return error as Error
   }
+}
+
+/** v42 (SPEC v42 O2): the undo step an older save's points moved onto wall lines make. */
+export const ONTO_WALL_LINES = 'Points onto wall lines'
+
+/**
+ * v42 (SPEC v42 O1, O2): a house saved before v26 has just been loaded: its points in reach of a wall line move onto
+ * it, as one undo step, and a message says how many (with Undo, while that step is the last). Whether it is stored is
+ * the caller's: opening writes nothing, an import is stored as it opens.
+ */
+function settleOlder(version: number): void {
+  if (version >= 26) return
+  const house = useHouse.getState()
+  // Counted on a copy first: a commit with nothing to move could still make a step of what followEdges or settleWraps
+  // tidy, and opening makes no step but this one.
+  const count = pointsOntoWallLines(structuredClone(house.doc)).length
+  if (count === 0) return
+  house.commit(ONTO_WALL_LINES, (draft) => void pointsOntoWallLines(draft))
+  // This step itself, not any step of that name: a message left from another project's move must not undo this one.
+  const step = useHouse.getState().past.at(-1)
+  if (step?.label !== ONTO_WALL_LINES) return
+  useUI.getState().toast(`${count} point${count === 1 ? '' : 's'} moved onto wall lines`, {
+    label: 'Undo',
+    run: () => {
+      if (useHouse.getState().past.at(-1) === step) useHouse.getState().undo()
+    },
+  })
 }
 
 /**
@@ -1610,7 +1675,7 @@ interface Persistence {
   /** True while saving is held: the open project's unreadable text could not be copied aside (see initPersistence). */
   held: () => boolean
   /** Puts a project's house on screen as this tab's open project, without saving it. */
-  show: (row: ProjectRow, doc: HouseDoc) => void
+  show: (row: ProjectRow, doc: HouseDoc, version?: number) => void
 }
 let persistence: Persistence | null = null
 /**
@@ -1648,15 +1713,19 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
     row = startingProject(readIndex(storage), readTab(tab))
     const saved = storage.getItem(row.key)
     if (saved !== null) {
-      const doc = parseDoc(saved)
-      if (doc instanceof Error) {
+      const file = parseFile(saved)
+      if (file instanceof Error) {
         if (keepUnreadable(storage, saved, row.id)) useUI.getState().toast('Saved house could not be read: a copy was kept')
         else {
           held = true
           unsaved = true
           useUI.getState().toast(HELD)
         }
-      } else useHouse.getState().load(doc)
+      } else {
+        useHouse.getState().load(file.doc)
+        // Before saving starts (below), so the move is not written: opening is not an edit.
+        settleOlder(file.version)
+      }
     }
   } catch {
     // Reading storage can itself throw, e.g. when the browser blocks it.
@@ -1710,11 +1779,13 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
     storage,
     flush,
     held: () => held,
-    show: (next, doc) => {
+    show: (next, doc, version = 26) => {
       openRow = next
       rememberTab(tab, next.id)
       useHouse.getState().load(doc)
-      // Opening is not an edit: the loaded house is not written back (its stored text stays as it is).
+      settleOlder(version)
+      // Opening is not an edit: the loaded house is not written back (its stored text stays as it is), nor is an older
+      // save's move onto its wall lines.
       clearTimeout(timer)
       timer = undefined
       unsaved = false
@@ -1794,12 +1865,12 @@ function openOther(id: string, leavingHeld: boolean): boolean {
     return false
   }
   // A project never saved yet (project 1 on a first run) is an empty lot.
-  const doc = text === null ? emptyDoc() : parseDoc(text)
-  if (doc instanceof Error) {
+  const file = text === null ? { doc: emptyDoc(), version: 26 } : parseFile(text)
+  if (file instanceof Error) {
     toast(keepUnreadable(run.storage, text!, row.id) ? `"${row.name}" could not be read: a copy was kept` : `"${row.name}" could not be read`)
     return false
   }
-  run.show(row, doc)
+  run.show(row, file.doc, file.version)
   return true
 }
 
@@ -1955,17 +2026,22 @@ export async function importFile(file: Blob): Promise<void> {
     toast('The file could not be read')
     return
   }
-  const doc = parseDoc(text)
-  if (doc instanceof Error) {
-    toast(`Import failed: ${doc.message}`)
+  const read = parseFile(text)
+  if (read instanceof Error) {
+    toast(`Import failed: ${read.message}`)
     return
   }
   if (!persistence) {
-    useHouse.getState().load(doc)
+    useHouse.getState().load(read.doc)
     toast('House imported')
     return
   }
-  if (createAndOpen(() => importName(file), doc)) toast('House imported')
+  if (!createAndOpen(() => importName(file), read.doc)) return
+  toast('House imported')
+  // v42 (SPEC v42 O2): an import is stored as it opens, so its move is too, now rather than at the autosave's delay
+  // (the old points were stored a moment ago; a tab closed before the autosave would keep them, never moved again).
+  settleOlder(read.version)
+  persistence?.flush()
 }
 
 /** "porch.json" gives "porch"; a file with no name, "Imported house". */

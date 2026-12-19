@@ -167,6 +167,12 @@ export interface Wall {
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
   locked?: true
+  /**
+   * v42 (save v26, SPEC v42 P1): the finish of both its end faces, and of the face at its top; absent, each wears its
+   * outside face's (the side with no room beside it; side A on a lone wall or a partition) at that height.
+   */
+  ends?: WallFinish
+  top?: WallFinish
 }
 export interface Panes {
   /** 1..4 */
@@ -489,6 +495,14 @@ export interface Railing {
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
   locked?: true
+  /** v42 (save v26, SPEC v42 R6): the edge it was placed on with one click, which it follows; absent = none */
+  along?: RailingAlong
+}
+/** v42 (SPEC v42 R6): a floor's (or platform's) or a flat roof's edge `edge`, from its node `edge` to the next. */
+export interface RailingAlong {
+  kind: 'floor' | 'roof'
+  id: Id
+  edge: number
 }
 /** v18: every catalogue kind (SPEC v18 rule 5); a saved kind not in this list still loads and is drawn as a plain box. */
 export type FurnitureKind =
@@ -715,7 +729,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 25 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures
+  version: 26 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

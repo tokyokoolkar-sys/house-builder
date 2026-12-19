@@ -1,6 +1,7 @@
 // Walls standing on platforms (SPEC v13 rules 10, 11, 13, 15): drawn from their bottom to their top, their openings
 // with them, joined on plan as before, and kept in their repeats when split or joined.
 import { Box3, MeshStandardMaterial, type Mesh } from 'three'
+import { WALL_THICKNESS } from '../../core/constants'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { referenceHouses } from '../../dev/referenceHouses'
 import { useHouse } from '../../core/store'
@@ -67,7 +68,8 @@ describe('a wall standing on a platform', () => {
   it('in split-house, is drawn in one band from 0.45 up to the 3 m ceiling', () => {
     const doc = splitHouse()
     const wall = standingWall(doc)
-    expect(wallBands(doc, 'ground').get(wall.id)).toEqual([{ bottom: 0, top: 2.55, ends: [0, 0] }])
+    // v42 (SPEC v42 rule F6): its ends meet no wall, so each reaches half the wall past its point.
+    expect(wallBands(doc, 'ground').get(wall.id)).toEqual([{ bottom: 0, top: 2.55, ends: [WALL_THICKNESS / 2, WALL_THICKNESS / 2] }])
     useHouse.getState().load(doc)
     expect(cutHeight(wall.id)).toBe(2.55)
   })
@@ -97,10 +99,11 @@ describe('a wall standing on a platform', () => {
     const doc = docWith({ low: [0, 0, 4, 0], high: [4, 0, 4, 4] })
     doc.walls.high.base = 0.45
     const bands = wallBands(doc, 'ground')
-    // Under 0.45 only the floor wall stands, its end free; above, both meet as two walls at a corner do.
+    // Under 0.45 only the floor wall stands, its ends free (v42 rule F6: half the wall past); above, both meet as two
+    // walls at a corner do.
     const corner = wallBands(docWith({ low: [0, 0, 4, 0], high: [4, 0, 4, 4] }), 'ground')
     expect(bands.get('low')).toEqual([
-      { bottom: 0, top: 0.45, ends: [0, 0] },
+      { bottom: 0, top: 0.45, ends: [WALL_THICKNESS / 2, WALL_THICKNESS / 2] },
       { bottom: 0.45, top: 3, ends: corner.get('low')![0].ends },
     ])
     expect(bands.get('high')).toEqual([{ bottom: 0, top: 2.55, ends: corner.get('high')![0].ends }])

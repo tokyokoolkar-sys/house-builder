@@ -2,7 +2,7 @@
 // The builders work on the x/z plane and lift the result into place; the
 // shape-to-world mapping is explained where the slab is turned flat.
 import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
-import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape, ShapeGeometry, ShapeUtils, Vector2, Vector3 } from 'three'
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2, Vector3 } from 'three'
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
@@ -53,6 +53,11 @@ export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhangs' | 'pitchD
    * its face outline (SPEC R2 rule P1). Left out, a plain wall under every edge: the roof as it always was.
    */
   faces?: readonly EdgeFace[]
+  /**
+   * v42 (SPEC v42 rule F5), flat only: outlines on the plan where something else is drawn instead (the slabs and floors
+   * of the level above at the roof's height, a later flat roof of its level), cut out of the slab. Left out, none.
+   */
+  cuts?: readonly (readonly Vec2[])[]
 }
 
 /** half a plain wall: an edge's faces when nothing says otherwise */
@@ -133,19 +138,49 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
     proud = 0,
     supports,
     corners,
+    cuts = [],
   } = build
   // A shape point (x, y) becomes world (x, 0, -y) once the extrusion is turned
   // flat below, so the outline is passed in as (x, -z). The one flat outline every reader shares (flatOutline).
-  const outline = flatOutline(nodes, bulges, overhangs, { supports, proud, corners }).map((p) => new Vector2(p.x, -p.z))
+  const flat = flatOutline(nodes, bulges, overhangs, { supports, proud, corners })
+  const outline = flat.map((p) => new Vector2(p.x, -p.z))
+  const empty = () => new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
   // It still has a position attribute: the selection outline and raycasting read it.
-  if (outline.length < 3) return new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
+  if (outline.length < 3) return empty()
+  // v42 (F5): the slab less what is drawn instead, as however many pieces are left (each with its holes).
+  const shapes = cuts.length ? cutShapes(flat, cuts) : [new Shape(outline)]
+  if (!shapes.length) return empty()
   // v19: the edge's pattern runs along each edge in metres, a slanting one as much as one along an axis (outlineRunUVs).
-  const geometry = new ExtrudeGeometry(new Shape(outline), { depth: slabThickness, bevelEnabled: false, UVGenerator: outlineRunUVs(outline) })
+  const geometry = new ExtrudeGeometry(shapes, { depth: slabThickness, bevelEnabled: false, UVGenerator: outlineRunUVs(outline) })
   // Rotating by -90° about x maps the extrusion's depth onto world height.
   geometry.rotateX(-Math.PI / 2)
   geometry.translate(0, top + baseOffset, 0)
   return geometry
+}
+
+/** 0.1 mm steps: whole numbers keep the clipper from giving up on edges that run through each other's corners. */
+const CUT_GRID = 10000
+
+/**
+ * v42 (F5): the flat outline less the union of the cuts, as extrusion shapes (a shape point is (x, -z), as above), each
+ * with its holes. The whole outline when the clipper gives up, with a warning: a roof never vanishes for a bad cut.
+ */
+function cutShapes(flat: readonly Vec2[], cuts: readonly (readonly Vec2[])[]): Shape[] {
+  const grid = (ring: readonly Vec2[]): Pair[] => ring.map((p) => [Math.round(p.x * CUT_GRID), Math.round(p.z * CUT_GRID)])
+  let pieces: Polygon[]
+  try {
+    pieces = polygonClipping.difference([grid(flat)], ...cuts.filter((c) => c.length >= 3).map((c): Polygon => [grid(c)]))
+  } catch (error) {
+    warnOnce('A flat roof could not be cut where the level above stands on it; it is drawn whole', error)
+    return [new Shape(flat.map((p) => new Vector2(p.x, -p.z)))]
+  }
+  const toShape = (ring: Pair[]) => ring.slice(1).map(([x, z]) => new Vector2(x / CUT_GRID, -z / CUT_GRID))
+  return pieces.map(([outer, ...inner]) => {
+    const shape = new Shape(toShape(outer))
+    shape.holes = inner.map((ring) => new Path(toShape(ring)))
+    return shape
+  })
 }
 
 /** A flat, translucent fill of an outline, lifted just above the roof's base. */
@@ -715,9 +750,11 @@ export function roofGeometry(
   faces?: readonly EdgeFace[],
   /** R3 corners, flat only: the walls' joined corners at its sharp walled corners (flatCornerWalls); left out, none */
   corners?: readonly (readonly Vec2[] | null)[],
+  /** v42 (F5), flat only: where something else is drawn instead (roofCuts); left out, none */
+  cuts?: readonly (readonly Vec2[])[],
 ): BufferGeometry {
   const style = drawnStyle(roof)
-  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, corners, raised, faces: builtFaces(roof, faces) }
+  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, corners, cuts, raised, faces: builtFaces(roof, faces) }
   if (style === 'gable' && holes.length) {
     const { slopes, ends } = holedGable(roof, build, holes)
     return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])

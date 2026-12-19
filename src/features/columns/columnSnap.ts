@@ -2,7 +2,7 @@
 // A wall end holds the column's centre, as before v11. A wall face holds one of its sides flush; where two
 // faces meet at a corner, both sides sit flush at once. These are object snaps: the column tool and the
 // column drag pick from them with pickSnap, and fall back to the points grid.
-import { wallsOnLevel } from '../../core/levels'
+import { levelBelow, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
 import { straightFaces, wallReach } from '../../core/wallFaces'
 import type { SnapTarget } from '../snapping'
@@ -15,7 +15,11 @@ import type { SnapTarget } from '../snapping'
 export function columnSnapTargets(doc: HouseDoc, levelId: Id, width: number): SnapTarget[] {
   const out = width / 2
   const targets: SnapTarget[] = []
-  for (const wall of wallsOnLevel(doc, levelId)) {
+  // v42 S3: upstairs, the walls of the level just below catch as the level's own (a balcony post over a corner below).
+  const own = wallsOnLevel(doc, levelId)
+  const under = levelBelow(doc, levelId)
+  const below = under ? wallsOnLevel(doc, under.id).filter((wall) => !own.includes(wall)) : []
+  for (const wall of [...own, ...below]) {
     targets.push({ kind: 'point', at: wall.a, mark: 'end', owner: wall.id })
     targets.push({ kind: 'point', at: wall.b, mark: 'end', owner: wall.id })
     const faces = straightFaces(wall)

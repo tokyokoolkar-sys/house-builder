@@ -452,7 +452,8 @@ describe('wall meshes', () => {
     await mount(<Listener />)
     expect(meshes()).toHaveLength(1)
     const colours = (meshes()[0].material as THREE.MeshStandardMaterial[]).map((m) => `#${m.color.getHexString()}`)
-    expect(colours).toEqual(['#f3efe6', '#9db08c', '#363a45'])
+    // v42 (SPEC v42 P1): a lone wall's top and ends wear side A (sage); only its bottom is chalk.
+    expect(colours).toEqual(['#9db08c', '#f3efe6', '#9db08c', '#363a45', '#9db08c'])
     // The top of the band, at the head of the circle, just outside its centre line.
     await click([0, WALL_HEIGHT, -2.04])
     const [hit] = onClick.mock.lastCall!

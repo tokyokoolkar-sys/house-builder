@@ -2,14 +2,15 @@
 // it, and the closed solid that is left. Pure, tested.
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
 import { ShapeUtils, Vector2 } from 'three'
-import { WALL_THICKNESS } from '../../core/constants'
-import { wallSides } from '../../core/wallFaces'
+import { SLAB_THICKNESS, WALL_THICKNESS } from '../../core/constants'
+import { wallSides, wallThickness } from '../../core/wallFaces'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
-import { levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
+import { levelBase, levelIndex, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { reachesAbove } from '../stairs/landing'
 import { polyline } from '../walls/arc'
+import { freeEndReach, type FreeEnd } from '../walls/freeEnds'
 import { roomsFor } from '../walls/useRooms'
 import { floorOutline } from './floorOutline'
 
@@ -71,9 +72,21 @@ const ALONG_TURN = 0.05
 const ALONG_MIN = 0.01
 
 /** The walls as straight pieces: a curved wall by the chords it is drawn with (as the room outlines are). */
-const chordsOf = (walls: readonly Wall[]): [Vec2, Vec2][] =>
+/** A wall's line, carried on past each of its free ends (`ends`) to that end's face, half its thickness (v42 F6). */
+function wallLine(wall: Wall, ends: readonly FreeEnd[]): Vec2[] {
+  const points = polyline(wall)
+  if (!ends.length || points.length < 2) return points
+  const reach = wallThickness(wall) / 2
+  const past = (end: FreeEnd) => ({ x: end.at.x - end.into.x * reach, z: end.at.z - end.into.z * reach })
+  const own = ends.filter((end) => end.wall.id === wall.id)
+  const first = own.find((end) => end.at === wall.a)
+  const last = own.find((end) => end.at === wall.b)
+  return [...(first ? [past(first)] : []), ...points, ...(last ? [past(last)] : [])]
+}
+
+const chordsOf = (walls: readonly Wall[], ends: readonly FreeEnd[] = []): [Vec2, Vec2][] =>
   walls.flatMap((wall) => {
-    const points = polyline(wall)
+    const points = wallLine(wall, ends)
     return points.slice(1).map((q, i): [Vec2, Vec2] => [points[i], q])
   })
 
@@ -81,13 +94,13 @@ const chordsOf = (walls: readonly Wall[]): [Vec2, Vec2][] =>
  * v12: how far the face of a wall lying along edge p→q is from its line, on the side `direction` points to
  * (the farthest such face when several walls lie along it); `fallback` when none does.
  */
-export function faceAlong(walls: readonly Wall[], p: Vec2, q: Vec2, direction: Vec2, fallback = WALL_THICKNESS / 2): number {
+export function faceAlong(walls: readonly Wall[], p: Vec2, q: Vec2, direction: Vec2, fallback = WALL_THICKNESS / 2, ends: readonly FreeEnd[] = []): number {
   let face: number | null = null
   for (const wall of walls) {
-    const points = polyline(wall)
+    const points = wallLine(wall, ends)
     const along = points.slice(1).some((b, i) => alongStretches(p, q, [[points[i], b]]).length > 0)
     if (!along) continue
-    const [a, b] = [points[0], points.at(-1)!]
+    const [a, b] = [wall.a, wall.b]
     // The left normal of a→b, as in walls/arc.ts; a curved wall by its chord, which bows the same way. v39: right
     // for every point of an arc, as none is more than a half circle (voidCurves.test, an offset ring).
     const left = (b.z - a.z) * direction.x - (b.x - a.x) * direction.z > 0
@@ -134,8 +147,8 @@ function alongStretches(p: Vec2, q: Vec2, chords: readonly [Vec2, Vec2][]): [num
 }
 
 /** The ring with each edge cut where these walls start or stop running along it, and which pieces run along one. */
-function splitAlong(ring: readonly Vec2[], walls: readonly Wall[]): { ring: Vec2[]; along: boolean[] } {
-  const chords = chordsOf(walls)
+function splitAlong(ring: readonly Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[] = []): { ring: Vec2[]; along: boolean[] } {
+  const chords = chordsOf(walls, ends)
   const out: Vec2[] = []
   const along: boolean[] = []
   ring.forEach((p, i) => {
@@ -163,6 +176,16 @@ function splitAlong(ring: readonly Vec2[], walls: readonly Wall[]): { ring: Vec2
   return { ring: out, along }
 }
 
+/** True when p lies on segment a–b (within SAME_LINE). */
+function onSegment(p: Vec2, a: Vec2, b: Vec2): boolean {
+  const length = distance(a, b)
+  if (length <= SAME) return distance(p, a) <= SAME_LINE
+  const u = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
+  const t = (p.x - a.x) * u.x + (p.z - a.z) * u.z
+  return Math.abs((p.x - a.x) * u.z - (p.z - a.z) * u.x) <= SAME_LINE && t >= -SAME_LINE && t <= length + SAME_LINE
+}
+const SAME_LINE = 1e-4
+
 /** Without its repeated points: an edge without length has no direction to push. */
 const tidyRing = (polygon: readonly Vec2[]) => polygon.filter((p, i) => distance(p, polygon[(i + 1) % polygon.length]) > SAME)
 
@@ -182,6 +205,44 @@ export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = []
       ? SLAB_PROUD - faceAlong(tall, ...edge(i), { x: -n.x, z: -n.z })
       : faceAlong(walls, ...edge(i), n) + SLAB_PROUD
   })
+}
+
+/**
+ * v42 (SPEC v42 rule F2): the outline with each stretch that runs along one of these walls carried out to that wall's
+ * face away from the outline, SLAB_PROUD past it (as a void along the walls below, and a slab along its own); the rest
+ * stays. The outline itself when no stretch runs along one.
+ */
+export function grownAlong(polygon: readonly Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[] = [], straight?: readonly [Vec2, Vec2][]): Vec2[] {
+  const { ring, along } = splitAlong(tidyRing(polygon), walls, ends)
+  const normals = outwardNormals(ring)
+  const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
+  // A piece of one of the `straight` edges (all, when left out): a curve's chords take no end faces.
+  const onStraight = (p: Vec2, q: Vec2) => !straight || straight.some(([a, b]) => onSegment(p, a, b) && onSegment(q, a, b))
+  // An edge along a wall reaches its side face (carried on to a free end's face); one through a free end, that end's
+  // face (F2b).
+  const reach = ring.map((_, i) => {
+    if (along[i]) return faceAlong(walls, ...edge(i), normals[i], WALL_THICKNESS / 2, ends) + SLAB_PROUD
+    if (!onStraight(...edge(i))) return 0
+    const end = freeEndReach(ends, ...edge(i), normals[i])
+    return end > 0 ? end + SLAB_PROUD : 0
+  })
+  if (!reach.some((r) => r > 0)) return [...polygon]
+  return grow(ring, (i) => reach[i])
+}
+
+/** a wall's top this close to a level's slab underside carries it */
+const CARRIES = 0.01
+
+/**
+ * v42 (SPEC v42 rule F2): the walls of the level under this one whose tops carry this level's slab (within 1 cm): what
+ * a floor drawn on this level rests on. None on the ground. A tall wall rising into this level is not one: the slab
+ * stops short of it.
+ */
+export function restingWalls(doc: HouseDoc, levelId: Id): Wall[] {
+  const index = levelIndex(doc, levelId)
+  if (index < 1) return []
+  const underside = levelBase(doc, levelId) - SLAB_THICKNESS
+  return wallsOnLevel(doc, doc.levels[index - 1].id).filter((wall) => Math.abs(levelBase(doc, wall.levelId) + wallTop(doc, wall) - underside) <= CARRIES)
 }
 
 /** The walls a room is bounded by, as stored (a room may name a wall that has since gone). */

@@ -1,7 +1,8 @@
 // v15 track R: a railing as plain boxes on its level (SPEC v15 rules 7 and 11). The meshes draw these boxes and the
 // walker stops at the same segments, so the two always agree. Heights are metres above the railing's base.
 import { GLASS_RAIL_THICKNESS, PARAPET_THICKNESS, RAILING_CORNER_TURN, RAILING_POST_GAP } from '../../core/constants'
-import type { Railing, Vec2 } from '../../core/types'
+import type { HouseDoc, Railing, Vec2 } from '../../core/types'
+import { solidOutlines } from './railingBody'
 import { isFence } from './railingKinds'
 import { screenDepth } from './screen/screenFace'
 
@@ -279,7 +280,14 @@ function fenceBoxes(kind: Railing['kind'], length: number, top: number, lay: Lay
  * shape of core/plan: its corners on the plan). v36 (SPEC v36 rule 14): a screen's is as thick as its cells and their
  * largest push either way (it stands centred), from `facade` and the height its face is laid out over.
  */
-export function railingWalls(nodes: readonly Vec2[], kind: Railing['kind'], screen?: Pick<Railing, 'facade' | 'height'>): Vec2[][] {
+export function railingWalls(
+  nodes: readonly Vec2[],
+  kind: Railing['kind'],
+  screen?: Pick<Railing, 'facade' | 'height'> & Partial<Pick<Railing, 'levelId' | 'base'>>,
+  doc?: HouseDoc,
+): Vec2[][] {
+  // v42 (SPEC v42 rule R5): a solid railing stops the walker at its body as drawn, fitted to the house.
+  if (kind === 'solid' && doc && screen?.levelId) return solidOutlines(doc, { levelId: screen.levelId, nodes: [...nodes], base: screen.base })
   const own = kind === 'screen' ? screenDepth({ kind, nodes: [...nodes], facade: screen?.facade, height: screen?.height ?? 0 }) : railingThickness(kind)
   const half = Math.max(own, MIN_BLOCKER_THICKNESS) / 2
   return railingSegments(nodes).flatMap(([a, b]) => {

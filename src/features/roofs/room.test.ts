@@ -6,7 +6,8 @@ import type { HouseDoc, Vec2 } from '../../core/types'
 import { computeRooms, type Room } from '../walls'
 import { closingError, CONE_MESSAGE, GABLE_MESSAGE } from './draft'
 import { circleOf, isSimpleOutline } from './outline'
-import { newRoof, roofOutlineOfRoom, roomAt } from './room'
+import { newRoof, roofOutlineOfRoom, roofTargetAt, roomAt } from './room'
+import type { FloorShape } from '../../core/types'
 import { roofGeometry } from './roofGeometry'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
@@ -124,5 +125,26 @@ describe('roomAt', () => {
       ...structuredClone(OPENING_PRESETS.door),
     }
     expect(roomAt(at(0, 0), computeRooms(doc))).not.toBeNull()
+  })
+})
+
+describe('Room mode on a drawn floor (v42 R7)', () => {
+  const floor = (id: string, nodes: Vec2[], bulges?: number[]): FloorShape =>
+    ({ id, levelId: 'ground', nodes, ...(bulges ? { bulges } : {}), finish: { kind: 'oak', color: '#b98a5e' }, height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } }) as FloorShape
+  const square = [at(0, 0), at(4, 0), at(4, 4), at(0, 4)]
+  const doc = docWith([at(0, 0), at(4, 0), 0], [at(4, 0), at(4, 4), 0], [at(4, 4), at(0, 4), 0], [at(0, 4), at(0, 0), 0])
+  const rooms = computeRooms(doc)
+
+  it('a click in a floor that no room holds takes the floor’s outline, its bends included', () => {
+    const terrace = floor('t', [at(6, 0), at(9, 0), at(9, 3), at(6, 3)], [0, 0.4, 0, 0])
+    expect(roofTargetAt(at(7, 1), rooms, [terrace])).toEqual({ key: 'floor:t', outline: { nodes: terrace.nodes, bulges: [0, 0.4, 0, 0] } })
+  })
+
+  it('a room under the click wins over a floor there; where floors overlap, the smallest', () => {
+    expect(roofTargetAt(at(2, 2), rooms, [floor('f', square)])?.key).toMatch(/^room:/)
+    const big = floor('big', [at(6, 0), at(12, 0), at(12, 6), at(6, 6)])
+    const small = floor('small', [at(7, 1), at(9, 1), at(9, 3), at(7, 3)])
+    expect(roofTargetAt(at(8, 2), rooms, [big, small])?.key).toBe('floor:small')
+    expect(roofTargetAt(at(20, 20), rooms, [big, small])).toBeNull()
   })
 })

@@ -3,12 +3,12 @@
 // textured finish lays its texture in metres (SPEC v15 rule 7, as columns do).
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
-import { InstancedMesh, MeshStandardMaterial } from 'three'
+import { InstancedMesh, Mesh, MeshStandardMaterial } from 'three'
 import { useLevelPlace } from '../../core/levels'
 import { useLook } from '../../core/look'
 import { pickData } from '../../core/pick'
 import { useView } from '../../core/view'
-import type { Railing } from '../../core/types'
+import type { HouseDoc, Railing, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
@@ -16,6 +16,8 @@ import { siteGlass } from '../glass/glassMaterial'
 import { glassOfItem } from '../glass/glassModel'
 import { glassUVs } from '../glass/uv'
 import { railingBoxes, type RailingBox } from './railingGeometry'
+import { solidOutlines } from './railingBody'
+import { solidBodyGeometry } from './solidBodyGeometry'
 import { useRailingEditDraft } from './railingDrag'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
@@ -65,7 +67,25 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
   )
 }
 
-function RailingView({ railing, pickable, selecting }: { railing: Railing; pickable: boolean; selecting: boolean }) {
+/** v42 (SPEC v42 rules R2-R5): a solid railing's body, fitted to the house, as one mesh. */
+function SolidBody({ outlines, height, base, material, pickable, railingId }: { outlines: Vec2[][]; height: number; base: number; material: MeshStandardMaterial; pickable: boolean; railingId: string }) {
+  const geometry = useMemo(() => solidBodyGeometry(outlines, height), [outlines, height])
+  useLayoutEffect(() => () => geometry.dispose(), [geometry])
+  const userData = useMemo(() => (pickable ? pickData({ selection: { kind: 'railing', id: railingId }, part: 'body' }) : undefined), [pickable, railingId])
+  return (
+    <mesh
+      geometry={geometry}
+      material={material}
+      position-y={base}
+      castShadow
+      receiveShadow
+      raycast={pickable ? Mesh.prototype.raycast : noRaycast}
+      userData={userData}
+    />
+  )
+}
+
+function RailingView({ railing, body, pickable, selecting }: { railing: Railing; body?: Vec2[][]; pickable: boolean; selecting: boolean }) {
   const place = useLevelPlace(railing.levelId)
   const boxes = useMemo(() => railingBoxes(railing), [railing])
   const base = place.base + (railing.base ?? 0)
@@ -94,8 +114,9 @@ function RailingView({ railing, pickable, selecting }: { railing: Railing; picka
   ]
   return (
     <group onClick={selecting ? select : undefined}>
+      {body && <SolidBody outlines={body} height={railing.height} base={base} material={steel} pickable={pickable} railingId={railing.id} />}
       {parts.map(({ part, material }) =>
-        groupBySize(boxes.filter((b) => b.part === part)).map((group) => (
+        groupBySize(boxes.filter((b) => b.part === part && !(body && b.part === 'body'))).map((group) => (
           <SizedInstances key={part + group.key} group={group} base={base} material={material} pickable={pickable} railingId={railing.id} part={part} />
         )),
       )}
@@ -104,7 +125,25 @@ function RailingView({ railing, pickable, selecting }: { railing: Railing; picka
 }
 
 // Compared by value: every commit clones the whole doc, so identities always change.
-const MemoRailing = memo(RailingView, (before, after) => JSON.stringify(before.railing) === JSON.stringify(after.railing) && before.pickable === after.pickable && before.selecting === after.selecting)
+const MemoRailing = memo(
+  RailingView,
+  (before, after) =>
+    JSON.stringify(before.railing) === JSON.stringify(after.railing) &&
+    JSON.stringify(before.body) === JSON.stringify(after.body) &&
+    before.pickable === after.pickable &&
+    before.selecting === after.selecting,
+)
+
+/** Each view's solid bodies by railing as drawn, so a drag (the edit draft) refits only the railing it moves. */
+const fitted = new WeakMap<object, Map<string, Vec2[][]>>()
+function bodyOf(view: HouseDoc, railing: Railing): Vec2[][] {
+  let bodies = fitted.get(view)
+  if (!bodies) fitted.set(view, (bodies = new Map()))
+  const key = `${railing.id}|${railing.levelId}|${railing.base ?? 0}|${JSON.stringify(railing.nodes)}`
+  let body = bodies.get(key)
+  if (!body) bodies.set(key, (body = solidOutlines(view, railing)))
+  return body
+}
 
 export function RailingMeshes() {
   const railings = useView((v) => v.railings)
@@ -113,10 +152,17 @@ export function RailingMeshes() {
   const tool = useUI((s) => s.tool)
   const selecting = tool === 'select'
   const pickable = selecting || tool === 'measure'
+  // v42 (R2-R5): each solid railing's body fitted to the house it stands in (the walls under it, the edge it stands by).
+  const view = useView((v) => v)
+  const shown = Object.values(railings).map((railing) => (edit?.railing.id === railing.id ? edit.railing : railing))
+  const bodies = useMemo(
+    () => new Map(shown.filter((r) => r.kind === 'solid').map((r) => [r.id, bodyOf(view, r)])),
+    [view, edit], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   return (
     <>
-      {Object.values(railings).map((railing) => (
-        <MemoRailing key={railing.id} railing={edit?.railing.id === railing.id ? edit.railing : railing} pickable={pickable} selecting={selecting} />
+      {shown.map((railing) => (
+        <MemoRailing key={railing.id} railing={railing} body={bodies.get(railing.id)} pickable={pickable} selecting={selecting} />
       ))}
     </>
   )

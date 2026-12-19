@@ -18,6 +18,8 @@ type SlabMeshProps = Omit<ThreeElements['mesh'], 'geometry' | 'material'> & {
   edge?: WallFinish
   /** how far above the level's floor the top stands */
   top?: number
+  /** v42: how far above the level's floor the underside is; left out, a slab's thickness below it */
+  bottom?: number
   /** the level's floor, where the group holding the slab stands: cut shapes carve the slab there; left out, never cut */
   base?: number
 }
@@ -27,12 +29,12 @@ const CHALK = DEFAULT_FINISH.wall()
 const EDGE = 1
 
 /** Measured from its level's floor, so it goes in a group at the level's base. */
-export function SlabMesh({ outline, holes, material, edge = CHALK, top, base, ...mesh }: SlabMeshProps) {
-  const geometry = useSlabGeometry(outline, holes, top)
+export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, base, ...mesh }: SlabMeshProps) {
+  const geometry = useSlabGeometry(outline, holes, top, bottom)
   // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
   const laid = useMemo(() => uprightFaceUVs(geometry, EDGE), [geometry])
   // A cut shape passing through it opens a hole (SPEC v14 rule 17); the slab is a closed solid as it is drawn.
-  const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}`
+  const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}${bottom === undefined ? '' : `:${bottom}`}`
   // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
   const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
   const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE, floor })

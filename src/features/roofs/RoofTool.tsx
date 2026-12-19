@@ -21,7 +21,7 @@ import { useRooms, type Room } from '../walls'
 import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapInHouse, straight } from './draft'
 import { sampleOutline } from './outline'
 import { FILL_LIFT } from './roofGeometry'
-import { newRoof, roomAt, roofOutlineOfRoom } from './room'
+import { floorRoofOutline, newRoof, roofOutlineOfRoom, roofTargetAt } from './room'
 import { useRoofDraft } from './roofDraft'
 import { RoofPreview } from './RoofPreview'
 import { toolChoices, useToolChoices } from './toolChoices'
@@ -185,10 +185,10 @@ function PointsTool() {
   )
 }
 
-/** The room's outline as the roof tool would roof it, on the active level's top at `top`. */
-function RoomPreview({ room, top }: { room: Room; top: number }) {
+/** The room's (or floor's) outline as the roof tool would roof it, on the active level's top at `top`. */
+function RoomPreview({ outline, top }: { outline: Room['outline']; top: number }) {
   const choices = useToolChoices()
-  const roof: RoofShape = useMemo(() => newRoof('preview', roofOutlineOfRoom(room.outline), choices), [room, choices])
+  const roof: RoofShape = useMemo(() => newRoof('preview', outline, choices), [outline, choices])
   const invalid = closingError(roof.nodes, roof.style, roof.bulges) !== null
   const path = useMemo(() => {
     const ring = sampleOutline(roof.nodes, roof.bulges)
@@ -207,15 +207,25 @@ function RoomTool() {
   const active = useActiveLevel()
   const top = active.base + active.height
   const rooms = useRooms(active.id)
+  // v42 (SPEC v42 R7): a floor or platform of the level that no room holds is roofed by its own outline.
+  const allFloors = useHouse((s) => s.doc.floors)
+  const floors = useMemo(() => Object.values(allFloors).filter((f) => f.levelId === active.id), [allFloors, active.id])
   const [hovered, setHovered] = useState<string | null>(null)
 
-  // Rooms are picked on the plane of the active level's top, whatever the roof's base offset.
+  // Rooms are picked on the plane of the active level's top, whatever the roof's base offset (inside their walls' tops);
+  // v42 (R7): a floor on its own plane, the level's floor, where it is seen (a balcony has no walls to show its top).
+  const onFloor = useGroundPointer(active.base)
+  const targetAt = (atTop: Vec2 | null) => {
+    const room = atTop ? roofTargetAt(atTop, rooms, []) : null
+    // On the floor's plane a room still wins where it holds the point: a floor inside a room is the room's.
+    return room ?? (onFloor.current ? roofTargetAt(onFloor.current, rooms, floors) : null)
+  }
   const pointer = useGroundPointer(top, {
     onClick: (point, event) => {
       // v20 rule 2: a touch a second finger joined was the camera's.
       if (event.delta > clickSlop() || !tapAllowed(event)) return
-      const room = roomAt(point, rooms)
-      if (room) addRoof('Roof room', roofOutlineOfRoom(room.outline))
+      const target = targetAt(point)
+      if (target) addRoof(target.key.startsWith('floor:') ? 'Roof floor' : 'Roof room', target.outline)
     },
   })
   // Read per frame rather than from a move handler: moves stop at the HUD and off the lot,
@@ -223,11 +233,19 @@ function RoomTool() {
   useFrame(() => {
     const point = pointer.current
     const inCanvas = useUI.getState().pointerWorld !== null
-    setHovered((inCanvas && point ? roomAt(point, rooms)?.id : null) ?? null)
+    setHovered((inCanvas ? targetAt(point)?.key : null) ?? null)
   })
 
-  const room = rooms.find((r) => r.id === hovered)
-  return room ? <RoomPreview room={room} top={top} /> : null
+  // The hovered key picks the same target the click would, so the preview keeps one outline while the pointer stays on it.
+  const outline = useMemo(() => {
+    if (!hovered) return null
+    const [kind, id] = [hovered.slice(0, hovered.indexOf(':')), hovered.slice(hovered.indexOf(':') + 1)]
+    const room = kind === 'room' ? rooms.find((r) => r.id === id) : undefined
+    const floor = kind === 'floor' ? floors.find((f) => f.id === id) : undefined
+    if (room) return roofOutlineOfRoom(room.outline)
+    return floor ? floorRoofOutline(floor) : null
+  }, [hovered, rooms, floors])
+  return outline ? <RoomPreview outline={outline} top={top} /> : null
 }
 
 /** Mounted only while the roof tool is active, so a tool change drops the draft. */

@@ -86,10 +86,10 @@ describe('what a ray hits', () => {
     expect([outer?.part, inner?.part].sort()).toEqual(['sideA', 'sideB'])
   })
 
-  it('gives the top of a wall no part', () => {
+  it('v42 (SPEC v42 P3): names the top of a wall', () => {
     const hit = ray([0, 8, -2], [0, WALL_HEIGHT, -2])
     expect(hit?.tag).toMatchObject({ selection: { kind: 'wall', id: 'n' } })
-    expect(hit?.part).toBeUndefined()
+    expect(hit?.part).toBe('top')
   })
 
   it("names a window's frame", () => {

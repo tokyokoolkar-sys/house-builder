@@ -1,7 +1,7 @@
 // The selected wall's card: how high it rises, and what its sides and lower band are made of.
 import { useState } from 'react'
 import { BAND_MAX, BAND_MIN, BAND_STEP } from '../../core/constants'
-import { facadeSidePart, setBand, setBandHeight, stepBand, wallBandPart, wallSidePart } from '../../core/finishEdit'
+import { facadeSidePart, resetWallSkin, setBand, setBandHeight, stepBand, wallBandPart, wallSidePart, type WallSkinPart } from '../../core/finishEdit'
 import { bottomOf, wallBaseMax, wallTop } from '../../core/levels'
 import { setBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
@@ -10,6 +10,7 @@ import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallThickness } from '../../cor
 import { useEditing, useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
+import { wallSkinOf } from './wallSkinPart'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { canMakeSmooth, makeSmooth } from './drawing'
 import { heightRange, heightText, setWallHeight, shownHeight, steppedHeight } from './wallHeight'
@@ -108,6 +109,17 @@ function FacadeControls({ wall, side }: { wall: Wall; side: Side }) {
   )
 }
 
+/** v42 (SPEC v42 P3): "Same as outside", lit while the ends or top are unpainted; clicking it clears their paint. */
+export function SkinHeader({ wall, which }: { wall: Wall; which: WallSkinPart }) {
+  return (
+    <OptionGroup label={which === 'ends' ? 'Ends' : 'Top'}>
+      <OptionButton selected={!wall[which]} onClick={() => resetWallSkin(wall.id, which)}>
+        Same as outside
+      </OptionButton>
+    </OptionGroup>
+  )
+}
+
 function WallFinishes({ wall }: { wall: Wall }) {
   // The band belongs to the side last chosen in the part switch; Side A until another is.
   const [bandSide, setBandSide] = useState<Side>('left')
@@ -128,6 +140,8 @@ function WallFinishes({ wall }: { wall: Wall }) {
       // v40: a screen copies the material with its holes and a pattern builds its own: both draw the kind.
       noTexture: wall.facade?.[bandSide]?.kind === 'screen' || wall.facade?.[bandSide]?.kind === 'pattern',
     },
+    { key: 'ends', label: 'Ends', part: wallSkinOf(wall.id, 'ends'), header: <SkinHeader wall={wall} which="ends" /> },
+    { key: 'top', label: 'Top', part: wallSkinOf(wall.id, 'top'), header: <SkinHeader wall={wall} which="top" /> },
   ]
   return <FinishPicker parts={parts} onPart={(key) => (key === 'left' || key === 'right') && setBandSide(key)} />
 }

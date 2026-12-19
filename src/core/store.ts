@@ -14,6 +14,7 @@ import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 import { recordsOf } from './collections'
 import { useLastPointer } from './pointer'
 import { settleWraps } from '../features/facade/wrap/settle'
+import { followEdges } from '../features/railings/railingFollow'
 import { followActiveLevel, keepActiveLevel } from './levels'
 
 interface HistoryEntry {
@@ -92,6 +93,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     // Published docs are never mutated: the change happens on a copy.
     const draft = structuredClone(doc)
     mutate(draft)
+    // v42 (SPEC v42 R6): railings linked to an edge follow it (or let go of it) in the same undo step.
+    followEdges(doc, draft)
     // v38 (SPEC v38 rules 16, 17 and 19): a wrap's faces edited together and re-formed, in the same undo step.
     settleWraps(doc, draft)
     // v12: copies are shown, never stored.
@@ -131,6 +134,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     const loaded = structuredClone(doc)
     // v38: a file's wraps re-formed as an edit would leave them.
     settleWraps(null, loaded)
+    // v42 (SPEC v42 R6): a link whose railing does not lie on its edge lets go; nothing moves.
+    followEdges(null, loaded)
     set({ doc: loaded, ...stacks([], []) })
   },
 

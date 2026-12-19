@@ -350,6 +350,51 @@ const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6
  * the active one are not drawn: they get no bands and cut nothing.
  */
 export function wallBands(doc: HouseDoc, activeId: Id): Map<Id, Band[]> {
+  const { standing, stretches } = heightStretches(doc, activeId)
+  const bands = new Map<Id, Band[]>(standing.map(({ wall }) => [wall.id, []]))
+  for (const { low, high, here, ends, met } of stretches) {
+    const freeReach = (wall: Wall, pair: [WallEnd, WallEnd]): [WallEnd, WallEnd] =>
+      pair.map((cut, end) => (cut === 0 && !met.has(`${wall.id}:${end}`) ? wallThickness(wall) / 2 : cut)) as [WallEnd, WallEnd]
+    for (const { wall, from } of here) {
+      const own = bands.get(wall.id)!
+      const band: Band = { bottom: tidy(low - from), top: tidy(high - from), ends: freeReach(wall, ends.get(wall.id)!) }
+      const last = own.at(-1)
+      // Cut alike above and below: one piece, with no seam.
+      if (last && JSON.stringify(last.ends) === JSON.stringify(band.ends)) last.top = band.top
+      else own.push(band)
+    }
+  }
+  return bands
+}
+
+/** Per doc (every commit makes a new one): which ends of every wall are free at its top, every level shown. */
+const freeTops = new WeakMap<HouseDoc, Map<Id, [boolean, boolean]>>()
+
+/**
+ * v42 (SPEC v42 rules F6, F2b): per wall, whether each end is free at the wall's top, its highest band, as wallBands
+ * cuts it there (it meets no other wall standing at that height, and so reaches half its thickness past its point).
+ * What stands on a wall meets its top, so this is the end the parts on it must cover. Every level is taken as shown.
+ */
+export function freeAtTop(doc: HouseDoc): Map<Id, [boolean, boolean]> {
+  let found = freeTops.get(doc)
+  if (found) return found
+  found = new Map()
+  const top = doc.levels.at(-1)
+  if (top) {
+    for (const { high, here, ends, met } of heightStretches(doc, top.id).stretches) {
+      for (const { wall, to } of here) {
+        if (Math.abs(to - high) > 1e-9) continue
+        const cuts = ends.get(wall.id)!
+        found.set(wall.id, [cuts[0] === 0 && !met.has(`${wall.id}:0`), cuts[1] === 0 && !met.has(`${wall.id}:1`)])
+      }
+    }
+  }
+  freeTops.set(doc, found)
+  return found
+}
+
+/** The walls standing up to the active level, and per height stretch between their bottoms and tops, who stands there, how they join, and which ends meet another wall. */
+function heightStretches(doc: HouseDoc, activeId: Id) {
   const shownUpTo = Math.max(0, levelIndex(doc, activeId))
   const standing = Object.values(doc.walls)
     .filter((wall) => levelIndex(doc, wall.levelId) <= shownUpTo)
@@ -359,8 +404,7 @@ export function wallBands(doc: HouseDoc, activeId: Id): Map<Id, Band[]> {
       return { wall, from: tidy(floor + bottomOf(wall)), to: tidy(floor + wallTop(doc, wall)) }
     })
   const heights = [...new Set(standing.flatMap(({ from, to }) => [from, to]))].sort((p, q) => p - q)
-  const bands = new Map<Id, Band[]>(standing.map(({ wall }) => [wall.id, []]))
-  heights.slice(1).forEach((high, i) => {
+  const stretches = heights.slice(1).map((high, i) => {
     const low = heights[i]
     const here = standing.filter(({ from, to }) => from <= low && to >= high)
     // A band between two levels' walls is the slab's thickness (v6). A wall rising through it is cut as it
@@ -369,15 +413,12 @@ export function wallBands(doc: HouseDoc, activeId: Id): Map<Id, Band[]> {
       ({ id }) => Math.abs(levelBase(doc, id) - high) < 1e-9 && Math.abs(high - SLAB_THICKNESS - low) < 1e-9,
     )
     const starting = inSlab ? standing.filter((w) => Math.abs(w.from - high) < 1e-9 && !here.includes(w)) : []
-    const ends = wallJoins(asOneLevel([...here, ...starting].map(({ wall }) => wall)))
-    for (const { wall, from } of here) {
-      const own = bands.get(wall.id)!
-      const band: Band = { bottom: tidy(low - from), top: tidy(high - from), ends: ends.get(wall.id)! }
-      const last = own.at(-1)
-      // Cut alike above and below: one piece, with no seam.
-      if (last && JSON.stringify(last.ends) === JSON.stringify(band.ends)) last.top = band.top
-      else own.push(band)
-    }
+    const walls = asOneLevel([...here, ...starting].map(({ wall }) => wall))
+    // v42 (SPEC v42 rule F6): an end that meets no other wall at this height is free; it reaches half the wall's
+    // thickness past its point, as a corner does, so a wall from grid point to grid point covers both. Above a low
+    // wall's top a tall wall is then whole as a lone wall is (rule 9).
+    const met = new Set(junctionsOf(walls).filter((members) => members.length > 1).flatMap((members) => members.map(({ wall, end }) => `${wall.id}:${end}`)))
+    return { low, high, here, ends: wallJoins(walls), met }
   })
-  return bands
+  return { standing, stretches }
 }

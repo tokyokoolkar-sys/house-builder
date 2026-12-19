@@ -307,8 +307,9 @@ describe('wallPrisms along a wall', () => {
         if (corner.face === 'right') expect(radius).toBeCloseTo(2 - HALF)
       }
     }
-    // Only the two ends of the wall have end faces; the seams are not drawn.
-    expect(prisms.flatMap((p) => p.corners).filter((c) => c.face === 'chalk')).toHaveLength(2)
+    // Only the two ends of the wall have end faces; the seams are not drawn. v42: they are named ends.
+    expect(prisms.flatMap((p) => p.corners).filter((c) => c.face === 'end')).toHaveLength(2)
+    expect(prisms.flatMap((p) => p.corners).filter((c) => c.face === 'chalk')).toHaveLength(0)
   })
 
   it('bends the band over a bare hole along the arc, as over glass (SPEC v16 rule 7)', () => {

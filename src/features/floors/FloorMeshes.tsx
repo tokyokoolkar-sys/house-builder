@@ -16,10 +16,11 @@ import { uprightFaceUVs } from '../finishes/uv'
 import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
-import { drawnFloorTop, useFlushedOutline, useFloorGeometry, useStairHoles } from './floorGeometry'
+import { drawnFloorTop, useFloorCuts, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs, useStairHoles } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, previewMaterial } from './materials'
 import { pitRim, platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
+import { straightEdges } from './flush'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 import { BendHandle } from './EdgeBendHandle'
 import { useEdgeBend } from './useEdgeBend'
@@ -174,10 +175,18 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // Handles and the outline sit at the platform's top, or FLOOR_Y for a flat floor, as they always did.
   const top = platformTop(floor.height, rank)
   // Every mesh is built from the flush outline: edges on a wall's line reach its face (SPEC v11 rule 2).
-  const flushed = useFlushedOutline(floor.levelId, nodes, curved)
+  // v42 (SPEC v42 rule F2): upstairs, edges over the walls below reach their far face.
+  const flushed = useFlushedOutline(floor.levelId, nodes, curved, floor.height, curved ? straightEdges(shape) : undefined)
   // A flat floor covering no room sits a hair under the room floor, with no lip (SPEC v11 rule 3).
   const sheetTop = floor.height === 0 ? drawnFloorTop(rooms, nodes) : top
   const geometry = useFloorGeometry(flushed, sheetTop)
+  // v42 (SPEC v42 rules F3, F4): less what the level's slabs or a later floor at this height draw instead.
+  const preview = drag || bend ? shape : undefined
+  const cuts = useFloorCuts(floor, preview)
+  const cutTop = useHoledTop(flushed, cuts, sheetTop, geometry)
+  const slabHoles = useMemo(() => [...holes, ...cuts], [holes, cuts])
+  const patchOn = usePatchSlabs(floor, preview)
+  const patchBody = useMemo(() => [...slabHoles, ...patchOn], [slabHoles, patchOn])
   const rim = useMemo(() => (floor.height < 0 ? pitRim(rooms, flushed) : 0), [floor.height, rooms, flushed])
   const outline = useMemo(
     () => [...nodes, nodes[0]].map(({ x, z }) => [x, top + OUTLINE_LIFT, z] as [number, number, number]),
@@ -201,15 +210,20 @@ function FloorView({ floor }: { floor: FloorShape }) {
   return (
     <group position-y={base} userData={pickData({ selection: { kind: 'floor', id: floor.id } })}>
       {floor.height > 0 ? (
-        <PlatformBody nodes={flushed} top={top} geometry={geometry} floor={floor} surface={surface} base={base} />
+        <PlatformBody nodes={flushed} top={top} geometry={cutTop} floor={floor} surface={surface} base={base} />
       ) : floor.levelId === GROUND_LEVEL_ID ? (
         <>
-          <GroundFloor nodes={flushed} top={sheetTop} geometry={geometry} floor={floor} surface={surface} />
+          <GroundFloor nodes={flushed} top={sheetTop} geometry={cutTop} floor={floor} surface={surface} />
           {/* A sunken floor (v13): its pit's walls go down from its top to the ground, and the ground has the hole. */}
           {floor.height < 0 ? <PitSides nodes={flushed} top={sheetTop} floor={floor} surface={surface} rim={rim} /> : null}
         </>
       ) : (
-        <SlabMesh outline={flushed} holes={holes} top={sheetTop} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
+        <>
+          {/* v42 (SPEC v42 rule F3): a patch upstairs is a pad on the level's slabs, its underside on the level's floor,
+              and past them a slab of its own under the pad; any other floor a slab from a slab's thickness down. */}
+          <SlabMesh outline={flushed} holes={slabHoles} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
+          {patchOn.length ? <SlabMesh outline={flushed} holes={patchBody} top={0} base={base} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
+        </>
       )}
       {drag || bend ? (
         <mesh geometry={geometry} material={previewMaterial(drag ? !drag.valid : bend?.refused !== null)} position-y={PREVIEW_LIFT} raycast={noRaycast} />

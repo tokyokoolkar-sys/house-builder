@@ -59,8 +59,9 @@ describe("roof points catch a wall's centre line along its whole run (SPEC roof 
     expect(snapInHouse(at(1.6, -0.2), rectangle(), 'ground', SNAP)).toEqual(at(1.5, 0))
   })
 
-  it('a point just outside the outer face still catches that face', () => {
-    expect(snapInHouse(at(1.6, -0.09), rectangle(), 'ground', SNAP)).toEqual(at(1.5, -0.075))
+  it('a point just outside the outer face catches that face once the wall line is out of reach (v42 S2)', () => {
+    expect(snapInHouse(at(1.6, -0.12), rectangle(), 'ground', SNAP)).toEqual(at(1.5, -0.075))
+    expect(snapInHouse(at(1.6, -0.09), rectangle(), 'ground', SNAP)).toEqual(at(1.5, 0))
   })
 
   it('a wall with no outside (an open U bounds no room) offers no face at all', () => {
@@ -90,5 +91,26 @@ describe("roof points catch a wall's centre line along its whole run (SPEC roof 
     expect(front).toBeDefined()
     expect(outsideSide(doc, front!)).not.toBeNull()
     expect(snapInHouse(at(-2, 3.1), doc, 'ground', { radius: 0.3, y: 0 }).z).toBeCloseTo(3.075, 9)
+  })
+})
+
+describe('v42 S3: a roof upstairs catches the walls of the level below', () => {
+  const upstairs = () => {
+    const doc = rectangle()
+    doc.levels.push({ id: 'up', height: 3 })
+    return doc
+  }
+
+  it('their outer faces from outside, once the line is out of reach', () => {
+    expect(snapInHouse(at(1.6, -0.12), upstairs(), 'up', SNAP)).toEqual(at(1.5, -0.075))
+  })
+
+  it('their curves before the grid', () => {
+    const doc = upstairs()
+    doc.walls.south.bulge = -1
+    // The south wall bows out to z = 1 at its middle... on the grid's side the curve takes the point.
+    const p = snapInHouse(at(2.3, 0.93), doc, 'up', { radius: 0.01, y: 0 })
+    // On the circle through the arc: chord 4, height 1, so radius 2.5, centre (2, -1.5).
+    expect(Math.hypot(p.x - 2, p.z + 1.5)).toBeCloseTo(2.5, 6)
   })
 })

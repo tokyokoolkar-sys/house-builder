@@ -149,8 +149,10 @@ describe('the hole of a shaped opening', () => {
   })
 
   it('draws the same pieces as before v16 for houses with rect openings only', () => {
-    // The fingerprint of the v15 wallBoxes and wallPrisms on the reference houses, taken before this change.
-    expect(wallFingerprint()).toBe('7289475')
+    // The fingerprint of the v15 wallBoxes and wallPrisms on the reference houses, taken before this change. v42 (SPEC
+    // v42 rule F6) changed it on purpose: free ends reach half a wall past their points ('7289475' before; it is the
+    // same with that one rule turned off).
+    expect(wallFingerprint()).toBe('ffeb957d')
   })
 })
 
@@ -160,7 +162,9 @@ function wallFingerprint(): string {
   const feed = (text: string) => {
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0
   }
-  const round = (_: string, v: unknown) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)
+  // v42 phase 4 (SPEC v42 P2) only names the faces at the wall's ends and top: read as before (chalk), the pieces are the same.
+  const round = (key: string, v: unknown) =>
+    typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : key === 'face' && v === 'end' ? 'chalk' : key === 'topFace' && v === 'top' ? undefined : v
   for (const [name, doc] of Object.entries(referenceHouses()) as [string, HouseDoc][]) {
     // The v16 house holds shaped openings on purpose; v17 to v19, v21, v21-lights, v23-street and optical-glass came after it. The houses before v16 must not change.
     if (name === 'v16' || name === 'v17' || name === 'v18' || name === 'v19' || name === 'v21' || name === 'v21-lights' || name === 'v23-street' || name === 'optical-glass') continue

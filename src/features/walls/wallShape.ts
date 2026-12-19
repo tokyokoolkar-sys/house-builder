@@ -111,7 +111,7 @@ const isSloped = (box: WallBox) => box.bottomAt !== undefined || box.topAt !== u
 export type EndExtensions = [atA: number, atB: number]
 
 /** the 1 mm of SPEC v16 rule 9 */
-const ON_END = 0.001
+export const ON_END = 0.001
 
 /**
  * A span edge within 1 mm of a wall end, on the end itself (SPEC v16 rule 9): a turn or a mirror rounds the wall's
@@ -307,6 +307,26 @@ export function wallEnds(walls: readonly Wall[]): Map<Id, EndExtensions> {
 export function faceFinishes(finish: Record<Side, WallFinish>): WallFinish[] {
   const end = DEFAULT_FINISH.wall()
   return [end, end, end, end, finish.right, finish.left]
+}
+
+/** v42 (SPEC v42 P1): what a wall's ends and its top wear, on a piece of it ending at `top` metres. */
+export interface WallSkin {
+  ends: (top: number) => WallFinish
+  top: (top: number) => WallFinish
+}
+
+/** v42 (SPEC v42 P1): its own paint on its ends and top; unpainted, what its `outside` face wears at that height. */
+export const wallSkin = (wall: Wall, outside: Side): WallSkin => ({
+  ends: (top) => wall.ends ?? finishesAt(wall, top)[outside],
+  top: (top) => wall.top ?? finishesAt(wall, top)[outside],
+})
+
+/**
+ * v42 (SPEC v42 P2): which faces of a box (see wallBoxes) are the wall's ends and top: its -x face where it starts at
+ * the a end (its reach past it included), its +x face where it stops at the b end, its +y face where it reaches the top drawn.
+ */
+export function boxSkin(box: WallBox, length: number, [atA, atB]: EndExtensions, cutHeight: number): { minus: boolean; plus: boolean; top: boolean } {
+  return { minus: box.from <= -atA + TOLERANCE, plus: box.to >= length + atB - TOLERANCE, top: box.top >= cutHeight - TOLERANCE }
 }
 
 /** The boxes of one wall as it stands right now. */

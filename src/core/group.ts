@@ -271,6 +271,24 @@ function placeRoof(roof: RoofShape, placement: Placement): RoofShape {
   return faced > 0 ? placed : { ...placed, pitchDeg: roof.pitchDegB, pitchDegB: roof.pitchDeg }
 }
 
+/**
+ * v42 (SPEC v42 R6): a placed railing's link to an edge goes with its part when the part is placed with it (its new id,
+ * its edge renumbered by a mirror as the part's overhangs are); placed without its part, a copy lets go of the edge.
+ * The commit then keeps the link only where the railing lies on that edge (followEdges).
+ */
+function withLink(railing: Railing, clip: Clip, placement: Placement, newId: (kind: RepeatMember['kind'], id: Id) => Id): Railing {
+  const along = railing.along
+  if (!along) return railing
+  const part = along.kind === 'floor' ? clip.floors.find((f) => f.id === along.id) : clip.roofs.find((r) => r.id === along.id)
+  if (!part) {
+    const { along: _, ...free } = railing
+    void _
+    return free
+  }
+  const edge = placement.mirror ? mod(-along.edge, part.nodes.length) : along.edge
+  return { ...railing, along: { ...along, id: newId(along.kind, along.id), edge } }
+}
+
 /** v17: a paste or duplicate gives each of its roof's dormers a new id, as the roof gets one; a move keeps them. */
 function withDormerIds(roof: RoofShape, fresh: boolean): RoofShape {
   if (!fresh || !roof.dormers) return roof
@@ -512,11 +530,22 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     add('roofs', (r) => withDormerIds(placeRoof(r, placement), options.freshIds === true)) ??
     add('columns', (c) => ({ ...c, at: placePoint(c.at, placement) })) ??
     // v15: a railing is an open line, so a mirror keeps its order of points (not a closed outline's winding).
-    add('railings', (r) => ({ ...r, nodes: r.nodes.map((p) => placePoint(p, placement)) })) ??
+    add('railings', (r) => withLink({ ...r, nodes: r.nodes.map((p) => placePoint(p, placement)) }, clip, placement, newId)) ??
     add('stairs', (s) => placeStair(s, placement)) ??
     add('furniture', (f) => placedFurniture(f, placement)) ??
     add('rooms', (r) => ({ ...r, at: placePoint(r.at, placement) }))
   if (problem) return { error: problem }
+  // v42 (SPEC v42 R6): a railing left behind keeps its link to a part moved in place; mirrored, that part's edges are
+  // renumbered as its overhangs are, so the link goes with its edge.
+  if (placement.mirror && !options.freshIds) {
+    const mirrored = new Set([...clip.floors.map((f) => `floor:${f.id}`), ...clip.roofs.map((r) => `roof:${r.id}`)])
+    for (const railing of Object.values(next.railings)) {
+      const along = railing.along
+      if (!along || !mirrored.has(`${along.kind}:${along.id}`) || (clip.railings ?? []).some((r) => r.id === railing.id)) continue
+      const part = along.kind === 'floor' ? next.floors[along.id] : next.roofs[along.id]
+      if (part) railing.along = { ...along, edge: mod(-along.edge, part.nodes.length) }
+    }
+  }
   selected.push(...shapes)
   placeRepeats(next, clip, placement, options, { wallPieces, fresh })
   // Pasted repeats count towards the house's copies too: past the cap, the paste is refused rather than drawn short.

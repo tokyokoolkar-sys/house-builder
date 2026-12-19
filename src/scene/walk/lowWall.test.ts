@@ -12,8 +12,11 @@ function house(low?: number): HouseDoc {
   return doc
 }
 
-/** The blockers standing over the low wall's line (the tall wall reaches back to x = 0, so it is not one). */
-const onLow = (doc: HouseDoc) => meetings(doc).blockers.filter((b) => b.outline.every((p) => Math.abs(p.x - 4) < 0.2))
+/**
+ * The blockers standing over the low wall's line, past the tall wall (which reaches back to x = 0, and whose free end
+ * above the low wall reaches half a wall past x = 4, v42 rule F6: neither is one).
+ */
+const onLow = (doc: HouseDoc) => meetings(doc).blockers.filter((b) => b.outline.every((p) => Math.abs(p.x - 4) < 0.2) && b.maxZ > 0.1)
 
 describe('a low wall in the walk', () => {
   it('blocks up to its top, 1.1, not the level height', () => {
