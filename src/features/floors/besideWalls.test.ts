@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { addWall, at, house, rect } from '../voids/testDocs'
-import { besideStretches, coveredRests, floorWallBodies, wallRests } from './besideWalls'
+import { besideStretches, coveredRests, floorWallBodies, throughWallBodies, wallRests } from './besideWalls'
 import { levelSlabOutlines } from './fit'
 import { slabTriangles } from './slab'
 
@@ -48,6 +48,19 @@ describe('slabTriangles beside wall bodies', () => {
     // Below the floor the side is whole.
     const below = triangles(slab).filter((t) => t.every((p) => Math.abs(p[0] - 4) < 1e-6 && p[1] <= 1e-9))
     expect(below.reduce((sum, [a, b, c]) => sum + Math.abs((b[2] - a[2]) * (c[1] - a[1]) - (c[2] - a[2]) * (b[1] - a[1])) / 2, 0)).toBeCloseTo(4 * 0.2, 6)
+  })
+
+  it('with walls drawn through it, leaves the side out under the floor where one lies along it, and keeps it above', () => {
+    const slab = slabTriangles(square, [], BOTTOM, TOP, [], [along(3.85, 4)])
+    const onFour = (low: boolean) =>
+      triangles(slab)
+        .filter((t) => t.every((p) => Math.abs(p[0] - 4) < 1e-6 && (low ? p[1] <= 1e-9 : p[1] >= -1e-9)))
+        .reduce((sum, [a, b, c]) => sum + Math.abs((b[2] - a[2]) * (c[1] - a[1]) - (c[2] - a[2]) * (b[1] - a[1])) / 2, 0)
+    expect(onFour(true)).toBeCloseTo(0, 6)
+    expect(onFour(false)).toBeCloseTo(4 * TOP, 6)
+    expect(slab.open).toBe(true)
+    // Both together: nothing of that side is left.
+    expect(areaOnX(slabTriangles(square, [], BOTTOM, TOP, [along(3.85, 4)], [along(3.85, 4)]), 4)).toBeCloseTo(0, 6)
   })
 
   it('counts a face up to a millimetre off the side, and no farther', () => {
@@ -169,6 +182,19 @@ describe('a wall’s rest', () => {
     expect(wallRests(doc).has('out')).toBe(false)
   })
 
+  it('gives way on a split level to the lower walls still standing at its height (throughWallBodies)', () => {
+    const doc = house()
+    // l1 at 1.5 m: the ground's 3 m walls pass through its slab (1.3 to 1.5).
+    doc.levels[1] = { ...doc.levels[1], base: 1.5 }
+    expect(throughWallBodies(doc, 'l1').length).toBeGreaterThanOrEqual(4)
+    addWall(doc, 'part', 'l1', at(2, 1), at(4, 1))
+    // Its stretch past the room's east wall (x 3.075 to 4.075) is the only part left: over the ground wall it is filled.
+    const xs = wallRests(doc).get('part')!.flat(2).map((p) => p.x)
+    expect(Math.min(...xs)).toBeCloseTo(3.075, 6)
+    // On an ordinary level the walls below stop under the slab.
+    expect(throughWallBodies(house(), 'l1')).toEqual([])
+  })
+
   it('is not filled by a glass floor (glass joins only glass)', () => {
     const doc = house()
     addWall(doc, 'out', 'l1', at(4, 0), at(6, 0))
@@ -223,5 +249,55 @@ describe('solid railings standing on the floor', () => {
       change(doc)
       expect(along(doc)).toEqual([])
     }
+  })
+})
+
+describe('rests on a terrace (a flat roof of the level below)', () => {
+  const onTerrace = (extra: Record<string, unknown>) => {
+    const doc = house()
+    const nodes = rect(3, -2, 7, 2)
+    doc.roofs.t = {
+      id: 't',
+      levelId: 'ground',
+      nodes,
+      bulges: nodes.map(() => 0),
+      style: 'flat',
+      pitchDeg: 30,
+      pitchDegB: 30,
+      ridgeAlongFirstEdge: true,
+      overhangs: nodes.map(() => 0),
+      baseOffset: 0,
+      slabThickness: 0.2,
+      slopes: { kind: 'membrane', color: 'slate' },
+      ends: { kind: 'paint', color: 'white' },
+      ...extra,
+    } as never
+    addWall(doc, 'out', 'l1', at(4.5, 0), at(6, 0))
+    return doc
+  }
+
+  it('gives way to a terrace filling the strip’s whole height, as thick as the slab or thicker', () => {
+    expect(coveredRests(onTerrace({})).has('out')).toBe(true)
+    expect(coveredRests(onTerrace({ slabThickness: 0.5 })).has('out')).toBe(true)
+  })
+
+  it('stays whole over a thinner terrace, a raised one, a hidden one and a pitched roof', () => {
+    for (const extra of [{ slabThickness: 0.1 }, { baseOffset: 0.1 }, { hidden: true }, { style: 'gable' }]) expect(wallRests(onTerrace(extra)).has('out')).toBe(false)
+  })
+})
+
+describe('a platform’s side beside the walls, to its top', () => {
+  it('keeps its side along a window whose sill is lower than its top, and beside a lower railing', () => {
+    const doc = house()
+    doc.openings.w = { id: 'w', wallId: 'l1-1', offset: 2, flip: false, frame: { kind: 'painted', color: '#f6f1e7' }, leaf: { kind: 'wood', color: '#b98a5e' }, ...structuredClone(OPENING_PRESETS.door), sill: 0.3, height: 1.2 }
+    doc.railings.r = { id: 'r', levelId: 'l1', nodes: [at(-2, 0), at(2, 0)], kind: 'solid', height: 0.4, finish: { kind: 'paint', color: 'white' } } as never
+    // l1-1 runs along x = 3 from z = -2 to 2; the window is 0.9 wide about z = 0.
+    const along = (height: number) => besideStretches(floorWallBodies(doc, 'l1', height), at(2.925, -2), at(2.925, 2))
+    const open = (stretches: [number, number][]) => 1 - stretches.reduce((sum, [s, t]) => sum + t - s, 0)
+    expect(open(along(0.05))).toBeCloseTo(0, 6)
+    expect(open(along(0.45)) * 4).toBeCloseTo(0.9, 6)
+    const railing = (height: number) => besideStretches(floorWallBodies(doc, 'l1', height), at(-2, 0.075), at(2, 0.075))
+    expect(railing(0.3).length).toBeGreaterThan(0)
+    expect(railing(0.45)).toEqual([])
   })
 })

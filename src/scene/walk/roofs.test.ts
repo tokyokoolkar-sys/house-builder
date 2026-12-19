@@ -74,10 +74,10 @@ describe('the walker and roofs (v15: flat roofs are walked on, pitched ones stop
     // A new doc, as every commit makes: the walk world is kept per doc.
     const railed: HouseDoc = { ...doc, railings: { parapet: parapets[0] } }
     const end = walk(railed, upstairs(railed), 8)
-    // v42 (R2): the parapet's outer face is flush with the deck's rim (past the wall's face by the roof's 4 mm), its
-    // body PARAPET_THICKNESS deep inside it.
+    // v42 (R2): the parapet's outer face is flush with the deck's rim, its body PARAPET_THICKNESS deep inside it. v43
+    // (J3): the rim is the wall's face, no longer 4 mm past it.
     const rim = Math.max(...flatRoofOutline(railed, railed.roofs.deck).map((p) => p.x))
-    expect(rim).toBeCloseTo(4.079, 9)
+    expect(rim).toBeCloseTo(4.075, 9)
     expect(end.position.x).toBeCloseTo(rim - PARAPET_THICKNESS - WALKER_RADIUS, 3)
     expect(end.position.y).toBeCloseTo(levelBase(doc, 'up') + STEP_UP, 9)
   })

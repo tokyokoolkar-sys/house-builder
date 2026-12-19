@@ -727,10 +727,12 @@ export const isPitched = (style: RoofStyle): boolean => style !== 'flat'
 /**
  * A flat roof on a level with another level above is that level's terrace: it sits on the wall tops
  * like the slab of the level above, [base, base + thickness], and its edge reaches this far past
- * the outer wall face. Flush, it would lie in the plane of the wall below; at the upper slab's
- * SLAB_PROUD it would lie in the slab's.
+ * the outer wall face. v43 (SPEC v43 J3): none. The slab beside it now reaches the face exactly, so the
+ * terrace's edge lies flush with it and with the wall below, one face where it was a 4 mm step; the walls
+ * standing on it give way to it as they do to a slab (wallRests). RoofMeshes and flatRoofOutline both
+ * read it, so they keep one rule.
  */
-export const HUNG_ROOF_PROUD = 0.004
+export const HUNG_ROOF_PROUD = 0
 
 /**
  * A roof's geometry on the level whose top is `top`; left out, the ground floor's wall top. Every roof's

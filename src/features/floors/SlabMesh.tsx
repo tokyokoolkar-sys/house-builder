@@ -7,7 +7,7 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import type { FloorFinish, Id, Vec2, WallFinish } from '../../core/types'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutGeometry } from '../shapes/cut/useCut'
-import { useFloorWallBodies, useOpenSlabGeometry, useSlabGeometry } from './floorGeometry'
+import { useFloorWallBodies, useOpenSlabGeometry, useSlabGeometry, useThroughWallBodies } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, slabEdgeFor } from './materials'
 
 type SlabMeshProps = Omit<ThreeElements['mesh'], 'geometry' | 'material'> & {
@@ -38,7 +38,8 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, 
   // v43 (SPEC v43 J3): as drawn, open where its sides give way to the walls on the floor; cut shapes carve the closed one.
   // Glass joins only glass (Q7): a glass slab keeps its sides, as the walls' rests keep theirs over it.
   const bodies = useFloorWallBodies(glass ? undefined : levelId)
-  const open = useOpenSlabGeometry(outline, holes, bodies, top, bottom)
+  const through = useThroughWallBodies(glass ? undefined : levelId)
+  const open = useOpenSlabGeometry(outline, holes, bodies, top, bottom, through)
   // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
   const laid = useMemo(() => uprightFaceUVs(geometry, EDGE), [geometry])
   const laidOpen = useMemo(() => (open ? uprightFaceUVs(open, EDGE) : laid), [open, laid])

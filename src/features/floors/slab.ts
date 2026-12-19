@@ -567,15 +567,16 @@ export interface SlabTriangles {
   uvs: Float32Array
   /** corner ranges: [0] the top, which takes the floor material; [1] the edge and underside, chalk */
   groups: [{ start: number; count: number }, { start: number; count: number }]
-  /** v43: some side was left out beside a wall (slabTriangles' `beside`), so the solid is open there */
+  /** v43: some side was left out beside a wall (slabTriangles' `beside` or `through`), so the solid is open there */
   open: boolean
 }
 
 /**
  * The closed solid, or solids, between heights `bottom` and `top`: the outline minus the holes. v43 (SPEC v43 J3): with
  * `beside` (the plan of the walls standing on the level's floor, floorWallBodies), a side is left out above the level's
- * floor (y = 0) wherever it lies in one of them or along its face (besideStretches): that wall's face is there. The
- * solid is then open there; a side none of them touches is drawn as before.
+ * floor (y = 0) wherever it lies in one of them or along its face (besideStretches): that wall's face is there. With
+ * `through` (the walls of the levels below drawn through the slab's thickness, throughWallBodies), likewise under the
+ * floor. The solid is then open there; a side none of them touches is drawn as before.
  */
 export function slabTriangles(
   outline: readonly Vec2[],
@@ -583,6 +584,7 @@ export function slabTriangles(
   bottom: number,
   top: number,
   beside: readonly (readonly Vec2[])[] = [],
+  through: readonly (readonly Vec2[])[] = [],
 ): SlabTriangles {
   const corners: number[] = []
   const corner = (p: Vec2, y: number) => corners.push(p.x, y, p.z)
@@ -604,19 +606,21 @@ export function slabTriangles(
   let open = false
   for (const [p, q] of boundary(pieces)) {
     const gone = top > level ? besideStretches(beside, p, q) : []
-    if (!gone.length) {
+    const under = bottom < level ? besideStretches(through, p, q) : []
+    if (!gone.length && !under.length) {
       side(p, q, bottom, top)
       continue
     }
     open = true
-    // Split where a stretch starts or ends, below the floor too, so no piece has a corner inside another's edge.
+    // Split where a stretch starts or ends, on both sides of the floor, so no piece has a corner inside another's edge.
     const at = (t: number): Vec2 => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t })
-    const cuts = [...new Set([0, ...gone.flat().filter((t) => t > 1e-9 && t < 1 - 1e-9), 1])].sort((s, t) => s - t)
+    const cuts = [...new Set([0, ...[...gone, ...under].flat().filter((t) => t > 1e-9 && t < 1 - 1e-9), 1])].sort((s, t) => s - t)
+    const within = (stretches: [number, number][], t: number) => stretches.some(([s, u]) => s <= t && t <= u)
     for (let k = 1; k < cuts.length; k++) {
       const [from, to] = [at(cuts[k - 1]), at(cuts[k])]
       const middle = (cuts[k - 1] + cuts[k]) / 2
-      if (bottom < level) side(from, to, bottom, level)
-      if (!gone.some(([s, t]) => s <= middle && middle <= t)) side(from, to, level, top)
+      if (bottom < level && !within(under, middle)) side(from, to, bottom, level)
+      if (top > level && !within(gone, middle)) side(from, to, level, top)
     }
   }
 

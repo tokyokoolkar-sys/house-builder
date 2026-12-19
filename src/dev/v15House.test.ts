@@ -45,11 +45,11 @@ describe('the v15 reference house', () => {
     const floor = levelBase(doc, doc.levels[1].id)
     let s = { position: { x: 6, y: floor, z: 2 }, yaw: Math.atan2(0, -1), pitch: 0, falling: 0 }
     for (let i = 0; i < 6 * 60; i++) s = walkStep(world, s, { ...still, forward: true }, 1 / 60)
-    // v42 (R2): the parapet's outer face is flush with the deck's free rim (4 mm past its drawn edge at z = 8), its body
-    // PARAPET_THICKNESS deep inside it; it used to stand centred on z = 8, 7 cm past the rim.
+    // v42 (R2): the parapet's outer face is flush with the deck's free rim, its body PARAPET_THICKNESS deep inside it; it
+    // used to stand centred on z = 8, 7 cm past the rim. v43 (J3): the rim is the drawn edge itself, no longer 4 mm past.
     const deck = Object.values(doc.roofs).find((r) => r.style === 'flat' && Math.max(...r.nodes.map((p) => p.z)) === 8)!
     const rim = Math.max(...flatRoofOutline(doc, deck).map((p) => p.z))
-    expect(rim).toBeCloseTo(8.004, 9)
+    expect(rim).toBeCloseTo(8, 9)
     expect(s.position.z).toBeCloseTo(rim - PARAPET_THICKNESS - WALKER_RADIUS, 3)
     expect(s.position.y).toBeCloseTo(floor, 6)
   })

@@ -131,7 +131,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it. v43 (SPEC
           v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. */}
       {base > 0 && bottom === 0 && bands.length > 0 && rest !== '' && rest !== '[]' && (
-        <RestPieces pieces={rest} raycast={active || picking ? Mesh.prototype.raycast : noRaycast} />
+        <RestPieces pieces={rest} floor={base} raycast={active || picking ? Mesh.prototype.raycast : noRaycast} />
       )}
       {base > 0 && bottom === 0 && bands.length > 0 && rest === '' && (
         <group position-y={-SLAB_THICKNESS}>

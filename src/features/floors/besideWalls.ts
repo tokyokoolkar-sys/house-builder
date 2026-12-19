@@ -3,23 +3,25 @@
 import { SLAB_THICKNESS } from '../../core/constants'
 import polygonClipping, { type Polygon } from 'polygon-clipping'
 import { pointInPolygon, signedArea } from '../../core/geometry'
-import { bottomOf, levelBase, levelIndex } from '../../core/levels'
+import { bottomOf, levelBase, levelIndex, levelTop } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import type { FloorFinish, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
 import { openCornerEnds } from '../openings/corner'
 import { solidOutlines } from '../railings/railingBody'
-import { wallPrisms } from '../walls/footprint'
+import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
+import { flatRoofOutline } from '../roofs/surface'
+import { wallPrisms, type Prism } from '../walls/footprint'
 import { wallBands, type Band } from '../walls/joins'
 import { roomsFor } from '../walls/useRooms'
 import { levelSlabOutlines } from './fit'
 import { drawnOutline } from './flush'
-import { slabHoles, stairHoles, tallInto } from './slab'
+import { slabHoles, stairHoles } from './slab'
 
 /** how far a wall's face may lie off a slab's side and still be in it */
 export const BESIDE_TOUCH = 0.001
-/** how high above the floor the walls are read: past the highest top a floor's side reaches there (a patch's) */
+/** how high above the floor the walls are read for a slab: past the highest top its side reaches there (a patch's) */
 const STRIP = 0.05
 
 interface Standing {
@@ -45,34 +47,39 @@ function standing(view: HouseDoc, levelId: Id): Standing[] {
   return found
 }
 
-const bodiesOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
+const bodiesOf = new WeakMap<HouseDoc, Map<string, Vec2[][]>>()
 
 /**
- * The plan of every piece of the walls drawn on this level's floor, from the floor up, as they are drawn there: each a
- * convex ring, a door or a corner window leaving its stretch open. With them the solid railings standing on the floor,
- * each run's body (SPEC v43 J3, Q5: solid railings fuse; bars, screens and glass stop at the face). Hidden ones draw
- * nothing, so are left out.
+ * The plan of every piece of the walls drawn on this level's floor that is solid from the floor up to `height`, as
+ * drawn there: each a convex ring, a door, a window whose sill is lower or a corner window leaving its stretch open,
+ * a wall lower than that left out. With them the solid railings standing on the floor and as high, each run's body
+ * (SPEC v43 J3, Q5: solid railings fuse; bars, screens and glass stop at the face). Hidden ones draw nothing, so are
+ * left out. `height`: what the side giving way to them reaches, a slab's (the default) or a platform's top.
  */
-export function floorWallBodies(doc: HouseDoc, levelId: Id): Vec2[][] {
+export function floorWallBodies(doc: HouseDoc, levelId: Id, height = STRIP): Vec2[][] {
   const view = houseView(doc)
   let levels = bodiesOf.get(view)
   if (!levels) bodiesOf.set(view, (levels = new Map()))
-  let found = levels.get(levelId)
+  const key = `${levelId}|${height}`
+  let found = levels.get(key)
   if (!found) {
     const openings = Object.values(view.openings)
     const open = openCornerEnds(view)
+    const solid = (prism: Prism) =>
+      prism.corners.every((corner) => (corner.bottom ?? prism.bottom) <= 1e-9 && (corner.top ?? prism.top) >= height - 1e-9)
     found = standing(view, levelId)
       .filter(({ wall }) => !isHidden(view, 'wall', wall))
       .flatMap(({ wall, band }) =>
-        wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), Math.min(STRIP, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
-          .filter((prism) => prism.bottom <= 1e-9)
+        wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
+          .filter(solid)
           .map((prism) => prism.corners.map(({ x, z }) => ({ x, z }))),
       )
     for (const railing of Object.values(view.railings)) {
-      if (railing.levelId !== levelId || railing.kind !== 'solid' || (railing.base ?? 0) !== 0 || isHidden(view, 'railing', railing)) continue
+      if (railing.levelId !== levelId || railing.kind !== 'solid' || (railing.base ?? 0) !== 0 || railing.height < height - 1e-9) continue
+      if (isHidden(view, 'railing', railing)) continue
       for (const ring of solidOutlines(view, railing)) found.push(...convex(ring))
     }
-    levels.set(levelId, found)
+    levels.set(key, found)
   }
   return found
 }
@@ -93,14 +100,15 @@ function convex(ring: readonly Vec2[]): Vec2[][] {
   ]
 }
 
-const keysOf = new WeakMap<HouseDoc, Map<Id, string>>()
+const keysOf = new WeakMap<HouseDoc, Map<string, string>>()
 
 /** floorWallBodies as text, the same text while they are the same (for a hook's selector). */
-export function floorWallBodiesKey(doc: HouseDoc, levelId: Id): string {
+export function floorWallBodiesKey(doc: HouseDoc, levelId: Id, height = STRIP): string {
   let levels = keysOf.get(doc)
   if (!levels) keysOf.set(doc, (levels = new Map()))
-  let key = levels.get(levelId)
-  if (key === undefined) levels.set(levelId, (key = JSON.stringify(floorWallBodies(doc, levelId))))
+  const at = `${levelId}|${height}`
+  let key = levels.get(at)
+  if (key === undefined) levels.set(at, (key = JSON.stringify(floorWallBodies(doc, levelId, height))))
   return key
 }
 
@@ -170,7 +178,9 @@ const restsOf = new WeakMap<HouseDoc, Map<Id, RestLeft>>()
 /**
  * The walls of the upper levels whose rest gives way, in whole or in part, to what fills its strip: the level's slabs,
  * the rooms' (where no void or stair opens them) and the floors drawn flat on the level (where no stair opens them),
- * and the walls rising through the level, which the slabs stop in. Per wall, what of its rest is still drawn (none
+ * the walls of the levels below drawn through the strip (throughWallBodies: the walls rising through the level,
+ * which the slabs stop in, and a split level's lower walls), and the flat roofs of the level below that fill the
+ * strip's whole height (a terrace as thick as the slab or thicker). Per wall, what of its rest is still drawn (none
  * when all of it stands on them); a wall standing on none of them is not in it and keeps its whole rest. Glass joins
  * only glass (SPEC v43 Q7): a glass slab fills nothing.
  */
@@ -189,7 +199,7 @@ export function wallRests(doc: HouseDoc): Map<Id, RestLeft> {
       .filter((floor) => floor.levelId === level.id && floor.height === 0 && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && !isGlass(floor.finish))
       .map((floor) => drawnOutline(view, floor))
     const stairs = stairHoles(view, level.id)
-    const tall = tallPieces(view, level.id)
+    const tall = [...throughWallBodies(view, level.id), ...terraces(view, level.id)]
     const on = (p: Vec2) =>
       (outlines.some((o) => pointInPolygon(p, o)) && !holes.some((h) => pointInPolygon(p, h))) ||
       (drawn.some((o) => pointInPolygon(p, o)) && !stairs.some((h) => pointInPolygon(p, h))) ||
@@ -262,19 +272,65 @@ function minus(rings: readonly (readonly Vec2[])[], holes: readonly (readonly Ve
   }
 }
 
-/** The plan of the pieces of the walls rising through this level where they pass its slabs' thickness. */
-function tallPieces(view: HouseDoc, levelId: Id): Vec2[][] {
-  const walls = tallInto(view, levelId)
-  if (!walls.length) return []
-  const bands = wallBands(view, levelId)
+/** The outlines of the flat roofs of the level below this one that fill its slabs' thickness from bottom to top. */
+function terraces(view: HouseDoc, levelId: Id): Vec2[][] {
+  const below = view.levels[levelIndex(view, levelId) - 1]
+  if (!below) return []
   const floor = levelBase(view, levelId)
-  return walls.flatMap((wall) => {
-    // The middle of the slabs' thickness, from the wall's own bottom.
-    const middle = floor - SLAB_THICKNESS / 2 - (levelBase(view, wall.levelId) + bottomOf(wall))
-    const band = bands.get(wall.id)?.find((b) => b.bottom <= middle && middle <= b.top)
-    if (!band) return []
-    return wallPrisms(wall, [], band.top, band.ends, band.bottom).map((prism) => prism.corners)
-  })
+  return Object.values(view.roofs)
+    .filter((roof) => {
+      if (roof.levelId !== below.id || drawnStyle(roof) !== 'flat' || isHidden(view, 'roof', roof)) return false
+      const bottom = levelTop(view, below.id) + (roof.baseOffset ?? 0)
+      return bottom <= floor - SLAB_THICKNESS + 1e-6 && bottom + (roof.slabThickness ?? FLAT_THICKNESS) >= floor - 1e-6
+    })
+    .map((roof) => flatRoofOutline(view, roof))
+}
+
+const throughOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
+
+/**
+ * The plan of every piece of the walls of the levels below drawn through this level's slabs' whole thickness (under
+ * its floor): the walls rising through it, and on a split level the lower walls still standing at its height. Each a
+ * convex ring; an opening there leaves its stretch out, a hidden wall draws nothing. The slabs' sides give way to them
+ * below the floor and the walls' rests over them, as above the floor to the walls standing on it (floorWallBodies).
+ */
+export function throughWallBodies(doc: HouseDoc, levelId: Id): Vec2[][] {
+  const view = houseView(doc)
+  let levels = throughOf.get(view)
+  if (!levels) throughOf.set(view, (levels = new Map()))
+  let found = levels.get(levelId)
+  if (found) return found
+  found = []
+  const index = levelIndex(view, levelId)
+  if (index >= 1) {
+    const bands = wallBands(view, levelId)
+    const floor = levelBase(view, levelId)
+    const openings = Object.values(view.openings)
+    for (const wall of Object.values(view.walls)) {
+      if (levelIndex(view, wall.levelId) >= index || isHidden(view, 'wall', wall)) continue
+      // The slabs' thickness, from the wall's own bottom.
+      const low = floor - SLAB_THICKNESS - (levelBase(view, wall.levelId) + bottomOf(wall))
+      const band = bands.get(wall.id)?.find((b) => b.bottom <= low + SLAB_THICKNESS / 2 && low + SLAB_THICKNESS / 2 <= b.top)
+      if (!band || band.bottom > low + 1e-9 || band.top < low + SLAB_THICKNESS - 1e-9) continue
+      const solid = (prism: Prism) => prism.corners.every((c) => (c.bottom ?? prism.bottom) <= low + 1e-9 && (c.top ?? prism.top) >= low + SLAB_THICKNESS - 1e-9)
+      for (const prism of wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom)) {
+        if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
+      }
+    }
+  }
+  levels.set(levelId, found)
+  return found
+}
+
+const throughKeysOf = new WeakMap<HouseDoc, Map<Id, string>>()
+
+/** throughWallBodies as text, the same text while they are the same (for a hook's selector). */
+export function throughWallBodiesKey(doc: HouseDoc, levelId: Id): string {
+  let levels = throughKeysOf.get(doc)
+  if (!levels) throughKeysOf.set(doc, (levels = new Map()))
+  let key = levels.get(levelId)
+  if (key === undefined) levels.set(levelId, (key = JSON.stringify(throughWallBodies(doc, levelId))))
+  return key
 }
 
 /** Points just inside a convex ring, along every edge (its corners included) and at its middle. */

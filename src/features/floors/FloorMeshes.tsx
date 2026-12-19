@@ -110,7 +110,7 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
  */
 function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface; base: number }) {
   // v43 (SPEC v43 J3): its sides give way to the faces of the walls standing on the level's floor beside it.
-  const beside = useFloorWallBodies(floor.levelId)
+  const beside = useFloorWallBodies(floor.levelId, top)
   const built = usePlatformSides(nodes, top, beside)
   // The sides come without texture coordinates: lay the pattern along each of them, in metres.
   const sides = useMemo(() => uprightFaceUVs(built), [built])
