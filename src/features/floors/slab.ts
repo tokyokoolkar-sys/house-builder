@@ -27,8 +27,10 @@ const MITRE_FLOOR = 0.1
 
 /** above this (a cosine, 45°), edges moved by different amounts meet in a square step, not a mitre */
 const STEP_BELOW = Math.SQRT1_2
-/** v43: at a corner sharper than 135° (below -STEP_BELOW), edges moved by different amounts whose lines meet farther off
- * than this many times the larger move meet in a square end instead */
+/** v43: a corner drawn at 45° reads as one wherever it lies (its cosine computed a hair over STEP_BELOW is still 45°) */
+const AT_45 = 1e-9
+/** v43: at a point (a corner sharper than 135°, below -STEP_BELOW) whose moved edges' lines meet farther off than this
+ * many times the larger move, or never, `grow` asked to square points ends square there */
 const MITRE_LIMIT = 8
 
 /**
@@ -38,7 +40,7 @@ const MITRE_LIMIT = 8
  * the corner becomes a square step between the two instead; at a corner that all but doubles back (a point), a
  * square end.
  */
-export function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
+export function grow(ring: readonly Vec2[], push: (i: number) => number, squarePoints = false): Vec2[] {
   const way = Math.sign(signedArea(ring))
   const normals = ring.map((p, i) => {
     const q = ring[(i + 1) % ring.length]
@@ -55,10 +57,11 @@ export function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[]
       { x: p.x + n1.x * d1, z: p.z + n1.z * d1 },
       { x: p.x + n2.x * d2, z: p.z + n2.z * d2 },
     ]
-    if (differ && c > STEP_BELOW) return square
-    // v43 (SPEC v43 rule W3): a point (a corner sharper than 135°) squares off where the moved edges' lines meet farther
-    // off than MITRE_LIMIT times the larger move, or never, instead of leaving them slanting to it.
-    const point = c < -STEP_BELOW
+    if (differ && c > STEP_BELOW + AT_45) return square
+    // v43 (SPEC v43 rule W3): asked to (a floor reaching over the walls below), a point (a corner sharper than 135°) both
+    // of whose edges move out squares off where their lines meet farther off than MITRE_LIMIT times the larger move, or
+    // never, instead of leaving them slanting to it. Moved in, the lines of a point cross: it stays a point.
+    const point = squarePoints && c < -STEP_BELOW && d1 >= 0 && d2 >= 0
     if (!differ || 1 - c * c < SAME) {
       const d = (d1 + d2) / 2
       if (point && (differ || (Math.abs(d) >= SAME && 1 + c < 2 / MITRE_LIMIT ** 2))) return square
@@ -237,7 +240,7 @@ export function grownAlong(polygon: readonly Vec2[], walls: readonly Wall[], end
   })
   if (!own.some((r) => r > 0)) return [...polygon]
   const reach = evenRuns(normals, own)
-  return simpleRing(grow(ring, (i) => reach[i]))
+  return simpleRing(grow(ring, (i) => reach[i], true))
 }
 
 /**
@@ -250,7 +253,7 @@ function evenRuns(normals: readonly Vec2[], reach: readonly number[]): number[] 
   // A real corner where edge i starts.
   const corner = normals.map((n, i) => {
     const before = normals[(i + count - 1) % count]
-    return before.x * n.x + before.z * n.z <= STEP_BELOW
+    return before.x * n.x + before.z * n.z <= STEP_BELOW + AT_45
   })
   const first = corner.indexOf(true)
   if (first < 0) return reach.map(() => Math.max(...reach))
@@ -272,15 +275,48 @@ function evenRuns(normals: readonly Vec2[], reach: readonly number[]): number[] 
 
 /**
  * v43 (SPEC v43 rule W3): the ring without the loops a hollow curve tighter than its reach folds into it: its largest
- * piece once the crossings are untied. The ring itself when nothing crosses.
+ * piece once the crossings are untied. The ring itself when nothing crosses, and when untying it would close a hole
+ * (a slot drawn into the floor whose sides moved into each other): one ring cannot keep the hole open, so it stays as
+ * it was moved, which still leaves the pocket uncovered.
  */
 function simpleRing(ring: Vec2[]): Vec2[] {
   if (isSimplePolygon(ring)) return ring
   const pieces = polygonClipping.union([ring.map((p) => [p.x, p.z] as [number, number])])
-  const outer = pieces.map((piece) => piece[0].slice(0, -1).map(([x, z]) => ({ x, z })))
-  if (!outer.length) return ring
-  return outer.reduce((a, b) => (Math.abs(signedArea(b)) > Math.abs(signedArea(a)) ? b : a))
+  if (!pieces.length) return ring
+  const largest = pieces.reduce((a, b) => (Math.abs(ringArea(b[0])) > Math.abs(ringArea(a[0])) ? b : a))
+  return largest.length > 1 ? ring : largest[0].slice(0, -1).map(([x, z]) => ({ x, z }))
 }
+
+/**
+ * v43 (SPEC v43 rule W4): the outline grown over the walls below, less what its growth covers of the other floors flat
+ * on its level (`beside`, as drawn on their own points): own ∪ (grown − beside), its largest piece, wound as `grown`.
+ * `grown` itself when it covers none of them, or when the cut would leave a hole.
+ */
+export function clearOfBeside(own: readonly Vec2[], grown: Vec2[], beside: readonly (readonly Vec2[])[]): Vec2[] {
+  const box = boxOf(grown)
+  const hits = beside.filter((ring) => ring.length >= 3 && boxesMeet(box, boxOf(ring)))
+  if (!hits.length) return grown
+  const asPolygon = (ring: readonly Vec2[]): Polygon => [ring.map((p) => [p.x, p.z] as [number, number])]
+  try {
+    const cut = polygonClipping.difference(asPolygon(grown), ...hits.map(asPolygon))
+    const pieces = polygonClipping.union(asPolygon(own), ...cut)
+    if (!pieces.length) return grown
+    const largest = pieces.reduce((a, b) => (Math.abs(ringArea(b[0])) > Math.abs(ringArea(a[0])) ? b : a))
+    if (largest.length > 1 || Math.abs(ringArea(largest[0])) >= Math.abs(signedArea(grown)) - 1e-9) return grown
+    const ring = largest[0].slice(0, -1).map(([x, z]) => ({ x, z }))
+    return Math.sign(signedArea(ring)) === Math.sign(signedArea(grown)) ? ring : ring.reverse()
+  } catch {
+    return grown
+  }
+}
+
+type Box = [minX: number, minZ: number, maxX: number, maxZ: number]
+const boxOf = (ring: readonly Vec2[]): Box =>
+  ring.reduce<Box>((b, p) => [Math.min(b[0], p.x), Math.min(b[1], p.z), Math.max(b[2], p.x), Math.max(b[3], p.z)], [Infinity, Infinity, -Infinity, -Infinity])
+const boxesMeet = (a: Box, b: Box) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
+
+/** A closed polygon-clipping ring's signed area. */
+const ringArea = (ring: readonly [number, number][]) => signedArea(ring.slice(0, -1).map(([x, z]) => ({ x, z })))
 
 /** a wall's top this close to a level's slab underside carries it */
 const CARRIES = 0.01

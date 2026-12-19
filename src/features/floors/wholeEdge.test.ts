@@ -1,8 +1,9 @@
 // v43 (SPEC v43 rules W1-W3): a floor's edge moves out whole to the face of a wall it runs along, and what joins it
 // without a real corner moves out with it, so no step is left where a wall below stops or curves away.
+import polygonClipping from 'polygon-clipping'
 import { describe, expect, it } from 'vitest'
 import { WALL_THICKNESS } from '../../core/constants'
-import { isSimplePolygon } from '../../core/geometry'
+import { isSimplePolygon, pointInPolygon, signedArea } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
 import { jogs } from '../../dev/fitSteps'
 import { docWith, type Ends } from '../walls/testDocs'
@@ -138,7 +139,7 @@ describe('what joins a moved edge without a real corner moves with it (v43 W2)',
 
   it('squares off a point both of whose edges move out, rather than leave them slanting to it', () => {
     const ring = floorOutline({ nodes: [P(4, 0), P(0, 0), P(0, 2)], bulges: [0, 0, 5 - Math.sqrt(20)] })
-    const grown = grow(ring, () => REACH)
+    const grown = grow(ring, () => REACH, true)
     const tip = grown.filter((p) => p.x > 3.99)
     // The curve's last chord turns 0.6° off the line, so its side of the end stands under a millimetre out.
     expect(tip.map((p) => p.x)).toEqual(tip.map(() => expect.closeTo(4, 2)))
@@ -151,5 +152,61 @@ describe('what joins a moved edge without a real corner moves with it (v43 W2)',
     const doc = below({ away: [10, 10, 12, 10] })
     const shape = floor(nodes, bulges)
     expect(bounds(drawnOutline(doc, shape))).toEqual({ x: near([0, 4]), z: near([0, 3]) })
+  })
+})
+
+describe('what whole edges leave alone (v43 W3, W4)', () => {
+  const ringOf = (outline: readonly Vec2[]) => [outline.map((p) => [p.x, p.z] as [number, number])]
+  const overlap = (a: readonly Vec2[], b: readonly Vec2[]) =>
+    polygonClipping.intersection(ringOf(a), ringOf(b)).reduce((sum, polygon) => sum + Math.abs(signedArea(polygon[0].map(([x, z]) => P(x, z)))), 0)
+
+  it('never moves an edge out over another floor at its height (W4)', () => {
+    const doc = below({ s: [0, 0, 2, 0] })
+    const a = { ...floor([P(0, 0), P(8, 0), P(8, 3), P(0, 3)]), id: 'a' }
+    const b = { ...floor([P(4, -3), P(8, -3), P(8, 0), P(4, 0)]), id: 'b' }
+    doc.floors = { a, b }
+    const drawn = drawnOutline(doc, a)
+    expect(overlap(drawn, b.nodes)).toBeLessThan(1e-9)
+    // Where b does not lie, the edge still moves out whole past the wall's end.
+    expect(drawn.filter((p) => p.x < 3.99 && p.z < 0).map((p) => p.z)).toEqual(near(drawn.filter((p) => p.x < 3.99 && p.z < 0).map(() => -REACH)))
+    expect(Math.min(...drawn.filter((p) => p.x < 3.99).map((p) => p.z))).toBeCloseTo(-REACH, 6)
+  })
+
+  it('moves out over a floor on another level, or one raised off the level, as before (W4)', () => {
+    const doc = below({ s: [0, 0, 2, 0] })
+    const a = { ...floor([P(0, 0), P(8, 0), P(8, 3), P(0, 3)]), id: 'a' }
+    const raised = { ...floor([P(4, -3), P(8, -3), P(8, 0), P(4, 0)]), id: 'b', height: 0.6 }
+    doc.floors = { a, b: raised }
+    expect(bounds(drawnOutline(doc, a)).z[0]).toBeCloseTo(-REACH, 6)
+    expect(drawnOutline(doc, a).filter((p) => p.z < -0.01)).toHaveLength(2)
+  })
+
+  it('keeps a slot drawn into a floor open when its sides move out into each other (W3)', () => {
+    // A pocket reached through a 10 cm slot, walls below along both sides of the slot.
+    const doc = below({ w: [1.45, 2.5, 1.45, 3], e: [1.55, 2.5, 1.55, 3] })
+    const keyhole = floor([P(0, 0), P(3, 0), P(3, 3), P(1.55, 3), P(1.55, 2.5), P(1.8, 2.5), P(1.8, 1), P(1.2, 1), P(1.2, 2.5), P(1.45, 2.5), P(1.45, 3), P(0, 3)])
+    expect(pointInPolygon(P(1.5, 1.5), drawnOutline(doc, keyhole))).toBe(false)
+  })
+
+  it('reads a 45° corner as a real corner wherever it is drawn (W2)', () => {
+    for (const leg of [0.15, 0.35, 1.1]) {
+      const doc = below({ s: [0, 0, 4, 0] })
+      const drawn = drawnOutline(doc, floor([P(0, 0), P(4, 0), P(4 + leg, leg), P(4 + leg, 3), P(0, 3)]))
+      // The south edge reaches the wall's face; the east edge, over no wall, stays where it is drawn.
+      expect(Math.min(...drawn.filter((p) => p.x < 3.9).map((p) => p.z))).toBeCloseTo(-REACH, 6)
+      expect(Math.max(...drawn.filter((p) => p.z > leg + 0.2).map((p) => p.x))).toBeCloseTo(4 + leg, 6)
+    }
+  })
+
+  it('leaves room slabs and pits as before: no square end at a sharp point unless asked (W3)', () => {
+    // A 12° point moved out evenly, and a 6.9° one moved in: one point each, the ring simple.
+    const thin = [P(0, 0), P(1, -0.105), P(1, 0.105)]
+    expect(grow(thin, () => 0.002)).toHaveLength(3)
+    const sharp = [P(0, 0), P(10, 0.6), P(10, -0.6)]
+    const inward = grow(sharp, () => -0.073)
+    expect(inward).toHaveLength(3)
+    expect(isSimplePolygon(inward)).toBe(true)
+    const mixed = grow([P(0, 0), P(6, 0), P(6, 0.3)], (i) => [-0.073, 0.077, 0][i])
+    expect(isSimplePolygon(mixed)).toBe(true)
   })
 })

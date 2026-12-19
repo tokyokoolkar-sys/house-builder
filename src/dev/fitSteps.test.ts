@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Vec2 } from '../core/types'
+import type { FloorShape, Vec2 } from '../core/types'
 import { grow } from '../features/floors/slab'
 import { polyline } from '../features/walls/arc'
-import { jogs, outlineSteps } from './fitSteps'
+import { docWith } from '../features/walls/testDocs'
+import { docOutlines, fitSteps, jogs, outlineSteps } from './fitSteps'
 
 const P = (x: number, z: number): Vec2 => ({ x, z })
 
@@ -50,5 +51,23 @@ describe('steps (v43 S1): a jog in a drawn edge', () => {
     const found = outlineSteps('floor:b', stepped, [P(0, 0), P(4, 0), P(4, 3), P(0, 3)])
     expect(found).toHaveLength(1)
     expect(found[0]).toMatchObject({ part: 'floor:b' })
+  })
+})
+
+describe('steps hidden by a floor beside (v43 S1, W4)', () => {
+  it('does not count the jog where a moved edge stops at another floor at its height', () => {
+    // A wall below along part of a's south edge moves it out; b, beside it at the same height, keeps that strip.
+    const doc = docWith({ s: [0, 0, 2, 0] })
+    doc.levels.push({ id: 'l1', height: 3 })
+    const flat = (id: string, nodes: Vec2[]) =>
+      ({ id, levelId: 'l1', nodes, finish: { kind: 'oak', color: '#b98a5e' }, height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } }) as FloorShape
+    doc.floors = {
+      a: flat('a', [{ x: 0, z: 0 }, { x: 8, z: 0 }, { x: 8, z: 3 }, { x: 0, z: 3 }]),
+      b: flat('b', [{ x: 4, z: -3 }, { x: 8, z: -3 }, { x: 8, z: 0 }, { x: 4, z: 0 }]),
+    }
+    // The jog is in a's drawn outline...
+    expect(jogs(docOutlines(doc).find((o) => o.key === 'floor:a')!.drawn)).toHaveLength(1)
+    // ...but b's top covers it: no step.
+    expect(fitSteps(docOutlines(doc))).toEqual([])
   })
 })

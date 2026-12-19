@@ -7,7 +7,7 @@ import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import type { Room } from '../walls/rooms'
 import { holedFloorGeometry } from './ceilingGeometry'
 import { floorCuts, patchSlabs } from './fit'
-import { flushOutline, overlapsRoom, overWallsBelow } from './flush'
+import { besideKey, floorsBeside, flushOutline, overlapsRoom, overWallsBelow } from './flush'
 import { freeAtTop } from '../walls/joins'
 import { restingWalls, SLAB_PROUD, slabHoles, slabTriangles, stairHoles } from './slab'
 import { floorTriangles } from './triangulate'
@@ -71,17 +71,20 @@ function useKeyed<T>(key: string, make: () => T): T {
  * drawn out to the wall's face. The same coordinates and walls give the same array; it is recomputed only when
  * either changes.
  */
-export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false, height = 0, straight?: readonly [Vec2, Vec2][]): Vec2[] {
+export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false, height = 0, straight?: readonly [Vec2, Vec2][], id?: Id): Vec2[] {
   const walls = useHouse((s) => flushKey(s.doc, levelId))
+  // v43 (SPEC v43 rule W4): the floors beside it, which what it grows over the walls below leaves alone.
+  const beside = useHouse((s) => besideKey(s.doc, { id, levelId, height }, nodes))
   // v19: a floor with a curved edge never flushes to its own level's walls (flush `drawnOutline`): its sampled curve is
   // drawn as it is. v42 (F2): either then reaches over the walls below. The walls the key covers are all the result
   // depends on, so the current doc is read when it is made.
   // Raised or not changes what is read (a raised floor never reaches over the walls below), so it is in the key too.
   // v42 (F2b): a curved floor's straight edges (`straight`) take free wall ends' faces; its curves' chords do not.
   const straightKey = curved && straight ? JSON.stringify(straight) : ''
-  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}`, () => {
+  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}#${beside}`, () => {
     const doc = useHouse.getState().doc
-    return overWallsBelow(doc, levelId, height, curved ? [...nodes] : flushOutline(doc, levelId, nodes), curved ? (straight ?? []) : undefined)
+    const own = curved ? [...nodes] : flushOutline(doc, levelId, nodes)
+    return overWallsBelow(doc, levelId, height, own, curved ? (straight ?? []) : undefined, () => floorsBeside(doc, { id, levelId, height }, nodes))
   })
 }
 
