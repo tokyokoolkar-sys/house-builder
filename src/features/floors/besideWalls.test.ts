@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { addWall, at, house, rect } from '../voids/testDocs'
-import { coveredRests, floorWallBodies } from './besideWalls'
+import { coveredRests, floorWallBodies, wallRests } from './besideWalls'
 import { levelSlabOutlines } from './fit'
 import { slabTriangles } from './slab'
 
@@ -114,8 +114,8 @@ describe('the walls standing on a level’s floor', () => {
     expect(above(slabOf(raised)).every((t) => Math.abs(t.x[0] - 3.075) < 1e-6)).toBe(true)
   })
 
-  it('are none on the ground, which has no slab', () => {
-    expect(floorWallBodies(house(), 'ground')).toEqual([])
+  it('are the ground’s walls too, for the platforms there', () => {
+    expect(floorWallBodies(house(), 'ground').length).toBeGreaterThanOrEqual(4)
   })
 })
 
@@ -140,9 +140,60 @@ describe('a wall’s rest', () => {
     expect(coveredRests(doc).has('out')).toBe(true)
   })
 
+  it('gives way inside a wall rising through the level, which the slab stops in, but keeps the corner it fills', () => {
+    const doc = house()
+    // The ground's east wall rises through l1; l1's own walls run into it at their ends. The slab stops 2 mm inside
+    // the tall wall's inner face (x = 2.927); past that, at the corner, only the upper wall's rest fills the strip.
+    delete doc.walls['l1-1']
+    doc.walls['ground-1'].heightTo = 'l1'
+    for (const id of ['l1-0', 'l1-2']) {
+      const left = wallRests(doc).get(id)!
+      expect(left.length).toBeGreaterThan(0)
+      const xs = left.flat(2).map((p) => p.x)
+      expect(Math.min(...xs)).toBeCloseTo(2.927, 6)
+      expect(Math.max(...xs)).toBeCloseTo(3.075, 6)
+    }
+  })
+
+  it('keeps only the stretch of a rest past the slab, cut exactly at the slab’s edge', () => {
+    const doc = house()
+    addWall(doc, 'part', 'l1', at(2, 1), at(4, 1))
+    const left = wallRests(doc).get('part')!
+    const xs = left.flat(2).map((p) => p.x)
+    expect(Math.min(...xs)).toBeCloseTo(3.075, 6)
+    expect(Math.max(...xs)).toBeCloseTo(4.075, 6)
+    const zs = left.flat(2).map((p) => p.z)
+    expect([Math.min(...zs), Math.max(...zs)]).toEqual([expect.closeTo(0.925, 6), expect.closeTo(1.075, 6)])
+    // A wall standing on none of the slabs keeps its whole rest.
+    addWall(doc, 'out', 'l1', at(5, 0), at(7, 0))
+    expect(wallRests(doc).has('out')).toBe(false)
+  })
+
+  it('is not filled by a glass floor (glass joins only glass)', () => {
+    const doc = house()
+    addWall(doc, 'out', 'l1', at(4, 0), at(6, 0))
+    doc.floors.t = { id: 't', levelId: 'l1', nodes: rect(3, -1, 7, 1), height: 0, finish: { kind: 'glass', color: 'clear' } } as never
+    expect(coveredRests(doc).has('out')).toBe(false)
+  })
+
   it('stays where a void opens the slab under the wall', () => {
     const doc = house()
     doc.voids.v = { id: 'v', levelId: 'l1', nodes: rect(-1, -2.5, 1, -1), railing: true, railingFinish: { kind: 'metal', color: '#6e757d' } }
     expect(coveredRests(doc).has('l1-0')).toBe(false)
+  })
+})
+
+describe('a platform beside a wall', () => {
+  it('leaves out its side along the wall’s face, and keeps the rest', async () => {
+    const { platformSides } = await import('./platformGeometry')
+    const nodes = rect(0, 0, 4, 4)
+    const sides = platformSides(nodes, 0.45, 0, false, [[at(3.85, -0.1), at(4, -0.1), at(4, 2), at(3.85, 2)]])
+    const xs: number[][] = []
+    for (let i = 0; i < sides.positions.length; i += 12) xs.push([sides.positions[i], sides.positions[i + 2], sides.positions[i + 3], sides.positions[i + 5]])
+    // On x = 4 only the stretch from z = 2 to 4 is drawn.
+    const onEdge = xs.filter(([x0, , x1]) => Math.abs(x0 - 4) < 1e-6 && Math.abs(x1 - 4) < 1e-6)
+    expect(onEdge.map(([, z0, , z1]) => [Math.min(z0, z1), Math.max(z0, z1)])).toEqual([[expect.closeTo(2, 6), expect.closeTo(4, 6)]])
+    expect(xs).toHaveLength(4)
+    expect(platformSides(nodes, 0.45).positions.length).toBe(4 * 12)
   })
 })

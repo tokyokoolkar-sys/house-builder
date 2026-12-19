@@ -147,6 +147,20 @@ describe('slabTriangles with edges through a corner', () => {
     expect(volume(built)).toBeCloseTo(areaAt(built, TOP, 1) * THICK, 4)
   })
 
+  it('keeps the corners it was given where they were, off the clipper’s millimetre grid (v43 J3)', () => {
+    // A square turned 33°, its corners nowhere near whole millimetres, with a hole: every corner of the outline and
+    // the hole is drawn exactly where it was, so a side along a wall's face stays in that face.
+    const turn = (x: number, z: number) => at(x * Math.cos(0.576) - z * Math.sin(0.576) + 0.0003, x * Math.sin(0.576) + z * Math.cos(0.576) - 0.0004)
+    const outline = [turn(0, 0), turn(4, 0), turn(4, 4), turn(0, 4)]
+    const hole = [turn(1, 1), turn(2, 1), turn(2, 2), turn(1, 2)]
+    const built = slabTriangles(outline, [hole], BOTTOM, TOP)
+    const drawn = triangles(built).flat()
+    for (const p of [...outline, ...hole]) {
+      expect(drawn.some((q) => Math.abs(q[0] - p.x) < 1e-6 && Math.abs(q[2] - p.z) < 1e-6)).toBe(true)
+    }
+    expect(areaAt(built, TOP, 1)).toBeCloseTo(15, 4)
+  })
+
   it('fills round a hole that touches another piece of the cut at a point inside its edge (v43 J3)', () => {
     // The second hole's corner (2, 1) lies on the first's edge x + z = 3, which the cut leaves as the outline's edge.
     // Area from Shapely.

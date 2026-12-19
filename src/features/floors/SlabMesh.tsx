@@ -33,8 +33,11 @@ const EDGE = 1
 /** Measured from its level's floor, so it goes in a group at the level's base. */
 export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, base, levelId, ...mesh }: SlabMeshProps) {
   const geometry = useSlabGeometry(outline, holes, top, bottom)
+  // A glass floor's sides are glass too (SPEC v24 rule 3); it casts and takes no shadow, so the light goes through it.
+  const glass = isGlassFloor(material)
   // v43 (SPEC v43 J3): as drawn, open where its sides give way to the walls on the floor; cut shapes carve the closed one.
-  const bodies = useFloorWallBodies(levelId)
+  // Glass joins only glass (Q7): a glass slab keeps its sides, as the walls' rests keep theirs over it.
+  const bodies = useFloorWallBodies(glass ? undefined : levelId)
   const open = useOpenSlabGeometry(outline, holes, bodies, top, bottom)
   // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
   const laid = useMemo(() => uprightFaceUVs(geometry, EDGE), [geometry])
@@ -44,8 +47,6 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, 
   // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
   const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
   const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE, floor, uncut: laidOpen })
-  // A glass floor's sides are glass too (SPEC v24 rule 3); it casts and takes no shadow, so the light goes through it.
-  const glass = isGlassFloor(material)
   const faces = glass ? [floorMaterial(material), floorMaterial(material)] : [floorMaterial(material), slabEdgeFor(edge)]
   return (
     <mesh

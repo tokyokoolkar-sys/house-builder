@@ -7,6 +7,9 @@ import { AUTO_FLOOR_Y, FLOOR_Y, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from
 import { pointInPolygon, signedArea } from '../../core/geometry'
 import { levelBase } from '../../core/levels'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import { besideStretches } from './besideWalls'
+
+const NO_BODIES: Vec2[][] = []
 
 /** Overlapping platforms of one height are lifted this much per rank, so their tops never share a plane. */
 export const PLATFORM_LIFT_STEP = 0.0005
@@ -46,13 +49,15 @@ export interface SideMesh {
 
 /**
  * One quad per outline edge, from y = 0 (the level floor) up to `top`. Each quad's normal
- * points out of the solid, whichever way the outline winds. The bottom is not drawn.
+ * points out of the solid, whichever way the outline winds. The bottom is not drawn. v43 (SPEC v43 J3): an edge is
+ * left out where one of `beside` (the walls standing on the level's floor, floorWallBodies) lies along it: that wall's
+ * face is there.
  */
-export function platformSides(nodes: readonly Vec2[], top: number, bottom = 0, inward = false): SideMesh {
+export function platformSides(nodes: readonly Vec2[], top: number, bottom = 0, inward = false, beside: readonly (readonly Vec2[])[] = []): SideMesh {
   const count = nodes.length
-  const positions = new Float32Array(count * 12)
-  const normals = new Float32Array(count * 12)
-  const indices = new Uint32Array(count * 6)
+  const positions: number[] = []
+  const normals: number[] = []
+  const indices: number[] = []
   // Shoelace: positive when the outline runs anticlockwise in x/z, which puts the interior on the left of each edge.
   // v13: a sunken floor's sides face in, into the pit, so their sign is flipped.
   const sign = (shoelace(nodes) > 0 ? -1 : 1) * (inward ? -1 : 1)
@@ -64,22 +69,28 @@ export function platformSides(nodes: readonly Vec2[], top: number, bottom = 0, i
     const length = Math.hypot(dx, dz)
     const nx = (sign * -dz) / length
     const nz = (sign * dx) / length
-    const v = i * 4
-    const corners = [
-      [a.x, bottom, a.z],
-      [b.x, bottom, b.z],
-      [b.x, top, b.z],
-      [a.x, top, a.z],
-    ]
-    corners.forEach((corner, k) => {
-      positions.set(corner, (v + k) * 3)
-      normals.set([nx, 0, nz], (v + k) * 3)
-    })
-    // The first triangle's front face points along the left of a→b; when the outward side is the right, wind it the other way.
-    const quad = sign > 0 ? [v, v + 1, v + 2, v, v + 2, v + 3] : [v, v + 2, v + 1, v, v + 3, v + 2]
-    indices.set(quad, i * 6)
+    const quad = (p: Vec2, q: Vec2) => {
+      const v = positions.length / 3
+      for (const corner of [
+        [p.x, bottom, p.z],
+        [q.x, bottom, q.z],
+        [q.x, top, q.z],
+        [p.x, top, p.z],
+      ]) {
+        positions.push(...corner)
+        normals.push(nx, 0, nz)
+      }
+      // The first triangle's front face points along the left of a→b; when the outward side is the right, wind it the other way.
+      indices.push(...(sign > 0 ? [v, v + 1, v + 2, v, v + 2, v + 3] : [v, v + 2, v + 1, v, v + 3, v + 2]))
+    }
+    const gone = inward ? [] : besideStretches(beside, a, b)
+    let from = 0
+    for (const [s, t] of [...gone, [1, 1] as [number, number]]) {
+      if (s > from + 1e-9) quad({ x: a.x + dx * from, z: a.z + dz * from }, { x: a.x + dx * s, z: a.z + dz * s })
+      from = Math.max(from, t)
+    }
   })
-  return { positions, normals, indices }
+  return { positions: Float32Array.from(positions), normals: Float32Array.from(normals), indices: Uint32Array.from(indices) }
 }
 
 function shoelace(nodes: readonly Vec2[]): number {
@@ -92,8 +103,8 @@ function shoelace(nodes: readonly Vec2[]): number {
 }
 
 /** The sides as a geometry; the caller disposes it. */
-export function platformSideGeometry(nodes: readonly Vec2[], top: number, bottom = 0, inward = false): BufferGeometry {
-  const { positions, normals, indices } = platformSides(nodes, top, bottom, inward)
+export function platformSideGeometry(nodes: readonly Vec2[], top: number, bottom = 0, inward = false, beside: readonly (readonly Vec2[])[] = []): BufferGeometry {
+  const { positions, normals, indices } = platformSides(nodes, top, bottom, inward, beside)
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new BufferAttribute(normals, 3))
@@ -101,9 +112,9 @@ export function platformSideGeometry(nodes: readonly Vec2[], top: number, bottom
   return geometry
 }
 
-/** The sides of a platform, rebuilt when its outline or top changes. */
-export function usePlatformSides(nodes: readonly Vec2[], top: number): BufferGeometry {
-  const geometry = useMemo(() => platformSideGeometry(nodes, top), [nodes, top])
+/** The sides of a platform, rebuilt when its outline or top changes; v43: left out beside these walls (platformSides). */
+export function usePlatformSides(nodes: readonly Vec2[], top: number, beside: readonly (readonly Vec2[])[] = NO_BODIES): BufferGeometry {
+  const geometry = useMemo(() => platformSideGeometry(nodes, top, 0, false, beside), [nodes, top, beside])
   useEffect(() => () => geometry.dispose(), [geometry])
   return geometry
 }

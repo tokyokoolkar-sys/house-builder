@@ -57,6 +57,25 @@ describe('the slab under a wall with no floor', () => {
     expect(strip).toEqual([])
   })
 
+  it('draws only the stretch of the rest past the slab where a wall runs on beyond its room (v43 J3)', async () => {
+    const square: Record<string, [number, number, number, number]> = { s: [0, 0, 4, 0], e: [4, 0, 4, 4], n: [4, 4, 0, 4], w: [0, 4, 0, 0] }
+    const doc = docWith(square)
+    doc.levels.push({ id: 'up', height: WALL_HEIGHT })
+    for (const [id, line] of Object.entries(square)) doc.walls[`u${id}`] = { ...wall(`u${id}`, line), levelId: 'up' }
+    // The upper south wall runs 2 m on past the room's east wall.
+    doc.walls.us.b = { x: 6, z: 0 }
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', activeLevelId: 'up' })
+    rig = await mountScene(<WallsLayer />)
+    const strip = rig
+      .find(isMesh)
+      .map(worldBox)
+      .filter((b) => b.max.y > WALL_HEIGHT + 1e-6 && b.min.y < WALL_HEIGHT + SLAB_THICKNESS - 1e-6)
+    expect(strip).toHaveLength(1)
+    expect(strip[0].min.x).toBeCloseTo(4.075, 6)
+    expect(strip[0].max.x).toBeCloseTo(6.075, 6)
+  })
+
   it('gives a ground wall nothing below the ground', async () => {
     await open()
     expect(Math.min(...boxes().map((b) => b.min.y))).toBeCloseTo(0, 6)

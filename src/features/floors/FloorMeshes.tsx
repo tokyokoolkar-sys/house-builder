@@ -16,7 +16,7 @@ import { uprightFaceUVs } from '../finishes/uv'
 import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
-import { drawnFloorTop, useFloorCuts, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs, useStairHoles } from './floorGeometry'
+import { drawnFloorTop, useFloorCuts, useFloorWallBodies, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs, useStairHoles } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, previewMaterial } from './materials'
 import { pitRim, platformRank, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
 import { SlabMesh } from './SlabMesh'
@@ -109,7 +109,9 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
  * Casts and receives shadows; picked on either face. Where a cut shape overlaps it, one carved solid instead.
  */
 function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: readonly Vec2[]; top: number; geometry: BufferGeometry; floor: FloorShape; surface: Surface; base: number }) {
-  const built = usePlatformSides(nodes, top)
+  // v43 (SPEC v43 J3): its sides give way to the faces of the walls standing on the level's floor beside it.
+  const beside = useFloorWallBodies(floor.levelId)
+  const built = usePlatformSides(nodes, top, beside)
   // The sides come without texture coordinates: lay the pattern along each of them, in metres.
   const sides = useMemo(() => uprightFaceUVs(built), [built])
   const carved = useCutPlatform(`platform:${floor.id}`, nodes, top, base)

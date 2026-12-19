@@ -13,7 +13,8 @@ import { usePlanHanging, usePlanSectioned, useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
 import type { OpenEnd } from './footprint'
 import { openCornerEnds } from '../openings/corner'
-import { coveredRests } from '../floors/besideWalls'
+import { wallRestKey } from '../floors/besideWalls'
+import { RestPieces } from './RestPieces'
 import { wallMaterial } from './materials'
 import { BandedWallBody, WallBody } from './WallBody'
 import { HangingOutline } from './HangingOutline'
@@ -63,8 +64,8 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
     return cutHeight >= full - 1e-6 ? JSON.stringify(raisedTop(s.doc, own)) : 'null'
   })
   const raised = useMemo(() => JSON.parse(raisedKey) as TopPoint[] | null, [raisedKey])
-  // v43 (SPEC v43 J3): where the level's slabs lie under the whole wall, they fill the strip its rest would.
-  const rested = useHouse((s) => coveredRests(s.doc).has(wall.id))
+  // v43 (SPEC v43 J3): where the level's slabs lie under the wall they fill the strip its rest would; '' keeps it whole.
+  const rest = useHouse((s) => wallRestKey(s.doc, wall.id))
   // v24 (SPEC H6): in Plan, a wall hanging over the active level is only a dashed outline (and a footprint Select picks).
   const hanging = usePlanHanging(wall.id)
 
@@ -129,7 +130,10 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it. v43 (SPEC
           v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. */}
-      {base > 0 && bottom === 0 && bands.length > 0 && !rested && (
+      {base > 0 && bottom === 0 && bands.length > 0 && rest !== '' && rest !== '[]' && (
+        <RestPieces pieces={rest} raycast={active || picking ? Mesh.prototype.raycast : noRaycast} />
+      )}
+      {base > 0 && bottom === 0 && bands.length > 0 && rest === '' && (
         <group position-y={-SLAB_THICKNESS}>
           <WallBody
             wall={wall}

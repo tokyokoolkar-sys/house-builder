@@ -500,11 +500,20 @@ function difference(outline: readonly Vec2[], holes: readonly Vec2[][]): { steps
  */
 function cut(outline: readonly Vec2[], holes: readonly Vec2[][]): Piece[] {
   const { steps, polygons } = difference(outline, holes)
+  // v43 (SPEC v43 J3): a corner the clipper was given goes back where it was, off its grid, so a side along a wall's
+  // face stays in that face; only the corners it makes (where edges cross) keep the grid.
+  const given = new Map<string, Vec2>()
+  for (const p of [...outline, ...holes.flat()]) {
+    const key = `${Math.round(p.x * steps)},${Math.round(p.z * steps)}`
+    if (!given.has(key)) given.set(key, p)
+  }
+  const back = ([x, z]: readonly [number, number]): Vec2 => {
+    const p = Number.isInteger(x) && Number.isInteger(z) ? given.get(`${x},${z}`) : undefined
+    return p ? { x: p.x, z: p.z } : { x: x / steps, z: z / steps }
+  }
   return polygons.map((polygon) => {
     // The clipper repeats each ring's first point at its end.
-    const [outer, ...inner] = withTouches(polygon.map((ring) => ring.slice(1))).map((ring) =>
-      ring.map(([x, z]) => ({ x: x / steps, z: z / steps })),
-    )
+    const [outer, ...inner] = withTouches(polygon.map((ring) => ring.slice(1))).map((ring) => ring.map(back))
     return { outline: outer, holes: inner }
   })
 }
