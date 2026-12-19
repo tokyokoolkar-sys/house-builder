@@ -1,0 +1,318 @@
+// v43 (SPEC v43 phase 3, J1): seams. Where two upright faces meet, a line shows when one stands a little proud of the
+// other (an offset), when the two overlap in one plane (flicker), or when one paint's pattern starts again (a break).
+// This reads the upright triangles drawn, with each one's texture place, and finds all three.
+
+import type { FitWall } from './fitCheck'
+
+/** v43 (J1): one part's upright faces as the seam check reads them. */
+export interface FitFace {
+  key: string
+  /** the paint as the look draws it (faces of one paint compare patterns) */
+  paint: string
+  /** triangle corners, x, y, z, nine numbers a triangle */
+  triangles: ArrayLike<number>
+  /** each corner's place in the texture, in tiles (u, v; six numbers a triangle); null where nothing is patterned */
+  texture: ArrayLike<number> | null
+}
+
+export interface FitSeam {
+  /** `proud`: faces facing one way, 0.5 mm to 1 cm apart where they meet or overlap; `flicker`: overlapping under 0.5 mm
+   * apart; `pattern`: one paint's texture placed differently on either side of where two faces meet */
+  kind: 'proud' | 'flicker' | 'pattern'
+  a: string
+  b: string
+  /** metres apart (proud, flicker), or how far the pattern is out (pattern, the most found) */
+  by: number
+  at: { x: number; y: number; z: number }
+}
+
+/** The tolerances (SPEC v43 J1). */
+export const SEAM = {
+  /** planes closer than this, overlapping, flicker */
+  FLICKER: 0.0005,
+  /** planes further apart than this are a real step, not a seam */
+  PROUD: 0.01,
+  /** faces within 5° of each other face one way */
+  FACING: Math.cos((5 * Math.PI) / 180),
+  /** faces meeting at less than a real corner (W2's 45°) carry one pattern on */
+  CORNER: Math.cos((45 * Math.PI) / 180),
+  /** an edge this close to a face (in its plane) meets it */
+  TOUCH: 0.001,
+  /** a pattern out by more than this is a break */
+  PATTERN: 0.001,
+  /** a face this far inside a wall's body is hidden by it */
+  HIDDEN: 0.0005,
+  /** an overlap must reach this far each way */
+  OVERLAP: 0.001,
+  /** the plan grid faces are bucketed on */
+  CELL: 1,
+} as const
+
+type V3 = [number, number, number]
+
+interface Tri {
+  part: number
+  /** this triangle's plane among its part's (a curve's pieces each have one) */
+  plane: string
+  p: [V3, V3, V3]
+  /** unit normal, horizontal */
+  n: V3
+  /** across the face along the plane, horizontal: (-n.z, 0, n.x) */
+  t: V3
+  d: number
+  tex: [[number, number], [number, number], [number, number]] | null
+  /** metres a tile covers along u and v here */
+  tile: [number, number]
+  box: [number, number, number, number]
+  /** the triangle's edges that are its plane's outline (not shared with another triangle of the same plane) */
+  outline: [V3, V3][]
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const crossV = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const len = (a: V3) => Math.hypot(a[0], a[1], a[2])
+const lerp = (a: V3, b: V3, s: number): V3 => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s]
+
+/** A point's place on the face's plane: across it (s) and up (y). */
+const on = (tri: Tri, q: V3): [number, number] => [dot(q, tri.t), q[1]]
+
+/** Barycentric weights of a plane point (s, y) in a triangle given by its corners' (s, y). */
+function weights(q: [number, number], a: [number, number], b: [number, number], c: [number, number]): V3 | null {
+  const det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+  if (Math.abs(det) < 1e-14) return null
+  const w1 = ((q[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (q[1] - a[1])) / det
+  const w2 = ((b[0] - a[0]) * (q[1] - a[1]) - (q[0] - a[0]) * (b[1] - a[1])) / det
+  return [1 - w1 - w2, w1, w2]
+}
+
+/** How far a plane point lies from a triangle (0 inside), in its plane. */
+function fromTriangle(q: [number, number], corners: [number, number][]): number {
+  const w = weights(q, corners[0], corners[1], corners[2])
+  if (w && w.every((x) => x >= 0)) return 0
+  let best = Infinity
+  for (let i = 0; i < 3; i++) {
+    const a = corners[i]
+    const b = corners[(i + 1) % 3]
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t))
+  }
+  return best
+}
+
+/** The texture place at a plane point of a triangle, by its weights (unclamped: a point on an edge). */
+function textureAt(tri: Tri, q: [number, number]): [number, number] | null {
+  if (!tri.tex) return null
+  const corners = tri.p.map((p) => on(tri, p)) as [number, number][]
+  const w = weights(q, corners[0], corners[1], corners[2])
+  if (!w) return null
+  return [0, 1].map((k) => w[0] * tri.tex![0][k] + w[1] * tri.tex![1][k] + w[2] * tri.tex![2][k]) as [number, number]
+}
+
+/** Metres one tile covers along u and along v, from a triangle's corners and texture places. */
+function tileOf(p: [V3, V3, V3], tex: [[number, number], [number, number], [number, number]]): [number, number] {
+  const [e1, e2] = [sub(p[1], p[0]), sub(p[2], p[0])]
+  const [t1, t2] = [
+    [tex[1][0] - tex[0][0], tex[1][1] - tex[0][1]],
+    [tex[2][0] - tex[0][0], tex[2][1] - tex[0][1]],
+  ]
+  const det = t1[0] * t2[1] - t2[0] * t1[1]
+  if (Math.abs(det) < 1e-14) return [0, 0]
+  const du: V3 = [0, 1, 2].map((k) => (e1[k] * t2[1] - e2[k] * t1[1]) / det) as V3
+  const dv: V3 = [0, 1, 2].map((k) => (e2[k] * t1[0] - e1[k] * t2[0]) / det) as V3
+  return [len(du), len(dv)]
+}
+
+/** Inside a wall's body by more than HIDDEN, between its bottom and top (a wall's own faces are on its edge, not in it). */
+function hidden(q: V3, walls: readonly FitWall[]): boolean {
+  return walls.some((wall) => {
+    if (q[1] < wall.bottom || q[1] > wall.top) return false
+    for (let k = 0; k + 1 < wall.points.length; k++) {
+      const [a, b] = [wall.points[k], wall.points[k + 1]]
+      const length = Math.hypot(b.x - a.x, b.z - a.z)
+      if (length < 1e-9) continue
+      const u = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
+      const t = (q[0] - a.x) * u.x + (q[2] - a.z) * u.z
+      const off = (q[0] - a.x) * u.z - (q[2] - a.z) * u.x
+      if (t >= 0 && t <= length && off < wall.left - SEAM.HIDDEN && off > -wall.right + SEAM.HIDDEN) return true
+    }
+    return false
+  })
+}
+
+const round = (x: number, step: number) => Math.round(x / step)
+
+/** The upright triangles of every face, hidden ones left out, each with its plane's outline edges. */
+function trianglesOf(faces: readonly FitFace[], walls: readonly FitWall[]): Tri[] {
+  const out: Tri[] = []
+  // A part is its key: faces given under one key are one part.
+  const first = new Map<string, number>()
+  faces.forEach((face, index) => first.has(face.key) || first.set(face.key, index))
+  faces.forEach((face) => {
+    const part = first.get(face.key)!
+    const mine: Tri[] = []
+    for (let i = 0; i + 8 < face.triangles.length; i += 9) {
+      const T = face.triangles
+      const p: [V3, V3, V3] = [
+        [T[i], T[i + 1], T[i + 2]],
+        [T[i + 3], T[i + 4], T[i + 5]],
+        [T[i + 6], T[i + 7], T[i + 8]],
+      ]
+      const normal = crossV(sub(p[1], p[0]), sub(p[2], p[0]))
+      const size = len(normal)
+      if (size < 1e-12 || Math.abs(normal[1]) / size > 0.045) continue
+      const flat = Math.hypot(normal[0], normal[2])
+      const n: V3 = [normal[0] / flat, 0, normal[2] / flat]
+      const centre = lerp(lerp(p[0], p[1], 0.5), p[2], 1 / 3)
+      if (hidden(centre, walls)) continue
+      const k = (i / 9) * 6
+      const X = face.texture
+      const tex = X ? ([[X[k], X[k + 1]], [X[k + 2], X[k + 3]], [X[k + 4], X[k + 5]]] as Tri['tex']) : null
+      const d = dot(n, p[0])
+      mine.push({
+        part,
+        plane: `${round(Math.atan2(n[2], n[0]), 0.002)}:${round(d, 0.0001)}`,
+        p,
+        n,
+        t: [-n[2], 0, n[0]],
+        d,
+        tex,
+        tile: tex ? tileOf(p, tex) : [0, 0],
+        box: [Math.min(p[0][0], p[1][0], p[2][0]), Math.min(p[0][2], p[1][2], p[2][2]), Math.max(p[0][0], p[1][0], p[2][0]), Math.max(p[0][2], p[1][2], p[2][2])],
+        outline: [],
+      })
+    }
+    // An edge drawn once in its plane is that plane's outline; one shared by two triangles is inside it.
+    const key = (a: V3) => a.map((x) => round(x, 0.0001)).join(',')
+    const edgeKey = (plane: string, a: V3, b: V3) => `${plane}|${[key(a), key(b)].sort().join('|')}`
+    const count = new Map<string, number>()
+    for (const tri of mine) for (let e = 0; e < 3; e++) count.set(edgeKey(tri.plane, tri.p[e], tri.p[(e + 1) % 3]), (count.get(edgeKey(tri.plane, tri.p[e], tri.p[(e + 1) % 3])) ?? 0) + 1)
+    for (const tri of mine)
+      for (let e = 0; e < 3; e++) {
+        const [a, b] = [tri.p[e], tri.p[(e + 1) % 3]]
+        if (count.get(edgeKey(tri.plane, a, b)) === 1) tri.outline.push([a, b])
+      }
+    out.push(...mine)
+  })
+  return out
+}
+
+/** The part of triangle `b` (in a's plane) over triangle `a`, as a polygon (Sutherland–Hodgman). */
+function clip(subject: [number, number][], by: [number, number][]): [number, number][] {
+  const area = (by[1][0] - by[0][0]) * (by[2][1] - by[0][1]) - (by[2][0] - by[0][0]) * (by[1][1] - by[0][1])
+  const clipper = area < 0 ? [...by].reverse() : by
+  let out = subject
+  for (let i = 0; i < 3 && out.length; i++) {
+    const [a, b] = [clipper[i], clipper[(i + 1) % 3]]
+    const side = (q: [number, number]) => (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])
+    const next: [number, number][] = []
+    for (let k = 0; k < out.length; k++) {
+      const [p, q] = [out[k], out[(k + 1) % out.length]]
+      const [sp, sq] = [side(p), side(q)]
+      if (sp >= 0) next.push(p)
+      if (sp >= 0 !== sq >= 0) {
+        const s = sp / (sp - sq)
+        next.push([p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s])
+      }
+    }
+    out = next
+  }
+  return out
+}
+
+/** Where outline edges of `b` lie on `a` (within TOUCH in a's plane, within PROUD across it): sample points. */
+function touching(a: Tri, b: Tri): V3[] {
+  const corners = a.p.map((p) => on(a, p))
+  const found: V3[] = []
+  for (const [p, q] of b.outline)
+    for (const s of [0.25, 0.5, 0.75]) {
+      const x = lerp(p, q, s)
+      if (Math.abs(dot(a.n, x) - a.d) > SEAM.PROUD) continue
+      if (fromTriangle(on(a, x), corners) <= SEAM.TOUCH) found.push(x)
+    }
+  return found
+}
+
+/** The pattern's offset in metres between two triangles at a point, modulo the tile. */
+function patternOff(a: Tri, b: Tri, x: V3): number {
+  const [ta, tb] = [textureAt(a, on(a, x)), textureAt(b, on(b, x))]
+  if (!ta || !tb) return 0
+  const wrap = (v: number) => Math.abs(v - Math.round(v))
+  return Math.max(wrap(ta[0] - tb[0]) * Math.max(a.tile[0], b.tile[0]), wrap(ta[1] - tb[1]) * Math.max(a.tile[1], b.tile[1]))
+}
+
+/**
+ * v43 (J1): the seams between upright faces. Faces inside a wall's body are hidden and left out; a part's own pieces in
+ * one plane never meet themselves. Each pair of parts is reported once per kind, at its worst.
+ */
+export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): FitSeam[] {
+  const tris = trianglesOf(faces, walls)
+  const grid = new Map<string, number[]>()
+  tris.forEach((tri, i) => {
+    const m = SEAM.PROUD
+    for (let gx = Math.floor((tri.box[0] - m) / SEAM.CELL); gx <= Math.floor((tri.box[2] + m) / SEAM.CELL); gx++)
+      for (let gz = Math.floor((tri.box[1] - m) / SEAM.CELL); gz <= Math.floor((tri.box[3] + m) / SEAM.CELL); gz++) {
+        const key = `${gx},${gz}`
+        const list = grid.get(key) ?? []
+        list.push(i)
+        grid.set(key, list)
+      }
+  })
+  const worst = new Map<string, FitSeam>()
+  const report = (kind: FitSeam['kind'], a: Tri, b: Tri, by: number, at: V3) => {
+    const [first, second] = a.part <= b.part ? [a, b] : [b, a]
+    const key = `${kind}|${first.part}|${second.part}`
+    const seen = worst.get(key)
+    if (!seen || by > seen.by) worst.set(key, { kind, a: faces[first.part].key, b: faces[second.part].key, by, at: { x: at[0], y: at[1], z: at[2] } })
+  }
+  const done = new Set<string>()
+  for (const list of grid.values())
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const [ia, ib] = list[i] < list[j] ? [list[i], list[j]] : [list[j], list[i]]
+        const pair = `${ia},${ib}`
+        if (done.has(pair)) continue
+        done.add(pair)
+        const [a, b] = [tris[ia], tris[ib]]
+        if (a.part === b.part && a.plane === b.plane) continue
+        if (a.box[0] > b.box[2] + SEAM.PROUD || b.box[0] > a.box[2] + SEAM.PROUD || a.box[1] > b.box[3] + SEAM.PROUD || b.box[1] > a.box[3] + SEAM.PROUD) continue
+        const facing = dot(a.n, b.n)
+        // Offsets and flicker, between two parts facing one way.
+        if (a.part !== b.part && facing >= SEAM.FACING) {
+          const overlap = clip(b.p.map((p) => on(a, p)), a.p.map((p) => on(a, p)))
+          const xs = overlap.map((q) => q[0])
+          const ys = overlap.map((q) => q[1])
+          const wide = overlap.length >= 3 && Math.max(...xs) - Math.min(...xs) > SEAM.OVERLAP && Math.max(...ys) - Math.min(...ys) > SEAM.OVERLAP
+          if (wide) {
+            const apart = Math.abs(dot(a.n, lerp(lerp(b.p[0], b.p[1], 0.5), b.p[2], 1 / 3)) - a.d)
+            const centre = [xs.reduce((s, x) => s + x, 0) / xs.length, ys.reduce((s, y) => s + y, 0) / ys.length]
+            const at: V3 = [a.t[0] * centre[0] + a.n[0] * a.d, centre[1], a.t[2] * centre[0] + a.n[2] * a.d]
+            if (apart < SEAM.FLICKER) report('flicker', a, b, apart, at)
+            else if (apart <= SEAM.PROUD) report('proud', a, b, apart, at)
+          } else {
+            for (const [x, y] of [
+              [a, b],
+              [b, a],
+            ] as const) {
+              const meets = touching(x, y)
+              if (!meets.length) continue
+              const apart = Math.max(...meets.map((q) => Math.abs(dot(x.n, q) - x.d)))
+              if (apart >= SEAM.FLICKER && apart <= SEAM.PROUD) report('proud', a, b, apart, meets[0])
+            }
+          }
+        }
+        // Pattern breaks, between faces of one paint meeting at less than a real corner.
+        if (a.tex && b.tex && faces[a.part].paint === faces[b.part].paint && facing >= SEAM.CORNER) {
+          for (const [x, y] of [
+            [a, b],
+            [b, a],
+          ] as const)
+            for (const q of touching(x, y)) {
+              const off = patternOff(x, y, q)
+              if (off > SEAM.PATTERN) report('pattern', a, b, off, q)
+            }
+        }
+      }
+  return [...worst.values()]
+}
