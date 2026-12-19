@@ -1,0 +1,155 @@
+// v43 (SPEC v43 rules W1-W3): a floor's edge moves out whole to the face of a wall it runs along, and what joins it
+// without a real corner moves out with it, so no step is left where a wall below stops or curves away.
+import { describe, expect, it } from 'vitest'
+import { WALL_THICKNESS } from '../../core/constants'
+import { isSimplePolygon } from '../../core/geometry'
+import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
+import { jogs } from '../../dev/fitSteps'
+import { docWith, type Ends } from '../walls/testDocs'
+import { drawnOutline } from './flush'
+import { floorOutline } from './floorOutline'
+import { grow } from './slab'
+
+/** a wall's far face and the slab's 2 mm past it (SLAB_PROUD) */
+const REACH = WALL_THICKNESS / 2 + 0.002
+/** the sagitta of a quarter circle of radius 1 */
+const QUARTER = 1 - Math.SQRT1_2
+
+const P = (x: number, z: number): Vec2 => ({ x, z })
+
+/** The ground's walls (curved ones given a bulge), and a first floor 'l1' over them. */
+function below(walls: Record<string, Ends>, bulges: Record<string, number> = {}): HouseDoc {
+  const doc = docWith(walls)
+  for (const [id, bulge] of Object.entries(bulges)) doc.walls[id].bulge = bulge
+  doc.levels.push({ id: 'l1', height: 3 })
+  return doc
+}
+
+const floor = (nodes: Vec2[], bulges?: number[]): FloorShape => ({
+  id: 'f',
+  levelId: 'l1',
+  nodes,
+  ...(bulges ? { bulges } : {}),
+  finish: { kind: 'oak', color: '#b98a5e' },
+  height: 0,
+  sideFinish: { kind: 'plaster', color: 'chalk' },
+})
+
+function bounds(outline: readonly Vec2[]) {
+  const xs = outline.map((p) => p.x)
+  const zs = outline.map((p) => p.z)
+  return { x: [Math.min(...xs), Math.max(...xs)], z: [Math.min(...zs), Math.max(...zs)] }
+}
+
+const near = (values: number[]) => values.map((v) => expect.closeTo(v, 6))
+const from = (c: Vec2) => (p: Vec2) => Math.hypot(p.x - c.x, p.z - c.z)
+
+describe('whole edge out (v43 W1)', () => {
+  it('moves the whole edge to the face of a wall below that runs along part of it, overhanging past its end', () => {
+    const doc = below({ half: [0, 0, 2, 0] })
+    const outline = drawnOutline(doc, floor([P(0, 0), P(4, 0), P(4, 2), P(0, 2)]))
+    expect(bounds(outline)).toEqual({ x: near([-REACH, 4]), z: near([-REACH, 2]) })
+    expect(jogs(outline)).toEqual([])
+  })
+
+  it('leaves no step where a straight wall below turns into a curved one under the floor', () => {
+    // The wall along x = 0 stops at (0, 1), where a quarter circle carries on in under the floor to (1, 0).
+    const doc = below({ straight: [0, 4, 0, 1], curve: [0, 1, 1, 0] }, { curve: QUARTER })
+    const outline = drawnOutline(doc, floor([P(0, -2), P(3, -2), P(3, 4), P(0, 4)]))
+    expect(bounds(outline).x[0]).toBeCloseTo(-REACH, 6)
+    const west = outline.filter((p) => p.x < -0.01)
+    expect(west).toHaveLength(2)
+    expect(Math.min(...west.map((p) => p.z))).toBeCloseTo(-2, 6)
+    expect(jogs(outline)).toEqual([])
+  })
+
+  it('takes the face furthest out when several walls run along one edge', () => {
+    const doc = below({ thick: [0, 0, 2, 0], thin: [2, 0, 4, 0] })
+    doc.walls.thick.thickness = 0.3
+    const outline = drawnOutline(doc, floor([P(0, 0), P(4, 0), P(4, 2), P(0, 2)]))
+    expect(bounds(outline).z[0]).toBeCloseTo(-(0.15 + 0.002), 6)
+    expect(jogs(outline)).toEqual([])
+  })
+})
+
+describe('what joins a moved edge without a real corner moves with it (v43 W2)', () => {
+  // A floor whose south edge runs into a quarter circle (centre (3, 1)) and on up its east side to a square corner.
+  const nodes = [P(0, 0), P(3, 0), P(4, 1), P(4, 3), P(0, 3)]
+  const bulges = [0, QUARTER, 0, 0, 0]
+
+  it('moves its curve out parallel, and the straight edge beyond it, up to the next real corner', () => {
+    const doc = below({ south: [0, 0, 2, 0] })
+    const outline = drawnOutline(doc, floor(nodes, bulges))
+    const curve = outline.filter((p) => p.x > 3.01 && p.z < 0.99)
+    expect(curve.length).toBeGreaterThan(10)
+    for (const p of curve) expect(from(P(3, 1))(p)).toBeCloseTo(1 + REACH, 3)
+    // The east edge moved with it; the north edge, past a square corner, is as drawn.
+    expect(bounds(outline)).toEqual({ x: near([-REACH, 4 + REACH]), z: near([-REACH, 3]) })
+    expect(jogs(outline)).toEqual([])
+  })
+
+  it('moves a curve over a curved wall below out to that wall’s face', () => {
+    // The north edge bows out over a curved wall of the same curve (radius 2.5, centre (2, -0.5)), in a room of four walls.
+    const doc = below({ arc: [4, 1, 0, 1], w: [0, 1, 0, 0], s: [0, 0, 4, 0], e: [4, 0, 4, 1] }, { arc: 1 })
+    const outline = drawnOutline(doc, floor([P(0, 0), P(4, 0), P(4, 1), P(0, 1)], [0, 0, 1, 0]))
+    const curve = outline.filter((p) => p.z > 1.2)
+    expect(curve.length).toBeGreaterThan(10)
+    for (const p of curve) expect(from(P(2, -0.5))(p)).toBeCloseTo(2.5 + REACH, 3)
+    expect(jogs(outline)).toEqual([])
+  })
+
+  it('moves a floor with no real corner out evenly all round', () => {
+    // A stadium: straight sides along z = 0 and z = 2, half circles of radius 1 at each end; a wall below the middle
+    // of its south side.
+    const doc = below({ middle: [1, 0, 3, 0] })
+    const outline = drawnOutline(doc, floor([P(0, 0), P(4, 0), P(4, 2), P(0, 2)], [0, 1, 0, 1]))
+    // Sampled, the curve's corners stand a hair (0.03 mm) past the true one.
+    expect(bounds(outline)).toEqual({ x: [-1 - REACH, 5 + REACH].map((v) => expect.closeTo(v, 3)), z: near([-REACH, 2 + REACH]) })
+    for (const p of outline.filter((q) => q.x > 4.01)) expect(from(P(4, 1))(p)).toBeCloseTo(1 + REACH, 3)
+    expect(jogs(outline)).toEqual([])
+  })
+
+  it('leaves no step on a round floor touching a wall below at one point: it runs along none', () => {
+    const doc = below({ tangent: [-1, 0, 1, 0] })
+    const outline = drawnOutline(doc, floor([P(0, 0), P(0, 4)], [-2, -2]))
+    for (const p of outline) expect(from(P(0, 2))(p)).toBeCloseTo(2, 6)
+  })
+
+  it('keeps the outline a simple ring where a hollow curve is tighter than the reach', () => {
+    // An L whose inner corner is a 5 cm hollow curve; the edge into it runs along a wall below and moves 7.7 cm.
+    const r = 0.05
+    const doc = below({ inner: [1, 1, 4, 1] })
+    const ell = [P(0, 0), P(4, 0), P(4, 1), P(1 + r, 1), P(1, 1 + r), P(1, 4), P(0, 4)]
+    const outline = drawnOutline(doc, floor(ell, [0, 0, 0, r * (1 - Math.SQRT1_2) * -1, 0, 0, 0]))
+    expect(isSimplePolygon(outline)).toBe(true)
+    expect(jogs(outline)).toEqual([])
+  })
+
+  it('squares off the point where a moved edge meets a curve that comes back along it', () => {
+    // A curve from (0, 2) down to (4, 0) (radius 5, centre (4, 5)) arrives along the south edge's line, heading back.
+    const doc = below({ south: [0, 0, 3, 0] })
+    const outline = drawnOutline(doc, floor([P(4, 0), P(0, 0), P(0, 2)], [0, 0, 5 - Math.sqrt(20)]))
+    const moved = outline.filter((p) => p.z < -0.01)
+    expect(moved.map((p) => p.z)).toEqual(near(moved.map(() => -REACH)))
+    expect(Math.max(...moved.map((p) => p.x))).toBeCloseTo(4, 6)
+    expect(isSimplePolygon(outline)).toBe(true)
+    expect(jogs(outline)).toEqual([])
+  })
+
+  it('squares off a point both of whose edges move out, rather than leave them slanting to it', () => {
+    const ring = floorOutline({ nodes: [P(4, 0), P(0, 0), P(0, 2)], bulges: [0, 0, 5 - Math.sqrt(20)] })
+    const grown = grow(ring, () => REACH)
+    const tip = grown.filter((p) => p.x > 3.99)
+    // The curve's last chord turns 0.6° off the line, so its side of the end stands under a millimetre out.
+    expect(tip.map((p) => p.x)).toEqual(tip.map(() => expect.closeTo(4, 2)))
+    expect(tip.map((p) => Math.abs(p.z))).toEqual(tip.map(() => expect.closeTo(REACH, 3)))
+    expect(grown.filter((p) => p.z < -0.01).map((p) => p.z)).toEqual(near(grown.filter((p) => p.z < -0.01).map(() => -REACH)))
+    expect(isSimplePolygon(grown)).toBe(true)
+  })
+
+  it('leaves a floor touching no wall below as drawn', () => {
+    const doc = below({ away: [10, 10, 12, 10] })
+    const shape = floor(nodes, bulges)
+    expect(bounds(drawnOutline(doc, shape))).toEqual({ x: near([0, 4]), z: near([0, 3]) })
+  })
+})

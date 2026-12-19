@@ -1,11 +1,13 @@
 // v42 (SPEC v42 rule F1): the fit check. It measures what the scene draws, not what the doc says, so it sees what the
 // user sees: a part resting on a wall that leaves some of the wall's top bare (a ledge), a floor's edge that stops just
 // past a wall's face, two parts' surfaces in one plane (they flicker), and a sliver left between two parts at one
-// height. Dev only: nothing in the app imports this. In a page of the dev server:
+// height; v43 (S1), a jog drawing added to a floor's edge (fitSteps). Dev only: nothing in the app imports this. In a
+// page of the dev server:
 //   const { runFitCheck } = await import('/src/dev/fitCheck.ts'); const report = await runFitCheck()
 import polygonClipping, { type Geom, type MultiPolygon, type Polygon } from 'polygon-clipping'
 import type { Object3D } from 'three'
 import type { HouseDoc, Vec2 } from '../core/types'
+import { docOutlines, fitSteps, type FitOutline, type FitStep } from './fitSteps'
 
 /** One drawn part: every triangle it shows, in world coordinates (x, y, z per corner, three corners per triangle). */
 export interface FitPart {
@@ -107,6 +109,8 @@ export interface FitReport {
   sharedPlanes: SharedPlane[]
   gaps: PartGap[]
   railings: RailingMisfit[]
+  /** v43 (S1): jogs drawing added to a part's edge */
+  steps: FitStep[]
 }
 
 /** The tolerances (DECISIONS "v42 phase 1"). */
@@ -559,7 +563,7 @@ function gaps(all: readonly Band[], walls: readonly FitWall[]): PartGap[] {
 // ---- the check -------------------------------------------------------------------------------------------------
 
 /** Every finding for these parts and walls (pure). */
-export function fitCheck(parts: readonly FitPart[], given: readonly FitWall[], railings: readonly FitRailing[] = []): FitReport {
+export function fitCheck(parts: readonly FitPart[], given: readonly FitWall[], railings: readonly FitRailing[] = [], outlines: readonly FitOutline[] = []): FitReport {
   const others = parts.filter((part) => !part.key.startsWith('wall:'))
   // v42 (F6): where a wall's ends reach, as drawn (not as the code that draws them decides).
   const drawn = new Map(parts.filter((part) => part.key.startsWith('wall:')).map((part) => [part.key.slice(5), part.triangles]))
@@ -582,7 +586,7 @@ export function fitCheck(parts: readonly FitPart[], given: readonly FitWall[], r
     const part = parts.find((p) => p.key === `railing:${railing.id}`)
     return part ? railingMisfits(railing, part, walls, others.filter((o) => !o.key.startsWith('railing:'))) : []
   })
-  return { ledges, nearMisses, sharedPlanes: sharedPlanes(all, walls), gaps: gaps(all, walls), railings: misfits }
+  return { ledges, nearMisses, sharedPlanes: sharedPlanes(all, walls), gaps: gaps(all, walls), railings: misfits, steps: fitSteps(outlines) }
 }
 
 // ---- railings (v42 R1) -------------------------------------------------------------------------------------------
@@ -959,13 +963,14 @@ export async function runFitCheck(): Promise<FitReport & { counts: Record<string
   await new Promise((resolve) => setTimeout(resolve, 600))
   const parts = sceneParts(store.getState().scene)
   useUI.getState().setActiveLevel(was)
-  const report = fitCheck(parts, await docWalls(doc), docRailings(doc))
+  const report = fitCheck(parts, await docWalls(doc), docRailings(doc), docOutlines(doc))
   const counts = {
     ledges: report.ledges.length,
     nearMisses: report.nearMisses.length,
     sharedPlanes: report.sharedPlanes.length,
     gaps: report.gaps.length,
     railings: report.railings.length,
+    steps: report.steps.length,
   }
   for (const rows of Object.values(report)) if ((rows as unknown[]).length) console.table(rows)
   return { ...report, counts }

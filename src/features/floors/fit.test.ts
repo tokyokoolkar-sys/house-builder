@@ -187,12 +187,12 @@ describe('a part with a corner at a free wall end (rules F2, F6)', () => {
     expect(bounds(drawnOutline(doc, f)).x[1]).toBeCloseTo(bounds(before).x[1], 9)
   })
 
-  it('carries a wall along part of an edge on to its free end’s face, so the edge steps there', () => {
+  it('moves an edge a wall runs along for part of its length out whole, with no step at the wall’s free end (v43 W1)', () => {
     const doc = storeys({ half: [0, 0, 2, 0] })
     const outline = drawnOutline(doc, floor('f', 'l1', rect(0, 0, 4, 2)))
     const out = outline.filter((p) => Math.abs(p.z + REACH) < 1e-6)
     expect(Math.min(...out.map((p) => p.x))).toBeCloseTo(-REACH, 6)
-    expect(Math.max(...out.map((p) => p.x))).toBeCloseTo(2 + WALL_THICKNESS / 2, 6)
+    expect(Math.max(...out.map((p) => p.x))).toBeCloseTo(4, 6)
     expect(bounds(outline).x[1]).toBeCloseTo(4, 6)
   })
 

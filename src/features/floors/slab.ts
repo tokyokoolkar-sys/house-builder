@@ -4,7 +4,7 @@ import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clippi
 import { ShapeUtils, Vector2 } from 'three'
 import { SLAB_THICKNESS, WALL_THICKNESS } from '../../core/constants'
 import { wallSides, wallThickness } from '../../core/wallFaces'
-import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
+import { distance, isSimplePolygon, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelBase, levelIndex, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
@@ -27,12 +27,16 @@ const MITRE_FLOOR = 0.1
 
 /** above this (a cosine, 45°), edges moved by different amounts meet in a square step, not a mitre */
 const STEP_BELOW = Math.SQRT1_2
+/** v43: at a corner sharper than 135° (below -STEP_BELOW), edges moved by different amounts whose lines meet farther off
+ * than this many times the larger move meet in a square end instead */
+const MITRE_LIMIT = 8
 
 /**
  * A ring with each edge moved out (away from the inside) by its own distance; a negative one moves
  * it in. Corners are where the moved edges meet, capped where an edge all but doubles back. Where
  * two edges at a shallow corner move by different amounts their lines meet far off (or never), so
- * the corner becomes a square step between the two instead.
+ * the corner becomes a square step between the two instead; at a corner that all but doubles back (a point), a
+ * square end.
  */
 export function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[] {
   const way = Math.sign(signedArea(ring))
@@ -47,21 +51,25 @@ export function grow(ring: readonly Vec2[], push: (i: number) => number): Vec2[]
     const [d1, d2] = [push(h), push(i)]
     const c = n1.x * n2.x + n1.z * n2.z
     const differ = Math.abs(d1 - d2) >= SAME
-    if (differ && c > STEP_BELOW) {
-      return [
-        { x: p.x + n1.x * d1, z: p.z + n1.z * d1 },
-        { x: p.x + n2.x * d2, z: p.z + n2.z * d2 },
-      ]
-    }
+    const square = [
+      { x: p.x + n1.x * d1, z: p.z + n1.z * d1 },
+      { x: p.x + n2.x * d2, z: p.z + n2.z * d2 },
+    ]
+    if (differ && c > STEP_BELOW) return square
+    // v43 (SPEC v43 rule W3): a point (a corner sharper than 135°) squares off where the moved edges' lines meet farther
+    // off than MITRE_LIMIT times the larger move, or never, instead of leaving them slanting to it.
+    const point = c < -STEP_BELOW
     if (!differ || 1 - c * c < SAME) {
       const d = (d1 + d2) / 2
+      if (point && (differ || (Math.abs(d) >= SAME && 1 + c < 2 / MITRE_LIMIT ** 2))) return square
       const scale = d / Math.max(MITRE_FLOOR, 1 + c)
       return { x: p.x + (n1.x + n2.x) * scale, z: p.z + (n1.z + n2.z) * scale }
     }
     // The point that lies d1 out along n1 and d2 out along n2 (here at least 45° apart).
     const k1 = (d1 - c * d2) / (1 - c * c)
     const k2 = (d2 - c * d1) / (1 - c * c)
-    return { x: p.x + k1 * n1.x + k2 * n2.x, z: p.z + k1 * n1.z + k2 * n2.z }
+    const meet = { x: p.x + k1 * n1.x + k2 * n2.x, z: p.z + k1 * n1.z + k2 * n2.z }
+    return point && distance(meet, p) > MITRE_LIMIT * Math.max(Math.abs(d1), Math.abs(d2)) ? square : meet
   })
 }
 
@@ -208,26 +216,70 @@ export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = []
 }
 
 /**
- * v42 (SPEC v42 rule F2): the outline with each stretch that runs along one of these walls carried out to that wall's
- * face away from the outline, SLAB_PROUD past it (as a void along the walls below, and a slab along its own); the rest
- * stays. The outline itself when no stretch runs along one.
+ * v42 (SPEC v42 rule F2): the outline carried out to the face of each of these walls it runs along, away from the
+ * outline and SLAB_PROUD past it. v43 (SPEC v43 rules W1-W3): an edge that runs along a wall for any part of its length
+ * moves out whole, and every edge joined to it without a real corner moves out as far (evenRuns), so no step is left
+ * where a wall stops or curves away. The outline itself when no edge runs along one.
  */
 export function grownAlong(polygon: readonly Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[] = [], straight?: readonly [Vec2, Vec2][]): Vec2[] {
-  const { ring, along } = splitAlong(tidyRing(polygon), walls, ends)
+  const ring = tidyRing(polygon)
   const normals = outwardNormals(ring)
+  const chords = chordsOf(walls, ends)
   const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
   // A piece of one of the `straight` edges (all, when left out): a curve's chords take no end faces.
   const onStraight = (p: Vec2, q: Vec2) => !straight || straight.some(([a, b]) => onSegment(p, a, b) && onSegment(q, a, b))
   // An edge along a wall reaches its side face (carried on to a free end's face); one through a free end, that end's
-  // face (F2b).
-  const reach = ring.map((_, i) => {
-    if (along[i]) return faceAlong(walls, ...edge(i), normals[i], WALL_THICKNESS / 2, ends) + SLAB_PROUD
-    if (!onStraight(...edge(i))) return 0
-    const end = freeEndReach(ends, ...edge(i), normals[i])
-    return end > 0 ? end + SLAB_PROUD : 0
+  // face (F2b); the farther of the two when both.
+  const own = ring.map((_, i) => {
+    const side = alongStretches(...edge(i), chords).length ? faceAlong(walls, ...edge(i), normals[i], WALL_THICKNESS / 2, ends) + SLAB_PROUD : 0
+    const end = onStraight(...edge(i)) ? freeEndReach(ends, ...edge(i), normals[i]) : 0
+    return Math.max(side, end > 0 ? end + SLAB_PROUD : 0)
   })
-  if (!reach.some((r) => r > 0)) return [...polygon]
-  return grow(ring, (i) => reach[i])
+  if (!own.some((r) => r > 0)) return [...polygon]
+  const reach = evenRuns(normals, own)
+  return simpleRing(grow(ring, (i) => reach[i]))
+}
+
+/**
+ * v43 (SPEC v43 rule W2): each edge's reach raised to the most of its run, the edges between two real corners (where
+ * `grow` would meet them in a step, under 45°), so a reach changes only at a real corner. A ring with no real corner is
+ * one run.
+ */
+function evenRuns(normals: readonly Vec2[], reach: readonly number[]): number[] {
+  const count = reach.length
+  // A real corner where edge i starts.
+  const corner = normals.map((n, i) => {
+    const before = normals[(i + count - 1) % count]
+    return before.x * n.x + before.z * n.z <= STEP_BELOW
+  })
+  const first = corner.indexOf(true)
+  if (first < 0) return reach.map(() => Math.max(...reach))
+  const even = [...reach]
+  let start = first
+  do {
+    const run: number[] = []
+    let i = start
+    do {
+      run.push(i)
+      i = (i + 1) % count
+    } while (!corner[i])
+    const most = Math.max(...run.map((k) => reach[k]))
+    for (const k of run) even[k] = most
+    start = i
+  } while (start !== first)
+  return even
+}
+
+/**
+ * v43 (SPEC v43 rule W3): the ring without the loops a hollow curve tighter than its reach folds into it: its largest
+ * piece once the crossings are untied. The ring itself when nothing crosses.
+ */
+function simpleRing(ring: Vec2[]): Vec2[] {
+  if (isSimplePolygon(ring)) return ring
+  const pieces = polygonClipping.union([ring.map((p) => [p.x, p.z] as [number, number])])
+  const outer = pieces.map((piece) => piece[0].slice(0, -1).map(([x, z]) => ({ x, z })))
+  if (!outer.length) return ring
+  return outer.reduce((a, b) => (Math.abs(signedArea(b)) > Math.abs(signedArea(a)) ? b : a))
 }
 
 /** a wall's top this close to a level's slab underside carries it */
