@@ -705,3 +705,16 @@ The user, after v42: jagged lines remain on floors (with curves and angles), rai
 - **Who cuts whom:** neither; they fuse, "paint and all".
 - **Smooth blend** (rounded joins, like drops merging): the user likes it; noted for later, not now.
 
+## v43 round 2: how parts fuse (the user's answers, 2026-12-19, "Yes to all")
+Found first: crossing walls are already split at the crossing and their ends cut to meet without overlapping; what shows is the line between the pieces and paint changing from piece to piece. The steps in floors have two causes, both at curves: a straight wall below meeting a curved one (the straight edge grows to the straight wall, then stops), and a floor's straight edge meeting its own curve (the straight edge grows, the curve does not).
+- **Q1 Paint:** each part keeps its own paint; different paints meet in one clean line, the same paint shows no line. Textures already line up by position in the house.
+- **Q2 Editing:** every wall, floor, railing and roof stays its own part to click, paint, move and delete; fusing changes only how they are drawn where they meet.
+- **Q3 Whole edge out:** a floor edge running along a wall for any part of its length moves out whole to that wall's outer face, overhanging by half a wall where the wall stops or curves away; along several walls, the face furthest out wins; upstairs over walls below and along walls on the floor's own level.
+- **Q4 Curves beside a moved edge:** move out with it, parallel (radius grows by the same amount); a curve over a curved wall below reaches that wall's outer face.
+- **Q5 Railings:** only solid railings fuse (bars and glass stop at the wall's face); a solid railing's end runs into the wall it meets and fuses; along a floor's edge it follows that edge flush and fuses with the floor; over a wall below it fuses with that wall.
+- **Q6 Roofs:** fuse with the walls they touch or overlap, sloped included, overhangs kept; closing a gap where a sloped roof stops short of a taller wall stays its own round.
+- **Q7 Not fused:** glass fuses only with glass; columns, stairs, furniture and free shapes stay as they are; doors and windows still cut fused walls.
+- **Q8 Dragging:** if fusing cannot hold 20 FPS (measured on the user's house first), dragged parts draw unfused and fuse when let go.
+- **Q9 Proof:** the fit check adds a step finding (a jog in a drawn edge) and a seam finding (a line between parts that should look as one); done with none on the user's houses and the reference houses (results on this PC), with before-and-after pictures of a + of walls, a railing meeting a wall and the spot in the user's first photo.
+- **Q10 How to run:** measure fusing first (time per edit, per level), then build here phase by phase, tests first, a reviewer on each phase.
+
