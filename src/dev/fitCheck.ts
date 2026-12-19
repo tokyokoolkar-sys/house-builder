@@ -928,6 +928,9 @@ interface Painted {
   color?: { getHexString(): string }
   roughness?: number
   metalness?: number
+  transparent?: boolean
+  opacity?: number
+  transmission?: number
   map?: PatternMap | null
   normalMap?: PatternMap | null
   userData: Record<string, unknown>
@@ -947,6 +950,9 @@ interface PatternMap {
  * where WebGPU draws a catalog texture (its userData), then the pattern's own uv matrix (repeat, turn, offset), as both
  * renderers draw it.
  */
+/** v43: a material drawn see-through (glass, water): what is behind it shows. */
+const seeThrough = (material: Painted) => (!!material.transparent && (material.opacity ?? 1) < 1) || (material.transmission ?? 0) > 0
+
 export function sceneFaces(scene: Object3D, standIns: readonly object[]): SceneFaces {
   const byPaint = new Map<string, FitFace & { triangles: number[]; texture: number[] | null; standIn: boolean }>()
   scene.updateMatrixWorld(true)
@@ -983,9 +989,10 @@ export function sceneFaces(scene: Object3D, standIns: readonly object[]): SceneF
       const pattern = standIn ? null : (map ?? material.normalMap ?? null)
       const paint = `${material.color?.getHexString() ?? ''}|${+(material.roughness ?? 0).toFixed(3)}|${+(material.metalness ?? 0).toFixed(3)}|${pattern?.source.uuid ?? ''}`
       const textured = !!pattern && !!uv
-      const id = `${key}|${paint}|${textured}`
+      const clear = seeThrough(material)
+      const id = `${key}|${paint}|${textured}|${clear}`
       let face = byPaint.get(id)
-      if (!face) byPaint.set(id, (face = { key, paint, triangles: [], texture: textured ? [] : null, standIn }))
+      if (!face) byPaint.set(id, (face = { key, paint, triangles: [], texture: textured ? [] : null, standIn, seeThrough: clear }))
       // The catalog's turn and scale (WebGPU, catalogNodes), then the pattern's uv matrix (three's, column-major).
       const data = material.userData
       const turned = data[CATALOG_SHOWN] && typeof data[UV_KEYS.sx] === 'number'
@@ -1013,7 +1020,7 @@ export function sceneFaces(scene: Object3D, standIns: readonly object[]): SceneF
   const parts: Record<string, number> = {}
   for (const key of new Set(faces.map((f) => f.key))) parts[key.split(':')[0]] = (parts[key.split(':')[0]] ?? 0) + 1
   return {
-    faces: faces.map(({ key, paint, triangles, texture }) => ({ key, paint, triangles, texture })),
+    faces: faces.map(({ key, paint, triangles, texture, seeThrough }) => ({ key, paint, triangles, texture, seeThrough })),
     read: { faces: faces.length, textured: faces.filter((f) => f.texture).length, standIns: faces.filter((f) => f.standIn).length, parts },
   }
 }

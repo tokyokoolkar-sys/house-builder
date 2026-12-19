@@ -7,6 +7,7 @@ import { AUTO_FLOOR_Y, FLOOR_Y, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from
 import { pointInPolygon, signedArea } from '../../core/geometry'
 import { levelBase } from '../../core/levels'
 import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
+import { interiorPoint } from '../finishes/roomFinishes'
 import { besideStretches } from './besideWalls'
 
 const NO_BODIES: Vec2[][] = []
@@ -123,9 +124,10 @@ const MAX_NEST = Math.floor((FLOOR_Y - AUTO_FLOOR_Y) / NEST_STEP) - 1
  */
 export function roomFloorHeights(rooms: readonly { id: string; polygon: readonly Vec2[] }[]): Map<string, number> {
   const area = new Map(rooms.map((room) => [room.id, Math.abs(signedArea(room.polygon))]))
-  const centre = (polygon: readonly Vec2[]) => polygon.reduce((sum, p) => ({ x: sum.x + p.x / polygon.length, z: sum.z + p.z / polygon.length }), { x: 0, z: 0 })
+  // Rooms are faces of the walls' plan, so one lies inside another wholly or not at all: a point surely inside it (not
+  // the average of its corners, which can fall outside a concave room) and every corner tell which.
   const within = (inner: { polygon: readonly Vec2[] }, outer: { polygon: readonly Vec2[] }) =>
-    pointInPolygon(centre(inner.polygon), outer.polygon) && inner.polygon.every((p) => onOrInside(p, outer.polygon))
+    pointInPolygon(interiorPoint(inner.polygon), outer.polygon) && inner.polygon.every((p) => onOrInside(p, outer.polygon))
   return new Map(
     rooms.map((room) => {
       const depth = rooms.filter((other) => other.id !== room.id && area.get(other.id)! > area.get(room.id)! && within(room, other)).length

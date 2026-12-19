@@ -44,6 +44,15 @@ describe('sceneFaces (v43 J1): each part’s faces with its paint and texture pl
     expect(close(faces[0].texture)?.slice(0, 6)).toEqual([0, 0, 0.5, 0, 0.5, 0.25])
   })
 
+  it('marks glass and other see-through paint, which hides nothing behind it (v43 J3), and an opaque paint not', () => {
+    const clear = new MeshStandardMaterial({ transparent: true, opacity: 0.35 })
+    const solid = new MeshStandardMaterial({ transparent: true, opacity: 1 })
+    const scene = new Group()
+    scene.add(picked(new Mesh(square(), clear), 'g'), picked(new Mesh(square(), solid), 's'))
+    const { faces } = sceneFaces(scene, [])
+    expect(Object.fromEntries(faces.map((f) => [f.key, f.seeThrough]))).toEqual({ 'wall:g': true, 'wall:s': false })
+  })
+
   it('reads a stand-in (flat in the texture’s mean colour) and a plain paint as unpatterned, and counts what it read', () => {
     const standIn = new Texture()
     const plain = new MeshStandardMaterial({ color: 0xffffff })

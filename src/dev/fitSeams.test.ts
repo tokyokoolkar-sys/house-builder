@@ -250,6 +250,19 @@ describe('faces back to back (v43)', () => {
     expect(fitSeams([wall, half, right], []).map((s) => s.kind)).toEqual(['proud'])
   })
 
+  it('still finds the step at a long face covered all but its last 3 cm', () => {
+    // A 10 m slab side covered back to back but for its last 3 cm, where the wall face beside it steps 3 mm out.
+    const long = quad('room:a', 'paint', [4.7, -5, 4.7, 5], [3.3, 3.5])
+    const covering = quad('room:b', 'paint', [4.7, 4.97, 4.7, -5], [3.3, 3.5])
+    const stepped = quad('wall:w', 'paint', [4.703, 4.9, 4.703, 5], [3.3, 3.5])
+    expect(fitSeams([long, covering, stepped], []).some((s) => s.kind === 'proud' && [s.a, s.b].includes('room:a'))).toBe(true)
+  })
+
+  it('leaves a face behind glass seen: glass hides nothing', () => {
+    const glass = { ...quad('wall:g', 'glass', [4.7, -1, 4.7, 1], [3.3, 3.5]), seeThrough: true }
+    expect(fitSeams([wall, glass, right], []).some((s) => s.kind === 'proud' && [s.a, s.b].includes('room:b'))).toBe(true)
+  })
+
   it('counts a half two parts cover once: the face is still half seen', () => {
     const half = quad('room:a', 'paint', [4.7, -1, 4.7, 0], [3.3, 3.5])
     const again = quad('room:c', 'paint', [4.7, -1, 4.7, 0], [3.3, 3.5])

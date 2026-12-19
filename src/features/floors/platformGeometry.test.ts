@@ -199,6 +199,17 @@ describe('room floor heights (v43 J3: a lift only for a room inside a room)', ()
     expect(heights.get('inner')).toBeCloseTo(AUTO_FLOOR_Y + 0.001, 9)
   })
 
+  it('lifts a concave room inside a concave one, though the average of its corners lies outside the outer room', () => {
+    // The outer room is a C open to the east; the inner one a C round its notch, all of it inside the outer room.
+    const outer = { id: 'outer', polygon: [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 4 }, { x: 4, z: 4 }, { x: 4, z: 6 }, { x: 10, z: 6 }, { x: 10, z: 10 }, { x: 0, z: 10 }] }
+    const inner = { id: 'inner', polygon: [{ x: 1, z: 1 }, { x: 9, z: 1 }, { x: 9, z: 3 }, { x: 3, z: 3 }, { x: 3, z: 7 }, { x: 9, z: 7 }, { x: 9, z: 9 }, { x: 1, z: 9 }] }
+    // The inner room's corner average, (5.5, 5), lies in the outer room's notch.
+    expect(inner.polygon.reduce((sum, p) => sum + p.x / inner.polygon.length, 0)).toBeCloseTo(5.5, 9)
+    const heights = roomFloorHeights([outer, inner])
+    expect(heights.get('outer')).toBe(AUTO_FLOOR_Y)
+    expect(heights.get('inner')).toBeCloseTo(AUTO_FLOOR_Y + 0.0005, 9)
+  })
+
   it('keeps a room touching its outer room’s walls from inside lifted too', () => {
     const heights = roomFloorHeights([square('outer', 0, 0, 6, 4), square('corner', 0, 0, 2, 2)])
     expect(heights.get('corner')).toBeCloseTo(AUTO_FLOOR_Y + 0.0005, 9)

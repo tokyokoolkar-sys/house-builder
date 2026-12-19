@@ -14,6 +14,8 @@ export interface FitFace {
   triangles: ArrayLike<number>
   /** each corner's place in the texture, in tiles (u, v; six numbers a triangle); null where nothing is patterned */
   texture: ArrayLike<number> | null
+  /** v43: drawn see-through (glass): it hides nothing behind it */
+  seeThrough?: boolean
 }
 
 export interface FitSeam {
@@ -59,8 +61,6 @@ export const SEAM = {
    * leaving the other face, not a step standing off it (see fitSeams).
    */
   BEND: 5,
-  /** v43: a face this much covered by another part's, back to back, is inside them both */
-  BACKED: 0.99,
   /** v43 (rule f): a part is curved where it has upright faces turned from each other by more than nothing and this little */
   CURVE: Math.cos((10 * Math.PI) / 180),
 } as const
@@ -337,6 +337,8 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
         if (overlap.length < 3) continue
         // b's plane runs across the other way (its normal is a's turned round), so its across is a's negated.
         for (const [i, other, piece] of [[ia, b, overlap], [ib, a, overlap.map(([x, y]) => [-x, y] as [number, number])]] as const) {
+          // Glass hides nothing behind it.
+          if (faces[other.face].seeThrough) continue
           pieces.set(i, [...(pieces.get(i) ?? []), piece])
           coveredBy.set(i, (coveredBy.get(i) ?? new Set()).add(faces[other.face].key))
         }
@@ -346,7 +348,10 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
     const { p, n } = tris[i]
     const area = len(crossV(sub(p[1], p[0]), sub(p[2], p[0]))) / 2
     const amount = unionArea(list)
-    if (amount < SEAM.BACKED * area) continue
+    // Seen where more of it is left uncovered than a strip FLICKER wide along its longest edge (a share of a long face
+    // would hide a step centimetres wide at its end).
+    const longest = Math.max(...p.map((q, k) => len(sub(p[(k + 1) % 3], q))))
+    if (area - amount > SEAM.FLICKER * longest) continue
     hiddenTris.add(i)
     backedFaces.push({ part: faces[tris[i].face].key, centre: lerp(lerp(p[0], p[1], 0.5), p[2], 1 / 3), n, area, covered: amount, by: [...(coveredBy.get(i) ?? [])] })
   }
