@@ -11,8 +11,8 @@ import { drawnOutline } from './flush'
 import { floorOutline } from './floorOutline'
 import { grow } from './slab'
 
-/** a wall's far face and the slab's 2 mm past it (SLAB_PROUD) */
-const REACH = WALL_THICKNESS / 2 + 0.002
+/** a wall's far face: the slab reaches it exactly (v43 J3; v42 stood it 2 mm past) */
+const REACH = WALL_THICKNESS / 2
 /** the sagitta of a quarter circle of radius 1 */
 const QUARTER = 1 - Math.SQRT1_2
 
@@ -68,7 +68,7 @@ describe('whole edge out (v43 W1)', () => {
     const doc = below({ thick: [0, 0, 2, 0], thin: [2, 0, 4, 0] })
     doc.walls.thick.thickness = 0.3
     const outline = drawnOutline(doc, floor([P(0, 0), P(4, 0), P(4, 2), P(0, 2)]))
-    expect(bounds(outline).z[0]).toBeCloseTo(-(0.15 + 0.002), 6)
+    expect(bounds(outline).z[0]).toBeCloseTo(-0.15, 6)
     expect(jogs(outline)).toEqual([])
   })
 })

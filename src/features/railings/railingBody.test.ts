@@ -61,7 +61,7 @@ describe('solid railing body (v42 R2)', () => {
     const doc = storeys({ fin: [2, 1, 4, 1] })
     doc.floors.f = floor('f', [at(0, 0), at(4, 0), at(4, 3), at(0, 3)])
     const [run] = solidRuns(doc, solid([at(4, 0), at(4, 3)]))
-    expect(run.left).toBeCloseTo(0.075 + 0.002, 9)
+    expect(run.left).toBeCloseTo(0.075, 9) // the end face exactly (v43 J3)
     expect(run.left + run.right).toBeCloseTo(PARAPET_THICKNESS, 9)
   })
 
@@ -132,7 +132,7 @@ describe('solid railing outlines (v42 R3, R4, R5)', () => {
     doc.floors.g = floor('g', [at(1, 0), at(4, 0), at(4, 3), at(1, 3)])
     doc.floors.g.height = 0
     const [run] = solidRuns(doc, solid([at(4, 0), at(4, 3)]))
-    expect(run.left).toBeCloseTo(0.077, 9)
+    expect(run.left).toBeCloseTo(0.075, 9)
   })
 
   it('stands by what has its top at its foot: a platform’s edge, not a floor’s a metre below (review)', () => {

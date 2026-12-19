@@ -14,9 +14,9 @@ describe('the slab along a tall wall', () => {
     const tall = { ...house().walls['ground-1'], heightTo: 'l1' } // x = 3, from z -2 to 2
     const outline = slabOutline(ROOM, [tall])
     expect(Math.max(...outline.map((p) => p.x))).toBeCloseTo(3 - HALF + SLAB_PROUD)
-    expect(Math.min(...outline.map((p) => p.x))).toBeCloseTo(-3 - HALF - SLAB_PROUD)
-    expect(Math.max(...outline.map((p) => p.z))).toBeCloseTo(2 + HALF + SLAB_PROUD)
-    expect(Math.abs(signedArea(outline))).toBeCloseTo((6 + 2 * SLAB_PROUD) * (4 + 2 * HALF + 2 * SLAB_PROUD))
+    expect(Math.min(...outline.map((p) => p.x))).toBeCloseTo(-3 - HALF)
+    expect(Math.max(...outline.map((p) => p.z))).toBeCloseTo(2 + HALF)
+    expect(Math.abs(signedArea(outline))).toBeCloseTo((6 + SLAB_PROUD) * (4 + 2 * HALF))
   })
 
   it('steps square where a tall wall and a plain one meet on one line', () => {
@@ -30,7 +30,7 @@ describe('the slab along a tall wall', () => {
     }
     const outline = slabOutline(room, [tall])
     const inner = 2 - HALF + SLAB_PROUD
-    const outer = 2 + HALF + SLAB_PROUD
+    const outer = 2 + HALF
     expect(outline).toContainEqual({
       x: expect.closeTo(0),
       z: expect.closeTo(outer),
@@ -65,8 +65,8 @@ describe('a void along a wall below', () => {
     const xs = hole.map((p) => p.x)
     const zs = hole.map((p) => p.z)
     expect(Math.min(...xs)).toBeCloseTo(0) // the open edge stays put
-    expect(Math.max(...xs)).toBeCloseTo(3 + HALF + SLAB_PROUD)
-    expect(Math.max(...zs)).toBeCloseTo(2 + HALF + SLAB_PROUD)
+    expect(Math.max(...xs)).toBeCloseTo(3 + HALF)
+    expect(Math.max(...zs)).toBeCloseTo(2 + HALF)
   })
 
   it('gives every opening on that wall the same limit, the full wall top', () => {
@@ -140,7 +140,7 @@ describe('slab corners that must not spike (review of v5 integration)', () => {
       railing: true,
       railingFinish: { kind: 'metal', color: '#6e757d' },
     }
-    expect(Math.max(...slabHoles(doc, 'l1')[0].map((p) => p.x))).toBeCloseTo(3 + HALF + SLAB_PROUD)
+    expect(Math.max(...slabHoles(doc, 'l1')[0].map((p) => p.x))).toBeCloseTo(3 + HALF)
     for (const id of ['e1', 'e2']) {
       expect([0.4, 1, 1.6].map(() => openingTopFor(doc, doc.walls[id]))).toEqual([3, 3, 3])
     }
@@ -158,7 +158,7 @@ describe('slab corners that must not spike (review of v5 integration)', () => {
     }
     const [hole] = slabHoles(doc, 'l1')
     expect(hole).toContainEqual({
-      x: expect.closeTo(3 + HALF + SLAB_PROUD),
+      x: expect.closeTo(3 + HALF),
       z: expect.closeTo(2),
     })
     expect(hole).toContainEqual({ x: expect.closeTo(3), z: expect.closeTo(2) })

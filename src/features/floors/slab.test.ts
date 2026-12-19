@@ -9,8 +9,8 @@ import { SLAB_PROUD, slabCovers, slabOutline, slabTriangles, stairHoles } from '
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const rect = (x1: number, z1: number, x2: number, z2: number) => [at(x1, z1), at(x2, z1), at(x2, z2), at(x1, z2)]
 
-/** half a wall, plus the hair that keeps the band off the wall face below it */
-const PUSH = 0.075 + SLAB_PROUD
+/** half a wall: the slab reaches the outer face exactly (v43 J3) */
+const PUSH = 0.075
 
 describe('slabOutline', () => {
   it('pushes a room out to the outer face of its walls, whichever way it winds', () => {
@@ -23,7 +23,7 @@ describe('slabOutline', () => {
     }
   })
 
-  it('keeps the hair under 3 mm', () => {
+  it('keeps the hair inside a tall wall under 3 mm', () => {
     expect(SLAB_PROUD).toBeGreaterThan(0)
     expect(SLAB_PROUD).toBeLessThan(0.003)
   })

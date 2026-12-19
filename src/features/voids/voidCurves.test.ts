@@ -12,7 +12,7 @@ import type { HouseDoc, Vec2, Void } from '../../core/types'
 import { boxSelection } from '../../scene/group/boxSelect'
 import { addShapePoint } from '../../scene/placing/addPoint'
 import { floorOutline, moveOutlineNode } from '../floors/floorOutline'
-import { SLAB_PROUD, slabHoles } from '../floors/slab'
+import { slabHoles } from '../floors/slab'
 import { expandRepeats } from '../repeat/expand'
 import { circleOf } from '../roofs/outline'
 import { snapTargets } from '../snapping/objectSnap'
@@ -108,12 +108,12 @@ describe('the slab hole (rules 2 and 7)', () => {
     const radii = (house: HouseDoc) => slabHoles(house, 'l1')[0].map((p) => Math.hypot(p.x, p.z))
     const far = 2.5 + WALL_THICKNESS / 2
     expect(Math.min(...radii(doc))).toBeGreaterThan(far - 0.002)
-    expect(Math.max(...radii(doc))).toBeLessThan(far + SLAB_PROUD + 0.01)
+    expect(Math.max(...radii(doc))).toBeLessThan(far + 0.01)
     // Walls set off their line: the faces 0.125 and 0.025 from it. The far one is the same face all round, so every
     // point of the hole stands as far out, even by the ends of each half circle, where its chord runs across them.
     for (const id of ['n', 's']) doc.walls[id].offset = 0.05
     const offset = radii(doc)
-    const outer = 2.5 + WALL_THICKNESS / 2 + 0.05 + SLAB_PROUD
+    const outer = 2.5 + WALL_THICKNESS / 2 + 0.05
     expect(Math.min(...offset)).toBeGreaterThan(outer - 0.005)
     expect(Math.max(...offset)).toBeLessThan(outer + 0.005)
   })
@@ -126,7 +126,7 @@ describe('the slab hole (rules 2 and 7)', () => {
     ]
     addWall(doc, 'n', 'ground', at(-2.5, 0), at(2.5, 0)).walls.n.bulge = 2.5
     addWall(doc, 's', 'ground', at(2.5, 0), at(-2.5, 0)).walls.s.bulge = 2.5
-    const far = 2.5 + WALL_THICKNESS / 2 + SLAB_PROUD
+    const far = 2.5 + WALL_THICKNESS / 2
     const turn = (degrees: number, r = 2.5) => at(r * Math.cos((degrees * Math.PI) / 180), r * Math.sin((degrees * Math.PI) / 180))
     // A round void turned 17°: its two points mid-wall, its samples between the walls'.
     doc.voids.o = voidOf('o', [turn(17), turn(197)], [2.5, 2.5])

@@ -15,8 +15,10 @@ import { roomsFor } from '../walls/useRooms'
 import { floorOutline } from './floorOutline'
 
 /**
- * An automatic slab reaches this far past the outer wall face. Flush, its chalk edge would
- * lie in the same plane as the painted face of the wall below, and the two would flicker.
+ * How far a slab's edge inside a wall rising through its level stops past that wall's inner face, into its body,
+ * hidden there (and a drawn floor's edge along a wall, inside its face). v43 (SPEC v43 J3): every other slab edge
+ * reaches its wall's face exactly; v42 stood those this far past it too, so that they never lay in the face of the wall
+ * standing on the slab. That wall now leaves out what of it would lie there (its rest, the hair above the floor).
  */
 export const SLAB_PROUD = 0.002
 
@@ -214,13 +216,13 @@ export function slabOutline(polygon: readonly Vec2[], tall: readonly Wall[] = []
     const n = normals[i]
     return along[i]
       ? SLAB_PROUD - faceAlong(tall, ...edge(i), { x: -n.x, z: -n.z })
-      : faceAlong(walls, ...edge(i), n) + SLAB_PROUD
+      : faceAlong(walls, ...edge(i), n)
   })
 }
 
 /**
  * v42 (SPEC v42 rule F2): the outline carried out to the face of each of these walls it runs along, away from the
- * outline and SLAB_PROUD past it. v43 (SPEC v43 rules W1-W3): an edge that runs along a wall for any part of its length
+ * outline (v43 J3: to the face exactly; v42 SLAB_PROUD past it). v43 (SPEC v43 rules W1-W3): an edge that runs along a wall for any part of its length
  * moves out whole, and every edge joined to it without a real corner moves out as far (evenRuns), so no step is left
  * where a wall stops or curves away. The outline itself when no edge runs along one.
  */
@@ -289,9 +291,9 @@ function grownBy(ring: Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[],
   // An edge along a wall reaches its side face (carried on to a free end's face); one through a free end, that end's
   // face (F2b); the farther of the two when both.
   const own = ring.map((_, i) => {
-    const side = alongStretches(...edge(i), chords).length ? faceAlong(walls, ...edge(i), normals[i], WALL_THICKNESS / 2, ends) + SLAB_PROUD : 0
+    const side = alongStretches(...edge(i), chords).length ? faceAlong(walls, ...edge(i), normals[i], WALL_THICKNESS / 2, ends) : 0
     const end = onStraight(...edge(i)) ? freeEndReach(ends, ...edge(i), normals[i]) : 0
-    return Math.max(side, end > 0 ? end + SLAB_PROUD : 0)
+    return Math.max(side, end)
   })
   if (!own.some((r) => r > 0)) return null
   return { ring, reach: evenRuns(normals, own) }
@@ -440,7 +442,7 @@ export function slabHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
       const { ring, along } = splitAlong(tidyRing(outline), below)
       const normals = outwardNormals(ring)
       const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
-      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) + SLAB_PROUD : 0)) : tidyRing(outline)
+      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) : 0)) : tidyRing(outline)
     })
   return [...stairHoles(doc, levelId), ...voids]
 }
@@ -499,9 +501,32 @@ function cut(outline: readonly Vec2[], holes: readonly Vec2[][]): Piece[] {
   const { steps, polygons } = difference(outline, holes)
   return polygons.map((polygon) => {
     // The clipper repeats each ring's first point at its end.
-    const [outer, ...inner] = polygon.map((ring) => ring.slice(1).map(([x, z]) => ({ x: x / steps, z: z / steps })))
+    const [outer, ...inner] = withTouches(polygon.map((ring) => ring.slice(1))).map((ring) =>
+      ring.map(([x, z]) => ({ x: x / steps, z: z / steps })),
+    )
     return { outline: outer, holes: inner }
   })
+}
+
+/**
+ * v43 (SPEC v43 J3): the rings of one piece with every corner of another ring that lies inside one of their edges added
+ * to that edge. The clipper may leave a hole touching the outline (or another hole) at a point inside an edge there;
+ * the triangulation fills such a piece wrongly unless both rings have a corner at the touch. On the clipper's grid.
+ */
+function withTouches(rings: readonly (readonly [number, number])[][]): [number, number][][] {
+  return rings.map((ring, r) =>
+    ring.flatMap((p, i) => {
+      const q = ring[(i + 1) % ring.length]
+      const [dx, dz] = [q[0] - p[0], q[1] - p[1]]
+      const length2 = dx * dx + dz * dz
+      const inside = rings
+        .flatMap((other, o) => (o === r ? [] : other))
+        .map((c): [number, [number, number]] => [((c[0] - p[0]) * dx + (c[1] - p[1]) * dz) / length2, [c[0], c[1]]])
+        .filter(([t, c]) => t > 1e-9 && t < 1 - 1e-9 && Math.abs((c[0] - p[0]) * dz - (c[1] - p[1]) * dx) <= 1e-6 * Math.sqrt(length2))
+        .sort(([s], [t]) => s - t)
+      return [[p[0], p[1]] as [number, number], ...inside.map(([, c]) => c)]
+    }),
+  )
 }
 
 const vectors = (ring: readonly Vec2[]) => ring.map((p) => new Vector2(p.x, p.z))

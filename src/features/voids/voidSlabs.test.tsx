@@ -110,11 +110,11 @@ describe('voids in the automatic floors', () => {
 
   it('cuts only the part of a void that is over the room', async () => {
     const doc = house()
-    // Half of this 2 × 2 reaches past the slab's outer face at x = 3.077.
+    // Half of this 2 × 2 reaches past the slab's outer face at x = 3.075.
     doc.voids.v = {
       id: 'v',
       levelId: 'l1',
-      nodes: rect(2.077, -1, 4.077, 1),
+      nodes: rect(2.075, -1, 4.075, 1),
       railing: true,
       railingFinish: { kind: 'metal', color: '#6e757d' },
     }
@@ -133,11 +133,11 @@ describe('voids in the automatic floors', () => {
       railingFinish: { kind: 'metal', color: '#6e757d' },
     }
     await open('l1', doc)
-    // Two 3 × 4 rooms, each slab reaching 0.077 past its outer centre lines and losing its side of the void. v42 (SPEC
+    // Two 3 × 4 rooms, each slab reaching 0.075 past its outer centre lines and losing its side of the void. v42 (SPEC
     // v42 rule F3): they meet on the line of the wall between them, and the earlier keeps the two corner squares over
     // the outer walls at its ends that both reached.
-    const half = 3.077 * 4.154
-    const corners = 2 * 0.077 * 0.077
+    const half = 3.075 * 4.15
+    const corners = 2 * 0.075 * 0.075
     expect(slabs().map(topArea).sort((p, q) => q - p)).toEqual([expect.closeTo(half + corners - 2, 3), expect.closeTo(half - corners - 2, 3)])
   })
 

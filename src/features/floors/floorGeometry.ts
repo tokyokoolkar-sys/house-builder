@@ -10,7 +10,7 @@ import { holedFloorGeometry } from './ceilingGeometry'
 import { floorCuts, patchSlabs } from './fit'
 import { besideKey, floorsBeside, flushOutline, overlapsRoom, overWallsBelow } from './flush'
 import { freeAtTop } from '../walls/joins'
-import { restingWalls, SLAB_PROUD, slabHoles, slabTriangles, stairHoles } from './slab'
+import { restingWalls, slabHoles, slabTriangles, stairHoles } from './slab'
 import { floorTriangles } from './triangulate'
 
 export function floorGeometry(nodes: readonly Vec2[], y: number): BufferGeometry {
@@ -41,10 +41,11 @@ export function useFloorGeometry(nodes: readonly Vec2[], y: number): BufferGeome
 
 /**
  * The height a flat drawn floor's top stands at (SPEC v11 rule 3). Over a room it keeps FLOOR_Y; a floor that
- * covers no room (a terrace) sits 2 mm under the room floor, so it has no lip at the door.
+ * covers no room (a terrace) stands level with the room floor, so it has no lip at the door. v43 (SPEC v43 J3): level,
+ * where v42 set it 2 mm under so the two tops never shared a plane; F3 cuts it where it lies over the level's slabs.
  */
 export function drawnFloorTop(rooms: readonly Room[], nodes: readonly Vec2[]): number {
-  return overlapsRoom(rooms, nodes) ? FLOOR_Y : AUTO_FLOOR_Y - SLAB_PROUD
+  return overlapsRoom(rooms, nodes) ? FLOOR_Y : AUTO_FLOOR_Y
 }
 
 /** The walls a flush outline depends on, as a string: the same walls give the same key. v42: the walls under it too (F2). */

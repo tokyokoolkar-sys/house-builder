@@ -11,7 +11,6 @@ import { docWith } from '../walls/testDocs'
 import { isMesh, mountScene, worldBox, type Rig } from '../walls/testRig'
 import { FloorsLayer } from './FloorsLayer'
 import { floorMaterial } from './materials'
-import { SLAB_PROUD } from './slab'
 
 // There is no canvas to paint the textures on here.
 vi.mock('./textures', () => ({
@@ -77,8 +76,8 @@ describe('drawn floors flush with the walls (SPEC v11 rule 2)', () => {
     await open(withTerrace(room(), [[0, 3], [4, 3], [4, 5], [0, 5]]))
     const [terrace] = stone()
     const box = worldBox(terrace)
-    expect(box.min.x).toBeCloseTo(-0.075 - SLAB_PROUD, 4)
-    expect(box.max.x).toBeCloseTo(4 + 0.075 + SLAB_PROUD, 4)
+    expect(box.min.x).toBeCloseTo(-0.075, 4)
+    expect(box.max.x).toBeCloseTo(4 + 0.075, 4)
   })
 
   it('leaves a floor inside the room at its own outline', async () => {
@@ -90,9 +89,9 @@ describe('drawn floors flush with the walls (SPEC v11 rule 2)', () => {
 })
 
 describe('no lip where a drawn floor covers no room (SPEC v11 rule 3)', () => {
-  it('sits a hair under the room floor for a terrace', async () => {
+  it('stands level with the room floor for a terrace (v43 J3: F3 cuts it where it meets the slab)', async () => {
     await open(withTerrace(room(), [[0, 3], [4, 3], [4, 5], [0, 5]]))
-    expect(worldBox(stone()[0]).max.y).toBeCloseTo(AUTO_FLOOR_Y - SLAB_PROUD)
+    expect(worldBox(stone()[0]).max.y).toBeCloseTo(AUTO_FLOOR_Y)
   })
 
   it('keeps FLOOR_Y for a floor that covers part of the room', async () => {

@@ -75,8 +75,8 @@ function alongAWall(walls: readonly Wall[], a: Vec2, b: Vec2): boolean {
 }
 
 /**
- * How far edge a→b is drawn out past its line: a wall's half thickness plus SLAB_PROUD (2 mm, so the floor's
- * side never shares a plane with the wall's face) when the edge carries on a straight wall's line from one of
+ * How far edge a→b is drawn out past its line: to the wall's face (v43 J3: exactly; v42 SLAB_PROUD past it) when the
+ * edge carries on a straight wall's line from one of
  * that wall's ends (touching it there and running away from it), else 0.
  * Never grown: an edge that lies along a wall for part of its length (it is hidden in that wall), and an end
  * that sits inside another wall's span (a partition meeting an outer wall in a T: no face is exposed there).
@@ -101,7 +101,7 @@ export function edgeGrowth(walls: readonly Wall[], a: Vec2, b: Vec2, outward?: V
       // At an L corner the exposed face is the one away from the other wall: growing towards that wall would
       // line the floor up with the inner face and leave a strip past the corner.
       if (outward && walls.some((w) => w !== wall && leavesTowards(w, end, outward))) continue
-      grow = Math.max(grow, (outward ? faceToward(wall, outward) : wallReach(wall)) + SLAB_PROUD)
+      grow = Math.max(grow, outward ? faceToward(wall, outward) : wallReach(wall))
     }
   }
   return grow

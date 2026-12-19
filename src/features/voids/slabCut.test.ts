@@ -118,20 +118,21 @@ describe('slabTriangles with voids', () => {
 
 // polygon-clipping gives up ("Unable to complete output ring") on some shapes whose edge passes
 // exactly through another's corner. The 45° lines of a snapped void do that to a slab's corners.
+// Areas from Shapely (outline less the union of the holes), the slab reaching its walls' faces exactly (v43 J3).
 describe('slabTriangles with edges through a corner', () => {
   const room = slabOutline(rect(0, 0, 5, 4))
 
   it.each([
-    ['a triangle with a 45° edge through the corner', 19.2527515, [[at(-0.5, -0.5), at(2, 2), at(-0.5, 2)]]],
-    ['a four-point void ending on that line', 20.0694527, [[at(-1, -1), at(4.5, 3), at(2.5, 2), at(0, 0)]]],
+    ['a triangle with a 45° edge through the corner', 19.2196875, [[at(-0.5, -0.5), at(2, 2), at(-0.5, 2)]]],
+    ['a four-point void ending on that line', 20.0329297, [[at(-1, -1), at(4.5, 3), at(2.5, 2), at(0, 0)]]],
     [
       'two voids, one beside the diagonal',
-      20.0154468,
+      19.9792318,
       [[at(0.5, 5), at(1, 3.5), at(1, 4)], [at(-1, -1), at(4.5, 3), at(2.5, 2), at(0, 0)]],
     ],
     [
       'four voids that meet each other',
-      11.0611249,
+      11.0358493,
       [
         [at(5, 3), at(1.5, 1), at(-1, 4), at(-1, -1)],
         [at(3, 3.5), at(1.5, 1.5), at(5, 0.5), at(5, 2)],
@@ -144,6 +145,19 @@ describe('slabTriangles with edges through a corner', () => {
     // The slab is built on whole millimetres or finer, so areas agree to a few cm².
     expect(areaAt(built, TOP, 1)).toBeCloseTo(area, 2)
     expect(volume(built)).toBeCloseTo(areaAt(built, TOP, 1) * THICK, 4)
+  })
+
+  it('fills round a hole that touches another piece of the cut at a point inside its edge (v43 J3)', () => {
+    // The second hole's corner (2, 1) lies on the first's edge x + z = 3, which the cut leaves as the outline's edge.
+    // Area from Shapely.
+    const holes = [
+      [at(1, 0.5), at(1.5, 1.5), at(3.5, -0.5)],
+      [at(4.5, 4), at(5, 4), at(2, 1)],
+      [at(1.5, 4.5), at(1.5, 0.5), at(0, -0.5)],
+    ]
+    const built = slabTriangles(room, holes, BOTTOM, TOP)
+    expect(areaAt(built, TOP, 1)).toBeCloseTo(16.6746875, 4)
+    expect(volume(built)).toBeCloseTo(16.6746875 * THICK, 4)
   })
 
   it('never gives up on thousands of diagonal voids drawn on the half-metre grid', () => {

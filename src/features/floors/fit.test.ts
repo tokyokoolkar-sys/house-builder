@@ -10,8 +10,8 @@ import { floorCuts, isPatch, levelSlabOutlines, roomSlabCuts } from './fit'
 import { drawnOutline, flushOutline } from './flush'
 import { grownAlong, restingWalls } from './slab'
 
-/** a wall's far face and the slab's 2 mm past it (SLAB_PROUD) */
-const REACH = WALL_THICKNESS / 2 + 0.002
+/** a wall's far face: the slab reaches it exactly (v43 J3; v42 stood it 2 mm past) */
+const REACH = WALL_THICKNESS / 2
 const plaster = { kind: 'plaster', color: 'chalk' } as const
 
 /** A 4 × 4 room from (x, z) to (x + 4, z + 4), as four walls named by `prefix`. */
@@ -95,7 +95,7 @@ describe('an upstairs floor over the walls below (rule F2)', () => {
     const doc = storeys(square('g'))
     doc.walls.gs.thickness = 0.3
     const outline = drawnOutline(doc, floor('f', 'l1', rect(0, 0, 4, 4)))
-    expect(bounds(outline).z[0]).toBeCloseTo(-(0.15 + 0.002), 6)
+    expect(bounds(outline).z[0]).toBeCloseTo(-0.15, 6)
   })
 
   it('grows only the edges that run along a wall below: a balcony past the house keeps its outer edges', () => {
