@@ -63,6 +63,17 @@ describe('solid railing body (v42 R2)', () => {
     expect(run.left + run.right).toBeCloseTo(PARAPET_THICKNESS, 9)
   })
 
+  it('takes the wall’s faces on a short run tilted off it, measured across from the run, not from the wall’s far end (v43)', () => {
+    // A 5 cm run 1.5° off a 5 m wall's line, starting on it 3 m from the wall's start: a curve's first chord.
+    const doc = storeys({ s: [-5, 0, -10, 0] })
+    const r = (1.5 * Math.PI) / 180
+    const [run] = solidRuns(doc, solid([at(-8, 0), at(-8 + 0.05 * Math.cos(r), 0.05 * Math.sin(r))]))
+    // The wall's line lies under the run's middle (0.65 mm off it): each side 7.5 cm from it, to within a millimetre.
+    expect(run.left).toBeCloseTo(0.075, 2)
+    expect(run.right).toBeCloseTo(0.075, 2)
+    expect(run.left + run.right).toBeCloseTo(0.15, 3)
+  })
+
   it('standing free stays centred, PARAPET_THICKNESS thick', () => {
     expect(solidRuns(storeys({}), solid([at(0, 0), at(4, 0)]))).toEqual([{ left: close(half), right: close(half) }])
   })
@@ -183,5 +194,49 @@ describe('solid railing outlines (v42 R3, R4, R5)', () => {
     const doc = storeys({ s: [0, 0, 4, 0] })
     const bars: Railing = { ...solid([at(0, 0), at(4, 0)]), kind: 'bars' }
     expect(railingWalls(bars.nodes, 'bars', bars, doc)).toEqual(railingWalls(bars.nodes, 'bars', bars))
+  })
+})
+
+describe('a solid railing’s end runs into the wall it meets (v43 R8)', () => {
+  /** The largest reach past x = 1.075 (a wall's east face) of any corner. */
+  const past = (outlines: Vec2[][], face: number) => Math.max(...outlines.flat().map((p) => p.x - face))
+
+  it('stops at the far face where it meets a wall too slantwise to end on its near face', () => {
+    // The wall upstairs along x = 1; the railing comes from the west 15° off it and ends inside it.
+    const doc = storeys({}, { w: [1, -5, 1, -10] })
+    const railing = solid([at(0.5, -9), at(1.05, -7)])
+    expect(past(solidOutlines(doc, railing), 1.075)).toBeLessThanOrEqual(1e-9)
+    // Still a body: its west side runs on, the corner past the face is on it.
+    const [quad] = solidOutlines(doc, railing)
+    expect(quad.some((p) => Math.abs(p.x - 1.075) < 1e-9)).toBe(true)
+  })
+
+  it('stops there across several runs, when the end comes in along a curve', () => {
+    const doc = storeys({}, { w: [1, -5, 1, -10] })
+    // Three runs bending in towards the wall's line, the last two inside its body.
+    const railing = solid([at(0.4, -9.5), at(0.8, -8.3), at(1.0, -7.6), at(1.05, -7.0)])
+    const outlines = solidOutlines(doc, railing)
+    expect(past(outlines, 1.075)).toBeLessThanOrEqual(1e-9)
+    // The runs stay joined: each run's end corners are the next one's start corners.
+    for (let i = 0; i + 1 < outlines.length; i++) {
+      expect(outlines[i + 1][0]).toEqual({ x: close(outlines[i][1].x), z: close(outlines[i][1].z) })
+      expect(outlines[i + 1][3]).toEqual({ x: close(outlines[i][2].x), z: close(outlines[i][2].z) })
+    }
+  })
+
+  it('stops at the far face when it comes in along the wall, from the side it comes from', () => {
+    // The wall upstairs along z = -3; the railing comes down from the north and runs into it along its line.
+    const doc = storeys({}, { w: [7, -3, 3, -3] })
+    const outlines = solidOutlines(doc, solid([at(5.6, -1.8), at(5.15, -2.9), at(5, -3.03)]))
+    expect(Math.min(...outlines.flat().map((p) => p.z))).toBeGreaterThanOrEqual(-3.075 - 1e-9)
+  })
+
+  it('leaves a railing running beside a wall, and one ending on its near face, as they were', () => {
+    const doc = storeys({}, { w: [1, -5, 1, -10] })
+    const beside = solid([at(0.8, -9), at(0.8, -6)])
+    expect(solidOutlines(doc, beside)).toEqual(solidOutlines(storeys({}), beside))
+    const square = solidOutlines(doc, solid([at(-1, -7), at(1, -7)]))
+    expect(square[0][1].x).toBeCloseTo(0.925, 9)
+    expect(square[0][2].x).toBeCloseTo(0.925, 9)
   })
 })
