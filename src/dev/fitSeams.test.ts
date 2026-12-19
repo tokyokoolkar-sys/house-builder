@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FitWall } from './fitCheck'
-import { type FitFace, fitSeams } from './fitSeams'
+import { type FitFace, fitSeams, runBreaksSeen } from './fitSeams'
 
 /**
  * An upright rectangle as two triangles: from (x0, z0) to (x1, z1) on the plan, y0 to y1 up, its texture place u from
@@ -71,6 +71,18 @@ describe('seams (v43 J1): where two parts meet in a line', () => {
     expect(broken).toEqual([expect.objectContaining({ kind: 'pattern', by: expect.closeTo(1, 6) })])
     // A whole tile off is no break.
     expect(fitSeams([a, quad('wall:b', 'stone', [3, 0, 6, 0], [0, 3], 5)], [])).toEqual([])
+  })
+
+  it('leaves out a break where a closed run starts again (SPEC v43 J2), facing its way, and lists it', () => {
+    const a = quad('wall:a', 'stone', [0, 0, 3, 0], [0, 3])
+    const b = quad('wall:b', 'stone', [3, 0, 6, 0], [0, 3], 0)
+    expect(fitSeams([a, b], [], [{ x: 3, z: 0.004, n: { x: 0, z: 1 } }])).toEqual([])
+    // Every point the two meet at is listed.
+    expect(runBreaksSeen.length).toBeGreaterThan(0)
+    for (const seen of runBreaksSeen) expect(seen).toEqual(expect.objectContaining({ a: 'wall:a', b: 'wall:b', by: expect.closeTo(1, 6) }))
+    // Turned away, or more than a centimetre off along the face: still a break.
+    expect(fitSeams([a, b], [], [{ x: 3, z: 0, n: { x: 1, z: 0 } }]).map((s) => s.kind)).toEqual(['pattern'])
+    expect(fitSeams([a, b], [], [{ x: 3.02, z: 0, n: { x: 0, z: 1 } }]).map((s) => s.kind)).toEqual(['pattern'])
   })
 
   it('finds a pattern break one above the other (v starting again) and across a gentle bend, not at a real corner', () => {

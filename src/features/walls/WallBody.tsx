@@ -6,6 +6,8 @@ import { pickData, type PartName } from '../../core/pick'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { Opening, Side, Wall, WallFinish } from '../../core/types'
 import { wallThickness } from '../../core/wallFaces'
+import { NO_RUNS, type UprightRuns } from '../finishes/levelRuns'
+import { uprightFaceUVs, type UprightPlace } from '../finishes/uv'
 import { closedPrism } from '../shapes/cut/solids'
 import { useCutPrisms, wallSideOf } from '../shapes/cut/targets'
 import { useCutGeometry } from '../shapes/cut/useCut'
@@ -44,6 +46,8 @@ export interface WallBodyProps {
    * own finish and tagged as parts of their own; left out (a stand-in body), they are chalk, as every other face.
    */
   outside?: Side
+  /** v43 (SPEC v43 J2): the runs its faces take u from (useWallRuns); left out, its own */
+  runs?: UprightRuns
 }
 
 /** Plan's cut tops: unlit, so the section reads as one flat dark fill whatever the light. */
@@ -135,8 +139,11 @@ const finishOf = (wall: Wall, outside: Side | undefined, color: string): WallFin
 const markedSurfaces = (prisms: readonly Prism[], wall: Wall, outside: Side | undefined, lift = 0) =>
   prismSurfaces(prisms, marked(wall), outside && markedSkin(wall, outside), lift)
 
-/** The surfaces as one geometry, each a group whose material index `groupOf` gives. */
-function surfaceGeometry(surfaces: readonly Surface[], groupOf: (surface: Surface) => number): BufferGeometry {
+/**
+ * The surfaces as one geometry, each a group whose material index `groupOf` gives; v43 (SPEC v43 J2): its upright faces
+ * laid by the one rule, at its place.
+ */
+function surfaceGeometry(surfaces: readonly Surface[], groupOf: (surface: Surface) => number, place: UprightPlace): BufferGeometry {
   const built = new BufferGeometry()
   built.setAttribute('position', new Float32BufferAttribute(surfaces.flatMap((surface) => surface.positions), 3))
   built.setAttribute('uv', new Float32BufferAttribute(surfaces.flatMap((surface) => surface.uvs), 2))
@@ -146,7 +153,7 @@ function surfaceGeometry(surfaces: readonly Surface[], groupOf: (surface: Surfac
     start += surface.positions.length / 3
   }
   built.computeVertexNormals()
-  return built
+  return uprightFaceUVs(built, undefined, place)
 }
 
 interface PrismMesh {
@@ -164,21 +171,21 @@ interface Groups {
 }
 
 /** One prism a cut shape reaches, closed and carved on its own; its groups are the whole wall's. */
-function CutPrism({ wall, outside, prism, y, groups, mesh }: { wall: Wall; outside?: Side; prism: Prism; y: number; groups: Groups; mesh: PrismMesh }) {
+function CutPrism({ wall, outside, prism, y, groups, mesh, runs = NO_RUNS }: { wall: Wall; outside?: Side; prism: Prism; y: number; groups: Groups; mesh: PrismMesh; runs?: UprightRuns }) {
   const { marks, names } = groups
   const piece = useMemo(
-    () => surfaceGeometry(markedSurfaces([closedPrism(prism)], wall, outside, y), (surface) => marks.indexOf(surface.finish.color)),
-    [prism, wall, outside, marks, y],
+    () => surfaceGeometry(markedSurfaces([closedPrism(prism)], wall, outside, y), (surface) => marks.indexOf(surface.finish.color), { lift: y, runs: runs.runs }),
+    [prism, wall, outside, marks, y, runs],
   )
   useEffect(() => () => piece.dispose(), [piece])
-  const key = `wall:${wall.id}:prism:${JSON.stringify(prism)}:${JSON.stringify(piece.groups)}`
+  const key = `wall:${wall.id}:prism:${JSON.stringify(prism)}:${JSON.stringify(piece.groups)}:${runs.key}`
   const shown = useCutGeometry(key, piece, new Matrix4().makeTranslation(0, y, 0), {
     faceGroup: (cutter) => Math.max(0, names.indexOf(partName(wall, wallSideOf(wall, cutter), prism.top))),
   })
   return <mesh geometry={shown} material={mesh.material} userData={mesh.userData} castShadow={mesh.shadows} receiveShadow={mesh.shadows} raycast={mesh.raycast} />
 }
 
-function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised, open, outside }: WallBodyProps) {
+function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised, open, outside, runs = NO_RUNS }: WallBodyProps) {
   const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor, raised, open), [wall, openings, cutHeight, ends, floor, raised, open])
   const { finishes, groups } = useMemo(() => {
     const marks = markedSurfaces(prisms, wall, outside).map((surface) => surface.finish.color)
@@ -190,9 +197,9 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
   const carved = useCutPrisms(prisms, cutY)
   const geometry = useMemo(() => {
     const kept = carved.size ? prisms.filter((prism) => !carved.has(prism)) : prisms
-    // v43 (SPEC v43 J2): v counts from the house's ground; the wall stands at cutY.
-    return surfaceGeometry(markedSurfaces(kept, wall, outside, cutY ?? 0), (surface) => marks.indexOf(surface.finish.color))
-  }, [prisms, carved, wall, outside, marks, cutY])
+    // v43 (SPEC v43 J2): v counts from the house's ground (the wall stands at cutY), u along its runs.
+    return surfaceGeometry(markedSurfaces(kept, wall, outside, cutY ?? 0), (surface) => marks.indexOf(surface.finish.color), { lift: cutY ?? 0, runs: runs.runs })
+  }, [prisms, carved, wall, outside, marks, cutY, runs])
   useEffect(() => () => geometry.dispose(), [geometry])
   const mesh: PrismMesh = { material: finishes.map(materialFor), userData: parts ? pickData({ parts: names }) : undefined, shadows, raycast }
 
@@ -213,7 +220,7 @@ function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, 
       {cutY === undefined
         ? null
         : // Keyed by place: reshaping the wall must not remount them, which would forget a failed cut and tell it again.
-          [...carved].map((prism, i) => <CutPrism key={i} wall={wall} outside={outside} prism={prism} y={cutY} groups={groups} mesh={mesh} />)}
+          [...carved].map((prism, i) => <CutPrism key={i} wall={wall} outside={outside} prism={prism} y={cutY} groups={groups} mesh={mesh} runs={runs} />)}
     </>
   )
 }
@@ -258,9 +265,11 @@ interface WallBoxMeshProps {
   cutY?: number
   /** v14: this box's top is Plan's cut (see WallBodyProps) */
   section?: boolean
+  /** see WallBodyProps */
+  runs: UprightRuns
 }
 
-function WallBoxMesh({ wall, box, finish, skin, material, names, shadows, raycast, cutY, section }: WallBoxMeshProps) {
+function WallBoxMesh({ wall, box, finish, skin, material, names, shadows, raycast, cutY, section, runs }: WallBoxMeshProps) {
   const { from, to, bottom, top } = box
   const thickness = wallThickness(wall)
   const faces = faceFinishes(finish)
@@ -275,14 +284,20 @@ function WallBoxMesh({ wall, box, finish, skin, material, names, shadows, raycas
   // v12: a body off its line. The left side is the box's -z face, so an offset towards the left is -z.
   const across = -(wall.offset ?? 0)
   const lift = cutY ?? 0
-  const geometry = useMemo(() => boxGeometry({ from, to, bottom, top }, thickness, lift), [from, to, bottom, top, thickness, lift])
-  useEffect(() => () => geometry.dispose(), [geometry])
+  const turn = wallRotationY(wall)
   // Where the mesh stands in the house, as the groups below place it: at the wall's a end, turned along it.
   const world = new Matrix4()
-    .makeTranslation(wall.a.x, cutY ?? 0, wall.a.z)
-    .multiply(new Matrix4().makeRotationY(wallRotationY(wall)))
+    .makeTranslation(wall.a.x, lift, wall.a.z)
+    .multiply(new Matrix4().makeRotationY(turn))
     .multiply(new Matrix4().makeTranslation((from + to) / 2, (bottom + top) / 2, across))
-  const shown = useCutGeometry(cutY === undefined ? null : `wall:${wall.id}:box:${from}:${to}:${bottom}:${top}`, geometry, world, {
+  const place = JSON.stringify(world.elements)
+  // v43 (SPEC v43 J2): its upright faces laid by the one rule, at its place in the house.
+  const geometry = useMemo(
+    () => uprightFaceUVs(boxGeometry({ from, to, bottom, top }, thickness, lift), undefined, { world: new Matrix4().fromArray(JSON.parse(place)), runs: runs.runs }),
+    [from, to, bottom, top, thickness, lift, place, runs],
+  )
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const shown = useCutGeometry(cutY === undefined ? null : `wall:${wall.id}:box:${from}:${to}:${bottom}:${top}:${runs.key}`, geometry, world, {
     faceGroup: (cutter) => BOX_SIDE_FACE[wallSideOf(wall, cutter)],
   })
   return (
@@ -327,6 +342,7 @@ export function WallBody(props: WallBodyProps) {
           raycast={raycast}
           cutY={cutY}
           section={section && box.top >= cutHeight - SAME_HEIGHT}
+          runs={props.runs ?? NO_RUNS}
         />
         )
       })}

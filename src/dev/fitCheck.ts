@@ -6,11 +6,12 @@
 // page of the dev server:
 //   const { runFitCheck } = await import('/src/dev/fitCheck.ts'); const report = await runFitCheck()
 import polygonClipping, { type Geom, type MultiPolygon, type Polygon } from 'polygon-clipping'
-import type { Object3D } from 'three'
+import type { Mesh, Object3D } from 'three'
 import type { HouseDoc, Vec2 } from '../core/types'
 import { CATALOG_SHOWN, UV_KEYS } from '../features/catalog/nodeSlots'
 import { fitSeams, type FitFace, type FitSeam } from './fitSeams'
 import { docOutlines, fitSteps, type FitOutline, type FitStep } from './fitSteps'
+import type { RunBreak } from '../features/finishes/uv'
 
 /** One drawn part: every triangle it shows, in world coordinates (x, y, z per corner, three corners per triangle). */
 export interface FitPart {
@@ -1084,6 +1085,12 @@ export async function runFitCheck(): Promise<
   const { catalogStandIns } = await import('../features/catalog/catalogMaps')
   const standIns = catalogStandIns()
   const { faces, read } = sceneFaces(scene, [standIns.colour, standIns.normal, standIns.rough])
+  // v43 (J2): where the closed runs the shown meshes were laid by start again.
+  const breaks: RunBreak[] = []
+  scene.traverseVisible((object) => {
+    const mesh = object as Mesh
+    if (mesh.isMesh) breaks.push(...((mesh.geometry?.userData?.runBreaks as RunBreak[] | undefined) ?? []))
+  })
   useUI.getState().setActiveLevel(was)
   useUI.getState().setCutaway(cutaway)
   // What the doc has shown, by kind, against what was read: a kind missing from the scene says so.
@@ -1097,7 +1104,7 @@ export async function runFitCheck(): Promise<
   for (const [kind, count] of Object.entries(shown)) if ((read.parts[kind] ?? 0) < count) console.warn(`Fit check: ${count} ${kind}s shown in the doc, ${read.parts[kind] ?? 0} read`)
   const walls = await docWalls(doc)
   const report = fitCheck(parts, walls, docRailings(doc), docOutlines(doc))
-  const seams = fitSeams(faces, walls)
+  const seams = fitSeams(faces, walls, breaks)
   const counts = {
     ledges: report.ledges.length,
     nearMisses: report.nearMisses.length,

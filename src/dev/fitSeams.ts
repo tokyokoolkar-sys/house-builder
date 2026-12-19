@@ -4,6 +4,7 @@
 
 import polygonClipping from 'polygon-clipping'
 import type { FitWall } from './fitCheck'
+import type { RunBreak } from '../features/finishes/uv'
 
 /** v43 (J1): one part's upright faces as the seam check reads them. */
 export interface FitFace {
@@ -49,6 +50,10 @@ export const SEAM = {
   TOUCH: 0.001,
   /** a pattern out by more than this is a break */
   PATTERN: 0.001,
+  /** v43 (J2): a break this close in plan to where a closed run starts again is that run's one */
+  BREAK: 0.01,
+  /** ...facing the run's way within 10° */
+  CURVE_FACING: Math.cos((10 * Math.PI) / 180),
   /** a face this far inside a wall's body is hidden by it */
   HIDDEN: 0.0005,
   /** an overlap must reach this far each way */
@@ -308,6 +313,9 @@ function patternOffs(a: Tri, b: Tri, x: V3): [number, number] {
   return [wrap(ta[0] - tb[0]) * Math.max(a.tile[0], b.tile[0]), wrap(ta[1] - tb[1]) * Math.max(a.tile[1], b.tile[1])]
 }
 
+/** v43 (J2): the last fitSeams call's pattern breaks left out as where a closed run starts again */
+export const runBreaksSeen: { a: string; b: string; by: number; at: { x: number; y: number; z: number } }[] = []
+
 /** v43: the last fitSeams call's pattern breaks split along u and v, worst per pair (to tell a height offset from a run's) */
 export const patternSplits = new Map<string, { a: string; b: string; u: number; v: number }>()
 
@@ -323,10 +331,14 @@ export const curvesLeaving: (FitSeam & { touch: { x: number; y: number; z: numbe
 /** v43: the last fitSeams call's triangles left out as covered back to back, with the parts covering them (to check by hand) */
 export const backedFaces: { part: string; centre: V3; n: V3; area: number; covered: number; by: string[] }[] = []
 
-export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): FitSeam[] {
+export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[], breaks: readonly RunBreak[] = []): FitSeam[] {
   curvesLeaving.length = 0
   backedFaces.length = 0
   patternSplits.clear()
+  runBreaksSeen.length = 0
+  // v43 (SPEC v43 J2): where a closed run starts again (uprightFaceUVs' runBreaks), a pattern may: its one break.
+  const atBreak = (a: Tri, b: Tri, q: V3) =>
+    breaks.some((at) => Math.hypot(q[0] - at.x, q[2] - at.z) <= SEAM.BREAK && [a, b].some((t) => (t.n[0] * at.n.x + t.n[2] * at.n.z) / (Math.hypot(t.n[0], t.n[2]) || 1) >= SEAM.CURVE_FACING))
   const tris = trianglesOf(faces, walls)
   // Each triangle in every cell its box (out by PROUD) covers; a pair is compared once, in the first cell both are in
   // (no set of pairs seen: a large house has tens of millions).
@@ -451,6 +463,10 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
               const [u, v] = patternOffs(x, y, q)
               const off = Math.max(u, v)
               if (off <= SEAM.PATTERN) continue
+              if (atBreak(x, y, q)) {
+                runBreaksSeen.push({ a: faces[a.face].key, b: faces[b.face].key, by: off, at: { x: q[0], y: q[1], z: q[2] } })
+                continue
+              }
               report('pattern', a, b, off, q)
               const key = pairOf(a, b)
               const seen = patternSplits.get(key)

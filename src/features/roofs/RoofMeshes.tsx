@@ -12,12 +12,13 @@ import { placeDormerAt, useDormerPlacing } from './dormerEdit'
 import { RoofDormers } from './RoofDormers'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
+import { useLevelRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { flatCornersOf, flatSupportsOf, roofFacesOf } from './roofEdges'
 import { MAX_PIECES, useCutPieces, type CutPiece } from '../shapes/cut/targets'
 import { useCuttersTouching } from '../shapes/cut/useCut'
 import { roofCuts } from './roofCuts'
-import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, warnOnce, type RaisedRun } from './roofGeometry'
+import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, SLAB_TRIM, warnOnce, type RaisedRun } from './roofGeometry'
 import { raisedRuns } from './raised'
 import { roofMaterialsFor } from './roofMaterials'
 import { useRoofDraft } from './roofDraft'
@@ -57,23 +58,26 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   })
   // v17: where the roof's dormers stand, taken out of its slopes (SPEC v17 rule 12), as a key too.
   const holes = useMemo(() => JSON.stringify(dormerFootprints(shown, parsedFaces(faces))), [shown, faces])
-  // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
-  const geometry = useMemo(() => {
-    const build = () => {
-      const built = roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces), parsedCorners(corners), JSON.parse(cuts) as Vec2[][])
-      const style = drawnStyle(shown)
-      return style === 'gable' || style === 'shed' || style === 'butterfly' ? uprightFaceUVs(built, GABLE_ENDS) : built
-    }
+  const made = useMemo(() => {
     try {
-      return build()
+      return roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces), parsedCorners(corners), JSON.parse(cuts) as Vec2[][])
     } catch (error) {
       return fallbackGeometry(shown, top, error, parsedFaces(faces))
     }
   }, [shown, top, underLevel, supports, faces, raised, holes, corners, cuts])
-  useEffect(() => () => geometry.dispose(), [geometry])
+  useEffect(() => () => made.dispose(), [made])
+  // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
+  // v43 (SPEC v43 J2): and a flat roof's edge, each by the one rule, u along its level's runs where it lies in one.
+  const runs = useLevelRuns(shown.levelId)
+  const geometry = useMemo(() => {
+    const style = drawnStyle(shown)
+    const upright = style === 'flat' ? SLAB_TRIM : style === 'gable' || style === 'shed' || style === 'butterfly' ? GABLE_ENDS : null
+    return upright === null || !made.getAttribute('uv') ? made : uprightFaceUVs(made.clone(), upright, { runs: runs.runs })
+  }, [made, shown, runs])
+  useEffect(() => () => void (geometry !== made && geometry.dispose()), [geometry, made])
   // What the solid is built from joins the cut's key only when it is there, so a roof without it keeps its key.
   const built = `${corners === 'null' ? supports : `${supports}+${corners}`}${cuts === '[]' ? '' : `+${cuts}`}`
-  const pieces = useRoofCutPieces(shown, top, underLevel, built, faces, raised, holes, geometry)
+  const pieces = useRoofCutPieces(shown, top, underLevel, built, faces, raised, holes, geometry, runs.key)
 
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > clickSlop()) return
@@ -190,11 +194,13 @@ function useRoofCutPieces(
   raised: string,
   holes: string,
   geometry: ReturnType<typeof roofGeometry>,
+  /** v43 (SPEC v43 J2): the runs its faces were laid by, as a key */
+  laid: string,
 ): CutPiece[] {
   // The raised walls join the key only when there are some, so a roof without them keeps the key it always had. What
   // holds its edges is a flat roof's supports, or a pitched roof's wall faces.
   const edges = supports === 'null' ? faces : supports
-  const key = `roof:${JSON.stringify(raised === '[]' ? [roof, top, underLevel, edges] : [roof, top, underLevel, edges, raised])}`
+  const key = `roof:${JSON.stringify(raised === '[]' ? [roof, top, underLevel, edges] : [roof, top, underLevel, edges, raised])}${laid ? `:${laid}` : ''}`
   const pieces = useMemo(
     () =>
       cutPiecesOrNone(roof, geometry, top, JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces)).map(({ solid, faceGroup, hiddenGroup }, i): CutPiece => ({

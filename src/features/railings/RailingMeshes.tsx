@@ -8,10 +8,12 @@ import { useLevelPlace } from '../../core/levels'
 import { useLook } from '../../core/look'
 import { pickData } from '../../core/pick'
 import { useView } from '../../core/view'
-import type { HouseDoc, Railing, Vec2 } from '../../core/types'
+import type { HouseDoc, Id, Railing, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useIsHidden } from '../../core/visibility'
+import { useLevelRuns } from '../finishes/levelRuns'
 import { surfaceMaterial } from '../finishes/materials'
+import { uprightFaceUVs } from '../finishes/uv'
 import { siteGlass } from '../glass/glassMaterial'
 import { glassOfItem } from '../glass/glassModel'
 import { glassUVs } from '../glass/uv'
@@ -68,8 +70,10 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
 }
 
 /** v42 (SPEC v42 rules R2-R5): a solid railing's body, fitted to the house, as one mesh. */
-function SolidBody({ outlines, height, base, material, pickable, railingId }: { outlines: Vec2[][]; height: number; base: number; material: MeshStandardMaterial; pickable: boolean; railingId: string }) {
-  const geometry = useMemo(() => solidBodyGeometry(outlines, height, base), [outlines, height, base])
+function SolidBody({ outlines, height, base, material, pickable, railingId, levelId }: { outlines: Vec2[][]; height: number; base: number; material: MeshStandardMaterial; pickable: boolean; railingId: string; levelId: Id }) {
+  // v43 (SPEC v43 J2): its sides laid by the one rule, u along its level's runs where it lies in one.
+  const runs = useLevelRuns(levelId)
+  const geometry = useMemo(() => uprightFaceUVs(solidBodyGeometry(outlines, height, base), undefined, { lift: base, runs: runs.runs }), [outlines, height, base, runs])
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   const userData = useMemo(() => (pickable ? pickData({ selection: { kind: 'railing', id: railingId }, part: 'body' }) : undefined), [pickable, railingId])
   return (
@@ -114,7 +118,7 @@ function RailingView({ railing, body, pickable, selecting }: { railing: Railing;
   ]
   return (
     <group onClick={selecting ? select : undefined}>
-      {body && <SolidBody outlines={body} height={railing.height} base={base} material={steel} pickable={pickable} railingId={railing.id} />}
+      {body && <SolidBody outlines={body} height={railing.height} base={base} material={steel} pickable={pickable} railingId={railing.id} levelId={railing.levelId} />}
       {parts.map(({ part, material }) =>
         groupBySize(boxes.filter((b) => b.part === part && !(body && b.part === 'body'))).map((group) => (
           <SizedInstances key={part + group.key} group={group} base={base} material={material} pickable={pickable} railingId={railing.id} part={part} />

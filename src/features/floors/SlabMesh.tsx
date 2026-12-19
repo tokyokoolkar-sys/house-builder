@@ -5,6 +5,7 @@ import { Matrix4 } from 'three'
 import { AUTO_FLOOR_Y } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { FloorFinish, Id, Vec2, WallFinish } from '../../core/types'
+import { useLevelRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutGeometry } from '../shapes/cut/useCut'
 import { useFloorWallBodies, useOpenSlabGeometry, useSlabGeometry, useThroughWallBodies } from './floorGeometry'
@@ -41,12 +42,14 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, 
   const through = useThroughWallBodies(glass ? undefined : levelId)
   const open = useOpenSlabGeometry(outline, holes, bodies, top, bottom, through)
   // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
-  // v43 (SPEC v43 J2): v counts from the house's ground; the slab's group stands at its level's base.
+  // v43 (SPEC v43 J2): v counts from the house's ground (the slab's group stands at its level's base), u along the
+  // level's runs.
   const lift = base ?? 0
-  const laid = useMemo(() => uprightFaceUVs(geometry, EDGE, { lift }), [geometry, lift])
-  const laidOpen = useMemo(() => (open ? uprightFaceUVs(open, EDGE, { lift }) : laid), [open, laid, lift])
+  const runs = useLevelRuns(levelId)
+  const laid = useMemo(() => uprightFaceUVs(geometry, EDGE, { lift, runs: runs.runs }), [geometry, lift, runs])
+  const laidOpen = useMemo(() => (open ? uprightFaceUVs(open, EDGE, { lift, runs: runs.runs }) : laid), [open, laid, lift, runs])
   // A cut shape passing through it opens a hole (SPEC v14 rule 17); the slab is a closed solid as it is drawn.
-  const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}${bottom === undefined ? '' : `:${bottom}`}`
+  const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}${bottom === undefined ? '' : `:${bottom}`}:${runs.key}`
   // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
   const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
   const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), { faceGroup: () => EDGE, floor, uncut: laidOpen })

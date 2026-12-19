@@ -12,6 +12,7 @@ import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
+import { useLevelRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
@@ -113,9 +114,11 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
   const beside = useFloorWallBodies(floor.levelId, top)
   const built = usePlatformSides(nodes, top, beside)
   // The sides come without texture coordinates: lay the pattern along each of them, in metres.
-  // v43 (SPEC v43 J2): v counts from the house's ground; the platform's group stands at its level's base.
-  const sides = useMemo(() => uprightFaceUVs(built, undefined, { lift: base }), [built, base])
-  const carved = useCutPlatform(`platform:${floor.id}`, nodes, top, base)
+  // v43 (SPEC v43 J2): v counts from the house's ground (the platform's group stands at its level's base), u along the
+  // level's runs.
+  const runs = useLevelRuns(floor.levelId)
+  const sides = useMemo(() => uprightFaceUVs(built, undefined, { lift: base, runs: runs.runs }), [built, base, runs])
+  const carved = useCutPlatform(`platform:${floor.id}`, nodes, top, base, runs)
   // A glass floor's sides are glass too, and it casts and takes no shadow (SPEC v24 rules 1-3).
   const glass = isGlassFloor(floor.finish)
   const shadows = !glass
@@ -139,7 +142,8 @@ function PlatformBody({ nodes, top, geometry, floor, surface, base }: { nodes: r
  */
 function PitSides({ nodes, top, floor, surface, rim, base }: { nodes: readonly Vec2[]; top: number; floor: FloorShape; surface: Surface; rim: number; base: number }) {
   const built = usePitSides(nodes, top, rim)
-  const sides = useMemo(() => uprightFaceUVs(built, undefined, { lift: base }), [built, base])
+  const runs = useLevelRuns(floor.levelId)
+  const sides = useMemo(() => uprightFaceUVs(built, undefined, { lift: base, runs: runs.runs }), [built, base, runs])
   return <mesh geometry={sides} material={wallMaterial(floor.sideFinish)} castShadow receiveShadow userData={pickData({ part: 'sides' })} {...surface} />
 }
 

@@ -1,6 +1,8 @@
-import { BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute } from 'three'
+import { BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { flatRoofGeometry, SLAB_TRIM } from '../roofs/roofGeometry'
+import type { Vec2 } from '../../core/types'
+import { layRuns, RunLookup } from './runs'
 import { axialRoundUVs, metricUVs, roundUVs, uprightFaceUVs } from './uv'
 
 describe('uprightFaceUVs', () => {
@@ -140,5 +142,143 @@ describe('a flat roof’s edge (SPEC v19 rule 3)', () => {
     const us = Array.from({ length: group.count }, (_, k) => uv.getX(group.start + k))
     // 14 m round: u runs the perimeter once, with no side starting again from its own 0.
     expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(14, 6)
+  })
+})
+
+describe('uprightFaceUVs’ runs (SPEC v43 J2)', () => {
+  /** Upright quads standing 0..1 over these plan segments, as two triangles each, wound to face `out` of their middle. */
+  function strip(segments: [Vec2, Vec2][], out: (mid: Vec2) => Vec2): BufferGeometry {
+    const positions: number[] = []
+    for (const [p, q] of segments) {
+      const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }
+      const n = out(mid)
+      // Corners a0, b0, b1 face (b - a) × up = (-(b.z - a.z), b.x - a.x): wound so the face looks along n.
+      const side = { x: -(q.z - p.z), z: q.x - p.x }
+      const [a, b] = side.x * n.x + side.z * n.z >= 0 ? [p, q] : [q, p]
+      positions.push(a.x, 0, a.z, b.x, 0, b.z, b.x, 1, b.z, a.x, 0, a.z, b.x, 1, b.z, a.x, 1, a.z)
+    }
+    const built = new BufferGeometry()
+    built.setAttribute('position', new Float32BufferAttribute(positions, 3))
+    return built
+  }
+  const arcSegments = (radius: number, from: number, to: number, count: number): [Vec2, Vec2][] =>
+    Array.from({ length: count }, (_, k) => {
+      const [s, t] = [from + ((to - from) * k) / count, from + ((to - from) * (k + 1)) / count]
+      return [
+        { x: radius * Math.cos(s), z: radius * Math.sin(s) },
+        { x: radius * Math.cos(t), z: radius * Math.sin(t) },
+      ]
+    })
+  /** every corner's u, by its plan point and height */
+  const uvsAt = (built: BufferGeometry) => {
+    const [position, uv] = [built.getAttribute('position'), built.getAttribute('uv')]
+    return Array.from({ length: position.count }, (_, i) => ({ x: position.getX(i), y: position.getY(i), z: position.getZ(i), u: uv.getX(i), v: uv.getY(i) }))
+  }
+
+  it('runs u to your right as you face it', () => {
+    const built = uprightFaceUVs(strip([[{ x: 0, z: 0 }, { x: 2, z: 0 }]], () => ({ x: 0, z: 1 })))
+    for (const corner of uvsAt(built)) expect(corner.u).toBeCloseTo(corner.x, 6)
+  })
+
+  it('runs u on round a curved edge of its own, the same at every corner two chords share', () => {
+    const built = uprightFaceUVs(strip(arcSegments(2, 0, Math.PI / 2, 30), (mid) => mid))
+    const corners = uvsAt(built)
+    for (const p of corners)
+      for (const q of corners) if (Math.hypot(p.x - q.x, p.z - q.z) < 1e-6 && p.y === q.y) expect(Math.abs(p.u - q.u)).toBeLessThan(1e-5)
+    const us = corners.map((p) => p.u)
+    expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(60 * Math.sin(Math.PI / 120) * 2, 4)
+  })
+
+  it('notes where a closed run of its own starts again, its one break (for the fit check)', () => {
+    const ring = uprightFaceUVs(strip(arcSegments(3, 0, 2 * Math.PI, 40), (mid) => mid))
+    expect(ring.userData.runBreaks).toHaveLength(1)
+    expect(uprightFaceUVs(strip(arcSegments(3, 0, Math.PI, 20), (mid) => mid)).userData.runBreaks).toBeUndefined()
+  })
+
+  it('starts again at a real corner, each face at its place', () => {
+    // A face along x facing +z (u = x), and round the corner one along z facing +x (u = -z).
+    const built = uprightFaceUVs(strip([[{ x: 0, z: 0 }, { x: 2, z: 0 }], [{ x: 2, z: 0 }, { x: 2, z: -2 }]], (mid) => (mid.x > 1.5 ? { x: 1, z: 0 } : { x: 0, z: 1 })))
+    const [position, uv] = [built.getAttribute('position'), built.getAttribute('uv')]
+    for (let i = 0; i < 6; i++) expect(uv.getX(i)).toBeCloseTo(position.getX(i), 6)
+    for (let i = 6; i < 12; i++) expect(uv.getX(i)).toBeCloseTo(-position.getZ(i), 6)
+  })
+
+  it('takes u from a run it lies in, ahead of its own', () => {
+    // The run: a straight face to (0, 2), then round a curve; this face lies in the run's straight face, which is longest.
+    const runs = new RunLookup(layRuns([{ a: { x: -3, z: 2 }, b: { x: 0, z: 2 }, facing: { x: 0, z: 1 } }, ...arcSegments(2, Math.PI / 2, 0, 30).map(([a, b]) => ({ a, b, facing: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } }))]))
+    const curve = uprightFaceUVs(strip(arcSegments(2.001, 0.1, 1.4, 25), (mid) => mid), undefined, { runs: [runs] })
+    for (const corner of uvsAt(curve)) {
+      const face = runs.find({ x: corner.x / Math.hypot(corner.x, corner.z), z: corner.z / Math.hypot(corner.x, corner.z) }, [{ x: corner.x, z: corner.z }])!
+      // The run's own line there (its chords sag under a millimetre from the curve).
+      expect(corner.u).toBeCloseTo(face.c + corner.x * face.d.x + corner.z * face.d.z, 3)
+    }
+  })
+
+  it('lays a turned and moved mesh at its place in the house', () => {
+    // A face along x in the mesh, facing +z; the mesh turned a quarter (it faces +x) and moved to (5, 2, 1).
+    const world = new Matrix4().makeTranslation(5, 2, 1).multiply(new Matrix4().makeRotationY(Math.PI / 2))
+    const built = uprightFaceUVs(strip([[{ x: 0, z: 0 }, { x: 2, z: 0 }]], () => ({ x: 0, z: 1 })), undefined, { world })
+    for (const corner of uvsAt(built)) {
+      const at = new Vector3(corner.x, corner.y, corner.z).applyMatrix4(world)
+      expect(corner.v).toBeCloseTo(at.y, 6)
+      // Facing +x, your right is -z.
+      expect(corner.u).toBeCloseTo(-at.z, 6)
+    }
+  })
+
+  /** On each upright triangle, how many metres of u a metre along takes, and of u a metre up (one scale: 1 and 0). */
+  function scales(geometry: BufferGeometry): { along: number; up: number }[] {
+    const position = geometry.getAttribute('position')
+    const uv = geometry.getAttribute('uv')
+    const out: { along: number; up: number }[] = []
+    for (let i = 0; i + 2 < position.count; i += 3) {
+      const p = [i, i + 1, i + 2].map((k) => ({ x: position.getX(k), y: position.getY(k), z: position.getZ(k), u: uv.getX(k) }))
+      const [e, f] = [p[1], p[2]].map((q) => ({ x: q.x - p[0].x, y: q.y - p[0].y, z: q.z - p[0].z, u: q.u - p[0].u }))
+      const n = { x: e.y * f.z - e.z * f.y, z: e.x * f.y - e.y * f.x }
+      const length = Math.hypot(n.x, n.z)
+      if (length === 0) continue
+      const d = { x: n.z / length, z: -n.x / length }
+      // u = α·s + β·y over the triangle, s metres along it: two edges give two equations.
+      const [s1, s2] = [e.x * d.x + e.z * d.z, f.x * d.x + f.z * d.z]
+      const det = s1 * f.y - s2 * e.y
+      out.push({ along: (e.u * f.y - f.u * e.y) / det, up: (s1 * f.u - s2 * e.u) / det })
+    }
+    return out
+  }
+
+  it('keeps one scale on a face that bridges a recess in a closed run, both its triangles on one line of u', () => {
+    // A closed run (out of the box) with a recess in its front, and a face across the front's whole width.
+    const loop: [Vec2, Vec2][] = [
+      [{ x: 0, z: 0 }, { x: 4, z: 0 }],
+      [{ x: 4, z: 0 }, { x: 4, z: -1 }],
+      [{ x: 4, z: -1 }, { x: 6, z: -1 }],
+      [{ x: 6, z: -1 }, { x: 6, z: 0 }],
+      [{ x: 6, z: 0 }, { x: 10, z: 0 }],
+      [{ x: 10, z: 0 }, { x: 10, z: 5 }],
+      [{ x: 10, z: 5 }, { x: 0, z: 5 }],
+      [{ x: 0, z: 5 }, { x: 0, z: 0 }],
+    ]
+    const centre = { x: 5, z: 2.5 }
+    const outward = ([a, b]: [Vec2, Vec2]) => {
+      const m = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
+      return Math.abs(b.z - a.z) < 1e-9 ? { x: 0, z: m.z <= -1 ? -1 : m.z > centre.z ? 1 : m.x > 4 && m.x < 6 ? 1 : -1 } : { x: m.x > centre.x ? 1 : m.x < 0.5 ? -1 : m.x === 4 ? 1 : -1, z: 0 }
+    }
+    const runs = new RunLookup(layRuns(loop.map((segment) => ({ a: segment[0], b: segment[1], facing: outward(segment) }))))
+    const built = uprightFaceUVs(strip([[{ x: 0, z: 0 }, { x: 10, z: 0 }]], () => ({ x: 0, z: -1 })), undefined, { runs: [runs] })
+    // (to the positions' and uvs' float precision)
+    for (const { along, up } of scales(built)) {
+      expect(Math.abs(along)).toBeCloseTo(1, 4)
+      expect(up).toBeCloseTo(0, 4)
+    }
+  })
+
+  it('keeps one scale on every face of a curve laid from a run of other chords', () => {
+    const runs = new RunLookup(layRuns(arcSegments(3, 0, Math.PI, 60).map(([a, b]) => ({ a, b, facing: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } }))))
+    const built = uprightFaceUVs(strip(arcSegments(3, 0, Math.PI, 23), (mid) => mid), undefined, { runs: [runs] })
+    // (to the positions' and uvs' float precision)
+    for (const { along, up } of scales(built)) {
+      expect(Math.abs(along)).toBeCloseTo(1, 4)
+      expect(up).toBeCloseTo(0, 4)
+    }
   })
 })
