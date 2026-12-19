@@ -234,6 +234,23 @@ describe('a curve leaving a straight face (v43 rule f)', () => {
   })
 })
 
+describe('faces back to back (v43)', () => {
+  // Two rooms' slabs meeting at x = 4.7 above a wall whose face is at 4.69: each slab's side at the meeting faces the
+  // other way, inside the other slab.
+  const wall = quad('wall:w', 'paint', [4.69, 1, 4.69, -1], [0, 3.3])
+  const left = quad('room:a', 'paint', [4.7, -1, 4.7, 1], [3.3, 3.5])
+  const right = quad('room:b', 'paint', [4.7, 1, 4.7, -1], [3.3, 3.5])
+
+  it('finds no seam at a face another part covers back to back: it is inside them', () => {
+    expect(fitSeams([wall, left, right], [])).toEqual([])
+  })
+
+  it('still finds one at a face only half covered', () => {
+    const half = quad('room:a', 'paint', [4.7, -1, 4.7, 0], [3.3, 3.5])
+    expect(fitSeams([wall, half, right], []).map((s) => s.kind)).toEqual(['proud'])
+  })
+})
+
 describe('seams measured where faces overlap (v43 J1)', () => {
   it('finds a long slab edge proud of a short chord of a curved wall beside it, measured at the overlap, not at the far centre', () => {
     // A curved wall's chord, turned 1.5° from the slab edge, overlapping its last 4 mm.

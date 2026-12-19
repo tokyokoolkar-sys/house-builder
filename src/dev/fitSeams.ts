@@ -58,6 +58,8 @@ export const SEAM = {
    * leaving the other face, not a step standing off it (see fitSeams).
    */
   BEND: 5,
+  /** v43: a face this much covered by another part's, back to back, is inside them both */
+  BACKED: 0.99,
   /** v43 (rule f): a part is curved where it has upright faces turned from each other by more than nothing and this little */
   CURVE: Math.cos((10 * Math.PI) / 180),
 } as const
@@ -300,6 +302,23 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
         here.list.push(i)
       }
   })
+  // v43: a face another part's covers back to back (two bodies touching there, one each side, as two rooms' slabs
+  // meeting) is inside them both, unseen: how much of each upright triangle is so covered.
+  const covered = new Float64Array(tris.length)
+  for (const { gx, gz, list } of grid.values())
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const [ia, ib] = list[i] < list[j] ? [list[i], list[j]] : [list[j], list[i]]
+        if (Math.max(first[ia][0], first[ib][0]) !== gx || Math.max(first[ia][1], first[ib][1]) !== gz) continue
+        const [a, b] = [tris[ia], tris[ib]]
+        if (a.part === b.part || a.flat || b.flat || dot(a.n, b.n) > -SEAM.FACING || Math.abs(a.d + b.d) > SEAM.FLICKER) continue
+        const overlap = clip(b.p.map((p) => on(a, p)), a.p.map((p) => on(a, p)))
+        if (overlap.length < 3) continue
+        const area = Math.abs(overlap.reduce((sum, [x, y], k) => sum + x * overlap[(k + 1) % overlap.length][1] - overlap[(k + 1) % overlap.length][0] * y, 0)) / 2
+        covered[ia] += area
+        covered[ib] += area
+      }
+  const unseen = (i: number) => covered[i] > 0 && covered[i] >= SEAM.BACKED * (len(crossV(sub(tris[i].p[1], tris[i].p[0]), sub(tris[i].p[2], tris[i].p[0]))) / 2)
   const worst = new Map<string, FitSeam>()
   const report = (kind: FitSeam['kind'], a: Tri, b: Tri, by: number, at: V3) => {
     const [one, other] = a.part <= b.part ? [a, b] : [b, a]
@@ -325,6 +344,7 @@ export function fitSeams(faces: readonly FitFace[], walls: readonly FitWall[]): 
         if (Math.max(first[ia][0], first[ib][0]) !== gx || Math.max(first[ia][1], first[ib][1]) !== gz) continue
         const [a, b] = [tris[ia], tris[ib]]
         if (a.part === b.part && a.plane === b.plane) continue
+        if (unseen(ia) || unseen(ib)) continue
         // Neither an offset nor a pattern between faces turned a real corner or more apart.
         if (dot(a.n, b.n) < SEAM.CORNER) continue
         if (a.box[0] > b.box[2] + SEAM.PROUD || b.box[0] > a.box[2] + SEAM.PROUD || a.box[1] > b.box[3] + SEAM.PROUD || b.box[1] > a.box[3] + SEAM.PROUD) continue
