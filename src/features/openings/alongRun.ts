@@ -1,6 +1,6 @@
 // v44 (SPEC v44 E2): the pointer read along an opening's run, so a drag or a resize carries on across the joints the
 // opening may cross. Pure: the handles and the drag only report where the pointer is.
-import { Plane, Vector3, type Ray } from 'three'
+import { Plane, Ray, Vector3 } from 'three'
 import { OPENING_SNAP_STEP } from '../../core/constants'
 import type { HouseDoc, Id, Opening, Vec2 } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
@@ -34,14 +34,16 @@ export function alongRunAt(run: readonly Segment[], point: Vec2): number {
 const ON_FACE = 1e-6
 
 /**
- * v44 (SPEC v44 E2): the run's metres where a pointer ray first meets the run itself, between heights `low` and `high`;
- * null when it meets none there. Each wall is read as its two upright faces (planes along a straight wall, cylinders
- * round a curved one), so the point read is the one the pointer is over. A plane fixed at the press reads a turning
- * run ever further behind the pointer the further it turns.
+ * v44 (SPEC v44 E2): where a pointer ray first meets the run itself, between heights `low` and `high`: the run's metres
+ * there, whether that wall is curved, and how squarely the ray meets its face in plan (1 head on, 0 along it); null
+ * when it meets none there. Each wall is read as its two upright faces
+ * (planes along a straight wall, cylinders round a curved one), so the point read is the one the pointer is over. A
+ * plane fixed at the press reads a turning run ever further behind the pointer the further it turns.
  */
-export function alongRunOnSurface(run: readonly Segment[], ray: Ray, low: number, high: number): number | null {
+export function alongRunOnSurface(run: readonly Segment[], ray: Ray, low: number, high: number): { s: number; curved: boolean; facing: number } | null {
   const { origin: o, direction: d } = ray
-  let best: { t: number; s: number } | null = null
+  let best: { t: number; s: number; curved: boolean; facing: number } | null = null
+  const flat = Math.hypot(d.x, d.z) || 1
   const consider = (seg: Segment, off: number, t: number) => {
     if (!(t > 0) || (best && t >= best.t)) return
     const y = o.y + d.y * t
@@ -51,7 +53,9 @@ export function alongRunOnSurface(run: readonly Segment[], ray: Ray, low: number
     const on = pointAt(seg.wall, local)
     // On the face's line or circle, but past the wall's ends: another wall's business, or none.
     if (Math.abs(Math.hypot(on.x - p.x, on.z - p.z) - Math.abs(off)) > ON_FACE * Math.max(1, Math.hypot(p.x, p.z))) return
-    best = { t, s: runAt(seg, local) }
+    // The face's normal there is the line's: across the wall, from its line to the hit.
+    const n = wallLeftNormalAt(seg.wall, local)
+    best = { t, s: runAt(seg, local), curved: arcOf(seg.wall) !== null, facing: Math.abs(d.x * n.x + d.z * n.z) / flat }
   }
   for (const seg of run) {
     const wall = seg.wall
@@ -83,7 +87,50 @@ export function alongRunOnSurface(run: readonly Segment[], ray: Ray, low: number
       }
     }
   }
-  return (best as { t: number; s: number } | null)?.s ?? null
+  const found = best as { t: number; s: number; curved: boolean; facing: number } | null
+  return found && { s: found.s, curved: found.curved, facing: found.facing }
+}
+
+/** The step the run is sampled at to find the point nearest a ray: finer than the size grid. */
+const NEAR_STEP = 0.02
+
+/** How far from a point of the run the run's own face first met on the way to it may be, for that point to be seen. */
+const SEEN_WITHIN = 0.15
+
+const sight = new Ray()
+const target = new Vector3()
+
+/**
+ * v44 (SPEC v44 E2): the run's metres whose point at `height` lies nearest the pointer on screen, among the points the
+ * camera sees (the run's own walls hide the rest): the least angle from the ray seen from its origin, or for an
+ * orthographic camera the least distance from it. A pointer off the walls (past an end, above them) so holds the side at
+ * the nearest point of the run in sight; null when none is.
+ */
+export function alongRunNearRay(run: readonly Segment[], ray: Ray, height: number, orthographic: boolean): number | null {
+  if (!run.length) return null
+  const { origin: o, direction: d } = ray
+  const [from, to] = [run[0].from, run.at(-1)!.to]
+  const count = Math.max(1, Math.ceil((to - from) / NEAR_STEP))
+  let best = { s: from, off: Infinity }
+  for (let i = 0; i <= count; i++) {
+    const s = from + ((to - from) * i) / count
+    const seg = run.find((one) => s >= one.from - 1e-9 && s <= one.to + 1e-9)!
+    const p = pointAt(seg.wall, localAt(seg, s))
+    const [x, y, z] = [p.x - o.x, height - o.y, p.z - o.z]
+    const along = x * d.x + y * d.y + z * d.z
+    if (!orthographic && along <= 0) continue
+    const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - along * along)) / (orthographic ? 1 : along)
+    if (off >= best.off) continue
+    // Seen: the first of the run's faces on the way to it is its own.
+    target.set(p.x, height, p.z)
+    if (orthographic) sight.origin.copy(target).addScaledVector(d, -1000)
+    else sight.origin.copy(o)
+    sight.direction.copy(target).sub(sight.origin).normalize()
+    const first = alongRunOnSurface(run, sight, -Infinity, Infinity)
+    if (first && Math.abs(first.s - s) > SEEN_WITHIN) continue
+    best = { s, off }
+  }
+  return best.off === Infinity ? null : best.s
 }
 
 /** A centre under the pointer, on the move grid from the run's anchor and held within the run ("+ 0": no -0). */
