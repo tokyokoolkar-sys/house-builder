@@ -10,7 +10,7 @@ import { overLimit } from './stand'
 import { FILL_LABELS, sizeProblem, specProblem } from './placement'
 import type { Placed } from './resize'
 import { chainOf } from './corner'
-import { cornerWindow } from './cornerWindow'
+import { anchored } from './runs'
 import { rounded } from './spec'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
 import { glassFixed } from '../../core/openingShape'
@@ -49,6 +49,20 @@ export function placedProblem(doc: HouseDoc, id: Id, next: Placed): string | nul
   return specProblem(doc, opening.wallId, next.spec, next.offset, id, keptTop)
 }
 
+/**
+ * v44 (SPEC v44 E2, E3): the opening a change to `next` leaves: that size, and the place given in its own wall's frame
+ * (past that wall's ends onto the walls it runs on into, where a side was dragged there) on the wall under its centre,
+ * with the depth side a corner snap gave it. The resize preview draws it and the commit writes it.
+ */
+export function resizedOpening(doc: HouseDoc, opening: Opening, next: Placed): Opening {
+  const asked: Opening = { ...opening, ...next.spec, offset: next.offset }
+  if (next.spec.shape === undefined) delete asked.shape
+  if (next.spec.rise === undefined) delete asked.rise
+  if (next.depth === 'middle') delete asked.depth
+  else if (next.depth) asked.depth = next.depth
+  return anchored(doc, asked)
+}
+
 /** One commit, or none: nothing changed, or the rules refuse it and a toast says why. */
 function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   const { doc, commit } = useHouse.getState()
@@ -66,11 +80,15 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   const oldDefault = DEFAULT_FINISH.frame(opening.style)
   // v40: a textured frame is one the user chose (sameFinish compares the texture too).
   const keepsDefault = sameFinish(opening.frame, oldDefault)
+  // v44: on the wall under its centre (SPEC v44 rule 5), with a corner snap's depth side.
+  const placed = resizedOpening(doc, opening, next)
   commit(`${verb} ${FILL_LABELS[next.spec.fill].toLowerCase()}`, (draft) => {
-    Object.assign(draft.openings[id], structuredClone(next.spec), { offset: next.offset })
+    Object.assign(draft.openings[id], structuredClone(next.spec), { offset: placed.offset, wallId: placed.wallId, flip: placed.flip })
     // v16: a spec that is a rectangle again, or no longer an arch, drops the fields it no longer has.
     if (next.spec.shape === undefined) delete draft.openings[id].shape
     if (next.spec.rise === undefined) delete draft.openings[id].rise
+    if (placed.depth === undefined) delete draft.openings[id].depth
+    else draft.openings[id].depth = placed.depth
     if (restyled && keepsDefault) draft.openings[id].frame = DEFAULT_FINISH.frame(next.spec.style)
     for (const follower of followers) Object.assign(draft.openings[follower.id], { sill: follower.sill, height: follower.height })
   })
@@ -99,17 +117,6 @@ export function chainFollowing(doc: HouseDoc, id: Id, next: Placed): { id: Id; s
     if (problem) return { error: problem }
   }
   return followers
-}
-
-/** The "Corner" button (SPEC v16 rule 11): one commit "Corner window", or a toast saying why not. */
-export function makeCornerWindow(id: Id): void {
-  const { doc, commit } = useHouse.getState()
-  const made = cornerWindow(doc, id)
-  if ('error' in made) return useUI.getState().toast(made.error)
-  commit('Corner window', (draft) => {
-    draft.openings[id] = structuredClone(made.opening)
-    draft.openings[made.twin.id] = structuredClone(made.twin)
-  })
 }
 
 /** A change from the selected opening's card. The centre stays where it is. */

@@ -9,7 +9,7 @@ import { useView } from '../../core/view'
 import type { GlassUnit, HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useLook, type Look as DrawnLook } from '../../core/look'
-import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
+import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight } from '../walls'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { siteGlass } from '../glass/glassMaterial'
@@ -23,9 +23,10 @@ import { cornerCuts, type CornerCut } from './corner'
 import { openingLine, wallLine, type Line } from './runLine'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
-import { isDragging, releaseOffset } from './drag'
+import { isDragging, releasePlace } from './drag'
+import { alongRunAt, alongUnderRay, runOf, snapAlongRun, wallAt } from './alongRun'
 import { standingProblems } from './stand'
-import { centreHeight, FILL_LABELS, hiddenByCut, offsetUnderRay } from './placement'
+import { centreHeight, FILL_LABELS, hiddenByCut } from './placement'
 import {
   hoverOpeningAt,
   openingBlocksPointer,
@@ -175,19 +176,21 @@ function BentPartMesh({ part, material, inert, owner }: { part: BentPart; materi
  */
 function finishMove(id: Id, pressedOn: HouseDoc | null): void {
   const { ghost, hide } = useOpeningGhost.getState()
-  const offset = releaseOffset(useHouse.getState().doc, ghost, id)
+  const moved = releasePlace(useHouse.getState().doc, ghost, id)
   hide()
-  if (offset === null || useHouse.getState().doc !== pressedOn) return
-  const { doc, commit } = useHouse.getState()
-  const { fill } = doc.openings[id]
-  commit(`Move ${FILL_LABELS[fill].toLowerCase()}`, (draft) => {
-    draft.openings[id].offset = offset
+  if (moved === null || useHouse.getState().doc !== pressedOn) return
+  const { commit } = useHouse.getState()
+  // v44 (SPEC v44 E2, E3): along its run, on the wall under its centre, joined at a corner it was snapped onto.
+  commit(`Move ${FILL_LABELS[moved.fill].toLowerCase()}`, (draft) => {
+    draft.openings[id] = structuredClone(moved)
   })
 }
 
-/** Where the pointer is along the wall's arc, from its event point on the opening. */
-const alongEvent = (wall: Wall, event: ThreeEvent<PointerEvent | MouseEvent>) =>
-  wallClosestAlong(wall, { x: event.point.x, z: event.point.z })
+/** v44: the wall of its run under the pointer, and where along it, from its event point on the opening. */
+const wallUnderEvent = (opening: Opening, event: ThreeEvent<PointerEvent | MouseEvent>) => {
+  const run = runOf(useHouse.getState().doc, opening)
+  return run.length ? wallAt(run, alongRunAt(run, { x: event.point.x, z: event.point.z })) : null
+}
 
 interface OpeningMeshProps {
   opening: Opening
@@ -209,7 +212,8 @@ function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(w
   const place = useLevelPlace(wall.levelId)
   // v13: its sill counts from the wall's bottom, which may stand on a platform (SPEC v13 rule 11).
   const base = place.base + bottomOf(wall)
-  const inert = place.relation === 'below' && tool !== 'select' && tool !== 'paint'
+  // v44 (SPEC v44 E1): and the opening tool, which takes any shown wall.
+  const inert = place.relation === 'below' && tool !== 'select' && tool !== 'paint' && tool !== 'opening'
   // On a curve every opening is bent along it (v16: doors and holes too), with the group left at the origin.
   // v44 (SPEC v44 D2): along its run's line; a run that is one straight line draws it as on one straight wall.
   const bent = bendsWithWall(opening) && !straight
@@ -250,12 +254,16 @@ function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(w
       const from = pressedAt.current
       if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= clickSlop()) return
       pressedAt.current = null
-      const next = offsetUnderRay(wall, event.ray, base + centreHeight(opening))
-      if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
+      // v44 (SPEC v44 E2): along its run, across the joints it may cross.
+      const run = runOf(useHouse.getState().doc, opening)
+      const next = alongUnderRay(run, event.ray, base + centreHeight(opening))
+      if (next !== null) useOpeningGhost.getState().show({ wallId, offset: snapAlongRun(run, next), movingId: id })
       return
     }
-    // Under the placement tool, hovering an opening is hovering its own wall at that spot.
-    if (openingMoveAction(tool) === 'hover') hoverOpeningAt(wallId, alongEvent(wall, event))
+    // Under the placement tool, hovering an opening is hovering the wall under it at that spot.
+    if (openingMoveAction(tool) !== 'hover') return
+    const under = wallUnderEvent(opening, event)
+    if (under) hoverOpeningAt(under.wallId, under.along)
   }
 
   const onClick = (event: ThreeEvent<MouseEvent>) => {
@@ -265,7 +273,8 @@ function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(w
       if (event.delta > clickSlop()) return
       useUI.getState().setSelection({ kind: 'opening', id })
     } else if (action === 'place') {
-      placeOpeningAt(wallId, alongEvent(wall, event))
+      const under = wallUnderEvent(opening, event)
+      if (under) placeOpeningAt(under.wallId, under.along)
     }
   }
 

@@ -1,6 +1,6 @@
 // The maths of dragging one edge of an opening. Pure, so the handles only report where the pointer is.
 import { OPENING_SIZE_STEP } from '../../core/constants'
-import type { OpeningFill, OpeningSpec } from '../../core/types'
+import type { OpeningDepth, OpeningFill, OpeningSpec } from '../../core/types'
 import { archRise, openingShape } from '../../core/openingShape'
 import { rounded } from './spec'
 
@@ -10,7 +10,10 @@ export type Edge = 'start' | 'end' | 'top' | 'bottom'
 /** An opening's size and place along its wall. */
 export interface Placed {
   spec: OpeningSpec
+  /** v44: in its wall's frame, past its ends where a side was dragged onto the walls it runs on into */
   offset: number
+  /** v44 (SPEC v44 E3): the depth side a corner snap gave it, to join the window there; absent: as it is */
+  depth?: OpeningDepth
 }
 
 /** A door stands on the floor, so it has no bottom edge to drag. */

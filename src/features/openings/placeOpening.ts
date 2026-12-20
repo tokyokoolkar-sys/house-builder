@@ -1,16 +1,19 @@
 // The two things the placement tool does with a pointer on a wall: show the ghost there, or place an opening.
 // Walls and the openings themselves both call these, so the rule lives in one place.
 import { useHouse } from '../../core/store'
-import type { GlassUnit, Id, OpeningSpec, ToolId } from '../../core/types'
+import type { GlassUnit, HouseDoc, Id, Opening, OpeningSpec, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { isHidden, isLocked } from '../../core/lockFlags'
 import { wallLength } from '../walls'
 import { useOpeningGhost } from './ghostStore'
-import { FILL_LABELS, snapOffset, specProblem } from './placement'
+import { askedOpening, FILL_LABELS, snapOffset, specProblem } from './placement'
 import { fitToWall } from './spec'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { heldUnitFor, useHeldGlass } from './heldGlass'
 import { useLastUnit } from './lastUnit'
 import { isThin } from '../glass/glassUnit'
+import { cornerSnapped } from './cornerSnap'
+import { anchored } from './runs'
 
 /**
  * v34 (SPEC v34 rule 9): the glass unit the tool gives the next opening of this fill: a held unit while it is held for
@@ -20,10 +23,33 @@ export function unitToPlace(fill: OpeningSpec['fill']): GlassUnit {
   return heldUnitFor(fill) ?? useLastUnit.getState().unit
 }
 
+/** The opening tool's choice: what it places, which way, and where across the wall. */
+export type PlacingChoice = Pick<ReturnType<typeof useUI.getState>, 'openingSpec' | 'openingPreset' | 'openingFlip' | 'openingDepth'>
+
+/** v44 (SPEC v44 E1): whether a wall takes the opening tool: any drawn wall that is not hidden or locked. */
+export const takesOpenings = (doc: HouseDoc, wallId: Id): boolean =>
+  Object.hasOwn(doc.walls, wallId) && !isHidden(doc, 'wall', doc.walls[wallId]) && !isLocked(doc, 'wall', doc.walls[wallId])
+
+/**
+ * The opening the tool would place with its centre `offset` along the wall (already snapped): the chosen spec (a glass
+ * wall risen to this wall's top), flip and depth side, an end in reach of a corner snapped onto it (SPEC v44 E3), and
+ * on the wall under its centre. Its id is empty. The ghost draws it and a click places it. Null without the wall.
+ */
+export function openingToPlace(doc: HouseDoc, wallId: Id, offset: number, choice: PlacingChoice = useUI.getState()): Opening | null {
+  const wall = doc.walls[wallId]
+  if (!wall) return null
+  const { openingSpec: chosen, openingPreset, openingFlip, openingDepth } = choice
+  const spec = fitToWall(doc, wall, openingPreset, chosen)
+  const asked: Opening = { ...askedOpening(doc, wallId, structuredClone(spec), offset), flip: openingFlip }
+  if (openingDepth) asked.depth = openingDepth
+  return anchored(doc, cornerSnapped(doc, asked))
+}
+
 /** Shows the ghost at the snapped spot under along (metres from the wall's a end). */
 export function hoverOpeningAt(wallId: Id, along: number): void {
-  const wall = useHouse.getState().doc.walls[wallId]
-  if (!wall) return useOpeningGhost.getState().hide()
+  const { doc } = useHouse.getState()
+  const wall = doc.walls[wallId]
+  if (!wall || !takesOpenings(doc, wallId)) return useOpeningGhost.getState().hide()
   useOpeningGhost.getState().show({
     wallId,
     offset: snapOffset(along, wallLength(wall)),
@@ -35,11 +61,11 @@ export function hoverOpeningAt(wallId: Id, along: number): void {
 export function placeOpeningAt(wallId: Id, along: number): void {
   const { doc, commit } = useHouse.getState()
   const wall = doc.walls[wallId]
-  if (!wall) return
-  const { openingSpec: chosen, openingPreset, openingFlip, openingDepth } = useUI.getState()
-  // A glass wall rises to this wall's top.
-  const openingSpec = fitToWall(doc, wall, openingPreset, chosen)
-  const offset = snapOffset(along, wallLength(wall))
+  if (!wall || !takesOpenings(doc, wallId)) return
+  // A glass wall rises to this wall's top; an end near a corner snaps onto it (SPEC v44 E3).
+  const placed = openingToPlace(doc, wallId, snapOffset(along, wallLength(wall)))
+  if (!placed) return
+  const openingSpec = placed
   // A pasted window's glass comes with it (SPEC v21 rule U2b); any other window starts at the default.
   const held = useHeldGlass.getState().glass
   // v25: and its glazing, on glass only (SPEC V9).
@@ -48,16 +74,19 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   // (SPEC v34 rule 9). Thin is the absent field.
   const unit = unitToPlace(openingSpec.fill)
   // Invalid spots show red as the ghost, and a click there does nothing.
-  if (specProblem(doc, wallId, openingSpec, offset)) return
+  if (specProblem(doc, placed.wallId, placed, placed.offset)) return
   const id = crypto.randomUUID()
+  const { width, height, sill, fill, style, panes, shape, rise } = placed
   commit(`Place ${FILL_LABELS[openingSpec.fill].toLowerCase()}`, (draft) => {
     draft.openings[id] = {
       id,
-      wallId,
-      offset,
-      flip: openingFlip,
-      ...(openingDepth && { depth: openingDepth }),
-      ...structuredClone(openingSpec),
+      wallId: placed.wallId,
+      offset: placed.offset,
+      flip: placed.flip,
+      ...(placed.depth && { depth: placed.depth }),
+      ...structuredClone({ width, height, sill, fill, style, panes }),
+      ...(shape !== undefined && { shape }),
+      ...(rise !== undefined && { rise }),
       ...(held && openingSpec.fill === 'glass' ? { glass: structuredClone(held) } : {}),
       ...(heldGlazing && openingSpec.fill === 'glass' ? { glazing: heldGlazing } : {}),
       ...(isThin(unit) ? {} : { unit: structuredClone(unit) }),

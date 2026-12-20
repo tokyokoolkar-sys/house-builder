@@ -148,9 +148,9 @@ function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: 
   for (const wall of moved) probe.walls[wall.id] = wall
   for (const opening of carried) probe.openings[opening.id] = opening
   for (const opening of carried) {
-    // v44 (SPEC v44 F7): one that stood on its wall alone, as every opening did before, by that rule as today; one that
-    // runs on past its wall stays where it is, red if it no longer stands.
-    if (standingOf(doc, doc.openings[opening.id]).carriers.length > 1) continue
+    // v44 (SPEC v44 F7): one that stood on its wall alone on its own storey, as every opening did before, by that rule
+    // as today (one up through a floor too); one that runs on past its wall stays where it is, red if it no longer stands.
+    if (standingOf(doc, doc.openings[opening.id]).carriers.filter((c) => c.storey === 0).length > 1) continue
     // An opening already above its wall's top (SPEC v5) is not refused for that: it may stand as it is.
     const problem = specProblem(probe, opening.wallId, opening, opening.offset, opening.id, opening.sill + opening.height)
     if (problem) return { error: problem }

@@ -10,7 +10,7 @@ import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { bendWall, insertWalls, type InsertResult } from '../walls/graph'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
-import { releaseOffset } from './drag'
+import { releasePlace } from './drag'
 import { editOpening, editPlacingSpec, placedOf, resizeOpening } from './edit'
 import { overLimitText } from './stand'
 import { OpeningMeshes } from './OpeningMeshes'
@@ -186,7 +186,7 @@ describe('an opening a lowered wall has left behind', () => {
     editOpening('x', { ...placedOf(opening()).spec, height: 1.7 })
     expect(opening().height).toBe(1.6)
     expect(toasts()).toEqual(['Too tall: the top may reach 2.7 m here'])
-    expect(releaseOffset(useHouse.getState().doc, { wallId: 'g0', offset: 1.5, movingId: 'x' }, 'x')).toBeNull()
+    expect(releasePlace(useHouse.getState().doc, { wallId: 'g0', offset: 1.5, movingId: 'x' }, 'x')).toBeNull()
     editOpening('x', { ...placedOf(opening()).spec, height: 1.5 })
     expect(opening().height).toBe(1.5)
     expect(warning()).toBeNull()

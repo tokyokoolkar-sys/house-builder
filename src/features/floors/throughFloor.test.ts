@@ -68,3 +68,13 @@ describe('a window through a floor', () => {
     expect(wallRests(house()).get('us')).toEqual([])
   })
 })
+
+describe('a window through a floor, when its wall moves', () => {
+  it('is refused by a junction move that leaves its own wall too short for it, as one on its wall alone always was', async () => {
+    const { moveJunction } = await import('../walls/junction')
+    const doc = house()
+    // The ground's south wall ends at (6, 0); pulled back to (3.5, 0) the window (2 to 4 m) runs past its corner.
+    expect(moveJunction(doc, 'ground', P(6, 0), P(3.5, 0))).toHaveProperty('error')
+    expect(moveJunction(doc, 'ground', P(6, 0), P(4.5, 0))).toHaveProperty('doc')
+  })
+})

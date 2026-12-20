@@ -76,6 +76,13 @@ export function placeProblem(doc: HouseDoc, opening: Opening, ignoreId?: Id): st
 export const topLimitOf = (doc: HouseDoc, opening: Opening): number => standingOf(doc, opening).topLimit
 
 /**
+ * v44 (SPEC v44 E2): the highest its head may be raised to, from its wall's bottom: up through every floor its walls
+ * pass up through (rule 3d), to the top of the highest; its own storey's top for a door or a shape. The head arrow
+ * goes this far.
+ */
+export const reachOf = (doc: HouseDoc, opening: Opening): number => topLimitOf(doc, { ...opening, height: 1000 })
+
+/**
  * The limit an opening already stands above, or null. A later change (a lower wall) can leave one
  * there: it is not refused, only shown in red until an edit brings it down. v44: its top on the highest storey it
  * reaches (SPEC v44 rule 3d).

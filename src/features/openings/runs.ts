@@ -129,6 +129,22 @@ function runFrom(doc: HouseDoc, first: Segment, from: number, to: number): { seg
   return { segments, stops }
 }
 
+const wholeRuns = new WeakMap<HouseDoc, Map<Id, readonly Segment[]>>()
+
+/**
+ * v44 (SPEC v44 E2): the whole run through a wall, in that wall's frame (0 to its length; the walls before it below
+ * 0): every joint its walls carry on across, to the run's two ends. A drag or a resize reads the pointer along it.
+ */
+export function wholeRun(doc: HouseDoc, wall: Wall): readonly Segment[] {
+  let runs = wholeRuns.get(doc)
+  if (!runs) wholeRuns.set(doc, (runs = new Map()))
+  const known = runs.get(wall.id)
+  if (known && known.some((seg) => seg.wall === wall)) return known
+  const { segments } = runFrom(doc, { wall, from: 0, to: arcLength(wall), reversed: false }, -Infinity, Infinity)
+  runs.set(wall.id, segments)
+  return segments
+}
+
 /** A point of the run and its direction there (the run's own sense: the anchor's a→b). */
 export function runPoint(segments: readonly Segment[], s: number): { point: Vec2; tangent: Vec2 } | null {
   const seg = segments.find((one) => s >= one.from - EPS && s <= one.to + EPS) ?? (s < segments[0].from ? segments[0] : segments.at(-1))

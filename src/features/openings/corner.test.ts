@@ -14,8 +14,8 @@ import { moveJunction } from '../walls/junction'
 import { insertWalls } from '../walls/graph'
 import { OPENING_END_MARGIN } from '../../core/constants'
 import { cornerCuts, cornerPairs, openCornerEnds, spanEndsAt } from './corner'
-import { NO_CORNER_ROOM, cornerButtonEnd } from './cornerWindow'
-import { editOpening, makeCornerWindow, placedOf } from './edit'
+import { sizedAlong } from './cornerSnap'
+import { editOpening, placedOf, resizeOpening } from './edit'
 import { openingParts, openingSite } from './openingModel'
 import { specProblem } from './placement'
 import { resized } from './resize'
@@ -215,46 +215,45 @@ describe('a corner window as drawn', () => {
   })
 })
 
-describe('the Corner button', () => {
+describe('a corner window made by its ends (SPEC v44 E3, E4: no Corner button)', () => {
   const labels = () => useHouse.getState().past.map((entry) => entry.label)
   const toasts = () => useUI.getState().toasts.map((toast) => toast.message)
   beforeEach(() => useUI.setState({ toasts: [] }))
 
+  /** The L with its window on v, and one on h from 2 to 3 m, a metre short of the corner, set 10 cm lower. */
   function lone(): HouseDoc {
     const doc = corner()
-    delete doc.openings.y
-    doc.openings.x = window('x', 'h', 2.5, { width: 1 })
+    doc.openings.x = window('x', 'h', 2.5, { width: 1, sill: 0.9 })
     return doc
   }
 
-  it('extends the window to the corner and adds its twin, as wide as it was, in one undo step', () => {
+  it('sizes the window\'s end onto the corner and joins the one there, its sill and head taken, in one undo step', () => {
     const doc = lone()
     useHouse.getState().load(doc)
-    expect(cornerButtonEnd(doc, 'x')).toMatchObject({ wallId: 'h', end: 1 })
-    makeCornerWindow('x')
+    resizeOpening('x', sizedAlong(doc, doc.openings.x, 'end', 3.85))
     const after = useHouse.getState().doc
-    expect(after.openings.x).toMatchObject({ offset: 3, width: 2 })
-    const twin = Object.values(after.openings).find((o) => o.id !== 'x')!
-    expect(twin).toMatchObject({ wallId: 'v', width: 1, offset: 0.5, sill: 1, height: 1.2, fill: 'glass' })
+    expect(after.openings.x).toMatchObject({ offset: 3, width: 2, sill: 1, height: 1.2 })
     expect(cornerPairs(after)).toHaveLength(1)
-    expect(labels()).toEqual(['Corner window'])
+    expect(labels()).toEqual(['Resize window'])
     useHouse.getState().undo()
     expect(useHouse.getState().doc.openings).toEqual(doc.openings)
   })
 
-  it('refuses with a toast when the neighbour has no room', () => {
+  it('refuses with a toast when the joined window would not stand, and changes nothing', () => {
     const doc = lone()
-    doc.openings.z = window('z', 'v', 0.4, { width: 0.6 })
+    // h is 2.15 m tall: the window on it reaches 2.1 m, the one on v 2.2 m.
+    doc.walls.h = { ...doc.walls.h, low: 2.15 }
     useHouse.getState().load(doc)
-    makeCornerWindow('x')
-    expect(toasts()).toEqual([NO_CORNER_ROOM])
+    resizeOpening('x', sizedAlong(doc, doc.openings.x, 'end', 3.85))
+    expect(toasts()).toHaveLength(1)
     expect(labels()).toEqual([])
   })
 
-  it('is not offered on a door', () => {
+  it('is never made of a door', () => {
     const doc = lone()
     Object.assign(doc.openings.x, structuredClone(OPENING_PRESETS.door), { width: 1, offset: 2.5 })
-    expect(cornerButtonEnd(doc, 'x')).toBeNull()
+    // Its end lands on the size step, 10 cm short of the corner, and its sill and head stay.
+    expect(sizedAlong(doc, doc.openings.x, 'end', 3.85)).toEqual({ offset: 2.95, spec: expect.objectContaining({ width: 1.9, sill: 0 }) })
   })
 })
 

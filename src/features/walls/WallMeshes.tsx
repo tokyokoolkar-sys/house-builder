@@ -54,8 +54,9 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
   const selecting = useUI((s) => s.tool === 'select')
   // The brush takes any shown wall, as the select tool does; it finds them by its own rays.
   const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
-  // Under any other tool the walls stay silent, so that drawing passes through to the ground.
-  const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'shape'))
+  // Under any other tool the walls stay silent, so that drawing passes through to the ground. v44 (SPEC v44 E1): the
+  // opening tool takes the walls of any shown level.
+  const pointing = useUI((s) => s.tool === 'opening' || (active && s.tool === 'shape'))
   // v14: a hidden wall draws nothing; it still joins, makes rooms and holds up slabs (bands are worked out from all).
   const hidden = useIsHidden('wall', wall)
   // v15: an "up to roof" wall's top, as a key; only drawn while the wall is shown whole (not cut, not in Plan).
@@ -125,7 +126,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
         materialFor={wallMaterial}
         parts
         shadows
-        raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
+        raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast}
         cutY={base + bottom}
         section={section}
         raised={raised}
@@ -136,7 +137,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it. v43 (SPEC
           v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. */}
       {base > 0 && bottom === 0 && bands.length > 0 && rest !== '' && rest !== '[]' && (
-        <RestPieces pieces={rest} floor={base} raycast={active || picking ? Mesh.prototype.raycast : noRaycast} runs={runs} />
+        <RestPieces pieces={rest} floor={base} raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast} runs={runs} />
       )}
       {base > 0 && bottom === 0 && bands.length > 0 && rest === '' && (
         <group position-y={-SLAB_THICKNESS}>
@@ -147,7 +148,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
             ends={bands[0].ends}
             materialFor={() => wallMaterial(DEFAULT_FINISH.wall())}
             shadows
-            raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
+            raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast}
             cutY={base - SLAB_THICKNESS}
             runs={runs}
           />

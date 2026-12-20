@@ -16,9 +16,9 @@ import { hasSillArrow, withHead, withSill } from './arrowEdit'
 import { isDragging } from './drag'
 import { placedOf, placedProblem, resizeOpening } from './edit'
 import { useOpeningGhost } from './ghostStore'
-import { openingTopFor } from './limit'
 import { frameCentre, frameDepth } from './openingModel'
 import { hiddenByCut } from './placement'
+import { reachOf } from './stand'
 import { useResizePreview } from './resizeStore'
 
 /** how far the arrows stand in front of the wall face */
@@ -30,7 +30,8 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
   const { spec, offset } = placed
   // v13: heights on the wall count from its bottom, which may stand on a platform.
   const base = useHouse((s) => levelBase(s.doc, wall.levelId)) + bottomOf(wall)
-  const top = useHouse((s) => openingTopFor(s.doc, wall))
+  // v44 (SPEC v44 E2): up through the floor onto the wall above, where its walls pass up.
+  const top = useHouse((s) => reachOf(s.doc, opening))
   // On the wall's own line (the arc, where it bows), not on the opening's chord, which lies behind it.
   const centre = wallPointAt(wall, offset)
   const normal = wallLeftNormalAt(wall, offset)
