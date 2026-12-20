@@ -237,6 +237,10 @@ export function quarterTurns(angle: number): number | null {
 
 const mod = (n: number, m: number) => ((n % m) + m) % m
 
+/** A floor placed: its points moved, turned or mirrored, its bends and Smooth points kept with them. */
+export const placeFloor = <T extends { nodes: Vec2[]; bulges?: number[] }>(floor: T, placement: Placement): T =>
+  placeOutline(floor, placement, floor.bulges ? ['bulges' as keyof T] : [])
+
 /**
  * A node outline after a mirror keeps its winding (railing sides, platform faces, roof edges
  * depend on it): the nodes are read in reverse, starting so that edge 0 is still edge 0.
@@ -250,6 +254,9 @@ function placeOutline<T extends { nodes: Vec2[] }>(shape: T, placement: Placemen
     const values = shape[key] as unknown as number[]
     ;(placed[key] as unknown as number[]) = values.map((_, j) => values[mod(-j, k)])
   }
+  // v46 (SPEC v46 rule 3): Smooth is kept per point, so it is renumbered as the points are, not as the edges.
+  const smooth = (shape as { smooth?: boolean[] }).smooth
+  if (smooth) (placed as { smooth?: boolean[] }).smooth = smooth.map((_, j) => smooth[mod(1 - j, k)])
   return placed
 }
 
@@ -524,7 +531,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   }
   const problem =
     // v19: a floor's bulges, when it has any, follow its edges as a roof's do.
-    add('floors', (f) => placeOutline(f, placement, f.bulges ? ['bulges'] : [])) ??
+    add('floors', (f) => placeFloor(f, placement)) ??
     // v39: a void's too.
     add('voids', (v) => placeOutline(v, placement, v.bulges ? ['bulges'] : [])) ??
     add('roofs', (r) => withDormerIds(placeRoof(r, placement), options.freshIds === true)) ??

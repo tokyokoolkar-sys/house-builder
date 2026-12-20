@@ -11,7 +11,9 @@ import { useToolKey } from '../../core/toolKeys'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
-import { isFloorOutline, moveFloorNode } from './floorOutline'
+import { curvesOnLot, isFloorOutline, moveFloorNode } from './floorOutline'
+import { OFF_LOT } from '../../core/pullEdge'
+import { hasSmooth } from '../roofs/smoothPoints'
 import { handlePlaneY } from './platformGeometry'
 import { landNode, refusal, sameSpot } from './shape'
 
@@ -24,6 +26,8 @@ export interface NodeDrag {
   /** v19: its bulges, the two edges at the node held as a roof's are (floorOutline `moveFloorNode`); absent = all straight */
   bulges?: number[]
   valid: boolean
+  /** v46: why it is not valid when its points are fine but a curve through its Smooth points leaves the lot */
+  offLot?: boolean
 }
 
 export interface NodeHandlers {
@@ -67,7 +71,7 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
   // A moved, valid outline is committed as one action; an invalid one is refused and reverted.
   const settle = (held: NodeDrag) => {
     if (!held.valid) {
-      useUI.getState().toast(refusal(held.nodes))
+      useUI.getState().toast(held.offLot ? OFF_LOT : refusal(held.nodes))
       return
     }
     if (sameSpot(held.point, floor.nodes[held.index])) return
@@ -138,7 +142,11 @@ export function useNodeDrag(floor: FloorShape, enabled: boolean) {
       })
       if (sameSpot(point, held.point)) return
       const moved = moveFloorNode(floor, index, point, doc)
-      show({ index, point, nodes: moved.nodes, bulges: moved.bulges, valid: isFloorOutline(moved) })
+      // v46 (SPEC v46 rules 6, 9): the curves through its Smooth points, worked out again, stay on the lot (its stored
+      // bends are held to it as before).
+      const crossing = !isFloorOutline(moved)
+      const offLot = !crossing && hasSmooth(moved.smooth) && !curvesOnLot(doc, moved)
+      show({ index, point, nodes: moved.nodes, bulges: moved.bulges, valid: !crossing && !offLot, offLot })
     },
   })
 

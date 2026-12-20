@@ -2,19 +2,22 @@
 // A floor edge that carries on the line of a wall it touches at that wall's end is drawn out to the
 // wall's face, so a terrace or balcony meets the house's outer corner instead of stopping at the
 // wall's centre line, half a wall short. The saved points never change: only the mesh reads this.
+import { ON_WALL } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import { faceToward, wallReach } from '../../core/wallFaces'
 import { pointInPolygon } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { offsetPolygon } from '../roofs/geometry'
-import { floorOutline, isCurvedFloor } from './floorOutline'
+import { hasSmooth } from '../roofs/smoothPoints'
+import { floorOutline, isCurvedFloor, resolvedFloor } from './floorOutline'
 import { freeEnds } from '../walls/freeEnds'
+import { blendedOutline, type BlendAsked } from './blend'
 import { throughPieces } from '../openings/runs'
 import { clearOfBeside, grownAlong, restingWalls, risingInto, SLAB_PROUD } from './slab'
 
-/** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6) */
-export const ON_WALL = 0.01
+/** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6); kept in constants, read here as before */
+export { ON_WALL }
 
 const dist = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z)
 
@@ -140,9 +143,16 @@ export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[])
  * v19: the outline a floor is drawn and walked on. A floor with a curved edge is never flushed to the walls of its own
  * level (SPEC v19 rule 6), so it is its curve as drawn; a straight one is flushOutline of its nodes, as before. v42 (SPEC
  * v42 rule F2): on an upper level a floor that is not a platform then reaches the far face of the walls below it
- * wherever its edge runs along one, curved edges chord by chord.
+ * wherever its edge runs along one, curved edges chord by chord. v46 (SPEC v46 rules 18-22): with Smooth blend on, that
+ * outline rounded (blendedOutline: alone, or its share of the floors it fuses with), last, so nothing before it (the
+ * floors beside) reads the rounding.
  */
-export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'> & { id?: Id; height?: number }): Vec2[] {
+export function drawnOutline(doc: HouseDoc, floor: BlendAsked): Vec2[] {
+  return blendedOutline(doc, floor, grownOutline(doc, floor), grownOutline)
+}
+
+/** A floor's drawn outline before any rounding (drawnOutline): flushed or curved, and over the walls below. */
+export function grownOutline(doc: HouseDoc, floor: BlendAsked): Vec2[] {
   const curved = isCurvedFloor(floor)
   const own = ownOutline(doc, floor)
   // Beside is read around its outline with its curves (the meshes' `nodes`), so both find the same floors.
@@ -150,7 +160,7 @@ export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 
 }
 
 /** A floor's outline before it reaches over the walls below: its curves sampled, or its edges flush to its level's walls. */
-function ownOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'>): Vec2[] {
+function ownOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges' | 'smooth'>): Vec2[] {
   return isCurvedFloor(floor) ? [...floorOutline(floor)] : flushOutline(doc, floor.levelId, floor.nodes)
 }
 
@@ -183,9 +193,12 @@ function floorBoxes(doc: HouseDoc): { floor: FloorShape; box: [number, number, n
   if (found && (found.length !== ids.length || found.some(({ floor }) => doc.floors[floor.id] !== floor))) found = undefined
   if (!found) {
     found = Object.values(doc.floors).map((floor) => {
-      const bend = Math.max(0, ...(floor.bulges ?? []).map(Math.abs))
-      const xs = floor.nodes.map((p) => p.x)
-      const zs = floor.nodes.map((p) => p.z)
+      // v46 (SPEC v46 rule 6): a curve through Smooth points may bow further than any stored bend: its drawn outline's box.
+      const smooth = hasSmooth(floor.smooth)
+      const bend = smooth ? 0 : Math.max(0, ...(floor.bulges ?? []).map(Math.abs))
+      const points = smooth ? floorOutline(floor) : floor.nodes
+      const xs = points.map((p) => p.x)
+      const zs = points.map((p) => p.z)
       return { floor, box: [Math.min(...xs) - bend, Math.min(...zs) - bend, Math.max(...xs) + bend, Math.max(...zs) + bend] }
     })
     boxes.set(doc.floors, found)
@@ -203,12 +216,13 @@ export function floorsBeside(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> &
  * commit copies the whole house, so a floor nobody touched is a new object with the same key.
  */
 export function besideKey(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { id?: Id; height?: number }, outline: readonly Vec2[]): string {
-  return JSON.stringify(floorsNear(doc, floor, outline).map((other) => [other.id, other.nodes, other.bulges ?? null]))
+  return JSON.stringify(floorsNear(doc, floor, outline).map((other) => [other.id, other.nodes, other.bulges ?? null, other.smooth ?? null]))
 }
 
-/** A floor's straight edges, node to node: those whose bulge is 0. */
-export function straightEdges(floor: Pick<FloorShape, 'nodes' | 'bulges'>): [Vec2, Vec2][] {
-  return floor.nodes.flatMap((p, i): [Vec2, Vec2][] => ((floor.bulges?.[i] ?? 0) === 0 ? [[p, floor.nodes[(i + 1) % floor.nodes.length]]] : []))
+/** A floor's straight edges, node to node: those whose bulge is 0; v46, of its drawn edges, curves through Smooth points worked out. */
+export function straightEdges(floor: Pick<FloorShape, 'nodes' | 'bulges' | 'smooth'>): [Vec2, Vec2][] {
+  const { nodes, bulges } = hasSmooth(floor.smooth) ? resolvedFloor(floor) : { nodes: floor.nodes, bulges: floor.bulges ?? [] }
+  return nodes.flatMap((p, i): [Vec2, Vec2][] => ((bulges[i] ?? 0) === 0 ? [[p, nodes[(i + 1) % nodes.length]]] : []))
 }
 
 /**

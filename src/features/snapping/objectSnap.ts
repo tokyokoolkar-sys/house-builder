@@ -2,11 +2,15 @@
 // Tools ask `pickSnap` first and fall back to their grid when it returns null.
 import { levelBelow, wallsOnLevel } from '../../core/levels'
 import { straightFaces } from '../../core/wallFaces'
-import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import type { FloorShape, HouseDoc, Id, RoofShape, Vec2, Void, Wall } from '../../core/types'
 import { wallMidpoint } from '../walls'
 import { arcLength, arcOf, circleCircle, closestAlong, lineCircle, pointAt, type Curve } from '../walls/arc'
 import { floorBulges } from '../floors/floorOutline'
-import { edgeOf } from '../roofs/outline'
+import { edgeOf, sampleOutline } from '../roofs/outline'
+import { drawnRoof, resolveSmooth } from '../roofs/smoothPoints'
+import { drawnOutline } from '../floors/flush'
+import { roundAlongside, roundnessOf, roundsSlab } from '../floors/roundness'
+import { slabArcs } from '../roofs/surface'
 
 /** Snapping reaches this far on screen, in CSS pixels (SPEC v11 Q4). */
 export const SNAP_PIXELS = 12
@@ -26,7 +30,16 @@ export type SnapTarget =
    * A wall's line, a face or a part's edge is the segment a–b. A guide is the line through a and b: all of it, or
    * with `beyond` only past its ends (where it is the wall's line carried on, outside the wall).
    */
-  | { kind: 'line'; a: Vec2; b: Vec2; mark: LineMark; owner: Id; beyond?: boolean }
+  | {
+      kind: 'line'
+      a: Vec2
+      b: Vec2
+      mark: LineMark
+      owner: Id
+      beyond?: boolean
+      /** v46: a piece of a part's rounded outline: two pieces of one outline never make a crossing to catch */
+      chain?: true
+    }
   /** v42 S1, S4: a curved wall's line or a part's curved edge, along its arc */
   | { kind: 'arc'; curve: Curve; mark: 'line' | 'edge'; owner: Id }
 
@@ -65,10 +78,40 @@ export interface TargetOptions {
 const curveOf = ({ a, b, bulge }: Pick<Wall, 'a' | 'b' | 'bulge'>): Curve => ({ a, b, bulge })
 
 /**
+ * v46 (SPEC v46 rules 6, 7): a floor's, roof's or void's edges as drawn: a floor's and a flat roof's curves through
+ * Smooth points worked out (a pitched roof and a void draw theirs Sharp).
+ */
+function drawnEdges(shape: FloorShape | RoofShape | Void): { nodes: Vec2[]; bulges: number[] } {
+  const smooth = 'style' in shape ? (shape.style === 'flat' ? shape.smooth : undefined) : 'smooth' in shape ? shape.smooth : undefined
+  return resolveSmooth(shape.nodes, floorBulges(shape), smooth)
+}
+
+/**
  * Everything on a level a point can catch: the ends, midpoints and lines of its walls (and of the walls of the level
  * below, v42 S3; walls rising into the level count, as they do for rooms), the faces of every straight one, a guide
  * past each straight one's ends, and the corners and edges of its floors, roofs, voids and railings.
  */
+/** per house: each rounding part's rounded outline (roundedEdges), asked on every pointer move; a stored house never changes */
+const roundedMemo = new WeakMap<HouseDoc, Map<Id, Vec2[] | null>>()
+
+/**
+ * v46 (SPEC v46 rule 25): a part's edges as drawn when it rounds: a floor's drawn outline (its share of a fused group);
+ * a flat roof's outline rounded alongside its slab's rim (roundAlongside). Null for a part that does not round.
+ */
+function roundedEdges(doc: HouseDoc, shape: FloorShape | RoofShape | Void): Vec2[] | null {
+  let known = roundedMemo.get(doc)
+  if (!known) roundedMemo.set(doc, (known = new Map()))
+  if (known.has(shape.id)) return known.get(shape.id) ?? null
+  let out: Vec2[] | null = null
+  if (doc.floors[shape.id] === shape && roundnessOf(shape as FloorShape) > 0) out = drawnOutline(doc, shape as FloorShape)
+  else if (doc.roofs[shape.id] === shape && roundsSlab(shape as RoofShape)) {
+    const drawn = drawnRoof(shape as RoofShape)
+    out = [...roundAlongside(sampleOutline(drawn.nodes, drawn.bulges), slabArcs(doc, shape as RoofShape))]
+  }
+  known.set(shape.id, out)
+  return out
+}
+
 export function snapTargets(doc: HouseDoc, levelId: Id, options: TargetOptions = {}): SnapTarget[] {
   const skip = options.exclude ?? new Set<Id>()
   const walls = options.profile === 'walls'
@@ -94,20 +137,27 @@ export function snapTargets(doc: HouseDoc, levelId: Id, options: TargetOptions =
   const shapes = [...Object.values(doc.floors), ...Object.values(doc.roofs), ...Object.values(doc.voids)]
   for (const shape of shapes) {
     if (shape.levelId !== levelId || skip.has(shape.id)) continue
-    const bulges = floorBulges(shape)
-    shape.nodes.forEach((at, i) => {
-      targets.push({ kind: 'point', at, mark: 'corner', owner: shape.id })
-      // v42 S4: its edges, straight or curved.
-      const edge = edgeOf(shape.nodes, bulges, i)
+    for (const at of shape.nodes) targets.push({ kind: 'point', at, mark: 'corner', owner: shape.id })
+    // v46 (SPEC v46 rule 25): a part that rounds offers its rounded outline's edges, as one chain.
+    const rounded = roundedEdges(doc, shape)
+    if (rounded) {
+      rounded.forEach((a, i) => targets.push({ kind: 'line', a, b: rounded[(i + 1) % rounded.length], mark: 'edge', owner: shape.id, chain: true }))
+      continue
+    }
+    // v42 S4: its edges, straight or curved; v46 (SPEC v46 rule 25), as drawn, curves through Smooth points worked out.
+    const drawn = drawnEdges(shape)
+    drawn.nodes.forEach((_, i) => {
+      const edge = edgeOf(drawn.nodes, drawn.bulges, i)
       if (edge.bulge === 0) targets.push({ kind: 'line', a: edge.a, b: edge.b, mark: 'edge', owner: shape.id })
       else targets.push({ kind: 'arc', curve: curveOf(edge), mark: 'edge', owner: shape.id })
     })
   }
   // v19: a floor's curved edge offers its middle, as a curved wall does (its corners are its nodes still); v39 a void's.
   for (const floor of [...Object.values(doc.floors), ...Object.values(doc.voids)]) {
-    if (floor.levelId !== levelId || skip.has(floor.id) || !floor.bulges) continue
-    floor.nodes.forEach((_, i) => {
-      const edge = edgeOf(floor.nodes, floorBulges(floor), i)
+    if (floor.levelId !== levelId || skip.has(floor.id)) continue
+    const drawn = drawnEdges(floor)
+    drawn.nodes.forEach((_, i) => {
+      const edge = edgeOf(drawn.nodes, drawn.bulges, i)
       if (edge.bulge !== 0) targets.push({ kind: 'point', at: pointAt(edge, arcLength(edge) / 2), mark: 'mid', owner: floor.id })
     })
   }
@@ -128,12 +178,14 @@ const POINT_RANK: Record<'end' | 'corner' | 'mid', number> = { end: 0, corner: 1
 const dist = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z)
 
 /** The point of line a–b nearest p: on the segment only ('on'), past its ends only ('beyond'), or anywhere. */
-function nearestOn(p: Vec2, a: Vec2, b: Vec2, where: 'on' | 'beyond' | 'any'): Vec2 | null {
+function nearestOn(p: Vec2, a: Vec2, b: Vec2, where: 'on' | 'beyond' | 'any' | 'clamp'): Vec2 | null {
   const dx = b.x - a.x
   const dz = b.z - a.z
   const length2 = dx * dx + dz * dz
   if (length2 === 0) return null
-  const t = ((p.x - a.x) * dx + (p.z - a.z) * dz) / length2
+  const along = ((p.x - a.x) * dx + (p.z - a.z) * dz) / length2
+  // v46: a piece of a rounded outline holds the pointer at its ends too, so the outside of a bend has no gaps.
+  const t = where === 'clamp' ? Math.max(0, Math.min(1, along)) : along
   // Past a face's ends there is no face to sit on; a wall end or corner takes over there.
   if (where === 'on' && (t < 0 || t > 1)) return null
   if (where === 'beyond' && t >= 0 && t <= 1) return null
@@ -168,7 +220,7 @@ type Lined = Extract<SnapTarget, { kind: 'line' | 'arc' }>
 /** The point of a line or arc target nearest p, or null where the target is not (past a face's ends, say). */
 function nearestOnTarget(p: Vec2, target: Lined): Vec2 | null {
   if (target.kind === 'arc') return pointAt(target.curve, closestAlong(target.curve, p))
-  return nearestOn(p, target.a, target.b, target.mark === 'guide' ? (target.beyond ? 'beyond' : 'any') : 'on')
+  return nearestOn(p, target.a, target.b, target.mark === 'guide' ? (target.beyond ? 'beyond' : 'any') : target.chain ? 'clamp' : 'on')
 }
 
 /** Where two targets' lines meet near p: straight lines as endless lines (v11), an arc only on its own sweep. */
@@ -185,6 +237,13 @@ function meeting(m: Lined, n: Lined, p: Vec2): Vec2 | null {
   const circle = arcOf(arc.curve)
   if (!circle) return null
   return nearest(lineCircle(line.a, line.b, circle).filter((q) => onCurve(q, arc.curve)))
+}
+
+/** v46: a piece of a rounded outline meets another line only on itself, never on the endless line it lies along. */
+function onPiece(q: Vec2 | null, target: Lined): Vec2 | null {
+  if (!q || target.kind !== 'line' || !target.chain) return q
+  const near = nearestOn(q, target.a, target.b, 'clamp')
+  return near && dist(near, q) < 1e-6 ? q : null
 }
 
 /** A target's line or curve, as a hit carries it. */
@@ -223,7 +282,8 @@ export function pickSnap(p: Vec2, targets: readonly SnapTarget[], radius: number
   for (let i = 0; i < lines.length; i++) {
     for (let j = i + 1; j < lines.length; j++) {
       const [first, second] = [lines[i].target, lines[j].target]
-      const at = meeting(first, second, p)
+      if (first.kind === 'line' && second.kind === 'line' && first.chain && second.chain && first.owner === second.owner) continue
+      const at = onPiece(onPiece(meeting(first, second, p), first), second)
       if (!at) continue
       const d = dist(p, at)
       if (d <= radius && (!best || d < best.d)) best = { at, d, first, second }

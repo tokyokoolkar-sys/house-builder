@@ -11,6 +11,7 @@ import { faceToward, wallSides, wallThickness } from '../../core/wallFaces'
 import { freeEndReach, freeEnds } from '../walls/freeEnds'
 import { wallJoins, type HalfPlane, type WallEnd } from '../walls/joins'
 import { asOneLevel } from '../walls/wallShape'
+import { footprintRing } from '../walls/footprintRing'
 
 /** closer than this to an edge's line, in metres, is on it */
 const ON_LINE = 0.01
@@ -132,9 +133,18 @@ function clipTo(outline: Vec2[], { nx, nz, min }: HalfPlane): Vec2[] {
  * are left out: the corner read is never smaller than the one drawn.
  */
 function cornerOfWall(wall: Wall, end: 0 | 1, cut: WallEnd): Vec2[] {
+  const length = Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z)
+  if (length === 0) return []
+  const reach = typeof cut === 'number' ? Math.max(0, cut) : cut.reach
+  const past = typeof cut === 'number' ? [] : cut.past
+  const planes = typeof cut === 'number' ? [] : cut.planes
+  return [...(reach > 0 ? wallPiece(wall, end, -reach, 0, past) : []), ...wallPiece(wall, end, 0, Math.min(length, CORNER_ZONE * wallThickness(wall)), planes)]
+}
+
+/** The stretch t0..t1 metres in from a straight wall's end `end` (negative: past it), full thickness, cut by `planes`. */
+function wallPiece(wall: Wall, end: 0 | 1, t0: number, t1: number, planes: readonly HalfPlane[]): Vec2[] {
   const [from, to] = end === 0 ? [wall.a, wall.b] : [wall.b, wall.a]
   const length = Math.hypot(to.x - from.x, to.z - from.z)
-  if (length === 0) return []
   const out = { x: (to.x - from.x) / length, z: (to.z - from.z) / length }
   // The left of a→b, whichever end the wall leaves from.
   const ab = end === 0 ? out : { x: -out.x, z: -out.z }
@@ -147,15 +157,31 @@ function cornerOfWall(wall: Wall, end: 0 | 1, cut: WallEnd): Vec2[] {
       { x: c.x - left.x * sides.right, z: c.z - left.z * sides.right },
     ]
   }
-  const piece = (t0: number, t1: number, planes: readonly HalfPlane[]) => {
-    const [l0, r0] = section(t0)
-    const [l1, r1] = section(t1)
-    return planes.reduce((outline, plane) => (outline.length ? clipTo(outline, plane) : outline), [l0, l1, r1, r0])
-  }
-  const reach = typeof cut === 'number' ? Math.max(0, cut) : cut.reach
-  const past = typeof cut === 'number' ? [] : cut.past
-  const planes = typeof cut === 'number' ? [] : cut.planes
-  return [...(reach > 0 ? piece(-reach, 0, past) : []), ...piece(0, Math.min(length, CORNER_ZONE * wallThickness(wall)), planes)]
+  const [l0, r0] = section(t0)
+  const [l1, r1] = section(t1)
+  return planes.reduce((outline, plane) => (outline.length ? clipTo(outline, plane) : outline), [l0, l1, r1, r0])
+}
+
+/**
+ * v46 (SPEC v46 rule 19): the walls on the plan as they are built: each one's footprint, and at each end where it meets
+ * another the piece the join adds past that end (a corner's outer square, a mitre's point), cut as joins.ts cuts it.
+ * A curved wall's footprint alone. What must stay covered or stay clear of a rounded corner.
+ */
+export function joinedFootprints(walls: readonly Wall[]): Vec2[][] {
+  if (!walls.length) return []
+  const joins = wallJoins(asOneLevel(walls))
+  return walls.flatMap((wall) => {
+    const rings = [footprintRing(wall)]
+    if (wall.bulge !== 0 || Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z) === 0) return rings
+    for (const end of [0, 1] as const) {
+      const cut = joins.get(wall.id)?.[end]
+      const reach = cut === undefined ? 0 : typeof cut === 'number' ? Math.max(0, cut) : cut.reach
+      if (cut === undefined || reach <= 0) continue
+      const piece = wallPiece(wall, end, -reach, 0, typeof cut === 'number' ? [] : cut.past)
+      if (piece.length >= 3) rings.push(piece)
+    }
+    return rings
+  })
 }
 
 /**

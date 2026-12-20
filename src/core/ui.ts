@@ -138,6 +138,10 @@ interface UIState {
   floorMode: FloorMode
   /** v39: how Void mode draws, kept for the page */
   voidShape: VoidShape
+  /** v46 (SPEC v46 rule 16): the floor tool draws every point Smooth; kept for the page */
+  floorDrawSmooth: boolean
+  /** v46: the roof tool draws every point Smooth, while its style is flat; kept for the page */
+  roofDrawSmooth: boolean
   /** what the floor tool gives a new floor besides its finish: a platform's height and sides */
   floorSettings: FloorSettings
   roofStyle: RoofStyle
@@ -183,6 +187,8 @@ interface UIState {
   setFloorMaterial: (material: FloorFinishKind) => void
   setFloorMode: (mode: FloorMode) => void
   setVoidShape: (shape: VoidShape) => void
+  setFloorDrawSmooth: (smooth: boolean) => void
+  setRoofDrawSmooth: (smooth: boolean) => void
   setFloorSettings: (patch: Partial<FloorSettings>) => void
   setRoofStyle: (style: RoofStyle) => void
   setRoofPitchDeg: (deg: number) => void
@@ -242,6 +248,8 @@ export const useUI = create<UIState>()((set) => ({
   floorMaterial: 'oak',
   floorMode: 'floor',
   voidShape: 'points',
+  floorDrawSmooth: false,
+  roofDrawSmooth: false,
   floorSettings: { height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } },
   roofStyle: 'flat',
   roofPitchDeg: ROOF_PITCH_DEFAULT,
@@ -302,6 +310,8 @@ export const useUI = create<UIState>()((set) => ({
   setFloorMaterial: (floorMaterial) => set({ floorMaterial }),
   setFloorMode: (floorMode) => set({ floorMode }),
   setVoidShape: (voidShape) => set({ voidShape }),
+  setFloorDrawSmooth: (floorDrawSmooth) => set({ floorDrawSmooth }),
+  setRoofDrawSmooth: (roofDrawSmooth) => set({ roofDrawSmooth }),
   setFloorSettings: (patch) => set((s) => ({ floorSettings: { ...s.floorSettings, ...patch } })),
   setRoofStyle: (roofStyle) => set({ roofStyle }),
   setRoofPitchDeg: (deg) =>

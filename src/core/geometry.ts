@@ -73,6 +73,8 @@ export function segmentsIntersect(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
 export function isSimplePolygon(nodes: readonly Vec2[]): boolean {
   const count = nodes.length
   if (count < MIN_SHAPE_NODES || Math.abs(signedArea(nodes)) < EPSILON) return false
+  // A point off the plan (NaN, infinite) makes no outline, and would upset the sweep's order below.
+  if (!nodes.every((p) => Number.isFinite(p.x) && Number.isFinite(p.z))) return false
 
   for (let i = 0; i < count; i++) {
     const a = nodes[i]
@@ -82,11 +84,27 @@ export function isSimplePolygon(nodes: readonly Vec2[]): boolean {
     // Neighbouring edges share node b; they overlap only if the path turns straight back.
     const dot = (a.x - b.x) * (next.x - b.x) + (a.z - b.z) * (next.z - b.z)
     if (side(a, b, next) === 0 && dot > 0) return false
-    // Edges that are not neighbours must not meet at all.
-    for (let j = i + 2; j < count; j++) {
-      if ((j + 1) % count === i) continue
-      if (segmentsIntersect(a, b, nodes[j], nodes[(j + 1) % count])) return false
+  }
+  // Edges that are not neighbours must not meet at all. Only edges whose boxes overlap can (segmentsIntersect allows
+  // EPSILON either way), so they are found by a sweep along x: a rounded outline has thousands of points (v46).
+  const end = (i: number) => nodes[(i + 1) % count]
+  const lowX = (i: number) => Math.min(nodes[i].x, end(i).x)
+  const order = Array.from({ length: count }, (_, i) => i).sort((p, q) => lowX(p) - lowX(q))
+  const open: number[] = []
+  for (const i of order) {
+    const [a, b] = [nodes[i], end(i)]
+    const [x0, z0, z1] = [lowX(i) - 2 * EPSILON, Math.min(a.z, b.z) - 2 * EPSILON, Math.max(a.z, b.z) + 2 * EPSILON]
+    let kept = 0
+    for (const j of open) if (Math.max(nodes[j].x, end(j).x) >= x0) open[kept++] = j
+    open.length = kept
+    for (const j of open) {
+      const gap = Math.abs(i - j)
+      if (gap === 1 || gap === count - 1) continue
+      const [c, d] = [nodes[j], end(j)]
+      if (Math.max(c.z, d.z) < z0 || Math.min(c.z, d.z) > z1) continue
+      if (segmentsIntersect(a, b, c, d)) return false
     }
+    open.push(i)
   }
   return true
 }

@@ -3,7 +3,7 @@ import type { HouseDoc } from './types'
 
 export function emptyDoc(): HouseDoc {
   return {
-    version: 27, // v40 (save v25); v42 (save v26): railings linked to an edge; v45 (save v27): the street's style
+    version: 28, // v40 (save v25); v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points
     levels: [{ id: GROUND_LEVEL_ID, height: WALL_HEIGHT }],
     walls: {},
     openings: {},

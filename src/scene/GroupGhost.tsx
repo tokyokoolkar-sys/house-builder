@@ -14,6 +14,7 @@ import { floorOutline } from '../features/floors/floorOutline'
 import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
 import { drawnHeight, furnitureLift, furniturePoint } from '../features/furniture/furniturePose'
+import { endLanding, landedFor } from './groupLanding'
 
 const noRaycast = () => null
 const PLATE = 0.04
@@ -38,10 +39,14 @@ interface GroupGhostProps {
   /** clip level id → level id in this house; missing ones keep their id */
   levels?: Record<Id, Id>
   invalid: boolean
+  /** true for a move or a turn: the group leaves where it stands; else (a paste) it lands beside what is there */
+  replaces?: boolean
 }
 
-export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps) {
+export function GroupGhost({ clip, placement, levels, invalid, replaces = false }: GroupGhostProps) {
   const doc = useHouse((s) => s.doc)
+  const landed = useMemo(() => landedFor(clip, doc, placement, levels, replaces), [doc, clip, placement, levels, replaces])
+  useEffect(() => () => endLanding(clip), [clip])
   const slabs = useMemo(() => {
     const where = (id: Id) => {
       const level = levels?.[id] ?? id
@@ -50,8 +55,8 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
     }
     const at = (p: Vec2) => placePoint(p, placement)
     const out: Slab[] = []
-    const edges = (nodes: readonly Vec2[], bottom: number, height: number) =>
-      nodes.forEach((p, i) => out.push({ from: at(p), to: at(nodes[(i + 1) % nodes.length]), bottom, height, thickness: 0.08 }))
+    const edges = (nodes: readonly Vec2[], bottom: number, height: number, place = at) =>
+      nodes.forEach((p, i) => out.push({ from: place(p), to: place(nodes[(i + 1) % nodes.length]), bottom, height, thickness: 0.08 }))
     for (const wall of clip.walls) {
       const { base, height } = where(wall.levelId)
       const top = clip.wallTops[wall.id] ?? height
@@ -60,7 +65,10 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
       const points = polyline(wall)
       for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base + bottom, height: top - bottom, thickness: wallThickness(wall) })
     }
-    for (const f of clip.floors) edges(floorOutline(f), where(f.levelId).base, Math.max(PLATE, f.height))
+    for (const f of clip.floors) {
+      const placed = landed.get(f.id)
+      edges(placed ?? floorOutline(f), where(f.levelId).base, Math.max(PLATE, f.height), placed ? (p) => p : at)
+    }
     for (const v of clip.voids) edges(floorOutline(v), where(v.levelId).base, PLATE)
     for (const r of clip.roofs) {
       const { base, height } = where(r.levelId)
@@ -81,7 +89,7 @@ export function GroupGhost({ clip, placement, levels, invalid }: GroupGhostProps
       out.push({ from: at(from), to: at(to), bottom: where(f.levelId).base + furnitureLift(doc, landed), height: drawnHeight(doc, landed), thickness: f.depth })
     }
     return out
-  }, [clip, placement, levels, doc])
+  }, [clip, placement, levels, doc, landed])
 
   // A shape's own solid, built again only when a mirror would flip a prism's outline.
   const mirror = placement.mirror

@@ -21,6 +21,9 @@ import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from './shape'
+import { FLOOR_CROSSES, curvesOnLot, floorOutline, isFloorOutline } from './floorOutline'
+import { OFF_LOT } from '../../core/pullEdge'
+import { smoothPath } from '../roofs/smoothPoints'
 import { clickSlop, tapAllowed } from '../../core/pointer'
 
 const NODE_RADIUS = 0.12
@@ -45,8 +48,22 @@ function Fill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) 
   return <mesh geometry={geometry} material={previewMaterial(invalid)} raycast={noRaycast} renderOrder={1} />
 }
 
+/**
+ * v46 (SPEC v46 rule 16): why these points cannot close, drawn Smooth or not; null when they can. Smooth, the curve
+ * through them must not cross itself nor leave the lot.
+ */
+function closeRefusal(nodes: readonly Vec2[], smooth: boolean): string | null {
+  if (!smooth) return canClose(nodes) ? null : refusal(nodes)
+  const floor = { nodes: [...nodes], smooth: nodes.map(() => true) }
+  if (!canClose(nodes) && !isFloorOutline(floor)) return refusal(nodes)
+  if (!isFloorOutline(floor)) return FLOOR_CROSSES
+  return curvesOnLot(useHouse.getState().doc, floor) ? null : OFF_LOT
+}
+
 export function FloorTool() {
   const material = useUI((s) => s.floorMaterial)
+  // v46: every point drawn Smooth.
+  const smooth = useUI((s) => s.floorDrawSmooth)
   const [nodes, setNodes] = useState<readonly Vec2[]>([])
   // The snapped cursor, drawn only while the pointer is over the lot.
   const [cursor, setCursor] = useState<Vec2 | null>(null)
@@ -63,11 +80,12 @@ export function FloorTool() {
   // Leaving the tool (or the level) drops the marker with the half-drawn shape.
   useEffect(() => () => clearSnapMark(), [])
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
-  const invalid = nodes.length >= MIN_SHAPE_NODES && !canClose(nodes)
+  const invalid = nodes.length >= MIN_SHAPE_NODES && closeRefusal(nodes, smooth) !== null
 
   const close = () => {
-    if (!canClose(nodes)) {
-      useUI.getState().toast(refusal(nodes))
+    const problem = closeRefusal(nodes, smooth)
+    if (problem) {
+      useUI.getState().toast(problem)
       return
     }
     const id = crypto.randomUUID()
@@ -78,6 +96,7 @@ export function FloorTool() {
         id,
         levelId: currentLevel().id,
         nodes: outline,
+        ...(smooth ? { smooth: outline.map(() => true) } : {}),
         finish: DEFAULT_FINISH.floor(material),
         ...structuredClone(floorSettings),
         // v13: only the ground takes a sunken floor; the card may still show one from the ground on another level.
@@ -155,15 +174,18 @@ export function FloorTool() {
 
   const color = invalid ? COLOR_INVALID : COLOR_POP
   const outline = cursor ? [...nodes, cursor] : nodes
+  // v46: drawn Smooth, the line is the curve the shape will have, its closing edge left out, and so is the fill.
+  const path = smooth ? smoothPath(outline, false) : outline
+  const fill = smooth && nodes.length >= MIN_SHAPE_NODES ? floorOutline({ nodes: [...nodes], smooth: nodes.map(() => true) }) : nodes
   // Where the typed size shows: at the cursor, else at the last node.
   const tip = cursor ?? nodes.at(-1) ?? null
 
   return (
     <group position-y={base}>
-      {nodes.length >= MIN_SHAPE_NODES ? <Fill nodes={nodes} invalid={invalid} /> : null}
+      {nodes.length >= MIN_SHAPE_NODES ? <Fill nodes={fill} invalid={invalid} /> : null}
       {outline.length >= 2 ? (
         <Line
-          points={outline.map(({ x, z }) => [x, PREVIEW_Y, z] as [number, number, number])}
+          points={path.map(({ x, z }) => [x, PREVIEW_Y, z] as [number, number, number])}
           color={color}
           lineWidth={2}
           raycast={noRaycast}

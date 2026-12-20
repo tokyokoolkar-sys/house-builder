@@ -6,6 +6,8 @@ import type { HouseDoc, RoofShape, RoofStyle, TrimFinish, Vec2 } from '../../cor
 import { BEAM_SIZE_DEFAULT, BEAM_SPACING_DEFAULT } from '../../core/constants'
 import type { Room } from '../walls'
 import { roomsFor } from '../walls/useRooms'
+import { floorOutline } from '../floors/floorOutline'
+import { hasSmooth } from './smoothPoints'
 
 /** Every pitched style has a ceiling choice; a flat roof is its own ceiling. */
 export const CEILING_STYLES: readonly RoofStyle[] = ['gable', 'hip', 'shed', 'butterfly', 'cone', 'mansard']
@@ -46,7 +48,9 @@ export function defaultBeams(): NonNullable<RoofShape['beams']> {
  */
 export function flatCeilingRooms(doc: HouseDoc, roof: RoofShape): Room[] {
   if (roof.ceiling !== 'flat' || hasLevelAbove(doc, roof.levelId)) return []
-  return roomsFor(doc, roof.levelId).filter((room) => roomInside(room.polygon, roof.nodes))
+  // v46: a flat roof with Smooth points by its drawn curve.
+  const outline = roof.style === 'flat' && hasSmooth(roof.smooth) ? floorOutline(roof) : roof.nodes
+  return roomsFor(doc, roof.levelId).filter((room) => roomInside(room.polygon, outline))
 }
 
 /**

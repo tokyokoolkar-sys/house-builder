@@ -21,7 +21,8 @@ import { useRooms, type Room } from '../walls'
 import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapInHouse, straight } from './draft'
 import { sampleOutline } from './outline'
 import { FILL_LIFT } from './roofGeometry'
-import { floorRoofOutline, newRoof, roofOutlineOfRoom, roofTargetAt } from './room'
+import { floorRoofOutline, newRoof, roofOutlineOfRoom, roofTargetAt, type NewRoofChoices } from './room'
+import { drawnRoof, smoothPath } from './smoothPoints'
 import { useRoofDraft } from './roofDraft'
 import { RoofPreview } from './RoofPreview'
 import { toolChoices, useToolChoices } from './toolChoices'
@@ -31,15 +32,24 @@ const NODE_RADIUS = 0.11
 const GUIDE_COLOR = '#5c4d3e'
 const noRaycast = () => null
 
+/** v46 (SPEC v46 rule 16): the roof tool draws every point Smooth: chosen, and only while its style is flat. */
+const drawsSmooth = (): boolean => useUI.getState().roofDrawSmooth && toolChoices().style === 'flat'
+
+/** A new roof from the tool, its points Smooth when `smooth`. */
+function drafted(id: string, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, choices: NewRoofChoices, smooth: boolean): RoofShape {
+  const roof = newRoof(id, outline, choices)
+  return smooth ? { ...roof, smooth: roof.nodes.map(() => true) } : roof
+}
+
 /** Adds the roof as one commit, or says why it cannot. Returns whether it was added. */
-function addRoof(label: string, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }): boolean {
+function addRoof(label: string, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, smooth = false): boolean {
   const choices = toolChoices()
-  const problem = closingError(outline.nodes, choices.style, outline.bulges)
+  const roof = drafted(crypto.randomUUID(), outline, choices, smooth)
+  const problem = closingError(roof.nodes, roof.style, roof.bulges, roof.smooth)
   if (problem) {
     useUI.getState().toast(problem)
     return false
   }
-  const roof = newRoof(crypto.randomUUID(), outline, choices)
   useHouse.getState().commit(label, (house) => {
     house.roofs[roof.id] = roof
   })
@@ -50,13 +60,14 @@ function addRoof(label: string, outline: { nodes: readonly Vec2[]; bulges: reado
 function closeDraft(): void {
   const { nodes, setNodes } = useRoofDraft.getState()
   clearSnapMark()
-  if (addRoof('Add roof', { nodes, bulges: straight(nodes) })) setNodes([])
+  if (addRoof('Add roof', { nodes, bulges: straight(nodes) }, drawsSmooth())) setNodes([])
 }
 
 function PointsTool() {
   const nodes = useRoofDraft((s) => s.nodes)
   const cursor = useRoofDraft((s) => s.cursor)
   const choices = useToolChoices()
+  const smooth = useUI((s) => s.roofDrawSmooth) && choices.style === 'flat'
   const active = useActiveLevel()
   const top = active.base + active.height
   const height = top + choices.baseOffset
@@ -136,17 +147,18 @@ function PointsTool() {
   )
 
   const preview = useMemo(
-    () => (nodes.length >= 3 ? newRoof('preview', { nodes, bulges: straight(nodes) }, choices) : null),
-    [nodes, choices],
+    () => (nodes.length >= 3 ? drafted('preview', { nodes, bulges: straight(nodes) }, choices, smooth) : null),
+    [nodes, choices, smooth],
   )
   // Closing now would be invalid: everything turns red, as the floor tool does.
-  const invalid = preview !== null && closingError(preview.nodes, preview.style, preview.bulges) !== null
+  const invalid = preview !== null && closingError(preview.nodes, preview.style, preview.bulges, preview.smooth) !== null
   const colour = invalid ? COLOR_INVALID : COLOR_POP
 
   // The rubber band runs from the last node to the cursor; guides drop from each point to the ground.
   // Line points are memoised: drei rebuilds a line's geometry whenever its points array changes.
   const points = useMemo(() => (cursor ? [...nodes, cursor] : nodes), [nodes, cursor])
-  const path = useMemo(() => points.map((p): [number, number, number] => [p.x, height, p.z]), [points, height])
+  // v46: drawn Smooth, the line is the curve the roof will have, its closing edge left out.
+  const path = useMemo(() => (smooth ? smoothPath(points, false) : points).map((p): [number, number, number] => [p.x, height, p.z]), [points, height, smooth])
   const guides = useMemo(
     () => points.map((p): [number, number, number][] => [[p.x, 0, p.z], [p.x, height, p.z]]),
     [points, height],
@@ -164,7 +176,7 @@ function PointsTool() {
         )
       })}
       {tip ? <SizeBox at={tip} y={height} /> : null}
-      {preview ? <RoofPreview roof={preview} invalid={invalid} top={top} /> : null}
+      {preview ? <RoofPreview roof={drawnRoof(preview)} invalid={invalid} top={top} /> : null}
       {path.length > 1 ? <Line points={path} color={colour} lineWidth={2} raycast={noRaycast} /> : null}
       {guides.map((guide, i) => (
         <Line key={i} points={guide} color={GUIDE_COLOR} lineWidth={1} transparent opacity={0.35} raycast={noRaycast} />

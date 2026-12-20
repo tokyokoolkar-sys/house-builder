@@ -3,15 +3,18 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { AUTO_FLOOR_Y, FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import { houseView } from '../../core/view'
+import { houseView, useView } from '../../core/view'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import type { Room } from '../walls/rooms'
 import { holedFloorGeometry } from './ceilingGeometry'
 import { floorCuts, patchSlabs } from './fit'
-import { besideKey, floorsBeside, flushOutline, overlapsRoom, overWallsBelow } from './flush'
+import { besideKey, floorsBeside, flushOutline, grownOutline, overlapsRoom, overWallsBelow } from './flush'
 import { freeAtTop } from '../walls/joins'
 import { floorWallBodiesKey, throughWallBodiesKey } from './besideWalls'
 import { restingWalls, slabHoles, slabTriangles, stairHoles } from './slab'
+import { roundnessOf } from './roundness'
+import { blendedOutline, blendKey, followsDrag, type BlendAsked } from './blend'
+import { draggedOther, useBlendDrag } from './blendDrag'
 import { floorTriangles } from './triangulate'
 
 const NO_BODIES: Vec2[][] = []
@@ -76,7 +79,7 @@ function useKeyed<T>(key: string, make: () => T): T {
  * drawn out to the wall's face. The same coordinates and walls give the same array; it is recomputed only when
  * either changes.
  */
-export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false, height = 0, straight?: readonly [Vec2, Vec2][], id?: Id): Vec2[] {
+export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = false, height = 0, straight?: readonly [Vec2, Vec2][], id?: Id, live?: BlendAsked): Vec2[] {
   const walls = useHouse((s) => flushKey(s.doc, levelId))
   // v43 (SPEC v43 rule W4): the floors beside it, which what it grows over the walls below leaves alone. Read from the house
   // as shown (a repeat's copies included), as the walker reads drawnOutline.
@@ -87,10 +90,23 @@ export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = 
   // Raised or not changes what is read (a raised floor never reaches over the walls below), so it is in the key too.
   // v42 (F2b): a curved floor's straight edges (`straight`) take free wall ends' faces; its curves' chords do not.
   const straightKey = curved && straight ? JSON.stringify(straight) : ''
-  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}#${beside}`, () => {
+  // v46 (SPEC v46 rules 18-22): rounded last, as drawnOutline is, alone or as its share of the floors it fuses with.
+  // The walls it reads (rule 19) are the key's `walls`; the floors of its level, their blend and Roundness, `blended`.
+  const blends = !!live?.smoothBlend
+  const blended = useView((view) => (blends ? `${roundnessOf(live ?? {})}#${blendKey(view, levelId)}` : ''))
+  // Rule 26: another floor of its level dragged this moment that it may fuse with: followed live.
+  const dragged = useBlendDrag((s) => {
+    const other = blends && id ? draggedOther(s.live, levelId, id) : null
+    return other && followsDrag(houseView(useHouse.getState().doc), id!, other) ? other : null
+  })
+  const drag = dragged ? JSON.stringify([dragged.nodes, dragged.bulges ?? null, dragged.smooth ?? null]) : ''
+  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}#${beside}#${blended}#${drag}`, () => {
     const doc = useHouse.getState().doc
     const own = curved ? [...nodes] : flushOutline(doc, levelId, nodes)
-    return overWallsBelow(doc, levelId, height, own, curved ? (straight ?? []) : undefined, () => floorsBeside(houseView(doc), { id, levelId, height }, nodes))
+    const grown = overWallsBelow(doc, levelId, height, own, curved ? (straight ?? []) : undefined, () => floorsBeside(houseView(doc), { id, levelId, height }, nodes))
+    if (!live || !blends) return grown
+    const view = houseView(doc)
+    return blendedOutline(view, live, grown, grownOutline, dragged)
   })
 }
 

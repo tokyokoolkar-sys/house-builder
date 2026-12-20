@@ -8,6 +8,7 @@ import { RoofFields } from './RoofFields'
 import { shownOverhang, useToolChoices } from './toolChoices'
 import { ROOF_STYLE_CHOICES } from './styleChoices'
 import { StyleLabel } from './styleIcons'
+import { FLAT_ROOFS_ONLY } from '../floors/smoothEdit'
 import './roofs.css'
 
 function chooseMode(mode: RoofMode): void {
@@ -30,6 +31,7 @@ export function RoofOptions() {
   const mode = useRoofDraft((s) => s.mode)
   const nodes = useRoofDraft((s) => s.nodes)
   const { style } = choices
+  const smooth = useUI((s) => s.roofDrawSmooth)
   // A drawn gable (and a shed or butterfly, v15) needs its four points to be a rectangle: more points, or four that
   // are not, rule it out. In Room mode the room under the pointer decides, with a red preview.
   const gableBlocked = mode === 'points' && (nodes.length > 4 || (nodes.length === 4 && !isRectangle(nodes)))
@@ -64,6 +66,22 @@ export function RoofOptions() {
           </OptionButton>
         ))}
       </OptionGroup>
+      {/* v46 (SPEC v46 rule 16): every point drawn Smooth; a flat roof's only. */}
+      {mode === 'points' ? (
+        <OptionGroup label="Points">
+          <OptionButton selected={!smooth || style !== 'flat'} onClick={() => useUI.getState().setRoofDrawSmooth(false)}>
+            Sharp
+          </OptionButton>
+          <OptionButton
+            selected={smooth && style === 'flat'}
+            disabled={style !== 'flat'}
+            title={style === 'flat' ? undefined : FLAT_ROOFS_ONLY}
+            onClick={() => useUI.getState().setRoofDrawSmooth(true)}
+          >
+            Smooth
+          </OptionButton>
+        </OptionGroup>
+      ) : null}
       <RoofFields
         style={style}
         values={{

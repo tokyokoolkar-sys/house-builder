@@ -10,6 +10,7 @@ import { outlineRunUVs, uprightFaceUVs, type UprightPlace } from '../finishes/uv
 import { isSimplePolygon } from '../../core/geometry'
 import type { EdgeFace } from './edgeSupports'
 import { circleOf, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
+import { roundSlab } from '../floors/roundness'
 import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, type EndStrip, type PitchedBuild, type PitchedPieces, type SlopeFace } from './pitched'
 
 /** the flat slab's thickness unless a roof says otherwise */
@@ -28,7 +29,7 @@ export const GABLE_SLOPES = 0
 export const GABLE_ENDS = 1
 
 /** What a roof is built from besides its nodes; left out, it is the v1 roof. */
-export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhangs' | 'pitchDegB' | 'baseOffset' | 'slabThickness'>> & {
+export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhangs' | 'pitchDegB' | 'baseOffset' | 'slabThickness' | 'style' | 'smoothBlend' | 'roundness'>> & {
   /**
    * v15: the plan lines of the "up to roof" walls of the roof's level (raisedRuns): an end of the roof they run
    * along is left to them (SPEC v15 rule 19). Left out, none.
@@ -58,6 +59,11 @@ export type RoofBuild = Partial<Pick<RoofShape, 'bulges' | 'overhangs' | 'pitchD
    * of the level above at the roof's height, a later flat roof of its level), cut out of the slab. Left out, none.
    */
   cuts?: readonly (readonly Vec2[])[]
+  /**
+   * v46 (SPEC v46 rule 19), flat only: what the slab's rounded corners keep covered (roofCover: the walls and columns
+   * under it). Read only while it rounds (Smooth blend on, stored flat); left out, nothing.
+   */
+  cover?: readonly (readonly Vec2[])[]
 }
 
 /** half a plain wall: an edge's faces when nothing says otherwise */
@@ -139,10 +145,12 @@ export function flatRoofGeometry(nodes: readonly Vec2[], build: RoofBuild = {}):
     supports,
     corners,
     cuts = [],
+    cover = [],
   } = build
   // A shape point (x, y) becomes world (x, 0, -y) once the extrusion is turned
   // flat below, so the outline is passed in as (x, -z). The one flat outline every reader shares (flatOutline).
-  const flat = flatOutline(nodes, bulges, overhangs, { supports, proud, corners })
+  // v46 (SPEC v46 rules 18-20): with Smooth blend on, its corners rounded (flatRoofOutline reads it alike).
+  const flat = roundSlab(build, flatOutline(nodes, bulges, overhangs, { supports, proud, corners }), cover)
   const outline = flat.map((p) => new Vector2(p.x, -p.z))
   const empty = () => new BufferGeometry().setAttribute('position', new Float32BufferAttribute([], 3))
   // A drag can fold the whole outline onto one point; there is then nothing to draw.
@@ -759,9 +767,11 @@ export function roofGeometry(
   corners?: readonly (readonly Vec2[] | null)[],
   /** v42 (F5), flat only: where something else is drawn instead (roofCuts); left out, none */
   cuts?: readonly (readonly Vec2[])[],
+  /** v46 (SPEC v46 rule 19), flat only: what its rounded corners keep covered (roofCover); left out, nothing */
+  cover?: readonly (readonly Vec2[])[],
 ): BufferGeometry {
   const style = drawnStyle(roof)
-  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, corners, cuts, raised, faces: builtFaces(roof, faces) }
+  const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, corners, cuts, cover, raised, faces: builtFaces(roof, faces) }
   if (style === 'gable' && holes.length) {
     const { slopes, ends } = holedGable(roof, build, holes)
     return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])

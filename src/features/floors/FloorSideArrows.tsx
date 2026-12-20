@@ -1,10 +1,12 @@
 // The selected drawn floor's side arrows (SPEC v9 Q4, Q5), platforms included: one out from the middle of each
 // edge on the floor's top. The pull follows the floor's outline rules (it may not cross itself or leave the lot).
+import { useEffect } from 'react'
 import { useIsUnhandled } from '../../core/visibility'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { endLatch, useBlendDrag } from './blendDrag'
 import { storedBulges } from './floorOutline'
 import { platformTop } from './platformGeometry'
 import { PullArrows } from './PullArrows'
@@ -23,17 +25,38 @@ function resizeFloor(id: Id, began: readonly Vec2[], nodes: Vec2[], bulges: numb
   })
 }
 
+/** v46 (SPEC v46 rule 26): a blended floor's pull shown to the floor (drawn rounded) and to the floors it fuses with. */
+function showPull(floor: FloorShape, pulled: { nodes: Vec2[]; bulges: number[] } | null): void {
+  const { live, show } = useBlendDrag.getState()
+  if (pulled) {
+    const next: FloorShape = { ...floor, nodes: pulled.nodes }
+    const stored = storedBulges(pulled.bulges)
+    if (stored) next.bulges = stored
+    else delete next.bulges
+    show(next, true)
+  } else if (live?.id === floor.id) {
+    show(null)
+    endLatch()
+  }
+}
+
 function Arrows({ floor }: { floor: FloorShape }) {
   const { base, relation } = useLevelPlace(floor.levelId)
+  const blended = !!floor.smoothBlend
+  // A pull abandoned by the arrows going away (deselected, edit mode, undo) is let go too.
+  useEffect(() => () => showPull(floor, null), [floor])
   // A level above the active one is not drawn, so it has nothing to pull.
   if (relation === 'above') return null
   return (
     <PullArrows
       nodes={floor.nodes}
       bulges={floor.bulges}
+      smooth={floor.smooth}
       y={base + platformTop(floor.height)}
       label="Resize floor"
       onCommit={(began, nodes, bulges) => resizeFloor(floor.id, began, nodes, bulges)}
+      onPull={blended ? (pulled) => showPull(floor, pulled) : undefined}
+      ghost={!blended}
     />
   )
 }

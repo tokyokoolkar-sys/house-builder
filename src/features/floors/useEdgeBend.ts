@@ -11,7 +11,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { FloorShape, HouseDoc, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { snapRoofBend } from '../roofs/draft'
-import { edgeBulgeUnder } from '../roofs/handles'
+import { edgeBulgeUnder, shapeBendStep } from '../roofs/handles'
 import { edgeOf } from '../roofs/outline'
 import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
 import { bendWalls, wallCircleBulge } from '../voids/voidBend'
@@ -135,7 +135,8 @@ export function useEdgeBend<T extends Bendable>(floor: T, enabled: boolean, kind
       const bulges = floorBulges(floor)
       const { a, b } = edgeOf(floor.nodes, bulges, index)
       const walls = kind === 'floor' ? wallsOnLevel(doc, floor.levelId) : bendWalls(doc, floor.levelId)
-      const raw = edgeBulgeUnder(a, b, point, walls)
+      // v46 (SPEC v46 rule 14): a floor's in 5 cm steps (1 cm with Shift); a void's as before.
+      const raw = edgeBulgeUnder(a, b, point, walls, kind === 'floor' ? shapeBendStep(event.nativeEvent) : undefined)
       const snapping = objectSnapAllowed(event.nativeEvent)
       // v39: a void's edge takes a curved wall's circle first.
       const circle = snapping && kind === 'void' ? wallCircleBulge(a, b, point, walls) : null

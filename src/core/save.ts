@@ -85,6 +85,7 @@ import {
   DORMER_PITCH_MIN,
   REPEAT_COUNT_MAX,
   REPEAT_TOTAL_MAX,
+  ROUNDNESS_MAX,
 } from './constants'
 import { arcLength } from '../features/walls/arc'
 import { pointsOntoWallLines } from '../features/walls/ontoWallLines'
@@ -658,6 +659,21 @@ const floorKinds = (version: number): readonly FloorFinishKind[] => (version >= 
 const drawnFloorKinds = (version: number): readonly FloorFinishKind[] =>
   version >= 19 ? [...floorKinds(version), ...GLASS_FLOOR_KINDS] : floorKinds(version)
 
+/**
+ * v46 (save v28, SPEC v46 rule 2): a floor's or roof's Smooth points, Smooth blend and Roundness, read from v28 only and
+ * leniently: a `smooth` list that is not one boolean per point is dropped (every point Sharp), as is one with no Smooth
+ * point; the Roundness is pulled into 0..ROUNDNESS_MAX; a Smooth blend other than true is dropped.
+ */
+function smoothFields(f: Fields, count: number, version: number): Pick<FloorShape, 'smooth' | 'smoothBlend' | 'roundness'> {
+  if (version < 28) return {}
+  const read: Pick<FloorShape, 'smooth' | 'smoothBlend' | 'roundness'> = {}
+  const smooth = f.smooth
+  if (Array.isArray(smooth) && smooth.length === count && smooth.every((v) => typeof v === 'boolean') && smooth.some(Boolean)) read.smooth = [...(smooth as boolean[])]
+  if (f.smoothBlend === true) read.smoothBlend = true
+  if (typeof f.roundness === 'number' && Number.isFinite(f.roundness)) read.roundness = Math.min(ROUNDNESS_MAX, Math.max(0, f.roundness))
+  return read
+}
+
 function floor(f: Fields, id: string, path: string, context: Context): FloorShape {
   const { version } = context
   const platform = version >= 4
@@ -667,6 +683,7 @@ function floor(f: Fields, id: string, path: string, context: Context): FloorShap
     levelId: levelId(f, path, context),
     nodes,
     ...(version >= 15 ? defined({ bulges: floorBulges(f.bulges, `${path}.bulges`, nodes.length) }) : {}),
+    ...smoothFields(f, nodes.length, version),
     finish:
       version >= 5
         ? finish(f.finish, drawnFloorKinds(version), `${path}.finish`)
@@ -855,6 +872,7 @@ function roof(f: Fields, id: string, path: string, context: Context): RoofShape 
     levelId: levelId(f, path, context),
     nodes,
     bulges,
+    ...smoothFields(f, nodes.length, version),
     style,
     pitchDeg,
     pitchDegB: version < 6 ? pitchDeg : number(f.pitchDegB, `${path}.pitchDegB`),
@@ -1453,9 +1471,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 24 &&
     version !== 25 &&
     version !== 26 &&
-    version !== 27
+    version !== 27 &&
+    version !== 28
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26 or 27')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27 or 28')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1509,8 +1528,8 @@ function readDocFields(doc: Fields): HouseDoc {
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
     // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
-    // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style.
-    version: 27,
+    // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness.
+    version: 28,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1786,7 +1805,7 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
     storage,
     flush,
     held: () => held,
-    show: (next, doc, version = 27) => {
+    show: (next, doc, version = 28) => {
       openRow = next
       rememberTab(tab, next.id)
       useHouse.getState().load(doc)
@@ -1872,7 +1891,7 @@ function openOther(id: string, leavingHeld: boolean): boolean {
     return false
   }
   // A project never saved yet (project 1 on a first run) is an empty lot.
-  const file = text === null ? { doc: emptyDoc(), version: 27 } : parseFile(text)
+  const file = text === null ? { doc: emptyDoc(), version: 28 } : parseFile(text)
   if (file instanceof Error) {
     toast(keepUnreadable(run.storage, text!, row.id) ? `"${row.name}" could not be read: a copy was kept` : `"${row.name}" could not be read`)
     return false

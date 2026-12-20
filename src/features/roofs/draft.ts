@@ -11,6 +11,7 @@ import { snapPlanPoint, snapTargets, type SnapTarget } from '../snapping'
 import { outsideSide } from '../walls/thickness'
 import { curveClosestAlong, curvePointAt, roofEdgeSmoothBends, snapBend, wallMidpoint, type Curve } from '../walls'
 import { circleOf, isSimpleOutline, isStraightRectangle } from './outline'
+import { hasSmooth, resolveSmooth } from './smoothPoints'
 import { hipFits } from './pitched'
 
 const EPSILON = 1e-9
@@ -50,8 +51,13 @@ export function sameSpot(a: Vec2, b: Vec2): boolean {
 export const straight = (nodes: readonly Vec2[]): number[] => nodes.map(() => 0)
 
 /** Why this outline cannot be a roof of this style, or null when it can. */
-export function closingError(nodes: readonly Vec2[], style: RoofStyle, bulges: readonly number[] = straight(nodes)): string | null {
+export function closingError(nodes: readonly Vec2[], style: RoofStyle, bulges: readonly number[] = straight(nodes), smooth?: readonly boolean[]): string | null {
   if (nodes.length === 2 && (bulges[0] === 0 || bulges[1] === 0)) return TWO_POINT_MESSAGE
+  // v46 (SPEC v46 rules 7, 9): a flat roof's curves through Smooth points must not cross; a pitched roof draws them Sharp.
+  if (style === 'flat' && hasSmooth(smooth)) {
+    const resolved = resolveSmooth([...nodes], [...bulges], smooth)
+    return isSimpleOutline(resolved.nodes, resolved.bulges) ? null : CROSSING_MESSAGE
+  }
   if (!isSimpleOutline(nodes, bulges)) return CROSSING_MESSAGE
   if (style === 'gable' && !isStraightRectangle(nodes, bulges)) return GABLE_MESSAGE
   if (style === 'cone' && !circleOf(nodes, bulges)) return CONE_MESSAGE
