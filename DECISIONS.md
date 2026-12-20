@@ -989,3 +989,11 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - Q6 Dragging: the rounding and the smooth curves follow live while the house holds 20 FPS; else the part draws sharp while dragged and rounds when let go (v43 Q8's rule).
 - Q7 Drawing, Plan, walking and the fit check use the rounded outline; snapping takes the rounded outline and the stored points.
 - Added by the user: facades too. I first read it as the curve tools on facade parts (prism outlines, box edges, screens, pattern curves) and drew that; the user corrected it: "I mean the facade follow the wall or floor or roof shape", so facades join the follow pairs (v47). The curve-tools reading is withdrawn, not parked.
+
+## v46 round 4: facades that follow (the user: "Yes to all", 2026-12-20)
+- Q1 A following facade is a freestanding screen (v36 railing kind `screen`, a pattern on its own line) whose line is the shape it follows; linked like the other followers; Unlink leaves an ordinary screen.
+- Q2 Wall -> Facade: a screen set out from one face of the wall, 0.6 m by default, the wall's whole length (curves included), as tall as the wall; it moves and bends with the wall; a facade on the wall's own face stays as it is.
+- Q3 Floor -> Facade: a screen on the floor along its free edges (not where walls stand), set in 0.1 m, as tall as the storey (up to the level above, else 2.4 m): a screened terrace or balcony.
+- Q4 Roof -> Facade: a screen hanging under the roof's edges, 1 m deep by default, the depth settable; down to the ground it is a veranda screen.
+- Q5 A following screen starts with the Slats preset, as a new screen does, and takes any screen preset.
+- Q6 They join the follow pairs in v47 (ten pairs). v46 stays Smooth blend, Roundness and the curve tools.
