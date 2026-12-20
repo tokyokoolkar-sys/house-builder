@@ -182,7 +182,7 @@ describe('the walker meets a pattern layer (SPEC v36 rule 8)', () => {
     const boxes = facadeWalkerBoxes(doc, doc.walls.w, 'left')
     expect(boxes.length).toBeGreaterThan(0)
     expect(boxes.every((b) => b.y0 === 1.8 && b.y1 === 2.4)).toBe(true)
-    doc.walls.w.bulge = 0.4
+    doc.walls.w = { ...doc.walls.w, bulge: 0.4 }
     const curved = facadeWalkerBoxes(doc, doc.walls.w, 'left')
     expect(curved.length).toBeGreaterThan(10)
     expect(curved.every((b) => b.y0 === 1.8 && b.y1 === 2.4)).toBe(true)

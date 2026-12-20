@@ -1,7 +1,9 @@
 // The decisions of a drag on a selected opening. Pure, so the tests can state the rules without a canvas.
-import type { HouseDoc, Id } from '../../core/types'
+import type { HouseDoc, Id, Opening } from '../../core/types'
+import { cornerSnapped } from './cornerSnap'
 import type { OpeningGhost } from './ghostStore'
 import { specProblem } from './placement'
+import { anchored } from './runs'
 
 /** A press is a drag only once its spot differs from the opening's own, so a plain click changes nothing. */
 export function isDragging(ghost: OpeningGhost | null, id: Id, offset: number): boolean {
@@ -9,13 +11,25 @@ export function isDragging(ghost: OpeningGhost | null, id: Id, offset: number): 
 }
 
 /**
- * The offset a release commits, or null when there is nothing to commit: the press
- * never reached this opening, the spot is unchanged, or the spot is invalid.
+ * v44 (SPEC v44 E2, E3): the opening moved to `offset` along its run (its own wall's frame, past its ends onto the
+ * walls it carries on into): snapped onto a corner in reach, and anchored on the wall under its centre. The ghost
+ * draws it and the release commits it, so the two are one.
  */
-export function releaseOffset(doc: HouseDoc, ghost: OpeningGhost | null, id: Id): number | null {
+export function movedTo(doc: HouseDoc, id: Id, offset: number): Opening | null {
+  const opening = doc.openings[id]
+  if (!opening) return null
+  return anchored(doc, cornerSnapped(doc, { ...opening, offset }))
+}
+
+/**
+ * The opening a release commits, or null when there is nothing to commit: the press never reached this opening, the
+ * spot is unchanged, or the spot is invalid.
+ */
+export function releasePlace(doc: HouseDoc, ghost: OpeningGhost | null, id: Id): Opening | null {
   if (!ghost || ghost.movingId !== id) return null
   const opening = doc.openings[id]
   if (!opening || opening.offset === ghost.offset) return null
-  if (specProblem(doc, opening.wallId, opening, ghost.offset, id)) return null
-  return ghost.offset
+  const moved = movedTo(doc, id, ghost.offset)
+  if (!moved || specProblem(doc, moved.wallId, moved, moved.offset, id)) return null
+  return moved
 }

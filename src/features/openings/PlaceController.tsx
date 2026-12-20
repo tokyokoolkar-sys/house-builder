@@ -29,7 +29,8 @@ export function PlaceController() {
       if (!from || !tapAllowed(event) || Math.hypot(event.clientX - from.x, event.clientY - from.y) <= clickSlop()) return
       placeOpeningAt(hit.wallId, hit.along)
     },
-  })
+    // v44 (SPEC v44 E1): any shown level's walls.
+  }, { anyLevel: true })
 
   // Once a finger lifts, wherever it lifts, nothing stays shown: a finger has no hover to show it at.
   useEffect(() => {

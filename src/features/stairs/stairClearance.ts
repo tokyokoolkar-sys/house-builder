@@ -8,6 +8,7 @@ import { onLot } from '../../core/lot'
 import { glassFixed, openingShape, springing } from '../../core/openingShape'
 import { stairFootprint, stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { HouseDoc, Id, Opening, Stair, Vec2, Wall } from '../../core/types'
+import { ownStoreyHolesOn } from '../openings/runs'
 import { wallSides } from '../../core/wallFaces'
 import { clipToRect } from '../furniture/clashes'
 import { floorOutline } from '../floors/floorOutline'
@@ -164,8 +165,8 @@ const area = (points: readonly Vec2[]): number =>
 function blockers(doc: HouseDoc, stair: Stair, zone: Zone): Vec2[][] {
   const { levelId, floor } = zone
   const tall = (top: number) => top > floor + STEP_UP + EPSILON
-  const byWall = new Map<Id, Opening[]>()
-  for (const opening of Object.values(doc.openings)) byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
+  // v44 (SPEC v44 rule 7): a doorway is an opening's part on its own storey, on any wall it crosses.
+  const byWall = ownStoreyHolesOn(doc)
   const out: Vec2[][] = []
   // (a) Walls standing on the level or rising into it, hidden ones too; not those it passes under, nor low ones one steps over.
   for (const wall of wallsOnLevel(doc, levelId)) {

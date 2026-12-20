@@ -4,8 +4,9 @@
 import { LOCKED, lockedIn, lockedWallChanged } from '../../core/lockFlags'
 import { distance } from '../../core/geometry'
 import type { FreeShape, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
-import { endOfSpan } from '../openings/corner'
+import { spanEndsAt } from '../openings/corner'
 import { specProblem } from '../openings/placement'
+import { standingOf } from '../openings/runs'
 import { followWalls, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength } from './arc'
 import { edited } from './graph'
@@ -126,9 +127,11 @@ function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: 
     for (const opening of Object.values(doc.openings)) {
       if (opening.wallId !== wallId) continue
       // v16: one whose span ended at the moved end still ends there, as a corner window does (SPEC v16 rule 11).
-      const stuck = endOfSpan(old, opening) === (end === 'a' ? 0 : 1)
-      const offset = !stuck ? opening.offset + shift : end === 'a' ? opening.width / 2 : arcLength(wall) - opening.width / 2
-      carried.push({ ...structuredClone(opening), offset })
+      const stuck = spanEndsAt(old, opening, end === 'a' ? 0 : 1)
+      // v44: one from end to end keeps its far end too, as wide as the wall now is (SPEC v44 F6).
+      const both = stuck && spanEndsAt(old, opening, end === 'a' ? 1 : 0)
+      const offset = both ? arcLength(wall) / 2 : !stuck ? opening.offset + shift : end === 'a' ? opening.width / 2 : arcLength(wall) - opening.width / 2
+      carried.push({ ...structuredClone(opening), offset, ...(both ? { width: arcLength(wall) } : {}) })
       delete next.openings[opening.id]
     }
     for (const shape of shapesOn(doc, wallId)) {
@@ -145,6 +148,9 @@ function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: 
   for (const wall of moved) probe.walls[wall.id] = wall
   for (const opening of carried) probe.openings[opening.id] = opening
   for (const opening of carried) {
+    // v44 (SPEC v44 F7): one that stood on its wall alone on its own storey, as every opening did before, by that rule
+    // as today (one up through a floor too); one that runs on past its wall stays where it is, red if it no longer stands.
+    if (standingOf(doc, doc.openings[opening.id]).carriers.filter((c) => c.storey === 0).length > 1) continue
     // An opening already above its wall's top (SPEC v5) is not refused for that: it may stand as it is.
     const problem = specProblem(probe, opening.wallId, opening, opening.offset, opening.id, opening.sill + opening.height)
     if (problem) return { error: problem }
@@ -160,6 +166,7 @@ function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: 
   }
   // A shape is never refused (SPEC v10 Q23): one past a shortened wall's end stays at that end.
   followWalls(next, carriedShapes.map((shape) => shape.id))
-  const result = edited(doc, next)
+  // v44 (SPEC v44 F7): an opening it leaves where it may not stand stays, red; one left with a wall ending on it is refused.
+  const result = edited(doc, next, 'keep')
   return 'error' in result ? result : { doc: next }
 }

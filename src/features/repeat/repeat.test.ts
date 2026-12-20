@@ -102,6 +102,16 @@ describe('expandRepeats', () => {
     expect(missedCopies(view, 'r')).toBe(3)
   })
 
+  it('leaves out a copy on the part of a window that runs on onto its wall from the next (SPEC v44 F2)', () => {
+    // a carries b straight on; a 2 m window anchored on a's start runs its first metre on b, from 3 m to 4 m.
+    const doc = addOpening(addOpening(docWith({ b: [0, 0, 4, 0], a: [4, 0, 8, 0] }), 'w', 'a', 0, 'windowSmall'), 'd', 'b', 0.6)
+    Object.assign(doc.openings.w, { width: 2 })
+    withRepeat(doc, repeatOf([{ kind: 'opening', id: 'd' }], { along: { x: 1, y: 0, z: 0 }, count: 3 }))
+    const copies = Object.values(expandRepeats(doc).openings).filter((o) => o.id.startsWith('r~'))
+    // 1.6 fits; 2.6 (2.15 to 3.05 m) would overlap the window's metre on b; 3.6 runs off b's end.
+    expect(copies.map((o) => o.offset)).toEqual([1.6])
+  })
+
   it(`draws at most ${HOUSE_COPY_MAX} copies of walls and the like in a house`, () => {
     const doc = withRepeat(docWith({ a: [0, 0, 0.5, 0] }), repeatOf([{ kind: 'wall', id: 'a' }], { along: { x: 0, y: 0, z: 0.05 }, count: 1000 }))
     expect(Object.keys(expandRepeats(doc).walls)).toHaveLength(HOUSE_COPY_MAX + 1)

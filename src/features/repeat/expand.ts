@@ -9,6 +9,7 @@ import { PLATFORM_HEIGHT_MAX } from '../../core/constants'
 import { bottomOf, levelBase, levelHeight, wallTop } from '../../core/levels'
 import { hangsFromCeiling } from '../furniture/furnitureKinds'
 import { putBase } from '../../core/standing'
+import { holesOf } from '../openings/runs'
 
 /** float noise in a sum of heights */
 const SLACK = 1e-6
@@ -50,7 +51,7 @@ const overlaps = (a: Opening, b: Opening) => Math.abs(a.offset - b.offset) < (a.
  * Copy k of a lone door or window, k steps along its wall: null when it would leave the wall or overlap another
  * opening on it (the stored ones and the copies already placed).
  */
-function steppedOpening(view: HouseDoc, opening: Opening, along: number, id: Id): Opening | null {
+function steppedOpening(doc: HouseDoc, view: HouseDoc, opening: Opening, along: number, id: Id): Opening | null {
   const wall = view.walls[opening.wallId]
   if (!wall) return null
   const offset = Math.round((opening.offset + along) * 1e6) / 1e6
@@ -58,6 +59,8 @@ function steppedOpening(view: HouseDoc, opening: Opening, along: number, id: Id)
   if (offset - half < -1e-6 || offset + half > arcLength(wall) + 1e-6) return null
   const copy: Opening = { ...structuredClone(opening), id, offset }
   for (const other of Object.values(view.openings)) if (other.wallId === wall.id && overlaps(other, copy)) return null
+  // v44 (SPEC v44 F2): and the part of a stored window anchored on a wall it runs on from, as this wall cuts it.
+  for (const hole of holesOf(doc, wall.id)) if (doc.openings[hole.id]?.wallId !== wall.id && overlaps(hole, copy)) return null
   return copy
 }
 
@@ -122,7 +125,7 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
           case 'opening': {
             const opening = doc.openings[id]
             if (!opening) break
-            const copy = steppedOpening(view, opening, i * spacing[0] + j * spacing[1], copyId(id))
+            const copy = steppedOpening(doc, view, opening, i * spacing[0] + j * spacing[1], copyId(id))
             if (copy) {
               view.openings[copy.id] = copy
               budget -= 1

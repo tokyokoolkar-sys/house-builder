@@ -9,6 +9,9 @@ import type { FloorFinish, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
 import { openCornerEnds } from '../openings/corner'
+import { holesOf, throughPieces } from '../openings/runs'
+import { wallSides } from '../../core/wallFaces'
+import { polyline } from '../walls/arc'
 import { solidOutlines } from '../railings/railingBody'
 import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
 import { flatRoofOutline } from '../roofs/surface'
@@ -63,14 +66,13 @@ export function floorWallBodies(doc: HouseDoc, levelId: Id, height = STRIP): Vec
   const key = `${levelId}|${height}`
   let found = levels.get(key)
   if (!found) {
-    const openings = Object.values(view.openings)
     const open = openCornerEnds(view)
     const solid = (prism: Prism) =>
       prism.corners.every((corner) => (corner.bottom ?? prism.bottom) <= 1e-9 && (corner.top ?? prism.top) >= height - 1e-9)
     found = standing(view, levelId)
       .filter(({ wall }) => !isHidden(view, 'wall', wall))
       .flatMap(({ wall, band }) =>
-        wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
+        wallPrisms(wall, holesOf(view, wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
           .filter(solid)
           .map((prism) => prism.corners.map(({ x, z }) => ({ x, z }))),
       )
@@ -201,7 +203,7 @@ export function wallRests(doc: HouseDoc): Map<Id, RestLeft> {
       // The outline each floor is drawn with, worked out once per doc (drawnOf): the floors' meshes ask for it too.
       .map((floor) => drawnOf(view, floor))
     const stairs = stairHoles(view, level.id)
-    const tall = [...throughWallBodies(view, level.id), ...terraces(view, level.id)]
+    const tall = [...throughWallBodies(view, level.id), ...terraces(view, level.id), ...windowBodies(throughPieces(view, level.id))]
     const on = (p: Vec2) =>
       (outlines.some((o) => pointInPolygon(p, o)) && !holes.some((h) => pointInPolygon(p, h))) ||
       (drawn.some((o) => pointInPolygon(p, o)) && !stairs.some((h) => pointInPolygon(p, h))) ||
@@ -295,6 +297,32 @@ function terraces(view: HouseDoc, levelId: Id): Vec2[][] {
     .map((roof) => flatRoofOutline(view, roof))
 }
 
+/**
+ * v44 (SPEC v44 D4): the plan of the pieces of wall windows run up out of into a level (throughPieces), a convex ring
+ * for each straight piece of each, a hair wider than its body: the walls standing over them leave out their rest there,
+ * where the glass runs through the floor.
+ */
+function windowBodies(pieces: readonly Wall[]): Vec2[][] {
+  return pieces.flatMap((wall) => {
+    const sides = wallSides(wall)
+    const [left, right] = [sides.left + BESIDE_TOUCH, sides.right + BESIDE_TOUCH]
+    const points = polyline(wall)
+    return points.slice(1).flatMap((b, k) => {
+      const a = points[k]
+      const length = Math.hypot(b.x - a.x, b.z - a.z)
+      if (length < 1e-9) return []
+      // The left normal of a→b (u.z, -u.x), as wallSides reads its left.
+      const n = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
+      return [[
+        { x: a.x + n.x * left, z: a.z + n.z * left },
+        { x: b.x + n.x * left, z: b.z + n.z * left },
+        { x: b.x - n.x * right, z: b.z - n.z * right },
+        { x: a.x - n.x * right, z: a.z - n.z * right },
+      ]]
+    })
+  })
+}
+
 const throughOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
 
 /**
@@ -323,7 +351,6 @@ function lowerWallBodies(view: HouseDoc, levelId: Id, from: number, to: number, 
   if (index < 1) return found
   const bands = wallBands(view, levelId)
   const floor = levelBase(view, levelId)
-  const openings = Object.values(view.openings)
   for (const wall of Object.values(view.walls)) {
     if (levelIndex(view, wall.levelId) >= index || isHidden(view, 'wall', wall)) continue
     // The zone, from the wall's own bottom.
@@ -334,8 +361,8 @@ function lowerWallBodies(view: HouseDoc, levelId: Id, from: number, to: number, 
     if (!band || band.bottom > low + 1e-9 || band.top < high - 1e-9) continue
     const solid = (prism: Prism) => prism.corners.every((c) => (c.bottom ?? prism.bottom) <= low + 1e-9 && (c.top ?? prism.top) >= high - 1e-9)
     const prisms = open
-      ? wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom, null, open.get(wall.id) ?? [])
-      : wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom)
+      ? wallPrisms(wall, holesOf(view, wall.id), band.top, band.ends, band.bottom, null, open.get(wall.id) ?? [])
+      : wallPrisms(wall, holesOf(view, wall.id), band.top, band.ends, band.bottom)
     for (const prism of prisms) if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
   }
   return found

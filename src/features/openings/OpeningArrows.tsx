@@ -11,14 +11,15 @@ import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { wallSides } from '../../core/wallFaces'
 import { formatMetres } from '../walls/label'
-import { useWallCutHeight, wallLeftNormalAt, wallPointAt } from '../walls'
+import { wallLeftNormalAt, wallPointAt } from '../walls'
 import { hasSillArrow, withHead, withSill } from './arrowEdit'
 import { isDragging } from './drag'
 import { placedOf, placedProblem, resizeOpening } from './edit'
 import { useOpeningGhost } from './ghostStore'
-import { openingTopFor } from './limit'
 import { frameCentre, frameDepth } from './openingModel'
 import { hiddenByCut } from './placement'
+import { useOpeningCut } from './openingCut'
+import { reachOf } from './stand'
 import { useResizePreview } from './resizeStore'
 
 /** how far the arrows stand in front of the wall face */
@@ -30,7 +31,8 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
   const { spec, offset } = placed
   // v13: heights on the wall count from its bottom, which may stand on a platform.
   const base = useHouse((s) => levelBase(s.doc, wall.levelId)) + bottomOf(wall)
-  const top = useHouse((s) => openingTopFor(s.doc, wall))
+  // v44 (SPEC v44 E2): up through the floor onto the wall above, where its walls pass up.
+  const top = useHouse((s) => reachOf(s.doc, opening))
   // On the wall's own line (the arc, where it bows), not on the opening's chord, which lies behind it.
   const centre = wallPointAt(wall, offset)
   const normal = wallLeftNormalAt(wall, offset)
@@ -93,10 +95,10 @@ export function OpeningArrows() {
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const active = useUI((s) => (wall ? s.activeLevelId === wall.levelId : false))
-  const cutHeight = useWallCutHeight(opening?.wallId ?? '')
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
   const unhandled = useIsUnhandled('opening', opening)
-  if (!opening || !wall || !active || moving || unhandled || hiddenByCut(opening, cutHeight)) return null
+  const cut = useOpeningCut(opening)
+  if (!opening || !wall || !active || moving || unhandled || hiddenByCut(opening, cut)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Arrows key={opening.id} opening={opening} wall={wall} />
 }

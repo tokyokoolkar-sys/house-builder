@@ -18,6 +18,7 @@ import { smoothCatch } from './drawing'
 import { bendWall } from './graph'
 import { LOCKED, lockedWallChanged } from '../../core/lockFlags'
 import type { HouseDoc } from '../../core/types'
+import { holesOf } from '../openings/runs'
 import { wallBands } from './joins'
 import { LABEL_LIFT, labelStyle } from './label'
 import { BandedWallBody } from './WallBody'
@@ -74,7 +75,7 @@ function applyBend(wallId: Id, bulge: number): void {
 function Preview({ wall, cutHeight }: { wall: Wall; cutHeight: number }) {
   const doc = useHouse((s) => s.doc)
   const invalid = useMemo(() => 'error' in bendOf(doc, wall.id, wall.bulge), [doc, wall])
-  const openings = useMemo(() => Object.values(doc.openings).filter((o) => o.wallId === wall.id), [doc, wall.id])
+  const openings = useMemo(() => holesOf(doc, wall.id), [doc, wall.id])
   // Only the selected wall of the active level has a handle, so its own level is the active one.
   const bands = useMemo(
     () => wallBands({ ...doc, walls: { ...doc.walls, [wall.id]: wall } }, wall.levelId).get(wall.id)!,

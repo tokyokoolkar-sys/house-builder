@@ -10,6 +10,7 @@ import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcOf } from './arc'
 import { raiseWall } from './graph'
+import { holesOf } from '../openings/runs'
 
 const SAME = 1e-6
 const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6
@@ -97,9 +98,8 @@ function fieldsFor(doc: HouseDoc, wall: Wall, height: number): Pick<Wall, 'heigh
 export function heightProblem(doc: HouseDoc, wall: Wall, top: number): string | null {
   const bottom = bottomOf(wall)
   if (top <= bottom + SAME) return WALL_NEEDS_HEIGHT
-  const heads = Object.values(doc.openings)
-    .filter((opening) => opening.wallId === wall.id)
-    .map((opening) => ({ opening, reach: tidy(bottom + opening.sill + opening.height) }))
+  // v44 (SPEC v44 F2, F7): every opening it cuts, a neighbour's or a lower storey's part of one too, in its own frame.
+  const heads = holesOf(doc, wall.id).map((opening) => ({ opening, reach: tidy(bottom + opening.sill + opening.height) }))
   const highest = heads.reduce<{ opening: Opening; reach: number } | null>((best, head) => (!best || head.reach > best.reach ? head : best), null)
   if (!highest || highest.reach <= top + SAME) return null
   const metres = highest.reach.toFixed(1)

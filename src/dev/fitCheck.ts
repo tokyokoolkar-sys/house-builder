@@ -31,6 +31,8 @@ export interface FitWall {
   top: number
   /** v42 (SPEC v42 rule F6): how far the wall's top reaches square past each end's point (half its thickness at a free end); left out, measured from the wall's drawn triangles (drawnEnds) */
   ends?: [number, number]
+  /** v44 (SPEC v44 D4): stretches along the wall, metres from its first point, where a window runs up out of its top: it has no top there */
+  open?: readonly (readonly [number, number])[]
 }
 
 /** a wall's top bare beside a part resting on it, along `from`…`to` metres of the wall (past an end: negative or past its length) */
@@ -259,6 +261,8 @@ function wallFindings(wall: FitWall, resting: readonly { key: string; flat: Flat
       return flat.box[0] <= c.x + r && flat.box[2] >= c.x - r && flat.box[1] <= c.z + r && flat.box[3] >= c.z - r
     })
     if (!near.length) continue
+    // v44 (D4): no top where a window runs up through it, so nothing rests there.
+    if (wall.open?.some(([a, b]) => s > a - thickness && s < b + thickness)) continue
     // Across the wall from just past its right face to just past its left, 1 mm apart: who covers each point.
     const from = -wall.right - FIT.NEAR - FIT.ACROSS
     const steps = Math.round((wall.left + wall.right + 2 * (FIT.NEAR + FIT.ACROSS)) / FIT.ACROSS)
@@ -1047,15 +1051,25 @@ export function docRailings(doc: HouseDoc): FitRailing[] {
 
 /** The doc's walls as the check reads them. */
 export async function docWalls(doc: HouseDoc): Promise<FitWall[]> {
-  const [{ polyline }, { wallSides }, { levelBase, wallTop }] = await Promise.all([
+  const [{ polyline }, { wallSides }, { levelBase, wallTop }, { standingOf }] = await Promise.all([
     import('../features/walls/arc'),
     import('../core/wallFaces'),
     import('../core/levels'),
+    import('../features/openings/runs'),
   ])
+  // v44 (D4): where each window running up through a floor leaves the tops of the walls of the storey below it.
+  const open = new Map<string, [number, number][]>()
+  for (const opening of Object.values(doc.openings)) {
+    const { carriers } = standingOf(doc, opening)
+    for (const upper of new Set(carriers.filter((c) => c.storey > 0).map((c) => c.storey))) {
+      for (const c of carriers.filter((k) => k.storey === upper - 1)) open.set(c.wall.id, [...(open.get(c.wall.id) ?? []), [c.from, c.to]])
+    }
+  }
   return Object.values(doc.walls).map((wall) => {
     const bottom = levelBase(doc, wall.levelId)
     const sides = wallSides(wall)
-    return { id: wall.id, points: polyline(wall), left: sides.left, right: sides.right, bottom, top: bottom + wallTop(doc, wall) }
+    const spans = open.get(wall.id)
+    return { id: wall.id, points: polyline(wall), left: sides.left, right: sides.right, bottom, top: bottom + wallTop(doc, wall), ...(spans ? { open: spans } : {}) }
   })
 }
 

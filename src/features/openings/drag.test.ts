@@ -3,7 +3,9 @@ import { OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Opening } from '../../core/types'
 import type { OpeningGhost } from './ghostStore'
-import { isDragging, releaseOffset } from './drag'
+import { isDragging, releasePlace } from './drag'
+
+const releaseOffset = (doc: HouseDoc, ghost: OpeningGhost | null, id: string) => releasePlace(doc, ghost, id)?.offset ?? null
 
 // A 4 m wall with a door at its centre and a small window near the east end.
 function house(): HouseDoc {

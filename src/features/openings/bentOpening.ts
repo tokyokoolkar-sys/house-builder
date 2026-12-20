@@ -1,9 +1,10 @@
 // A glass opening on a curved wall, bent along the arc. Pure data, like openingModel: the layout is the flat
 // opening's own (openingParts), each box swept along the wall instead of laid on its chord, so the two never disagree.
 import type { OpeningSpec, Wall } from '../../core/types'
-import { alongStations, wallLeftNormalAt, wallPointAt, wallTangentAt } from '../walls'
+import type { CornerCut } from './corner'
 import { DEFAULT_SITE, openingParts, type OpeningPart, type OpeningSite, type PartMaterial } from './openingModel'
 import { profileMesh } from './profileMesh'
+import { wallLine, type Line } from './runLine'
 import type { GlassUnitData } from '../../scene/gi/glass/unitData'
 
 /** A part as triangles in the world's x/z, y relative to the opening's centre. Normals are smooth along the arc. */
@@ -21,25 +22,40 @@ export interface BentPart {
 
 type Vec3 = [number, number, number]
 
+/** A wall, or (v44) the line of the run an opening is drawn along. */
+const lineOf = (along: Wall | Line): Line => ('a' in along ? wallLine(along) : along)
+
 /**
- * `part` (laid out in the opening's own frame: x along the wall, z across it) swept along the wall
- * around `offset`, sampled at the wall's own stations so the pieces of wall beside it meet it cleanly.
+ * `part` (laid out in the opening's own frame: x along the wall, z across it) swept along the line
+ * around `offset`, sampled at the walls' own stations so the pieces of wall beside it meet it cleanly.
+ * v44 (SPEC v44 D3): a part cut on a slant for a corner window's mitre has each end's row moved along the line, for
+ * each point across, as its slant says; the stations it moves past are left out.
  */
-function sweep(wall: Wall, part: OpeningPart, offset: number): BentPart {
+function sweep(line: Line, part: OpeningPart, offset: number): BentPart {
   const { material, size, position, castShadow } = part
-  if (part.outline) return sweepOutline(wall, part, offset)
+  if (part.outline) return sweepOutline(line, part, offset)
   const out: BentPart = { material, positions: [], normals: [], uvs: [], indices: [], castShadow }
   const [from, to] = [offset + position[0] - size[0] / 2, offset + position[0] + size[0] / 2]
   const [y0, y1] = [position[1] - size[1] / 2, position[1] + size[1] / 2]
   const [z0, z1] = [position[2] - size[2] / 2, position[2] + size[2] / 2]
-  const stations = alongStations(wall, from, to)
-  const rows = stations.map((s) => {
-    const p = wallPointAt(wall, s)
-    const n = wallLeftNormalAt(wall, s)
-    const t = wallTangentAt(wall, s)
+  const [slantStart, slantEnd] = part.slant ?? [0, 0]
+  // How far either end's row may move along the line across the part's depth.
+  const [reachStart, reachEnd] = [Math.abs(slantStart), Math.abs(slantEnd)].map((k) => (k * size[2]) / 2)
+  const all = line.stations(from, to)
+  const stations = all.filter((s, i) => i === 0 || i === all.length - 1 || (s > from + reachStart && s < to - reachEnd))
+  const rows = stations.map((s, i) => {
+    // The end rows move with z, from the part's middle, by their slant (none on a square end).
+    const slant = i === 0 ? slantStart : i === stations.length - 1 ? slantEnd : 0
+    const frame = (station: number) => ({ p: line.pointAt(station), n: line.leftNormalAt(station) })
+    const still = frame(s)
+    const t = line.tangentAt(s)
     // Local +z points toward the wall's right face, so it is minus the left normal.
-    const at = (z: number, y: number): Vec3 => [p.x - n.x * z, y, p.z - n.z * z]
-    return { s, at, toRight: [-n.x, 0, -n.z] as Vec3, toLeft: [n.x, 0, n.z] as Vec3, ahead: [t.x, 0, t.z] as Vec3 }
+    const at = (z: number, y: number): Vec3 => {
+      const { p, n } = slant ? frame(s + slant * (z - position[2])) : still
+      return [p.x - n.x * z, y, p.z - n.z * z]
+    }
+    const n = still.n
+    return { s, at, slant, toRight: [-n.x, 0, -n.z] as Vec3, toLeft: [n.x, 0, n.z] as Vec3, ahead: [t.x, 0, t.z] as Vec3 }
   })
 
   // One quad, its triangles wound to face the way its normals point.
@@ -80,9 +96,11 @@ function sweep(wall: Wall, part: OpeningPart, offset: number): BentPart {
       )
     }
   }
-  // The two ends, square to the arc there.
+  // The two ends, square to the arc there; v44: a slanted end faces square to its mitre.
   for (const [row, sign] of [[rows[0], -1], [rows[rows.length - 1], 1]] as const) {
-    const normal = row.ahead.map((v) => v * sign) as Vec3
+    const facing = row.ahead.map((v, i) => v - row.slant * row.toRight[i])
+    const size = Math.hypot(...facing)
+    const normal = (row.slant ? facing.map((v) => (v * sign) / size + 0) : row.ahead.map((v) => v * sign)) as Vec3
     quad(
       [row.at(z0, y0), row.at(z1, y0), row.at(z1, y1), row.at(z0, y1)],
       [normal, normal, normal, normal],
@@ -93,14 +111,14 @@ function sweep(wall: Wall, part: OpeningPart, offset: number): BentPart {
 }
 
 /** v16: a part standing on an outline (an arch's head, shaped glass, a leaf under an arch), bent the same way. */
-function sweepOutline(wall: Wall, part: OpeningPart, offset: number): BentPart {
+function sweepOutline(line: Line, part: OpeningPart, offset: number): BentPart {
   const xs = (part.outline ?? []).map(([x]) => x)
-  const stations = alongStations(wall, offset + Math.min(...xs), offset + Math.max(...xs)).map((s) => s - offset)
+  const stations = line.stations(offset + Math.min(...xs), offset + Math.max(...xs)).map((s) => s - offset)
   return profileMesh(
     part,
     (x, y, z) => {
-      const p = wallPointAt(wall, offset + x)
-      const n = wallLeftNormalAt(wall, offset + x)
+      const p = line.pointAt(offset + x)
+      const n = line.leftNormalAt(offset + x)
       // Local +z points toward the wall's right face, so it is minus the left normal.
       return [p.x - n.x * z, y, p.z - n.z * z]
     },
@@ -111,20 +129,29 @@ function sweepOutline(wall: Wall, part: OpeningPart, offset: number): BentPart {
 /**
  * The parts of an opening (frame, glass, ledge, bars; v16: a door's leaves and handles too) bent along `wall` around
  * `offset`, in the order openingParts lists them. On a straight wall they are that opening's boxes to the vertex.
+ * v44: along a run's line too; and with its corner windows' mitres (SPEC v44 D3), each cut given in the line's frame.
  */
-export function bentOpeningParts(wall: Wall, spec: OpeningSpec, offset: number, site: OpeningSite = DEFAULT_SITE, flip = false): BentPart[] {
-  return openingParts(spec, flip, site).map((part) => {
-    const bent = sweep(wall, part, offset)
+export function bentOpeningParts(
+  along: Wall | Line,
+  spec: OpeningSpec,
+  offset: number,
+  site: OpeningSite = DEFAULT_SITE,
+  flip = false,
+  corners: readonly CornerCut[] = [],
+): BentPart[] {
+  const line = lineOf(along)
+  return openingParts(spec, flip, site, corners).map((part) => {
+    const bent = sweep(line, part, offset)
     return part.unit ? { ...bent, unit: { ...part.unit, bent: true } } : bent
   })
 }
 
 /** The whole opening as one bent box, frame depth through the wall: what the ghost shades. */
 export function bentVolume(
-  wall: Wall,
+  along: Wall | Line,
   { width, height }: Pick<OpeningSpec, 'width' | 'height'>,
   offset: number,
   site: OpeningSite = DEFAULT_SITE,
 ): BentPart {
-  return sweep(wall, { material: 'glass', size: [width, height, site.frameDepth], position: [0, 0, site.frameZ], castShadow: false }, offset)
+  return sweep(lineOf(along), { material: 'glass', size: [width, height, site.frameDepth], position: [0, 0, site.frameZ], castShadow: false }, offset)
 }

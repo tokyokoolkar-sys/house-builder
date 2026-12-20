@@ -5,7 +5,7 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { specProblem } from '../openings/placement'
-import { overLimit, overLimitText } from '../openings/limit'
+import { overLimit, overLimitText } from '../openings/stand'
 import { addOpening } from './testDocs'
 import { raisedRuns } from '../roofs/raised'
 import { GABLE_ENDS, roofGeometry } from '../roofs/roofGeometry'
@@ -179,7 +179,8 @@ describe('an opening in the raised part (SPEC v15 rule 18)', () => {
     Object.assign(doc.openings.low, window(3.4, 0.7))
     expect(overLimit(doc, doc.openings.low)).toBeGreaterThan(3.8)
     expect(overLimitText(doc, doc.openings.low)).toMatch(/^Too tall here/)
-    // Off the raise, the wall's own top rules again.
+    // Off the raise, the wall's own top rules again. v44: a new wall, as an edit makes one (a document is read as a value).
+    doc.walls.e = { ...doc.walls.e }
     delete doc.walls.e.toRoof
     Object.assign(doc.openings.low, window(3.1, 0.7))
     expect(overLimit(doc, doc.openings.low)).toBe(WALL_HEIGHT)

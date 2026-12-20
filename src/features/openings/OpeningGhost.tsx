@@ -8,20 +8,22 @@ import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { GlassUnit, OpeningDepth, OpeningSpec } from '../../core/types'
+import type { GlassUnit, Opening, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { arcOf, bendsWithWall, openingPlacement } from '../walls'
+import { bendsWithWall, openingPlacement } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { surfaceMaterial } from '../finishes/materials'
 import { bentOpeningParts, bentVolume, type BentPart } from './bentOpening'
 import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
 import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { centreHeight, ghostDepth, specProblem } from './placement'
-import { fitToWall } from './spec'
+import { resizedOpening } from './edit'
 import { useResizePreview } from './resizeStore'
 import { useHeldGlass } from './heldGlass'
 import { useLastUnit } from './lastUnit'
-import { unitToPlace } from './placeOpening'
+import { openingToPlace, unitToPlace } from './placeOpening'
+import { movedTo } from './drag'
+import { openingLine } from './runLine'
 
 const VALID_OPACITY = 0.4
 const PART_OPACITY = 0.75
@@ -29,12 +31,11 @@ const PART_OPACITY = 0.75
 const noRaycast = () => null
 
 interface Shown {
-  wallId: string
-  spec: OpeningSpec
-  offset: number
-  flip: boolean
-  /** where the frame stands across the wall, for an opening already on it (SPEC v12 rule 12) */
-  depth?: OpeningDepth
+  /**
+   * v44: the opening as it would be placed, moved or sized: on the wall under its centre, its spec, flip and depth
+   * side (SPEC v12 rule 12) as the commit would write them
+   */
+  opening: Opening
   /** the opening being changed, which must not block its own spot */
   ignoreId?: string
   /** v34: the glass unit the opening has, or will get when placed (SPEC v34 rule 9) */
@@ -58,20 +59,21 @@ function useShown(): Shown | null {
   if (resize) {
     const opening = doc.openings[resize.id]
     if (!opening) return null
-    return { wallId: opening.wallId, ...resize.placed, flip: opening.flip, depth: opening.depth, ignoreId: opening.id, unit: opening.unit }
+    return { opening: resizedOpening(doc, opening, resize.placed), ignoreId: opening.id, unit: opening.unit }
   }
   if (!ghost) return null
   const { wallId, offset, movingId } = ghost
   if (!movingId) {
     // A glass wall rises to the wall's top, as it will be placed.
-    const wall = doc.walls[wallId]
-    const spec = wall ? fitToWall(doc, wall, placingPreset, placingSpec) : placingSpec
-    return { wallId, offset, spec, flip: placingFlip, depth: placingDepth, unit: unitToPlace(spec.fill) }
+    const choice = { openingSpec: placingSpec, openingPreset: placingPreset, openingFlip: placingFlip, openingDepth: placingDepth }
+    const opening = openingToPlace(doc, wallId, offset, choice)
+    return opening && { opening, unit: unitToPlace(opening.fill) }
   }
   const moving = doc.openings[movingId]
   // A press that has not moved yet is a click: no ghost, the opening stays put.
   if (!moving || moving.offset === offset) return null
-  return { wallId, offset, spec: moving, flip: moving.flip, depth: moving.depth, ignoreId: movingId, unit: moving.unit }
+  const moved = movedTo(doc, movingId, offset)
+  return moved && { opening: moved, ignoreId: movingId, unit: moving.unit }
 }
 
 const tints = new Map<string, MeshBasicMaterial>()
@@ -115,11 +117,13 @@ function BentVolume({ part, tint, opacity }: { part: BentPart; tint: string; opa
 export function OpeningGhost() {
   const shown = useShown()
   const doc = useHouse((s) => s.doc)
-  const wall = shown ? doc.walls[shown.wallId] : undefined
+  const wall = shown ? doc.walls[shown.opening.wallId] : undefined
   if (!shown || !wall) return null
 
-  const { spec, offset, flip, depth, ignoreId, unit } = shown
-  const valid = specProblem(doc, wall.id, spec, offset, ignoreId) === null
+  const { opening, ignoreId, unit } = shown
+  const { offset, flip, depth } = opening
+  const spec: OpeningSpec = opening
+  const valid = specProblem(doc, wall.id, opening, offset, ignoreId) === null
   const tint = valid ? COLOR_POP : COLOR_INVALID
   const site = openingSite(wall, { depth })
   // The parts that give the spec its look; the rest is the translucent volume.
@@ -128,15 +132,17 @@ export function OpeningGhost() {
   // v34: drawn with the unit the opening has or will get, so its bars and spacers are as placed (SPEC v34 rules 5, 6, 9).
   const parts = openingParts(spec, flip, site, undefined, unit).filter(looks)
 
-  // Glass on a curve follows it: the ghost is bent along the arc, in world coordinates.
-  const bent = bendsWithWall(spec) && arcOf(wall) !== null
+  // Glass on a curve follows it: the ghost is bent along the arc, in world coordinates. v44 (SPEC v44 D2): along the
+  // walls under it, as the opening will be drawn.
+  const drawn = openingLine(doc, opening)
+  const bent = bendsWithWall(spec) && drawn !== null && !drawn.straight
   // v13: the sill counts from the wall's bottom, which may stand on a platform.
   const base = levelBase(doc, wall.levelId) + bottomOf(wall)
   if (bent) {
     // The translucent volume is the whole opening swept along the arc; the frame and bars show over it.
-    const volume = bentVolume(wall, spec, offset, site)
+    const volume = bentVolume(drawn.line, spec, offset, site)
     // v16: a door on a curve shows its leaf and handle, as on a straight wall.
-    const frames = bentOpeningParts(wall, spec, offset, site, flip).filter(spec.fill === 'glass' ? (part) => part.material === 'frame' : looks)
+    const frames = bentOpeningParts(drawn.line, spec, offset, site, flip).filter(spec.fill === 'glass' ? (part) => part.material === 'frame' : looks)
     return (
       <group name="opening-ghost" position={[0, base + centreHeight(spec), 0]}>
         <BentVolume part={volume} tint={tint} opacity={valid ? VALID_OPACITY : INVALID_OPACITY} />

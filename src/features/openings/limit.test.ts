@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Id, RoofShape, Vec2, Wall } from '../../core/types'
-import { openingTopFor, overLimit, shownMetres } from './limit'
+import { openingTopFor, shownMetres } from './limit'
+import { overLimit } from './stand'
 import { specProblem } from './placement'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
@@ -117,7 +118,8 @@ describe('specProblem: the top may touch the wall top', () => {
     const under = house(1)
     room(under, 'u', 'l1')
     expect(specProblem(under, 'g0', hole(1.2, 1.8), 2)).toBeNull()
-    expect(specProblem(under, 'g0', hole(1.2, 1.9), 2)).toBe('Too tall: the top may reach 3 m here')
+    // v44 (SPEC v44 rule 3d): with a wall above on its line, the window carries on up, but may not end in the floor.
+    expect(specProblem(under, 'g0', hole(1.2, 1.9), 2)).toBe("It can't end inside the floor")
     expect(specProblem(house(), 'g0', hole(1.2, 1.9), 2)).toBe('Too tall: the top may reach 3 m here')
   })
 

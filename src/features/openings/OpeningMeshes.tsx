@@ -9,7 +9,7 @@ import { useView } from '../../core/view'
 import type { GlassUnit, HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useLook, type Look as DrawnLook } from '../../core/look'
-import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight, wallClosestAlong } from '../walls'
+import { arcOf, bendsWithWall, openingPlacement } from '../walls'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { siteGlass } from '../glass/glassMaterial'
@@ -20,11 +20,14 @@ import { bentOpeningParts, type BentPart } from './bentOpening'
 import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
 import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { cornerCuts, type CornerCut } from './corner'
+import { openingLine, wallLine, type Line } from './runLine'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
-import { isDragging, releaseOffset } from './drag'
-import { overLimit } from './limit'
-import { centreHeight, FILL_LABELS, hiddenByCut, offsetUnderRay } from './placement'
+import { isDragging, releasePlace } from './drag'
+import { alongRunAt, alongUnderRay, runOf, snapAlongRun, wallAt } from './alongRun'
+import { standingProblems } from './stand'
+import { centreHeight, FILL_LABELS, hiddenByCut } from './placement'
+import { useOpeningCut } from './openingCut'
 import {
   hoverOpeningAt,
   openingBlocksPointer,
@@ -174,48 +177,54 @@ function BentPartMesh({ part, material, inert, owner }: { part: BentPart; materi
  */
 function finishMove(id: Id, pressedOn: HouseDoc | null): void {
   const { ghost, hide } = useOpeningGhost.getState()
-  const offset = releaseOffset(useHouse.getState().doc, ghost, id)
+  const moved = releasePlace(useHouse.getState().doc, ghost, id)
   hide()
-  if (offset === null || useHouse.getState().doc !== pressedOn) return
-  const { doc, commit } = useHouse.getState()
-  const { fill } = doc.openings[id]
-  commit(`Move ${FILL_LABELS[fill].toLowerCase()}`, (draft) => {
-    draft.openings[id].offset = offset
+  if (moved === null || useHouse.getState().doc !== pressedOn) return
+  const { commit } = useHouse.getState()
+  // v44 (SPEC v44 E2, E3): along its run, on the wall under its centre, joined at a corner it was snapped onto.
+  commit(`Move ${FILL_LABELS[moved.fill].toLowerCase()}`, (draft) => {
+    draft.openings[id] = structuredClone(moved)
   })
 }
 
-/** Where the pointer is along the wall's arc, from its event point on the opening. */
-const alongEvent = (wall: Wall, event: ThreeEvent<PointerEvent | MouseEvent>) =>
-  wallClosestAlong(wall, { x: event.point.x, z: event.point.z })
+/** v44: the wall of its run under the pointer, and where along it, from its event point on the opening. */
+const wallUnderEvent = (opening: Opening, event: ThreeEvent<PointerEvent | MouseEvent>) => {
+  const run = runOf(useHouse.getState().doc, opening)
+  return run.length ? wallAt(run, alongRunAt(run, { x: event.point.x, z: event.point.z })) : null
+}
 
 interface OpeningMeshProps {
   opening: Opening
   wall: Wall
   tool: ToolId
   selected: boolean
-  /** v16: where it meets its twin, as one half of a corner window */
-  corner?: CornerCut
+  /** v16: where it meets its twin, as one half of a corner window; v44: at one end or both */
+  corners?: readonly CornerCut[]
+  /** v44 (SPEC v44 D2): the line it is drawn along, its run's, and whether that is straight (one line, any walls) */
+  line?: Line
+  straight?: boolean
 }
 
-function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps) {
+function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall) }: OpeningMeshProps) {
   const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
-  const cutHeight = useWallCutHeight(wallId)
   // An opening stands on its wall's level. Below the active level it answers only the select tool and the brush.
   const place = useLevelPlace(wall.levelId)
   // v13: its sill counts from the wall's bottom, which may stand on a platform (SPEC v13 rule 11).
   const base = place.base + bottomOf(wall)
-  const inert = place.relation === 'below' && tool !== 'select' && tool !== 'paint'
+  // v44 (SPEC v44 E1): and the opening tool, which takes any shown wall.
+  const inert = place.relation === 'below' && tool !== 'select' && tool !== 'paint' && tool !== 'opening'
   // On a curve every opening is bent along it (v16: doors and holes too), with the group left at the origin.
-  const bent = bendsWithWall(opening) && arcOf(wall) !== null
+  // v44 (SPEC v44 D2): along its run's line; a run that is one straight line draws it as on one straight wall.
+  const bent = bendsWithWall(opening) && !straight
   // Where the frame stands across the wall: its face, and its depth (SPEC v12 rule 12).
   const site = useMemo(() => openingSite(wall, opening), [wall, opening])
   // v34: the glass unit drawn; an opening bent along a curve keeps its glass sweep's own thickness (SPEC v34 rule 1).
   const unit = bent ? undefined : opening.unit
-  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site, corner, unit)), [bent, opening, flip, site, corner, unit])
-  const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset, site, flip) : []), [bent, wall, opening, offset, site, flip])
-  // Asked only of the selected one: a later change to the house may have left it too high.
-  const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
+  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site, corners, unit)), [bent, opening, flip, site, corners, unit])
+  const bentParts = useMemo(() => (bent ? bentOpeningParts(line, opening, offset, site, flip, corners) : []), [bent, line, opening, offset, site, flip, corners])
+  // v44 (SPEC v44 rule 4): red whether selected or not when a later change left it where it may not stand.
+  const tooHigh = useHouse((s) => !inert && standingProblems(s.doc).has(opening.id))
   const look: Look = tooHigh ? 'invalid' : 'plain'
   // v21: the look drawn, Classic or New (Plan and Elevation are Classic).
   const drawn = useLook()
@@ -223,7 +232,9 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
   const resizing = useResizePreview((s) => s.preview?.id === id)
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
-  const hidden = dragging || resizing || hiddenByCut(opening, cutHeight)
+  // v44: one up through a floor shows whole while its wall does.
+  const cut = useOpeningCut(opening)
+  const hidden = dragging || resizing || hiddenByCut(opening, cut)
   // v14: hidden itself, or with its wall: nothing drawn. Its hole stays cut in the wall.
   const gone = useIsHidden('opening', opening)
 
@@ -245,12 +256,16 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
       const from = pressedAt.current
       if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) <= clickSlop()) return
       pressedAt.current = null
-      const next = offsetUnderRay(wall, event.ray, base + centreHeight(opening))
-      if (next !== null) useOpeningGhost.getState().show({ wallId, offset: next, movingId: id })
+      // v44 (SPEC v44 E2): along its run, across the joints it may cross.
+      const run = runOf(useHouse.getState().doc, opening)
+      const next = alongUnderRay(run, event.ray, base + centreHeight(opening))
+      if (next !== null) useOpeningGhost.getState().show({ wallId, offset: snapAlongRun(run, next), movingId: id })
       return
     }
-    // Under the placement tool, hovering an opening is hovering its own wall at that spot.
-    if (openingMoveAction(tool) === 'hover') hoverOpeningAt(wallId, alongEvent(wall, event))
+    // Under the placement tool, hovering an opening is hovering the wall under it at that spot.
+    if (openingMoveAction(tool) !== 'hover') return
+    const under = wallUnderEvent(opening, event)
+    if (under) hoverOpeningAt(under.wallId, under.along)
   }
 
   const onClick = (event: ThreeEvent<MouseEvent>) => {
@@ -260,7 +275,8 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
       if (event.delta > clickSlop()) return
       useUI.getState().setSelection({ kind: 'opening', id })
     } else if (action === 'place') {
-      placeOpeningAt(wallId, alongEvent(wall, event))
+      const under = wallUnderEvent(opening, event)
+      if (under) placeOpeningAt(under.wallId, under.along)
     }
   }
 
@@ -332,11 +348,13 @@ export function OpeningMeshes() {
   const selection = useUI((s) => s.selection)
   const tool = useUI((s) => s.tool)
   // v16: corner windows, found from the walls every time (SPEC v16 rule 9).
-  const corners = useMemo(() => cornerCuts({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
+  const doc = useMemo(() => ({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
+  const corners = useMemo(() => cornerCuts(doc), [doc])
 
   return Object.values(openings).map((opening) => {
     const wall = walls[opening.wallId]
     if (!wall) return null
+    const drawn = openingLine(doc, opening)
     return (
       <OpeningMesh
         key={opening.id}
@@ -344,7 +362,9 @@ export function OpeningMeshes() {
         wall={wall}
         tool={tool}
         selected={selection?.kind === 'opening' && selection.id === opening.id}
-        corner={corners.get(opening.id)}
+        corners={corners.get(opening.id)}
+        line={drawn?.line}
+        straight={drawn?.straight}
       />
     )
   })

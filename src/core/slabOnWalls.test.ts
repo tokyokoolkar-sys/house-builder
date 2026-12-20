@@ -8,7 +8,8 @@ import { useHouse } from './store'
 import type { HouseDoc, Stair, Wall } from './types'
 import { useUI } from './ui'
 import { slabHoles } from '../features/floors/slab'
-import { openingTopFor, overLimit } from '../features/openings/limit'
+import { openingTopFor } from '../features/openings/limit'
+import { overLimit } from '../features/openings/stand'
 import { specProblem } from '../features/openings/placement'
 
 const wall = (id: string, levelId: string, extra: Partial<Wall> = {}): Wall => ({
@@ -126,7 +127,8 @@ describe('openings reach their own wall top', () => {
     doc.walls.u = wall('u', 'a')
     expect(openingTopFor(doc, doc.walls.g)).toBe(3)
     expect(specProblem(doc, 'g', { ...OPENING_PRESETS.windowSmall, sill: 1.2, height: 1.8 }, 2)).toBeNull()
-    expect(specProblem(doc, 'g', { ...OPENING_PRESETS.windowSmall, sill: 1.2, height: 1.9 }, 2)).toMatch(/^Too tall/)
+    // v44 (SPEC v44 rule 3d): u stands on g's line above it, so a hair above carries on up and would end in the floor.
+    expect(specProblem(doc, 'g', { ...OPENING_PRESETS.windowSmall, sill: 1.2, height: 1.9 }, 2)).toBe("It can't end inside the floor")
   })
 
   it('addLevel turns nothing red', () => {

@@ -166,8 +166,8 @@ function wallFingerprint(): string {
   const round = (key: string, v: unknown) =>
     typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : key === 'face' && v === 'end' ? 'chalk' : key === 'topFace' && v === 'top' ? undefined : v
   for (const [name, doc] of Object.entries(referenceHouses()) as [string, HouseDoc][]) {
-    // The v16 house holds shaped openings on purpose; v17 to v19, v21, v21-lights, v23-street and optical-glass came after it. The houses before v16 must not change.
-    if (name === 'v16' || name === 'v17' || name === 'v18' || name === 'v19' || name === 'v21' || name === 'v21-lights' || name === 'v23-street' || name === 'optical-glass') continue
+    // The v16 house holds shaped openings on purpose; v17 to v19, v21, v21-lights, v23-street, optical-glass and v44 came after it. The houses before v16 must not change.
+    if (name === 'v16' || name === 'v17' || name === 'v18' || name === 'v19' || name === 'v21' || name === 'v21-lights' || name === 'v23-street' || name === 'optical-glass' || name === 'v44') continue
     feed(name)
     const bands = wallBands(doc, doc.levels.at(-1)!.id)
     for (const wall of Object.values(doc.walls)) {

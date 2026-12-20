@@ -10,6 +10,8 @@ import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import { putBase, standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { pullBackFromPlainEnds } from '../openings/cornerEnd'
+import { anchored } from '../openings/runs'
+import { brokenText, CROSSES_OPENING, newlyBroken, WALL_MEETS } from '../openings/stand'
 import { followWall, followWalls, freed, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, pointAt, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
@@ -21,7 +23,7 @@ export { liesAlong }
 export type Segment = [a: Vec2, b: Vec2, bulge?: number]
 export type InsertResult = { doc: HouseDoc } | { error: string } | { unchanged: true }
 
-export const BLOCKED = "Walls can't cross a door or window"
+export const BLOCKED = CROSSES_OPENING
 const TOO_FAR = 'A wall can bow into a half circle at most'
 const NO_ROOM = 'A door or window would no longer fit on the wall'
 const OFF_LOT = 'Walls must stay on the lot'
@@ -75,10 +77,10 @@ export function wallsMeeting(doc: HouseDoc, wall: Wall): Wall[] {
 /**
  * Splits one wall of `doc` (a working copy) at those of `points` that lie
  * strictly inside it, moving its openings and attached shapes onto the pieces, and
- * gives the pieces' ids from a to b. Null, with nothing changed, if a split would
- * fall inside an opening.
+ * gives the pieces' ids from a to b. v44 (SPEC v44 F7): a split may fall inside an opening, which then runs on across
+ * the joint; the edit is refused at its end (edited) if the opening no longer stands, a wall drawn into it say.
  */
-export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] | null {
+export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): Id[] {
   const length = arcLength(wall)
   const inside = points.filter((p) => {
     const along = closestAlong(wall, p)
@@ -89,10 +91,6 @@ export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): I
 
   const starts = [0, ...cuts.map((p) => closestAlong(wall, p))]
   const openings = openingsOn(doc, wall.id)
-  for (const { width, offset } of openings) {
-    const half = width / 2
-    if (starts.some((cut) => cut > offset - half + TOLERANCE && cut < offset + half - TOLERANCE)) return null
-  }
 
   const ends = [wall.a, ...cuts, wall.b]
   const stops = [...starts, length]
@@ -132,17 +130,14 @@ export function splitWall(doc: HouseDoc, wall: Wall, points: readonly Vec2[]): I
   return ids
 }
 
-/**
- * Splits every one of `walls` where `curve` crosses or touches it. Gives the
- * points where `curve` itself has to be split, or null when an opening is in the way.
- */
-export function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): Vec2[] | null {
+/** Splits every one of `walls` where `curve` crosses or touches it. Gives the points where `curve` itself has to be split. */
+export function splitWallsAlong(doc: HouseDoc, curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): Vec2[] {
   const splits: Vec2[] = []
   for (const wall of walls) {
     if (samePoint(wall.a, wall.b)) continue
     const shared = meetingPoints(curve, wall)
     splits.push(...shared)
-    if (!splitWall(doc, wall, shared)) return null
+    splitWall(doc, wall, shared)
   }
   return splits
 }
@@ -169,11 +164,28 @@ function meetsSharply(before: HouseDoc, after: HouseDoc): boolean {
   return after.levels.some(({ id }) => junctionsOf(asOneLevel(wallsOnLevel(after, id))).some(sharp))
 }
 
-/** The edited doc, unless it holds a junction too sharp to build. */
-export function edited(before: HouseDoc, after: HouseDoc): InsertResult {
+/**
+ * How an edit treats an opening that stood and would no longer stand (SPEC v44 F7): `refuse` it (drawing a wall, a
+ * split, a height), or `keep` it in its place, drawn red (rule 4: moving, bending or healing walls, a group's move),
+ * still refusing a wall left ending on its glass.
+ */
+export type Breaking = 'refuse' | 'keep'
+
+/**
+ * The edited doc, unless it holds a junction too sharp to build, or (v44, SPEC v44 F7) leaves an opening that stood
+ * where it may not, as `breaking` says. v44 (SPEC v44 F5): each opening is then anchored again on the wall under its
+ * centre.
+ */
+export function edited(before: HouseDoc, after: HouseDoc, breaking: Breaking = 'refuse'): InsertResult {
   if (meetsSharply(before, after)) return { error: SHARP }
+  const broken = newlyBroken(before, after, breaking === 'keep' ? (problem) => problem === WALL_MEETS : undefined)
+  if (broken) return { error: brokenText(after, broken) }
   // v16: a wall end this edit made no longer a corner end lets go of the openings that ended there.
   pullBackFromPlainEnds(after, before)
+  for (const opening of Object.values(after.openings)) {
+    const again = anchored(after, opening)
+    if (again !== opening) after.openings[opening.id] = again
+  }
   return { doc: after }
 }
 
@@ -203,7 +215,6 @@ export function insertWalls(
     if (isCovered(drawn, met)) continue
 
     const splits = splitWallsAlong(next, drawn, met)
-    if (!splits) return { error: BLOCKED }
 
     const existing = wallsOnLevel(next, levelId)
     const points = orderAlong(drawn, [from, to, ...splits])
@@ -270,11 +281,9 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
   // Walls never merge across levels, so lying along one of another level is refused outright.
   if (liesAlong(bent, met.filter((other) => other.levelId !== wall.levelId))) return { error: TALL_HERE }
   const splits = splitWallsAlong(next, bent, met)
-  if (!splits) return { error: BLOCKED }
   const others = wallsMeeting(next, bent).filter((other) => other.levelId === wall.levelId)
   next.walls[wallId] = bent
   const pieces = splitWall(next, bent, splits)
-  if (!pieces) return { error: BLOCKED }
 
   const covered = new Set(pieces.filter((id) => isCovered(next.walls[id], others)))
   if (covered.size > 0) {
@@ -292,7 +301,8 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
   }
   // The shapes keep their offsets, as the openings do, and stand where the bent wall now puts them.
   for (const id of new Set([wallId, ...pieces])) followWalls(next, shapesOn(next, id).map((shape) => shape.id))
-  return edited(doc, next)
+  // v44 (SPEC v44 decision Q5): a joint under a window bent out of line keeps the window, red.
+  return edited(doc, next, 'keep')
 }
 
 /**
@@ -317,8 +327,7 @@ export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height'
   const met = wallsMeeting(next, changed).filter((other) => other.levelId !== wall.levelId && !wallRisesInto(doc, wall, other.levelId))
   if (liesAlong(changed, met)) return { error: 'A wall upstairs already stands here; delete it first' }
   const splits = splitWallsAlong(next, changed, met)
-  if (!splits) return { error: BLOCKED }
   next.walls[wallId] = changed
-  if (!splitWall(next, changed, splits)) return { error: BLOCKED }
+  splitWall(next, changed, splits)
   return edited(doc, next)
 }

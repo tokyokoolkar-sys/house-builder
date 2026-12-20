@@ -4,6 +4,7 @@ import { arcOf } from './arc'
 import { bendWall, insertWalls, type InsertResult, type Segment } from './graph'
 import { addOpening, at, docWith, type Ends } from './testDocs'
 import { wallLength } from './wallMath'
+import { standingProblem } from '../openings/stand'
 
 const segment = ([x1, z1, x2, z2]: Ends): Segment => [at(x1, z1), at(x2, z2)]
 
@@ -139,8 +140,12 @@ describe('insertWalls', () => {
       expect(result).toHaveProperty('error')
     })
 
-    it('refuses a collinear extension that starts inside an opening', () => {
-      expect(insertWalls(withDoor(), [segment([2, 0, 6, 0])])).toHaveProperty('error')
+    // v44 (SPEC v44 F7): the split it makes under the door is a plain one, so the door crosses it and stands.
+    it('takes a collinear extension that starts inside an opening, the door crossing the split', () => {
+      const result = insertWalls(withDoor(), [segment([2, 0, 6, 0])])
+      expect(result).toHaveProperty('doc')
+      const doc = (result as { doc: HouseDoc }).doc
+      expect(standingProblem(doc, doc.openings.door)).toBeNull()
     })
 
     it('allows a covered segment that ends inside an opening, since nothing splits', () => {

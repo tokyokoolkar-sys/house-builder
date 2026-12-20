@@ -1,7 +1,7 @@
 // The handles on a selected opening's edges: drag one to resize the hole.
 import { useIsUnhandled } from '../../core/visibility'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Group, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -10,22 +10,17 @@ import type { Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
-import {
-  arcOf,
-  bendsWithWall,
-  openingPlacement,
-  useWallCutHeight,
-  wallClosestAlong,
-  wallLeftNormalAt,
-  wallLength,
-  wallPointAt,
-} from '../walls'
+import { bendsWithWall, openingPlacement } from '../walls'
 import { placedOf, resizeOpening } from './edit'
+import { alongRunAt, runOf } from './alongRun'
+import { sizedAlong } from './cornerSnap'
+import { isStraightRun, runLine } from './runLine'
 import { isDragging } from './drag'
 import { useOpeningGhost } from './ghostStore'
 import { frameCentre, frameDepth } from './openingModel'
 import { centreHeight, hiddenByCut } from './placement'
-import { resized, resizeEdges, type Edge } from './resize'
+import { useOpeningCut } from './openingCut'
+import { resizeEdges, type Edge } from './resize'
 import { useResizePreview } from './resizeStore'
 import { clickSlop, touchScale } from '../../core/pointer'
 
@@ -60,8 +55,13 @@ interface Session {
 function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   const preview = useResizePreview((s) => (s.preview?.id === opening.id ? s.preview.placed : null))
   const { spec, offset } = preview ?? placedOf(opening)
+  // v44 (SPEC v44 E2): the handles stand on, and read the pointer along, the opening's whole run, in its wall's frame;
+  // on its wall alone that wall's own line.
+  const doc = useHouse((s) => s.doc)
+  const run = useMemo(() => runOf(doc, opening), [doc, opening])
+  const line = useMemo(() => runLine(run.length ? run : [{ wall, from: 0, to: 0, reversed: false }]), [run, wall])
   // Glass on a curve is bent along it: its handles sit on the arc, in world coordinates, so the group is not turned.
-  const bent = bendsWithWall(spec) && arcOf(wall) !== null
+  const bent = bendsWithWall(spec) && !(run.length && isStraightRun(run))
   const { center, rotationY } = bent ? { center: { x: 0, z: 0 }, rotationY: 0 } : openingPlacement(wall, offset, spec.width)
   // The frame's depth and where its centre stands off the line (SPEC v12 rule 12): the handles sit on its faces.
   const depth = frameDepth(wall, opening)
@@ -85,7 +85,7 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
       // Each handle on whichever face of the wall the camera looks at, by the wall's own normal there.
       for (const mesh of group.children) {
         const at = alongOf(mesh.name.replace('resize-', '') as Edge)
-        const [p, n] = [wallPointAt(wall, at), wallLeftNormalAt(wall, at)]
+        const [p, n] = [line.pointAt(at), line.leftNormalAt(at)]
         const left = (camera.position.x - p.x) * n.x + (camera.position.z - p.z) * n.z > 0 ? 1 : -1
         const reach = across + (left * depth) / 2
         mesh.position.x = p.x + n.x * reach
@@ -120,7 +120,7 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     // The wall's vertical plane, through the pressed handle so that it stays under the cursor.
     // Seen nearly edge-on (top-down), the side edges are read on the level plane instead.
     // On a bent opening, the wall's own direction at that handle.
-    const normal = bent ? wallLeftNormalAt(wall, alongOf(edge)) : null
+    const normal = bent ? line.leftNormalAt(alongOf(edge)) : null
     const across = normal ? new Vector3(normal.x, 0, normal.z) : new Vector3(Math.sin(rotationY), 0, Math.cos(rotationY))
     const level = (edge === 'start' || edge === 'end') && Math.abs(event.ray.direction.dot(across)) < GRAZING
     const through = event.eventObject.getWorldPosition(new Vector3())
@@ -167,17 +167,17 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     if (!event.ray.intersectPlane(held.plane, hit)) return
     const alongWall = held.edge === 'start' || held.edge === 'end'
     // A height is measured from the level's floor, not the lot's.
-    const at = alongWall ? wallClosestAlong(wall, { x: hit.x, z: hit.z }) : hit.y - base
-    // Always from the committed opening, so each move stands on its own.
-    useResizePreview.setState({ preview: { id: opening.id, placed: resized(placedOf(opening), held.edge, at, wallLength(wall)) } })
+    const at = alongWall ? alongRunAt(run, { x: hit.x, z: hit.z }) : hit.y - base
+    // Always from the committed opening, so each move stands on its own; a side near a corner snaps onto it.
+    useResizePreview.setState({ preview: { id: opening.id, placed: sizedAlong(useHouse.getState().doc, opening, held.edge, at) } })
   }
 
   const spots: Record<Edge, [x: number, y: number, z: number]> = bent
     ? {
-        start: [wallPointAt(wall, alongOf('start')).x, 0, wallPointAt(wall, alongOf('start')).z],
-        end: [wallPointAt(wall, alongOf('end')).x, 0, wallPointAt(wall, alongOf('end')).z],
-        top: [wallPointAt(wall, offset).x, spec.height / 2, wallPointAt(wall, offset).z],
-        bottom: [wallPointAt(wall, offset).x, -spec.height / 2, wallPointAt(wall, offset).z],
+        start: [line.pointAt(alongOf('start')).x, 0, line.pointAt(alongOf('start')).z],
+        end: [line.pointAt(alongOf('end')).x, 0, line.pointAt(alongOf('end')).z],
+        top: [line.pointAt(offset).x, spec.height / 2, line.pointAt(offset).z],
+        bottom: [line.pointAt(offset).x, -spec.height / 2, line.pointAt(offset).z],
       }
     : {
         start: [-spec.width / 2, 0, 0],
@@ -228,10 +228,10 @@ export function ResizeHandles() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'opening' ? s.selection.id : null))
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
-  const cutHeight = useWallCutHeight(opening?.wallId ?? '')
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
   const unhandled = useIsUnhandled('opening', opening)
-  if (!opening || !wall || moving || unhandled || hiddenByCut(opening, cutHeight)) return null
+  const cut = useOpeningCut(opening)
+  if (!opening || !wall || moving || unhandled || hiddenByCut(opening, cut)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Handles key={opening.id} opening={opening} wall={wall} />
 }

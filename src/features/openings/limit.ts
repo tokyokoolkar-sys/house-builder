@@ -1,6 +1,6 @@
 // How high an opening may reach: its wall's own top, wherever it stands (v6: the slab above rests on that top).
 import { bottomOf, wallTop } from '../../core/levels'
-import type { HouseDoc, Opening, Wall } from '../../core/types'
+import type { HouseDoc, Wall } from '../../core/types'
 import { lowestTopOver, raisedTop } from '../walls/toRoof'
 
 /** float noise in a sum of heights */
@@ -25,19 +25,5 @@ export function openingTopOver(doc: HouseDoc, wall: Wall, from: number, to: numb
   return raised ? Math.max(own, Math.round(lowestTopOver(raised, from, to) * 1e6) / 1e6) : own
 }
 
-/**
- * The limit an opening already stands above, or null. A later change (a lower wall) can leave one
- * there: it is not refused, only shown in red until an edit brings it down.
- */
-export function overLimit(doc: HouseDoc, opening: Opening): number | null {
-  const wall = doc.walls[opening.wallId]
-  if (!wall) return null
-  const limit = openingTopOver(doc, wall, opening.offset - opening.width / 2, opening.offset + opening.width / 2)
-  return opening.sill + opening.height > limit + SAME ? limit : null
-}
-
-/** What the selected opening's card warns of, or null when the opening stands within its limit. */
-export function overLimitText(doc: HouseDoc, opening: Opening): string | null {
-  const limit = overLimit(doc, opening)
-  return limit === null ? null : `Too tall here: lower it to ${shownMetres(limit)} m`
-}
+// v44: overLimit and overLimitText read where an opening stands (its top on the highest storey it reaches), so they
+// live in stand.ts with the other standing rules.

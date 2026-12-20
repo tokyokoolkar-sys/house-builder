@@ -11,7 +11,7 @@ import { freeEdgeRailings, railingOf } from '../features/railings/railingPlace'
 import { newRoof } from '../features/roofs/room'
 import { roofSurfaceAt } from '../features/roofs/surface'
 import { stairProblem } from '../features/stairs/stairRules'
-import { arcLength, leftNormalAt } from '../features/walls/arc'
+import { arcLength, leftNormalAt, pointAt } from '../features/walls/arc'
 import { insertWalls, type Segment } from '../features/walls/graph'
 import { fitDormer, newDormer } from '../features/roofs/dormerEdit'
 import { wallPresetShape } from '../features/shapes/wallSnap'
@@ -889,10 +889,80 @@ function opticalGlassHouse(): HouseDoc {
   return doc
 }
 
+/**
+ * v44 (SPEC v44): free windows, each case once. A square room and a twelve-sided room wrapped in windows joined at
+ * every corner; a window across two straight joints; one across the smooth joint of a curve; three windows one above
+ * another beside a door with a window over it; a window from the ground floor up through the floor onto the wall
+ * above; a door across a straight joint; and a window past a wall's free end, drawn red (its other wall gone).
+ */
+function v44House(): HouseDoc {
+  let doc = emptyDoc()
+  const g = doc.levels[0].id
+  doc.levels.push({ id: 'l1', height: WALL_HEIGHT })
+  const at = (x: number, z: number): Vec2 => ({ x: x - 10 + 0, z: z - 10 + 0 })
+  /** One opening by its wall's two ends, at metres `offset` from the wall's a end (or from `from`, its other end). */
+  const place = (levelId: Id, a: Vec2, b: Vec2, offset: number, patch: Partial<HouseDoc['openings'][Id]>, preset: OpeningPreset = 'windowSmall') => {
+    const id = wallBetween(doc, levelId, a, b)
+    const wall = doc.walls[id]
+    opening(doc, id, preset, (samePoint(wall.a, a) ? offset : arcLength(wall) - offset) / arcLength(wall), patch)
+  }
+  const band = { sill: 0.9, height: 1.4 }
+  // A square room wrapped in windows, each from corner to corner.
+  const square = [at(0, 0), at(4, 0), at(4, 4), at(0, 4)]
+  doc = walls(doc, loop(square), g)
+  for (const [i, p] of square.entries()) place(g, p, square[(i + 1) % 4], 2, { ...band, width: 4 })
+  // A twelve-sided room, the same.
+  const twelve = Array.from({ length: 12 }, (_, i) => {
+    const angle = (i * Math.PI) / 6
+    return at(11 + 2.5 * Math.cos(angle), 2 + 2.5 * Math.sin(angle))
+  })
+  doc = walls(doc, loop(twelve), g)
+  const side = Math.hypot(twelve[1].x - twelve[0].x, twelve[1].z - twelve[0].z)
+  for (const [i, p] of twelve.entries()) place(g, p, twelve[(i + 1) % 12], side / 2, { ...band, width: side })
+  // A wall in three parts on one line, a 5 m window across both joints.
+  doc = walls(doc, [[at(0, 9), at(3, 9)], [at(3, 9), at(6, 9)], [at(6, 9), at(9, 9)]], g)
+  place(g, at(3, 9), at(6, 9), 1.5, { ...band, width: 5 })
+  // A half circle in two quarters, a 2 m window across the smooth joint at its top.
+  const [c0, c1, c2] = [at(12, 10), at(14, 8), at(16, 10)]
+  const quarter = (a: Vec2, b: Vec2): number => {
+    const sag = 2 - Math.SQRT2
+    return [sag, -sag].find((bulge) => {
+      const mid = pointAt({ a, b, bulge }, arcLength({ a, b, bulge }) / 2)
+      return Math.abs(Math.hypot(mid.x - (14 - 10), mid.z - (10 - 10)) - 2) < 1e-6
+    })!
+  }
+  doc = walls(doc, [[c0, c1, quarter(c0, c1)], [c1, c2, quarter(c1, c2)]], g)
+  place(g, c0, c1, arcLength(doc.walls[wallBetween(doc, g, c0, c1)]), { ...band, width: 2 })
+  // Three windows one above another, and a door with a window over it.
+  const [e0, e1] = [at(0, 15), at(5, 15)]
+  doc = walls(doc, [[e0, e1]], g)
+  place(g, e0, e1, 1.5, { width: 1, sill: 0.2, height: 0.6 })
+  place(g, e0, e1, 1.5, { width: 1, sill: 1.0, height: 0.8 })
+  place(g, e0, e1, 1.5, { width: 1, sill: 2.0, height: 0.7 })
+  place(g, e0, e1, 3.6, {}, 'door')
+  place(g, e0, e1, 3.6, { width: 0.9, sill: 2.3, height: 0.5 })
+  // A room on two floors, a window from 1 m up on the ground floor through the floor to 1.2 m up the wall above.
+  const tower = [at(8, 14), at(12, 14), at(12, 18), at(8, 18)]
+  doc = walls(doc, loop(tower), g)
+  doc = walls(doc, loop(tower), 'l1')
+  place(g, tower[0], tower[1], 2, { width: 2, sill: 1, height: WALL_HEIGHT - 1 + 0.2 + 1.2 })
+  // A door across a straight joint.
+  doc = walls(doc, [[at(0, 21), at(3, 21)], [at(3, 21), at(6, 21)]], g)
+  place(g, at(0, 21), at(3, 21), 3, {}, 'door')
+  // A window that ran on onto a wall since deleted: past its wall's free end, red.
+  doc = walls(doc, [[at(14, 21), at(17, 21)]], g)
+  place(g, at(14, 21), at(17, 21), 2.6, { ...band, width: 1.2 })
+
+  const ids = new Map(Object.keys(doc.walls).map((id) => [id, nextId('wall')]))
+  doc.walls = Object.fromEntries(Object.values(doc.walls).map((wall) => [ids.get(wall.id)!, { ...wall, id: ids.get(wall.id)! }]))
+  for (const o of Object.values(doc.openings)) o.wallId = ids.get(o.wallId)!
+  return doc
+}
+
 export function referenceHouses(): Record<string, HouseDoc> {
   counter = 0
   // New houses go last, so the ids of the older ones stay as they were.
-  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House(), 'v21-lights': v21LightsHouse(), 'v23-street': v23StreetHouse(), 'optical-glass': opticalGlassHouse() }
+  return { 'glass-box': glassBox(), cottage: cottage(), 'split-level': splitLevel(), turned: turned(), 'split-house': splitHouse(), v15: v15House(), v16: v16House(), v17: v17House(), v18: v18House(), v19: v19House(), v21: v21House(), 'v21-lights': v21LightsHouse(), 'v23-street': v23StreetHouse(), 'optical-glass': opticalGlassHouse(), v44: v44House() }
 }
 
 

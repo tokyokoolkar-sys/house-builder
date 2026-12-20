@@ -164,22 +164,28 @@ describe('walls below the active level', () => {
     expect(walls().every((mesh) => mesh.raycast === Mesh.prototype.raycast)).toBe(true)
   })
 
-  it('reports nothing to the opening tool', async () => {
-    const onMove = vi.fn()
-    const onClick = vi.fn()
+  it('report to the opening tool, from their own floor, but not to a tool of the active level (SPEC v44 E1)', async () => {
+    const own = { onMove: vi.fn(), onClick: vi.fn() }
+    const any = { onMove: vi.fn(), onClick: vi.fn() }
     function Listener() {
-      useWallPointer(true, { onMove, onClick })
+      useWallPointer(true, own)
+      useWallPointer(true, any, { anyLevel: true })
       return null
     }
     await open('l1', 'opening', <Listener />)
     await rig.send('Move', onLower)
     await rig.click(onLower)
-    expect(onMove).not.toHaveBeenCalled()
-    expect(onClick).not.toHaveBeenCalled()
+    // The active level's tools (the Shape tool) hear only that the pointer is on none of their walls.
+    expect(own.onMove.mock.calls.every(([hit]) => hit === null)).toBe(true)
+    expect(own.onClick).not.toHaveBeenCalled()
+    expect(any.onMove.mock.lastCall![0]).toMatchObject({ wallId: 'g' })
+    expect(any.onClick).toHaveBeenCalledOnce()
+    // Heights come back measured from the wall's own level's floor.
+    expect(any.onClick.mock.lastCall![0]).toMatchObject({ wallId: 'g', y: expect.closeTo(GROUND_HEIGHT) })
     await rig.click(onUpper)
-    expect(onClick).toHaveBeenCalledOnce()
-    // Heights come back measured from the level's floor.
-    expect(onClick.mock.lastCall![0].y).toBeCloseTo(UPPER_HEIGHT)
+    expect(own.onClick).toHaveBeenCalledOnce()
+    expect(own.onClick.mock.lastCall![0].y).toBeCloseTo(UPPER_HEIGHT)
+    expect(any.onClick.mock.lastCall![0].y).toBeCloseTo(UPPER_HEIGHT)
   })
 
   it("take no tint when selected, and show the bend handle on the wall's own top", async () => {

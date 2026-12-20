@@ -162,7 +162,24 @@ export function wallBoxes(
     for (const piece of overFloor) boxes.push(...cutSloped(piece, cutHeight)[0])
   }
 
-  for (const opening of [...openings].sort((p, q) => p.offset - q.offset)) {
+  // v44 (SPEC v44 D1): openings one above another share a stretch: each run of holes whose spans overlap is cut column
+  // by column. A hole that shares its stretch with none is cut as before, so such a wall's boxes are the same.
+  for (const cluster of clustersOf(openings, length)) {
+    if (cluster.length > 1) {
+      const held = cluster.map((opening) => heldSpan(opening, cursor, end, length))
+      const first = cluster[held.findIndex(([start]) => start === Math.min(...held.map(([p]) => p)))]
+      const opensFirst = opensToOf(first)
+      add(cursor, Math.min(...held.map(([p]) => p)), 0, cutHeight, false, false, { ...carried, ...(opensFirst ? { plus: opensFirst } : {}) })
+      const at = boxes.length
+      columnBoxes(cluster, held, cutHeight, add, addSloped)
+      boxes.splice(at, Infinity, ...joinedAcross(boxes.slice(at)))
+      const last = Math.max(...held.map(([, q]) => q))
+      const opensLast = opensToOf(cluster[held.findIndex(([, q]) => q === last)])
+      carried = opensLast ? { minus: opensLast } : {}
+      cursor = last
+      continue
+    }
+    const [opening] = cluster
     const { width, height, sill, offset, fill, depth } = opening
     // Held inside what is left of the wall, in case a hand-edited file overlaps.
     // v16: an edge within 1 mm of a wall end is on it, so a turned corner window leaves no sliver there.
@@ -200,6 +217,119 @@ export function wallBoxes(
   }
   add(cursor, end, 0, cutHeight, false, false, carried)
   return splits.length ? boxes.flatMap((box) => splitBox(box, splits)) : boxes
+}
+
+/** The face a recess opens to, which its reveals wear: the other one from its depth side; null in the middle. */
+const opensToOf = ({ depth }: Pick<Opening, 'depth'>): Side | null => (depth === 'left' ? 'right' : depth === 'right' ? 'left' : null)
+
+/** A hole's span along the wall, held inside what is left of it (from `cursor` to `end`), edges on the wall's ends within 1 mm. */
+function heldSpan({ offset, width }: Opening, cursor: number, end: number, length: number): [number, number] {
+  const start = Math.min(end, Math.max(cursor, onEnd(offset - width / 2, length)))
+  return [start, Math.min(end, Math.max(start, onEnd(offset + width / 2, length)))]
+}
+
+/**
+ * v44 (SPEC v44 D1): the holes in runs whose spans share a stretch (one above another), along the wall. Holes that
+ * share none come one to a run, in the order they always came.
+ */
+function clustersOf(openings: readonly Opening[], length: number): Opening[][] {
+  const span = (o: Opening) => [onEnd(o.offset - o.width / 2, length), onEnd(o.offset + o.width / 2, length)]
+  // By where each starts; holes that share no stretch start in the order of their offsets, as they always came.
+  const byStart = [...openings].sort((p, q) => span(p)[0] - span(q)[0] || p.offset - q.offset)
+  const clusters: Opening[][] = []
+  let reach = -Infinity
+  for (const opening of byStart) {
+    const [start, stop] = span(opening)
+    if (clusters.length && start < reach - TOLERANCE) clusters[clusters.length - 1].push(opening)
+    else clusters.push([opening])
+    reach = clusters.at(-1)!.length > 1 ? Math.max(reach, stop) : stop
+  }
+  return clusters
+}
+
+/** A hole's bottom and top lines over a column `from`..`to` of it, from the wall's bottom: flat for a rectangle. */
+function holeLines(opening: Opening, from: number, to: number): { low: [number, number]; high: [number, number] } {
+  const { sill, height, offset } = opening
+  if (openingShape(opening) === 'rect') return { low: [sill, sill], high: [sill + height, sill + height] }
+  const stations = outlineStations(opening)
+  const mid = (from + to) / 2 - offset
+  const i = Math.max(0, stations.findIndex((p, k) => k + 1 < stations.length && p.x <= mid && mid <= stations[k + 1].x))
+  const [p, q] = [stations[i], stations[Math.min(i + 1, stations.length - 1)]]
+  const [s0, s1] = [offset + p.x, offset + q.x]
+  const at = (z0: number, z1: number, x: number) => (s1 - s0 > 1e-12 ? sill + z0 + ((z1 - z0) * (x - s0)) / (s1 - s0) : sill + z0)
+  return { low: [at(p.low, q.low, from), at(p.low, q.low, to)], high: [at(p.high, q.high, from), at(p.high, q.high, to)] }
+}
+
+type AddBox = (from: number, to: number, bottom: number, top: number, overOpening?: boolean, bent?: boolean, reveal?: Partial<Record<RevealFace, Side>>) => void
+type AddSloped = (from: number, to: number, b: [number, number], t: [number, number], bent: boolean, reveal: Partial<Record<RevealFace, Side>>) => void
+
+/**
+ * v44 (SPEC v44 D1): a run of holes that share a stretch, cut column by column between every two neighbouring hole
+ * edges (a shaped hole's stations too): in each column the wall stands in the heights no hole covers, under the
+ * lowest, between each two and over the highest; each piece's faces against a hole wear that hole's reveals.
+ */
+function columnBoxes(cluster: readonly Opening[], held: readonly [number, number][], cutHeight: number, add: AddBox, addSloped: AddSloped): void {
+  const edges = new Set<number>()
+  cluster.forEach((opening, i) => {
+    const [start, stop] = held[i]
+    edges.add(start)
+    edges.add(stop)
+    if (openingShape(opening) !== 'rect') for (const { x } of outlineStations(opening)) if (opening.offset + x > start && opening.offset + x < stop) edges.add(opening.offset + x)
+  })
+  const xs = [...edges].sort((p, q) => p - q)
+  for (let c = 0; c + 1 < xs.length; c++) {
+    const [from, to] = [xs[c], xs[c + 1]]
+    if (to - from <= TOLERANCE) continue
+    const here = cluster
+      .map((opening, i) => ({ opening, held: held[i] }))
+      .filter(({ held: [start, stop] }) => start <= from + TOLERANCE && stop >= to - TOLERANCE)
+      .map(({ opening }) => ({ opening, ...holeLines(opening, from, to) }))
+      .sort((p, q) => p.low[0] + p.low[1] - (q.low[0] + q.low[1]))
+    // Side faces against a hole that ends at this column's edge, over the heights they share.
+    const beside = (bottom: number, top: number): Partial<Record<RevealFace, Side>> => {
+      const reveal: Partial<Record<RevealFace, Side>> = {}
+      cluster.forEach((opening, i) => {
+        const opensTo = opensToOf(opening)
+        if (!opensTo || here.some((h) => h.opening === opening)) return
+        const shares = opening.sill < top - TOLERANCE && opening.sill + opening.height > bottom + TOLERANCE
+        if (shares && Math.abs(held[i][1] - from) <= TOLERANCE) reveal.minus = opensTo
+        if (shares && Math.abs(held[i][0] - to) <= TOLERANCE) reveal.plus = opensTo
+      })
+      return reveal
+    }
+    const bent = here.every(({ opening }) => bendsWithWall(opening))
+    // The highest any hole so far reaches, and the hole that reaches it: holes overlapping in height (a hand-edited
+    // save, or one a level edit pushed into another) leave no wall inside either.
+    let below: [number, number] = [0, 0]
+    let under: Opening | null = null
+    for (const hole of [...here, null]) {
+      const low: [number, number] = hole ? hole.low : [cutHeight, cutHeight]
+      const above: [number, number] = [Math.max(low[0], below[0]), Math.max(low[1], below[1])]
+      const reveal = beside(Math.min(...below), Math.max(...above))
+      const underOpens = under ? opensToOf(under) : null
+      const overOpens = hole ? opensToOf(hole.opening) : null
+      if (underOpens) reveal.bottom = underOpens
+      if (overOpens) reveal.top = overOpens
+      const flat = Math.abs(below[0] - below[1]) <= 1e-12 && Math.abs(above[0] - above[1]) <= 1e-12
+      if (flat) add(from, to, below[0], above[0], true, bent, reveal)
+      else addSloped(from, to, below, above, bent, reveal)
+      if (hole && hole.high[0] + hole.high[1] > below[0] + below[1]) under = hole.opening
+      if (hole) below = [Math.max(below[0], hole.high[0]), Math.max(below[1], hole.high[1])]
+    }
+  }
+}
+
+/** v44: flat pieces of neighbouring columns at the same heights, with no face between them, joined into one. */
+function joinedAcross(pieces: readonly WallBox[]): WallBox[] {
+  const joined: WallBox[] = []
+  const key = (box: WallBox) => JSON.stringify([box.bottom, box.top, box.overOpening, box.bent, box.reveal])
+  for (const box of pieces) {
+    const flat = !isSloped(box) && !box.reveal?.minus && !box.reveal?.plus
+    const before = flat ? joined.find((p) => !isSloped(p) && !p.reveal?.plus && Math.abs(p.to - box.from) <= 1e-12 && key(p) === key(box)) : undefined
+    if (before) before.to = box.to
+    else joined.push({ ...box })
+  }
+  return joined
 }
 
 /** The box cut at every height of `splits` that falls inside it; the same box when none does. */

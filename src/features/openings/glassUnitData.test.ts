@@ -127,8 +127,8 @@ describe("a corner window's unit data (SPEC v35 rule 4)", () => {
     for (const id of ['x', 'y']) {
       const opening = doc.openings[id]
       const site = openingSite(doc.walls[opening.wallId], opening)
-      const cut = cuts.get(id)!
-      const glass = glassOf(openingParts(opening, false, site, cut, unit))
+      const [cut] = cuts.get(id)!
+      const glass = glassOf(openingParts(opening, false, site, [cut], unit))
       expect(glass.every((part) => part.slant !== undefined)).toBe(true)
       checkUnit(glass, unit, site, Math.min(site.frameDepth, cut.fitDepth ?? site.frameDepth))
       keys.push(...glass.map((part) => ownedUnit(id, part.unit!).paneKey))

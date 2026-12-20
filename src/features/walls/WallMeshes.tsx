@@ -6,13 +6,14 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { houseView, useView } from '../../core/view'
-import type { Id, Opening, Side, Wall } from '../../core/types'
+import type { Opening, Side, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { usePlanHanging, usePlanSectioned, useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
 import type { OpenEnd } from './footprint'
 import { openCornerEnds } from '../openings/corner'
+import { holesOn } from '../openings/runs'
 import { wallRestKey } from '../floors/besideWalls'
 import { RestPieces } from './RestPieces'
 import { wallMaterial } from './materials'
@@ -53,8 +54,9 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
   const selecting = useUI((s) => s.tool === 'select')
   // The brush takes any shown wall, as the select tool does; it finds them by its own rays.
   const picking = useUI((s) => s.tool === 'select' || s.tool === 'paint')
-  // Under any other tool the walls stay silent, so that drawing passes through to the ground.
-  const pointing = useUI((s) => active && (s.tool === 'opening' || s.tool === 'shape'))
+  // Under any other tool the walls stay silent, so that drawing passes through to the ground. v44 (SPEC v44 E1): the
+  // opening tool takes the walls of any shown level.
+  const pointing = useUI((s) => s.tool === 'opening' || (active && s.tool === 'shape'))
   // v14: a hidden wall draws nothing; it still joins, makes rooms and holds up slabs (bands are worked out from all).
   const hidden = useIsHidden('wall', wall)
   // v15: an "up to roof" wall's top, as a key; only drawn while the wall is shown whole (not cut, not in Plan).
@@ -124,7 +126,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
         materialFor={wallMaterial}
         parts
         shadows
-        raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
+        raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast}
         cutY={base + bottom}
         section={section}
         raised={raised}
@@ -135,7 +137,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it. v43 (SPEC
           v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. */}
       {base > 0 && bottom === 0 && bands.length > 0 && rest !== '' && rest !== '[]' && (
-        <RestPieces pieces={rest} floor={base} raycast={active || picking ? Mesh.prototype.raycast : noRaycast} runs={runs} />
+        <RestPieces pieces={rest} floor={base} raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast} runs={runs} />
       )}
       {base > 0 && bottom === 0 && bands.length > 0 && rest === '' && (
         <group position-y={-SLAB_THICKNESS}>
@@ -146,7 +148,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
             ends={bands[0].ends}
             materialFor={() => wallMaterial(DEFAULT_FINISH.wall())}
             shadows
-            raycast={active || picking ? Mesh.prototype.raycast : noRaycast}
+            raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast}
             cutY={base - SLAB_THICKNESS}
             runs={runs}
           />
@@ -174,13 +176,8 @@ export function WallMeshes() {
     const view = houseView(useHouse.getState().doc)
     return new Map(Object.values(walls).map((wall) => [wall.id, skinSide(view, wall)]))
   }, [walls])
-  const openingsByWall = useMemo(() => {
-    const byWall = new Map<Id, Opening[]>()
-    for (const opening of Object.values(openings)) {
-      byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
-    }
-    return byWall
-  }, [openings])
+  // v44 (SPEC v44 F2): each wall cuts the part of every opening it carries, its own and its neighbours'.
+  const openingsByWall = useMemo(() => holesOn({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
 
   return Object.values(walls).map((wall) => (
     <MemoWallMesh

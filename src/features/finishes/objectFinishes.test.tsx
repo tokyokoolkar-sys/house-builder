@@ -144,7 +144,8 @@ describe('railings', () => {
 
 describe('openings', () => {
   function house(frame: TrimFinish, leaf: TrimFinish, preset: 'door' | 'windowSmall', style: 'classic' | 'modern' = 'classic') {
-    const doc = addOpening(docWith({ w: [-3, 0, 3, 0] }), 'o', 'w', 0, preset)
+    // v44: in the wall's middle; centred on its end, half of it would stand on no wall and be drawn red (SPEC v44 rule 4).
+    const doc = addOpening(docWith({ w: [-3, 0, 3, 0] }), 'o', 'w', 3, preset)
     doc.openings.o = { ...doc.openings.o, frame, leaf, style }
     return doc
   }

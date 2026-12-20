@@ -65,7 +65,8 @@ export function planSectioned(wallId: Id): boolean {
   return onActive && full > PLAN_CUT_HEIGHT + 1e-6
 }
 
-function subscribe(changed: () => void): () => void {
+/** Calls `changed` on anything a cut reads: the UI, the cutaway's set and the house. */
+export function subscribeCuts(changed: () => void): () => void {
   const unsubscribe = [useUI.subscribe(changed), useCutStore.subscribe(changed), useHouse.subscribe(changed)]
   return () => unsubscribe.forEach((stop) => stop())
 }
@@ -75,15 +76,15 @@ function subscribe(changed: () => void): () => void {
  * Re-renders only when that answer changes for this wall.
  */
 export function useWallCutHeight(wallId: Id): number {
-  return useSyncExternalStore(subscribe, () => cutHeight(wallId))
+  return useSyncExternalStore(subscribeCuts, () => cutHeight(wallId))
 }
 
 /** Whether Plan shows this wall as hanging right now (see planHangs). */
 export function usePlanHanging(wallId: Id): boolean {
-  return useSyncExternalStore(subscribe, () => planHangs(wallId))
+  return useSyncExternalStore(subscribeCuts, () => planHangs(wallId))
 }
 
 /** Whether Plan cuts this wall right now (see planSectioned). */
 export function usePlanSectioned(wallId: Id): boolean {
-  return useSyncExternalStore(subscribe, () => planSectioned(wallId))
+  return useSyncExternalStore(subscribeCuts, () => planSectioned(wallId))
 }

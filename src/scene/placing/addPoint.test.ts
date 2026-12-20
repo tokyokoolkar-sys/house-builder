@@ -4,6 +4,7 @@ import { useHouse } from '../../core/store'
 import type { RoofShape, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { sampleOutline } from '../../features/roofs/outline'
+import { standingProblem } from '../../features/openings/stand'
 import { addShapePoint, addWallPoint } from './addPoint'
 
 const plaster = { kind: 'plaster', color: 'chalk' } as const
@@ -128,9 +129,18 @@ describe('a point in a wall', () => {
     expect(Object.keys(house().walls)).toEqual(['w'])
   })
 
-  it('is refused inside an opening', () => {
+  // v44 (SPEC v44 F7): a plain split inside a door or window is allowed; it runs on across the joint.
+  it('splits inside a door, which then crosses the joint', () => {
+    addWallPoint('w', { x: 3, z: 8 })
+    expect(messages()).toEqual([])
+    expect(Object.keys(house().walls)).toHaveLength(2)
+    expect(standingProblem(house(), house().openings.o)).toBeNull()
+  })
+
+  it('is refused inside an arch, which crosses no joint', () => {
+    useHouse.getState().commit('Arch', (draft) => void Object.assign(draft.openings.o, { shape: 'arch', rise: 0.3 }))
     addWallPoint('w', { x: 3, z: 8 })
     expect(messages()).toEqual(["Walls can't cross a door or window"])
-    expect(useHouse.getState().canUndo).toBe(false)
+    expect(Object.keys(house().walls)).toEqual(['w'])
   })
 })

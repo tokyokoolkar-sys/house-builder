@@ -27,6 +27,7 @@ import { layerWalkerBoxes } from '../../features/facade/wrap/wrapWalker'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms, type OpenEnd } from '../../features/walls/footprint'
 import { cornerPairs } from '../../features/openings/corner'
+import { ownStoreyHolesOn } from '../../features/openings/runs'
 import { glassFixed, openingShape, springing } from '../../core/openingShape'
 import { wallBands } from '../../features/walls/joins'
 import { raisedTop } from '../../features/walls/toRoof'
@@ -376,8 +377,8 @@ function threshold(wall: Wall, bottom: number, { opening, sill }: Doorway): Soli
  */
 function wallParts(view: HouseDoc, surfaces: readonly Solid[], cuts: readonly CutPrism[]): { blockers: Solid[]; steps: Solid[] } {
   const bands = wallBands(view, view.levels.at(-1)!.id)
-  const byWall = new Map<string, Opening[]>()
-  for (const opening of Object.values(view.openings)) byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
+  // v44 (SPEC v44 rule 7): an opening's part on its own storey, on every wall it crosses; never the part on a wall above.
+  const byWall = ownStoreyHolesOn(view)
   const blockers: Solid[] = []
   const steps: Solid[] = []
   const doorwaysOf = new Map(Object.values(view.walls).map((wall) => [wall.id, (byWall.get(wall.id) ?? []).flatMap((opening) => doorwayOf(view, wall, opening, surfaces) ?? [])]))
