@@ -957,3 +957,4 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 ## v45 round 5 (the user: "Keep 4 m, change the kerb to plain concrete", 2026-12-20)
 - Kerb radius at a junction: 4 m stays (Q14's 6 m is dropped; it left 0.2 m of walk at our lot's corner).
 - The kerb is plain concrete: no painted bands. It wears the driveways' concrete colour (`#bdbab1`, `CONCRETE_COLOUR`) over the same `concrete_floor_01` map, top and face, the map running on round a junction's arc. Classic keeps its flat `#d6d2c8`.
+- **On merged main (`fb5b644`, its tree the same as v45's).** Typecheck, lint, 591 files and 6,979 tests, build; no `reference/local` file tracked; the names, ids and messages greps over the 21 commits since v44 find nothing.
