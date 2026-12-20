@@ -27,7 +27,7 @@ import { isDragging, releasePlace } from './drag'
 import { alongRunAt, alongUnderRay, runOf, snapAlongRun, wallAt } from './alongRun'
 import { standingProblems } from './stand'
 import { centreHeight, FILL_LABELS, hiddenByCut } from './placement'
-import { useOpeningCut } from './openingCut'
+import { useOpeningCut, useOpeningClip } from './openingCut'
 import {
   hoverOpeningAt,
   openingBlocksPointer,
@@ -205,7 +205,10 @@ interface OpeningMeshProps {
   straight?: boolean
 }
 
-function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall) }: OpeningMeshProps) {
+function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall) }: OpeningMeshProps) {
+  // v44 (SPEC v44 P2): one up through a floor onto a level not drawn is drawn cut off at the walls' drawn top.
+  const clip = useOpeningClip(stored)
+  const opening = useMemo(() => (clip !== null && stored.sill + stored.height > clip ? { ...stored, height: Math.max(0, clip - stored.sill) } : stored), [stored, clip])
   const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
   // An opening stands on its wall's level. Below the active level it answers only the select tool and the brush.
@@ -232,9 +235,9 @@ function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(w
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
   const resizing = useResizePreview((s) => s.preview?.id === id)
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
-  // v44: one up through a floor shows whole while its wall does.
-  const cut = useOpeningCut(opening)
-  const hidden = dragging || resizing || hiddenByCut(opening, cut)
+  // v44: one up through a floor shows as far as the walls under it are drawn (SPEC v44 P2).
+  const cut = useOpeningCut(stored)
+  const hidden = dragging || resizing || hiddenByCut(stored, cut) || height <= 0
   // v14: hidden itself, or with its wall: nothing drawn. Its hole stays cut in the wall.
   const gone = useIsHidden('opening', opening)
 

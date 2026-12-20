@@ -9,28 +9,35 @@ import { cutHeight, subscribeCuts } from '../walls/cutStore'
 import { openingTopFor } from './limit'
 import { standingOf } from './runs'
 
+/** How far up an opening shows, from its wall's bottom: `cut` for hiddenByCut, and `clip`, where its glass is cut off. */
+export interface OpeningCut {
+  cut: number
+  clip: number | null
+}
+
 /**
- * How far up the opening may show, from its wall's bottom, for hiddenByCut. `drawn` is how tall a wall is drawn from its
- * bottom (its cut), or null when its level is not drawn. An opening on its own storey: its wall's cut. One running up
- * through a floor: up to the drawn top of the walls under it on each storey it reaches, going on up only while every
- * wall under it is drawn whole; it stops at the first storey that is cut or not drawn, so there it hides as any opening
- * taller than its wall's cut.
+ * How far up the opening may show. `drawn` is how tall a wall is drawn from its bottom (its cut), or null when its level
+ * is not drawn. An opening on its own storey: its wall's cut. One running up through a floor: up to the drawn top of the
+ * walls under it on each storey it reaches, going on up only while every wall under it is drawn whole. Where a storey's
+ * walls are cut (a cutaway, Plan) it stops there, so it hides as any opening taller than its wall's cut. Where the next
+ * storey is not drawn (a level above the active one) it is not hidden, so it can be seen and edited on its own level: its
+ * glass is drawn cut off at the walls' drawn top (`clip`), its handles where it really ends.
  */
-export function openingCut(doc: HouseDoc, opening: Opening, drawn: (wall: Wall) => number | null): number {
+export function openingCut(doc: HouseDoc, opening: Opening, drawn: (wall: Wall) => number | null): OpeningCut {
   const wall = doc.walls[opening.wallId]
   const own = wall ? (drawn(wall) ?? 0) : 0
   const { carriers } = wall ? standingOf(doc, opening) : { carriers: [] }
   const storeys = Math.max(0, ...carriers.map((c) => c.storey))
-  if (!wall || storeys === 0) return own
+  if (!wall || storeys === 0) return { cut: own, clip: null }
   const base = levelBase(doc, wall.levelId) + bottomOf(wall)
   let top = own
   for (let storey = 0; storey <= storeys; storey++) {
     const under = carriers.filter((c) => c.storey === storey).map((c) => ({ wall: c.wall, height: drawn(c.wall) }))
-    if (under.some((u) => u.height === null)) return top
+    if (under.some((u) => u.height === null)) return { cut: Infinity, clip: top }
     top = Math.min(...under.map((u) => levelBase(doc, u.wall.levelId) + bottomOf(u.wall) + u.height! - base))
-    if (under.some((u) => u.height! < openingTopFor(doc, u.wall) - 1e-6)) return top
+    if (under.some((u) => u.height! < openingTopFor(doc, u.wall) - 1e-6)) return { cut: top, clip: null }
   }
-  return top
+  return { cut: top, clip: null }
 }
 
 /** How tall a wall is drawn right now (cutHeight), or null when its level is above the active one and so not drawn. */
@@ -39,7 +46,12 @@ function drawnNow(wall: Wall): number | null {
   return levelRelation(doc, wall.levelId, useUI.getState().activeLevelId) === 'above' ? null : cutHeight(wall.id)
 }
 
-/** openingCut as drawn right now; 0 for no opening. Re-renders only when the answer changes. */
+/** openingCut's `cut` as drawn right now; 0 for no opening. Re-renders only when the answer changes. */
 export function useOpeningCut(opening: Opening | undefined): number {
-  return useSyncExternalStore(subscribeCuts, () => (opening ? openingCut(useHouse.getState().doc, opening, drawnNow) : 0))
+  return useSyncExternalStore(subscribeCuts, () => (opening ? openingCut(useHouse.getState().doc, opening, drawnNow).cut : 0))
+}
+
+/** openingCut's `clip` as drawn right now. */
+export function useOpeningClip(opening: Opening): number | null {
+  return useSyncExternalStore(subscribeCuts, () => openingCut(useHouse.getState().doc, opening, drawnNow).clip)
 }
