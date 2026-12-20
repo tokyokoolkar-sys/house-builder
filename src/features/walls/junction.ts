@@ -4,7 +4,7 @@
 import { LOCKED, lockedIn, lockedWallChanged } from '../../core/lockFlags'
 import { distance } from '../../core/geometry'
 import type { FreeShape, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
-import { endOfSpan } from '../openings/corner'
+import { spanEndsAt } from '../openings/corner'
 import { specProblem } from '../openings/placement'
 import { followWalls, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength } from './arc'
@@ -126,9 +126,11 @@ function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: 
     for (const opening of Object.values(doc.openings)) {
       if (opening.wallId !== wallId) continue
       // v16: one whose span ended at the moved end still ends there, as a corner window does (SPEC v16 rule 11).
-      const stuck = endOfSpan(old, opening) === (end === 'a' ? 0 : 1)
-      const offset = !stuck ? opening.offset + shift : end === 'a' ? opening.width / 2 : arcLength(wall) - opening.width / 2
-      carried.push({ ...structuredClone(opening), offset })
+      const stuck = spanEndsAt(old, opening, end === 'a' ? 0 : 1)
+      // v44: one from end to end keeps its far end too, as wide as the wall now is (SPEC v44 F6).
+      const both = stuck && spanEndsAt(old, opening, end === 'a' ? 1 : 0)
+      const offset = both ? arcLength(wall) / 2 : !stuck ? opening.offset + shift : end === 'a' ? opening.width / 2 : arcLength(wall) - opening.width / 2
+      carried.push({ ...structuredClone(opening), offset, ...(both ? { width: arcLength(wall) } : {}) })
       delete next.openings[opening.id]
     }
     for (const shape of shapesOn(doc, wallId)) {

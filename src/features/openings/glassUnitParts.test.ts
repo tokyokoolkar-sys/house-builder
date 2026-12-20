@@ -187,8 +187,8 @@ function corner(angle: number, unit: GlassUnit | undefined, patch: Partial<Openi
 function mitredEnds(doc: HouseDoc, id: string, material: 'glass' | 'spacer'): Vec2[][] {
   const opening = doc.openings[id]
   const w = doc.walls[opening.wallId]
-  const cut = cornerCuts(doc).get(id)!
-  const parts = openingParts(opening, false, openingSite(w, opening), cut, opening.unit).filter((p) => p.material === material && p.slant)
+  const [cut] = cornerCuts(doc).get(id)!
+  const parts = openingParts(opening, false, openingSite(w, opening), [cut], opening.unit).filter((p) => p.material === material && p.slant)
   const t = tangentAt(w, opening.offset)
   const n = leftNormalAt(w, opening.offset)
   const centre = { x: w.a.x + t.x * opening.offset, z: w.a.z + t.z * opening.offset }

@@ -18,6 +18,7 @@ import { carryParapets, roofTopOnLevel } from './parapets'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Level, Stair, Wall } from './types'
 import { useUI } from './ui'
+import { brokenText, keepOpenings, newlyBroken } from '../features/openings/stand'
 
 /** Where a level is drawn relative to the active one: above is hidden, below is shown but inert. */
 export type LevelRelation = 'below' | 'active' | 'above'
@@ -411,9 +412,8 @@ export function deleteLevel(id: Id): boolean {
       delete wall.heightTo
       Object.assign(wall, kept)
     }
-    for (const opening of Object.values(draft.openings)) {
-      if (!Object.hasOwn(draft.walls, opening.wallId)) delete draft.openings[opening.id]
-    }
+    // v44 (SPEC v44 F7): an opening goes with the last wall it stood on.
+    keepOpenings(doc, draft)
     for (const kind of ['floors', 'roofs', 'columns', 'railings', 'stairs', 'voids', 'shapes', 'furniture'] as const) {
       const items: Record<Id, { id: Id; levelId: Id }> = draft[kind]
       for (const item of Object.values(items)) {
@@ -449,14 +449,9 @@ export function levelHeightProblem(doc: HouseDoc, id: Id, height: number): strin
   if (index < 0) return null
   const next = tidy(Math.min(LEVEL_HEIGHT_MAX, Math.max(LEVEL_HEIGHT_MIN, height)))
   const changed: HouseDoc = { ...doc, levels: doc.levels.map((level) => (level.id === id ? { ...level, height: next } : level)) }
-  for (const opening of Object.values(doc.openings)) {
-    const wall = doc.walls[opening.wallId]
-    if (!wall) continue
-    const top = tidy(bottomOf(wall) + opening.sill + opening.height)
-    if (top > wallTop(changed, wall) + 1e-9) {
-      return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
-    }
-  }
+  // v44 (SPEC v44 F7): no opening that stood may stop standing (too tall for its wall, or through a floor that moved).
+  const broken = newlyBroken(doc, changed)
+  if (broken) return brokenText(changed, broken)
   return hangProblem(doc, changed) ?? tallOverlap(doc, changed)
 }
 
@@ -556,14 +551,9 @@ function stackProblem(doc: HouseDoc, levels: HouseDoc['levels']): string | null 
   const changed: HouseDoc = { ...doc, levels }
   const broken = newlyMisplaced(doc, changed)
   if (broken) return `${levelName(changed, broken)} would be too close to the level under it; move it first`
-  for (const opening of Object.values(doc.openings)) {
-    const wall = doc.walls[opening.wallId]
-    if (!wall) continue
-    const top = tidy(bottomOf(wall) + opening.sill + opening.height)
-    if (top > wallTop(changed, wall) + 1e-9 && top <= wallTop(doc, wall) + 1e-9) {
-      return `An opening on ${levelName(doc, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
-    }
-  }
+  // v44 (SPEC v44 F7): no opening that stood may stop standing.
+  const stops = newlyBroken(doc, changed)
+  if (stops) return brokenText(changed, stops)
   return hangProblem(doc, changed) ?? tallOverlap(doc, changed)
 }
 

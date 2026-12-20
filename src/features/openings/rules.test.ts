@@ -149,6 +149,7 @@ describe("the top limit is the wall's own top, with or without a slab above", ()
       }
     })
     expect(specProblem(doc, 'w', tall(3), 3)).toBeNull()
-    expect(specProblem(doc, 'w', tall(3.1), 3)).toBe('Too tall: the top may reach 3 m here')
+    // v44 (SPEC v44 rule 3d): u0 stands on w's line above it, so the window carries on up, but may not end in the floor.
+    expect(specProblem(doc, 'w', tall(3.1), 3)).toBe("It can't end inside the floor")
   })
 })

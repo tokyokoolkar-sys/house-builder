@@ -6,10 +6,10 @@ import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Glass, GlassUnit, HouseDoc, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { overLimit } from './limit'
+import { overLimit } from './stand'
 import { FILL_LABELS, sizeProblem, specProblem } from './placement'
 import type { Placed } from './resize'
-import { pairOf, worldSill } from './corner'
+import { chainOf } from './corner'
 import { cornerWindow } from './cornerWindow'
 import { rounded } from './spec'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
@@ -56,9 +56,10 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   if (!opening || samePlaced(placedOf(opening), next)) return
   const problem = placedProblem(doc, id, next)
   if (problem) return useUI.getState().toast(problem)
-  // v16: a corner window's sill and head are one: the twin takes the same world change (SPEC v16 rule 11).
-  const twin = twinFollowing(doc, id, next)
-  if (twin && 'error' in twin) return useUI.getState().toast(twin.error)
+  // v16: a corner window's sill and head are one: the twin takes the same world change (SPEC v16 rule 11). v44: every
+  // opening of its chain round the room (SPEC v44 F6).
+  const followers = chainFollowing(doc, id, next)
+  if ('error' in followers) return useUI.getState().toast(followers.error)
   // A window whose style flips between classic and modern takes the new style's default frame, but only
   // while its frame is still the old style's default: a frame the user chose stays.
   const restyled = next.spec.fill === 'glass' && next.spec.style !== opening.style
@@ -71,23 +72,33 @@ function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
     if (next.spec.shape === undefined) delete draft.openings[id].shape
     if (next.spec.rise === undefined) delete draft.openings[id].rise
     if (restyled && keepsDefault) draft.openings[id].frame = DEFAULT_FINISH.frame(next.spec.style)
-    if (twin) Object.assign(draft.openings[twin.id], { sill: twin.sill, height: twin.height })
+    for (const follower of followers) Object.assign(draft.openings[follower.id], { sill: follower.sill, height: follower.height })
   })
 }
 
 /**
- * The twin of a corner window whose sill or height `next` changes, moved to the same world sill and height; or why
- * it cannot follow; or null when the opening is in no pair or keeps its heights.
+ * The other openings of a corner window whose sill or height `next` changes, each moved by the same change of sill to
+ * the same height, so they stay one (SPEC v16 rule 11; v44 F6: the whole chain round a room); or why one cannot
+ * follow. Empty when the opening is in no pair or keeps its heights.
  */
-export function twinFollowing(doc: HouseDoc, id: Id, next: Placed): { id: Id; sill: number; height: number } | { error: string } | null {
+export function chainFollowing(doc: HouseDoc, id: Id, next: Placed): { id: Id; sill: number; height: number }[] | { error: string } {
   const opening = doc.openings[id]
-  const paired = opening ? pairOf(doc, id) : null
-  if (!paired || (next.spec.sill === opening.sill && next.spec.height === opening.height)) return null
-  const { own, twin } = paired
-  const sill = rounded(next.spec.sill + worldSill(doc, own.wall, 0) - worldSill(doc, twin.wall, 0))
-  const spec = { ...placedOf(twin.opening).spec, sill, height: next.spec.height }
-  const problem = placedProblem(doc, twin.opening.id, { spec, offset: twin.opening.offset })
-  return problem ? { error: problem } : { id: twin.opening.id, sill, height: next.spec.height }
+  if (!opening || (next.spec.sill === opening.sill && next.spec.height === opening.height)) return []
+  const shift = next.spec.sill - opening.sill
+  const followers = chainOf(doc, id)
+    .slice(1)
+    .flatMap((each) => (doc.openings[each] ? [{ id: each, sill: rounded(doc.openings[each].sill + shift), height: next.spec.height }] : []))
+  // Each by the rules, beside the others as they will all stand.
+  const probe = { ...doc, openings: { ...doc.openings, [id]: { ...opening, ...next.spec, offset: next.offset } } }
+  for (const { id: each, sill, height } of followers) probe.openings[each] = { ...doc.openings[each], sill, height }
+  for (const { id: each, sill, height } of followers) {
+    const before = doc.openings[each]
+    // One already above its limit may follow without rising, as its own edit could (placedProblem).
+    const keptTop = overLimit(doc, before) !== null ? before.sill + before.height : 0
+    const problem = specProblem(probe, before.wallId, { ...placedOf(before).spec, sill, height }, before.offset, each, keptTop)
+    if (problem) return { error: problem }
+  }
+  return followers
 }
 
 /** The "Corner" button (SPEC v16 rule 11): one commit "Corner window", or a toast saying why not. */
@@ -125,8 +136,8 @@ export function editOpeningUnit(id: Id, unit: GlassUnit): void {
   const { doc, commit } = useHouse.getState()
   const opening = doc.openings[id]
   if (!opening) return
-  const twin = pairOf(doc, id)?.twin.opening
-  const ids = [id, ...(twin ? [twin.id] : [])].filter((each) => !sameUnit(doc.openings[each].unit, unit))
+  // v44: the whole chain of a corner window takes it (SPEC v44 F6).
+  const ids = chainOf(doc, id).filter((each) => doc.openings[each] && !sameUnit(doc.openings[each].unit, unit))
   if (ids.length === 0) return
   commit('Glass thickness', (draft) => {
     for (const each of ids) {

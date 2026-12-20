@@ -10,7 +10,6 @@ import { facadeLimits } from '../../core/openingShape'
 import { faceLength } from '../facade/wrap/stretch'
 
 export const ALREADY = 'A wall already stands here'
-const BLOCKED = "Walls can't cross a door or window"
 const OFF_LOT = 'Walls must stay on the lot'
 const TALL_HERE = 'A tall wall already stands here'
 
@@ -64,10 +63,9 @@ export function placeWall(next: HouseDoc, wall: Wall): Id[] | { error: string } 
   if (liesAlong(wall, met.filter((other) => other.levelId !== wall.levelId))) return { error: TALL_HERE }
   if (liesAlong(wall, met)) return { error: ALREADY }
   const splits = splitWallsAlong(next, wall, met)
-  if (!splits) return { error: BLOCKED }
   next.walls[wall.id] = wall
-  const pieces = splitWall(next, wall, splits)
-  return pieces ?? { error: BLOCKED }
+  // v44: a split inside an opening is judged where the edit ends (graph.edited), once every wall is in.
+  return splitWall(next, wall, splits)
 }
 
 // v12: walls of another thickness, or off their lines differently, stay two walls; v13: so do walls of two bottoms;

@@ -1,23 +1,18 @@
 // v44 (SPEC v44 F1, F2): where an opening stands. The walls under it along its anchor's run (walls that carry on
 // across a joint) and up through floors onto walls above, the part of it each of those walls cuts, and the top it may
 // reach. Pure, and memoized per document: the walls, levels and openings records are never changed in place.
-import { CARRY_ON_TURN, SLAB_THICKNESS } from '../../core/constants'
-import { bottomOf, levelBase, levelHeight, wallTop } from '../../core/levels'
+import { CARRY_ON_TURN, OPENING_END_MARGIN, SLAB_THICKNESS } from '../../core/constants'
+import { bottomOf, levelBase, levelHeight, wallRisesInto, wallTop } from '../../core/levels'
 import { openingShape } from '../../core/openingShape'
-import type { HouseDoc, Id, Opening, OpeningDepth, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, Level, Opening, OpeningDepth, Vec2, Wall } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
 import { arcLength, arcOf, pointAt, tangentAt } from '../walls/arc'
+import { endPoint, endsAt, intoWall, SAME, type EndIndex, type WallEnd } from './cornerEnd'
 import { openingTopOver } from './limit'
 
-/** ends, points and heights this close are the same (v16's 1 mm) */
-export const SAME = 0.001
 const EPS = 1e-9
 
-export type EndIndex = 0 | 1
-export interface WallEnd {
-  wall: Wall
-  end: EndIndex
-}
+export type { EndIndex, WallEnd }
 
 /** Why a run stops at one of its ends: no wall there, a third wall, a bend, another body or bottom, or the run closing on itself. */
 export type Stop = 'free' | 'third' | 'bend' | 'body' | 'bottom' | 'loop'
@@ -61,42 +56,7 @@ export interface Standing {
   inFloor: boolean
 }
 
-const key = (levelId: Id, p: Vec2, dx = 0, dz = 0) => `${levelId}|${Math.round(p.x * 100) + dx}|${Math.round(p.z * 100) + dz}`
-export const endPoint = (wall: Wall, end: EndIndex): Vec2 => (end === 0 ? wall.a : wall.b)
 const near = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z) <= SAME + EPS
-
-const endsCache = new WeakMap<Record<Id, Wall>, Map<string, WallEnd[]>>()
-
-/** Every wall end, by level and by 1 cm cell, so the ends meeting at a point are found without a scan. */
-function endsIndex(walls: Record<Id, Wall>): Map<string, WallEnd[]> {
-  const cached = endsCache.get(walls)
-  if (cached) return cached
-  const index = new Map<string, WallEnd[]>()
-  for (const wall of Object.values(walls)) {
-    for (const end of [0, 1] as const) {
-      const k = key(wall.levelId, endPoint(wall, end))
-      index.set(k, [...(index.get(k) ?? []), { wall, end }])
-    }
-  }
-  endsCache.set(walls, index)
-  return index
-}
-
-/** The wall ends of a level within 1 mm of a point. */
-export function endsAt(walls: Record<Id, Wall>, levelId: Id, p: Vec2): WallEnd[] {
-  const index = endsIndex(walls)
-  const found: WallEnd[] = []
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dz = -1; dz <= 1; dz++) for (const one of index.get(key(levelId, p, dx, dz)) ?? []) if (near(endPoint(one.wall, one.end), p)) found.push(one)
-  }
-  return found
-}
-
-/** The direction from a wall's end into its body. */
-export function intoWall(wall: Wall, end: EndIndex): Vec2 {
-  const t = tangentAt(wall, end === 0 ? 0 : arcLength(wall))
-  return end === 0 ? t : { x: -t.x, z: -t.z }
-}
 
 const sameNumber = (p: number, q: number) => Math.abs(p - q) <= 1e-6
 
@@ -106,11 +66,19 @@ function sameBody(wall: Wall, other: Wall, sameWay: boolean): boolean {
   return sameWay ? sameNumber(s.left, t.left) && sameNumber(s.right, t.right) : sameNumber(s.left, t.right) && sameNumber(s.right, t.left)
 }
 
-/** What lies past a wall's end (SPEC v44 "carry on"). */
-export function jointAt(walls: Record<Id, Wall>, wall: Wall, end: EndIndex): Joint {
-  const others = endsAt(walls, wall.levelId, endPoint(wall, end)).filter((one) => one.wall.id !== wall.id)
+/**
+ * What lies past a wall's end (SPEC v44 "carry on"). A wall of another level ending there counts as a third wall when
+ * either rises into the other's level (a tall wall), whatever the heights: as a split of a tall wall was refused.
+ */
+export function jointAt(doc: HouseDoc, wall: Wall, end: EndIndex): Joint {
+  const point = endPoint(wall, end)
+  const others = endsAt(doc.walls, wall.levelId, point).filter((one) => one.wall.id !== wall.id)
+  for (const level of doc.levels) {
+    if (level.id === wall.levelId) continue
+    for (const one of endsAt(doc.walls, level.id, point)) if (wallRisesInto(doc, wall, level.id) || wallRisesInto(doc, one.wall, wall.levelId)) others.push(one)
+  }
   if (others.length === 0) return { kind: 'free', others }
-  if (others.length > 1) return { kind: 'third', others }
+  if (others.length > 1 || others[0].wall.levelId !== wall.levelId) return { kind: 'third', others }
   const [{ wall: next, end: nextEnd }] = others
   const [out, into] = [intoWall(wall, end), intoWall(next, nextEnd)]
   // Carrying on, the way out of this wall is the way into the next one: the two "into" directions are opposite.
@@ -130,13 +98,13 @@ export const runAt = (seg: Segment, local: number): number => (seg.reversed ? se
  * The run through `first` (its stretch in the run's metres as given) carried on both ways until it covers `from`..`to`,
  * and why it stopped where it falls short (null where it does not).
  */
-function runFrom(walls: Record<Id, Wall>, first: Segment, from: number, to: number): { segments: Segment[]; stops: [Stop | null, Stop | null] } {
+function runFrom(doc: HouseDoc, first: Segment, from: number, to: number): { segments: Segment[]; stops: [Stop | null, Stop | null] } {
   const segments = [first]
   const seen = new Set([first.wall.id])
   const stops: [Stop | null, Stop | null] = [null, null]
   let last = first
   while (last.to < to - EPS) {
-    const joint = jointAt(walls, last.wall, last.reversed ? 0 : 1)
+    const joint = jointAt(doc, last.wall, last.reversed ? 0 : 1)
     if (joint.kind !== 'on' || seen.has(joint.next.id)) {
       stops[1] = joint.kind === 'on' ? 'loop' : joint.kind
       break
@@ -148,7 +116,7 @@ function runFrom(walls: Record<Id, Wall>, first: Segment, from: number, to: numb
   }
   let head = first
   while (head.from > from + EPS) {
-    const joint = jointAt(walls, head.wall, head.reversed ? 1 : 0)
+    const joint = jointAt(doc, head.wall, head.reversed ? 1 : 0)
     if (joint.kind !== 'on' || seen.has(joint.next.id)) {
       stops[0] = joint.kind === 'on' ? 'loop' : joint.kind
       break
@@ -206,9 +174,8 @@ function holeOn(opening: Opening, seg: Segment, s: number, sill: number): Openin
 const worldBottom = (doc: HouseDoc, wall: Wall) => levelBase(doc, wall.levelId) + bottomOf(wall)
 const worldTop = (doc: HouseDoc, wall: Wall) => levelBase(doc, wall.levelId) + wallTop(doc, wall)
 
-/** Whether a window may pass up out of this wall's top: it reaches its level's height, neither low, tall nor raised. */
-const passesUp = (doc: HouseDoc, wall: Wall) =>
-  wall.low === undefined && wall.height === undefined && wall.heightTo === undefined && !wall.toRoof && sameNumber(wallTop(doc, wall), levelHeight(doc, wall.levelId))
+/** Whether a window may pass up out of this wall's top: its top is its level's height, where the slab rests, and not raised to a roof. */
+const passesUp = (doc: HouseDoc, wall: Wall) => !wall.toRoof && sameNumber(wallTop(doc, wall), levelHeight(doc, wall.levelId))
 
 /** Whether an opening may cross a joint or a floor line at all (SPEC v44 rule 3b: rectangles only). */
 export const crosses = (opening: Pick<Opening, 'shape'>): boolean => openingShape(opening as Opening) === 'rect'
@@ -218,11 +185,10 @@ const isDoor = (opening: Pick<Opening, 'fill'>) => opening.fill === 'door' || op
  * The run of the storey above lying on `below` over `from`..`to`: walls of the next level on the same line, the same
  * body facing the same way, on their floor exactly a slab above the walls below. Null where it does not cover it all.
  */
-function runAbove(doc: HouseDoc, below: readonly Segment[], from: number, to: number, levelId: Id): { segments: Segment[] } | null {
+function runAbove(doc: HouseDoc, below: readonly Segment[], from: number, to: number, levelId: Id, lowerTop: number): { segments: Segment[] } | null {
   const centre = (from + to) / 2
   const at = runPoint(below, centre)
   if (!at) return null
-  const lowerTop = Math.max(...below.map((seg) => worldTop(doc, seg.wall)))
   for (const wall of Object.values(doc.walls)) {
     if (wall.levelId !== levelId || !sameNumber(bottomOf(wall), 0)) continue
     if (Math.abs(worldBottom(doc, wall) - (lowerTop + SLAB_THICKNESS)) > SAME) continue
@@ -235,7 +201,7 @@ function runAbove(doc: HouseDoc, below: readonly Segment[], from: number, to: nu
     if (Math.abs(dot) < Math.cos((CARRY_ON_TURN * Math.PI) / 180) - EPS) continue
     const reversed = dot < 0
     const first: Segment = reversed ? { wall, from: centre + u - length, to: centre + u, reversed } : { wall, from: centre - u, to: centre - u + length, reversed }
-    const { segments, stops } = runFrom(doc.walls, first, from, to)
+    const { segments, stops } = runFrom(doc, first, from, to)
     if (stops[0] || stops[1]) return null
     // Each wall above lies on the run below where they overlap, with the same body: checked at its stretch's ends and middle.
     for (const seg of segments) {
@@ -256,27 +222,48 @@ function runAbove(doc: HouseDoc, below: readonly Segment[], from: number, to: nu
   return null
 }
 
-const standingCache = new WeakMap<Record<Id, Wall>, WeakMap<object, WeakMap<Opening, Standing>>>()
+/**
+ * One reading of a document: what stood where while every wall, opening, level and roof was the same object. A
+ * document is read as a value, as the scene's other caches read it; a reading is used again only while each entry is
+ * still the one it was read from, so a working copy changed between two reads is read afresh.
+ */
+interface Reading {
+  walls: readonly Wall[]
+  openings: readonly Opening[]
+  levels: readonly Level[]
+  roofs: readonly unknown[]
+  standing: WeakMap<Opening, Standing>
+  carriers?: Map<Id, Carrier[]>
+  holes?: Map<Id, Opening[]>
+  own?: Map<Id, Opening[]>
+}
+const readings = new WeakMap<Record<Id, Opening>, WeakMap<Record<Id, Wall>, Reading>>()
+const sameList = (list: readonly unknown[], values: readonly unknown[]) => list.length === values.length && list.every((value, i) => value === values[i])
+
+/** The document's reading, kept while it holds (see Reading). */
+export function readingOf(doc: HouseDoc): Reading {
+  const byWalls = readings.get(doc.openings) ?? new WeakMap<Record<Id, Wall>, Reading>()
+  readings.set(doc.openings, byWalls)
+  const [walls, openings, roofs] = [Object.values(doc.walls), Object.values(doc.openings), Object.values(doc.roofs ?? {})]
+  const found = byWalls.get(doc.walls)
+  if (found && sameList(found.walls, walls) && sameList(found.openings, openings) && sameList(found.levels, doc.levels) && sameList(found.roofs, roofs)) return found
+  const fresh: Reading = { walls, openings, levels: [...doc.levels], roofs, standing: new WeakMap() }
+  byWalls.set(doc.walls, fresh)
+  return fresh
+}
 
 /**
  * Where `opening` stands (SPEC v44 F1). `doc` gives the walls and levels (and roofs, for raised tops); the opening
  * need not be one of its openings (a ghost, a resize preview).
  */
 export function standingOf(doc: HouseDoc, opening: Opening): Standing {
-  const byLevels = standingCache.get(doc.walls) ?? new WeakMap<object, WeakMap<Opening, Standing>>()
-  standingCache.set(doc.walls, byLevels)
-  // Roofs shape a raised wall's top, so they key the cache with the levels.
-  const levelsKey = doc.levels
-  const byOpening = byLevels.get(levelsKey) ?? new WeakMap<Opening, Standing>()
-  byLevels.set(levelsKey, byOpening)
-  const cached = byOpening.get(opening)
-  if (cached && cachedRoofs.get(cached) === doc.roofs) return cached
-  const standing = computeStanding(doc, opening)
-  cachedRoofs.set(standing, doc.roofs)
-  byOpening.set(opening, standing)
-  return standing
+  const { standing } = readingOf(doc)
+  const cached = standing.get(opening)
+  if (cached) return cached
+  const found = computeStanding(doc, opening)
+  standing.set(opening, found)
+  return found
 }
-const cachedRoofs = new WeakMap<Standing, unknown>()
 
 function computeStanding(doc: HouseDoc, opening: Opening): Standing {
   const wall = doc.walls[opening.wallId]
@@ -286,8 +273,9 @@ function computeStanding(doc: HouseDoc, opening: Opening): Standing {
   const end = opening.offset + opening.width / 2
   const length = arcLength(wall)
   const own: Segment = { wall, from: 0, to: length, reversed: false }
-  // Only a rectangle carries on past its own wall (SPEC v44 rule 3b): anything else stands on its wall alone.
-  const { segments, stops } = crosses(opening) ? runFrom(doc.walls, own, start, end) : { segments: [own], stops: [start < -EPS ? 'free' : null, end > length + EPS ? 'free' : null] as [Stop | null, Stop | null] }
+  // Only a rectangle carries on past its own wall (SPEC v44 rule 3b): anything else stands on its wall alone. The run
+  // is followed past the span by the end margin too, so a span ending on a joint it could cross is not near an end.
+  const { segments, stops } = crosses(opening) ? runFrom(doc, own, start - OPENING_END_MARGIN, end + OPENING_END_MARGIN) : { segments: [own], stops: [start < -EPS ? 'free' : null, end > length + EPS ? 'free' : null] as [Stop | null, Stop | null] }
   const runStart = segments[0].from
   const runEnd = segments.at(-1)!.to
   const inside: [number, number] = [start - runStart, runEnd - end]
@@ -311,7 +299,8 @@ function computeStanding(doc: HouseDoc, opening: Opening): Standing {
   // The top on a storey: the lowest any of its walls under the span allows, from the opening's own wall's bottom.
   const topOver = (list: readonly Carrier[]) =>
     Math.min(...list.map((c) => worldBottom(doc, c.wall) + openingTopOver(doc, c.wall, c.from, c.to) - ownBottom))
-  let topLimit = carriers.length ? topOver(carriers) : 0
+  // A span wholly off its wall (only an old save could leave one) is read against its wall, as before v44.
+  let topLimit = carriers.length ? topOver(carriers) : openingTopOver(doc, wall, start, end) + 0
   let inFloor = false
   const sillWorld = ownBottom + opening.sill
   const headWorld = sillWorld + opening.height
@@ -326,7 +315,7 @@ function computeStanding(doc: HouseDoc, opening: Opening): Standing {
     const levelIndex = doc.levels.findIndex((level) => level.id === below[0].wall.levelId)
     const next = doc.levels[levelIndex + 1]
     if (!next) break
-    const above = runAbove(doc, below, start, end, next.id)
+    const above = runAbove(doc, below, start, end, next.id, lowerTop)
     if (!above) break
     // Neither end may stop inside the floor between the two.
     const band = (h: number) => h > lowerTop + EPS && h < lowerTop + SLAB_THICKNESS + SAME
@@ -337,8 +326,24 @@ function computeStanding(doc: HouseDoc, opening: Opening): Standing {
     topLimit = topOver(carriers.filter((c) => c.storey === storey))
     below = above.segments
   }
-  if (sillWorld >= Math.max(...carriers.filter((c) => c.storey === 0).map((c) => worldTop(doc, c.wall)), -Infinity) - EPS && storey > 0) inFloor = true
+  // It belongs to the storey its sill stands on: a sill at or above that storey's top has nothing of it there.
+  const ownTop = Math.min(...carriers.filter((c) => c.storey === 0).map((c) => worldTop(doc, c.wall)))
+  if (storey > 0 && sillWorld >= ownTop - EPS) inFloor = true
   return { carriers, runs, past, inside, topLimit: Math.round(topLimit * 1e6) / 1e6, inFloor }
+}
+
+/**
+ * The opening anchored again (SPEC v44 rule 5): on the wall of its run under its centre, its offset, flip and depth
+ * side read on that wall; on a joint, the earlier wall. One whose centre is on its own wall keeps it, as it is (an old
+ * save never moves); so does one with no run under its centre.
+ */
+export function anchored(doc: HouseDoc, opening: Opening): Opening {
+  const wall = doc.walls[opening.wallId]
+  if (!wall || (opening.offset >= -SAME && opening.offset <= arcLength(wall) + SAME)) return opening
+  const [run] = standingOf(doc, opening).runs
+  const under = run.find((seg) => opening.offset >= seg.from - EPS && opening.offset <= seg.to + EPS)
+  if (!under) return opening
+  return holeOn(opening, under, opening.offset, opening.sill)
 }
 
 /** The direction a run's end faces out of it, and its wall end: for corner ends at either end of a span. */
@@ -350,48 +355,33 @@ export function runEnds(segments: readonly Segment[]): [WallEnd, WallEnd] {
   ]
 }
 
-const carriersCache = new WeakMap<Record<Id, Opening>, WeakMap<Record<Id, Wall>, WeakMap<object, Map<Id, Carrier[]>>>>()
-
 /**
  * Every wall's carriers (SPEC v44 F2): the part of every opening it carries, in its own frame. An opening standing on
  * one wall alone is that wall's hole as it is, so walls cut as before.
  */
 export function carriersOn(doc: HouseDoc): Map<Id, Carrier[]> {
-  const byWalls = carriersCache.get(doc.openings) ?? new WeakMap<Record<Id, Wall>, WeakMap<object, Map<Id, Carrier[]>>>()
-  carriersCache.set(doc.openings, byWalls)
-  const byLevels = byWalls.get(doc.walls) ?? new WeakMap<object, Map<Id, Carrier[]>>()
-  byWalls.set(doc.walls, byLevels)
-  const cached = byLevels.get(doc.levels)
-  if (cached) return cached
+  const reading = readingOf(doc)
+  if (reading.carriers) return reading.carriers
   const found = new Map<Id, Carrier[]>()
-  for (const opening of Object.values(doc.openings)) {
+  for (const opening of reading.openings) {
     for (const carrier of standingOf(doc, opening).carriers) found.set(carrier.wall.id, [...(found.get(carrier.wall.id) ?? []), carrier])
   }
-  byLevels.set(doc.levels, found)
+  reading.carriers = found
   return found
 }
 
-const holesCache = new WeakMap<Map<Id, Carrier[]>, Map<Id, Opening[]>>()
-const ownCache = new WeakMap<Map<Id, Carrier[]>, Map<Id, Opening[]>>()
-
 /** Every wall's holes: the openings it cuts, each in its own frame (SPEC v44 F2). */
 export function holesOn(doc: HouseDoc): Map<Id, Opening[]> {
-  const carriers = carriersOn(doc)
-  const cached = holesCache.get(carriers)
-  if (cached) return cached
-  const holes = new Map([...carriers].map(([id, list]) => [id, list.map((c) => c.hole)]))
-  holesCache.set(carriers, holes)
-  return holes
+  const reading = readingOf(doc)
+  reading.holes ??= new Map([...carriersOn(doc)].map(([id, list]) => [id, list.map((c) => c.hole)]))
+  return reading.holes
 }
 
 /** Every wall's holes of openings of its own storey: what can be a doorway there (SPEC v44 rule 7, the walker). */
 export function ownStoreyHolesOn(doc: HouseDoc): Map<Id, Opening[]> {
-  const carriers = carriersOn(doc)
-  const cached = ownCache.get(carriers)
-  if (cached) return cached
-  const holes = new Map([...carriers].map(([id, list]) => [id, list.filter((c) => c.storey === 0).map((c) => c.hole)]))
-  ownCache.set(carriers, holes)
-  return holes
+  const reading = readingOf(doc)
+  reading.own ??= new Map([...carriersOn(doc)].map(([id, list]) => [id, list.filter((c) => c.storey === 0).map((c) => c.hole)]))
+  return reading.own
 }
 
 /** A wall's holes, never undefined. */

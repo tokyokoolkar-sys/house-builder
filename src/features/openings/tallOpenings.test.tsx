@@ -12,7 +12,7 @@ import { bendWall, insertWalls, type InsertResult } from '../walls/graph'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { releaseOffset } from './drag'
 import { editOpening, editPlacingSpec, placedOf, resizeOpening } from './edit'
-import { overLimitText } from './limit'
+import { overLimitText } from './stand'
 import { OpeningMeshes } from './OpeningMeshes'
 import { placeOpeningAt } from './placeOpening'
 import { hiddenByCut } from './placement'
@@ -115,11 +115,12 @@ describe('an opening a lowered wall has left behind', () => {
   /** The ground's walls come down to 2.7 m under the flush window (an edit that bypasses the level card's refusal). */
   const buildOver = () => act(async () => useHouse.getState().commit('Lower walls', (draft) => void (draft.levels[0].height = 2.7)))
 
-  it('is not refused, and is red only while selected', async () => {
+  // v44 (SPEC v44 rule 4): red whether selected or not.
+  it('is not refused, and is red, selected or not', async () => {
     await draw()
     await buildOver()
     expect(opening()).toMatchObject({ sill: 1.2, height: 1.8 })
-    expect(colours().has(red)).toBe(false)
+    expect(colours()).toEqual(new Set([red]))
     await select()
     expect(colours()).toEqual(new Set([red]))
     expect(warning()).toBe('Too tall here: lower it to 2.7 m')

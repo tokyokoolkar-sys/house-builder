@@ -23,7 +23,7 @@ import { cornerCuts, type CornerCut } from './corner'
 import { useOpeningGhost } from './ghostStore'
 import { useResizePreview } from './resizeStore'
 import { isDragging, releaseOffset } from './drag'
-import { overLimit } from './limit'
+import { standingProblems } from './stand'
 import { centreHeight, FILL_LABELS, hiddenByCut, offsetUnderRay } from './placement'
 import {
   hoverOpeningAt,
@@ -193,11 +193,11 @@ interface OpeningMeshProps {
   wall: Wall
   tool: ToolId
   selected: boolean
-  /** v16: where it meets its twin, as one half of a corner window */
-  corner?: CornerCut
+  /** v16: where it meets its twin, as one half of a corner window; v44: at one end or both */
+  corners?: readonly CornerCut[]
 }
 
-function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps) {
+function OpeningMesh({ opening, wall, tool, selected, corners }: OpeningMeshProps) {
   const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
   const cutHeight = useWallCutHeight(wallId)
@@ -212,10 +212,10 @@ function OpeningMesh({ opening, wall, tool, selected, corner }: OpeningMeshProps
   const site = useMemo(() => openingSite(wall, opening), [wall, opening])
   // v34: the glass unit drawn; an opening bent along a curve keeps its glass sweep's own thickness (SPEC v34 rule 1).
   const unit = bent ? undefined : opening.unit
-  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site, corner, unit)), [bent, opening, flip, site, corner, unit])
+  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site, corners, unit)), [bent, opening, flip, site, corners, unit])
   const bentParts = useMemo(() => (bent ? bentOpeningParts(wall, opening, offset, site, flip) : []), [bent, wall, opening, offset, site, flip])
-  // Asked only of the selected one: a later change to the house may have left it too high.
-  const tooHigh = useHouse((s) => selected && !inert && overLimit(s.doc, opening) !== null)
+  // v44 (SPEC v44 rule 4): red whether selected or not when a later change left it where it may not stand.
+  const tooHigh = useHouse((s) => !inert && standingProblems(s.doc).has(opening.id))
   const look: Look = tooHigh ? 'invalid' : 'plain'
   // v21: the look drawn, Classic or New (Plan and Elevation are Classic).
   const drawn = useLook()
@@ -344,7 +344,7 @@ export function OpeningMeshes() {
         wall={wall}
         tool={tool}
         selected={selection?.kind === 'opening' && selection.id === opening.id}
-        corner={corners.get(opening.id)}
+        corners={corners.get(opening.id)}
       />
     )
   })

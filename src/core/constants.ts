@@ -219,14 +219,17 @@ export const ARCH_RISE_MIN = 0.05
 /** v16: a round opening's diameter, metres */
 export const ROUND_MIN = 0.2
 export const ROUND_MAX = 3
-/** v16: a corner window's inside angle between its two walls, degrees; outside this range no corner counts */
-export const CORNER_ANGLE_MIN = 60
-export const CORNER_ANGLE_MAX = 150
 /**
  * v44 (SPEC v44 "carry on"): two walls meeting end to end whose directions agree within this many degrees carry on, so an
  * opening may run on across their joint; a sharper meeting is a corner
  */
 export const CARRY_ON_TURN = 1
+/**
+ * v16: a corner window's inside angle between its two walls, degrees; outside this range no corner counts. v44 (SPEC v44
+ * F6): up to just under straight, the maximum itself left out (there the walls carry on).
+ */
+export const CORNER_ANGLE_MIN = 60
+export const CORNER_ANGLE_MAX = 180 - CARRY_ON_TURN
 /** v44 (SPEC v44 rule 14): how near a corner end a span's end snaps onto it, metres */
 export const CORNER_SNAP = 0.2
 /** v16: the facade layer's kinds, and its limits in metres (spacing's least is size + overSize) */

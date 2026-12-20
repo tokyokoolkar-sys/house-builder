@@ -5,9 +5,10 @@ import type { HouseDoc, Id, Opening, Side, Vec2, Wall } from '../../core/types'
 import { arcLength, leftNormalAt, tangentAt } from '../walls/arc'
 import type { OpenEnd } from '../walls/footprint'
 import { frameCentre, frameDepth } from './openingModel'
-import { cornerEndAt, endOfSpan, endsAtCorners, intoWall, SAME, SLACK, type EndIndex } from './cornerEnd'
+import { cornerEndAt, endsAtCorners, intoWall, SAME, SLACK, spanEndsAt, type EndIndex } from './cornerEnd'
+import { holesOn } from './runs'
 
-export { cornerEndAt, cornerEnds, endOfSpan, endsAtCorners, heldToEnds, intoWall, pullBackFromPlainEnds, type CornerEnd, type EndIndex } from './cornerEnd'
+export { cornerEndAt, cornerEnds, endsAtCorners, heldToEnds, intoWall, pullBackFromPlainEnds, spanEndsAt, type CornerEnd, type EndIndex } from './cornerEnd'
 
 /** Two openings that form a corner window at one corner end. */
 export interface CornerPair {
@@ -17,6 +18,10 @@ export interface CornerPair {
 }
 
 export interface CornerMember {
+  /**
+   * v44: the opening as this wall cuts it (its hole, SPEC v44 F2: offset, depth and sill on this wall), with the stored
+   * opening's id. On its own wall alone it is the stored opening.
+   */
   opening: Opening
   wall: Wall
   end: EndIndex
@@ -37,10 +42,16 @@ export function innerSide(wall: Wall, end: EndIndex, other: Vec2): Side {
   return n.x * other.x + n.z * other.z > 0 ? 'left' : 'right'
 }
 
-/** Every corner window in the house (SPEC v16 rule 9), found from the geometry. */
+const pairsCache = new WeakMap<Map<Id, Opening[]>, CornerPair[]>()
+
+/**
+ * Every corner window in the house (SPEC v16 rule 9), found from the geometry. v44 (SPEC v44 F6): from every wall's
+ * holes, so an opening that runs on along its wall pairs at the end of its run; and at both ends of a span.
+ */
 export function cornerPairs(doc: HouseDoc): CornerPair[] {
-  const byWall = new Map<Id, Opening[]>()
-  for (const opening of Object.values(doc.openings)) byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
+  const byWall = holesOn(doc)
+  const cached = pairsCache.get(byWall)
+  if (cached) return cached
   const pairs: CornerPair[] = []
   for (const wall of Object.values(doc.walls)) {
     for (const end of [0, 1] as const) {
@@ -48,10 +59,10 @@ export function cornerPairs(doc: HouseDoc): CornerPair[] {
       // Each corner once: from the wall with the smaller id.
       if (!corner || corner.other.wallId < wall.id) continue
       const other = doc.walls[corner.other.wallId]
-      const at = (w: Wall, e: EndIndex) => (byWall.get(w.id) ?? []).filter((o) => endOfSpan(w, o) === e && endsAtCorners(o))
+      const at = (w: Wall, e: EndIndex) => (byWall.get(w.id) ?? []).filter((o) => spanEndsAt(w, o, e) && endsAtCorners(o))
       for (const first of at(wall, end)) {
         for (const second of at(other, corner.other.end)) {
-          if (first.fill !== second.fill) continue
+          if (first.id === second.id || first.fill !== second.fill) continue
           const [s1, s2] = [worldSill(doc, wall, first.sill), worldSill(doc, other, second.sill)]
           if (Math.abs(s1 - s2) > SAME + SLACK || Math.abs(s1 + first.height - (s2 + second.height)) > SAME + SLACK) continue
           const sides = [
@@ -70,7 +81,37 @@ export function cornerPairs(doc: HouseDoc): CornerPair[] {
       }
     }
   }
+  pairsCache.set(byWall, pairs)
   return pairs
+}
+
+/**
+ * v44 (SPEC v44 F6): every opening joined to this one through corner windows, round a room, this one first; just this
+ * one when it is in no pair.
+ */
+export function chainOf(doc: HouseDoc, id: Id): Id[] {
+  const pairs = cornerPairs(doc)
+  const chain = [id]
+  for (let i = 0; i < chain.length; i++) {
+    for (const { members } of pairs) {
+      const ids = members.map((m) => m.opening.id)
+      if (ids.includes(chain[i])) for (const other of ids) if (!chain.includes(other)) chain.push(other)
+    }
+  }
+  return chain
+}
+
+/**
+ * v44: the frame depth a chain of corner windows fits its glass units to: the smallest of its openings' (SPEC v34
+ * rules 4, 10, carried round the chain so every mitre meets the same layers).
+ */
+export function chainFitDepth(doc: HouseDoc, id: Id): number | null {
+  const depths = chainOf(doc, id).flatMap((each) => {
+    const opening = doc.openings[each]
+    const wall = opening && doc.walls[opening.wallId]
+    return wall ? [frameDepth(wall, opening)] : []
+  })
+  return depths.length ? Math.min(...depths) : null
 }
 
 /** The pair an opening is in, and its twin there; null when it is in none. */
@@ -134,13 +175,24 @@ export function cornerCut(own: CornerMember, twin: CornerMember, point: Vec2): C
   return { at: own.end === 1 ? 1 : -1, x: m.x, z: m.z, slope: d.x / d.z, fitDepth: pairFitDepth(own, twin) }
 }
 
-/** The corner cut of each paired opening, by id. */
-export function cornerCuts(doc: HouseDoc): Map<Id, CornerCut> {
-  const cuts = new Map<Id, CornerCut>()
+/**
+ * The corner cuts of each paired opening, by id: one at each end that is a corner window's (v44: both ends may be).
+ * v44: fitted to its chain's depth, so a room wrapped in windows meets the same layers at every mitre.
+ */
+export function cornerCuts(doc: HouseDoc): Map<Id, CornerCut[]> {
+  const cuts = new Map<Id, CornerCut[]>()
+  const add = (own: CornerMember, twin: CornerMember, point: Vec2) => {
+    const cut = cornerCut(own, twin, point)
+    const fit = chainFitDepth(doc, own.opening.id)
+    if (fit !== null) cut.fitDepth = Math.min(cut.fitDepth ?? fit, fit)
+    // One cut per end of the opening (a through-floor pair meets on both storeys, at the same place).
+    const list = cuts.get(own.opening.id) ?? []
+    if (!list.some((c) => c.at === cut.at)) cuts.set(own.opening.id, [...list, cut])
+  }
   for (const pair of cornerPairs(doc)) {
     const [p, q] = pair.members
-    cuts.set(p.opening.id, cornerCut(p, q, pair.point))
-    cuts.set(q.opening.id, cornerCut(q, p, pair.point))
+    add(p, q, pair.point)
+    add(q, p, pair.point)
   }
   return cuts
 }

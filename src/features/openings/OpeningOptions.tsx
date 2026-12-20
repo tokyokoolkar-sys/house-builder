@@ -9,13 +9,13 @@ import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { opposite, outsideSide } from '../walls/thickness'
 import { cornerButtonEnd } from './cornerWindow'
-import { pairFitDepth, pairOf } from './corner'
+import { chainFitDepth } from './corner'
 import { arcOf, bendsWithWall } from '../walls'
 import { glassOfItem } from '../glass/glassModel'
 import { GlassControls } from '../glass/GlassControls'
 import { editOpening, editOpeningGlass, editOpeningGlazing, editPlacingSpec, makeCornerWindow, placedOf, setOpeningDepth } from './edit'
 import { holdGlass } from './heldGlass'
-import { overLimitText } from './limit'
+import { standingProblem } from './stand'
 import { SpecControls } from './SpecControls'
 import { GlassUnitControls } from './GlassUnitControls'
 import { frameDepth } from './openingModel'
@@ -64,7 +64,8 @@ function DepthGroup({ opening, outside }: { opening: Opening; outside: Side | nu
 export function SelectedOpeningOptions() {
   const id = useUI((s) => (s.selection?.kind === 'opening' ? s.selection.id : null))
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
-  const warning = useHouse((s) => (opening ? overLimitText(s.doc, opening) : null))
+  // v44 (SPEC v44 rule 4): why a later change left it where it may not stand, too tall included.
+  const warning = useHouse((s) => (opening ? standingProblem(s.doc, opening) : null))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const outside = useHouse((s) => (wall ? outsideSide(s.doc, wall) : null))
   // v16: rect glass or a bare hole next to a corner end can become a corner window (SPEC v16 rule 11).
@@ -72,8 +73,8 @@ export function SelectedOpeningOptions() {
   // v34: the depth the glass unit is fitted to: its frame's, or a corner window's shallower half (SPEC v34 rules 4, 10).
   const fitDepth = useHouse((s) => {
     if (!opening || !wall || opening.fill !== 'glass') return null
-    const paired = pairOf(s.doc, opening.id)
-    return paired ? pairFitDepth(paired.own, paired.twin) : frameDepth(wall, opening)
+    // v44: a chain round a room fits every unit to its shallowest frame (SPEC v44 F6).
+    return chainFitDepth(s.doc, opening.id) ?? frameDepth(wall, opening)
   })
   if (!opening) return null
   // v34 (SPEC v34 rule 1): an opening bent along a curved wall draws no unit, so its card has no Thickness.

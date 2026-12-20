@@ -9,7 +9,8 @@ import { eaveSupports } from '../../features/roofs/roofEdges'
 import { drawnStyle } from '../../features/roofs/roofGeometry'
 import { edgeOf, pointInPolygon, sampleOutline } from '../../features/roofs/outline'
 import { arcLength, closestAlong, pointAt, subBulge } from '../../features/walls/arc'
-import { BLOCKED, splitWall } from '../../features/walls/graph'
+import { splitWall } from '../../features/walls/graph'
+import { brokenText, newlyBroken } from '../../features/openings/stand'
 
 /** how far from an edge, in plan, a double-click still means that edge */
 const EDGE_REACH = 0.3
@@ -103,7 +104,10 @@ export function addWallPoint(wallId: Id, p: Vec2): void {
   if (snapped < WALL_STEP / 2 || snapped > length - WALL_STEP / 2) return
 
   const next: HouseDoc = { ...doc, walls: { ...doc.walls }, openings: { ...doc.openings }, shapes: { ...doc.shapes }, repeats: structuredClone(doc.repeats) }
-  if (!splitWall(next, wall, [pointAt(wall, snapped)])) return useUI.getState().toast(BLOCKED)
+  splitWall(next, wall, [pointAt(wall, snapped)])
+  // v44 (SPEC v44 F7): a plain split inside an opening is fine while it still stands (an arch does not cross a joint).
+  const broken = newlyBroken(doc, next)
+  if (broken) return useUI.getState().toast(brokenText(next, broken))
   commit('Add point', (draft) => {
     draft.walls = structuredClone(next.walls)
     draft.openings = structuredClone(next.openings)

@@ -11,6 +11,7 @@ import { lockedLot, objectCount, selectableIn } from './lockFlags'
 import { dropMissingMembers } from '../features/repeat/members'
 import { settleJoins } from '../features/shapes/join/joins'
 import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
+import { keepOpenings } from '../features/openings/stand'
 import { recordsOf } from './collections'
 import { useLastPointer } from './pointer'
 import { settleWraps } from '../features/facade/wrap/settle'
@@ -58,9 +59,11 @@ const stacks = (past: HistoryEntry[], future: HistoryEntry[]) => ({
 
 const exists = (doc: HouseDoc, { kind, id }: Selection) => Object.hasOwn(recordsOf(doc, kind), id)
 
-/** What goes with a deleted wall: its openings, and the shapes attached to it (SPEC v10 Q14). */
+/**
+ * What goes with a deleted wall: the shapes attached to it (SPEC v10 Q14). v44: its openings go with their last wall
+ * (keepOpenings, once every wall of the commit is gone).
+ */
 function dropWallDependents(draft: HouseDoc, wallId: Id): void {
-  for (const opening of Object.values(draft.openings)) if (opening.wallId === wallId) delete draft.openings[opening.id]
   for (const shape of Object.values(draft.shapes)) if (shape.attach?.wallId === wallId) delete draft.shapes[shape.id]
 }
 
@@ -99,6 +102,9 @@ export const useHouse = create<HouseState>()((set, get) => ({
     settleWraps(doc, draft)
     // v12: copies are shown, never stored.
     if (import.meta.env.DEV) assertNoVirtual(draft)
+    // v44: fresh records, so nothing read from the draft while it was being changed is read again for the new house
+    // (openings/runs.ts keeps its readings by record).
+    Object.assign(draft, { walls: { ...draft.walls }, openings: { ...draft.openings }, levels: [...draft.levels], roofs: { ...draft.roofs } })
     // A change that changes nothing (a shape turned that its wall holds, say) is no undo step.
     if (JSON.stringify(draft) === JSON.stringify(doc)) return
     const entry = { label, doc: structuredClone(doc) }
@@ -145,6 +151,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     get().commit('Delete wall', (draft) => {
       delete draft.walls[id]
       dropWallDependents(draft, id)
+      keepOpenings(before, draft)
       dropMissingMembers(draft)
       // v16: a corner end the wall took with it lets go of the windows that ended there.
       pullBackFromPlainEnds(draft, before)
@@ -223,6 +230,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
       if (gone.length > 0) {
         get().commit(`Delete ${gone.length} objects`, (draft) => {
           for (const one of gone) dropObject(draft, one)
+          keepOpenings(doc, draft)
           dropMissingMembers(draft)
           pullBackFromPlainEnds(draft, doc)
           // v16 rule 18: a join left with one member lets go of it in the same step.
@@ -237,8 +245,10 @@ export const useHouse = create<HouseState>()((set, get) => ({
     if (exists(get().doc, selection)) {
       if (kind === 'wall') get().deleteWall(id)
       else {
+        const before = get().doc
         get().commit(`Delete ${kind}`, (draft) => {
           dropObject(draft, selection)
+          keepOpenings(before, draft)
           dropMissingMembers(draft)
           settleJoins(draft)
         })

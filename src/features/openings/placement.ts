@@ -5,7 +5,6 @@ import {
   DOOR_MAX_HEIGHT,
   DOOR_MIN_HEIGHT,
   GROUND_LEVEL_ID,
-  OPENING_END_MARGIN,
   OPENING_MIN_SIZE,
   OPENING_SNAP_STEP,
   ROUND_MAX,
@@ -15,16 +14,13 @@ import { levelHeight } from '../../core/levels'
 import type { HouseDoc, Id, Opening, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { openingShape } from '../../core/openingShape'
-import { cornerEndAt, endsAtCorners } from './corner'
 import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
-import { openingTopOver, shownMetres } from './limit'
+import { shownMetres } from './limit'
+import { placeProblem, topLimitOf } from './stand'
 import { frameDepth } from './openingModel'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
-
-/** v16: how far an opening may stand past a corner end and still end there (SPEC v16 rule 9: 1 mm) */
-const CORNER_SLACK = 0.001
 
 /** v16: the toast when a door fill turns a round opening into a rectangle, or a door is asked to be round */
 export const DOORS_ARE_RECT_OR_ARCH = 'Doors are rect or arch'
@@ -100,32 +96,11 @@ export function sizeProblem(spec: OpeningSpec, topLimit: number, keptTop = 0): s
   return null
 }
 
-/** Why this wall cannot take a hole this wide at this offset, or null when it can. */
-function spanProblem(doc: HouseDoc, wallId: Id, spec: Pick<OpeningSpec, 'width' | 'fill' | 'shape'>, offset: number, ignoreId?: Id): string | null {
-  const wall = doc.walls[wallId]
-  if (!wall) return 'No wall there'
-  const span = spanOf(spec.width, offset)
-  const length = wallLength(wall)
-  // v16: rect glass or a bare hole may run right up to a corner end (SPEC v16 rule 11), to the millimetre.
-  const margin = (end: 0 | 1) => (endsAtCorners(spec) && cornerEndAt(doc, wallId, end) ? -CORNER_SLACK : OPENING_END_MARGIN)
-  if (span.start < margin(0) - EPSILON || span.end > length - margin(1) + EPSILON) {
-    return 'Too close to the wall end'
-  }
-  // v16: every fill bends with a curve (SPEC v16 rule 7), so no curve is too tight for an opening.
-
-  // Touching spans are fine.
-  for (const other of Object.values(doc.openings)) {
-    if (other.wallId !== wallId || other.id === ignoreId) continue
-    const taken = spanOf(other.width, other.offset)
-    if (span.start < taken.end - EPSILON && taken.start < span.end - EPSILON) return 'Overlaps another opening'
-  }
-  return null
-}
-
 /**
  * The one rule for placing, resizing, dragging and card edits: the toast text
  * saying why this opening may not stand here, or null when it may. ignoreId is
- * the opening being changed, which must not block itself.
+ * the opening being changed, which must not block itself. v44 (SPEC v44 rule 3): read along its run and up through
+ * floors, beside the other openings of every wall it crosses.
  */
 export function specProblem(
   doc: HouseDoc,
@@ -136,13 +111,18 @@ export function specProblem(
   /** a top that may stand even above the limit: an opening already past it may be edited without rising */
   keptTop = 0,
 ): string | null {
-  // The top limit is the wall's own top (limit.ts).
   const wall = doc.walls[wallId]
-  // Without a wall only the size rules matter here; spanProblem says the wall is gone.
-  // v15: an "up to roof" wall's top is the roof's underside over the opening's width (SPEC v15 rule 18).
-  const { start, end } = spanOf(spec.width, offset)
-  const topLimit = wall ? openingTopOver(doc, wall, start, end) : levelHeight(doc, GROUND_LEVEL_ID)
-  return sizeProblem(spec, topLimit, keptTop) ?? spanProblem(doc, wallId, spec, offset, ignoreId)
+  // Without a wall only the size rules matter here, then the wall is gone.
+  if (!wall) return sizeProblem(spec, levelHeight(doc, GROUND_LEVEL_ID), keptTop) ?? 'No wall there'
+  const asked = askedOpening(doc, wallId, spec, offset, ignoreId)
+  return sizeProblem(spec, topLimitOf(doc, asked), keptTop) ?? placeProblem(doc, asked, ignoreId)
+}
+
+/** The opening a placement, drag or edit asks for: the one being changed (its look kept) with this spec and place. */
+export function askedOpening(doc: HouseDoc, wallId: Id, spec: OpeningSpec, offset: number, ignoreId?: Id): Opening {
+  const own = ignoreId ? doc.openings[ignoreId] : undefined
+  const base = own ?? { id: '', flip: false, frame: { kind: 'painted', color: '#ffffff' }, leaf: { kind: 'wood', color: '#b98a5e' } }
+  return { ...base, ...spec, id: own?.id ?? '', wallId, offset } as Opening
 }
 
 /**

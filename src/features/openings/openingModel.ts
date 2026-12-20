@@ -147,7 +147,7 @@ export const DEFAULT_SITE: OpeningSite = {
  * across the wall they stand (openingSite); left out, a frame centred in a 15 cm wall. v34: the glass is drawn as the
  * unit's panes, with spacers between them on rectangles and corner windows (SPEC v34 rules 3-6); left out, Thin.
  */
-export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite = DEFAULT_SITE, corner?: CornerCut, unit?: GlassUnit): OpeningPart[] {
+export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite = DEFAULT_SITE, corners: readonly CornerCut[] = [], unit?: GlassUnit): OpeningPart[] {
   const { width: w, height: h, fill, style } = spec
   const panes = panesShown(spec)
   const parts: OpeningPart[] = []
@@ -155,12 +155,13 @@ export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite
   if (fill === 'none') return parts
   // v34: the unit as it fits this frame (SPEC v34 rule 4); a corner window's halves both fit the shallower of their two
   // frames, so their layers are the same where they meet (rule 10).
-  const fitDepth = corner?.fitDepth !== undefined && fill === 'glass' ? Math.min(site.frameDepth, corner.fitDepth) : site.frameDepth
+  const fits = corners.flatMap((cut) => (cut.fitDepth === undefined ? [] : [cut.fitDepth]))
+  const fitDepth = fits.length && fill === 'glass' ? Math.min(site.frameDepth, ...fits) : site.frameDepth
   const drawn = drawnUnit(unit, fitDepth)
   const kind = unit?.kind ?? 'thin'
   if (openingShape(spec) !== 'rect') return shapedParts(spec, flip, site, drawn, kind)
-  // v16: one half of a corner window, mitred to its twin (SPEC v16 rule 10).
-  if (corner && fill === 'glass') return cornerParts(spec, site, corner, drawn, kind)
+  // v16: one half of a corner window, mitred to its twin (SPEC v16 rule 10); v44: at one end or at both.
+  if (corners.length && fill === 'glass') return cornerParts(spec, site, corners, drawn, kind)
   // Style is a matter of glass: a door keeps its own frame whatever the spec says.
   const modern = fill === 'glass' && style === 'modern'
   const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
@@ -435,8 +436,9 @@ function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite, drawn:
  * v16: a rect window that is one half of a corner window (SPEC v16 rule 10): no jamb at the corner; its head, bottom
  * rail, ledge, glass and crossbars run to the mitre plane (`cut`), where its twin's meet them; the bars across share
  * the glass as it now runs. v34: each pane and spacer of the unit is cut at the mitre at its own depth (SPEC v34 rule 10).
+ * v44 (SPEC v44 F6): a window joined at both ends has a mitre at each and no jamb at all.
  */
-function cornerParts(spec: OpeningSpec, site: OpeningSite, cut: CornerCut, drawn: DrawnUnit, kind: GlassUnitKind): OpeningPart[] {
+function cornerParts(spec: OpeningSpec, site: OpeningSite, cuts: readonly CornerCut[], drawn: DrawnUnit, kind: GlassUnitKind): OpeningPart[] {
   const { width: w, height: h, style } = spec
   const panes = panesShown(spec)
   const parts: OpeningPart[] = []
@@ -444,38 +446,47 @@ function cornerParts(spec: OpeningSpec, site: OpeningSite, cut: CornerCut, drawn
   const frameWidth = modern ? STEEL_FRAME_WIDTH : FRAME_WIDTH
   const depth = site.frameDepth
   const across = site.frameZ
-  const { at } = cut
+  // The cut at each end, -x then +x: null where that end has a jamb.
+  const ends = ([-1, 1] as const).map((at) => cuts.find((cut) => cut.at === at) ?? null)
   /** the mitre's x at a depth z across the wall */
-  const mitreAt = (z: number) => cut.x + cut.slope * (z - cut.z)
-  /** a member from `far` (on the side away from the corner) to the mitre, its corner end slanted along it */
+  const mitreAt = (cut: CornerCut, z: number) => cut.x + cut.slope * (z - cut.z)
+  /**
+   * a member between its ends at `far` (its x on a side with a jamb, + or -) and each mitre, the corner ends slanted
+   * along their mitres
+   */
   const run = (material: PartMaterial, far: number, y: number, tall: number, z: number, deep: number, castShadow = true, unit?: GlassUnitData) => {
-    const end = mitreAt(z)
-    const [x0, x1] = at === 1 ? [far, end] : [end, far]
-    const slant: OpeningPart['slant'] = at === 1 ? [0, cut.slope] : [cut.slope, 0]
+    const [x0, x1] = ends.map((cut, i) => (cut ? mitreAt(cut, z) : (i === 0 ? -1 : 1) * far))
+    const slant: OpeningPart['slant'] = [ends[0]?.slope ?? 0, ends[1]?.slope ?? 0]
     parts.push({ material, size: [x1 - x0, tall, deep], position: [(x0 + x1) / 2, y, z], castShadow, slant, ...(unit ? { unit } : {}) })
   }
-  const inner = -at * (w / 2 - frameWidth)
+  const inner = w / 2 - frameWidth
+  const plain = ([-1, 1] as const).filter((_, i) => !ends[i])
 
-  // The one jamb, at the far end.
-  parts.push({ material: 'frame', size: [frameWidth, h, depth], position: [-at * (w / 2 - frameWidth / 2), 0, across], castShadow: true })
+  // A jamb at each end that is no corner's.
+  for (const side of plain) parts.push({ material: 'frame', size: [frameWidth, h, depth], position: [side * (w / 2 - frameWidth / 2), 0, across], castShadow: true })
   run('frame', inner, h / 2 - frameWidth / 2, frameWidth, across, depth)
   run('frame', inner, -h / 2 + frameWidth / 2, frameWidth, across, depth)
-  if (!modern) run('frame', -at * (w / 2 + LEDGE_OVERHANG), -h / 2 - LEDGE_HEIGHT / 2, LEDGE_HEIGHT, site.ledge.z, site.ledge.depth)
+  if (!modern) run('frame', w / 2 + LEDGE_OVERHANG, -h / 2 - LEDGE_HEIGHT / 2, LEDGE_HEIGHT, site.ledge.z, site.ledge.depth)
   const innerH = h - 2 * frameWidth
   for (const pane of drawn.panes) run('glass', inner, 0, innerH, across + pane.z, pane.depth, false, paneUnit(kind, drawn, across, pane))
-  // The spacer in each gap: along the head and the bottom rail to the mitre, and up the far jamb between them.
+  // The spacer in each gap: along the head and the bottom rail to the mitres, and up each jamb between them.
   for (const gap of drawn.gaps) {
     const z = across + gap.z
     run('spacer', inner, innerH / 2 - SPACER_WIDTH / 2, SPACER_WIDTH, z, gap.depth, false)
     run('spacer', inner, -innerH / 2 + SPACER_WIDTH / 2, SPACER_WIDTH, z, gap.depth, false)
-    parts.push({ material: 'spacer', size: [SPACER_WIDTH, innerH - 2 * SPACER_WIDTH, gap.depth], position: [inner + (at * SPACER_WIDTH) / 2, 0, z], castShadow: false })
+    for (const side of plain) {
+      parts.push({ material: 'spacer', size: [SPACER_WIDTH, innerH - 2 * SPACER_WIDTH, gap.depth], position: [side * inner - (side * SPACER_WIDTH) / 2, 0, z], castShadow: false })
+    }
   }
   const barWidth = modern ? STEEL_BAR_WIDTH : MULLION_HEIGHT
   const barDepth = barDepthFor(drawn)
   for (let i = 1; i < panes.down; i++) run('frame', inner, -innerH / 2 + (innerH * i) / panes.down, barWidth, across, barDepth)
-  const innerW = Math.abs(mitreAt(across) - inner)
+  const [left, right] = ends.map((cut, i) => (cut ? mitreAt(cut, across) : (i === 0 ? -1 : 1) * inner))
+  // Counted from the jamb when there is one at +x only, as v16 laid them, so a one-corner window is drawn as before.
+  const fromRight = ends[0] !== null && ends[1] === null
   for (let i = 1; i < panes.across; i++) {
-    parts.push({ material: 'frame', size: [barWidth, innerH, barDepth], position: [inner + (at * innerW * i) / panes.across, 0, across], castShadow: true })
+    const x = fromRight ? right - ((right - left) * i) / panes.across : left + ((right - left) * i) / panes.across
+    parts.push({ material: 'frame', size: [barWidth, innerH, barDepth], position: [x, 0, across], castShadow: true })
   }
   return parts
 }

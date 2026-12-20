@@ -13,7 +13,7 @@ import { wallJoins } from '../walls/joins'
 import { moveJunction } from '../walls/junction'
 import { insertWalls } from '../walls/graph'
 import { OPENING_END_MARGIN } from '../../core/constants'
-import { cornerCuts, cornerPairs, endOfSpan, openCornerEnds } from './corner'
+import { cornerCuts, cornerPairs, openCornerEnds, spanEndsAt } from './corner'
 import { NO_CORNER_ROOM, cornerButtonEnd } from './cornerWindow'
 import { editOpening, makeCornerWindow, placedOf } from './edit'
 import { openingParts, openingSite } from './openingModel'
@@ -73,11 +73,16 @@ describe('cornerPairs', () => {
     expect(cornerPairs(doc)).toEqual([])
   })
 
-  it('finds none beside a curved wall', () => {
-    expect(cornerPairs(corner(90, { wall: { bulge: 0.5 } }))).toEqual([])
+  // v44 (SPEC v44 F6): curved walls join too, from 60° to just under straight.
+  it('finds one beside a curved wall', () => {
+    expect(cornerPairs(corner(90, { wall: { bulge: 0.5 } }))).toHaveLength(1)
   })
 
-  it.each([45, 160])('finds none at %d°', (angle) => {
+  it.each([160, 178.9])('finds one at %d°', (angle) => {
+    expect(cornerPairs(corner(angle))).toHaveLength(1)
+  })
+
+  it.each([45, 179])('finds none at %d°', (angle) => {
     expect(cornerPairs(corner(angle))).toEqual([])
   })
 
@@ -117,7 +122,7 @@ describe('dragging the corner', () => {
     const doc = (result as { doc: HouseDoc }).doc
     for (const id of ['x', 'y']) {
       const opening = doc.openings[id]
-      expect(endOfSpan(doc.walls[opening.wallId], opening)).not.toBeNull()
+      expect([0, 1].some((end) => spanEndsAt(doc.walls[opening.wallId], opening, end as 0 | 1))).toBe(true)
     }
     expect(cornerPairs(doc)).toHaveLength(1)
   })
@@ -172,8 +177,8 @@ describe('a corner window as drawn', () => {
       const edges = (['x', 'y'] as const).map((id) => {
         const opening = doc.openings[id]
         const w = doc.walls[opening.wallId]
-        const cut = cuts.get(id)!
-        const glass = openingParts(opening, false, openingSite(w, opening), cut).find((part) => part.material === 'glass')!
+        const [cut] = cuts.get(id)!
+        const glass = openingParts(opening, false, openingSite(w, opening), [cut]).find((part) => part.material === 'glass')!
         const t = tangentAt(w, opening.offset)
         const n = leftNormalAt(w, opening.offset)
         const centre = { x: w.a.x + t.x * opening.offset, z: w.a.z + t.z * opening.offset }
@@ -279,8 +284,8 @@ describe('resizing up to a corner end', () => {
 describe('the corner end', () => {
   it('is the 1 mm end of the span', () => {
     const doc = corner()
-    expect(endOfSpan(doc.walls.h, doc.openings.x)).toBe(1)
-    expect(endOfSpan(doc.walls.v, doc.openings.y)).toBe(0)
+    expect(spanEndsAt(doc.walls.h, doc.openings.x, 1)).toBe(true)
+    expect(spanEndsAt(doc.walls.v, doc.openings.y, 0)).toBe(true)
     expect(arcLength(doc.walls.v)).toBeCloseTo(4)
   })
 })
@@ -350,7 +355,7 @@ describe('a corner end that stops being one', () => {
     expect('doc' in result).toBe(true)
     const doc = (result as { doc: HouseDoc }).doc
     for (const o of Object.values(doc.openings)) {
-      expect(endOfSpan(doc.walls[o.wallId], o)).toBeNull()
+      expect(spanEndsAt(doc.walls[o.wallId], o, 0) || spanEndsAt(doc.walls[o.wallId], o, 1)).toBe(false)
       expect(specProblem(doc, o.wallId, o, o.offset, o.id)).toBeNull()
     }
   })
