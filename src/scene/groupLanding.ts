@@ -32,18 +32,23 @@ export function landedOutlines(doc: HouseDoc, floors: readonly FloorShape[], pla
   return out
 }
 
-/** per group on the move (its clip: one per gesture and house), how many of its moves in a row took longer than BLEND_LIVE_MS */
-const slowMoves = new WeakMap<Clip, number>()
+/** per group on the move (its clip), in the house it moves in: how many of its moves in a row took longer than BLEND_LIVE_MS */
+const slowMoves = new WeakMap<Clip, { doc: HouseDoc; slow: number }>()
 
 /**
  * landedOutlines for a group's ghost, latched as a drag is (rule 26): once working the landing out takes longer than
- * BLEND_LIVE_MS on SLOW_MOVES moves in a row, the ghost traces the floors' plain outlines until the house changes.
+ * BLEND_LIVE_MS on SLOW_MOVES moves in a row, the ghost traces the floors' plain outlines for the rest of the gesture
+ * (until its ghost goes, endLanding, or the house changes).
  */
 export function landedFor(clip: Clip, doc: HouseDoc, placement: Placement, levels: Record<Id, Id> | undefined, replaces: boolean): Map<Id, Vec2[]> {
-  const slow = slowMoves.get(clip) ?? 0
+  const known = slowMoves.get(clip)
+  const slow = known?.doc === doc ? known.slow : 0
   if (slow >= SLOW_MOVES || !clip.floors.some((f) => f.smoothBlend)) return new Map()
   const started = performance.now()
   const out = landedOutlines(doc, clip.floors, placement, levels, replaces)
-  slowMoves.set(clip, performance.now() - started > BLEND_LIVE_MS ? slow + 1 : 0)
+  slowMoves.set(clip, { doc, slow: performance.now() - started > BLEND_LIVE_MS ? slow + 1 : 0 })
   return out
 }
+
+/** The group's ghost went (the gesture ended or was given up): its next gesture rounds again. */
+export const endLanding = (clip: Clip): void => void slowMoves.delete(clip)

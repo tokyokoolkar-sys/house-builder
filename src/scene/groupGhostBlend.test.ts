@@ -6,7 +6,7 @@ import { DEFAULT_FINISH } from '../core/finishes'
 import type { FloorShape, Vec2 } from '../core/types'
 import { docWith } from '../features/walls/testDocs'
 import { extractGroup } from '../core/group'
-import { landedFor, landedOutlines } from './groupLanding'
+import { endLanding, landedFor, landedOutlines } from './groupLanding'
 
 const rect = (x0: number, z0: number, x1: number, z1: number): Vec2[] => [
   { x: x0, z: z0 },
@@ -83,7 +83,10 @@ describe("a blended floor's ghost (SPEC v46 rule 26)", () => {
     } finally {
       slow.mockRestore()
     }
-    // Another gesture (a new clip) rounds again.
+    // Another gesture (a new clip, the same clip in a changed house, or after its ghost went) rounds again.
     expect(landedFor(extractGroup(doc, [{ kind: 'floor', id: 'b' }]).clip, doc, by(0, 8), undefined, true).size).toBe(1)
+    expect(landedFor(clip, { ...doc }, by(0, 8), undefined, true).size).toBe(1)
+    endLanding(clip)
+    expect(landedFor(clip, doc, by(0, 8), undefined, true).size).toBe(1)
   })
 })
