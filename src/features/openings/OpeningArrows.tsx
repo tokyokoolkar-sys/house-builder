@@ -17,7 +17,7 @@ import { isDragging } from './drag'
 import { placedOf, placedProblem, resizeOpening } from './edit'
 import { useOpeningGhost } from './ghostStore'
 import { frameCentre, frameDepth } from './openingModel'
-import { hiddenByCut } from './placement'
+import { hiddenByCut, openingCut } from './placement'
 import { reachOf } from './stand'
 import { useResizePreview } from './resizeStore'
 
@@ -97,7 +97,8 @@ export function OpeningArrows() {
   const cutHeight = useWallCutHeight(opening?.wallId ?? '')
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
   const unhandled = useIsUnhandled('opening', opening)
-  if (!opening || !wall || !active || moving || unhandled || hiddenByCut(opening, cutHeight)) return null
+  const cut = useHouse((s) => (opening ? openingCut(s.doc, opening, cutHeight) : cutHeight))
+  if (!opening || !wall || !active || moving || unhandled || hiddenByCut(opening, cut)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Arrows key={opening.id} opening={opening} wall={wall} />
 }

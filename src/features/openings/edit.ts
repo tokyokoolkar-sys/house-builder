@@ -67,7 +67,9 @@ export function resizedOpening(doc: HouseDoc, opening: Opening, next: Placed): O
 function change(verb: 'Edit' | 'Resize', id: Id, next: Placed): void {
   const { doc, commit } = useHouse.getState()
   const opening = doc.openings[id]
-  if (!opening || samePlaced(placedOf(opening), next)) return
+  // v44: a corner snap may change the depth side alone, to join the window there.
+  const sameDepth = next.depth === undefined || next.depth === (opening?.depth ?? 'middle')
+  if (!opening || (samePlaced(placedOf(opening), next) && sameDepth)) return
   const problem = placedProblem(doc, id, next)
   if (problem) return useUI.getState().toast(problem)
   // v16: a corner window's sill and head are one: the twin takes the same world change (SPEC v16 rule 11). v44: every

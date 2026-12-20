@@ -78,3 +78,17 @@ describe('a window through a floor, when its wall moves', () => {
     expect(moveJunction(doc, 'ground', P(6, 0), P(4.5, 0))).toHaveProperty('doc')
   })
 })
+
+describe('a window through a floor, drawn', () => {
+  it('shows whole while its wall does, and is cut off with its wall by a cutaway', async () => {
+    const { hiddenByCut, openingCut } = await import('../openings/placement')
+    const doc = house()
+    const o = doc.openings.o
+    expect(hiddenByCut(o, openingCut(doc, o, WALL_HEIGHT))).toBe(false)
+    expect(hiddenByCut(o, openingCut(doc, o, 1.2))).toBe(true)
+    // One reaching past its wall's top with no wall above it to run onto (red) is cut off at that top, as before.
+    const low = house()
+    for (const id of ['us', 'ue', 'un', 'uw']) delete low.walls[id]
+    expect(openingCut(low, low.openings.o, WALL_HEIGHT)).toBe(WALL_HEIGHT)
+  })
+})

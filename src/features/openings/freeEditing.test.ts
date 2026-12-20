@@ -147,6 +147,20 @@ describe('an end near a corner (SPEC v44 E3)', () => {
     expect(o.sill).not.toBe(0.5)
   })
 
+  it('commits a side sized onto the corner it already reaches when the join changes only its depth side', () => {
+    const doc = room()
+    opening(doc, 't', 'e', 0.5, { width: 1 })
+    opening(doc, 'o', 's', 5.5, { width: 1, depth: 'left' })
+    expect(cornerPairs(doc)).toEqual([])
+    useHouse.getState().load(doc)
+    const placed = sizedAlong(doc, doc.openings.o, 'end', 5.9)
+    expect(placed).toMatchObject({ offset: 5.5, depth: 'middle' })
+    resizeOpening('o', placed)
+    const after = useHouse.getState().doc
+    expect(after.openings.o.depth).toBeUndefined()
+    expect(cornerPairs(after)).toHaveLength(1)
+  })
+
   it('wraps a room in windows by placing and sizing alone, every corner joined', () => {
     useHouse.getState().load(room())
     const choice = glass({ width: 1.2 })

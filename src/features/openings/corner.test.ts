@@ -92,9 +92,9 @@ describe('cornerPairs', () => {
   })
 
   it('finds none in the houses older than v16, so they draw as before', () => {
-    // The v16 reference house holds a corner window on purpose.
+    // The v16 and v44 reference houses hold corner windows on purpose.
     for (const [name, doc] of Object.entries(referenceHouses())) {
-      if (name === 'v16') continue
+      if (name === 'v16' || name === 'v44') continue
       expect(cornerPairs(doc)).toEqual([])
       expect(openCornerEnds(doc).size).toBe(0)
     }

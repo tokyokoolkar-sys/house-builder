@@ -27,6 +27,14 @@ describe('the fit check', () => {
     expect(report.nearMisses).toEqual([])
   })
 
+  it('finds no ledge where a window runs up out of the wall top, only beside it (v44 D4)', () => {
+    const floor = slab('floor:f', -1, 0, 5, 3, 3, 3.2)
+    expect(fitCheck([floor], [{ ...wall, open: [[0, 4]] }]).ledges).toEqual([])
+    // A window over the middle metre: the ledge stops a thickness short of it on each side, in two runs.
+    const split = fitCheck([floor], [{ ...wall, open: [[1.5, 2.5]] }]).ledges
+    expect(split.map((l) => [l.from, l.to].map((x) => Math.round(x * 10) / 10))).toEqual([[0.2, 1.3], [2.7, 3.8]])
+  })
+
   it('finds a ledge where a floor stops on the wall line, half the wall short', () => {
     const report = fitCheck([slab('floor:f', -1, 0, 5, 3, 3, 3.2)], [wall])
     expect(report.ledges).toHaveLength(1)

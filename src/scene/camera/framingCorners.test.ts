@@ -65,7 +65,8 @@ describe('houseBox frames a flat roof as drawn (v26)', () => {
   before.cottage[3] = 5.1
   before['optical-glass'][1] = -4.550000190734863
   before['optical-glass'][3] = 4.550000190734863
-  it.each(Object.keys(referenceHouses()))('%s frames as before', (name) => {
+  // The v44 house came after this change.
+  it.each(Object.keys(referenceHouses()).filter((name) => name !== 'v44'))('%s frames as before', (name) => {
     const box = houseBox(referenceHouses()[name])
     const got = [box.min.x, box.min.z, box.max.x, box.max.z, box.top]
     got.forEach((v, i) => expect(v).toBeCloseTo(before[name][i], 9))

@@ -35,7 +35,7 @@ describe('the optical-glass reference house', () => {
   const area = (room: Room) => roomArea(room, room.wallIds.map((id) => doc.walls[id]))
 
   it('comes last, so the older ids stay', () => {
-    expect(Object.keys(referenceHouses()).at(-1)).toBe('optical-glass')
+    expect(Object.keys(referenceHouses()).at(-2)).toBe('optical-glass')
   })
 
   it('is built the same every time, saves and reads back to the same text, and is the file in reference/ read back', () => {

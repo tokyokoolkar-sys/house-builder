@@ -26,7 +26,7 @@ import { useResizePreview } from './resizeStore'
 import { isDragging, releasePlace } from './drag'
 import { alongRunAt, alongUnderRay, runOf, snapAlongRun, wallAt } from './alongRun'
 import { standingProblems } from './stand'
-import { centreHeight, FILL_LABELS, hiddenByCut } from './placement'
+import { centreHeight, FILL_LABELS, hiddenByCut, openingCut } from './placement'
 import {
   hoverOpeningAt,
   openingBlocksPointer,
@@ -232,7 +232,9 @@ function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(w
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
   const resizing = useResizePreview((s) => s.preview?.id === id)
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
-  const hidden = dragging || resizing || hiddenByCut(opening, cutHeight)
+  // v44: one up through a floor shows whole while its wall does.
+  const cut = useHouse((s) => openingCut(s.doc, opening, cutHeight))
+  const hidden = dragging || resizing || hiddenByCut(opening, cut)
   // v14: hidden itself, or with its wall: nothing drawn. Its hole stays cut in the wall.
   const gone = useIsHidden('opening', opening)
 

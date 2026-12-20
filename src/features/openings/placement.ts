@@ -15,9 +15,10 @@ import type { HouseDoc, Id, Opening, OpeningFill, OpeningPreset, OpeningSpec, Ve
 import { distance } from '../../core/geometry'
 import { openingShape } from '../../core/openingShape'
 import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
-import { shownMetres } from './limit'
+import { openingTopFor, shownMetres } from './limit'
 import { placeProblem, topLimitOf } from './stand'
 import { frameDepth } from './openingModel'
+import { standingOf } from './runs'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
@@ -68,6 +69,16 @@ export function spanOf(width: number, offset: number): Span {
  */
 export function hiddenByCut({ sill, height }: Pick<OpeningSpec, 'sill' | 'height'>, cutHeight: number): boolean {
   return sill + height > cutHeight + 1e-6
+}
+
+/**
+ * v44 (SPEC v44 rule 3d): the height an opening is cut off at, for hiddenByCut: its wall's cut, or none for one that
+ * runs up through a floor while its wall is drawn whole (it reaches past its wall's top on purpose).
+ */
+export function openingCut(doc: HouseDoc, opening: Opening, cutHeight: number): number {
+  const wall = doc.walls[opening.wallId]
+  if (!wall || cutHeight < openingTopFor(doc, wall) - 1e-6) return cutHeight
+  return standingOf(doc, opening).carriers.some((c) => c.storey > 0) ? Infinity : cutHeight
 }
 
 /** Why a hole of this size cannot be cut in any wall, or null when it can. `topLimit` is the highest the hole's top may reach. */

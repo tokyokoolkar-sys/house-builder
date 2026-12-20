@@ -1,0 +1,1390 @@
+{
+  "version": 26,
+  "levels": [
+    {
+      "id": "ground",
+      "height": 3
+    },
+    {
+      "id": "l1",
+      "height": 3
+    }
+  ],
+  "walls": {
+    "wall-361": {
+      "id": "wall-361",
+      "levelId": "ground",
+      "a": {
+        "x": -10,
+        "z": -10
+      },
+      "b": {
+        "x": -6,
+        "z": -10
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-362": {
+      "id": "wall-362",
+      "levelId": "ground",
+      "a": {
+        "x": -6,
+        "z": -10
+      },
+      "b": {
+        "x": -6,
+        "z": -6
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-363": {
+      "id": "wall-363",
+      "levelId": "ground",
+      "a": {
+        "x": -6,
+        "z": -6
+      },
+      "b": {
+        "x": -10,
+        "z": -6
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-364": {
+      "id": "wall-364",
+      "levelId": "ground",
+      "a": {
+        "x": -10,
+        "z": -6
+      },
+      "b": {
+        "x": -10,
+        "z": -10
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-365": {
+      "id": "wall-365",
+      "levelId": "ground",
+      "a": {
+        "x": 3.5,
+        "z": -8
+      },
+      "b": {
+        "x": 3.1650635094610973,
+        "z": -6.75
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-366": {
+      "id": "wall-366",
+      "levelId": "ground",
+      "a": {
+        "x": 3.1650635094610973,
+        "z": -6.75
+      },
+      "b": {
+        "x": 2.25,
+        "z": -5.834936490538904
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-367": {
+      "id": "wall-367",
+      "levelId": "ground",
+      "a": {
+        "x": 2.25,
+        "z": -5.834936491
+      },
+      "b": {
+        "x": 1,
+        "z": -5.5
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-368": {
+      "id": "wall-368",
+      "levelId": "ground",
+      "a": {
+        "x": 1,
+        "z": -5.5
+      },
+      "b": {
+        "x": -0.25,
+        "z": -5.834936490538903
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-369": {
+      "id": "wall-369",
+      "levelId": "ground",
+      "a": {
+        "x": -0.25,
+        "z": -5.834936490538903
+      },
+      "b": {
+        "x": -1.1650635094610973,
+        "z": -6.75
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-370": {
+      "id": "wall-370",
+      "levelId": "ground",
+      "a": {
+        "x": -1.165063509,
+        "z": -6.75
+      },
+      "b": {
+        "x": -1.5,
+        "z": -8
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-371": {
+      "id": "wall-371",
+      "levelId": "ground",
+      "a": {
+        "x": -1.5,
+        "z": -8
+      },
+      "b": {
+        "x": -1.1650635094610973,
+        "z": -9.25
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-372": {
+      "id": "wall-372",
+      "levelId": "ground",
+      "a": {
+        "x": -1.1650635094610973,
+        "z": -9.25
+      },
+      "b": {
+        "x": -0.2500000000000018,
+        "z": -10.165063509461095
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-373": {
+      "id": "wall-373",
+      "levelId": "ground",
+      "a": {
+        "x": -0.25,
+        "z": -10.165063509
+      },
+      "b": {
+        "x": 1,
+        "z": -10.5
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-374": {
+      "id": "wall-374",
+      "levelId": "ground",
+      "a": {
+        "x": 1,
+        "z": -10.5
+      },
+      "b": {
+        "x": 2.25,
+        "z": -10.165063509461095
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-375": {
+      "id": "wall-375",
+      "levelId": "ground",
+      "a": {
+        "x": 2.25,
+        "z": -10.165063509461095
+      },
+      "b": {
+        "x": 3.1650635094610955,
+        "z": -9.250000000000002
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-376": {
+      "id": "wall-376",
+      "levelId": "ground",
+      "a": {
+        "x": 3.165063509,
+        "z": -9.25
+      },
+      "b": {
+        "x": 3.5,
+        "z": -8
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-377": {
+      "id": "wall-377",
+      "levelId": "ground",
+      "a": {
+        "x": -10,
+        "z": -1
+      },
+      "b": {
+        "x": -7,
+        "z": -1
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-378": {
+      "id": "wall-378",
+      "levelId": "ground",
+      "a": {
+        "x": -7,
+        "z": -1
+      },
+      "b": {
+        "x": -4,
+        "z": -1
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-379": {
+      "id": "wall-379",
+      "levelId": "ground",
+      "a": {
+        "x": -4,
+        "z": -1
+      },
+      "b": {
+        "x": -1,
+        "z": -1
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-380": {
+      "id": "wall-380",
+      "levelId": "ground",
+      "a": {
+        "x": 2,
+        "z": 0
+      },
+      "b": {
+        "x": 4,
+        "z": -2
+      },
+      "bulge": 0.585786437626905,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-381": {
+      "id": "wall-381",
+      "levelId": "ground",
+      "a": {
+        "x": 4,
+        "z": -2
+      },
+      "b": {
+        "x": 6,
+        "z": 0
+      },
+      "bulge": 0.585786437626905,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-382": {
+      "id": "wall-382",
+      "levelId": "ground",
+      "a": {
+        "x": -10,
+        "z": 5
+      },
+      "b": {
+        "x": -5,
+        "z": 5
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-383": {
+      "id": "wall-383",
+      "levelId": "ground",
+      "a": {
+        "x": -2,
+        "z": 4
+      },
+      "b": {
+        "x": 2,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-384": {
+      "id": "wall-384",
+      "levelId": "ground",
+      "a": {
+        "x": 2,
+        "z": 4
+      },
+      "b": {
+        "x": 2,
+        "z": 8
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-385": {
+      "id": "wall-385",
+      "levelId": "ground",
+      "a": {
+        "x": 2,
+        "z": 8
+      },
+      "b": {
+        "x": -2,
+        "z": 8
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-386": {
+      "id": "wall-386",
+      "levelId": "ground",
+      "a": {
+        "x": -2,
+        "z": 8
+      },
+      "b": {
+        "x": -2,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-387": {
+      "id": "wall-387",
+      "levelId": "l1",
+      "a": {
+        "x": -2,
+        "z": 4
+      },
+      "b": {
+        "x": 2,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-388": {
+      "id": "wall-388",
+      "levelId": "l1",
+      "a": {
+        "x": 2,
+        "z": 4
+      },
+      "b": {
+        "x": 2,
+        "z": 8
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-389": {
+      "id": "wall-389",
+      "levelId": "l1",
+      "a": {
+        "x": 2,
+        "z": 8
+      },
+      "b": {
+        "x": -2,
+        "z": 8
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-390": {
+      "id": "wall-390",
+      "levelId": "l1",
+      "a": {
+        "x": -2,
+        "z": 8
+      },
+      "b": {
+        "x": -2,
+        "z": 4
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-391": {
+      "id": "wall-391",
+      "levelId": "ground",
+      "a": {
+        "x": -10,
+        "z": 11
+      },
+      "b": {
+        "x": -7,
+        "z": 11
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-392": {
+      "id": "wall-392",
+      "levelId": "ground",
+      "a": {
+        "x": -7,
+        "z": 11
+      },
+      "b": {
+        "x": -4,
+        "z": 11
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    },
+    "wall-393": {
+      "id": "wall-393",
+      "levelId": "ground",
+      "a": {
+        "x": 4,
+        "z": 11
+      },
+      "b": {
+        "x": 7,
+        "z": 11
+      },
+      "bulge": 0,
+      "finish": {
+        "left": {
+          "kind": "plaster",
+          "color": "chalk"
+        },
+        "right": {
+          "kind": "plaster",
+          "color": "chalk"
+        }
+      }
+    }
+  },
+  "openings": {
+    "opening-335": {
+      "width": 4,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-335",
+      "wallId": "wall-361",
+      "offset": 2,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-336": {
+      "width": 4,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-336",
+      "wallId": "wall-362",
+      "offset": 2,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-337": {
+      "width": 4,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-337",
+      "wallId": "wall-363",
+      "offset": 2,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-338": {
+      "width": 4,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-338",
+      "wallId": "wall-364",
+      "offset": 2,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-339": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-339",
+      "wallId": "wall-365",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-340": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-340",
+      "wallId": "wall-366",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-341": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-341",
+      "wallId": "wall-367",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-342": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-342",
+      "wallId": "wall-368",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-343": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-343",
+      "wallId": "wall-369",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-344": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-344",
+      "wallId": "wall-370",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-345": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-345",
+      "wallId": "wall-371",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-346": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-346",
+      "wallId": "wall-372",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-347": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-347",
+      "wallId": "wall-373",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-348": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-348",
+      "wallId": "wall-374",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-349": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-349",
+      "wallId": "wall-375",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-350": {
+      "width": 1.2940952255126037,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-350",
+      "wallId": "wall-376",
+      "offset": 0.6470476127563018,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-351": {
+      "width": 5,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-351",
+      "wallId": "wall-378",
+      "offset": 1.5,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-352": {
+      "width": 2,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-352",
+      "wallId": "wall-380",
+      "offset": 3.141592653589794,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-353": {
+      "width": 1,
+      "height": 0.6,
+      "sill": 0.2,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-353",
+      "wallId": "wall-382",
+      "offset": 1.5,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-354": {
+      "width": 1,
+      "height": 0.8,
+      "sill": 1,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-354",
+      "wallId": "wall-382",
+      "offset": 1.5,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-355": {
+      "width": 1,
+      "height": 0.7,
+      "sill": 2,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-355",
+      "wallId": "wall-382",
+      "offset": 1.5,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-356": {
+      "width": 0.9,
+      "height": 2.1,
+      "sill": 0,
+      "fill": "door",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-356",
+      "wallId": "wall-382",
+      "offset": 3.5999999999999996,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-357": {
+      "width": 0.9,
+      "height": 0.5,
+      "sill": 2.3,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-357",
+      "wallId": "wall-382",
+      "offset": 3.5999999999999996,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-358": {
+      "width": 2,
+      "height": 3.4000000000000004,
+      "sill": 1,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-358",
+      "wallId": "wall-383",
+      "offset": 2,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-359": {
+      "width": 0.9,
+      "height": 2.1,
+      "sill": 0,
+      "fill": "door",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-359",
+      "wallId": "wall-391",
+      "offset": 3,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    },
+    "opening-360": {
+      "width": 1.2,
+      "height": 1.4,
+      "sill": 0.9,
+      "fill": "glass",
+      "style": "classic",
+      "panes": {
+        "across": 1,
+        "down": 1
+      },
+      "id": "opening-360",
+      "wallId": "wall-393",
+      "offset": 2.6,
+      "flip": false,
+      "frame": {
+        "kind": "painted",
+        "color": "#f6f1e7"
+      },
+      "leaf": {
+        "kind": "wood",
+        "color": "#b98a5e"
+      }
+    }
+  },
+  "floors": {},
+  "roofs": {},
+  "columns": {},
+  "stairs": {},
+  "voids": {},
+  "rooms": {},
+  "roomLabels": {},
+  "shapes": {},
+  "repeats": {},
+  "railings": {},
+  "furniture": {},
+  "customColors": [],
+  "lot": {
+    "w": 24,
+    "d": 24
+  }
+}
