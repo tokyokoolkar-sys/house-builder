@@ -36,11 +36,14 @@ beforeEach(() => {
   useUI.setState({ cameraMode: 'orbit' })
 })
 
+const sunAtStart = { day: useSunSettings.getState().day, hour: useSunSettings.getState().hour }
+
 afterEach(async () => {
   await rig?.unmount()
   rig = null
   vi.unstubAllGlobals()
   useLookStore.setState({ look: 'classic' })
+  useSunSettings.setState(sunAtStart)
 })
 
 describe('StreetLayer', () => {

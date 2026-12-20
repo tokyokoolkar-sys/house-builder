@@ -60,6 +60,15 @@ export function heldSun(toSun: readonly [number, number, number]): [number, numb
   return [(toSun[0] / level) * across, floor, (toSun[2] / level) * across]
 }
 
+/**
+ * Every plan point is snapped to a 0.01 mm grid before it is clipped: a sun lined up with the houses' walls casts edges
+ * a rounding error off collinear with them, and polygon-clipping can fail on those (the review found one sun in eight
+ * along the axes throwing); on a grid they are collinear exactly.
+ */
+const GRID = 1e5
+const snap = (v: number) => Math.round(v * GRID) / GRID || 0
+const snapped = ([x, z]: readonly [number, number]): [number, number] => [snap(x), snap(z)]
+
 const box = (minX: number, minZ: number, maxX: number, maxZ: number): Polygon => [
   [
     [minX, minZ],
@@ -76,6 +85,15 @@ const box = (minX: number, minZ: number, maxX: number, maxZ: number): Polygon =>
  * KERB_HEIGHT / tan(elevation) away from the sun.
  */
 export function flatShadows(street: Street, lot: Lot, toSun: readonly [number, number, number]): FlatShadows {
+  try {
+    return castShadows(street, lot, toSun)
+  } catch {
+    // the last resort, never reached in the tests' sweeps: no shadows for this sun rather than a scene that stops drawing
+    return { lot: [], carriage: [] }
+  }
+}
+
+function castShadows(street: Street, lot: Lot, toSun: readonly [number, number, number]): FlatShadows {
   const [dx, dy, dz] = heldSun(toSun)
   const shapes: Polygon[] = []
   for (const l of street.lots) {
@@ -89,7 +107,7 @@ export function flatShadows(street: Street, lot: Lot, toSun: readonly [number, n
         const x = l.roomX + u * cos + v * sin
         const z = l.roomZ - u * sin + v * cos
         const k = y / dy
-        return [x - dx * k, z - dz * k]
+        return snapped([x - dx * k, z - dz * k])
       })
       const ring = hull(cast)
       if (ring.length >= 3) shapes.push([[...ring, ring[0]]])
@@ -97,13 +115,13 @@ export function flatShadows(street: Street, lot: Lot, toSun: readonly [number, n
   }
   if (shapes.length === 0) return { lot: [], carriage: [] }
   const { extent } = street
-  const all = polygonClipping.intersection(polygonClipping.union(shapes[0], ...shapes.slice(1)), box(extent.minX, extent.minZ, extent.maxX, extent.maxZ))
-  const carriages = carriageOutline(street).map((ring): Polygon => [ring])
+  const all = polygonClipping.intersection(polygonClipping.union(shapes[0], ...shapes.slice(1)), box(snap(extent.minX), snap(extent.minZ), snap(extent.maxX), snap(extent.maxZ)))
+  const carriages = carriageOutline(street).map((ring): Polygon => [ring.map(snapped)])
   const road = carriages.length > 0 ? polygonClipping.union(carriages[0], ...carriages.slice(1)) : []
-  const ours = box(-lot.w / 2, -lot.d / 2, lot.w / 2, lot.d / 2)
+  const ours = box(snap(-lot.w / 2), snap(-lot.d / 2), snap(lot.w / 2), snap(lot.d / 2))
   const atLot = polygonClipping.difference(all, ours, road)
   const [sx, sz] = [(-dx * KERB_HEIGHT) / dy, (-dz * KERB_HEIGHT) / dy]
-  const lowered: MultiPolygon = all.map((polygon) => polygon.map((ring) => ring.map(([x, z]): [number, number] => [x + sx, z + sz])))
+  const lowered: MultiPolygon = all.map((polygon) => polygon.map((ring) => ring.map(([x, z]): [number, number] => snapped([x + sx, z + sz]))))
   const atRoad = road.length > 0 ? polygonClipping.intersection(lowered, road) : []
   return { lot: atLot, carriage: atRoad }
 }
@@ -113,14 +131,16 @@ export function flatShadowGeometry(shadows: FlatShadows): BufferGeometry | null 
   const positions: number[] = []
   const lay = (shape: MultiPolygon, y: number) => {
     for (const polygon of shape) {
-      const [outer, ...holes] = polygon.map((ring) => ring.slice(0, -1).map(([x, z]) => new Vector2(x, z)))
+      // as the mesh will hold them (float32), so a sliver's winding is judged on the points it is drawn with
+      const [outer, ...holes] = polygon.map((ring) => ring.slice(0, -1).map(([x, z]) => new Vector2(Math.fround(x), Math.fround(z))))
       if (!outer || outer.length < 3) continue
       const points = [outer, ...holes].flat()
       for (const [a, b, c] of ShapeUtils.triangulateShape(outer, holes)) {
         const [p, q, r] = [points[a], points[b], points[c]]
-        // up (+y) when (q - p) x (r - p) has a negative y: in (x, z) that is a clockwise turn
-        const up = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) < 0
-        for (const v of up ? [p, q, r] : [p, r, q]) positions.push(v.x, y, v.y)
+        // up (+y) when (q - p) x (r - p) has a negative y: in (x, z) that is a clockwise turn; no area, no triangle
+        const turn = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+        if (Math.abs(turn) < 1e-9) continue
+        for (const v of turn < 0 ? [p, q, r] : [p, r, q]) positions.push(v.x, y, v.y)
       }
     }
   }

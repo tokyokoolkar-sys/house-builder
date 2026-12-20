@@ -181,6 +181,31 @@ describe('flatShadows (SPEC v45 E2..E4)', () => {
     }
   })
 
+  it('casts for suns lined up with the walls, a rounding error off or exact, every triangle facing up (the review\'s throw)', () => {
+    // polygon-clipping threw on one of these in eight before the plan points were snapped to a grid; the last-resort
+    // catch gives no shapes, so a shadow on every one says it was never reached
+    const choices: StreetSide[][] = [['top'], ['top', 'right'], ['top', 'bottom']]
+    for (const size of [{ w: 24, d: 24 }, { w: 13.37, d: 41.1 }]) {
+      for (const streets of choices) {
+        const street = streetContext(size, { streets, seed: 3, wind: 0 })
+        for (const bearing of [0, 90, 180, 270]) {
+          for (const e of [3, 30]) {
+            for (const tiny of [0, 1e-16, -1e-12, 1e-9]) {
+              const a = bearing * RAD + tiny
+              const shadows = flatShadows(street, size, sunFrom(Math.sin(a), Math.cos(a), e))
+              expect(shadows.lot.length, `${size.w}x${size.d} ${streets} bearing ${bearing}+${tiny} at ${e}`).toBeGreaterThan(0)
+              const p = flatShadowGeometry(shadows)!.getAttribute('position')
+              for (let i = 0; i < p.count; i += 3) {
+                const [a0, b0, c0] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(p, i + k))
+                expect(new Vector3().subVectors(b0, a0).cross(new Vector3().subVectors(c0, a0)).y).toBeGreaterThan(0)
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+
   it('gives no mesh for no shapes, and nothing for a street with no houses', () => {
     expect(flatShadowGeometry({ lot: [], carriage: [] })).toBeNull()
     const street = { ...streetContext(lot, { streets: ['top'], seed: 1, wind: 0 }), lots: [] }
