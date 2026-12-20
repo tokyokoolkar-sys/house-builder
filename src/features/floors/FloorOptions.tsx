@@ -51,8 +51,19 @@ function NewFloorOptions() {
   // v13: only the ground may take a sunken floor; on any other level the field shows 0 at most.
   const onGround = useUI((s) => s.activeLevelId === GROUND_LEVEL_ID)
   const min = onGround ? -SUNKEN_DEPTH_MAX : 0
+  // v46 (SPEC v46 rule 16): every point drawn Smooth, the curve flowing through them.
+  const smooth = useUI((s) => s.floorDrawSmooth)
+  const setSmooth = useUI((s) => s.setFloorDrawSmooth)
   return (
     <>
+      <OptionGroup label="Points">
+        <OptionButton selected={!smooth} onClick={() => setSmooth(false)}>
+          Sharp
+        </OptionButton>
+        <OptionButton selected={smooth} onClick={() => setSmooth(true)}>
+          Smooth
+        </OptionButton>
+      </OptionGroup>
       <KindTiles value={material} onChange={setMaterial} />
       <HeightField value={Math.max(height, min)} min={min} onChange={(next) => setFloorSettings({ height: next })} />
       {height !== 0 ? (

@@ -4,11 +4,13 @@ import { distance } from '../../core/geometry'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, ShapeKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { floorBulges } from '../../features/floors/floorOutline'
+import { FLOOR_CROSSES, curvesOnLot, floorBulges, isFloorOutline } from '../../features/floors/floorOutline'
 import { eaveSupports } from '../../features/roofs/roofEdges'
 import { drawnStyle } from '../../features/roofs/roofGeometry'
 import { edgeOf, pointInPolygon, sampleOutline } from '../../features/roofs/outline'
 import { hasSmooth, resolveSmooth, smoothWith } from '../../features/roofs/smoothPoints'
+import { closingError } from '../../features/roofs/draft'
+import { OFF_LOT } from '../../core/pullEdge'
 import { arcLength, closestAlong, pointAt, subBulge } from '../../features/walls/arc'
 import { splitWall } from '../../features/walls/graph'
 import { brokenText, newlyBroken } from '../../features/openings/stand'
@@ -21,21 +23,27 @@ const WALL_STEP = 0.05
 
 const insertAt = <T>(list: readonly T[], i: number, value: T) => [...list.slice(0, i), value, ...list.slice(i)]
 
+/** Where on a shape's edge a new point goes: the stored edge, how far along its drawn curve, and the spot. */
+export interface EdgePoint {
+  edge: number
+  along: number
+  at: Vec2
+}
+
 /**
- * Adds a node on the edge nearest to `p`, as one commit. False when `p` is by no edge (or on a node);
- * true when the double-click was this shape's, added or refused with a toast.
+ * The spot on the shape's drawn edge nearest to `p` where a point would be added (a double-click, or v46 the + that
+ * follows the pointer, SPEC v46 rule 15); null when `p` is by no edge, or the spot is on a node.
  */
-export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
-  const { doc, commit } = useHouse.getState()
+export function edgePointAt(doc: HouseDoc, kind: ShapeKind, id: Id, p: Vec2): EdgePoint | null {
   const shape = doc[`${kind}s`][id]
-  if (!shape) return false
+  if (!shape) return null
   const roof = kind === 'roof' ? doc.roofs[id] : null
   // v19: a floor's curved edges split as a roof's do; v39 a void's too.
   const floor = kind === 'floor' ? doc.floors[id] : kind === 'void' ? doc.voids[id] : null
   const bulges = roof?.bulges ?? (floor ? floorBulges(floor) : [])
   // v46 (SPEC v46 rules 6, 15): found on the edges as drawn, curves through a floor's or a flat roof's Smooth points
   // worked out (a pitched roof and a void draw theirs Sharp).
-  const smooth = roof ? (drawnStyle(roof) === 'flat' ? roof.smooth : undefined) : kind === 'floor' ? doc.floors[id]?.smooth : undefined
+  const smooth = roof ? (roof.style === 'flat' ? roof.smooth : undefined) : kind === 'floor' ? doc.floors[id]?.smooth : undefined
   const drawn = resolveSmooth(shape.nodes, bulges, smooth)
 
   // A roof's visible edge, the eave, lies its overhang beyond the outer wall face: outside only.
@@ -58,7 +66,23 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   })
   // TypeScript does not follow assignments made inside the callback.
   const found = best as { edge: number; along: number; at: Vec2 } | null
-  if (!found || shape.nodes.some((node) => distance(node, found.at) < NODE_REACH)) return false
+  if (!found || shape.nodes.some((node) => distance(node, found.at) < NODE_REACH)) return null
+  return { edge: found.edge, along: found.along, at: found.at }
+}
+
+/**
+ * Adds a node on the edge nearest to `p`, as one commit. False when `p` is by no edge (or on a node);
+ * true when the double-click was this shape's, added or refused with a toast.
+ */
+export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
+  const { doc, commit } = useHouse.getState()
+  const found = edgePointAt(doc, kind, id, p)
+  if (!found) return false
+  const shape = doc[`${kind}s`][id]
+  const roof = kind === 'roof' ? doc.roofs[id] : null
+  const floor = kind === 'floor' ? doc.floors[id] : kind === 'void' ? doc.voids[id] : null
+  const bulges = roof?.bulges ?? (floor ? floorBulges(floor) : [])
+  const smooth = roof ? (roof.style === 'flat' ? roof.smooth : undefined) : kind === 'floor' ? doc.floors[id]?.smooth : undefined
 
   // v15: a shed and a butterfly stand on a rectangle, as a gable does.
   const refusal =
@@ -78,6 +102,23 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   const { edge, along, at } = found
   // An edge with a Smooth end is worked out from its points, never its bulge: its two halves store none.
   const worked = !!(smooth?.[edge] || smooth?.[(edge + 1) % shape.nodes.length])
+  // v46 (SPEC v46 rule 9): a new Smooth point moves the curves beside it, so the shape it gives is checked as any edit's.
+  if (worked) {
+    const nodes = insertAt(shape.nodes, edge + 1, at)
+    const flags = smoothWith(smooth, shape.nodes.length, edge + 1, true)
+    const kept = insertAt(bulges, edge + 1, 0).map((b, i) => (i === edge ? 0 : b))
+    const problem = roof
+      ? closingError(nodes, roof.style, kept, flags)
+      : !isFloorOutline({ nodes, bulges: kept, smooth: flags })
+        ? FLOOR_CROSSES
+        : !curvesOnLot(doc, { nodes, bulges: kept, smooth: flags })
+          ? OFF_LOT
+          : null
+    if (problem) {
+      useUI.getState().toast(problem)
+      return true
+    }
+  }
   commit('Add point', (draft) => {
     draft[`${kind}s`][id].nodes = insertAt(shape.nodes, edge + 1, at)
     // v46 (SPEC v46 rule 15): on an edge with a Smooth end the new point is Smooth; between two Sharp points, Sharp.

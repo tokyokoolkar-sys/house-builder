@@ -40,11 +40,14 @@ import {
   withField,
   type FieldKey,
 } from './fields'
-import { baseOf, edgeBulgeUnder, moveNode, withBulge } from './handles'
+import { baseOf, edgeBulgeUnder, moveNode, shapeBendStep, withBulge } from './handles'
 import { edgeOf } from './outline'
 import { coneRadius, grownCone, pulledRoof, radiusPullRule, shiftedPitches } from './pull'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandle } from './RoofHandle'
+import { useSmoothSwitch } from '../floors/useSmoothSwitch'
+import { hoverBend } from '../../scene/placing/bendHover'
+import { EdgePlus } from '../../scene/placing/EdgePlus'
 import { drawnStyle } from './roofGeometry'
 
 const NODE_RADIUS = 0.13
@@ -78,7 +81,8 @@ const dragEdge = (index: number) => (event: ThreeEvent<PointerEvent>, from: Roof
   const point = onBase(event, from)
   if (!point) return null
   const { a, b } = edgeOf(from.nodes, from.bulges, index)
-  const raw = edgeBulgeUnder(a, b, point, Object.values(useHouse.getState().doc.walls))
+  // v46 (SPEC v46 rule 14): in 5 cm steps, 1 cm with Shift.
+  const raw = edgeBulgeUnder(a, b, point, Object.values(useHouse.getState().doc.walls), shapeBendStep(event.nativeEvent))
   const y = baseOf(from, useHouse.getState().doc)
   const smooth = objectSnapAllowed(event.nativeEvent)
     ? snapRoofBend(raw, from, index, eventSnapRadius(event, point, y))
@@ -115,6 +119,9 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
   )
   // v20 rule 5: the node a finger picked is drawn as hovered.
   const picked = useUI((s) => isRoofNode(s.pickedNode, id, index))
+  // v46 (SPEC v46 rules 10, 11): a double-click switches a flat roof's point Smooth or Sharp (a pitched roof's is
+  // refused); a Smooth one wears a ring while the roof is flat.
+  const switcher = useSmoothSwitch('roof', id, index)
   const p = shown.nodes[index]
   return (
     <RoofHandle
@@ -127,6 +134,9 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
       onHover={(over) => (over ? useUI.getState().setHoveredNode({ kind: 'roof', id, index }) : clearHover(id, index))}
       onTap={() => useUI.getState().setPickedNode({ kind: 'roof', id, index })}
       lit={picked}
+      ring={shown.style === 'flat' && !!shown.smooth?.[index]}
+      onPress={switcher.press}
+      onDoubleClick={switcher.twice}
     />
   )
 }
@@ -342,6 +352,8 @@ function PointHandles({ roof, shown, base }: { roof: RoofShape; shown: RoofShape
       {shown.style !== 'flat' && shown.style !== 'cone'
         ? null
         : shown.nodes.map((_, index) => {
+            // v46 (SPEC v46 rule 13): only an edge between two Sharp points has a bend of its own.
+            if (shown.style === 'flat' && (shown.smooth?.[index] || shown.smooth?.[(index + 1) % shown.nodes.length])) return null
             const edge = edgeOf(shown.nodes, shown.bulges, index)
             const middle = curvePointAt(edge, curveLength(edge) / 2)
             return (
@@ -353,10 +365,13 @@ function PointHandles({ roof, shown, base }: { roof: RoofShape; shown: RoofShape
                 radius={EDGE_RADIUS}
                 label="Bend roof edge"
                 drag={dragEdge(index)}
+                onHover={(over) => hoverBend(`roof:${roof.id}:${index}`, over)}
                 onDoubleClick={() => commitRoof('Bend roof edge', roof, withBulge(roof, index, 0))}
               />
             )
           })}
+      {/* v46 (SPEC v46 rule 15): the + along its edges, a click adding a point there. */}
+      <EdgePlus kind="roof" id={roof.id} y={base} />
     </>
   )
 }

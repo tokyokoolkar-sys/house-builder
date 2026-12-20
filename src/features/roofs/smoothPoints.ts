@@ -2,6 +2,7 @@
 // the point after; an edge with one Smooth end is the one arc through both ends with that heading; an edge with two is a
 // biarc, two arcs meeting at a joint. The resolved outline is the stored points plus those joints, every edge one arc,
 // so every reader that takes points and bulges draws it unchanged. Pure, and imported by the store.
+import { sampleEdges } from './outline'
 import type { Vec2 } from '../../core/types'
 
 /** The stored points and edges resolved: every edge one arc (bulge as Wall.bulge), joints added where an edge is two. */
@@ -66,27 +67,23 @@ export function bulgeArriving(a: Vec2, b: Vec2, t: Vec2): number {
 }
 
 /**
- * The joint of the biarc from a (heading ta) to b (heading tb) with equal tangent lengths: the middle of a + d·ta and
- * b − d·tb, where those two are 2d apart. Null when no such d > 0 exists.
+ * The joint of the biarc from a (heading ta) to b (heading tb). Every joint where two arcs with those end headings meet
+ * with one heading lies on one circle through a and b (the joint circle: its chords turn by half the turn from ta to
+ * tb); the joint is the middle of its arc from a to b. One circle when ta and tb already belong to one (its middle),
+ * the S through the middle of a and b when they are the same heading, and never farther off than that arc's middle,
+ * however the headings lie. Null when a and b are together.
  */
 export function biarcJoint(a: Vec2, ta: Vec2, b: Vec2, tb: Vec2): Vec2 | null {
-  const v = sub(b, a)
-  const t = { x: ta.x + tb.x, z: ta.z + tb.z }
-  const vt = dot(v, t)
-  const vv = dot(v, v)
-  // |v − d·t|² = 4d²  ⇔  (t·t − 4)·d² − 2(v·t)·d + v·v = 0, and t·t − 4 = 2(ta·tb − 1) ≤ 0.
-  const quad = 2 * (dot(ta, tb) - 1)
-  let d: number
-  if (Math.abs(quad) <= TINY) {
-    if (vt <= TINY) return null
-    d = vv / (2 * vt)
-  } else {
-    const root = Math.sqrt(vt * vt - quad * vv)
-    // quad < 0 and vv > 0, so the roots have opposite signs: the positive one.
-    d = Math.max((vt + root) / quad, (vt - root) / quad)
-  }
-  if (!(d > TINY) || !Number.isFinite(d)) return null
-  return { x: (a.x + d * ta.x + b.x - d * tb.x) / 2, z: (a.z + d * ta.z + b.z - d * tb.z) / 2 }
+  const c = Math.hypot(b.x - a.x, b.z - a.z)
+  if (c <= TINY) return null
+  const v = { x: (b.x - a.x) / c, z: (b.z - a.z) / c }
+  // Half the turn from tb to ta, in (−π/2, π/2]: (x, z) read as x + iz, the angle of ta · conj(tb), halved.
+  const half = Math.atan2(ta.z * tb.x - ta.x * tb.z, ta.x * tb.x + ta.z * tb.z) / 2
+  // The joint circle leaves a turned by that much from the chord.
+  const along = { x: v.x * Math.cos(half) - v.z * Math.sin(half), z: v.x * Math.sin(half) + v.z * Math.cos(half) }
+  const sagitta = bulgeLeaving(a, b, along)
+  // A bulge is the arc's sagitta, positive towards the chord's left (walls/arc.ts).
+  return { x: (a.x + b.x) / 2 + (v.z * sagitta), z: (a.z + b.z) / 2 - v.x * sagitta }
 }
 
 /** The identity resolution: the same arrays, each edge and point its own. */
@@ -160,4 +157,18 @@ export function smoothWith(smooth: readonly boolean[] | undefined, count: number
   const flags = Array.from({ length: count }, (_, i) => smooth?.[i] ?? false)
   flags.splice(index, 0, value)
   return storedSmooth(flags)
+}
+
+/**
+ * v46 (SPEC v46 rule 16): the curve through points drawn Smooth, sampled as arcs are, from the first point to the last;
+ * `closed`, on round to the first again. Open, it is the shape as it will close, its closing edge left out (so the
+ * first and last points already head as they will). Under three points, the points themselves.
+ */
+export function smoothPath(points: readonly Vec2[], closed: boolean): Vec2[] {
+  const n = points.length
+  if (n < 3) return [...points]
+  const resolved = resolveSmooth([...points], points.map(() => 0), points.map(() => true))
+  const { ring, edge } = sampleEdges(resolved.nodes, resolved.bulges)
+  if (closed) return [...ring, ring[0]]
+  return [...ring.filter((_, k) => resolved.edge[edge[k]] < n - 1), points[n - 1]]
 }

@@ -10,6 +10,7 @@ import { stairFootprint } from './stairs'
 import type { HouseDoc, Lot, Vec2 } from './types'
 import { curveBounds, type Bounds } from '../features/walls/arc'
 import { floorEdgeBounds } from '../features/floors/floorOutline'
+import { hasSmooth } from '../features/roofs/smoothPoints'
 
 const pointBounds = (p: Vec2): Bounds => ({ minX: p.x, maxX: p.x, minZ: p.z, maxZ: p.z })
 
@@ -19,7 +20,10 @@ export function builtReach(doc: HouseDoc): { x: number; z: number } {
     ...Object.values(doc.walls).map((wall) => curveBounds(wall)),
     // v19: a floor's bent edge counts by its curve (floorEdgeBounds: a straight edge's box is its two nodes).
     ...Object.values(doc.floors).flatMap((floor) => floorEdgeBounds(floor)),
-    ...Object.values(doc.roofs).flatMap((roof) => roof.nodes.map(pointBounds)),
+    // v46: a flat roof's curves through Smooth points by their curves, as a floor's bent edges are.
+    ...Object.values(doc.roofs).flatMap((roof) =>
+      roof.style === 'flat' && hasSmooth(roof.smooth) ? floorEdgeBounds(roof) : roof.nodes.map(pointBounds),
+    ),
     ...Object.values(doc.railings).flatMap((railing) => railing.nodes.map(pointBounds)),
     ...Object.values(doc.columns).map((column) => pointBounds(column.at)),
     ...Object.values(doc.furniture).map((piece) => pointBounds(piece.at)),

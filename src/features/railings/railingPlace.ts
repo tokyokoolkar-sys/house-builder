@@ -12,7 +12,7 @@ import { walkWorld } from '../../scene/walk/walker'
 import { topUnder } from '../../scene/walk/meets'
 import { floorOutline } from '../floors/floorOutline'
 import { flatRoofOutline, roofSurfaceAt } from '../roofs/surface'
-import { drawnRoof } from '../roofs/smoothPoints'
+import { drawnRoof, hasSmooth } from '../roofs/smoothPoints'
 import { roomsFor } from '../walls/useRooms'
 import { railingRuns, type Run } from '../voids/railing'
 
@@ -40,7 +40,10 @@ export function snapOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
   return [
     lotSquare(doc),
     ...Object.values(doc.floors).filter((f) => f.levelId === levelId).map((f) => floorOutline(f)),
-    ...Object.values(doc.roofs).filter((r) => r.levelId === levelId && r.style === 'flat').map((r) => r.nodes),
+    // v46: a flat roof with Smooth points by its drawn curve.
+    ...Object.values(doc.roofs)
+      .filter((r) => r.levelId === levelId && r.style === 'flat')
+      .map((r) => (hasSmooth(r.smooth) ? floorOutline(r) : r.nodes)),
   ]
 }
 

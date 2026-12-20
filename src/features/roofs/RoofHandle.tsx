@@ -9,6 +9,7 @@ import type { RoofShape } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
+import { SmoothRing } from '../../scene/SmoothRing'
 import { commitRoof } from './edit'
 import { useRoofDraft } from './roofDraft'
 import { clickSlop, doubleTap, fromFinger, tappedNode, touchScale } from '../../core/pointer'
@@ -54,9 +55,13 @@ interface RoofHandleProps {
   onTap?: () => void
   /** v20 rule 5: drawn as hovered (the node a finger picked) */
   lit?: boolean
+  /** v46: a Smooth point's handle wears a ring (SPEC v46 rule 11) */
+  ring?: boolean
+  /** v46: told of each press, before the drag takes it (a double-click's first press, rule 10) */
+  onPress?: () => void
 }
 
-export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover, onTap, lit = false }: RoofHandleProps) {
+export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover, onTap, lit = false, ring = false, onPress }: RoofHandleProps) {
   const mesh = useRef<Mesh>(null)
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -72,8 +77,13 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
     handle.scale.setScalar(Math.max(1, HANDLE_MIN_PX * touchScale() / 2 / radius / metre))
   })
 
-  // Unmounting (deselect, tool switch, cutaway) abandons a drag.
+  // Unmounting (deselect, tool switch, cutaway) abandons a drag; v46, and lets go of its hover (the + reads it).
+  const hover = useRef(onHover)
+  useEffect(() => {
+    hover.current = onHover
+  })
   useEffect(() => () => session.current?.end(false), [])
+  useEffect(() => () => hover.current?.(false), [])
   useToolKey('Escape', () => {
     if (!session.current) return false
     session.current.end(false)
@@ -85,6 +95,7 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
     if (event.button !== 0) return
     // The handle takes the press; the ground and the roof behind it must not.
     event.stopPropagation()
+    onPress?.()
     session.current?.end(false)
     const target = event.target as Element
     target.setPointerCapture(event.pointerId)
@@ -161,6 +172,7 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
       <sphereGeometry args={[radius, 20, 14]} />
       <meshBasicMaterial color={handleColor(hovered || held || lit)} transparent depthTest={false} depthWrite={false} />
       <HandleRim shape="sphere" radius={radius} renderOrder={10} />
+      {ring ? <SmoothRing radius={radius} color={handleColor(hovered || held || lit)} renderOrder={10} horizontal /> : null}
     </mesh>
   )
 }

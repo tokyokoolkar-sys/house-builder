@@ -14,6 +14,7 @@ import { dormerFootprints } from '../../features/roofs/dormers'
 import { raisedRuns } from '../../features/roofs/raised'
 import { flatCornersOf, flatSupportsOf, roofFacesOf } from '../../features/roofs/roofEdges'
 import { roofGeometry } from '../../features/roofs/roofGeometry'
+import { drawnRoof } from '../../features/roofs/smoothPoints'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { polyline } from '../../features/walls/arc'
 import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
@@ -125,16 +126,18 @@ export function houseBox(stored: HouseDoc): HouseBox {
   for (const roof of Object.values(doc.roofs)) {
     // Built from exactly what RoofMeshes draws it with: a flat roof's supports and its sharp corners' covers (R3
     // corners, which reach past the plain bevel), a pitched one's wall faces (SPEC R2 rule P1), raised ends, dormer holes.
-    const faces = roofFacesOf(doc, roof)
+    // v46: a flat roof's curves through its Smooth points worked out, as RoofMeshes draws it.
+    const drawn = drawnRoof(roof)
+    const faces = roofFacesOf(doc, drawn)
     const geometry = roofGeometry(
-      roof,
+      drawn,
       levelTop(doc, roof.levelId),
       hasLevelAbove(doc, roof.levelId),
-      flatSupportsOf(doc, roof),
-      raisedRuns(doc, roof),
-      dormerFootprints(roof, faces),
+      flatSupportsOf(doc, drawn),
+      raisedRuns(doc, drawn),
+      dormerFootprints(drawn, faces),
       faces,
-      flatCornersOf(doc, roof),
+      flatCornersOf(doc, drawn),
     )
     geometry.computeBoundingBox()
     const box = geometry.boundingBox ?? new Box3()

@@ -6,7 +6,14 @@ import { levelTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import type { Curve } from '../walls'
 
-const BEND_STEP = 0.25
+/** walls' and voids' bend step */
+export const BEND_STEP = 0.25
+/** v46 (SPEC v46 rule 14): a floor's and a roof's bend step, and with Shift held */
+export const SHAPE_BEND_STEP = 0.05
+export const FINE_BEND_STEP = 0.01
+
+/** v46: the step a floor's or roof's bend moves in under this pointer: 5 cm, 1 cm with Shift. */
+export const shapeBendStep = (event: { shiftKey: boolean }): number => (event.shiftKey ? FINE_BEND_STEP : SHAPE_BEND_STEP)
 /** how close a wall's ends must be to an edge's for the edge to follow its curve */
 const SAME_END = 0.01
 const WALL_BULGE_SNAP = 0.3
@@ -18,7 +25,7 @@ export const baseOf = (roof: RoofShape, doc: HouseDoc): number => levelTop(doc, 
  * The bulge a drag asks for with the pointer over `point`, seen from above: like a
  * wall bend, except that a wall joining the same two points wins when it is close.
  */
-export function edgeBulgeUnder(a: Vec2, b: Vec2, point: Vec2, walls: readonly Curve[]): number {
+export function edgeBulgeUnder(a: Vec2, b: Vec2, point: Vec2, walls: readonly Curve[], step = BEND_STEP): number {
   const chord = distance(a, b)
   if (chord === 0) return 0
   // The chord's left normal, as wallLeftNormal has it.
@@ -36,8 +43,9 @@ export function edgeBulgeUnder(a: Vec2, b: Vec2, point: Vec2, walls: readonly Cu
     .sort((p, q) => Math.abs(p - away) - Math.abs(q - away))
   if (matching.length) return matching[0]
 
-  if (Math.abs(away) <= BEND_STEP / 2) return 0
-  const snapped = Math.round(Math.abs(away) / BEND_STEP) * BEND_STEP
+  if (Math.abs(away) <= step / 2) return 0
+  // Kept to the nanometre, so a 5 cm step gives 0.35 and not 0.35000000000000003.
+  const snapped = Math.round(Math.round(Math.abs(away) / step) * step * 1e9) / 1e9
   return Math.sign(away) * Math.min(snapped, chord / 2)
 }
 

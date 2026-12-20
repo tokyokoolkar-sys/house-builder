@@ -71,6 +71,43 @@ describe('the biarc', () => {
     expect(one.radius).toBeCloseTo(two.radius, 9)
     expect(j.x).toBeCloseTo(2, 9)
   })
+
+  it('is an S through the middle when both ends head the same way and b is not ahead of a', () => {
+    // Heading +x at (0, 0) and at (0, 1): no two tangents meet, yet two half circles do it.
+    const [a, b] = [P(0, 0), P(0, 1)]
+    const j = biarcJoint(a, dir(0), b, dir(0))!
+    near(j, P(0, 0.5))
+    const first = { a, b: j, bulge: bulgeLeaving(a, j, dir(0)) }
+    const second = { a: j, b, bulge: bulgeArriving(j, b, dir(0)) }
+    near(tangentAt(first, 0), dir(0))
+    near(tangentAt(second, arcLength(second)), dir(0))
+    near(tangentAt(first, arcLength(first)), tangentAt(second, 0), 1e-9)
+  })
+
+  it('shares one heading at its joint, close to its two points, for headings all round (unless an arc is held to a half circle)', () => {
+    let checked = 0
+    for (let ia = -170; ia <= 180; ia += 25) {
+      for (let ib = -170; ib <= 180; ib += 25) {
+        const [a, b] = [P(1, 2), P(4, 3)]
+        const [ta, tb] = [dir(ia), dir(ib)]
+        const j = biarcJoint(a, ta, b, tb)!
+        // Never farther from the chord's middle than half the chord: the joint circle's arc is at most a half circle.
+        expect(Math.hypot(j.x - 2.5, j.z - 2.5)).toBeLessThanOrEqual(Math.hypot(3, 1) / 2 + 1e-9)
+        const first = { a, b: j, bulge: bulgeLeaving(a, j, ta) }
+        const second = { a: j, b, bulge: bulgeArriving(j, b, tb) }
+        const held = [first, second].some((arc) => Math.abs(Math.abs(arc.bulge) - Math.hypot(arc.b.x - arc.a.x, arc.b.z - arc.a.z) / 2) < 1e-9)
+        // Headings within 60° of the chord (18.4°) never need more than a half circle.
+        const turn = (deg: number) => Math.abs(((deg - 18.43 + 540) % 360) - 180)
+        if (turn(ia) <= 60 && turn(ib) <= 60) expect(held).toBe(false)
+        if (held) continue
+        near(tangentAt(first, 0), ta)
+        near(tangentAt(second, arcLength(second)), tb)
+        near(tangentAt(first, arcLength(first)), tangentAt(second, 0), 1e-7)
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(60)
+  })
 })
 
 describe('resolveSmooth', () => {

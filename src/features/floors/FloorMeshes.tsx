@@ -2,7 +2,7 @@
 import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
 import { Line } from '../../scene/lines/Line'
 import { memo, useEffect, useMemo } from 'react'
-import { BufferGeometry, Mesh } from 'three'
+import { BufferGeometry, Mesh, Vector3, type Intersection, type Raycaster } from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import { GROUND_LEVEL_ID, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
@@ -12,6 +12,7 @@ import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
+import { SmoothRing } from '../../scene/SmoothRing'
 import { useLevelRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
@@ -32,9 +33,25 @@ import { WaterSurface } from './WaterSurface'
 import { waterLevel } from './water'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
-import { clickSlop, tappedNode } from '../../core/pointer'
+import { clickSlop, doubleTap, fromFinger, tappedNode } from '../../core/pointer'
+import { useSmoothSwitch } from './useSmoothSwitch'
+import { EdgePlus } from '../../scene/placing/EdgePlus'
 
 const HANDLE_RADIUS = 0.16
+
+const handleCentre = new Vector3()
+
+/**
+ * v46: handles are drawn over everything, so they are picked before everything (as a roof's, a wall's and an
+ * opening's are), and before the + along the edge; among themselves, the one whose centre the pointer is closest to.
+ */
+function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
+  const own: Intersection[] = []
+  Mesh.prototype.raycast.call(this, raycaster, own)
+  if (!own.length) return
+  const miss = raycaster.ray.distanceToPoint(this.getWorldPosition(handleCentre))
+  intersects.push({ ...own[0], distance: miss / 1000 })
+}
 const HANDLE_HOVER_SCALE = 1.35
 /** handles and the outline sit this far above the floor's top */
 const HANDLE_LIFT = 0.02
@@ -57,12 +74,16 @@ interface HandleProps {
   y: number
   /** this node is being dragged */
   held: boolean
+  /** v46: a Smooth point, which wears a ring (SPEC v46 rule 11) */
+  smooth: boolean
   handlers: NodeHandlers
 }
 
-function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
+function Handle({ floorId, index, at, y, held, smooth, handlers }: HandleProps) {
   // v20 rule 5: the node a finger picked is drawn as hovered.
   const hovered = useUI((s) => isHovering(s.hoveredNode ?? s.pickedNode, floorId, index))
+  // v46 (SPEC v46 rule 10): a double-click switches it Smooth or Sharp.
+  const switcher = useSmoothSwitch('floor', floorId, index)
 
   // Unmounting (selection moved on, or a point was deleted) must not leave a stale hover (or pick) behind.
   useEffect(
@@ -80,7 +101,11 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
       rotation-x={-Math.PI / 2}
       scale={hovered ? HANDLE_HOVER_SCALE : 1}
       renderOrder={10}
-      onPointerDown={handlers.onPointerDown}
+      raycast={raycastFirst}
+      onPointerDown={(event) => {
+        if (event.button === 0) switcher.press()
+        handlers.onPointerDown(event)
+      }}
       onPointerMove={handlers.onPointerMove}
       onPointerOver={(event) => {
         event.stopPropagation()
@@ -95,12 +120,19 @@ function Handle({ floorId, index, at, y, held, handlers }: HandleProps) {
       onClick={(event) => {
         event.stopPropagation()
         if (tappedNode(event)) useUI.getState().setPickedNode({ kind: 'floor', id: floorId, index })
+        // A finger's double tap is its double-click (v20 rule 1).
+        if (doubleTap(event)) switcher.twice()
+      }}
+      onDoubleClick={(event) => {
+        event.stopPropagation()
+        if (!fromFinger(event)) switcher.twice()
       }}
     >
       <circleGeometry args={[HANDLE_RADIUS, 24]} />
       {/* Transparent, as its rim is, so the rim draws first. */}
       <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
       <HandleRim shape="circle" radius={HANDLE_RADIUS} renderOrder={10} />
+      {smooth ? <SmoothRing radius={HANDLE_RADIUS} color={handleColor(hovered || held)} renderOrder={10} /> : null}
     </mesh>
   )
 }
@@ -242,16 +274,20 @@ function FloorView({ floor }: { floor: FloorShape }) {
           <Line points={outline} color={HANDLE_COLOR} lineWidth={3} raycast={noRaycast} />
           {editing
             ? points.map((node, index) => (
-                <Handle key={index} floorId={floor.id} index={index} at={node} y={top + HANDLE_LIFT} held={drag?.index === index} handlers={handlersFor(index)} />
+                <Handle key={index} floorId={floor.id} index={index} at={node} y={top + HANDLE_LIFT} held={drag?.index === index} smooth={!!floor.smooth?.[index]} handlers={handlersFor(index)} />
               ))
             : null}
           {editing && !drag
             ? points.map((_, index) => {
+                // v46 (SPEC v46 rule 13): only an edge between two Sharp points has a bend of its own.
+                if (floor.smooth?.[index] || floor.smooth?.[(index + 1) % points.length]) return null
                 const edge = edgeOf(shape.nodes, floorBulges(shape), index)
                 const middle = pointAt(edge, arcLength(edge) / 2)
                 return <BendHandle key={`edge:${index}`} at={middle} y={top + HANDLE_LIFT} held={bend?.index === index} handlers={bendHandlersFor(index)} />
               })
             : null}
+          {/* v46 (SPEC v46 rule 15): the + along its edges, a click adding a point there. */}
+          {editing && !drag && !bend ? <EdgePlus kind="floor" id={floor.id} y={top + HANDLE_LIFT} /> : null}
         </>
       ) : null}
     </group>

@@ -77,3 +77,25 @@ describe('typed sizes in the floor tool', () => {
     expect(useUI.getState().toasts).toEqual([])
   })
 })
+
+describe('drawing Smooth (SPEC v46 rule 16)', () => {
+  it('gives every clicked point Smooth, closing on the first point as before', async () => {
+    useUI.setState({ floorDrawSmooth: true })
+    try {
+      await mount(<><GroundCatcher /><FloorTool /></>)
+      for (const at of [[0, 0, 0], [4, 0, 0], [4, 0, 3], [0, 0, 3], [0, 0, 0]] as [number, number, number][]) await click(at)
+      expect(floors()).toHaveLength(1)
+      expect(floors()[0].nodes).toHaveLength(4)
+      expect(floors()[0].smooth).toEqual([true, true, true, true])
+    } finally {
+      useUI.setState({ floorDrawSmooth: false })
+    }
+  })
+
+  it('draws Sharp points with nothing stored when the choice is off', async () => {
+    await mount(<><GroundCatcher /><FloorTool /></>)
+    for (const at of [[0, 0, 0], [4, 0, 0], [4, 0, 3], [0, 0, 0]] as [number, number, number][]) await click(at)
+    expect(floors()).toHaveLength(1)
+    expect(floors()[0].smooth).toBeUndefined()
+  })
+})
