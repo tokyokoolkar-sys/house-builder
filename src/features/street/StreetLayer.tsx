@@ -7,9 +7,12 @@ import { lotOf } from '../../core/lot'
 import type { Lot, StreetContext } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useView } from '../../core/view'
+import { UNTRACED } from '../../scene/gi/giSource'
 import { BANDS } from '../../scene/groundBands'
 import { speckleTexture } from '../../scene/textures'
-import { streetContext } from '../site/street'
+import { streetContext, type Neighbour } from '../site/street'
+import { houseGeometry } from './houses/houseGeometry'
+import { previewHouses, previewHousesWanted } from './houses/preview'
 import { bandGeometry, groundAround, neighbourGeometry, roadGeometry } from './streetGeometry'
 
 const noRaycast = () => null
@@ -47,6 +50,28 @@ function Ground({ lot, pieces }: { lot: Lot; pieces: ReturnType<typeof groundAro
   )
 }
 
+/**
+ * v45 (SPEC v45 P2, dev only): today's neighbours drawn by the house module, in three meshes: the massing (traced by
+ * Bounced light), the detail and the glass (neither traced, rule H7).
+ */
+function ModuleHouses({ neighbours, seed }: { neighbours: readonly Neighbour[]; seed: number }) {
+  const geometry = useMemo(() => houseGeometry(previewHouses(neighbours, seed)), [neighbours, seed])
+  useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
+  return (
+    <>
+      <mesh geometry={geometry.massing} castShadow receiveShadow raycast={noRaycast}>
+        <meshStandardMaterial vertexColors roughness={0.88} />
+      </mesh>
+      <mesh geometry={geometry.detail} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
+        <meshStandardMaterial vertexColors roughness={0.8} />
+      </mesh>
+      <mesh geometry={geometry.glass} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
+        <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
+      </mesh>
+    </>
+  )
+}
+
 function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
   // Rebuilt only when the context or the lot changes (SPEC v23 S1): the house's own edits never touch it.
   const street = useMemo(() => streetContext(lot, context), [lot, context])
@@ -69,7 +94,9 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
       <mesh geometry={roads.carriage} receiveShadow raycast={noRaycast}>
         <meshStandardMaterial color={ASPHALT} roughness={0.95} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
       </mesh>
-      {elevation ? null : (
+      {elevation ? null : previewHousesWanted() ? (
+        <ModuleHouses neighbours={street.neighbours} seed={context.seed} />
+      ) : (
         <mesh geometry={houses} castShadow receiveShadow raycast={noRaycast}>
           <meshStandardMaterial color={CLAY} roughness={0.9} />
         </mesh>
