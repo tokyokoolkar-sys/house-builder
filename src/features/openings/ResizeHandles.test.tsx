@@ -384,6 +384,22 @@ describe('resize handles', () => {
       }
     })
 
+    it('hold the edge over a straight wall seen at a slant when the pointer rises off it', async () => {
+      const camera: World = [1, 1.8, -2]
+      await onCurve(camera, [6, 1.5, 0])
+      await send('Down', handleAt('resize-end'), 1)
+      const y = handleAt('resize-end')[1]
+      await send('Move', [5.8, y, -0.075], 1)
+      expect(edge()).toBeCloseTo(5.8, 1)
+      // Before, every point of the wall seen this far off along it was taken for hidden, and the side fell back to 5.
+      // Seen this close, the wall runs off steeply on screen: the point of it nearest a pointer above lies further on.
+      for (const top of [3.1, 3.4, 4]) {
+        await send('Move', [5.8, top, -0.075], 1)
+        expect(edge()).toBeGreaterThanOrEqual(5.8 - 1e-9)
+        expect(edge()).toBeLessThanOrEqual(6 + Math.PI / 2 + 1e-9)
+      }
+    })
+
     it('take the side to the end of the curve when the pointer goes on past it', async () => {
       const camera: World = [9, 1.8, -3]
       await onCurve(camera, [6.5, 1.5, 0.3])

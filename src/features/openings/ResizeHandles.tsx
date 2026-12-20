@@ -11,6 +11,7 @@ import { useUI } from '../../core/ui'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { bendsWithWall, openingPlacement } from '../walls'
+import { cutHeight } from '../walls/cutStore'
 import { placedOf, resizeOpening } from './edit'
 import { alongRunAt, alongRunNearRay, alongRunOnSurface, runOf } from './alongRun'
 import { sizedAlong } from './cornerSnap'
@@ -158,9 +159,16 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   const turningRunAt = (ray: Ray, camera: Camera): number | null => {
     const committed = placedOf(opening).spec
     const height = base + centreHeight(committed)
-    const met = alongRunOnSurface(run, ray, base - 0.5, base + committed.sill + committed.height + 0.5)
+    const band = [base - 0.5, base + committed.sill + committed.height + 0.5] as const
+    const met = alongRunOnSurface(run, ray, () => band)
     if (met) return met.curved || met.facing >= GRAZING ? met.s : null
-    return alongRunNearRay(run, ray, height, (camera as { isOrthographicCamera?: boolean }).isOrthographicCamera === true)
+    // Off the walls: what hides the run is each wall as drawn, from its bottom to its top or its cut.
+    const doc = useHouse.getState().doc
+    const drawn = (one: Wall) => {
+      const bottom = levelBase(doc, one.levelId) + bottomOf(one)
+      return [bottom, bottom + cutHeight(one.id)] as const
+    }
+    return alongRunNearRay(run, ray, height, (camera as { isOrthographicCamera?: boolean }).isOrthographicCamera === true, drawn)
   }
 
   const move = (event: ThreeEvent<PointerEvent>) => {
