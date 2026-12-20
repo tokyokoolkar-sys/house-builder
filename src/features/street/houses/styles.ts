@@ -101,7 +101,8 @@ function midCentury(r: Random, W: number, D: number, roof: RoofFamily, variant: 
   let ax0 = -W / 2 + o
   let ax1 = W / 2 - o
   // a carport beside the house, only where the house keeps 6 m
-  const carportWidth = r.range(3.2, 3.7)
+  // wide enough that its clear span, between the post and the wall, keeps a 3 m driveway (rule A6)
+  const carportWidth = r.range(3.3, 3.8)
   const carport = variant === 'carport' && ax1 - ax0 - carportWidth >= 6
   const carportLeft = r.chance(0.5)
   let cx0 = 0

@@ -109,7 +109,11 @@ export const DRIVE_HEADROOM = 2.2
  * than DRIVE_HEADROOM over it (a wall, a breeze screen, a planter).
  */
 function driveOf(parts: readonly Part[], carport: { x0: number; x1: number; back: number } | null, left: boolean, room: Room): Drive {
-  if (carport) return { x0: carport.x0, x1: carport.x1, front: carport.back }
+  if (carport) {
+    // 3 m, centred between the carport's post and the wall (rule A6)
+    const mid = (carport.x0 + carport.x1) / 2
+    return { x0: mid - DRIVE_WIDTH / 2, x1: mid + DRIVE_WIDTH / 2, front: carport.back }
+  }
   const massing = boundsOf(parts.filter((part) => part.kind === 'massing'))
   const width = Math.min(DRIVE_WIDTH, room.w)
   const x0 = Math.max(-room.w / 2, Math.min(left ? massing.minX : massing.maxX - width, room.w / 2 - width))

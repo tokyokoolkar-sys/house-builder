@@ -2,7 +2,8 @@
 // every street choice.
 import { describe, expect, it } from 'vitest'
 import type { Lot, StreetContext, StreetSide, StreetStyle } from '../../core/types'
-import { DRIVE_HEADROOM, partPoints } from '../street/houses/house'
+import { DRIVE_HEADROOM, DRIVE_WIDTH, partPoints } from '../street/houses/house'
+import { HOUSE_STYLES, type HouseStyle } from '../street/houses/styles'
 import {
   BACK_MARGIN,
   type Box,
@@ -11,8 +12,11 @@ import {
   CONTEXT_MAX,
   contextExtent,
   FAR_DEPTH_MAX,
+  FAR_DEPTH_MIN,
   type Facing,
   LIGHT_INSET,
+  LIGHT_SHIFT,
+  LIGHT_SPACING,
   LOT_LEAST,
   LOT_WIDTH_MAX,
   roadBox,
@@ -168,7 +172,7 @@ function broken(lot: Lot, street: Street, where: string): string[] {
     else {
       if (!inside(drive, plan)) wrong.push(`${at}: driveway off the lot`)
       const across = l.house.drive.x1 - l.house.drive.x0
-      if (across < 2.85 || across > 3.6) wrong.push(`${at}: driveway ${across} wide`)
+      if (Math.abs(across - DRIVE_WIDTH) > 1e-6) wrong.push(`${at}: driveway ${across} wide`)
       const edge = { 0: ['maxZ', 'maxZ'], 180: ['minZ', 'minZ'], 90: ['maxX', 'maxX'], 270: ['minX', 'minX'] } as const
       const [key] = edge[l.facing]
       if (Math.abs(drive[key] - plan[key]) > 1e-6) wrong.push(`${at}: driveway not from the front`)
@@ -300,27 +304,100 @@ describe('rows (SPEC v45 A2)', () => {
     expect(new Set(near(24).map((l) => `${l.side} ${l.d}`))).toEqual(new Set(['top 24']))
   })
 
-  it('a near lot sharing an edge with our lot draws no boundary along it (A8)', () => {
-    let shared = 0
-    for (const size of [10, 24]) {
-      for (const seed of SEEDS) {
-        for (const l of streetContext({ w: size, d: size }, context(['top'], seed)).lots) {
-          if (!l.boundary) continue
-          const h = size / 2
-          for (const s of l.boundary.segments) {
+  it('no boundary runs along our lot\'s edge, on any street (A8)', () => {
+    const wrong: string[] = []
+    for (const lot of LOTS) {
+      for (const streets of CHOICES) {
+        for (const seed of SEEDS.slice(0, 10)) {
+          for (const l of streetContext(lot, context(streets, seed)).lots) {
+            if (!l.boundary) continue
             const t = BOUNDARIES[l.boundary.kind].thickness
-            // a segment running along x = +-h (our side edges), its box touching the edge, and overlapping our lot's depth
-            const vertical = Math.abs(s.x0 - s.x1) < 1e-9
-            const nearEdge = vertical && Math.abs(Math.abs(s.x0) - h) <= t / 2 + 1e-6
-            const overlaps = Math.min(Math.max(s.z0, s.z1), h) - Math.max(Math.min(s.z0, s.z1), -h) > 1e-6
-            if (nearEdge && overlaps) shared++
+            for (const s of l.boundary.segments) if (alongOurEdge(lot, s, t)) wrong.push(`${lot.w}x${lot.d} ${streets} ${seed}: ${JSON.stringify(s)}`)
           }
         }
       }
     }
-    expect(shared).toBe(0)
+    expect(wrong.slice(0, 5)).toEqual([])
+  })
+
+  it('a side lying only partly along our lot\'s edge keeps the part past our corner (A8)', () => {
+    // a 10 m lot with the top street: the near lots beside it are 20 m deep, so their sides run 10 m past our back corner
+    let kept = 0
+    for (const seed of SEEDS) {
+      for (const l of streetContext({ w: 10, d: 10 }, context(['top'], seed)).lots) {
+        if (l.far || !l.boundary) continue
+        for (const s of l.boundary.segments) {
+          const t = BOUNDARIES[l.boundary.kind].thickness
+          if (Math.abs(s.x0 - s.x1) < 1e-9 && Math.abs(Math.abs(s.x0) - 5) <= t / 2 + 1e-6) {
+            expect(Math.min(s.z0, s.z1)).toBeGreaterThanOrEqual(5 - 1e-6)
+            kept++
+          }
+        }
+      }
+    }
+    expect(kept).toBeGreaterThan(SEEDS.length / 2)
+  })
+
+  it('the last lot of a run has a boundary on its far side too; the others on one side and the back (A8)', () => {
+    const wrong: string[] = []
+    for (const lot of LOTS) {
+      for (const streets of CHOICES) {
+        const { lots } = streetContext(lot, context(streets, 5))
+        lots.forEach((l, i) => {
+          if (!l.boundary || gap(lotPlan(l), lotBox(lot)) < 0.01) return
+          const next = lots[i + 1]
+          const last = !next || next.side !== l.side || next.far !== l.far || next.index === 0
+          if (l.boundary.segments.length !== (last ? 3 : 2)) wrong.push(`${lot.w}x${lot.d} ${streets} ${l.side}${l.far ? 'F' : 'N'}#${l.index}: ${l.boundary.segments.length}`)
+        })
+      }
+    }
+    expect(wrong.slice(0, 5)).toEqual([])
+  })
+
+  it('every lot is as deep as rule A2 gives, on every street choice (far, near, corner and through lots)', () => {
+    const clamp = (v: number) => Math.min(FAR_DEPTH_MAX, Math.max(FAR_DEPTH_MIN, v))
+    const across = (side: StreetSide) => side === 'top' || side === 'bottom'
+    const opposite = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const
+    const wrong: string[] = []
+    for (const size of [10, 19.9, 24, 32, 41.2, 60]) {
+      for (const other of [10, 24, 41.2]) {
+        const lot = { w: size, d: other }
+        for (const streets of CHOICES) {
+          const street = streetContext(lot, context(streets, 3))
+          for (const l of street.lots) {
+            const depth = ours(lot, l)
+            let want: number
+            if (l.far) want = Math.min(clamp(depth), (across(l.side) ? street.extent.maxZ : street.extent.maxX) - depth / 2 - ROAD_WIDTH)
+            else if (streets.includes(opposite[l.side])) want = depth / 2 >= 16 ? depth / 2 : depth
+            else if (!across(l.side) && streets.some((o) => across(o))) want = Math.min(clamp(depth), depth)
+            else want = clamp(depth)
+            if (Math.abs(l.d - want) > 1e-6) wrong.push(`${lot.w}x${lot.d} ${streets} ${l.side}${l.far ? 'F' : 'N'}#${l.index}: ${l.d}, not ${want}`)
+          }
+        }
+      }
+    }
+    expect(wrong.slice(0, 5)).toEqual([])
+  })
+
+  it('a far row and a near row along one road cut their lots from streams of their own (A3)', () => {
+    let same = 0
+    for (const seed of SEEDS.slice(0, 20)) {
+      const { lots } = streetContext({ w: 24, d: 24 }, context(['top'], seed))
+      const first = (far: boolean) => lots.find((l) => l.far === far && l.index === 0)!
+      if (first(true).w === first(false).w && JSON.stringify(first(true).spec) === JSON.stringify(first(false).spec)) same++
+    }
+    expect(same).toBeLessThan(5)
   })
 })
+
+/** whether a boundary's centre line, of thickness t, runs along our lot's edge for more than a millimetre */
+function alongOurEdge(lot: Lot, s: { x0: number; z0: number; x1: number; z1: number }, t: number): boolean {
+  const [hx, hz] = [lot.w / 2, lot.d / 2]
+  const overlap = (a0: number, a1: number, h: number) => Math.min(Math.max(a0, a1), h) - Math.max(Math.min(a0, a1), -h) > 1e-3
+  if (Math.abs(s.x0 - s.x1) < 1e-9 && Math.abs(Math.abs(s.x0) - hx) <= t / 2 + 1e-6) return overlap(s.z0, s.z1, hz)
+  if (Math.abs(s.z0 - s.z1) < 1e-9 && Math.abs(Math.abs(s.z0) - hz) <= t / 2 + 1e-6) return overlap(s.x0, s.x1, hx)
+  return false
+}
 
 /** pairs of houses side by side: neighbours in a run, both with a house */
 function sideBySide(street: Street): [StreetLot, StreetLot][] {
@@ -440,5 +517,59 @@ describe('windPlanBearing (as core/sun sunDirection turns the sun)', () => {
   it('is (north + wind) mod 360', () => {
     expect(windPlanBearing({ streets: ['top'], seed: 0, wind: 225 }, 200)).toBe(65)
     expect(windPlanBearing({ streets: ['top'], seed: 0, wind: 0 }, 0)).toBe(0)
+  })
+})
+
+describe('rule A5 against rule A9 (SPEC v45)', () => {
+  it('Mixed never draws the compact house while a style whose roof differs from the one before fits the room', () => {
+    const wrong: string[] = []
+    for (const lot of LOTS) {
+      for (const streets of CHOICES) {
+        for (const seed of SEEDS.slice(0, 8)) {
+          const street = streetContext(lot, context(streets, seed))
+          street.lots.forEach((l, i) => {
+            if (!l.house) return
+            const prev = street.lots[i - 1]
+            const before = prev && prev.side === l.side && prev.far === l.far && prev.index === l.index - 1 ? prev.spec : null
+            const fits = (Object.keys(HOUSE_STYLES) as HouseStyle[]).filter(
+              (st) => HOUSE_STYLES[st].roofs.some((r) => r !== before?.roof) && l.room.w >= HOUSE_STYLES[st].least.w && l.room.d >= HOUSE_STYLES[st].least.d,
+            )
+            if (fits.length > 0 && l.house.compact) wrong.push(`${lot.w}x${lot.d} ${streets} ${seed}: compact though ${fits} fit`)
+          })
+        }
+      }
+    }
+    expect(wrong.slice(0, 5)).toEqual([])
+  })
+
+  it('a pole stands at its slot (every 25 m) or up to 3 m from it, on alternate sides, and never where its slot is in another reserve', () => {
+    const wrong: string[] = []
+    for (const lot of [...LOTS, { w: 10, d: 19.9 }, { w: 19.9, d: 10 }]) {
+      for (const streets of CHOICES) {
+        for (const seed of [1, 2, 3]) {
+          const street = streetContext(lot, context(streets, seed))
+          const boxes = street.roads.map(roadBox)
+          street.roads.forEach((r, k) => {
+            const box = boxes[k]
+            const horizontal = r.z0 === r.z1
+            const from = horizontal ? street.extent.minX : street.extent.minZ
+            for (const light of street.lights.filter((l) => boxesNear(point(l.x, l.z), box, 0) && !boxes.some((o, j) => j !== k && boxesNear(point(l.x, l.z), o, 0)))) {
+              const along = horizontal ? light.x : light.z
+              const slot = Math.round((along - from - LIGHT_SPACING / 2) / LIGHT_SPACING)
+              const at = from + LIGHT_SPACING / 2 + slot * LIGHT_SPACING
+              const where = `${lot.w}x${lot.d} ${streets} ${seed} ${r.side} pole ${along}`
+              if (Math.abs(along - at) > LIGHT_SHIFT + 1e-6) wrong.push(`${where}: ${along - at} m off its slot`)
+              const low = slot % 2 === 0
+              const acrossAt = horizontal ? light.z : light.x
+              const back = horizontal ? (low ? box.minZ : box.maxZ) : low ? box.minX : box.maxX
+              if (Math.abs(Math.abs(acrossAt - back) - LIGHT_INSET) > 1e-6) wrong.push(`${where}: on the wrong side`)
+              const spot = horizontal ? point(at, light.z) : point(light.x, at)
+              if (boxes.some((o, j) => j !== k && boxesNear(spot, o, 0.5))) wrong.push(`${where}: its slot is in another reserve`)
+            }
+          })
+        }
+      }
+    }
+    expect(wrong.slice(0, 5)).toEqual([])
   })
 })

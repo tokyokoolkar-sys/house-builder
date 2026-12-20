@@ -321,14 +321,28 @@ function specFor(r: Random, street: StreetContext['style'], room: Room, before: 
 }
 
 /** Whether a plan segment lies along one of our lot's edges and overlaps it. */
-function onOurEdge(lot: Lot, s: Segment): boolean {
+/** a boundary piece shorter than this, left over beside our lot's corner, is not drawn */
+const BOUNDARY_LEAST = 0.5
+
+/**
+ * The pieces of a boundary's centre line left once the stretch its edge shares with our lot's edge is taken out (rule
+ * A8): the whole line when its edge does not lie along our lot, none when all of it does, else the part past our corner.
+ */
+function offOurEdge(lot: Lot, edge: Segment, line: Segment): Segment[] {
   const hx = lot.w / 2
   const hz = lot.d / 2
   const eq = (a: number, b: number) => Math.abs(a - b) < 1e-5
-  const overlaps = (a0: number, a1: number, b0: number, b1: number) => Math.min(Math.max(a0, a1), b1) - Math.max(Math.min(a0, a1), b0) > 1e-6
-  if (eq(s.x0, s.x1) && (eq(s.x0, hx) || eq(s.x0, -hx))) return overlaps(s.z0, s.z1, -hz, hz)
-  if (eq(s.z0, s.z1) && (eq(s.z0, hz) || eq(s.z0, -hz))) return overlaps(s.x0, s.x1, -hx, hx)
-  return false
+  const alongX = eq(edge.z0, edge.z1)
+  let ours: [number, number] | null = null
+  if (!alongX && eq(edge.x0, edge.x1) && (eq(edge.x0, hx) || eq(edge.x0, -hx))) ours = [-hz, hz]
+  if (alongX && (eq(edge.z0, hz) || eq(edge.z0, -hz))) ours = [-hx, hx]
+  if (!ours) return [line]
+  const [a0, a1] = alongX ? [line.x0, line.x1] : [line.z0, line.z1]
+  const [lo, hi] = [Math.min(a0, a1), Math.max(a0, a1)]
+  const pieces: [number, number][] = []
+  if (Math.min(hi, ours[0]) - lo >= BOUNDARY_LEAST) pieces.push([lo, Math.min(hi, ours[0])])
+  if (hi - Math.max(lo, ours[1]) >= BOUNDARY_LEAST) pieces.push([Math.max(lo, ours[1]), hi])
+  return pieces.map(([p, q]) => (alongX ? { x0: p, z0: line.z0, x1: q, z1: line.z1 } : { x0: line.x0, z0: p, x1: line.x1, z1: q }))
 }
 
 /**
@@ -463,7 +477,7 @@ function boundaryOf(
     const [x1, z1] = toPlan(frame, u1, v1)
     return { x0, z0, x1, z1 }
   }
-  const segments = sides.filter((s) => !onOurEdge(ours, plan(s.edge))).map((s) => plan(s.line))
+  const segments = sides.flatMap((s) => offOurEdge(ours, plan(s.edge), plan(s.line)))
   return segments.length > 0 ? { kind, segments } : null
 }
 
@@ -499,6 +513,8 @@ function lights(roads: readonly Road[], lots: readonly StreetLot[], extent: Box)
           return reach <= LIGHT_INSET + 0.5 && along > lo - 0.5 && along < hi + 0.5
         })
       }
+      // left out, never moved out, when its own spot is in another road's reserve
+      if (inOtherRoad(s)) continue
       let found: number | null = null
       for (const shift of [0, 1, -1, 2, -2, 3, -3]) {
         const along = s + shift * (LIGHT_SHIFT / 3)
