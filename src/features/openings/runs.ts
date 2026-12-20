@@ -6,7 +6,7 @@ import { bottomOf, levelBase, levelHeight, wallRisesInto, wallTop } from '../../
 import { openingShape } from '../../core/openingShape'
 import type { HouseDoc, Id, Level, Opening, OpeningDepth, Vec2, Wall } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
-import { arcLength, arcOf, pointAt, tangentAt } from '../walls/arc'
+import { arcLength, arcOf, pointAt, subBulge, tangentAt } from '../walls/arc'
 import { endPoint, endsAt, intoWall, SAME, type EndIndex, type WallEnd } from './cornerEnd'
 import { openingTopOver } from './limit'
 
@@ -236,6 +236,7 @@ interface Reading {
   carriers?: Map<Id, Carrier[]>
   holes?: Map<Id, Opening[]>
   own?: Map<Id, Opening[]>
+  through?: Map<Id, Wall[]>
 }
 const readings = new WeakMap<Record<Id, Opening>, WeakMap<Record<Id, Wall>, Reading>>()
 const sameList = (list: readonly unknown[], values: readonly unknown[]) => list.length === values.length && list.every((value, i) => value === values[i])
@@ -369,6 +370,32 @@ export function carriersOn(doc: HouseDoc): Map<Id, Carrier[]> {
   reading.carriers = found
   return found
 }
+
+/**
+ * v44 (SPEC v44 D4): the pieces of wall windows run up out of into this level, by the level: under each window, the
+ * stretch of each wall of the storey below that carries it, as a wall of its own (that wall's body and level). The
+ * level's slabs stop inside them as inside a wall rising through it, and the walls standing over them leave out their
+ * rest there: the floor's edge stands behind the glass.
+ */
+export function throughPieces(doc: HouseDoc, levelId: Id): readonly Wall[] {
+  const reading = readingOf(doc)
+  if (!reading.through) {
+    const found = new Map<Id, Wall[]>()
+    for (const opening of reading.openings) {
+      const { carriers } = standingOf(doc, opening)
+      for (const upper of new Set(carriers.filter((c) => c.storey > 0).map((c) => c.storey))) {
+        const into = carriers.find((c) => c.storey === upper)!.wall.levelId
+        const pieces = carriers
+          .filter((c) => c.storey === upper - 1)
+          .map(({ wall, from, to }) => ({ ...wall, id: `${wall.id}:${opening.id}`, a: pointAt(wall, from), b: pointAt(wall, to), bulge: subBulge(wall, from, to) }))
+        found.set(into, [...(found.get(into) ?? []), ...pieces])
+      }
+    }
+    reading.through = found
+  }
+  return reading.through.get(levelId) ?? NO_WALLS
+}
+const NO_WALLS: readonly Wall[] = Object.freeze([])
 
 /** Every wall's holes: the openings it cuts, each in its own frame (SPEC v44 F2). */
 export function holesOn(doc: HouseDoc): Map<Id, Opening[]> {

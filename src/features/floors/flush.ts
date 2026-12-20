@@ -10,7 +10,8 @@ import type { FloorShape, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { offsetPolygon } from '../roofs/geometry'
 import { floorOutline, isCurvedFloor } from './floorOutline'
 import { freeEnds } from '../walls/freeEnds'
-import { clearOfBeside, grownAlong, restingWalls, SLAB_PROUD, tallInto } from './slab'
+import { throughPieces } from '../openings/runs'
+import { clearOfBeside, grownAlong, restingWalls, risingInto, SLAB_PROUD } from './slab'
 
 /** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6) */
 export const ON_WALL = 0.01
@@ -227,7 +228,7 @@ export function overWallsBelow(
   if (height > 0 || outline.length < 3) return [...outline]
   const walls = restingWalls(doc, levelId)
   if (!walls.length) return [...outline]
-  const grown = grownAlong(outline, walls, freeEnds(doc, walls), straight, tallInto(doc, levelId))
+  const grown = grownAlong(outline, walls, freeEnds(doc, walls), straight, risingInto(doc, levelId), throughPieces(doc, levelId))
   // v43 (SPEC v43 rule W4): what a whole edge moved out would cover of another floor flat on the level stays that floor's.
   return grown.length === outline.length && grown.every((p, i) => p.x === outline[i].x && p.z === outline[i].z) ? grown : clearOfBeside(outline, grown, beside())
 }

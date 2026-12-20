@@ -124,25 +124,46 @@ const OPENING_NAMES: Record<Opening['fill'], string> = { door: 'A door', doubleD
  * v44 (SPEC v44 F7): an opening that stood in `before` and would not in `after`, and why; null when there is none. An
  * edit of walls or levels that gives one is refused (one already red before does not count).
  */
-export function newlyBroken(before: HouseDoc, after: HouseDoc): { opening: Opening; problem: string } | null {
+export function newlyBroken(
+  before: HouseDoc,
+  after: HouseDoc,
+  /** which problems count; all, left out */
+  counts: (problem: string) => boolean = () => true,
+): { opening: Opening; problem: string } | null {
   const was = standingProblems(before)
   for (const opening of Object.values(after.openings)) {
     if (!before.openings[opening.id] || was.has(opening.id)) continue
     const problem = standingProblem(after, opening)
-    if (problem) return { opening, problem }
+    if (problem && counts(problem)) return { opening, problem }
   }
   return null
+}
+
+/**
+ * v44 (SPEC v44 F7): an opening a level edit would carry up into a storey it did not reach, through a floor that came
+ * down to it: refused as an opening too tall for its wall always was, not cut silently into the room above.
+ */
+export function newlyThrough(before: HouseDoc, after: HouseDoc): Opening | null {
+  const highest = (doc: HouseDoc, opening: Opening) => Math.max(0, ...standingOf(doc, opening).carriers.map((c) => c.storey))
+  for (const opening of Object.values(after.openings)) {
+    const was = before.openings[opening.id]
+    if (was && highest(after, opening) > highest(before, was)) return opening
+  }
+  return null
+}
+
+/** What a toast says of an opening too tall for its wall: as "lower it first" always said. */
+export function reachesText(after: HouseDoc, opening: Opening): string {
+  const wall = after.walls[opening.wallId]
+  const top = Math.round(((wall ? bottomOf(wall) : 0) + opening.sill + opening.height) * 1e6) / 1e6
+  return `An opening on ${wall ? levelName(after, wall.levelId) : 'its level'} reaches ${top.toFixed(1)} m; lower it first`
 }
 
 /** What a toast says when an edit would leave `broken` (newlyBroken) no longer standing in `after`. */
 export function brokenText(after: HouseDoc, { opening, problem }: { opening: Opening; problem: string }): string {
   // As a split inside an opening always said.
-  if (problem === WALL_MEETS) return CROSSES_OPENING
-  const wall = after.walls[opening.wallId]
-  if (problem.startsWith('Too tall') && wall) {
-    const top = Math.round((bottomOf(wall) + opening.sill + opening.height) * 1e6) / 1e6
-    return `An opening on ${levelName(after, wall.levelId)} reaches ${top.toFixed(1)} m; lower it first`
-  }
+  if (problem === WALL_MEETS || problem === ONLY_RECT_CROSSES) return CROSSES_OPENING
+  if (problem.startsWith('Too tall') && after.walls[opening.wallId]) return reachesText(after, opening)
   return `${OPENING_NAMES[opening.fill]} there would not stand: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`
 }
 
@@ -154,7 +175,8 @@ export function brokenText(after: HouseDoc, { opening, problem }: { opening: Ope
  */
 export function keepOpenings(before: HouseDoc, doc: HouseDoc): void {
   for (const opening of Object.values(doc.openings)) {
-    if (Object.hasOwn(doc.walls, opening.wallId)) continue
+    // Kept as it is while its own wall is left and still carries some of it.
+    if (Object.hasOwn(doc.walls, opening.wallId) && standingOf(doc, opening).carriers.some((c) => c.wall.id === opening.wallId)) continue
     const was = before.openings[opening.id]
     const left = was ? standingOf(before, was).carriers.filter((c) => Object.hasOwn(doc.walls, c.wall.id)) : []
     if (left.length === 0) {

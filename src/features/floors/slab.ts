@@ -14,6 +14,7 @@ import { polyline } from '../walls/arc'
 import type { Room } from '../walls/rooms'
 import { freeEndReach, type FreeEnd } from '../walls/freeEnds'
 import { roomsFor } from '../walls/useRooms'
+import { throughPieces } from '../openings/runs'
 import { floorOutline } from './floorOutline'
 import { besideStretches } from './besideWalls'
 
@@ -237,18 +238,29 @@ export function grownAlong(
   ends: readonly FreeEnd[] = [],
   straight?: readonly [Vec2, Vec2][],
   tall: readonly Wall[] = [],
+  /** v44 (SPEC v44 D4): the pieces of wall windows run up out of into the level (throughPieces) */
+  through: readonly Wall[] = [],
 ): Vec2[] {
   const grown = grownBy(tidyRing(polygon), walls, ends, straight)
   if (!grown) return [...polygon]
   // v43 (SPEC v43 rule W5): where an edge runs inside a wall rising through the level, it stops INSIDE_TALL short of
   // that wall's outer face, whatever its run reaches: the tall wall stands whole, no lip of floor on its face. Edges are
   // split where they enter such a wall only when one is held back.
-  if (tall.length) {
-    const { ring, along } = splitAlong(tidyRing(polygon), tall)
+  const held = [...tall, ...through]
+  if (held.length) {
+    const { ring, along } = splitAlong(tidyRing(polygon), held)
     const split = grownBy(ring, walls, ends, straight)
     const normals = outwardNormals(ring)
     const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
-    const capped = split?.reach.map((r, i) => (along[i] ? Math.min(r, (faceFrom(tall, ...edge(i), normals[i]) ?? faceAlong(tall, ...edge(i), normals[i])) - INSIDE_TALL) : r))
+    const glazed = chordsOf(through)
+    const capped = split?.reach.map((r, i) => {
+      if (!along[i]) return r
+      // v44 (SPEC v44 D4): along a window running up through the floor, a hair inside the wall's inner face, as a room's
+      // slab stops along a tall wall: the floor's edge stands behind the glass.
+      const inward = { x: -normals[i].x, z: -normals[i].z }
+      if (through.length && alongStretches(...edge(i), glazed).length) return Math.min(r, SLAB_PROUD - faceAlong(through, ...edge(i), inward))
+      return Math.min(r, (faceFrom(tall, ...edge(i), normals[i]) ?? faceAlong(tall, ...edge(i), normals[i])) - INSIDE_TALL)
+    })
     if (split && capped?.some((r, i) => r < split.reach[i])) return simpleRing(grow(ring, (i) => capped[i], true))
   }
   return simpleRing(grow(grown.ring, (i) => grown.reach[i], true))
@@ -397,8 +409,15 @@ export function restingWalls(doc: HouseDoc, levelId: Id): Wall[] {
 /** The walls a room is bounded by, as stored (a room may name a wall that has since gone). */
 export const roomWalls = (doc: HouseDoc, ids: readonly Id[]): Wall[] => ids.flatMap((id) => (doc.walls[id] ? [doc.walls[id]] : []))
 
-/** The walls rising into this level from below, which its slabs stop short of. */
-export const tallInto = (doc: HouseDoc, levelId: Id): Wall[] => wallsOnLevel(doc, levelId).filter((wall) => wall.levelId !== levelId)
+/** The walls rising into this level from below. */
+export const risingInto = (doc: HouseDoc, levelId: Id): Wall[] => wallsOnLevel(doc, levelId).filter((wall) => wall.levelId !== levelId)
+
+/**
+ * The walls rising into this level from below, which its slabs stop short of. v44 (SPEC v44 D4): and the pieces of
+ * wall a window runs up out of into it (throughPieces), where a room's slab stops inside the wall's inner face as along
+ * a tall wall, so the floor's edge stands behind the glass.
+ */
+export const tallInto = (doc: HouseDoc, levelId: Id): Wall[] => [...risingInto(doc, levelId), ...throughPieces(doc, levelId)]
 
 /** v43 (SPEC v43 J3 f): a room whose floor is glass, whose slab slabOutline stands a hair past its walls' faces */
 export function glassRoom(doc: HouseDoc, levelId: Id, room: Room): boolean {

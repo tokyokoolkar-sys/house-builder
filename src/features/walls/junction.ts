@@ -6,6 +6,7 @@ import { distance } from '../../core/geometry'
 import type { FreeShape, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { spanEndsAt } from '../openings/corner'
 import { specProblem } from '../openings/placement'
+import { standingOf } from '../openings/runs'
 import { followWalls, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength } from './arc'
 import { edited } from './graph'
@@ -147,6 +148,9 @@ function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: 
   for (const wall of moved) probe.walls[wall.id] = wall
   for (const opening of carried) probe.openings[opening.id] = opening
   for (const opening of carried) {
+    // v44 (SPEC v44 F7): one that stood on its wall alone, as every opening did before, by that rule as today; one that
+    // runs on past its wall stays where it is, red if it no longer stands.
+    if (standingOf(doc, doc.openings[opening.id]).carriers.length > 1) continue
     // An opening already above its wall's top (SPEC v5) is not refused for that: it may stand as it is.
     const problem = specProblem(probe, opening.wallId, opening, opening.offset, opening.id, opening.sill + opening.height)
     if (problem) return { error: problem }
@@ -162,6 +166,7 @@ function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: 
   }
   // A shape is never refused (SPEC v10 Q23): one past a shortened wall's end stays at that end.
   followWalls(next, carriedShapes.map((shape) => shape.id))
-  const result = edited(doc, next)
+  // v44 (SPEC v44 F7): an opening it leaves where it may not stand stays, red; one left with a wall ending on it is refused.
+  const result = edited(doc, next, 'keep')
   return 'error' in result ? result : { doc: next }
 }

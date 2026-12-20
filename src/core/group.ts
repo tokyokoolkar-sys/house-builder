@@ -559,7 +559,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   }
   for (const color of [...clip.customColors].reverse()) next.customColors = rememberCustom(next.customColors, color as ColorRef)
 
-  const result = edited(doc, next)
+  // v44 (SPEC v44 F7): an opening a move leaves where it may not stand stays, red (one left behind by its other walls).
+  const result = edited(doc, next, 'keep')
   return 'error' in result ? result : { doc: next, selected }
 }
 

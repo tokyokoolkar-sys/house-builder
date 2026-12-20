@@ -7,6 +7,8 @@ import { bottomOf, levelHeight, stairClimb, wallBaseMax, wallTop } from './level
 import { useHouse } from './store'
 import type { Column, FloorShape, HouseDoc, Id, Selection, Stair, Vec2, Wall } from './types'
 import { useUI } from './ui'
+import { standingOf } from '../features/openings/runs'
+import { brokenText, newlyBroken } from '../features/openings/stand'
 
 /** A bottom as stored: a multiple of 0.05, never -0. */
 const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6 + 0
@@ -135,12 +137,19 @@ export function baseProblem(doc: HouseDoc, kind: 'wall' | 'column', id: Id, base
   if (kind === 'wall') {
     const wall = doc.walls[id]
     if (wall && base >= wallTop(doc, wall) - 1e-9) return WALL_NEEDS_HEIGHT
-    // Its doors and windows go up with it, so they must still fit under its top.
+    // Its doors and windows go up with it, so they must still fit under its top; v44: one running up through the floor
+    // above, and every one running on along it, must still stand (SPEC v44 F7).
     const room = wall ? wallTop(doc, wall) - base : 0
     for (const o of Object.values(doc.openings)) {
-      if (o.wallId === id && o.sill + o.height > room + 1e-6) return 'A door or window would stick out of the top'
+      const up = o.wallId === id && standingOf(doc, o).carriers.some((c) => c.storey > 0)
+      if (o.wallId === id && !up && o.sill + o.height > room + 1e-6) return 'A door or window would stick out of the top'
     }
-    return null
+    if (!wall) return null
+    const moved: Wall = { ...wall }
+    putBase(moved, base)
+    const after = { ...doc, walls: { ...doc.walls, [id]: moved } }
+    const broken = newlyBroken(doc, after)
+    return broken ? brokenText(after, broken) : null
   }
   const column = doc.columns[id]
   if (column && base > 0 && columnRoom(doc, column, base) < COLUMN_HEIGHT_MIN - 1e-9) return 'No room for the column under the ceiling'

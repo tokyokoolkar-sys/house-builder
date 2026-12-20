@@ -10,7 +10,8 @@ import { wallRisesInto, wallsOnLevel } from '../../core/levels'
 import { putBase, standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { pullBackFromPlainEnds } from '../openings/cornerEnd'
-import { brokenText, CROSSES_OPENING, newlyBroken } from '../openings/stand'
+import { anchored } from '../openings/runs'
+import { brokenText, CROSSES_OPENING, newlyBroken, WALL_MEETS } from '../openings/stand'
 import { followWall, followWalls, freed, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, pointAt, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
@@ -164,15 +165,27 @@ function meetsSharply(before: HouseDoc, after: HouseDoc): boolean {
 }
 
 /**
- * The edited doc, unless it holds a junction too sharp to build, or (v44, SPEC v44 F7) leaves an opening that stood
- * where it may not: a wall drawn into it, a joint under it bent or a body changed.
+ * How an edit treats an opening that stood and would no longer stand (SPEC v44 F7): `refuse` it (drawing a wall, a
+ * split, a height), or `keep` it in its place, drawn red (rule 4: moving, bending or healing walls, a group's move),
+ * still refusing a wall left ending on its glass.
  */
-export function edited(before: HouseDoc, after: HouseDoc): InsertResult {
+export type Breaking = 'refuse' | 'keep'
+
+/**
+ * The edited doc, unless it holds a junction too sharp to build, or (v44, SPEC v44 F7) leaves an opening that stood
+ * where it may not, as `breaking` says. v44 (SPEC v44 F5): each opening is then anchored again on the wall under its
+ * centre.
+ */
+export function edited(before: HouseDoc, after: HouseDoc, breaking: Breaking = 'refuse'): InsertResult {
   if (meetsSharply(before, after)) return { error: SHARP }
-  const broken = newlyBroken(before, after)
+  const broken = newlyBroken(before, after, breaking === 'keep' ? (problem) => problem === WALL_MEETS : undefined)
   if (broken) return { error: brokenText(after, broken) }
   // v16: a wall end this edit made no longer a corner end lets go of the openings that ended there.
   pullBackFromPlainEnds(after, before)
+  for (const opening of Object.values(after.openings)) {
+    const again = anchored(after, opening)
+    if (again !== opening) after.openings[opening.id] = again
+  }
   return { doc: after }
 }
 
@@ -288,7 +301,8 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
   }
   // The shapes keep their offsets, as the openings do, and stand where the bent wall now puts them.
   for (const id of new Set([wallId, ...pieces])) followWalls(next, shapesOn(next, id).map((shape) => shape.id))
-  return edited(doc, next)
+  // v44 (SPEC v44 decision Q5): a joint under a window bent out of line keeps the window, red.
+  return edited(doc, next, 'keep')
 }
 
 /**

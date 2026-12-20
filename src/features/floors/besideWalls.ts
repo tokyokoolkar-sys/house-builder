@@ -9,7 +9,9 @@ import type { FloorFinish, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
 import { openCornerEnds } from '../openings/corner'
-import { holesOf } from '../openings/runs'
+import { holesOf, throughPieces } from '../openings/runs'
+import { wallSides } from '../../core/wallFaces'
+import { polyline } from '../walls/arc'
 import { solidOutlines } from '../railings/railingBody'
 import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
 import { flatRoofOutline } from '../roofs/surface'
@@ -201,7 +203,7 @@ export function wallRests(doc: HouseDoc): Map<Id, RestLeft> {
       // The outline each floor is drawn with, worked out once per doc (drawnOf): the floors' meshes ask for it too.
       .map((floor) => drawnOf(view, floor))
     const stairs = stairHoles(view, level.id)
-    const tall = [...throughWallBodies(view, level.id), ...terraces(view, level.id)]
+    const tall = [...throughWallBodies(view, level.id), ...terraces(view, level.id), ...windowBodies(throughPieces(view, level.id))]
     const on = (p: Vec2) =>
       (outlines.some((o) => pointInPolygon(p, o)) && !holes.some((h) => pointInPolygon(p, h))) ||
       (drawn.some((o) => pointInPolygon(p, o)) && !stairs.some((h) => pointInPolygon(p, h))) ||
@@ -293,6 +295,32 @@ function terraces(view: HouseDoc, levelId: Id): Vec2[][] {
       return bottom <= floor - SLAB_THICKNESS + 1e-6 && bottom + (roof.slabThickness ?? FLAT_THICKNESS) >= floor - 1e-6
     })
     .map((roof) => flatRoofOutline(view, roof))
+}
+
+/**
+ * v44 (SPEC v44 D4): the plan of the pieces of wall windows run up out of into a level (throughPieces), a convex ring
+ * for each straight piece of each, a hair wider than its body: the walls standing over them leave out their rest there,
+ * where the glass runs through the floor.
+ */
+function windowBodies(pieces: readonly Wall[]): Vec2[][] {
+  return pieces.flatMap((wall) => {
+    const sides = wallSides(wall)
+    const [left, right] = [sides.left + BESIDE_TOUCH, sides.right + BESIDE_TOUCH]
+    const points = polyline(wall)
+    return points.slice(1).flatMap((b, k) => {
+      const a = points[k]
+      const length = Math.hypot(b.x - a.x, b.z - a.z)
+      if (length < 1e-9) return []
+      // The left normal of a→b (u.z, -u.x), as wallSides reads its left.
+      const n = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
+      return [[
+        { x: a.x + n.x * left, z: a.z + n.z * left },
+        { x: b.x + n.x * left, z: b.z + n.z * left },
+        { x: b.x - n.x * right, z: b.z - n.z * right },
+        { x: a.x - n.x * right, z: a.z - n.z * right },
+      ]]
+    })
+  })
 }
 
 const throughOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()

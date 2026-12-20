@@ -6,7 +6,7 @@ import { arcLength, leftNormalAt, tangentAt } from '../walls/arc'
 import type { OpenEnd } from '../walls/footprint'
 import { frameCentre, frameDepth } from './openingModel'
 import { cornerEndAt, endsAtCorners, intoWall, SAME, SLACK, spanEndsAt, type EndIndex } from './cornerEnd'
-import { holesOn } from './runs'
+import { holesOn, standingOf } from './runs'
 
 export { cornerEndAt, cornerEnds, endsAtCorners, heldToEnds, intoWall, pullBackFromPlainEnds, spanEndsAt, type CornerEnd, type EndIndex } from './cornerEnd'
 
@@ -145,10 +145,23 @@ export const pairFitDepth = (a: Pick<CornerMember, 'wall' | 'opening'>, b: Pick<
   Math.min(frameDepth(a.wall, a.opening), frameDepth(b.wall, b.opening))
 
 /**
+ * v44 (SPEC v44 D2, D3): the sense the opening is drawn in at a member's end: its run's (the anchor's a→b), and which
+ * end of the opening that is. A member on the opening's own wall reads that wall's; one on a wall running the other
+ * way, the reverse. Along the end's own tangent, so a curved half is cut where it ends.
+ */
+export function senseAt(doc: HouseDoc, { wall, end, opening }: CornerMember): { along: Vec2; at: 1 | -1 } {
+  const t = tangentAt(wall, end === 0 ? 0 : arcLength(wall))
+  const stored = doc.openings[opening.id]
+  const reversed = (stored && standingOf(doc, stored).runs.flat().find((seg) => seg.wall.id === wall.id)?.reversed) ?? false
+  return { along: reversed ? { x: -t.x + 0, z: -t.z + 0 } : t, at: (end === 1) !== reversed ? 1 : -1 }
+}
+
+/**
  * The mitre of a pair, for `own`: the line where the two frames' planes cross, turned along the corner's inside
  * bisector, so that both panes, frames and ledges are cut by one plane and meet with no gap or overlap.
+ * v44: in the frame the opening is drawn in (`sense`: senseAt), whichever wall of its run `own` is on.
  */
-export function cornerCut(own: CornerMember, twin: CornerMember, point: Vec2): CornerCut {
+export function cornerCut(own: CornerMember, twin: CornerMember, point: Vec2, sense: { along: Vec2; at: 1 | -1 }): CornerCut {
   const frameLine = ({ wall, end, opening }: CornerMember) => {
     const n = leftNormalAt(wall, end === 0 ? 0 : arcLength(wall))
     const c = frameCentre(wall, opening)
@@ -160,19 +173,19 @@ export function cornerCut(own: CornerMember, twin: CornerMember, point: Vec2): C
   const meet = { x: a.p.x + a.d.x * t, z: a.p.z + a.d.z * t }
   const bisector = { x: a.d.x + b.d.x, z: a.d.z + b.d.z }
 
-  const { wall, opening } = own
+  const { opening } = own
+  const { along, at } = sense
   const centre = { x: point.x, z: point.z }
-  // The opening's centre on the wall's line: its span ends at the corner point.
-  const along = tangentAt(wall, opening.offset)
-  const toCentre = own.end === 1 ? -opening.width / 2 : opening.width / 2
+  // The opening's centre on the line it is drawn along: its span ends at the corner point.
+  const toCentre = at === 1 ? -opening.width / 2 : opening.width / 2
   centre.x += along.x * toCentre
   centre.z += along.z * toCentre
-  const n = leftNormalAt(wall, opening.offset)
-  // Local x is along the wall (a to b); local z is towards the right face, minus the left normal.
+  const n = { x: along.z + 0, z: -along.x + 0 }
+  // Local x is along the line (the anchor's a to b); local z is towards its right face, minus the left normal.
   const local = (v: Vec2) => ({ x: v.x * along.x + v.z * along.z, z: -(v.x * n.x + v.z * n.z) })
   const m = local({ x: meet.x - centre.x, z: meet.z - centre.z })
   const d = local(bisector)
-  return { at: own.end === 1 ? 1 : -1, x: m.x, z: m.z, slope: d.x / d.z, fitDepth: pairFitDepth(own, twin) }
+  return { at, x: m.x, z: m.z, slope: d.x / d.z, fitDepth: pairFitDepth(own, twin) }
 }
 
 /**
@@ -182,7 +195,7 @@ export function cornerCut(own: CornerMember, twin: CornerMember, point: Vec2): C
 export function cornerCuts(doc: HouseDoc): Map<Id, CornerCut[]> {
   const cuts = new Map<Id, CornerCut[]>()
   const add = (own: CornerMember, twin: CornerMember, point: Vec2) => {
-    const cut = cornerCut(own, twin, point)
+    const cut = cornerCut(own, twin, point, senseAt(doc, own))
     const fit = chainFitDepth(doc, own.opening.id)
     if (fit !== null) cut.fitDepth = Math.min(cut.fitDepth ?? fit, fit)
     // One cut per end of the opening (a through-floor pair meets on both storeys, at the same place).

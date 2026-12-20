@@ -140,7 +140,7 @@ describe('a point in a wall', () => {
   it('is refused inside an arch, which crosses no joint', () => {
     useHouse.getState().commit('Arch', (draft) => void Object.assign(draft.openings.o, { shape: 'arch', rise: 0.3 }))
     addWallPoint('w', { x: 3, z: 8 })
-    expect(messages()).toEqual(['A door there would not stand: only a rectangle can cross a joint'])
+    expect(messages()).toEqual(["Walls can't cross a door or window"])
     expect(Object.keys(house().walls)).toEqual(['w'])
   })
 })

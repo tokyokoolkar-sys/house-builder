@@ -18,7 +18,7 @@ import { carryParapets, roofTopOnLevel } from './parapets'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Level, Stair, Wall } from './types'
 import { useUI } from './ui'
-import { brokenText, keepOpenings, newlyBroken } from '../features/openings/stand'
+import { brokenText, keepOpenings, newlyBroken, newlyThrough, reachesText } from '../features/openings/stand'
 
 /** Where a level is drawn relative to the active one: above is hidden, below is shown but inert. */
 export type LevelRelation = 'below' | 'active' | 'above'
@@ -452,6 +452,8 @@ export function levelHeightProblem(doc: HouseDoc, id: Id, height: number): strin
   // v44 (SPEC v44 F7): no opening that stood may stop standing (too tall for its wall, or through a floor that moved).
   const broken = newlyBroken(doc, changed)
   if (broken) return brokenText(changed, broken)
+  const through = newlyThrough(doc, changed)
+  if (through) return reachesText(changed, through)
   return hangProblem(doc, changed) ?? tallOverlap(doc, changed)
 }
 
@@ -554,6 +556,8 @@ function stackProblem(doc: HouseDoc, levels: HouseDoc['levels']): string | null 
   // v44 (SPEC v44 F7): no opening that stood may stop standing.
   const stops = newlyBroken(doc, changed)
   if (stops) return brokenText(changed, stops)
+  const through = newlyThrough(doc, changed)
+  if (through) return reachesText(changed, through)
   return hangProblem(doc, changed) ?? tallOverlap(doc, changed)
 }
 

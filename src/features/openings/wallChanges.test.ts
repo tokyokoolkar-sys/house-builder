@@ -6,7 +6,9 @@ import { deleteLevel, levelHeightProblem } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { insertWalls } from '../walls/graph'
+import { baseProblem } from '../../core/standing'
+import { bendWall, insertWalls } from '../walls/graph'
+import { moveJunction } from '../walls/junction'
 import { anchored, standingOf } from './runs'
 import { NO_WALL, standingProblem, WALL_MEETS } from './stand'
 
@@ -121,5 +123,54 @@ describe('anchoring again (rule 5)', () => {
   it('leaves one whose centre is on its own wall as it is', () => {
     const doc = across()
     expect(anchored(doc, doc.openings.o)).toBe(doc.openings.o)
+  })
+})
+
+describe('moving walls under an opening that runs on (SPEC v44 F7, decision Q5)', () => {
+  const doc = (result: { doc: HouseDoc } | { error: string }) => {
+    if ('error' in result) throw new Error(result.error)
+    return result.doc
+  }
+
+  it('keeps the window, red, when its joint is moved out of line or its wall bent', () => {
+    const bent = doc(moveJunction(across(), 'ground', { x: 4, z: 0 }, { x: 4, z: 0.5 }))
+    expect(bent.openings.o).toMatchObject({ wallId: 'w1', width: 2 })
+    expect(standingProblem(bent, bent.openings.o)).not.toBeNull()
+    const curved = bendWall(across(), 'w2', 0.4) as { doc: HouseDoc }
+    expect(standingProblem(curved.doc, curved.doc.openings.o)).not.toBeNull()
+  })
+
+  it('refuses a move that leaves a wall ending on its glass', () => {
+    // A wall drawn up from (6, 0) splits w2 there; moving that junction to (4.2, 0) would end it inside the window (2.5 to 4.5 m).
+    const split = insertWalls(across(), [[{ x: 6, z: 0 }, { x: 6, z: 3 }]])
+    expect(split).toHaveProperty('doc')
+    expect(moveJunction((split as { doc: HouseDoc }).doc, 'ground', { x: 6, z: 0 }, { x: 4.2, z: 0 })).toEqual({ error: "Walls can't cross a door or window" })
+  })
+
+  it('anchors the window again on the wall under its centre, so it goes with that wall', () => {
+    // The joint slides to x = 2: the window's centre (3.5) is now over w2.
+    const slid = doc(moveJunction(across(), 'ground', { x: 4, z: 0 }, { x: 2, z: 0 }))
+    expect(slid.openings.o).toMatchObject({ wallId: 'w2', offset: 1.5 })
+    expect(standingProblem(slid, slid.openings.o)).toBeNull()
+    useHouse.getState().load(slid)
+    useHouse.getState().deleteWall('w2')
+    expect(house().openings).toEqual({})
+  })
+
+  it('refuses a wall base that would leave the window standing on parts of different heights', () => {
+    expect(baseProblem(across(), 'wall', 'w2', 0.3)).toBe("A window there would not stand: the wall parts stand at different heights")
+    // Its own wall alone, as before: what fits under the top.
+    const alone = across()
+    alone.openings.o.offset = 2
+    expect(baseProblem(alone, 'wall', 'w1', 0.3)).toBeNull()
+  })
+
+  it('refuses a level height that would carry a window on one wall up into the room above', () => {
+    // Its head 10 cm under the ground's top, a wall over it upstairs.
+    const doc = through()
+    Object.assign(doc.openings.o, { sill: 1, height: 1.9 })
+    expect(standingProblem(doc, doc.openings.o)).toBeNull()
+    expect(standingOf(doc, doc.openings.o).carriers).toHaveLength(1)
+    expect(levelHeightProblem(doc, 'ground', 2.6)).toBe('An opening on Ground reaches 2.9 m; lower it first')
   })
 })
