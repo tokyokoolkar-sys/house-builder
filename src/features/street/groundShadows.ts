@@ -61,13 +61,13 @@ export function heldSun(toSun: readonly [number, number, number]): [number, numb
 }
 
 /**
- * Every plan point is snapped to a 0.01 mm grid before it is clipped: a sun lined up with the houses' walls casts edges
- * a rounding error off collinear with them, and polygon-clipping can fail on those (the review found one sun in eight
- * along the axes throwing); on a grid they are collinear exactly.
+ * Every plan point is snapped to a grid before it is clipped: a sun lined up with the houses' walls casts edges a
+ * rounding error off collinear with them, and polygon-clipping can fail on those (the review found one sun in eight
+ * along the axes throwing); on a grid they are collinear exactly. A few unions still fail on the finest grid (2 of
+ * 67,200 real suns); the same shapes on a coarser grid do not, so each failure tries the next: 0.01 mm, 0.1 mm, 1 mm,
+ * 1 cm, all finer than a shadow's edge can show.
  */
-const GRID = 1e5
-const snap = (v: number) => Math.round(v * GRID) / GRID || 0
-const snapped = ([x, z]: readonly [number, number]): [number, number] => [snap(x), snap(z)]
+const GRIDS = [1e5, 1e4, 1e3, 1e2]
 
 const box = (minX: number, minZ: number, maxX: number, maxZ: number): Polygon => [
   [
@@ -85,15 +85,20 @@ const box = (minX: number, minZ: number, maxX: number, maxZ: number): Polygon =>
  * KERB_HEIGHT / tan(elevation) away from the sun.
  */
 export function flatShadows(street: Street, lot: Lot, toSun: readonly [number, number, number]): FlatShadows {
-  try {
-    return castShadows(street, lot, toSun)
-  } catch {
-    // the last resort, never reached in the tests' sweeps: no shadows for this sun rather than a scene that stops drawing
-    return { lot: [], carriage: [] }
+  for (const grid of GRIDS) {
+    try {
+      return castShadows(street, lot, toSun, grid)
+    } catch {
+      // on to the next, coarser grid
+    }
   }
+  // the last resort, never reached in the tests' sweeps: no shadows for this sun rather than a scene that stops drawing
+  return { lot: [], carriage: [] }
 }
 
-function castShadows(street: Street, lot: Lot, toSun: readonly [number, number, number]): FlatShadows {
+function castShadows(street: Street, lot: Lot, toSun: readonly [number, number, number], grid: number): FlatShadows {
+  const snap = (v: number) => Math.round(v * grid) / grid || 0
+  const snapped = ([x, z]: readonly [number, number]): [number, number] => [snap(x), snap(z)]
   const [dx, dy, dz] = heldSun(toSun)
   const shapes: Polygon[] = []
   for (const l of street.lots) {

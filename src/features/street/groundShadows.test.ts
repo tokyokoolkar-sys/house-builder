@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { MultiPolygon } from 'polygon-clipping'
 import { Vector3 } from 'three'
 import type { Lot, StreetSide } from '../../core/types'
+import { sunToward } from '../../core/sun'
 import { sunFade } from '../../scene/sky/sunLight'
 import { type Street, type StreetLot, streetContext } from '../site/street'
 import { flatShadowGeometry, flatShadows, heldSun, hull, SHADOW_DARKNESS, SHADOW_LIFT, SHADOW_LOWEST, shadowOpacity } from './groundShadows'
@@ -204,6 +205,13 @@ describe('flatShadows (SPEC v45 E2..E4)', () => {
         }
       }
     }
+  })
+
+  it('casts on a winter morning whose union fails on the finest grid (found by a sweep of 67,200 real suns)', () => {
+    const size = { w: 24, d: 24 }
+    const street = streetContext(size, { streets: ['top'], seed: 3, wind: 0, style: 'japanese' })
+    const { toSun } = sunToward(355, 9, 35, 270)
+    expect(flatShadows(street, size, toSun).lot.length).toBeGreaterThan(0)
   })
 
   it('gives no mesh for no shapes, and nothing for a street with no houses', () => {
