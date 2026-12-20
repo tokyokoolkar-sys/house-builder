@@ -1,11 +1,14 @@
 // The street in a real R3F scene (SPEC v23 S1, S2, v45 H7): drawn only with a context, as a few meshes, scenery, never
 // picked.
-import { Raycaster, Vector3, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
+import { Raycaster, Vector3, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D } from 'three'
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useClayStore } from '../../core/clay'
+import { useLookStore } from '../../core/look'
+import { useSunSettings } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { houseBounds } from '../../scene/sky/sunLight'
@@ -37,6 +40,7 @@ afterEach(async () => {
   await rig?.unmount()
   rig = null
   vi.unstubAllGlobals()
+  useLookStore.setState({ look: 'classic' })
 })
 
 describe('StreetLayer', () => {
@@ -90,5 +94,42 @@ describe('StreetLayer', () => {
     const meshes = await open(true)
     expect(meshes).toHaveLength(8)
     expect(meshes.some((m) => m.castShadow)).toBe(false)
+  })
+
+  it('in the New look by day, draws the neighbours\' flat ground shadows after the surfaces, and their massing and detail cast no real shadow (SPEC v45 E1, E6)', async () => {
+    useLookStore.setState({ look: 'new' })
+    useSunSettings.setState({ day: 172, hour: 15 })
+    const meshes = await open(true)
+    expect(meshes).toHaveLength(13)
+    const shadow = meshes[8]
+    const material = shadow.material as MeshBasicMaterial
+    expect(material.type).toBe('MeshBasicMaterial')
+    expect(material.transparent).toBe(true)
+    expect(material.depthWrite).toBe(false)
+    expect(material.opacity).toBeGreaterThan(0)
+    expect([shadow.castShadow, shadow.receiveShadow]).toEqual([false, false])
+    expect(shadow.userData[UNTRACED]).toBe(true)
+    const [massing, detail, , trees] = meshes.slice(-4)
+    expect([massing.castShadow, detail.castShadow, trees.castShadow]).toEqual([false, false, true])
+    // an edit of the house leaves the shadows as they are (built from the street and the sun only)
+    const geometry = shadow.geometry
+    const built = meshes.map((m) => m.geometry)
+    await act(async () => {
+      useHouse.getState().commit('Wall', (draft) => {
+        draft.walls.w9 = { id: 'w9', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 3, z: 0 }, thickness: 0.2, height: 2.7 } as never
+      })
+    })
+    expect(useHouse.getState().doc.walls.w9).toBeDefined()
+    // nor the street: every mesh keeps its geometry (SPEC v23 S1, the doc cloned by the commit notwithstanding)
+    rig!.find((o): o is Mesh => isMesh(o) && inScenery(o)).forEach((m, i) => expect(m.geometry, `mesh ${i}`).toBe(built[i]))
+    expect(meshes[8].geometry).toBe(geometry)
+  })
+
+  it('in the New look at night, draws no ground shadows', async () => {
+    useLookStore.setState({ look: 'new' })
+    useSunSettings.setState({ day: 172, hour: 0 })
+    const meshes = await open(true)
+    expect(meshes).toHaveLength(12)
+    expect(meshes.some((m) => (m.material as MeshBasicMaterial).type === 'MeshBasicMaterial')).toBe(false)
   })
 })

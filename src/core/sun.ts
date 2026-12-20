@@ -65,3 +65,12 @@ export const SUN_YEAR = 2026
 
 /** The moment of a day of the year (1..365) and an hour of local solar time (longitude 0, so UTC is solar time). */
 export const solarMoment = (day: number, hour: number): number => Date.UTC(SUN_YEAR, 0, day) + hour * 3_600_000
+
+/**
+ * v45 (SPEC v45 E3): New's sun at a day of the year, an hour, a latitude and the site's north: its elevation (degrees)
+ * and a unit vector toward it. One function for the light and the neighbours' ground shadows, so the two never part.
+ */
+export function sunToward(day: number, hour: number, latitude: number, north: number): { elevation: number; toSun: [number, number, number] } {
+  const sun = sunPosition(solarMoment(day, hour), latitude, 0)
+  return { elevation: sun.elevation, toSun: sunDirection(sun.azimuth, sun.elevation, north) }
+}

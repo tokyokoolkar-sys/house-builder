@@ -4,10 +4,12 @@
 import { useEffect, useMemo } from 'react'
 import { MeshStandardMaterial } from 'three'
 import { useClay } from '../../core/clay'
+import { sunToward } from '../../core/sun'
+import { useSunSettings } from '../../core/sunSettings'
 import { LOT_DEFAULT } from '../../core/constants'
 import { effectiveLook, useLook } from '../../core/look'
 import { lotOf } from '../../core/lot'
-import type { Lot, StreetContext } from '../../core/types'
+import type { Lot, StreetContext, StreetSide } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useView } from '../../core/view'
 import { UNTRACED } from '../../scene/gi/giSource'
@@ -16,6 +18,7 @@ import { speckleTexture } from '../../scene/textures'
 import { PLANT_MATERIAL } from '../furniture/plants'
 import { type Street as StreetModel, streetContext } from '../site/street'
 import { houseGeometry } from './houses/houseGeometry'
+import { flatShadowGeometry, flatShadows, shadowOpacity } from './groundShadows'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
 import { streetParts, treeGeometry } from './streetParts'
 import { requestStreetTextures, streetMapColour, useStreetTextures } from './streetTextures'
@@ -109,9 +112,10 @@ export const CLAY = '#d9cfc0'
 /**
  * v45 (SPEC v45 H6, H7, C7, C8, D2): the neighbour houses, the boundaries and the light poles in three meshes: the
  * massing (traced by Bounced light), the detail (boundaries and poles included) and the glass (neither traced); the
- * garden trees in one more, not traced. With Clay on, the massing and the detail wear one clay colour.
+ * garden trees in one more, not traced. With Clay on, the massing and the detail wear one clay colour. In the New look
+ * the massing and the detail cast no real shadow (`cast` off): their flat ground shadows stand for it (SPEC v45 E1).
  */
-function Neighbours({ street }: { street: StreetModel }) {
+function Neighbours({ street, cast }: { street: StreetModel; cast: boolean }) {
   const clay = useClay() === 'on'
   const geometry = useMemo(
     () =>
@@ -126,10 +130,10 @@ function Neighbours({ street }: { street: StreetModel }) {
   useEffect(() => () => trees?.dispose(), [trees])
   return (
     <>
-      <mesh geometry={geometry.massing} castShadow receiveShadow raycast={noRaycast}>
+      <mesh geometry={geometry.massing} castShadow={cast} receiveShadow raycast={noRaycast}>
         {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.88} />}
       </mesh>
-      <mesh geometry={geometry.detail} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
+      <mesh geometry={geometry.detail} castShadow={cast} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
         {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.8} />}
       </mesh>
       <mesh geometry={geometry.glass} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
@@ -137,6 +141,28 @@ function Neighbours({ street }: { street: StreetModel }) {
       </mesh>
       {trees ? <mesh geometry={trees} material={PLANT_MATERIAL} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }} /> : null}
     </>
+  )
+}
+
+/**
+ * v45 (SPEC v45 E1..E6): the neighbours' shadows on the ground, New look only: one see-through black mesh, built again
+ * only when the street or the sun changes (never on an edit of the house), gone with the sun.
+ */
+function NeighbourShadows({ street, lot }: { street: StreetModel; lot: Lot }) {
+  const day = useSunSettings((s) => s.day)
+  const hour = useSunSettings((s) => s.hour)
+  const latitude = useView((v) => v.site.latitude)
+  const north = useView((v) => v.site.north)
+  const sun = useMemo(() => sunToward(day, hour, latitude, north), [day, hour, latitude, north])
+  const opacity = shadowOpacity(sun.elevation)
+  const up = opacity > 0
+  const geometry = useMemo(() => (up ? flatShadowGeometry(flatShadows(street, lot, sun.toSun)) : null), [street, lot, sun, up])
+  useEffect(() => () => geometry?.dispose(), [geometry])
+  if (!geometry) return null
+  return (
+    <mesh geometry={geometry} raycast={noRaycast} userData={{ [UNTRACED]: true }}>
+      <meshBasicMaterial color="#000000" transparent opacity={opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+    </mesh>
   )
 }
 
@@ -165,7 +191,8 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
       <mesh geometry={surfaces.sidewalk} material={materials.sidewalk} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.kerb} material={materials.kerb} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.driveways} material={materials.driveway} receiveShadow raycast={noRaycast} />
-      {elevation ? null : <Neighbours street={street} />}
+      {isNew ? <NeighbourShadows street={street} lot={lot} /> : null}
+      {elevation ? null : <Neighbours street={street} cast={!isNew} />}
     </>
   )
 }
@@ -174,7 +201,16 @@ export function StreetLayer() {
   const w = useView((v) => lotOf(v).w)
   const d = useView((v) => lotOf(v).d)
   const lot = useMemo(() => ({ w, d }), [w, d])
-  const context = useView((v) => v.site?.context)
+  // by its values: every commit clones the doc, so the context object is new after any edit, and the street (rebuilt
+  // only when the context or the lot changes, SPEC v23 S1) must not follow it
+  const streets = useView((v) => v.site?.context?.streets.join(',') ?? '')
+  const seed = useView((v) => v.site?.context?.seed ?? 0)
+  const wind = useView((v) => v.site?.context?.wind ?? 0)
+  const style = useView((v) => v.site?.context?.style)
+  const context = useMemo(
+    (): StreetContext | undefined => (streets ? { streets: streets.split(',') as StreetSide[], seed, wind, ...(style ? { style } : {}) } : undefined),
+    [streets, seed, wind, style],
+  )
   if (!context) return null
   return (
     // Scenery: the shadow box and houseBounds leave the street out (scene/sky/sunLight).

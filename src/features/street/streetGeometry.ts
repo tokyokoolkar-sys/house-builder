@@ -110,6 +110,46 @@ function intervals(from: number, to: number, cuts: readonly [number, number][]):
   return out
 }
 
+/**
+ * v45 (SPEC v45 E4): the carriageways' outline in plan, as closed rings: each road's carriage box and, at each junction
+ * corner, the fan between the block's corner and the kerb's arc (as streetSurfaces draws them).
+ */
+export function carriageOutline(street: Street): [number, number][][] {
+  const rings: [number, number][][] = street.roads.map((road) => {
+    const b = carriageBox(road)
+    return [
+      [b.minX, b.minZ],
+      [b.maxX, b.minZ],
+      [b.maxX, b.maxZ],
+      [b.minX, b.maxZ],
+      [b.minX, b.minZ],
+    ]
+  })
+  const steps = Math.ceil((KERB_RADIUS * Math.PI) / 2 / 0.25)
+  for (const block of blocksOf(street)) {
+    for (const [xKey, zKey] of [
+      ['minX', 'minZ'],
+      ['maxX', 'minZ'],
+      ['minX', 'maxZ'],
+      ['maxX', 'maxZ'],
+    ] as const) {
+      if (!block.kerbs[xKey] || !block.kerbs[zKey]) continue
+      const sx = xKey === 'minX' ? 1 : -1
+      const sz = zKey === 'minZ' ? 1 : -1
+      const [cx, cz] = [block[xKey], block[zKey]]
+      const [ox, oz] = [cx + KERB_RADIUS * sx, cz + KERB_RADIUS * sz]
+      const ring: [number, number][] = [[cx, cz]]
+      for (let i = 0; i <= steps; i++) {
+        const phi = (i / steps) * (Math.PI / 2)
+        ring.push([ox - sx * Math.sin(phi) * KERB_RADIUS, oz - sz * Math.cos(phi) * KERB_RADIUS])
+      }
+      ring.push([cx, cz])
+      rings.push(ring)
+    }
+  }
+  return rings
+}
+
 /** The blocks of land: the extent cut by every carriageway (rule C2). */
 export function blocksOf(street: Street): Block[] {
   const { extent, roads } = street
