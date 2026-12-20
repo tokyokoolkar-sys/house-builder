@@ -1,7 +1,7 @@
 // v45 (SPEC v45 P1): the house module over every style, variant and roof, on rooms from today's placeHouse and the floor.
 import { describe, expect, it } from 'vitest'
 import { seededRandom } from '../../../core/random'
-import { generateHouse, partPoints, ROOM_LEAST, type HouseSpec, type Room } from './house'
+import { COMPACT_MAX, generateHouse, partPoints, ROOM_LEAST, type HouseSpec, type Room } from './house'
 import { houseGeometry, triangles } from './houseGeometry'
 import { Parts, volume } from './parts'
 import { roofShed } from './roofs'
@@ -31,6 +31,17 @@ function rooms(): Room[] {
 const ROOMS = rooms()
 
 describe('generateHouse', () => {
+  it('holds a compact house to 10 x 10 m however long its room (H4)', () => {
+    for (const room of [{ w: 6.5, d: 25 }, { w: 7.9, d: 26 }, { w: 5, d: 24 }]) {
+      for (const spec of specs(5)) {
+        const house = generateHouse(spec, room)!
+        if (!house.compact) continue
+        expect(house.bounds.maxX - house.bounds.minX).toBeLessThanOrEqual(COMPACT_MAX + 1e-9)
+        expect(house.bounds.maxZ - house.bounds.minZ).toBeLessThanOrEqual(COMPACT_MAX + 1e-9)
+      }
+    }
+  })
+
   it('keeps every part of every house inside its room and on or over the ground', () => {
     for (const room of ROOMS) {
       for (const spec of specs(3)) {

@@ -144,7 +144,8 @@ function broken(lot: Lot, street: Street, where: string): string[] {
     const [sx, sz] = frontStep(l.facing)
     if (!roadBoxes.some((box) => boxesNear(point(fx + sx * 0.01, fz + sz * 0.01), box, 0))) wrong.push(`${at}: not fronting a road`)
     if (l.w < LOT_LEAST - 1e-6 || l.w > LOT_WIDTH_MAX + 1e-6) wrong.push(`${at}: ${l.w} wide`)
-    if (l.far ? l.d < LOT_LEAST - 1e-6 || l.d > FAR_DEPTH_MAX + 1e-6 : ![ours(lot, l), ours(lot, l) / 2].some((d) => Math.abs(d - l.d) < 1e-6)) wrong.push(`${at}: ${l.d} deep`)
+    const nearDepths = [ours(lot, l), ours(lot, l) / 2, Math.min(Math.max(ours(lot, l), 20), 30)]
+    if (l.far ? l.d < LOT_LEAST - 1e-6 || l.d > FAR_DEPTH_MAX + 1e-6 : !nearDepths.some((d) => Math.abs(d - l.d) < 1e-6)) wrong.push(`${at}: ${l.d} deep`)
     // A4: the room
     if (l.setback < SETBACK_MIN - 1e-9 || l.setback > SETBACK_MAX + 1e-9) wrong.push(`${at}: setback ${l.setback}`)
     if (Math.abs(l.room.w - (l.w - 2 * SIDE_MARGIN)) > 1e-6 || Math.abs(l.room.d - (l.d - l.setback - BACK_MARGIN)) > 1e-6) wrong.push(`${at}: room`)
@@ -282,10 +283,42 @@ describe('rows (SPEC v45 A2)', () => {
     }
   })
 
-  it('beside our lot, a row is half our lot deep when the opposite side is a street too', () => {
-    const near = streetContext(lot, context(['top', 'bottom'])).lots.filter((l) => !l.far)
-    expect(near.length).toBeGreaterThan(0)
-    expect(near.every((l) => Math.abs(l.d - 12) < 1e-6)).toBe(true)
+  it("beside our lot, a row is our lot deep held to 20..30 m; on a corner the side street's row never deeper than our lot", () => {
+    const depths = (size: number, streets: StreetSide[]) =>
+      new Set(streetContext({ w: size, d: size }, context(streets)).lots.filter((l) => !l.far).map((l) => `${l.side} ${l.d}`))
+    expect(depths(10, ['top'])).toEqual(new Set(['top 20']))
+    expect(depths(24, ['top'])).toEqual(new Set(['top 24']))
+    expect(depths(60, ['top'])).toEqual(new Set(['top 30']))
+    expect(depths(10, ['left'])).toEqual(new Set(['left 20']))
+    expect(depths(10, ['top', 'right'])).toEqual(new Set(['top 20', 'right 10']))
+    expect(depths(60, ['top', 'right'])).toEqual(new Set(['top 30', 'right 30']))
+  })
+
+  it('on a through lot, the flank rows split our lot only when each half keeps 16 m; else the first street takes it all', () => {
+    const near = (size: number) => streetContext({ w: size, d: size }, context(['top', 'bottom'])).lots.filter((l) => !l.far)
+    expect(new Set(near(40).map((l) => `${l.side} ${l.d}`))).toEqual(new Set(['top 20', 'bottom 20']))
+    expect(new Set(near(24).map((l) => `${l.side} ${l.d}`))).toEqual(new Set(['top 24']))
+  })
+
+  it('a near lot sharing an edge with our lot draws no boundary along it (A8)', () => {
+    let shared = 0
+    for (const size of [10, 24]) {
+      for (const seed of SEEDS) {
+        for (const l of streetContext({ w: size, d: size }, context(['top'], seed)).lots) {
+          if (!l.boundary) continue
+          const h = size / 2
+          for (const s of l.boundary.segments) {
+            const t = BOUNDARIES[l.boundary.kind].thickness
+            // a segment running along x = +-h (our side edges), its box touching the edge, and overlapping our lot's depth
+            const vertical = Math.abs(s.x0 - s.x1) < 1e-9
+            const nearEdge = vertical && Math.abs(Math.abs(s.x0) - h) <= t / 2 + 1e-6
+            const overlaps = Math.min(Math.max(s.z0, s.z1), h) - Math.max(Math.min(s.z0, s.z1), -h) > 1e-6
+            if (nearEdge && overlaps) shared++
+          }
+        }
+      }
+    }
+    expect(shared).toBe(0)
   })
 })
 

@@ -210,6 +210,22 @@ function runBox(row: Row, run: readonly [number, number]): Box {
   return across(row.side) ? { minX: run[0], maxX: run[1], minZ: row.depth[0], maxZ: row.depth[1] } : { minX: row.depth[0], maxX: row.depth[1], minZ: run[0], maxZ: run[1] }
 }
 
+/** a through lot's flank rows split its depth only when each half keeps this */
+export const THROUGH_HALF_MIN = 16
+
+/**
+ * A near row's depth (rule A2): as a far row's (our side held to 20..30 m); on a corner, the left or right street's
+ * row (laid after the top or bottom one) never deeper than our lot, so the two near rows do not meet behind it; on a
+ * through lot half our lot when each half keeps THROUGH_HALF_MIN, else all of it (the first street's row takes it;
+ * the second street's is cut away).
+ */
+function nearRowDepth(ours: number, side: StreetSide, streets: ReadonlySet<StreetSide>): number {
+  if (streets.has(OPPOSITE[side])) return ours / 2 >= THROUGH_HALF_MIN ? ours / 2 : ours
+  const corner = SIDES.some((other) => other !== side && other !== OPPOSITE[side] && streets.has(other))
+  const depth = clamp(ours, FAR_DEPTH_MIN, FAR_DEPTH_MAX)
+  return corner && !across(side) ? Math.min(depth, ours) : depth
+}
+
 /** The rows of every street in laying order (rule A2), each cut by the crossing roads and the rows laid before it. */
 function rows(lot: Lot, extent: Box, streets: ReadonlySet<StreetSide>, roads: readonly Road[]): Row[] {
   const hx = lot.w / 2
@@ -225,7 +241,7 @@ function rows(lot: Lot, extent: Box, streets: ReadonlySet<StreetSide>, roads: re
   for (const { side, far } of wanted) {
     const ours = across(side) ? lot.d : lot.w
     const farDepth = clamp(ours, FAR_DEPTH_MIN, FAR_DEPTH_MAX)
-    const nearDepth = streets.has(OPPOSITE[side]) ? ours / 2 : ours
+    const nearDepth = nearRowDepth(ours, side, streets)
     let depth: [number, number]
     let facing: Facing
     if (side === 'top') {
