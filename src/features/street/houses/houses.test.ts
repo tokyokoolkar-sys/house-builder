@@ -1,6 +1,6 @@
 // v45 (SPEC v45 P1): the house module over every style, variant and roof, on rooms from today's placeHouse and the floor.
 import { describe, expect, it } from 'vitest'
-import { placeHouse, seededRandom } from '../../site/street'
+import { seededRandom } from '../../../core/random'
 import { generateHouse, partPoints, ROOM_LEAST, type HouseSpec, type Room } from './house'
 import { houseGeometry, triangles } from './houseGeometry'
 import { Parts, volume } from './parts'
@@ -13,7 +13,7 @@ const STYLES = Object.keys(HOUSE_STYLES) as HouseStyle[]
 const specs = (seed: number): HouseSpec[] =>
   STYLES.flatMap((style) => HOUSE_STYLES[style].roofs.flatMap((roof) => HOUSE_STYLES[style].variants.map((variant) => ({ style, roof, variant, seed }))))
 
-/** rooms as today's street makes them (lots 10-18 m wide, 12-30 m deep), plus the floor, the styles' least sizes and the largest */
+/** rooms as the street makes them (lots 10-18 m wide, 8-30 m deep, less the setback and margins), plus the floor, the styles' least sizes and the largest */
 function rooms(): Room[] {
   const random = seededRandom(7)
   const out: Room[] = [
@@ -24,10 +24,7 @@ function rooms(): Room[] {
     ...STYLES.map((s) => HOUSE_STYLES[s].least),
     ...STYLES.map((s) => ({ w: HOUSE_STYLES[s].least.w - 0.01, d: HOUSE_STYLES[s].least.d })),
   ]
-  while (out.length < 60) {
-    const placed = placeHouse(10 + random() * 8, 12 + random() * 18, random)
-    if (placed) out.push({ w: placed.w, d: placed.d })
-  }
+  while (out.length < 60) out.push({ w: 8 + random() * 8, d: 5 + random() * 21.5 })
   return out
 }
 

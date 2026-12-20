@@ -44,6 +44,8 @@ const EPS = 1e-9
 /** The parts of one house, in the order drawn. */
 export class Parts {
   readonly list: Part[] = []
+  /** a carport's span across the frontage and the z of its back (where a driveway under it ends), when the house has one */
+  carport: { x0: number; x1: number; back: number } | null = null
 
   /** A box from (x0, y0, z0) to (x1, y1, z1). A corner past the other on any axis is a bug (rule H2): it throws. */
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, paint: Paint, kind: Kind): void {

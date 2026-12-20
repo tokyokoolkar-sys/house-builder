@@ -1,6 +1,14 @@
-// v23 (SPEC v23 X2): the street around the lot, derived from the site's context and the lot alone. Nothing of it is
-// stored: the same lot and context always give the same roads and neighbours, so the scene (23b) can rebuild it at will.
+// v23 (SPEC v23 X2), v45 (SPEC v45 phase A): the street around the lot, derived from the site's context and the lot
+// alone. Nothing of it is stored: the same lot and context always give the same roads, lots, houses and lights, so the
+// scene can rebuild it at will. Lots stand only along the streets, each facing its road; ground with no road frontage
+// stays grass.
+import { mixSeed, seededRandom } from '../../core/random'
 import type { Lot, StreetContext, StreetSide } from '../../core/types'
+import { generateHouse, type House, type HouseSpec, type Room } from '../street/houses/house'
+import { randomTools, type Random } from '../street/houses/parts'
+import { HOUSE_STYLES, type HouseStyle, type RoofFamily } from '../street/houses/styles'
+
+export { seededRandom }
 
 /** A road along one lot side: its centre line's ends, metres in plan. Its near edge is on the lot edge, outside the lot. */
 export interface Road {
@@ -9,25 +17,9 @@ export interface Road {
   z0: number
   x1: number
   z1: number
-  /** the whole width: the carriageway and a 1 m pavement each side */
-  width: 8
+  /** the whole reserve: the carriageway, and a kerb and a sidewalk each side */
+  width: 10
   carriage: 6
-}
-
-/**
- * One neighbour house: a plain box. `w` is its frontage (along its row), `d` its depth back from its front; turn 0 puts
- * w along x (the top and bottom rows), turn 90 puts w along z (the left and right rows). A gable's ridge runs along w.
- */
-export interface Neighbour {
-  cx: number
-  cz: number
-  w: number
-  d: number
-  turn: 0 | 90
-  storeys: 1 | 2
-  roof: 'flat' | 'gable'
-  /** metres to the eaves: 3 per storey */
-  height: number
 }
 
 export interface Box {
@@ -37,56 +29,105 @@ export interface Box {
   maxZ: number
 }
 
+/** a quarter turn of a lot: its front (local +z) towards 0 = +z, 90 = +x, 180 = -z, 270 = -x */
+export type Facing = 0 | 90 | 180 | 270
+
+export type BoundaryKind = 'wall' | 'fence' | 'hedge'
+
+export interface Segment {
+  x0: number
+  z0: number
+  x1: number
+  z1: number
+}
+
+export interface GardenTree {
+  kind: 'tree' | 'small-tree'
+  x: number
+  z: number
+}
+
+/** One neighbour lot (rules A2..A8). `w` is its frontage, `d` its depth back from its front. */
+export interface StreetLot {
+  /** the row: its street, far (across the road) or near (our side) */
+  side: StreetSide
+  far: boolean
+  /** its place in its run, from the run's start */
+  index: number
+  cx: number
+  cz: number
+  w: number
+  d: number
+  facing: Facing
+  seed: number
+  setback: number
+  room: Room
+  /** the room's centre in plan: where the house's frame stands */
+  roomX: number
+  roomZ: number
+  spec: HouseSpec | null
+  house: House | null
+  /** the driveway in plan, from the lot's front to the house */
+  drive: Box | null
+  trees: GardenTree[]
+  boundary: { kind: BoundaryKind; segments: Segment[] } | null
+}
+
+/** A light pole at the back of a sidewalk; `facing` points its arm across the sidewalk towards the road. */
+export interface StreetLight {
+  x: number
+  z: number
+  facing: Facing
+}
+
 export interface Street {
   roads: Road[]
-  neighbours: Neighbour[]
+  lots: StreetLot[]
+  lights: StreetLight[]
   extent: Box
 }
 
-export const ROAD_WIDTH = 8
+export const ROAD_WIDTH = 10
 export const CARRIAGE_WIDTH = 6
+export const KERB_WIDTH = 0.15
+export const SIDEWALK_WIDTH = 1.85
 /** how far the context reaches past the lot on every side, and the most it may span each way */
 export const CONTEXT_MARGIN = 34
 export const CONTEXT_MAX = 120
-/** a neighbour lot's width along its row, its depth (our lot's, held to these), and the smallest kept either way */
-export const NEIGHBOUR_WIDTH_MIN = 10
-export const NEIGHBOUR_WIDTH_MAX = 18
-export const NEIGHBOUR_DEPTH_MIN = 12
-export const NEIGHBOUR_DEPTH_MAX = 30
-export const NEIGHBOUR_LOT_LEAST = 8
+/** a lot's width along its row, and the smallest last piece kept */
+export const LOT_WIDTH_MIN = 10
+export const LOT_WIDTH_MAX = 18
+export const LOT_LEAST = 8
+/** a far row's depth, from our lot's side across it */
+export const FAR_DEPTH_MIN = 20
+export const FAR_DEPTH_MAX = 30
 export const SETBACK_MIN = 3
 export const SETBACK_MAX = 6
-export const FOOTPRINT_MIN = 0.4
-export const FOOTPRINT_MAX = 0.7
-export const HOUSE_SIDE_MIN = 5
-export const STOREY_HEIGHT = 3
-/**
- * The gap kept between a neighbour house and its own lot's sides (which may meet a road or another lot), a little over
- * CLEARANCE so rounding never brings it under; and the gap at its back, which only meets the extent or open ground.
- */
-const SIDE_MARGIN = 0.6
-const BACK_MARGIN = 0.5
-/** the clearance every neighbour keeps from our lot, the roads and the other neighbours */
-export const CLEARANCE = 0.5
+export const SIDE_MARGIN = 1
+export const BACK_MARGIN = 1.5
+export const LIGHT_SPACING = 25
+/** how far a pole may move along to keep out of a driveway's mouth */
+export const LIGHT_SHIFT = 3
+/** a pole stands this far inside the reserve's edge */
+export const LIGHT_INSET = 0.25
+/** the clearance kept between a garden tree and the house, the driveway and the other trees */
+export const TREE_CLEARANCE = 0.3
+/** the room a house needs at least either way */
+const ROOM_LEAST = 5
+/** what each style puts round its garden, and how thick and high */
+export const BOUNDARIES: Record<BoundaryKind, { thickness: number; height: number }> = {
+  wall: { thickness: 0.2, height: 0.9 },
+  fence: { thickness: 0.05, height: 1.1 },
+  hedge: { thickness: 0.5, height: 1.0 },
+}
+const BOUNDARY_OF: Record<HouseStyle, BoundaryKind> = { modern: 'wall', tropical: 'wall', midCentury: 'fence', nordic: 'fence', japanese: 'hedge' }
+export const TREE_SIZES = { tree: 4, 'small-tree': 1.5 } as const
 
 /** The context's wind as a plan bearing (as core/sun `sunDirection` turns the sun): clockwise from -z, by the site's north. */
 export const windPlanBearing = (context: StreetContext, north: number): number => (((north + context.wind) % 360) + 360) % 360
 
-/** mulberry32: a small, fast generator of numbers in [0, 1), the same sequence for the same seed. */
-export function seededRandom(seed: number): () => number {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let t = state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const round = (value: number) => Math.round(value * 1e6) / 1e6
-const between = (random: () => number, min: number, max: number) => min + random() * (max - min)
 
 /** The context's reach: the lot grown by CONTEXT_MARGIN each side, held to CONTEXT_MAX each way, centred on the lot. */
 export function contextExtent(lot: Lot): Box {
@@ -95,18 +136,12 @@ export function contextExtent(lot: Lot): Box {
   return { minX: -x, maxX: x, minZ: -z, maxZ: z }
 }
 
-/** A road's own rectangle, its pavements included. */
+/** A road's own rectangle, its kerbs and sidewalks included. */
 export function roadBox(road: Road): Box {
   const half = road.width / 2
   return road.z0 === road.z1
     ? { minX: Math.min(road.x0, road.x1), maxX: Math.max(road.x0, road.x1), minZ: road.z0 - half, maxZ: road.z0 + half }
     : { minX: road.x0 - half, maxX: road.x0 + half, minZ: Math.min(road.z0, road.z1), maxZ: Math.max(road.z0, road.z1) }
-}
-
-/** A neighbour's footprint in plan. */
-export function neighbourBox(n: Neighbour): Box {
-  const [sx, sz] = n.turn === 0 ? [n.w, n.d] : [n.d, n.w]
-  return { minX: n.cx - sx / 2, maxX: n.cx + sx / 2, minZ: n.cz - sz / 2, maxZ: n.cz + sz / 2 }
 }
 
 /** Whether two boxes come closer than `gap` (touching at exactly `gap` is apart). */
@@ -125,126 +160,341 @@ function road(side: StreetSide, lot: Lot, extent: Box): Road {
 }
 
 /** Removes the closed intervals `cuts` from [from, to]: what is left, in order. */
-function spans(from: number, to: number, cuts: [number, number][]): [number, number][] {
-  let left: [number, number][] = [[from, to]]
+function spans(from: number, to: number, cuts: readonly [number, number][]): [number, number][] {
+  let left: [number, number][] = from < to ? [[from, to]] : []
   for (const [a, b] of cuts) {
     left = left.flatMap(([s, e]): [number, number][] => {
       if (b <= s || a >= e) return [[s, e]]
-      return [
-        [s, Math.min(a, e)],
-        [Math.max(b, s), e],
-      ].filter(([p, q]) => q - p > 1e-9) as [number, number][]
+      return (
+        [
+          [s, Math.min(a, e)],
+          [Math.max(b, s), e],
+        ] as [number, number][]
+      ).filter(([p, q]) => q - p > 1e-9)
     })
   }
   return left
 }
 
-/** Seeded widths cutting a span into lots, 10..18 m each; a last piece under 8 m is left empty. */
-function cutRow(span: [number, number], random: () => number): [number, number][] {
+/** Seeded widths cutting a run into lots, 10..18 m each; a last piece under 8 m is left empty. */
+function cutRun(run: readonly [number, number], random: () => number): [number, number][] {
   const lots: [number, number][] = []
-  let at = span[0]
-  while (span[1] - at >= NEIGHBOUR_LOT_LEAST - 1e-9) {
-    const width = Math.min(between(random, NEIGHBOUR_WIDTH_MIN, NEIGHBOUR_WIDTH_MAX), span[1] - at)
-    lots.push([at, at + width])
-    at += width
+  let at = run[0]
+  while (run[1] - at >= LOT_LEAST - 1e-9) {
+    const width = Math.min(LOT_WIDTH_MIN + random() * (LOT_WIDTH_MAX - LOT_WIDTH_MIN), run[1] - at)
+    lots.push([at, round(at + width)])
+    at = round(at + width)
   }
   return lots
 }
 
-/**
- * The house on one neighbour lot, in the lot's own frame: `along` across its frontage, `depth` back from its front.
- * Set back 3..6 m (less only when the lot is too shallow for a 5 m deep house), its footprint aimed at 40..70 percent
- * of the lot, both sides at least 5 m; null when not even a 5 x 5 m house fits.
- */
-export function placeHouse(width: number, depth: number, random: () => number): { across: number; back: number; w: number; d: number } | null {
-  const setback = Math.min(between(random, SETBACK_MIN, SETBACK_MAX), depth - BACK_MARGIN - HOUSE_SIDE_MIN)
-  const fraction = between(random, FOOTPRINT_MIN, FOOTPRINT_MAX)
-  const shape = between(random, 0.7, 1.4)
-  const across = random()
-  const roomW = width - 2 * SIDE_MARGIN
-  const roomD = depth - setback - BACK_MARGIN
-  if (setback < SETBACK_MIN - 1e-9 || roomW < HOUSE_SIDE_MIN || roomD < HOUSE_SIDE_MIN) return null
-  const area = fraction * width * depth
-  let w = clamp(Math.sqrt(area * shape), HOUSE_SIDE_MIN, roomW)
-  const d = clamp(area / w, HOUSE_SIDE_MIN, roomD)
-  w = clamp(area / d, HOUSE_SIDE_MIN, roomW)
-  // Slid along its frontage by the seed, never past its lot's margins.
-  const offset = SIDE_MARGIN + across * (roomW - w)
-  return { across: offset + w / 2, back: setback + d / 2, w, d }
-}
+const SIDES: readonly StreetSide[] = ['top', 'right', 'bottom', 'left']
+const OPPOSITE: Record<StreetSide, StreetSide> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }
+const across = (side: StreetSide) => side === 'top' || side === 'bottom'
 
 /**
- * One side's row of neighbour lots. `front` is how far its front lies out from our lot's edge (a road's width on a
- * street side, else 0); each lot reaches out `depth` from there, cut at the extent. The top and bottom rows run the
- * extent's whole width (they own the corner squares) except where a left or right road crosses them; the left and
- * right rows run our lot's length only.
+ * One row (rule A2): its street, far or near, the band it fills (`along` is its run axis's range, `depth` across it),
+ * the facing of its lots and which end of the depth band is its front.
  */
-function row(side: StreetSide, lot: Lot, extent: Box, streets: ReadonlySet<StreetSide>, random: () => number): Neighbour[] {
+interface Row {
+  side: StreetSide
+  far: boolean
+  /** the runs, already cut, along the run axis (x for top and bottom, z for left and right) */
+  runs: [number, number][]
+  depth: [number, number]
+  facing: Facing
+}
+
+/** A row's run as a plan rectangle. */
+function runBox(row: Row, run: readonly [number, number]): Box {
+  return across(row.side) ? { minX: run[0], maxX: run[1], minZ: row.depth[0], maxZ: row.depth[1] } : { minX: row.depth[0], maxX: row.depth[1], minZ: run[0], maxZ: run[1] }
+}
+
+/** The rows of every street in laying order (rule A2), each cut by the crossing roads and the rows laid before it. */
+function rows(lot: Lot, extent: Box, streets: ReadonlySet<StreetSide>, roads: readonly Road[]): Row[] {
   const hx = lot.w / 2
   const hz = lot.d / 2
-  const across = side === 'top' || side === 'bottom'
-  const edge = across ? hz : hx
-  const front = edge + (streets.has(side) ? ROAD_WIDTH : 0)
-  const reach = across ? extent.maxZ : extent.maxX
-  const depth = Math.min(clamp(across ? lot.d : lot.w, NEIGHBOUR_DEPTH_MIN, NEIGHBOUR_DEPTH_MAX), reach - front)
-  if (depth < NEIGHBOUR_LOT_LEAST - 1e-9) return []
-  const cuts: [number, number][] = []
-  if (across) {
-    if (streets.has('left')) cuts.push([-hx - ROAD_WIDTH, -hx])
-    if (streets.has('right')) cuts.push([hx, hx + ROAD_WIDTH])
-  }
-  const runs = across ? spans(extent.minX, extent.maxX, cuts) : [[-hz, hz] as [number, number]]
-  // Outward from our lot: -z for top, +z for bottom, +x for right, -x for left.
-  const sign = side === 'top' || side === 'left' ? -1 : 1
-  const out: Neighbour[] = []
-  for (const run of runs) {
-    for (const [a, b] of cutRow(run, random)) {
-      const placed = placeHouse(b - a, depth, random)
-      const storeys: 1 | 2 = random() < 0.5 ? 1 : 2
-      const roof = random() < 0.5 ? 'flat' : 'gable'
-      if (!placed) continue
-      const along = round(a + placed.across)
-      const outward = round(sign * (front + placed.back))
-      out.push({
-        cx: across ? along : outward,
-        cz: across ? outward : along,
-        w: round(placed.w),
-        d: round(placed.d),
-        turn: across ? 0 : 90,
-        storeys,
-        roof,
-        height: storeys * STOREY_HEIGHT,
-      })
+  const R = ROAD_WIDTH
+  const wanted: { side: StreetSide; far: boolean }[] = [
+    ...SIDES.filter((s) => streets.has(s) && across(s)).map((side) => ({ side, far: true })),
+    ...SIDES.filter((s) => streets.has(s) && !across(s)).map((side) => ({ side, far: true })),
+    ...SIDES.filter((s) => streets.has(s) && across(s)).map((side) => ({ side, far: false })),
+    ...SIDES.filter((s) => streets.has(s) && !across(s)).map((side) => ({ side, far: false })),
+  ]
+  const laid: Row[] = []
+  for (const { side, far } of wanted) {
+    const ours = across(side) ? lot.d : lot.w
+    const farDepth = clamp(ours, FAR_DEPTH_MIN, FAR_DEPTH_MAX)
+    const nearDepth = streets.has(OPPOSITE[side]) ? ours / 2 : ours
+    let depth: [number, number]
+    let facing: Facing
+    if (side === 'top') {
+      depth = far ? [Math.max(extent.minZ, -hz - R - farDepth), -hz - R] : [-hz, -hz + nearDepth]
+      facing = far ? 0 : 180
+    } else if (side === 'bottom') {
+      depth = far ? [hz + R, Math.min(extent.maxZ, hz + R + farDepth)] : [hz - nearDepth, hz]
+      facing = far ? 180 : 0
+    } else if (side === 'right') {
+      depth = far ? [hx + R, Math.min(extent.maxX, hx + R + farDepth)] : [hx - nearDepth, hx]
+      facing = far ? 270 : 90
+    } else {
+      depth = far ? [Math.max(extent.minX, -hx - R - farDepth), -hx - R] : [-hx, -hx + nearDepth]
+      facing = far ? 90 : 270
     }
+    if (depth[1] - depth[0] < LOT_LEAST - 1e-9) continue
+    const [from, to] = across(side) ? [extent.minX, extent.maxX] : [extent.minZ, extent.maxZ]
+    const cuts: [number, number][] = []
+    // a near row runs beyond the ends of our lot only
+    if (!far) cuts.push(across(side) ? [-hx, hx] : [-hz, hz])
+    // the crossing roads' reserves
+    for (const r of roads) {
+      if (across(r.side) === across(side)) continue
+      const box = roadBox(r)
+      cuts.push(across(side) ? [box.minX, box.maxX] : [box.minZ, box.maxZ])
+    }
+    // the rows laid before it, where their runs overlap this row's band
+    const band: Box = runBox({ side, far, runs: [], depth, facing }, [from, to])
+    for (const before of laid) {
+      for (const run of before.runs) {
+        const box = runBox(before, run)
+        if (!boxesNear(box, band, 0)) continue
+        cuts.push(across(side) ? [box.minX, box.maxX] : [box.minZ, box.maxZ])
+      }
+    }
+    const runs = spans(from, to, cuts).filter(([a, b]) => b - a >= LOT_LEAST - 1e-9)
+    if (runs.length > 0) laid.push({ side, far, runs, depth, facing })
   }
-  return out
+  return laid
 }
 
-const SIDES: readonly StreetSide[] = ['top', 'right', 'bottom', 'left']
+/** A lot's local frame (u across its frontage, v from back to front) turned by its facing and moved to its centre. */
+function toPlan(lot: { cx: number; cz: number; facing: Facing }, u: number, v: number): [number, number] {
+  const angle = (lot.facing * Math.PI) / 180
+  const [cos, sin] = [Math.round(Math.cos(angle)), Math.round(Math.sin(angle))]
+  return [lot.cx + u * cos + v * sin, lot.cz - u * sin + v * cos]
+}
+
+/** A local rectangle (u0..u1 across, v0..v1 deep) in plan. */
+function planBox(lot: { cx: number; cz: number; facing: Facing }, u0: number, u1: number, v0: number, v1: number): Box {
+  const [ax, az] = toPlan(lot, u0, v0)
+  const [bx, bz] = toPlan(lot, u1, v1)
+  return { minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minZ: Math.min(az, bz), maxZ: Math.max(az, bz) }
+}
+
+/** The styles having a roof family other than `not` (none when `not` is null: all have one). */
+const familiesBut = (style: HouseStyle, not: RoofFamily | null) => HOUSE_STYLES[style].roofs.filter((roof) => roof !== not)
+
+/** The spec for one lot (rule A5), given the lot before it in the run. */
+function specFor(r: Random, street: StreetContext['style'], room: Room, before: HouseSpec | null, seed: number): HouseSpec {
+  const prevRoof = before?.roof ?? null
+  let style: HouseStyle
+  if (!street || street === 'mixed') {
+    const styles = Object.keys(HOUSE_STYLES) as HouseStyle[]
+    const withRoof = styles.filter((s) => familiesBut(s, prevRoof).length > 0)
+    const fitting = withRoof.filter((s) => room.w >= HOUSE_STYLES[s].least.w - 1e-9 && room.d >= HOUSE_STYLES[s].least.d - 1e-9)
+    style = r.pick(fitting.length > 0 ? fitting : withRoof)
+  } else {
+    style = street
+  }
+  const def = HOUSE_STYLES[style]
+  const roofs = familiesBut(style, prevRoof)
+  const roof = r.pick(roofs.length > 0 ? roofs : def.roofs)
+  const variants = before && before.style === style && before.roof === roof ? def.variants.filter((v) => v !== before.variant) : def.variants
+  const variant = r.pick(variants.length > 0 ? variants : def.variants)
+  return { style, roof, variant, seed }
+}
+
+/** Whether a plan segment lies along one of our lot's edges and overlaps it. */
+function onOurEdge(lot: Lot, s: Segment): boolean {
+  const hx = lot.w / 2
+  const hz = lot.d / 2
+  const eq = (a: number, b: number) => Math.abs(a - b) < 1e-5
+  const overlaps = (a0: number, a1: number, b0: number, b1: number) => Math.min(Math.max(a0, a1), b1) - Math.max(Math.min(a0, a1), b0) > 1e-6
+  if (eq(s.x0, s.x1) && (eq(s.x0, hx) || eq(s.x0, -hx))) return overlaps(s.z0, s.z1, -hz, hz)
+  if (eq(s.z0, s.z1) && (eq(s.z0, hz) || eq(s.z0, -hz))) return overlaps(s.x0, s.x1, -hx, hx)
+  return false
+}
 
 /**
- * The street (SPEC v23 X2): a road along each street side, and a row of neighbour lots on every side, one house on
- * each. Roads depend on the lot and the sides only; the seed moves the neighbours. A neighbour that would come within
- * CLEARANCE of our lot, a road or another neighbour, or leave the extent, is left out (the rows are laid out so that
- * none should).
+ * The street (SPEC v45 phase A): a road along each street side, rows of lots along each street facing it, a house on
+ * each lot big enough, with its driveway, garden trees and boundary, and light poles along the roads.
  */
 export function streetContext(lot: Lot, context: StreetContext): Street {
   const extent = contextExtent(lot)
   const streets = new Set(context.streets)
   const roads = SIDES.filter((side) => streets.has(side)).map((side) => road(side, lot, extent))
-  const random = seededRandom(context.seed)
-  const ours: Box = { minX: -lot.w / 2, maxX: lot.w / 2, minZ: -lot.d / 2, maxZ: lot.d / 2 }
-  const blocked = [ours, ...roads.map(roadBox)]
-  const neighbours: Neighbour[] = []
-  const kept: Box[] = []
-  for (const side of SIDES) {
-    for (const n of row(side, lot, extent, streets, random)) {
-      const box = neighbourBox(n)
-      const inside = box.minX >= extent.minX - 1e-9 && box.maxX <= extent.maxX + 1e-9 && box.minZ >= extent.minZ - 1e-9 && box.maxZ <= extent.maxZ + 1e-9
-      if (!inside || [...blocked, ...kept].some((other) => boxesNear(box, other, CLEARANCE))) continue
-      neighbours.push(n)
-      kept.push(box)
+  const lots: StreetLot[] = []
+  for (const row of rows(lot, extent, streets, roads)) {
+    const rowKey = SIDES.indexOf(row.side) * 2 + (row.far ? 1 : 0)
+    for (const run of row.runs) {
+      const cutRandom = seededRandom(mixSeed(context.seed, rowKey, Math.round(run[0] * 10)))
+      const pieces = cutRun(run, cutRandom)
+      let before: HouseSpec | null = null
+      pieces.forEach(([a, b], index) => {
+        const last = index === pieces.length - 1
+        const placed = lotOf(lot, context, row, rowKey, run, [a, b], index, last, before)
+        lots.push(placed)
+        before = placed.spec
+      })
     }
   }
-  return { roads, neighbours, extent }
+  return { roads, lots, lights: lights(roads, lots, extent), extent }
 }
+
+/** One lot of a row (rules A3..A8). */
+function lotOf(
+  ours: Lot,
+  context: StreetContext,
+  row: Row,
+  rowKey: number,
+  run: readonly [number, number],
+  [a, b]: readonly [number, number],
+  index: number,
+  last: boolean,
+  before: HouseSpec | null,
+): StreetLot {
+  const seed = mixSeed(context.seed, rowKey, Math.round(run[0] * 10), index)
+  const r = randomTools(seededRandom(seed))
+  // not rounded: a lot's ends stay exactly where the cut put them, so lots side by side meet exactly
+  const w = b - a
+  const d = row.depth[1] - row.depth[0]
+  const mid = (a + b) / 2
+  const deep = (row.depth[0] + row.depth[1]) / 2
+  const [cx, cz] = across(row.side) ? [mid, deep] : [deep, mid]
+  const frame = { cx, cz, facing: row.facing }
+  const setback = Math.max(SETBACK_MIN, Math.min(r.range(SETBACK_MIN, SETBACK_MAX), d - BACK_MARGIN - ROOM_LEAST))
+  const room: Room = { w: w - 2 * SIDE_MARGIN, d: d - setback - BACK_MARGIN }
+  const roomV = (BACK_MARGIN - setback) / 2
+  const [roomX, roomZ] = toPlan(frame, 0, roomV)
+  const base: StreetLot = { side: row.side, far: row.far, index, cx, cz, w, d, facing: row.facing, seed, setback, room, roomX, roomZ, spec: null, house: null, drive: null, trees: [], boundary: null }
+  if (room.w < ROOM_LEAST - 1e-9 || room.d < ROOM_LEAST - 1e-9) return base
+  const spec = specFor(r, context.style, room, before, Math.floor(r.range(0, 2 ** 31)))
+  const house = generateHouse(spec, room)
+  if (!house) return base
+  // In the lot's frame: the room's centre is at v = roomV, so a room point (x, z) is the lot point (x, z + roomV).
+  const front = d / 2
+  const driveFront = house.drive.front + roomV
+  const drive = driveFront < front - 1e-6 ? planBox(frame, house.drive.x0, house.drive.x1, driveFront, front) : null
+  const houseBox = { u0: house.bounds.minX, u1: house.bounds.maxX, v0: house.bounds.minZ + roomV, v1: house.bounds.maxZ + roomV }
+  const driveBox = { u0: house.drive.x0, u1: house.drive.x1, v0: driveFront, v1: front }
+  const trees = gardenTrees(r, w, d, houseBox, drive ? driveBox : null).map((t) => {
+    const [x, z] = toPlan(frame, t.u, t.v)
+    return { kind: t.kind, x, z }
+  })
+  // the lot's side towards its run's start (shared with the lot before it): u = -w/2 when u runs along the run, else +w/2
+  const angle = (row.facing * Math.PI) / 180
+  const uAlong = across(row.side) ? Math.round(Math.cos(angle)) : -Math.round(Math.sin(angle))
+  const startSide = uAlong > 0 ? -w / 2 : w / 2
+  return { ...base, spec, house, drive, trees, boundary: boundaryOf(ours, frame, spec.style, w, d, front - setback, startSide, last) }
+}
+
+type Local = { u0: number; u1: number; v0: number; v1: number }
+
+/** Up to two garden trees (rule A7) in the lot's frame: in front of the house or behind it, clear of it and the drive. */
+function gardenTrees(r: Random, w: number, d: number, house: Local, drive: Local | null): { kind: GardenTree['kind']; u: number; v: number }[] {
+  const count = r.pick([0, 1, 1, 2, 2])
+  const kept: Local[] = []
+  const out: { kind: GardenTree['kind']; u: number; v: number }[] = []
+  const clear = (a: Local, b: Local, gap: number) => a.u1 + gap <= b.u0 + 1e-9 || b.u1 + gap <= a.u0 + 1e-9 || a.v1 + gap <= b.v0 + 1e-9 || b.v1 + gap <= a.v0 + 1e-9
+  for (let i = 0; i < count; i++) {
+    const kind = r.chance(0.55) ? 'tree' : 'small-tree'
+    const half = TREE_SIZES[kind] / 2
+    const behind = r.chance(0.5)
+    // the garden's depth range: before the house's front, or behind its back
+    const [v0, v1] = behind ? [-d / 2 + half, house.v0 - TREE_CLEARANCE - half] : [house.v1 + TREE_CLEARANCE + half, d / 2 - half]
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (v1 < v0) break
+      const u = r.range(-w / 2 + half, w / 2 - half)
+      const v = r.range(v0, v1)
+      const canopy = { u0: u - half, u1: u + half, v0: v - half, v1: v + half }
+      if (!clear(canopy, house, TREE_CLEARANCE)) continue
+      if (drive && !clear(canopy, drive, TREE_CLEARANCE)) continue
+      if (kept.some((other) => !clear(canopy, other, TREE_CLEARANCE))) continue
+      kept.push(canopy)
+      out.push({ kind, u: round(u), v: round(v) })
+      break
+    }
+  }
+  return out
+}
+
+/**
+ * A lot's boundary (rule A8): the side towards its run's start (`startSide`, u = -w/2 or +w/2) and its back, and its
+ * other side when last in its run, each wholly inside the lot; the sides from the house's front line `frontLine` to the
+ * back. A side on our lot's edge is not drawn.
+ */
+function boundaryOf(
+  ours: Lot,
+  frame: { cx: number; cz: number; facing: Facing },
+  style: HouseStyle,
+  w: number,
+  d: number,
+  frontLine: number,
+  startSide: number,
+  last: boolean,
+): StreetLot['boundary'] {
+  const kind = BOUNDARY_OF[style]
+  const t = BOUNDARIES[kind].thickness / 2
+  // a side as its line on the lot's edge (to test against our lot) and its centre line, inset by half its thickness
+  const side = (u: number) => {
+    const inset = u < 0 ? u + t : u - t
+    return { edge: [u, frontLine, u, -d / 2] as [number, number, number, number], line: [inset, frontLine, inset, -d / 2 + t] as [number, number, number, number] }
+  }
+  const sides = [side(startSide), { edge: [-w / 2, -d / 2, w / 2, -d / 2] as [number, number, number, number], line: [-w / 2 + t, -d / 2 + t, w / 2 - t, -d / 2 + t] as [number, number, number, number] }]
+  if (last) sides.push(side(-startSide))
+  const plan = ([u0, v0, u1, v1]: [number, number, number, number]): Segment => {
+    const [x0, z0] = toPlan(frame, u0, v0)
+    const [x1, z1] = toPlan(frame, u1, v1)
+    return { x0, z0, x1, z1 }
+  }
+  const segments = sides.filter((s) => !onOurEdge(ours, plan(s.edge))).map((s) => plan(s.line))
+  return segments.length > 0 ? { kind, segments } : null
+}
+
+/**
+ * The light poles (rule A9): along each road every LIGHT_SPACING m from its start, on alternate sides, LIGHT_INSET inside
+ * the reserve's edge. One inside another road's reserve is left out; one before a driveway's mouth moves along up to
+ * LIGHT_SHIFT m, else is left out.
+ */
+function lights(roads: readonly Road[], lots: readonly StreetLot[], extent: Box): StreetLight[] {
+  const out: StreetLight[] = []
+  const drives = lots.flatMap((l) => (l.drive ? [l.drive] : []))
+  for (const r of roads) {
+    const box = roadBox(r)
+    const horizontal = r.z0 === r.z1
+    const [from, to] = horizontal ? [extent.minX, extent.maxX] : [extent.minZ, extent.maxZ]
+    let sideIndex = 0
+    for (let s = from + LIGHT_SPACING / 2; s <= to - 1e-9; s += LIGHT_SPACING, sideIndex++) {
+      const low = sideIndex % 2 === 0
+      // the across coordinate at the back of this side's sidewalk, and the arm's facing towards the road
+      const acrossAt = horizontal ? (low ? box.minZ + LIGHT_INSET : box.maxZ - LIGHT_INSET) : low ? box.minX + LIGHT_INSET : box.maxX - LIGHT_INSET
+      const facing: Facing = horizontal ? (low ? 0 : 180) : low ? 90 : 270
+      const at = (along: number): [number, number] => (horizontal ? [along, acrossAt] : [acrossAt, along])
+      const inOtherRoad = (along: number) => {
+        const [x, z] = at(along)
+        return roads.some((o) => o !== r && boxesNear(roadBox(o), { minX: x, maxX: x, minZ: z, maxZ: z }, 0.5))
+      }
+      // a driveway's mouth: its stretch along the road, on this side, against this reserve's edge
+      const blocked = (along: number) => {
+        const [x, z] = at(along)
+        return drives.some((dr) => {
+          const reach = horizontal ? Math.min(Math.abs(dr.minZ - z), Math.abs(dr.maxZ - z)) : Math.min(Math.abs(dr.minX - x), Math.abs(dr.maxX - x))
+          const [lo, hi] = horizontal ? [dr.minX, dr.maxX] : [dr.minZ, dr.maxZ]
+          return reach <= LIGHT_INSET + 0.5 && along > lo - 0.5 && along < hi + 0.5
+        })
+      }
+      let found: number | null = null
+      for (const shift of [0, 1, -1, 2, -2, 3, -3]) {
+        const along = s + shift * (LIGHT_SHIFT / 3)
+        if (along < from || along > to || inOtherRoad(along) || blocked(along)) continue
+        found = along
+        break
+      }
+      if (found === null) continue
+      const [x, z] = at(found)
+      out.push({ x: round(x), z: round(z), facing })
+    }
+  }
+  return out
+}
+

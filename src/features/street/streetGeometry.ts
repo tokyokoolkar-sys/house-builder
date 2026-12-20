@@ -1,17 +1,10 @@
-// v23 (SPEC v23 S1): the street's meshes as plain geometry, pure so the tests can count them. Every neighbour goes into
-// ONE geometry (one draw call for the whole street); the roads into one for the carriageways and one for the pavements;
-// the ground round the lot into one per soil band.
+// v23 (SPEC v23 S1): the street's meshes as plain geometry, pure so the tests can count them: the roads in one for the
+// carriageways and one for the pavements, the ground round the lot in one per soil band. v45: the houses are drawn by
+// houses/houseGeometry.
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
 import type { Lot } from '../../core/types'
-import type { Box, Neighbour, Road } from '../site/street'
-import { roadBox } from '../site/street'
-
-/** a gable's pitch, degrees */
-export const GABLE_PITCH = 35
-const TAN_PITCH = Math.tan((GABLE_PITCH * Math.PI) / 180)
-
-/** A gable's ridge height over its eaves: half the house's depth (the slope runs across d) at the pitch. */
-export const gableRise = (n: Neighbour): number => (n.roof === 'gable' ? (n.d / 2) * TAN_PITCH : 0)
+import type { Box, Road } from '../site/street'
+import { CARRIAGE_WIDTH, ROAD_WIDTH, roadBox } from '../site/street'
 
 /** Triangles with one normal per face, wound so the normal points away from `centre` (every piece here is convex). */
 class Faces {
@@ -58,41 +51,13 @@ class Faces {
   }
 }
 
-/**
- * Every neighbour house as one geometry, standing on the ground (y = 0): a box to its eaves, and on a gable a
- * triangular prism over it, its ridge along w (the frontage) at GABLE_PITCH. A flat roof is just the box's top.
- */
-export function neighbourGeometry(neighbours: readonly Neighbour[]): BufferGeometry {
-  const faces = new Faces()
-  for (const n of neighbours) {
-    // In the house's own frame: a along w, b along d; turn 90 puts w along z.
-    const world = (a: number, y: number, b: number) => (n.turn === 0 ? new Vector3(n.cx + a, y, n.cz + b) : new Vector3(n.cx + b, y, n.cz + a))
-    const hw = n.w / 2
-    const hd = n.d / 2
-    const gable = n.roof === 'gable'
-    const lowA = world(-hw, 0, -hd)
-    const highA = world(hw, n.height, hd)
-    faces.box(Math.min(lowA.x, highA.x), 0, Math.min(lowA.z, highA.z), Math.max(lowA.x, highA.x), n.height, Math.max(lowA.z, highA.z), undefined, !gable)
-    if (!gable) continue
-    const ridge = n.height + gableRise(n)
-    // inside the prism (a third of the way up its triangle), so every face is wound outward from it
-    const centre = world(0, n.height + (ridge - n.height) / 3, 0)
-    for (const side of [-1, 1]) {
-      // the slope from this eave up to the ridge
-      faces.polygon([world(-hw, n.height, side * hd), world(hw, n.height, side * hd), world(hw, ridge, 0), world(-hw, ridge, 0)], centre)
-      // the gable end at this end of the ridge
-      faces.polygon([world(side * hw, n.height, -hd), world(side * hw, n.height, hd), world(side * hw, ridge, 0)], centre)
-    }
-  }
-  return faces.geometry()
-}
-
 /** how high the pavements and carriageways float over the ground: a hair, the carriageway a hair more (so it wins at a junction) */
 export const PAVEMENT_LIFT = 0.005
 export const CARRIAGE_LIFT = 0.007
-const PAVEMENT = 1
+/** each side's kerb and sidewalk, drawn as one strip until phase C */
+const PAVEMENT = (ROAD_WIDTH - CARRIAGE_WIDTH) / 2
 
-/** Flat strips, facing up: the carriageways in one geometry, the pavements (1 m each side) in another. */
+/** Flat strips, facing up: the carriageways in one geometry, the pavements (2 m each side) in another. */
 export function roadGeometry(roads: readonly Road[]): { carriage: BufferGeometry; pavement: BufferGeometry } {
   const carriage = new Faces()
   const pavement = new Faces()

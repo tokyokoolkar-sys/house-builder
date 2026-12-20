@@ -1,10 +1,12 @@
-// The street in a real R3F scene (SPEC v23 S1, S2): drawn only with a context, as a few meshes, scenery, never picked.
+// The street in a real R3F scene (SPEC v23 S1, S2, v45 H7): drawn only with a context, as a few meshes, scenery, never
+// picked.
 import { Raycaster, Vector3, type Mesh, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { UNTRACED } from '../../scene/gi/giSource'
 import { houseBounds } from '../../scene/sky/sunLight'
 import { stubCanvas } from '../finishes/canvasStub'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
@@ -41,12 +43,16 @@ describe('StreetLayer', () => {
     expect(await open(false)).toHaveLength(0)
   })
 
-  it('draws the ground (4 bands), the pavements, the carriageways and every neighbour in one mesh', async () => {
+  it('draws the ground (4 bands), the pavements, the carriageways and the houses in three meshes (massing, detail, glass)', async () => {
     const meshes = await open(true)
-    expect(meshes).toHaveLength(7)
-    const clay = meshes.filter((m) => m.castShadow)
-    expect(clay).toHaveLength(1)
-    expect(clay[0].receiveShadow).toBe(true)
+    expect(meshes).toHaveLength(9)
+    // the massing and the detail cast, the glass does not; only the massing is traced by Bounced light (SPEC v45 H7)
+    const [massing, detail, glass] = meshes.slice(-3)
+    expect(meshes.filter((m) => m.castShadow)).toEqual([massing, detail])
+    expect([massing, detail, glass].every((m) => m.receiveShadow)).toBe(true)
+    expect(massing.userData[UNTRACED]).toBeUndefined()
+    expect(detail.userData[UNTRACED]).toBe(true)
+    expect(glass.userData[UNTRACED]).toBe(true)
   })
 
   it('is never hit by a ray, and stays out of the shadow fit', async () => {

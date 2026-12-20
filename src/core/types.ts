@@ -709,6 +709,9 @@ export interface Site {
   context?: StreetContext
 }
 
+/** v45: the neighbour houses' style: one for the whole street, or a mix */
+export type StreetStyle = 'mixed' | 'modern' | 'midCentury' | 'nordic' | 'tropical' | 'japanese'
+
 /** v23: a lot side as seen in Plan: top = -z, right = +x, bottom = +z, left = -x. Never compass names (the site has a north). */
 export type StreetSide = 'top' | 'right' | 'bottom' | 'left'
 
@@ -720,6 +723,8 @@ export interface StreetContext {
   seed: number
   /** the TRUE COMPASS bearing the wind comes FROM, degrees [0, 360); turned onto the plan by the site's north */
   wind: number
+  /** v45 (save v27): the neighbours' style, one for the whole street or mixed; absent = mixed */
+  style?: StreetStyle
 }
 
 /** v19: the lot, metres, centred on 0: x in [-w/2, w/2], z in [-d/2, d/2]; each side LOT_MIN..LOT_MAX */

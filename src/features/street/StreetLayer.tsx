@@ -10,15 +10,13 @@ import { useView } from '../../core/view'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { BANDS } from '../../scene/groundBands'
 import { speckleTexture } from '../../scene/textures'
-import { streetContext, type Neighbour } from '../site/street'
+import { streetContext, type StreetLot } from '../site/street'
 import { houseGeometry } from './houses/houseGeometry'
-import { previewHouses, previewHousesWanted } from './houses/preview'
-import { bandGeometry, groundAround, neighbourGeometry, roadGeometry } from './streetGeometry'
+import { bandGeometry, groundAround, roadGeometry } from './streetGeometry'
 
 const noRaycast = () => null
 const ASPHALT = '#5f5f5c'
 const PAVING = '#cfc8bb'
-const CLAY = '#d9cfc0'
 
 /** The ground round the lot: the Diorama's bands, one mesh each over the four pieces, its speckles at the lot's scale. */
 function Ground({ lot, pieces }: { lot: Lot; pieces: ReturnType<typeof groundAround> }) {
@@ -51,11 +49,14 @@ function Ground({ lot, pieces }: { lot: Lot; pieces: ReturnType<typeof groundAro
 }
 
 /**
- * v45 (SPEC v45 P2, dev only): today's neighbours drawn by the house module, in three meshes: the massing (traced by
- * Bounced light), the detail and the glass (neither traced, rule H7).
+ * v45 (SPEC v45 H6, H7): the neighbour houses in three meshes: the massing (traced by Bounced light), the detail and
+ * the glass (neither traced).
  */
-function ModuleHouses({ neighbours, seed }: { neighbours: readonly Neighbour[]; seed: number }) {
-  const geometry = useMemo(() => houseGeometry(previewHouses(neighbours, seed)), [neighbours, seed])
+function Houses({ lots }: { lots: readonly StreetLot[] }) {
+  const geometry = useMemo(
+    () => houseGeometry(lots.flatMap((lot) => (lot.house ? [{ parts: lot.house.parts, x: lot.roomX, z: lot.roomZ, facing: lot.facing }] : []))),
+    [lots],
+  )
   useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
   return (
     <>
@@ -77,12 +78,10 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
   const street = useMemo(() => streetContext(lot, context), [lot, context])
   const pieces = useMemo(() => groundAround(lot, street.extent), [lot, street])
   const roads = useMemo(() => roadGeometry(street.roads), [street])
-  const houses = useMemo(() => neighbourGeometry(street.neighbours), [street])
   useEffect(() => () => {
     roads.carriage.dispose()
     roads.pavement.dispose()
   }, [roads])
-  useEffect(() => () => houses.dispose(), [houses])
   // Elevation draws the house alone: the neighbours across the road would stand between it and the camera.
   const elevation = useUI((s) => s.cameraMode === 'elevation')
   return (
@@ -94,13 +93,7 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
       <mesh geometry={roads.carriage} receiveShadow raycast={noRaycast}>
         <meshStandardMaterial color={ASPHALT} roughness={0.95} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
       </mesh>
-      {elevation ? null : previewHousesWanted() ? (
-        <ModuleHouses neighbours={street.neighbours} seed={context.seed} />
-      ) : (
-        <mesh geometry={houses} castShadow receiveShadow raycast={noRaycast}>
-          <meshStandardMaterial color={CLAY} roughness={0.9} />
-        </mesh>
-      )}
+      {elevation ? null : <Houses lots={street.lots} />}
     </>
   )
 }

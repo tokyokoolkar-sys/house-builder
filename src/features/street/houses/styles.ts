@@ -2,11 +2,13 @@
 // Each builds a house centred on the origin inside a W x D envelope (x across the frontage, front at +z): every part,
 // overhangs and all, stays inside it. A style lists the roof families and massing variants it can build; the caller
 // picks them (rule H5), the seed picks the rest.
+import type { StreetStyle } from '../../../core/types'
 import { door, faceLength, glazing, mass, Parts, punched, slats, volume, type Paint, type Random } from './parts'
 import { roofButterfly, roofFlat, roofGable, roofHip, roofShed } from './roofs'
 
 export type RoofFamily = 'flat' | 'gable' | 'butterfly' | 'shed' | 'hip'
-export type HouseStyle = 'modern' | 'midCentury' | 'nordic' | 'tropical' | 'japanese'
+/** every street style but the mix */
+export type HouseStyle = Exclude<StreetStyle, 'mixed'>
 
 type Range = readonly [number, number]
 
@@ -156,6 +158,8 @@ function midCentury(r: Random, W: number, D: number, roof: RoofFamily, variant: 
     const post = carportLeft ? cx0 + 0.1 : cx1 - 0.2
     for (const z of [cz0, cz1 - 0.1]) P.box(post, 0, z, post + 0.1, H - 0.1, z + 0.1, 'white', 'detail')
     P.box(cx0 - (carportLeft ? o * 0.5 : 0), H - 0.1, cz0 - 0.3, cx1 + (carportLeft ? 0 : o * 0.5), H + 0.1, cz1 + o * 0.6, 'white', 'detail')
+    // the clear span between the posts and the house (kept 0.1 m off its wall and windows), where a driveway runs in
+    P.carport = { x0: carportLeft ? post + 0.1 : cx0 + 0.1, x1: carportLeft ? cx1 - 0.1 : post, back: cz0 }
   }
   return P
 }
