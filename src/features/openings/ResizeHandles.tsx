@@ -12,7 +12,7 @@ import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { bendsWithWall, openingPlacement } from '../walls'
 import { placedOf, resizeOpening } from './edit'
-import { alongRunAt, runOf } from './alongRun'
+import { alongRunAt, alongRunOnSurface, runOf } from './alongRun'
 import { sizedAlong } from './cornerSnap'
 import { isStraightRun, runLine } from './runLine'
 import { isDragging } from './drag'
@@ -162,12 +162,16 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     if (!(event.buttons & 1)) return held.end(false)
     held.dragging ||= Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > clickSlop()
     if (!held.dragging) return
-    // A ray that misses the plane, or runs along it, keeps the last size.
-    if (Math.abs(event.ray.direction.dot(held.plane.normal)) < EDGE_ON) return
-    if (!event.ray.intersectPlane(held.plane, hit)) return
     const alongWall = held.edge === 'start' || held.edge === 'end'
+    // v44 (SPEC v44 E2): along a run that turns, a side is read where the pointer meets the walls themselves, about the
+    // opening's height; where it meets none (from above, or off the walls), on the plane as before.
+    const committed = placedOf(opening).spec
+    const onSurface = alongWall && run.length && !isStraightRun(run) ? alongRunOnSurface(run, event.ray, base - 0.5, base + committed.sill + committed.height + 0.5) : null
+    // A ray that misses the plane, or runs along it, keeps the last size.
+    if (onSurface === null && Math.abs(event.ray.direction.dot(held.plane.normal)) < EDGE_ON) return
+    if (onSurface === null && !event.ray.intersectPlane(held.plane, hit)) return
     // A height is measured from the level's floor, not the lot's.
-    const at = alongWall ? alongRunAt(run, { x: hit.x, z: hit.z }) : hit.y - base
+    const at = onSurface ?? (alongWall ? alongRunAt(run, { x: hit.x, z: hit.z }) : hit.y - base)
     // Always from the committed opening, so each move stands on its own; a side near a corner snaps onto it.
     useResizePreview.setState({ preview: { id: opening.id, placed: sizedAlong(useHouse.getState().doc, opening, held.edge, at) } })
   }

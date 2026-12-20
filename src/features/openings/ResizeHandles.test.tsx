@@ -8,9 +8,10 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { wallSides } from '../../core/wallFaces'
 import { SelectLayer } from '../../hud/SelectLayer'
 import { GroundCatcher } from '../../scene/GroundCatcher'
-import { wallsFeature } from '../walls'
+import { wallLeftNormalAt, wallPointAt, wallsFeature } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { OpeningsLayer } from './OpeningsLayer'
 import { useResizePreview } from './resizeStore'
@@ -319,6 +320,53 @@ describe('resize handles', () => {
     // The far edge stays where it was, in metres along the arc.
     expect(opening().offset - opening().width / 2).toBeCloseTo(2.6, 6)
     expect(labels()).toEqual(['Resize window'])
+  })
+
+  describe('pulled from a straight wall onto the curve it runs on into (SPEC v44 E2)', () => {
+    // The 6 m wall, then a quarter circle of radius 1 leaving it smoothly at (6, 0) and bending toward +z, to (7, 1):
+    // the curve a Curve drag of one grid square across lays. The window, glass, ends 0.4 m short of the joint.
+    async function onCurve(camera: World, lookAt: World) {
+      await setUp()
+      const doc = structuredClone(useHouse.getState().doc)
+      doc.openings.x.offset = 5.2
+      doc.walls.c = { ...doc.walls.w, id: 'c', a: { x: 6, z: 0 }, b: { x: 7, z: 1 }, bulge: 1 - Math.SQRT1_2 }
+      useHouse.getState().load(doc)
+      useUI.getState().setSelection({ kind: 'opening', id: 'x' })
+      await mount(camera, lookAt)
+    }
+    /**
+     * The point of the curve's face `side` (1 outside the bend, its left; -1 inside) `along` metres from the joint, at
+     * the handles' height; null where that face looks away from the camera there, so another part is under the pointer.
+     */
+    function onFace(along: number, camera: World, side: 1 | -1): World | null {
+      const wall = useHouse.getState().doc.walls.c
+      const [p, n] = [wallPointAt(wall, along), wallLeftNormalAt(wall, along)]
+      if (((camera[0] - p.x) * n.x + (camera[2] - p.z) * n.z) * side <= 0) return null
+      const face = side * (side === 1 ? wallSides(wall).left : wallSides(wall).right)
+      return [p.x + n.x * face, handleAt('resize-end')[1], p.z + n.z * face]
+    }
+    const edge = () => {
+      const placed = useResizePreview.getState().preview!.placed
+      return placed.offset + placed.spec.width / 2
+    }
+
+    for (const [view, camera, lookAt, side] of [
+      ['in front of the straight wall, outside the bend', [4, 1.8, -7], [6, 1.5, 0], 1],
+      ['outside the bend', [9, 1.8, -3], [6.5, 1.5, 0.3], 1],
+      ['inside the bend', [4.5, 1.8, 5], [6.3, 1.5, 0.3], -1],
+    ] as [string, World, World, 1 | -1][]) {
+      it(`keep the edge under the pointer along the curve, seen ${view}`, async () => {
+        await onCurve(camera, lookAt)
+        await send('Down', handleAt('resize-end'), 1)
+        const seen = [0.3, 0.6, 0.9, 1.2, 1.5].filter((along) => onFace(along, camera, side))
+        // Before v44's fix the edge fell behind the pointer here, and in front of the straight wall went back.
+        expect(seen.length).toBeGreaterThanOrEqual(3)
+        for (const along of seen) {
+          await send('Move', onFace(along, camera, side)!, 1)
+          expect(edge()).toBeCloseTo(6 + along, 1)
+        }
+      })
+    }
   })
 
   it('are hidden while the cutaway hides the opening', async () => {

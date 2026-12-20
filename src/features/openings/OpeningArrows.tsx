@@ -3,7 +3,7 @@
 // of the wall's left face. The side handles stay as they are. The drag shows through the resize preview.
 import { useIsUnhandled } from '../../core/visibility'
 import { OPENING_MIN_SIZE } from '../../core/constants'
-import { bottomOf, levelBase } from '../../core/levels'
+import { bottomOf, levelBase, levelRelation } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Opening, OpeningSpec, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -88,17 +88,19 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
 
 /**
  * Under the select tool and out of edit mode only (SPEC v9 Q4); none while the cutaway hides the opening or a
- * move drag stands in for it.
+ * move drag stands in for it. v44 (SPEC v44 E1): on any shown level, as its side handles are; none on a level above the
+ * active one, which is not drawn.
  */
 export function OpeningArrows() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'opening' ? s.selection.id : null))
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
-  const active = useUI((s) => (wall ? s.activeLevelId === wall.levelId : false))
+  const activeId = useUI((s) => s.activeLevelId)
+  const shown = useHouse((s) => (wall ? levelRelation(s.doc, wall.levelId, activeId) !== 'above' : false))
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
   const unhandled = useIsUnhandled('opening', opening)
   const cut = useOpeningCut(opening)
-  if (!opening || !wall || !active || moving || unhandled || hiddenByCut(opening, cut)) return null
+  if (!opening || !wall || !shown || moving || unhandled || hiddenByCut(opening, cut)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Arrows key={opening.id} opening={opening} wall={wall} />
 }

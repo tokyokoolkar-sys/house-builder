@@ -20,11 +20,12 @@ const opening = () => useHouse.getState().doc.openings.o
 const labels = () => useHouse.getState().past.map((entry) => entry.label)
 
 /** A window (sill 0.9, height 1.2 at first) or a door in a 3 m wall along x, selected. */
-async function open(preset: OpeningPreset = 'windowSmall', bulge = 0) {
+async function open(preset: OpeningPreset = 'windowSmall', bulge = 0, active = GROUND_LEVEL_ID) {
   const doc = addOpening(docWith({ w: [-3, 0, 3, 0] }), 'o', 'w', 3, preset)
   doc.walls.w.bulge = bulge
+  doc.levels.push({ id: 'l1', height: 3 })
   useHouse.getState().load(doc)
-  useUI.setState({ tool: 'select', activeLevelId: GROUND_LEVEL_ID, selection: { kind: 'opening', id: 'o' }, toasts: [] })
+  useUI.setState({ tool: 'select', activeLevelId: active, selection: { kind: 'opening', id: 'o' }, toasts: [] })
   rig = await mountScene(<OpeningArrows />)
   sideView(rig)
 }
@@ -42,6 +43,25 @@ describe('OpeningArrows', () => {
     await open()
     expect(arrowCentre(rig, 'head')).toBeDefined()
     expect(arrowCentre(rig, 'sill')).toBeDefined()
+  })
+
+  it('has them on a window a level below the active one, and raises it from there (SPEC v44 E1)', async () => {
+    await open('windowSmall', 0, 'l1')
+    expect(arrowCentre(rig, 'head')).toBeDefined()
+    expect(arrowCentre(rig, 'sill')).toBeDefined()
+    const { height } = opening()
+    await dragArrow(rig, 'head', [[0, 0.8, 0], [0, 0.5, 0]])
+    expect(opening().height).toBeCloseTo(height + 0.5)
+  })
+
+  it('has none on a window on a level above the active one, which is not drawn', async () => {
+    const doc = addOpening(docWith({ w: [-3, 0, 3, 0] }), 'o', 'w', 3, 'windowSmall')
+    doc.levels.push({ id: 'l1', height: 3 })
+    doc.walls.w.levelId = 'l1'
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', activeLevelId: GROUND_LEVEL_ID, selection: { kind: 'opening', id: 'o' }, toasts: [] })
+    rig = await mountScene(<OpeningArrows />)
+    expect(arrowCentre(rig, 'head')).toBeUndefined()
   })
 
   it('has no sill arrow on a door, which stands on the floor', async () => {

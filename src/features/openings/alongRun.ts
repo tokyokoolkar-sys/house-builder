@@ -3,7 +3,9 @@
 import { Plane, Vector3, type Ray } from 'three'
 import { OPENING_SNAP_STEP } from '../../core/constants'
 import type { HouseDoc, Id, Opening, Vec2 } from '../../core/types'
-import { arcLength, closestAlong, pointAt } from '../walls/arc'
+import { wallSides } from '../../core/wallFaces'
+import { arcLength, arcOf, closestAlong, pointAt } from '../walls/arc'
+import { wallLeftNormalAt } from '../walls/wallMath'
 import { crosses, localAt, runAt, wholeRun, type Segment } from './runs'
 
 /**
@@ -26,6 +28,62 @@ export function alongRunAt(run: readonly Segment[], point: Vec2): number {
     if (d < best.d) best = { s: runAt(seg, local), d }
   }
   return best.s
+}
+
+/** How far a surface hit may land off the face it was solved on and still count as on it: rounding only. */
+const ON_FACE = 1e-6
+
+/**
+ * v44 (SPEC v44 E2): the run's metres where a pointer ray first meets the run itself, between heights `low` and `high`;
+ * null when it meets none there. Each wall is read as its two upright faces (planes along a straight wall, cylinders
+ * round a curved one), so the point read is the one the pointer is over. A plane fixed at the press reads a turning
+ * run ever further behind the pointer the further it turns.
+ */
+export function alongRunOnSurface(run: readonly Segment[], ray: Ray, low: number, high: number): number | null {
+  const { origin: o, direction: d } = ray
+  let best: { t: number; s: number } | null = null
+  const consider = (seg: Segment, off: number, t: number) => {
+    if (!(t > 0) || (best && t >= best.t)) return
+    const y = o.y + d.y * t
+    if (y < low || y > high) return
+    const p = { x: o.x + d.x * t, z: o.z + d.z * t }
+    const local = closestAlong(seg.wall, p)
+    const on = pointAt(seg.wall, local)
+    // On the face's line or circle, but past the wall's ends: another wall's business, or none.
+    if (Math.abs(Math.hypot(on.x - p.x, on.z - p.z) - Math.abs(off)) > ON_FACE * Math.max(1, Math.hypot(p.x, p.z))) return
+    best = { t, s: runAt(seg, local) }
+  }
+  for (const seg of run) {
+    const wall = seg.wall
+    const sides = wallSides(wall)
+    const arc = arcOf(wall)
+    // Each face, as signed metres along the wall's left normal.
+    for (const off of [sides.left, -sides.right]) {
+      if (arc) {
+        // The face's circle: the arc's middle carried off along its normal there.
+        const mid = arcLength(wall) / 2
+        const [p, n] = [pointAt(wall, mid), wallLeftNormalAt(wall, mid)]
+        const radius = Math.hypot(p.x + n.x * off - arc.center.x, p.z + n.z * off - arc.center.z)
+        // |o + t d - c|² = r² in plan.
+        const [ox, oz] = [o.x - arc.center.x, o.z - arc.center.z]
+        const qa = d.x * d.x + d.z * d.z
+        const qb = 2 * (ox * d.x + oz * d.z)
+        const qc = ox * ox + oz * oz - radius * radius
+        const disc = qb * qb - 4 * qa * qc
+        if (qa < 1e-12 || disc < 0) continue
+        const root = Math.sqrt(disc)
+        consider(seg, off, (-qb - root) / (2 * qa))
+        consider(seg, off, (-qb + root) / (2 * qa))
+      } else {
+        // The upright plane through the face: the line a→b carried `off` along its left normal.
+        const n = wallLeftNormalAt(wall, 0)
+        const facing = d.x * n.x + d.z * n.z
+        if (Math.abs(facing) < 1e-12) continue
+        consider(seg, off, ((wall.a.x + n.x * off - o.x) * n.x + (wall.a.z + n.z * off - o.z) * n.z) / facing)
+      }
+    }
+  }
+  return (best as { t: number; s: number } | null)?.s ?? null
 }
 
 /** A centre under the pointer, on the move grid from the run's anchor and held within the run ("+ 0": no -0). */
