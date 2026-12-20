@@ -69,12 +69,8 @@ export const KERB_HEIGHT = 0.15
 export const KERB_RADIUS = 4
 /** a driveway's lift over the grass */
 export const DRIVE_LIFT = 0.005
-/** each painted band of the kerb, along it */
-export const KERB_BAND = 0.5
-/** the kerb's paint (the prototype's, 82 % over the raw concrete) and the driveway's concrete, sRGB */
-export const KERB_WHITE = '#ddd9d0'
-export const KERB_BLACK = '#2d2b28'
-export const DRIVE_COLOUR = '#bdbab1'
+/** the plain concrete of the kerb and the driveways, sRGB (the user, 2026-12-20: the kerb unpainted) */
+export const CONCRETE_COLOUR = '#bdbab1'
 /** a block's kerb and sidewalk together, from the carriageway's edge to the reserve's edge */
 export const VERGE = (ROAD_WIDTH - CARRIAGE_WIDTH) / 2
 
@@ -191,7 +187,7 @@ interface Edge {
   inward: 1 | -1
   from: number
   to: number
-  /** the kerb's u at a place t along it: t itself, or on from a junction arc's end so the bands run on (rule C5) */
+  /** the kerb's u at a place t along it: t itself, or on from a junction arc's end so the map runs on (rule C5) */
   slope: 1 | -1
   offset: number
 }
@@ -199,9 +195,6 @@ interface Edge {
 /** A point `t` along an edge and `o` in from it, at height y. */
 const onEdge = (edge: Edge, t: number, o: number, y: number) =>
   edge.axis === 'x' ? new Vector3(t, y, edge.at + edge.inward * o) : new Vector3(edge.at + edge.inward * o, y, t)
-
-/** The band a place `u` metres along a kerb falls in: 0 white, 1 black. */
-const bandOf = (u: number) => ((Math.floor(u / KERB_BAND) % 2) + 2) % 2
 
 export interface Surfaces {
   carriage: BufferGeometry
@@ -214,7 +207,7 @@ export interface Surfaces {
 }
 
 /**
- * The street's surfaces (rules C1..C3, C6): the carriageway at -KERB_HEIGHT, the sidewalks and the kerb (its bands in
+ * The street's surfaces (rules C1..C3, C6): the carriageway at -KERB_HEIGHT, the sidewalks and the kerb (its concrete in
  * vertex colours) at the ground, the driveways DRIVE_LIFT over the grass, with UVs in metres (a sidewalk's u runs along
  * its road); and the grass and skirts, as plain shapes, for the ground's top band.
  */
@@ -223,8 +216,7 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
   const sidewalk = new Faces()
   const kerb = new Faces()
   const driveways = new Faces()
-  const white = new Color(KERB_WHITE)
-  const black = new Color(KERB_BLACK)
+  const concrete = new Color(CONCRETE_COLOUR)
   const world: UV = (p) => [p.x, p.z]
   const turned: UV = (p) => [p.z, p.x]
   const grass: Box[] = []
@@ -246,7 +238,7 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
     const junction = (x: 'minX' | 'maxX', z: 'minZ' | 'maxZ') => kerbs[x] && kerbs[z]
     /**
      * A z edge's kerb u: on from the arc of its junction corner (if any), whose u runs from the x edge's (rule C5, the
-     * bands unbroken round the corner); else z itself. With at most two streets an edge meets at most one junction.
+     * map unbroken round the corner); else z itself. With at most two streets an edge meets at most one junction.
      */
     const zEdgeU = (xKey: 'minX' | 'maxX'): Pick<Edge, 'slope' | 'offset'> => {
       const zKey = junction(xKey, 'minZ') ? 'minZ' : junction(xKey, 'maxZ') ? 'maxZ' : null
@@ -272,22 +264,14 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
       const s0 = onEdge(edge, edge.from, KERB_WIDTH, 0)
       const s1 = onEdge(edge, edge.to, VERGE, 0)
       sidewalk.up(Math.min(s0.x, s1.x), Math.min(s0.z, s1.z), Math.max(s0.x, s1.x), Math.max(s0.z, s1.z), 0, along)
-      // the kerb, cut at every band boundary of its u
+      // the kerb: its top and its face, the map's u on from a junction arc
       const uOf = (t: number) => edge.slope * t + edge.offset
-      const [u0, u1] = [uOf(edge.from), uOf(edge.to)].sort((p, q) => p - q)
-      const cuts = [edge.from, edge.to]
-      for (let k = Math.floor(u0 / KERB_BAND) + 1; k * KERB_BAND < u1 - 1e-9; k++) cuts.push((k * KERB_BAND - edge.offset) * edge.slope)
-      cuts.sort((p, q) => p - q)
-      for (let i = 0; i + 1 < cuts.length; i++) {
-        const [a, b] = [cuts[i], cuts[i + 1]]
-        if (b - a <= 1e-9) continue
-        const colour = bandOf(uOf((a + b) / 2)) === 0 ? white : black
-        const tOf = (p: Vector3) => (edge.axis === 'x' ? p.x : p.z)
-        const top = (p: Vector3): [number, number] => [uOf(tOf(p)), Math.abs((edge.axis === 'x' ? p.z : p.x) - edge.at)]
-        kerb.polygon([onEdge(edge, a, 0, 0), onEdge(edge, b, 0, 0), onEdge(edge, b, KERB_WIDTH, 0), onEdge(edge, a, KERB_WIDTH, 0)], onEdge(edge, (a + b) / 2, KERB_WIDTH / 2, -1), top, colour)
-        const face = (p: Vector3): [number, number] => [uOf(tOf(p)), p.y]
-        kerb.polygon([onEdge(edge, a, 0, -H), onEdge(edge, b, 0, -H), onEdge(edge, b, 0, 0), onEdge(edge, a, 0, 0)], onEdge(edge, (a + b) / 2, 1, -H / 2), face, colour)
-      }
+      const [a, b] = [edge.from, edge.to]
+      const tOf = (p: Vector3) => (edge.axis === 'x' ? p.x : p.z)
+      const top = (p: Vector3): [number, number] => [uOf(tOf(p)), Math.abs((edge.axis === 'x' ? p.z : p.x) - edge.at)]
+      kerb.polygon([onEdge(edge, a, 0, 0), onEdge(edge, b, 0, 0), onEdge(edge, b, KERB_WIDTH, 0), onEdge(edge, a, KERB_WIDTH, 0)], onEdge(edge, (a + b) / 2, KERB_WIDTH / 2, -1), top, concrete)
+      const face = (p: Vector3): [number, number] => [uOf(tOf(p)), p.y]
+      kerb.polygon([onEdge(edge, a, 0, -H), onEdge(edge, b, 0, -H), onEdge(edge, b, 0, 0), onEdge(edge, a, 0, 0)], onEdge(edge, (a + b) / 2, 1, -H / 2), face, concrete)
     }
     // the junction corners: the kerb on an arc, the sidewalk filling to the square corner, the carriageway to the block's corner
     for (const [xKey, zKey] of [
@@ -337,30 +321,25 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
     // the kerb's u runs on from the edge along x: away from its strip, towards cx
     const u0 = ox
     const u = (phi: number) => u0 - sx * R * phi
-    // the angles: 0, 45 and 90 degrees, every band boundary, and enough between that no step passes 0.25 m
+    // the angles: 0, 45 and 90 degrees, and enough between that no step passes 0.25 m
     const end = Math.PI / 2
     const angles = new Set<number>([0, Math.PI / 4, end])
     const step = 0.25 / R
     for (let phi = step; phi < end; phi += step) angles.add(phi)
-    for (let k = -1000; k <= 1000; k++) {
-      const phi = (u0 - k * KERB_BAND) / (sx * R)
-      if (phi > 1e-9 && phi < end - 1e-9) angles.add(phi)
-    }
     const phis = [...angles].sort((a, b) => a - b).filter((phi, i, all) => i === 0 || phi - all[i - 1] > 1e-9)
     const centreDown = new Vector3(ox, -1, oz)
     const cornerPoint = new Vector3(cx, -H, cz)
     for (let i = 0; i + 1 < phis.length; i++) {
       const [a, b] = [phis[i], phis[i + 1]]
-      const colour = bandOf((u(a) + u(b)) / 2) === 0 ? white : black
       const arcUV = (phi: number, v: number): [number, number] => [u(phi), v]
       // kerb top, outer edge at R, inner at R - KERB_WIDTH
       const topPoints = [at(a, R, 0), at(b, R, 0), at(b, R - KERB_WIDTH, 0), at(a, R - KERB_WIDTH, 0)]
       const topUV = [arcUV(a, 0), arcUV(b, 0), arcUV(b, KERB_WIDTH), arcUV(a, KERB_WIDTH)]
-      polygonWith(kerb, topPoints, centreDown, topUV, colour)
+      polygonWith(kerb, topPoints, centreDown, topUV, concrete)
       // kerb face, facing away from O
       const facePoints = [at(a, R, -H), at(b, R, -H), at(b, R, 0), at(a, R, 0)]
       const faceUV = [arcUV(a, -H), arcUV(b, -H), arcUV(b, 0), arcUV(a, 0)]
-      polygonWith(kerb, facePoints, new Vector3(ox, -H / 2, oz), faceUV, colour)
+      polygonWith(kerb, facePoints, new Vector3(ox, -H / 2, oz), faceUV, concrete)
       // the sidewalk between the kerb's back and the square corner, its uv turned at 45 degrees as the walk turns from
       // along x to along z (its broom lines across the walk on each side)
       sidewalk.polygon([at(a, R - KERB_WIDTH, 0), at(b, R - KERB_WIDTH, 0), back(b), back(a)], centreDown, (a + b) / 2 < Math.PI / 4 ? world : turned)
@@ -372,7 +351,7 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
   for (const l of street.lots) {
     if (!l.drive) continue
     const d = l.drive
-    driveways.up(d.minX, d.minZ, d.maxX, d.maxZ, DRIVE_LIFT, world, new Color(DRIVE_COLOUR))
+    driveways.up(d.minX, d.minZ, d.maxX, d.maxZ, DRIVE_LIFT, world, concrete)
   }
 
   return { carriage: carriage.geometry(), sidewalk: sidewalk.geometry(), kerb: kerb.geometry(), driveways: driveways.geometry(), grass, skirts }

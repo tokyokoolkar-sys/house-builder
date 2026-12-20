@@ -5,13 +5,11 @@ import { KERB_WIDTH, streetContext } from '../site/street'
 import {
   bandGeometry,
   blocksOf,
+  CONCRETE_COLOUR,
   DRIVE_LIFT,
   groundAround,
-  KERB_BAND,
-  KERB_BLACK,
   KERB_HEIGHT,
   KERB_RADIUS,
-  KERB_WHITE,
   streetSurfaces,
   VERGE,
 } from './streetGeometry'
@@ -84,30 +82,29 @@ describe('the street surfaces (SPEC v45 C1..C3)', () => {
     expect(faces).toBeGreaterThan(0)
   })
 
-  it('paints the kerb in 0.5 m bands, white and black by turns along the road', () => {
-    const lot = { w: 24, d: 24 }
-    const s = streetSurfaces(lot, streetContext(lot, { streets: ['top'], seed: 4, wind: 0 }))
-    const white = new Color(KERB_WHITE)
-    const black = new Color(KERB_BLACK)
-    const p = s.kerb.getAttribute('position')
-    const c = s.kerb.getAttribute('color')
-    for (let i = 0; i < p.count; i += 3) {
-      const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3
-      const band = ((Math.floor(x / KERB_BAND) % 2) + 2) % 2
-      const want = band === 0 ? white : black
-      expect(c.getX(i)).toBeCloseTo(want.r, 6)
-      expect(c.getZ(i)).toBeCloseTo(want.b, 6)
+  it('leaves the kerb and the driveways plain concrete, one colour throughout, junction arcs included', () => {
+    const concrete = new Color(CONCRETE_COLOUR)
+    for (const streets of [['top'], ['top', 'right']] as StreetSide[][]) {
+      const lot = { w: 24, d: 24 }
+      const s = streetSurfaces(lot, streetContext(lot, { streets, seed: 4, wind: 0 }))
+      for (const geometry of [s.kerb, s.driveways]) {
+        const c = geometry.getAttribute('color')
+        expect(c.count).toBe(geometry.getAttribute('position').count)
+        for (let i = 0; i < c.count; i++) {
+          expect(c.getX(i)).toBeCloseTo(concrete.r, 6)
+          expect(c.getY(i)).toBeCloseTo(concrete.g, 6)
+          expect(c.getZ(i)).toBeCloseTo(concrete.b, 6)
+        }
+      }
     }
   })
 
-  it('runs the bands and their u on unbroken round every junction arc: shared kerb corners share their u, and each piece\'s colour is its u\'s band', () => {
-    const white = new Color(KERB_WHITE)
+  it('runs the kerb map\'s u on unbroken round every junction arc: shared kerb corners share their u', () => {
     for (const lot of [{ w: 24, d: 24 }, { w: 13.7, d: 31.9 }, { w: 60, d: 10 }]) {
       for (const streets of [['top', 'right'], ['right', 'bottom'], ['bottom', 'left'], ['left', 'top']] as StreetSide[][]) {
         const s = streetSurfaces(lot, streetContext(lot, { streets, seed: 1, wind: 0 }))
         const p = s.kerb.getAttribute('position')
         const uv = s.kerb.getAttribute('uv')
-        const c = s.kerb.getAttribute('color')
         // the top's outer (road) edge: y 0, on the kerb's face line; every vertex there keyed by place, with its u
         const seen = new Map<string, number>()
         let joints = 0
@@ -122,11 +119,6 @@ describe('the street surfaces (SPEC v45 C1..C3)', () => {
           }
         }
         expect(joints).toBeGreaterThan(0)
-        for (let i = 0; i < p.count; i += 3) {
-          const mean = (uv.getX(i) + uv.getX(i + 1) + uv.getX(i + 2)) / 3
-          const band = ((Math.floor(mean / KERB_BAND) % 2) + 2) % 2
-          expect(Math.abs(c.getX(i) - white.r) < 1e-3 ? 0 : 1, `${lot.w}x${lot.d} ${streets} piece at u ${mean}`).toBe(band)
-        }
       }
     }
   })
