@@ -8,7 +8,8 @@ import { useHouse } from '../../core/store'
 import type { Vec2 } from '../../core/types'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { formatPull, pullRule } from '../../scene/pullArrow'
-import { edgeOf, sampleOutline } from '../roofs/outline'
+import { edgeOf, isSimpleOutline, sampleOutline } from '../roofs/outline'
+import { hasSmooth, resolveSmooth } from '../roofs/smoothPoints'
 import { arcLength, pointAt } from '../walls/arc'
 import { useFloorGeometry } from './floorGeometry'
 import { curvesOnLot } from './floorOutline'
@@ -29,6 +30,8 @@ interface PullArrowsProps {
   nodes: readonly Vec2[]
   /** v19: a floor's bulges, one per edge, kept through the pull as a roof's are (core/pullEdge); absent: all straight */
   bulges?: readonly number[]
+  /** v46: a floor's Smooth points (SPEC v46 rule 15b): its points move as ever and the curves through them follow */
+  smooth?: readonly boolean[]
   /** metres above the lot where the arrows stand and the pulled outline shows: the top of the shape */
   y: number
   /** the undo step's name, for screen readers */
@@ -38,14 +41,27 @@ interface PullArrowsProps {
 }
 
 /** `pullOutline`, with a curved edge's curve held to the lot too (v19), not just the pulled edge's ends. */
-function pulledOutline(from: { nodes: readonly Vec2[]; bulges: readonly number[] }, index: number, distance: number, lot: HasLot['lot']) {
+function pulledOutline(from: { nodes: readonly Vec2[]; bulges: readonly number[] }, index: number, distance: number, lot: HasLot['lot'], smooth?: readonly boolean[]) {
   const result = pullOutline(from.nodes, from.bulges, index, distance, { lot })
-  if (typeof result === 'string' || result.bulges.every((b) => b === 0) || curvesOnLot({ lot }, result)) return result
+  if (typeof result === 'string') return result
+  // v46 (SPEC v46 rules 9, 15b): the curves through Smooth points, worked out again from the moved points, must not cross.
+  if (hasSmooth(smooth)) {
+    const drawn = resolveSmooth(result.nodes, result.bulges, smooth)
+    if (!isSimpleOutline(drawn.nodes, drawn.bulges)) return "A floor can't cross itself"
+    return curvesOnLot({ lot }, { ...result, smooth: [...(smooth ?? [])] }) ? result : OFF_LOT
+  }
+  if (result.bulges.every((b) => b === 0) || curvesOnLot({ lot }, result)) return result
   return OFF_LOT
 }
 
+/** The outline drawn from these points: arcs sampled, curves through Smooth points worked out. */
+function drawnRing(nodes: Vec2[], bulges: number[], smooth?: readonly boolean[]): Vec2[] {
+  const drawn = resolveSmooth(nodes, bulges, smooth)
+  return drawn.bulges.some((b) => b !== 0) ? sampleOutline(drawn.nodes, drawn.bulges) : drawn.nodes
+}
+
 /** Mount it keyed by the shape, so a pull never carries over to another one. */
-export function PullArrows({ nodes, bulges, y, label, onCommit }: PullArrowsProps) {
+export function PullArrows({ nodes, bulges, smooth, y, label, onCommit }: PullArrowsProps) {
   // The outline as pulled while an arrow is held, and the one it was pulled from: the shape may change under
   // the pointer, but the preview and the release both go by the outline the pull began on.
   const [pulled, setPulled] = useState<{ nodes: Vec2[]; bulges: number[] } | null>(null)
@@ -57,7 +73,7 @@ export function PullArrows({ nodes, bulges, y, label, onCommit }: PullArrowsProp
 
   return (
     <>
-      {pulled ? <Ghost nodes={pulled.bulges.some((b) => b !== 0) ? sampleOutline(pulled.nodes, pulled.bulges) : pulled.nodes} y={y} /> : null}
+      {pulled ? <Ghost nodes={drawnRing(pulled.nodes, pulled.bulges, smooth)} y={y} /> : null}
       {shown.nodes.map((_, i) => {
         // On an arc's middle, which shares the chord's normal (pullEdge `outwardNormal`).
         const edge = edgeOf(shown.nodes, shown.bulges, i)
@@ -76,7 +92,7 @@ export function PullArrows({ nodes, bulges, y, label, onCommit }: PullArrowsProp
             label={label}
             onDrag={(distance) => {
               began.current ??= { nodes, bulges: bends }
-              const result = pulledOutline(began.current, i, distance, lot)
+              const result = pulledOutline(began.current, i, distance, lot, smooth)
               if (typeof result === 'string') return result
               setPulled(result)
             }}
@@ -85,7 +101,7 @@ export function PullArrows({ nodes, bulges, y, label, onCommit }: PullArrowsProp
               began.current = null
               setPulled(null)
               if (distance === null || !from) return
-              const result = pulledOutline(from, i, distance, lot)
+              const result = pulledOutline(from, i, distance, lot, smooth)
               if (typeof result !== 'string') onCommit(from.nodes, result.nodes, result.bulges)
             }}
           />

@@ -6,7 +6,7 @@ import { edgeOf, pointInPolygon } from './outline'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { asMansard } from './mansard'
 import type { FloorShape } from '../../core/types'
-import { floorBulges, floorOutline } from '../floors/floorOutline'
+import { floorOutline, resolvedFloor } from '../floors/floorOutline'
 
 /** The room under the point; where rooms nest, the smallest. */
 export function roomAt(point: Vec2, rooms: readonly Room[]): Room | null {
@@ -28,8 +28,8 @@ export function roofTargetAt(point: Vec2, rooms: readonly Room[], floors: readon
   return floor ? { key: `floor:${floor.id}`, outline: floorRoofOutline(floor) } : null
 }
 
-/** v42 (SPEC v42 R7): a floor's outline, bends included, in a form a roof can take. */
-export const floorRoofOutline = (floor: FloorShape): Room['outline'] => roofOutlineOfRoom({ nodes: floor.nodes, bulges: floorBulges(floor) })
+/** v42 (SPEC v42 R7): a floor's outline, bends included, in a form a roof can take; v46, its curves through Smooth points as arcs of their own. */
+export const floorRoofOutline = (floor: FloorShape): Room['outline'] => roofOutlineOfRoom(resolvedFloor(floor))
 
 /**
  * A copy of the room's outline in a form a roof can take. A half-circle room is

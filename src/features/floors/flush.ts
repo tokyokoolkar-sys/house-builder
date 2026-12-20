@@ -8,7 +8,8 @@ import { faceToward, wallReach } from '../../core/wallFaces'
 import { pointInPolygon } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { offsetPolygon } from '../roofs/geometry'
-import { floorOutline, isCurvedFloor } from './floorOutline'
+import { hasSmooth } from '../roofs/smoothPoints'
+import { floorOutline, isCurvedFloor, resolvedFloor } from './floorOutline'
 import { freeEnds } from '../walls/freeEnds'
 import { throughPieces } from '../openings/runs'
 import { clearOfBeside, grownAlong, restingWalls, risingInto, SLAB_PROUD } from './slab'
@@ -142,7 +143,7 @@ export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[])
  * v42 rule F2): on an upper level a floor that is not a platform then reaches the far face of the walls below it
  * wherever its edge runs along one, curved edges chord by chord.
  */
-export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'> & { id?: Id; height?: number }): Vec2[] {
+export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges' | 'smooth'> & { id?: Id; height?: number }): Vec2[] {
   const curved = isCurvedFloor(floor)
   const own = ownOutline(doc, floor)
   // Beside is read around its outline with its curves (the meshes' `nodes`), so both find the same floors.
@@ -150,7 +151,7 @@ export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 
 }
 
 /** A floor's outline before it reaches over the walls below: its curves sampled, or its edges flush to its level's walls. */
-function ownOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges'>): Vec2[] {
+function ownOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges' | 'smooth'>): Vec2[] {
   return isCurvedFloor(floor) ? [...floorOutline(floor)] : flushOutline(doc, floor.levelId, floor.nodes)
 }
 
@@ -183,9 +184,12 @@ function floorBoxes(doc: HouseDoc): { floor: FloorShape; box: [number, number, n
   if (found && (found.length !== ids.length || found.some(({ floor }) => doc.floors[floor.id] !== floor))) found = undefined
   if (!found) {
     found = Object.values(doc.floors).map((floor) => {
-      const bend = Math.max(0, ...(floor.bulges ?? []).map(Math.abs))
-      const xs = floor.nodes.map((p) => p.x)
-      const zs = floor.nodes.map((p) => p.z)
+      // v46 (SPEC v46 rule 6): a curve through Smooth points may bow further than any stored bend: its drawn outline's box.
+      const smooth = hasSmooth(floor.smooth)
+      const bend = smooth ? 0 : Math.max(0, ...(floor.bulges ?? []).map(Math.abs))
+      const points = smooth ? floorOutline(floor) : floor.nodes
+      const xs = points.map((p) => p.x)
+      const zs = points.map((p) => p.z)
       return { floor, box: [Math.min(...xs) - bend, Math.min(...zs) - bend, Math.max(...xs) + bend, Math.max(...zs) + bend] }
     })
     boxes.set(doc.floors, found)
@@ -203,12 +207,13 @@ export function floorsBeside(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> &
  * commit copies the whole house, so a floor nobody touched is a new object with the same key.
  */
 export function besideKey(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { id?: Id; height?: number }, outline: readonly Vec2[]): string {
-  return JSON.stringify(floorsNear(doc, floor, outline).map((other) => [other.id, other.nodes, other.bulges ?? null]))
+  return JSON.stringify(floorsNear(doc, floor, outline).map((other) => [other.id, other.nodes, other.bulges ?? null, other.smooth ?? null]))
 }
 
-/** A floor's straight edges, node to node: those whose bulge is 0. */
-export function straightEdges(floor: Pick<FloorShape, 'nodes' | 'bulges'>): [Vec2, Vec2][] {
-  return floor.nodes.flatMap((p, i): [Vec2, Vec2][] => ((floor.bulges?.[i] ?? 0) === 0 ? [[p, floor.nodes[(i + 1) % floor.nodes.length]]] : []))
+/** A floor's straight edges, node to node: those whose bulge is 0; v46, of its drawn edges, curves through Smooth points worked out. */
+export function straightEdges(floor: Pick<FloorShape, 'nodes' | 'bulges' | 'smooth'>): [Vec2, Vec2][] {
+  const { nodes, bulges } = hasSmooth(floor.smooth) ? resolvedFloor(floor) : { nodes: floor.nodes, bulges: floor.bulges ?? [] }
+  return nodes.flatMap((p, i): [Vec2, Vec2][] => ((bulges[i] ?? 0) === 0 ? [[p, nodes[(i + 1) % nodes.length]]] : []))
 }
 
 /**

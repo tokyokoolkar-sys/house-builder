@@ -1,36 +1,59 @@
 // v19 (SPEC rule 6): a drawn floor's outline with its curved edges. Edge i runs from nodes[i] to nodes[(i + 1) % n]
 // and bends by bulges[i], as a wall and a roof edge do. Every reader of a floor's outline goes through floorOutline,
-// so a floor with no bulges reads exactly the nodes it always did. Pure: the store and core/standing import it.
+// so a floor with no bulges reads exactly the nodes it always did. v46 (SPEC v46 rule 6): the curves through its Smooth
+// points are worked out here too (resolveSmooth), so every reader draws them. Pure: the store and core/standing import it.
 import { distance, isSimplePolygon } from '../../core/geometry'
 import { onLot, type HasLot } from '../../core/lot'
 import type { FloorShape, Vec2 } from '../../core/types'
 import { edgeOf, isSimpleOutline, sampleOutline } from '../roofs/outline'
+import { hasSmooth, resolveSmooth, type Resolved } from '../roofs/smoothPoints'
 import { curveBounds, type Bounds } from '../walls/arc'
 
-type Outlined = Pick<FloorShape, 'nodes' | 'bulges'>
+type Outlined = Pick<FloorShape, 'nodes' | 'bulges' | 'smooth'>
 
 /** halvings of a bend that runs off the lot: well under a millimetre on any lot */
 const LIMIT_STEPS = 40
 /** a bulge this small is a straight edge */
 const STRAIGHT = 1e-9
 
-/** True when any edge of the floor is bent. */
-export const isCurvedFloor = (floor: Pick<FloorShape, 'bulges'>): boolean => floor.bulges?.some((b) => b !== 0) ?? false
+/** True when any edge of the floor is bent; v46, or any point is Smooth (SPEC v46 rule 8). */
+export const isCurvedFloor = (floor: Pick<FloorShape, 'bulges' | 'smooth'>): boolean => (floor.bulges?.some((b) => b !== 0) ?? false) || hasSmooth(floor.smooth)
 
 /** One bulge per edge, 0 where none is stored. */
-export const floorBulges = (floor: Outlined): number[] => floor.nodes.map((_, i) => floor.bulges?.[i] ?? 0)
+export const floorBulges = (floor: Pick<FloorShape, 'nodes' | 'bulges'>): number[] => floor.nodes.map((_, i) => floor.bulges?.[i] ?? 0)
+
+/** v46: the floor's points and edges with the curves through its Smooth points worked out (resolveSmooth). */
+export const resolvedFloor = (floor: Outlined): Resolved => resolveSmooth(floor.nodes, floorBulges(floor), floor.smooth)
+
+/**
+ * v46: the floor as drawn, its curves through Smooth points as points and bulges of their own and no Smooth point left,
+ * for readers that walk its edges; the floor itself when no point is Smooth. Never for editing: its points are not the
+ * stored ones.
+ */
+export function drawnFloor<T extends Outlined>(floor: T): T {
+  if (!hasSmooth(floor.smooth)) return floor
+  const { nodes, bulges } = resolvedFloor(floor)
+  const next = withFloorBulges({ ...floor, nodes }, bulges)
+  delete next.smooth
+  return next
+}
 
 /**
  * The outline as drawn: the nodes themselves (the same array) when every edge is straight, else a ring of points
  * with each arc sampled as a wall's is.
  */
 export function floorOutline(floor: Outlined): Vec2[] {
-  return isCurvedFloor(floor) ? sampleOutline(floor.nodes, floorBulges(floor)) : floor.nodes
+  if (!isCurvedFloor(floor)) return floor.nodes
+  const { nodes, bulges } = resolvedFloor(floor)
+  return sampleOutline(nodes, bulges)
 }
 
 /** Whether the outline is a usable one: straight floors as before (no crossing, some area), curved ones as a roof is judged. */
-export const isFloorOutline = (floor: Outlined): boolean =>
-  isCurvedFloor(floor) ? isSimpleOutline(floor.nodes, floorBulges(floor)) : isSimplePolygon(floor.nodes)
+export function isFloorOutline(floor: Outlined): boolean {
+  if (!isCurvedFloor(floor)) return isSimplePolygon(floor.nodes)
+  const { nodes, bulges } = resolvedFloor(floor)
+  return isSimpleOutline(nodes, bulges)
+}
 
 /** The bulges as stored: absent once every edge is straight (as a save writes them). */
 export function storedBulges(bulges: readonly number[]): number[] | undefined {
@@ -46,9 +69,20 @@ export function withFloorBulges<T extends Outlined>(floor: T, bulges: readonly n
   return next
 }
 
-/** The box round each edge's curve (its arc's extreme included). */
-export const floorEdgeBounds = (floor: Outlined): Bounds[] =>
-  floor.nodes.map((_, i) => curveBounds(edgeOf(floor.nodes, floorBulges(floor), i)))
+/** The box round each edge's curve (its arc's extreme included); v46, round all its drawn arcs. */
+export function floorEdgeBounds(floor: Outlined): Bounds[] {
+  if (!hasSmooth(floor.smooth)) return floor.nodes.map((_, i) => curveBounds(edgeOf(floor.nodes, floorBulges(floor), i)))
+  const r = resolvedFloor(floor)
+  return floor.nodes.map((_, i) => {
+    const boxes = r.edge.flatMap((e, k) => (e === i ? [curveBounds(edgeOf(r.nodes, r.bulges, k))] : []))
+    return {
+      minX: Math.min(...boxes.map((b) => b.minX)),
+      minZ: Math.min(...boxes.map((b) => b.minZ)),
+      maxX: Math.max(...boxes.map((b) => b.maxX)),
+      maxZ: Math.max(...boxes.map((b) => b.maxZ)),
+    }
+  })
+}
 
 const boundsOnLot = (lot: HasLot, box: Bounds) =>
   onLot(lot, { x: box.minX, z: box.minZ }) && onLot(lot, { x: box.maxX, z: box.maxZ })

@@ -12,6 +12,7 @@ import { placeDormerAt, useDormerPlacing } from './dormerEdit'
 import { RoofDormers } from './RoofDormers'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
+import { drawnRoof } from './smoothPoints'
 import { useLevelRuns, type UprightRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { flatCornersOf, flatSupportsOf, roofFacesOf } from './roofEdges'
@@ -38,8 +39,9 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const edited = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : null))
   const selecting = useUI((s) => s.tool === 'select')
 
-  const shown = edited ?? roof
-  const invalid = edited !== null && closingError(edited.nodes, edited.style, edited.bulges) !== null
+  // v46 (SPEC v46 rule 6): drawn with its curves through Smooth points worked out, before its supports and corners are.
+  const shown = drawnRoof(edited ?? roof)
+  const invalid = edited !== null && closingError(edited.nodes, edited.style, edited.bulges, edited.smooth) !== null
   const materials = roofMaterialsFor(shown, invalid ? 'invalid' : 'solid')
   // What holds up each edge, as a key: walls and columns come and go without the roof changing. A flat roof reads the
   // flat rule; a pitched one (R2) the faces of the walls it is built on, and never the flat rule (SPEC R2 rule P2).

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { isSimpleOutline, joinBulges, joinOverhangs } from '../features/roofs/outline'
+import { resolveSmooth, smoothWithout } from '../features/roofs/smoothPoints'
 import { isLotEmpty } from './bulldoze'
 import { GROUND_LEVEL_ID, HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
 import { emptyDoc } from './doc'
@@ -187,7 +188,11 @@ export const useHouse = create<HouseState>()((set, get) => ({
     const kept = shapes[id].nodes.filter((_, i) => i !== index)
     // v19: a floor with curved edges is judged with them too, as a roof is; v39 a void's too.
     const bent = kind === 'roof' ? roof?.bulges : kind === 'floor' ? get().doc.floors[id]?.bulges : get().doc.voids[id]?.bulges
-    if (!(bent ? isSimpleOutline(kept, joinBulges(bent, index)) : isSimplePolygon(kept))) {
+    // v46 (SPEC v46 rules 3, 9): a floor's and a flat roof's curves through the Smooth points left are judged too.
+    const smoothKept = smoothWithout(kind === 'roof' ? (roof?.style === 'flat' ? roof.smooth : undefined) : kind === 'floor' ? get().doc.floors[id]?.smooth : undefined, index)
+    const keptBulges = bent ? joinBulges(bent, index) : kept.map(() => 0)
+    const drawn = resolveSmooth(kept, keptBulges, smoothKept)
+    if (!(bent || smoothKept ? isSimpleOutline(drawn.nodes, drawn.bulges) : isSimplePolygon(kept))) {
       useUI.getState().toast("Removing that point would make the shape cross itself")
       return false
     }
@@ -206,6 +211,13 @@ export const useHouse = create<HouseState>()((set, get) => ({
         const bulges = joinBulges(floor.bulges, index)
         if (bulges.some((b) => b !== 0)) floor.bulges = bulges
         else delete floor.bulges
+      }
+      // v46 (SPEC v46 rule 3): a point's Smooth goes with it; none left, none stored.
+      const shape = kind === 'roof' ? draft.roofs[id] : kind === 'floor' ? draft.floors[id] : undefined
+      if (shape?.smooth) {
+        const smooth = smoothWithout(shape.smooth, index)
+        if (smooth) shape.smooth = smooth
+        else delete shape.smooth
       }
     })
     // The indices after this one have shifted, so the old hover (and the finger's pick) is wrong.

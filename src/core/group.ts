@@ -250,6 +250,9 @@ function placeOutline<T extends { nodes: Vec2[] }>(shape: T, placement: Placemen
     const values = shape[key] as unknown as number[]
     ;(placed[key] as unknown as number[]) = values.map((_, j) => values[mod(-j, k)])
   }
+  // v46 (SPEC v46 rule 3): Smooth is kept per point, so it is renumbered as the points are, not as the edges.
+  const smooth = (shape as { smooth?: boolean[] }).smooth
+  if (smooth) (placed as { smooth?: boolean[] }).smooth = smooth.map((_, j) => smooth[mod(1 - j, k)])
   return placed
 }
 

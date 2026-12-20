@@ -1,6 +1,7 @@
 // v20 (SPEC v20 rules 1 and 2): a flat roof's parapet stands on the slab's drawn edge, and follows the roof's top.
 // Pure maths on the doc; the level height setter and the roof edits call carryParapets inside their commits.
 import { flatEdge, offsetOutline, type FlatReach } from '../features/roofs/outline'
+import { drawnRoof } from '../features/roofs/smoothPoints'
 import { flatReachOf } from '../features/roofs/surface'
 import { levelBase, levelTop } from './levels'
 import { pointInPolygon, signedArea } from './geometry'
@@ -36,7 +37,11 @@ export function parapetEdge(roof: Pick<RoofShape, 'nodes' | 'bulges' | 'overhang
 }
 
 /** A flat roof's parapet edge as the doc has it: its sharp walled corners as the slab decides them (R3 corners). */
-export const parapetEdgeIn = (doc: HouseDoc, roof: RoofShape): Vec2[] => parapetEdge(roof, flatReachOf(doc, roof))
+export function parapetEdgeIn(doc: HouseDoc, roof: RoofShape): Vec2[] {
+  // v46 (SPEC v46 rule 6): its curves through Smooth points worked out first.
+  const drawn = drawnRoof(roof)
+  return parapetEdge(drawn, flatReachOf(doc, drawn))
+}
 
 /**
  * The walls that cover a roof's edge, moved out onto its drawn edge: a wall along edge i of the nodes (a wall of the

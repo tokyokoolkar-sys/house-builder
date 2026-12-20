@@ -12,6 +12,7 @@ import { walkWorld } from '../../scene/walk/walker'
 import { topUnder } from '../../scene/walk/meets'
 import { floorOutline } from '../floors/floorOutline'
 import { flatRoofOutline, roofSurfaceAt } from '../roofs/surface'
+import { drawnRoof } from '../roofs/smoothPoints'
 import { roomsFor } from '../walls/useRooms'
 import { railingRuns, type Run } from '../voids/railing'
 
@@ -242,7 +243,7 @@ export function freeEdgeRailings(
   const edge = parapetEdgeIn(doc, roof)
   // v20: the drop is read outside the slab's visible rim, which reaches past the drawn edge (SPEC v20 rule 3).
   const keep = dropsEnough(doc, edge, top, dropMin, flatRoofOutline(doc, roof))
-  return freeRuns(doc, roof.levelId, edge, { walls: wallsOutToEdge(roof, wallsOnRoof(doc, top)), keep }).map((nodes) => {
+  return freeRuns(doc, roof.levelId, edge, { walls: wallsOutToEdge(drawnRoof(roof), wallsOnRoof(doc, top)), keep }).map((nodes) => {
     // A run on the drawn edge can sit right on the slab's rim; its top is the roof's top all the same.
     const surface = roofSurfaceAt(doc, roof, nodes[0])?.top ?? roofTop(doc, roof)
     return railingOf(newId(), roof.levelId, nodes, 'solid', Math.max(0, surface - levelBase(doc, roof.levelId)))

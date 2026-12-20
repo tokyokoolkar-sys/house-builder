@@ -378,7 +378,7 @@ describe('parseDoc on a version 1 house', () => {
   })
 
   it('comes back as version 12 with one ground level, no columns, stairs, voids, room finishes or custom colours', () => {
-    expect(migrated().version).toBe(27)
+    expect(migrated().version).toBe(28)
     expect(migrated().rooms).toEqual({})
     expect(migrated().customColors).toEqual([])
     expect(migrated().voids).toEqual({})
@@ -468,7 +468,7 @@ describe('parseDoc on a version 2 house', () => {
 
   it('puts everything on one 3 m ground level, with no stairs', () => {
     const doc = migrated()
-    expect(doc.version).toBe(27)
+    expect(doc.version).toBe(28)
     expect(doc.levels).toEqual([{ id: 'ground', height: 3 }])
     expect(doc.stairs).toEqual({})
     for (const item of [doc.walls.w1, doc.floors.f1, doc.roofs.r1, doc.columns.c1]) expect(item.levelId).toBe('ground')
@@ -501,7 +501,7 @@ describe('parseDoc on a version 3 house', () => {
 
   it('comes back as version 12 looking the same: flat chalk-sided floors, no voids, no tall walls', () => {
     const doc = migrated()
-    expect(doc.version).toBe(27)
+    expect(doc.version).toBe(28)
     expect(doc.voids).toEqual({})
     expect(doc.floors.f1).toMatchObject({
       height: 0,
@@ -528,7 +528,7 @@ describe('parseDoc on a version 4 house', () => {
 
   it('comes back as version 12 with no room finishes and no custom colours', () => {
     const doc = migrated()
-    expect(doc.version).toBe(27)
+    expect(doc.version).toBe(28)
     expect(doc.rooms).toEqual({})
     expect(doc.customColors).toEqual([])
     expect(doc.levels).toEqual(versionFour().levels)
@@ -682,7 +682,7 @@ describe('parseDoc, v8 (SPEC v12)', () => {
     const raw = { ...valid(), version: 7 } as Record<string, unknown>
     drop(raw, 'repeats')
     const doc = read(raw)
-    expect(doc.version).toBe(27)
+    expect(doc.version).toBe(28)
     expect(doc.repeats).toEqual({})
     expect(doc.walls).toEqual(read(valid()).walls)
   })
@@ -735,7 +735,7 @@ describe('parseDoc, v8 (SPEC v12)', () => {
 
 describe('parseDoc', () => {
   it('returns a valid document unchanged', () => {
-    expect(parseDoc(JSON.stringify(valid()))).toEqual({ ...valid(), version: 27 })
+    expect(parseDoc(JSON.stringify(valid()))).toEqual({ ...valid(), version: 28 })
   })
 
   it('accepts an empty document', () => {
@@ -748,7 +748,7 @@ describe('parseDoc', () => {
 
   const rejections: [string, (raw: Raw) => void, RegExp][] = [
     ['a missing version', (r) => drop(r, 'version'), /version/],
-    ['a wrong version', (r) => set(r, 'version', 28), /version/],
+    ['a wrong version', (r) => set(r, 'version', 29), /version/],
     ['a tall wall reaching no level', (r) => set(r.walls.w2, 'heightTo', 'nope'), /walls\.w2\.heightTo/],
     ['a tall wall height that is not a number', (r) => set(r.walls.w3, 'height', '4'), /walls\.w3\.height/],
     ['a floor without a height', (r) => drop(r.floors.f1, 'height'), /floors\.f1\.height/],
@@ -944,7 +944,7 @@ describe('persistence', () => {
 
   it('loads the saved house on start', () => {
     const stop = initPersistence(memoryStorage(JSON.stringify(valid())))
-    expect(useHouse.getState().doc).toEqual({ ...valid(), version: 27 })
+    expect(useHouse.getState().doc).toEqual({ ...valid(), version: 28 })
     expect(useHouse.getState().canUndo).toBe(false)
     stop()
   })
@@ -1008,14 +1008,14 @@ describe('persistence', () => {
 
   it('keeps the document and toasts the reason when an imported file is bad', async () => {
     const before = useHouse.getState().doc
-    await importFile(new Blob(['{"version":28}']))
+    await importFile(new Blob(['{"version":29}']))
     expect(useHouse.getState().doc).toBe(before)
     expect(messages()[0]).toMatch(/version/)
   })
 
   it('loads a good imported file', async () => {
     await importFile(new Blob([JSON.stringify(valid())]))
-    expect(useHouse.getState().doc).toEqual({ ...valid(), version: 27 })
+    expect(useHouse.getState().doc).toEqual({ ...valid(), version: 28 })
   })
 })
 
@@ -1032,7 +1032,7 @@ describe('roofs in a version 5 and a version 6 house', () => {
 
   it('gives a v5 roof its one overhang on every edge, and one pitch for both slopes', () => {
     const doc = parseDoc(JSON.stringify(fiveRoof())) as HouseDoc
-    expect(doc.version).toBe(27)
+    expect(doc.version).toBe(28)
     expect(doc.roofs.r1.overhangs).toEqual([0.6, 0.6, 0.6])
     expect(doc.roofs.r1.pitchDegB).toBe(doc.roofs.r1.pitchDeg)
     expect(doc.roofs.r1).not.toHaveProperty('overhang')
@@ -1056,7 +1056,7 @@ describe('roofs in a version 5 and a version 6 house', () => {
 describe('parseDoc and the slab edge', () => {
   it('reads a save without the field as before, and gives it back unchanged', () => {
     const read = parseDoc(JSON.stringify(valid())) as HouseDoc
-    expect(read).toEqual({ ...valid(), version: 27 })
+    expect(read).toEqual({ ...valid(), version: 28 })
     for (const level of read.levels) expect(Object.hasOwn(level, 'slabEdge')).toBe(false)
     expect(parseDoc(JSON.stringify(read))).toEqual(read)
   })
@@ -1070,7 +1070,7 @@ describe('parseDoc and free shapes (v7)', () => {
     set(raw, 'version', 6)
     drop(raw, 'shapes')
     const doc = parseDoc(JSON.stringify(raw)) as HouseDoc
-    expect(doc.version).toBe(27)
+    expect(doc.version).toBe(28)
     expect(doc.shapes).toEqual({})
   })
 
@@ -1139,7 +1139,7 @@ describe('parseDoc, v10 (SPEC v14)', () => {
     expect(read.walls.w1.hidden).toBe(true)
     expect(read.walls.w1.locked).toBe(true)
     expect(read.repeats.rp).toEqual({ ...repeat, hidden: true, locked: true })
-    expect(read).toEqual({ ...raw, version: 27 })
+    expect(read).toEqual({ ...raw, version: 28 })
     expect(parseDoc(JSON.stringify(read))).toEqual(read)
   })
 
@@ -1169,7 +1169,7 @@ describe('parseDoc, v10 (SPEC v14)', () => {
     Object.assign(raw.walls.w1, { hidden: true, locked: true })
     raw.repeats.rp = { ...repeat, hidden: 'yes' }
     const read = parseDoc(JSON.stringify(raw)) as HouseDoc
-    expect(read.version).toBe(27)
+    expect(read.version).toBe(28)
     expect(Object.hasOwn(read.walls.w1, 'hidden')).toBe(false)
     expect(Object.hasOwn(read.walls.w1, 'locked')).toBe(false)
     expect(Object.hasOwn(read.repeats.rp, 'hidden')).toBe(false)
@@ -1253,13 +1253,13 @@ describe('parseDoc, v11 (SPEC v15)', () => {
 
   it('round-trips every v11 field: railings of each kind, handrails, toRoof walls, hip and shed roofs', () => {
     const raw = v11()
-    expect(parseDoc(JSON.stringify(raw))).toEqual({ ...raw, version: 27 })
+    expect(parseDoc(JSON.stringify(raw))).toEqual({ ...raw, version: 28 })
   })
 
   it('reads a v10 file with no railings as before, with none', () => {
     const old: Record<string, unknown> = { ...valid(), version: 10 }
     delete old.railings
-    expect(parseDoc(JSON.stringify(old))).toEqual({ ...valid(), version: 27 })
+    expect(parseDoc(JSON.stringify(old))).toEqual({ ...valid(), version: 28 })
   })
 
   it('pulls a railing height into 0.3..1.5', () => {
@@ -1356,7 +1356,7 @@ describe('parseDoc, v12 (SPEC v16)', () => {
     things(raw).walls.w1.facade = { left: layer('louvreV', { overOpenings: true }), right: layer('boards') }
     things(raw).walls.w2.facade = { left: layer('louvreH'), right: layer('screen') }
     things(raw).shapes = { s1: solid('s1', 'solid', 'j'), s2: solid('s2', 'solid', 'j') }
-    expect(parseDoc(JSON.stringify(raw))).toEqual({ ...raw, version: 27 })
+    expect(parseDoc(JSON.stringify(raw))).toEqual({ ...raw, version: 28 })
   })
 
   it('pulls an arch rise of 5 on a 1 × 2 arch to 0.5, the half width', () => {
@@ -1425,7 +1425,7 @@ describe('parseDoc, v12 (SPEC v16)', () => {
     raw.walls.w1 = { ...raw.walls.w1, facade: { left: layer('louvreV') } }
     raw.shapes = { s1: solid('s1', 'solid', 'j'), s2: solid('s2', 'solid', 'j') }
     const read = parseDoc(JSON.stringify(raw)) as HouseDoc
-    expect(read.version).toBe(27)
+    expect(read.version).toBe(28)
     expect(read.openings.o1).not.toHaveProperty('shape')
     expect(read.openings.o1).not.toHaveProperty('rise')
     expect(read.walls.w1).not.toHaveProperty('facade')
@@ -1499,7 +1499,7 @@ describe('parseDoc on a version 13 house (SPEC v17)', () => {
       dormers: [dormer('d1', 'gable'), dormer('d2', 'shed', { at: { x: 3, z: 0 }, pitchDeg: 25 })],
     })
     const doc = parsed(house({ r2, r3 }))
-    expect(doc.version).toBe(27)
+    expect(doc.version).toBe(28)
     expect(doc.roofs.r2).toEqual(r2)
     expect(doc.roofs.r3).toEqual(r3)
     expect(doc.walls.w4).toEqual(lowWall(1.1))
@@ -1620,7 +1620,7 @@ describe('parseDoc on a version 14 house (SPEC v18): furniture', () => {
       ],
     })
     const doc = parsed(house({ f1: full, f2: run }))
-    expect(doc.version).toBe(27)
+    expect(doc.version).toBe(28)
     expect(doc.furniture).toEqual({ f1: full, f2: run })
     expect(parsed(JSON.parse(JSON.stringify(doc)))).toEqual(doc)
   })
@@ -1674,13 +1674,13 @@ describe('parseDoc on a version 14 house (SPEC v18): furniture', () => {
     const v13 = { ...valid(), version: 13 } as Record<string, unknown>
     delete v13.furniture
     const read = parsed(v13)
-    expect(read).toEqual({ ...parsed({ ...valid(), furniture: {} }), version: 27 })
+    expect(read).toEqual({ ...parsed({ ...valid(), furniture: {} }), version: 28 })
     expect(read.furniture).toEqual({})
     // A v13 file's furniture field, if any, is not read: v13 had none.
     expect(parsed({ ...v13, furniture: { f1: piece('f1') } }).furniture).toEqual({})
   })
 
   it('a new house is version 14 with no furniture', () => {
-    expect(emptyDoc()).toMatchObject({ version: 27, furniture: {} })
+    expect(emptyDoc()).toMatchObject({ version: 28, furniture: {} })
   })
 })

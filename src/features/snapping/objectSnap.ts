@@ -2,11 +2,12 @@
 // Tools ask `pickSnap` first and fall back to their grid when it returns null.
 import { levelBelow, wallsOnLevel } from '../../core/levels'
 import { straightFaces } from '../../core/wallFaces'
-import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import type { FloorShape, HouseDoc, Id, RoofShape, Vec2, Void, Wall } from '../../core/types'
 import { wallMidpoint } from '../walls'
 import { arcLength, arcOf, circleCircle, closestAlong, lineCircle, pointAt, type Curve } from '../walls/arc'
 import { floorBulges } from '../floors/floorOutline'
 import { edgeOf } from '../roofs/outline'
+import { resolveSmooth } from '../roofs/smoothPoints'
 
 /** Snapping reaches this far on screen, in CSS pixels (SPEC v11 Q4). */
 export const SNAP_PIXELS = 12
@@ -65,6 +66,15 @@ export interface TargetOptions {
 const curveOf = ({ a, b, bulge }: Pick<Wall, 'a' | 'b' | 'bulge'>): Curve => ({ a, b, bulge })
 
 /**
+ * v46 (SPEC v46 rules 6, 7): a floor's, roof's or void's edges as drawn: a floor's and a flat roof's curves through
+ * Smooth points worked out (a pitched roof and a void draw theirs Sharp).
+ */
+function drawnEdges(shape: FloorShape | RoofShape | Void): { nodes: Vec2[]; bulges: number[] } {
+  const smooth = 'style' in shape ? (shape.style === 'flat' ? shape.smooth : undefined) : 'smooth' in shape ? shape.smooth : undefined
+  return resolveSmooth(shape.nodes, floorBulges(shape), smooth)
+}
+
+/**
  * Everything on a level a point can catch: the ends, midpoints and lines of its walls (and of the walls of the level
  * below, v42 S3; walls rising into the level count, as they do for rooms), the faces of every straight one, a guide
  * past each straight one's ends, and the corners and edges of its floors, roofs, voids and railings.
@@ -94,20 +104,21 @@ export function snapTargets(doc: HouseDoc, levelId: Id, options: TargetOptions =
   const shapes = [...Object.values(doc.floors), ...Object.values(doc.roofs), ...Object.values(doc.voids)]
   for (const shape of shapes) {
     if (shape.levelId !== levelId || skip.has(shape.id)) continue
-    const bulges = floorBulges(shape)
-    shape.nodes.forEach((at, i) => {
-      targets.push({ kind: 'point', at, mark: 'corner', owner: shape.id })
-      // v42 S4: its edges, straight or curved.
-      const edge = edgeOf(shape.nodes, bulges, i)
+    for (const at of shape.nodes) targets.push({ kind: 'point', at, mark: 'corner', owner: shape.id })
+    // v42 S4: its edges, straight or curved; v46 (SPEC v46 rule 25), as drawn, curves through Smooth points worked out.
+    const drawn = drawnEdges(shape)
+    drawn.nodes.forEach((_, i) => {
+      const edge = edgeOf(drawn.nodes, drawn.bulges, i)
       if (edge.bulge === 0) targets.push({ kind: 'line', a: edge.a, b: edge.b, mark: 'edge', owner: shape.id })
       else targets.push({ kind: 'arc', curve: curveOf(edge), mark: 'edge', owner: shape.id })
     })
   }
   // v19: a floor's curved edge offers its middle, as a curved wall does (its corners are its nodes still); v39 a void's.
   for (const floor of [...Object.values(doc.floors), ...Object.values(doc.voids)]) {
-    if (floor.levelId !== levelId || skip.has(floor.id) || !floor.bulges) continue
-    floor.nodes.forEach((_, i) => {
-      const edge = edgeOf(floor.nodes, floorBulges(floor), i)
+    if (floor.levelId !== levelId || skip.has(floor.id)) continue
+    const drawn = drawnEdges(floor)
+    drawn.nodes.forEach((_, i) => {
+      const edge = edgeOf(drawn.nodes, drawn.bulges, i)
       if (edge.bulge !== 0) targets.push({ kind: 'point', at: pointAt(edge, arcLength(edge) / 2), mark: 'mid', owner: floor.id })
     })
   }

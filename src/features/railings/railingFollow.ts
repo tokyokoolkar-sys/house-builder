@@ -6,6 +6,7 @@ import { putBase } from '../../core/standing'
 import type { HouseDoc, Id, Railing, RailingAlong, Vec2 } from '../../core/types'
 import { floorBulges } from '../floors/floorOutline'
 import { offsetOutline, sampleEdges } from '../roofs/outline'
+import { resolveSmooth, spreadPerEdge } from '../roofs/smoothPoints'
 
 /**
  * A linked railing lies on its edge when each of its points is this close to the edge's, metres: a paste or move rounds
@@ -18,6 +19,8 @@ interface LinkedPart {
   nodes: readonly Vec2[]
   bulges: readonly number[]
   overhangs?: readonly number[]
+  /** v46: its Smooth points (SPEC v46 rule 6); absent = every point Sharp */
+  smooth?: readonly boolean[]
   /** the height above its level's floor a railing on it stands at */
   stand: number
 }
@@ -26,19 +29,22 @@ function partOf(doc: HouseDoc, along: RailingAlong): LinkedPart | null {
   if (along.kind === 'floor') {
     const floor = doc.floors[along.id]
     // A floor's railing stands on its top; a sunken floor's at its level's floor (as "Railing on free edges" puts it).
-    return floor ? { levelId: floor.levelId, nodes: floor.nodes, bulges: floorBulges(floor), stand: Math.max(0, floor.height) } : null
+    return floor ? { levelId: floor.levelId, nodes: floor.nodes, bulges: floorBulges(floor), smooth: floor.smooth, stand: Math.max(0, floor.height) } : null
   }
   const roof = doc.roofs[along.id]
   if (!roof || roof.style !== 'flat') return null
-  return { levelId: roof.levelId, nodes: roof.nodes, bulges: roof.bulges, overhangs: roof.overhangs, stand: roofTopOnLevel(doc, roof) }
+  return { levelId: roof.levelId, nodes: roof.nodes, bulges: roof.bulges, overhangs: roof.overhangs, smooth: roof.smooth, stand: roofTopOnLevel(doc, roof) }
 }
 
 /**
  * The points along edge `edge` of an outline, from its node to the next: an arc sampled as walls are; with overhangs
  * (a flat roof's), the edge pushed out by its own, as its parapet stands. An outline whose push folds keeps its points.
+ * v46: `owner`, per edge of the outline given, the stored edge it belongs to (a resolved outline's, resolveSmooth), so
+ * `edge` names a stored edge drawn as two arcs; left out, each edge is its own.
  */
-export function edgePoints(nodes: readonly Vec2[], bulges: readonly number[], edge: number, overhangs?: readonly number[]): Vec2[] {
-  const { ring, edge: edgeAt } = sampleEdges(nodes, bulges)
+export function edgePoints(nodes: readonly Vec2[], bulges: readonly number[], edge: number, overhangs?: readonly number[], owner?: readonly number[]): Vec2[] {
+  const { ring, edge: drawnAt } = sampleEdges(nodes, bulges)
+  const edgeAt = owner ? drawnAt.map((k) => owner[k]) : drawnAt
   const pushed = overhangs?.some((d) => d > 0) ? offsetOutline(nodes, bulges, overhangs) : ring
   const points = pushed.length === ring.length ? pushed : ring
   const first = edgeAt.indexOf(edge)
@@ -51,7 +57,9 @@ export function edgePoints(nodes: readonly Vec2[], bulges: readonly number[], ed
 export function alongEdge(doc: HouseDoc, along: RailingAlong): { levelId: Id; nodes: Vec2[]; base: number } | null {
   const part = partOf(doc, along)
   if (!part || !Number.isInteger(along.edge) || along.edge < 0 || along.edge >= part.nodes.length) return null
-  const nodes = edgePoints(part.nodes, part.bulges, along.edge, part.overhangs)
+  // v46 (SPEC v46 rule 24): along its edge as drawn, curves through Smooth points worked out.
+  const drawn = resolveSmooth([...part.nodes], [...part.bulges], part.smooth)
+  const nodes = edgePoints(drawn.nodes, drawn.bulges, along.edge, part.overhangs && spreadPerEdge(part.overhangs, drawn), drawn.edge)
   return nodes.length >= 2 ? { levelId: part.levelId, nodes, base: part.stand } : null
 }
 

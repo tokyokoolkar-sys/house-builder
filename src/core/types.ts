@@ -375,6 +375,12 @@ export interface FloorShape {
   nodes: Vec2[]
   /** v19: one per edge (edge i runs nodes[i] → nodes[i+1]), as Wall.bulge and RoofShape.bulges; absent = all straight */
   bulges?: number[]
+  /** v46 (SPEC v46 rule 1): one per point, true = Smooth; absent = every point Sharp (written only while one is Smooth) */
+  smooth?: boolean[]
+  /** v46: Smooth blend on (SPEC v46 rules 17-22); absent = off */
+  smoothBlend?: true
+  /** v46: how round its corners are drawn, metres 0..ROUNDNESS_MAX; absent = ROUNDNESS_DEFAULT */
+  roundness?: number
   /** the top */
   finish: FloorFinish
   /** a platform's height above its level's floor, 0..1.2 m; 0 = a flat floor as before v5; v13: down to -1.2 on the ground (sunken) */
@@ -433,6 +439,12 @@ export interface RoofShape {
    * with the same meaning and sign as Wall.bulge (0 = straight).
    */
   bulges: number[]
+  /** v46 (SPEC v46 rule 1): one per point, true = Smooth; absent = every point Sharp (written only while one is Smooth) */
+  smooth?: boolean[]
+  /** v46: Smooth blend on (SPEC v46 rules 17-20; flat roofs only, rule 7); absent = off */
+  smoothBlend?: true
+  /** v46: how round its corners are drawn, metres 0..ROUNDNESS_MAX; absent = ROUNDNESS_DEFAULT */
+  roundness?: number
   style: RoofStyle
   /** gable: slope A, the side `-across` of the ridge (see gableFrame); cone: its pitch */
   pitchDeg: number
@@ -734,7 +746,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 27 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style
+  version: 28 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

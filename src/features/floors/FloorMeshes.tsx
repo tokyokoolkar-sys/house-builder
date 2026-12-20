@@ -174,7 +174,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const { drag, handlersFor } = useNodeDrag(floor, selecting && editing)
   const { bend, handlersFor: bendHandlersFor } = useEdgeBend(floor, selecting && editing)
   // v19: what is drawn is the outline with its curves (floorOutline): the nodes themselves while every edge is straight.
-  const shape = drag ? { nodes: drag.nodes, bulges: drag.bulges } : bend ? bend.floor : floor
+  // v46: a drag moves points, never their Smooth or Sharp, so the curves through Smooth points follow it.
+  const shape = drag ? { nodes: drag.nodes, bulges: drag.bulges, smooth: floor.smooth } : bend ? bend.floor : floor
   const points = shape.nodes
   const nodes = floorOutline(shape)
   const curved = isCurvedFloor(shape)

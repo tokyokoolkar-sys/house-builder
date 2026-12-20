@@ -21,7 +21,7 @@ export function pulledRoof(from: RoofShape, index: number, distance: number, lot
   const pulled = pullOutline(from.nodes, from.bulges, index, distance, lot)
   if (typeof pulled === 'string') return pulled
   const next: RoofShape = { ...from, nodes: pulled.nodes, bulges: pulled.bulges }
-  return closingError(next.nodes, next.style, next.bulges) ?? next
+  return closingError(next.nodes, next.style, next.bulges, next.smooth) ?? next
 }
 
 /** The radius of the circle a cone is drawn on; null for a roof not drawn as a cone. */
@@ -50,7 +50,7 @@ export function grownCone(from: RoofShape, pull: number, lot: HasLot): RoofShape
   const nodes = from.nodes.map(({ x, z }) => ({ x: tidy(center.x + (x - center.x) * factor), z: tidy(center.z + (z - center.z) * factor) }))
   if (!nodes.every((p) => onLot(lot, p))) return OFF_LOT
   const next: RoofShape = { ...from, nodes, bulges: from.bulges.map((bulge) => tidy(bulge * factor)) }
-  return closingError(next.nodes, next.style, next.bulges) ?? next
+  return closingError(next.nodes, next.style, next.bulges, next.smooth) ?? next
 }
 
 /** The gable with both slopes steepened by `shift` degrees (flatter, when negative): 30° and 40° become 35° and 45° for 5. */

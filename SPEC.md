@@ -2078,7 +2078,7 @@ Words: a point is **Smooth** (the curves either side of it flow into each other)
 
 ### Curves through Smooth points (phase A)
 
-4. **Heading.** At a Smooth point the curve heads from the point before towards the point after (round 3 Q4): the unit vector from the previous point to the next; where those coincide, the chord of the edge leaving it.
+4. **Heading.** At a Smooth point the curve heads from the point before towards the point after (round 3 Q4): the unit vector from the previous point to the next; where those coincide (a shape of two points), the point is drawn as a Sharp one.
 5. **Each edge's drawn curve.** Edge i runs from point i to point i + 1.
    - Both ends Sharp: its stored bulge, as today.
    - One end Smooth: the one arc through both ends with that end's heading, held to a half circle.
@@ -2086,7 +2086,7 @@ Words: a point is **Smooth** (the curves either side of it flow into each other)
    An edge with a Smooth end keeps its stored bulge, unused; it is used again once both ends are Sharp.
 6. **One resolver.** `resolveSmooth(nodes, bulges, smooth)` gives the resolved outline (`nodes`, `bulges`, and per drawn edge the stored edge it belongs to, per drawn point the stored point it is or none for a joint). With no Smooth point it returns the same arrays, untouched. Every array kept per stored edge (a roof's overhangs, an edge's supports, straight edges) is spread over the drawn edges through that map (a joint's two arcs take their stored edge's value), and every array per stored point (a flat roof's walled corners) through the point map (a joint takes none). Whatever decides or caches on stored bulges reads Smooth points too: `isCurvedFloor` is true for a floor with a Smooth point; a floor's box is grown by its drawn curves' bounds, not its largest stored bend; every key a floor's drawn outline is cached by (`besideKey`, the mesh hook's key) holds `smooth`, `smoothBlend` and `roundness`, and in phase D the whole blend group. Every reader of a floor's or a flat roof's shape reads the resolved outline: its outline (`floorOutline`), its validity, its flush and drawn outlines, the flat roof's slab outline and drawn edge, parapets, railings, walking, Plan, the fit check, snapping, picking and the lot clamp. The edit handles read the stored points (a handle per stored point; joints have none).
 7. **Pitched roofs** draw with their stored bulges and Sharp points, as today; they keep `smooth`, `smoothBlend` and `roundness` unused, and get them back when the style is flat again. Their card says "Smooth points and Roundness: flat roofs only".
-8. **Curved floors.** A floor with a Smooth point is a curved floor as v19 and v42 have it: its curves do not flush to its own level's walls; its straight edges (both ends Sharp, bulge 0) take free wall ends' faces (v42 F2b).
+8. **Curved floors.** A floor with a Smooth point is a curved floor as v19 and v42 have it: its curves do not flush to its own level's walls; its straight edges (its resolved outline's edges with bulge 0) take free wall ends' faces (v42 F2b).
 9. **Valid.** An outline whose resolved curve crosses itself is refused, as today ("A floor can't cross itself"; a roof's own message), for every edit, Smooth and Sharp switches included.
 
 ### The edit tools (phase B)
