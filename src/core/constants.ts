@@ -479,6 +479,11 @@ export const TOAST_MS = 2500
 /** a toast with a button (e.g. Undo) stays long enough to reach it */
 export const TOAST_ACTION_MS = 8000
 
+/** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6); v46: a corner this near a wall stays square */
+export const ON_WALL = 0.01
+
 /** v46 (SPEC v46 rule 1): a part's Roundness, metres: at most, and when none is stored */
 export const ROUNDNESS_MAX = 3
 export const ROUNDNESS_DEFAULT = 0.5
+/** v46 (SPEC v46 rule 17): the Roundness stepper's step, metres */
+export const ROUNDNESS_STEP = 0.05

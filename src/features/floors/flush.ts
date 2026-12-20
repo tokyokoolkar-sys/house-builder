@@ -2,6 +2,7 @@
 // A floor edge that carries on the line of a wall it touches at that wall's end is drawn out to the
 // wall's face, so a terrace or balcony meets the house's outer corner instead of stopping at the
 // wall's centre line, half a wall short. The saved points never change: only the mesh reads this.
+import { ON_WALL } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import { faceToward, wallReach } from '../../core/wallFaces'
@@ -11,11 +12,12 @@ import { offsetPolygon } from '../roofs/geometry'
 import { hasSmooth } from '../roofs/smoothPoints'
 import { floorOutline, isCurvedFloor, resolvedFloor } from './floorOutline'
 import { freeEnds } from '../walls/freeEnds'
+import { roundFloor, type Blend } from './roundness'
 import { throughPieces } from '../openings/runs'
 import { clearOfBeside, grownAlong, restingWalls, risingInto, SLAB_PROUD } from './slab'
 
-/** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6) */
-export const ON_WALL = 0.01
+/** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6); kept in constants, read here as before */
+export { ON_WALL }
 
 const dist = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z)
 
@@ -141,13 +143,15 @@ export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[])
  * v19: the outline a floor is drawn and walked on. A floor with a curved edge is never flushed to the walls of its own
  * level (SPEC v19 rule 6), so it is its curve as drawn; a straight one is flushOutline of its nodes, as before. v42 (SPEC
  * v42 rule F2): on an upper level a floor that is not a platform then reaches the far face of the walls below it
- * wherever its edge runs along one, curved edges chord by chord.
+ * wherever its edge runs along one, curved edges chord by chord. v46 (SPEC v46 rules 18-20): with Smooth blend on, that
+ * outline with its corners rounded (roundFloor), last, so nothing before it (the floors beside) reads the rounding.
  */
-export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges' | 'smooth'> & { id?: Id; height?: number }): Vec2[] {
+export function drawnOutline(doc: HouseDoc, floor: Pick<FloorShape, 'levelId' | 'nodes' | 'bulges' | 'smooth'> & { id?: Id; height?: number } & Blend): Vec2[] {
   const curved = isCurvedFloor(floor)
   const own = ownOutline(doc, floor)
   // Beside is read around its outline with its curves (the meshes' `nodes`), so both find the same floors.
-  return overWallsBelow(doc, floor.levelId, floor.height ?? 0, own, curved ? straightEdges(floor) : undefined, () => floorsBeside(doc, floor, curved ? own : floor.nodes))
+  const grown = overWallsBelow(doc, floor.levelId, floor.height ?? 0, own, curved ? straightEdges(floor) : undefined, () => floorsBeside(doc, floor, curved ? own : floor.nodes))
+  return roundFloor(doc, floor, grown)
 }
 
 /** A floor's outline before it reaches over the walls below: its curves sampled, or its edges flush to its level's walls. */

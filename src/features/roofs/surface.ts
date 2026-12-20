@@ -9,6 +9,7 @@ import { gableFrame, gableOverhangs } from './geometry'
 import { edgeSupports, flatCornerWalls, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
 import { circleOf, faceOutline, flatOutline, type FlatReach } from './outline'
 import { drawnRoof } from './smoothPoints'
+import { roofCover, roundSlab, roundsSlab } from '../floors/roundness'
 import { faceTop } from './pitched'
 import { builtFaces, coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
 import { faceUnder, roofFaces, type RoofFace } from './dormers'
@@ -157,7 +158,9 @@ export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): n
 export function flatRoofOutline(doc: HouseDoc, roof: RoofShape): Vec2[] {
   // v46 (SPEC v46 rule 6): its curves through Smooth points worked out first, so supports and corners index alike.
   const drawn = drawnRoof(roof)
-  return flatOutline(drawn.nodes, drawn.bulges, drawn.overhangs, flatReachOf(doc, drawn))
+  const slab = flatOutline(drawn.nodes, drawn.bulges, drawn.overhangs, flatReachOf(doc, drawn))
+  // v46 (SPEC v46 rules 18-20): with Smooth blend on, its corners rounded, as RoofMeshes draws it.
+  return roundsSlab(roof) ? roundSlab(roof, slab, roofCover(doc, roof)) : slab
 }
 
 /**

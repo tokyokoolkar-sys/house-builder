@@ -14,6 +14,7 @@ import { RoofFields } from './RoofFields'
 import { RailingOnFreeEdges } from '../railings/RailingOnFreeEdges'
 import { DormerOptions } from './DormerOptions'
 import { SmoothPointsRow } from '../floors/SmoothPointsRow'
+import { SmoothBlendRow } from '../floors/SmoothBlendRow'
 import { MansardOptions } from './MansardOptions'
 import { RoofCeilingOptions } from './RoofCeilingOptions'
 import { HighSide } from './HighSide'
@@ -76,6 +77,7 @@ function Card({ roof }: { roof: RoofShape }) {
           : 'Drag the arrows to size the roof. Tab reshapes it point by point.'}
       </p>
       <SmoothPointsRow kind="roof" id={roof.id} />
+      <SmoothBlendRow kind="roof" id={roof.id} />
       <FinishPicker key={roof.id} parts={finishParts(roof)} />
       {/* v15: a flat roof's free edges take a railing; a pitched roof has no edge to stand on. */}
       {roof.style === 'flat' ? <RailingOnFreeEdges kind="roof" id={roof.id} /> : null}

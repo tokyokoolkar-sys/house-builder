@@ -13,6 +13,7 @@ import { RoofDormers } from './RoofDormers'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { drawnRoof } from './smoothPoints'
+import { roofCover } from '../floors/roundness'
 import { useLevelRuns, type UprightRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { flatCornersOf, flatSupportsOf, roofFacesOf } from './roofEdges'
@@ -58,15 +59,17 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
     const above = s.doc.levels[levelIndex(s.doc, shown.levelId) + 1]
     return JSON.stringify(roofCuts(s.doc, shown, !!above && levelRelation(s.doc, above.id, activeId) !== 'above'))
   })
+  // v46 (SPEC v46 rule 19): what a rounded flat roof's corners keep covered, as a key too ('[]' when it rounds none).
+  const cover = useHouse((s) => JSON.stringify(roofCover(s.doc, shown)))
   // v17: where the roof's dormers stand, taken out of its slopes (SPEC v17 rule 12), as a key too.
   const holes = useMemo(() => JSON.stringify(dormerFootprints(shown, parsedFaces(faces))), [shown, faces])
   const made = useMemo(() => {
     try {
-      return roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces), parsedCorners(corners), JSON.parse(cuts) as Vec2[][])
+      return roofGeometry(shown, top, underLevel, parsedSupports(supports), JSON.parse(raised) as RaisedRun[], JSON.parse(holes) as Vec2[][], parsedFaces(faces), parsedCorners(corners), JSON.parse(cuts) as Vec2[][], JSON.parse(cover) as Vec2[][])
     } catch (error) {
       return fallbackGeometry(shown, top, error, parsedFaces(faces))
     }
-  }, [shown, top, underLevel, supports, faces, raised, holes, corners, cuts])
+  }, [shown, top, underLevel, supports, faces, raised, holes, corners, cuts, cover])
   useEffect(() => () => made.dispose(), [made])
   // The gable's end walls come without texture coordinates: lay their pattern in metres. So do a shed's and a butterfly's.
   // v43 (SPEC v43 J2): and a flat roof's edge, each by the one rule, u along its level's runs where it lies in one.

@@ -9,6 +9,7 @@ import { SELECTED_FLOOR_KINDS } from './selectedFloorKinds'
 import { editFloorHeight } from './floorEdit'
 import { RailingOnFreeEdges } from '../railings/RailingOnFreeEdges'
 import { SmoothPointsRow } from './SmoothPointsRow'
+import { SmoothBlendRow } from './SmoothBlendRow'
 
 export function SelectedFloorOptions() {
   const id = useUI((s) => (s.selection?.kind === 'floor' ? s.selection.id : undefined))
@@ -25,6 +26,7 @@ export function SelectedFloorOptions() {
       <HeightField value={floor.height} min={min} onChange={(height) => editFloorHeight(floor.id, height)} />
       <FinishPicker key={floor.id} parts={parts} />
       <SmoothPointsRow kind="floor" id={floor.id} />
+      <SmoothBlendRow kind="floor" id={floor.id} />
       <RailingOnFreeEdges kind="floor" id={floor.id} />
     </>
   )
