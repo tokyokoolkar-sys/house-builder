@@ -80,21 +80,25 @@ describe('a window through a floor, when its wall moves', () => {
 })
 
 describe('a window through a floor, drawn', () => {
-  it('shows whole while every wall under it is drawn whole, and hides with its storey cut or the level above not drawn', async () => {
+  it('shows whole while every wall under it is drawn whole, hides with its storey cut, and is cut off where the level above is not drawn', async () => {
     const { hiddenByCut } = await import('../openings/placement')
     const { openingCut } = await import('../openings/openingCut')
     const doc = house()
     const o = doc.openings.o
-    const shown = (drawn: (wall: Wall) => number | null) => !hiddenByCut(o, openingCut(doc, o, drawn))
+    const shown = (drawn: (wall: Wall) => number | null) => !hiddenByCut(o, openingCut(doc, o, drawn).cut)
     const whole = (wall: Wall) => WALL_HEIGHT - (wall.base ?? 0)
+    expect(openingCut(doc, o, whole)).toMatchObject({ clip: null })
     expect(shown(whole)).toBe(true)
-    // The ground walls cut by a cutaway, or the upper level not drawn (the ground floor active), or its walls cut.
+    // The ground walls cut by a cutaway, or the walls above cut: hidden, as any opening taller than a cut.
     expect(shown((wall) => (wall.levelId === 'ground' ? 1.2 : whole(wall)))).toBe(false)
-    expect(shown((wall) => (wall.levelId === 'ground' ? whole(wall) : null))).toBe(false)
     expect(shown((wall) => (wall.levelId === 'ground' ? whole(wall) : 1.2))).toBe(false)
+    // The level above not drawn (the ground floor active): shown, its glass cut off at the ground walls' top.
+    const below = (wall: Wall) => (wall.levelId === 'ground' ? whole(wall) : null)
+    expect(shown(below)).toBe(true)
+    expect(openingCut(doc, o, below).clip).toBeCloseTo(WALL_HEIGHT, 9)
     // One reaching past its wall's top with no wall above it to run onto (red) is cut off at that top, as before.
     const low = house()
     for (const id of ['us', 'ue', 'un', 'uw']) delete low.walls[id]
-    expect(openingCut(low, low.openings.o, whole)).toBe(WALL_HEIGHT)
+    expect(openingCut(low, low.openings.o, whole)).toEqual({ cut: WALL_HEIGHT, clip: null })
   })
 })
