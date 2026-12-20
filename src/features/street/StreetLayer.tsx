@@ -160,7 +160,9 @@ function NeighbourShadows({ street, lot }: { street: StreetModel; lot: Lot }) {
   useEffect(() => () => geometry?.dispose(), [geometry])
   if (!geometry) return null
   return (
-    <mesh geometry={geometry} raycast={noRaycast} userData={{ [UNTRACED]: true }}>
+    // drawn first of the see-through things (it lies on the ground under them all): not by distance, which three takes
+    // from its bounds' centre and would put it before or after the house's glass as the camera moves
+    <mesh geometry={geometry} renderOrder={-1} raycast={noRaycast} userData={{ [UNTRACED]: true }}>
       <meshBasicMaterial color="#000000" transparent opacity={opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
     </mesh>
   )

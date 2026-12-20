@@ -112,6 +112,7 @@ describe('StreetLayer', () => {
     expect(material.opacity).toBeGreaterThan(0)
     expect([shadow.castShadow, shadow.receiveShadow]).toEqual([false, false])
     expect(shadow.userData[UNTRACED]).toBe(true)
+    expect(shadow.renderOrder).toBe(-1)
     const [massing, detail, , trees] = meshes.slice(-4)
     expect([massing.castShadow, detail.castShadow, trees.castShadow]).toEqual([false, false, true])
     // an edit of the house leaves the shadows as they are (built from the street and the sun only)
