@@ -110,7 +110,7 @@ describe("the tab's project at start (O2)", () => {
     vi.advanceTimersByTime(300)
     expect(houseWrites(local)).toEqual([STORAGE_KEY])
     const stored = JSON.parse(local.items.get(STORAGE_KEY)!) as { version: number; floors: Record<string, FloorShape> }
-    expect(stored.version).toBe(26)
+    expect(stored.version).toBe(27)
     expect(stored.floors.f.nodes[0]).toEqual(ON)
     const again = await tab(local)
     expect(again.first()).toEqual(ON)
@@ -192,7 +192,7 @@ describe('an imported file (O2)', () => {
     vi.advanceTimersByTime(5000)
     expect(houseWrites(local)).toEqual([])
     const stored = JSON.parse(local.items.get(added.key)!) as { version: number; floors: Record<string, FloorShape> }
-    expect([stored.version, stored.floors.f.nodes[0]]).toEqual([26, ON])
+    expect([stored.version, stored.floors.f.nodes[0]]).toEqual([27, ON])
     const again = await tab(local, fakeSession(added.id))
     expect(again.first()).toEqual(ON)
     expect(again.steps()).toEqual([])

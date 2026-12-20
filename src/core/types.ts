@@ -734,7 +734,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 26 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge
+  version: 27 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

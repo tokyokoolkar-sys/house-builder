@@ -2047,3 +2047,8 @@ Measured (2026-12-20, `?ref=v23-street&look=new&ddgi=1`, four wall edits): the e
 28. **C8 Boundaries and lights** as boxes: a wall rendered `#ecebe6`, a fence timber `#8b6b52`, a hedge `#4f6b3a`, each its thickness and height along its segment; a light: a 6 m pole 0.12 m square, an arm 1.4 m long at its top over the sidewalk towards the road, and a 0.5 x 0.12 m head at its end, in `#3a3c3f`. Drawn with the houses' detail.
 29. **C9 Elevation** leaves out the houses, trees, boundaries and lights (as v23 left its neighbours out); the ground and roads stay.
 30. **C10 Bounced light** traces the grass, the soil, the carriageway, the kerb, the sidewalks, the driveways and the houses' massing; the trees, the houses' detail and glass, the boundaries and the lights are not traced. The edit rebuild stays within today's + 5 ms (measured).
+
+### Phase D: the Site card (`SiteOptions.tsx`, `streetEdit.ts`, `core/clay.ts`, save v27)
+
+31. **D1 Street style.** With a street, the Site card shows a "Street style" row: Mixed, then the five styles by their labels; the pressed one is the street's. A press is one "Street style" undo step; Mixed is stored as no style. Saved in the street context (save v27); a file before v27, or a style not known, reads as Mixed, never refused.
+32. **D2 Neighbours: Colour or Clay.** With a street, a "Neighbours" row: Colour (the default) or Clay. Clay draws the houses' massing and detail (their boundaries and the light poles included) in one clay colour, `#d9cfc0`; their glass and the garden trees keep theirs. A setting of this browser (`house-builder:clay`), never in the house file, as the photo textures' setting.

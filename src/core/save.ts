@@ -168,6 +168,7 @@ import type {
   Step3,
   StreetContext,
   StreetSide,
+  StreetStyle,
   Vec2,
   Void,
   Wall,
@@ -1360,7 +1361,7 @@ function readSite(value: unknown, version: number): Site {
     latitude: pulledIn(number(f.latitude, 'site.latitude'), -LATITUDE_MAX, LATITUDE_MAX),
     north: normalDeg(number(f.north, 'site.north')),
   }
-  const context = version >= 18 ? streetContextOf(f.context) : undefined
+  const context = version >= 18 ? streetContextOf(f.context, version) : undefined
   if (context) site.context = context
   return site
 }
@@ -1368,18 +1369,23 @@ function readSite(value: unknown, version: number): Site {
 const STREET_SIDES: readonly StreetSide[] = ['top', 'right', 'bottom', 'left']
 const SEED_MAX = 2 ** 31 - 1
 
+const STREET_STYLES: readonly StreetStyle[] = ['mixed', 'modern', 'midCentury', 'nordic', 'tropical', 'japanese']
+
 /**
  * v23 (save v18): the site's street context, or undefined when there is none or it is not one (SPEC v23 X1). A bad
  * context is dropped, never refused: the street is a backdrop, and the house and the rest of the site still load.
+ * v45 (save v27): its style, read from v27 only; Mixed is not written (absent), and one not known is dropped (Mixed).
  */
-function streetContextOf(value: unknown): StreetContext | undefined {
+function streetContextOf(value: unknown, version: number): StreetContext | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  const { streets, seed, wind } = value as Record<string, unknown>
+  const { streets, seed, wind, style } = value as Record<string, unknown>
   if (!Array.isArray(streets) || streets.length < 1 || streets.length > 2) return undefined
   if (!streets.every((s): s is StreetSide => STREET_SIDES.includes(s as StreetSide))) return undefined
   if (new Set(streets).size !== streets.length) return undefined
   if (typeof seed !== 'number' || !Number.isFinite(seed) || typeof wind !== 'number' || !Number.isFinite(wind)) return undefined
-  return { streets: [...streets], seed: pulledIn(Math.round(seed), 0, SEED_MAX), wind: normalDeg(wind) }
+  const context: StreetContext = { streets: [...streets], seed: pulledIn(Math.round(seed), 0, SEED_MAX), wind: normalDeg(wind) }
+  if (version >= 27 && STREET_STYLES.includes(style as StreetStyle) && style !== 'mixed') context.style = style as StreetStyle
+  return context
 }
 
 function customColors(value: unknown): string[] {
@@ -1446,9 +1452,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 23 &&
     version !== 24 &&
     version !== 25 &&
-    version !== 26
+    version !== 26 &&
+    version !== 27
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 or 26')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26 or 27')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1502,8 +1509,8 @@ function readDocFields(doc: Fields): HouseDoc {
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
     // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
-    // v40 (save v25): catalog textures.
-    version: 26,
+    // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style.
+    version: 27,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1779,7 +1786,7 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
     storage,
     flush,
     held: () => held,
-    show: (next, doc, version = 26) => {
+    show: (next, doc, version = 27) => {
       openRow = next
       rememberTab(tab, next.id)
       useHouse.getState().load(doc)
@@ -1865,7 +1872,7 @@ function openOther(id: string, leavingHeld: boolean): boolean {
     return false
   }
   // A project never saved yet (project 1 on a first run) is an empty lot.
-  const file = text === null ? { doc: emptyDoc(), version: 26 } : parseFile(text)
+  const file = text === null ? { doc: emptyDoc(), version: 27 } : parseFile(text)
   if (file instanceof Error) {
     toast(keepUnreadable(run.storage, text!, row.id) ? `"${row.name}" could not be read: a copy was kept` : `"${row.name}" could not be read`)
     return false

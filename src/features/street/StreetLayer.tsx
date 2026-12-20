@@ -3,6 +3,7 @@
 // context it draws nothing, so a house standing alone looks exactly as before.
 import { useEffect, useMemo } from 'react'
 import { MeshStandardMaterial } from 'three'
+import { useClay } from '../../core/clay'
 import { LOT_DEFAULT } from '../../core/constants'
 import { effectiveLook, useLook } from '../../core/look'
 import { lotOf } from '../../core/lot'
@@ -100,12 +101,16 @@ function useSurfaceMaterials(isNew: boolean) {
   return materials
 }
 
+/** v45 (SPEC v45 D2): the one colour Clay draws the houses, their boundaries and the poles in (v23's neighbours') */
+export const CLAY = '#d9cfc0'
+
 /**
- * v45 (SPEC v45 H6, H7, C7, C8): the neighbour houses, the boundaries and the light poles in three meshes: the massing
- * (traced by Bounced light), the detail (boundaries and poles included) and the glass (neither traced); the garden trees
- * in one more, not traced.
+ * v45 (SPEC v45 H6, H7, C7, C8, D2): the neighbour houses, the boundaries and the light poles in three meshes: the
+ * massing (traced by Bounced light), the detail (boundaries and poles included) and the glass (neither traced); the
+ * garden trees in one more, not traced. With Clay on, the massing and the detail wear one clay colour.
  */
 function Neighbours({ street }: { street: StreetModel }) {
+  const clay = useClay() === 'on'
   const geometry = useMemo(
     () =>
       houseGeometry([
@@ -120,10 +125,10 @@ function Neighbours({ street }: { street: StreetModel }) {
   return (
     <>
       <mesh geometry={geometry.massing} castShadow receiveShadow raycast={noRaycast}>
-        <meshStandardMaterial vertexColors roughness={0.88} />
+        {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.88} />}
       </mesh>
       <mesh geometry={geometry.detail} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
-        <meshStandardMaterial vertexColors roughness={0.8} />
+        {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.8} />}
       </mesh>
       <mesh geometry={geometry.glass} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
         <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />

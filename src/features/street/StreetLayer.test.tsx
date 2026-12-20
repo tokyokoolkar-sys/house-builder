@@ -1,16 +1,17 @@
 // The street in a real R3F scene (SPEC v23 S1, S2, v45 H7): drawn only with a context, as a few meshes, scenery, never
 // picked.
-import { Raycaster, Vector3, type Mesh, type Object3D } from 'three'
+import { Raycaster, Vector3, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
+import { useClayStore } from '../../core/clay'
 import { useUI } from '../../core/ui'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { houseBounds } from '../../scene/sky/sunLight'
 import { stubCanvas } from '../finishes/canvasStub'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
-import { StreetLayer } from './StreetLayer'
+import { CLAY, StreetLayer } from './StreetLayer'
 
 let rig: Rig | null = null
 
@@ -69,6 +70,19 @@ describe('StreetLayer', () => {
     expect(group.userData.scenery).toBe(true)
     expect(meshes.every((m) => m.parent === group)).toBe(true)
     expect(houseBounds(group).isEmpty()).toBe(true)
+  })
+
+  it('with Clay on, draws the massing and the detail in one clay colour, the glass and the trees as they are (SPEC v45 D2)', async () => {
+    useClayStore.setState({ clay: 'on' })
+    const meshes = await open(true)
+    const [massing, detail, glass, trees] = meshes.slice(-4).map((m) => m.material as MeshStandardMaterial)
+    for (const m of [massing, detail]) {
+      expect(m.vertexColors).toBe(false)
+      expect(`#${m.color.getHexString()}`).toBe(CLAY)
+    }
+    expect(glass.vertexColors).toBe(true)
+    expect(trees.vertexColors).toBe(true)
+    useClayStore.setState({ clay: 'off' })
   })
 
   it('leaves the neighbours out of Elevation', async () => {

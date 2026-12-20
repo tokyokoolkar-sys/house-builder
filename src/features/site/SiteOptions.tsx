@@ -2,6 +2,7 @@
 // Furniture tools.
 import { useMemo } from 'react'
 import { FURNITURE_KINDS } from '../furniture/furnitureKinds'
+import { useClay, useClayStore } from '../../core/clay'
 import { LOT_MAX, LOT_MIN, LOT_STEP } from '../../core/constants'
 import { lotOf } from '../../core/lot'
 import { lotFloor } from '../../core/minLot'
@@ -10,7 +11,7 @@ import { useHouse } from '../../core/store'
 import type { StreetContext } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { setLotSize, stepLotSide } from './lotEdit'
-import { pressStreet, setWind, shuffleStreet, STREET_SIDE_LABELS, WIND_BEARINGS } from './streetEdit'
+import { pressStreet, setStreetStyle, setWind, shuffleStreet, STREET_SIDE_LABELS, STREET_STYLE_LABELS, WIND_BEARINGS } from './streetEdit'
 import { armFence, armGround, armPlant, FENCE_PICKS, GROUND_PICKS, PLANT_PICKS } from './quickPicks'
 
 const metres = (value: number) => String(Number(value.toFixed(2)))
@@ -98,9 +99,11 @@ function StreetCard() {
   )
 }
 
-/** The Street and Wind rows for a given context (none = no street); a component of its own so tests can render one. */
+/** The Street, Street style, Neighbours and Wind rows for a given context (none = no street); a component of its own so tests can render one. */
 export function StreetRows({ context }: { context: StreetContext | undefined }) {
   const streets = context?.streets ?? []
+  const clay = useClay()
+  const setClay = useClayStore((s) => s.setClay)
   return (
     <>
       <OptionGroup label="Street">
@@ -115,6 +118,26 @@ export function StreetRows({ context }: { context: StreetContext | undefined }) 
           </OptionButton>
         )}
       </OptionGroup>
+      {context && (
+        <>
+          {/* v45 (SPEC v45 D1, D2): the neighbours' style, saved with the street; their colour or clay, this browser's */}
+          <OptionGroup label="Street style">
+            {STREET_STYLE_LABELS.map(({ style, label }) => (
+              <OptionButton key={style} selected={(context.style ?? 'mixed') === style} onClick={() => setStreetStyle(style)}>
+                {label}
+              </OptionButton>
+            ))}
+          </OptionGroup>
+          <OptionGroup label="Neighbours">
+            <OptionButton selected={clay === 'off'} onClick={() => setClay('off')}>
+              Colour
+            </OptionButton>
+            <OptionButton selected={clay === 'on'} onClick={() => setClay('on')}>
+              Clay
+            </OptionButton>
+          </OptionGroup>
+        </>
+      )}
       {context && (
         <OptionGroup label="Wind from">
           {WIND_BEARINGS.map(({ bearing, label }) => (
