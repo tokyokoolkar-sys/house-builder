@@ -11,10 +11,11 @@ import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { joinedFootprints } from '../roofs/edgeSupports'
 import { roundCornersDetail, type RoundedArc } from './roundCorners'
 import { roundFloor, roundnessOf, type Blend } from './roundness'
+import { dragHouse, isLatched, noteDragTime } from './blendDrag'
 import { restingWalls } from './slab'
 
-/** A floor's outline before any rounding (flush grownOutline): what the group's union is made of. */
-export type Grow = (floor: FloorShape) => Vec2[]
+/** A floor's outline before any rounding in a house (flush grownOutline): what the group's union is made of. */
+export type Grow = (doc: HouseDoc, floor: FloorShape) => Vec2[]
 
 /** A floor as drawnOutline is asked for it: stored, a drag's preview of one, or a floor not yet made. */
 export type BlendAsked = Pick<FloorShape, 'levelId' | 'nodes' | 'bulges' | 'smooth'> & { id?: Id; height?: number } & Blend
@@ -105,13 +106,30 @@ export function tidy(ring: readonly Vec2[]): Vec2[] {
   return out
 }
 
-/** Each member's points within TOUCH of another member's edge put on it, so outlines a hair apart join along it. */
+/** where along a-b (0 at a, 1 at b) the foot of p lies, kept to the segment */
+const footAlong = (p: Vec2, a: Vec2, b: Vec2): number => {
+  const ab = sub(b, a)
+  const l2 = ab.x * ab.x + ab.z * ab.z
+  return l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.z - a.z) * ab.z) / l2)) : 0
+}
+
+/**
+ * The members with outlines a hair apart made to meet (rule 21). In doc order, each one's points that lie outside every
+ * earlier member but within TOUCH of one's edge are put on that edge, and the earlier members' points that lie outside
+ * it within TOUCH of its edges are put into them, so the two edges run together over the stretch they share. Earlier
+ * members never move, so two outlines never trade places; overlapping ones are left as they are (the union joins them).
+ */
 function snapped(members: readonly Member[]): Member[] {
-  return members.map((m) => {
-    const near = members.filter((o) => o !== m && boxesMeet(o.outline, m.outline, TOUCH))
-    if (!near.length) return m
-    let moved = false
-    const outline = m.outline.map((p) => {
+  const done: Member[] = []
+  for (const m of members) {
+    const near = done.filter((o) => boxesMeet(o.outline, m.outline, TOUCH))
+    if (!near.length) {
+      done.push(m)
+      continue
+    }
+    let changed = false
+    const ring = m.outline.map((p) => {
+      if (near.some((o) => pointInPolygon(p, o.outline))) return p
       let best: Vec2 | null = null
       let gap = TOUCH
       for (const o of near) {
@@ -119,19 +137,34 @@ function snapped(members: readonly Member[]): Member[] {
           const [a, b] = [o.outline[i], o.outline[(i + 1) % o.outline.length]]
           const d = offSegment(p, a, b)
           if (d > 0 && d <= gap) {
-            const ab = sub(b, a)
-            const f = Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.z - a.z) * ab.z) / (ab.x * ab.x + ab.z * ab.z)))
-            best = { x: a.x + ab.x * f, z: a.z + ab.z * f }
+            const f = footAlong(p, a, b)
+            best = { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f }
             gap = d
           }
         }
       }
-      if (!best) return p
-      moved = true
-      return best
+      if (best) changed = true
+      return best ?? p
     })
-    return moved ? { ...m, outline } : m
-  })
+    // The earlier members' points beside its edges, put into them in order along each edge.
+    const into = new Map<number, { f: number; p: Vec2 }[]>()
+    for (const o of near) {
+      for (const q of o.outline) {
+        if (pointInPolygon(q, ring)) continue
+        let [edge, gap, at] = [-1, TOUCH, 0]
+        for (let i = 0; i < ring.length; i++) {
+          const [a, b] = [ring[i], ring[(i + 1) % ring.length]]
+          const d = offSegment(q, a, b)
+          const f = footAlong(q, a, b)
+          if (d > 0 && d <= gap && f > 0 && f < 1) [edge, gap, at] = [i, d, f]
+        }
+        if (edge >= 0) into.set(edge, [...(into.get(edge) ?? []), { f: at, p: q }])
+      }
+    }
+    const outline = into.size ? ring.flatMap((p, i) => [p, ...(into.get(i) ?? []).sort((u, v) => u.f - v.f).map((s) => s.p)]) : ring
+    done.push(changed || into.size ? { ...m, outline } : m)
+  }
+  return done
 }
 
 /** The ring wound as `like` is. */
@@ -146,7 +179,7 @@ interface Member {
 function levelFloors(doc: HouseDoc, levelId: Id, grow: Grow): Member[] {
   return Object.values(doc.floors)
     .filter((f) => f.levelId === levelId && f.nodes.length >= 3 && !isHidden(doc, 'floor', f))
-    .map((floor) => ({ floor, outline: grow(floor) }))
+    .map((floor) => ({ floor, outline: grow(doc, floor) }))
 }
 
 /** The floor's group (rule 21): it and the floors chained to it by touching, every one blended at its height. Doc order. */
@@ -173,33 +206,48 @@ function squareTest(doc: HouseDoc, levelId: Id, area: readonly Vec2[], outsiders
   return rings.length ? (p) => rings.some((ring) => offRing(p, ring) <= ON_WALL) : undefined
 }
 
-/** The member a run leaves a corner along: the one whose outline it lies on, `PROBE` along; of several, the one drawn on top (the later, as floorCuts has it). */
-function runOwner(ring: readonly Vec2[], i: number, way: 1 | -1, members: readonly Member[]): Member | undefined {
+/**
+ * The members a run leaves a corner along: those whose outline it lies on, `PROBE` along, in doc order. The corner's
+ * radius is the largest of their Roundness (rule 22); a fill's half goes to the last, the one drawn on top (floorCuts).
+ */
+function runOwners(ring: readonly Vec2[], i: number, way: 1 | -1, members: readonly Member[]): Member[] {
   const p = ring[i]
   const q = ring[(i + way + ring.length) % ring.length]
   const d = len(sub(q, p))
-  if (d === 0) return undefined
+  if (d === 0) return []
   const t = Math.min(PROBE, d / 2) / d
   const probe = { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }
-  return members.filter((m) => offEdges(probe, m.outline) <= ON_EDGE).at(-1)
+  return members.filter((m) => offEdges(probe, m.outline) <= ON_EDGE)
 }
 
+/** how far a fill's reach runs back over its run into the floor it belongs to, so the share's two parts overlap */
+const OVERLAP = 0.001
+
 /**
- * The fill a corner's arc adds, split down the corner's middle (the line from the corner to the arc's middle): the half
- * along the run in (the path's start), the half along the run out.
+ * What each half of the fill a corner's arc adds may take, the fill split down the corner's middle (the line from the
+ * corner to the arc's middle): the half along the run in (the path's start), then the half along the run out. Each is
+ * the wedge from its run to past the arc's middle, with a strip OVERLAP back over the run into the floor it runs along.
+ * Cut from the rounded union, a reach gives exactly its half, joined to the rest of that floor's share.
  */
-function halves({ at, path, arc }: Pick<RoundedArc, 'at' | 'path' | 'arc'>): [Vec2[], Vec2[]] {
+function reaches({ at, path, arc }: Pick<RoundedArc, 'at' | 'path' | 'arc'>): [Vec2[][], Vec2[][]] {
   const lengths = [0]
   for (let k = 1; k < arc.length; k++) lengths.push(lengths[k - 1] + len(sub(arc[k], arc[k - 1])))
   const middle = lengths[lengths.length - 1] / 2
   const k = Math.max(1, lengths.findIndex((l) => l >= middle))
   const f = lengths[k] > lengths[k - 1] ? (middle - lengths[k - 1]) / (lengths[k] - lengths[k - 1]) : 0
   const m = { x: arc[k - 1].x + (arc[k].x - arc[k - 1].x) * f, z: arc[k - 1].z + (arc[k].z - arc[k - 1].z) * f }
+  const past = { x: at.x + 2 * (m.x - at.x), z: at.z + 2 * (m.z - at.z) }
   const c = path.indexOf(at)
-  return [
-    [...path.slice(0, c + 1), m, ...arc.slice(1, k).reverse()],
-    [...path.slice(c), ...arc.slice(k, -1).reverse(), m],
-  ]
+  const reach = (run: Vec2[]): Vec2[][] => {
+    const d = sub(run[run.length - 1], run[0])
+    const l = len(d) || 1
+    // Across the run, away from the fill: into the floor the run belongs to.
+    let n = { x: -d.z / l, z: d.x / l }
+    if (n.x * (m.x - at.x) + n.z * (m.z - at.z) > 0) n = { x: -n.x, z: -n.z }
+    const strip = [...run, ...[...run].reverse().map((p) => ({ x: p.x + n.x * OVERLAP, z: p.z + n.z * OVERLAP }))]
+    return [[...run, past], strip]
+  }
+  return [reach(path.slice(0, c + 1)), reach(path.slice(c))]
 }
 
 /**
@@ -218,30 +266,35 @@ function fuse(doc: HouseDoc, group: readonly Member[], all: readonly Member[]): 
     const area = rings.flatMap((r) => r.ring)
     const outsiders = all.filter((m) => !group.includes(m))
     const square = squareTest(doc, levelId, area, outsiders)
-    const inside = height > 0 ? [] : joinedFootprints(restingWalls(doc, levelId)).filter((ring) => boxesMeet(ring, area, 0))
+    // A member wholly inside the others (an inlay) is kept covered as a wall would be: its corner stays, it never vanishes.
+    const inlays = members.filter((m, k) => polygonClipping.difference([toGrid(m.outline)], ...members.filter((_, j) => j !== k).map((o): Polygon => [toGrid(o.outline)])).length === 0)
+    const walls = height > 0 ? [] : joinedFootprints(restingWalls(doc, levelId)).filter((ring) => boxesMeet(ring, area, 0))
+    const inside = [...walls, ...inlays.map((m) => m.outline)]
     const rounded: Pair[][][] = union.map(() => [])
     const fills = new Map<Id, Pair[][]>()
     for (const { p, hole, ring } of rings) {
-      const owners = ring.map((_, i) => [runOwner(ring, i, -1, members), runOwner(ring, i, 1, members)] as const)
-      const radius = (i: number) => Math.max(0, ...owners[i].map((m) => (m ? roundnessOf(m.floor) : 0)))
+      const owners = ring.map((_, i) => [runOwners(ring, i, -1, members), runOwners(ring, i, 1, members)] as const)
+      const radius = (i: number) => Math.max(0, ...owners[i].flat().map((m) => roundnessOf(m.floor)))
       const others = rings.filter((r) => r.ring !== ring).map((r) => r.ring)
       const { ring: out, arcs } = roundCornersDetail(ring, radius, { square, inside, solidOutside: hole, others })
       rounded[p].push(toGrid(out))
       for (const arc of arcs.filter((a: RoundedArc) => a.adds)) {
-        halves(arc).forEach((half, side) => {
-          const owner = owners[arc.index][side]
-          if (owner) fills.set(owner.floor.id, [...(fills.get(owner.floor.id) ?? []), toGrid(half)])
+        reaches(arc).forEach((pieces, side) => {
+          const owner = owners[arc.index][side].at(-1)
+          if (owner) fills.set(owner.floor.id, [...(fills.get(owner.floor.id) ?? []), ...pieces.map(toGrid)])
         })
       }
     }
     const whole: MultiPolygon = rounded
     const shares = new Map<Id, Vec2[]>()
     for (const m of members) {
-      const own = polygonClipping.intersection([toGrid(m.outline)], whole)
-      const pieces = polygonClipping.union(own, ...(fills.get(m.floor.id) ?? []).map((half): Polygon => [half]))
-      if (pieces.length !== 1 || pieces[0].length !== 1) return null
-      const ring = woundAs(tidy(fromGrid(pieces[0][0])), m.outline)
-      if (!isSimplePolygon(ring)) return null
+      const territory = polygonClipping.union([toGrid(m.outline)], ...(fills.get(m.floor.id) ?? []).map((reach): Polygon => [reach]))
+      const pieces = polygonClipping.intersection(territory, whole)
+      const ring = pieces.length === 1 && pieces[0].length === 1 ? woundAs(tidy(fromGrid(pieces[0][0])), m.outline) : null
+      if (!ring || !isSimplePolygon(ring)) {
+        warnOnce('Floors with Smooth blend could not share their rounded shape; they are drawn as they are')
+        return null
+      }
       shares.set(m.floor.id, ring)
     }
     return shares
@@ -257,16 +310,24 @@ interface Fused {
 }
 
 interface Known {
+  /** the records it was worked out from: a house changed in place while it was being written (a commit) is read again */
+  from: readonly [HouseDoc['floors'], HouseDoc['walls'], HouseDoc['levels']]
   /** each level's floors with their outlines before rounding */
   levels: Map<Id, Member[]>
   /** the groups worked out so far, by member */
   groups: Map<Id, Fused | 'alone'>
 }
-/** per house: what is worked out once (a house is never changed in place once asked: commits clone it) */
+/**
+ * per house: what is worked out once. A commit changes its copy in place and then gives it fresh records (store.ts), so
+ * what was read from it on the way is read again.
+ */
 const memo = new WeakMap<HouseDoc, Known>()
 const knownIn = (doc: HouseDoc): Known => {
   let known = memo.get(doc)
-  if (!known) memo.set(doc, (known = { levels: new Map(), groups: new Map() }))
+  const [floors, walls, levels] = known?.from ?? []
+  if (!known || floors !== doc.floors || walls !== doc.walls || levels !== doc.levels) {
+    memo.set(doc, (known = { from: [doc.floors, doc.walls, doc.levels], levels: new Map(), groups: new Map() }))
+  }
   return known
 }
 /** levelFloors, once per house */
@@ -296,19 +357,41 @@ function fusedIn(doc: HouseDoc, floor: FloorShape, all: () => readonly Member[])
 /**
  * A floor's outline as drawn with Smooth blend (rules 18-22): its share of its group's rounded union; alone, its own
  * outline rounded (roundFloor), square against the floors it does not fuse with. Smooth blend off: `grown` itself.
- * A floor being dragged (not the stored object) is worked out with its group in the house as it would be.
+ * Rule 26: a floor being dragged (not the stored object), or one whose level's `dragged` floor moves this moment, is
+ * worked out in the house as it would be (dragHouse: one per move, shared by the group); once working that out afresh
+ * takes longer than BLEND_LIVE_MS on two moves in a row the drag is latched and the group draws `grown`, unrounded,
+ * until it is let go (blendDrag).
  */
-export function blendedOutline(doc: HouseDoc, floor: BlendAsked, grown: Vec2[], grow: Grow): Vec2[] {
+export function blendedOutline(doc: HouseDoc, floor: BlendAsked, grown: Vec2[], grow: Grow, dragged?: FloorShape | null): Vec2[] {
   if (!floor.smoothBlend) return grown
   const stored = floor.id !== undefined ? doc.floors[floor.id] : undefined
   if (!stored) return roundAlone(doc, floor, grown, floorsOn(doc, floor.levelId, grow))
-  const live = stored === floor ? stored : { ...stored, ...floor, id: stored.id }
-  // A floor being dragged: its group in the house as it would be, which is new each time (not remembered).
-  const house = stored === floor ? doc : { ...doc, floors: { ...doc.floors, [stored.id]: live } }
-  const allOf = () => floorsOn(house, live.levelId, grow)
-  const fused = fusedIn(house, live, allOf)
-  if (fused === 'alone') return roundAlone(house, live, grown, allOf().filter((m) => m.floor.id !== live.id))
-  return fused.shares.get(live.id) ?? grown
+  const moving = stored !== floor ? floor : dragged && dragged.id !== stored.id ? dragged : null
+  const movingStored = moving?.id !== undefined ? doc.floors[moving.id] : undefined
+  if (movingStored && isLatched(movingStored)) return grown
+  const house = moving && movingStored ? dragHouse(doc, moving, movingStored) : doc
+  const self = house.floors[stored.id]
+  // Only working it out afresh is timed: the other floors of the group read what the first one worked out.
+  const fresh = !!movingStored && !knownIn(house).groups.has(self.id)
+  const started = fresh ? performance.now() : 0
+  const allOf = () => floorsOn(house, self.levelId, grow)
+  const fused = fusedIn(house, self, allOf)
+  const out = fused === 'alone' ? roundAlone(house, self, grown, allOf().filter((m) => m.floor.id !== self.id)) : (fused.shares.get(self.id) ?? grown)
+  if (fresh && movingStored) noteDragTime(movingStored, performance.now() - started)
+  return out
+}
+
+/** how near a dragged floor's points (now or as stored) a blended floor's must come to follow the drag before the group is known */
+const NEAR_DRAG = 0.5
+
+/** True when the blended floor `id` may fuse with the floor `live` is dragging (rule 26): it is in its group, or near it. */
+export function followsDrag(doc: HouseDoc, id: Id, live: FloorShape): boolean {
+  const stored = doc.floors[id]
+  if (!stored?.smoothBlend || stored.levelId !== live.levelId || id === live.id) return false
+  const was = doc.floors[live.id]
+  if (boxesMeet(stored.nodes, live.nodes, NEAR_DRAG) || (was && boxesMeet(stored.nodes, was.nodes, NEAR_DRAG))) return true
+  const group = memo.get(doc)?.groups.get(id)
+  return !!group && group !== 'alone' && group.shares.has(live.id)
 }
 
 /** A floor rounding alone: roundFloor, with a corner against any other floor on its level square (rule 21). */

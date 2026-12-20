@@ -2,7 +2,8 @@
 // Pure maths on the doc; the level height setter and the roof edits call carryParapets inside their commits.
 import { flatEdge, offsetOutline, type FlatReach } from '../features/roofs/outline'
 import { drawnRoof } from '../features/roofs/smoothPoints'
-import { flatReachOf } from '../features/roofs/surface'
+import { flatReachOf, slabArcs } from '../features/roofs/surface'
+import { roundAlongside, roundsSlab } from '../features/floors/roundness'
 import { levelBase, levelTop } from './levels'
 import { pointInPolygon, signedArea } from './geometry'
 import { putBase } from './standing'
@@ -41,6 +42,16 @@ export function parapetEdgeIn(doc: HouseDoc, roof: RoofShape): Vec2[] {
   // v46 (SPEC v46 rule 6): its curves through Smooth points worked out first.
   const drawn = drawnRoof(roof)
   return parapetEdge(drawn, flatReachOf(doc, drawn))
+}
+
+/**
+ * v46 (SPEC v46 rule 24): where a flat roof's parapets and the railings on its edges stand: its parapet edge, rounded
+ * alongside the slab's rim when the slab rounds (roundAlongside), so they never stand off it at a rounded corner.
+ * parapetsOf still finds parapets inside the square edge (the rounded line lies within it).
+ */
+export function parapetLineIn(doc: HouseDoc, roof: RoofShape): Vec2[] {
+  const edge = parapetEdgeIn(doc, roof)
+  return roundsSlab(roof) ? [...roundAlongside(edge, slabArcs(doc, roof))] : edge
 }
 
 /**

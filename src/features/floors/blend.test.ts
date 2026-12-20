@@ -1,13 +1,14 @@
 // v46 (SPEC v46 rules 21-23): Smooth blend across floors, checked against groups whose answer is known in closed form.
 // k = 1 − π/4: what one right-angled corner rounded by R takes off (or, turned the other way, adds), per R².
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { WALL_THICKNESS } from '../../core/constants'
 import { isSimplePolygon, signedArea } from '../../core/geometry'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
 import { docWith } from '../walls/testDocs'
-import { touching } from './blend'
-import { drawnOutline } from './flush'
+import { blendedOutline, followsDrag, touching } from './blend'
+import { endLatch, isLatched } from './blendDrag'
+import { drawnOutline, grownOutline } from './flush'
 
 const K = 1 - Math.PI / 4
 const rect = (x0: number, z0: number, x1: number, z1: number): Vec2[] => [
@@ -154,5 +155,91 @@ describe('Smooth blend across floors, with walls, overlaps and drags', () => {
     const moving = Object.values(doc.floors)[1]
     expect(area(drawnOutline(doc, { ...moving, nodes: rect(6, 0, 10, 4) }))).toBeCloseTo(16 - 4 * K, 2)
     expect(area(drawnOutline(doc, { ...moving, nodes: rect(4, 0, 8, 4) }))).toBeCloseTo(16 - 2 * K, 2)
+  })
+})
+
+describe('dragging a blended floor (SPEC v46 rule 26)', () => {
+  const grow = () => grownOutline
+
+  it('a floor of the group follows another being dragged: dragged clear, it rounds alone', () => {
+    const { doc } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { roundness: 1 }))
+    const [a, b] = Object.values(doc.floors)
+    const live = { ...b, nodes: rect(6, 0, 10, 4) }
+    const g = grownOutline(doc, a)
+    expect(area(blendedOutline(doc, a, g, grow()))).toBeCloseTo(16 - 2 * K, 2)
+    expect(area(blendedOutline(doc, a, g, grow(), live))).toBeCloseTo(16 - 4 * K, 2)
+    expect(followsDrag(doc, a.id, live)).toBe(true)
+    expect(followsDrag(doc, a.id, { ...b, nodes: rect(30, 0, 34, 4) })).toBe(true) // still near where it was
+  })
+
+  it('a far floor never follows; a chain\'s far end follows through its group', () => {
+    const { doc } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { roundness: 1 }), floor(rect(8, 0, 12, 4), { roundness: 1 }), floor(rect(20, 0, 24, 4), { roundness: 1 }))
+    const [a, , c, far] = Object.values(doc.floors)
+    const live = { ...c, nodes: rect(8, 0.5, 12, 4.5) }
+    expect(followsDrag(doc, far.id, live)).toBe(false)
+    expect(followsDrag(doc, a.id, live)).toBe(true)
+  })
+
+  it('once rounding the group takes longer than 5 ms on two moves in a row, the drag draws unrounded until let go', () => {
+    const { doc } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { roundness: 1 }))
+    const b = Object.values(doc.floors)[1]
+    const live = { ...b, nodes: rect(4, 0.5, 8, 4.5) }
+    const g = grownOutline(doc, live)
+    let clock = 0
+    const slow = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10))
+    try {
+      expect(blendedOutline(doc, live, g, grow()).length).toBeGreaterThan(4)
+      expect(isLatched(b)).toBe(false) // one slow move is no measure
+      expect(blendedOutline(doc, { ...live }, g, grow()).length).toBeGreaterThan(4)
+      expect(isLatched(b)).toBe(true)
+      expect(blendedOutline(doc, { ...live }, g, grow())).toBe(g)
+    } finally {
+      slow.mockRestore()
+      endLatch()
+    }
+    expect(blendedOutline(doc, { ...live }, g, grow()).length).toBeGreaterThan(4)
+  })
+})
+
+// v46 phase D review: outlines a hair apart, inlays, and a run two floors share.
+describe('Smooth blend across floors: what the first cut got wrong', () => {
+  const R = 0.5
+  const maxX = (ring: readonly Vec2[]) => Math.max(...ring.map((p) => p.x))
+  const minX = (ring: readonly Vec2[]) => Math.min(...ring.map((p) => p.x))
+
+  it('floors overlapping by 0.3 mm keep their seam closed and square', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: R }), floor(rect(3.9997, 0, 8, 4), { roundness: R }))
+    const [a, b] = out
+    expect(maxX(a)).toBeGreaterThanOrEqual(minX(b))
+    expect(area(a)).toBeCloseTo(16 - 2 * K * R * R, 2)
+    expect(area(b)).toBeCloseTo(16 - 2 * K * R * R, 2)
+  })
+
+  it('offset floors 0.3 mm over or 0.5 mm apart still fuse, never falling back', () => {
+    for (const x of [3.9997, 4.0005]) {
+      const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: R }), floor(rect(x, 2, 8, 6), { roundness: R }))
+      for (const share of out) {
+        expect(share.length).toBeGreaterThan(4)
+        expect(isSimplePolygon(share)).toBe(true)
+      }
+      expect(maxX(out[0])).toBeGreaterThanOrEqual(minX(out[1]) - 1e-9)
+    }
+  })
+
+  it('floors 0.3 mm apart at one corner meet there: that corner square, the rest round', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: R }), floor(rect(4.0003, 4.0003, 8, 8), { roundness: R }))
+    for (const share of out) expect(area(share)).toBeCloseTo(16 - 3 * K * R * R, 2)
+  })
+
+  it('an inlay in a corner keeps that corner and is never lost; the rest of the group rounds', () => {
+    const { out } = drawn(floor(rect(0, 0, 0.5, 0.5), { roundness: 2 }), floor(rect(0, 0, 4, 4), { roundness: 2 }))
+    const [inlay, outer] = out
+    expect(area(inlay)).toBeCloseTo(0.25, 6)
+    expect(area(outer)).toBeCloseTo(16 - 3 * K * 4, 2)
+  })
+
+  it('a corner both floors run along takes the larger Roundness, whichever is drawn on top', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(0, 0, 2, 6), { roundness: 0 }))
+    for (const share of out) expect(share.every((p) => Math.hypot(p.x, p.z) > 0.2)).toBe(true)
   })
 })

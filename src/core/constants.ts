@@ -487,3 +487,5 @@ export const ROUNDNESS_MAX = 3
 export const ROUNDNESS_DEFAULT = 0.5
 /** v46 (SPEC v46 rule 17): the Roundness stepper's step, metres */
 export const ROUNDNESS_STEP = 0.05
+/** v46 (SPEC v46 rule 26): once rounding a dragged floor's group takes longer than this in one go, milliseconds, the drag stops rounding until it is let go */
+export const BLEND_LIVE_MS = 5

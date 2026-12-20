@@ -5,7 +5,7 @@ import { ON_WALL, ROUNDNESS_DEFAULT } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import type { Column, FloorShape, HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { joinedFootprints } from '../roofs/edgeSupports'
-import { roundCorners } from './roundCorners'
+import { roundCorners, roundCornersDetail, type RoundedArc } from './roundCorners'
 import { restingWalls } from './slab'
 
 /** What decides a part's rounding: Smooth blend and Roundness. */
@@ -89,8 +89,9 @@ export const roundsSlab = (roof: { style?: RoofShape['style'] } & Blend): boolea
  */
 export function roofCover(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'style'> & Blend): Vec2[][] {
   if (!roundsSlab(roof)) return []
-  let levels = covers.get(doc)
-  if (!levels) covers.set(doc, (levels = new Map()))
+  let known = covers.get(doc)
+  if (!known || known.walls !== doc.walls || known.columns !== doc.columns) covers.set(doc, (known = { walls: doc.walls, columns: doc.columns, levels: new Map() }))
+  const { levels } = known
   let cover = levels.get(roof.levelId)
   if (!cover) {
     const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId).map(columnRing)
@@ -98,14 +99,59 @@ export function roofCover(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'styl
   }
   return cover
 }
-/** per house, each level's cover (roofCover): every rounding flat roof asks on every change (a house is never changed in place once asked) */
-const covers = new WeakMap<HouseDoc, Map<string, Vec2[][]>>()
+/** per house, each level's cover (roofCover): every rounding flat roof asks on every change. Read again once the walls or columns record is new (a commit's copy, store.ts). */
+const covers = new WeakMap<HouseDoc, { walls: HouseDoc['walls']; columns: HouseDoc['columns']; levels: Map<string, Vec2[][]> }>()
 
 /**
  * A flat roof's slab outline with its corners rounded (SPEC v46 rules 18, 19): each corner only as far as everything
  * under it stays covered (`cover`, roofCover). Not flat (rule 7), Smooth blend off or Roundness 0: the very outline.
  */
 export function roundSlab<R extends readonly Vec2[]>(roof: { style?: RoofShape['style'] } & Blend, slab: R, cover: readonly (readonly Vec2[])[]): R | Vec2[] {
-  if (!roundsSlab(roof) || slab.length < 3) return slab
-  return roundCorners(slab, roundnessOf(roof), { inside: near(cover, slab, 0) })
+  return roundSlabDetail(roof, slab, cover).ring
+}
+
+/** roundSlab, and each corner's arc (roundCornersDetail): what a parapet line rounds alongside (roundAlongside). */
+export function roundSlabDetail<R extends readonly Vec2[]>(
+  roof: { style?: RoofShape['style'] } & Blend,
+  slab: R,
+  cover: readonly (readonly Vec2[])[],
+): { ring: R | Vec2[]; arcs: RoundedArc[] } {
+  if (!roundsSlab(roof) || slab.length < 3) return { ring: slab, arcs: [] }
+  return roundCornersDetail(slab, roundnessOf(roof), { inside: near(cover, slab, 0) })
+}
+
+/** how far from a rounded corner an outline set in from it may have its own corner and still be rounded alongside it */
+const ALONGSIDE = 1
+
+/**
+ * v46 (SPEC v46 rule 24): an outline lying a little inside a rounded one (a flat roof's parapet edge inside its slab's
+ * rim) with its corners rounded alongside: each corner by the radius of the rim's arc nearest it, less how far in it
+ * lies from the rim's two runs there, so the two arcs share a centre. A corner with no arc near it stays square.
+ */
+export function roundAlongside(edge: readonly Vec2[], arcs: readonly RoundedArc[]): readonly Vec2[] {
+  if (!arcs.length || edge.length < 3) return edge
+  const unit = (a: Vec2, b: Vec2) => {
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    return { x: (b.x - a.x) / l, z: (b.z - a.z) / l }
+  }
+  const off = (d: Vec2, from: Vec2, p: Vec2) => Math.abs(d.x * (p.z - from.z) - d.z * (p.x - from.x))
+  return roundCorners(edge, (i) => {
+    const p = edge[i]
+    let best: RoundedArc | undefined
+    let gap = ALONGSIDE
+    for (const arc of arcs) {
+      const d = Math.hypot(arc.at.x - p.x, arc.at.z - p.z)
+      if (d < gap) [best, gap] = [arc, d]
+    }
+    if (!best) return 0
+    const { path } = best
+    const [A, B] = [path[0], path[path.length - 1]]
+    // The rim's runs at the arc's ends, along the ring towards the corner and on from it.
+    const dA = unit(A, path[1])
+    const dB = unit(path[path.length - 2], B)
+    const turn = Math.abs(Math.atan2(dA.x * dB.z - dA.z * dB.x, dA.x * dB.x + dA.z * dB.z))
+    if (turn < 1e-6) return 0
+    const radius = Math.hypot(best.at.x - A.x, best.at.z - A.z) / Math.tan(turn / 2)
+    return Math.max(0, radius - (off(dA, A, p) + off(dB, B, p)) / 2)
+  })
 }

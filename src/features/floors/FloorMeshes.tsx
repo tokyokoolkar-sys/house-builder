@@ -18,6 +18,8 @@ import { uprightFaceUVs } from '../finishes/uv'
 import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
+import { roundnessOf } from './roundness'
+import { endLatch, useBlendDrag } from './blendDrag'
 import { drawnFloorTop, useFloorCuts, useFloorWallBodies, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs, useStairHoles } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, previewMaterial } from './materials'
 import { pitRim, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
@@ -217,8 +219,29 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // v42 (SPEC v42 rule F2): upstairs, edges over the walls below reach their far face.
   // v46 (SPEC v46 rules 18-22): with Smooth blend on, rounded: alone, or its share of the floors it fuses with, read
   // with a drag's points while one is in progress.
-  // Read only when the outline's key changes (the stored floor itself while nothing is dragged, so its group is remembered).
-  const live = shape === floor ? floor : { ...floor, nodes: shape.nodes, bulges: shape.bulges, smooth: shape.smooth }
+  // The stored floor itself while nothing is dragged, so its group is remembered; one object per drag move, so the floors
+  // it fuses with read the same house (rule 26).
+  const live = useMemo(
+    () => (drag ? { ...floor, nodes: drag.nodes, bulges: drag.bulges } : bend ? { ...floor, nodes: bend.floor.nodes, bulges: bend.floor.bulges, smooth: bend.floor.smooth } : floor),
+    [floor, drag, bend],
+  )
+  // Rule 26: a blended floor being dragged shows its live shape to the floors it fuses with; let go, the latch lifts.
+  useEffect(() => {
+    const { live: shown, show } = useBlendDrag.getState()
+    if (live !== floor && floor.smoothBlend) show(live)
+    else if (shown?.id === floor.id) {
+      show(null)
+      endLatch()
+    }
+  }, [live, floor])
+  useEffect(
+    () => () => {
+      if (useBlendDrag.getState().live?.id !== floor.id) return
+      useBlendDrag.getState().show(null)
+      endLatch()
+    },
+    [floor.id],
+  )
   const flushed = useFlushedOutline(floor.levelId, nodes, curved, floor.height, curved ? straightEdges(shape) : undefined, floor.id, live)
   // A flat floor covering no room sits a hair under the room floor, with no lip (SPEC v11 rule 3).
   const sheetTop = floor.height === 0 ? drawnFloorTop(rooms, nodes) : top
@@ -231,10 +254,9 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const patchOn = usePatchSlabs(floor, preview)
   const patchBody = useMemo(() => [...slabHoles, ...patchOn], [slabHoles, patchOn])
   const rim = useMemo(() => (floor.height < 0 ? pitRim(rooms, flushed) : 0), [floor.height, rooms, flushed])
-  const outline = useMemo(
-    () => [...nodes, nodes[0]].map(({ x, z }) => [x, top + OUTLINE_LIFT, z] as [number, number, number]),
-    [nodes, top],
-  )
+  // v46 (SPEC v46 rule 25): a floor that rounds is outlined as drawn, rounded.
+  const ring = roundnessOf(floor) > 0 ? flushed : nodes
+  const outline = useMemo(() => [...ring, ring[0]].map(({ x, z }) => [x, top + OUTLINE_LIFT, z] as [number, number, number]), [ring, top])
 
   // Under any other tool the floor stays silent, so the press reaches the ground.
   const select = (event: ThreeEvent<MouseEvent>) => {

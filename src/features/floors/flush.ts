@@ -148,7 +148,7 @@ export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[])
  * floors beside) reads the rounding.
  */
 export function drawnOutline(doc: HouseDoc, floor: BlendAsked): Vec2[] {
-  return blendedOutline(doc, floor, grownOutline(doc, floor), (other) => grownOutline(doc, other))
+  return blendedOutline(doc, floor, grownOutline(doc, floor), grownOutline)
 }
 
 /** A floor's drawn outline before any rounding (drawnOutline): flushed or curved, and over the walls below. */

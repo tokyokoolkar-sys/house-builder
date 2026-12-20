@@ -73,6 +73,8 @@ export function segmentsIntersect(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
 export function isSimplePolygon(nodes: readonly Vec2[]): boolean {
   const count = nodes.length
   if (count < MIN_SHAPE_NODES || Math.abs(signedArea(nodes)) < EPSILON) return false
+  // A point off the plan (NaN, infinite) makes no outline, and would upset the sweep's order below.
+  if (!nodes.every((p) => Number.isFinite(p.x) && Number.isFinite(p.z))) return false
 
   for (let i = 0; i < count; i++) {
     const a = nodes[i]

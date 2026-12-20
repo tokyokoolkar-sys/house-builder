@@ -5,12 +5,14 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { pointInPolygon } from '../../core/geometry'
 import { levelBase, levelIndex, wallTop } from '../../core/levels'
 import { lotSquare } from '../../core/lot'
-import { parapetEdgeIn, roofTop, wallsOutToEdge } from '../../core/parapets'
+import { parapetLineIn, roofTop, wallsOutToEdge } from '../../core/parapets'
 import { standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Railing, RailingKind, Vec2, Wall } from '../../core/types'
 import { walkWorld } from '../../scene/walk/walker'
 import { topUnder } from '../../scene/walk/meets'
 import { floorOutline } from '../floors/floorOutline'
+import { drawnOutline } from '../floors/flush'
+import { roundnessOf } from '../floors/roundness'
 import { flatRoofOutline, roofSurfaceAt } from '../roofs/surface'
 import { drawnRoof, hasSmooth } from '../roofs/smoothPoints'
 import { roomsFor } from '../walls/useRooms'
@@ -235,15 +237,18 @@ export function freeEdgeRailings(
     if (!floor) return []
     const base = Math.max(0, floor.height)
     const top = levelBase(doc, floor.levelId) + floor.height
-    const keep = dropsEnough(doc, floorOutline(floor), top, dropMin)
-    return freeRuns(doc, floor.levelId, floorOutline(floor), { keep }).map((nodes) => railingOf(newId(), floor.levelId, nodes, 'bars', base))
+    // v46 (SPEC v46 rule 24): a floor that rounds has its railings on the rounded edge, as drawn.
+    const outline = roundnessOf(floor) > 0 ? drawnOutline(doc, floor) : floorOutline(floor)
+    const keep = dropsEnough(doc, outline, top, dropMin)
+    return freeRuns(doc, floor.levelId, outline, { keep }).map((nodes) => railingOf(newId(), floor.levelId, nodes, 'bars', base))
   }
   const roof = doc.roofs[source.id]
   if (!roof || roof.style !== 'flat') return []
   const top = roofTop(doc, roof)
   // v20: the runs go along the slab's drawn edge, the overhang's, and the drop is read just outside it (SPEC v20 rule 1);
   // with no overhang that edge is the nodes, as before. A wall on the roof along the wall line covers the edge outside it.
-  const edge = parapetEdgeIn(doc, roof)
+  // v46 (SPEC v46 rule 24): rounded alongside the slab's rim when it rounds.
+  const edge = parapetLineIn(doc, roof)
   // v20: the drop is read outside the slab's visible rim, which reaches past the drawn edge (SPEC v20 rule 3).
   const keep = dropsEnough(doc, edge, top, dropMin, flatRoofOutline(doc, roof))
   return freeRuns(doc, roof.levelId, edge, { walls: wallsOutToEdge(drawnRoof(roof), wallsOnRoof(doc, top)), keep }).map((nodes) => {

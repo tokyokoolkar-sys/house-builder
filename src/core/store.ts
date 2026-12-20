@@ -105,7 +105,15 @@ export const useHouse = create<HouseState>()((set, get) => ({
     if (import.meta.env.DEV) assertNoVirtual(draft)
     // v44: fresh records, so nothing read from the draft while it was being changed is read again for the new house
     // (openings/runs.ts keeps its readings by record).
-    Object.assign(draft, { walls: { ...draft.walls }, openings: { ...draft.openings }, levels: [...draft.levels], roofs: { ...draft.roofs } })
+    // v46: floors and columns too (floors/blend.ts and roundness.ts keep readings by house and check these records).
+    Object.assign(draft, {
+      walls: { ...draft.walls },
+      openings: { ...draft.openings },
+      levels: [...draft.levels],
+      roofs: { ...draft.roofs },
+      floors: { ...draft.floors },
+      columns: { ...draft.columns },
+    })
     // A change that changes nothing (a shape turned that its wall holds, say) is no undo step.
     if (JSON.stringify(draft) === JSON.stringify(doc)) return
     const entry = { label, doc: structuredClone(doc) }

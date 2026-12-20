@@ -9,7 +9,8 @@ import { gableFrame, gableOverhangs } from './geometry'
 import { edgeSupports, flatCornerWalls, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
 import { circleOf, faceOutline, flatOutline, type FlatReach } from './outline'
 import { drawnRoof } from './smoothPoints'
-import { roofCover, roundSlab, roundsSlab } from '../floors/roundness'
+import { roofCover, roundSlab, roundSlabDetail, roundsSlab } from '../floors/roundness'
+import type { RoundedArc } from '../floors/roundCorners'
 import { faceTop } from './pitched'
 import { builtFaces, coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
 import { faceUnder, roofFaces, type RoofFace } from './dormers'
@@ -161,6 +162,13 @@ export function flatRoofOutline(doc: HouseDoc, roof: RoofShape): Vec2[] {
   const slab = flatOutline(drawn.nodes, drawn.bulges, drawn.overhangs, flatReachOf(doc, drawn))
   // v46 (SPEC v46 rules 18-20): with Smooth blend on, its corners rounded, as RoofMeshes draws it.
   return roundsSlab(roof) ? roundSlab(roof, slab, roofCover(doc, roof)) : slab
+}
+
+/** v46 (SPEC v46 rule 24): the arcs that round a flat roof's slab (flatRoofOutline): none unless it rounds. */
+export function slabArcs(doc: HouseDoc, roof: RoofShape): RoundedArc[] {
+  if (!roundsSlab(roof)) return []
+  const drawn = drawnRoof(roof)
+  return roundSlabDetail(roof, flatOutline(drawn.nodes, drawn.bulges, drawn.overhangs, flatReachOf(doc, drawn)), roofCover(doc, roof)).arcs
 }
 
 /**

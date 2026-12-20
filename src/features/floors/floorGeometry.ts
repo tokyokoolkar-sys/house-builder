@@ -13,7 +13,8 @@ import { freeAtTop } from '../walls/joins'
 import { floorWallBodiesKey, throughWallBodiesKey } from './besideWalls'
 import { restingWalls, slabHoles, slabTriangles, stairHoles } from './slab'
 import { roundnessOf } from './roundness'
-import { blendedOutline, blendKey, type BlendAsked } from './blend'
+import { blendedOutline, blendKey, followsDrag, type BlendAsked } from './blend'
+import { draggedOther, useBlendDrag } from './blendDrag'
 import { floorTriangles } from './triangulate'
 
 const NO_BODIES: Vec2[][] = []
@@ -93,13 +94,19 @@ export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = 
   // The walls it reads (rule 19) are the key's `walls`; the floors of its level, their blend and Roundness, `blended`.
   const blends = !!live?.smoothBlend
   const blended = useView((view) => (blends ? `${roundnessOf(live ?? {})}#${blendKey(view, levelId)}` : ''))
-  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}#${beside}#${blended}`, () => {
+  // Rule 26: another floor of its level dragged this moment that it may fuse with: followed live.
+  const dragged = useBlendDrag((s) => {
+    const other = blends && id ? draggedOther(s.live, levelId, id) : null
+    return other && followsDrag(houseView(useHouse.getState().doc), id!, other) ? other : null
+  })
+  const drag = dragged ? JSON.stringify([dragged.nodes, dragged.bulges ?? null, dragged.smooth ?? null]) : ''
+  return useKeyed(`${floorKey(nodes)}#${curved ? 'curved' : 'straight'}#${height > 0 ? 'raised' : 'flat'}#${straightKey}#${walls}#${beside}#${blended}#${drag}`, () => {
     const doc = useHouse.getState().doc
     const own = curved ? [...nodes] : flushOutline(doc, levelId, nodes)
     const grown = overWallsBelow(doc, levelId, height, own, curved ? (straight ?? []) : undefined, () => floorsBeside(houseView(doc), { id, levelId, height }, nodes))
     if (!live || !blends) return grown
     const view = houseView(doc)
-    return blendedOutline(view, live, grown, (other) => grownOutline(view, other))
+    return blendedOutline(view, live, grown, grownOutline, dragged)
   })
 }
 
