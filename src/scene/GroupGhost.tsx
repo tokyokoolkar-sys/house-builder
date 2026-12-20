@@ -14,7 +14,7 @@ import { floorOutline } from '../features/floors/floorOutline'
 import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
 import { drawnHeight, furnitureLift, furniturePoint } from '../features/furniture/furniturePose'
-import { landedOutlines } from './groupLanding'
+import { landedFor } from './groupLanding'
 
 const noRaycast = () => null
 const PLATE = 0.04
@@ -45,7 +45,7 @@ interface GroupGhostProps {
 
 export function GroupGhost({ clip, placement, levels, invalid, replaces = false }: GroupGhostProps) {
   const doc = useHouse((s) => s.doc)
-  const landed = useMemo(() => landedOutlines(doc, clip.floors, placement, levels, replaces), [doc, clip, placement, levels, replaces])
+  const landed = useMemo(() => landedFor(clip, doc, placement, levels, replaces), [doc, clip, placement, levels, replaces])
   const slabs = useMemo(() => {
     const where = (id: Id) => {
       const level = levels?.[id] ?? id

@@ -237,7 +237,7 @@ export function quarterTurns(angle: number): number | null {
 
 const mod = (n: number, m: number) => ((n % m) + m) % m
 
-/** A floor (or void) placed: its points moved, turned or mirrored, its bends and Smooth points kept with them. */
+/** A floor placed: its points moved, turned or mirrored, its bends and Smooth points kept with them. */
 export const placeFloor = <T extends { nodes: Vec2[]; bulges?: number[] }>(floor: T, placement: Placement): T =>
   placeOutline(floor, placement, floor.bulges ? ['bulges' as keyof T] : [])
 

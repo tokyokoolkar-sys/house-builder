@@ -42,7 +42,7 @@ let latched: FloorShape | null = null
 let slow = 0
 let slowOf: FloorShape | null = null
 /** a drag latches after this many slow moves in a row: one slow move alone (the first, before the code is warm; a pause to tidy memory) is no measure */
-const SLOW_MOVES = 2
+export const SLOW_MOVES = 2
 /** True while the drag of this stored floor is latched (its group draws without rounding until it is let go). */
 export const isLatched = (stored: FloorShape): boolean => latched === stored
 /** How long rounding the dragged floor's group took for one move, worked out afresh: too long twice in a row latches it. */
