@@ -78,7 +78,8 @@ export function roofShed(parts: Parts, v: Volume, highBack: boolean, pitch: numb
   for (const x of [v.x0, v.x1]) parts.poly(wall, [[x, y, zl], [x, y, zh], [x, y + rise, zh]], 'massing')
   // the high wall's strip up to the roof
   parts.box(v.x0, y, highBack ? v.z0 : v.z1 - 0.02, v.x1, y + rise, highBack ? v.z0 + 0.02 : v.z1, wall, 'massing')
-  const sign = highBack ? -1 : 1
+  // outward past each wall: -z past the back, +z past the front
+  const sign = highBack ? 1 : -1
   const verge = Math.min(over, 0.3)
   parts.slab(
     roof,

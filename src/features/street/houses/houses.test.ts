@@ -4,6 +4,7 @@ import { placeHouse, seededRandom } from '../../site/street'
 import { generateHouse, partPoints, ROOM_LEAST, type HouseSpec, type Room } from './house'
 import { houseGeometry, triangles } from './houseGeometry'
 import { Parts, volume } from './parts'
+import { roofShed } from './roofs'
 import { HOUSE_STYLES, type HouseStyle } from './styles'
 
 const STYLES = Object.keys(HOUSE_STYLES) as HouseStyle[]
@@ -179,5 +180,32 @@ describe('houseGeometry', () => {
       // the box's centre is (0, 1.5, 0) after the turn too
       expect((mid[0] - 0) * nor.getX(i) + (mid[1] - 1.5) * nor.getY(i) + (mid[2] - 0) * nor.getZ(i)).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('roofShed', () => {
+  // the reviewer's case: the slab fell short of both walls and cut into the volume
+  it.each([true, false])('reaches past both walls, high over the high wall and under the low one (highBack %s)', (highBack) => {
+    const v = volume(-3, -2, 3, 4, 0, 2.9)
+    const parts = new Parts()
+    const pitch = 12
+    const top = roofShed(parts, v, highBack, pitch, 0.35, 0.12, 'charcoal', 'white')
+    const slab = parts.list.find((p) => p.type === 'slab')!
+    if (slab.type !== 'slab') throw new Error('no slab')
+    const zs = slab.points.map((p) => p[2])
+    // the low edge 0.35 m past the low wall, the high edge 0.3 m past the high wall
+    expect(Math.min(...zs)).toBeCloseTo(v.z0 - (highBack ? 0.3 : 0.35), 9)
+    expect(Math.max(...zs)).toBeCloseTo(v.z1 + (highBack ? 0.35 : 0.3), 9)
+    // the slab's underside lies on the side walls' slope: wall height at the low wall, wall height plus rise at the high one
+    const t = Math.tan((pitch * Math.PI) / 180)
+    const rise = (v.z1 - v.z0) * t
+    const zh = highBack ? v.z0 : v.z1
+    const underside = (z: number) => {
+      const [a, b] = [slab.points[0], slab.points[2]]
+      return a[1] + ((z - a[2]) / (b[2] - a[2])) * (b[1] - a[1])
+    }
+    expect(underside(zh)).toBeCloseTo(v.y1 + rise, 9)
+    expect(underside(highBack ? v.z1 : v.z0)).toBeCloseTo(v.y1, 9)
+    expect(top).toBeCloseTo(v.y1 + rise + 0.3 * t + 0.12, 9)
   })
 })

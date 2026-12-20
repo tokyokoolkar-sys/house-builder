@@ -2,7 +2,7 @@
 // own frame (x across its frontage, z from back to front, y up from the ground), each a box, a flat polygon or a slab
 // with a paint and a kind. The facade helpers here lay glazing, frames, doors and slats on a volume's faces.
 
-/** the palette, as sRGB hex; Clay draws all but glass in one colour (houseGeometry) */
+/** the palette, as sRGB hex; Clay (phase D) draws all but glass in one colour, by the street layer's material */
 export const PAINTS = {
   render: '#ecebe6',
   renderGrey: '#c9c6bf',
