@@ -933,3 +933,9 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - Q17 Street lights: pole and head only, no light at night.
 - Q18 No cars.
 - Raised by the user, for later: textures repeating visibly across the app (the asphalt cracks). Recorded in END-LIST.
+
+## v45 round 3 (the user: "Sidewalk B but with no ramp so just road, sidewalk, and kerb", 2026-12-20)
+- The plan (intent record) is accepted with these changes. Sidewalk: `brushed_concrete_04` (broom finish, scored joints), evened to the app's colour like every photo map; driveways keep `concrete_floor_01`. The three candidates: `house-builder/proto-houses/sidewalk-concrete.jpg`.
+- No dropped kerbs and no ramps: the painted kerb and the sidewalk run unbroken past every house; a driveway starts at the sidewalk's back edge.
+- Asked back (open): whether "just road, sidewalk and kerb" also drops the 1.2 m grass strip (my recommendation: yes, trees into the front gardens; the reserve becomes 10 m).
+- Mine, stated in the intent record: each style picks its own size inside the lot's buildable rectangle (a lot too small for every style gets the smallest house that fits, as the intent record told the user); a one-style street varies massing instead of roof family; the street style is saved with the project (save v27, older saves load as Mixed), Clay is a browser setting like Photo textures; the sidewalk keeps a square corner at the lot where the kerb rounds a junction; the textures add about 3 MB, loaded only with a street; the house module comes first, with pictures from the app for the user's verdict before the street phases.
