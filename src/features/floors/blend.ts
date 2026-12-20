@@ -250,6 +250,42 @@ function reaches({ at, path, arc }: Pick<RoundedArc, 'at' | 'path' | 'arc'>): [V
   return [reach(path.slice(0, c + 1)), reach(path.slice(c))]
 }
 
+/** how far inside each edge inlaysOf looks for a point of a member no other member covers */
+const PROBE_IN = 0.002
+
+/** A member's outline is its twin's: the same region (a floor duplicated in place). */
+function twins(a: Member, b: Member): boolean {
+  const [ba, bb] = [box(a.outline), box(b.outline)]
+  if (ba.some((v, i) => Math.abs(v - bb[i]) > MERGE)) return false
+  return polygonClipping.xor([toGrid(a.outline)], [toGrid(b.outline)]).length === 0
+}
+
+/** Points just inside each of a ring's edges (PROBE_IN in from its middle), on the ring's own side. */
+function inwardProbes(ring: readonly Vec2[]): Vec2[] {
+  return ring.flatMap((a, i) => {
+    const b = ring[(i + 1) % ring.length]
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    if (length < 2 * PROBE_IN) return []
+    const [mx, mz, nx, nz] = [(a.x + b.x) / 2, (a.z + b.z) / 2, ((a.z - b.z) / length) * PROBE_IN, ((b.x - a.x) / length) * PROBE_IN]
+    const p = { x: mx + nx, z: mz + nz }
+    return [pointInPolygon(p, ring) ? p : { x: mx - nx, z: mz - nz }]
+  })
+}
+
+/**
+ * The members lying wholly inside the others (a rug in a corner). A member's twins are not counted among the others,
+ * so two floors alike round as one. A member with a point just inside an edge that no other covers is passed over
+ * before the clipper is asked.
+ */
+function inlaysOf(members: readonly Member[]): Member[] {
+  return members.filter((m) => {
+    const others = members.filter((o) => o !== m && !twins(o, m))
+    if (!others.length) return false
+    if (!inwardProbes(m.outline).every((p) => others.some((o) => offRing(p, o.outline) < 1e-6))) return false
+    return polygonClipping.difference([toGrid(m.outline)], ...others.map((o): Polygon => [toGrid(o.outline)])).length === 0
+  })
+}
+
 /**
  * The group's shares (rule 22): its union rounded, each corner by the larger Roundness of the floors its two runs lie
  * on; each member's share is that cut to its own outline, plus the halves of the fills at its corners where floors meet
@@ -267,7 +303,7 @@ function fuse(doc: HouseDoc, group: readonly Member[], all: readonly Member[]): 
     const outsiders = all.filter((m) => !group.includes(m))
     const square = squareTest(doc, levelId, area, outsiders)
     // A member wholly inside the others (an inlay) is kept covered as a wall would be: its corner stays, it never vanishes.
-    const inlays = members.filter((m, k) => polygonClipping.difference([toGrid(m.outline)], ...members.filter((_, j) => j !== k).map((o): Polygon => [toGrid(o.outline)])).length === 0)
+    const inlays = inlaysOf(members)
     const walls = height > 0 ? [] : joinedFootprints(restingWalls(doc, levelId)).filter((ring) => boxesMeet(ring, area, 0))
     const inside = [...walls, ...inlays.map((m) => m.outline)]
     const rounded: Pair[][][] = union.map(() => [])
@@ -368,7 +404,11 @@ export function blendedOutline(doc: HouseDoc, floor: BlendAsked, grown: Vec2[], 
   if (!stored) return roundAlone(doc, floor, grown, floorsOn(doc, floor.levelId, grow))
   const moving = stored !== floor ? floor : dragged && dragged.id !== stored.id ? dragged : null
   const movingStored = moving?.id !== undefined ? doc.floors[moving.id] : undefined
-  if (movingStored && isLatched(movingStored)) return grown
+  if (moving && movingStored && isLatched(movingStored)) {
+    // Latched: the dragged floor and the floors of its group draw unrounded; a floor that only came near keeps its own.
+    const joined = moving === floor || boxesMeet(stored.nodes, moving.nodes, TOUCH) || inStoredGroup(doc, stored.id, movingStored.id)
+    return joined ? grown : blendedOutline(doc, stored, grown, grow)
+  }
   const house = moving && movingStored ? dragHouse(doc, moving, movingStored) : doc
   const self = house.floors[stored.id]
   // Only working it out afresh is timed: the other floors of the group read what the first one worked out.
@@ -390,8 +430,13 @@ export function followsDrag(doc: HouseDoc, id: Id, live: FloorShape): boolean {
   if (!stored?.smoothBlend || stored.levelId !== live.levelId || id === live.id) return false
   const was = doc.floors[live.id]
   if (boxesMeet(stored.nodes, live.nodes, NEAR_DRAG) || (was && boxesMeet(stored.nodes, was.nodes, NEAR_DRAG))) return true
+  return inStoredGroup(doc, id, live.id)
+}
+
+/** The stored floor `id` shares a remembered group with the floor `other` (false while that is not yet worked out). */
+function inStoredGroup(doc: HouseDoc, id: Id, other: Id): boolean {
   const group = memo.get(doc)?.groups.get(id)
-  return !!group && group !== 'alone' && group.shares.has(live.id)
+  return !!group && group !== 'alone' && group.shares.has(other)
 }
 
 /** A floor rounding alone: roundFloor, with a corner against any other floor on its level square (rule 21). */

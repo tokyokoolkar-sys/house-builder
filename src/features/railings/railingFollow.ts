@@ -65,6 +65,11 @@ function edgeRing(nodes: readonly Vec2[], bulges: readonly number[], overhangs?:
   return { points: pushed.length === ring.length ? pushed : ring, edgeAt }
 }
 
+/** points of a rounded outline closer than this are one (stretchAlong) */
+const SAME_POINT = 1e-6
+/** how far along the outline stretchAlong reads a point's owner, past a corner kept square */
+const AHEAD = 1e-4
+
 /** distance from p to the segment a-b */
 function offSegment(p: Vec2, a: Vec2, b: Vec2): number {
   const [dx, dz] = [b.x - a.x, b.z - a.z]
@@ -95,7 +100,22 @@ export function stretchAlong(rounded: readonly Vec2[], points: readonly Vec2[], 
     }
     return owner
   }
-  const owners = rounded.map(nearest)
+  // Each point is read a hair along the outline towards the next point it does not sit on: a corner kept square lies
+  // on both its edges, and goes to the one its outline runs on next, so every edge owns a point (the last stored
+  // edge between two square corners included).
+  const ahead = (i: number) => {
+    const p = rounded[i]
+    for (let g = 1; g < n; g++) {
+      const q = rounded[(i + g) % n]
+      const length = Math.hypot(q.x - p.x, q.z - p.z)
+      if (length > SAME_POINT) {
+        const f = Math.min(AHEAD, length / 2) / length
+        return { x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f }
+      }
+    }
+    return p
+  }
+  const owners = rounded.map((_, i) => nearest(ahead(i)))
   if (owners.every((o) => o === edge)) return [...rounded, rounded[0]].map((p) => ({ x: p.x, z: p.z }))
   // The longest stretch of the edge's own points, walking round from one that is not its.
   const start = owners.findIndex((o) => o !== edge)
@@ -123,7 +143,9 @@ export function stretchAlong(rounded: readonly Vec2[], points: readonly Vec2[], 
   const last = (from + best - 1) % n
   const after = (last + 1) % n
   const run = Array.from({ length: best }, (_, g) => rounded[(from + g) % n])
-  return [meet(rounded[before], rounded[from], owners[before]), ...run, meet(rounded[after], rounded[last], owners[after])].map((p) => ({ x: p.x, z: p.z }))
+  const stretch = [meet(rounded[before], rounded[from], owners[before]), ...run, meet(rounded[after], rounded[last], owners[after])]
+  // A meeting point on a square corner is that corner: drop the repeat, so the railing has no piece of no length.
+  return stretch.filter((p, i) => i === 0 || Math.hypot(p.x - stretch[i - 1].x, p.z - stretch[i - 1].z) > SAME_POINT).map((p) => ({ x: p.x, z: p.z }))
 }
 
 /** Where a railing linked to this edge stands: its level, its points and its base; null when there is no such edge. */

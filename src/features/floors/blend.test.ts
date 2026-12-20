@@ -181,8 +181,9 @@ describe('dragging a blended floor (SPEC v46 rule 26)', () => {
   })
 
   it('once rounding the group takes longer than 5 ms on two moves in a row, the drag draws unrounded until let go', () => {
-    const { doc } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { roundness: 1 }))
-    const b = Object.values(doc.floors)[1]
+    // c stands 0.3 m off b: near enough to follow the drag, never in its group.
+    const { doc } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { roundness: 1 }), floor(rect(8.3, 0, 10, 4), { roundness: 1 }))
+    const [a, b, c] = Object.values(doc.floors)
     const live = { ...b, nodes: rect(4, 0.5, 8, 4.5) }
     const g = grownOutline(doc, live)
     let clock = 0
@@ -193,6 +194,10 @@ describe('dragging a blended floor (SPEC v46 rule 26)', () => {
       expect(blendedOutline(doc, { ...live }, g, grow()).length).toBeGreaterThan(4)
       expect(isLatched(b)).toBe(true)
       expect(blendedOutline(doc, { ...live }, g, grow())).toBe(g)
+      // Its group draws unrounded with it; a floor that only came near keeps its own rounding (review).
+      const [ga, gc] = [grownOutline(doc, a), grownOutline(doc, c)]
+      expect(blendedOutline(doc, a, ga, grow(), live)).toBe(ga)
+      expect(blendedOutline(doc, c, gc, grow(), live).length).toBeGreaterThan(4)
     } finally {
       slow.mockRestore()
       endLatch()
@@ -236,6 +241,17 @@ describe('Smooth blend across floors: what the first cut got wrong', () => {
     const [inlay, outer] = out
     expect(area(inlay)).toBeCloseTo(0.25, 6)
     expect(area(outer)).toBeCloseTo(16 - 3 * K * 4, 2)
+  })
+
+  it('two floors alike (one duplicated in place) round as one (review)', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(0, 0, 4, 4), { roundness: 1 }))
+    for (const share of out) expect(area(share)).toBeCloseTo(16 - 4 * K, 2)
+  })
+
+  it('an inlay in a corner of two floors alike still keeps its corner (review)', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(0, 0, 0.5, 0.5), { roundness: 1 }))
+    expect(area(out[0])).toBeCloseTo(16 - 3 * K, 2)
+    expect(area(out[2])).toBeCloseTo(0.25, 6)
   })
 
   it('a corner both floors run along takes the larger Roundness, whichever is drawn on top', () => {

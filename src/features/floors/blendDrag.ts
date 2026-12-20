@@ -35,14 +35,16 @@ export function dragHouse(doc: HouseDoc, live: Partial<FloorShape>, stored: Floo
 
 /** The drag's latch: the stored floor whose drag took longer than BLEND_LIVE_MS to round, twice in a row. */
 let latched: FloorShape | null = null
-/** how many of the drag's moves in a row took longer than BLEND_LIVE_MS to round */
+/** how many of the drag's moves in a row took longer than BLEND_LIVE_MS to round, and the floor they were of */
 let slow = 0
+let slowOf: FloorShape | null = null
 /** a drag latches after this many slow moves in a row: one slow move alone (the first, before the code is warm; a pause to tidy memory) is no measure */
 const SLOW_MOVES = 2
 /** True while the drag of this stored floor is latched (its group draws without rounding until it is let go). */
 export const isLatched = (stored: FloorShape): boolean => latched === stored
 /** How long rounding the dragged floor's group took for one move, worked out afresh: too long twice in a row latches it. */
 export function noteDragTime(stored: FloorShape, ms: number): void {
+  if (slowOf !== stored) [slow, slowOf] = [0, stored]
   slow = ms > BLEND_LIVE_MS ? slow + 1 : 0
   if (slow >= SLOW_MOVES) latched = stored
 }
@@ -50,6 +52,7 @@ export function noteDragTime(stored: FloorShape, ms: number): void {
 export const endLatch = (): void => {
   latched = null
   slow = 0
+  slowOf = null
 }
 
 /** The id of the floor a drag is moving, if it is on `levelId` and not `id` itself. */

@@ -77,6 +77,34 @@ describe('railings on a rounded edge (SPEC v46 rule 24)', () => {
     expect(meets).toBe(true)
   })
 
+  it('the last edge between two square corners keeps its railing, and its neighbours stop at those corners (review)', () => {
+    const doc = docWith({})
+    doc.floors.f = platform()
+    // A floor with Smooth blend off beside edge 3 (x = 0) holds corners 3 and 0 square (rule 21).
+    doc.floors.g = { ...platform({ id: 'g', nodes: rect(-2, 0, 0, 4) }), smoothBlend: undefined }
+    const along = (edge: number) => alongEdge(doc, { kind: 'floor', id: 'f', edge })!.nodes
+    const close = (p: Vec2, x: number, z: number) => Math.hypot(p.x - x, p.z - z) < 1e-6
+    expect(close(along(0)[0], 0, 0)).toBe(true)
+    expect(close(along(2).at(-1)!, 0, 4)).toBe(true)
+    expect(along(3)).toHaveLength(2)
+    expect(close(along(3)[0], 0, 4) && close(along(3)[1], 0, 0)).toBe(true)
+    // No piece of no length anywhere.
+    for (const edge of [0, 1, 2, 3]) {
+      const nodes = along(edge)
+      for (let i = 1; i < nodes.length; i++) expect(Math.hypot(nodes[i].x - nodes[i - 1].x, nodes[i].z - nodes[i - 1].z)).toBeGreaterThan(1e-7)
+    }
+  })
+
+  it('a fused floor\'s edge along the seam keeps its railing; the edges beside it stop at the seam (review)', () => {
+    const doc = docWith({})
+    doc.floors.a = platform({ id: 'a', nodes: rect(0, 0, 3, 3) })
+    doc.floors.b = platform({ id: 'b', nodes: rect(3, 0, 6, 3) })
+    const along = (edge: number) => alongEdge(doc, { kind: 'floor', id: 'b', edge })!.nodes
+    const close = (p: Vec2, x: number, z: number) => Math.hypot(p.x - x, p.z - z) < 1e-6
+    expect(close(along(0)[0], 3, 0)).toBe(true)
+    expect(close(along(2).at(-1)!, 3, 3)).toBe(true)
+  })
+
   it('with Smooth blend off, a linked railing stands where it always did', () => {
     const doc = docWith({})
     doc.floors.f = platform({ smoothBlend: undefined })

@@ -239,6 +239,13 @@ function meeting(m: Lined, n: Lined, p: Vec2): Vec2 | null {
   return nearest(lineCircle(line.a, line.b, circle).filter((q) => onCurve(q, arc.curve)))
 }
 
+/** v46: a piece of a rounded outline meets another line only on itself, never on the endless line it lies along. */
+function onPiece(q: Vec2 | null, target: Lined): Vec2 | null {
+  if (!q || target.kind !== 'line' || !target.chain) return q
+  const near = nearestOn(q, target.a, target.b, 'clamp')
+  return near && dist(near, q) < 1e-6 ? q : null
+}
+
 /** A target's line or curve, as a hit carries it. */
 const shapeOf = (target: Lined): Pick<SnapHit, 'line' | 'curve'> => (target.kind === 'arc' ? { curve: target.curve } : { line: [target.a, target.b] })
 
@@ -276,7 +283,7 @@ export function pickSnap(p: Vec2, targets: readonly SnapTarget[], radius: number
     for (let j = i + 1; j < lines.length; j++) {
       const [first, second] = [lines[i].target, lines[j].target]
       if (first.kind === 'line' && second.kind === 'line' && first.chain && second.chain && first.owner === second.owner) continue
-      const at = meeting(first, second, p)
+      const at = onPiece(onPiece(meeting(first, second, p), first), second)
       if (!at) continue
       const d = dist(p, at)
       if (d <= radius && (!best || d < best.d)) best = { at, d, first, second }
