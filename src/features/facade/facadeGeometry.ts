@@ -5,6 +5,7 @@ import { FACADE_CLEAR } from '../../core/constants'
 import { bottomOf, wallTop } from '../../core/levels'
 import { facadeLimits } from '../../core/openingShape'
 import type { Facade, HouseDoc, Side, Vec2, Wall } from '../../core/types'
+import { holesOf } from '../openings/runs'
 import { wallSides } from '../../core/wallFaces'
 import { arcLength, arcOf, leftNormalAt, pointAt, tangentAt } from '../walls/arc'
 import type { PatternFace } from './pattern/drivers'
@@ -47,8 +48,8 @@ export function facePoint(wall: Wall, side: Side, along: number, out: number): V
 /** The openings of a wall as rectangles in its frame, each grown by the clear space. */
 export function openingClears(doc: HouseDoc, wall: Wall): Rect[] {
   const bottom = bottomOf(wall)
-  return Object.values(doc.openings)
-    .filter((opening) => opening.wallId === wall.id)
+  // v44 (SPEC v44 F2): every opening the wall carries, its neighbours' parts included.
+  return holesOf(doc, wall.id)
     .map((opening) => ({
       s0: opening.offset - opening.width / 2 - FACADE_CLEAR,
       s1: opening.offset + opening.width / 2 + FACADE_CLEAR,
@@ -95,8 +96,7 @@ export function patternFaceOf(doc: HouseDoc, wall: Wall, side: Side, gap: number
   return {
     length: lengthOf(wall) * ratio,
     height: Math.max(0, wallTop(doc, wall) - bottomOf(wall)),
-    openings: Object.values(doc.openings)
-      .filter((opening) => opening.wallId === wall.id)
+    openings: holesOf(doc, wall.id)
       .map((opening) => ({
         x0: (opening.offset - opening.width / 2) * ratio,
         x1: (opening.offset + opening.width / 2) * ratio,

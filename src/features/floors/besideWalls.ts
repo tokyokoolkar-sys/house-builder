@@ -9,6 +9,7 @@ import type { FloorFinish, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
 import { openCornerEnds } from '../openings/corner'
+import { holesOf } from '../openings/runs'
 import { solidOutlines } from '../railings/railingBody'
 import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
 import { flatRoofOutline } from '../roofs/surface'
@@ -63,14 +64,13 @@ export function floorWallBodies(doc: HouseDoc, levelId: Id, height = STRIP): Vec
   const key = `${levelId}|${height}`
   let found = levels.get(key)
   if (!found) {
-    const openings = Object.values(view.openings)
     const open = openCornerEnds(view)
     const solid = (prism: Prism) =>
       prism.corners.every((corner) => (corner.bottom ?? prism.bottom) <= 1e-9 && (corner.top ?? prism.top) >= height - 1e-9)
     found = standing(view, levelId)
       .filter(({ wall }) => !isHidden(view, 'wall', wall))
       .flatMap(({ wall, band }) =>
-        wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
+        wallPrisms(wall, holesOf(view, wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
           .filter(solid)
           .map((prism) => prism.corners.map(({ x, z }) => ({ x, z }))),
       )
@@ -323,7 +323,6 @@ function lowerWallBodies(view: HouseDoc, levelId: Id, from: number, to: number, 
   if (index < 1) return found
   const bands = wallBands(view, levelId)
   const floor = levelBase(view, levelId)
-  const openings = Object.values(view.openings)
   for (const wall of Object.values(view.walls)) {
     if (levelIndex(view, wall.levelId) >= index || isHidden(view, 'wall', wall)) continue
     // The zone, from the wall's own bottom.
@@ -334,8 +333,8 @@ function lowerWallBodies(view: HouseDoc, levelId: Id, from: number, to: number, 
     if (!band || band.bottom > low + 1e-9 || band.top < high - 1e-9) continue
     const solid = (prism: Prism) => prism.corners.every((c) => (c.bottom ?? prism.bottom) <= low + 1e-9 && (c.top ?? prism.top) >= high - 1e-9)
     const prisms = open
-      ? wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom, null, open.get(wall.id) ?? [])
-      : wallPrisms(wall, openings.filter((o) => o.wallId === wall.id), band.top, band.ends, band.bottom)
+      ? wallPrisms(wall, holesOf(view, wall.id), band.top, band.ends, band.bottom, null, open.get(wall.id) ?? [])
+      : wallPrisms(wall, holesOf(view, wall.id), band.top, band.ends, band.bottom)
     for (const prism of prisms) if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
   }
   return found

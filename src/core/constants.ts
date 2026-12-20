@@ -222,6 +222,13 @@ export const ROUND_MAX = 3
 /** v16: a corner window's inside angle between its two walls, degrees; outside this range no corner counts */
 export const CORNER_ANGLE_MIN = 60
 export const CORNER_ANGLE_MAX = 150
+/**
+ * v44 (SPEC v44 "carry on"): two walls meeting end to end whose directions agree within this many degrees carry on, so an
+ * opening may run on across their joint; a sharper meeting is a corner
+ */
+export const CARRY_ON_TURN = 1
+/** v44 (SPEC v44 rule 14): how near a corner end a span's end snaps onto it, metres */
+export const CORNER_SNAP = 0.2
 /** v16: the facade layer's kinds, and its limits in metres (spacing's least is size + overSize) */
 export const FACADE_KINDS: readonly FacadeKind[] = ['louvreV', 'louvreH', 'screen', 'boards', 'pattern'] // v36: pattern, from save v22
 export const FACADE = {

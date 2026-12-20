@@ -6,13 +6,14 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { houseView, useView } from '../../core/view'
-import type { Id, Opening, Side, Wall } from '../../core/types'
+import type { Opening, Side, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { usePlanHanging, usePlanSectioned, useWallCutHeight } from './cutStore'
 import { wallBands, type Band } from './joins'
 import type { OpenEnd } from './footprint'
 import { openCornerEnds } from '../openings/corner'
+import { holesOn } from '../openings/runs'
 import { wallRestKey } from '../floors/besideWalls'
 import { RestPieces } from './RestPieces'
 import { wallMaterial } from './materials'
@@ -174,13 +175,8 @@ export function WallMeshes() {
     const view = houseView(useHouse.getState().doc)
     return new Map(Object.values(walls).map((wall) => [wall.id, skinSide(view, wall)]))
   }, [walls])
-  const openingsByWall = useMemo(() => {
-    const byWall = new Map<Id, Opening[]>()
-    for (const opening of Object.values(openings)) {
-      byWall.set(opening.wallId, [...(byWall.get(opening.wallId) ?? []), opening])
-    }
-    return byWall
-  }, [openings])
+  // v44 (SPEC v44 F2): each wall cuts the part of every opening it carries, its own and its neighbours'.
+  const openingsByWall = useMemo(() => holesOn({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
 
   return Object.values(walls).map((wall) => (
     <MemoWallMesh

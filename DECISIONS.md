@@ -833,3 +833,25 @@ A reviewer tried to break part 18 (textures run on across parts). Confirmed and 
 - Found, not fixed (END-LIST): a dormer's walls lay their pattern on their own, as before v43.
 - After the fixes, on the 23 houses: one pattern row fewer on one of the user's curved houses, nothing else changed. Landing a change on the largest is still no slower than main (numbers on this PC).
 - **On merged main (`c0c8d55`, its tree the same as v43's).** Typecheck, lint, 577 files and 6,806 tests, build; no `reference/local` file tracked. The proof step on v43 (pictures and results on this PC): each of the user's three photos found and gone after, before and after against main (the railing end in New, Classic and WebGL); the user's saved houses load with every point unchanged; the fit check finds no step on any house. Rows left, each with its reason in END-LIST and the v43 sections above: pattern breaks where flat pieces straddle a run's break, on a floor edge lying on two walls whose runs disagree, and on roof slopes; coplanar faces of one paint that keep a steady winner (flicker found, not seen); bar railings, which Q5 left out; a sloped roof stopping short of a taller wall, which v43 does not build; and a solid railing's chords against a curved floor edge's, under a millimetre apart.
+
+## v44 round 1: free windows (the user's answers, 2026-12-20)
+The user, after v43: windows should be free of the wall part and level they sit on: "if window doesn't see that it only see a wall then its ok". Examples: a window between two parts of a wall, separate windows up and down a two-storey wall, one window following a curved wall. Asked for pictures to pick from. Found first: a window belongs to one wall and keeps 10 cm from its ends ("Too close to the wall end"); the overlap test compares spans along the wall only, never heights ("Overlaps another opening"); the tool sees only the active level's walls (`wallPointer`); a window already bends along one curved wall, but a wall is at most a half circle, so it stops at every joint of a curve.
+- **Across a joint:** one window across, the joint hidden behind it.
+- **On one wall:** any number one above the other.
+- **Through the floor line:** one window through both storeys, the floor's edge behind the glass.
+- **On curves:** runs on across joints.
+- **When a wall moves:** the window moves with it.
+- **Which walls:** any wall the user can see.
+- **The user's note:** the Corner button cannot wrap a room; remove it, and join windows automatically when one is placed or sized to a corner where another ends. Found: `endOfSpan` reads only one end of a span, so a window running corner to corner pairs at one end at most; a square room wrapped in four such windows joined at no corner (a test on main), while windows touching one corner each do join.
+
+## v44 round 2: how free windows behave (the user's answers, 2026-12-20, "Yes to all")
+- **Q1 Corners join on their own:** the Corner button goes; an end placed, dragged or sized within snapping distance of a corner snaps onto it; where a window already ends there, the new one takes its sill, head and depth and they join with no post; a window may join at both ends; a height edit runs round the chain.
+- **Q2 Which corners:** curved walls join at corners too; any inside angle from 60° to just under straight; a corner where a third wall also ends does not join.
+- **Q3 Across or corner:** one window runs on only where the next wall carries straight on or curves on smoothly (no visible bend); any real bend is a corner, joined as Q1.
+- **Q4 Doors and holes:** a bare hole gets every freedom a window gets; a door may cross a joint but stands on its own floor, so doors do not stack and do not run through the floor line.
+- **Q5 A wall under part of a window goes away** (deleted, a joint bent into a corner, the level above deleted): the window is kept, drawn red, its card says why; it is deleted only with the last wall under it.
+- **Q6 Drawing a wall into a window:** a plain split is allowed (the window crosses the new joint); a wall ending on the glass is refused.
+- **Q7 A two-storey window's level:** the level its bottom stands on (shown, hidden and deleted with it; the plan cut slices it 1.2 m above its own floor).
+- **Q8 Different thickness:** a window cannot cross a joint where the parts differ in thickness ("The wall parts differ in thickness"); different heights are fine, the top limit the lower of the two.
+- **Q9 "Any wall I can see":** any drawn, unlocked wall on any shown level; hidden walls, locked walls and what the cutaway took off do not count.
+- **How to run:** built here phase by phase, tests first, a reviewer on each phase (the user's answer).
