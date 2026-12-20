@@ -43,16 +43,17 @@ describe('StreetLayer', () => {
     expect(await open(false)).toHaveLength(0)
   })
 
-  it('draws the ground (4 bands), the pavements, the carriageways and the houses in three meshes (massing, detail, glass)', async () => {
+  it('draws the ground (4 bands), the carriageway, sidewalks, kerb, driveways, the houses in three meshes and the trees', async () => {
     const meshes = await open(true)
-    expect(meshes).toHaveLength(9)
-    // the massing and the detail cast, the glass does not; only the massing is traced by Bounced light (SPEC v45 H7)
-    const [massing, detail, glass] = meshes.slice(-3)
-    expect(meshes.filter((m) => m.castShadow)).toEqual([massing, detail])
-    expect([massing, detail, glass].every((m) => m.receiveShadow)).toBe(true)
+    expect(meshes).toHaveLength(12)
+    // the massing, the detail and the trees cast, the glass does not; of them only the massing is traced (SPEC v45 C10)
+    const [massing, detail, glass, trees] = meshes.slice(-4)
+    expect(meshes.filter((m) => m.castShadow)).toEqual([massing, detail, trees])
+    expect(meshes.every((m) => m.receiveShadow)).toBe(true)
     expect(massing.userData[UNTRACED]).toBeUndefined()
-    expect(detail.userData[UNTRACED]).toBe(true)
-    expect(glass.userData[UNTRACED]).toBe(true)
+    for (const m of [detail, glass, trees]) expect(m.userData[UNTRACED]).toBe(true)
+    // the ground and the road surfaces are traced
+    for (const m of meshes.slice(0, 8)) expect(m.userData[UNTRACED]).toBeUndefined()
   })
 
   it('is never hit by a ray, and stays out of the shadow fit', async () => {
@@ -73,7 +74,7 @@ describe('StreetLayer', () => {
   it('leaves the neighbours out of Elevation', async () => {
     useUI.setState({ cameraMode: 'elevation' })
     const meshes = await open(true)
-    expect(meshes).toHaveLength(6)
+    expect(meshes).toHaveLength(8)
     expect(meshes.some((m) => m.castShadow)).toBe(false)
   })
 })

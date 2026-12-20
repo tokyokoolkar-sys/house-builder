@@ -1,24 +1,136 @@
 import { describe, expect, it } from 'vitest'
-import { streetContext } from '../site/street'
-import { bandGeometry, groundAround, roadGeometry } from './streetGeometry'
+import { type BufferGeometry, Color, Vector3 } from 'three'
+import type { StreetSide } from '../../core/types'
+import { KERB_WIDTH, streetContext } from '../site/street'
+import {
+  bandGeometry,
+  blocksOf,
+  DRIVE_LIFT,
+  groundAround,
+  KERB_BAND,
+  KERB_BLACK,
+  KERB_HEIGHT,
+  KERB_RADIUS,
+  KERB_WHITE,
+  streetSurfaces,
+  VERGE,
+} from './streetGeometry'
 
-describe('roadGeometry', () => {
-  it('lays a 6 m carriageway between two 2 m pavements (kerb and sidewalk), a hair over the ground', () => {
-    const street = streetContext({ w: 20, d: 16 }, { streets: ['top'], seed: 1, wind: 0 })
-    const { carriage, pavement } = roadGeometry(street.roads)
-    carriage.computeBoundingBox()
-    pavement.computeBoundingBox()
-    // top road: its near edge on the lot edge (z = -8), 10 m out
-    expect(carriage.boundingBox!.min.z).toBeCloseTo(-16, 9)
-    expect(carriage.boundingBox!.max.z).toBeCloseTo(-10, 9)
-    expect(pavement.boundingBox!.min.z).toBeCloseTo(-18, 9)
-    expect(pavement.boundingBox!.max.z).toBeCloseTo(-8, 9)
-    expect(carriage.boundingBox!.min.x).toBeCloseTo(street.extent.minX, 9)
-    expect(carriage.boundingBox!.min.y).toBeCloseTo(0.007, 9)
-    expect(pavement.boundingBox!.max.y).toBeCloseTo(0.005, 9)
-    expect(carriage.getAttribute('position').count).toBe(6)
-    expect(pavement.getAttribute('position').count).toBe(12)
-    for (const g of [carriage, pavement]) expect(g.getAttribute('normal').getY(0)).toBe(1)
+/** the area of a geometry's triangles facing up (|normal.y| > 0.99, normal up), and the heights they lie at */
+function upArea(geometry: BufferGeometry): { area: number; ys: Set<number> } {
+  const p = geometry.getAttribute('position')
+  const n = geometry.getAttribute('normal')
+  let area = 0
+  const ys = new Set<number>()
+  for (let i = 0; i < p.count; i += 3) {
+    if (n.getY(i) < 0.99) continue
+    const a = new Vector3().fromBufferAttribute(p, i)
+    const b = new Vector3().fromBufferAttribute(p, i + 1)
+    const c = new Vector3().fromBufferAttribute(p, i + 2)
+    area += new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).length() / 2
+    ys.add(Math.round(a.y * 1e4) / 1e4)
+  }
+  return { area, ys }
+}
+
+const CHOICES: StreetSide[][] = [['top'], ['right'], ['top', 'right'], ['bottom', 'left'], ['top', 'bottom'], ['left', 'right']]
+
+describe('the blocks of land (SPEC v45 C2)', () => {
+  it('one street gives two blocks, a corner four, a through lot three; a block edge inside the extent is a kerb', () => {
+    const count = (streets: StreetSide[]) => blocksOf(streetContext({ w: 24, d: 24 }, { streets, seed: 1, wind: 0 })).length
+    expect(count(['top'])).toBe(2)
+    expect(count(['top', 'right'])).toBe(4)
+    expect(count(['top', 'bottom'])).toBe(3)
+    const street = streetContext({ w: 24, d: 24 }, { streets: ['top'], seed: 1, wind: 0 })
+    const [across, ours] = blocksOf(street)
+    expect(across.kerbs).toEqual({ minX: false, maxX: false, minZ: false, maxZ: true })
+    expect(ours.kerbs).toEqual({ minX: false, maxX: false, minZ: true, maxZ: false })
+    // the carriageway lies between them: the reserve (z -22..-12) less 2 m each side
+    expect(across.maxZ).toBeCloseTo(-20, 9)
+    expect(ours.minZ).toBeCloseTo(-14, 9)
+  })
+})
+
+describe('the street surfaces (SPEC v45 C1..C3)', () => {
+  it('cover the extent less our lot exactly once: carriageway, kerb tops, sidewalks and grass', () => {
+    for (const lot of [{ w: 10, d: 10 }, { w: 24, d: 24 }, { w: 60, d: 30 }]) {
+      for (const streets of CHOICES) {
+        const street = streetContext(lot, { streets, seed: 4, wind: 0 })
+        const s = streetSurfaces(lot, street)
+        const grass = s.grass.reduce((sum, g) => sum + (g.maxX - g.minX) * (g.maxZ - g.minZ), 0)
+        const total = upArea(s.carriage).area + upArea(s.sidewalk).area + upArea(s.kerb).area + grass + lot.w * lot.d
+        const { extent } = street
+        expect(total).toBeCloseTo((extent.maxX - extent.minX) * (extent.maxZ - extent.minZ), 4)
+      }
+    }
+  })
+
+  it('lay the carriageway 0.15 m down, the sidewalks and kerb tops at the ground, the driveways 5 mm over it', () => {
+    const lot = { w: 24, d: 24 }
+    const s = streetSurfaces(lot, streetContext(lot, { streets: ['top', 'right'], seed: 4, wind: 0 }))
+    expect([...upArea(s.carriage).ys]).toEqual([-KERB_HEIGHT])
+    expect([...upArea(s.sidewalk).ys]).toEqual([0])
+    expect([...upArea(s.kerb).ys]).toEqual([0])
+    expect([...upArea(s.driveways).ys]).toEqual([DRIVE_LIFT])
+    // the kerb's faces stand from the carriageway to the ground, level
+    const p = s.kerb.getAttribute('position')
+    const n = s.kerb.getAttribute('normal')
+    let faces = 0
+    for (let i = 0; i < p.count; i++) {
+      if (Math.abs(n.getY(i)) > 1e-6) continue
+      faces++
+      expect([-KERB_HEIGHT, 0].some((y) => Math.abs(p.getY(i) - y) < 1e-6)).toBe(true)
+    }
+    expect(faces).toBeGreaterThan(0)
+  })
+
+  it('paints the kerb in 0.5 m bands, white and black by turns along the road', () => {
+    const lot = { w: 24, d: 24 }
+    const s = streetSurfaces(lot, streetContext(lot, { streets: ['top'], seed: 4, wind: 0 }))
+    const white = new Color(KERB_WHITE)
+    const black = new Color(KERB_BLACK)
+    const p = s.kerb.getAttribute('position')
+    const c = s.kerb.getAttribute('color')
+    for (let i = 0; i < p.count; i += 3) {
+      const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3
+      const band = ((Math.floor(x / KERB_BAND) % 2) + 2) % 2
+      const want = band === 0 ? white : black
+      expect(c.getX(i)).toBeCloseTo(want.r, 6)
+      expect(c.getZ(i)).toBeCloseTo(want.b, 6)
+    }
+  })
+
+  it('rounds a junction corner on the kerb radius, leaving at least 1 m of sidewalk at our lot corner', () => {
+    // the kerb's back at R - 0.15 from the arc's centre; our lot's corner (R - 2) * sqrt 2 from it
+    expect(KERB_RADIUS - KERB_WIDTH - (KERB_RADIUS - VERGE) * Math.SQRT2).toBeGreaterThanOrEqual(1)
+    const lot = { w: 24, d: 24 }
+    const s = streetSurfaces(lot, streetContext(lot, { streets: ['top', 'right'], seed: 4, wind: 0 }))
+    // every sidewalk corner lies on or outside our lot
+    const p = s.sidewalk.getAttribute('position')
+    for (let i = 0; i < p.count; i++) {
+      const inside = Math.abs(p.getX(i)) < 12 - 1e-6 && Math.abs(p.getZ(i)) < 12 - 1e-6
+      expect(inside).toBe(false)
+    }
+    // the kerb reaches no closer to our lot's corner (12, -12) than the arc allows
+    const k = s.kerb.getAttribute('position')
+    let nearest = Infinity
+    for (let i = 0; i < k.count; i++) nearest = Math.min(nearest, Math.hypot(k.getX(i) - 12, k.getZ(i) + 12))
+    expect(nearest).toBeGreaterThan(1 - 1e-6)
+  })
+
+  it('faces the carriageway, sidewalks and driveways up, uvs in metres', () => {
+    const lot = { w: 24, d: 24 }
+    const s = streetSurfaces(lot, streetContext(lot, { streets: ['top', 'right'], seed: 4, wind: 0 }))
+    for (const g of [s.carriage, s.sidewalk, s.driveways]) {
+      const n = g.getAttribute('normal')
+      for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeCloseTo(1, 9)
+      expect(g.getAttribute('uv').count).toBe(g.getAttribute('position').count)
+    }
+    // the carriageway's uv is its plan position
+    const p = s.carriage.getAttribute('position')
+    const uv = s.carriage.getAttribute('uv')
+    expect(uv.getX(0)).toBeCloseTo(p.getX(0), 5)
+    expect(uv.getY(0)).toBeCloseTo(p.getZ(0), 5)
   })
 })
 
@@ -32,6 +144,26 @@ describe('the ground round the lot', () => {
     expect(area).toBeCloseTo(88 * 84 - 20 * 16, 9)
     // none reaches into the lot
     for (const b of pieces) expect(b.maxX <= -10 || b.minX >= 10 || b.maxZ <= -8 || b.minZ >= 8).toBe(true)
+  })
+
+  it('over a street, the top band starts its boxes lower with no lids; the grass and the skirts close it', () => {
+    const pieces = groundAround({ w: 20, d: 16 }, { minX: -44, maxX: 44, minZ: -42, maxZ: 42 })
+    const grass = [{ minX: -44, maxX: 44, minZ: -42, maxZ: -20 }]
+    const skirts = [{ x0: -44, z0: -42, x1: 44, z1: -42, out: [0, -1] as [number, number] }]
+    const band = bandGeometry(pieces, 0, -0.22, [1 / 6, 1 / 6], 4, { boxTop: -0.15, grass, skirts })
+    const { area, ys } = upArea(band)
+    expect([...ys]).toEqual([0])
+    expect(area).toBeCloseTo(88 * 22, 6)
+    // 4 boxes of 5 faces, the grass (2 triangles), the skirt (2 triangles)
+    expect(band.getAttribute('position').count).toBe(4 * 30 + 6 + 6)
+    band.computeBoundingBox()
+    expect(band.boundingBox!.max.y).toBe(0)
+    // the skirt faces out (-z)
+    const n = band.getAttribute('normal')
+    const p = band.getAttribute('position')
+    const last = p.count - 1
+    expect(n.getZ(last)).toBeCloseTo(-1, 9)
+    expect(p.getZ(last)).toBeCloseTo(-42, 9)
   })
 
   it('draws a band as one box per piece, its top at the ground', () => {

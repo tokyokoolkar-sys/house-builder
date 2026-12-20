@@ -27,6 +27,7 @@ export const PAINTS = {
   cream: '#eee6d4',
   charcoal: '#3b3b3b',
   lightwood: '#c9a77c',
+  hedge: '#4f6b3a',
 } as const
 
 export type Paint = keyof typeof PAINTS

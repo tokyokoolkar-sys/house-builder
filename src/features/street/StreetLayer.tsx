@@ -1,8 +1,10 @@
-// v23 (SPEC v23 S1, S2): the street round the lot, drawn from the site's context and the lot. It is scenery: never
-// picked, never snapped to, not in the doc, and left out of the New sun's shadow fit. Without a context it draws
-// nothing, so a house standing alone looks exactly as before.
+// v23 (SPEC v23 S1, S2), v45 (SPEC v45 phase C): the street round the lot, drawn from the site's context and the lot.
+// It is scenery: never picked, never snapped to, not in the doc, and left out of the New sun's shadow fit. Without a
+// context it draws nothing, so a house standing alone looks exactly as before.
 import { useEffect, useMemo } from 'react'
+import { MeshStandardMaterial } from 'three'
 import { LOT_DEFAULT } from '../../core/constants'
+import { effectiveLook, useLook } from '../../core/look'
 import { lotOf } from '../../core/lot'
 import type { Lot, StreetContext } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -10,16 +12,21 @@ import { useView } from '../../core/view'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { BANDS } from '../../scene/groundBands'
 import { speckleTexture } from '../../scene/textures'
-import { streetContext, type StreetLot } from '../site/street'
+import { PLANT_MATERIAL } from '../furniture/plants'
+import { type Street as StreetModel, streetContext } from '../site/street'
 import { houseGeometry } from './houses/houseGeometry'
-import { bandGeometry, groundAround, roadGeometry } from './streetGeometry'
+import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
+import { streetParts, treeGeometry } from './streetParts'
+import { requestStreetTextures, streetMapColour, useStreetTextures } from './streetTextures'
 
 const noRaycast = () => null
-const ASPHALT = '#5f5f5c'
-const PAVING = '#cfc8bb'
+/** Classic's flat colours (v23's), and the New look's: the colours the user picked the maps at (SPEC v45 C5) */
+const CLASSIC = { carriage: '#5f5f5c', sidewalk: '#cfc8bb', kerb: '#d6d2c8', driveway: '#cfc8bb' } as const
+const NEW = { carriage: '#86827e', sidewalk: '#c3c0b8' } as const
+const LIFTED = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } as const
 
-/** The ground round the lot: the Diorama's bands, one mesh each over the four pieces, its speckles at the lot's scale. */
-function Ground({ lot, pieces }: { lot: Lot; pieces: ReturnType<typeof groundAround> }) {
+/** The ground round the lot: the Diorama's bands, one mesh each, its speckles at the lot's scale; the top band holds the grass. */
+function Ground({ lot, extent, surfaces }: { lot: Lot; extent: StreetModel['extent']; surfaces: Surfaces }) {
   const maps = useMemo(
     () =>
       BANDS.map((band, i) =>
@@ -29,13 +36,17 @@ function Ground({ lot, pieces }: { lot: Lot; pieces: ReturnType<typeof groundAro
   )
   useEffect(() => () => maps.forEach((map) => map.dispose()), [maps])
   const geometries = useMemo(() => {
+    const pieces = groundAround(lot, extent)
     return BANDS.map((band, i) => {
       const [u, v] = band.repeat
       const top = -BANDS.slice(0, i).reduce((sum, above) => sum + above.thickness, 0)
-      // As the Diorama's: the grass repeats per metre both ways, the soil once (v) up its thickness.
-      return bandGeometry(pieces, top, top - band.thickness, [u / LOT_DEFAULT, v / LOT_DEFAULT], i === 0 ? (v * lot.d) / LOT_DEFAULT : v)
+      const perMetre: [number, number] = [u / LOT_DEFAULT, v / LOT_DEFAULT]
+      // As the Diorama's: the grass repeats per metre both ways, the soil once (v) up its thickness. The top band starts
+      // under the carriageway, the grass and the skirts closing it (SPEC v45 C4).
+      if (i === 0) return bandGeometry(pieces, top, top - band.thickness, perMetre, (v * lot.d) / LOT_DEFAULT, { boxTop: -KERB_HEIGHT, grass: surfaces.grass, skirts: surfaces.skirts })
+      return bandGeometry(pieces, top, top - band.thickness, perMetre, v)
     })
-  }, [pieces, lot])
+  }, [lot, extent, surfaces])
   useEffect(() => () => geometries.forEach((geometry) => geometry.dispose()), [geometries])
   return (
     <>
@@ -48,16 +59,64 @@ function Ground({ lot, pieces }: { lot: Lot; pieces: ReturnType<typeof groundAro
   )
 }
 
+/** The materials of the carriageway, the sidewalks, the kerb and the driveways: textured in the New look once the maps are in. */
+function useSurfaceMaterials(isNew: boolean) {
+  const status = useStreetTextures((s) => s.status)
+  const maps = useStreetTextures((s) => s.maps)
+  useEffect(() => {
+    if (isNew) requestStreetTextures()
+  }, [isNew])
+  const photo = isNew && status === 'ready' ? maps : null
+  const materials = useMemo(() => {
+    if (photo) {
+      // the kerb's bands and the driveways' concrete are vertex colours over one neutral concrete map
+      // (a driveway lies DRIVE_LIFT over the grass: pulled forward so it never flickers through it)
+      const concrete = new MeshStandardMaterial({ vertexColors: true, map: photo.concrete.map, normalMap: photo.concrete.normal, roughness: 0.9, ...LIFTED })
+      concrete.color.copy(streetMapColour('concrete', '#ffffff'))
+      return {
+        carriage: new MeshStandardMaterial({ map: photo.asphalt.map, normalMap: photo.asphalt.normal, color: streetMapColour('asphalt', NEW.carriage), roughness: 0.95 }),
+        sidewalk: new MeshStandardMaterial({ map: photo.sidewalk.map, normalMap: photo.sidewalk.normal, color: streetMapColour('sidewalk', NEW.sidewalk), roughness: 0.92 }),
+        kerb: concrete,
+        driveway: concrete,
+      }
+    }
+    if (isNew) {
+      const banded = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...LIFTED })
+      return {
+        carriage: new MeshStandardMaterial({ color: NEW.carriage, roughness: 0.95 }),
+        sidewalk: new MeshStandardMaterial({ color: NEW.sidewalk, roughness: 0.92 }),
+        kerb: banded,
+        driveway: banded,
+      }
+    }
+    return {
+      carriage: new MeshStandardMaterial({ color: CLASSIC.carriage, roughness: 0.95 }),
+      sidewalk: new MeshStandardMaterial({ color: CLASSIC.sidewalk, roughness: 0.9 }),
+      kerb: new MeshStandardMaterial({ color: CLASSIC.kerb, roughness: 0.9 }),
+      driveway: new MeshStandardMaterial({ color: CLASSIC.driveway, roughness: 0.9, ...LIFTED }),
+    }
+  }, [photo, isNew])
+  useEffect(() => () => new Set(Object.values(materials)).forEach((m) => m.dispose()), [materials])
+  return materials
+}
+
 /**
- * v45 (SPEC v45 H6, H7): the neighbour houses in three meshes: the massing (traced by Bounced light), the detail and
- * the glass (neither traced).
+ * v45 (SPEC v45 H6, H7, C7, C8): the neighbour houses, the boundaries and the light poles in three meshes: the massing
+ * (traced by Bounced light), the detail (boundaries and poles included) and the glass (neither traced); the garden trees
+ * in one more, not traced.
  */
-function Houses({ lots }: { lots: readonly StreetLot[] }) {
+function Neighbours({ street }: { street: StreetModel }) {
   const geometry = useMemo(
-    () => houseGeometry(lots.flatMap((lot) => (lot.house ? [{ parts: lot.house.parts, x: lot.roomX, z: lot.roomZ, facing: lot.facing }] : []))),
-    [lots],
+    () =>
+      houseGeometry([
+        ...street.lots.flatMap((lot) => (lot.house ? [{ parts: lot.house.parts, x: lot.roomX, z: lot.roomZ, facing: lot.facing }] : [])),
+        { parts: streetParts(street), x: 0, z: 0, facing: 0 as const },
+      ]),
+    [street],
   )
   useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
+  const trees = useMemo(() => treeGeometry(street), [street])
+  useEffect(() => () => trees?.dispose(), [trees])
   return (
     <>
       <mesh geometry={geometry.massing} castShadow receiveShadow raycast={noRaycast}>
@@ -69,6 +128,7 @@ function Houses({ lots }: { lots: readonly StreetLot[] }) {
       <mesh geometry={geometry.glass} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
         <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
       </mesh>
+      {trees ? <mesh geometry={trees} material={PLANT_MATERIAL} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }} /> : null}
     </>
   )
 }
@@ -76,24 +136,29 @@ function Houses({ lots }: { lots: readonly StreetLot[] }) {
 function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
   // Rebuilt only when the context or the lot changes (SPEC v23 S1): the house's own edits never touch it.
   const street = useMemo(() => streetContext(lot, context), [lot, context])
-  const pieces = useMemo(() => groundAround(lot, street.extent), [lot, street])
-  const roads = useMemo(() => roadGeometry(street.roads), [street])
-  useEffect(() => () => {
-    roads.carriage.dispose()
-    roads.pavement.dispose()
-  }, [roads])
+  const surfaces = useMemo(() => streetSurfaces(lot, street), [lot, street])
+  useEffect(
+    () => () => {
+      surfaces.carriage.dispose()
+      surfaces.sidewalk.dispose()
+      surfaces.kerb.dispose()
+      surfaces.driveways.dispose()
+    },
+    [surfaces],
+  )
+  const mode = useUI((s) => s.cameraMode)
+  const isNew = effectiveLook(useLook(), mode) === 'new'
+  const materials = useSurfaceMaterials(isNew)
   // Elevation draws the house alone: the neighbours across the road would stand between it and the camera.
-  const elevation = useUI((s) => s.cameraMode === 'elevation')
+  const elevation = mode === 'elevation'
   return (
     <>
-      <Ground lot={lot} pieces={pieces} />
-      <mesh geometry={roads.pavement} receiveShadow raycast={noRaycast}>
-        <meshStandardMaterial color={PAVING} roughness={0.9} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
-      </mesh>
-      <mesh geometry={roads.carriage} receiveShadow raycast={noRaycast}>
-        <meshStandardMaterial color={ASPHALT} roughness={0.95} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
-      </mesh>
-      {elevation ? null : <Houses lots={street.lots} />}
+      <Ground lot={lot} extent={street.extent} surfaces={surfaces} />
+      <mesh geometry={surfaces.carriage} material={materials.carriage} receiveShadow raycast={noRaycast} />
+      <mesh geometry={surfaces.sidewalk} material={materials.sidewalk} receiveShadow raycast={noRaycast} />
+      <mesh geometry={surfaces.kerb} material={materials.kerb} receiveShadow raycast={noRaycast} />
+      <mesh geometry={surfaces.driveways} material={materials.driveway} receiveShadow raycast={noRaycast} />
+      {elevation ? null : <Neighbours street={street} />}
     </>
   )
 }
