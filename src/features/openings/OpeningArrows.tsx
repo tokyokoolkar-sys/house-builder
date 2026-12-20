@@ -11,13 +11,14 @@ import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { wallSides } from '../../core/wallFaces'
 import { formatMetres } from '../walls/label'
-import { useWallCutHeight, wallLeftNormalAt, wallPointAt } from '../walls'
+import { wallLeftNormalAt, wallPointAt } from '../walls'
 import { hasSillArrow, withHead, withSill } from './arrowEdit'
 import { isDragging } from './drag'
 import { placedOf, placedProblem, resizeOpening } from './edit'
 import { useOpeningGhost } from './ghostStore'
 import { frameCentre, frameDepth } from './openingModel'
-import { hiddenByCut, openingCut } from './placement'
+import { hiddenByCut } from './placement'
+import { useOpeningCut } from './openingCut'
 import { reachOf } from './stand'
 import { useResizePreview } from './resizeStore'
 
@@ -94,10 +95,9 @@ export function OpeningArrows() {
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const active = useUI((s) => (wall ? s.activeLevelId === wall.levelId : false))
-  const cutHeight = useWallCutHeight(opening?.wallId ?? '')
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
   const unhandled = useIsUnhandled('opening', opening)
-  const cut = useHouse((s) => (opening ? openingCut(s.doc, opening, cutHeight) : cutHeight))
+  const cut = useOpeningCut(opening)
   if (!opening || !wall || !active || moving || unhandled || hiddenByCut(opening, cut)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Arrows key={opening.id} opening={opening} wall={wall} />

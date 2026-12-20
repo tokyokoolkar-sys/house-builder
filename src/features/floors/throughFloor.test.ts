@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { SLAB_THICKNESS, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
-import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
+import type { FloorShape, HouseDoc, Vec2, Wall } from '../../core/types'
 import { docOutlines, jogs, outlineSteps } from '../../dev/fitSteps'
 import { standingOf, throughPieces } from '../openings/runs'
 import { standingProblem } from '../openings/stand'
@@ -80,15 +80,21 @@ describe('a window through a floor, when its wall moves', () => {
 })
 
 describe('a window through a floor, drawn', () => {
-  it('shows whole while its wall does, and is cut off with its wall by a cutaway', async () => {
-    const { hiddenByCut, openingCut } = await import('../openings/placement')
+  it('shows whole while every wall under it is drawn whole, and hides with its storey cut or the level above not drawn', async () => {
+    const { hiddenByCut } = await import('../openings/placement')
+    const { openingCut } = await import('../openings/openingCut')
     const doc = house()
     const o = doc.openings.o
-    expect(hiddenByCut(o, openingCut(doc, o, WALL_HEIGHT))).toBe(false)
-    expect(hiddenByCut(o, openingCut(doc, o, 1.2))).toBe(true)
+    const shown = (drawn: (wall: Wall) => number | null) => !hiddenByCut(o, openingCut(doc, o, drawn))
+    const whole = (wall: Wall) => WALL_HEIGHT - (wall.base ?? 0)
+    expect(shown(whole)).toBe(true)
+    // The ground walls cut by a cutaway, or the upper level not drawn (the ground floor active), or its walls cut.
+    expect(shown((wall) => (wall.levelId === 'ground' ? 1.2 : whole(wall)))).toBe(false)
+    expect(shown((wall) => (wall.levelId === 'ground' ? whole(wall) : null))).toBe(false)
+    expect(shown((wall) => (wall.levelId === 'ground' ? whole(wall) : 1.2))).toBe(false)
     // One reaching past its wall's top with no wall above it to run onto (red) is cut off at that top, as before.
     const low = house()
     for (const id of ['us', 'ue', 'un', 'uw']) delete low.walls[id]
-    expect(openingCut(low, low.openings.o, WALL_HEIGHT)).toBe(WALL_HEIGHT)
+    expect(openingCut(low, low.openings.o, whole)).toBe(WALL_HEIGHT)
   })
 })

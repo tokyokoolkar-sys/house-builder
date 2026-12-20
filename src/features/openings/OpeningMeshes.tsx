@@ -9,7 +9,7 @@ import { useView } from '../../core/view'
 import type { GlassUnit, HouseDoc, Id, Opening, ToolId, TrimFinish, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useLook, type Look as DrawnLook } from '../../core/look'
-import { arcOf, bendsWithWall, openingPlacement, useWallCutHeight } from '../walls'
+import { arcOf, bendsWithWall, openingPlacement } from '../walls'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { siteGlass } from '../glass/glassMaterial'
@@ -26,7 +26,8 @@ import { useResizePreview } from './resizeStore'
 import { isDragging, releasePlace } from './drag'
 import { alongRunAt, alongUnderRay, runOf, snapAlongRun, wallAt } from './alongRun'
 import { standingProblems } from './stand'
-import { centreHeight, FILL_LABELS, hiddenByCut, openingCut } from './placement'
+import { centreHeight, FILL_LABELS, hiddenByCut } from './placement'
+import { useOpeningCut } from './openingCut'
 import {
   hoverOpeningAt,
   openingBlocksPointer,
@@ -207,7 +208,6 @@ interface OpeningMeshProps {
 function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall) }: OpeningMeshProps) {
   const { id, wallId, flip, offset, width, height, sill } = opening
   const { center, rotationY } = openingPlacement(wall, offset, width)
-  const cutHeight = useWallCutHeight(wallId)
   // An opening stands on its wall's level. Below the active level it answers only the select tool and the brush.
   const place = useLevelPlace(wall.levelId)
   // v13: its sill counts from the wall's bottom, which may stand on a platform (SPEC v13 rule 11).
@@ -233,7 +233,7 @@ function OpeningMesh({ opening, wall, tool, selected, corners, line = wallLine(w
   const resizing = useResizePreview((s) => s.preview?.id === id)
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
   // v44: one up through a floor shows whole while its wall does.
-  const cut = useHouse((s) => openingCut(s.doc, opening, cutHeight))
+  const cut = useOpeningCut(opening)
   const hidden = dragging || resizing || hiddenByCut(opening, cut)
   // v14: hidden itself, or with its wall: nothing drawn. Its hole stays cut in the wall.
   const gone = useIsHidden('opening', opening)

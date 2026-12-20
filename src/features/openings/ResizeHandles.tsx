@@ -10,7 +10,7 @@ import type { Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
-import { bendsWithWall, openingPlacement, useWallCutHeight } from '../walls'
+import { bendsWithWall, openingPlacement } from '../walls'
 import { placedOf, resizeOpening } from './edit'
 import { alongRunAt, runOf } from './alongRun'
 import { sizedAlong } from './cornerSnap'
@@ -18,7 +18,8 @@ import { isStraightRun, runLine } from './runLine'
 import { isDragging } from './drag'
 import { useOpeningGhost } from './ghostStore'
 import { frameCentre, frameDepth } from './openingModel'
-import { centreHeight, hiddenByCut, openingCut } from './placement'
+import { centreHeight, hiddenByCut } from './placement'
+import { useOpeningCut } from './openingCut'
 import { resizeEdges, type Edge } from './resize'
 import { useResizePreview } from './resizeStore'
 import { clickSlop, touchScale } from '../../core/pointer'
@@ -227,10 +228,9 @@ export function ResizeHandles() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'opening' ? s.selection.id : null))
   const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
-  const cutHeight = useWallCutHeight(opening?.wallId ?? '')
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
   const unhandled = useIsUnhandled('opening', opening)
-  const cut = useHouse((s) => (opening ? openingCut(s.doc, opening, cutHeight) : cutHeight))
+  const cut = useOpeningCut(opening)
   if (!opening || !wall || moving || unhandled || hiddenByCut(opening, cut)) return null
   // Keyed, so a drag never carries over to another opening.
   return <Handles key={opening.id} opening={opening} wall={wall} />
