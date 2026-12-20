@@ -100,6 +100,37 @@ describe('the street surfaces (SPEC v45 C1..C3)', () => {
     }
   })
 
+  it('runs the bands and their u on unbroken round every junction arc: shared kerb corners share their u, and each piece\'s colour is its u\'s band', () => {
+    const white = new Color(KERB_WHITE)
+    for (const lot of [{ w: 24, d: 24 }, { w: 13.7, d: 31.9 }, { w: 60, d: 10 }]) {
+      for (const streets of [['top', 'right'], ['right', 'bottom'], ['bottom', 'left'], ['left', 'top']] as StreetSide[][]) {
+        const s = streetSurfaces(lot, streetContext(lot, { streets, seed: 1, wind: 0 }))
+        const p = s.kerb.getAttribute('position')
+        const uv = s.kerb.getAttribute('uv')
+        const c = s.kerb.getAttribute('color')
+        // the top's outer (road) edge: y 0, on the kerb's face line; every vertex there keyed by place, with its u
+        const seen = new Map<string, number>()
+        let joints = 0
+        for (let i = 0; i < p.count; i++) {
+          const key = `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`
+          const u = uv.getX(i)
+          const before = seen.get(key)
+          if (before === undefined) seen.set(key, u)
+          else {
+            joints++
+            expect(Math.abs(before - u), `${lot.w}x${lot.d} ${streets} at ${key}`).toBeLessThan(1e-4)
+          }
+        }
+        expect(joints).toBeGreaterThan(0)
+        for (let i = 0; i < p.count; i += 3) {
+          const mean = (uv.getX(i) + uv.getX(i + 1) + uv.getX(i + 2)) / 3
+          const band = ((Math.floor(mean / KERB_BAND) % 2) + 2) % 2
+          expect(Math.abs(c.getX(i) - white.r) < 1e-3 ? 0 : 1, `${lot.w}x${lot.d} ${streets} piece at u ${mean}`).toBe(band)
+        }
+      }
+    }
+  })
+
   it('rounds a junction corner on the kerb radius, leaving at least 1 m of sidewalk at our lot corner', () => {
     // the kerb's back at R - 0.15 from the arc's centre; our lot's corner (R - 2) * sqrt 2 from it
     expect(KERB_RADIUS - KERB_WIDTH - (KERB_RADIUS - VERGE) * Math.SQRT2).toBeGreaterThanOrEqual(1)

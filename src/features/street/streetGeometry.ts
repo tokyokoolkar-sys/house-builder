@@ -151,6 +151,9 @@ interface Edge {
   inward: 1 | -1
   from: number
   to: number
+  /** the kerb's u at a place t along it: t itself, or on from a junction arc's end so the bands run on (rule C5) */
+  slope: 1 | -1
+  offset: number
 }
 
 /** A point `t` along an edge and `o` in from it, at height y. */
@@ -183,6 +186,7 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
   const white = new Color(KERB_WHITE)
   const black = new Color(KERB_BLACK)
   const world: UV = (p) => [p.x, p.z]
+  const turned: UV = (p) => [p.z, p.x]
   const grass: Box[] = []
   const skirts: Skirt[] = []
   const lotBox: Box = { minX: -lot.w / 2, maxX: lot.w / 2, minZ: -lot.d / 2, maxZ: lot.d / 2 }
@@ -200,12 +204,27 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
   for (const block of blocksOf(street)) {
     const { kerbs } = block
     const junction = (x: 'minX' | 'maxX', z: 'minZ' | 'maxZ') => kerbs[x] && kerbs[z]
+    /**
+     * A z edge's kerb u: on from the arc of its junction corner (if any), whose u runs from the x edge's (rule C5, the
+     * bands unbroken round the corner); else z itself. With at most two streets an edge meets at most one junction.
+     */
+    const zEdgeU = (xKey: 'minX' | 'maxX'): Pick<Edge, 'slope' | 'offset'> => {
+      const zKey = junction(xKey, 'minZ') ? 'minZ' : junction(xKey, 'maxZ') ? 'maxZ' : null
+      if (!zKey) return { slope: 1, offset: 0 }
+      const sx = xKey === 'minX' ? 1 : -1
+      const sz = zKey === 'minZ' ? 1 : -1
+      const [ox, oz] = [block[xKey] + R * sx, block[zKey] + R * sz]
+      // u = uEnd - sx * sz * (z - oz), uEnd the arc's u at its z edge tangent (see corner)
+      const uEnd = ox - sx * R * (Math.PI / 2)
+      return { slope: (-sx * sz) as 1 | -1, offset: uEnd + sx * sz * oz }
+    }
     // the straight edges, each trimmed by R at a junction corner
     const edges: Edge[] = []
-    if (kerbs.minZ) edges.push({ axis: 'x', at: block.minZ, inward: 1, from: block.minX + (junction('minX', 'minZ') ? R : 0), to: block.maxX - (junction('maxX', 'minZ') ? R : 0) })
-    if (kerbs.maxZ) edges.push({ axis: 'x', at: block.maxZ, inward: -1, from: block.minX + (junction('minX', 'maxZ') ? R : 0), to: block.maxX - (junction('maxX', 'maxZ') ? R : 0) })
-    if (kerbs.minX) edges.push({ axis: 'z', at: block.minX, inward: 1, from: block.minZ + (junction('minX', 'minZ') ? R : 0), to: block.maxZ - (junction('minX', 'maxZ') ? R : 0) })
-    if (kerbs.maxX) edges.push({ axis: 'z', at: block.maxX, inward: -1, from: block.minZ + (junction('maxX', 'minZ') ? R : 0), to: block.maxZ - (junction('maxX', 'maxZ') ? R : 0) })
+    const plain = { slope: 1, offset: 0 } as const
+    if (kerbs.minZ) edges.push({ axis: 'x', at: block.minZ, inward: 1, from: block.minX + (junction('minX', 'minZ') ? R : 0), to: block.maxX - (junction('maxX', 'minZ') ? R : 0), ...plain })
+    if (kerbs.maxZ) edges.push({ axis: 'x', at: block.maxZ, inward: -1, from: block.minX + (junction('minX', 'maxZ') ? R : 0), to: block.maxX - (junction('maxX', 'maxZ') ? R : 0), ...plain })
+    if (kerbs.minX) edges.push({ axis: 'z', at: block.minX, inward: 1, from: block.minZ + (junction('minX', 'minZ') ? R : 0), to: block.maxZ - (junction('minX', 'maxZ') ? R : 0), ...zEdgeU('minX') })
+    if (kerbs.maxX) edges.push({ axis: 'z', at: block.maxX, inward: -1, from: block.minZ + (junction('maxX', 'minZ') ? R : 0), to: block.maxZ - (junction('maxX', 'maxZ') ? R : 0), ...zEdgeU('maxX') })
     for (const edge of edges) {
       if (edge.to - edge.from <= 1e-9) continue
       // its uv: u along the road, v the other world coordinate
@@ -213,16 +232,20 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
       const s0 = onEdge(edge, edge.from, KERB_WIDTH, 0)
       const s1 = onEdge(edge, edge.to, VERGE, 0)
       sidewalk.up(Math.min(s0.x, s1.x), Math.min(s0.z, s1.z), Math.max(s0.x, s1.x), Math.max(s0.z, s1.z), 0, along)
-      // the kerb, cut at every band boundary along the road
-      const cuts = [edge.from]
-      for (let k = Math.floor(edge.from / KERB_BAND) + 1; k * KERB_BAND < edge.to - 1e-9; k++) cuts.push(k * KERB_BAND)
-      cuts.push(edge.to)
+      // the kerb, cut at every band boundary of its u
+      const uOf = (t: number) => edge.slope * t + edge.offset
+      const [u0, u1] = [uOf(edge.from), uOf(edge.to)].sort((p, q) => p - q)
+      const cuts = [edge.from, edge.to]
+      for (let k = Math.floor(u0 / KERB_BAND) + 1; k * KERB_BAND < u1 - 1e-9; k++) cuts.push((k * KERB_BAND - edge.offset) * edge.slope)
+      cuts.sort((p, q) => p - q)
       for (let i = 0; i + 1 < cuts.length; i++) {
         const [a, b] = [cuts[i], cuts[i + 1]]
-        const colour = bandOf((a + b) / 2) === 0 ? white : black
-        const top = (p: Vector3): [number, number] => [edge.axis === 'x' ? p.x : p.z, Math.abs((edge.axis === 'x' ? p.z : p.x) - edge.at)]
+        if (b - a <= 1e-9) continue
+        const colour = bandOf(uOf((a + b) / 2)) === 0 ? white : black
+        const tOf = (p: Vector3) => (edge.axis === 'x' ? p.x : p.z)
+        const top = (p: Vector3): [number, number] => [uOf(tOf(p)), Math.abs((edge.axis === 'x' ? p.z : p.x) - edge.at)]
         kerb.polygon([onEdge(edge, a, 0, 0), onEdge(edge, b, 0, 0), onEdge(edge, b, KERB_WIDTH, 0), onEdge(edge, a, KERB_WIDTH, 0)], onEdge(edge, (a + b) / 2, KERB_WIDTH / 2, -1), top, colour)
-        const face = (p: Vector3): [number, number] => [edge.axis === 'x' ? p.x : p.z, p.y]
+        const face = (p: Vector3): [number, number] => [uOf(tOf(p)), p.y]
         kerb.polygon([onEdge(edge, a, 0, -H), onEdge(edge, b, 0, -H), onEdge(edge, b, 0, 0), onEdge(edge, a, 0, 0)], onEdge(edge, (a + b) / 2, 1, -H / 2), face, colour)
       }
     }
@@ -298,8 +321,9 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
       const facePoints = [at(a, R, -H), at(b, R, -H), at(b, R, 0), at(a, R, 0)]
       const faceUV = [arcUV(a, -H), arcUV(b, -H), arcUV(b, 0), arcUV(a, 0)]
       polygonWith(kerb, facePoints, new Vector3(ox, -H / 2, oz), faceUV, colour)
-      // the sidewalk between the kerb's back and the square corner
-      sidewalk.polygon([at(a, R - KERB_WIDTH, 0), at(b, R - KERB_WIDTH, 0), back(b), back(a)], centreDown, world)
+      // the sidewalk between the kerb's back and the square corner, its uv turned at 45 degrees as the walk turns from
+      // along x to along z (its broom lines across the walk on each side)
+      sidewalk.polygon([at(a, R - KERB_WIDTH, 0), at(b, R - KERB_WIDTH, 0), back(b), back(a)], centreDown, (a + b) / 2 < Math.PI / 4 ? world : turned)
       // the carriageway between the block's corner and the arc
       carriage.polygon([cornerPoint, at(a, R, -H), at(b, R, -H)], new Vector3(ox, -H - 1, oz), world)
     }

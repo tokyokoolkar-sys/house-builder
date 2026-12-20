@@ -70,24 +70,26 @@ function useSurfaceMaterials(isNew: boolean) {
   const photo = isNew && status === 'ready' ? maps : null
   const materials = useMemo(() => {
     if (photo) {
-      // the kerb's bands and the driveways' concrete are vertex colours over one neutral concrete map
-      // (a driveway lies DRIVE_LIFT over the grass: pulled forward so it never flickers through it)
-      const concrete = new MeshStandardMaterial({ vertexColors: true, map: photo.concrete.map, normalMap: photo.concrete.normal, roughness: 0.9, ...LIFTED })
-      concrete.color.copy(streetMapColour('concrete', '#ffffff'))
+      // the kerb's bands and the driveways' concrete are vertex colours over one neutral concrete map; only the
+      // driveways are pulled forward (one lies DRIVE_LIFT over the grass and must never flicker through it)
+      const concrete = (lifted: boolean) => {
+        const material = new MeshStandardMaterial({ vertexColors: true, map: photo.concrete.map, normalMap: photo.concrete.normal, roughness: 0.9, ...(lifted ? LIFTED : {}) })
+        material.color.copy(streetMapColour('concrete', '#ffffff'))
+        return material
+      }
       return {
         carriage: new MeshStandardMaterial({ map: photo.asphalt.map, normalMap: photo.asphalt.normal, color: streetMapColour('asphalt', NEW.carriage), roughness: 0.95 }),
         sidewalk: new MeshStandardMaterial({ map: photo.sidewalk.map, normalMap: photo.sidewalk.normal, color: streetMapColour('sidewalk', NEW.sidewalk), roughness: 0.92 }),
-        kerb: concrete,
-        driveway: concrete,
+        kerb: concrete(false),
+        driveway: concrete(true),
       }
     }
     if (isNew) {
-      const banded = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...LIFTED })
       return {
         carriage: new MeshStandardMaterial({ color: NEW.carriage, roughness: 0.95 }),
         sidewalk: new MeshStandardMaterial({ color: NEW.sidewalk, roughness: 0.92 }),
-        kerb: banded,
-        driveway: banded,
+        kerb: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+        driveway: new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...LIFTED }),
       }
     }
     return {
