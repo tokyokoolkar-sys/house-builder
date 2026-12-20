@@ -4,7 +4,18 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import { SiteOptions, StreetRows } from './SiteOptions'
-import { DEFAULT_WIND, pressStreet, setWind, shuffleStreet, siteWithStreet, STREET_SIDE_LABELS, toggleStreet, WIND_BEARINGS } from './streetEdit'
+import {
+  DEFAULT_WIND,
+  pressStreet,
+  setStreetStyle,
+  setWind,
+  shuffleStreet,
+  siteWithStreet,
+  STREET_SIDE_LABELS,
+  STREET_STYLE_LABELS,
+  toggleStreet,
+  WIND_BEARINGS,
+} from './streetEdit'
 
 const house = () => useHouse.getState()
 const site = () => house().doc.site
@@ -109,5 +120,36 @@ describe('the Site card shows the Street row', () => {
     expect(markup).toContain('>Shuffle</button>')
     expect(markup).toContain('Wind from')
     for (const { label } of WIND_BEARINGS) expect(markup).toContain(`>${label}</button>`)
+  })
+})
+
+describe('v45: the Street style and Neighbours rows (SPEC v45 D1, D2)', () => {
+  it('a style press is one "Street style" step; Mixed stores no style; nothing without a context or when unchanged', () => {
+    const steps = house().past.length
+    setStreetStyle('nordic')
+    expect(house().past.length).toBe(steps)
+    pressStreet('top')
+    setStreetStyle('nordic')
+    expect(site().context?.style).toBe('nordic')
+    expect(house().past.at(-1)?.label).toBe('Street style')
+    const after = house().past.length
+    setStreetStyle('nordic')
+    expect(house().past.length).toBe(after)
+    setStreetStyle('mixed')
+    expect(site().context).not.toHaveProperty('style')
+    house().undo()
+    expect(site().context?.style).toBe('nordic')
+  })
+
+  it('offers Mixed and the five styles; Mixed is pressed for a street with no style; Colour and Clay', () => {
+    expect(STREET_STYLE_LABELS.map((s) => s.label)).toEqual(['Mixed', 'Modern', 'Mid-century', 'Nordic barn', 'Tropical modern', 'Japanese minimal'])
+    let markup = renderToStaticMarkup(<StreetRows context={{ streets: ['right'], seed: 1, wind: 225 }} />)
+    expect(markup).toContain('Street style')
+    expect(markup).toContain('aria-pressed="true">Mixed</button>')
+    expect(markup).toContain('aria-pressed="true">Colour</button>')
+    expect(markup).toContain('aria-pressed="false">Clay</button>')
+    markup = renderToStaticMarkup(<StreetRows context={{ streets: ['right'], seed: 1, wind: 225, style: 'tropical' }} />)
+    expect(markup).toContain('aria-pressed="true">Tropical modern</button>')
+    expect(renderToStaticMarkup(<SiteOptions />)).not.toContain('Street style')
   })
 })

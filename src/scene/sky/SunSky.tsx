@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { Color, Vector3, type DirectionalLight, type Group, type Mesh, type WebGLRenderer } from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { useHouse } from '../../core/store'
-import { sunDirection, sunPosition, solarMoment } from '../../core/sun'
+import { sunToward } from '../../core/sun'
 import { useSunSettings } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
 import { GRASS, HEMI_INTENSITY, INDOOR_GROUND, SKY } from '../Lights'
@@ -127,8 +127,8 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
   const north = useHouse((s) => s.doc.site.north)
   const walking = useUI((s) => s.cameraMode === 'walk')
   const { elevation, toSun } = useMemo(() => {
-    const sun = sunPosition(solarMoment(day, hour), latitude, 0)
-    return { elevation: sun.elevation, toSun: new Vector3(...sunDirection(sun.azimuth, sun.elevation, north)) }
+    const sun = sunToward(day, hour, latitude, north)
+    return { elevation: sun.elevation, toSun: new Vector3(...sun.toSun) }
   }, [day, hour, latitude, north])
   const daylight = sunFade(elevation)
   useSkyEnvironment(toSun, daylight, kit.createEnvironmentBuilder)

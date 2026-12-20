@@ -1,7 +1,8 @@
 // v23 (SPEC v23 X3): the Site card's Street and Wind rows. The rules are pure functions the tests call (the repo's tests
 // have no DOM to click); each press is one undo step.
 import { useHouse } from '../../core/store'
-import type { Site, StreetContext, StreetSide } from '../../core/types'
+import type { Site, StreetContext, StreetSide, StreetStyle } from '../../core/types'
+import { HOUSE_STYLES, type HouseStyle } from '../street/houses/styles'
 
 /** The four sides in the order the card shows them, named as seen in Plan. */
 export const STREET_SIDE_LABELS: readonly { side: StreetSide; label: string }[] = [
@@ -77,5 +78,27 @@ export function setWind(bearing: number): void {
   if (!context || context.wind === bearing) return
   commit('Wind', (draft) => {
     draft.site = { ...draft.site, context: { ...context, wind: bearing } }
+  })
+}
+
+/** v45 (SPEC v45 D1): the street styles in the order the card shows them, Mixed first. */
+export const STREET_STYLE_LABELS: readonly { style: StreetStyle; label: string }[] = [
+  { style: 'mixed', label: 'Mixed' },
+  ...(Object.keys(HOUSE_STYLES) as HouseStyle[]).map((style) => ({ style, label: HOUSE_STYLES[style].label })),
+]
+
+/**
+ * The street's style, as one "Street style" step; nothing without a context, or when it is already that style. Mixed is
+ * stored as no style (as a street saved before v45 reads).
+ */
+export function setStreetStyle(style: StreetStyle): void {
+  const { doc, commit } = useHouse.getState()
+  const context = doc.site.context
+  if (!context || (context.style ?? 'mixed') === style) return
+  const next: StreetContext = { ...context }
+  if (style === 'mixed') delete next.style
+  else next.style = style
+  commit('Street style', (draft) => {
+    draft.site = { ...draft.site, context: next }
   })
 }

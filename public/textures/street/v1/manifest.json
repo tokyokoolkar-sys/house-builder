@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "source": "Poly Haven (https://polyhaven.com)",
+  "licence": "CC0 1.0 Universal (public domain dedication)",
+  "fetched": "2026-12-20",
+  "normalisation": "diff: each pixel sRGB-decoded to linear, divided per channel by that channel's mean over the picture, then by the headroom (the 99.5th percentile of the brightest normalised channel) so 8 bits hold it, re-encoded as sRGB JPEG q0.92. The stored map's mean is about 1/headroom (storedMeanLinear: per channel, linear, as read back from the written file); the material colour is multiplied by headroom, and bounced light reads the map's mean as storedMeanLinear. nor: Poly Haven's nor_gl (OpenGL, +Y up) re-centred: every unit normal rotated by the one rotation that takes the map's mean unit normal to +Z, re-encoded as JPEG q0.95 (normal: the mean unit normal and its tilt from +Z before, and after as read back from the written file). Used at normalScale 1. Both by scripts/photo-normalise.mjs.",
+  "use": "v45 street (SPEC v45 C5): src/features/street/streetTextures.ts holds each storedMeanLinear and tile_m; a material colour is the colour the surface averages to divided by storedMeanLinear.",
+  "assets": [
+    {
+      "use": "carriageway",
+      "stem": "asphalt",
+      "id": "asphalt_04",
+      "name": "Asphalt 04",
+      "authors": [
+        "Jenelle van Heerden",
+        "Sergej Majboroda"
+      ],
+      "licence": "CC0",
+      "page": "https://polyhaven.com/a/asphalt_04",
+      "info": "https://api.polyhaven.com/info/asphalt_04",
+      "dimensions_mm": [
+        4040,
+        4040
+      ],
+      "tile_m": 4.04,
+      "headroom": 1.9656,
+      "clippedChannelsPct": 0.455,
+      "sourceMeanLinear": [
+        0.2403,
+        0.2245,
+        0.2126
+      ],
+      "storedMeanLinear": [
+        0.50808,
+        0.50817,
+        0.50698
+      ],
+      "files": {
+        "diff": {
+          "file": "asphalt_diff.jpg",
+          "bytes": 505240,
+          "md5": "06b2984e4daa84ca2853d1d21ba2acb3",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg",
+          "fromMd5": "729a3299145b25982a48f2f9e05e7f21"
+        },
+        "nor": {
+          "file": "asphalt_nor.jpg",
+          "bytes": 511372,
+          "md5": "2a864887793463985535371ad28d0081",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg",
+          "fromMd5": "a139f278feb78b7ac3136adbe8fe1b43"
+        }
+      },
+      "size_px": [
+        1024,
+        1024
+      ],
+      "normal": {
+        "meanNormalBefore": [
+          -0.0028,
+          -0.0031,
+          0.9939
+        ],
+        "tiltDegBefore": 0.24,
+        "meanNormalAfter": [
+          -0.0033,
+          -0.0034,
+          0.9942
+        ],
+        "tiltDegAfter": 0.27
+      }
+    },
+    {
+      "use": "sidewalk",
+      "stem": "sidewalk",
+      "id": "brushed_concrete_04",
+      "name": "Brushed Concrete 04",
+      "authors": [
+        "Amal Kumar"
+      ],
+      "licence": "CC0",
+      "page": "https://polyhaven.com/a/brushed_concrete_04",
+      "info": "https://api.polyhaven.com/info/brushed_concrete_04",
+      "dimensions_mm": [
+        2001,
+        2001
+      ],
+      "tile_m": 2.0,
+      "headroom": 1.532,
+      "clippedChannelsPct": 0.382,
+      "sourceMeanLinear": [
+        0.1403,
+        0.1127,
+        0.0885
+      ],
+      "storedMeanLinear": [
+        0.65325,
+        0.65284,
+        0.65171
+      ],
+      "files": {
+        "diff": {
+          "file": "sidewalk_diff.jpg",
+          "bytes": 538702,
+          "md5": "1a9273c8701016e4c49c3e9d6f4e447a",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brushed_concrete_04/brushed_concrete_04_diff_1k.jpg",
+          "fromMd5": "3478006c0ae12b2dea6264861929d0a3"
+        },
+        "nor": {
+          "file": "sidewalk_nor.jpg",
+          "bytes": 617837,
+          "md5": "6e20c14da572a3a35f80e5fb9aea0e22",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brushed_concrete_04/brushed_concrete_04_nor_gl_1k.jpg",
+          "fromMd5": "7044fbf2b9a3a689d7a28d092c9df946"
+        }
+      },
+      "size_px": [
+        1024,
+        1024
+      ],
+      "normal": {
+        "meanNormalBefore": [
+          -0.005,
+          -0.0062,
+          0.9794
+        ],
+        "tiltDegBefore": 0.47,
+        "meanNormalAfter": [
+          -0.0034,
+          -0.0048,
+          0.9804
+        ],
+        "tiltDegAfter": 0.34
+      }
+    },
+    {
+      "use": "kerb and driveway",
+      "stem": "concrete",
+      "id": "concrete_floor_01",
+      "name": "Concrete Floor 01",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "licence": "CC0",
+      "page": "https://polyhaven.com/a/concrete_floor_01",
+      "info": "https://api.polyhaven.com/info/concrete_floor_01",
+      "dimensions_mm": [
+        2000,
+        2000
+      ],
+      "tile_m": 2.0,
+      "headroom": 4.7984,
+      "clippedChannelsPct": 0.181,
+      "sourceMeanLinear": [
+        0.1945,
+        0.1589,
+        0.1086
+      ],
+      "storedMeanLinear": [
+        0.20952,
+        0.20865,
+        0.20622
+      ],
+      "files": {
+        "diff": {
+          "file": "concrete_diff.jpg",
+          "bytes": 557250,
+          "md5": "79e65f798c021c7e8a3d1b993d849196",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_01/concrete_floor_01_diff_1k.jpg",
+          "fromMd5": "187065cfc20a35eb421eac6d4f38c58f"
+        },
+        "nor": {
+          "file": "concrete_nor.jpg",
+          "bytes": 526757,
+          "md5": "0d7f495206ab0e8a0f9daf3f98b1b7b4",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_01/concrete_floor_01_nor_gl_1k.jpg",
+          "fromMd5": "3862d48eb9495b302652cac825738876"
+        }
+      },
+      "size_px": [
+        1024,
+        1024
+      ],
+      "normal": {
+        "meanNormalBefore": [
+          -0.013,
+          -0.0139,
+          0.9893
+        ],
+        "tiltDegBefore": 1.1,
+        "meanNormalAfter": [
+          -0.0008,
+          -0.0006,
+          0.994
+        ],
+        "tiltDegAfter": 0.06
+      }
+    }
+  ]
+}
