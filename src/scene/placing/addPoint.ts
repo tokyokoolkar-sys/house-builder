@@ -2,7 +2,7 @@
 import { WALL_THICKNESS } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Id, ShapeKind, Vec2 } from '../../core/types'
+import type { HouseDoc, Id, RoofShape, ShapeKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { FLOOR_CROSSES, curvesOnLot, floorBulges, isFloorOutline } from '../../features/floors/floorOutline'
 import { eaveSupports } from '../../features/roofs/roofEdges'
@@ -74,6 +74,15 @@ export function edgePointAt(doc: HouseDoc, kind: ShapeKind, id: Id, p: Vec2): Ed
  * Adds a node on the edge nearest to `p`, as one commit. False when `p` is by no edge (or on a node);
  * true when the double-click was this shape's, added or refused with a toast.
  */
+/** Why a roof of this style can't gain a point, or null when it can. v15: a shed and a butterfly stand on a rectangle, as a gable does. */
+export function pointRefusal(style: RoofShape['style']): string | null {
+  if (style === 'gable') return 'Gable roofs need exactly 4 points'
+  if (style === 'shed') return 'Shed roofs need exactly 4 points'
+  if (style === 'butterfly') return 'Butterfly roofs need exactly 4 points'
+  if (style === 'cone') return "A cone roof can't gain a point"
+  return null
+}
+
 export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   const { doc, commit } = useHouse.getState()
   const found = edgePointAt(doc, kind, id, p)
@@ -84,17 +93,7 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   const bulges = roof?.bulges ?? (floor ? floorBulges(floor) : [])
   const smooth = roof ? (roof.style === 'flat' ? roof.smooth : undefined) : kind === 'floor' ? doc.floors[id]?.smooth : undefined
 
-  // v15: a shed and a butterfly stand on a rectangle, as a gable does.
-  const refusal =
-    roof?.style === 'gable'
-      ? 'Gable roofs need exactly 4 points'
-      : roof?.style === 'shed'
-        ? 'Shed roofs need exactly 4 points'
-        : roof?.style === 'butterfly'
-          ? 'Butterfly roofs need exactly 4 points'
-          : roof?.style === 'cone'
-            ? "A cone roof can't gain a point"
-            : null
+  const refusal = roof ? pointRefusal(roof.style) : null
   if (refusal) {
     useUI.getState().toast(refusal)
     return true

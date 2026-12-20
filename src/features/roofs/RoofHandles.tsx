@@ -48,6 +48,7 @@ import { RoofHandle } from './RoofHandle'
 import { useSmoothSwitch } from '../floors/useSmoothSwitch'
 import { hoverBend } from '../../scene/placing/bendHover'
 import { EdgePlus } from '../../scene/placing/EdgePlus'
+import { pointRefusal } from '../../scene/placing/addPoint'
 import { drawnStyle } from './roofGeometry'
 
 const NODE_RADIUS = 0.13
@@ -371,7 +372,8 @@ function PointHandles({ roof, shown, base }: { roof: RoofShape; shown: RoofShape
             )
           })}
       {/* v46 (SPEC v46 rule 15): the + along its edges, a click adding a point there. */}
-      <EdgePlus kind="roof" id={roof.id} y={base} />
+      {/* Only where a click could add one: never on a roof that stands on its 4 points or a circle. */}
+      {pointRefusal(roof.style) === null ? <EdgePlus kind="roof" id={roof.id} y={base} /> : null}
     </>
   )
 }
