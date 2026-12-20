@@ -1,0 +1,158 @@
+// v46 (SPEC v46 rules 21-23): Smooth blend across floors, checked against groups whose answer is known in closed form.
+// k = 1 − π/4: what one right-angled corner rounded by R takes off (or, turned the other way, adds), per R².
+import { describe, expect, it } from 'vitest'
+import { WALL_THICKNESS } from '../../core/constants'
+import { isSimplePolygon, signedArea } from '../../core/geometry'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
+import { docWith } from '../walls/testDocs'
+import { touching } from './blend'
+import { drawnOutline } from './flush'
+
+const K = 1 - Math.PI / 4
+const rect = (x0: number, z0: number, x1: number, z1: number): Vec2[] => [
+  { x: x0, z: z0 },
+  { x: x1, z: z0 },
+  { x: x1, z: z1 },
+  { x: x0, z: z1 },
+]
+const area = (ring: readonly Vec2[]) => Math.abs(signedArea(ring))
+let made = 0
+const floor = (nodes: Vec2[], extra: Partial<FloorShape> = {}): FloorShape => ({
+  id: `f${made++}`,
+  levelId: 'ground',
+  nodes,
+  finish: DEFAULT_FINISH.floor('paving'),
+  height: 0,
+  sideFinish: DEFAULT_FINISH.wall(),
+  smoothBlend: true,
+  ...extra,
+})
+/** A house of these floors (no walls), and each floor's drawn outline in it, in order. */
+function drawn(...floors: FloorShape[]): { doc: HouseDoc; out: Vec2[][] } {
+  const doc = docWith({})
+  for (const f of floors) doc.floors[f.id] = f
+  return { doc, out: floors.map((f) => drawnOutline(doc, doc.floors[f.id])) }
+}
+
+describe('Smooth blend across floors (SPEC v46 rules 21, 22)', () => {
+  it('two squares side by side fuse: each keeps its seam straight and rounds its two outer corners', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { roundness: 1 }))
+    for (const share of out) {
+      expect(area(share)).toBeCloseTo(16 - 2 * K, 2)
+      expect(isSimplePolygon(share)).toBe(true)
+    }
+    // The seam: both shares run the whole of x = 4, from z = 0 to 4.
+    for (const share of out) {
+      const seam = share.filter((p) => Math.abs(p.x - 4) < 1e-6).map((p) => p.z)
+      expect(Math.min(...seam)).toBeCloseTo(0, 6)
+      expect(Math.max(...seam)).toBeCloseTo(4, 6)
+    }
+  })
+
+  it('a stem on a bar: the junction corners fill, split down their middle, each half to the floor it runs along', () => {
+    const R = 0.5
+    const { out } = drawn(floor(rect(0, 0, 8, 2), { roundness: R }), floor(rect(3, 2, 5, 6), { roundness: R }))
+    const [bar, stem] = out
+    expect(area(stem)).toBeCloseTo(8 - K * R * R, 3)
+    expect(area(bar)).toBeCloseTo(16 - 3 * K * R * R, 3)
+  })
+
+  it('a corner takes the larger Roundness of the two floors its runs lie on', () => {
+    const { out } = drawn(floor(rect(0, 0, 8, 2), { roundness: 0.25 }), floor(rect(3, 2, 5, 6), { roundness: 1 }))
+    const [bar, stem] = out
+    // The junction fills are rounded by 1 (the stem's), each split half and half.
+    expect(area(stem)).toBeCloseTo(8 - 2 * K + K, 3)
+    expect(area(bar)).toBeCloseTo(16 - 4 * K * 0.0625 + K, 3)
+  })
+
+  it('the shares of a group with no overlap add up to its rounded union', () => {
+    const R = 0.5
+    const { out } = drawn(floor(rect(0, 0, 8, 2), { roundness: R }), floor(rect(3, 2, 5, 6), { roundness: R }), floor(rect(5, 4, 9, 6), { roundness: R }))
+    const total = out.reduce((sum, share) => sum + area(share), 0)
+    // The union: 16 + 8 + 8. Its corners: the bar's 4 less the one the stem meets... walked round: (0,0) (8,0) (8,2)
+    // convex, (5,2) (5,4) concave, (9,4) (9,6) (3,6) convex, (3,2) concave, (0,2) convex: 7 convex, 3 concave.
+    expect(total).toBeCloseTo(32 - 7 * K * R * R + 3 * K * R * R, 3)
+  })
+
+  it('a floor with Smooth blend off never fuses: the blended one keeps its corners at it square', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { smoothBlend: undefined }))
+    const [blended, plain] = out
+    expect(area(blended)).toBeCloseTo(16 - 2 * K, 2)
+    expect(blended).toContainEqual({ x: 4, z: 0 })
+    expect(blended).toContainEqual({ x: 4, z: 4 })
+    expect(plain).toEqual(rect(4, 0, 8, 4))
+  })
+
+  it('floors at different heights never fuse: each keeps its step, square where they touch', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { roundness: 1, height: 0.3 }))
+    for (const share of out) expect(area(share)).toBeCloseTo(16 - 2 * K, 2)
+    expect(out[0]).toContainEqual({ x: 4, z: 0 })
+  })
+
+  it('separate floors stay separate: each rounds alone', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(6, 0, 10, 4), { roundness: 1 }))
+    for (const share of out) expect(area(share)).toBeCloseTo(16 - 4 * K, 2)
+  })
+
+  it('a gap under a millimetre is closed; a stem 0.3 mm into the bar fuses the same', () => {
+    const R = 0.5
+    for (const bottom of [2.0003, 1.9997]) {
+      const { out } = drawn(floor(rect(0, 0, 8, 2), { roundness: R }), floor(rect(3, bottom, 5, 6), { roundness: R }))
+      const [bar, stem] = out
+      expect(area(bar)).toBeCloseTo(16 - 3 * K * R * R, 2)
+      expect(area(stem)).toBeGreaterThan(8 - K * R * R - 0.01)
+      expect(isSimplePolygon(stem)).toBe(true)
+    }
+    expect(touching(rect(0, 0, 8, 2), rect(3, 2.0009, 5, 6))).toBe(true)
+    expect(touching(rect(0, 0, 8, 2), rect(3, 2.0011, 5, 6))).toBe(false)
+  })
+
+  it('floors that touch at one point only keep that corner square and round the rest', () => {
+    const { out } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 4, 8, 8), { roundness: 1 }))
+    for (const share of out) {
+      expect(area(share)).toBeCloseTo(16 - 3 * K, 2)
+      expect(share).toContainEqual({ x: 4, z: 4 })
+      expect(isSimplePolygon(share)).toBe(true)
+    }
+  })
+
+  it('floors round a courtyard: the union has a hole, whose corners round too', () => {
+    const R = 0.5
+    const ring = [rect(0, 0, 6, 1), rect(5, 1, 6, 6), rect(0, 5, 5, 6), rect(0, 1, 1, 5)].map((nodes) => floor(nodes, { roundness: R }))
+    const { out } = drawn(...ring)
+    for (const share of out) expect(isSimplePolygon(share)).toBe(true)
+    const total = out.reduce((sum, share) => sum + area(share), 0)
+    // 36 − 16 = 20; the 4 outer corners lose kR² each; the hole's 4 corners, turned against the floor, add kR² each.
+    expect(total).toBeCloseTo(20, 2)
+  })
+})
+
+describe('Smooth blend across floors, with walls, overlaps and drags', () => {
+  const HALF = WALL_THICKNESS / 2
+  it('a group against a wall keeps its corners there square; the free corners round', () => {
+    const doc = docWith({ n: [-1, 0, 9, 0] })
+    const [a, b] = [floor(rect(0, HALF, 4, 4), { roundness: 1 }), floor(rect(4, HALF, 8, 4), { roundness: 1 })]
+    Object.assign(doc.floors, { [a.id]: a, [b.id]: b })
+    const [left, right] = [drawnOutline(doc, a), drawnOutline(doc, b)]
+    expect(left).toContainEqual({ x: 0, z: HALF })
+    expect(right).toContainEqual({ x: 8, z: HALF })
+    for (const share of [left, right]) expect(area(share)).toBeCloseTo(4 * (4 - HALF) - K, 2)
+  })
+
+  it('floors that cross: each share holds the middle, the four fills go half to each', () => {
+    const R = 0.5
+    const { out } = drawn(floor(rect(0, 2, 8, 4), { roundness: R }), floor(rect(3, 0, 5, 6), { roundness: R }))
+    for (const share of out) expect(isSimplePolygon(share)).toBe(true)
+    // The plus: 24, its 8 outer corners rounded away, its 4 inner ones filled; the 2 × 2 middle is in both shares.
+    expect(out[0].length + out[1].length).toBeGreaterThan(40)
+    expect(area(out[0]) + area(out[1])).toBeCloseTo(24 - 8 * K * R * R + 4 * K * R * R + 4, 3)
+  })
+
+  it('a floor dragged clear of its group rounds alone; dragged back, it fuses again', () => {
+    const { doc } = drawn(floor(rect(0, 0, 4, 4), { roundness: 1 }), floor(rect(4, 0, 8, 4), { roundness: 1 }))
+    const moving = Object.values(doc.floors)[1]
+    expect(area(drawnOutline(doc, { ...moving, nodes: rect(6, 0, 10, 4) }))).toBeCloseTo(16 - 4 * K, 2)
+    expect(area(drawnOutline(doc, { ...moving, nodes: rect(4, 0, 8, 4) }))).toBeCloseTo(16 - 2 * K, 2)
+  })
+})

@@ -144,3 +144,51 @@ describe('rule 19 in roundCorners: square corners, and what must stay covered', 
     expect(area(out)).toBeGreaterThan(0.5 * area(ring))
   })
 })
+
+// v46 phase C review: what the first cut got wrong.
+describe('roundCorners: an arc as long as its run, and walls it must leave whole', () => {
+  const K = 1 - Math.PI / 4
+  const turned = (ring: Vec2[], angle: number): Vec2[] =>
+    ring.map(({ x, z }) => ({ x: x * Math.cos(angle) - z * Math.sin(angle), z: x * Math.sin(angle) + z * Math.cos(angle) }))
+
+  it('a corner whose arc takes its whole run beside a square corner is a quarter circle, not a chamfer, at any turn', () => {
+    // A 3 × 1.2 balcony against a wall along z = 0: those two corners square, the free two round by 1.2 (their short run).
+    for (const angle of [0, 0.4, 0.9, 1.3]) {
+      const ring = turned(rect(0, 0, 3, 1.2), angle)
+      const wall = [ring[0], ring[1]]
+      const out = roundCorners(ring, 1.5, { square: (p) => wall.some((w) => Math.hypot(p.x - w.x, p.z - w.z) < 1e-9) })
+      expect(out.length).toBeGreaterThan(20)
+      expect(area(out)).toBeCloseTo(3.6 - 2 * K * 1.44, 2)
+    }
+  })
+
+  it('a free corner on a long thin outline rounds by its short run whatever the radius asked', () => {
+    const ring = turned(rect(0, 0, 4, 1), 0.7)
+    const keep = ring.slice(0, 3)
+    const out = roundCorners(ring, 3, { square: (p) => keep.some((w) => Math.hypot(p.x - w.x, p.z - w.z) < 1e-9) })
+    expect(area(out)).toBeCloseTo(4 - K, 2)
+  })
+
+  it('a wall band crossing the corner with no point in the piece is still left covered', () => {
+    const square = rect(0, 0, 4, 4)
+    const band = [
+      { x: 3, z: -0.2 },
+      { x: 4.2, z: 1 },
+      { x: 4.2, z: 1.2 },
+      { x: 2.8, z: -0.2 },
+    ]
+    const corner = { x: 4, z: 0 }
+    for (const R of [1, 1.5, 2, 3]) {
+      const out = roundCorners(square, R, { square: (p) => Math.hypot(p.x - corner.x, p.z - corner.z) > 1e-9, inside: [band] })
+      // The band's middle line, wherever it lies under the square, stays under the outline.
+      for (let s = 0.2; s <= 0.8; s += 0.05) expect(pointInPolygon({ x: 2.9 + 1.3 * s, z: -0.2 + 1.3 * s }, out)).toBe(true)
+    }
+  })
+
+  it('a corner over a wall (the wall round the corner itself) stays square', () => {
+    const square = rect(0, 0, 4, 4)
+    const out = roundCorners(square, 1, { inside: [rect(3.9, -0.1, 4.1, 0.1)] })
+    expect(out).toContainEqual({ x: 4, z: 0 })
+    expect(area(out)).toBeCloseTo(16 - 3 * K, 2)
+  })
+})

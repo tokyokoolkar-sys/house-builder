@@ -24,6 +24,24 @@ export interface RoundOptions {
    * a corner that turns the way the outline winds rounds only as far as none of them is left outside
    */
   inside?: readonly (readonly Vec2[])[]
+  /** v46 phase D: the ring is a hole, its solid outside it: a corner rounds floor away where it turns against the ring's winding */
+  solidOutside?: boolean
+  /** v46 phase D: the other rings of the same shape (its other pieces and holes): an arc may neither cut one off nor run into it */
+  others?: readonly (readonly Vec2[])[]
+}
+
+/** One corner as rounded (roundCornersDetail). */
+export interface RoundedArc {
+  /** the corner's index in the ring given */
+  index: number
+  /** the corner point */
+  at: Vec2
+  /** the ring's own path round the corner, from where the arc starts to where it ends (the corner among it) */
+  path: Vec2[]
+  /** the arc, from the start of `path` to its end */
+  arc: Vec2[]
+  /** true when the arc adds floor (a corner turning against the solid side), false when it rounds floor away */
+  adds: boolean
 }
 
 const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, z: a.z - b.z })
@@ -58,8 +76,9 @@ function walk(c: readonly Vec2[], i: number, s: number, way: 1 | -1): Walked | n
   for (let guard = 0; guard < n; guard++) {
     const j = (k + way + n) % n
     const seg = len(sub(c[j], c[k]))
-    if (left <= seg) {
-      const f = seg > 0 ? left / seg : 0
+    // A run's length summed one way can come out a rounding error longer than walked here: that end is still this segment's.
+    if (left <= seg + 1e-9) {
+      const f = seg > 0 ? Math.min(1, left / seg) : 0
       const p = { x: c[k].x + (c[j].x - c[k].x) * f, z: c[k].z + (c[j].z - c[k].z) * f }
       return { p, d: unit(way > 0 ? sub(c[j], c[k]) : sub(c[k], c[j])) }
     }
@@ -104,27 +123,52 @@ function fillet(corner: Vec2, A: Walked, B: Walked, t: number): Vec2[] {
   return [...head, ...arc, ...tail]
 }
 
-/** True when no point of `rings` falls in the piece between the ring's own path A..B round the corner and the fillet. */
-function leavesCovered(path: readonly Vec2[], arc: readonly Vec2[], rings: readonly (readonly Vec2[])[]): boolean {
+/** An edge of a ring the arcs must leave whole. */
+type Edge = readonly [Vec2, Vec2]
+
+/** The rings' edges that come within `reach` of p: all a corner's arcs can meet. */
+function edgesNear(rings: readonly (readonly Vec2[])[], p: Vec2, reach: number): Edge[] {
+  const out: Edge[] = []
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]
+      const b = ring[(i + 1) % ring.length]
+      if (Math.max(a.x, b.x) < p.x - reach || Math.min(a.x, b.x) > p.x + reach || Math.max(a.z, b.z) < p.z - reach || Math.min(a.z, b.z) > p.z + reach) continue
+      out.push([a, b])
+    }
+  }
+  return out
+}
+
+/**
+ * True when the piece between the ring's own path A..B round the corner and the fillet holds nothing of what must stay:
+ * no point of `edges` in it (or on the path there but not on the arc), no edge running into it across the arc or the
+ * path, and no ring of `solids` holding a point of the path (the corner among them) inside it.
+ */
+function leavesCovered(path: readonly Vec2[], arc: readonly Vec2[], edges: readonly Edge[], solids: readonly (readonly Vec2[])[]): boolean {
   const cap = [...path, ...arc.slice(1, -1).reverse()]
   const xs = cap.map((p) => p.x)
   const zs = cap.map((p) => p.z)
   const [x0, x1, z0, z1] = [Math.min(...xs) - 1e-7, Math.max(...xs) + 1e-7, Math.min(...zs) - 1e-7, Math.max(...zs) + 1e-7]
   const onPath = (p: Vec2) => path.some((a, i) => i < path.length - 1 && offSegment(p, a, path[i + 1]) <= 1e-7)
   const onArc = (p: Vec2) => arc.some((a, i) => i < arc.length - 1 && offSegment(p, a, arc[i + 1]) <= 1e-7)
-  for (const ring of rings) {
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i]
-      const q = ring[(i + 1) % ring.length]
-      if (Math.max(p.x, q.x) < x0 || Math.min(p.x, q.x) > x1 || Math.max(p.z, q.z) < z0 || Math.min(p.z, q.z) > z1) continue
-      // A point in the piece cut off, or on the ring's own path there but not on the arc that now bounds it.
-      if (p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1 && !onArc(p) && (pointInPolygon(p, cap) || onPath(p))) return false
-      // An edge crossing the arc runs into the piece.
-      for (let k = 0; k < arc.length - 1; k++) if (properlyCross(p, q, arc[k], arc[k + 1])) return false
-    }
+  const cutOff = (p: Vec2) => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1 && !onArc(p) && (pointInPolygon(p, cap) || onPath(p))
+  for (const [p, q] of edges) {
+    if (Math.max(p.x, q.x) < x0 || Math.min(p.x, q.x) > x1 || Math.max(p.z, q.z) < z0 || Math.min(p.z, q.z) > z1) continue
+    // A point in the piece cut off, or on the ring's own path there but not on the arc that now bounds it.
+    if (cutOff(p) || cutOff(q)) return false
+    // An edge crossing the arc or the path runs into the piece.
+    for (let k = 0; k < arc.length - 1; k++) if (properlyCross(p, q, arc[k], arc[k + 1])) return false
+    for (let k = 0; k < path.length - 1; k++) if (properlyCross(p, q, path[k], path[k + 1])) return false
   }
+  // A ring round the corner itself (no point of it in the piece, none of its edges across it) is cut all the same.
+  const inner = path.slice(1, -1)
+  for (const ring of solids) if (inner.some((p) => pointInPolygon(p, ring) && offEdges(p, ring) > 1e-7)) return false
   return true
 }
+
+/** distance from p to the ring's edges */
+const offEdges = (p: Vec2, ring: readonly Vec2[]) => ring.reduce((best, a, i) => Math.min(best, offSegment(p, a, ring[(i + 1) % ring.length])), Infinity)
 
 /** distance from p to the segment a-b */
 function offSegment(p: Vec2, a: Vec2, b: Vec2): number {
@@ -172,12 +216,22 @@ function pathRound(c: readonly Vec2[], i: number, A: Vec2, B: Vec2, t: number, c
  * ring. Nothing to round (no corner, no radius, every corner square): the very ring given back.
  */
 export function roundCorners<R extends readonly Vec2[]>(ring: R, radius: number | ((index: number) => number), options: RoundOptions = {}): R | Vec2[] {
-  if (ring.length < 3) return ring
+  return roundCornersDetail(ring, radius, options).ring
+}
+
+/** roundCorners, and each corner it rounded, with its arc: the ring given back (and no arcs) when nothing rounds. */
+export function roundCornersDetail<R extends readonly Vec2[]>(
+  ring: R,
+  radius: number | ((index: number) => number),
+  options: RoundOptions = {},
+): { ring: R | Vec2[]; arcs: RoundedArc[] } {
+  const none = { ring, arcs: [] }
+  if (ring.length < 3) return none
   const radiusAt = typeof radius === 'number' ? () => radius : radius
-  if (typeof radius === 'number' && !(radius > 0)) return ring
+  if (typeof radius === 'number' && !(radius > 0)) return none
   const c = cleaned(ring)
   const n = c.length
-  if (n < 3) return ring
+  if (n < 3) return none
   // The index each cleaned point had in the ring, for radius(i).
   const source: number[] = []
   for (let i = 0, k = 0; i < ring.length && k < n; i++) if (ring[i] === c[k]) source[k++] = i
@@ -185,17 +239,19 @@ export function roundCorners<R extends readonly Vec2[]>(ring: R, radius: number 
   const cum = [0]
   for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + len(sub(c[i % n], c[i - 1])))
   const perimeter = cum[n]
-  if (!(perimeter > 0)) return ring
+  if (!(perimeter > 0)) return none
+  // A corner that turns the way the ring winds rounds the solid away; on a hole, the other way.
+  const away = (turn: number) => turn * winding > 0 !== !!options.solidOutside
 
   const corners: { i: number; turn: number; convex: boolean }[] = []
   for (let i = 0; i < n; i++) {
     const din = unit(sub(c[i], c[(i - 1 + n) % n]))
     const dout = unit(sub(c[(i + 1) % n], c[i]))
     const turn = Math.atan2(cross(din, dout), dot(din, dout))
-    if (Math.abs(turn) >= CORNER_TURN - 1e-9) corners.push({ i, turn: Math.abs(turn), convex: turn * winding > 0 })
+    if (Math.abs(turn) >= CORNER_TURN - 1e-9) corners.push({ i, turn: Math.abs(turn), convex: away(turn) })
   }
   const m = corners.length
-  if (!m) return ring
+  if (!m) return none
   const ahead = (from: number, to: number) => {
     const d = cum[to] - cum[from]
     return d <= 0 ? d + perimeter : d
@@ -210,23 +266,33 @@ export function roundCorners<R extends readonly Vec2[]>(ring: R, radius: number 
     const B = walk(c, k.i, t, 1)
     return A && B ? { A, B, arc: fillet(c[k.i], A, B, t) } : null
   }
-  /** what every other part of the ring is, to the arc at corner a: it may neither cut it off nor run into it */
-  const othersOf = (a: number, t: number): Vec2[][] => {
+  /**
+   * The ring's own edges within `reach` of corner a, each with how far along the ring its nearer end is from the
+   * corner: to the arc at t, every edge whose ends are both further along than t is another part of the ring, which the
+   * arc may neither cut off nor run into.
+   */
+  const ownEdges = (a: number, reach: number): { edge: Edge; d: number }[] => {
     const k = corners[a]
-    const out: Vec2[] = []
-    for (let g = 1; g < n; g++) {
-      const j = (k.i + g) % n
-      if (Math.min(ahead(k.i, j), ahead(j, k.i)) > t + 1e-9) out.push(c[j])
+    const out: { edge: Edge; d: number }[] = []
+    const from = (j: number) => Math.min(ahead(k.i, j), ahead(j, k.i))
+    const p = c[k.i]
+    for (let j = 0; j < n; j++) {
+      const q = (j + 1) % n
+      if (j === k.i || q === k.i) continue
+      const [e0, e1] = [c[j], c[q]]
+      if (Math.max(e0.x, e1.x) < p.x - reach || Math.min(e0.x, e1.x) > p.x + reach || Math.max(e0.z, e1.z) < p.z - reach || Math.min(e0.z, e1.z) > p.z + reach) continue
+      out.push({ edge: [e0, e1], d: Math.min(from(j), from(q)) })
     }
-    return out.length >= 2 ? [out] : []
+    return out
   }
-  const fits = (a: number, t: number): boolean => {
+  /** corner a's arc at t leaves whole the ring's other parts (`own`), the edges it can meet of `solid`, and `solids` */
+  const fits = (a: number, t: number, own: readonly { edge: Edge; d: number }[], solid: readonly Edge[], solids: readonly (readonly Vec2[])[]): boolean => {
     const k = corners[a]
     const built = arcAt(a, t)
     if (!built) return false
     const path = pathRound(c, k.i, built.A.p, built.B.p, t, cum, perimeter)
-    const rings = [...othersOf(a, t).map(openPath), ...(k.convex ? (options.inside ?? []) : [])]
-    return leavesCovered(path, built.arc, rings)
+    const edges = [...own.filter((o) => o.d > t + 1e-9).map((o) => o.edge), ...solid]
+    return leavesCovered(path, built.arc, edges, solids)
   }
 
   const want = corners.map((k, a) => {
@@ -234,13 +300,20 @@ export function roundCorners<R extends readonly Vec2[]>(ring: R, radius: number 
     if (!(r > 0) || k.turn > MAX_TURN || options.square?.(c[k.i])) return 0
     let t = Math.min(r * Math.tan(k.turn / 2), runFwd[a], runBack[a])
     if (t < NO_ARC) return 0
-    if (fits(a, t)) return t
+    // Every arc of this corner up to t lies within 2t of it (fillet's tangent lines meet within 2t): only what is near.
+    const reach = 2 * t + 1e-6
+    // The shape's other rings may be neither crossed nor cut off; the rings to keep covered not even round the corner.
+    const cover = k.convex ? (options.inside ?? []) : []
+    const own = ownEdges(a, reach)
+    const solid = edgesNear([...(options.others ?? []), ...cover], c[k.i], reach)
+    const near = cover.filter((ring) => edgesNear([ring], c[k.i], reach).length || pointInPolygon(c[k.i], ring))
+    if (fits(a, t, own, solid, near)) return t
     // Rule 19 (and the ring itself): the largest arc that fits, found by halving.
     let lo = 0
     let hi = t
     for (let h = 0; h < HALVINGS; h++) {
       const mid = (lo + hi) / 2
-      if (fits(a, mid)) lo = mid
+      if (fits(a, mid, own, solid, near)) lo = mid
       else hi = mid
     }
     t = lo
@@ -258,7 +331,7 @@ export function roundCorners<R extends readonly Vec2[]>(ring: R, radius: number 
   const live = corners
     .map((k, a) => ({ k, t: take[a], built: take[a] >= NO_ARC ? arcAt(a, take[a]) : null }))
     .filter((f): f is { k: (typeof corners)[number]; t: number; built: NonNullable<ReturnType<typeof arcAt>> } => !!f.built)
-  if (!live.length) return ring
+  if (!live.length) return none
 
   const out: Vec2[] = []
   for (let f = 0; f < live.length; f++) {
@@ -276,8 +349,14 @@ export function roundCorners<R extends readonly Vec2[]>(ring: R, radius: number 
   }
   const result = cleaned(out) as Vec2[]
   // An arc that, after all, runs the outline into itself: the outline as it was.
-  return result.length >= 3 && (isSimplePolygon(result) || !isSimplePolygon(c)) ? result : ring
+  if (!(result.length >= 3 && (isSimplePolygon(result) || !isSimplePolygon(c)))) return none
+  const arcs = live.map(({ k, t, built }) => ({
+    index: source[k.i] ?? k.i,
+    at: c[k.i],
+    path: pathRound(c, k.i, built.A.p, built.B.p, t, cum, perimeter),
+    arc: built.arc,
+    adds: !k.convex,
+  }))
+  return { ring: result, arcs }
 }
 
-/** an open path as segments for leavesCovered: its points, closed back on itself only by a zero-length edge */
-const openPath = (points: readonly Vec2[]): Vec2[] => [...points, ...points.slice(0, -1).reverse()]

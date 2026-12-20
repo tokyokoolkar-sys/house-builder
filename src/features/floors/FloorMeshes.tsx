@@ -215,8 +215,11 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const top = platformTop(floor.height)
   // Every mesh is built from the flush outline: edges on a wall's line reach its face (SPEC v11 rule 2).
   // v42 (SPEC v42 rule F2): upstairs, edges over the walls below reach their far face.
-  // v46 (SPEC v46 rules 18-20): with Smooth blend on, its corners rounded.
-  const flushed = useFlushedOutline(floor.levelId, nodes, curved, floor.height, curved ? straightEdges(shape) : undefined, floor.id, floor)
+  // v46 (SPEC v46 rules 18-22): with Smooth blend on, rounded: alone, or its share of the floors it fuses with, read
+  // with a drag's points while one is in progress.
+  // Read only when the outline's key changes (the stored floor itself while nothing is dragged, so its group is remembered).
+  const live = shape === floor ? floor : { ...floor, nodes: shape.nodes, bulges: shape.bulges, smooth: shape.smooth }
+  const flushed = useFlushedOutline(floor.levelId, nodes, curved, floor.height, curved ? straightEdges(shape) : undefined, floor.id, live)
   // A flat floor covering no room sits a hair under the room floor, with no lip (SPEC v11 rule 3).
   const sheetTop = floor.height === 0 ? drawnFloorTop(rooms, nodes) : top
   const geometry = useFloorGeometry(flushed, sheetTop)

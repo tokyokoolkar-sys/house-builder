@@ -63,13 +63,19 @@ function offRing(p: Vec2, ring: readonly Vec2[]): number {
 
 /**
  * A floor's drawn outline with its corners rounded (SPEC v46 rules 18, 19): a corner within ON_WALL of a wall on its
- * level (as built, joins included) stays square; a floor reaching over the walls below (not a platform) rounds each
- * corner only as far as those walls stay covered. Smooth blend off or Roundness 0: the very outline (rule 20).
+ * level (as built, joins included), or of a floor in `besides` (rule 21: the floors it does not fuse with), stays
+ * square; a floor reaching over the walls below (not a platform) rounds each corner only as far as those walls stay
+ * covered. Smooth blend off or Roundness 0: the very outline (rule 20).
  */
-export function roundFloor<R extends readonly Vec2[]>(doc: HouseDoc, floor: Pick<FloorShape, 'levelId'> & { height?: number } & Blend, outline: R): R | Vec2[] {
+export function roundFloor<R extends readonly Vec2[]>(
+  doc: HouseDoc,
+  floor: Pick<FloorShape, 'levelId'> & { height?: number } & Blend,
+  outline: R,
+  besides: readonly (readonly Vec2[])[] = [],
+): R | Vec2[] {
   const radius = roundnessOf(floor)
   if (!(radius > 0) || outline.length < 3) return outline
-  const own = near(joinedFootprints(wallsOnLevel(doc, floor.levelId)), outline, ON_WALL)
+  const own = near([...joinedFootprints(wallsOnLevel(doc, floor.levelId)), ...besides], outline, ON_WALL)
   const below = (floor.height ?? 0) > 0 ? [] : near(joinedFootprints(restingWalls(doc, floor.levelId)), outline, 0)
   return roundCorners(outline, radius, { square: own.length ? (p) => own.some((ring) => offRing(p, ring) <= ON_WALL) : undefined, inside: below })
 }
@@ -83,9 +89,17 @@ export const roundsSlab = (roof: { style?: RoofShape['style'] } & Blend): boolea
  */
 export function roofCover(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'style'> & Blend): Vec2[][] {
   if (!roundsSlab(roof)) return []
-  const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId).map(columnRing)
-  return [...joinedFootprints(wallsOnLevel(doc, roof.levelId)), ...columns]
+  let levels = covers.get(doc)
+  if (!levels) covers.set(doc, (levels = new Map()))
+  let cover = levels.get(roof.levelId)
+  if (!cover) {
+    const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId).map(columnRing)
+    levels.set(roof.levelId, (cover = [...joinedFootprints(wallsOnLevel(doc, roof.levelId)), ...columns]))
+  }
+  return cover
 }
+/** per house, each level's cover (roofCover): every rounding flat roof asks on every change (a house is never changed in place once asked) */
+const covers = new WeakMap<HouseDoc, Map<string, Vec2[][]>>()
 
 /**
  * A flat roof's slab outline with its corners rounded (SPEC v46 rules 18, 19): each corner only as far as everything
