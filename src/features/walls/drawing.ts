@@ -6,6 +6,7 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import type { Segment } from './graph'
+import { bowUnder, bulgeUnder } from './bend'
 import { formatMetres } from './label'
 import { cornerAlong, pointAlong, shortenToLot, type TypedSize } from '../sizes/typedSize'
 import { samePoint } from './planar'
@@ -280,6 +281,16 @@ export function ghostLabel(kind: DrawKind, start: Vec2, end: Vec2, turn = 0): st
  */
 export function smoothCatch(wall: Wall, doc: HouseDoc, raw: number, radius: number, snapOn: boolean): number | null {
   return snapOn ? snapBend(raw, wallSmoothBends(doc, wall), radius) : null
+}
+
+/**
+ * The bend a bend handle's drag asks for with the pointer over `point` (SPEC v11 rule 7): a smooth bend within `radius`
+ * of the pointer, else the bend on the 25 cm steps. v44: read against the pointer itself, not its step, so a smooth bend
+ * off the steps can be caught zoomed in, where `radius` is smaller than the distance to its nearest step.
+ */
+export function bendUnder(wall: Wall, doc: HouseDoc, point: Vec2, radius: number, snapOn: boolean): { bulge: number; smooth: boolean } {
+  const smooth = smoothCatch(wall, doc, bowUnder(wall, point), radius, snapOn)
+  return smooth === null ? { bulge: bulgeUnder(wall, point), smooth: false } : { bulge: smooth, smooth: true }
 }
 
 /** Within this many metres of a smooth bend, a wall already is it (the tolerance smoothWall uses). */

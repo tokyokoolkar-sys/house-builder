@@ -11,10 +11,10 @@ import type { Id, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
-import { bendLabel, bulgeUnder } from './bend'
+import { bendLabel } from './bend'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
-import { smoothCatch } from './drawing'
+import { bendUnder } from './drawing'
 import { bendWall } from './graph'
 import { LOCKED, lockedWallChanged } from '../../core/lockFlags'
 import type { HouseDoc } from '../../core/types'
@@ -189,16 +189,11 @@ export function BendHandle({ wall }: { wall: Wall }) {
     // A ray that misses the plane keeps the last bulge.
     level.constant = -top
     if (!event.ray.intersectPlane(level, hit)) return
-    const raw = bulgeUnder(wall, { x: hit.x, z: hit.z })
-    // A smooth bend in reach takes the drag, with the marker on the handle's new place (SPEC v11 rule 7).
-    const smooth = smoothCatch(wall, useHouse.getState().doc, raw, eventSnapRadius(event, middle, top), objectSnapAllowed(event.nativeEvent))
-    if (smooth === null) {
-      clearSnapMark()
-      held.bulge = raw
-    } else {
-      useSnapMark.getState().show({ at: wallMidpoint({ ...wall, bulge: smooth }), mark: 'mid', y: top })
-      held.bulge = smooth
-    }
+    // A smooth bend in reach of the pointer takes the drag, with the marker on the handle's new place (SPEC v11 rule 7).
+    const under = bendUnder(wall, useHouse.getState().doc, { x: hit.x, z: hit.z }, eventSnapRadius(event, middle, top), objectSnapAllowed(event.nativeEvent))
+    if (under.smooth) useSnapMark.getState().show({ at: wallMidpoint({ ...wall, bulge: under.bulge }), mark: 'mid', y: top })
+    else clearSnapMark()
+    held.bulge = under.bulge
     setBulge(held.bulge)
   }
 

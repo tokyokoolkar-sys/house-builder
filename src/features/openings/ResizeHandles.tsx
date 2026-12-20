@@ -2,7 +2,7 @@
 import { useIsUnhandled } from '../../core/visibility'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Group, Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
+import { Group, Mesh, Plane, Vector3, type Camera, type Intersection, type Ray, type Raycaster } from 'three'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -11,8 +11,9 @@ import { useUI } from '../../core/ui'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { bendsWithWall, openingPlacement } from '../walls'
+import { cutHeight } from '../walls/cutStore'
 import { placedOf, resizeOpening } from './edit'
-import { alongRunAt, alongRunOnSurface, runOf } from './alongRun'
+import { alongRunAt, alongRunNearRay, alongRunOnSurface, runOf } from './alongRun'
 import { sizedAlong } from './cornerSnap'
 import { isStraightRun, runLine } from './runLine'
 import { isDragging } from './drag'
@@ -154,6 +155,22 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     setHeld(edge)
   }
 
+  /** A side's metres along a turning run under the pointer, or null where the plane through the handle reads it. */
+  const turningRunAt = (ray: Ray, camera: Camera): number | null => {
+    const committed = placedOf(opening).spec
+    const height = base + centreHeight(committed)
+    const band = [base - 0.5, base + committed.sill + committed.height + 0.5] as const
+    const met = alongRunOnSurface(run, ray, () => band)
+    if (met) return met.curved || met.facing >= GRAZING ? met.s : null
+    // Off the walls: what hides the run is each wall as drawn, from its bottom to its top or its cut.
+    const doc = useHouse.getState().doc
+    const drawn = (one: Wall) => {
+      const bottom = levelBase(doc, one.levelId) + bottomOf(one)
+      return [bottom, bottom + cutHeight(one.id)] as const
+    }
+    return alongRunNearRay(run, ray, height, (camera as { isOrthographicCamera?: boolean }).isOrthographicCamera === true, drawn)
+  }
+
   const move = (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation()
     const held = session.current
@@ -163,10 +180,10 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     held.dragging ||= Math.hypot(event.clientX - held.from.x, event.clientY - held.from.y) > clickSlop()
     if (!held.dragging) return
     const alongWall = held.edge === 'start' || held.edge === 'end'
-    // v44 (SPEC v44 E2): along a run that turns, a side is read where the pointer meets the walls themselves, about the
-    // opening's height; where it meets none (from above, or off the walls), on the plane as before.
-    const committed = placedOf(opening).spec
-    const onSurface = alongWall && run.length && !isStraightRun(run) ? alongRunOnSurface(run, event.ray, base - 0.5, base + committed.sill + committed.height + 0.5) : null
+    // v44 (SPEC v44 E2): along a run that turns, a side is read where the pointer meets the walls' faces, and off the
+    // walls (past an end, above them) at the run's point in sight nearest the pointer on screen; over a straight wall seen
+    // nearly edge-on, on the plane as on a straight run.
+    const onSurface = alongWall && run.length && !isStraightRun(run) ? turningRunAt(event.ray, event.camera) : null
     // A ray that misses the plane, or runs along it, keeps the last size.
     if (onSurface === null && Math.abs(event.ray.direction.dot(held.plane.normal)) < EDGE_ON) return
     if (onSurface === null && !event.ray.intersectPlane(held.plane, hit)) return
