@@ -2063,3 +2063,68 @@ The New sun's shadow box fits our house alone (v21), so the neighbours cast no s
 36. **E4 Where it falls.** All the parts' shadows are joined into one shape, so overlaps darken once, and cut off our lot (a neighbour's shadow stops at our lot's edge: a known miss). The part at the lot's level (grass, sidewalks, kerb tops, driveways) is the shape less the carriageways; the carriageways take the same shape moved 0.15 m / tan(elevation) away from the sun, cut to them. Kerb faces take none.
 37. **E5 How dark.** A see-through black over the ground. Its opacity takes away the share of light our house's real shadow takes from the lawn at that sun height (measured on screen: about 13% at 17 degrees, 21% at 35 degrees, 20% at 56 degrees), rising with the sun to its full (opacity 0.2) at 30 degrees and fading out with it at dusk; drawn, it takes 12% at 17 degrees, 20% at 35 and 21% at 50 (measured, the same pixels with and without it). Where it meets our house's real shadow outside our lot it darkens twice (a known miss).
 38. **E6 The mesh.** One mesh, drawn 1 cm over its surfaces and pulled forward past the driveways, and first of the see-through things (render order -1, so the house's glass, which writes no depth either, always blends over it); it writes no depth, casts and takes no shadow, is never picked and is not traced by Bounced light. It is built again only when the street or the sun changes, never on an edit of the house. (Found on the way: every commit clones the doc, so the street, keyed by the context object, was rebuilt on every edit, against v23 S1; it is now keyed by the context's values, and a test holds every street mesh's geometry across an edit.) Its shapes are joined and cut with every plan point on a grid: a sun lined up with the walls made polygon-clipping throw (the review: one sun in eight along the axes), which would have stopped the scene drawing. On the 0.01 mm grid a sweep of 67,200 real suns still failed twice (a union of many hulls, a winter morning); a failure now tries the same shapes on 0.1 mm, 1 mm, then 1 cm. Should all four throw, that sun draws no shadows. A triangle's facing is judged on the float32 points it is drawn with, and triangles with no area are dropped. One build takes about 6 ms (13 ms at worst over a year of real suns on a 24 x 24 lot, 20 ms on a long through lot), paid on each step of the hour slider.
+
+## v46: Smooth blend, Roundness and the curve tools (the user's answers, 2026-12-20; DECISIONS "v46 round 1" to "v46 round 3", "v46 before the intent record")
+
+Why: the user's grey path floors drawn by hand to meet other floors with no hard edges; asked for with it: how round the corners are, adding points, more freedom curving. Built in five phases, each tested, reviewed and merged on its own (push only with the user's yes): A the curve model and save, B the edit tools, C Roundness on one part, D Smooth blend across floors, E the readers.
+
+Words: a point is **Smooth** (the curves either side of it flow into each other) or **Sharp** (today's point). An edge's **drawn curve** is its stored bulge between two Sharp points, else worked out from its points (rule 5). The **resolved outline** is the stored points plus the joints rule 5 adds, every edge one arc. **Smooth blend** is a part's switch; **Roundness** its value: how round its corners are drawn. A **blend group** is the floors that fuse (rule 21).
+
+### Data and save (phase A)
+
+1. **Types.** `FloorShape` and `RoofShape` gain `smooth?: boolean[]` (one per point, true = Smooth; absent = every point Sharp; written only while one is Smooth), `smoothBlend?: true` (absent = off) and `roundness?: number` (metres, 0..`ROUNDNESS_MAX` = 3; absent = `ROUNDNESS_DEFAULT` = 0.5). Voids get none of them (round 3 Q2).
+2. **Save v28.** Versions 1-27 load unchanged: every point Sharp, Smooth blend off. From v28 a `smooth` list that is not one boolean per point is dropped (the points load Sharp); `roundness` is pulled into 0..3; `smoothBlend` other than true is dropped. A pitched roof keeps all three (rule 7). A v28 save round-trips them.
+3. **Travels with its points.** Every edit that adds, removes, reorders or copies points keeps `smooth` per point, as `nodes` are kept: adding a point (rule 15), deleting one (its flag goes with it; the field goes when no point is Smooth), a mirror (per point, not per edge: `smooth[j]` follows `nodes[j]`), copy, paste, repeat, saved parts, the room roof's added middle point (Sharp). `smoothBlend` and `roundness` travel with the part.
+
+### Curves through Smooth points (phase A)
+
+4. **Heading.** At a Smooth point the curve heads from the point before towards the point after (round 3 Q4): the unit vector from the previous point to the next; where those coincide, the chord of the edge leaving it.
+5. **Each edge's drawn curve.** Edge i runs from point i to point i + 1.
+   - Both ends Sharp: its stored bulge, as today.
+   - One end Smooth: the one arc through both ends with that end's heading, held to a half circle.
+   - Both ends Smooth: two arcs meeting at a joint (the biarc with equal tangent lengths), each with its end's heading, each held to a half circle; where one arc already has both headings the joint is its middle and the two arcs are one circle.
+   An edge with a Smooth end keeps its stored bulge, unused; it is used again once both ends are Sharp.
+6. **One resolver.** `resolveSmooth(nodes, bulges, smooth)` gives the resolved outline (`nodes`, `bulges`, and per drawn edge the stored edge it belongs to, per drawn point the stored point it is or none for a joint). With no Smooth point it returns the same arrays, untouched. Every array kept per stored edge (a roof's overhangs, an edge's supports, straight edges) is spread over the drawn edges through that map (a joint's two arcs take their stored edge's value), and every array per stored point (a flat roof's walled corners) through the point map (a joint takes none). Whatever decides or caches on stored bulges reads Smooth points too: `isCurvedFloor` is true for a floor with a Smooth point; a floor's box is grown by its drawn curves' bounds, not its largest stored bend; every key a floor's drawn outline is cached by (`besideKey`, the mesh hook's key) holds `smooth`, `smoothBlend` and `roundness`, and in phase D the whole blend group. Every reader of a floor's or a flat roof's shape reads the resolved outline: its outline (`floorOutline`), its validity, its flush and drawn outlines, the flat roof's slab outline and drawn edge, parapets, railings, walking, Plan, the fit check, snapping, picking and the lot clamp. The edit handles read the stored points (a handle per stored point; joints have none).
+7. **Pitched roofs** draw with their stored bulges and Sharp points, as today; they keep `smooth`, `smoothBlend` and `roundness` unused, and get them back when the style is flat again. Their card says "Smooth points and Roundness: flat roofs only".
+8. **Curved floors.** A floor with a Smooth point is a curved floor as v19 and v42 have it: its curves do not flush to its own level's walls; its straight edges (both ends Sharp, bulge 0) take free wall ends' faces (v42 F2b).
+9. **Valid.** An outline whose resolved curve crosses itself is refused, as today ("A floor can't cross itself"; a roof's own message), for every edit, Smooth and Sharp switches included.
+
+### The edit tools (phase B)
+
+10. **Smooth or Sharp.** In edit mode (Tab), a double-click on a point's handle of a floor or a flat roof switches that point between Smooth and Sharp: one undo step, "Smooth point" or "Sharp point". On a pitched roof: refused, "Flat roofs only". On a finger: a double tap. Voids: nothing changes.
+11. **The ring.** A Smooth point's handle wears a ring round it, in the handle's colour.
+12. **All at once.** The floor card and the flat roof card get "All points smooth" and "All points sharp" (one undo step each; refused like rule 9).
+13. **Bend handles** show only on edges between two Sharp points.
+14. **Bend steps** (round 2 Q7). Dragging a floor's or a roof's bend handle moves in 5 cm steps, 1 cm with Shift held (voids and walls keep 0.25 m: not asked); within half a step of the chord the edge is straight; the half circle stays the limit; the snap to the smooth bend (Object snap, off with Ctrl) and a wall's matching curve (roofs) are kept.
+15. **The +.** In edit mode, with a floor or a roof selected, a small + follows the pointer along its drawn edge while the pointer is within `EDGE_REACH` (0.3 m) of it, not within `NODE_REACH` of a point and not on a bend handle; a click adds a point there, as the double-click on an edge does today (which stays). The new point is Smooth when the edge has a Smooth end (the curve then kept near the new point only), else Sharp, the arc split on its own circle (`subBulge`).
+15b. **Arrows** (my call). The pull and side arrows on an edge with a Smooth end move its two points as today; its drawn curve is worked out again from them.
+16. **Draw smooth.** The Floor tool and the Roof tool get a "Smooth" choice (the Roof tool's only while its style is flat; else shown off with "Flat roofs only"). With it on, every clicked point is Smooth and the preview draws the resolved curve; the outline closes on its first point as now. The choice is kept for the session.
+
+### Roundness on one part (phase C)
+
+17. **The card.** The floor card and the flat roof card get "Smooth blend" (a switch) and, while it is on, "Roundness" (0 to 3 m, steps of 5 cm). New parts start off. Room floors (made from walls) have neither.
+18. **Rounding.** A part with Smooth blend on and Roundness above 0 is drawn from its drawn outline (a floor's after the flush, the walls below and the floors beside it; a flat roof's slab outline after its overhangs) with its corners rounded: a corner is a point where the outline turns 12° or more (`CORNER_TURN`; arcs are sampled in steps of at most 3°, so their samples never count); each corner gets one circular arc of the Roundness; where two corners' arcs would overlap along the run between them, the run is shared in proportion to what each wants, so a corner too tight takes the largest arc that fits (round 2 Q4). Arcs are sampled at most 3° a step. A shape is never bridged to another or thinned away: only corners change.
+19. **Square where it touches.** A floor's corner within `ON_WALL` (1 cm) of a wall's footprint on its level stays square. A flat roof's corner, and an upper floor's corner that reaches over the walls below (v42 F2, `restingWalls`), round only as far as every point of those walls near that corner stays inside the rounded outline (where the outline is flush with the walls' outer corner, square).
+20. **Unchanged when off.** Smooth blend off, or Roundness 0, draws exactly today's outline. Voids cut a rounded floor as drawn; holes keep their corners.
+
+### Smooth blend across floors (phase D)
+
+21. **Blend group.** Floors on one level, drawn (not hidden), Smooth blend on, at the same height (within 1 mm; a platform at another height keeps its step), whose drawn outlines touch or overlap, chained: they fuse. A floor with Smooth blend off never joins; a blended floor's corner that touches it stays square, as at a wall.
+22. **The fused shape.** The group's union is rounded by rule 18; at each corner the radius is the larger Roundness of the floors its two runs lie on. Each floor draws its own share: the rounded union cut to its own region, plus, at a corner where two floors meet, the fill split down the corner's middle, each half drawn by the floor whose edge it runs along, in that floor's own paint (round 2 Q3, as v43 Q1). Where floors overlap, each draws as today. Separate floors stay separate.
+23. **Readers.** Walking, Plan, the fit check and the slab under each floor read its share.
+
+### The readers (phase E)
+
+24. **Railings.** A railing along a floor's edge follows its drawn curve and rounding; "Railing on free edges" lays its runs on them (round 3 Q1).
+25. **Snapping and picking.** Object snap takes the drawn (rounded) outline's edges and the stored points (round 3 Q7). The edge hover, the + and the double-click to add a point read the resolved curve.
+26. **Dragging** (round 3 Q6). While a point, an edge or a whole part is dragged, the rounding and the fused shape follow live; once working them out for the dragged part's group takes over `BLEND_LIVE_MS` (5 ms) in one frame, the group draws its resolved outlines without rounding for the rest of that drag (latched, so it never flickers), and rounds when let go.
+
+### Unchanged (golden)
+
+27. With no Smooth point and Smooth blend off everywhere, every floor's and roof's outlines, drawn outlines and meshes are exactly main's (golden tests taken from main `b50ea4b` before any change). Old saves load unchanged.
+
+### Not in v46
+
+Rounding pitched roofs; a roundness handle per corner; voids with Roundness or Smooth points; free curve handles; a column flaring into a floor; the follow pairs (v48); textures that never show a repeat (v47).
+
+Right when: the user's grey path drawn as floors with Smooth blend on reads as one fluid shape with no hard corners; separate floors stay apart and a thin path keeps its shape at any Roundness; a double-click makes a point Smooth and the curve flows through it; Draw smooth draws a flowing outline; working out a blend group takes under 2 ms and dragging holds 20 FPS on the test houses; golden tests hold; all checks pass.
