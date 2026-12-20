@@ -988,4 +988,4 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - Q5 Draw smooth: a Smooth choice in the Floor tool and, for flat roofs, the Roof tool; every clicked point is Smooth; the outline closes on its first point as now; a pitched roof refuses smooth points ("Flat roofs only").
 - Q6 Dragging: the rounding and the smooth curves follow live while the house holds 20 FPS; else the part draws sharp while dragged and rounds when let go (v43 Q8's rule).
 - Q7 Drawing, Plan, walking and the fit check use the rounded outline; snapping takes the rounded outline and the stored points.
-- Added by the user: facades too. Put back as round 4 once what facades draw today is looked up.
+- Added by the user: facades too. I first read it as the curve tools on facade parts (prism outlines, box edges, screens, pattern curves) and drew that; the user corrected it: "I mean the facade follow the wall or floor or roof shape", so facades join the follow pairs (v47). The curve-tools reading is withdrawn, not parked.
