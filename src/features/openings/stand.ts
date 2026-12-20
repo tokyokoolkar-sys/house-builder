@@ -175,10 +175,13 @@ export function brokenText(after: HouseDoc, { opening, problem }: { opening: Ope
  */
 export function keepOpenings(before: HouseDoc, doc: HouseDoc): void {
   for (const opening of Object.values(doc.openings)) {
-    // Kept as it is while its own wall is left and still carries some of it.
-    if (Object.hasOwn(doc.walls, opening.wallId) && standingOf(doc, opening).carriers.some((c) => c.wall.id === opening.wallId)) continue
     const was = before.openings[opening.id]
-    const left = was ? standingOf(before, was).carriers.filter((c) => Object.hasOwn(doc.walls, c.wall.id)) : []
+    const carried = was ? standingOf(before, was).carriers : []
+    // Only an opening this edit took a wall from: one it left alone stays as it is, red or not.
+    if (Object.hasOwn(doc.walls, opening.wallId) && carried.every((c) => Object.hasOwn(doc.walls, c.wall.id))) continue
+    // Kept as it is while its own wall is left and still carries some of it.
+    if (Object.hasOwn(doc.walls, opening.wallId) && carried.some((c) => c.wall.id === opening.wallId)) continue
+    const left = carried.filter((c) => Object.hasOwn(doc.walls, c.wall.id))
     if (left.length === 0) {
       delete doc.openings[opening.id]
       continue

@@ -96,14 +96,18 @@ const sameRun = (p: readonly Segment[], q: readonly Segment[]) =>
   p.length === q.length && p.every((seg, i) => seg.wall === q[i].wall && seg.from === q[i].from && seg.to === q[i].to && seg.reversed === q[i].reversed)
 
 /**
- * The line of an opening's own storey's run, and whether it is straight; its own wall's when it has no run. The same
- * object while its run's walls are the same, so a drag elsewhere draws nothing of it again.
+ * The line of the walls of its own storey an opening's span lies on, and whether it is straight; its own wall's when it
+ * lies on that alone (or on none). The same object while those walls are the same, so a drag elsewhere draws nothing of
+ * it again.
  */
 export function openingLine(doc: HouseDoc, opening: Opening): DrawnLine | null {
   const wall = doc.walls[opening.wallId]
   if (!wall) return null
-  const [run] = standingOf(doc, opening).runs
-  if (!run?.length) return { line: wallLine(wall), straight: !arcOf(wall) }
+  const standing = standingOf(doc, opening)
+  // Only the walls under the span: the run is read 10 cm past it, and a curve just past a window's end is not its line.
+  const under = new Set(standing.carriers.filter((c) => c.storey === 0).map((c) => c.wall.id))
+  const run = (standing.runs[0] ?? []).filter((seg) => under.has(seg.wall.id))
+  if (!run.length || (run.length === 1 && run[0].wall === wall)) return { line: wallLine(wall), straight: !arcOf(wall) }
   const onWall = runLines.get(wall) ?? new Map<Id, { run: readonly Segment[]; drawn: DrawnLine }>()
   runLines.set(wall, onWall)
   const known = onWall.get(opening.id)

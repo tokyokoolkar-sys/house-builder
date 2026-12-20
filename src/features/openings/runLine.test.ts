@@ -57,6 +57,18 @@ describe('the line of a run', () => {
     expect(openingLine(doc, doc.openings.o)).toBe(openingLine({ ...doc, openings: { ...doc.openings } }, doc.openings.o))
   })
 
+  it('is its own straight wall\'s line for a window ending within the margin of a curve it does not reach', () => {
+    const doc = emptyDoc()
+    doc.walls.s = wall('s', { x: -3, z: 0 }, { x: 0, z: 0 })
+    doc.walls.c = wall('c', { x: 0, z: 0 }, { x: 0, z: -4 }, { bulge: -2 })
+    // From 1.05 to 2.95 m along s: 5 cm short of the joint, which the run is read past.
+    doc.openings.o = glass('o', 's', 2, 1.9)
+    expect(runOf(doc, 'o').map((seg) => seg.wall.id)).toEqual(['s', 'c'])
+    const drawn = openingLine(doc, doc.openings.o)!
+    expect(drawn.line).toBe(wallLine(doc.walls.s))
+    expect(drawn.straight).toBe(true)
+  })
+
   it('follows a curve the run carries on into, sampled at the curve\'s own stations', () => {
     const doc = emptyDoc()
     doc.walls.s = wall('s', { x: -3, z: 0 }, { x: 0, z: 0 })

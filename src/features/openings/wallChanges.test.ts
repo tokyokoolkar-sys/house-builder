@@ -53,6 +53,18 @@ describe('deleting a wall under part of an opening', () => {
     expect(standingProblem(house(), house().openings.o)).toBe(NO_WALL)
   })
 
+  it('leaves alone an opening red past its wall when an unrelated wall goes', () => {
+    // w2 turns off at the joint, so the window wholly past w1's end has no wall under it at all.
+    const doc = across()
+    doc.walls.w2 = { ...doc.walls.w2, b: { x: 4, z: 4 } }
+    doc.openings.o = { ...doc.openings.o, offset: 5.5, width: 1 }
+    wall(doc, 'x', { x: 10, z: 0 }, { x: 12, z: 0 })
+    expect(standingOf(doc, doc.openings.o).carriers).toEqual([])
+    useHouse.getState().load(doc)
+    useHouse.getState().deleteWall('x')
+    expect(house().openings.o).toMatchObject({ wallId: 'w1', offset: 5.5 })
+  })
+
   it('deletes an opening with its wall, as before, when it stood on that wall alone', () => {
     const doc = across()
     opening(doc, 'p', 'w2', 3)
