@@ -73,5 +73,4 @@
 - v44 (E3): the ghost of a window about to join at a corner is drawn with square ends; the mitre shows once it is placed.
 - v44 (P2): a window through a floor, cut off at the wall top while the level above is not drawn, shows a frame head there; under a cutaway or in Plan it hides whole, leaving its slot through the wall top.
 - v44 (D4): on a curved wall, the floor edge behind a window through the floor shows small teeth: the floor stops 2 mm inside the sub-arc piece under the window, sampled at its own chords, which do not meet the wall's. The piece would need the wall's own stations.
-- v44 (open question to the user): a window across a T joint, the stem stopping behind the glass. v44 refuses a run through a joint where a third wall meets (round 2, Q6).
 - v44 (E2): copying part of a run takes each window with its anchor wall: pasted without the walls it runs on to it stands red until moved or sized onto walls. Furniture reads a door's passage on its anchor's line, so a door across a bend in a curved run is checked a little off.
