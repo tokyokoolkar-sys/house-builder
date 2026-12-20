@@ -38,6 +38,10 @@ interface PullArrowsProps {
   label: string
   /** The outline a release asks for, with the one the pull began on: one commit, which the owner makes (and refuses if the shape has changed since). */
   onCommit: (began: readonly Vec2[], nodes: Vec2[], bulges: number[]) => void
+  /** v46 (SPEC v46 rule 26): the outline as pulled on every move, null when the pull ends; the owner may draw it itself */
+  onPull?: (pulled: { nodes: Vec2[]; bulges: number[] } | null) => void
+  /** false: the owner draws the pulled outline itself (a floor with Smooth blend, rounded), so no ghost */
+  ghost?: boolean
 }
 
 /** `pullOutline`, with a curved edge's curve held to the lot too (v19), not just the pulled edge's ends. */
@@ -61,7 +65,7 @@ function drawnRing(nodes: Vec2[], bulges: number[], smooth?: readonly boolean[])
 }
 
 /** Mount it keyed by the shape, so a pull never carries over to another one. */
-export function PullArrows({ nodes, bulges, smooth, y, label, onCommit }: PullArrowsProps) {
+export function PullArrows({ nodes, bulges, smooth, y, label, onCommit, onPull, ghost = true }: PullArrowsProps) {
   // The outline as pulled while an arrow is held, and the one it was pulled from: the shape may change under
   // the pointer, but the preview and the release both go by the outline the pull began on.
   const [pulled, setPulled] = useState<{ nodes: Vec2[]; bulges: number[] } | null>(null)
@@ -73,7 +77,7 @@ export function PullArrows({ nodes, bulges, smooth, y, label, onCommit }: PullAr
 
   return (
     <>
-      {pulled ? <Ghost nodes={drawnRing(pulled.nodes, pulled.bulges, smooth)} y={y} /> : null}
+      {pulled && ghost ? <Ghost nodes={drawnRing(pulled.nodes, pulled.bulges, smooth)} y={y} /> : null}
       {shown.nodes.map((_, i) => {
         // On an arc's middle, which shares the chord's normal (pullEdge `outwardNormal`).
         const edge = edgeOf(shown.nodes, shown.bulges, i)
@@ -95,11 +99,13 @@ export function PullArrows({ nodes, bulges, smooth, y, label, onCommit }: PullAr
               const result = pulledOutline(began.current, i, distance, lot, smooth)
               if (typeof result === 'string') return result
               setPulled(result)
+              onPull?.(result)
             }}
             onEnd={(distance) => {
               const from = began.current
               began.current = null
               setPulled(null)
+              onPull?.(null)
               if (distance === null || !from) return
               const result = pulledOutline(from, i, distance, lot, smooth)
               if (typeof result !== 'string') onCommit(from.nodes, result.nodes, result.bulges)

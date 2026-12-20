@@ -207,9 +207,11 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const editing = useEditing()
   const { drag, handlersFor } = useNodeDrag(floor, selecting && editing)
   const { bend, handlersFor: bendHandlersFor } = useEdgeBend(floor, selecting && editing)
+  // v46 (SPEC v46 rule 26): a blended floor's arrow pull (FloorSideArrows), which the floor draws itself, rounded.
+  const pulled = useBlendDrag((s) => (s.pulling && s.live?.id === floor.id ? s.live : null))
   // v19: what is drawn is the outline with its curves (floorOutline): the nodes themselves while every edge is straight.
   // v46: a drag moves points, never their Smooth or Sharp, so the curves through Smooth points follow it.
-  const shape = drag ? { nodes: drag.nodes, bulges: drag.bulges, smooth: floor.smooth } : bend ? bend.floor : floor
+  const shape = drag ? { nodes: drag.nodes, bulges: drag.bulges, smooth: floor.smooth } : bend ? bend.floor : (pulled ?? floor)
   const points = shape.nodes
   const nodes = floorOutline(shape)
   const curved = isCurvedFloor(shape)
@@ -222,12 +224,14 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // The stored floor itself while nothing is dragged, so its group is remembered; one object per drag move, so the floors
   // it fuses with read the same house (rule 26).
   const live = useMemo(
-    () => (drag ? { ...floor, nodes: drag.nodes, bulges: drag.bulges } : bend ? { ...floor, nodes: bend.floor.nodes, bulges: bend.floor.bulges, smooth: bend.floor.smooth } : floor),
-    [floor, drag, bend],
+    () => (drag ? { ...floor, nodes: drag.nodes, bulges: drag.bulges } : bend ? { ...floor, nodes: bend.floor.nodes, bulges: bend.floor.bulges, smooth: bend.floor.smooth } : (pulled ?? floor)),
+    [floor, drag, bend, pulled],
   )
   // Rule 26: a blended floor being dragged shows its live shape to the floors it fuses with; let go, the latch lifts.
+  // A pull is shown and let go by its arrows.
   useEffect(() => {
-    const { live: shown, show } = useBlendDrag.getState()
+    const { live: shown, pulling, show } = useBlendDrag.getState()
+    if (pulling && shown?.id === floor.id) return
     if (live !== floor && floor.smoothBlend) show(live)
     else if (shown?.id === floor.id) {
       show(null)
@@ -247,7 +251,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const sheetTop = floor.height === 0 ? drawnFloorTop(rooms, nodes) : top
   const geometry = useFloorGeometry(flushed, sheetTop)
   // v42 (SPEC v42 rules F3, F4): less what the level's slabs or a later floor at this height draw instead.
-  const preview = drag || bend ? shape : undefined
+  const preview = drag || bend || pulled ? shape : undefined
   const cuts = useFloorCuts(floor, preview)
   const cutTop = useHoledTop(flushed, cuts, sheetTop, geometry)
   const slabHoles = useMemo(() => [...holes, ...cuts], [holes, cuts])
@@ -290,8 +294,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
           {patchOn.length ? <SlabMesh outline={flushed} holes={patchBody} top={0} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
         </>
       )}
-      {drag || bend ? (
-        <mesh geometry={geometry} material={previewMaterial(drag ? !drag.valid : bend?.refused !== null)} position-y={PREVIEW_LIFT} raycast={noRaycast} />
+      {drag || bend || pulled ? (
+        <mesh geometry={geometry} material={previewMaterial(drag ? !drag.valid : bend ? bend.refused !== null : false)} position-y={PREVIEW_LIFT} raycast={noRaycast} />
       ) : null}
       {/* v19 (SPEC rule 5): a sunken water floor holds water 5 cm under its rim; drawn only, never picked or walked. */}
       {waterLevel(floor, sheetTop) !== null ? <WaterSurface outline={flushed} floor={floor} bottom={sheetTop} /> : null}

@@ -10,12 +10,15 @@ export type LiveFloor = FloorShape & { nodes: Vec2[] }
 interface BlendDragState {
   /** the floor being dragged with Smooth blend on, as it is this moment; null while none is */
   live: LiveFloor | null
-  show: (live: LiveFloor | null) => void
+  /** true while `live` is an arrow pull's (FloorSideArrows), which the floor itself draws; a point or bend drag's is the floor's own */
+  pulling: boolean
+  show: (live: LiveFloor | null, pulling?: boolean) => void
 }
 
 export const useBlendDrag = create<BlendDragState>()((set) => ({
   live: null,
-  show: (live) => set({ live }),
+  pulling: false,
+  show: (live, pulling = false) => set({ live, pulling: !!live && pulling }),
 }))
 
 /** the house as it would be with each live shape put in: one per drag move, so every floor of a group reads the same */

@@ -237,6 +237,10 @@ export function quarterTurns(angle: number): number | null {
 
 const mod = (n: number, m: number) => ((n % m) + m) % m
 
+/** A floor (or void) placed: its points moved, turned or mirrored, its bends and Smooth points kept with them. */
+export const placeFloor = <T extends { nodes: Vec2[]; bulges?: number[] }>(floor: T, placement: Placement): T =>
+  placeOutline(floor, placement, floor.bulges ? ['bulges' as keyof T] : [])
+
 /**
  * A node outline after a mirror keeps its winding (railing sides, platform faces, roof edges
  * depend on it): the nodes are read in reverse, starting so that edge 0 is still edge 0.
@@ -527,7 +531,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   }
   const problem =
     // v19: a floor's bulges, when it has any, follow its edges as a roof's do.
-    add('floors', (f) => placeOutline(f, placement, f.bulges ? ['bulges'] : [])) ??
+    add('floors', (f) => placeFloor(f, placement)) ??
     // v39: a void's too.
     add('voids', (v) => placeOutline(v, placement, v.bulges ? ['bulges'] : [])) ??
     add('roofs', (r) => withDormerIds(placeRoof(r, placement), options.freshIds === true)) ??

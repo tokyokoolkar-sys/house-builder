@@ -15,6 +15,7 @@ import { house, rect } from '../voids/testDocs'
 import { isMesh, mountScene, worldBox, type Rig, type World } from '../walls/testRig'
 import { FloorArrows } from './FloorArrows'
 import { FloorSideArrows } from './FloorSideArrows'
+import { useBlendDrag } from './blendDrag'
 import { previewMaterial } from './materials'
 
 vi.mock('@react-three/drei', () => ({
@@ -48,9 +49,11 @@ interface Setup {
   selected?: Selection[]
   /** also mount the height arrow */
   withHeight?: boolean
+  /** v46: Smooth blend and Roundness */
+  blend?: Pick<FloorShape, 'smoothBlend' | 'roundness'>
 }
 
-async function open({ nodes = NODES, bulges, height = 0, levelId = GROUND_LEVEL_ID, active = levelId, tool = 'select', editing = false, selected, withHeight = false }: Setup = {}) {
+async function open({ nodes = NODES, bulges, height = 0, levelId = GROUND_LEVEL_ID, active = levelId, tool = 'select', editing = false, selected, withHeight = false, blend }: Setup = {}) {
   const doc = house()
   const floor: FloorShape = {
     id: 'f',
@@ -60,6 +63,7 @@ async function open({ nodes = NODES, bulges, height = 0, levelId = GROUND_LEVEL_
     finish: { kind: 'oak', color: '#be9060' },
     height,
     sideFinish: { kind: 'plaster', color: 'chalk' },
+    ...blend,
   }
   doc.floors.f = floor
   doc.floors.g = { ...floor, id: 'g', nodes: rect(5, 5, 7, 7) }
@@ -343,5 +347,51 @@ describe('pulling a side arrow', () => {
     await pull('side:0', [])
     await pull('side:0', [[0, 0, -3], [0, 0, 0]])
     expect(history()).toEqual([])
+  })
+})
+
+// v46 (SPEC v46 rule 26): a floor with Smooth blend is drawn by itself, rounded, while it is pulled.
+describe('pulling a floor with Smooth blend', () => {
+  /** Presses side:1 and moves it 1 m out, held; returns the release. */
+  async function hold() {
+    const from = arrowCentre(rig, 'side:1')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0] + 3, from[1], from[2]], 1)
+    await rig.send('Move', [from[0] + 1, from[1], from[2]], 1)
+    await act(async () => {})
+    return async () => {
+      await rig.send('Up', [from[0] + 1, from[1], from[2]])
+      window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
+      await act(async () => {})
+    }
+  }
+
+  it('shows the pulled floor to the floors it fuses with while held, with no ghost of its own, and lets go on release', async () => {
+    await open({ blend: { smoothBlend: true, roundness: 0.5 } })
+    const release = await hold()
+    const { live, pulling } = useBlendDrag.getState()
+    expect(pulling).toBe(true)
+    expect(live?.id).toBe('f')
+    expect(Math.max(...live!.nodes.map((p) => p.x))).toBeGreaterThan(2.5)
+    expect(ghosts()).toHaveLength(0)
+    await release()
+    expect(useBlendDrag.getState().live).toBeNull()
+    expect(history().at(-1)).toBe('Resize floor')
+  })
+
+  it('lets go when the arrows go away mid-pull', async () => {
+    await open({ blend: { smoothBlend: true, roundness: 0.5 } })
+    await hold()
+    expect(useBlendDrag.getState().live?.id).toBe('f')
+    await act(async () => useUI.getState().setSelected([]))
+    expect(useBlendDrag.getState().live).toBeNull()
+  })
+
+  it('with Smooth blend off, shows nothing and keeps its ghost, as before', async () => {
+    await open()
+    const release = await hold()
+    expect(useBlendDrag.getState().live).toBeNull()
+    expect(ghosts()).toHaveLength(1)
+    await release()
   })
 })
