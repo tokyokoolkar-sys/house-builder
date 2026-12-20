@@ -907,3 +907,29 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - **A scripted-drag artifact, not a bug:** pressing a side handle once also started a move of the window, which then took over. Pointer capture stubbed out in the script left a capture from an earlier press, and R3F ignores a stopPropagation from an object not among the captured ones. With captures cleared, and with the real mouse, a side handle never starts a move.
 - **The head and sill arrows from another level:** they showed only on the active level's openings, while the side handles show on any shown level, so with the upper level active a ground-floor window could be selected and widened but not raised. Now they are on any shown level (none on a level above the active one, which is not drawn). With the real mouse and the upper level active: a ground window raised 1.2 → 2.0 m, the upper window on the tall wall's sill lowered 4.2 → 3.8 m, the window through the floor raised 3.4 → 3.65 m. A window on an upper-level wall still stops at its own floor when its sill is pulled down: a window belongs to the level its bottom stands on (v44 rule 3).
 - **T joints stay refused** (the user, 2026-12-20: "you get it right should refuse"): no window runs across a joint where a third wall meets.
+
+## v45 street and neighbour houses: round 1 (the user: "Yes to all, and you know what take brutalist out of the list", 2026-12-20)
+- The request: a more detailed street, better road and sidewalk textures, "both height", neighbour houses only where a road is close, and a procedural module for better house shapes in several styles (modern, mid-century, brutalist, etc.), seen before it is built.
+- Seen first: a throwaway preview of a first-pass generator (`house-builder/proto-houses/`, untracked; three r128 from a CDN, its own lighting), six styles in a grid of seeds and a mixed street. Brutalist was then dropped: five styles stay.
+- Q1 "Both height" is both: the carriageway sits 15 cm below the sidewalk on a kerb, the lot stays level with the sidewalk (the house does not move); the road and sidewalk textures carry normal maps.
+- Q2 Each street from its middle out: 6 m asphalt (two 3 m lanes, no centre line), a 15 cm kerb, a 1.2 m grass strip with a tree about every 9-10 m, a 1.85 m paved sidewalk (Indonesia's minimum), then the lots; lights about every 25 m; a driveway with a dropped kerb to every neighbour. The reserve grows from 8 m to about 12.4 m. Sources: `RESEARCH-STREET-HOUSES.md` (several figures from search snippets, marked there).
+- Q3 Poly Haven CC0 maps bundled in the app (about 2 MB), loaded only when a street shows, never fetched from Poly Haven; drawn in New whatever Photo textures says; Classic keeps flat colours. The user picks among rendered candidates (round 2).
+- Q4 Neighbour lots only along streets: both sides of each street (across, and beside our lot on our side), each house facing its street with its own driveway; ground with no road frontage stays open grass; at a corner the lot across the junction faces one street.
+- Q5 Styles: Modern, Mid-century, Nordic barn, Tropical modern, Japanese minimal (Brutalist dropped by the user).
+- Q6 Each lot draws its style from the street seed; two side by side never share a roof family; a "Street style" choice in the Site card: Mixed (default) or one style.
+- Q7 Colour by default; a Clay switch in the Site card brings back the one-colour model look.
+- Q8 The preview's detail (volumes, roofs with overhangs, framed glass, doors, carports, louvres, chimneys, screens), flat colours, no interiors, one merged mesh per material.
+- Q9 Old saves load with new neighbours (the generator changes); each lot has its own sub-seed so tuning one style later does not reshuffle the street.
+- Q10 Walk mode stays inside the lot.
+- Q11 Built here by me in phases with tests; a reviewer agent on the large diffs; no outside agents.
+
+## v45 round 2 (the user: "asphalt 2, but for side walk i like plain concrete more, the rest yes", 2026-12-20)
+- Candidates rendered on a street patch under a low sun (`house-builder/proto-houses/street-tex.html`, picture `street-textures.jpg`).
+- Q12 Asphalt: `asphalt_04` (set 2, weathered; set 1's cracks visibly repeat every 3 m). Sidewalk: plain concrete `concrete_floor_01` (the user's choice over interlocking pavers). Kerb: painted black and white bands over `concrete_floor_01`. Driveways: plain concrete.
+- Q13 Our lot's frontage: kerb and sidewalk unbroken, no driveway drawn for it.
+- Q14 Corners: kerbs round a 6 m radius, sidewalks wrap, plain asphalt junction, no markings.
+- Q15 Neighbour gardens: a low boundary (hedge, fence or low wall by style) on each lot's sides and back, front open; up to two garden trees.
+- Q16 Trees are the app's own Tree and Small tree models.
+- Q17 Street lights: pole and head only, no light at night.
+- Q18 No cars.
+- Raised by the user, for later: textures repeating visibly across the app (the asphalt cracks). Recorded in END-LIST.
