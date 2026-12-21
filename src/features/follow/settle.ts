@@ -100,13 +100,17 @@ function restyledFor(kind: PartKind, part: FollowedPart, made: object): Followed
 
 /**
  * A roof part reshaped as a roof's own edit leaves it (roofs/edit commitRoof): its dormers that no longer have a face to
- * stand on gone (SPEC v17 rule 12), on the faces of the walls under it as drawn. Without the edit's toast: the settle
- * runs inside the store's commit, which says nothing of its own.
+ * stand on gone (SPEC v17 rule 12), on the faces of the walls under it as drawn; how many, for the commit's toast (v49).
  */
-const asRoofEdit = (draft: HouseDoc, roof: RoofShape): RoofShape => withFittingDormers(roof, roofFacesOf(draft, roof)).roof
+const asRoofEdit = (draft: HouseDoc, roof: RoofShape) => withFittingDormers(roof, roofFacesOf(draft, roof))
+
+/** What a settle did besides the parts: the dormers it took off roofs that follow, as a roof edit takes them (v49). */
+export interface Settled {
+  removedDormers: number
+}
 
 /** One follower's parts made as its source has them: reused in order, new ones like the first, the rest removed. */
-function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds): boolean {
+function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds, settled: Settled): boolean {
   const made: Made = derive(draft, follower, ends)
   const kind = PAIRS[follower.pair].makes
   const records = partRecords(draft, kind)
@@ -116,8 +120,10 @@ function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds): boolean
     const old = had[i]
     const id = old?.id ?? crypto.randomUUID()
     const template = restyledFor(kind, old ?? had[0] ?? seedPart(kind, id, follower.id, shape.levelId), shape)
-    const next = kind === 'roof' ? asRoofEdit(draft, shaped(kind, template, shape, id, follower.id) as RoofShape) : shaped(kind, template, shape, id, follower.id)
+    const fitted = kind === 'roof' ? asRoofEdit(draft, shaped(kind, template, shape, id, follower.id) as RoofShape) : null
+    const next = fitted ? fitted.roof : shaped(kind, template, shape, id, follower.id)
     if (old && same(old, next)) return
+    settled.removedDormers += fitted?.removed ?? 0
     const top = kind === 'roof' && old ? roofTopOnLevel(draft, old as RoofShape) : undefined
     records[id] = next
     // As a roof's own edit carries them (roofs/edit commitRoof, SPEC v20 rule 2): its parapets go with its top.
@@ -201,8 +207,9 @@ function repointWalls(before: HouseDoc, draft: HouseDoc): void {
  * holds is dropped (a source gone: its parts stay as they are). A house with no followers, before or after, is left
  * untouched.
  */
-export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): void {
-  if (!draft.followers && !before?.followers) return
+export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): Settled {
+  const settled: Settled = { removedDormers: 0 }
+  if (!draft.followers && !before?.followers) return settled
   if (before && draft.followers) repointWalls(before, draft)
   if (before?.followers && draft.followers) {
     for (const follower of Object.values(before.followers)) {
@@ -216,10 +223,11 @@ export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): void 
   const ends: WallEnds = new Map()
   for (const follower of chainOrder(draft)) {
     if (before) shareEdits(before, draft, follower)
-    if (!settleOne(draft, follower, ends)) continue
+    if (!settleOne(draft, follower, ends, settled)) continue
     // Fresh records, so a reading kept by house and collection (floors/roundness.ts, blend.ts) is not read again for
     // the next follower down the chain.
     const field = partField(PAIRS[follower.pair].makes)
     Object.assign(draft, { [field]: { ...draft[field] } })
   }
+  return settled
 }

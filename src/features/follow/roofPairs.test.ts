@@ -345,3 +345,13 @@ function nearestOn(screens: readonly Railing[], p: Vec2): number {
   }
   return best
 }
+
+describe('no post inside a wall crossing a free edge (v49 round 1 Q4)', () => {
+  it('stands a post each side of a garden wall crossing under the roof\'s edge', () => {
+    const doc = roofed()
+    doc.walls.x = wall('x', [2, -2, 2, 1])
+    const made = posts(following(doc, 'roof-columns'))
+    expect(made.every((c) => c.at.z > 1.1 || c.at.z < -2.1 || Math.abs(c.at.x - 2) >= 0.175 - 1e-6)).toBe(true)
+    expect(made.filter((c) => c.at.z === -0.15).map((c) => c.at.x)).toEqual(expect.arrayContaining([1.825, 2.175]))
+  })
+})

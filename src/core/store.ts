@@ -19,6 +19,7 @@ import { settleWraps } from '../features/facade/wrap/settle'
 import { followEdges } from '../features/railings/railingFollow'
 import { dropStaleFollowers } from '../features/follow/links'
 import { settleFollowers } from '../features/follow/settle'
+import { removedDormersMessage } from '../features/roofs/dormers'
 import { followActiveLevel, keepActiveLevel } from './levels'
 
 interface HistoryEntry {
@@ -101,7 +102,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     mutate(draft)
     // v48 (SPEC v48 rule 2): followers worked out again from their sources, before linked railings, so a railing on a
     // follower follows its new shape; all in the same undo step.
-    settleFollowers(doc, draft)
+    const settled = settleFollowers(doc, draft)
     // v42 (SPEC v42 R6): railings linked to an edge follow it (or let go of it) in the same undo step.
     followEdges(doc, draft)
     // v38 (SPEC v38 rules 16, 17 and 19): a wrap's faces edited together and re-formed, in the same undo step.
@@ -123,6 +124,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     if (JSON.stringify(draft) === JSON.stringify(doc)) return
     const entry = { label, doc: structuredClone(doc) }
     set({ doc: draft, ...stacks([...past, entry].slice(-HISTORY_LIMIT), []) })
+    // v49 (round 1 Q4): a roof that follows, reshaped so a dormer no longer fits, says so as a roof's own edit does.
+    if (settled.removedDormers) useUI.getState().toast(removedDormersMessage(settled.removedDormers))
   },
 
   undo: () => {

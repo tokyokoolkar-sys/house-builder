@@ -19,7 +19,7 @@ import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, Ve
 import { storedBulges } from '../floors/floorOutline'
 import { hasScreenLength } from '../railings/screen/screenFace'
 import { isStraightRectangle } from '../roofs/outline'
-import { closedLine, freeLines, shortened, type FreeLine } from './freeEdges'
+import { clearOfCrossings, closedLine, freeLines, shortened, type FreeLine } from './freeEdges'
 import { eaveSupports } from '../roofs/roofEdges'
 import { drawnStyle, reachFromOutline, styleFits } from '../roofs/roofGeometry'
 import { drawnRoof } from '../roofs/smoothPoints'
@@ -29,6 +29,7 @@ import { partsOf, sourceOf } from './links'
 import { floorAlone, insetOutline, offsetPath, outlineArea, roundedAlong, tidyOutline, type Outline } from './path'
 import { band, linePoints, passesCentre, rowAlong, splitLoop, tidyPoint } from './shapes'
 import { trimmedLine } from './trim'
+import { clearOfWalls, withoutOverlap } from './clearOfWalls'
 import { faceDistances, joinedEdges, runLine, runTop, wallRun, type WallEnds } from './wallRun'
 
 /** A floor's fields a pair decides. */
@@ -142,16 +143,24 @@ function outLines(faces: Faces, by: number): Outline[] | null {
   return halves.every((half) => half !== null) ? (halves as Outline[]) : null
 }
 
-/** Bands `width` out from the face (a loop's two halves), tidied; null when one does not fit. */
-function bands(faces: Faces, width: number): Outline[] | null {
-  const made = outLines(faces, 0)?.map((line) => band(line, width, faces.side))
-  return !made || made.some((outline) => outline === null) ? null : (made as Outline[]).map(tidyOutline)
+/**
+ * Bands `width` out from the face (a loop's two halves), tidied, each less the walls of the level standing at least
+ * `top` high (0: every wall; v49: the piece along the face); null when one does not fit or nothing is left.
+ */
+function bands(doc: HouseDoc, levelId: Id, faces: Faces, width: number, top = 0): Outline[] | null {
+  const lines = outLines(faces, 0)
+  const made = lines?.map((line) => band(line, width, faces.side))
+  if (!lines || !made || made.some((outline) => outline === null)) return null
+  // Cut as made, tidied after: a wall end on the band's side line stays on it (tidied first, it could fall a hair inside
+  // and clip as a hole).
+  const left = withoutOverlap((made as Outline[]).flatMap((outline, i) => clearOfWalls(doc, levelId, outline, lines[i], top).map(tidyOutline)))
+  return left.length ? left : null
 }
 
 /** Round 1 Q8: a strip Width out from the face, its whole length, on the floor of the wall's level, its ends square. */
 function wallStrip(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-floor' }>, wall: Wall, ends: WallEnds): Derived {
   const faces = wallFaces(doc, follower, wall, ends)
-  const strips = faces && bands(faces, follower.width)
+  const strips = faces && bands(doc, wall.levelId, faces, follower.width)
   if (!strips) return { kind: 'floor', parts: [], reason: DOES_NOT_FIT }
   return { kind: 'floor', parts: strips.map(({ nodes, bulges }) => ({ levelId: wall.levelId, nodes, bulges: storedBulges(bulges), height: 0 })) }
 }
@@ -162,7 +171,7 @@ function wallStrip(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-floo
  */
 function wallCanopy(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-roof' }>, wall: Wall, ends: WallEnds): Derived {
   const faces = wallFaces(doc, follower, wall, ends)
-  const canopies = faces && bands(faces, follower.depth)
+  const canopies = faces && bands(doc, wall.levelId, faces, follower.depth, faces.top)
   if (!faces || !canopies) return { kind: 'roof', parts: [], reason: DOES_NOT_FIT }
   const shed = follower.style === 'shed' && canopies.length === 1 && faces.pieces === 1 && isStraightRectangle(canopies[0].nodes, canopies[0].bulges)
   // A shed leans on the wall: its slope's underside meets the wall top at its high edge (pitched.ts shedPieces: the
@@ -259,6 +268,13 @@ function postsFor(doc: HouseDoc, floor: FloorShape): Pick<ColumnMade, 'levelId' 
   return { ...stand, height: Math.round(Math.min(COLUMN_HEIGHT_MAX, stand.height) * 1e6) / 1e6 }
 }
 
+/**
+ * Rule 18's row along a free line, in its stretches clear of the walls crossing it (v49 round 1 Q4: no post inside a
+ * wall that crosses a free edge; a post at each side of it as at a line's end).
+ */
+const postRow = (walls: readonly Wall[], width: number, spacing: number) => (line: Outline, closed: boolean) =>
+  clearOfCrossings(line, closed, walls, width / 2).flatMap((piece) => rowAlong(piece.line, piece.closed, spacing))
+
 /** Round 1 Q11: posts Set in from the floor's free edges, at every corner and end, at most Spacing apart (rule 18). */
 function floorColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-columns' }>, floor: FloorShape): Derived {
   const stand = postsFor(doc, floor)
@@ -269,14 +285,15 @@ function floorColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-
   // An end post stands clear of the wall its free line meets: half its own width and half a wall back along the line.
   const width = (partsOf(doc, follower)[0] as Column | undefined)?.width ?? COLUMN_WIDTH_DEFAULT
   const clear = width / 2 + WALL_THICKNESS / 2
+  const row = postRow(wallsOnLevel(doc, stand.levelId), width, follower.spacing)
   const points = lines.flatMap(({ line, closed }) => {
     if (closed) {
       const loop = offsetPath(line, true, into)
-      return loop ? rowAlong(loop, true, follower.spacing) : []
+      return loop ? row(loop, true) : []
     }
     const pushed = pushedOpen(line, into)
-    const clearOfWalls = pushed && shortened(pushed, clear)
-    return clearOfWalls ? rowAlong(clearOfWalls, false, follower.spacing) : []
+    const trimmed = pushed && shortened(pushed, clear)
+    return trimmed ? row(trimmed, false) : []
   })
   const tidy = points.map(tidyPoint)
   const unique = tidy.filter((p, i) => tidy.findIndex((q) => q.x === p.x && q.z === p.z) === i)
@@ -437,9 +454,10 @@ function roofColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'roof-co
   const own = partsOf(doc, follower)[0] as Column | undefined
   const width = own?.width ?? COLUMN_WIDTH_DEFAULT
   const clear = width / 2 + WALL_THICKNESS / 2
+  const row = postRow(wallsOnLevel(doc, roof.levelId), width, follower.spacing)
   const points = lines.flatMap(({ pushed, closed }) => {
     const line = pushed && (closed ? pushed : shortened(pushed, clear))
-    return line ? rowAlong(line, closed, follower.spacing) : []
+    return line ? row(line, closed) : []
   })
   const tidy = points.map(tidyPoint)
   const unique = tidy.filter((p, i) => tidy.findIndex((q) => q.x === p.x && q.z === p.z) === i)
