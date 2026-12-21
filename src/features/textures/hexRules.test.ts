@@ -39,6 +39,12 @@ describe('hexDefault (SPEC v47 rule 3)', () => {
     (id) => expect(hexDefault(entry(id))).toEqual({ on: true, turns: false }),
   )
 
+  it('the hand lists from the borderline sheet win over the rule (SPEC v47 rule 16)', () => {
+    expect(hexDefault(entry('plaster_stone_wall_01'))).toEqual({ on: true, turns: true })
+    expect(hexDefault(entry('concrete_wall_001')).on).toBe(false)
+    expect(hexDefault(entry('plaster_stone_wall_02')).on).toBe(false)
+  })
+
   it('a fabric starts off', () => {
     const fabric = entries.find((e) => e.categories.includes('fabric'))!
     expect(hexDefault(fabric).on).toBe(false)
