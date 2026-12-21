@@ -4,7 +4,7 @@
 import { levelTop } from '../../core/levels'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Step3, Vec2 } from '../../core/types'
-import { pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import { asBuilt, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
 import { faceOutline } from './outline'
 import { gableFrame, gableOverhangs } from './geometry'
 import { builtFaces, gableProfile } from './roofGeometry'
@@ -22,17 +22,24 @@ export interface Beam {
 const EPS = 1e-4
 
 /** Beam centres for the roof's beams, or none: no beams without them, under a flat ceiling, or on another style. */
-export function beamsOf(doc: HouseDoc, roof: RoofShape): Beam[] {
-  const set = roof.beams
-  if (!set || roof.ceiling === 'flat' || !BEAM_STYLES.includes(roof.style)) return []
+export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
+  const set = drawnRoof.beams
+  if (!set || drawnRoof.ceiling === 'flat' || !BEAM_STYLES.includes(drawnRoof.style)) return []
   // R2: the roof is built on the faces of the walls under it (SPEC R2 rule P1), and so are its ridge and valley; on
   // its drawn outline when those faces cannot carry it (P8).
-  const faces = builtFaces(roof, pitchedEdgeFaces(doc, roof))
+  const edges = pitchedEdgeFaces(doc, drawnRoof)
+  const roof = asBuilt(drawnRoof, edges)
+  const faces = builtFaces(roof, edges)
   // A beam stops at a dormer's footprint: what is inside it is the dormer's, not the roof's.
   const footprints = dormerFootprints(roof, faces)
-  const rafters = rafterBeams(doc, roof, set.spacing, set.size, footprints, faces)
+  // v49: a rafter runs to the face of a taller wall an edge stops at (EdgeFace.stop): no eave there to step in from.
+  const held = { ...roof, overhangs: roof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : 0)) }
+  const rafters = rafterBeams(doc, held, set.spacing, set.size, footprints, faces)
   if (roof.style !== 'gable') return rafters
-  return [...rafters, ...ridgeBeams(doc, roof, set.size, footprints, faces)]
+  // The ridge beam ends its end's overhang in from the end, as drawn, and never past a taller wall's face (v49): on an
+  // edge stopped there the face outline is the drawn line, and the face `stop` out from it.
+  const ridge = { ...roof, overhangs: drawnRoof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : Math.max(overhang, -edges[i].stop!))) }
+  return [...rafters, ...ridgeBeams(doc, ridge, set.size, footprints, faces)]
 }
 
 /** The shortest piece of a beam left after a dormer takes its middle out (metres): shorter is dropped (SPEC v17 rule 12). */

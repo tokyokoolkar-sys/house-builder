@@ -14,7 +14,7 @@ import {
   SLAB_THICKNESS,
   WALL_THICKNESS,
 } from '../../core/constants'
-import { hasLevelAbove, levelAbove, levelBase, levelHeight, levelIndex, levelTop, wallsOnLevel } from '../../core/levels'
+import { hasLevelAbove, levelAbove, levelBase, levelHeight, levelIndex, levelTop, wallsAbove, wallsOnLevel } from '../../core/levels'
 import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, RoomWall, Vec2, Wall } from '../../core/types'
 import { storedBulges } from '../floors/floorOutline'
 import { hasScreenLength } from '../railings/screen/screenFace'
@@ -502,9 +502,7 @@ function floorScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-f
  * among the first already.
  */
 function roofEdgeWalls(doc: HouseDoc, levelId: Id): Wall[] {
-  const own = wallsOnLevel(doc, levelId)
-  const above = hasLevelAbove(doc, levelId) ? levelAbove(doc, levelId) : null
-  return above ? [...own, ...Object.values(doc.walls).filter((wall) => wall.levelId === above.id)] : own
+  return [...wallsOnLevel(doc, levelId), ...wallsAbove(doc, levelId)]
 }
 
 /**

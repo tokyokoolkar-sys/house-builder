@@ -234,6 +234,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
   // roof's outline is its room's or floor's.
   if (!linked && !cone && shown.nodes.length >= MIN_SHAPE_NODES) {
     shown.nodes.forEach((_, i) => {
+      // v49: an edge stopped at a taller wall's face (EdgeFace.stop) is held there: nothing to pull out.
+      if (faces?.[i]?.stop !== undefined) return
       const spec = sideArrow(shown, i, base, supports[i], faces)
       if (!placed(spec)) return
       arrows.push(
@@ -273,6 +275,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
   // A wedge per edge; a cone has the one, on edge 0, which sets every edge's overhang together. A floor's roof takes one
   // overhang all round from its follower (v48), so none.
   for (let i = 0; i < (linked === 'floor' ? 0 : cone ? 1 : shown.nodes.length); i++) {
+    // v49: nor an overhang on an edge stopped at a taller wall's face: it has none.
+    if (!cone && faces?.[i]?.stop !== undefined) continue
     const spec = wedgeArrow(shown, i, base, supports[i], faces)
     if (!placed(spec)) continue
     arrows.push(

@@ -16,6 +16,7 @@ import type { Point3 } from '../../scene/arrowMath'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { rect } from '../voids/testDocs'
+import { wall } from '../walls/testDocs'
 import { apexArrow, radiusArrow, ridgeArrow, sideArrow, thicknessArrow, wedgeArrow } from './arrows'
 import { edgeSupports, pitchedEdgeFaces } from './edgeSupports'
 import { baseOf } from './handles'
@@ -693,5 +694,20 @@ describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
     const canopy = { id: 'c', source: 'w0', pair: 'wall-roof', side: 'right', depth: 1 } as unknown as Follower
     await openHouse(roomHouse(canopy, roof()))
     expect(arrows()).toEqual([])
+  })
+})
+
+describe('v49: an edge stopped at a taller wall (round 2 Q5)', () => {
+  it('has no side arrow and no wedge there; the other edges keep theirs', async () => {
+    const doc = emptyDoc()
+    doc.levels = [...doc.levels, { id: 'l1', height: 2.8 }]
+    doc.walls.up = { ...wall('up', [3, -2, 3, 2]), levelId: 'l1' }
+    doc.roofs.r = roof({ style: 'gable' })
+    expect(pitchedEdgeFaces(doc, doc.roofs.r).map((face) => face.stop ?? null)).toEqual([null, -0.075, null, null])
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', toasts: [] })
+    useUI.getState().setSelected(justRoof)
+    rig = await mountScene(<RoofHandles />)
+    expect(arrows()).toEqual(['pitch:a', 'pitch:b', 'side:0', 'side:2', 'side:3', 'top', 'wedge:0', 'wedge:2', 'wedge:3'])
   })
 })

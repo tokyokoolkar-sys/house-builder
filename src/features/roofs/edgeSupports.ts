@@ -4,7 +4,7 @@
 // A terrace edge with a wall of the level above standing on it stops at the drawn line, inside that
 // wall, so it never shows in the room behind.
 import { signedArea } from '../../core/geometry'
-import { levelAbove, levelHeight, wallsOnLevel, wallTop } from '../../core/levels'
+import { levelAbove, levelHeight, wallsAbove, wallsOnLevel, wallTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
 import { isRoofPost } from './ownPosts'
 import { WALL_THICKNESS } from '../../core/constants'
@@ -249,6 +249,55 @@ const HALF_WALL = WALL_THICKNESS / 2
 export interface EdgeFace {
   outer: number
   inner: number
+  /**
+   * v49 (round 2 Q5): the edge stands along a taller wall, a wall of the level above: its eave stops this far out of
+   * the drawn line (inward when negative), at that wall's face toward the roof, whatever its overhang (asBuilt).
+   */
+  stop?: number
+}
+
+/**
+ * v49 (round 2 Q5): a gable, shed or butterfly as built: an edge along a taller wall reaches to that wall's face and no
+ * further, whatever its overhang. Only where the roof ends moves; its slopes stay on the planes they rise on. A hip's
+ * and a mansard's eave lines meet in mitred corners its builder works out from the outline, so they keep their eaves
+ * and are cut back to the face instead (stopBands); a cone has no straight edge to stop.
+ */
+export function asBuilt<T extends Pick<RoofShape, 'overhangs' | 'style'>>(roof: T, faces?: readonly EdgeFace[]): T {
+  if (roof.style !== 'gable' && roof.style !== 'shed' && roof.style !== 'butterfly') return roof
+  if (!faces?.some((face) => face.stop !== undefined)) return roof
+  return { ...roof, overhangs: roof.overhangs.map((overhang, i) => (faces[i]?.stop === undefined ? overhang : faces[i].stop! - HALF_WALL)) }
+}
+
+/** an edge stops at a taller wall only when that wall leaves no more than this of it bare (m): the whole edge */
+const BARE = ON_LINE
+
+/**
+ * v49 (round 2 Q5): per edge of a pitched roof, the taller walls (wallsAbove) standing along the whole of it, straight
+ * edges only; none on an edge they leave any of bare, or a curved one. Where the roof stops (EdgeFace.stop), and the
+ * walls that take an end piece standing along it (raisedRuns).
+ */
+export function tallerAlong(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): Wall[][] {
+  const taller = wallsAbove(doc, roof.levelId)
+  const count = roof.nodes.length
+  return roof.nodes.map((a, i) => {
+    if ((roof.bulges[i] ?? 0) !== 0 || taller.length === 0) return []
+    const { length, stretches } = stretchesOn(taller, a, roof.nodes[(i + 1) % count])
+    let [covered, reached] = [0, 0]
+    for (const { from, to } of stretches) {
+      covered += Math.max(0, to - Math.max(from, reached))
+      reached = Math.max(reached, to)
+    }
+    return length > 0 && covered >= length - BARE ? stretches.map(({ wall }) => wall) : []
+  })
+}
+
+/** Where an edge from a to b along `walls` stops (EdgeFace.stop): the face of them furthest in, toward the roof. */
+function stopAt(walls: readonly Wall[], a: Vec2, b: Vec2, way: number): number {
+  const length = Math.hypot(b.x - a.x, b.z - a.z)
+  const out = { x: (way * (b.z - a.z)) / length, z: (-way * (b.x - a.x)) / length }
+  const inward = { x: -out.x, z: -out.z }
+  const offset = (wall: Wall) => ((wall.a.x + wall.b.x) / 2 - a.x) * out.x + ((wall.a.z + wall.b.z) / 2 - a.z) * out.z
+  return Math.min(...walls.map((wall) => offset(wall) - faceToward(wall, inward)))
 }
 
 /**
@@ -262,12 +311,16 @@ export function pitchedEdgeFaces(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' 
   const walls = wallsOnLevel(doc, roof.levelId)
   const above = levelAbove(doc, roof.levelId)
   const upstairs = above ? wallsOnLevel(doc, above.id).filter((w) => !walls.includes(w)) : []
+  const along = tallerAlong(doc, roof)
   const count = roof.nodes.length
   const way = Math.sign(signedArea(roof.nodes)) || 1
   return roof.nodes.map((a, i) => {
     const b = roof.nodes[(i + 1) % count]
     const bulge = roof.bulges[i] ?? 0
     const plain = { outer: HALF_WALL, inner: HALF_WALL }
+    // v49: an edge with taller walls along the whole of it stops at their face; one they cover half of or more keeps
+    // half a plain wall, as before.
+    if (along[i].length) return { ...plain, stop: stopAt(along[i], a, b, way) }
     if (covering(upstairs, a, b, bulge).length) return plain
     const under = holding(walls, a, b, bulge)
     if (!under.length) return plain
