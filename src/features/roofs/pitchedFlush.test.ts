@@ -192,9 +192,11 @@ describe('pitchedEdgeFaces (P2)', () => {
     doc.levels.push({ id: 'up', height: 3 } as HouseDoc['levels'][number])
     doc.walls.up = { id: 'up', levelId: 'up', a: at(0, 0), b: at(6, 0), bulge: 0, thickness: 0.3 } as Wall
     const faces = pitchedEdgeFaces(doc, square)
-    expect({ ...faces[0], stop: undefined }).toEqual({ outer: 0.075, inner: 0.075, stop: undefined })
-    // v49 (round 2 Q5): at the upstairs wall's face toward the roof, half its 0.3 in from the edge's line.
+    expect({ ...faces[0], stop: undefined, walls: undefined }).toEqual({ outer: 0.075, inner: 0.075, stop: undefined, walls: undefined })
+    // v49 (round 2 Q5): at the upstairs wall's face toward the roof, half its 0.3 in from the edge's line; the wall as
+    // built (alone on its level, no join) its footprint only.
     expect(faces[0].stop).toBeCloseTo(-0.15, 9)
+    expect(faces[0].walls).toHaveLength(1)
     expect(faces[1].outer).toBeCloseTo(0.15, 9)
   })
 })

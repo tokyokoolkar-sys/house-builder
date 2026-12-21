@@ -7,7 +7,7 @@ import type { HouseDoc, RoofShape, Step3, Vec2 } from '../../core/types'
 import { asBuilt, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
 import { faceOutline } from './outline'
 import { gableFrame, gableOverhangs } from './geometry'
-import { builtFaces, gableProfile } from './roofGeometry'
+import { builtFaces, drawnStyle, gableProfile } from './roofGeometry'
 import { roofSurfaceAt } from './surface'
 import { dormerFootprints } from './dormers'
 import { BEAM_STYLES } from './roofCeiling'
@@ -27,7 +27,8 @@ export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
   if (!set || drawnRoof.ceiling === 'flat' || !BEAM_STYLES.includes(drawnRoof.style)) return []
   // R2: the roof is built on the faces of the walls under it (SPEC R2 rule P1), and so are its ridge and valley; on
   // its drawn outline when those faces cannot carry it (P8).
-  const edges = pitchedEdgeFaces(doc, drawnRoof)
+  // v49: a roof drawn flat (a gable off its four points) is a slab, and stops at no taller wall.
+  const edges = pitchedEdgeFaces(doc, drawnRoof).map((face) => (drawnStyle(drawnRoof) === 'flat' ? { outer: face.outer, inner: face.inner } : face))
   const roof = asBuilt(drawnRoof, edges)
   const faces = builtFaces(roof, edges)
   // A beam stops at a dormer's footprint: what is inside it is the dormer's, not the roof's.

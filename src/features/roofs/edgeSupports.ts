@@ -174,18 +174,34 @@ function wallPiece(wall: Wall, end: 0 | 1, t0: number, t1: number, planes: reado
 export function joinedFootprints(walls: readonly Wall[]): Vec2[][] {
   if (!walls.length) return []
   const joins = wallJoins(asOneLevel(walls))
-  return walls.flatMap((wall) => {
-    const rings = [footprintRing(wall)]
-    if (wall.bulge !== 0 || Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z) === 0) return rings
-    for (const end of [0, 1] as const) {
-      const cut = joins.get(wall.id)?.[end]
-      const reach = cut === undefined ? 0 : typeof cut === 'number' ? Math.max(0, cut) : cut.reach
-      if (cut === undefined || reach <= 0) continue
-      const piece = wallPiece(wall, end, -reach, 0, typeof cut === 'number' ? [] : cut.past)
-      if (piece.length >= 3) rings.push(piece)
-    }
-    return rings
-  })
+  return walls.flatMap((wall) => builtFootprint(wall, joins))
+}
+
+type Joins = ReadonlyMap<string, readonly [WallEnd, WallEnd]>
+
+/** One wall as built among `joins`: its footprint, and at each end a join reaches past, the piece it adds there. */
+function builtFootprint(wall: Wall, joins: Joins): Vec2[][] {
+  return [footprintRing(wall), ...([0, 1] as const).flatMap((end) => pastEnd(wall, end, joins))]
+}
+
+/** The piece a join adds past a straight wall's end `end` (a corner's outer square, a mitre's point): one convex ring, or none. */
+function pastEnd(wall: Wall, end: 0 | 1, joins: Joins): Vec2[][] {
+  if (wall.bulge !== 0 || Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z) === 0) return []
+  const cut = joins.get(wall.id)?.[end]
+  const reach = cut === undefined ? 0 : typeof cut === 'number' ? Math.max(0, cut) : cut.reach
+  if (cut === undefined || reach <= 0) return []
+  const piece = wallPiece(wall, end, -reach, 0, typeof cut === 'number' ? [] : cut.past)
+  return piece.length >= 3 ? [piece] : []
+}
+
+/**
+ * v49: a taller wall an edge stops at, as built among the walls of its level (`joins`): its footprint, what its joins
+ * add past its ends, and what the walls meeting it end to end add past theirs there (the corner square a join gives
+ * the other wall).
+ */
+function tallerAsBuilt(wall: Wall, level: readonly Wall[], joins: Joins): Vec2[][] {
+  const meeting = level.filter((other) => other !== wall).flatMap((other) => ([0, 1] as const).filter((end) => [wall.a, wall.b].some((p) => near(end === 0 ? other.a : other.b, p))).flatMap((end) => pastEnd(other, end, joins)))
+  return [...builtFootprint(wall, joins), ...meeting]
 }
 
 /**
@@ -254,6 +270,11 @@ export interface EdgeFace {
    * the drawn line (inward when negative), at that wall's face toward the roof, whatever its overhang (asBuilt).
    */
   stop?: number
+  /**
+   * v49: with `stop`, the taller walls along the edge as built: each one's footprint and the pieces its joins add past
+   * its ends, convex rings on the plan. Nothing of the roof stands inside them, wherever they run (stopBands).
+   */
+  walls?: readonly (readonly Vec2[])[]
 }
 
 /**
@@ -313,6 +334,9 @@ export function pitchedEdgeFaces(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' 
   const above = levelAbove(doc, roof.levelId)
   const upstairs = above ? wallsOnLevel(doc, above.id).filter((w) => !walls.includes(w)) : []
   const along = tallerAlong(doc, roof)
+  // Only with an edge to stop: the joins of the level above, for how far each of its walls reaches past its ends.
+  const level = along.some((taller) => taller.length) ? wallsAbove(doc, roof.levelId) : []
+  const joins = level.length ? wallJoins(asOneLevel(level)) : new Map<string, [WallEnd, WallEnd]>()
   const count = roof.nodes.length
   const way = Math.sign(signedArea(roof.nodes)) || 1
   return roof.nodes.map((a, i) => {
@@ -321,7 +345,7 @@ export function pitchedEdgeFaces(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' 
     const plain = { outer: HALF_WALL, inner: HALF_WALL }
     // v49: an edge with taller walls along the whole of it stops at their face; one they cover half of or more keeps
     // half a plain wall, as before.
-    if (along[i].length) return { ...plain, stop: stopAt(along[i], a, b, way) }
+    if (along[i].length) return { ...plain, stop: stopAt(along[i], a, b, way), walls: along[i].flatMap((wall) => tallerAsBuilt(wall, level, joins)) }
     if (covering(upstairs, a, b, bulge).length) return plain
     const under = holding(walls, a, b, bulge)
     if (!under.length) return plain

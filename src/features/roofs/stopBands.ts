@@ -1,8 +1,8 @@
 // v49 (round 2 Q5, round 3 Q3): a pitched roof edge standing along a taller wall stops at that wall's face. A gable
-// stops its eave there (asBuilt); every other style's faces, and every style's end pieces, are cut back to it here:
-// whatever lies past the face goes, plumb. Along the edge, everything past the face out to beyond the roof (a convex
-// outline) or to the edge's eave (any other, whose other wings past the face stay); past each convex corner, what of
-// the eave beside it lies past the face, so it stops at the same face. Pure.
+// stops its eave there (asBuilt); every other style's faces, and every style's end pieces, are cut back to it here,
+// plumb: nothing inside the taller walls, wherever they run, nothing between the face and the edge along it, and
+// nothing past the face outside the drawn outline beside it, so the eaves running past the wall's corner stop at the
+// same face. The roof over the low room beside the wall's end stays. Pure.
 import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
 import { WALL_THICKNESS } from '../../core/constants'
 import type { Vec2 } from '../../core/types'
@@ -32,12 +32,13 @@ function keepSide(ring: readonly Vec2[], n: Vec2, c: number): Vec2[] {
 }
 
 /**
- * The bands past each stopped edge of a roof drawn on `nodes` with `overhangs` (EdgeFace.stop), each from the taller
- * wall's face out. Along the edge: on a convex outline out to beyond the roof, on another out to the edge's eave or a
- * plain wall's outer face, whichever is further; at a corner turning out onto another stopped edge, on to that edge's
- * face (the corner of the two walls). Past each convex corner, the eave beside it: what lies past the face outside that
- * edge's drawn line, on a convex outline as far as the roof goes, on another as far as that eave reaches (its mitre
- * with this edge's eave, or where its eave line crosses the face).
+ * The bands past each stopped edge of a roof drawn on `nodes` with `overhangs` (EdgeFace.stop), convex rings on the
+ * plan. Three kinds, so that none runs on past the walls into the roof over the low room:
+ * - the taller walls themselves (EdgeFace.walls), as far as each runs and its joins reach;
+ * - between the face and the drawn edge, the edge's own length;
+ * - past it, what lies past the face outside the drawn outline: on a convex outline all of it, out to beyond the
+ *   roof; on another the edge's own eave, out to its mitres with the eaves beside it, and past each convex corner
+ *   what of the eave beside it lies past the face, so it stops at the same face.
  */
 export function stopBands(nodes: readonly Vec2[], overhangs: readonly number[], faces?: readonly EdgeFace[]): StopBand[] {
   if (!faces?.some((face) => face.stop !== undefined)) return []
@@ -45,60 +46,69 @@ export function stopBands(nodes: readonly Vec2[], overhangs: readonly number[], 
   let twice = 0
   nodes.forEach((a, i) => (twice += a.x * nodes[(i + 1) % count].z - nodes[(i + 1) % count].x * a.z))
   const way = twice > 0 ? 1 : -1
-  // As reachFromOutline: an eave lies its overhang out from a plain wall's outer face.
-  const reach = (i: number) => Math.max((overhangs[i] ?? 0) + HALF_WALL, HALF_WALL)
+  // As reachFromOutline: an eave lies its overhang out from a plain wall's outer face; a little more, to take it all.
+  const far = (i: number) => Math.max((overhangs[i] ?? 0) + HALF_WALL, HALF_WALL) + MORE
+  const edges = nodes.map((a, i) => {
+    const b = nodes[(i + 1) % count]
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    const along = length === 0 ? { x: 0, z: 0 } : { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
+    return { a, length, along, out: { x: way * along.z, z: -way * along.x } }
+  })
+  const dot = (p: Vec2, q: Vec2) => p.x * q.x + p.z * q.z
   // Each node's turn: positive where the outline turns toward its inside (a convex corner), negative where it turns out.
   const turn = (k: number) => {
-    const [p, q, r] = [nodes[(k + count - 1) % count], nodes[k], nodes[(k + 1) % count]]
-    return way * ((q.x - p.x) * (r.z - q.z) - (q.z - p.z) * (r.x - q.x))
+    const [p, q] = [edges[(k + count - 1) % count].along, edges[k].along]
+    return way * (p.x * q.z - p.z * q.x)
   }
   const convex = nodes.every((_, k) => turn(k) >= -1e-9)
   const xs = nodes.map((p) => p.x)
   const zs = nodes.map((p) => p.z)
   // Further than anything of the roof reaches.
-  const beyond = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) + 2 * Math.max(...nodes.map((_, k) => reach(k))) + 1
-  const unit = (p: Vec2, q: Vec2) => {
-    const length = Math.hypot(q.x - p.x, q.z - p.z)
-    return { x: (q.x - p.x) / length, z: (q.z - p.z) / length }
-  }
-  /** The outward normal of the edge from p to q. */
-  const outward = (p: Vec2, q: Vec2) => {
-    const d = unit(p, q)
-    return { x: way * d.z, z: -way * d.x }
-  }
+  const beyond = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) + 2 * Math.max(...nodes.map((_, k) => far(k))) + 1
+  const [x0, x1, z0, z1] = [Math.min(...xs) - beyond, Math.max(...xs) + beyond, Math.min(...zs) - beyond, Math.max(...zs) + beyond]
+  const all: Vec2[] = [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }]
+  type Side = readonly [Vec2, number]
+  /** The plan where p·n >= c for every side given. */
+  const within = (sides: readonly Side[]) => sides.reduce<Vec2[]>((ring, [n, c]) => (ring.length >= 3 ? keepSide(ring, n, c) : ring), all)
+  /** At least `o` out of edge k's drawn line, and at most. */
+  const outOf = (k: number, o: number): Side => [edges[k].out, dot(edges[k].out, edges[k].a) + o]
+  const inOf = (k: number, o: number): Side => [{ x: -edges[k].out.x, z: -edges[k].out.z }, -(dot(edges[k].out, edges[k].a) + o)]
+  // At node k, the line from it through its two eaves' mitre (each `far` out): edge k's side of it.
+  const mitres = nodes.map((p, k): Side => {
+    const before = (k + count - 1) % count
+    const [n0, n1] = [edges[before].out, edges[k].out]
+    const [c0, c1] = [dot(n0, edges[before].a) + far(before), dot(n1, p) + far(k)]
+    const det = n0.x * n1.z - n0.z * n1.x
+    const m = Math.abs(det) < 1e-9 ? { x: p.x + n1.x, z: p.z + n1.z } : { x: (c0 * n1.z - c1 * n0.z) / det, z: (n0.x * c1 - n1.x * c0) / det }
+    const across = { x: -(m.z - p.z), z: m.x - p.x }
+    const toward = dot(across, edges[k].along) >= 0 ? across : { x: -across.x, z: -across.z }
+    return [toward, dot(toward, p)]
+  })
+  const against = ([n, c]: Side): Side => [{ x: -n.x, z: -n.z }, -c]
+  /** Edge k's eave from `from` out of its drawn line, between its mitres. */
+  const eave = (k: number, from: number, more: readonly Side[] = []) =>
+    within([outOf(k, from), inOf(k, far(k)), mitres[k], against(mitres[(k + 1) % count]), ...more])
   const bands: StopBand[] = []
-  nodes.forEach((a, i) => {
+  const add = (ring: readonly Vec2[]) => {
+    if (ring.length >= 3) bands.push(ring)
+  }
+  nodes.forEach((_, i) => {
     const stop = faces[i]?.stop
-    if (stop === undefined) return
-    const b = nodes[(i + 1) % count]
-    const length = Math.hypot(b.x - a.x, b.z - a.z)
-    if (length === 0) return
-    const [previous, next] = [(i + count - 1) % count, (i + 1) % count]
-    const along = unit(a, b)
-    const out = outward(a, b)
+    const { a, length, along, out } = edges[i]
+    if (stop === undefined || length === 0) return
+    for (const ring of faces[i].walls ?? []) add(ring)
     const at = (s: number, o: number): Vec2 => ({ x: a.x + along.x * s + out.x * o, z: a.z + along.z * s + out.z * o })
-    const far = (convex ? beyond : Math.max(stop, reach(i))) + MORE
-    // Past each end by half a wall, as far as a wall joined there reaches; at a corner turning out onto another stopped
-    // edge, on to that edge's face too: the two walls' corner.
-    const onto = (k: number, neighbour: number) => Math.max(HALF_WALL, turn(k) < -1e-9 ? -(faces[neighbour]?.stop ?? 0) : 0)
-    const [from, to] = [-onto(i, previous), length + onto(next, next)]
-    bands.push([at(from, stop), at(to, stop), at(to, far), at(from, far)])
-    // How far along this edge the eave of the edge from p to q (reach r) reaches between the face and the band's far
-    // side: where its eave line crosses those two lines.
-    const crossings = (p: Vec2, q: Vec2, r: number): number[] => {
-      const n = outward(p, q)
-      const rate = along.x * n.x + along.z * n.z
-      if (Math.abs(rate) < 1e-9) return []
-      return [stop, far].map((o) => (r - ((a.x - p.x) * n.x + (a.z - p.z) * n.z) - o * (out.x * n.x + out.z * n.z)) / rate)
+    if (stop < 0) add([at(0, stop), at(length, stop), at(length, 0), at(0, 0)])
+    if (convex) {
+      // Outside a convex outline is outside one of its edges' lines.
+      add(within([outOf(i, Math.max(stop, 0))]))
+      nodes.forEach((__, k) => k !== i && add(within([outOf(i, stop), outOf(k, 0)])))
+      return
     }
-    const wing = (p: Vec2, q: Vec2, s0: number, s1: number) => {
-      // Past the face, outside the neighbour's drawn line: its eave, never the roof over the room beside it.
-      const n = outward(p, q)
-      const ring = keepSide([at(s0, stop), at(s1, stop), at(s1, far), at(s0, far)], n, p.x * n.x + p.z * n.z)
-      if (ring.length >= 3) bands.push(ring)
-    }
-    if (turn(i) > 1e-9) wing(nodes[previous], a, convex ? -beyond : Math.min(-reach(previous), ...crossings(nodes[previous], a, reach(previous))) - MORE, 0)
-    if (turn(next) > 1e-9) wing(b, nodes[(i + 2) % count], length, convex ? length + beyond : Math.max(length + reach(next), ...crossings(b, nodes[(i + 2) % count], reach(next))) + MORE)
+    add(eave(i, Math.max(stop, 0)))
+    const [previous, next] = [(i + count - 1) % count, (i + 1) % count]
+    if (turn(i) > 1e-9) add(eave(previous, 0, [outOf(i, stop)]))
+    if (turn(next) > 1e-9) add(eave(next, 0, [outOf(i, stop)]))
   })
   return bands
 }
@@ -111,6 +121,42 @@ function signedArea(ring: readonly Vec2[]): number {
 
 /** the clipper's grid, per metre: a tenth of a millimetre (as floors/besideWalls) */
 const GRID = 10000
+
+/** How far a side lies from p (m), along its whole length. */
+function distanceTo(p: Vec2, [a, b]: readonly [Vec2, Vec2]): number {
+  const [dx, dz] = [b.x - a.x, b.z - a.z]
+  const length = dx * dx + dz * dz
+  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / length))
+  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t)
+}
+
+/**
+ * A new corner of the cut, off the grid: where the face's side and the band's side it stands on cross, so a slanted cut
+ * stays on its line (rounded, it leans by up to half a cell). As it came when it is on no one side of each, or they are
+ * parallel.
+ */
+function exactly(p: Vec2, faceSides: readonly (readonly [Vec2, Vec2])[], bandSides: readonly (readonly [Vec2, Vec2])[]): Vec2 {
+  const nearest = (all: readonly (readonly [Vec2, Vec2])[]) => {
+    let [best, gap] = [undefined as (readonly [Vec2, Vec2]) | undefined, 1.5 / GRID]
+    for (const side of all) {
+      const d = distanceTo(p, side)
+      if (d <= gap) [best, gap] = [side, d]
+    }
+    return best
+  }
+  const [f, g] = [nearest(faceSides), nearest(bandSides)]
+  if (!f || !g) return p
+  const [r, s] = [{ x: f[1].x - f[0].x, z: f[1].z - f[0].z }, { x: g[1].x - g[0].x, z: g[1].z - g[0].z }]
+  const det = r.x * s.z - r.z * s.x
+  if (Math.abs(det) <= 1e-12 * Math.hypot(r.x, r.z) * Math.hypot(s.x, s.z)) return p
+  const t = ((g[0].x - f[0].x) * s.z - (g[0].z - f[0].z) * s.x) / det
+  // A side square to an axis keeps its coordinate bit for bit (a wall's face at x = -0.075 stays at -0.075).
+  const q = {
+    x: s.x === 0 ? g[0].x : r.x === 0 ? f[0].x : f[0].x + r.x * t,
+    z: s.z === 0 ? g[0].z : r.z === 0 ? f[0].z : f[0].z + r.z * t,
+  }
+  return Math.hypot(q.x - p.x, q.z - p.z) <= 2 / GRID ? q : p
+}
 /** how close (m) two new corners of the cut faces are taken for one: so faces that met along a line still meet exactly */
 const SAME = 1e-9
 
@@ -128,17 +174,19 @@ export function clipFaces(faces: readonly SlopeFace[], bands: readonly StopBand[
   if (bands.length === 0) return [...faces]
   const given = new Map<string, Vec2>()
   const onGrid = (p: Vec2): Pair => [Math.round(p.x * GRID), Math.round(p.z * GRID)]
-  for (const face of faces)
-    for (const p of face.polygon) {
+  for (const ring of [...faces.map((face) => face.polygon), ...bands])
+    for (const p of ring) {
       const [x, z] = onGrid(p)
       if (!given.has(`${x},${z}`)) given.set(`${x},${z}`, p)
     }
   const ring = (points: readonly Vec2[]): Pair[] => [...points, points[0]].map(onGrid)
+  const sides = (rings: readonly (readonly Vec2[])[]) => rings.flatMap((r) => r.map((p, k): [Vec2, Vec2] => [p, r[(k + 1) % r.length]]))
+  const [faceSides, bandSides] = [sides(faces.map((face) => face.polygon)), sides(bands)]
   const made: Vec2[] = []
   const back = ([x, z]: Pair): Vec2 => {
     const own = given.get(`${x},${z}`)
     if (own) return own
-    const p = { x: x / GRID, z: z / GRID }
+    const p = exactly({ x: x / GRID, z: z / GRID }, faceSides, bandSides)
     const found = made.find((q) => Math.abs(q.x - p.x) <= SAME && Math.abs(q.z - p.z) <= SAME)
     if (found) return found
     made.push(p)
