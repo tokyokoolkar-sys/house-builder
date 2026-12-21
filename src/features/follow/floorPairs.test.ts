@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { ROOF_OVERHANG, WALL_THICKNESS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { pointInPolygon } from '../../core/geometry'
-import { mirrorGroup, moveGroup } from '../../core/groupActions'
+import { mirrorGroup, moveGroup, rotateGroup } from '../../core/groupActions'
+import { editFloorHeight } from '../floors/floorEdit'
+import { newDormer, withDormer } from '../roofs/dormerEdit'
 import '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { Column, FloorShape, Follower, FollowPair, HouseDoc, Railing, RoofShape, Vec2 } from '../../core/types'
@@ -95,6 +97,23 @@ describe('Floor → Roof (rule 17)', () => {
   })
 })
 
+describe('Floor → Roof, as a roof\'s own edit (SPEC v17 rule 12)', () => {
+  it('drops a dormer its roof no longer has a face for, in the same step', () => {
+    let doc = following(house(1, [at(0, 0), at(8, 0), at(8, 6), at(0, 6)]), 'floor-roof', 'f', { style: 'gable' } as Partial<Follower>)
+    const roof = roofOf(doc)
+    expect(roof.style).toBe('gable')
+    const placed = withDormer(roof, newDormer(doc, roof, at(6, 0), 'D'))
+    expect(placed).not.toBeNull()
+    doc = step(doc, (draft) => void (draft.roofs[roof.id] = placed!))
+    expect(roofOf(doc).dormers).toHaveLength(1)
+    doc = step(doc, (draft) => {
+      draft.floors.f.nodes[1].x = 4
+      draft.floors.f.nodes[2].x = 4
+    })
+    expect(roofOf(doc).dormers).toBeUndefined()
+  })
+})
+
 describe('Floor → Columns (rule 18)', () => {
   it('rings a floor free all round, set in, at its corners and evenly between, as tall as the walls', () => {
     const made = posts(following(house(), 'floor-columns'))
@@ -127,6 +146,22 @@ describe('Floor → Columns (rule 18)', () => {
     const under = posts(following(upper, 'floor-columns'))
     // From the ground's floor up to the slab under level 1 (its base 3.2 less the 0.2 slab).
     expect(under.every((c) => c.levelId === 'ground' && c.height === 3 && c.base === undefined)).toBe(true)
+  })
+
+  it('judges an upper floor\'s edges by the walls under them, where its posts stand; its screen by its own level', () => {
+    // A walled box on the ground, the floor above it over the box and a 2 m balcony out east (x 4..6).
+    const doc = house(2)
+    Object.assign(doc.walls, { s: wall('s', [0, 0, 4, 0]), e: wall('e', [4, 0, 4, 4]), n: wall('n', [4, 4, 0, 4]), w: wall('w', [0, 4, 0, 0]) })
+    doc.floors.f = floor('f', 'l1', [at(0, 0), at(6, 0), at(6, 4), at(0, 4)])
+    const under = posts(following(doc, 'floor-columns'))
+    expect(under.length).toBeGreaterThan(0)
+    // Only under the balcony, clear of the box's east wall (none at x <= 4 + half a post + half a wall).
+    expect(under.every((c) => c.levelId === 'ground' && c.at.x > 4.15)).toBe(true)
+    // Over the box alone, every edge stands on a wall below: no free edge for posts.
+    doc.floors.f = floor('f', 'l1', square())
+    expect(derive(doc, newFollower('F', 'floor-columns', 'f'))).toMatchObject({ parts: [], reason: NO_FREE_EDGE })
+    // The screen stands on the floor itself: the walls of level 1 (none) decide.
+    expect(derive(doc, newFollower('F', 'floor-facade', 'f')).parts).toHaveLength(1)
   })
 
   it('has no free edge to stand on in a room walled all round', () => {
@@ -193,5 +228,43 @@ describe('Floor → Facade (rule 19)', () => {
     // It ends on the wall's line, into the wall's body (as a railing on free edges does), never past it.
     expect(made[0].nodes.every((p) => p.z >= 0)).toBe(true)
     expect(made[0].nodes.filter((p) => p.z === 0)).toHaveLength(2)
+  })
+})
+
+describe('on a platform, through the real actions (SPEC v13 rule 12, v14 rule 3)', () => {
+  /** A 0.6 m platform beside a 3 m level, posts (F) and a screen (S) following it: the platform alone selected. */
+  function platform(): HouseDoc {
+    let doc = house(1)
+    doc.floors.f.height = 0.6
+    doc = following(doc, 'floor-columns', 'f', {}, 'F')
+    return following(doc, 'floor-facade', 'f', {}, 'S')
+  }
+  const shape = (doc: HouseDoc) => ({
+    posts: sortedAt(posts(doc)).length,
+    bases: [...new Set([...posts(doc).map((c) => c.base), ...posts(doc, 'S').map((r) => (r as unknown as Railing).base)])],
+    followers: Object.keys(doc.followers ?? {}).sort(),
+    columns: Object.keys(doc.columns).length,
+    railings: Object.keys(doc.railings).length,
+  })
+
+  it('keeps its followers, and their parts on it, through a move, a turn, a mirror and a new height', () => {
+    const start = platform()
+    const before = shape(start)
+    expect(before).toMatchObject({ bases: [0.6], followers: ['F', 'S'], railings: 1 })
+    const actions: [string, () => unknown][] = [
+      ['move', () => moveGroup({ x: 3, z: 1 })],
+      ['turn', () => rotateGroup(Math.PI / 2)],
+      ['mirror', () => mirrorGroup('z')],
+    ]
+    for (const [name, act] of actions) {
+      const after = live(start, [{ kind: 'floor', id: 'f' }], act)
+      expect([name, shape(after)]).toEqual([name, before])
+      expect([name, posts(after).every((c) => pointInPolygon(c.at, after.floors.f.nodes))]).toEqual([name, true])
+      expect([name, after]).toEqual([name, step(after)])
+    }
+    const lifted = live(start, [{ kind: 'floor', id: 'f' }], () => editFloorHeight('f', 1))
+    expect(shape(lifted)).toEqual({ ...before, bases: [1] })
+    expect(posts(lifted).every((c) => c.height === 2)).toBe(true)
+    expect(lifted).toEqual(step(lifted))
   })
 })

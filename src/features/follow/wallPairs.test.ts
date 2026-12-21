@@ -18,7 +18,8 @@ import { prospective } from './followEdit'
 import { partsOf } from './links'
 import { newFollower } from './pairs'
 import { outlineArea } from './path'
-import { settleFollowers } from './settle'
+import { seedPart, settleFollowers } from './settle'
+import { roofTopOnLevel } from '../../core/parapets'
 import { wallRun } from './wallRun'
 
 const h = WALL_THICKNESS / 2
@@ -143,6 +144,17 @@ describe('Wall → Roof (round 1 Q10, round 3 Q2)', () => {
     const [canopy] = canopies(doc)
     expect(canopy).toMatchObject({ style: 'flat', baseOffset: 0, overhangs: [0, 0, 0, 0], levelId: 'ground' })
     expect(canopy.nodes).toEqual([at(0, -h), at(4, -h), at(4, -h - 1.2), at(0, -h - 1.2)])
+  })
+
+  it('carries a parapet on it with its top, as a roof\'s own edit does (SPEC v20 rule 2)', () => {
+    const doc = following(room(), 'wall-roof')
+    const [canopy] = canopies(doc)
+    const parapet = { ...(seedPart('railing', 'p', '', 'ground') as Railing), nodes: [at(0.5, -0.5), at(3.5, -0.5)], base: roofTopOnLevel(doc, canopy) }
+    delete parapet.follower
+    const standing = step(doc, (draft) => void (draft.railings.p = parapet))
+    const lowered = step(standing, (draft) => void (draft.walls.s.low = WALL_HEIGHT - 0.5))
+    expect(canopies(lowered)[0].baseOffset).toBe(-0.5)
+    expect(lowered.railings.p.base).toBeCloseTo(parapet.base! - 0.5, 9)
   })
 
   it('sits on a low wall’s top, held to the roof’s base range', () => {

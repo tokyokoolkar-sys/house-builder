@@ -6,7 +6,8 @@ import '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { Column, Follower, FollowPair, HouseDoc, Railing, RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { roofSurfaceAt } from '../roofs/surface'
+import { flatRoofOutline, roofSurfaceAt } from '../roofs/surface'
+import { pointInPolygon } from '../../core/geometry'
 import { wall } from '../walls/testDocs'
 import { derive, NO_FREE_EDGE } from './derive'
 import { partsOf } from './links'
@@ -75,13 +76,19 @@ describe('Roof → Columns (round 3 Q3)', () => {
     for (const pair of ['roof-columns', 'roof-facade'] as const) expect(derive(doc, newFollower('F', pair, 'r'))).toMatchObject({ parts: [], reason: NO_FREE_EDGE })
   })
 
-  it('settles to the same posts when they stand on the drawn edge (their own support is not read)', () => {
+  it('settles to the same posts when they stand on the drawn edge: a roof\'s own posts never hold it up', () => {
     // An overhang equal to the set in puts the posts on the drawn line, where a column holds a roof's edge up.
     const doc = following(roofed({}, 0.15), 'roof-columns')
     expect(posts(doc).some((c) => c.at.x === 0)).toBe(true)
     const again = step(doc)
     expect(JSON.stringify(again)).toBe(JSON.stringify(doc))
     expect(JSON.stringify(step(again))).toBe(JSON.stringify(doc))
+    // The slab as without them; a column of the user's own on that line still holds the edge (0.15 + its half width).
+    const bare = { ...doc, columns: {} }
+    expect(flatRoofOutline(doc, doc.roofs.r)).toEqual(flatRoofOutline(bare, bare.roofs.r))
+    const own = posts(doc).find((c) => c.at.x === 0 && c.at.z === 2)!
+    const theirs = { ...doc, columns: { u: { ...own, id: 'u', follower: undefined } } }
+    expect(Math.min(...flatRoofOutline(theirs, theirs.roofs.r).map((p) => p.x))).toBeCloseTo(-0.15 - own.width / 2, 9)
   })
 
   it('gives way to a wall drawn under an edge, and follows the roof moved (real commits)', () => {
@@ -121,6 +128,94 @@ describe('Roof → Facade (v46 round 4 Q4, round 3 Q3)', () => {
       const lowest = Math.min(...screen.nodes.map((p) => roofSurfaceAt(doc, doc.roofs.r, p)!.under))
       expect((screen.base ?? 0) + screen.height).toBeCloseTo(lowest, 6)
       expect(screen.height).toBe(1)
+    }
+  })
+})
+
+describe('under a rounded flat roof (v46 Smooth blend)', () => {
+  const rounded = (roundness: number) => roofed({ smoothBlend: true, roundness })
+  const inside = (doc: HouseDoc, p: Vec2) => pointInPolygon(p, flatRoofOutline(doc, doc.roofs.r))
+  /** The slab as drawn with every column, and as it would be without this follower's posts: one, as they never shape it. */
+  const slabs = (doc: HouseDoc) => {
+    const bare = { ...doc, columns: Object.fromEntries(Object.entries(doc.columns).filter(([, c]) => c.follower !== 'F')) }
+    return [flatRoofOutline(doc, doc.roofs.r), flatRoofOutline(bare, bare.roofs.r)]
+  }
+
+  it('rounds its posts alongside the slab, standing inside it, without holding its Roundness back', () => {
+    const doc = following(rounded(1), 'roof-columns')
+    const made = posts(doc)
+    expect(made.length).toBeGreaterThan(4)
+    expect(made.every((c) => inside(doc, c.at))).toBe(true)
+    // Each post as far inside the rim as on a straight side: on the arc about the rim's centre, 1 - 0.15 from it.
+    const centre = at(0.7, 0.7)
+    const corner = made.filter((c) => c.at.x < 0.7 && c.at.z < 0.7)
+    expect(corner.every((c) => Math.abs(Math.hypot(c.at.x - centre.x, c.at.z - centre.z) - 0.85) < 1e-6)).toBe(true)
+    const [drawn, bare] = slabs(doc)
+    expect(drawn).toEqual(bare)
+    expect(step(doc)).toEqual(doc)
+  })
+
+  it('follows the Roundness up and down without stopping where its posts stood', () => {
+    let doc = following(rounded(0.5), 'roof-columns')
+    for (const roundness of [1.5, 0.8]) {
+      doc = step(doc, (draft) => void (draft.roofs.r.roundness = roundness))
+      const [drawn, bare] = slabs(doc)
+      expect(drawn).toEqual(bare)
+      expect(posts(doc).every((c) => inside(doc, c.at))).toBe(true)
+    }
+  })
+
+  it('hangs its screen inside the rounded slab, its corners curved', () => {
+    const doc = following(rounded(1), 'roof-facade')
+    const [screen] = screens(doc)
+    expect(screen.nodes.length).toBeGreaterThan(8)
+    expect(screen.nodes.every((p) => inside(doc, p))).toBe(true)
+    expect(step(doc)).toEqual(doc)
+  })
+})
+
+describe('under a pitched roof with no walls', () => {
+  // The gable's posts are measured from the eave as the roof is built (half a wall out when nothing stands there).
+  const near = (nodes: readonly Vec2[], p: Vec2) => {
+    let best = { d: Infinity, out: at(0, 0) }
+    nodes.forEach((a, i) => {
+      const b = nodes[(i + 1) % nodes.length]
+      const l = Math.hypot(b.x - a.x, b.z - a.z)
+      const out = at((b.z - a.z) / l, -(b.x - a.x) / l)
+      const d = Math.abs((p.x - a.x) * out.x + (p.z - a.z) * out.z)
+      if (d < best.d) best = { d, out }
+    })
+    // The drawn square winds +x then +z (positive area): its left normal points out of it.
+    return best.out
+  }
+  const styles: RoofShape['style'][] = ['gable', 'hip', 'shed', 'butterfly', 'mansard']
+  it.each(styles)('%s: each post under the roof, its edge Set in past it', (style) => {
+    const doc = following(roofed({ style, overhangs: style === 'mansard' ? [0.1, 0.1, 0.1, 0.1] : [0.3, 0.3, 0.3, 0.3] }), 'roof-columns')
+    const made = posts(doc)
+    expect(made.length).toBeGreaterThan(3)
+    const setIn = (doc.followers!.F as Extract<Follower, { pair: 'roof-columns' }>).setIn
+    for (const c of made) {
+      const out = near(doc.roofs.r.nodes, c.at)
+      const by = (d: number) => roofSurfaceAt(doc, doc.roofs.r, at(c.at.x + out.x * d, c.at.z + out.z * d))
+      expect(by(0)).not.toBeNull()
+      expect(by(setIn - 0.02)).not.toBeNull()
+      expect(by(setIn + 0.02)).toBeNull()
+    }
+  })
+
+  it('cone: a ring of posts under a round roof, its edge Set in past each', () => {
+    // A 2 m circle as four quarter arcs (each bulging out by its sagitta).
+    const sag = 2 * (1 - Math.cos(Math.PI / 4))
+    const doc = following(roofed({ style: 'cone', nodes: [at(2, 0), at(4, 2), at(2, 4), at(0, 2)], bulges: [sag, sag, sag, sag] }), 'roof-columns')
+    const made = posts(doc)
+    expect(made.length).toBeGreaterThan(3)
+    for (const c of made) {
+      const r = Math.hypot(c.at.x - 2, c.at.z - 2)
+      const out = at((c.at.x - 2) / r, (c.at.z - 2) / r)
+      const by = (d: number) => roofSurfaceAt(doc, doc.roofs.r, at(c.at.x + out.x * d, c.at.z + out.z * d))
+      expect(by(0)).not.toBeNull()
+      expect(by(0.13)).not.toBeNull()
+      expect(by(0.17)).toBeNull()
     }
   })
 })

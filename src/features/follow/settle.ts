@@ -5,7 +5,10 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, RoofStyle, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { screenFacade } from '../railings/screen/screenFace'
+import { carryParapets, roofTopOnLevel } from '../../core/parapets'
+import { withFittingDormers } from '../roofs/dormers'
 import { restyled } from '../roofs/restyle'
+import { roofFacesOf } from '../roofs/roofEdges'
 import { arcLength, closestAlong, pointAt, tangentAt } from '../walls/arc'
 import { opposite } from '../walls/thickness'
 import { derive, type Made } from './derive'
@@ -95,6 +98,13 @@ function restyledFor(kind: PartKind, part: FollowedPart, made: object): Followed
   return made.style === roof.style ? part : restyled(roof, made.style as RoofStyle)
 }
 
+/**
+ * A roof part reshaped as a roof's own edit leaves it (roofs/edit commitRoof): its dormers that no longer have a face to
+ * stand on gone (SPEC v17 rule 12), on the faces of the walls under it as drawn. Without the edit's toast: the settle
+ * runs inside the store's commit, which says nothing of its own.
+ */
+const asRoofEdit = (draft: HouseDoc, roof: RoofShape): RoofShape => withFittingDormers(roof, roofFacesOf(draft, roof)).roof
+
 /** One follower's parts made as its source has them: reused in order, new ones like the first, the rest removed. */
 function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds): boolean {
   const made: Made = derive(draft, follower, ends)
@@ -106,9 +116,12 @@ function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds): boolean
     const old = had[i]
     const id = old?.id ?? crypto.randomUUID()
     const template = restyledFor(kind, old ?? had[0] ?? seedPart(kind, id, follower.id, shape.levelId), shape)
-    const next = shaped(kind, template, shape, id, follower.id)
+    const next = kind === 'roof' ? asRoofEdit(draft, shaped(kind, template, shape, id, follower.id) as RoofShape) : shaped(kind, template, shape, id, follower.id)
     if (old && same(old, next)) return
+    const top = kind === 'roof' && old ? roofTopOnLevel(draft, old as RoofShape) : undefined
     records[id] = next
+    // As a roof's own edit carries them (roofs/edit commitRoof, SPEC v20 rule 2): its parapets go with its top.
+    if (top !== undefined) carryParapets(draft, id, top, old as RoofShape)
     changed = true
   })
   for (const part of had.slice(made.parts.length)) {

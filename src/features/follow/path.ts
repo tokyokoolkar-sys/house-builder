@@ -231,6 +231,70 @@ export function floorAlone(doc: HouseDoc, floor: FloorShape): Outline {
   return isSimpleOutline(result.nodes, result.bulges) ? result : sampled
 }
 
+/** two lengths closer than this (m) are one, where a line set in from a rounded rim is matched to the rim's arc */
+const ALONGSIDE = 1e-4
+
+/**
+ * v48 (round 3 Q3): a line lying `setIn` inside a rounded rim (a flat roof's slab, its corners rounded by its Roundness)
+ * with its corners rounded alongside the rim's: a corner between two straight edges whose arc (`arcs`, each from where
+ * the rim's arc starts to where it ends) has its centre as far from both edges' lines, and `setIn` nearer or farther than
+ * its radius, is turned into the arc about that centre touching both, so the two arcs share a centre. Any other corner,
+ * or one whose arc would reach past its own edges or the corner beside it, stays as it is. An open line's ends are no
+ * corners.
+ */
+export function roundedAlong(line: Outline, closed: boolean, arcs: readonly (readonly Vec2[])[], setIn: number): Outline {
+  const circles = arcs.flatMap((points) => {
+    if (points.length < 3) return []
+    const [a, b] = [points[0], points[points.length - 1]]
+    const circle = arcOf({ a, b, bulge: bulgeThrough(a, points[Math.floor(points.length / 2)], b) })
+    return circle ? [{ center: circle.center, radius: circle.radius }] : []
+  })
+  const n = line.nodes.length
+  if (!circles.length || n < 3) return line
+  const foot = (c: Vec2, a: Vec2, b: Vec2) => {
+    const length = distance(a, b)
+    const t = dot(sub(c, a), sub(b, a)) / (length * length)
+    return { t, at: add(a, scale(sub(b, a), t)), off: distance(c, add(a, scale(sub(b, a), t))) }
+  }
+  // Per corner, where its arc touches the edge before and the edge after (t along each), and its bulge.
+  const cuts = new Map<number, { first: Vec2; second: Vec2; before: number; after: number; bulge: number }>()
+  for (let k = closed ? 0 : 1; k < (closed ? n : n - 1); k++) {
+    const [i, j] = [(k - 1 + n) % n, (k + 1) % n]
+    if ((line.bulges[i] ?? 0) !== 0 || (line.bulges[k] ?? 0) !== 0) continue
+    const [a, p, b] = [line.nodes[i], line.nodes[k], line.nodes[j]]
+    if (distance(a, p) <= SAME || distance(p, b) <= SAME) continue
+    for (const { center, radius } of circles) {
+      const [one, two] = [foot(center, a, p), foot(center, p, b)]
+      if (Math.abs(one.off - two.off) > ALONGSIDE || Math.abs(Math.abs(one.off - radius) - setIn) > ALONGSIDE || one.off <= SAME) continue
+      if (one.t < 0 || one.t > 1 || two.t < 0 || two.t > 1) continue
+      const towards = sub(p, center)
+      const mid = add(center, scale(towards, one.off / (Math.hypot(towards.x, towards.z) || 1)))
+      cuts.set(k, { first: one.at, second: two.at, before: one.t, after: two.t, bulge: bulgeThrough(one.at, mid, two.at) })
+      break
+    }
+  }
+  // Two arcs that would overlap on the edge between them: the second stays a corner.
+  for (const k of [...cuts.keys()].sort((p, q) => p - q)) {
+    const next = cuts.get((k + 1) % n)
+    if (next && cuts.get(k)!.after > next.before) cuts.delete((k + 1) % n)
+  }
+  if (!cuts.size) return line
+  const nodes: Vec2[] = []
+  const bulges: number[] = []
+  line.nodes.forEach((p, k) => {
+    const cut = cuts.get(k)
+    if (cut) {
+      nodes.push(cut.first, cut.second)
+      bulges.push(cut.bulge, line.bulges[k] ?? 0)
+    } else {
+      nodes.push({ ...p })
+      if (k < line.bulges.length) bulges.push(line.bulges[k])
+    }
+  })
+  const kept = nodes.map((p, i) => ({ p, b: bulges[i] })).filter(({ p }, i, all) => (!closed && i === all.length - 1) || distance(p, all[(i + 1) % all.length].p) > SAME)
+  return { nodes: kept.map(({ p }) => p), bulges: kept.slice(0, closed ? kept.length : kept.length - 1).map(({ b }) => b) }
+}
+
 /** The point of the curve closest to p. */
 function pointOn(curve: Curve, p: Vec2): Vec2 {
   const along = closestAlong(curve, p)

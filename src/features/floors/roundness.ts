@@ -3,7 +3,8 @@
 // rounded (roundCorners), and the house's walls deciding which corners may round and how far (rule 19).
 import { ON_WALL, ROUNDNESS_DEFAULT } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
-import type { Column, FloorShape, HouseDoc, RoofShape, Vec2 } from '../../core/types'
+import type { Column, FloorShape, HouseDoc, Id, RoofShape, Vec2 } from '../../core/types'
+import { isOwnPost } from '../roofs/ownPosts'
 import { joinedFootprints } from '../roofs/edgeSupports'
 import { roundCorners, roundCornersDetail, type RoundedArc } from './roundCorners'
 import { restingWalls } from './slab'
@@ -95,22 +96,26 @@ export const roundsSlab = (roof: { style?: RoofShape['style'] } & Blend): boolea
 
 /**
  * What a flat roof's rounded corners must keep covered (rule 19): the walls of its level, as built, and its columns
- * (SPEC v46, built: what holds the roof up, as edgeSupports reads it). None for a roof that rounds nothing.
+ * (SPEC v46, built: what holds the roof up, as edgeSupports reads it). None for a roof that rounds nothing. v48: not the
+ * roof's own posts (roofs/ownPosts), which stand where its rounded corners put them.
  */
-export function roofCover(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'style'> & Blend): Vec2[][] {
+export function roofCover(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'style'> & Blend & { id?: Id }): Vec2[][] {
   if (!roundsSlab(roof)) return []
   let known = covers.get(doc)
   if (!known || known.walls !== doc.walls || known.columns !== doc.columns) covers.set(doc, (known = { walls: doc.walls, columns: doc.columns, levels: new Map() }))
   const { levels } = known
   let cover = levels.get(roof.levelId)
   if (!cover) {
-    const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId).map(columnRing)
-    levels.set(roof.levelId, (cover = [...joinedFootprints(wallsOnLevel(doc, roof.levelId)), ...columns]))
+    const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId)
+    levels.set(roof.levelId, (cover = { walls: joinedFootprints(wallsOnLevel(doc, roof.levelId)), columns, all: [] }))
+    cover.all = [...cover.walls, ...columns.map(columnRing)]
   }
-  return cover
+  const { walls, columns, all } = cover
+  if (!columns.some((column) => isOwnPost(doc, column, roof.id))) return all
+  return [...walls, ...columns.filter((column) => !isOwnPost(doc, column, roof.id)).map(columnRing)]
 }
 /** per house, each level's cover (roofCover): every rounding flat roof asks on every change. Read again once the walls or columns record is new (a commit's copy, store.ts). */
-const covers = new WeakMap<HouseDoc, { walls: HouseDoc['walls']; columns: HouseDoc['columns']; levels: Map<string, Vec2[][]> }>()
+const covers = new WeakMap<HouseDoc, { walls: HouseDoc['walls']; columns: HouseDoc['columns']; levels: Map<string, { walls: Vec2[][]; columns: Column[]; all: Vec2[][] }> }>()
 
 /**
  * A flat roof's slab outline with its corners rounded (SPEC v46 rules 18, 19): each corner only as far as everything

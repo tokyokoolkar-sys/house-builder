@@ -15,18 +15,18 @@ import {
   WALL_THICKNESS,
 } from '../../core/constants'
 import { hasLevelAbove, levelAbove, levelBase, levelHeight, levelIndex, levelTop, wallsOnLevel } from '../../core/levels'
-import { distance } from '../../core/geometry'
-import type { Column, FloorShape, Follower, HouseDoc, Railing, RoofShape, Vec2, Wall } from '../../core/types'
+import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, Vec2, Wall } from '../../core/types'
 import { storedBulges } from '../floors/floorOutline'
 import { hasScreenLength } from '../railings/screen/screenFace'
 import { isStraightRectangle } from '../roofs/outline'
 import { closedLine, freeLines, shortened, type FreeLine } from './freeEdges'
-import { edgeSupports } from '../roofs/edgeSupports'
+import { eaveSupports } from '../roofs/roofEdges'
 import { drawnStyle, reachFromOutline, styleFits } from '../roofs/roofGeometry'
 import { drawnRoof } from '../roofs/smoothPoints'
-import { roofSurfaces } from '../roofs/surface'
+import { roofSurfaces, slabArcs } from '../roofs/surface'
+import { roundsSlab } from '../floors/roundness'
 import { partsOf, sourceOf } from './links'
-import { floorAlone, insetOutline, offsetPath, outlineArea, tidyOutline, type Outline } from './path'
+import { floorAlone, insetOutline, offsetPath, outlineArea, roundedAlong, tidyOutline, type Outline } from './path'
 import { band, linePoints, passesCentre, rowAlong, splitLoop, tidyPoint } from './shapes'
 import { trimmedLine } from './trim'
 import { faceDistances, joinedEdges, runLine, runTop, wallRun, type WallEnds } from './wallRun'
@@ -232,10 +232,13 @@ function floorRoof(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-roo
 /** The way into the outline, as a push to the left (+1) or right (-1): read from its winding every time. */
 const inward = (outline: Outline): 1 | -1 => (outlineArea(outline) > 0 ? -1 : 1)
 
-/** The floor's free lines (rule 18): its outline as drawn alone, less where a wall of its level runs along it. */
-const floorFree = (doc: HouseDoc, floor: FloorShape) => {
+/**
+ * The floor's free lines (rule 18): its outline as drawn alone, less where a wall runs along it: a wall of its level, or
+ * of the level its posts stand on (an upper floor's posts stand below it, where a wall under its edge is in their way).
+ */
+const floorFree = (doc: HouseDoc, floor: FloorShape, levelId: Id = floor.levelId) => {
   const outline = floorAlone(doc, floor)
-  return { outline, lines: freeLines(outline, wallsOnLevel(doc, floor.levelId)) }
+  return { outline, lines: freeLines(outline, wallsOnLevel(doc, levelId)) }
 }
 
 /**
@@ -258,9 +261,9 @@ function postsFor(doc: HouseDoc, floor: FloorShape): Pick<ColumnMade, 'levelId' 
 
 /** Round 1 Q11: posts Set in from the floor's free edges, at every corner and end, at most Spacing apart (rule 18). */
 function floorColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-columns' }>, floor: FloorShape): Derived {
-  const { outline, lines } = floorFree(doc, floor)
-  if (lines.length === 0) return { kind: 'column', parts: [], reason: NO_FREE_EDGE }
   const stand = postsFor(doc, floor)
+  const { outline, lines } = floorFree(doc, floor, stand?.levelId)
+  if (lines.length === 0) return { kind: 'column', parts: [], reason: NO_FREE_EDGE }
   if (!stand) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
   const into = inward(outline) * follower.setIn
   // An end post stands clear of the wall its free line meets: half its own width and half a wall back along the line.
@@ -307,23 +310,26 @@ function floorScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-f
 /**
  * Round 3 Q3: a roof's free lines on its outer edge: its drawn line (Smooth points worked out) less where a wall of its
  * level stands under it, each edge pushed out by its overhang from what holds it up (roofGeometry reachFromOutline), then
- * `setIn` back in; null for a line that does not fit. The house is read without the follower's own posts: a post on the
- * drawn line would hold the edge up (roofs/edgeSupports) and move the very edge it stands by.
+ * `setIn` back in; null for a line that does not fit; on a rounded flat roof, rounded alongside its slab's corners.
  */
-function roofEdgeLines(doc: HouseDoc, follower: Follower, roof: RoofShape, setIn: number): { lines: (FreeLine & { pushed: Outline | null })[]; read: HouseDoc } {
+function roofEdgeLines(doc: HouseDoc, roof: RoofShape, setIn: number): (FreeLine & { pushed: Outline | null })[] {
   const drawn = drawnRoof(roof)
-  const read = withoutOwnPosts(doc, follower, drawn.nodes)
   const outline: Outline = { nodes: drawn.nodes, bulges: drawn.nodes.map((_, i) => drawn.bulges[i] ?? 0) }
   const free = freeLines(outline, wallsOnLevel(doc, roof.levelId))
-  if (free.length === 0) return { lines: [], read }
-  const supports = edgeSupports(read, drawn)
+  if (free.length === 0) return []
+  // Each edge's overhang from the face it is measured from as the roof is built: a flat roof's support (never its own
+  // posts, roofs/ownPosts: they stand where this puts them), a pitched edge's wall face or half a wall.
+  const supports = eaveSupports(doc, drawn)
   const out = -inward(outline)
-  const lines = free.map((free) => {
+  // A flat roof with Smooth blend rounds its slab's corners: the line rounds alongside them, so nothing stands past the
+  // slab. Read from a copy of the house: the settle goes on writing parts into the house it is given, and a reading of
+  // what the corners keep covered, kept for that house, would then be stale.
+  const arcs = roundsSlab(roof) ? slabArcs({ ...doc }, roof).map((rounded) => rounded.arc) : []
+  return free.map((free) => {
     const d = free.edges.map((edge) => out * (reachFromOutline(drawn.overhangs[edge] ?? 0, supports[edge] ?? 0) - setIn))
     const pushed = free.closed ? offsetPath(free.line, true, d) : pushedOpen(free.line, d)
-    return { ...free, pushed }
+    return { ...free, pushed: pushed && arcs.length ? roundedAlong(pushed, free.closed, arcs, setIn) : pushed }
   })
-  return { lines, read }
 }
 
 /**
@@ -339,39 +345,16 @@ function undersideOf(doc: HouseDoc, roof: RoofShape): (p: Vec2) => number | unde
   return (p) => surfaces(p)?.under
 }
 
-/** nearer a roof's straight edge than this, a column holds it up (roofs/edgeSupports ON_LINE), metres */
-const HOLDS_EDGE = 0.01
-
-/**
- * The house without the follower's own posts, when one stands on the roof's drawn line (there it would hold an edge up);
- * else the house itself: a copy of the house is read afresh by what keeps readings per house.
- */
-function withoutOwnPosts(doc: HouseDoc, follower: Follower, nodes: readonly Vec2[]): HouseDoc {
-  if (follower.pair !== 'roof-columns') return doc
-  const own = partsOf(doc, follower) as Column[]
-  const onLine = (p: Vec2) =>
-    nodes.some((a, i) => {
-      const b = nodes[(i + 1) % nodes.length]
-      const length = distance(a, b)
-      if (length === 0) return false
-      const t = ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / length
-      return t >= -HOLDS_EDGE && t <= length + HOLDS_EDGE && Math.abs((p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x)) / length <= HOLDS_EDGE * 2
-    })
-  if (!own.some((post) => onLine(post.at))) return doc
-  const ids = new Set(own.map((post) => post.id))
-  return { ...doc, columns: Object.fromEntries(Object.entries(doc.columns).filter(([id]) => !ids.has(id))) }
-}
-
 /** Round 3 Q3: posts Set in under the roof's outer edge along its free edges, each up to the underside above it. */
 function roofColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'roof-columns' }>, roof: RoofShape): Derived {
-  const { lines, read } = roofEdgeLines(doc, follower, roof, follower.setIn)
+  const lines = roofEdgeLines(doc, roof, follower.setIn)
   if (lines.length === 0) return { kind: 'column', parts: [], reason: NO_FREE_EDGE }
   const width = (partsOf(doc, follower)[0] as Column | undefined)?.width ?? COLUMN_WIDTH_DEFAULT
   const clear = width / 2 + WALL_THICKNESS / 2
   const points = lines.flatMap(({ pushed, closed }) => (pushed ? rowAlong(closed ? pushed : shortened(pushed, clear), closed, follower.spacing) : []))
   const tidy = points.map(tidyPoint)
   const unique = tidy.filter((p, i) => tidy.findIndex((q) => q.x === p.x && q.z === p.z) === i)
-  const under = undersideOf(read, roof)
+  const under = undersideOf(doc, roof)
   const floor = levelBase(doc, roof.levelId)
   const parts = unique.flatMap((at): ColumnMade[] => {
     const above = under(at)
@@ -392,9 +375,9 @@ const HANG_SET_IN = 0.05
  * stops below the slope), so it never cuts into the roof.
  */
 function roofScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'roof-facade' }>, roof: RoofShape): Derived {
-  const { lines, read } = roofEdgeLines(doc, follower, roof, HANG_SET_IN)
+  const lines = roofEdgeLines(doc, roof, HANG_SET_IN)
   if (lines.length === 0) return { kind: 'railing', parts: [], reason: NO_FREE_EDGE }
-  const under = undersideOf(read, roof)
+  const under = undersideOf(doc, roof)
   const floor = levelBase(doc, roof.levelId)
   const parts = lines.flatMap(({ pushed, closed }): RailingMade[] => {
     if (!pushed) return []

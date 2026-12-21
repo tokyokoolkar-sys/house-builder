@@ -5,7 +5,8 @@
 // wall, so it never shows in the room behind.
 import { signedArea } from '../../core/geometry'
 import { levelAbove, levelHeight, wallsOnLevel, wallTop } from '../../core/levels'
-import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, RoofShape, Vec2, Wall } from '../../core/types'
+import { isOwnPost } from './ownPosts'
 import { WALL_THICKNESS } from '../../core/constants'
 import { faceToward, wallSides, wallThickness } from '../../core/wallFaces'
 import { freeEndReach, freeEnds } from '../walls/freeEnds'
@@ -74,13 +75,16 @@ function holding(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[
 /** a wall whose top is this close under its level's height reaches the roof on it */
 const REACHES = 0.01
 
-/** Per edge (edge i runs from node i to the next): its wall's outer face (v12: that wall's own), a column's half width, or 0. */
-export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): number[] {
+/**
+ * Per edge (edge i runs from node i to the next): its wall's outer face (v12: that wall's own), a column's half width, or 0.
+ * v48: never one of the roof's own posts (ownPosts), which stand where this puts the edge.
+ */
+export function edgeSupports(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'> & { id?: Id }): number[] {
   const walls = wallsOnLevel(doc, roof.levelId)
   const above = levelAbove(doc, roof.levelId)
   // A tall wall rising through both levels holds the roof up; it does not stand on it.
   const upstairs = above ? wallsOnLevel(doc, above.id).filter((w) => !walls.includes(w)) : []
-  const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId)
+  const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId && !isOwnPost(doc, column, roof.id))
   const count = roof.nodes.length
   const way = Math.sign(signedArea(roof.nodes)) || 1
   // A low wall stops under the roof: its ends are not the roof's to cover.
