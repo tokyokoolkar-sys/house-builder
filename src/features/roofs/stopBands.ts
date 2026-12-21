@@ -7,6 +7,7 @@ import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
 import { WALL_THICKNESS } from '../../core/constants'
 import type { Vec2 } from '../../core/types'
 import type { EdgeFace } from './edgeSupports'
+import { effectiveOuters } from './outline'
 import type { EndPiece, SlopeFace } from './pitched'
 
 const HALF_WALL = WALL_THICKNESS / 2
@@ -46,8 +47,14 @@ export function stopBands(nodes: readonly Vec2[], overhangs: readonly number[], 
   let twice = 0
   nodes.forEach((a, i) => (twice += a.x * nodes[(i + 1) % count].z - nodes[(i + 1) % count].x * a.z))
   const way = twice > 0 ? 1 : -1
-  // As reachFromOutline: an eave lies its overhang out from a plain wall's outer face; a little more, to take it all.
-  const far = (i: number) => Math.max((overhangs[i] ?? 0) + HALF_WALL, HALF_WALL) + MORE
+  // As reachFromOutline: an eave lies its overhang out from the face its edge is built on, the outer face of the wall
+  // under it (effectiveOuters) or, where the builder falls back to the drawn outline, half a plain wall: the further of
+  // the two, and a little more, to take it all.
+  const outers = effectiveOuters(nodes, faces) ?? []
+  const far = (i: number) => {
+    const outer = Math.max(outers[i] ?? HALF_WALL, HALF_WALL)
+    return Math.max((overhangs[i] ?? 0) + outer, outer) + MORE
+  }
   const edges = nodes.map((a, i) => {
     const b = nodes[(i + 1) % count]
     const length = Math.hypot(b.x - a.x, b.z - a.z)
@@ -132,8 +139,8 @@ function distanceTo(p: Vec2, [a, b]: readonly [Vec2, Vec2]): number {
 
 /**
  * A new corner of the cut, off the grid: where the face's side and the band's side it stands on cross, so a slanted cut
- * stays on its line (rounded, it leans by up to half a cell). As it came when it is on no one side of each, or they are
- * parallel.
+ * stays on its line (rounded, it leans by up to half a cell, more where the two sides cross at a slant). As it came
+ * when it is on no one side of each, or they are all but parallel.
  */
 function exactly(p: Vec2, faceSides: readonly (readonly [Vec2, Vec2])[], bandSides: readonly (readonly [Vec2, Vec2])[]): Vec2 {
   const nearest = (all: readonly (readonly [Vec2, Vec2])[]) => {
@@ -148,14 +155,17 @@ function exactly(p: Vec2, faceSides: readonly (readonly [Vec2, Vec2])[], bandSid
   if (!f || !g) return p
   const [r, s] = [{ x: f[1].x - f[0].x, z: f[1].z - f[0].z }, { x: g[1].x - g[0].x, z: g[1].z - g[0].z }]
   const det = r.x * s.z - r.z * s.x
-  if (Math.abs(det) <= 1e-12 * Math.hypot(r.x, r.z) * Math.hypot(s.x, s.z)) return p
+  // The sine of the angle they cross at: the clipper's corner, on sides each off by up to half a cell, is off along
+  // them by up to that over it.
+  const sine = Math.abs(det) / (Math.hypot(r.x, r.z) * Math.hypot(s.x, s.z))
+  if (!(sine >= 0.01)) return p
   const t = ((g[0].x - f[0].x) * s.z - (g[0].z - f[0].z) * s.x) / det
   // A side square to an axis keeps its coordinate bit for bit (a wall's face at x = -0.075 stays at -0.075).
   const q = {
     x: s.x === 0 ? g[0].x : r.x === 0 ? f[0].x : f[0].x + r.x * t,
     z: s.z === 0 ? g[0].z : r.z === 0 ? f[0].z : f[0].z + r.z * t,
   }
-  return Math.hypot(q.x - p.x, q.z - p.z) <= 2 / GRID ? q : p
+  return Math.hypot(q.x - p.x, q.z - p.z) <= 2 / GRID / sine ? q : p
 }
 /** how close (m) two new corners of the cut faces are taken for one: so faces that met along a line still meet exactly */
 const SAME = 1e-9
