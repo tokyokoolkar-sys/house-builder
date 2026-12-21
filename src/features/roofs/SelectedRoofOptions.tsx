@@ -20,7 +20,7 @@ import { RoofCeilingOptions } from './RoofCeilingOptions'
 import { HighSide } from './HighSide'
 import { ROOF_STYLE_CHOICES } from './styleChoices'
 import { StyleLabel } from './styleIcons'
-import { FollowedBy, FollowsGroup } from '../follow/FollowRows'
+import { FollowedBy, FollowRow, FollowsGroup } from '../follow/FollowRows'
 import { useCardId, useFollowerOf } from '../follow/useFollower'
 import { setFollow } from '../follow/followEdit'
 import './roofs.css'
@@ -106,6 +106,7 @@ function Card({ roof }: { roof: RoofShape }) {
       <RoofCeilingOptions roof={roof} />
       <MansardOptions roof={roof} />
       <DormerOptions roof={roof} />
+      <FollowRow kind="roof" id={roof.id} />
       <FollowedBy id={roof.id} />
     </>
   )

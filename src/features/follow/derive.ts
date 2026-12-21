@@ -19,8 +19,11 @@ import type { Column, FloorShape, Follower, HouseDoc, Railing, RoofShape, Vec2, 
 import { storedBulges } from '../floors/floorOutline'
 import { hasScreenLength } from '../railings/screen/screenFace'
 import { isStraightRectangle } from '../roofs/outline'
-import { styleFits } from '../roofs/roofGeometry'
-import { closedLine, freeLines, shortened } from './freeEdges'
+import { closedLine, freeLines, shortened, type FreeLine } from './freeEdges'
+import { edgeSupports } from '../roofs/edgeSupports'
+import { reachFromOutline, styleFits } from '../roofs/roofGeometry'
+import { drawnRoof } from '../roofs/smoothPoints'
+import { roofSurfaces } from '../roofs/surface'
 import { partsOf, sourceOf } from './links'
 import { floorAlone, insetOutline, offsetPath, outlineArea, tidyOutline, type Outline } from './path'
 import { band, linePoints, passesCentre, rowAlong, splitLoop, tidyPoint } from './shapes'
@@ -70,9 +73,9 @@ export function derive(doc: HouseDoc, follower: Follower, ends: WallEnds = new M
     case 'floor-facade':
       return floorScreen(doc, follower, source as FloorShape)
     case 'roof-columns':
-      return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
+      return roofColumns(doc, follower, source as RoofShape)
     case 'roof-facade':
-      return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }
+      return roofScreen(doc, follower, source as RoofShape)
   }
 }
 
@@ -298,4 +301,77 @@ function floorScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-f
   const height = storeyHeight(doc, floor)
   const base = floor.height > 0 ? floor.height : undefined
   return { kind: 'railing', parts: screens.map((nodes) => ({ levelId: floor.levelId, nodes, height, kind: 'screen', base })) }
+}
+
+/**
+ * Round 3 Q3: a roof's free lines on its outer edge: its drawn line (Smooth points worked out) less where a wall of its
+ * level stands under it, each edge pushed out by its overhang from what holds it up (roofGeometry reachFromOutline), then
+ * `setIn` back in; null for a line that does not fit. The house is read without the follower's own posts: a post on the
+ * drawn line would hold the edge up (roofs/edgeSupports) and move the very edge it stands by.
+ */
+function roofEdgeLines(doc: HouseDoc, follower: Follower, roof: RoofShape, setIn: number): { lines: (FreeLine & { pushed: Outline | null })[]; read: HouseDoc } {
+  const own = new Set(follower.pair === 'roof-columns' ? partsOf(doc, follower).map((part) => part.id) : [])
+  const read = own.size ? { ...doc, columns: Object.fromEntries(Object.entries(doc.columns).filter(([id]) => !own.has(id))) } : doc
+  const drawn = drawnRoof(roof)
+  const outline: Outline = { nodes: drawn.nodes, bulges: drawn.nodes.map((_, i) => drawn.bulges[i] ?? 0) }
+  const supports = edgeSupports(read, drawn)
+  const out = -inward(outline)
+  const lines = freeLines(outline, wallsOnLevel(doc, roof.levelId)).map((free) => {
+    const d = free.edges.map((edge) => out * (reachFromOutline(drawn.overhangs[edge] ?? 0, supports[edge] ?? 0) - setIn))
+    const pushed = free.closed ? offsetPath(free.line, true, d) : pushedOpen(free.line, d)
+    return { ...free, pushed }
+  })
+  return { lines, read }
+}
+
+/** Round 3 Q3: posts Set in under the roof's outer edge along its free edges, each up to the underside above it. */
+function roofColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'roof-columns' }>, roof: RoofShape): Derived {
+  const { lines, read } = roofEdgeLines(doc, follower, roof, follower.setIn)
+  if (lines.length === 0) return { kind: 'column', parts: [], reason: NO_FREE_EDGE }
+  const width = (partsOf(doc, follower)[0] as Column | undefined)?.width ?? COLUMN_WIDTH_DEFAULT
+  const clear = width / 2 + WALL_THICKNESS / 2
+  const points = lines.flatMap(({ pushed, closed }) => (pushed ? rowAlong(closed ? pushed : shortened(pushed, clear), closed, follower.spacing) : []))
+  const tidy = points.map(tidyPoint)
+  const unique = tidy.filter((p, i) => tidy.findIndex((q) => q.x === p.x && q.z === p.z) === i)
+  const under = roofSurfaces(read, roof)
+  const floor = levelBase(doc, roof.levelId)
+  const parts = unique.flatMap((at): ColumnMade[] => {
+    const surface = under(at)
+    const height = surface ? surface.under - floor : 0
+    if (height < COLUMN_HEIGHT_MIN - 1e-9) return []
+    return [{ levelId: roof.levelId, at, height: Math.round(Math.min(COLUMN_HEIGHT_MAX, height) * 1e6) / 1e6, base: undefined }]
+  })
+  if (parts.length === 0) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
+  return { kind: 'column', parts }
+}
+
+/** How far in from the roof's outer edge a hanging screen stands, metres: under the slab, not proud of its edge. */
+const HANG_SET_IN = 0.05
+
+/**
+ * v46 round 4 Q4, round 3 Q3: a screen under each free line of the roof's outer edge, hanging Depth down from the
+ * underside, at most to its level's floor. One top for each screen: the lowest underside along it (under a rake it
+ * stops below the slope), so it never cuts into the roof.
+ */
+function roofScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'roof-facade' }>, roof: RoofShape): Derived {
+  const { lines, read } = roofEdgeLines(doc, follower, roof, HANG_SET_IN)
+  if (lines.length === 0) return { kind: 'railing', parts: [], reason: NO_FREE_EDGE }
+  const under = roofSurfaces(read, roof)
+  const floor = levelBase(doc, roof.levelId)
+  const parts = lines.flatMap(({ pushed, closed }): RailingMade[] => {
+    if (!pushed) return []
+    const nodes = linePoints(closed ? closedLine(pushed) : pushed).map(tidyPoint)
+    if (!hasScreenLength(nodes)) return []
+    // The underside at each point and halfway between: along a straight stretch of one slope it is lowest at an end.
+    const probes = nodes.flatMap((p, i) => (i === 0 ? [p] : [{ x: (p.x + nodes[i - 1].x) / 2, z: (p.z + nodes[i - 1].z) / 2 }, p]))
+    const unders = probes.map((p) => under(p)?.under).filter((h): h is number => h !== undefined)
+    if (unders.length === 0) return []
+    const top = Math.min(...unders) - floor
+    const height = Math.min(follower.depth, top)
+    if (height < RAILING_MIN - 1e-9) return []
+    const base = Math.round((top - height) * 1e6) / 1e6
+    return [{ levelId: roof.levelId, nodes, height: Math.round(Math.min(SCREEN_MAX, height) * 1e6) / 1e6, kind: 'screen', base: base > 0 ? base : undefined }]
+  })
+  if (parts.length === 0) return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }
+  return { kind: 'railing', parts }
 }

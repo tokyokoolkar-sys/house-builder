@@ -27,7 +27,7 @@ export const PAIRS: Readonly<Record<FollowPair, PairInfo>> = {
 }
 
 /** The pairs built so far: the Follow row offers these (each phase of v48 adds its own). */
-export const BUILT: ReadonlySet<FollowPair> = new Set<FollowPair>(['floor-floor', 'wall-floor', 'wall-roof', 'wall-columns', 'wall-facade', 'floor-roof', 'floor-columns', 'floor-facade'])
+export const BUILT: ReadonlySet<FollowPair> = new Set<FollowPair>(['floor-floor', 'wall-floor', 'wall-roof', 'wall-columns', 'wall-facade', 'floor-roof', 'floor-columns', 'floor-facade', 'roof-columns', 'roof-facade'])
 
 /** The pairs a source kind offers, in the order of its card's Follow row (SPEC v48 rule 4). */
 export const PAIRS_OF: Readonly<Record<SourceKind, readonly FollowPair[]>> = {
