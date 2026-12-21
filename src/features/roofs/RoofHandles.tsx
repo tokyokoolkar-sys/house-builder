@@ -224,6 +224,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
   // What holds up each edge: the eaves, and so the side arrows and wedges on them, sit out from its face. A flat roof's
   // support, a pitched edge's outer wall face (a cone's largest), and the faces a pitched roof is built on (R2).
   const doc = useHouse((s) => s.doc)
+  const held = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.handle : null))
   const supports = eaveSupports(doc, shown)
   const faces = roofFacesOf(doc, shown)
   const facesOf = (from: RoofShape) => roofFacesOf(useHouse.getState().doc, from)
@@ -337,7 +338,13 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
   // v49: a ball in the middle of each slope, lifted to make that slope steeper; it rises with the pointer by how far it
   // rose for one more tan of its pitch as the drag began (dragRun).
   const top = base - shown.baseOffset
-  for (const handle of pitchHandles(shown, top, faces)) {
+  const balls = pitchHandles(shown, top, faces)
+  // A ball held in a drag stays, where the drag began, while its slope narrows under MIN_RUN: gone, its drag would end
+  // unkept.
+  const kept = held?.startsWith('arrow:pitch:') && !balls.some(({ kind }) => held === `arrow:pitch:${kind}`)
+    ? pitchHandles(roof, top, roofFacesOf(doc, roof)).filter(({ kind }) => held === `arrow:pitch:${kind}`)
+    : []
+  for (const handle of [...balls, ...kept]) {
     const name = `pitch:${handle.kind}`
     arrows.push(
       <RoofArrow

@@ -20,6 +20,7 @@ import { apexArrow, radiusArrow, ridgeArrow, sideArrow, thicknessArrow, wedgeArr
 import { edgeSupports, pitchedEdgeFaces } from './edgeSupports'
 import { baseOf } from './handles'
 import { isStraightRectangle } from './outline'
+import { pitchHandles, withPitch } from './pitchHandles'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandles } from './RoofHandles'
 
@@ -647,6 +648,21 @@ describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
     expect(arrows().filter((name) => name.startsWith('pitch:'))).toEqual(['pitch:lower', 'pitch:upper'])
     await pull('pitch:lower', [[0, 1, 0], [0, 9, 0]])
     expect(stored()).toMatchObject({ pitchDeg: 75, pitchDegB: 75, pitchDegUpper: 30 })
+  })
+
+  it('keeps a ball held while its slope narrows under MIN_RUN, and commits the drag once', async () => {
+    const shape = roof({ style: 'mansard', pitchDeg: 60, pitchDegB: 60, pitchDegUpper: 30, breakHeight: 0.8, overhangs: [0.1, 0.1, 0.1, 0.1] })
+    // The lower slope's handle is there at 60 and gone at 75: the drag crosses MIN_RUN.
+    const kindsAt = (pitch: number) => pitchHandles(withPitch(shape, 'lower', pitch), 2.8).map((handle) => handle.kind)
+    expect(kindsAt(60)).toContain('lower')
+    expect(kindsAt(75)).not.toContain('lower')
+    await open(shape)
+    aside(4)
+    await pull('pitch:lower', [[0, 1, 0], [0, 9, 0]])
+    expect(stored()).toMatchObject({ pitchDeg: 75, pitchDegUpper: 30 })
+    expect(history()).toEqual(['Change roof pitch'])
+    expect(useRoofDraft.getState().edit).toBeNull()
+    expect(arrows()).not.toContain('pitch:lower')
   })
 
   it("on a roof following a room: its pitch handles, top arrow and wedges, no side arrows; in edit mode no points; a pull that stays", async () => {
