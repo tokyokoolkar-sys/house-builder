@@ -46,6 +46,9 @@ export function setShapeCompiler(given: ShapeCompiler | null): void {
   if (!given && webgpu()) releaseAll()
 }
 
+/** v47: a hex-tiled material compiles a shader of its own (WebGL: its hook) */
+const hexKey = (material: MeshStandardMaterial) => (Object.hasOwn(material, 'onBeforeCompile') ? 'h' : '')
+
 /** What three keys a pipeline by besides the material: the geometry's attributes and the object's (roughly). */
 function shapeKey(mesh: Mesh, materials: readonly MeshStandardMaterial[]): string {
   const geometry = mesh.geometry
@@ -59,7 +62,7 @@ function shapeKey(mesh: Mesh, materials: readonly MeshStandardMaterial[]): strin
     mesh.matrixWorld.determinant() < 0 ? 'f' : '',
   ].join('')
   const looks = materials
-    .map((m) => [m.side, m.transparent, m.depthWrite, m.emissiveIntensity > 0, m.vertexColors, (m as { contextNode?: unknown }).contextNode ? 'n' : ''].join(','))
+    .map((m) => [m.side, m.transparent, m.depthWrite, m.emissiveIntensity > 0, m.vertexColors, (m as { contextNode?: unknown }).contextNode ? 'n' : '', hexKey(m)].join(','))
     .join(';')
   return `${attributes}|${object}|${looks}`
 }

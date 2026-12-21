@@ -22,6 +22,8 @@ import { flatShadowGeometry, flatShadows, shadowOpacity } from './groundShadows'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
 import { streetParts, treeGeometry } from './streetParts'
 import { requestStreetTextures, streetMapColour, useStreetTextures } from './streetTextures'
+import { HEX_TURN, hexBeforeCompile } from '../textures/hexGL'
+import { rendererChoice } from '../../scene/renderer'
 
 const noRaycast = () => null
 /** Classic's flat colours (v23's), and the New look's: the colours the user picked the maps at (SPEC v45 C5) */
@@ -63,8 +65,22 @@ function Ground({ lot, extent, surfaces }: { lot: Lot; extent: StreetModel['exte
   )
 }
 
-/** The materials of the carriageway, the sidewalks, the kerb and the driveways: textured in the New look once the maps are in. */
-function useSurfaceMaterials(isNew: boolean) {
+/**
+ * v47 (SPEC v47 rule 7): the asphalt and the plain concrete hex-tiled, each tile turning (the sidewalk's scored joints
+ * never). WebGL: the hook, whose maps all read the street's 1 / tile transform.
+ */
+function hexTiled(material: MeshStandardMaterial): MeshStandardMaterial {
+  if (rendererChoice() === 'webgpu') return material
+  material.onBeforeCompile = hexBeforeCompile
+  material.userData[HEX_TURN] = 1
+  return material
+}
+
+/**
+ * The materials of the carriageway, the sidewalks, the kerb and the driveways: textured in the New look once the maps
+ * are in; v47: the asphalt and the plain concrete hex-tiled while the street's switch is on.
+ */
+function useSurfaceMaterials(isNew: boolean, hex: boolean) {
   const status = useStreetTextures((s) => s.status)
   const maps = useStreetTextures((s) => s.maps)
   useEffect(() => {
@@ -78,10 +94,11 @@ function useSurfaceMaterials(isNew: boolean) {
       const concrete = (lifted: boolean) => {
         const material = new MeshStandardMaterial({ vertexColors: true, map: photo.concrete.map, normalMap: photo.concrete.normal, roughness: 0.9, ...(lifted ? LIFTED : {}) })
         material.color.copy(streetMapColour('concrete', '#ffffff'))
-        return material
+        return hex ? hexTiled(material) : material
       }
+      const carriage = new MeshStandardMaterial({ map: photo.asphalt.map, normalMap: photo.asphalt.normal, color: streetMapColour('asphalt', NEW.carriage), roughness: 0.95 })
       return {
-        carriage: new MeshStandardMaterial({ map: photo.asphalt.map, normalMap: photo.asphalt.normal, color: streetMapColour('asphalt', NEW.carriage), roughness: 0.95 }),
+        carriage: hex ? hexTiled(carriage) : carriage,
         sidewalk: new MeshStandardMaterial({ map: photo.sidewalk.map, normalMap: photo.sidewalk.normal, color: streetMapColour('sidewalk', NEW.sidewalk), roughness: 0.92 }),
         kerb: concrete(false),
         driveway: concrete(true),
@@ -101,7 +118,7 @@ function useSurfaceMaterials(isNew: boolean) {
       kerb: new MeshStandardMaterial({ color: CLASSIC.kerb, roughness: 0.9 }),
       driveway: new MeshStandardMaterial({ color: CLASSIC.driveway, roughness: 0.9, ...LIFTED }),
     }
-  }, [photo, isNew])
+  }, [photo, isNew, hex])
   useEffect(() => () => new Set(Object.values(materials)).forEach((m) => m.dispose()), [materials])
   return materials
 }
@@ -183,7 +200,9 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
   )
   const mode = useUI((s) => s.cameraMode)
   const isNew = effectiveLook(useLook(), mode) === 'new'
-  const materials = useSurfaceMaterials(isNew)
+  // read apart from the context, so the switch never rebuilds the street model (SPEC v47 rule 14)
+  const hex = useView((v) => v.site?.context?.hex !== false)
+  const materials = useSurfaceMaterials(isNew, hex)
   // Elevation draws the house alone: the neighbours across the road would stand between it and the camera.
   const elevation = mode === 'elevation'
   return (

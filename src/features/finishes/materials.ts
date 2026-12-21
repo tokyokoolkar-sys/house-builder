@@ -10,6 +10,8 @@ import { catalogEntry, type CatalogEntry } from '../catalog/catalogList'
 import { catalogDrawn, catalogFailed, catalogMaps, catalogReady, catalogStandIns, onCatalogChange, onCatalogRelease, watchCatalog, type CatalogMaps } from '../catalog/catalogMaps'
 import { textureRepeat } from '../catalog/catalogRules'
 import { CATALOG_SHOWN, catalogNodes, NODE_SLOTS, UV_KEYS } from '../catalog/nodeSlots'
+import { HEX_TURN, hexBeforeCompile } from '../textures/hexGL'
+import { hexDefault, hexTiled } from '../textures/hexRules'
 import { newSurface } from './newLook'
 import { finishNormalMap } from './normalMaps'
 import { patternFor } from './patterns'
@@ -200,9 +202,24 @@ function showKind(variant: Variant): void {
   material.roughness = classic.roughness
   material.metalness = classic.metalness
   if (webgpu()) for (const slot of NODE_SLOTS) slotsOf(material)[slot] = null
+  showHex(material, false, true)
   delete material.userData[CATALOG_SHOWN]
   catalog.shown = 'kind'
 }
+
+/**
+ * v47 (SPEC v47 rules 7-9): a catalog material hex-tiled or plain, and how far its tiles turn. WebGL: the hook (one
+ * function for all, so they share a program) or three's own. The turn is read live from userData by both renderers.
+ */
+function showHex(material: MeshStandardMaterial, on: boolean, turns: boolean): void {
+  material.userData[HEX_TURN] = turns ? 1 : 0
+  if (webgpu()) return
+  if (on) material.onBeforeCompile = hexBeforeCompile
+  else Reflect.deleteProperty(material, 'onBeforeCompile')
+}
+
+/** v47 (SPEC v47 rules 1, 3): whether a catalog texture draws hex-tiled, and whether its tiles turn. */
+const hexOf = (texture: CatalogTexture, entry: CatalogEntry) => ({ on: hexTiled(texture, entry), turns: hexDefault(entry).turns })
 
 /** The texture's shape with the stand-ins in its slots, flat in the texture's mean colour (linear). */
 function showStandIns(variant: Variant, entry: CatalogEntry): void {
@@ -226,6 +243,8 @@ function showStandIns(variant: Variant, entry: CatalogEntry): void {
     slots.contextNode = nodes.contextNode
     slots.normalNode = nodes.normalNode
   }
+  const hex = hexOf(catalog.texture, entry)
+  showHex(material, hex.on, hex.turns)
   catalog.shown = 'standIns'
 }
 
@@ -398,6 +417,11 @@ export function catalogShapeCopy(material: Material): MeshStandardMaterial | nul
   if (webgpu() && !nodes) return null
   const standIns = catalogStandIns()
   const copy = variant.material.clone()
+  // v47: hex-tiled as its texture would draw (a part without one yet, as a plain texture: the pick's gate compiles a
+  // hex-tiled one)
+  const entry = variant.catalog ? catalogEntry(variant.catalog.texture.id) : null
+  const hex = variant.catalog && entry ? hexOf(variant.catalog.texture, entry) : { on: false, turns: true }
+  showHex(copy, hex.on, hex.turns)
   if (nodes && webgpu()) {
     const slots = slotsOf(copy)
     slots.contextNode = nodes.contextNode

@@ -276,3 +276,47 @@ describe('what a textured finish draws (rule 5)', () => {
     expect(String(warn.mock.calls[0][0])).toContain('red_brick')
   })
 })
+
+describe('v47: hex tiling on WebGL (SPEC v47 rules 3, 7-9)', () => {
+  const hexOn = (material: MeshStandardMaterial, hook: unknown) => Object.hasOwn(material, 'onBeforeCompile') && material.onBeforeCompile === hook
+
+  it('a stochastic texture takes the hook and turns; brick, and a switch set off, stay plain', async () => {
+    const { surfaceMaterial, wear } = await page()
+    const { hexBeforeCompile } = await import('../textures/hexGL')
+    const concrete = textured('cracked_concrete')
+    const off: Finish<string> = { ...concrete, texture: { ...concrete.texture!, hex: false } }
+    const brickOn: Finish<string> = { ...BRICK, texture: { ...BRICK.texture!, hex: true } }
+    wear(concrete, off, BRICK, brickOn)
+    const [a, b, c, d] = [concrete, off, BRICK, brickOn].map((finish) => surfaceMaterial('wall', finish))
+    await settle()
+    expect(hexOn(a, hexBeforeCompile)).toBe(true)
+    expect(a.userData.hexTurn).toBe(1)
+    expect(Object.hasOwn(b, 'onBeforeCompile')).toBe(false)
+    expect(Object.hasOwn(c, 'onBeforeCompile')).toBe(false)
+    expect(hexOn(d, hexBeforeCompile)).toBe(true)
+  })
+
+  it('a texture with a direction shifts only', async () => {
+    const { surfaceMaterial, wear } = await page()
+    const brushed = textured('brushed_concrete')
+    wear(brushed)
+    const material = surfaceMaterial('wall', brushed)
+    await settle()
+    expect(material.userData.hexTurn).toBe(0)
+  })
+
+  it('drawing its kind (Classic) drops the hook; the compile-ahead copy carries it as the texture would draw', async () => {
+    const { surfaceMaterial, wear, look, catalogShapeCopy } = await page()
+    const { hexBeforeCompile } = await import('../textures/hexGL')
+    const concrete = textured('cracked_concrete')
+    wear(concrete)
+    const material = surfaceMaterial('wall', concrete)
+    await settle()
+    look.useLookStore.setState({ look: 'classic' })
+    await settle()
+    expect(Object.hasOwn(material, 'onBeforeCompile')).toBe(false)
+    const copy = catalogShapeCopy(material)!
+    expect(hexOn(copy, hexBeforeCompile)).toBe(true)
+    expect(copy.userData.hexTurn).toBe(1)
+  })
+})

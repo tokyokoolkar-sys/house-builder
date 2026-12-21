@@ -1,0 +1,160 @@
+// v47 (SPEC v47 rules 6-10), WebGL: hex tiling as a standard material's onBeforeCompile. It reads the colour, normal
+// and roughness maps through one uv transform (vMapUv), so it is for a material with a map whose maps all share it: a catalog
+// material (its own Textures, at its scale and turn) or the street's (shared maps at 1 / tile). hexTile.ts is the same
+// on WebGPU; the two are written from the same equations with the same hash, so both put the same tiles in the same
+// places (rule 10).
+//
+// After Mikkelsen 2022, "Practical Real-Time Hex-Tiling", JCGT 11(2), Listings 1-4, 8, 9 (RESEARCH-TEXTURE-TILING.md).
+// The texture plane is cut into a triangle lattice; each lattice point is the centre of a hexagonal tile that reads the
+// texture at a random offset (and turn). A fragment blends its three nearest tiles with barycentric weights raised to 7
+// and weighted by each sample's metric (luminance for colour and roughness, slope for normals). Every sample takes
+// explicit gradients (the continuous uv's, turned with its tile), or the tile borders would drop to the smallest mip.
+import { ShaderChunk, type Material, type WebGLProgramParametersWithUniforms } from 'three'
+
+/** userData key: 1 turns each tile at random within ±180°, 0 shifts only (SPEC v47 rule 7) */
+export const HEX_TURN = 'hexTurn'
+
+/** The fragment shader's additions, before main: the hash, the lattice, the weights and the three samplers' blends. */
+export const HEX_GLSL = /* glsl */ `
+uniform float hexTurn;
+vec2 hexSt[3];
+vec2 hexDx[3];
+vec2 hexDy[3];
+float hexCs[3];
+float hexSn[3];
+vec3 hexW;
+
+// three's mxHextileHash (MaterialXHextile.js): arithmetic only, so every GPU gives the same tiles
+vec2 hexHash( vec2 p ) {
+	vec3 p3 = fract( vec3( p.x, p.y, p.x ) * vec3( 0.1031, 0.103, 0.0973 ) );
+	p3 += dot( p3, p3.yzx + 33.33 );
+	return fract( ( p3.xx + p3.yz ) * p3.zy );
+}
+
+vec2 hexTurned( vec2 q, float cs, float sn ) {
+	return vec2( q.x * cs + q.y * sn, q.y * cs - q.x * sn );
+}
+
+// Listing 1: scale, skew onto the triangle grid, split into weights and three vertices; Listing 3: each tile's centre,
+// offset and turn.
+void hexLattice( vec2 st ) {
+	vec2 dSTdx = dFdx( st );
+	vec2 dSTdy = dFdy( st );
+	vec2 s = st * 3.4641016151377544;
+	vec2 skewed = vec2( s.x, s.x * -0.57735027 + s.y * 1.15470054 );
+	vec2 base = floor( skewed );
+	vec2 f = fract( skewed );
+	float z = 1.0 - f.x - f.y;
+	float sg = step( 0.0, -z );
+	float s2 = sg * 2.0 - 1.0;
+	hexW = vec3( -z * s2, sg - f.y * s2, sg - f.x * s2 );
+	vec2 vertices[3];
+	vertices[0] = base + vec2( sg, sg );
+	vertices[1] = base + vec2( sg, 1.0 - sg );
+	vertices[2] = base + vec2( 1.0 - sg, sg );
+	for ( int i = 0; i < 3; i ++ ) {
+		vec2 vertex = vertices[i];
+		vec2 centre = vec2( vertex.x + vertex.y * 0.5, vertex.y * 0.8660254 ) / 3.4641016151377544;
+		float angle = ( hexHash( vertex + vec2( 19.19, 7.31 ) ).x * 2.0 - 1.0 ) * ( 3.141592653589793 * hexTurn );
+		float cs = cos( angle );
+		float sn = sin( angle );
+		hexCs[i] = cs;
+		hexSn[i] = sn;
+		hexSt[i] = hexTurned( st - centre, cs, sn ) + centre + hexHash( vertex );
+		hexDx[i] = hexTurned( dSTdx, cs, sn );
+		hexDy[i] = hexTurned( dSTdy, cs, sn );
+	}
+}
+
+// Listing 8: an S-curve on the weights; k = log(1 - r) / log(0.5), r 0.75 gives 2
+vec3 hexGain3( vec3 x, float k ) {
+	vec3 s = step( vec3( 0.5 ), x ) * 2.0;
+	vec3 m = vec3( 2.0 ) - s * 2.0;
+	vec3 res = s * 0.5 + m * 0.25 * pow( max( s + x * m, vec3( 0.0 ) ), vec3( k ) );
+	return res / ( res.x + res.y + res.z );
+}
+
+// §2 Eq. 1: the barycentric weights sharpened, scaled by each sample's metric, renormalised
+vec3 hexWeights( vec3 metric ) {
+	vec3 dw = mix( vec3( 1.0 ), metric, 0.6 );
+	vec3 raw = dw * pow( max( hexW, vec3( 0.0 ) ), vec3( 7.0 ) );
+	return raw / ( raw.x + raw.y + raw.z );
+}
+
+float hexLuminance( vec3 c ) {
+	return dot( c, vec3( 0.299, 0.587, 0.114 ) );
+}
+
+#ifdef USE_MAP
+vec4 hexColour() {
+	vec4 c0 = textureGrad( map, hexSt[0], hexDx[0], hexDy[0] );
+	vec4 c1 = textureGrad( map, hexSt[1], hexDx[1], hexDy[1] );
+	vec4 c2 = textureGrad( map, hexSt[2], hexDx[2], hexDy[2] );
+	vec3 w = hexGain3( hexWeights( vec3( hexLuminance( c0.rgb ), hexLuminance( c1.rgb ), hexLuminance( c2.rgb ) ) ), 2.0 );
+	return vec4( ( c0 * w.x + c1 * w.y + c2 * w.z ).rgb, 1.0 );
+}
+#endif
+
+#ifdef USE_ROUGHNESSMAP
+float hexRoughness() {
+	float r0 = textureGrad( roughnessMap, hexSt[0], hexDx[0], hexDy[0] ).g;
+	float r1 = textureGrad( roughnessMap, hexSt[1], hexDx[1], hexDy[1] ).g;
+	float r2 = textureGrad( roughnessMap, hexSt[2], hexDx[2], hexDy[2] ).g;
+	vec3 w = hexGain3( hexWeights( vec3( r0, r1, r2 ) ), 2.0 );
+	return r0 * w.x + r1 * w.y + r2 * w.z;
+}
+#endif
+
+#ifdef USE_NORMALMAP_TANGENTSPACE
+// Listings 3 and 9: each sample as height derivatives -n.xy / n.z, turned back by its tile's turn; blending them is
+// blending heights. Eq. 3's metric is the sine of the slope; no S-curve (r 0.5). In the texture's axes.
+vec2 hexDerivative( int i ) {
+	vec3 n = textureGrad( normalMap, hexSt[i], hexDx[i], hexDy[i] ).xyz * 2.0 - 1.0;
+	vec2 d = -n.xy / max( n.z, 1.0 / 128.0 );
+	return vec2( hexCs[i] * d.x - hexSn[i] * d.y, hexSn[i] * d.x + hexCs[i] * d.y );
+}
+float hexSlope( vec2 d ) {
+	float D = dot( d, d );
+	return sqrt( D / ( D + 1.0 ) );
+}
+vec3 hexNormal() {
+	vec2 d0 = hexDerivative( 0 );
+	vec2 d1 = hexDerivative( 1 );
+	vec2 d2 = hexDerivative( 2 );
+	vec3 w = hexWeights( vec3( hexSlope( d0 ), hexSlope( d1 ), hexSlope( d2 ) ) );
+	return normalize( vec3( -( d0 * w.x + d1 * w.y + d2 * w.z ), 1.0 ) );
+}
+#endif
+`
+
+/** three r187's chunks as they are, and what each becomes; a chunk that is not found is an error, not a silent miss. */
+const REPLACED: readonly (readonly [string, string])[] = [
+  ['#include <map_fragment>', '#ifdef USE_MAP\n\thexLattice( vMapUv );\n\tdiffuseColor *= hexColour();\n#endif'],
+  ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness;\n#ifdef USE_ROUGHNESSMAP\n\troughnessFactor *= hexRoughness();\n#endif'],
+]
+const NORMAL_LINE = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;'
+
+/** The fragment shader with hex tiling in place of three's map, roughness map and tangent-space normal map reads. */
+export function hexFragment(fragment: string, normalChunk: string): string {
+  let out = fragment.replace('void main() {', `${HEX_GLSL}\nvoid main() {`)
+  for (const [chunk, replacement] of REPLACED) {
+    if (!out.includes(chunk)) throw new Error(`hex tiling: ${chunk} not in the shader`)
+    out = out.replace(chunk, replacement)
+  }
+  if (!normalChunk.includes(NORMAL_LINE)) throw new Error('hex tiling: the normal map read changed')
+  return out.replace('#include <normal_fragment_maps>', normalChunk.replace(NORMAL_LINE, 'vec3 mapN = hexNormal();'))
+}
+
+/**
+ * The hook (SPEC v47 rule 9): one function for every hex-tiled material, so they share one program (three keys a
+ * program by its onBeforeCompile's source); each reads its own turn from its userData, live.
+ */
+export function hexBeforeCompile(this: Material, shader: WebGLProgramParametersWithUniforms): void {
+  const { userData } = this
+  shader.uniforms.hexTurn = {
+    get value() {
+      return Number(userData[HEX_TURN] ?? 1)
+    },
+  }
+  shader.fragmentShader = hexFragment(shader.fragmentShader, ShaderChunk.normal_fragment_maps)
+}
