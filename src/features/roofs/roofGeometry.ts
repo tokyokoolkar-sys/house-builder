@@ -591,10 +591,11 @@ export function pitchedPiecesOf(drawnRoof: RoofShape, top = WALL_HEIGHT, faces?:
     return { faces: pieces.faces, ends: pieces.ends.map((end) => ({ ...end, edge: built.drawn(end.edge) })) }
   }
   const pieces = made()
-  // v49: cut back to the face of a taller wall along an edge (a hip's and a mansard's faces, and every end piece).
+  // v49: cut back to the face of a taller wall along an edge, faces and end pieces. A mansard drawn as its hip keeps its
+  // faces untagged (pitchHandles reads that); its own faces carry their planes already.
   const bands = stopBands(roof.nodes, roof.overhangs, faces)
   if (!pieces || bands.length === 0) return pieces
-  return { faces: clipFaces(pieces.faces, bands), ends: pieces.ends.map((end) => trimEnd(end, bands)) }
+  return { faces: clipFaces(pieces.faces, bands, style !== 'mansard'), ends: pieces.ends.map((end) => trimEnd(end, bands)) }
 }
 
 /** v49: an end piece with what stands in the bands past a taller wall's face taken out (stopBands); else the very piece. */

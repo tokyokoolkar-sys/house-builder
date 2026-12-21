@@ -31,3 +31,15 @@ it('a mansard drawn as its hip: one handle, its lower pitch, on its largest face
   // On a long side (6 m), the largest face.
   expect(Math.abs(at.z - 2)).toBeGreaterThan(0.5)
 })
+
+it('keeps it so when a taller wall cuts its faces back (v49 phase 4)', () => {
+  // An L along a wall of the level above. Its cut faces stay untagged (clipFaces' tag, tested in lowerRoofs.test).
+  const doc = docWith({})
+  doc.levels = [{ id: 'ground', height: 3 }, { id: 'l1', height: 2.8 }]
+  doc.walls.up = { ...docWith({ up: [0, 0, 0, 6] }).walls.up, levelId: 'l1' }
+  const nodes = [{ x: -5, z: -4 }, { x: -2, z: -4 }, { x: -2, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 6 }, { x: -5, z: 6 }]
+  doc.roofs.r = asMansard(newRoof('r', { nodes, bulges: nodes.map(() => 0) }, { ...toolChoices(), levelId: 'ground', style: 'mansard' }))
+  const faces = roofFacesOf(doc, doc.roofs.r)
+  expect(faces?.some((face) => face.stop !== undefined)).toBe(true)
+  expect(pitchHandles(doc.roofs.r, levelTop(doc, 'ground'), faces).map((handle) => handle.kind)).toEqual(['lower'])
+})

@@ -119,9 +119,10 @@ function placed(roof: RoofShape, top: number, faces?: readonly EdgeFace[]): Plac
   if (style !== 'gable' && style !== 'butterfly' && style !== 'shed' && style !== 'hip' && style !== 'mansard') return []
   const slopes = roofPlaneFaces(roof, top, faces)
   if (!slopes || slopes.length === 0) return []
-  // Slope A is the first face, B the second (gableSlopeFaces, butterflyPieces).
-  if (style === 'gable' || style === 'butterfly') return [...handleOn('a', slopes.slice(0, 1)), ...handleOn('b', slopes.slice(1, 2))]
-  if (style === 'shed') return handleOn('a', slopes.slice(0, 1))
+  // Slope A is plane 0, B plane 1 (gableSlopeFaces, butterflyPieces; a face cut in two keeps its plane, stopBands).
+  const onPlane = (plane: number) => planes(slopes).get(plane)?.pieces ?? []
+  if (style === 'gable' || style === 'butterfly') return [...handleOn('a', onPlane(0)), ...handleOn('b', onPlane(1))]
+  if (style === 'shed') return handleOn('a', onPlane(0))
   const byPlane = [...planes(slopes)]
   // A hip's pitch is every slope's: one handle, on the largest.
   if (style === 'hip') return onLargest('a', byPlane)

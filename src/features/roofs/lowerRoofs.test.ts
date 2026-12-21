@@ -9,12 +9,18 @@ import '../../core/pick'
 import type { HouseDoc, RoofShape, RoofStyle, Vec2 } from '../../core/types'
 import { docWith, wall } from '../walls/testDocs'
 import { beamsOf } from './beams'
+import { clipFaces, stopBands } from './stopBands'
+import type { SlopeFace } from './pitched'
+import { pointInPolygon } from '../../core/geometry'
+import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
+
+const ringArea = (ring: readonly Pair[]) => ring.reduce((sum, [x, z], k) => sum + (x * ring[(k + 1) % ring.length][1] - ring[(k + 1) % ring.length][0] * z), 0) / 2
 import { asMansard } from './mansard'
 import { raisedRuns } from './raised'
 import { roofFacesOf } from './roofEdges'
 import { roofGeometry, roofPlaneFaces } from './roofGeometry'
 import { newRoof } from './room'
-import { roofSurfaceAt } from './surface'
+import { roofSurfaceAt, roofSurfaces } from './surface'
 import { toolChoices } from './toolChoices'
 
 /** the taller wall's face toward the low room */
@@ -72,11 +78,12 @@ function built(doc: HouseDoc) {
  * along: by pointInPolygon's rounding, a point on one can fall on neither face where its corners are not round numbers.
  */
 function samples(doc: HouseDoc, keep: (x: number) => boolean) {
+  const surface = roofSurfaces(doc, doc.roofs.r)
   const out: { x: number; z: number; at: ReturnType<typeof roofSurfaceAt> }[] = []
   for (let i = 0; i <= 120; i++)
     for (let k = 0; k <= 44; k++) {
       const [x, z] = [-5.5123 + i * 0.05, -4.4929 + k * 0.25]
-      if (keep(x)) out.push({ x, z, at: roofSurfaceAt(doc, doc.roofs.r, { x, z }) })
+      if (keep(x)) out.push({ x, z, at: surface({ x, z }) })
     }
   return out
 }
@@ -107,9 +114,10 @@ describe('a pitched roof against a taller wall (v49 round 2 Q5)', () => {
     expect(samples(doc, (x) => x > FACE + 1e-6).filter(({ at }) => at !== null)).toEqual([])
     // Its slopes as they were without the taller wall, clear of the cut (an eave cut square to its slope, SPEC R2).
     const bare = withoutUpstairs(doc)
+    const before = roofSurfaces(bare, bare.roofs.r)
     const near = (p: number, q: number) => Math.abs(p - q) < 1e-9
     const moved = samples(doc, (x) => x < -0.3).filter(({ x, z, at }) => {
-      const was = roofSurfaceAt(bare, bare.roofs.r, { x, z })
+      const was = before({ x, z })
       return !(at === null ? was === null : was !== null && near(at.top, was.top) && near(at.under, was.under))
     })
     expect(moved).toEqual([])
@@ -172,5 +180,84 @@ describe('a pitched roof against a taller wall (v49 round 2 Q5)', () => {
     expect(raisedRuns(doc, doc.roofs.r)).toEqual([[{ x: 0, z: 0 }, { x: 0, z: 6 }, 0.075]])
     doc.walls.u2 = { ...doc.walls.u2, a: { x: 6, z: 0 }, b: { x: 6, z: 6 } }
     expect(raisedRuns(doc, doc.roofs.r)).toEqual([[{ x: 0, z: 0 }, { x: 0, z: 6 }, 0.075]])
+  })
+})
+
+describe('a lower roof off its rectangle and at corners that are not square (the phase 4 review)', () => {
+  /** The taller wall's stretch along the roof's edge on x = 0, with its joins at both ends. */
+  const ALONG = [-0.075, 6.075]
+  /** Samples of the surface past the face along the wall's stretch, or outside the roof's drawn outline (an eave). */
+  const past = (doc: HouseDoc) =>
+    samples(doc, (x) => x > FACE + 1e-6).filter(({ x, z, at }) => at !== null && ((z > ALONG[0] && z < ALONG[1]) || !pointInPolygon({ x, z }, doc.roofs.r.nodes)))
+  /** Inside the drawn outline, clear of the wall: where the roof covered the room without the level above, and now does not. */
+  const holes = (doc: HouseDoc, face = FACE) => {
+    const bare = withoutUpstairs(doc)
+    const before = roofSurfaces(bare, bare.roofs.r)
+    return samples(doc, (x) => x < face - 0.01).filter(({ x, z, at }) => at === null && pointInPolygon({ x, z }, doc.roofs.r.nodes) && before({ x, z }) !== null)
+  }
+  const beamsReach = (doc: HouseDoc) => {
+    const roof = { ...doc.roofs.r, beams: { spacing: 0.6, size: 0.15 } } as RoofShape
+    const beams = beamsOf({ ...doc, roofs: { r: roof } }, roof)
+    return Math.max(-Infinity, ...beams.flatMap((beam) => [beam.a.x, beam.b.x]))
+  }
+  const QUAD: Vec2[] = [{ x: -5, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 6 }, { x: -5.6, z: 6.5 }]
+  const SLANT: Vec2[] = [{ x: -5.3, z: -0.7 }, { x: 0, z: 0 }, { x: 0, z: 6 }, { x: -5, z: 6 }]
+  // `poke`: how far an end strip's corner may stand past the face. A shed's and a butterfly's end strips stand on the
+  // builder's own frame, which off the rectangle crosses the face at a slant; each strip is cut where its line crosses
+  // it, square, so a corner of it stands up to a centimetre past (inside the wall along it, in the open beyond).
+  const CASES: [string, RoofStyle, Partial<RoofShape>, Vec2[], number][] = [
+    ['a shed with its high side on the wall, a far corner pulled out', 'shed', { highEdge: 1 }, QUAD, 0.012],
+    ['a shed with its side on the wall, a far corner pulled out', 'shed', { highEdge: 0 }, QUAD, 0.012],
+    ['a butterfly, a far corner pulled out', 'butterfly', { ridgeAlongFirstEdge: true }, SLANT, 0.012],
+    ['a hip meeting the wall at slanted corners', 'hip', {}, SLANT, 1e-5],
+    ['a hip with an obtuse corner beside the wall', 'hip', {}, QUAD, 1e-5],
+    ['a mansard meeting the wall at slanted corners', 'mansard', {}, SLANT, 1e-5],
+    ['a hip on a pentagon, its corner beside the wall obtuse', 'hip', {}, [{ x: -5, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 6 }, { x: -1, z: 7.5 }, { x: -5, z: 7.5 }], 1e-5],
+  ]
+  it.each(CASES)('stops %s at the face, with no hole over the room', (_, style, patch, nodes, poke) => {
+    const doc = house(style, patch, { nodes })
+    const { faces, planes } = built(doc)
+    expect(faces?.filter((face) => face.stop !== undefined).map((face) => face.stop)).toEqual([FACE])
+    expect(planes.every((face) => isSimplePolygon(face.polygon))).toBe(true)
+    const top = levelTop(doc, 'ground')
+    const position = roofGeometry(doc.roofs.r, top, false, undefined, raisedRuns(doc, doc.roofs.r), [], faces).getAttribute('position').array
+    const pokes: number[] = []
+    for (let k = 0; k < position.length; k += 3) {
+      const [x, z] = [position[k], position[k + 2]]
+      // Past the face along the wall, or out in the open beyond its corner; never through into the block.
+      if (x > FACE && ((z > ALONG[0] + 1e-6 && z < ALONG[1] - 1e-6) || !pointInPolygon({ x, z }, nodes))) pokes.push(x - FACE)
+    }
+    expect(Math.max(0, ...pokes)).toBeLessThanOrEqual(poke)
+    expect(past(doc)).toEqual([])
+    expect(holes(doc)).toEqual([])
+    expect(beamsReach(doc)).toBeLessThanOrEqual(FACE + 1e-9)
+  })
+
+  it.each([0.15, 0.3])('clears the corner of two taller walls %s m thick a roof wraps round (reflex corners)', (thickness) => {
+    // The low roof wraps the tall block's west and north sides: x = 0 from z = 0 to 3, then z = 3 from x = 0 to 5.
+    const nodes = [{ x: -5, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 3 }, { x: 5, z: 3 }, { x: 5, z: 6 }, { x: -5, z: 6 }]
+    const doc = house('hip', {}, { nodes, upper: [[0, 0, 0, 3], [0, 3, 5, 3]] })
+    // The block is 5 x 3: its west and north walls (u0, u1), its south wall (u2) and a new east wall.
+    for (const id of ['u3', 'u4']) delete doc.walls[id]
+    doc.walls.u8 = { ...wall('u8', [5, 0, 5, 3]), levelId: 'l1' }
+    for (const id of ['u0', 'u1']) doc.walls[id] = { ...doc.walls[id], thickness }
+    const { faces, planes } = built(doc)
+    const face = -thickness / 2
+    expect(faces?.map((f) => (f.stop === undefined ? null : +f.stop.toFixed(9)))).toEqual([null, face, face, null, null, null])
+    expect(planes.every((f) => isSimplePolygon(f.polygon))).toBe(true)
+    // Nothing in the two walls, their corner or the block behind them: x past the west face, z short of the north face.
+    const block: Polygon = [[[face, -1], [6, -1], [6, 3 - face], [face, 3 - face], [face, -1]]]
+    const inside = planes.map((f) => polygonClipping.intersection([[...f.polygon, f.polygon[0]].map((p): Pair => [p.x, p.z])], block))
+    expect(inside.flat(2).length === 0 ? 0 : Math.max(...inside.map((m) => m.reduce((sum, polygon) => sum + Math.abs(ringArea(polygon[0])), 0)))).toBeLessThan(1e-9)
+    expect(holes(doc, face)).toEqual([])
+  })
+
+  it('tags the faces it cuts in two or drops with the planes they came from, unless told not to', () => {
+    const face = (polygon: Vec2[]): SlopeFace => ({ polygon, h: 3, g: { x: 0.5, z: 0 }, drop: 0.1 }) as SlopeFace
+    const faces = [face([{ x: -2, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 2 }, { x: -2, z: 2 }]), face([{ x: -0.05, z: 2 }, { x: 0, z: 2 }, { x: 0, z: 3 }, { x: -0.05, z: 3 }])]
+    const bands = stopBands([{ x: -2, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 3 }, { x: -2, z: 3 }], [0.3, 0.3, 0.3, 0.3], [{ outer: 0.075, inner: 0.075 }, { outer: 0.075, inner: 0.075, stop: -0.075 }, { outer: 0.075, inner: 0.075 }, { outer: 0.075, inner: 0.075 }])
+    // The second face lies wholly past the face: gone, so the first carries its plane.
+    expect(clipFaces(faces, bands).map((f) => f.plane)).toEqual([0])
+    expect(clipFaces(faces, bands, false).map((f) => f.plane)).toEqual([undefined])
   })
 })
