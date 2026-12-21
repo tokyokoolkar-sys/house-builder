@@ -41,6 +41,40 @@ describe('hexFragment', () => {
   })
 })
 
+describe('the lattice, in numbers (hexGL.ts hexLattice and hexTile, as hexTile.ts)', () => {
+  const R = 2 * Math.sqrt(3)
+  /** the three vertices around `st` and their weights, as the shaders find them */
+  const lattice = (x: number, y: number) => {
+    const [sx, sy] = [x * R, y * R]
+    const [a, b] = [sx - sy * 0.57735027, sy * 1.15470054]
+    const [bx, by, fx, fy] = [Math.floor(a), Math.floor(b), a - Math.floor(a), b - Math.floor(b)]
+    const z = 1 - fx - fy
+    const sg = -z >= 0 ? 1 : 0
+    const s2 = sg * 2 - 1
+    const w = [-z * s2, sg - fy * s2, sg - fx * s2]
+    const vertices = [[bx + sg, by + sg], [bx + sg, by + 1 - sg], [bx + 1 - sg, by + sg]]
+    return { w, vertices }
+  }
+  const centre = ([vx, vy]: number[]) => [(vx + vy * 0.5) / R, (vy * 0.8660254) / R]
+
+  it('cuts the plane into regular hexagons, each turning about its own centre', () => {
+    let worst = 0
+    for (let i = 0; i < 4000; i++) {
+      const [x, y] = [Math.sin(i * 12.9898) * 37, Math.cos(i * 78.233) * 37]
+      const { w, vertices } = lattice(x, y)
+      // the weights are barycentric: they sum to 1, none below 0
+      expect(w[0] + w[1] + w[2]).toBeCloseTo(1, 9)
+      expect(Math.min(...w)).toBeGreaterThanOrEqual(-1e-9)
+      const [c0, c1, c2] = vertices.map(centre)
+      for (const [p, q] of [[c0, c1], [c1, c2], [c0, c2]]) expect(Math.hypot(p[0] - q[0], p[1] - q[1])).toBeCloseTo(1 / R, 6)
+      const near = centre(vertices[w.indexOf(Math.max(...w))])
+      worst = Math.max(worst, Math.hypot(x - near[0], y - near[1]))
+    }
+    // the dominant tile's centre is never farther than a hexagon's radius (1/6 of a texture copy)
+    expect(worst).toBeLessThanOrEqual(1 / 6 + 1e-6)
+  })
+})
+
 describe('the variation alone (SPEC v47 rule 15)', () => {
   it("keeps three's own map read and varies after it", () => {
     const out = variedFragment(physical)

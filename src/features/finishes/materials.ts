@@ -168,8 +168,29 @@ function paintKind(variant: Variant, isNew: boolean): void {
   }
 }
 
+/**
+ * v47: runs a repaint and, on WebGL, lets go of what three holds for the material when its hook ends up changed. three
+ * keeps a material's uniforms from the last program it compiled for it, so one going back to a program it compiled
+ * before (New, Classic, New) would come back without the hook's uniforms and draw with another material's turn and
+ * unit (the shared program keeps the last values sent). A repaint that passes through the kind and back changes
+ * nothing, so it keeps its programs.
+ */
+function keepingUniforms(material: MeshStandardMaterial, repaint: () => void): void {
+  const hook = (m: MeshStandardMaterial) => (Object.hasOwn(m, 'onBeforeCompile') ? m.onBeforeCompile : null)
+  const before = hook(material)
+  repaint()
+  if (hook(material) !== before && !webgpu()) material.dispose()
+}
+
+/** paintCatalog for a change from outside a repaint: an arrival, the list, what the house draws. */
+const repaintCatalog = (variant: Variant) => keepingUniforms(variant.material, () => paintCatalog(variant))
+
 /** Sets a material to New's values, or back to the Classic values it was made with, exactly. */
 function paintLook(variant: Variant, isNew: boolean): void {
+  keepingUniforms(variant.material, () => paintLookNow(variant, isNew))
+}
+
+function paintLookNow(variant: Variant, isNew: boolean): void {
   const { material } = variant
   if (variant.photo?.shown) {
     // The drawn map and colour first; New puts the photo back below if it still should be there.
@@ -337,7 +358,7 @@ function watchCatalogPaint(): void {
   watchingCatalog = true
   watchCatalog()
   onCatalogChange(() => {
-    for (const variant of variants.values()) if (variant.catalog) paintCatalog(variant)
+    for (const variant of variants.values()) if (variant.catalog) repaintCatalog(variant)
   })
   onCatalogRelease((id) => {
     for (const variant of variants.values()) {
@@ -399,7 +420,7 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
       classic: { roughness, metalness, normalScale: material.normalScale.clone() },
     }
     if (catalog) {
-      variant.catalog = { texture: { ...texture }, drawnMap: material.map, drawnColor: material.color.clone(), shown: 'kind', maps: null, own: [], arrived: () => paintCatalog(variant) }
+      variant.catalog = { texture: { ...texture }, drawnMap: material.map, drawnColor: material.color.clone(), shown: 'kind', maps: null, own: [], arrived: () => repaintCatalog(variant) }
     } else if (material.map && tint === undefined && photoKind(family, finish.kind)) {
       // finishColor: the colour as the user chose it (linear), before the pattern's headroom raised it.
       variant.photo = { drawnMap: material.map, drawnColor: material.color.clone(), finishColor: new Color(color), shown: false, arrived: () => paintPhoto(variant) }

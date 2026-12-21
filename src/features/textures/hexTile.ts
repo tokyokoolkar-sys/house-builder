@@ -74,7 +74,8 @@ function hexLattice(st: N): Lattice {
   const dSTdx = dFdx(st)
   const dSTdy = dFdy(st)
   const s = st.mul(SQRT3_2)
-  const skewed = vec2(s.x, s.x.mul(-0.57735027).add(s.y.mul(1.15470054)))
+  // skewed onto the triangle grid of regular hexagons; `centre` below undoes it
+  const skewed = vec2(s.x.sub(s.y.mul(0.57735027)), s.y.mul(1.15470054))
   const base = floor(skewed)
   const f = fract(skewed)
   const z = float(1).sub(f.x).sub(f.y)

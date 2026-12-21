@@ -321,4 +321,26 @@ describe('v47: hex tiling on WebGL (SPEC v47 rules 3, 7-9)', () => {
     expect(hexOn(copy, hexBeforeCompile)).toBe(true)
     expect(copy.userData.hexTurn).toBe(1)
   })
+
+  it("lets go of three's hold on the material when its hook changes, so New again compiles its uniforms anew", async () => {
+    const { surfaceMaterial, wear, look } = await page()
+    const { hexBeforeCompile } = await import('../textures/hexGL')
+    const concrete = textured('cracked_concrete')
+    wear(concrete)
+    const material = surfaceMaterial('wall', concrete)
+    await settle()
+    let disposed = 0
+    material.addEventListener('dispose', () => disposed++)
+    look.useLookStore.setState({ look: 'classic' })
+    await settle()
+    expect(disposed).toBe(1)
+    look.useLookStore.setState({ look: 'new' })
+    await settle()
+    expect(hexOn(material, hexBeforeCompile)).toBe(true)
+    expect(disposed).toBe(2)
+    // a change that leaves its hook as it is (another part's texture arriving in the house) keeps what three holds
+    wear(concrete, BRICK)
+    await settle()
+    expect(disposed).toBe(2)
+  })
 })
