@@ -11,9 +11,10 @@ import { restyled } from '../roofs/restyle'
 import { roofFacesOf } from '../roofs/roofEdges'
 import { arcLength, closestAlong, pointAt, tangentAt } from '../walls/arc'
 import { opposite } from '../walls/thickness'
-import { derive, type Made } from './derive'
+import { derive, type Derived } from './derive'
 import { chainOrder, dropFollower, dropStaleFollowers, partField, partRecords, partsOf, type FollowedPart } from './links'
 import { PAIRS, type PartKind } from './pairs'
+import { isRoomFollower, repointRooms, sameWalls } from './roomLink'
 import type { WallEnds } from './wallRun'
 
 /**
@@ -119,7 +120,11 @@ function likeFirst(kind: PartKind, first: FollowedPart): FollowedPart {
 
 /** One follower's parts made as its source has them: reused in order, new ones like the first, the rest removed. */
 function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds, settled: Settled): boolean {
-  const made: Made = derive(draft, follower, ends)
+  const made: Derived = derive(draft, follower, ends)
+  // v49 (round 2 Q1): a room follower whose room is open waits at its last shape.
+  if (made.hold) return false
+  // The room's walls as found, kept by the link for the next commit (a split's new piece, the side a join turned).
+  if (made.room && isRoomFollower(follower) && !sameWalls(made.room, follower.room)) draft.followers![follower.id] = { ...follower, room: made.room }
   const kind = PAIRS[follower.pair].makes
   const records = partRecords(draft, kind)
   const had = partsOf(draft, follower)
@@ -218,7 +223,10 @@ function repointWalls(before: HouseDoc, draft: HouseDoc): void {
 export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): Settled {
   const settled: Settled = { removedDormers: 0 }
   if (!draft.followers && !before?.followers) return settled
-  if (before && draft.followers) repointWalls(before, draft)
+  if (before && draft.followers) {
+    repointWalls(before, draft)
+    repointRooms(before, draft)
+  }
   if (before?.followers && draft.followers) {
     for (const follower of Object.values(before.followers)) {
       if (!draft.followers?.[follower.id]) continue

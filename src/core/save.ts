@@ -185,7 +185,7 @@ import { furnitureHeightMax, normalDeg } from '../features/furniture/furnitureKi
 import { roomName } from '../features/rooms/roomName'
 import { RAILING_KINDS, RAILING_KINDS_V14, RAILING_KINDS_V22, railingMax } from '../features/railings/railingKinds'
 import { dropStaleFollowers } from '../features/follow/links'
-import { readFollower } from '../features/follow/pairs'
+import { isRoomFollower, readFollower } from '../features/follow/pairs'
 import { clampLotSide, clampToLot } from './lot'
 import { fittedLot } from './minLot'
 
@@ -1198,12 +1198,12 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
   return Object.fromEntries(entries)
 }
 
-/** v48 (save v30): the followers, each well formed or dropped (readFollower); none at all is absent. */
-function followers(value: unknown): Record<Id, Follower> | undefined {
+/** v48 (save v30): the followers, each well formed or dropped (readFollower); none at all is absent. v49 (save v31): a room's. */
+function followers(value: unknown, version: number): Record<Id, Follower> | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
   const read = Object.entries(value as Fields).flatMap(([key, item]) => {
     const follower = readFollower(key, item)
-    return follower ? [[key, follower] as const] : []
+    return follower && (version >= 31 || !isRoomFollower(follower)) ? [[key, follower] as const] : []
   })
   return read.length > 0 ? Object.fromEntries(read) : undefined
 }
@@ -1497,9 +1497,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 27 &&
     version !== 28 &&
     version !== 29 &&
-    version !== 30
+    version !== 30 &&
+    version !== 31
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 or 30')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 or 31')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1554,8 +1555,8 @@ function readDocFields(doc: Fields): HouseDoc {
   const parts: Omit<HouseDoc, 'repeats'> = {
     // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
     // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness;
-    // v47 (save v29): hex tiling; v48 (save v30): followers.
-    version: 30,
+    // v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room.
+    version: 31,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1572,7 +1573,7 @@ function readDocFields(doc: Fields): HouseDoc {
     furniture: version < 14 ? {} : furniture(doc, context),
     customColors: version < 5 ? [] : customColors(doc.customColors),
     lot: savedLot,
-    ...(version >= 30 ? defined({ followers: followers(doc.followers) }) : {}),
+    ...(version >= 30 ? defined({ followers: followers(doc.followers, version) }) : {}),
   }
   dropStaleLinks(parts)
   // v48 (SPEC v48 rule 1): after the parts, so a follower's source and parts are judged as the file has them.
@@ -1922,7 +1923,7 @@ function openOther(id: string, leavingHeld: boolean): boolean {
     return false
   }
   // A project never saved yet (project 1 on a first run) is an empty lot.
-  const file = text === null ? { doc: emptyDoc(), version: 30 } : parseFile(text)
+  const file = text === null ? { doc: emptyDoc(), version: 31 } : parseFile(text)
   if (file instanceof Error) {
     toast(keepUnreadable(run.storage, text!, row.id) ? `"${row.name}" could not be read: a copy was kept` : `"${row.name}" could not be read`)
     return false

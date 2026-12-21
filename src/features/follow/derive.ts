@@ -15,7 +15,7 @@ import {
   WALL_THICKNESS,
 } from '../../core/constants'
 import { hasLevelAbove, levelAbove, levelBase, levelHeight, levelIndex, levelTop, wallsOnLevel } from '../../core/levels'
-import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, Vec2, Wall } from '../../core/types'
+import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, RoomWall, Vec2, Wall } from '../../core/types'
 import { storedBulges } from '../floors/floorOutline'
 import { hasScreenLength } from '../railings/screen/screenFace'
 import { isStraightRectangle } from '../roofs/outline'
@@ -30,6 +30,8 @@ import { floorAlone, insetOutline, offsetPath, outlineArea, roundedAlong, tidyOu
 import { band, linePoints, passesCentre, rowAlong, splitLoop, tidyPoint } from './shapes'
 import { trimmedLine } from './trim'
 import { clearOfWalls, withoutOverlap } from './clearOfWalls'
+import { anchored, foundRoom, roomUnder, type Ring, type RoomFollower } from './roomLink'
+import { roofOutlineOfRoom } from '../roofs/room'
 import { faceDistances, joinedEdges, runLine, runTop, wallRun, type WallEnds } from './wallRun'
 
 /** A floor's fields a pair decides. */
@@ -44,12 +46,18 @@ export type Made =
   | { kind: 'column'; parts: ColumnMade[] }
   | { kind: 'railing'; parts: RailingMade[] }
 
-/** The parts, and when there are none, why (shown in the source's "Followed by" row, SPEC v48 rule 10). */
-export type Derived = Made & { reason?: string }
+/**
+ * The parts, and when there are none, why (shown in the source's "Followed by" row, SPEC v48 rule 10). v49: `hold`, the
+ * parts stay as they are (a room follower whose room is open waits at its last shape, round 2 Q1); `room`, the walls
+ * of the room found, for the link to keep.
+ */
+export type Derived = Made & { reason?: string; hold?: true; room?: RoomWall[] }
 
 export const NO_LEVEL_ABOVE = 'Add a level above first'
 export const DOES_NOT_FIT = 'Does not fit'
 export const NO_FREE_EDGE = 'No free edge'
+/** v49 (round 2 Q1): a room follower waiting at its last shape while its room is open (a wall gone, merged, opened). */
+export const ROOM_OPEN = 'Its room is open'
 /** A floor's screen with no level above stands this tall, metres (v46 round 4 Q3). */
 const FLOOR_SCREEN_HEIGHT = 2.4
 
@@ -78,7 +86,59 @@ export function derive(doc: HouseDoc, follower: Follower, ends: WallEnds = new M
       return roofColumns(doc, follower, source as RoofShape)
     case 'roof-facade':
       return roofScreen(doc, follower, source as RoofShape)
+    case 'room-roof':
+      return roomRoof(doc, follower)
+    case 'room-floor':
+      return roomFloor(doc, follower)
   }
+}
+
+/** A part's outline as a ring: every edge's bend, a floor's absent ones straight. */
+const ringOf = (part: Pick<FloorShape, 'nodes' | 'bulges'>): Ring => ({ nodes: part.nodes, bulges: part.nodes.map((_, i) => part.bulges?.[i] ?? 0) })
+
+/**
+ * Round 2 Q1: the room the link follows, found again; while it is open, the room its part's last shape sits on (a wall
+ * drawn back links it again, as the roof or floor it was). Null: the part waits.
+ */
+function roomFound(doc: HouseDoc, follower: RoomFollower, own: Ring | undefined, shape?: Parameters<typeof roomUnder>[3]) {
+  return foundRoom(doc, follower) ?? (own ? roomUnder(doc, follower.source, own, shape) : null)
+}
+
+/**
+ * v49 (round 2 Q1): a roof over the room on its level's wall tops, as a floor's roof (rule 17): the chosen style while it
+ * fits, flat meanwhile; the overhangs, high side, height, pitch and finishes its own. Each edge keeps its overhang while
+ * the room keeps its corners (an old roof linked with Follow room keeps them all); otherwise every edge takes the first's.
+ */
+function roomRoof(doc: HouseDoc, follower: Extract<Follower, { pair: 'room-roof' }>): Derived {
+  const own = partsOf(doc, follower)[0] as RoofShape | undefined
+  const face = roomFound(doc, follower, own && ringOf(own), roofOutlineOfRoom)
+  if (!face) return { kind: 'roof', parts: [], reason: ROOM_OPEN, hold: true }
+  const { nodes, bulges } = tidyOutline(anchored(roofOutlineOfRoom(face.outline), own && ringOf(own)) as Outline)
+  const chosen = follower.style ?? 'flat'
+  const style = styleFits(chosen, nodes, bulges) ? chosen : 'flat'
+  const first = own?.overhangs[0] ?? ROOF_OVERHANG
+  const kept = own && own.overhangs.length === nodes.length ? own.overhangs : nodes.map(() => first)
+  // A mansard's overhang stays small (roofs/mansard asMansard), whatever the roof had before.
+  const overhangs = kept.map((overhang) => Math.min(overhang, style === 'mansard' ? MANSARD_OVERHANG_MAX : Infinity))
+  return {
+    kind: 'roof',
+    parts: [{ levelId: follower.source, nodes, bulges, overhangs, style, highEdge: style === 'shed' ? own?.highEdge : undefined }],
+    room: face.walls.map((wall) => ({ ...wall })),
+  }
+}
+
+/**
+ * v49 (round 2 Q3): a floor over the room on the level directly above, on the room's outline: its edges meet the walls'
+ * outer faces as any floor's on a wall's line does (v42 Q2).
+ */
+function roomFloor(doc: HouseDoc, follower: Extract<Follower, { pair: 'room-floor' }>): Derived {
+  const above = hasLevelAbove(doc, follower.source) ? levelAbove(doc, follower.source) : null
+  if (!above) return { kind: 'floor', parts: [], reason: NO_LEVEL_ABOVE }
+  const own = partsOf(doc, follower)[0] as FloorShape | undefined
+  const face = roomFound(doc, follower, own && ringOf(own))
+  if (!face) return { kind: 'floor', parts: [], reason: ROOM_OPEN, hold: true }
+  const { nodes, bulges } = tidyOutline(anchored(face.outline, own && ringOf(own)) as Outline)
+  return { kind: 'floor', parts: [{ levelId: above.id, nodes, bulges: storedBulges(bulges), height: 0 }], room: face.walls.map((wall) => ({ ...wall })) }
 }
 
 /** SPEC v48 rule 15: the source's outline (rule 12), pulled in by Inset, as a floor on the level directly above. */

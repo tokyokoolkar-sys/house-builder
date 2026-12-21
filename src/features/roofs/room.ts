@@ -1,7 +1,9 @@
 // "Roof this room", and the shape of a new roof however it was made.
 import { signedArea } from '../../core/geometry'
 import type { Id, RoofShape, Vec2 } from '../../core/types'
-import { curveLength, curvePointAt, type Room } from '../walls'
+// The arc helpers and the room type from their own modules, not the walls index: the settle reads this (v49).
+import { arcLength as curveLength, pointAt as curvePointAt } from '../walls/arc'
+import type { Room } from '../walls/rooms'
 import { edgeOf, pointInPolygon } from './outline'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { asMansard } from './mansard'

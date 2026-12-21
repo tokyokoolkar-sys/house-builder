@@ -531,6 +531,18 @@ export type FollowPair =
   | 'floor-facade'
   | 'roof-columns'
   | 'roof-facade'
+  // v49 (save v31, round 2 Q1): a room's roof, and a floor over it on the level above
+  | 'room-roof'
+  | 'room-floor'
+
+/**
+ * v49 (save v31, round 3 Q2): a wall of the room a follower follows, and the side of it the room lies on, read from the
+ * way the room's boundary walks it (rooms facesOf).
+ */
+export interface RoomWall {
+  id: Id
+  side: Side
+}
 
 /** v48 (SPEC v48 rule 16): a wall pair's face and reach. */
 interface WallFollow {
@@ -555,6 +567,9 @@ export type Follower = { id: Id; source: Id } & (
   | { pair: 'floor-facade'; setIn: number }
   | { pair: 'roof-columns'; setIn: number; spacing: number }
   | { pair: 'roof-facade'; /** metres the screen hangs down from the roof's underside */ depth: number }
+  // v49: `source` is the level the room's walls stand on; `room` its walls, found again on every commit (roomLink.ts).
+  | { pair: 'room-roof'; room: RoomWall[]; /** as a floor's roof: the style chosen, drawn while it fits; absent = flat */ style?: RoofStyle }
+  | { pair: 'room-floor'; room: RoomWall[] }
 )
 /** v42 (SPEC v42 R6): a floor's (or platform's) or a flat roof's edge `edge`, from its node `edge` to the next. */
 export interface RailingAlong {
@@ -796,7 +811,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 30 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers
+  version: 31 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

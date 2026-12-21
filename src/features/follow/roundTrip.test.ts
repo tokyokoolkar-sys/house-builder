@@ -35,7 +35,7 @@ const ALL = Object.values(PAIRS_OF).flat() as FollowPair[]
 
 function made(pair: FollowPair): HouseDoc {
   const doc = scene()
-  doc.followers = { F: newFollower('F', pair, SOURCE[PAIRS[pair].source], 'right') }
+  doc.followers = { F: newFollower('F', pair, SOURCE[PAIRS[pair].source as keyof typeof SOURCE], 'right') }
   settleFollowers(null, doc)
   return doc
 }
@@ -81,7 +81,7 @@ const CHANGES: Record<'wall' | 'floor' | 'roof', Change[]> = {
 }
 
 describe('follows each change of its source as a fresh one would draw it (Right when)', () => {
-  const cases = ALL.flatMap((pair) => CHANGES[PAIRS[pair].source].map(([name, change]) => [pair, name, change] as const))
+  const cases = ALL.flatMap((pair) => CHANGES[PAIRS[pair].source as keyof typeof SOURCE].map(([name, change]) => [pair, name, change] as const))
   it.each(cases)('%s: %s', (pair, _name, change) => {
     const doc = made(pair)
     const changed = structuredClone(doc)

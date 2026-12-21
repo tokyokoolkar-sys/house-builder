@@ -3,7 +3,7 @@
 // copied without them is an ordinary copy. Mirrored, a wall follower's side swaps.
 import type { Follower, HouseDoc, Id, Selection } from '../../core/types'
 import { partsOf, partRecords } from './links'
-import { PAIRS, type PartKind, type SourceKind } from './pairs'
+import { byWall, isRoomFollower, PAIRS, type PartKind, type SourceKind } from './pairs'
 
 const PART_KINDS: readonly PartKind[] = ['floor', 'roof', 'column', 'railing']
 
@@ -30,16 +30,18 @@ export function followerGroup(doc: HouseDoc, selected: readonly Selection[]): Pa
 export function followedSources(doc: HouseDoc, selected: readonly Selection[]): Selection[] {
   if (!doc.followers) return []
   const ids = new Set(selected.map((one) => followerOfSelection(doc, one)?.id).filter((id) => id !== undefined))
-  return [...ids].map((id) => {
+  return [...ids].flatMap((id): Selection[] => {
     const follower = doc.followers![id]
-    return { kind: PAIRS[follower.pair].source, id: follower.source }
+    // v49: a room glows as its walls.
+    if (isRoomFollower(follower)) return [...new Set(follower.room.map((wall) => wall.id))].filter((wall) => Object.hasOwn(doc.walls, wall)).map((wall) => ({ kind: 'wall', id: wall }))
+    return [{ kind: PAIRS[follower.pair].source as Exclude<SourceKind, 'room'>, id: follower.source }]
   })
 }
 
 /** The selection without the parts of followers: what a move, turn or mirror takes (rule 6). */
 export const unfollowed = (doc: HouseDoc, selected: readonly Selection[]): Selection[] => selected.filter((one) => !followerOfSelection(doc, one))
 
-const SOURCE_WORD: Record<SourceKind, string> = { wall: 'wall', floor: 'floor', roof: 'roof' }
+const SOURCE_WORD: Record<SourceKind, string> = { wall: 'wall', floor: 'floor', roof: 'roof', room: 'room' }
 
 /** Why the selection cannot move or turn: it is only followers' parts (rule 6); null when there is something else. */
 export function followingNote(doc: HouseDoc, selected: readonly Selection[]): string | null {
@@ -59,13 +61,28 @@ export interface ClipIds {
 
 const CLIP_FIELD = { wall: 'walls', floor: 'floors', roof: 'roofs', column: 'columns', railing: 'railings' } as const
 
-const inClip = (clip: ClipIds, kind: SourceKind | PartKind, id: Id): boolean => (clip[CLIP_FIELD[kind]] ?? []).some((one) => one.id === id)
+const inClip = (clip: ClipIds, kind: Exclude<SourceKind, 'room'> | PartKind, id: Id): boolean => (clip[CLIP_FIELD[kind]] ?? []).some((one) => one.id === id)
+
+/** Whether the follower's source is in the clip: a room's every wall (v49, round 3 Q2). */
+const sourceInClip = (clip: ClipIds, f: Follower): boolean =>
+  isRoomFollower(f) ? f.room.every((wall) => inClip(clip, 'wall', wall.id)) : inClip(clip, PAIRS[f.pair].source as Exclude<SourceKind, 'room'>, f.source)
 
 /** The followers a clip carries (rule 9): those whose source and every part are in it. */
 export function clipFollowers(doc: HouseDoc, clip: ClipIds): Follower[] {
   return Object.values(doc.followers ?? {})
-    .filter((f) => inClip(clip, PAIRS[f.pair].source, f.source) && partsOf(doc, f).every((part) => inClip(clip, PAIRS[f.pair].makes, part.id)))
+    .filter((f) => sourceInClip(clip, f) && partsOf(doc, f).every((part) => inClip(clip, PAIRS[f.pair].makes, part.id)))
     .map((f) => structuredClone(f))
+}
+
+/**
+ * v49 (round 3 Q2): a copied room follower on the copied walls, every piece each landed as with its side (pieces keep
+ * their wall's way, and a mirrored wall is stored reversed, so each face keeps its side), on the level they landed on.
+ */
+function copiedRoom(next: HouseDoc, original: Extract<Follower, { pair: 'room-roof' | 'room-floor' }>, wallPieces: Map<Id, Id[]>): Pick<typeof original, 'source' | 'room'> | null {
+  const room = original.room.flatMap((wall) => (wallPieces.get(wall.id) ?? []).map((id) => ({ id, side: wall.side })))
+  if (original.room.some((wall) => !wallPieces.get(wall.id)?.length)) return null
+  const landed = room.map((wall) => next.walls[wall.id]).find((wall) => wall !== undefined)
+  return landed ? { source: landed.levelId, room: room.sort(byWall) } : null
 }
 
 /**
@@ -83,11 +100,12 @@ export function placeFollowers(
   const renamed = new Map<Id, Id>()
   for (const original of clip.followers ?? []) {
     const kind = PAIRS[original.pair].source
-    const source = kind === 'wall' ? fresh.wallPieces.get(original.source)?.[0] : fresh.ids.get(`${kind}:${original.source}`)
+    const room = isRoomFollower(original) ? copiedRoom(next, original, fresh.wallPieces) : null
+    const source = room ? room.source : kind === 'wall' ? fresh.wallPieces.get(original.source)?.[0] : kind === 'room' ? undefined : fresh.ids.get(`${kind}:${original.source}`)
     if (source === undefined) continue
     const id = crypto.randomUUID()
     renamed.set(original.id, id)
-    const copy = { ...structuredClone(original), id, source }
+    const copy = { ...structuredClone(original), id, source, ...(room ? { room: room.room } : {}) } as Follower
     next.followers = { ...next.followers, [id]: copy }
   }
   for (const kind of PART_KINDS) {
