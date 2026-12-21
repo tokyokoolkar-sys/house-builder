@@ -156,9 +156,9 @@ function exactly(p: Vec2, faceSides: readonly (readonly [Vec2, Vec2])[], bandSid
   const [r, s] = [{ x: f[1].x - f[0].x, z: f[1].z - f[0].z }, { x: g[1].x - g[0].x, z: g[1].z - g[0].z }]
   const det = r.x * s.z - r.z * s.x
   // The sine of the angle they cross at: the clipper's corner, on sides each off by up to half a cell, is off along
-  // them by up to that over it.
+  // them by up to that over it. Sides closer than about 6 degrees keep it (a corner never moves more than 2 mm).
   const sine = Math.abs(det) / (Math.hypot(r.x, r.z) * Math.hypot(s.x, s.z))
-  if (!(sine >= 0.01)) return p
+  if (!(sine >= 0.1)) return p
   const t = ((g[0].x - f[0].x) * s.z - (g[0].z - f[0].z) * s.x) / det
   // A side square to an axis keeps its coordinate bit for bit (a wall's face at x = -0.075 stays at -0.075).
   const q = {
@@ -169,6 +169,28 @@ function exactly(p: Vec2, faceSides: readonly (readonly [Vec2, Vec2])[], bandSid
 }
 /** how close (m) two new corners of the cut faces are taken for one: so faces that met along a line still meet exactly */
 const SAME = 1e-9
+/** m: a side this short, or a spike this thin, is the clipper's rounding, not the roof */
+const HAIR = 1e-6
+
+/**
+ * A cut piece without what the grid left on it: a corner on top of the last, a spike out and straight back, and a crumb
+ * smaller than one of the grid's cells (none at all). The clipper's corners come back off its grid, so two of them may
+ * land a hair apart, or a sliver below a cell fold flat.
+ */
+function cleaned(points: readonly Vec2[]): Vec2[] {
+  const ring = [...points]
+  for (let k = 0; ring.length >= 3 && k < ring.length; ) {
+    const [a, b, c] = [ring[(k + ring.length - 1) % ring.length], ring[k], ring[(k + 1) % ring.length]]
+    const [ab, bc] = [Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - b.x, c.z - b.z)]
+    const cross = (b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)
+    const back = (a.x - b.x) * (c.x - b.x) + (a.z - b.z) * (c.z - b.z) > 0
+    if (ab <= HAIR || (back && Math.abs(cross) <= HAIR * Math.max(ab, bc))) {
+      ring.splice(k, 1)
+      k = Math.max(k - 1, 0)
+    } else k++
+  }
+  return ring.length >= 3 && Math.abs(signedArea(ring)) > 1 / GRID / GRID ? ring : []
+}
 
 let warned = false
 
@@ -183,7 +205,11 @@ let warned = false
 export function clipFaces(faces: readonly SlopeFace[], bands: readonly StopBand[], tag = true): SlopeFace[] {
   if (bands.length === 0) return [...faces]
   const given = new Map<string, Vec2>()
-  const onGrid = (p: Vec2): Pair => [Math.round(p.x * GRID), Math.round(p.z * GRID)]
+  // The grid's origin a whole 100 m below everything cut: the clipper compares coordinates relative to their size, and
+  // loses its way on crossings a hair off zero (a roof at the plan's origin, turned).
+  const all = [...faces.map((face) => face.polygon), ...bands].flat()
+  const [ox, oz] = [Math.floor(Math.min(...all.map((p) => p.x))) - 100, Math.floor(Math.min(...all.map((p) => p.z))) - 100]
+  const onGrid = (p: Vec2): Pair => [Math.round((p.x - ox) * GRID), Math.round((p.z - oz) * GRID)]
   for (const ring of [...faces.map((face) => face.polygon), ...bands])
     for (const p of ring) {
       const [x, z] = onGrid(p)
@@ -196,7 +222,7 @@ export function clipFaces(faces: readonly SlopeFace[], bands: readonly StopBand[
   const back = ([x, z]: Pair): Vec2 => {
     const own = given.get(`${x},${z}`)
     if (own) return own
-    const p = exactly({ x: x / GRID, z: z / GRID }, faceSides, bandSides)
+    const p = exactly({ x: ox + x / GRID, z: oz + z / GRID }, faceSides, bandSides)
     const found = made.find((q) => Math.abs(q.x - p.x) <= SAME && Math.abs(q.z - p.z) <= SAME)
     if (found) return found
     made.push(p)
@@ -207,7 +233,10 @@ export function clipFaces(faces: readonly SlopeFace[], bands: readonly StopBand[
   try {
     pieces = faces.map((face): Vec2[][] | null => {
       const area = signedArea(face.polygon)
-      const left = polygonClipping.difference([ring(face.polygon)], ...cut.map((polygon) => [polygon])).map((polygon) => polygon[0].slice(0, -1).map(back))
+      const left = polygonClipping
+        .difference([ring(face.polygon)], ...cut.map((polygon) => [polygon]))
+        .map((polygon) => cleaned(polygon[0].slice(0, -1).map(back)))
+        .filter((piece) => piece.length)
       if (Math.abs(left.reduce((sum, piece) => sum + Math.abs(signedArea(piece)), 0) - Math.abs(area)) < 1e-8) return null
       return left.map((piece) => (Math.sign(signedArea(piece)) === Math.sign(area) ? piece : [...piece].reverse()))
     })
