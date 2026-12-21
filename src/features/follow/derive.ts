@@ -1,14 +1,28 @@
 // v48 (SPEC v48 rules 12-20): what a follower's parts are, worked out from its source as the house has it: only the
 // fields its pair decides (where each part is and its size), the rest staying each part's own (settle.ts). A pure
 // function of a house, so a drag's preview can ask it too.
-import { COLUMN_HEIGHT_MAX, COLUMN_HEIGHT_MIN, RAILING_MIN, ROOF_BASE_OFFSET_MAX, ROOF_PITCH_DEFAULT, SCREEN_MAX, WALL_THICKNESS } from '../../core/constants'
-import { hasLevelAbove, levelAbove, levelHeight } from '../../core/levels'
-import type { Column, FloorShape, Follower, HouseDoc, Railing, RoofShape, Wall } from '../../core/types'
+import {
+  COLUMN_HEIGHT_MAX,
+  COLUMN_HEIGHT_MIN,
+  COLUMN_WIDTH_DEFAULT,
+  MANSARD_OVERHANG_MAX,
+  RAILING_MIN,
+  ROOF_BASE_OFFSET_MAX,
+  ROOF_OVERHANG,
+  ROOF_PITCH_DEFAULT,
+  SCREEN_MAX,
+  SLAB_THICKNESS,
+  WALL_THICKNESS,
+} from '../../core/constants'
+import { hasLevelAbove, levelAbove, levelBase, levelHeight, levelIndex, wallsOnLevel } from '../../core/levels'
+import type { Column, FloorShape, Follower, HouseDoc, Railing, RoofShape, Vec2, Wall } from '../../core/types'
 import { storedBulges } from '../floors/floorOutline'
 import { hasScreenLength } from '../railings/screen/screenFace'
 import { isStraightRectangle } from '../roofs/outline'
+import { styleFits } from '../roofs/roofGeometry'
+import { closedLine, freeLines, shortened } from './freeEdges'
 import { partsOf, sourceOf } from './links'
-import { floorAlone, insetOutline, offsetPath, tidyOutline, type Outline } from './path'
+import { floorAlone, insetOutline, offsetPath, outlineArea, tidyOutline, type Outline } from './path'
 import { band, linePoints, passesCentre, rowAlong, splitLoop, tidyPoint } from './shapes'
 import { trimmedLine } from './trim'
 import { faceDistances, joinedEdges, runLine, runTop, wallRun, type WallEnds } from './wallRun'
@@ -30,6 +44,9 @@ export type Derived = Made & { reason?: string }
 
 export const NO_LEVEL_ABOVE = 'Add a level above first'
 export const DOES_NOT_FIT = 'Does not fit'
+export const NO_FREE_EDGE = 'No free edge'
+/** A floor's screen with no level above stands this tall, metres (v46 round 4 Q3). */
+const FLOOR_SCREEN_HEIGHT = 2.4
 
 /** The follower's parts as its source has them now; none (with the reason) when nothing fits (rule 13). */
 /** `ends`: the house's wall ends, shared by every derive of one settle (wallRun). */
@@ -47,11 +64,13 @@ export function derive(doc: HouseDoc, follower: Follower, ends: WallEnds = new M
     case 'wall-facade':
       return wallScreen(doc, follower, source as Wall, ends)
     case 'floor-roof':
-      return { kind: 'roof', parts: [], reason: DOES_NOT_FIT }
+      return floorRoof(doc, follower, source as FloorShape)
     case 'floor-columns':
+      return floorColumns(doc, follower, source as FloorShape)
+    case 'floor-facade':
+      return floorScreen(doc, follower, source as FloorShape)
     case 'roof-columns':
       return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
-    case 'floor-facade':
     case 'roof-facade':
       return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }
   }
@@ -184,4 +203,99 @@ function wallScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-fac
   if (!faces || screens.length === 0) return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }
   const height = Math.min(SCREEN_MAX, Math.max(RAILING_MIN, faces.top))
   return { kind: 'railing', parts: screens.map((nodes) => ({ levelId: wall.levelId, nodes, height, kind: 'screen', base: undefined })) }
+}
+
+/**
+ * Rule 17: a roof over the floor's outline (rule 12) on its level's wall tops, in the chosen style while it fits that
+ * outline (flat meanwhile, the choice kept). The rest is the roof card's own: the overhang (one for every edge, the card
+ * setting it with no edge picked), the high side of a shed, the height, pitch and finishes.
+ */
+function floorRoof(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-roof' }>, floor: FloorShape): Derived {
+  const outline = insetOutline(floorAlone(doc, floor), 0)
+  if (!outline) return { kind: 'roof', parts: [], reason: DOES_NOT_FIT }
+  const { nodes, bulges } = tidyOutline(outline)
+  const own = partsOf(doc, follower)[0] as RoofShape | undefined
+  const chosen = follower.style ?? 'flat'
+  const style = styleFits(chosen, nodes, bulges) ? chosen : 'flat'
+  // A mansard's overhang stays small (roofs/mansard asMansard), whatever the roof had before.
+  const overhang = Math.min(own?.overhangs[0] ?? ROOF_OVERHANG, style === 'mansard' ? MANSARD_OVERHANG_MAX : Infinity)
+  return {
+    kind: 'roof',
+    parts: [{ levelId: floor.levelId, nodes, bulges, overhangs: nodes.map(() => overhang), style, highEdge: style === 'shed' ? own?.highEdge : undefined }],
+  }
+}
+
+/** The way into the outline, as a push to the left (+1) or right (-1): read from its winding every time. */
+const inward = (outline: Outline): 1 | -1 => (outlineArea(outline) > 0 ? -1 : 1)
+
+/** The floor's free lines (rule 18): its outline as drawn alone, less where a wall of its level runs along it. */
+const floorFree = (doc: HouseDoc, floor: FloorShape) => {
+  const outline = floorAlone(doc, floor)
+  return { outline, lines: freeLines(outline, wallsOnLevel(doc, floor.levelId)) }
+}
+
+/**
+ * Rule 18, as built: where a floor's posts stand. On a floor raised above its level's floor (a platform), on its top up
+ * to the level's wall tops, as a column placed there is (core/standing columnRoom); its sides are solid, so none stand
+ * under it. Under a floor of an upper level at that level's floor, on the level below up to the slab's underside. On a
+ * ground floor (sunken too, as the Column tool stands a column at the level's floor), up to the level's wall tops.
+ */
+function postsFor(doc: HouseDoc, floor: FloorShape): Pick<ColumnMade, 'levelId' | 'height' | 'base'> | null {
+  const index = levelIndex(doc, floor.levelId)
+  let stand: Pick<ColumnMade, 'levelId' | 'height' | 'base'>
+  if (floor.height > 0) stand = { levelId: floor.levelId, base: floor.height, height: levelHeight(doc, floor.levelId) - floor.height }
+  else if (index > 0) {
+    const below = doc.levels[index - 1].id
+    stand = { levelId: below, base: undefined, height: levelBase(doc, floor.levelId) - SLAB_THICKNESS - levelBase(doc, below) }
+  } else stand = { levelId: floor.levelId, base: undefined, height: levelHeight(doc, floor.levelId) }
+  if (stand.height < COLUMN_HEIGHT_MIN - 1e-9) return null
+  return { ...stand, height: Math.round(Math.min(COLUMN_HEIGHT_MAX, stand.height) * 1e6) / 1e6 }
+}
+
+/** Round 1 Q11: posts Set in from the floor's free edges, at every corner and end, at most Spacing apart (rule 18). */
+function floorColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-columns' }>, floor: FloorShape): Derived {
+  const { outline, lines } = floorFree(doc, floor)
+  if (lines.length === 0) return { kind: 'column', parts: [], reason: NO_FREE_EDGE }
+  const stand = postsFor(doc, floor)
+  if (!stand) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
+  const into = inward(outline) * follower.setIn
+  // An end post stands clear of the wall its free line meets: half its own width and half a wall back along the line.
+  const width = (partsOf(doc, follower)[0] as Column | undefined)?.width ?? COLUMN_WIDTH_DEFAULT
+  const clear = width / 2 + WALL_THICKNESS / 2
+  const points = lines.flatMap(({ line, closed }) => {
+    if (closed) {
+      const loop = offsetPath(line, true, into)
+      return loop ? rowAlong(loop, true, follower.spacing) : []
+    }
+    const pushed = pushedOpen(line, into)
+    return pushed ? rowAlong(shortened(pushed, clear), false, follower.spacing) : []
+  })
+  const tidy = points.map(tidyPoint)
+  const unique = tidy.filter((p, i) => tidy.findIndex((q) => q.x === p.x && q.z === p.z) === i)
+  if (unique.length === 0) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
+  return { kind: 'column', parts: unique.map((at) => ({ ...stand, at })) }
+}
+
+/** A screen's height on a floor (v46 round 4 Q3): up to the underside of the level above, else 2.4 m. */
+function storeyHeight(doc: HouseDoc, floor: FloorShape): number {
+  const bottom = levelBase(doc, floor.levelId) + Math.max(0, floor.height)
+  const height = hasLevelAbove(doc, floor.levelId) ? levelBase(doc, levelAbove(doc, floor.levelId)!.id) - SLAB_THICKNESS - bottom : FLOOR_SCREEN_HEIGHT
+  return Math.round(Math.min(SCREEN_MAX, Math.max(RAILING_MIN, height)) * 1e6) / 1e6
+}
+
+/** v46 round 4 Q3: a screen Set in from each free line of the floor, standing on it, as tall as the storey. */
+function floorScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-facade' }>, floor: FloorShape): Derived {
+  const { outline, lines } = floorFree(doc, floor)
+  if (lines.length === 0) return { kind: 'railing', parts: [], reason: NO_FREE_EDGE }
+  const into = inward(outline) * follower.setIn
+  const screens = lines
+    .map(({ line, closed }) => {
+      const pushed = closed ? offsetPath(line, true, into) : pushedOpen(line, into)
+      return pushed && linePoints(closed ? closedLine(pushed) : pushed).map(tidyPoint)
+    })
+    .filter((nodes): nodes is Vec2[] => nodes !== null && hasScreenLength(nodes))
+  if (screens.length === 0) return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }
+  const height = storeyHeight(doc, floor)
+  const base = floor.height > 0 ? floor.height : undefined
+  return { kind: 'railing', parts: screens.map((nodes) => ({ levelId: floor.levelId, nodes, height, kind: 'screen', base })) }
 }

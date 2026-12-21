@@ -12,6 +12,7 @@ import '../../core/pick'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { mirrorGroup, rotateGroup } from '../../core/groupActions'
+import { extractGroup, insertClip } from '../../core/group'
 import { derive, DOES_NOT_FIT } from './derive'
 import { prospective } from './followEdit'
 import { partsOf } from './links'
@@ -164,6 +165,10 @@ describe('Wall → Roof (round 1 Q10, round 3 Q2)', () => {
     // Restyled as the roof card does: the flat roof's membrane gives way to the pitched default.
     expect(canopies(flat)[0].slopes.kind).toBe('membrane')
     expect(lean.slopes.kind).not.toBe('membrane')
+    // On Side B the high edge is the wall's face as well: the canopy's first edge.
+    const sideB = step(following(room(), 'wall-roof', 's', { side: 'right', style: 'shed' } as Partial<Follower>))
+    expect(canopies(sideB)[0]).toMatchObject({ style: 'shed', highEdge: 0 })
+    expect(canopies(sideB)[0].nodes.slice(0, 2).every((p) => Math.abs(p.z - h) < 1e-9)).toBe(true)
     const steeper = step(shed, (draft) => void (Object.values(draft.roofs)[0].pitchDeg = 20))
     expect(canopies(steeper)[0].baseOffset).toBeCloseTo(-(1.2 + h) * Math.tan((20 * Math.PI) / 180), 5)
     const run = following(room(), 'wall-roof', 's', { style: 'shed', run: true } as Partial<Follower>)
@@ -380,6 +385,19 @@ describe('kept on its wall (rule 16)', () => {
     const turned = grouped(doc, ['s'], () => rotateGroup(Math.PI))
     expect(onLeft(turned, 'F')).toBe(true)
     expect(strips(turned)[0].nodes.every((p) => p.z > 0)).toBe(true)
+  })
+
+  it('stays on the copy\'s face in a mirrored paste of its wall (rule 9)', () => {
+    const doc = following(room(), 'wall-floor')
+    const { clip } = extractGroup(doc, [{ kind: 'wall', id: 's' }, ...strips(doc).map((p) => ({ kind: 'floor' as const, id: p.id }))], { copy: true })
+    for (const mirror of ['x', 'z'] as const) {
+      const result = insertClip(doc, clip, { centre: { x: 2, z: 0 }, offset: { x: 0, z: -6 }, mirror }, { freshIds: true })
+      if ('error' in result) throw new Error(result.error)
+      const next = structuredClone(result.doc)
+      settleFollowers(doc, next)
+      const copy = Object.values(next.followers!).find((f) => f.id !== 'F')!
+      expect(onLeft(next, copy.id)).toBe(true)
+    }
   })
 
   it('keeps every strip outside when the whole room is mirrored', () => {
