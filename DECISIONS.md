@@ -1139,3 +1139,12 @@ The final reviewer (Opus) went over phases C to E with attack tests and found fi
 - On a rounded roof whose corners all meet curved edges (bulges on two opposite sides), Roof -> Columns stands mid-edge posts only (4 against 8 without Smooth blend): each corner stays sharp, past the rounded rim, so its post has no roof above it (END-LIST).
 - Browser, after a server restart, WebGPU and WebGL: two roofs side by side with posts, a rounded roof with posts and screen, a sliver with a screen, a gable with posts: a no-op commit adds no undo step and changes nothing, a 1 cm move and back returns the house exactly, no console errors.
 - Left as found (END-LIST): a wall that crosses a free edge can still have a post inside it (rule 18 names doors and windows only); a roof on an upper level stands its posts on that level's floor without checking a slab is under them.
+
+## v49 round 1: what v49 is (the user: "Yes to all, and also can we add so that floor can be added based on room in floor underneath?", 2026-12-21)
+
+Nothing was queued for v49 (ROADMAP's list ends at D and the Optical Glass House, all done). The open candidates were v42 round 1's roof asks (decided, never built), the UI clean-up (v42 Q6, Q7, the v37 bar), the follow pairs' second round, or something new.
+- Q1 v49 is "roofs that set themselves up": a roof made from a room stays linked to its walls (v42 Q3, Unlink frees it); a lower sloped roof beside a taller wall meets it with no gap (v42 Q2, v43 Q6); one click roofs a room; a handle on the roof for its pitch (the user's addition in v42 round 1). The UI clean-up comes after, once the user has tried the v37 bar.
+- Q2 END-LIST 25 kept as built: Floor -> Columns on a platform stands its posts on its top.
+- Q3 END-LIST 26 kept as built: followers catch up on release, in the same undo step.
+- Q4 v49's first phase fixes three v48 misses: a strip or canopy on a wall's inside face stops at the opposite wall; no post inside a wall that crosses a free edge; a short message when a roof change drops a dormer that no longer fits.
+- Added by the user: a floor can be made from a room on the level below (click a room underneath, as the Roof tool's Room mode clicks a room).
