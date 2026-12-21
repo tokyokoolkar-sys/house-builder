@@ -2286,6 +2286,7 @@ Built in five phases on branch v48 (DECISIONS "v48 phase A" to "v48 phase E as b
 - **Posts that follow a roof never shape a roof:** what holds a flat roof's edge up (`edgeSupports`) and what its rounded corners keep covered (`roofCover`) leave them out (`roofs/ownPosts`), any roof's, so two roofs side by side, each with posts, settle; unlinked, they are ordinary columns again (END-LIST).
 - **A roof part the settle reshapes** drops dormers that no longer fit and carries its parapets with its top, as a roof edit does; no toast (END-LIST).
 - **Rule 21 (dragging):** followers catch up on release, in the same undo step; live following during a drag is not built (END-LIST 26 asks the user).
-- **Speed:** settling 20 followers of every pair (five on roofs with free edges) on the 40-room (98-wall) test house takes a median of about 1.8-1.9 ms a commit (node).
+- **Speed:** settling 20 followers of every pair (five on roofs with free edges) on the 40-room (98-wall) test house takes a median of about 1.8-1.9 ms a commit (node), some batches over 2 ms on a busy machine.
+- **Settle order:** a roof's posts and screens are settled after every other follower, as they read the posts the others stand (rule 2's sources still first).
 - **Rows between walls:** a free line too short for a post clear of the walls at both its ends gets none.
 - **Golden (rule 22):** the reference houses, the big house and the reference folder's houses open, save and commit unchanged (`v48Golden.test.ts`); saves 1-29 load as before (their save tests).

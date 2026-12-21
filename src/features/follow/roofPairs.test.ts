@@ -299,6 +299,27 @@ describe('the final review\'s cases', () => {
     expect(screens.flatMap((r) => r.nodes).every((p) => under(hung, p))).toBe(true)
   })
 
+  it.each([['the wall\'s posts first', ['W', 'P']], ['the roof\'s posts first', ['P', 'W']]] as const)(
+    'settles a roof\'s posts after a wall\'s posts that stood on its drawn line, %s in the house (advisor)',
+    (_order, order) => {
+      // A wall's posts 1.2 out from its face (z = 1.275), a hand-drawn flat roof whose edge runs through them: they
+      // hold that edge out by their half width. The wall moves 0.5 away; its posts leave the edge.
+      let doc = roofed()
+      delete doc.roofs.r
+      doc.walls.w = wall('w', [0, 0, 6, 0])
+      const made = { W: newFollower('W', 'wall-columns', 'w', 'right'), P: newFollower('P', 'roof-columns', 'r') }
+      doc.roofs.r = flat('r', [at(-1, 5.275), at(7, 5.275), at(7, 1.275), at(-1, 1.275)], 0.3)
+      doc.followers = Object.fromEntries(order.map((id) => [id, made[id]]))
+      doc = settled(doc)
+      expect((partsOf(doc, doc.followers!.W) as Column[]).every((c) => Math.abs(c.at.z - 1.275) < 1e-9)).toBe(true)
+      const moved = step(doc, (draft) => {
+        draft.walls.w = wall('w', [0, -0.5, 6, -0.5])
+      })
+      // The roof's posts read the wall's posts where they now stand: settling again changes nothing.
+      expect(step(moved)).toEqual(moved)
+    },
+  )
+
   it('hangs a screen along a rounded roof\'s straight sides between its curved ones (second review)', () => {
     const doc = roofed()
     doc.roofs.r = flat('r', square(), 0.3, { bulges: [0, 0.4, 0, 0.4], smoothBlend: true, roundness: 1 })

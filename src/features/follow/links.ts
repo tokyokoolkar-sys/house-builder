@@ -53,7 +53,17 @@ export function followsItself(doc: Linked, follower: Follower): boolean {
   return false
 }
 
-/** The followers, each after the one whose part it follows (SPEC v48 rule 2: sources first down a chain). */
+/**
+ * The pairs whose parts stand where what holds a roof up puts them (roofs/edgeSupports, floors/roundness roofCover), and
+ * so read the posts other followers make; their own parts (posts, screens) are nothing's source.
+ */
+const READS_POSTS: ReadonlySet<Follower['pair']> = new Set(['roof-columns', 'roof-facade'])
+
+/**
+ * The followers, each after the one whose part it follows (SPEC v48 rule 2: sources first down a chain), and a roof's
+ * posts and screens after every other follower: a wall's or a floor's posts standing on a roof's drawn line hold its
+ * edge out, so a roof follower settled before them would read them where they were, and the next commit would move it.
+ */
 export function chainOrder(doc: Linked): Follower[] {
   const followers = doc.followers ?? {}
   const depth = new Map<Id, number>()
@@ -68,7 +78,11 @@ export function chainOrder(doc: Linked): Follower[] {
   const all = Object.values(followers)
   all.forEach((f) => depthOf(f, new Set([f.id])))
   // A stable sort: one depth keeps the house's order.
-  return all.map((f, i) => ({ f, i })).sort((a, b) => depth.get(a.f.id)! - depth.get(b.f.id)! || a.i - b.i).map(({ f }) => f)
+  const last = (f: Follower) => (READS_POSTS.has(f.pair) ? 1 : 0)
+  return all
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => last(a.f) - last(b.f) || depth.get(a.f.id)! - depth.get(b.f.id)! || a.i - b.i)
+    .map(({ f }) => f)
 }
 
 /** The parts let go of: each loses `follower` and stays as it is drawn. */
