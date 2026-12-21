@@ -11,6 +11,7 @@ import { splitWall } from '../walls/graph'
 import '../../core/pick'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { mirrorGroup, rotateGroup } from '../../core/groupActions'
 import { derive, DOES_NOT_FIT } from './derive'
 import { prospective } from './followEdit'
 import { partsOf } from './links'
@@ -334,6 +335,54 @@ describe('kept on its wall (rule 16)', () => {
     const kept: Wall = healed.walls[follower(healed).source]
     expect(kept).toBeDefined()
     expect(strips(healed)[0].nodes.every((p) => p.z < 0)).toBe(true)
+  })
+
+  /** The strip of follower `id` lies wholly to the left of its source wall (the face the follower is on). */
+  const onLeft = (doc: HouseDoc, id: string) => {
+    const f = doc.followers![id] as Extract<Follower, { pair: 'wall-floor' }>
+    const w = doc.walls[f.source]
+    const left = { x: w.b.z - w.a.z, z: -(w.b.x - w.a.x) }
+    const parts = partsOf(doc, f) as FloorShape[]
+    return f.side === 'left' && parts.length > 0 && parts.every((p) => p.nodes.every((q) => (q.x - w.a.x) * left.x + (q.z - w.a.z) * left.z > 0))
+  }
+  const grouped = (doc: HouseDoc, ids: string[], act: () => boolean) => {
+    useHouse.getState().load(doc)
+    useUI.getState().setTool('select')
+    useUI.getState().setSelected(ids.map((id) => ({ kind: 'wall' as const, id })))
+    expect(act()).toBe(true)
+    return useHouse.getState().doc
+  }
+
+  it('stays on its face through a mirror or a half turn of its wall (SPEC v8 Q14, rule 9)', () => {
+    const doc = following(room(), 'wall-floor')
+    // Across the line along z the wall lands as it was: the strip stays south.
+    const acrossZ = grouped(doc, ['s'], () => mirrorGroup('x'))
+    expect(onLeft(acrossZ, 'F')).toBe(true)
+    expect(strips(acrossZ)[0].nodes.every((p) => p.z < 0)).toBe(true)
+    // Across its own line the wall turns over, its outside face going north, and the strip with it.
+    const acrossX = grouped(doc, ['s'], () => mirrorGroup('z'))
+    expect(onLeft(acrossX, 'F')).toBe(true)
+    expect(strips(acrossX)[0].nodes.every((p) => p.z > 0)).toBe(true)
+    // Half a turn about its middle in one step goes as two quarter turns do: the strip goes round with it.
+    const turned = grouped(doc, ['s'], () => rotateGroup(Math.PI))
+    expect(onLeft(turned, 'F')).toBe(true)
+    expect(strips(turned)[0].nodes.every((p) => p.z > 0)).toBe(true)
+  })
+
+  it('keeps every strip outside when the whole room is mirrored', () => {
+    const doc = step(following(room(), 'wall-floor'), (draft) => {
+      draft.followers!.G = newFollower('G', 'wall-floor', 'e', 'left')
+    })
+    for (const axis of ['x', 'z'] as const) {
+      const mirrored = grouped(doc, ['s', 'e', 'n', 'w'], () => mirrorGroup(axis))
+      expect(onLeft(mirrored, 'F')).toBe(true)
+      expect(onLeft(mirrored, 'G')).toBe(true)
+      // Outside: off the room's square.
+      for (const part of [...strips(mirrored), ...(partsOf(mirrored, mirrored.followers!.G) as FloorShape[])]) {
+        expect(part.nodes.some((p) => p.x < 0 || p.x > 4 || p.z < 0 || p.z > 4)).toBe(true)
+        expect(part.nodes.every((p) => !(p.x > 0.1 && p.x < 3.9 && p.z > 0.1 && p.z < 3.9))).toBe(true)
+      }
+    }
   })
 
   it('drops the follower with its wall deleted and keeps its parts', () => {

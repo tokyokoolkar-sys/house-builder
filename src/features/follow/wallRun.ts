@@ -6,7 +6,7 @@ import { wallTop, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Side, Vec2, Wall } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
 import { arcLength, arcOf, tangentAt } from '../walls/arc'
-import { samePoint } from '../walls/planar'
+import { pointKey, samePoint } from '../walls/planar'
 import { opposite } from '../walls/thickness'
 import type { Outline } from './path'
 
@@ -99,10 +99,31 @@ function sideOf(heading: Vec2, direction: Vec2): Side | null {
   return Math.abs(across) < 1e-9 ? null : across > 0 ? 'left' : 'right'
 }
 
+/** The walls ending at each point (planar pointKey), so a step of the walk looks up only the walls at its end. */
+type Ends = Map<string, Wall[]>
+
+/**
+ * Each level's wall ends, made once for all the runs a settle walks (its walls do not change meanwhile): pass one
+ * `new Map()` to every wallRun of one house.
+ */
+export type WallEnds = Map<string, Ends>
+
+function endsOf(walls: readonly Wall[]): Ends {
+  const ends: Ends = new Map()
+  for (const wall of walls) {
+    for (const key of new Set([pointKey(wall.a), pointKey(wall.b)])) {
+      const here = ends.get(key)
+      if (here) here.push(wall)
+      else ends.set(key, [wall])
+    }
+  }
+  return ends
+}
+
 /** The next piece past the end of `piece`, the run's face on `side`; null where the run stops. */
-function nextPiece(walls: readonly Wall[], piece: RunPiece, side: Side, whole: boolean): RunPiece | null {
+function nextPiece(ends: Ends, piece: RunPiece, side: Side, whole: boolean): RunPiece | null {
   const { at, heading } = endOf(piece)
-  const others = walls.filter((w) => w.id !== piece.wall.id && (samePoint(w.a, at) || samePoint(w.b, at)))
+  const others = (ends.get(pointKey(at)) ?? []).filter((w) => w.id !== piece.wall.id)
   if (others.length === 0) return null
   const carrying = others.map((wall) => ({ wall, reversed: leaving(wall, at).reversed })).filter((next) => carriesOn(piece, next))
   if (carrying.length === 1) {
@@ -123,13 +144,14 @@ const turned = (piece: RunPiece): RunPiece => ({ wall: piece.wall, reversed: !pi
  * The run of a wall for a follower on its face `side` (SPEC v48 rule 16): onward from its b, then back from its a, as
  * far as it carries on (or, `whole`, also round corners where two walls meet). On the wall's own level only.
  */
-export function wallRun(doc: HouseDoc, source: Wall, side: Side, whole: boolean): Run {
-  const walls = wallsOnLevel(doc, source.levelId)
+export function wallRun(doc: HouseDoc, source: Wall, side: Side, whole: boolean, known: WallEnds = new Map()): Run {
+  let ends = known.get(source.levelId)
+  if (!ends) known.set(source.levelId, (ends = endsOf(wallsOnLevel(doc, source.levelId))))
   const first: RunPiece = { wall: source, reversed: false }
   const seen = new Set([source.id])
   const ahead: RunPiece[] = []
   for (let piece = first; ; ) {
-    const next = nextPiece(walls, piece, side, whole)
+    const next = nextPiece(ends, piece, side, whole)
     if (!next) break
     if (seen.has(next.wall.id)) return { pieces: [first, ...ahead], closed: next.wall.id === source.id }
     seen.add(next.wall.id)
@@ -139,7 +161,7 @@ export function wallRun(doc: HouseDoc, source: Wall, side: Side, whole: boolean)
   // Backward from a: the run going the other way has the face on the other side of its heading.
   const behind: RunPiece[] = []
   for (let piece = turned(first); ; ) {
-    const next = nextPiece(walls, piece, opposite(side), whole)
+    const next = nextPiece(ends, piece, opposite(side), whole)
     if (!next || seen.has(next.wall.id)) break
     seen.add(next.wall.id)
     behind.push(next)

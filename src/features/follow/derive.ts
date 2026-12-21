@@ -11,7 +11,7 @@ import { partsOf, sourceOf } from './links'
 import { floorAlone, insetOutline, offsetPath, tidyOutline, type Outline } from './path'
 import { band, linePoints, rowAlong, splitLoop, tidyPoint } from './shapes'
 import { trimmedLine } from './trim'
-import { faceDistances, joinedEdges, runLine, runTop, wallRun } from './wallRun'
+import { faceDistances, joinedEdges, runLine, runTop, wallRun, type WallEnds } from './wallRun'
 
 /** A floor's fields a pair decides. */
 export type FloorMade = Pick<FloorShape, 'levelId' | 'nodes' | 'height'> & { bulges: number[] | undefined }
@@ -32,19 +32,20 @@ export const NO_LEVEL_ABOVE = 'Add a level above first'
 export const DOES_NOT_FIT = 'Does not fit'
 
 /** The follower's parts as its source has them now; none (with the reason) when nothing fits (rule 13). */
-export function derive(doc: HouseDoc, follower: Follower): Derived {
+/** `ends`: the house's wall ends, shared by every derive of one settle (wallRun). */
+export function derive(doc: HouseDoc, follower: Follower, ends: WallEnds = new Map()): Derived {
   const source = sourceOf(doc, follower)
   switch (follower.pair) {
     case 'floor-floor':
       return floorAbove(doc, follower.inset, source as FloorShape)
     case 'wall-floor':
-      return wallStrip(doc, follower, source as Wall)
+      return wallStrip(doc, follower, source as Wall, ends)
     case 'wall-roof':
-      return wallCanopy(doc, follower, source as Wall)
+      return wallCanopy(doc, follower, source as Wall, ends)
     case 'wall-columns':
-      return wallColumns(doc, follower, source as Wall)
+      return wallColumns(doc, follower, source as Wall, ends)
     case 'wall-facade':
-      return wallScreen(doc, follower, source as Wall)
+      return wallScreen(doc, follower, source as Wall, ends)
     case 'floor-roof':
       return { kind: 'roof', parts: [], reason: DOES_NOT_FIT }
     case 'floor-columns':
@@ -88,8 +89,8 @@ function pushedOpen(line: Outline, d: number | readonly number[]): Outline | nul
 }
 
 /** Rule 12 and 16: the face on the follower's side of its run's walls, mitred at their corners. */
-function wallFaces(doc: HouseDoc, follower: WallFollower, wall: Wall): Faces | null {
-  const run = wallRun(doc, wall, follower.side, follower.run === true)
+function wallFaces(doc: HouseDoc, follower: WallFollower, wall: Wall, ends: WallEnds): Faces | null {
+  const run = wallRun(doc, wall, follower.side, follower.run === true, ends)
   const centre = runLine(run.pieces)
   const outline = run.closed ? { nodes: centre.nodes.slice(0, -1), bulges: centre.bulges } : centre
   const joined = joinedEdges(outline, faceDistances(run.pieces, follower.side), run.closed)
@@ -121,8 +122,8 @@ function bands(faces: Faces, width: number): Outline[] | null {
 }
 
 /** Round 1 Q8: a strip Width out from the face, its whole length, on the floor of the wall's level, its ends square. */
-function wallStrip(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-floor' }>, wall: Wall): Derived {
-  const faces = wallFaces(doc, follower, wall)
+function wallStrip(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-floor' }>, wall: Wall, ends: WallEnds): Derived {
+  const faces = wallFaces(doc, follower, wall, ends)
   const strips = faces && bands(faces, follower.width)
   if (!strips) return { kind: 'floor', parts: [], reason: DOES_NOT_FIT }
   return { kind: 'floor', parts: strips.map(({ nodes, bulges }) => ({ levelId: wall.levelId, nodes, bulges: storedBulges(bulges), height: 0 })) }
@@ -132,8 +133,8 @@ function wallStrip(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-floo
  * Round 1 Q10, round 3 Q2: a flat canopy Depth out from the face at the wall's top (held to the roof's base range round
  * its level's wall tops), no overhang. Shed while it is a rectangle on one straight wall, its high edge on the wall.
  */
-function wallCanopy(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-roof' }>, wall: Wall): Derived {
-  const faces = wallFaces(doc, follower, wall)
+function wallCanopy(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-roof' }>, wall: Wall, ends: WallEnds): Derived {
+  const faces = wallFaces(doc, follower, wall, ends)
   const canopies = faces && bands(faces, follower.depth)
   if (!faces || !canopies) return { kind: 'roof', parts: [], reason: DOES_NOT_FIT }
   const shed = follower.style === 'shed' && canopies.length === 1 && faces.pieces === 1 && isStraightRectangle(canopies[0].nodes, canopies[0].bulges)
@@ -157,8 +158,8 @@ function wallCanopy(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-roo
 }
 
 /** Round 1 Q11: a row Set out from the face, a column at every corner and end, at most Spacing apart, the wall's height. */
-function wallColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-columns' }>, wall: Wall): Derived {
-  const faces = wallFaces(doc, follower, wall)
+function wallColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-columns' }>, wall: Wall, ends: WallEnds): Derived {
+  const faces = wallFaces(doc, follower, wall, ends)
   // A wall lower than the shortest column has none beside it (round 3 Q5); a taller one, columns as tall as they go.
   if (!faces || faces.top < COLUMN_HEIGHT_MIN) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
   // Round a closed run the row has no ends: its loop whole where it pushes exactly, else its trimmed halves.
@@ -172,8 +173,8 @@ function wallColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-co
 }
 
 /** v46 round 4 Q2: a screen Set out from the face, the wall's length (a loop's two halves), as tall as the wall. */
-function wallScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-facade' }>, wall: Wall): Derived {
-  const faces = wallFaces(doc, follower, wall)
+function wallScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-facade' }>, wall: Wall, ends: WallEnds): Derived {
+  const faces = wallFaces(doc, follower, wall, ends)
   const lines = faces && outLines(faces, follower.setOut)
   const screens = lines?.map((line) => linePoints(line).map(tidyPoint)).filter(hasScreenLength) ?? []
   if (!faces || screens.length === 0) return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }

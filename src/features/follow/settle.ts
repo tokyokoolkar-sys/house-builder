@@ -11,6 +11,7 @@ import { opposite } from '../walls/thickness'
 import { derive, type Made } from './derive'
 import { chainOrder, dropFollower, dropStaleFollowers, partField, partRecords, partsOf, type FollowedPart } from './links'
 import { PAIRS, type PartKind } from './pairs'
+import type { WallEnds } from './wallRun'
 
 /**
  * The fields a pair decides of each kind, besides those its parts carry: cleared before a part takes its new shape, so
@@ -67,15 +68,25 @@ function shaped(kind: PartKind, part: FollowedPart, made: object, id: Id, follow
   return next as unknown as FollowedPart
 }
 
-/** JSON with every object's keys in order, so two records with the same fields in another order read the same. */
-function sorted(value: unknown): string {
-  return JSON.stringify(value, (_, v: unknown) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
-  )
-}
+/** An object's keys that hold a value (a key holding undefined is no field, as a save leaves it out). */
+const held = (value: Record<string, unknown>): string[] => Object.keys(value).filter((key) => value[key] !== undefined)
 
-/** The same fields and values in any order: such a part is kept as it is, so an edit that moves nothing changes nothing. */
-const same = (a: unknown, b: unknown): boolean => sorted(a) === sorted(b)
+/**
+ * The same fields and values in any order: such a part is kept as it is, so an edit that moves nothing changes nothing.
+ * Compared field by field (no JSON), as the settle runs in every commit (rule 21's budget).
+ */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((item, i) => same(item, b[i]))
+  }
+  const one = a as Record<string, unknown>
+  const two = b as Record<string, unknown>
+  const keys = held(one)
+  return keys.length === held(two).length && keys.every((key) => same(one[key], two[key]))
+}
 
 /** A roof part taking another style (a canopy going Shed) changes it as the roof card does: its default finishes with it. */
 function restyledFor(kind: PartKind, part: FollowedPart, made: object): FollowedPart {
@@ -85,8 +96,8 @@ function restyledFor(kind: PartKind, part: FollowedPart, made: object): Followed
 }
 
 /** One follower's parts made as its source has them: reused in order, new ones like the first, the rest removed. */
-function settleOne(draft: HouseDoc, follower: Follower): boolean {
-  const made: Made = derive(draft, follower)
+function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds): boolean {
+  const made: Made = derive(draft, follower, ends)
   const kind = PAIRS[follower.pair].makes
   const records = partRecords(draft, kind)
   const had = partsOf(draft, follower)
@@ -148,8 +159,9 @@ function shareEdits(before: HouseDoc, draft: HouseDoc, follower: Follower): void
 /**
  * Rule 16: a wall follower keeps its face through a split, a join and a redraw. A source wall gone from the draft whose
  * line is still drawn (joined into the wall beside it, or redrawn as pieces) gives way to the wall now running through
- * its middle; a wall turned end for end where it was (a join keeps the first wall's id, maybe reversed) keeps the face
- * by swapping the side. A wall moved elsewhere is left alone.
+ * its middle; a wall a join turned end for end (it keeps the first wall's id, maybe reversed, and is longer) keeps the
+ * face by swapping the side. A wall moved elsewhere is left alone, and so is one a group turned or mirrored onto its
+ * own line (as long as it was): its faces went round with it.
  */
 function repointWalls(before: HouseDoc, draft: HouseDoc): void {
   for (const follower of Object.values(draft.followers ?? {})) {
@@ -164,7 +176,8 @@ function repointWalls(before: HouseDoc, draft: HouseDoc): void {
     const was = tangentAt(old, arcLength(old) / 2)
     const now = tangentAt(heir, closestAlong(heir, middle))
     const turned = was.x * now.x + was.z * now.z < 0
-    if (heir.id === follower.source && !turned) continue
+    const rigid = Math.abs(arcLength(heir) - arcLength(old)) < 1e-6
+    if (heir.id === follower.source && (!turned || rigid)) continue
     draft.followers![follower.id] = { ...follower, source: heir.id, side: turned ? opposite(follower.side) : follower.side }
   }
 }
@@ -186,9 +199,11 @@ export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): void 
     }
   }
   dropStaleFollowers(draft)
+  // The walls stay as they are while followers settle: their ends are read once for every run.
+  const ends: WallEnds = new Map()
   for (const follower of chainOrder(draft)) {
     if (before) shareEdits(before, draft, follower)
-    if (!settleOne(draft, follower)) continue
+    if (!settleOne(draft, follower, ends)) continue
     // Fresh records, so a reading kept by house and collection (floors/roundness.ts, blend.ts) is not read again for
     // the next follower down the chain.
     const field = partField(PAIRS[follower.pair].makes)

@@ -2,7 +2,6 @@
 // without it (its source moving moves it). A copy carries a follower only with its source and all its parts; a part
 // copied without them is an ordinary copy. Mirrored, a wall follower's side swaps.
 import type { Follower, HouseDoc, Id, Selection } from '../../core/types'
-import { opposite } from '../walls/thickness'
 import { partsOf, partRecords } from './links'
 import { PAIRS, type PartKind, type SourceKind } from './pairs'
 
@@ -69,27 +68,18 @@ export function clipFollowers(doc: HouseDoc, clip: ClipIds): Follower[] {
     .map((f) => structuredClone(f))
 }
 
-/** A follower turned over with its source: a wall follower's side swaps, so it stays on the face it was on. */
-const mirrored = (follower: Follower): Follower => ('side' in follower ? { ...follower, side: opposite(follower.side) } : follower)
-
 /**
  * The clip's followers placed (rule 9). A paste or duplicate (`fresh`, each object's new id by `kind:id`): each carried
  * follower is copied to name the copies (a wall source by the first piece it landed as), and every other copied part
- * lets go. A move in place keeps every follower; mirrored, those of a wall in the clip swap sides.
+ * lets go. A move in place keeps every follower. Mirrored, a wall follower keeps its side: a mirrored wall is stored
+ * reversed (core/group placeWallShape), so each face keeps its side as its finish does (SPEC v8 Q14).
  */
 export function placeFollowers(
   next: HouseDoc,
   clip: ClipIds & { followers?: readonly Follower[] },
-  mirror: boolean,
   fresh: { ids: Map<string, Id>; wallPieces: Map<Id, Id[]> } | null,
 ): void {
-  if (!fresh) {
-    if (!mirror || !next.followers) return
-    for (const follower of Object.values(next.followers)) {
-      if (PAIRS[follower.pair].source === 'wall' && clip.walls.some((w) => w.id === follower.source)) next.followers[follower.id] = mirrored(follower)
-    }
-    return
-  }
+  if (!fresh) return
   const renamed = new Map<Id, Id>()
   for (const original of clip.followers ?? []) {
     const kind = PAIRS[original.pair].source
@@ -98,7 +88,7 @@ export function placeFollowers(
     const id = crypto.randomUUID()
     renamed.set(original.id, id)
     const copy = { ...structuredClone(original), id, source }
-    next.followers = { ...next.followers, [id]: mirror ? mirrored(copy) : copy }
+    next.followers = { ...next.followers, [id]: copy }
   }
   for (const kind of PART_KINDS) {
     const records = partRecords(next, kind)

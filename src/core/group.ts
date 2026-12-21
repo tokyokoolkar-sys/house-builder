@@ -562,7 +562,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   selected.push(...shapes)
   placeRepeats(next, clip, placement, options, { wallPieces, fresh })
   // v48 (SPEC v48 rule 9): a copied follower names the copies; a part copied without its follower lets go of it.
-  placeFollowers(next, clip, placement.mirror !== undefined, options.freshIds ? { ids: fresh, wallPieces } : null)
+  placeFollowers(next, clip, options.freshIds ? { ids: fresh, wallPieces } : null)
   // Pasted repeats count towards the house's copies too: past the cap, the paste is refused rather than drawn short.
   const copies = houseCopies(next)
   if (copies > HOUSE_COPY_MAX && copies > houseCopies(doc)) return { error: HOUSE_CAP_TEXT }
