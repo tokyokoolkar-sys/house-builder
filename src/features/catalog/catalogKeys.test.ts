@@ -80,7 +80,9 @@ async function page() {
     contextNode: { context: true },
     normalNode: { normal: true },
     hex: { colorNode: { hexColour: true }, roughnessNode: { hexRoughness: true }, normalNode: { hexNormal: true } },
+    varied: { varied: true },
     streetHex: () => ({ colorNode: {}, normalNode: {} }),
+    streetVaried: {},
   })
   ui.useUI.setState({ cameraMode: 'orbit' })
   look.useLookStore.setState({ look: 'new' })
@@ -200,7 +202,7 @@ describe('v47: hex-tiled shader keys on WebGPU (SPEC v47 rule 9)', () => {
 
   it('a hex-tiled material holds the hex nodes and its mark, and keys apart from a plain textured one', async () => {
     const { surfaceMaterial, store } = await page()
-    houseWith(store, HEX)
+    houseWith(store, { ...PLASTER, layers: [HEX, TEXTURED] } as never)
     const hex = surfaceMaterial('wall', HEX)
     const plain = surfaceMaterial('wall', TEXTURED)
     await settle()
@@ -209,7 +211,7 @@ describe('v47: hex-tiled shader keys on WebGPU (SPEC v47 rule 9)', () => {
     expect(slots(hex).normalNode).toEqual({ hexNormal: true })
     expect(slots(hex).catalogHexTiled).toBe(1)
     expect(slots(plain).catalogHexTiled).toBe(0)
-    expect(slots(plain).colorNode).toBeNull()
+    expect(slots(plain).colorNode).toEqual({ varied: true })
     expect(shaderKey(hex)).not.toBe(shaderKey(plain))
   })
 
@@ -223,13 +225,13 @@ describe('v47: hex-tiled shader keys on WebGPU (SPEC v47 rule 9)', () => {
     expect([a.userData.hexTurn, b.userData.hexTurn]).toEqual([1, 0])
   })
 
-  it('the switch off keys and draws as a plain textured material', async () => {
+  it('the switch off keys and draws as a plain textured material, varied (SPEC v47 rule 15)', async () => {
     const { surfaceMaterial, store } = await page()
     houseWith(store, { ...PLASTER, layers: [HEX_OFF, TEXTURED] } as never)
     const off = surfaceMaterial('wall', HEX_OFF)
     const plain = surfaceMaterial('wall', TEXTURED)
     await settle()
-    expect(slots(off).colorNode).toBeNull()
+    expect(slots(off).colorNode).toEqual({ varied: true })
     expect(slots(off).normalNode).toEqual({ normal: true })
     expect(shaderKey(off)).toBe(shaderKey(plain))
   })

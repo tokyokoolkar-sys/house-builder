@@ -9,12 +9,52 @@
 // texture at a random offset (and turn). A fragment blends its three nearest tiles with barycentric weights raised to 7
 // and weighted by each sample's metric (luminance for colour and roughness, slope for normals). Every sample takes
 // explicit gradients (the continuous uv's, turned with its tile), or the tile borders would drop to the smallest mip.
+//
+// Phase E (SPEC v47 rule 15): every drawn texture, hex-tiled or not, is brightened and darkened by up to 7% over a few
+// metres of its surface: the second hook (variedBeforeCompile) adds only that.
 import { ShaderChunk, type Material, type WebGLProgramParametersWithUniforms } from 'three'
 
 /** userData key: 1 turns each tile at random within ±180°, 0 shifts only (SPEC v47 rule 7) */
 export const HEX_TURN = 'hexTurn'
+/** userData key: the metres one UV unit covers, for the variation (1 where UVs are in metres, as the street's) */
+export const SURFACE_UNIT = 'surfaceUnit'
 
-/** The fragment shader's additions, before main: the hash, the lattice, the weights and the three samplers' blends. */
+/** The vertex shader's addition: the surface's own UVs, untransformed, for the variation. */
+const SURFACE_VERTEX = ['varying vec2 vSurfaceUv;', '#include <uv_vertex>\n\tvSurfaceUv = uv;'] as const
+
+/**
+ * Both hooks' fragment additions: three's mxHextileHash (MaterialXHextile.js, arithmetic only, so every GPU gives the
+ * same tiles) and the slow variation, two octaves of value noise (4 m and 1.6 m) centred on zero, so the average stays.
+ */
+export const VARIATION_GLSL = /* glsl */ `
+uniform float surfaceUnit;
+varying vec2 vSurfaceUv;
+
+vec2 hexHash( vec2 p ) {
+	vec3 p3 = fract( vec3( p.x, p.y, p.x ) * vec3( 0.1031, 0.103, 0.0973 ) );
+	p3 += dot( p3, p3.yzx + 33.33 );
+	return fract( ( p3.xx + p3.yz ) * p3.zy );
+}
+
+// value noise in -1..1: a hash at each whole point, blended smoothly between them
+float hexValue( vec2 p ) {
+	vec2 i = floor( p );
+	vec2 f = fract( p );
+	vec2 u = f * f * ( 3.0 - 2.0 * f );
+	float a = hexHash( i ).x;
+	float b = hexHash( i + vec2( 1.0, 0.0 ) ).x;
+	float c = hexHash( i + vec2( 0.0, 1.0 ) ).x;
+	float d = hexHash( i + vec2( 1.0, 1.0 ) ).x;
+	return mix( mix( a, b, u.x ), mix( c, d, u.x ), u.y ) * 2.0 - 1.0;
+}
+
+float hexVariation() {
+	vec2 m = vSurfaceUv * surfaceUnit;
+	return 1.0 + 0.07 * ( 0.65 * hexValue( m / 4.0 ) + 0.35 * hexValue( m / 1.6 + vec2( 31.7, 11.3 ) ) );
+}
+`
+
+/** The fragment shader's additions for hex tiling, after VARIATION_GLSL: the lattice, the weights and the blends. */
 export const HEX_GLSL = /* glsl */ `
 uniform float hexTurn;
 vec2 hexSt[3];
@@ -23,13 +63,6 @@ vec2 hexDy[3];
 float hexCs[3];
 float hexSn[3];
 vec3 hexW;
-
-// three's mxHextileHash (MaterialXHextile.js): arithmetic only, so every GPU gives the same tiles
-vec2 hexHash( vec2 p ) {
-	vec3 p3 = fract( vec3( p.x, p.y, p.x ) * vec3( 0.1031, 0.103, 0.0973 ) );
-	p3 += dot( p3, p3.yzx + 33.33 );
-	return fract( ( p3.xx + p3.yz ) * p3.zy );
-}
 
 vec2 hexTurned( vec2 q, float cs, float sn ) {
 	return vec2( q.x * cs + q.y * sn, q.y * cs - q.x * sn );
@@ -129,25 +162,39 @@ vec3 hexNormal() {
 
 /** three r187's chunks as they are, and what each becomes; a chunk that is not found is an error, not a silent miss. */
 const REPLACED: readonly (readonly [string, string])[] = [
-  ['#include <map_fragment>', '#ifdef USE_MAP\n\thexLattice( vMapUv );\n\tdiffuseColor *= hexColour();\n#endif'],
+  ['#include <map_fragment>', '#ifdef USE_MAP\n\thexLattice( vMapUv );\n\tdiffuseColor *= hexColour();\n\tdiffuseColor.rgb *= hexVariation();\n#endif'],
   ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness;\n#ifdef USE_ROUGHNESSMAP\n\troughnessFactor *= hexRoughness();\n#endif'],
 ]
 const NORMAL_LINE = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;'
 
+const VARIED_MAP = '#include <map_fragment>\n#ifdef USE_MAP\n\tdiffuseColor.rgb *= hexVariation();\n#endif'
+
+function replaced(shader: string, chunk: string, replacement: string): string {
+  if (!shader.includes(chunk)) throw new Error(`hex tiling: ${chunk} not in the shader`)
+  return shader.replace(chunk, replacement)
+}
+
+/** The vertex shader passing the surface's UVs on. */
+export function surfaceVertex(vertex: string): string {
+  return replaced(replaced(vertex, 'void main() {', `${SURFACE_VERTEX[0]}\nvoid main() {`), '#include <uv_vertex>', SURFACE_VERTEX[1])
+}
+
 /** The fragment shader with hex tiling in place of three's map, roughness map and tangent-space normal map reads. */
 export function hexFragment(fragment: string, normalChunk: string): string {
-  let out = fragment.replace('void main() {', `${HEX_GLSL}\nvoid main() {`)
-  for (const [chunk, replacement] of REPLACED) {
-    if (!out.includes(chunk)) throw new Error(`hex tiling: ${chunk} not in the shader`)
-    out = out.replace(chunk, replacement)
-  }
+  let out = replaced(fragment, 'void main() {', `${VARIATION_GLSL}${HEX_GLSL}\nvoid main() {`)
+  for (const [chunk, replacement] of REPLACED) out = replaced(out, chunk, replacement)
   if (!normalChunk.includes(NORMAL_LINE)) throw new Error('hex tiling: the normal map read changed')
   return out.replace('#include <normal_fragment_maps>', normalChunk.replace(NORMAL_LINE, 'vec3 mapN = hexNormal();'))
 }
 
+/** The fragment shader with three's own map read, then the variation. */
+export function variedFragment(fragment: string): string {
+  return replaced(replaced(fragment, 'void main() {', `${VARIATION_GLSL}\nvoid main() {`), '#include <map_fragment>', VARIED_MAP)
+}
+
 /**
- * The hook (SPEC v47 rule 9): one function for every hex-tiled material, so they share one program (three keys a
- * program by its onBeforeCompile's source); each reads its own turn from its userData, live.
+ * The hex hook (SPEC v47 rule 9): one function for every hex-tiled material, so they share one program (three keys a
+ * program by its onBeforeCompile's source); each reads its own turn and unit from its userData, live.
  */
 export function hexBeforeCompile(this: Material, shader: WebGLProgramParametersWithUniforms): void {
   const { userData } = this
@@ -156,5 +203,26 @@ export function hexBeforeCompile(this: Material, shader: WebGLProgramParametersW
       return Number(userData[HEX_TURN] ?? 1)
     },
   }
+  shader.uniforms.surfaceUnit = {
+    get value() {
+      return Number(userData[SURFACE_UNIT] ?? 1)
+    },
+  }
+  shader.vertexShader = surfaceVertex(shader.vertexShader)
   shader.fragmentShader = hexFragment(shader.fragmentShader, ShaderChunk.normal_fragment_maps)
+}
+
+/**
+ * The variation hook (SPEC v47 rule 15), for a drawn texture with hex tiling off: three's own reads, then the slow
+ * variation. A function of its own (its source differs), so its program is apart from the hex one and from three's.
+ */
+export function variedBeforeCompile(this: Material, shader: WebGLProgramParametersWithUniforms): void {
+  const { userData } = this
+  shader.uniforms.surfaceUnit = {
+    get value() {
+      return Number(userData[SURFACE_UNIT] ?? 1)
+    },
+  }
+  shader.vertexShader = surfaceVertex(shader.vertexShader)
+  shader.fragmentShader = variedFragment(shader.fragmentShader)
 }

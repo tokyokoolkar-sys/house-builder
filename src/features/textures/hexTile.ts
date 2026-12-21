@@ -7,10 +7,13 @@
 // texture at a random offset (and turn). A fragment blends its three nearest tiles with barycentric weights raised to 7
 // and weighted by each sample's metric (luminance for colour and roughness, slope for normals). Every sample takes
 // explicit gradients (the continuous uv's, turned with its tile), or the tile borders would drop to the smallest mip.
+//
+// Phase E (SPEC v47 rule 15): every drawn texture, hex-tiled or not, is brightened and darkened by up to 7% over a few
+// metres of its surface, hexGL.ts's hexVariation on the same hash.
 /* eslint-disable @typescript-eslint/no-explicit-any -- three's TSL typings lose node kinds in arithmetic (as lensGPU.ts casts) */
 import type { Texture } from 'three'
-import { context, cos, dFdx, dFdy, dot, float, floor, Fn, fract, materialReference, max, mix, normalize, pow, sin, sqrt, step, TBNViewMatrix, texture, uv, vec2, vec3, vec4 } from 'three/tsl'
-import { HEX_TURN } from './hexGL'
+import { context, cos, dFdx, dFdy, dot, float, floor, Fn, fract, materialColor, materialReference, max, mix, normalize, pow, sin, sqrt, step, TBNViewMatrix, texture, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { HEX_TURN, SURFACE_UNIT } from './hexGL'
 
 type N = any
 
@@ -25,6 +28,27 @@ function hash2(p: N): N {
   const p3 = p3f.add(dot(p3f, p3f.yzx.add(33.33)))
   return fract(vec2(p3.x, p3.x).add(vec2(p3.y, p3.z)).mul(vec2(p3.z, p3.y)))
 }
+
+/** value noise in -1..1: a hash at each whole point, blended smoothly between them (hexGL.ts's hexValue) */
+function valueNoise(p: N): N {
+  const i = floor(p)
+  const f = fract(p)
+  const u = f.mul(f).mul(vec2(3).sub(f.mul(2)))
+  const a = hash2(i).x
+  const b = hash2(i.add(vec2(1, 0))).x
+  const c = hash2(i.add(vec2(0, 1))).x
+  const d = hash2(i.add(vec2(1, 1))).x
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y).mul(2).sub(1)
+}
+
+/** The slow variation at `metres` on the surface: 1 ± up to 0.07, two octaves (4 m and 1.6 m) centred on zero. */
+function variation(metres: N): N {
+  const n = valueNoise(metres.div(4)).mul(0.65).add(valueNoise(metres.div(1.6).add(vec2(31.7, 11.3))).mul(0.35))
+  return n.mul(0.07).add(1)
+}
+
+/** a catalog surface's own metres: its UVs times the metres one UV unit covers (its userData) */
+const catalogMetres = () => uv().mul(materialReference(`userData.${SURFACE_UNIT}`, 'float') as N)
 
 interface Tile {
   /** where this tile reads the texture */
@@ -129,13 +153,22 @@ function hexNormal(sample: Sample, lattice: Lattice): N {
  */
 const unlessShadow = (colour: N): N => Fn((builder: N) => (builder.material?.isShadowPassMaterial ? vec4(1) : colour))()
 
-/** the material's colour times a hex-tiled colour: three's colour times map, which a colour node replaces */
-const tinted = (colour: N) => unlessShadow(vec4((materialReference('color', 'color') as N).mul(colour.rgb), 1))
+/** the material's colour times a hex-tiled colour (three's colour times map, which a colour node replaces), varied */
+const tinted = (colour: N, metres: N) => unlessShadow(vec4((materialReference('color', 'color') as N).mul(colour.rgb).mul(variation(metres)), 1))
+
+/** three's own colour (its colour times its map, read where the material's context says), varied: hex tiling off */
+const varied = (metres: N) => unlessShadow(vec4((materialColor as N).rgb.mul(variation(metres)), 1))
 
 export interface HexNodes {
   colorNode: N
   normalNode: N
 }
+
+/** The colour node of a catalog material drawn with hex tiling off: one for all, as catalogHexNodes. */
+export const catalogVariedColour = (): N => varied(catalogMetres())
+
+/** The colour node of a street material drawn with hex tiling off (its uvs are in metres): one for all. */
+export const streetVariedColour = (): N => varied(uv())
 
 /**
  * The catalog graph hex-tiled, at catalogNodes.ts's turned, scaled UVs: one for every catalog material, each reading
@@ -149,7 +182,7 @@ export function catalogHexNodes(turned: N, cosTurn: N, sinTurn: N): HexNodes & {
   const n = hexNormal(reference('normalMap'), lattice)
   const backTurned = vec2(cosTurn.mul(n.x).sub(sinTurn.mul(n.y)), sinTurn.mul(n.x).add(cosTurn.mul(n.y)))
   return {
-    colorNode: tinted(hexColour(reference('map'), lattice)),
+    colorNode: tinted(hexColour(reference('map'), lattice), catalogMetres()),
     roughnessNode: (materialReference('roughness', 'float') as N).mul(hexRoughness(reference('roughnessMap'), lattice)),
     normalNode: (TBNViewMatrix as N).mul(vec3(backTurned, n.z)).normalize(),
   }
@@ -159,7 +192,7 @@ export function catalogHexNodes(turned: N, cosTurn: N, sinTurn: N): HexNodes & {
 export function streetHexNodes(map: Texture, normalMap: Texture, tile: number): HexNodes {
   const lattice = hexLattice(uv().div(tile))
   return {
-    colorNode: tinted(hexColour((t) => texture(map, t.st).grad(t.dx, t.dy), lattice)),
+    colorNode: tinted(hexColour((t) => texture(map, t.st).grad(t.dx, t.dy), lattice), uv()),
     normalNode: (TBNViewMatrix as N).mul(hexNormal((t) => texture(normalMap, t.st).grad(t.dx, t.dy), lattice)).normalize(),
   }
 }

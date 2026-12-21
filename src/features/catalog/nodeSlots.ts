@@ -27,10 +27,14 @@ export interface CatalogNodes {
   contextNode: object
   /** material.normalNode: the normal map turned back into the mesh's tangent frame */
   normalNode: object
-  /** v47: the slots of a hex-tiled catalog material (hexTile.ts), its turn read from its userData */
+  /** v47: the slots of a hex-tiled catalog material (hexTile.ts), its turn and unit read from its userData */
   hex: { colorNode: object; roughnessNode: object; normalNode: object }
+  /** v47: the colour node of a catalog material drawn with hex tiling off: three's own, with the slow variation */
+  varied: object
   /** v47: the colour and normal nodes of a street material hex-tiled (its own maps, `tile` metres a copy) */
   streetHex: (map: Texture, normalMap: Texture, tile: number) => { colorNode: object; normalNode: object }
+  /** v47: the colour node of a street material with hex tiling off: three's own, with the slow variation */
+  streetVaried: object
 }
 
 let nodes: CatalogNodes | null = null

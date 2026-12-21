@@ -280,9 +280,9 @@ describe('what a textured finish draws (rule 5)', () => {
 describe('v47: hex tiling on WebGL (SPEC v47 rules 3, 7-9)', () => {
   const hexOn = (material: MeshStandardMaterial, hook: unknown) => Object.hasOwn(material, 'onBeforeCompile') && material.onBeforeCompile === hook
 
-  it('a stochastic texture takes the hook and turns; brick, and a switch set off, stay plain', async () => {
+  it('a stochastic texture takes the hook and turns; brick, and a switch set off, stay plain (with the variation)', async () => {
     const { surfaceMaterial, wear } = await page()
-    const { hexBeforeCompile } = await import('../textures/hexGL')
+    const { hexBeforeCompile, variedBeforeCompile } = await import('../textures/hexGL')
     const concrete = textured('cracked_concrete')
     const off: Finish<string> = { ...concrete, texture: { ...concrete.texture!, hex: false } }
     const brickOn: Finish<string> = { ...BRICK, texture: { ...BRICK.texture!, hex: true } }
@@ -291,9 +291,11 @@ describe('v47: hex tiling on WebGL (SPEC v47 rules 3, 7-9)', () => {
     await settle()
     expect(hexOn(a, hexBeforeCompile)).toBe(true)
     expect(a.userData.hexTurn).toBe(1)
-    expect(Object.hasOwn(b, 'onBeforeCompile')).toBe(false)
-    expect(Object.hasOwn(c, 'onBeforeCompile')).toBe(false)
+    expect(hexOn(b, variedBeforeCompile)).toBe(true)
+    expect(hexOn(c, variedBeforeCompile)).toBe(true)
     expect(hexOn(d, hexBeforeCompile)).toBe(true)
+    // the variation reads the part's metres per UV unit (SPEC v47 rule 15)
+    expect([a, b, c, d].map((m) => m.userData.surfaceUnit)).toEqual([1, 1, 1, 1])
   })
 
   it('a texture with a direction shifts only', async () => {

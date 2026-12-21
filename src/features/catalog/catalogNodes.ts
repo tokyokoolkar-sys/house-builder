@@ -13,7 +13,7 @@
 // uv and three does it.
 import { context, materialReference, TBNViewMatrix, uv, vec2, vec3 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
-import { catalogHexNodes, streetHexNodes } from '../textures/hexTile'
+import { catalogHexNodes, catalogVariedColour, streetHexNodes, streetVariedColour } from '../textures/hexTile'
 import { UV_KEYS, type CatalogNodes } from './nodeSlots'
 
 // As in lensGPU.ts: three's typings lose a reference's kind, so these are cast to short names.
@@ -42,5 +42,12 @@ const backTurned = vec2(cos.mul(tangentNormal.x).sub(sin.mul(tangentNormal.y)), 
  */
 const catalogNormal = context((TBNViewMatrix as unknown as Node<'mat3'>).mul(vec3(backTurned, tangentNormal.z)).normalize(), { getUV: () => turned })
 
-/** What webgpuRenderer.ts puts in nodeSlots.ts for materials.ts; v47: and the hex-tiled slots (hexTile.ts). */
-export const CATALOG_NODES: CatalogNodes = { contextNode: catalogContext, normalNode: catalogNormal, hex: catalogHexNodes(turned, cos, sin), streetHex: streetHexNodes }
+/** What webgpuRenderer.ts puts in nodeSlots.ts for materials.ts; v47: and the hex-tiled and varied slots (hexTile.ts). */
+export const CATALOG_NODES: CatalogNodes = {
+  contextNode: catalogContext,
+  normalNode: catalogNormal,
+  hex: catalogHexNodes(turned, cos, sin),
+  varied: catalogVariedColour(),
+  streetHex: streetHexNodes,
+  streetVaried: streetVariedColour(),
+}

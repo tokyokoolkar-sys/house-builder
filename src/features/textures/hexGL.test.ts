@@ -2,9 +2,10 @@
 // normal map reads, refuses a shader whose chunks it cannot find, and reads each material's turn live.
 import { Material, ShaderChunk, ShaderLib, type WebGLProgramParametersWithUniforms } from 'three'
 import { describe, expect, it } from 'vitest'
-import { HEX_TURN, hexBeforeCompile, hexFragment } from './hexGL'
+import { HEX_TURN, hexBeforeCompile, hexFragment, SURFACE_UNIT, surfaceVertex, variedBeforeCompile, variedFragment } from './hexGL'
 
 const physical = ShaderLib.physical.fragmentShader
+const physicalVertex = ShaderLib.physical.vertexShader
 
 describe('hexFragment', () => {
   const out = hexFragment(physical, ShaderChunk.normal_fragment_maps)
@@ -16,6 +17,11 @@ describe('hexFragment', () => {
     expect(out).toContain('diffuseColor *= hexColour();')
     expect(out).toContain('roughnessFactor *= hexRoughness();')
     expect(out).toContain('vec3 mapN = hexNormal();')
+  })
+
+  it('varies the hex-tiled colour (SPEC v47 rule 15)', () => {
+    expect(out).toContain('diffuseColor.rgb *= hexVariation();')
+    expect(out.indexOf('float hexVariation()')).toBeLessThan(out.indexOf('void main() {'))
   })
 
   it("leaves none of three's own reads of those maps (a tangent-space normal map's)", () => {
@@ -35,10 +41,63 @@ describe('hexFragment', () => {
   })
 })
 
+describe('the variation alone (SPEC v47 rule 15)', () => {
+  it("keeps three's own map read and varies after it", () => {
+    const out = variedFragment(physical)
+    expect(out).toContain('#include <map_fragment>\n#ifdef USE_MAP\n\tdiffuseColor.rgb *= hexVariation();')
+    expect(out).toContain('#include <roughnessmap_fragment>')
+    expect(out).not.toContain('hexLattice')
+  })
+
+  it("passes the surface's own uvs from the vertex shader", () => {
+    const out = surfaceVertex(physicalVertex)
+    expect(out.indexOf('varying vec2 vSurfaceUv;')).toBeLessThan(out.indexOf('void main() {'))
+    expect(out).toContain('#include <uv_vertex>\n\tvSurfaceUv = uv;')
+    expect(() => surfaceVertex('void main() {}')).toThrow(/uv_vertex/)
+  })
+
+  // The shaders' noise, in numbers (hexGL.ts's hexHash, hexValue and hexVariation, float for float but in doubles).
+  const fract = (x: number) => x - Math.floor(x)
+  const hash = (x: number, y: number) => {
+    let [a, b, c] = [fract(x * 0.1031), fract(y * 0.103), fract(x * 0.0973)]
+    const d = a * b + b * c + c * a + 33.33 * (a + b + c)
+    ;[a, b, c] = [a + d, b + d, c + d]
+    return fract((a + b) * c)
+  }
+  const value = (x: number, y: number) => {
+    const [i, j, f, g] = [Math.floor(x), Math.floor(y), fract(x), fract(y)]
+    const [u, v] = [f * f * (3 - 2 * f), g * g * (3 - 2 * g)]
+    const top = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * u
+    const bottom = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * u
+    return (top + (bottom - top) * v) * 2 - 1
+  }
+  const variation = (x: number, y: number) => 1 + 0.07 * (0.65 * value(x / 4, y / 4) + 0.35 * value(x / 1.6 + 31.7, y / 1.6 + 11.3))
+
+  it('stays within 7% and averages out over a house-sized surface (the colour holds)', () => {
+    let sum = 0
+    let low = 2
+    let high = 0
+    let n = 0
+    for (let x = -40; x < 40; x += 0.25)
+      for (let y = -40; y < 40; y += 0.25) {
+        const v = variation(x, y)
+        sum += v
+        low = Math.min(low, v)
+        high = Math.max(high, v)
+        n++
+      }
+    expect(low).toBeGreaterThanOrEqual(0.93)
+    expect(high).toBeLessThanOrEqual(1.07)
+    expect(Math.abs(sum / n - 1)).toBeLessThan(0.005)
+    // and it does vary: a few percent either way
+    expect(high - low).toBeGreaterThan(0.06)
+  })
+})
+
 describe('hexBeforeCompile', () => {
-  const compiled = (material: Material) => {
-    const shader = { uniforms: {}, fragmentShader: physical, vertexShader: '' } as unknown as WebGLProgramParametersWithUniforms
-    hexBeforeCompile.call(material, shader)
+  const compiled = (material: Material, hook = hexBeforeCompile) => {
+    const shader = { uniforms: {}, fragmentShader: physical, vertexShader: physicalVertex } as unknown as WebGLProgramParametersWithUniforms
+    hook.call(material, shader)
     return shader
   }
 
@@ -50,6 +109,24 @@ describe('hexBeforeCompile', () => {
     expect(turn.value).toBe(1)
     material.userData[HEX_TURN] = 0
     expect(turn.value).toBe(0)
+    expect(shader.vertexShader).toContain('vSurfaceUv = uv;')
+  })
+
+  it("both hooks read the material's unit live (1 when unset)", () => {
+    for (const hook of [hexBeforeCompile, variedBeforeCompile]) {
+      const material = new Material()
+      const unit = (compiled(material, hook).uniforms as Record<string, { value: number }>).surfaceUnit
+      expect(unit.value).toBe(1)
+      material.userData[SURFACE_UNIT] = 0.5
+      expect(unit.value).toBe(0.5)
+    }
+  })
+
+  it("the variation hook's program is apart from the hex one and from three's", () => {
+    const [a, b] = [new Material(), new Material()]
+    a.onBeforeCompile = hexBeforeCompile
+    b.onBeforeCompile = variedBeforeCompile
+    expect(new Set([a.customProgramCacheKey(), b.customProgramCacheKey(), new Material().customProgramCacheKey()]).size).toBe(3)
   })
 
   it('is one function for every material, so three gives them one program', () => {

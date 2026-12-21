@@ -13,6 +13,8 @@ import { useUI } from '../../core/ui'
 import { meshesOf } from '../../scene/highlight/pickMeshes'
 import { rendererChoice } from '../../scene/renderer'
 import { catalogShapeCopy, setCatalogGate } from '../finishes/materials'
+import { hexBeforeCompile, variedBeforeCompile } from '../textures/hexGL'
+import { HEX_MARK } from './nodeSlots'
 
 /** Bounced light's compile ahead (DDGISystem.compileShapes), while it is on. */
 export interface ShapeCompiler {
@@ -46,8 +48,10 @@ export function setShapeCompiler(given: ShapeCompiler | null): void {
   if (!given && webgpu()) releaseAll()
 }
 
-/** v47: a hex-tiled material compiles a shader of its own (WebGL: its hook) */
-const hexKey = (material: MeshStandardMaterial) => (Object.hasOwn(material, 'onBeforeCompile') ? 'h' : '')
+/** v47: a drawn texture compiles a shader of its own, hex-tiled or plain (WebGL: its hook; WebGPU: the hex mark) */
+const tilingKey = (material: MeshStandardMaterial) =>
+  (material.onBeforeCompile === hexBeforeCompile ? 'h' : material.onBeforeCompile === variedBeforeCompile ? 'v' : '') +
+  String((material as unknown as Record<string, unknown>)[HEX_MARK] ?? '')
 
 /** What three keys a pipeline by besides the material: the geometry's attributes and the object's (roughly). */
 function shapeKey(mesh: Mesh, materials: readonly MeshStandardMaterial[]): string {
@@ -62,7 +66,7 @@ function shapeKey(mesh: Mesh, materials: readonly MeshStandardMaterial[]): strin
     mesh.matrixWorld.determinant() < 0 ? 'f' : '',
   ].join('')
   const looks = materials
-    .map((m) => [m.side, m.transparent, m.depthWrite, m.emissiveIntensity > 0, m.vertexColors, (m as { contextNode?: unknown }).contextNode ? 'n' : '', hexKey(m)].join(','))
+    .map((m) => [m.side, m.transparent, m.depthWrite, m.emissiveIntensity > 0, m.vertexColors, (m as { contextNode?: unknown }).contextNode ? 'n' : '', tilingKey(m)].join(','))
     .join(';')
   return `${attributes}|${object}|${looks}`
 }
