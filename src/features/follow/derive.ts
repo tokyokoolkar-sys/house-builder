@@ -19,12 +19,12 @@ import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, Ve
 import { storedBulges } from '../floors/floorOutline'
 import { hasScreenLength } from '../railings/screen/screenFace'
 import { isStraightRectangle } from '../roofs/outline'
-import { clearOfCrossings, closedLine, freeLines, shortened, type FreeLine } from './freeEdges'
+import { clearOfCrossings, closedLine, freeLines, lengthOf, middleOf, shortened, type FreeLine } from './freeEdges'
 import { eaveSupports } from '../roofs/roofEdges'
 import { drawnStyle, reachFromOutline, styleFits } from '../roofs/roofGeometry'
 import { drawnRoof } from '../roofs/smoothPoints'
 import { flatRoofSlab, roofSurfaces } from '../roofs/surface'
-import { pointInPolygon } from '../../core/geometry'
+import { distance, pointInPolygon } from '../../core/geometry'
 import { partsOf, sourceOf } from './links'
 import { floorAlone, insetOutline, offsetPath, outlineArea, roundedAlong, tidyOutline, type Outline } from './path'
 import { band, linePoints, passesCentre, rowAlong, splitLoop, tidyPoint } from './shapes'
@@ -272,8 +272,31 @@ function postsFor(doc: HouseDoc, floor: FloorShape): Pick<ColumnMade, 'levelId' 
  * Rule 18's row along a free line, in its stretches clear of the walls crossing it (v49 round 1 Q4: no post inside a
  * wall that crosses a free edge; a post at each side of it as at a line's end).
  */
-const postRow = (walls: readonly Wall[], width: number, spacing: number) => (line: Outline, closed: boolean) =>
-  clearOfCrossings(line, closed, walls, width / 2).flatMap((piece) => rowAlong(piece.line, piece.closed, spacing))
+const postRow = (walls: readonly Wall[], width: number, spacing: number) => (line: Outline, closed: boolean): Vec2[] => {
+  const pieces = clearOfCrossings(line, closed, walls, width / 2)
+  if (pieces.length === 1 && pieces[0].line === line) return rowAlong(line, closed, spacing)
+  const ends = closed ? [] : [line.nodes[0], line.nodes[line.nodes.length - 1]]
+  const cut = (p: Vec2) => !ends.some((q) => distance(p, q) < 1e-6)
+  const posts = pieces.flatMap(({ line: piece, closed: loop }) => {
+    if (loop) return rowAlong(piece, true, spacing).map((at) => ({ at, beside: false }))
+    const [first, last] = [piece.nodes[0], piece.nodes[piece.nodes.length - 1]]
+    // A stretch too short for two posts side by side keeps one, in its middle (as shortened keeps a short line's).
+    if (lengthOf(piece) < width) return [{ at: middleOf(piece), beside: cut(first) || cut(last) }]
+    return rowAlong(piece, false, spacing).map((at) => ({ at, beside: (distance(at, first) < 1e-9 && cut(first)) || (distance(at, last) < 1e-9 && cut(last)) }))
+  })
+  // A post beside a crossing wall gives way to one nearer than its own width: a corner's, a line end's, the one before.
+  const firm = posts.filter((post) => !post.beside).map((post) => post.at)
+  const near = (p: Vec2) => (q: Vec2) => distance(p, q) < width - 1e-9
+  const besides: Vec2[] = []
+  return posts
+    .filter((post) => {
+      if (!post.beside) return true
+      if (firm.some(near(post.at)) || besides.some(near(post.at))) return false
+      besides.push(post.at)
+      return true
+    })
+    .map((post) => post.at)
+}
 
 /** Round 1 Q11: posts Set in from the floor's free edges, at every corner and end, at most Spacing apart (rule 18). */
 function floorColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-columns' }>, floor: FloorShape): Derived {

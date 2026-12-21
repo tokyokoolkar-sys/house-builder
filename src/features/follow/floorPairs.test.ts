@@ -344,4 +344,27 @@ describe('no post inside a wall crossing a free edge (v49 round 1 Q4)', () => {
     const keys = made.map((c) => `${c.at.x},${c.at.z}`)
     expect(new Set(keys).size).toBe(keys.length)
   })
+
+  it('keeps no two posts nearer than a post is wide: a stretch too short for two keeps one, a post beside a wall gives way', () => {
+    const cases: [Record<string, [number, number, number, number]>, number[] | undefined][] = [
+      [{ x: [2, -1, 2, 1], y: [2.4, -1, 2.4, 1] }, undefined],
+      [{ x: [3.6, -1, 3.6, 1] }, undefined],
+      [{ x: [0.45, -1, 0.45, 1] }, undefined],
+      [{ x: [-1, 0.5, 1, 0.5] }, undefined],
+      [{ x: [0.3, -3, 0.3, 6] }, [0.3, 0.3, 0.3, 0.3]],
+    ]
+    for (const [walls, bulges] of cases) {
+      const doc = house(1)
+      if (bulges) doc.floors.f.bulges = bulges
+      for (const [id, ends] of Object.entries(walls)) doc.walls[id] = wall(id, ends)
+      const made = posts(following(doc, 'floor-columns'))
+      for (let i = 0; i < made.length; i++)
+        for (let j = i + 1; j < made.length; j++) expect(Math.hypot(made[i].at.x - made[j].at.x, made[i].at.z - made[j].at.z)).toBeGreaterThanOrEqual(0.2 - 1e-9)
+    }
+    // Between two walls 40 cm apart, one post, in the middle of the 5 cm its centre may stand on.
+    const two = house(1)
+    two.walls.x = wall('x', [2, -1, 2, 1])
+    two.walls.y = wall('y', [2.4, -1, 2.4, 1])
+    expect(posts(following(two, 'floor-columns')).filter((c) => c.at.z === 0.15).map((c) => c.at.x)).toEqual(expect.arrayContaining([1.825, 2.2, 2.575]))
+  })
 })

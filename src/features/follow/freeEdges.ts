@@ -60,7 +60,14 @@ export function shortened(line: Outline, by: number): Outline | null {
   return between(line, by, lengthOf(line) - by)
 }
 
-const lengthOf = (line: Outline) => line.nodes.slice(0, -1).reduce((sum, _, i) => sum + arcLength(edgeAt(line, i)), 0)
+/** An open line's length, metres (a curve along its arc). */
+export const lengthOf = (line: Outline) => line.nodes.slice(0, -1).reduce((sum, _, i) => sum + arcLength(edgeAt(line, i)), 0)
+
+/** The point halfway along an open line. */
+export const middleOf = (line: Outline): Vec2 => {
+  const half = lengthOf(line) / 2
+  return { ...between(line, half, half)!.nodes[0] }
+}
 
 /** The stretch of an open line from `from` to `to` metres along it (a curve along its arc); null when `to` comes first. */
 function between(line: Outline, from: number, to: number): Outline | null {

@@ -2,10 +2,11 @@
 // nearer than twice it). The band out from a line is then the union of each piece's strip (and the wedge each corner
 // leaves open), so what overlaps is trimmed away; a pushed line is that band's far side. Curves come out sampled here
 // only: offsetPath (path.ts) stays the exact answer wherever it has one.
-import polygonClipping, { type MultiPolygon, type Pair, type Polygon } from 'polygon-clipping'
+import type { MultiPolygon, Pair, Polygon } from 'polygon-clipping'
 import { distance } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 import { polyline } from '../walls/arc'
+import { clipped } from './clip'
 import type { Outline } from './path'
 
 /** a corner's mitre reaching further than this many pushes is cut square (a bevel) */
@@ -99,11 +100,15 @@ function largest(shape: MultiPolygon): Vec2[] | null {
   })
 }
 
-/** The union of the strips, its largest piece. */
+/** The union of the strips, its largest piece; none where even the grids leave the clipper stuck (v49: it threw). */
 function swept(all: readonly Piece[], closed: boolean): Vec2[] | null {
   const polygons = strips(all, closed)
   if (polygons.length === 0) return null
-  return largest(polygonClipping.union(polygons[0], ...polygons.slice(1)))
+  try {
+    return largest(clipped('union', polygons[0], ...polygons.slice(1)))
+  } catch {
+    return null
+  }
 }
 
 /** The band `width` out from an open line on `side` (+1 left, -1 right), trimmed where it overlaps itself. */

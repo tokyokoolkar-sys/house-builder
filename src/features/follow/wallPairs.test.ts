@@ -20,6 +20,7 @@ import { newFollower } from './pairs'
 import { outlineArea } from './path'
 import { seedPart, settleFollowers } from './settle'
 import { roofTopOnLevel } from '../../core/parapets'
+import { newDormer, withDormer } from '../roofs/dormerEdit'
 import { wallRun } from './wallRun'
 
 const h = WALL_THICKNESS / 2
@@ -519,5 +520,43 @@ describe('clear of the other walls (v49 round 1 Q4)', () => {
     expect(inside(at(4 + h / 2, -h / 2))).toBe(false)
     expect(inside(at(2, -0.5))).toBe(true)
     expect(inside(at(-0.2, 0.3))).toBe(true)
+  })
+
+  it('fills a room turned off the axes and no more, however deep the run on its inside face (the clip kept from throwing)', () => {
+    for (const degrees of [17, 30, 45]) {
+      const turn = (Math.PI / 180) * degrees
+      const on = (x: number, z: number) => at(x * Math.cos(turn) - z * Math.sin(turn), x * Math.sin(turn) + z * Math.cos(turn))
+      const ends = (ax: number, az: number, bx: number, bz: number): Ends => [on(ax, az).x, on(ax, az).z, on(bx, bz).x, on(bx, bz).z]
+      const doc = docWith({ s: ends(0, 0, 4, 0), e: ends(4, 0, 4, 4), n: ends(4, 4, 0, 4), w: ends(0, 4, 0, 0) })
+      for (const width of [2.5, 3, 5]) {
+        const made = strips(following(doc, 'wall-floor', 's', { side: 'right', width, run: true } as Partial<Follower>))
+        const area = made.reduce((sum, strip) => sum + Math.abs(outlineArea({ nodes: strip.nodes, bulges: strip.nodes.map(() => 0) })), 0)
+        expect(area).toBeCloseTo((4 - 2 * h) ** 2, 3)
+      }
+    }
+  })
+
+  it('stores no point twice in a row where rounding lands two corners on one', () => {
+    for (const bulge of [0.5, -0.5, 1, -1]) {
+      const doc = room()
+      doc.walls.s.bulge = bulge
+      for (const strip of strips(following(doc, 'wall-floor', 's', { width: 1, run: true } as Partial<Follower>))) {
+        const n = strip.nodes.length
+        strip.nodes.forEach((p, i) => expect(p).not.toEqual(strip.nodes[(i + 1) % n]))
+      }
+    }
+  })
+
+  it("counts in the toast only a dormer the roof had, not the copy a new piece starts with", () => {
+    const doc = following(docWith({ s: [0, 0, 10, 0], e: [10, 0, 10, 6], n: [10, 6, 0, 6], w: [0, 6, 0, 0] }), 'wall-roof', 's', { side: 'right', depth: 10, style: 'shed' } as Partial<Follower>)
+    const [roof] = canopies(doc)
+    const dormed = withDormer(roof, newDormer(doc, roof, at(3, 3), 'D'))
+    expect(dormed).not.toBeNull()
+    useHouse.getState().load(step(doc, (draft) => void (draft.roofs[roof.id] = dormed!)))
+    useUI.setState({ toasts: [] })
+    // A partition across the room splits the canopy in two; the dormer goes with the shed's slope.
+    useHouse.getState().commit('Draw wall', (draft) => void (draft.walls.p = wall('p', [7, 0.05, 7, 5.95])))
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['Removed 1 dormer that no longer fits'])
+    expect(canopies(useHouse.getState().doc).every((part) => !part.dormers?.length)).toBe(true)
   })
 })

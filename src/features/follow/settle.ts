@@ -109,6 +109,14 @@ export interface Settled {
   removedDormers: number
 }
 
+/** A new part like the follower's first: its finishes and settings, but not its dormers, which stand on that roof (v49). */
+function likeFirst(kind: PartKind, first: FollowedPart): FollowedPart {
+  if (kind !== 'roof' || !(first as RoofShape).dormers) return first
+  const copy = { ...(first as RoofShape) }
+  delete copy.dormers
+  return copy
+}
+
 /** One follower's parts made as its source has them: reused in order, new ones like the first, the rest removed. */
 function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds, settled: Settled): boolean {
   const made: Made = derive(draft, follower, ends)
@@ -119,7 +127,7 @@ function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds, settled:
   made.parts.forEach((shape, i) => {
     const old = had[i]
     const id = old?.id ?? crypto.randomUUID()
-    const template = restyledFor(kind, old ?? had[0] ?? seedPart(kind, id, follower.id, shape.levelId), shape)
+    const template = restyledFor(kind, old ?? (had[0] ? likeFirst(kind, had[0]) : seedPart(kind, id, follower.id, shape.levelId)), shape)
     const fitted = kind === 'roof' ? asRoofEdit(draft, shaped(kind, template, shape, id, follower.id) as RoofShape) : null
     const next = fitted ? fitted.roof : shaped(kind, template, shape, id, follower.id)
     if (old && same(old, next)) return

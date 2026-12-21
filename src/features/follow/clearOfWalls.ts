@@ -1,13 +1,14 @@
 // v49 (DECISIONS v49 round 1 Q4): a wall's strip or canopy keeps what lies clear of the walls of its level, the piece
 // along its face: one on a wall's inside face, deeper than the room, stops at the opposite wall, and its ends at the
 // walls it meets. Pure.
-import polygonClipping, { type Polygon } from 'polygon-clipping'
+import type { Polygon } from 'polygon-clipping'
 import { distance, pointInPolygon } from '../../core/geometry'
 import { wallTop, wallsOnLevel } from '../../core/levels'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { WALL_THICKNESS } from '../../core/constants'
 import { footprintRing } from '../walls/footprintRing'
 import { polyline } from '../walls/arc'
+import { clipped } from './clip'
 import { outlineArea, tidyOutline, type Outline } from './path'
 import { tidyPoint } from './shapes'
 
@@ -229,14 +230,14 @@ export function clearOfWalls(doc: HouseDoc, levelId: Id, band: Outline, face: Ou
 
 function cutBand(ring: Vec2[], met: readonly Cover[], band: Outline, face: Outline): Outline[] {
   const pair = (p: Vec2): [number, number] => [p.x, p.z]
-  const left = polygonClipping.difference([ring.map(pair)], ...met.map((cover): Polygon => [grown(cover.ring, GROWN).map(pair)]))
+  const left = clipped('difference', [ring.map(pair)], ...met.map((cover): Polygon => [grown(cover.ring, GROWN).map(pair)]))
   const area = ringArea
   const leftArea = left.reduce((s, polygon) => s + area(polygon[0]) - polygon.slice(1).reduce((h, hole) => h + area(hole), 0), 0)
   if (Math.abs(leftArea - area(ring.map(pair))) < AREA) return [band]
   const along = facePoints(face)
   const turn = Math.sign(outlineArea(band))
   return left.flatMap((polygon) => {
-    const outer = polygon[0].slice(0, -1).map(([x, z]) => tidyPoint({ x, z }))
+    const outer = withoutRepeats(polygon[0].slice(0, -1).map(([x, z]) => tidyPoint({ x, z })))
     if (outer.length < 3 || area(polygon[0]) < AREA || !along.some((p) => toRing(p, outer) < TOUCH)) return []
     let nodes = Math.sign(outlineArea({ nodes: outer, bulges: outer.map(() => 0) })) === turn ? outer : [...outer].reverse()
     const onFace = (p: Vec2) => along.some((q, i) => i > 0 && toSegment(p, along[i - 1], q) < TOUCH)
@@ -272,14 +273,22 @@ function trimmedPieces(pieces: readonly Outline[]): Outline[] {
       continue
     }
     const turn = Math.sign(outlineArea(outline))
-    for (const polygon of polygonClipping.difference([ring], ...earlier.map((k): Polygon => [k.ring]))) {
+    for (const polygon of clipped('difference', [ring], ...earlier.map((k): Polygon => [k.ring]))) {
       if (ringArea(polygon[0]) < AREA) continue
-      const outer = polygon[0].slice(0, -1).map(([x, z]) => tidyPoint({ x, z }))
+      const outer = withoutRepeats(polygon[0].slice(0, -1).map(([x, z]) => tidyPoint({ x, z })))
+      if (outer.length < 3) continue
       const nodes = Math.sign(outlineArea({ nodes: outer, bulges: outer.map(() => 0) })) === turn ? outer : [...outer].reverse()
       kept.push({ outline: tidyOutline({ nodes, bulges: nodes.map(() => 0) }), ring: polygon[0].slice(0, -1) })
     }
   }
   return kept.map((k) => k.outline)
+}
+
+/** The ring without a point equal to the one before it (rounding can land two corners on one point). */
+function withoutRepeats(points: Vec2[]): Vec2[] {
+  const kept = points.filter((p, i) => i === 0 || p.x !== points[i - 1].x || p.z !== points[i - 1].z)
+  while (kept.length > 1 && kept[0].x === kept[kept.length - 1].x && kept[0].z === kept[kept.length - 1].z) kept.pop()
+  return kept
 }
 
 function ringArea(ring: readonly (readonly [number, number])[]): number {
