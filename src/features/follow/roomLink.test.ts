@@ -3,20 +3,23 @@
 import { describe, expect, it } from 'vitest'
 import { pointInPolygon, signedArea } from '../../core/geometry'
 import { extractGroup, insertClip } from '../../core/group'
-import { mirrorGroup, moveGroup } from '../../core/groupActions'
+import { mirrorGroup, moveGroup, rotateGroup } from '../../core/groupActions'
+import { addLevel, deleteLevel } from '../../core/levels'
 import '../../core/pick'
 import { parseDoc, docText } from '../../core/save'
 import { useHouse } from '../../core/store'
-import type { FloorShape, Follower, FollowPair, HouseDoc, RoofShape, RoomWall, Vec2, Wall } from '../../core/types'
+import type { FloorShape, Follower, FollowPair, HouseDoc, RoofShape, RoomWall, Selection, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { leftNormalAt, arcLength, pointAt } from '../walls/arc'
 import { healJoints, placeWall } from '../walls/place'
+import { gableFrame } from '../roofs/geometry'
+import { facesOf } from '../walls/rooms'
 import { at, docWith, wall, type Ends } from '../walls/testDocs'
 import { roomsFor } from '../walls/useRooms'
 import { derive, NO_LEVEL_ABOVE, ROOM_OPEN } from './derive'
 import { partsOf } from './links'
 import { newFollower } from './pairs'
-import { linkTo, sameRing } from './roomLink'
+import { foundRoom, linkTo, sameRing } from './roomLink'
 import { settleFollowers } from './settle'
 
 /** A 4 m square room drawn anticlockwise: the room on each wall's right. */
@@ -64,10 +67,10 @@ const beyond = (w: Wall, side: RoomWall['side']) => {
   const by = side === 'left' ? 0.2 : -0.2
   return at(middle.x + left.x * by, middle.z + left.z * by)
 }
-const grouped = (doc: HouseDoc, ids: string[], act: () => boolean) => {
+const grouped = (doc: HouseDoc, ids: string[], act: () => boolean, more: Selection[] = []) => {
   useHouse.getState().load(doc)
   useUI.getState().setTool('select')
-  useUI.getState().setSelected(ids.map((id) => ({ kind: 'wall' as const, id })))
+  useUI.getState().setSelected([...ids.map((id) => ({ kind: 'wall' as const, id })), ...more])
   expect(act()).toBe(true)
   return useHouse.getState().doc
 }
@@ -304,5 +307,187 @@ describe('the link in a file and in a copy (save v31, round 3 Q2)', () => {
     const alone = extractGroup(doc, [roof, walls[0]], { copy: true }).clip
     const lone = insertClip(doc, alone, { centre: { x: 2, z: 2 }, offset: { x: 5, z: 0 } }, { freshIds: true }) as { doc: HouseDoc }
     expect(Object.keys(lone.doc.followers ?? {})).toEqual(['F'])
+  })
+})
+
+// The reviewer's finding (2026-12-21): the nearest corner gave a moved room's first edge to the next wall. Each edge
+// keeps its wall: its overhang, a gable's ridge and the pitch of the slope on it, a shed's high side.
+describe('each edge keeps its wall (decision 6)', () => {
+  const room = () => docWith({ s: [0, 0, 6, 0], e: [6, 0, 6, 4], n: [6, 4, 0, 4], w: [0, 4, 0, 0] })
+  const WALLS = ['s', 'e', 'n', 'w']
+  /** The wall under the part's edge i: the one whose middle is the edge's. */
+  const edgeWall = (doc: HouseDoc, i: number) => {
+    const nodes = part(doc).nodes
+    const [p, q] = [nodes[i], nodes[(i + 1) % nodes.length]]
+    const middle = at((p.x + q.x) / 2, (p.z + q.z) / 2)
+    return Object.values(doc.walls).find((w) => Math.abs((w.a.x + w.b.x) / 2 - middle.x) < 1e-6 && Math.abs((w.a.z + w.b.z) / 2 - middle.z) < 1e-6)?.id
+  }
+  const byWall = (doc: HouseDoc) => Object.fromEntries(part(doc).nodes.map((_, i) => [edgeWall(doc, i), part(doc).overhangs[i]]))
+  /** The pitch of the slope whose eave is on the wall (gableFrame: slope A against `across`). */
+  const pitchOn = (doc: HouseDoc, id: string) => {
+    const roof = part(doc)
+    const frame = gableFrame(roof.nodes, 0, roof.ridgeAlongFirstEdge, 0)
+    const side = (i: number) => {
+      const [p, q] = [roof.nodes[i % 4], roof.nodes[(i + 1) % 4]]
+      return ((p.x + q.x) / 2 - frame.centre.x) * frame.across.x + ((p.z + q.z) / 2 - frame.centre.z) * frame.across.z
+    }
+    const ridge = roof.ridgeAlongFirstEdge ? 0 : 1
+    const a = side(ridge) < side(ridge + 2) ? ridge : ridge + 2
+    const edge = [0, 1, 2, 3].find((i) => edgeWall(doc, i) === id)!
+    return edge === a ? roof.pitchDeg : edge === (a + 2) % 4 ? roof.pitchDegB : null
+  }
+  const styled = (style: 'flat' | 'gable' | 'shed') =>
+    step(linked(room(), at(1, 1)), (draft) => {
+      const id = part(draft).id
+      draft.roofs[id] = { ...draft.roofs[id], overhangs: [0.1, 0.2, 0.3, 0.4], pitchDeg: 30, pitchDegB: 45, highEdge: style === 'shed' ? 2 : undefined }
+      if (style !== 'flat') (draft.followers!.F as Extract<Follower, { pair: 'room-roof' }>).style = style
+    })
+  const EDITS: [string, () => boolean][] = [
+    ['a move by 3 m', () => moveGroup({ x: 3, z: 0 })],
+    ['a move by its own width', () => moveGroup({ x: 6, z: 0 })],
+    ['a quarter turn', () => rotateGroup(Math.PI / 2)],
+    ['a mirror across x', () => mirrorGroup('x')],
+    ['a mirror across z', () => mirrorGroup('z')],
+  ]
+  for (const withRoof of [false, true])
+    for (const [name, act] of EDITS)
+      it(`${name} of the walls${withRoof ? ' and the roof' : ' alone'}`, () => {
+        for (const style of ['flat', 'gable', 'shed'] as const) {
+          const doc = styled(style)
+          expect(part(doc).style).toBe(style)
+          const after = grouped(doc, WALLS, act, withRoof ? [{ kind: 'roof', id: part(doc).id }] : [])
+          expect(waits(after)).toBe(false)
+          expect(byWall(after)).toEqual(byWall(doc))
+          if (style === 'gable') {
+            expect(edgeWall(after, 0)).toBe(edgeWall(doc, 0))
+            // The eaves are on the walls under edges 0 and 2 (the ridge along edge 0); slope A's 30, slope B's 45.
+            const eaves = [edgeWall(doc, 0)!, edgeWall(doc, 2)!]
+            expect(eaves.map((id) => pitchOn(doc, id)).sort()).toEqual([30, 45])
+            for (const id of eaves) expect(pitchOn(after, id)).toBe(pitchOn(doc, id))
+          }
+          if (style === 'shed') expect(edgeWall(after, part(after).highEdge!)).toBe(edgeWall(doc, 2))
+          expect(step(after)).toEqual(after)
+        }
+      })
+
+  it("keeps a curved wall's corners and overhangs through a wall meeting it, and is back as it was once that wall goes", () => {
+    const doc = step(linked(square()), (draft) => {
+      draft.walls.n = { ...draft.walls.n, bulge: 0.5 }
+    })
+    const own = step(doc, (draft) => void (draft.roofs[part(doc).id] = { ...part(doc), overhangs: [0.1, 0.2, 0.3, 0.4] }))
+    const apex = pointAt(own.walls.n, arcLength(own.walls.n) / 2)
+    for (const ends of [[2, 0, apex.x, apex.z], [apex.x, apex.z, 2, 7]] as Ends[]) {
+      const met = draw(own, 'p', ends)
+      expect(part(met).nodes).toHaveLength(4)
+      expect(byWallOf(met)).toEqual(byWallOf(own))
+      expect(part(removed(met, 'p'))).toEqual(part(own))
+    }
+  })
+  const byWallOf = (doc: HouseDoc) => part(doc).overhangs
+
+  it('takes no wall touching an arc at one point for the arc', () => {
+    const doc = linked(square({}))
+    const curved = step(doc, (draft) => void (draft.walls.s = { ...draft.walls.s, bulge: 0.5 }))
+    const touched = step(curved, (draft) => {
+      draft.walls.s = { ...draft.walls.s, b: at(5, 0) }
+      draft.walls.e = { ...draft.walls.e, a: at(5, 0) }
+      draft.walls.t = wall('t', [1, -0.5, 3, -0.5])
+    })
+    expect(follower(touched)!.room.map((w) => w.id)).not.toContain('t')
+    expect(waits(touched)).toBe(false)
+  })
+})
+
+describe('the link as kept (v49 review)', () => {
+  it('hands out faces no reader can change', () => {
+    const doc = linked(square())
+    expect(() => {
+      ;(foundRoom(doc, follower(doc)!)!.outline.nodes[1] as Vec2).x = 99
+    }).toThrow(TypeError)
+    expect(sitsOn(step(doc, (draft) => void (draft.walls.e.height = 3.1)), SQUARE)).toBe(true)
+  })
+
+  it('reads a file whose walls are listed in another order without rewriting it', () => {
+    const raw = JSON.parse(docText(linked(square())))
+    raw.followers.F.room.reverse()
+    const read = parseDoc(JSON.stringify(raw)) as HouseDoc
+    expect(step(read).followers).toEqual(read.followers)
+  })
+})
+
+describe('linking again once walls close round the last shape (round 2 Q1)', () => {
+  it('a room opened, a partition drawn while it waits, the wall drawn back: whole over both halves', () => {
+    const opened = removed(linked(square()), 's')
+    const parted = draw(opened, 'p', [2, 4, 2, 0])
+    expect(waits(parted)).toBe(true)
+    const back = draw(parted, 's3', [0, 0, 4, 0])
+    expect(waits(back)).toBe(false)
+    expect(sitsOn(back, SQUARE)).toBe(true)
+    expect(follower(back)!.room.map((w) => w.id)).not.toContain('p')
+  })
+
+  it('a roof over two rooms losing an outside wall, drawn back in a later commit', () => {
+    const doc = docWith({ s: [0, 0, 4, 0], s2: [4, 0, 8, 0], e2: [8, 0, 8, 4], n2: [8, 4, 4, 4], n: [4, 4, 0, 4], w: [0, 4, 0, 0], p: [4, 0, 4, 4] })
+    const outside = facesOf(['s', 's2', 'e2', 'n2', 'n', 'w'].map((id) => doc.walls[id]))[0].walls
+    const two = step(doc, (draft) => void (draft.followers = { F: newFollower('F', 'room-roof', 'ground', 'left', outside) }))
+    const BOTH = [at(0, 0), at(8, 0), at(8, 4), at(0, 4)]
+    expect(sitsOn(two, BOTH)).toBe(true)
+    const opened = removed(two, 'e2')
+    expect(waits(opened)).toBe(true)
+    const back = draw(opened, 'e3', [8, 4, 8, 0])
+    expect(waits(back)).toBe(false)
+    expect(sitsOn(back, BOTH)).toBe(true)
+    expect(follower(back)!.room.map((w) => w.id)).not.toContain('p')
+  })
+
+  it('a floor over a room below, its room opened and closed again', () => {
+    const doc = square()
+    doc.levels = [
+      { id: 'ground', height: 3 },
+      { id: 'l1', height: 3 },
+    ]
+    const opened = removed(linked(doc, at(1, 1), 'room-floor'), 'w')
+    expect(waits(opened)).toBe(true)
+    const back = draw(opened, 'w2', [0, 0, 0, 4])
+    expect(waits(back)).toBe(false)
+    expect(sitsOn(back, SQUARE)).toBe(true)
+  })
+})
+
+describe('a level deleted (round 3 Q2)', () => {
+  /** Three levels; a room on the middle one, its roof there and a floor over it on the top one. */
+  const three = () => {
+    useHouse.getState().load(docWith({}))
+    addLevel()
+    addLevel()
+    const base = useHouse.getState().doc
+    const [, mid, top] = base.levels.map((level) => level.id)
+    const walls = Object.fromEntries(
+      (Object.entries({ s: [0, 0, 4, 0], e: [4, 0, 4, 4], n: [4, 4, 0, 4], w: [0, 4, 0, 0] }) as [string, Ends][]).map(([id, ends]) => [id, { ...wall(id, ends), levelId: mid }]),
+    )
+    let doc: HouseDoc = { ...base, walls }
+    const room = roomsFor(doc, mid)[0]
+    doc = step(doc, (draft) => void (draft.followers = { R: newFollower('R', 'room-roof', mid, 'left', linkTo(doc, room)), L: newFollower('L', 'room-floor', mid, 'left', linkTo(doc, room)) }))
+    useHouse.getState().load(doc)
+    return { mid, top, roof: partsOf(doc, doc.followers!.R)[0].id, floor: partsOf(doc, doc.followers!.L)[0].id }
+  }
+
+  it("the room's level: its roof goes with it, the floor over it stays, an ordinary floor", () => {
+    const { mid, roof, floor } = three()
+    expect(deleteLevel(mid)).toBe(true)
+    const doc = useHouse.getState().doc
+    expect(doc.roofs[roof]).toBeUndefined()
+    expect(doc.floors[floor]).toBeDefined()
+    expect(doc.floors[floor].follower).toBeUndefined()
+    expect(doc.followers ?? {}).toEqual({})
+  })
+
+  it("the floor's own level: the floor goes and its link with it; the roof follows on", () => {
+    const { top, roof, floor } = three()
+    expect(deleteLevel(top)).toBe(true)
+    const doc = useHouse.getState().doc
+    expect(doc.floors[floor]).toBeUndefined()
+    expect(Object.keys(doc.followers ?? {})).toEqual(['R'])
+    expect(doc.roofs[roof].follower).toBe('R')
   })
 })

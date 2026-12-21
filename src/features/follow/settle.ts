@@ -119,8 +119,9 @@ function likeFirst(kind: PartKind, first: FollowedPart): FollowedPart {
 }
 
 /** One follower's parts made as its source has them: reused in order, new ones like the first, the rest removed. */
-function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds, settled: Settled): boolean {
-  const made: Derived = derive(draft, follower, ends)
+function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds, settled: Settled, before: HouseDoc | null): boolean {
+  // The house before the commit tells a room follower which walls its part's edges stood on (follow/roomLink numbered).
+  const made: Derived = derive(draft, follower, ends, before)
   // v49 (round 2 Q1): a room follower whose room is open waits at its last shape.
   if (made.hold) return false
   // The room's walls as found, kept by the link for the next commit (a split's new piece, the side a join turned).
@@ -239,7 +240,7 @@ export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): Settl
   const ends: WallEnds = new Map()
   for (const follower of chainOrder(draft)) {
     if (before) shareEdits(before, draft, follower)
-    if (!settleOne(draft, follower, ends, settled)) continue
+    if (!settleOne(draft, follower, ends, settled, before)) continue
     // Fresh records, so a reading kept by house and collection (floors/roundness.ts, blend.ts) is not read again for
     // the next follower down the chain.
     const field = partField(PAIRS[follower.pair].makes)

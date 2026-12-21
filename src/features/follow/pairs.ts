@@ -174,5 +174,6 @@ function roomWalls(value: unknown): RoomWall[] {
     seen.add(`${id}|${side}`)
     walls.push({ id, side })
   }
-  return walls
+  // In the order the settle keeps (byWall), so a file written in another is not rewritten by its first commit.
+  return walls.sort(byWall)
 }
