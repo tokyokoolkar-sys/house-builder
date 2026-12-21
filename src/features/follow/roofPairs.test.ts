@@ -286,5 +286,41 @@ describe('the final review\'s cases', () => {
     const deep = following(roofed(), 'roof-columns', { setIn: 5, spacing: 0.5 } as Partial<Follower>)
     expect(all(deep).every((c) => under(deep, c.at))).toBe(true)
   })
+
+  it.each([
+    ['a sliver triangle', [at(0, 0), at(10, 0), at(5, 1.8)], [0, 0, 0], at(5, -0.25), 0.3],
+    ['a thin quad', [at(0, 0), at(10, 0), at(9, 0.5), at(1, 0.5)], [0, 0, 0, 0], at(5, -0.35), 0.4],
+  ] as const)('hangs a screen along an edge of %s whose two ends are past the slab (second review)', (_name, nodes, bulges, middle, overhang) => {
+    const doc = roofed()
+    doc.roofs.r = flat('r', [...nodes], overhang, { bulges: [...bulges] })
+    const hung = following(doc, 'roof-facade')
+    const screens = partsOf(hung, hung.followers!.F) as Railing[]
+    expect(nearestOn(screens, middle)).toBeLessThan(0.01)
+    expect(screens.flatMap((r) => r.nodes).every((p) => under(hung, p))).toBe(true)
+  })
+
+  it('hangs a screen along a rounded roof\'s straight sides between its curved ones (second review)', () => {
+    const doc = roofed()
+    doc.roofs.r = flat('r', square(), 0.3, { bulges: [0, 0.4, 0, 0.4], smoothBlend: true, roundness: 1 })
+    const hung = following(doc, 'roof-facade')
+    const screens = partsOf(hung, hung.followers!.F) as Railing[]
+    // The middles of the north and south sides, 0.25 out of the drawn line (overhang 0.3, hung 5 cm in).
+    expect(nearestOn(screens, at(2, -0.25))).toBeLessThan(0.01)
+    expect(nearestOn(screens, at(2, 4.25))).toBeLessThan(0.01)
+    expect(screens.flatMap((r) => r.nodes).every((p) => under(hung, p))).toBe(true)
+  })
 })
 
+/** How far the point is from the nearest of the screens' lines, metres. */
+function nearestOn(screens: readonly Railing[], p: Vec2): number {
+  let best = Infinity
+  for (const { nodes } of screens) {
+    for (let i = 1; i < nodes.length; i++) {
+      const [a, b] = [nodes[i - 1], nodes[i]]
+      const length2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / length2))
+      best = Math.min(best, Math.hypot(a.x + (b.x - a.x) * t - p.x, a.z + (b.z - a.z) * t - p.z))
+    }
+  }
+  return best
+}
