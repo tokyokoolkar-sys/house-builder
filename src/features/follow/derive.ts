@@ -497,14 +497,25 @@ function floorScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-f
 }
 
 /**
+ * v49 (Right when): the walls a roof's edge is not free along: those of its level, and those of the level standing on
+ * it, rising from its top (a lower roof against a taller wall); the latter's tall walls rising from this level are
+ * among the first already.
+ */
+function roofEdgeWalls(doc: HouseDoc, levelId: Id): Wall[] {
+  const own = wallsOnLevel(doc, levelId)
+  const above = hasLevelAbove(doc, levelId) ? levelAbove(doc, levelId) : null
+  return above ? [...own, ...Object.values(doc.walls).filter((wall) => wall.levelId === above.id)] : own
+}
+
+/**
  * Round 3 Q3: a roof's free lines on its outer edge: its drawn line (Smooth points worked out) less where a wall of its
- * level stands under it, each edge pushed out by its overhang from what holds it up (roofGeometry reachFromOutline), then
+ * level, or of the level above, stands along it, each edge pushed out by its overhang from what holds it up (roofGeometry reachFromOutline), then
  * `setIn` back in; null for a line that does not fit; on a rounded flat roof, rounded alongside its slab's corners.
  */
 function roofEdgeLines(doc: HouseDoc, roof: RoofShape, setIn: number, read: () => RoofReading): (FreeLine & { pushed: Outline | null })[] {
   const drawn = drawnRoof(roof)
   const outline: Outline = { nodes: drawn.nodes, bulges: drawn.nodes.map((_, i) => drawn.bulges[i] ?? 0) }
-  const free = freeLines(outline, wallsOnLevel(doc, roof.levelId))
+  const free = freeLines(outline, roofEdgeWalls(doc, roof.levelId))
   if (free.length === 0) return []
   // Each edge's overhang from the face it is measured from as the roof is built (RoofReading supports); on a flat roof
   // with Smooth blend the line rounds alongside its slab's corners, so nothing stands past the slab.
