@@ -76,7 +76,8 @@ export function levelAboveOver(doc: HouseDoc, levelId: Id): Vec2[][] {
  * the sky (as the Optical Glass House's), so Whole level leaves it unroofed and roofs the rooms round it one by one.
  */
 export function openAbove(doc: HouseDoc, levelId: Id): Vec2[][] {
-  const above = levelAbove(doc, levelId)
+  // A split level starting lower is not over this one, as for levelAboveOver.
+  const above = hasLevelAbove(doc, levelId) ? levelAbove(doc, levelId) : null
   if (!above) return []
   return Object.values(doc.voids)
     .filter((hole) => hole.levelId === above.id)

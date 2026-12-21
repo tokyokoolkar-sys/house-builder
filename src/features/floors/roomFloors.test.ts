@@ -63,6 +63,13 @@ describe('v49: the level a Room mode floors over', () => {
     expect(levelUnder(doc, 'ground')).toBe(GROUND_HAS_FLOORS)
     doc.levels[1] = { ...doc.levels[1], base: 1 }
     expect(levelUnder(doc, 'l1')).toBe(NO_LEVEL_BELOW)
+    // Lifted clear of the ground's top: its floor would hang over the rooms, not on them.
+    doc.levels[1] = { ...doc.levels[1], base: 7 }
+    expect(levelUnder(doc, 'l1')).toBe(NO_LEVEL_BELOW)
+    expect(floorForRoom(doc, 'l1', roomAt(doc, at(1, 1)), choices)).toBe(NO_LEVEL_BELOW)
+    // Set where stacking would put it anyway: on it.
+    doc.levels[1] = { ...doc.levels[1], base: 3.2 }
+    expect(levelUnder(doc, 'l1')).toMatchObject({ id: 'ground' })
   })
 })
 

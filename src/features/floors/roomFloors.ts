@@ -1,9 +1,9 @@
 // v49 (round 2 Q3, Q4; round 3 Q1, Q2): the floors the Floor tool's Room mode makes on a level over the rooms of the
 // level directly below, each linked to its room (Room -> Floor): one room a click, or the whole level. Each returns
 // what one commit adds, as the settle leaves it (the preview draws that), or why it cannot.
-import { GROUND_LEVEL_ID } from '../../core/constants'
+import { GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { hasLevelAbove, levelBelow } from '../../core/levels'
+import { levelBase, levelBelow, levelTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorFinishKind, FloorMode, FloorShape, Follower, HouseDoc, Id, Level, RoomWall } from '../../core/types'
 import { useUI, type FloorSettings } from '../../core/ui'
@@ -19,6 +19,8 @@ export const GROUND_HAS_FLOORS = 'Rooms here already have floors'
 export const NO_LEVEL_BELOW = 'No level directly below'
 export const NO_ROOMS_BELOW = 'No closed rooms on the level below'
 export const ALL_FLOORED = 'Every room below has a floor over it, or the sky open above it'
+/** a level's floor within this of the slab's top over the level below stands on it (m) */
+const STANDS_ON = 1e-6
 
 /** What one commit adds. */
 export interface FloorLinks {
@@ -32,11 +34,15 @@ export interface NewFloorChoices {
   settings: FloorSettings
 }
 
-/** The level whose rooms Room mode floors from `levelId`: the one directly below, its top this level's floor; or why none. */
+/**
+ * The level whose rooms Room mode floors from `levelId`: the one directly below, this level's floor on its top (one slab
+ * up); or why none. A level lifted clear of the one below, or a split level starting lower, stands on nothing there.
+ */
 export function levelUnder(doc: HouseDoc, levelId: Id): Level | string {
   if (levelId === GROUND_LEVEL_ID) return GROUND_HAS_FLOORS
   const below = levelBelow(doc, levelId)
-  return below && hasLevelAbove(doc, below.id) ? below : NO_LEVEL_BELOW
+  const onIt = below !== null && Math.abs(levelBase(doc, levelId) - (levelTop(doc, below.id) + SLAB_THICKNESS)) <= STANDS_ON
+  return below && onIt ? below : NO_LEVEL_BELOW
 }
 
 /** The floors and followers added to the house and settled: what the commit leaves, ids and all. */

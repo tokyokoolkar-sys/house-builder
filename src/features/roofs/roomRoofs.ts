@@ -107,10 +107,12 @@ export function wholeLevelRoofs(doc: HouseDoc, choices: NewRoofChoices): Linked 
   }
   if (made.roofs.length === 0) return ALL_ROOFED
   const settled = settledLinks(doc, made)
-  // A style the settle could not keep on the outline it drew (its own fit) fell to what it drew.
-  settled.roofs.forEach((roof, i) => {
-    const asked = made.roofs[i].style
-    if (roof.style === asked) return
+  // A style the settle could not keep on the outline it drew (its own fit) fell to what it drew. Paired by id: a roof
+  // the settle dropped would otherwise shift the pairs.
+  const askedFor = new Map(made.roofs.map((roof) => [roof.id, roof.style]))
+  settled.roofs.forEach((roof) => {
+    const asked = askedFor.get(roof.id)
+    if (asked === undefined || roof.style === asked) return
     if (asked !== choices.style) fellTo.set(asked, (fellTo.get(asked) ?? 1) - 1)
     fellTo.set(roof.style, (fellTo.get(roof.style) ?? 0) + 1)
   })
