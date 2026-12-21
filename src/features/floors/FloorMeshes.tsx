@@ -1,7 +1,6 @@
 // Floors the user made: meshes, and while one is selected its outline and, in edit mode, its node handles.
 import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
 import { Line } from '../../scene/lines/Line'
-import { GLOW_OPACITY, useSourceGlow } from '../follow/useSourceGlow'
 import { memo, useEffect, useMemo } from 'react'
 import { BufferGeometry, Mesh, Vector3, type Intersection, type Raycaster } from 'three'
 import { useShallow } from 'zustand/react/shallow'
@@ -207,7 +206,6 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
   const editing = useEditing()
   // v48 (SPEC v48 rule 10): a selected follower's source shows faintly.
-  const glow = useSourceGlow(floor.id)
   // v48 (SPEC v48 rule 6): a linked follower's shape is its source's: no points, bends or + of its own.
   const handled = editing && floor.follower === undefined
   const { drag, handlersFor } = useNodeDrag(floor, selecting && handled)
@@ -304,7 +302,6 @@ function FloorView({ floor }: { floor: FloorShape }) {
       ) : null}
       {/* v19 (SPEC rule 5): a sunken water floor holds water 5 cm under its rim; drawn only, never picked or walked. */}
       {waterLevel(floor, sheetTop) !== null ? <WaterSurface outline={flushed} floor={floor} bottom={sheetTop} /> : null}
-      {glow && !selected ? <Line points={outline} color={HANDLE_COLOR} lineWidth={2} transparent opacity={GLOW_OPACITY} raycast={noRaycast} /> : null}
       {selected && selecting ? (
         <>
           <Line points={outline} color={HANDLE_COLOR} lineWidth={3} raycast={noRaycast} />

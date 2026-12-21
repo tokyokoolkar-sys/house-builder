@@ -1,7 +1,6 @@
 // The card of a selected floor: edits that floor, one commit per change.
 import { floorSidesPart, floorTopPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
-import { useUI } from '../../core/ui'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { GROUND_LEVEL_ID, SUNKEN_DEPTH_MAX } from '../../core/constants'
 import { HeightField } from './FloorControls'
@@ -11,9 +10,10 @@ import { RailingOnFreeEdges } from '../railings/RailingOnFreeEdges'
 import { SmoothPointsRow } from './SmoothPointsRow'
 import { SmoothBlendRow } from './SmoothBlendRow'
 import { FollowedBy, FollowRow, FollowsGroup } from '../follow/FollowRows'
+import { useCardId } from '../follow/useFollower'
 
 export function SelectedFloorOptions() {
-  const id = useUI((s) => (s.selection?.kind === 'floor' ? s.selection.id : undefined))
+  const id = useCardId('floor')
   const floor = useHouse((s) => (id ? s.doc.floors[id] : undefined))
   if (!floor) return null
   // A platform has a top and sides; a flat floor only a top. A sunken floor (v13) has sides too: its pit's walls.

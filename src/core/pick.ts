@@ -9,7 +9,7 @@ import { inRepeat, liftSelection } from '../features/repeat/members'
 import { withFollowerParts } from '../features/follow/group'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Selection } from './types'
-import { setSelectionLift } from './ui'
+import { setSelectionLift, setSelectionWiden } from './ui'
 import { virtualOf } from './virtual'
 
 /** The paintable parts of objects (SPEC v6 Q6). */
@@ -92,6 +92,7 @@ export function partOf(hit: Pick<Intersection, 'object' | 'face'>): PartName | u
 // Whatever picks it (a click on a mesh, the box, Shift-click), a repeat's copy or member selects the repeat; v48 (SPEC
 // v48 rule 5), a follower's part selects all its parts.
 setSelectionLift((next, current) => withFollowerParts(useHouse.getState().doc, liftSelection(useHouse.getState().doc, next, current)))
+setSelectionWiden((one) => withFollowerParts(useHouse.getState().doc, [one]))
 
 /**
  * Whether two selections name the same object. A room is the same room when one of its level's

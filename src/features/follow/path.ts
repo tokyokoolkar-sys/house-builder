@@ -113,17 +113,18 @@ function bulgeOn(carrier: Carrier, from: Vec2, to: Vec2): number | null {
 }
 
 /**
- * The outline or line pushed `d` metres to its left (negative: to its right), each straight edge along its normal and
+ * The outline or line pushed `d` metres to its left (negative: to its right; one per edge, or one for all), each straight edge along its normal and
  * each curve onto the circle beside it, its corners met where the pushed edges cross; an open line's ends are pushed
  * square. Null when it does not fit (SPEC v48 rule 13): a curve shrinking to nothing, an edge turned back on itself, two
  * edges that no longer meet, or a closed outline that crosses itself.
  */
-export function offsetPath(outline: Outline, closed: boolean, d: number): Outline | null {
+export function offsetPath(outline: Outline, closed: boolean, d: number | readonly number[]): Outline | null {
   const count = edgeCount(outline, closed)
   if (count < 1) return null
-  if (d === 0) return { nodes: outline.nodes.map((p) => ({ ...p })), bulges: [...outline.bulges] }
+  const by = (i: number) => (typeof d === 'number' ? d : (d[i] ?? 0))
+  if (Array.from({ length: count }, (_, i) => by(i)).every((v) => v === 0)) return { nodes: outline.nodes.map((p) => ({ ...p })), bulges: [...outline.bulges] }
   const edges = Array.from({ length: count }, (_, i) => edgeAt(outline, closed, i))
-  const moved = edges.map((edge) => pushed(edge, d))
+  const moved = edges.map((edge, i) => pushed(edge, by(i)))
   if (moved.some((m) => m === null)) return null
   const ok = moved as NonNullable<(typeof moved)[number]>[]
   // corners[i]: where edge i starts.

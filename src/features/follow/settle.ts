@@ -2,8 +2,11 @@
 // change: run before linked railings settle (railingFollow), so a railing on a follower follows its new shape.
 import { COLUMN_WIDTH_DEFAULT, ROOF_PITCH_DEFAULT, ROOF_SLAB_DEFAULT } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape } from '../../core/types'
+import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, Wall } from '../../core/types'
+import { distance } from '../../core/geometry'
 import { screenFacade } from '../railings/screen/screenFace'
+import { arcLength, closestAlong, pointAt, tangentAt } from '../walls/arc'
+import { opposite } from '../walls/thickness'
 import { derive, type Made } from './derive'
 import { chainOrder, dropFollower, dropStaleFollowers, partField, partRecords, partsOf, type FollowedPart } from './links'
 import { PAIRS, type PartKind } from './pairs'
@@ -96,6 +99,65 @@ function settleOne(draft: HouseDoc, follower: Follower): boolean {
   return changed
 }
 
+/** What each part of a follower keeps for itself (rule 11): lock and hide; its id and link besides. */
+const PER_PART: ReadonlySet<string> = new Set(['id', 'follower', 'hidden', 'locked'])
+
+/**
+ * Rule 20: a follower's parts share what is their own (finish, section, pattern): a field this edit changed on one of
+ * them is changed on all, so a card's edit of the part it shows reaches the row or the halves it belongs to.
+ */
+function shareEdits(before: HouseDoc, draft: HouseDoc, follower: Follower): void {
+  const kind = PAIRS[follower.pair].makes
+  const parts = partsOf(draft, follower)
+  if (parts.length < 2) return
+  const old = partRecords(before, kind)
+  const decided = new Set(DECIDED[kind])
+  const changes = new Map<string, unknown>()
+  for (const part of parts) {
+    const was = Object.hasOwn(old, part.id) ? (old[part.id] as unknown as Record<string, unknown>) : undefined
+    if (!was || was.follower !== follower.id) continue
+    const now = part as unknown as Record<string, unknown>
+    for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      if (PER_PART.has(key) || decided.has(key) || same(was[key], now[key])) continue
+      changes.set(key, now[key])
+    }
+  }
+  if (changes.size === 0) return
+  const records = partRecords(draft, kind)
+  for (const part of parts) {
+    const next: Record<string, unknown> = { ...part }
+    for (const [key, value] of changes) {
+      if (value === undefined) delete next[key]
+      else next[key] = structuredClone(value)
+    }
+    if (!same(next, part)) records[part.id] = next as unknown as FollowedPart
+  }
+}
+
+/**
+ * Rule 16: a wall follower keeps its face through a split, a join and a redraw. A source wall gone from the draft whose
+ * line is still drawn (joined into the wall beside it, or redrawn as pieces) gives way to the wall now running through
+ * its middle; a wall turned end for end where it was (a join keeps the first wall's id, maybe reversed) keeps the face
+ * by swapping the side. A wall moved elsewhere is left alone.
+ */
+function repointWalls(before: HouseDoc, draft: HouseDoc): void {
+  for (const follower of Object.values(draft.followers ?? {})) {
+    if (!('side' in follower)) continue
+    const old = Object.hasOwn(before.walls, follower.source) ? before.walls[follower.source] : undefined
+    if (!old) continue
+    const middle = pointAt(old, arcLength(old) / 2)
+    const through = (w: Wall) => w.levelId === old.levelId && distance(pointAt(w, closestAlong(w, middle)), middle) < 1e-5
+    const same = Object.hasOwn(draft.walls, follower.source) ? draft.walls[follower.source] : undefined
+    const heir = same ? (through(same) ? same : undefined) : Object.values(draft.walls).find(through)
+    if (!heir) continue
+    const was = tangentAt(old, arcLength(old) / 2)
+    const now = tangentAt(heir, closestAlong(heir, middle))
+    const turned = was.x * now.x + was.z * now.z < 0
+    if (heir.id === follower.source && !turned) continue
+    draft.followers![follower.id] = { ...follower, source: heir.id, side: turned ? opposite(follower.side) : follower.side }
+  }
+}
+
 /**
  * v48 (SPEC v48 rules 2, 3 and 8): every follower's parts worked out again from its source, sources first down a chain.
  * Against the house before the change: a follower whose part was deleted goes, with all its parts. Then what no longer
@@ -104,6 +166,7 @@ function settleOne(draft: HouseDoc, follower: Follower): boolean {
  */
 export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): void {
   if (!draft.followers && !before?.followers) return
+  if (before && draft.followers) repointWalls(before, draft)
   if (before?.followers && draft.followers) {
     for (const follower of Object.values(before.followers)) {
       if (!draft.followers?.[follower.id]) continue
@@ -113,6 +176,7 @@ export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): void 
   }
   dropStaleFollowers(draft)
   for (const follower of chainOrder(draft)) {
+    if (before) shareEdits(before, draft, follower)
     if (!settleOne(draft, follower)) continue
     // Fresh records, so a reading kept by house and collection (floors/roundness.ts, blend.ts) is not read again for
     // the next follower down the chain.

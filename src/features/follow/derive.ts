@@ -1,11 +1,16 @@
 // v48 (SPEC v48 rules 12-20): what a follower's parts are, worked out from its source as the house has it: only the
 // fields its pair decides (where each part is and its size), the rest staying each part's own (settle.ts). A pure
 // function of a house, so a drag's preview can ask it too.
-import { hasLevelAbove, levelAbove } from '../../core/levels'
-import type { Column, FloorShape, Follower, HouseDoc, Railing, RoofShape } from '../../core/types'
+import { COLUMN_HEIGHT_MAX, COLUMN_HEIGHT_MIN, RAILING_MIN, ROOF_BASE_OFFSET_MAX, SCREEN_MAX } from '../../core/constants'
+import { hasLevelAbove, levelAbove, levelHeight } from '../../core/levels'
+import type { Column, FloorShape, Follower, HouseDoc, Railing, RoofShape, Wall } from '../../core/types'
 import { storedBulges } from '../floors/floorOutline'
+import { hasScreenLength } from '../railings/screen/screenFace'
+import { isStraightRectangle } from '../roofs/outline'
 import { sourceOf } from './links'
-import { floorAlone, insetOutline, tidyOutline } from './path'
+import { floorAlone, insetOutline, offsetPath, tidyOutline, type Outline } from './path'
+import { band, linePoints, rowAlong, splitLoop, tidyPoint } from './shapes'
+import { faceDistances, joinedEdges, runLine, runTop, wallRun } from './wallRun'
 
 /** A floor's fields a pair decides. */
 export type FloorMade = Pick<FloorShape, 'levelId' | 'nodes' | 'height'> & { bulges: number[] | undefined }
@@ -32,14 +37,18 @@ export function derive(doc: HouseDoc, follower: Follower): Derived {
     case 'floor-floor':
       return floorAbove(doc, follower.inset, source as FloorShape)
     case 'wall-floor':
-    case 'floor-roof':
+      return wallStrip(doc, follower, source as Wall)
     case 'wall-roof':
-      return { kind: follower.pair === 'wall-floor' ? 'floor' : 'roof', parts: [], reason: DOES_NOT_FIT }
+      return wallCanopy(doc, follower, source as Wall)
     case 'wall-columns':
+      return wallColumns(doc, follower, source as Wall)
+    case 'wall-facade':
+      return wallScreen(doc, follower, source as Wall)
+    case 'floor-roof':
+      return { kind: 'roof', parts: [], reason: DOES_NOT_FIT }
     case 'floor-columns':
     case 'roof-columns':
       return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
-    case 'wall-facade':
     case 'floor-facade':
     case 'roof-facade':
       return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }
@@ -54,4 +63,92 @@ function floorAbove(doc: HouseDoc, inset: number, source: FloorShape): Derived {
   if (!outline) return { kind: 'floor', parts: [], reason: DOES_NOT_FIT }
   const { nodes, bulges } = tidyOutline(outline)
   return { kind: 'floor', parts: [{ levelId: above.id, nodes, bulges: storedBulges(bulges), height: 0 }] }
+}
+
+type WallFollower = Extract<Follower, { pair: 'wall-floor' | 'wall-roof' | 'wall-columns' | 'wall-facade' }>
+
+/** A wall follower's face: an open line going the run's way, or round a closed run a loop; the side it stands out to. */
+interface Faces {
+  line: Outline
+  closed: boolean
+  /** +1: out to the line's left; -1: its right */
+  side: 1 | -1
+  /** the run's lowest top */
+  top: number
+  pieces: number
+}
+
+/** Rule 12 and 16: the face on the follower's side of its run's walls, mitred at their corners. */
+function wallFaces(doc: HouseDoc, follower: WallFollower, wall: Wall): Faces | null {
+  const run = wallRun(doc, wall, follower.side, follower.run === true)
+  const centre = runLine(run.pieces)
+  const outline = run.closed ? { nodes: centre.nodes.slice(0, -1), bulges: centre.bulges } : centre
+  const joined = joinedEdges(outline, faceDistances(run.pieces, follower.side), run.closed)
+  const line = offsetPath(joined.line, run.closed, joined.distances)
+  if (!line) return null
+  return { line, closed: run.closed, side: follower.side === 'left' ? 1 : -1, top: runTop(doc, run.pieces), pieces: run.pieces.length }
+}
+
+/** The face pushed `by` metres further out, as open lines (a loop in its two halves); null when it does not fit. */
+function outLines(faces: Faces, by: number): Outline[] | null {
+  const line = by === 0 ? faces.line : offsetPath(faces.line, faces.closed, faces.side * by)
+  return line && (faces.closed ? splitLoop(line) : [line])
+}
+
+/** Bands `width` out from the face (a loop's two halves), tidied; null when one does not fit. */
+function bands(faces: Faces, width: number): Outline[] | null {
+  const made = outLines(faces, 0)?.map((line) => band(line, width, faces.side))
+  return !made || made.some((outline) => outline === null) ? null : (made as Outline[]).map(tidyOutline)
+}
+
+/** Round 1 Q8: a strip Width out from the face, its whole length, on the floor of the wall's level, its ends square. */
+function wallStrip(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-floor' }>, wall: Wall): Derived {
+  const faces = wallFaces(doc, follower, wall)
+  const strips = faces && bands(faces, follower.width)
+  if (!strips) return { kind: 'floor', parts: [], reason: DOES_NOT_FIT }
+  return { kind: 'floor', parts: strips.map(({ nodes, bulges }) => ({ levelId: wall.levelId, nodes, bulges: storedBulges(bulges), height: 0 })) }
+}
+
+/**
+ * Round 1 Q10, round 3 Q2: a flat canopy Depth out from the face at the wall's top (held to the roof's base range round
+ * its level's wall tops), no overhang. Shed while it is a rectangle on one straight wall, its high edge on the wall.
+ */
+function wallCanopy(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-roof' }>, wall: Wall): Derived {
+  const faces = wallFaces(doc, follower, wall)
+  const canopies = faces && bands(faces, follower.depth)
+  if (!faces || !canopies) return { kind: 'roof', parts: [], reason: DOES_NOT_FIT }
+  const shed = follower.style === 'shed' && canopies.length === 1 && faces.pieces === 1 && isStraightRectangle(canopies[0].nodes, canopies[0].bulges)
+  const baseOffset = Math.round(Math.min(ROOF_BASE_OFFSET_MAX, Math.max(-ROOF_BASE_OFFSET_MAX, faces.top - levelHeight(doc, wall.levelId))) * 1e6) / 1e6
+  return {
+    kind: 'roof',
+    parts: canopies.map(({ nodes, bulges }) => ({
+      levelId: wall.levelId,
+      nodes,
+      bulges,
+      overhangs: nodes.map(() => 0),
+      style: shed ? 'shed' : 'flat',
+      highEdge: shed ? 0 : undefined,
+      baseOffset,
+    })),
+  }
+}
+
+/** Round 1 Q11: a row Set out from the face, a column at every corner and end, at most Spacing apart, the wall's height. */
+function wallColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-columns' }>, wall: Wall): Derived {
+  const faces = wallFaces(doc, follower, wall)
+  const line = faces && (follower.setOut === 0 ? faces.line : offsetPath(faces.line, faces.closed, faces.side * follower.setOut))
+  // A wall lower than the shortest column has none beside it (round 3 Q5); a taller one, columns as tall as they go.
+  if (!faces || !line || faces.top < COLUMN_HEIGHT_MIN) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
+  const height = Math.min(COLUMN_HEIGHT_MAX, faces.top)
+  return { kind: 'column', parts: rowAlong(line, faces.closed, follower.spacing).map((p) => ({ levelId: wall.levelId, at: tidyPoint(p), height, base: undefined })) }
+}
+
+/** v46 round 4 Q2: a screen Set out from the face, the wall's length (a loop's two halves), as tall as the wall. */
+function wallScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-facade' }>, wall: Wall): Derived {
+  const faces = wallFaces(doc, follower, wall)
+  const lines = faces && outLines(faces, follower.setOut)
+  const screens = lines?.map((line) => linePoints(line).map(tidyPoint)).filter(hasScreenLength) ?? []
+  if (!faces || screens.length === 0) return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }
+  const height = Math.min(SCREEN_MAX, Math.max(RAILING_MIN, faces.top))
+  return { kind: 'railing', parts: screens.map((nodes) => ({ levelId: wall.levelId, nodes, height, kind: 'screen', base: undefined })) }
 }

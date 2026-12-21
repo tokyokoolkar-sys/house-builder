@@ -1,0 +1,298 @@
+// v48 (SPEC v48 rules 12, 13, 16, 18, 19): the wall pairs, a strip, a canopy, a row of columns and a screen out from a
+// wall's face, along the wall or its run, and kept on the wall through splits and joins.
+import { describe, expect, it } from 'vitest'
+import { COLUMN_HEIGHT_MIN, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
+import type { Column, FloorShape, Follower, FollowPair, HouseDoc, Railing, RoofShape, Vec2, Wall } from '../../core/types'
+import { arcLength, pointAt } from '../walls/arc'
+import { healJoints } from '../walls/place'
+import { at, docWith, wall, type Ends } from '../walls/testDocs'
+import { splitWall } from '../walls/graph'
+import '../../core/pick'
+import { useHouse } from '../../core/store'
+import { useUI } from '../../core/ui'
+import { derive, DOES_NOT_FIT } from './derive'
+import { prospective } from './followEdit'
+import { partsOf } from './links'
+import { newFollower } from './pairs'
+import { outlineArea } from './path'
+import { settleFollowers } from './settle'
+import { wallRun } from './wallRun'
+
+const h = WALL_THICKNESS / 2
+const close = (p: Vec2, q: Vec2) => {
+  expect(p.x).toBeCloseTo(q.x, 6)
+  expect(p.z).toBeCloseTo(q.z, 6)
+}
+
+/** A 4 m square room drawn anticlockwise (its walls' left faces outside), and what else is asked for. */
+const room = (more: Record<string, Ends> = {}): HouseDoc =>
+  docWith({ s: [0, 0, 4, 0], e: [4, 0, 4, 4], n: [4, 4, 0, 4], w: [0, 4, 0, 0], ...more })
+
+function step(doc: HouseDoc, change: (draft: HouseDoc) => void = () => {}): HouseDoc {
+  const draft = structuredClone(doc)
+  change(draft)
+  settleFollowers(doc, draft)
+  return draft
+}
+
+/** The house with follower F of `pair` on wall `source`, settled. */
+function following(doc: HouseDoc, pair: FollowPair, source = 's', patch: Partial<Follower> = {}): HouseDoc {
+  return step(doc, (draft) => {
+    draft.followers = { F: { ...newFollower('F', pair, source, 'left'), ...patch } as Follower }
+  })
+}
+
+const follower = (doc: HouseDoc): Follower => doc.followers!.F
+const strips = (doc: HouseDoc) => partsOf(doc, follower(doc)) as FloorShape[]
+const canopies = (doc: HouseDoc) => partsOf(doc, follower(doc)) as RoofShape[]
+const columns = (doc: HouseDoc) => partsOf(doc, follower(doc)) as Column[]
+const screens = (doc: HouseDoc) => partsOf(doc, follower(doc)) as Railing[]
+
+describe('the run a wall follower stands along (rule 16)', () => {
+  it('is the wall alone at its corners, This wall', () => {
+    const doc = room()
+    expect(wallRun(doc, doc.walls.s, 'left', false).pieces.map((p) => p.wall.id)).toEqual(['s'])
+  })
+
+  it('goes round every corner where two walls meet, Whole run, and closes round the room', () => {
+    const doc = room()
+    const run = wallRun(doc, doc.walls.s, 'left', true)
+    expect(run.pieces.map((p) => p.wall.id)).toEqual(['s', 'e', 'n', 'w'])
+    expect(run.closed).toBe(true)
+  })
+
+  it('carries on through a partition met on the far face, and stops at one met on its own', () => {
+    // s split at x 2 by a partition into the room (its right side).
+    const doc = docWith({ s: [0, 0, 2, 0], t: [2, 0, 4, 0], p: [2, 0, 2, 4] })
+    expect(wallRun(doc, doc.walls.s, 'left', false).pieces.map((p) => p.wall.id)).toEqual(['s', 't'])
+    expect(wallRun(doc, doc.walls.t, 'left', false).pieces.map((p) => p.wall.id)).toEqual(['s', 't'])
+    expect(wallRun(doc, doc.walls.s, 'right', false).pieces.map((p) => p.wall.id)).toEqual(['s'])
+  })
+
+  it('stops at a wall crossing it, and keeps the walls going its way though drawn the other', () => {
+    const crossed = docWith({ s: [0, 0, 2, 0], t: [2, 0, 4, 0], p: [2, -2, 2, 0], q: [2, 0, 2, 2] })
+    expect(wallRun(crossed, crossed.walls.s, 'left', false).pieces.map((p) => p.wall.id)).toEqual(['s'])
+    const turned = docWith({ s: [0, 0, 2, 0], t: [4, 0, 2, 0] })
+    const run = wallRun(turned, turned.walls.s, 'left', false)
+    expect(run.pieces.map((p) => [p.wall.id, p.reversed])).toEqual([['s', false], ['t', true]])
+  })
+})
+
+describe('Wall → Floor (round 1 Q8)', () => {
+  it('lays a strip Width out from the outside face, the wall long, at its level floor', () => {
+    const doc = following(room(), 'wall-floor')
+    const [strip] = strips(doc)
+    expect(strip).toMatchObject({ levelId: 'ground', height: 0, follower: 'F' })
+    expect(strip.nodes).toEqual([at(0, -h), at(4, -h), at(4, -h - 1.2), at(0, -h - 1.2)])
+  })
+
+  it('starts on the outside face, whichever way the room was drawn', () => {
+    expect(prospective(room(), 'wall-floor', 'n')).toMatchObject({ side: 'left' })
+    const clockwise = docWith({ a: [0, 0, 0, 4], b: [0, 4, 4, 4], c: [4, 4, 4, 0], d: [4, 0, 0, 0] })
+    expect(prospective(clockwise, 'wall-floor', 'a')).toMatchObject({ side: 'right' })
+  })
+
+  it('lies on the inside face on Side B', () => {
+    const doc = following(room(), 'wall-floor', 's', { side: 'right' } as Partial<Follower>)
+    expect(strips(doc)[0].nodes).toEqual([at(0, h), at(4, h), at(4, h + 1.2), at(0, h + 1.2)])
+  })
+
+  it('goes round the room, Whole run, as two halves meeting flush, mitred at the corners', () => {
+    const doc = following(room(), 'wall-floor', 's', { run: true } as Partial<Follower>)
+    const halves = strips(doc)
+    expect(halves).toHaveLength(2)
+    const inner = 4 + 2 * h
+    const outer = inner + 2 * 1.2
+    const area = halves.reduce((sum, s) => sum + Math.abs(outlineArea({ nodes: s.nodes, bulges: s.nodes.map(() => 0) })), 0)
+    expect(area).toBeCloseTo(outer * outer - inner * inner, 6)
+    // The outer corner of the strip by e and s.
+    expect(halves.some((s) => s.nodes.some((p) => Math.abs(p.x - (4 + h + 1.2)) < 1e-6 && Math.abs(p.z + h + 1.2) < 1e-6))).toBe(true)
+  })
+
+  it('follows a curved wall with curved edges, and narrows inside a curve tighter than its width', () => {
+    // Bowed 1 m to the left (out of the room): radius 2.5, centre (2, 1.5).
+    const doc = docWith({ c: [0, 0, 4, 0] })
+    doc.walls.c.bulge = 1
+    const outside = following(doc, 'wall-floor', 'c')
+    const [strip] = strips(outside)
+    const centre = at(2, 1.5)
+    const far = Math.hypot(strip.nodes[3].x - centre.x, strip.nodes[3].z - centre.z)
+    expect(far).toBeCloseTo(2.5 + h + 1.2, 6)
+    expect(strip.bulges?.some((b) => b !== 0)).toBe(true)
+    const inside = following(doc, 'wall-floor', 'c', { side: 'right', width: 5 } as Partial<Follower>)
+    const [narrow] = strips(inside)
+    expect(Math.hypot(narrow.nodes[3].x - centre.x, narrow.nodes[3].z - centre.z)).toBeCloseTo(0.05, 6)
+  })
+
+  it('follows the wall moved, in the same step', () => {
+    const doc = following(room(), 'wall-floor')
+    const moved = step(doc, (draft) => {
+      draft.walls.s.a = at(0, -1)
+      draft.walls.s.b = at(4, -1)
+    })
+    expect(strips(moved)[0].nodes[0]).toEqual(at(0, -1 - h))
+  })
+})
+
+describe('Wall → Roof (round 1 Q10, round 3 Q2)', () => {
+  it('is a flat canopy Depth out at the wall top, no overhang', () => {
+    const doc = following(room(), 'wall-roof')
+    const [canopy] = canopies(doc)
+    expect(canopy).toMatchObject({ style: 'flat', baseOffset: 0, overhangs: [0, 0, 0, 0], levelId: 'ground' })
+    expect(canopy.nodes).toEqual([at(0, -h), at(4, -h), at(4, -h - 1.2), at(0, -h - 1.2)])
+  })
+
+  it('sits on a low wall’s top, held to the roof’s base range', () => {
+    const doc = room()
+    doc.walls.s.low = WALL_HEIGHT - 0.5
+    const made = derive(following(doc, 'wall-roof'), follower(following(doc, 'wall-roof')))
+    expect(made.parts[0]).toMatchObject({ baseOffset: -0.5 })
+    doc.walls.s.low = 0.4
+    const low = following(doc, 'wall-roof')
+    expect(canopies(low)[0]).toMatchObject({ baseOffset: -1 })
+  })
+
+  it('sheds from the wall on one straight wall, and draws flat keeping Shed on a run or a curve', () => {
+    const shed = following(room(), 'wall-roof', 's', { style: 'shed' } as Partial<Follower>)
+    expect(canopies(shed)[0]).toMatchObject({ style: 'shed', highEdge: 0 })
+    const run = following(room(), 'wall-roof', 's', { style: 'shed', run: true } as Partial<Follower>)
+    expect(canopies(run).map((r) => r.style)).toEqual(['flat', 'flat'])
+    expect(follower(run)).toMatchObject({ style: 'shed' })
+    expect(canopies(run)[0]).not.toHaveProperty('highEdge')
+  })
+})
+
+describe('Wall → Columns (round 1 Q11, rule 18)', () => {
+  it('stands a row Set out from the face, one at each end and evenly between, at most Spacing apart', () => {
+    const doc = following(room(), 'wall-columns')
+    const posts = columns(doc)
+    const z = -h - 1.2
+    expect(posts.map((c) => c.at)).toEqual([at(0, z), at(2, z), at(4, z)])
+    expect(posts.every((c) => c.height === WALL_HEIGHT && c.levelId === 'ground')).toBe(true)
+  })
+
+  it('stands one at every corner round a room and none twice', () => {
+    const doc = following(room(), 'wall-columns', 's', { run: true } as Partial<Follower>)
+    const posts = columns(doc)
+    const side = 4 + 2 * (h + 1.2)
+    expect(posts).toHaveLength(4 * Math.ceil(side / 3))
+    const corner = 4 + h + 1.2
+    for (const p of [at(corner, -h - 1.2), at(corner, corner), at(-h - 1.2, corner), at(-h - 1.2, -h - 1.2)])
+      expect(posts.some((c) => Math.abs(c.at.x - p.x) < 1e-6 && Math.abs(c.at.z - p.z) < 1e-6)).toBe(true)
+  })
+
+  it('stands as tall as the wall, and none beside a wall lower than a column can be', () => {
+    const doc = room()
+    doc.walls.s.low = 1
+    const low = following(doc, 'wall-columns')
+    expect(columns(low).every((c) => c.height === 1)).toBe(true)
+    doc.walls.s.low = COLUMN_HEIGHT_MIN - 0.1
+    const tooLow = following(doc, 'wall-columns')
+    expect(columns(tooLow)).toEqual([])
+    expect(derive(tooLow, follower(tooLow)).reason).toBe(DOES_NOT_FIT)
+  })
+
+  it('shares an edit of one column with the row, and keeps hide and lock per column (rules 11, 20)', () => {
+    const doc = following(room(), 'wall-columns')
+    const [first, second] = columns(doc).map((c) => c.id)
+    const round = step(doc, (draft) => {
+      draft.columns[second].section = 'round'
+      draft.columns[second].width = 0.3
+      draft.columns[first].hidden = true
+    })
+    expect(columns(round).map((c) => [c.section, c.width])).toEqual([['round', 0.3], ['round', 0.3], ['round', 0.3]])
+    expect(columns(round).map((c) => c.hidden ?? false)).toEqual([true, false, false])
+    // The height is the pair's: a column's own height edit does not hold.
+    const tall = step(round, (draft) => void (draft.columns[first].height = 1))
+    expect(columns(tall).every((c) => c.height === WALL_HEIGHT)).toBe(true)
+  })
+
+  it('picks the whole row when one column is picked, and none of its handles (rules 5, 6)', () => {
+    const doc = following(room(), 'wall-columns')
+    useHouse.getState().load(doc)
+    useUI.getState().setTool('select')
+    useUI.getState().setSelection({ kind: 'column', id: columns(doc)[1].id })
+    expect(useUI.getState().selected.map((one) => one.id).sort()).toEqual(columns(doc).map((c) => c.id).sort())
+    expect(useUI.getState().selection).toBeNull()
+    // An ordinary wall is still one pick.
+    useUI.getState().setSelection({ kind: 'wall', id: 'e' })
+    expect(useUI.getState().selection).toEqual({ kind: 'wall', id: 'e' })
+  })
+
+  it('spaces along a curve by length', () => {
+    const doc = docWith({ c: [0, 0, 4, 0] })
+    doc.walls.c.bulge = 2
+    const made = following(doc, 'wall-columns', 'c', { setOut: 0, spacing: 1 } as Partial<Follower>)
+    const posts = columns(made)
+    // A half circle of radius 2 + h: its length over 1 m gaps, rounded up, one more post than gaps.
+    expect(posts).toHaveLength(Math.ceil(Math.PI * (2 + h)) + 1)
+  })
+})
+
+describe('Wall → Facade (v46 round 4 Q2)', () => {
+  it('stands a screen Set out from the face, the wall long and as tall, with the Slats preset', () => {
+    const doc = following(room(), 'wall-facade')
+    const [screen] = screens(doc)
+    expect(screen).toMatchObject({ kind: 'screen', height: WALL_HEIGHT, levelId: 'ground' })
+    expect(screen.nodes).toHaveLength(2)
+    close(screen.nodes[0], at(0, -h - 0.6))
+    close(screen.nodes[1], at(4, -h - 0.6))
+    expect(screen).toHaveProperty('facade')
+  })
+})
+
+describe('kept on its wall (rule 16)', () => {
+  it('keeps its whole face when a partition splits the wall from the far side', () => {
+    const doc = following(room(), 'wall-floor')
+    const split = step(doc, (draft) => {
+      splitWall(draft, draft.walls.s, [at(2, 0)])
+      draft.walls.p = wall('p', [2, 0, 2, 4])
+    })
+    expect(strips(split)[0].nodes).toEqual([at(0, -h), at(4, -h), at(4, -h - 1.2), at(0, -h - 1.2)])
+  })
+
+  it('follows the joined wall when its own is joined into the one before it', () => {
+    const doc = following(docWith({ s: [0, 0, 2, 0], t: [2, 0, 4, 0] }), 'wall-floor', 't')
+    const healed = step(doc, (draft) => healJoints(draft, [at(2, 0)]))
+    expect(Object.keys(healed.walls)).toEqual(['s'])
+    expect(follower(healed)).toMatchObject({ source: 's', side: 'left' })
+    expect(strips(healed)[0].nodes).toEqual([at(0, -h), at(4, -h), at(4, -h - 1.2), at(0, -h - 1.2)])
+  })
+
+  it('keeps its face when the join turns its wall end for end', () => {
+    // s drawn right to left, t left to right: the join keeps s, turned to run as t does.
+    const doc = following(docWith({ s: [2, 0, 0, 0], t: [2, 0, 4, 0] }), 'wall-floor', 's', { side: 'right' } as Partial<Follower>)
+    const before = strips(doc)[0].nodes
+    expect(before.every((p) => p.z < 0)).toBe(true)
+    const healed = step(doc, (draft) => healJoints(draft, [at(2, 0)]))
+    const kept: Wall = healed.walls[follower(healed).source]
+    expect(kept).toBeDefined()
+    expect(strips(healed)[0].nodes.every((p) => p.z < 0)).toBe(true)
+  })
+
+  it('drops the follower with its wall deleted and keeps its parts', () => {
+    const doc = following(room(), 'wall-floor')
+    const gone = step(doc, (draft) => void delete draft.walls.s)
+    expect(gone.followers).toBeUndefined()
+    expect(Object.values(gone.floors)).toHaveLength(1)
+    expect(Object.values(gone.floors)[0].follower).toBeUndefined()
+  })
+
+  it('leaves a moved wall’s follower on the same wall', () => {
+    const doc = following(room(), 'wall-floor')
+    const moved = step(doc, (draft) => {
+      draft.walls.s.a = at(0, -2)
+      draft.walls.s.b = at(4, -2)
+    })
+    expect(follower(moved)).toMatchObject({ source: 's', side: 'left' })
+    const middle = pointAt(moved.walls.s, arcLength(moved.walls.s) / 2)
+    expect(middle).toEqual(at(2, -2))
+  })
+
+  it('changes nothing on an edit that moves nothing of it', () => {
+    const doc = following(room(), 'wall-floor')
+    const same = step(doc, (draft) => void (draft.walls.n.finish.left = { kind: 'plaster', color: 'sand' }))
+    expect(JSON.stringify(same.floors)).toBe(JSON.stringify(doc.floors))
+    close(strips(same)[0].nodes[0], at(0, -h))
+  })
+})

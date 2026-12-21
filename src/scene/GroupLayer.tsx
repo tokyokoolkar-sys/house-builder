@@ -13,6 +13,7 @@ import { ringOf, type Rect } from './group/math'
 import { TurnRing } from './group/TurnRing'
 import { createView } from './group/view'
 import { GroupGhost } from './GroupGhost'
+import { unfollowed } from '../features/follow/group'
 
 const pointerOf = (event: PointerEvent): Pointer => ({
   x: event.clientX,
@@ -106,10 +107,11 @@ export function GroupLayer() {
   const editing = useEditing()
   const drag = useGroupDrag((s) => s.drag)
   const lit = useGroupDrag((s) => s.ringHover)
-  const ring = useMemo(
-    () => (editing && selected && selected.length > 0 && !placing ? ringOf(doc, groupClip(doc, selected)) : null),
-    [doc, selected, placing, editing],
-  )
+  const ring = useMemo(() => {
+    // v48 (SPEC v48 rule 6): a follower's parts have no turn of their own; the ring is the rest's.
+    const movable = selected ? unfollowed(doc, selected) : []
+    return editing && movable.length > 0 && !placing ? ringOf(doc, groupClip(doc, movable)) : null
+  }, [doc, selected, placing, editing])
   // While the group slides, the ring goes along with the ghost.
   const offset = drag?.placement.offset
   const shown = ring && offset ? { ...ring, centre: { x: ring.centre.x + offset.x, z: ring.centre.z + offset.z } } : ring

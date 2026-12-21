@@ -4,7 +4,6 @@ import { RAILING_MIN } from '../../core/constants'
 import { railingToolPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { RailingKind } from '../../core/types'
-import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { pickedKind, useRailingMode, useRailingSettings, stepRailingHeight } from './railingSettings'
@@ -14,6 +13,8 @@ import { glassOfItem } from '../glass/glassModel'
 import { railingMax } from './railingKinds'
 import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/PatternCard'
 import { screenHost } from '../facade/card/patternHost'
+import { FollowsGroup } from '../follow/FollowRows'
+import { useCardId, useFollowerOf } from '../follow/useFollower'
 
 const KINDS: { kind: RailingKind; label: string }[] = [
   { kind: 'bars', label: 'Bars' },
@@ -97,14 +98,21 @@ function ScreenControls({ id, pattern }: { id: string; pattern: boolean }) {
 
 /** The card of a selected railing. */
 export function SelectedRailingOptions() {
-  const id = useUI((s) => (s.selection?.kind === 'railing' ? s.selection.id : undefined))
+  const id = useCardId('railing')
   const railing = useHouse((s) => (id ? s.doc.railings[id] : undefined))
+  // v48 (SPEC v48 rules 5, 19): a following screen's kind and height are its source's.
+  const linked = useFollowerOf('railing', id) !== undefined
   if (!railing) return null
   if (railing.kind === 'screen') {
     return (
       <>
-        <KindField value={railing.kind} onChange={(kind) => editRailing(railing.id, { kind })} />
-        <HeightField value={railing.height} kind={railing.kind} onChange={(height) => editRailing(railing.id, { height })} />
+        <FollowsGroup kind="railing" id={railing.id} />
+        {linked ? null : (
+          <>
+            <KindField value={railing.kind} onChange={(kind) => editRailing(railing.id, { kind })} />
+            <HeightField value={railing.height} kind={railing.kind} onChange={(height) => editRailing(railing.id, { height })} />
+          </>
+        )}
         <ScreenControls key={'screen:' + railing.id} id={railing.id} pattern={railing.facade?.kind === 'pattern'} />
       </>
     )

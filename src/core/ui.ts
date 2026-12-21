@@ -210,6 +210,10 @@ export type SelectionLift = (next: Selection[], current: readonly Selection[]) =
 let lift: SelectionLift = (next) => next
 export const setSelectionLift = (next: SelectionLift) => void (lift = next)
 
+/** v48 (SPEC v48 rule 5): the group one picked object stands for (a follower's parts); core/pick sets it. */
+let widen: (one: Selection) => Selection[] = (one) => [one]
+export const setSelectionWiden = (next: (one: Selection) => Selection[]) => void (widen = next)
+
 /**
  * v14: whether an object may become the selection; a locked one may not (SPEC v14 rule 2). core/visibility sets it,
  * which knows the house; until then everything may.
@@ -291,6 +295,9 @@ export const useUI = create<UIState>()((set) => ({
   setElevationSide: (elevationSide) => set({ elevationSide }),
   setSelection: (selection) => {
     const [one = null] = selection ? lift([selection], useUI.getState().selected).filter(selectable) : []
+    // v48 (SPEC v48 rule 5): a follower's part picked brings all its parts, a group.
+    const group = one ? widen(one).filter(selectable) : []
+    if (group.length > 1) return set({ selection: null, selected: group })
     set({ selection: one, selected: one ? [one] : [] })
   },
   setSelected: (next) => {

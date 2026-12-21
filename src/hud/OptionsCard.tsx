@@ -4,6 +4,7 @@ import { useEditing, useUI } from '../core/ui'
 import { CardRow } from './CardRow'
 import { DraftButtons, PlacingCancel, TurnButton } from './DraftButtons'
 import { DRAFT_TOOLS, TURN_TOOLS } from './draftKeys'
+import { useFollowerGroup } from '../features/follow/useFollower'
 import { GroupCard } from './GroupCard'
 import { AddToggle } from './StickyToggles'
 import { selectionPanel, tools } from './tools'
@@ -38,10 +39,12 @@ export function OptionsCard() {
   const selectedKind = useUI((s) => (s.tool === 'select' ? (s.selection?.kind ?? null) : null))
   const groupSize = useUI((s) => (s.tool === 'select' ? s.selected.length : 0))
   const placing = usePlacing((s) => s.placing !== null)
+  // v48 (SPEC v48 rule 5): a follower's parts selected together have their kind's card.
+  const followerKind = useFollowerGroup()
   if (!tool) return null
   // A group being placed can be cancelled from the card, as Esc cancels it (SPEC v20 20c rule 3).
   const cancel = placing ? <PlacingCancel /> : null
-  if (groupSize > 1) {
+  if (groupSize > 1 && !followerKind) {
     return (
       <section className="options-card" aria-label="Group options">
         <EditHint />
@@ -53,13 +56,14 @@ export function OptionsCard() {
     )
   }
   // Under the select tool, a selected object's own card replaces the hint.
-  const panel = selectedKind ? selectionPanel(selectedKind) : undefined
+  const shownKind = selectedKind ?? followerKind
+  const panel = shownKind ? selectionPanel(shownKind) : undefined
   if (panel) {
     return (
       <section className="options-card" aria-label={`${panel.label} options`}>
         <EditHint />
         {cancel}
-        <h2>{panel.label}</h2>
+        <h2>{groupSize > 1 ? `${panel.label} · ${groupSize}` : panel.label}</h2>
         {/* A room is drawn by its walls: it cannot be turned or duplicated alone, nor repeated (SPEC v12 rule 1). */}
         <CardRow keepOnly={selectedKind === 'room'} />
         <panel.Options />

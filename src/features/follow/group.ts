@@ -16,6 +16,27 @@ export function followerOfSelection(doc: HouseDoc, one: Selection): Follower | u
   return part?.follower !== undefined ? doc.followers?.[part.follower] : undefined
 }
 
+/**
+ * Rule 5: the kind of a selection of two or more that is one follower's parts and nothing else (a row of columns, a
+ * run's two halves), whose card is its kind's card; null for any other selection.
+ */
+export function followerGroup(doc: HouseDoc, selected: readonly Selection[]): PartKind | null {
+  if (selected.length < 2 || !doc.followers) return null
+  const follower = followerOfSelection(doc, selected[0])
+  if (!follower || !selected.every((one) => followerOfSelection(doc, one)?.id === follower.id)) return null
+  return PAIRS[follower.pair].makes
+}
+
+/** Rule 10: the sources of the followers whose parts are selected, to glow faintly beside them. */
+export function followedSources(doc: HouseDoc, selected: readonly Selection[]): Selection[] {
+  if (!doc.followers) return []
+  const ids = new Set(selected.map((one) => followerOfSelection(doc, one)?.id).filter((id) => id !== undefined))
+  return [...ids].map((id) => {
+    const follower = doc.followers![id]
+    return { kind: PAIRS[follower.pair].source, id: follower.source }
+  })
+}
+
 /** The selection without the parts of followers: what a move, turn or mirror takes (rule 6). */
 export const unfollowed = (doc: HouseDoc, selected: readonly Selection[]): Selection[] => selected.filter((one) => !followerOfSelection(doc, one))
 

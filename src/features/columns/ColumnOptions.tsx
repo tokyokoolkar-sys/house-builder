@@ -12,6 +12,8 @@ import { METRE_STEPS } from '../../scene/arrowMath'
 import { shownHeight } from '../walls/wallHeight'
 import { columnHeightMax, stepColumnHeight, stepColumnWidth } from './columnRules'
 import { StandsAt } from '../walls/StandsAt'
+import { FollowsGroup } from '../follow/FollowRows'
+import { useCardId, useFollowerOf } from '../follow/useFollower'
 import './columns.css'
 
 const SECTION_LABELS: Record<ColumnSection, string> = { square: 'Square', round: 'Round' }
@@ -21,11 +23,14 @@ function ColumnFields({
   value,
   onChange,
   heightMax = COLUMN_HEIGHT_MAX,
+  linked = false,
 }: {
   value: ColumnSettings
   onChange: (patch: Partial<ColumnSettings>) => void
   /** v13: a column on a platform stops at its level's wall top */
   heightMax?: number
+  /** v48 (SPEC v48 rule 5): a follower's column, whose height is its source's */
+  linked?: boolean
 }) {
   return (
     <>
@@ -46,16 +51,18 @@ function ColumnFields({
           onStep={(direction) => onChange({ width: stepColumnWidth(value.width, direction) })}
         />
       </OptionGroup>
-      <OptionGroup label="Height">
-        <NumberField
-          label="Height"
-          value={value.height}
-          rule={{ min: COLUMN_HEIGHT_MIN, max: heightMax, step: METRE_STEPS.step }}
-          format={shownHeight}
-          onCommit={(height) => onChange({ height })}
-          onStep={(direction) => onChange({ height: stepColumnHeight(value.height, direction, heightMax) })}
-        />
-      </OptionGroup>
+      {linked ? null : (
+        <OptionGroup label="Height">
+          <NumberField
+            label="Height"
+            value={value.height}
+            rule={{ min: COLUMN_HEIGHT_MIN, max: heightMax, step: METRE_STEPS.step }}
+            format={shownHeight}
+            onCommit={(height) => onChange({ height })}
+            onStep={(direction) => onChange({ height: stepColumnHeight(value.height, direction, heightMax) })}
+          />
+        </OptionGroup>
+      )}
     </>
   )
 }
@@ -89,14 +96,16 @@ function editColumn(id: Id, patch: Partial<ColumnSettings>): void {
 
 /** The card of a selected column. */
 export function SelectedColumnOptions() {
-  const id = useUI((s) => (s.selection?.kind === 'column' ? s.selection.id : undefined))
+  const id = useCardId('column')
   const column = useHouse((s) => (id ? s.doc.columns[id] : undefined))
   const heightMax = useHouse((s) => (column ? columnHeightMax(s.doc, column) : COLUMN_HEIGHT_MAX))
+  const linked = useFollowerOf('column', id) !== undefined
   if (!column) return null
   return (
     <>
-      <ColumnFields value={column} heightMax={heightMax} onChange={(patch) => editColumn(column.id, patch)} />
-      <StandsAt value={bottomOf(column)} onCommit={(base) => setBase('column', column.id, base)} />
+      <FollowsGroup kind="column" id={column.id} />
+      <ColumnFields value={column} heightMax={heightMax} linked={linked} onChange={(patch) => editColumn(column.id, patch)} />
+      {linked ? null : <StandsAt value={bottomOf(column)} onCommit={(base) => setBase('column', column.id, base)} />}
       <FinishPicker key={column.id} parts={[{ key: 'column', label: 'Column', part: columnPart(column.id) }]} />
     </>
   )

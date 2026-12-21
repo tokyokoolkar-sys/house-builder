@@ -4,11 +4,12 @@
 // "Select source" and "Unlink".
 import { useMemo } from 'react'
 import { useHouse } from '../../core/store'
-import type { Follower, FollowPair, Id } from '../../core/types'
+import type { Follower, FollowPair, Id, Side } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { derive, DOES_NOT_FIT } from './derive'
 import { follow, followProblem, removeFollower, selectFollower, selectSource, setFollow, unlink } from './followEdit'
-import { followersOf, partRecords } from './links'
+import { followersOf } from './links'
+import { useFollowerOf } from './useFollower'
 import { BUILT, FOLLOW_BOUNDS, PAIRS, PAIRS_OF, type FollowBound, type PartKind, type SourceKind } from './pairs'
 import './follow.css'
 
@@ -87,11 +88,7 @@ export function FollowedBy({ id }: { id: Id }) {
 
 /** On a follower's part: what it follows, its pair's settings, and the way back to an ordinary part (rules 5, 7). */
 export function FollowsGroup({ kind, id }: { kind: PartKind; id: Id }) {
-  const follower = useHouse((s) => {
-    const records = partRecords(s.doc, kind)
-    const name = Object.hasOwn(records, id) ? records[id].follower : undefined
-    return name !== undefined ? s.doc.followers?.[name] : undefined
-  })
+  const follower = useFollowerOf(kind, id)
   if (!follower) return null
   return (
     <>
@@ -103,7 +100,57 @@ export function FollowsGroup({ kind, id }: { kind: PartKind; id: Id }) {
           Unlink
         </OptionButton>
       </OptionGroup>
+      <WallSettings follower={follower} />
       <FollowNumbers follower={follower} />
+    </>
+  )
+}
+
+const SIDES: readonly [Side, string][] = [
+  ['left', 'Side A'],
+  ['right', 'Side B'],
+]
+
+/** Rule 14: a wall follower's Side and Along, and a canopy's Style (Shed greyed off one straight wall, rule 16). */
+function WallSettings({ follower }: { follower: Follower }) {
+  const shedFits = useHouse((s) => {
+    if (follower.pair !== 'wall-roof') return false
+    const made = derive(s.doc, { ...follower, style: 'shed' })
+    return made.parts.length === 1 && 'style' in made.parts[0] && made.parts[0].style === 'shed'
+  })
+  if (!('side' in follower)) return null
+  return (
+    <>
+      <OptionGroup label="Side">
+        {SIDES.map(([side, label]) => (
+          <OptionButton key={side} selected={follower.side === side} onClick={() => setFollow(follower.id, 'Side', { side })}>
+            {label}
+          </OptionButton>
+        ))}
+      </OptionGroup>
+      <OptionGroup label="Along">
+        <OptionButton selected={follower.run !== true} onClick={() => setFollow(follower.id, 'Along', { run: undefined })}>
+          This wall
+        </OptionButton>
+        <OptionButton selected={follower.run === true} onClick={() => setFollow(follower.id, 'Along', { run: true })}>
+          Whole run
+        </OptionButton>
+      </OptionGroup>
+      {follower.pair === 'wall-roof' ? (
+        <OptionGroup label="Style">
+          <OptionButton selected={follower.style !== 'shed'} onClick={() => setFollow(follower.id, 'Style', { style: undefined })}>
+            Flat
+          </OptionButton>
+          <OptionButton
+            selected={follower.style === 'shed'}
+            disabled={!shedFits}
+            title={shedFits ? undefined : 'Needs one straight wall'}
+            onClick={() => setFollow(follower.id, 'Style', { style: 'shed' })}
+          >
+            Shed
+          </OptionButton>
+        </OptionGroup>
+      ) : null}
     </>
   )
 }

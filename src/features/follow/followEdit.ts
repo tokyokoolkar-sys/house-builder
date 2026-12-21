@@ -60,8 +60,14 @@ export function removeFollower(id: Id): void {
 export function setFollow(id: Id, label: string, patch: Partial<Follower>): void {
   useHouse.getState().commit(label, (draft) => {
     const follower = draft.followers?.[id]
-    if (follower) draft.followers![id] = { ...follower, ...patch } as Follower
+    if (!follower) return
+    // A setting left out (This wall, Flat) is absent from the record, as a new follower's is.
+    const next: Record<string, unknown> = { ...follower, ...patch }
+    for (const [key, value] of Object.entries(patch)) if (value === undefined) delete next[key]
+    draft.followers![id] = next as unknown as Follower
   })
+  // Asked from the follower's card: the parts it makes now (Whole run may make two where This wall made one) stay selected.
+  selectFollower(id)
 }
 
 /** "Select source": the wall, floor or roof the follower follows. */
