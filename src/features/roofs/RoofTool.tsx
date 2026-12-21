@@ -17,11 +17,12 @@ import type { RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { clearSnapMark, useSnapRadius } from '../snapping'
-import { useRooms, type Room } from '../walls'
+import { useRooms } from '../walls'
 import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapInHouse, straight } from './draft'
 import { sampleOutline } from './outline'
 import { FILL_LIFT } from './roofGeometry'
 import { floorRoofOutline, newRoof, roofOutlineOfRoom, roofTargetAt, type NewRoofChoices } from './room'
+import { commitLinked, roofForFloor, roofForRoom, type Linked } from './roomRoofs'
 import { drawnRoof, smoothPath } from './smoothPoints'
 import { useRoofDraft } from './roofDraft'
 import { RoofPreview } from './RoofPreview'
@@ -197,11 +198,11 @@ function PointsTool() {
   )
 }
 
-/** The room's (or floor's) outline as the roof tool would roof it, on the active level's top at `top`. */
-function RoomPreview({ outline, top }: { outline: Room['outline']; top: number }) {
-  const choices = useToolChoices()
-  const roof: RoofShape = useMemo(() => newRoof('preview', outline, choices), [outline, choices])
-  const invalid = closingError(roof.nodes, roof.style, roof.bulges) !== null
+/**
+ * The roof a click would make, on the active level's top at `top`: as the commit will leave it, linked (v49), or the
+ * plain outline in red where the click is refused (a style that does not fit, a room already roofed).
+ */
+function RoomPreview({ roof, invalid, top }: { roof: RoofShape; invalid: boolean; top: number }) {
   const path = useMemo(() => {
     const ring = sampleOutline(roof.nodes, roof.bulges)
     // Lifted like the fill, so the line does not flicker along the wall tops.
@@ -232,12 +233,22 @@ function RoomTool() {
     // On the floor's plane a room still wins where it holds the point: a floor inside a room is the room's.
     return room ?? (onFloor.current ? roofTargetAt(onFloor.current, rooms, floors) : null)
   }
+  // v49 (round 2 Q1, round 3 Q1-Q2): a click links the roof to its room, or a drawn floor's to the floor (Floor -> Roof).
+  const linkedAt = (key: string): Linked | string | null => {
+    const doc = useHouse.getState().doc
+    const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
+    const room = kind === 'room' ? rooms.find((r) => r.id === id) : undefined
+    const floor = kind === 'floor' ? floors.find((f) => f.id === id) : undefined
+    return room ? roofForRoom(doc, room, toolChoices()) : floor ? roofForFloor(doc, floor, toolChoices()) : null
+  }
   const pointer = useGroundPointer(top, {
     onClick: (point, event) => {
       // v20 rule 2: a touch a second finger joined was the camera's.
       if (event.delta > clickSlop() || !tapAllowed(event)) return
       const target = targetAt(point)
-      if (target) addRoof(target.key.startsWith('floor:') ? 'Roof floor' : 'Roof room', target.outline)
+      const made = target ? linkedAt(target.key) : null
+      if (typeof made === 'string') useUI.getState().toast(made)
+      else if (made && target) commitLinked(target.key.startsWith('floor:') ? 'Roof floor' : 'Roof room', made)
     },
   })
   // Read per frame rather than from a move handler: moves stop at the HUD and off the lot,
@@ -248,16 +259,21 @@ function RoomTool() {
     setHovered((inCanvas ? targetAt(point)?.key : null) ?? null)
   })
 
-  // The hovered key picks the same target the click would, so the preview keeps one outline while the pointer stays on it.
-  const outline = useMemo(() => {
+  // The hovered key picks the same target the click would, so the preview keeps one outline while the pointer stays on it;
+  // it shows what that click would commit, worked out again only when the target, the house or the choices change.
+  const choices = useToolChoices()
+  const doc = useHouse((s) => s.doc)
+  const preview = useMemo(() => {
     if (!hovered) return null
     const [kind, id] = [hovered.slice(0, hovered.indexOf(':')), hovered.slice(hovered.indexOf(':') + 1)]
     const room = kind === 'room' ? rooms.find((r) => r.id === id) : undefined
     const floor = kind === 'floor' ? floors.find((f) => f.id === id) : undefined
-    if (room) return roofOutlineOfRoom(room.outline)
-    return floor ? floorRoofOutline(floor) : null
-  }, [hovered, rooms, floors])
-  return outline ? <RoomPreview outline={outline} top={top} /> : null
+    const made = room ? roofForRoom(doc, room, choices) : floor ? roofForFloor(doc, floor, choices) : null
+    if (made && typeof made !== 'string') return { roof: made.roofs[0], invalid: false }
+    const outline = room ? roofOutlineOfRoom(room.outline) : floor ? floorRoofOutline(floor) : null
+    return outline ? { roof: newRoof('preview', outline, choices), invalid: true } : null
+  }, [hovered, rooms, floors, doc, choices])
+  return preview ? <RoomPreview roof={preview.roof} invalid={preview.invalid} top={top} /> : null
 }
 
 /** Mounted only while the roof tool is active, so a tool change drops the draft. */

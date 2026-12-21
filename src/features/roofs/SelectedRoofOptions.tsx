@@ -23,6 +23,8 @@ import { StyleLabel } from './styleIcons'
 import { FollowedBy, FollowRow, FollowsGroup } from '../follow/FollowRows'
 import { useCardId, useFollowerOf } from '../follow/useFollower'
 import { setFollow } from '../follow/followEdit'
+import { commitLinked, followRoomFor } from './roomRoofs'
+import { useMemo } from 'react'
 import './roofs.css'
 
 /** Slopes always; ends only where a roof has them (a cone and a hip have none). */
@@ -43,8 +45,10 @@ function Card({ roof }: { roof: RoofShape }) {
   const styled = follower?.pair === 'wall-roof'
   // v48 (rule 17): a roof over a floor keeps the style chosen, drawn while it fits; the press sets that choice.
   const chosen = follower?.pair === 'floor-roof' ? (follower.style ?? 'flat') : null
+  // v49 (round 2 Q1): so does a roof over a room, which keeps an overhang per edge as well.
+  const roomChosen = follower?.pair === 'room-roof' ? (follower.style ?? 'flat') : null
   const pickStyle = (style: RoofStyle) => {
-    if (follower?.pair === 'floor-roof') setFollow(follower.id, 'Change roof style', { style: style === 'flat' ? undefined : style })
+    if (follower?.pair === 'floor-roof' || follower?.pair === 'room-roof') setFollow(follower.id, 'Change roof style', { style: style === 'flat' ? undefined : style })
     else commitRoof('Change roof style', roof, restyled(roof, style))
   }
   const change = (key: FieldKey, value: number) => {
@@ -62,7 +66,7 @@ function Card({ roof }: { roof: RoofShape }) {
           return (
             <OptionButton
               key={style}
-              selected={(chosen ?? roof.style) === style}
+              selected={(chosen ?? roomChosen ?? roof.style) === style}
               disabled={!fits}
               title={fits ? undefined : needs}
               onClick={() => pickStyle(style)}
@@ -106,9 +110,27 @@ function Card({ roof }: { roof: RoofShape }) {
       <RoofCeilingOptions roof={roof} />
       <MansardOptions roof={roof} />
       <DormerOptions roof={roof} />
+      {linked ? null : <FollowRoom roof={roof} />}
       <FollowRow kind="roof" id={roof.id} />
       <FollowedBy id={roof.id} />
     </>
+  )
+}
+
+/**
+ * v49 (round 2 Q2): a roof sitting exactly on a room may follow it, offered only where following leaves the roof as it
+ * is. Worked out again when the house changes, not every frame.
+ */
+function FollowRoom({ roof }: { roof: RoofShape }) {
+  const doc = useHouse((s) => s.doc)
+  const offer = useMemo(() => followRoomFor(doc, roof), [doc, roof])
+  if (!offer) return null
+  return (
+    <OptionGroup label="Room">
+      <OptionButton selected={false} onClick={() => commitLinked('Follow: Room', offer)}>
+        Follow room
+      </OptionButton>
+    </OptionGroup>
   )
 }
 
