@@ -276,8 +276,8 @@ function partName(doc: HouseDoc, target: Target): string {
  */
 export function painted(brush: Brush, current: AnyFinish, kinds: readonly string[]): AnyFinish {
   if (brush.texture) {
-    const { id, scale, turn, color } = brush.texture
-    return { kind: current.kind, color, texture: { id, scale, turn } }
+    const { id, scale, turn, hex, color } = brush.texture
+    return { kind: current.kind, color, texture: { id, scale, turn, ...(hex === undefined ? {} : { hex }) } }
   }
   const keep = brush.colourOnly || !kinds.includes(brush.kind)
   return { kind: keep ? current.kind : brush.kind, color: brush.color }

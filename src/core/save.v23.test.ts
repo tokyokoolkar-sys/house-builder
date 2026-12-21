@@ -30,9 +30,9 @@ const faceOf = (value: Raw, wall: string, side: 'left' | 'right') => (wallsOf(va
 
 describe('save v23: wraps (SPEC v38 rule 12)', () => {
   it('a new house is version 24, and its wraps round-trip', () => {
-    expect(emptyDoc().version).toBe(28)
+    expect(emptyDoc().version).toBe(29)
     const value = raw(house())
-    expect(value.version).toBe(28)
+    expect(value.version).toBe(29)
     expect(faceOf(value, 'v', 'left').wrap).toEqual({ id: 'wrap-1', at: 4.25, back: false })
     const back = read(value)
     expect(back.walls.w.facade?.left?.wrap).toEqual({ id: 'wrap-1', at: 0, back: false })
@@ -49,7 +49,7 @@ describe('save v23: wraps (SPEC v38 rule 12)', () => {
     const value = raw(house())
     const v22 = { ...value, version: 22 }
     const back = read(v22)
-    expect(back.version).toBe(28)
+    expect(back.version).toBe(29)
     expect(back.walls.w.facade?.left).not.toHaveProperty('wrap')
     expect(back.walls.v.facade?.left).not.toHaveProperty('wrap')
     // Everything else as it was.

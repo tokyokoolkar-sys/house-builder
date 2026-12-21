@@ -49,7 +49,7 @@ describe('the save (rule 1)', () => {
     const doc = withVoids(BOWED(), round('o', at(1.5, 0), 0.6))
     const read = parseDoc(docText(doc)) as HouseDoc
     expect(read).not.toBeInstanceOf(Error)
-    expect(read.version).toBe(28)
+    expect(read.version).toBe(29)
     expect(read.voids).toEqual(doc.voids)
   })
 

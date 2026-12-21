@@ -102,3 +102,19 @@ export function setStreetStyle(style: StreetStyle): void {
     draft.site = { ...draft.site, context: next }
   })
 }
+
+/**
+ * v47 (SPEC v47 rule 14): the street's hex tiling, as one step; nothing without a context, or when it already draws
+ * so. On is stored as no value (rule 1).
+ */
+export function setStreetHex(on: boolean): void {
+  const { doc, commit } = useHouse.getState()
+  const context = doc.site.context
+  if (!context || (context.hex ?? true) === on) return
+  const next: StreetContext = { ...context }
+  if (on) delete next.hex
+  else next.hex = false
+  commit(on ? 'Street hex tiling on' : 'Street hex tiling off', (draft) => {
+    draft.site = { ...draft.site, context: next }
+  })
+}

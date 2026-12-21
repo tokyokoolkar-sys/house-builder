@@ -97,10 +97,10 @@ export function meanHex(mean: readonly [number, number, number]): ColorRef {
   return `#${mean.map(channel).join('')}`
 }
 
-/** Two textures the same (both absent counts as the same). */
+/** Two textures the same (both absent counts as the same). v47: hex tiling as stored too (absent follows the default). */
 export function sameTexture(a: CatalogTexture | undefined, b: CatalogTexture | undefined): boolean {
   if (!a || !b) return a === b
-  return a.id === b.id && a.scale === b.scale && a.turn === b.turn
+  return a.id === b.id && a.scale === b.scale && a.turn === b.turn && a.hex === b.hex
 }
 
 /** Two finishes the same: kind, colour and texture (rule 2: code that compares finishes compares the texture too). */

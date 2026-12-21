@@ -319,9 +319,9 @@ function watchCatalogPaint(): void {
 export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, look: Look = {}): MeshStandardMaterial {
   const { unit = 1, glow, tint, opacity = 1, doubleSided = false, plain = false, surface } = look
   const color = resolveColor(finish.color)
-  // v40: a texture adds to the key; a finish with none keeps the key it had.
+  // v40: a texture adds to the key; a finish with none keeps the key it had. v47: and its hex tiling as stored.
   const texture = finish.texture
-  const textured = texture ? `:${texture.id}@${texture.scale}@${texture.turn}` : ''
+  const textured = texture ? `:${texture.id}@${texture.scale}@${texture.turn}@${texture.hex ?? ''}` : ''
   const key = [family, finish.kind, color, unit, glow ?? '', tint ?? '', opacity, doubleSided, plain, surface ?? ''].join(':') + textured
   let material = cache.get(key)
   if (!material) {

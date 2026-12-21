@@ -3,6 +3,8 @@ import { create } from 'zustand'
 import { NATURAL } from '../../core/finishes'
 import type { CatalogTexture, ColorRef } from '../../core/types'
 import { holdTextureScale, meanHex } from '../catalog/catalogRules'
+import { catalogEntry } from '../catalog/catalogList'
+import { hexTiled } from '../textures/hexRules'
 import type { Brush, Target } from './brush'
 
 interface BrushState extends Brush {
@@ -50,6 +52,18 @@ export function setBrushTextureScale(scale: number): void {
 export function turnBrushTexture(): void {
   const { texture } = useBrush.getState()
   if (texture) useBrush.setState({ texture: { ...texture, turn: ((texture.turn + 1) % 4) as CatalogTexture['turn'] } })
+}
+
+/**
+ * v47 (SPEC v47 rule 13): the brush texture's hex tiling as pressed; nothing when it already draws so (its stored value,
+ * else its texture's default once the list is here).
+ */
+export function setBrushTextureHex(on: boolean): void {
+  const { texture } = useBrush.getState()
+  if (!texture) return
+  const entry = catalogEntry(texture.id)
+  if ((entry ? hexTiled(texture, entry) : texture.hex) === on) return
+  useBrush.setState({ texture: { ...texture, hex: on } })
 }
 
 /** Takes the texture off the brush, which then paints its own kind and colour again. */
