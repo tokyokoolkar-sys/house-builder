@@ -1069,3 +1069,12 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - Q7 Followers follow live while the source is dragged if the house holds 20 FPS, else they catch up on release (v43's rule).
 - Q8 Hide and Lock work per part; a locked follower still follows its source; hiding a source does not hide its followers.
 - Q9 A column row is spaced evenly, not aware of doors or windows behind it; doorway-aware rows later.
+
+## v48 round 3 (the user: "Yes to all", 2026-12-21; asked after the advisor found branches still open)
+- Found first: the Roof card greys a style that does not fit its outline with the reason (`styleFits`, `roofGeometry.ts`: gable, shed and butterfly need a straight rectangle, hip and mansard a hip-able outline, cone a circle; flat fits all). A wall's top can be low, tall (`height`, `heightTo`) or rise to a pitched roof (`toRoof`).
+- Q1 A roof follower offers the styles that fit its outline, the others greyed with their reason (a roof over a rounded floor is flat only); if the source changes so the chosen style no longer fits, the roof draws flat until it fits again and keeps the chosen style to go back to.
+- Q2 Shed only on a canopy along one straight wall (a rectangle), the high edge on the wall; on a curved wall or a whole run it is greyed ("Needs one straight wall"); a Shed canopy whose wall bends draws flat while it does not fit.
+- Q3 Roof -> Columns and Roof -> Facade use the roof's outer edge (overhang included) along its free edges only (no wall under the roof's drawn line there): eaves and rakes alike, round a cone too; each column reaches the roof's underside above it. A roof resting on walls all round greys both buttons. This adds "free edges only" to v46 round 4 Q4.
+- Q4 Heights from walls are the wall's own top (low and tall walls included); a wall rising to a pitched roof counts at its level's wall height; along a whole run the lowest top is used, one height for canopy, screen and column row.
+- Q5 A follower draws as much as fits: a strip inside a curve tighter than its width narrows to the curve's centre; a run folding onto itself is trimmed where it overlaps; an Inset that leaves nothing draws nothing, the card saying why.
+- Q6 A source moved to another level takes its followers along (Floor above stays one above; none: draws nothing); deleting a level deletes its parts, followers included; undo brings them back.
