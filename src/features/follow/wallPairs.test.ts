@@ -20,6 +20,7 @@ import { newFollower } from './pairs'
 import { outlineArea } from './path'
 import { seedPart, settleFollowers } from './settle'
 import { roofTopOnLevel } from '../../core/parapets'
+import { newDormer, withDormer } from '../roofs/dormerEdit'
 import { wallRun } from './wallRun'
 
 const h = WALL_THICKNESS / 2
@@ -96,9 +97,9 @@ describe('Wall → Floor (round 1 Q8)', () => {
     expect(prospective(clockwise, 'wall-floor', 'a')).toMatchObject({ side: 'right' })
   })
 
-  it('lies on the inside face on Side B', () => {
+  it('lies on the inside face on Side B, its ends at the walls it meets (v49)', () => {
     const doc = following(room(), 'wall-floor', 's', { side: 'right' } as Partial<Follower>)
-    expect(strips(doc)[0].nodes).toEqual([at(0, h), at(4, h), at(4, h + 1.2), at(0, h + 1.2)])
+    expect(strips(doc)[0].nodes).toEqual([at(h, h), at(4 - h, h), at(4 - h, h + 1.2), at(h, h + 1.2)])
   })
 
   it('goes round the room, Whole run, as two halves meeting flush, mitred at the corners', () => {
@@ -452,5 +453,110 @@ describe('kept on its wall (rule 16)', () => {
     const same = step(doc, (draft) => void (draft.walls.n.finish.left = { kind: 'plaster', color: 'sand' }))
     expect(JSON.stringify(same.floors)).toBe(JSON.stringify(doc.floors))
     close(strips(same)[0].nodes[0], at(0, -h))
+  })
+})
+
+describe('clear of the other walls (v49 round 1 Q4)', () => {
+  const inner = 4 - h
+  it('stops a strip deeper than the room at the opposite wall', () => {
+    const [strip, ...more] = strips(following(room(), 'wall-floor', 's', { side: 'right', width: 6 } as Partial<Follower>))
+    expect(more).toHaveLength(0)
+    expect(strip.nodes).toEqual([at(h, h), at(inner, h), at(inner, inner), at(h, inner)])
+  })
+
+  it('stops a canopy at the opposite wall, and a shed one keeps its high edge on its wall', () => {
+    for (const style of ['flat', 'shed'] as const) {
+      const [canopy, ...more] = canopies(following(room(), 'wall-roof', 's', { side: 'right', depth: 6, style } as Partial<Follower>))
+      expect(more).toHaveLength(0)
+      expect(canopy.nodes).toEqual([at(h, h), at(inner, h), at(inner, inner), at(h, inner)])
+      expect(canopy.style).toBe(style)
+    }
+  })
+
+  it('lets a canopy run over a wall lower than its wall', () => {
+    const doc = room()
+    doc.walls.n.low = 1
+    const [canopy] = canopies(following(doc, 'wall-roof', 's', { side: 'right', depth: 6 } as Partial<Follower>))
+    expect(Math.max(...canopy.nodes.map((p) => p.z))).toBeCloseTo(h + 6, 6)
+  })
+
+  it('stops at a partition across the room, runs under a wall standing inside it (a floor has no hole), and is as before where it meets no wall', () => {
+    const split = docWith({ s: [0, 0, 4, 0], e1: [4, 0, 4, 2], e2: [4, 2, 4, 4], n: [4, 4, 0, 4], w1: [0, 4, 0, 2], w2: [0, 2, 0, 0], p: [0, 2, 4, 2] })
+    const [strip, ...more] = strips(following(split, 'wall-floor', 's', { side: 'right', width: 3 } as Partial<Follower>))
+    expect(more).toHaveLength(0)
+    expect(strip.nodes).toEqual([at(h, h), at(inner, h), at(inner, 2 - h), at(h, 2 - h)])
+    const standing = strips(following(room({ p: [1, 2, 3, 2] }), 'wall-floor', 's', { side: 'right', width: 3 } as Partial<Follower>))
+    expect(standing).toHaveLength(1)
+    expect(standing[0].nodes).toEqual([at(h, h), at(inner, h), at(inner, h + 3), at(h, h + 3)])
+    expect(strips(following(room(), 'wall-floor'))[0].nodes).toEqual([at(0, -h), at(4, -h), at(4, -h - 1.2), at(0, -h - 1.2)])
+  })
+
+  it('draws a loop whose halves both fill the room as one piece', () => {
+    const parts = strips(following(room(), 'wall-floor', 's', { side: 'right', width: 5, run: true } as Partial<Follower>))
+    expect(parts).toHaveLength(1)
+    expect(Math.abs(outlineArea({ nodes: parts[0].nodes, bulges: parts[0].nodes.map(() => 0) }))).toBeCloseTo((inner - h) ** 2, 6)
+  })
+
+  it('stops at an opposite wall exactly as long as the strip, with no walls at its sides, on a house turned off the axes', () => {
+    const turn = (Math.PI / 180) * 30
+    const on = (x: number, z: number) => at(x * Math.cos(turn) - z * Math.sin(turn), x * Math.sin(turn) + z * Math.cos(turn))
+    const back = (p: Vec2) => at(p.x * Math.cos(turn) + p.z * Math.sin(turn), -p.x * Math.sin(turn) + p.z * Math.cos(turn))
+    const ends = (ax: number, az: number, bx: number, bz: number): Ends => [on(ax, az).x, on(ax, az).z, on(bx, bz).x, on(bx, bz).z]
+    const doc = docWith({ a: ends(0, 0, 4, 0), b: ends(0, 2, 4, 2) })
+    const [strip, ...more] = strips(following(doc, 'wall-floor', 'a', { side: 'right', width: 3 } as Partial<Follower>))
+    expect(more).toHaveLength(0)
+    const got = strip.nodes.map(back)
+    const want = [at(0, h), at(4, h), at(4, 2 - h), at(0, 2 - h)]
+    expect(got).toHaveLength(4)
+    want.forEach((p, i) => close(got[i], p))
+  })
+
+  it('leaves a corner of the room it reaches standing whole: the square its two walls make there is cut too', () => {
+    // A garden wall 1.5 m south of the room, its strip 2 m deep reaching past the room's south wall.
+    const doc = room({ g: [-2, -1.5, 6, -1.5] })
+    const [strip] = strips(following(doc, 'wall-floor', 'g', { side: 'right', width: 2 } as Partial<Follower>))
+    const inside = (p: Vec2) => pointInPolygon(p, strip.nodes)
+    expect(inside(at(-h / 2, -h / 2))).toBe(false)
+    expect(inside(at(4 + h / 2, -h / 2))).toBe(false)
+    expect(inside(at(2, -0.5))).toBe(true)
+    expect(inside(at(-0.2, 0.3))).toBe(true)
+  })
+
+  it('fills a room turned off the axes and no more, however deep the run on its inside face (the clip kept from throwing)', () => {
+    for (const degrees of [17, 30, 45]) {
+      const turn = (Math.PI / 180) * degrees
+      const on = (x: number, z: number) => at(x * Math.cos(turn) - z * Math.sin(turn), x * Math.sin(turn) + z * Math.cos(turn))
+      const ends = (ax: number, az: number, bx: number, bz: number): Ends => [on(ax, az).x, on(ax, az).z, on(bx, bz).x, on(bx, bz).z]
+      const doc = docWith({ s: ends(0, 0, 4, 0), e: ends(4, 0, 4, 4), n: ends(4, 4, 0, 4), w: ends(0, 4, 0, 0) })
+      for (const width of [2.5, 3, 5]) {
+        const made = strips(following(doc, 'wall-floor', 's', { side: 'right', width, run: true } as Partial<Follower>))
+        const area = made.reduce((sum, strip) => sum + Math.abs(outlineArea({ nodes: strip.nodes, bulges: strip.nodes.map(() => 0) })), 0)
+        expect(area).toBeCloseTo((4 - 2 * h) ** 2, 3)
+      }
+    }
+  })
+
+  it('stores no point twice in a row where rounding lands two corners on one', () => {
+    for (const bulge of [0.5, -0.5, 1, -1]) {
+      const doc = room()
+      doc.walls.s.bulge = bulge
+      for (const strip of strips(following(doc, 'wall-floor', 's', { width: 1, run: true } as Partial<Follower>))) {
+        const n = strip.nodes.length
+        strip.nodes.forEach((p, i) => expect(p).not.toEqual(strip.nodes[(i + 1) % n]))
+      }
+    }
+  })
+
+  it("counts in the toast only a dormer the roof had, not the copy a new piece starts with", () => {
+    const doc = following(docWith({ s: [0, 0, 10, 0], e: [10, 0, 10, 6], n: [10, 6, 0, 6], w: [0, 6, 0, 0] }), 'wall-roof', 's', { side: 'right', depth: 10, style: 'shed' } as Partial<Follower>)
+    const [roof] = canopies(doc)
+    const dormed = withDormer(roof, newDormer(doc, roof, at(3, 3), 'D'))
+    expect(dormed).not.toBeNull()
+    useHouse.getState().load(step(doc, (draft) => void (draft.roofs[roof.id] = dormed!)))
+    useUI.setState({ toasts: [] })
+    // A partition across the room splits the canopy in two; the dormer goes with the shed's slope.
+    useHouse.getState().commit('Draw wall', (draft) => void (draft.walls.p = wall('p', [7, 0.05, 7, 5.95])))
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['Removed 1 dormer that no longer fits'])
+    expect(canopies(useHouse.getState().doc).every((part) => !part.dormers?.length)).toBe(true)
   })
 })

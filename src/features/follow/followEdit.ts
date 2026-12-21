@@ -6,7 +6,7 @@ import { useUI } from '../../core/ui'
 import { outsideSide } from '../walls/thickness'
 import { derive, DOES_NOT_FIT } from './derive'
 import { dropFollower, partsOf } from './links'
-import { newFollower, PAIRS } from './pairs'
+import { isRoomFollower, newFollower, PAIRS, type SourceKind } from './pairs'
 
 /** A follower a press would add: the pair's defaults, a wall pair on the wall's outside face (else Side A). */
 export function prospective(doc: HouseDoc, pair: FollowPair, source: Id, id: Id = 'new'): Follower {
@@ -70,8 +70,16 @@ export function setFollow(id: Id, label: string, patch: Partial<Follower>): void
   selectFollower(id)
 }
 
-/** "Select source": the wall, floor or roof the follower follows. */
+/** "Select source": the wall, floor or roof the follower follows; a room's, its walls (v49). */
 export function selectSource(id: Id): void {
-  const follower = useHouse.getState().doc.followers?.[id]
-  if (follower) useUI.getState().setSelection({ kind: PAIRS[follower.pair].source, id: follower.source })
+  const { doc } = useHouse.getState()
+  const follower = doc.followers?.[id]
+  if (!follower) return
+  if (isRoomFollower(follower)) {
+    const walls = [...new Set(follower.room.map((wall) => wall.id))].filter((wall) => Object.hasOwn(doc.walls, wall))
+    if (walls.length) useUI.getState().setSelected(walls.map((wall): Selection => ({ kind: 'wall', id: wall })))
+    return
+  }
+  const kind = PAIRS[follower.pair].source as Exclude<SourceKind, 'room'>
+  useUI.getState().setSelection({ kind, id: follower.source })
 }

@@ -34,9 +34,11 @@ const NUMBERS: Readonly<Record<FollowPair, readonly { key: string; label: string
     { key: 'spacing', label: 'Spacing', bound: 'spacing', step: 0.1 },
   ],
   'roof-facade': [{ key: 'depth', label: 'Depth', bound: 'hangDepth', step: 0.1 }],
+  'room-roof': [],
+  'room-floor': [],
 }
 
-const SOURCE_LABEL: Record<SourceKind, string> = { wall: 'Wall', floor: 'Floor', roof: 'Roof' }
+const SOURCE_LABEL: Record<SourceKind, string> = { wall: 'Wall', floor: 'Floor', roof: 'Roof', room: 'Room' }
 
 const metres = (value: number) => `${value.toFixed(2)} m`
 
@@ -93,6 +95,7 @@ export function FollowsGroup({ kind, id }: { kind: PartKind; id: Id }) {
   return (
     <>
       <OptionGroup label={`Follows: ${SOURCE_LABEL[PAIRS[follower.pair].source]}`}>
+        <Waiting follower={follower} />
         <OptionButton selected={false} onClick={() => selectSource(follower.id)}>
           Select source
         </OptionButton>
@@ -104,6 +107,15 @@ export function FollowsGroup({ kind, id }: { kind: PartKind; id: Id }) {
       <FollowNumbers follower={follower} />
     </>
   )
+}
+
+/** v49 (round 2 Q1): why a room follower keeps its last shape (its room is open); nothing while it follows. */
+function Waiting({ follower }: { follower: Follower }) {
+  const reason = useHouse((s) => {
+    const made = derive(s.doc, follower)
+    return made.hold ? (made.reason ?? null) : null
+  })
+  return reason ? <p className="follow-note">{reason}: it keeps this shape until the room closes again</p> : null
 }
 
 const SIDES: readonly [Side, string][] = [

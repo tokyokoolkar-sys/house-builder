@@ -52,14 +52,14 @@ function house(along: RailingAlong = { kind: 'floor', id: 'f', edge: 1 }): House
 describe('save v26: a railing linked to an edge (SPEC v42 R6)', () => {
   it('round-trips its link', () => {
     const value = raw(house())
-    expect(value.version).toBe(30)
+    expect(value.version).toBe(31)
     expect(((value.railings as Raw).r as Raw).along).toEqual({ kind: 'floor', id: 'f', edge: 1 })
     expect(raw(read(value))).toEqual(value)
   })
 
   it('a file before v26 links nothing, even with a link in it', () => {
     const back = read({ ...raw(house()), version: 25 })
-    expect(back.version).toBe(30)
+    expect(back.version).toBe(31)
     expect(back.railings.r).not.toHaveProperty('along')
     expect(back.railings.r.nodes).toEqual([at(4, 0), at(4, 3)])
   })

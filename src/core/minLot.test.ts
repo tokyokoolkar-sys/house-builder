@@ -125,7 +125,7 @@ describe('the reference houses (SPEC v19: every old house draws exactly as befor
     // Every reference house reads back (the parapet hotfix lets a railing stand on a roof's top).
     expect(read).not.toBeInstanceOf(Error)
     if (read instanceof Error) return
-    expect(read).toEqual({ ...house, version: 30, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
+    expect(read).toEqual({ ...house, version: 31, lot: { w: 24, d: 24 }, site: DEFAULT_SITE })
   })
 
   it('v21 fits the 24 m lot and reads back as the version 16 save it is', () => {

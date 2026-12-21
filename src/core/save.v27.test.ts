@@ -21,9 +21,9 @@ const contextOf = (value: Raw) => (value.site as Raw).context as Raw
 
 describe('save v27: the street style (SPEC v45 D1)', () => {
   it('a new house is version 27, and a street style round-trips', () => {
-    expect(emptyDoc().version).toBe(30)
+    expect(emptyDoc().version).toBe(31)
     const value = raw(house({ streets: ['top'], seed: 3, wind: 225, style: 'nordic' }))
-    expect(value.version).toBe(30)
+    expect(value.version).toBe(31)
     expect(contextOf(value).style).toBe('nordic')
     expect(read(value).site.context).toEqual({ streets: ['top'], seed: 3, wind: 225, style: 'nordic' })
     expect(raw(read(value))).toEqual(value)
@@ -47,7 +47,7 @@ describe('save v27: the street style (SPEC v45 D1)', () => {
     for (let version = 18; version <= 26; version++) {
       const value = { ...raw(house({ streets: ['bottom'], seed: 8, wind: 45, style: 'modern' })), version }
       const back = read(value)
-      expect(back.version).toBe(30)
+      expect(back.version).toBe(31)
       expect(back.site.context).toEqual({ streets: ['bottom'], seed: 8, wind: 45 })
     }
   })

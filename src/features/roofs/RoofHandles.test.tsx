@@ -9,17 +9,19 @@ import { emptyDoc } from '../../core/doc'
 import { OFF_LOT, PULL_STOPPED } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
-import type { RoofShape, Selection, Vec2, Wall } from '../../core/types'
+import type { Follower, RoofShape, Selection, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arrowCentre, arrowStart, dragArrow, pixelsApart, sideView } from '../../scene/arrowTestKit'
 import type { Point3 } from '../../scene/arrowMath'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { rect } from '../voids/testDocs'
+import { wall } from '../walls/testDocs'
 import { apexArrow, radiusArrow, ridgeArrow, sideArrow, thicknessArrow, wedgeArrow } from './arrows'
 import { edgeSupports, pitchedEdgeFaces } from './edgeSupports'
 import { baseOf } from './handles'
 import { isStraightRectangle } from './outline'
+import { pitchHandles, withPitch } from './pitchHandles'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandles } from './RoofHandles'
 
@@ -105,9 +107,9 @@ describe('the handles of a selected roof in build mode', () => {
     expect(pointHandles()).toEqual([])
   })
 
-  it('gives a gable the same, with no arrow per slope and no single ridge or eave handle', async () => {
+  it('gives a gable the same and, since v49 (round 2 Q6), a pitch handle on each slope; no single ridge or eave handle', async () => {
     await open(roof({ style: 'gable' }))
-    expect(arrows()).toEqual([...SIDES, 'top', ...WEDGES])
+    expect(arrows()).toEqual(['pitch:a', 'pitch:b', ...SIDES, 'top', ...WEDGES])
     expect(pointHandles()).toEqual([])
   })
 
@@ -579,5 +581,133 @@ describe('the room each handle keeps from the roof', () => {
     sideView(rig, world(at))
     await rig.frame()
     expect(gapOf('top', at)).toBeCloseTo(14, 6)
+  })
+})
+
+describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
+  const aside = (y: number) => sideView(rig, [0, y, 0])
+  const gable = (patch: Partial<RoofShape> = {}) => roof({ style: 'gable', pitchDeg: 30, pitchDegB: 40, ...patch })
+  /** A 6 × 4 room under the roof, its walls on the roof's lines, and the house loaded as it is. */
+  async function openHouse(doc: ReturnType<typeof emptyDoc>, { editing = false } = {}) {
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', editing, activeLevelId: 'ground', toasts: [] })
+    useUI.getState().setSelected(justRoof)
+    rig = await mountScene(<RoofHandles />)
+  }
+  const roomHouse = (follower: Follower | null, shape: RoofShape) => {
+    const doc = emptyDoc()
+    const corners = rect(-3, -2, 3, 2)
+    corners.forEach((a, i) => {
+      const id = `w${i}`
+      doc.walls[id] = { id, levelId: 'ground', a, b: corners[(i + 1) % 4], bulge: 0, thickness: 0.15, height: 2.8, finish: DEFAULT_FINISH.wall(), sides: {} } as unknown as Wall
+    })
+    doc.roofs.r = follower ? { ...shape, follower: follower.id } : shape
+    if (follower) doc.followers = { [follower.id]: follower }
+    return doc
+  }
+
+  it('lifts one slope of a gable, the other kept, in whole degrees and one undo step', async () => {
+    await open(gable())
+    aside(4.5)
+    const before = arrowCentre(rig, 'pitch:b')
+    await pull('pitch:a', [[0, 1, 0], [0, 0.5, 0]])
+    expect(stored().pitchDeg).toBeGreaterThan(30)
+    expect(Number.isInteger(stored().pitchDeg)).toBe(true)
+    expect(stored().pitchDegB).toBe(40)
+    expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
+    expect(history()).toEqual(['Change roof pitch'])
+    await act(async () => useHouse.getState().undo())
+    expect([stored().pitchDeg, stored().pitchDegB]).toEqual([30, 40])
+    expect(arrowCentre(rig, 'pitch:b')).toEqual(before)
+  })
+
+  it('reads whole degrees while held', async () => {
+    await open(gable())
+    aside(4.5)
+    const from = arrowCentre(rig, 'pitch:b')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1] + 1, from[2]], 1)
+    await rig.send('Move', [from[0], from[1] + 0.3, from[2]], 1)
+    const [label] = labels()
+    expect(label).toMatch(/^\d+°$/)
+    expect(Number(label.slice(0, -1))).toBeGreaterThan(40)
+    await release([from[0], from[1] + 0.3, from[2]])
+    expect(labels()).toEqual([])
+  })
+
+  it("stops at its own field's limit: 60 on a gable's slope, 75 on a mansard's lower slope", async () => {
+    await open(gable())
+    aside(4.5)
+    await pull('pitch:a', [[0, 1, 0], [0, 9, 0]])
+    expect([stored().pitchDeg, stored().pitchDegB]).toEqual([60, 40])
+    await act(async () => useHouse.getState().undo())
+    await pull('pitch:a', [[0, -1, 0], [0, -9, 0]])
+    expect(stored().pitchDeg).toBe(15)
+    await rig.unmount()
+    await open(roof({ style: 'mansard', pitchDeg: 70, pitchDegB: 70, pitchDegUpper: 30, breakHeight: 1.2, overhangs: [0.1, 0.1, 0.1, 0.1] }))
+    aside(4)
+    expect(arrows().filter((name) => name.startsWith('pitch:'))).toEqual(['pitch:lower', 'pitch:upper'])
+    await pull('pitch:lower', [[0, 1, 0], [0, 9, 0]])
+    expect(stored()).toMatchObject({ pitchDeg: 75, pitchDegB: 75, pitchDegUpper: 30 })
+  })
+
+  it('keeps a ball held while its slope narrows under MIN_REACH, and commits the drag once', async () => {
+    // A mansard broken high: its upper slope's ball is there at 60 and gone at 15 (shallower, less of it up the slope).
+    const shape = roof({ style: 'mansard', pitchDeg: 70, pitchDegB: 70, pitchDegUpper: 60, breakHeight: 4.3, overhangs: [0.1, 0.1, 0.1, 0.1] })
+    const kindsAt = (pitch: number) => pitchHandles(withPitch(shape, 'upper', pitch), 2.8).map((handle) => handle.kind)
+    expect(kindsAt(60)).toContain('upper')
+    expect(kindsAt(15)).not.toContain('upper')
+    await open(shape)
+    aside(4)
+    await pull('pitch:upper', [[0, -1, 0], [0, -9, 0]])
+    expect(stored()).toMatchObject({ pitchDeg: 70, pitchDegUpper: 15 })
+    expect(history()).toEqual(['Change roof pitch'])
+    expect(useRoofDraft.getState().edit).toBeNull()
+    expect(arrows()).not.toContain('pitch:upper')
+  })
+
+  it("on a roof following a room: its pitch handles, top arrow and wedges, no side arrows; in edit mode no points; a pull that stays", async () => {
+    const shape = gable()
+    const follower = { id: 'f', source: 'ground', pair: 'room-roof', side: 'left', room: [0, 1, 2, 3].map((i) => ({ id: `w${i}`, side: 'left' })), style: 'gable' } as unknown as Follower
+    await openHouse(roomHouse(follower, shape))
+    expect(arrows()).toEqual(['pitch:a', 'pitch:b', 'top', ...WEDGES])
+    aside(4.5)
+    await pull('pitch:b', [[0, 1, 0], [0, 0.5, 0]])
+    expect(stored().pitchDegB).toBeGreaterThan(40)
+    expect(stored().pitchDeg).toBe(30)
+    expect(stored().follower).toBe('f')
+    expect(history()).toEqual(['Change roof pitch'])
+    await rig.unmount()
+    await openHouse(roomHouse(follower, shape), { editing: true })
+    expect(pointHandles()).toEqual([])
+    expect(arrows()).toEqual([])
+  })
+
+  it("on a roof following a floor: its pitch handles and top arrow only (its follower sets one overhang all round); none on a wall's canopy", async () => {
+    const floorRoof = { id: 'g', source: 'fl', pair: 'floor-roof', style: 'gable' } as unknown as Follower
+    const deck = roomHouse(floorRoof, gable())
+    deck.floors.fl = { id: 'fl', levelId: 'ground', nodes: rect(-3, -2, 3, 2), finish: DEFAULT_FINISH.floor('deck'), height: 0.3, sideFinish: DEFAULT_FINISH.wall() }
+    await openHouse(deck)
+    expect(stored().follower).toBe('g')
+    expect(arrows()).toEqual(['pitch:a', 'pitch:b', 'top'])
+    await rig.unmount()
+    const canopy = { id: 'c', source: 'w0', pair: 'wall-roof', side: 'right', depth: 1 } as unknown as Follower
+    await openHouse(roomHouse(canopy, roof()))
+    expect(arrows()).toEqual([])
+  })
+})
+
+describe('v49: an edge stopped at a taller wall (round 2 Q5)', () => {
+  it('has no side arrow and no wedge there; the other edges keep theirs', async () => {
+    const doc = emptyDoc()
+    doc.levels = [...doc.levels, { id: 'l1', height: 2.8 }]
+    doc.walls.up = { ...wall('up', [3, -2, 3, 2]), levelId: 'l1' }
+    doc.roofs.r = roof({ style: 'gable' })
+    expect(pitchedEdgeFaces(doc, doc.roofs.r).map((face) => face.stop ?? null)).toEqual([null, -0.075, null, null])
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', toasts: [] })
+    useUI.getState().setSelected(justRoof)
+    rig = await mountScene(<RoofHandles />)
+    expect(arrows()).toEqual(['pitch:a', 'pitch:b', 'side:0', 'side:2', 'side:3', 'top', 'wedge:0', 'wedge:2', 'wedge:3'])
   })
 })

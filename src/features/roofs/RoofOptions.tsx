@@ -1,4 +1,5 @@
 // The roof tool's options card: mode, style and the settings for new roofs.
+import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { isRectangle } from './geometry'
@@ -9,6 +10,8 @@ import { shownOverhang, useToolChoices } from './toolChoices'
 import { ROOF_STYLE_CHOICES } from './styleChoices'
 import { StyleLabel } from './styleIcons'
 import { FLAT_ROOFS_ONLY } from '../floors/smoothEdit'
+import { commitLinked, wholeLevelRoofs } from './roomRoofs'
+import { toolChoices } from './toolChoices'
 import './roofs.css'
 
 function chooseMode(mode: RoofMode): void {
@@ -17,6 +20,13 @@ function chooseMode(mode: RoofMode): void {
   useRoofDraft.getState().setMode(mode)
   // A drawn outline has straight edges only, so it can never be a cone.
   if (mode === 'points' && useUI.getState().roofStyle === 'cone') useUI.getState().setRoofStyle('flat')
+}
+
+/** v49 (round 2 Q4, round 3 Q1): every room of the level not yet roofed, one roof a group, each linked; or why none. */
+function roofWholeLevel(): void {
+  const made = wholeLevelRoofs(useHouse.getState().doc, toolChoices())
+  if (typeof made === 'string') useUI.getState().toast(made)
+  else commitLinked('Roof whole level', made)
 }
 
 function setSetting(key: FieldKey, value: number): void {
@@ -66,6 +76,13 @@ export function RoofOptions() {
           </OptionButton>
         ))}
       </OptionGroup>
+      {mode === 'room' ? (
+        <OptionGroup label="Rooms">
+          <OptionButton selected={false} onClick={roofWholeLevel}>
+            Whole level
+          </OptionButton>
+        </OptionGroup>
+      ) : null}
       {/* v46 (SPEC v46 rule 16): every point drawn Smooth; a flat roof's only. */}
       {mode === 'points' ? (
         <OptionGroup label="Points">
@@ -96,7 +113,9 @@ export function RoofOptions() {
       {style === 'gable' || style === 'butterfly' ? <p className="roof-hint">R turns the ridge</p> : null}
       {style === 'shed' ? <p className="roof-hint">The high side is edge 1; change it on the roof's card</p> : null}
       <p>
-        {mode === 'room' ? 'Click inside a closed room, or a floor no room holds, to roof it.' : 'Click to set points. Enter closes the shape.'}
+        {mode === 'room'
+          ? 'Click inside a closed room, or a floor no room holds, to roof it. The roof follows its walls.'
+          : 'Click to set points. Enter closes the shape.'}
       </p>
     </>
   )

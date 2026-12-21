@@ -6,7 +6,7 @@ import { hasLevelAbove, levelTop } from '../../core/levels'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
-import { edgeSupports, flatCornerWalls, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import { asBuilt, edgeSupports, flatCornerWalls, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
 import { circleOf, faceOutline, flatOutline, type FlatReach } from './outline'
 import { drawnRoof } from './smoothPoints'
 import { roofCover, roundSlab, roundSlabDetail, roundsSlab } from '../floors/roundness'
@@ -48,9 +48,10 @@ export function roofSurfaces(doc: HouseDoc, roof: RoofShape): (p: Vec2) => RoofS
   const style = drawnStyle(roof)
   if (style === 'flat') return (p) => flatSurface(doc, roof, base, p)
   const faces = pitchedEdgeFaces(doc, roof)
-  if (style === 'cone') return (p) => coneSurface(roof, base, p, faces)
+  const built = asBuilt(roof, faces)
+  if (style === 'cone') return (p) => coneSurface(built, base, p, faces)
   if (style === 'gable') {
-    const onFaces = onFaceOutline(roof, faces)
+    const onFaces = onFaceOutline(built, faces)
     return (p) => gableSurface(onFaces, base, p)
   }
   const pieces = pitchedPiecesOf(roof, levelTop(doc, roof.levelId), faces)
@@ -83,11 +84,12 @@ function pitchedSurface(pieces: ReturnType<typeof pitchedPiecesOf>, p: Vec2): Ro
  * the roof may start or stop: between two of these it is one straight line, or none. A wall "up to roof" samples its
  * top at these (SPEC v15 rule 17), so its top is exact.
  */
-export function roofCreases(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2): number[] {
-  const style = drawnStyle(roof)
-  const base = levelTop(doc, roof.levelId) + roof.baseOffset
+export function roofCreases(doc: HouseDoc, drawnRoof: RoofShape, a: Vec2, b: Vec2): number[] {
+  const style = drawnStyle(drawnRoof)
+  const base = levelTop(doc, drawnRoof.levelId) + drawnRoof.baseOffset
   const found = [0, 1]
-  const faces = pitchedFaces(doc, roof)
+  const faces = pitchedFaces(doc, drawnRoof)
+  const roof = asBuilt(drawnRoof, faces)
   const d = { x: b.x - a.x, z: b.z - a.z }
   const cross = (u: Vec2, v: Vec2) => u.x * v.z - u.z * v.x
   // Where the line crosses a side of a face, or a straight line `normal·x = value`.

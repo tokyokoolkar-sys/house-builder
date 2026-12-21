@@ -11,9 +11,10 @@ import { restyled } from '../roofs/restyle'
 import { roofFacesOf } from '../roofs/roofEdges'
 import { arcLength, closestAlong, pointAt, tangentAt } from '../walls/arc'
 import { opposite } from '../walls/thickness'
-import { derive, type Made } from './derive'
+import { derive, type Derived } from './derive'
 import { chainOrder, dropFollower, dropStaleFollowers, partField, partRecords, partsOf, type FollowedPart } from './links'
 import { PAIRS, type PartKind } from './pairs'
+import { isRoomFollower, repointRooms, sameWalls } from './roomLink'
 import type { WallEnds } from './wallRun'
 
 /**
@@ -100,14 +101,31 @@ function restyledFor(kind: PartKind, part: FollowedPart, made: object): Followed
 
 /**
  * A roof part reshaped as a roof's own edit leaves it (roofs/edit commitRoof): its dormers that no longer have a face to
- * stand on gone (SPEC v17 rule 12), on the faces of the walls under it as drawn. Without the edit's toast: the settle
- * runs inside the store's commit, which says nothing of its own.
+ * stand on gone (SPEC v17 rule 12), on the faces of the walls under it as drawn; how many, for the commit's toast (v49).
  */
-const asRoofEdit = (draft: HouseDoc, roof: RoofShape): RoofShape => withFittingDormers(roof, roofFacesOf(draft, roof)).roof
+const asRoofEdit = (draft: HouseDoc, roof: RoofShape) => withFittingDormers(roof, roofFacesOf(draft, roof))
+
+/** What a settle did besides the parts: the dormers it took off roofs that follow, as a roof edit takes them (v49). */
+export interface Settled {
+  removedDormers: number
+}
+
+/** A new part like the follower's first: its finishes and settings, but not its dormers, which stand on that roof (v49). */
+function likeFirst(kind: PartKind, first: FollowedPart): FollowedPart {
+  if (kind !== 'roof' || !(first as RoofShape).dormers) return first
+  const copy = { ...(first as RoofShape) }
+  delete copy.dormers
+  return copy
+}
 
 /** One follower's parts made as its source has them: reused in order, new ones like the first, the rest removed. */
-function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds): boolean {
-  const made: Made = derive(draft, follower, ends)
+function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds, settled: Settled, before: HouseDoc | null): boolean {
+  // The house before the commit tells a room follower which walls its part's edges stood on (follow/roomLink numbered).
+  const made: Derived = derive(draft, follower, ends, before)
+  // v49 (round 2 Q1): a room follower whose room is open waits at its last shape.
+  if (made.hold) return false
+  // The room's walls as found, kept by the link for the next commit (a split's new piece, the side a join turned).
+  if (made.room && isRoomFollower(follower) && !sameWalls(made.room, follower.room)) draft.followers![follower.id] = { ...follower, room: made.room }
   const kind = PAIRS[follower.pair].makes
   const records = partRecords(draft, kind)
   const had = partsOf(draft, follower)
@@ -115,9 +133,11 @@ function settleOne(draft: HouseDoc, follower: Follower, ends: WallEnds): boolean
   made.parts.forEach((shape, i) => {
     const old = had[i]
     const id = old?.id ?? crypto.randomUUID()
-    const template = restyledFor(kind, old ?? had[0] ?? seedPart(kind, id, follower.id, shape.levelId), shape)
-    const next = kind === 'roof' ? asRoofEdit(draft, shaped(kind, template, shape, id, follower.id) as RoofShape) : shaped(kind, template, shape, id, follower.id)
+    const template = restyledFor(kind, old ?? (had[0] ? likeFirst(kind, had[0]) : seedPart(kind, id, follower.id, shape.levelId)), shape)
+    const fitted = kind === 'roof' ? asRoofEdit(draft, shaped(kind, template, shape, id, follower.id) as RoofShape) : null
+    const next = fitted ? fitted.roof : shaped(kind, template, shape, id, follower.id)
     if (old && same(old, next)) return
+    settled.removedDormers += fitted?.removed ?? 0
     const top = kind === 'roof' && old ? roofTopOnLevel(draft, old as RoofShape) : undefined
     records[id] = next
     // As a roof's own edit carries them (roofs/edit commitRoof, SPEC v20 rule 2): its parapets go with its top.
@@ -201,9 +221,13 @@ function repointWalls(before: HouseDoc, draft: HouseDoc): void {
  * holds is dropped (a source gone: its parts stay as they are). A house with no followers, before or after, is left
  * untouched.
  */
-export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): void {
-  if (!draft.followers && !before?.followers) return
-  if (before && draft.followers) repointWalls(before, draft)
+export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): Settled {
+  const settled: Settled = { removedDormers: 0 }
+  if (!draft.followers && !before?.followers) return settled
+  if (before && draft.followers) {
+    repointWalls(before, draft)
+    repointRooms(before, draft)
+  }
   if (before?.followers && draft.followers) {
     for (const follower of Object.values(before.followers)) {
       if (!draft.followers?.[follower.id]) continue
@@ -216,10 +240,11 @@ export function settleFollowers(before: HouseDoc | null, draft: HouseDoc): void 
   const ends: WallEnds = new Map()
   for (const follower of chainOrder(draft)) {
     if (before) shareEdits(before, draft, follower)
-    if (!settleOne(draft, follower, ends)) continue
+    if (!settleOne(draft, follower, ends, settled, before)) continue
     // Fresh records, so a reading kept by house and collection (floors/roundness.ts, blend.ts) is not read again for
     // the next follower down the chain.
     const field = partField(PAIRS[follower.pair].makes)
     Object.assign(draft, { [field]: { ...draft[field] } })
   }
+  return settled
 }

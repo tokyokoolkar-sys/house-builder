@@ -112,6 +112,24 @@ describe('Floor → Roof, as a roof\'s own edit (SPEC v17 rule 12)', () => {
     })
     expect(roofOf(doc).dormers).toBeUndefined()
   })
+
+  it('says so in a toast, as a roof edit does, once, on a real commit (v49 round 1 Q4)', () => {
+    let doc = following(house(1, [at(0, 0), at(8, 0), at(8, 6), at(0, 6)]), 'floor-roof', 'f', { style: 'gable' } as Partial<Follower>)
+    const roof = roofOf(doc)
+    doc = step(doc, (draft) => void (draft.roofs[roof.id] = withDormer(roof, newDormer(doc, roof, at(6, 0), 'D'))!))
+    useHouse.getState().load(doc)
+    useUI.setState({ toasts: [] })
+    // A commit that leaves the roof as it is says nothing.
+    useHouse.getState().commit('Finish', (draft) => void (draft.floors.f.finish = { kind: 'oak', color: '#a07850' }))
+    expect(roofOf(useHouse.getState().doc).dormers).toHaveLength(1)
+    expect(useUI.getState().toasts).toEqual([])
+    useHouse.getState().commit('Move points', (draft) => {
+      draft.floors.f.nodes[1].x = 4
+      draft.floors.f.nodes[2].x = 4
+    })
+    expect(roofOf(useHouse.getState().doc).dormers).toBeUndefined()
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['Removed 1 dormer that no longer fits'])
+  })
 })
 
 describe('Floor → Columns (rule 18)', () => {
@@ -278,5 +296,75 @@ describe('on a platform, through the real actions (SPEC v13 rule 12, v14 rule 3)
     expect(shape(lifted)).toEqual({ ...before, bases: [1] })
     expect(posts(lifted).every((c) => c.height === 2)).toBe(true)
     expect(lifted).toEqual(step(lifted))
+  })
+})
+
+describe('no post inside a wall crossing a free edge (v49 round 1 Q4)', () => {
+  // A wall 15 cm thick at x = 2 crossing the floor's south edge, from 1 m outside to 1 m in; posts 20 cm square.
+  const crossed = () => {
+    const doc = house(1)
+    doc.walls.x = wall('x', [2, -1, 2, 1])
+    return doc
+  }
+  const clearOfX = (c: Column) => c.at.z > 1 + 0.1 || c.at.z < -1 - 0.1 || Math.abs(c.at.x - 2) >= 0.075 + 0.1 - 1e-6
+
+  it('cuts a floor free all round where the wall crosses, a post each side of it', () => {
+    const made = posts(following(crossed(), 'floor-columns'))
+    expect(made.every(clearOfX)).toBe(true)
+    const south = made.filter((c) => c.at.z === 0.15).map((c) => c.at.x)
+    expect(south).toEqual(expect.arrayContaining([1.825, 2.175]))
+    // The rest of the ring as before: its corners all stand.
+    for (const corner of [at(0.15, 0.15), at(3.85, 0.15), at(3.85, 3.85), at(0.15, 3.85)]) expect(made.map((c) => c.at)).toContainEqual(corner)
+  })
+
+  it('cuts an open free line too, and leaves a line no wall crosses as it was', () => {
+    const doc = crossed()
+    doc.walls.n = wall('n', [4, 4, 0, 4])
+    const made = posts(following(doc, 'floor-columns'))
+    expect(made.every(clearOfX)).toBe(true)
+    expect(made.filter((c) => c.at.z === 0.15).map((c) => c.at.x)).toEqual(expect.arrayContaining([1.825, 2.175]))
+    const plain = house(1)
+    plain.walls.n = wall('n', [4, 4, 0, 4])
+    const before = posts(following(plain, 'floor-columns'))
+    const after = posts(following(doc, 'floor-columns'))
+    const awayFromX = (cs: Column[]) => sortedAt(cs.filter((c) => Math.abs(c.at.x - 2) > 0.5 || c.at.z > 1.2))
+    expect(awayFromX(after)).toEqual(awayFromX(before))
+  })
+
+  it('cuts a loop where a wall crosses it at its first point, the stretch through that point one row', () => {
+    // A diagonal wall through the ring's first post (0.15, 0.15), on the line x + z = 0.3.
+    const doc = house(1)
+    doc.walls.x = wall('x', [-1, 1.3, 1.3, -1])
+    const made = posts(following(doc, 'floor-columns'))
+    const fromX = (c: Column) => Math.abs(c.at.x + c.at.z - 0.3) / Math.SQRT2
+    expect(made.every((c) => c.at.x > 1.4 || c.at.z > 1.4 || fromX(c) >= 0.175 - 1e-6)).toBe(true)
+    expect(made.some((c) => c.at.z === 0.15 && c.at.x > 0.3 && c.at.x < 1)).toBe(true)
+    expect(made.some((c) => c.at.x === 0.15 && c.at.z > 0.3 && c.at.z < 1)).toBe(true)
+    for (const corner of [at(3.85, 0.15), at(3.85, 3.85), at(0.15, 3.85)]) expect(made.map((c) => c.at)).toContainEqual(corner)
+    const keys = made.map((c) => `${c.at.x},${c.at.z}`)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('keeps no two posts nearer than a post is wide: a stretch too short for two keeps one, a post beside a wall gives way', () => {
+    const cases: [Record<string, [number, number, number, number]>, number[] | undefined][] = [
+      [{ x: [2, -1, 2, 1], y: [2.4, -1, 2.4, 1] }, undefined],
+      [{ x: [3.6, -1, 3.6, 1] }, undefined],
+      [{ x: [0.45, -1, 0.45, 1] }, undefined],
+      [{ x: [-1, 0.5, 1, 0.5] }, undefined],
+      [{ x: [0.3, -3, 0.3, 6] }, [0.3, 0.3, 0.3, 0.3]],
+    ]
+    for (const [walls, bulges] of cases) {
+      const doc = house(1)
+      if (bulges) doc.floors.f.bulges = bulges
+      for (const [id, ends] of Object.entries(walls)) doc.walls[id] = wall(id, ends)
+      const made = posts(following(doc, 'floor-columns'))
+      for (let i = 0; i < made.length; i++)
+        for (let j = i + 1; j < made.length; j++) expect(Math.hypot(made[i].at.x - made[j].at.x, made[i].at.z - made[j].at.z)).toBeGreaterThanOrEqual(0.2 - 1e-9)
+    }
+    // Between two walls 40 cm apart, one post, in the middle of the 5 cm its centre may stand on.
+    const two = house(1)
+    two.walls.x = wall('x', [2, -1, 2, 1])
+    two.walls.y = wall('y', [2.4, -1, 2.4, 1])
+    expect(posts(following(two, 'floor-columns')).filter((c) => c.at.z === 0.15).map((c) => c.at.x)).toEqual(expect.arrayContaining([1.825, 2.2, 2.575]))
   })
 })

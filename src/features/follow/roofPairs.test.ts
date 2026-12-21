@@ -345,3 +345,47 @@ function nearestOn(screens: readonly Railing[], p: Vec2): number {
   }
   return best
 }
+
+describe('no post inside a wall crossing a free edge (v49 round 1 Q4)', () => {
+  it('stands a post each side of a garden wall crossing under the roof\'s edge', () => {
+    const doc = roofed()
+    doc.walls.x = wall('x', [2, -2, 2, 1])
+    const made = posts(following(doc, 'roof-columns'))
+    expect(made.every((c) => c.at.z > 1.1 || c.at.z < -2.1 || Math.abs(c.at.x - 2) >= 0.175 - 1e-6)).toBe(true)
+    expect(made.filter((c) => c.at.z === -0.15).map((c) => c.at.x)).toEqual(expect.arrayContaining([1.825, 2.175]))
+  })
+})
+
+describe('v49: an edge under a taller wall is not free (Right when)', () => {
+  /** The flat roof over the ground, and a level standing on it whose wall runs along the roof's north edge. */
+  function lowerRoof(base?: number): HouseDoc {
+    const doc = roofed()
+    doc.levels = [
+      { id: 'ground', height: 3 },
+      { id: 'l1', height: 3, ...(base === undefined ? {} : { base }) },
+    ]
+    doc.walls.up = { ...wall('up', [4, 4, 0, 4]), levelId: 'l1' }
+    return doc
+  }
+
+  it('stands no post under an edge a wall of the level above runs along', () => {
+    const made = posts(following(lowerRoof(), 'roof-columns'))
+    expect(made.length).toBeGreaterThan(0)
+    expect(made.every((c) => c.at.z < 4)).toBe(true)
+    // The other three edges keep theirs.
+    expect(made.some((c) => c.at.z < 0)).toBe(true)
+    expect(made.some((c) => c.at.x < 0) && made.some((c) => c.at.x > 4)).toBe(true)
+  })
+
+  it('runs no screen along it', () => {
+    const made = screens(following(lowerRoof(), 'roof-facade'))
+    expect(made.length).toBeGreaterThan(0)
+    const along = made.flatMap((r) => r.nodes.slice(1).map((b, i) => [r.nodes[i], b])).filter(([a, b]) => a.z > 4 && b.z > 4)
+    expect(along).toEqual([])
+  })
+
+  it('leaves an edge free under a level that does not stand on this one (a split level starting lower)', () => {
+    const made = posts(following(lowerRoof(2), 'roof-columns'))
+    expect(made.some((c) => c.at.z > 4)).toBe(true)
+  })
+})

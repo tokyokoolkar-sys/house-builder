@@ -1,15 +1,18 @@
 // v48 (SPEC v48 rules 1-3, 8): the bookkeeping of followers: which parts are a follower's, which record is its source,
 // the order a chain settles in, and what is dropped when a link no longer holds. Pure: no store, no renderer.
-import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, Wall } from '../../core/types'
-import { PAIRS, type PartKind, type SourceKind } from './pairs'
+import type { Column, FloorShape, Follower, HouseDoc, Id, Level, Railing, RoofShape, Wall } from '../../core/types'
+import { isRoomFollower, PAIRS, type PartKind, type RoomFollower, type SourceKind } from './pairs'
+
+/** Whether any wall a room link names is still in the house: with none, the link goes and its part stays (v49 round 3 Q2). */
+const anyWallLeft = (doc: Pick<HouseDoc, 'walls'>, follower: RoomFollower): boolean => follower.room.some((wall) => Object.hasOwn(doc.walls, wall.id))
 
 /** The house as far as links read it. */
-export type Linked = Pick<HouseDoc, 'walls' | 'floors' | 'roofs' | 'columns' | 'railings' | 'followers'>
+export type Linked = Pick<HouseDoc, 'walls' | 'floors' | 'roofs' | 'columns' | 'railings' | 'followers' | 'levels'>
 
 export type FollowedPart = FloorShape | RoofShape | Column | Railing
 
 const PART_FIELD = { floor: 'floors', roof: 'roofs', column: 'columns', railing: 'railings' } as const satisfies Record<PartKind, keyof Linked>
-const SOURCE_FIELD = { wall: 'walls', floor: 'floors', roof: 'roofs' } as const satisfies Record<SourceKind, keyof Linked>
+const SOURCE_FIELD = { wall: 'walls', floor: 'floors', roof: 'roofs' } as const satisfies Record<Exclude<SourceKind, 'room'>, keyof Linked>
 
 /** The collection a follower's parts are kept in. */
 export const partRecords = (doc: Linked, kind: PartKind): Record<Id, FollowedPart> => doc[PART_FIELD[kind]] as Record<Id, FollowedPart>
@@ -21,9 +24,14 @@ export function partsOf(doc: Linked, follower: Pick<Follower, 'id' | 'pair'>): F
   return Object.values(partRecords(doc, PAIRS[follower.pair].makes)).filter((part) => part.follower === follower.id)
 }
 
-/** The wall, floor or roof the follower follows, or undefined when the house has none of its kind with that id. */
-export function sourceOf(doc: Linked, follower: Pick<Follower, 'source' | 'pair'>): Wall | FloorShape | RoofShape | undefined {
-  const records = doc[SOURCE_FIELD[PAIRS[follower.pair].source]] as Record<Id, Wall | FloorShape | RoofShape>
+/**
+ * The wall, floor or roof the follower follows, or undefined when the house has none of its kind with that id; a room
+ * follower's, the level its room's walls stand on (v49: rooms are never stored, roomLink.ts finds the room).
+ */
+export function sourceOf(doc: Linked, follower: Pick<Follower, 'source' | 'pair'>): Wall | FloorShape | RoofShape | Level | undefined {
+  const kind = PAIRS[follower.pair].source
+  if (kind === 'room') return doc.levels.find((level) => level.id === follower.source)
+  const records = doc[SOURCE_FIELD[kind]] as Record<Id, Wall | FloorShape | RoofShape>
   return Object.hasOwn(records, follower.source) ? records[follower.source] : undefined
 }
 
@@ -116,7 +124,8 @@ export function dropFollower(doc: Linked, id: Id, parts: 'keep' | 'delete'): voi
 export function dropStaleFollowers(doc: Linked): void {
   const followers = doc.followers
   if (followers) {
-    for (const follower of Object.values(followers)) if (!sourceOf(doc, follower)) dropFollower(doc, follower.id, 'keep')
+    // v49 (round 3 Q2): a room's every wall gone, or its level, ends the link; some gone, its part waits at its shape.
+    for (const follower of Object.values(followers)) if (!sourceOf(doc, follower) || (isRoomFollower(follower) && !anyWallLeft(doc, follower))) dropFollower(doc, follower.id, 'keep')
     // A cycle: the first of it found goes, which frees the rest.
     for (const follower of Object.values(doc.followers ?? {})) if (followsItself(doc, follower)) dropFollower(doc, follower.id, 'keep')
   }

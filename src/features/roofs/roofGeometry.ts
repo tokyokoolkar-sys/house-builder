@@ -8,7 +8,8 @@ import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
 import { gableFrame, gableOverhangs } from './geometry'
 import { outlineRunUVs, uprightFaceUVs, type UprightPlace } from '../finishes/uv'
 import { isSimplePolygon } from '../../core/geometry'
-import type { EdgeFace } from './edgeSupports'
+import { asBuilt, type EdgeFace } from './edgeSupports'
+import { bandCover, clipFaces, stopBands, type StopBand } from './stopBands'
 import { circleOf, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
 import { roundSlab } from '../floors/roundness'
 import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, type EndStrip, type PitchedBuild, type PitchedPieces, type SlopeFace } from './pitched'
@@ -390,11 +391,13 @@ function gablePieces(
     }
   }
 
-  if (raised.length === 0) return { slopes, ends }
+  // v49: an end is cut back to the face of a taller wall along an edge too (stopBands).
+  const bands = stopBands(drawnNodes, overhangs, faces)
+  if (raised.length === 0 && bands.length === 0) return { slopes, ends }
   // v15: an end with an "up to roof" wall along it is drawn only where that wall is not (SPEC v15 rule 19).
   const kept = ends.flatMap((end, i) => {
     const s = i === 0 ? -1 : 1
-    const piece: EndPiece = {
+    const whole: EndPiece = {
       // The drawn edge: coverOf matches the raised walls by their drawn line, which a moved line can miss.
       edge: built.drawn(endEdges[i]),
       origin: { x: centre.x + axis.x * s * halfAlong, z: centre.z + axis.z * s * halfAlong },
@@ -408,7 +411,8 @@ function gablePieces(
         { from: ridgeAcross, to: wide, outer: [apexB, base], inner: [apexB, base] },
       ],
     }
-    return coverOf(piece, raised).length ? stripEnds(piece, raised) : [end]
+    const piece = trimEnd(whole, bands)
+    return piece !== whole || coverOf(piece, raised).length ? stripEnds(piece, raised) : [end]
   })
   return { slopes, ends: kept }
 }
@@ -562,7 +566,8 @@ function slopeSolid(face: SlopeFace, holes: readonly Vec2[][] = []): Triangle[] 
  * A shed, butterfly or hip roof's pieces on a level whose top is `top` (SPEC v15 rules 13–15), as drawStyle draws
  * it; null for any other roof, or one whose outline cannot carry its style right now.
  */
-export function pitchedPiecesOf(roof: RoofShape, top = WALL_HEIGHT, faces?: readonly EdgeFace[]): PitchedPieces | null {
+export function pitchedPiecesOf(drawnRoof: RoofShape, top = WALL_HEIGHT, faces?: readonly EdgeFace[]): PitchedPieces | null {
+  const roof = asBuilt(drawnRoof, faces)
   const style = drawnStyle(roof)
   const build: PitchedBuild = { base: top + roof.baseOffset, thickness: SLOPE_THICKNESS, reach: (overhang: number) => reachFromOutline(overhang) }
   const piecesOn = (shape: RoofShape, on: PitchedBuild): PitchedPieces | null => {
@@ -577,12 +582,30 @@ export function pitchedPiecesOf(roof: RoofShape, top = WALL_HEIGHT, faces?: read
   // was (P8, builtFaces).
   const on = builtFaces(roof, faces)
   const built = faceBuild(roof.nodes, on)
-  if (built.outline === roof.nodes) return piecesOn(roof, on ? { ...build, inner: built.inner } : build)
-  // builtFaces has checked that the face outline carries this style, so the builder takes it.
-  const pieces = piecesOn({ ...roof, nodes: built.outline }, { ...build, inner: built.inner })
-  // P8's last resort: a builder that still refuses the face outline gets the drawn nodes, as before R2.
-  if (!pieces) return piecesOn(roof, build)
-  return { faces: pieces.faces, ends: pieces.ends.map((end) => ({ ...end, edge: built.drawn(end.edge) })) }
+  const made = (): PitchedPieces | null => {
+    if (built.outline === roof.nodes) return piecesOn(roof, on ? { ...build, inner: built.inner } : build)
+    // builtFaces has checked that the face outline carries this style, so the builder takes it.
+    const pieces = piecesOn({ ...roof, nodes: built.outline }, { ...build, inner: built.inner })
+    // P8's last resort: a builder that still refuses the face outline gets the drawn nodes, as before R2.
+    if (!pieces) return piecesOn(roof, build)
+    return { faces: pieces.faces, ends: pieces.ends.map((end) => ({ ...end, edge: built.drawn(end.edge) })) }
+  }
+  const pieces = made()
+  // v49: cut back to the face of a taller wall along an edge, faces and end pieces. A mansard drawn as its hip keeps its
+  // faces untagged (pitchHandles reads that); its own faces carry their planes already.
+  const bands = stopBands(roof.nodes, roof.overhangs, faces)
+  if (!pieces || bands.length === 0) return pieces
+  return { faces: clipFaces(pieces.faces, bands, style !== 'mansard'), ends: pieces.ends.map((end) => trimEnd(end, bands)) }
+}
+
+/** v49: an end piece with what stands in the bands past a taller wall's face taken out (stopBands); else the very piece. */
+function trimEnd(piece: EndPiece, bands: readonly StopBand[]): EndPiece {
+  const low = Math.min(...piece.strips.map((strip) => strip.from))
+  const high = Math.max(...piece.strips.map((strip) => strip.to))
+  const cover = bandCover(piece, bands)
+    .map(([from, to]): [number, number] => [Math.max(from, low), Math.min(to, high)])
+    .filter(([from, to]) => to > from)
+  return cover.length === 0 ? piece : { ...piece, strips: uncovered(piece.strips, cover) }
 }
 
 /** A shed, butterfly or hip roof's slopes and ends, each a closed solid, with the ends "up to roof" walls take left out. */
@@ -627,7 +650,8 @@ export function warnOnce(message: string, error?: unknown): void {
  * v17: a gable's two slopes as plane faces (slope A on the -across side, then B), each its slab's top over the plan from
  * its eave to the ridge, `drop` above its underside straight down: what a dormer stands on (SPEC v17 rule 12).
  */
-export function gableSlopeFaces(roof: RoofShape, top = WALL_HEIGHT, faces?: readonly EdgeFace[]): SlopeFace[] {
+export function gableSlopeFaces(drawnRoof: RoofShape, top = WALL_HEIGHT, faces?: readonly EdgeFace[]): SlopeFace[] {
+  const roof = asBuilt(drawnRoof, faces)
   const base = top + roof.baseOffset
   // R2: on the face outline, as gablePieces builds it (SPEC R2 rules P1, P8).
   const nodes = faceOutline(roof.nodes, builtFaces(roof, faces))
@@ -753,7 +777,7 @@ export const HUNG_ROOF_PROUD = 0
  * level stands on the roof's level, so a flat roof is its terrace and its edge keeps clear of the walls.
  */
 export function roofGeometry(
-  roof: RoofShape,
+  drawnRoof: RoofShape,
   top = WALL_HEIGHT,
   underLevel = false,
   supports?: readonly number[],
@@ -770,7 +794,8 @@ export function roofGeometry(
   /** v46 (SPEC v46 rule 19), flat only: what its rounded corners keep covered (roofCover); left out, nothing */
   cover?: readonly (readonly Vec2[])[],
 ): BufferGeometry {
-  const style = drawnStyle(roof)
+  const style = drawnStyle(drawnRoof)
+  const roof = style === 'flat' ? drawnRoof : asBuilt(drawnRoof, faces)
   const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, corners, cuts, cover, raised, faces: builtFaces(roof, faces) }
   if (style === 'gable' && holes.length) {
     const { slopes, ends } = holedGable(roof, build, holes)
@@ -804,7 +829,7 @@ export interface RoofCutPiece {
  * by faces that are not drawn, each opened in the end's finish.
  */
 export function roofCutPieces(
-  roof: RoofShape,
+  drawnRoof: RoofShape,
   drawn: BufferGeometry,
   top = WALL_HEIGHT,
   raised?: readonly RaisedRun[],
@@ -815,7 +840,8 @@ export function roofCutPieces(
   /** v43 (SPEC v43 J2): the runs the ends' faces take u from, as the roof drawn whole */
   place: UprightPlace = {},
 ): RoofCutPiece[] {
-  const style = drawnStyle(roof)
+  const style = drawnStyle(drawnRoof)
+  const roof = style === 'flat' ? drawnRoof : asBuilt(drawnRoof, faces)
   if (style === 'flat') return [{ solid: drawn, faceGroup: SLAB_TRIM }]
   if (style === 'cone') return [{ solid: drawn, faceGroup: GABLE_SLOPES }]
   // v15: a shed, butterfly or hip is a solid per slope and one per strip of its ends, as a gable is.

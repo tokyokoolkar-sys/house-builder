@@ -2290,3 +2290,52 @@ Built in five phases on branch v48 (DECISIONS "v48 phase A" to "v48 phase E as b
 - **Settle order:** a roof's posts and screens are settled after every other follower, as they read the posts the others stand (rule 2's sources still first).
 - **Rows between walls:** a free line too short for a post clear of the walls at both its ends gets none.
 - **Golden (rule 22):** the reference houses, the big house and the reference folder's houses open, save and commit unchanged (`v48Golden.test.ts`); saves 1-29 load as before (their save tests).
+
+## v49: Roofs that set themselves up (the user's answers, 2026-12-21; DECISIONS "v49 round 1" to "v49 round 3")
+
+Why: a roof drawn over a room goes out of step the moment a wall moves; a lower roof against a taller wall runs into the room behind it; a floor on an upper level is drawn point by point over a room that is already there; a slope's pitch is set only in its card. v49 links roofs and floors to rooms, roofs a room or a level in one click, stops a lower roof at the taller wall, and puts a pitch handle on every slope. First, three of v48's misses.
+
+Words: a **room** is a closed space the walls of a level walk round (walls/rooms, worked out each time, never stored); a **room follower** is a roof or floor linked to one (pairs Room -> Roof and Room -> Floor); a **taller wall** of a roof is a wall of the level standing on the roof's own (`hasLevelAbove`) that is not one of its own level's walls (`wallsAbove`).
+
+### v48's misses (phase 1, round 1 Q4)
+
+1. **A strip or canopy stops at walls**: a wall follower keeps what lies clear of the walls of its level (a canopy: those at least as tall as its top), the piece along its face; an inside strip's ends stop at the end walls' faces.
+2. **No post inside a wall** that crosses a free edge: a post row's line is cut where a wall reaches it, a post each side, clear by half its width.
+3. **A dormer a settle takes off** a roof that follows shows the roof edit's toast.
+
+### Rooms (phase 2, round 2 Q1 to Q4, round 3 Q1, Q2)
+
+4. **The link (save v31).** A room follower stores the level its room's walls stand on and those walls, each with the side the room lies on (read from the way the room's boundary walks it). Saves 1-30 load with no room links and look as before.
+5. **Following**: moving, bending or thickening the room's walls reshapes the part; a wall added inside leaves it whole over both halves; it never grows into a neighbour. A wall of the room gone (the room opens or merges) leaves the part at its last shape, its card saying "Its room is open"; walls drawn back round it link it again. Each edge stays on the wall it stood on, so overhangs, a ridge and a shed's high side keep their walls through a move, a turn and a mirror.
+6. **While linked** the part's points and side arrows are hidden; style, pitch, overhangs and thickness stay editable; its card shows "Follows: Room" with Unlink. Every wall of the room deleted, or its level: the link goes and the part stays as drawn. Copied with all its room's walls, the copy is linked to the copies; alone, unlinked. A Repeat's copies carry no link.
+7. **Follow room**: a roof whose outline sits exactly on a room gets a "Follow room" button in its card (only where following leaves it exactly as it is); nothing links by itself.
+8. **The Roof tool's Room mode** makes a linked roof; a room half or more under roofs of its level is refused ("Already has a roof"); a click on a drawn floor no room holds makes a Floor -> Roof follower. **Whole level**: one linked roof per group of touching rooms, over their outside outline, leaving out rooms already roofed or under the level above; the tool's style if it fits, else hip, else flat, saying why.
+9. **The Floor tool's Room mode**, on a level standing directly on the one below: the rooms underneath show faintly, a click makes a linked floor over one, its edges at the walls' outer faces; a room already covered is refused ("Already has a floor"); on the ground or a level standing off the one below the mode is greyed with its reason. Whole level for floors as for roofs.
+
+### Pitch handles (phase 3, round 2 Q6, round 3 Q5)
+
+10. A round handle in the middle of each slope, halfway up it from its eave: a gable and a butterfly two, a shed one, a hip one (on its largest plane, setting all its slopes), a mansard its lower and its upper; none on a slope reaching less than 0.3 m up to it. Dragging it up makes that slope steeper, in whole degrees, each field's own range (15-60, a mansard's lower slope to 75), one undo step; the slope under the pointer stays under it. The gable's top arrow and the cone's arrow stay. A roof following a room keeps its pitch handles, top arrow and wedges; one following a floor its pitch handles and top arrow.
+
+### A lower roof against a taller wall (phase 4, round 2 Q5, round 3 Q3, Q4)
+
+11. An edge of a pitched roof with taller walls along the whole of it gets no overhang there: the slope, ridge and ends are cut flush at their face toward the roof, nothing through into the room behind; the eaves beside it running past the wall's corner stop at the same face; the slopes stay on their planes. Beams end at the face. Such an edge has no side arrow and no wedge, and is not a free edge (no follower's post or screen along it).
+12. Not built (END-LIST 27): an edge the taller walls cover only in part (round 2 Q5 said half or more, round 3 Q3 the cut only as long as the wall) draws as before; a cone keeps its one overhang; a wall of the roof's own level rising past it is not read.
+
+### Unchanged (golden)
+
+13. A house with no room links draws as on main, every reference house too, except `v15`, whose shed now stops at the main house's wall (rule 11).
+
+### Not in v49
+
+The UI clean-up (v42 Q6, Q7, the v37 bar); the follow pairs' second round; one texture picker; roofs with holes; links on a Repeat's copies.
+
+Right when: old saves load unlinked and every reference house draws as on main but `v15` (shown before and after); a room link holds through the room-link test's cases; a floor from the room below passes the fit check with no overlap; an edge under a taller wall is not a free edge; a settle stays under 2 ms; the usual checks pass, and the app runs in WebGPU and WebGL.
+
+### As built (2026-12-21)
+
+Built in four phases on branch v49, each with its tests and a reviewer's pass (DECISIONS "v49 phase 1 as built" to "v49 phase 4 as built").
+
+- **Speed:** the 2 ms is not met: a settle takes 2.50-2.68 ms with v48's 20 followers and 2.74-2.85 ms with 15 room followers more (v48: 1.94-1.96), on v48's harness. The user decides (END-LIST 28).
+- **Rule 10:** the slope under the pointer is held by the slope's own plane at the pressed point; a gable's ball moves toward its eave as its ridge moves, a mansard's lower ball sideways as its break does (the user's eye).
+- **Rule 11:** a gable takes the face as that edge's overhang; every other style's faces, and every end piece, are cut back to it, plumb: nothing inside the taller walls as built (their joins and the corners they share included), however far they run, nothing between the face and the edge along it, and nothing past the face outside the drawn outline beside it. The roof over the low room beside a wall's end stays, however the wall ends. Under a gable's stopped eave the slab is cut square to its slope as every gable eave is, leaving an open wedge under 5 cm deep below it; off its rectangle a gable stops only as far as its frame allows, and an off-rectangle shed's or butterfly's end strip keeps a corner up to 4 cm past the face, inside the wall (END-LIST 27). Off the axes the cut is true to the clipper's 0.1 mm grid. `v15`'s shed starts at x = 8.075, where it ran to 7.625.
+- **Rule 9's fit check:** a linked floor over one room and Whole level over the rest, walls then drawn round them upstairs: no shared plane, gap, step, ledge or flicker (WebGPU).

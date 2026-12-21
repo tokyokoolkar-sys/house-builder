@@ -1,23 +1,56 @@
 import { GROUND_LEVEL_ID, SUNKEN_DEPTH_MAX } from '../../core/constants'
+import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { commitFloorLinks, floorChoices, levelUnder, useFloorMode, wholeLevelFloors } from './roomFloors'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { HeightField, KindTiles, SideChips } from './FloorControls'
 
 /** The floor tool's card: Floor | Void first; Floor mode shows the settings for the next floor, Void mode its shape. */
 export function FloorOptions() {
-  const mode = useUI((s) => s.floorMode)
   const setMode = useUI((s) => s.setFloorMode)
+  // v49 (round 2 Q3): Room needs a level directly below, whose rooms it floors over; on the ground it is greyed.
+  const levelId = useUI((s) => s.activeLevelId)
+  const roomless = useHouse((s) => {
+    const under = levelUnder(s.doc, levelId)
+    return typeof under === 'string' ? under : null
+  })
+  const shown = useFloorMode()
   return (
     <>
       <OptionGroup label="Mode">
-        <OptionButton selected={mode === 'floor'} onClick={() => setMode('floor')}>
+        <OptionButton selected={shown === 'floor'} onClick={() => setMode('floor')}>
           Floor
         </OptionButton>
-        <OptionButton selected={mode === 'void'} onClick={() => setMode('void')}>
+        <OptionButton selected={shown === 'room'} disabled={roomless !== null} title={roomless ?? undefined} onClick={() => setMode('room')}>
+          Room
+        </OptionButton>
+        <OptionButton selected={shown === 'void'} onClick={() => setMode('void')}>
           Void
         </OptionButton>
       </OptionGroup>
-      {mode === 'floor' ? <NewFloorOptions /> : <NewVoidOptions />}
+      {shown === 'floor' ? <NewFloorOptions /> : shown === 'room' ? <RoomFloorOptions /> : <NewVoidOptions />}
+    </>
+  )
+}
+
+/** v49 (round 2 Q3, Q4): the finish of the floors Room mode makes, and Whole level. */
+function RoomFloorOptions() {
+  const material = useUI((s) => s.floorMaterial)
+  const setMaterial = useUI((s) => s.setFloorMaterial)
+  const wholeLevel = () => {
+    const made = wholeLevelFloors(useHouse.getState().doc, useUI.getState().activeLevelId, floorChoices())
+    if (typeof made === 'string') useUI.getState().toast(made)
+    else commitFloorLinks('Floor whole level', made)
+  }
+  return (
+    <>
+      <KindTiles value={material} onChange={setMaterial} />
+      <OptionGroup label="Rooms below">
+        <OptionButton selected={false} onClick={wholeLevel}>
+          Whole level
+        </OptionButton>
+      </OptionGroup>
+      <p className="floor-hint">Click a room on the level below to floor it here. The floor follows its walls.</p>
     </>
   )
 }

@@ -187,12 +187,16 @@ describe('pitchedEdgeFaces (P2)', () => {
     }
   })
 
-  it('keeps 0.075 on a held edge with a wall of the level above standing on it', () => {
+  it('keeps 0.075 on a held edge with a wall of the level above standing on it, and since v49 stops it at that wall', () => {
     const doc = houseUnder(square, { thickness: 0.3 })
     doc.levels.push({ id: 'up', height: 3 } as HouseDoc['levels'][number])
     doc.walls.up = { id: 'up', levelId: 'up', a: at(0, 0), b: at(6, 0), bulge: 0, thickness: 0.3 } as Wall
     const faces = pitchedEdgeFaces(doc, square)
-    expect(faces[0]).toEqual({ outer: 0.075, inner: 0.075 })
+    expect({ ...faces[0], stop: undefined, walls: undefined }).toEqual({ outer: 0.075, inner: 0.075, stop: undefined, walls: undefined })
+    // v49 (round 2 Q5): at the upstairs wall's face toward the roof, half its 0.3 in from the edge's line; the wall as
+    // built (alone on its level, no join) its footprint only.
+    expect(faces[0].stop).toBeCloseTo(-0.15, 9)
+    expect(faces[0].walls).toHaveLength(1)
     expect(faces[1].outer).toBeCloseTo(0.15, 9)
   })
 })
@@ -445,15 +449,22 @@ describe('byte identity with every edge at 0.075', () => {
     expect(cut(faces)).toEqual(cut())
   }
 
-  it('holds for every pitched roof of every reference house', () => {
+  it('holds for every pitched roof of every reference house but the one stopped at a taller wall (v49)', () => {
     let roofs = 0
-    for (const doc of Object.values(referenceHouses()))
+    const stopped: string[] = []
+    for (const [name, doc] of Object.entries(referenceHouses()))
       for (const roof of Object.values(doc.roofs)) {
         if (!isPitched(roof.style)) continue
+        // v49 (round 2 Q5): v15's shed runs along a wall of the level above, and stops at its face (lowerRoofs.test).
+        if (pitchedEdgeFaces(doc, roof).some((face) => face.stop !== undefined)) {
+          stopped.push(`${name} ${roof.style}`)
+          continue
+        }
         same(doc, roof)
         roofs++
       }
     expect(roofs).toBeGreaterThan(0)
+    expect(stopped).toEqual(['v15 shed'])
   })
 
   it.each(T0)('holds for the T0 %s on unset, 0.15 and no walls', (_, style, nodes, bulges) => {

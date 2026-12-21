@@ -1,6 +1,6 @@
 // Rooms are the bounded faces of the planar graph the walls draw. Never stored.
 import { distance, signedArea } from '../../core/geometry'
-import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, RoomWall, Side, Vec2, Wall } from '../../core/types'
 import { arcLength, arcOf, closestAlong, meetingPoints, orderAlong, pointAt, polyline, subBulge, tangentAt, type Curve } from './arc'
 import { pointKey, samePoint, TOLERANCE } from './planar'
 
@@ -25,6 +25,8 @@ const SAME_HEADING = 1e-6
 /** A wall stretch walked in one direction. */
 interface HalfEdge {
   wallId: Id
+  /** walked from the wall's a towards its b: the face lies on the wall's right (its left face is outside) */
+  forward: boolean
   /** vertex keys */
   from: string
   to: string
@@ -92,6 +94,7 @@ function buildGraph(walls: readonly Wall[]): Graph {
       const back = { a: piece.b, b: piece.a, bulge: -bulge }
       const there = {
         wallId: wall.id,
+        forward: true,
         from,
         to,
         start: piece.a,
@@ -101,6 +104,7 @@ function buildGraph(walls: readonly Wall[]): Graph {
       } as HalfEdge
       const here = {
         wallId: wall.id,
+        forward: false,
         from: to,
         to: from,
         start: piece.b,
@@ -188,17 +192,52 @@ function turn(before: HalfEdge, edge: HalfEdge): number {
   return Math.atan2(Math.sin(delta), Math.cos(delta))
 }
 
-export function computeRooms(doc: HouseDoc): Room[] {
-  const rooms: Room[] = []
-  for (const face of traceFaces(buildGraph(Object.values(doc.walls)))) {
+/** The closed faces the walls draw, each boundary without its dead ends. */
+function* boundedFaces(walls: readonly Wall[]): Generator<{ boundary: HalfEdge[]; polygon: Vec2[] }> {
+  for (const face of traceFaces(buildGraph(walls))) {
     const boundary = withoutSpurs(face)
     const polygon = boundary.flatMap((edge) => edge.points.map((p) => ({ ...p })))
     // The outer face of each group of walls is wound the other way, so it is negative.
-    if (signedArea(polygon) < MIN_ROOM_AREA) continue
+    if (signedArea(polygon) >= MIN_ROOM_AREA) yield { boundary, polygon }
+  }
+}
+
+export function computeRooms(doc: HouseDoc): Room[] {
+  const rooms: Room[] = []
+  for (const { boundary, polygon } of boundedFaces(Object.values(doc.walls))) {
     const wallIds = [...new Set(boundary.map((edge) => edge.wallId))].sort()
     rooms.push({ id: wallIds.join('|'), polygon: fromLowest(polygon), outline: outlineOf(boundary), wallIds })
   }
   return rooms.sort((p, q) => (p.id < q.id ? -1 : 1))
+}
+
+/** v49: a closed face of some walls, as a room is, with the walls its boundary walks and which side of each. */
+export interface Face {
+  /** wound so that signedArea is positive, started at its lowest point (as a room's) */
+  polygon: Vec2[]
+  /** its corners and bends as a room's, started where the walk starts */
+  outline: Room['outline']
+  /** each wall the boundary walks and the side it walks it on, by id then side (a wall walked both ways: both) */
+  walls: RoomWall[]
+}
+
+/**
+ * v49 (round 3 Q2): the faces these walls close, read from the way each boundary walks its walls (a room lies on the
+ * right of a wall it walks from a to b, as the anticlockwise walk keeps it on its right), never from where its middle
+ * is: an L room's notch wall has the room on its inside though the room's centroid lies beyond it.
+ */
+export function facesOf(walls: readonly Wall[]): Face[] {
+  const faces: Face[] = []
+  for (const { boundary, polygon } of boundedFaces(walls)) {
+    const seen = new Map<string, RoomWall>()
+    for (const edge of boundary) {
+      const side: Side = edge.forward ? 'right' : 'left'
+      seen.set(`${edge.wallId}|${side}`, { id: edge.wallId, side })
+    }
+    const sorted = [...seen.values()].sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : p.side < q.side ? -1 : p.side > q.side ? 1 : 0))
+    faces.push({ polygon: fromLowest(polygon), outline: outlineOf(boundary), walls: sorted })
+  }
+  return faces
 }
 
 /**
