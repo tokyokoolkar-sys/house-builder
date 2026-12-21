@@ -2153,3 +2153,50 @@ Words: a point is **Smooth** (the curves either side of it flow into each other)
 Rounding pitched roofs; a roundness handle per corner; voids with Roundness or Smooth points; free curve handles; a column flaring into a floor; the follow pairs (v48); textures that never show a repeat (v47).
 
 Right when: the user's grey path drawn as floors with Smooth blend on reads as one fluid shape with no hard corners; separate floors stay apart and a thin path keeps its shape at any Roundness; a double-click makes a point Smooth and the curve flows through it; Draw smooth draws a flowing outline; working out a blend group takes under 2 ms and dragging holds 20 FPS on the test houses; golden tests hold; all checks pass.
+
+## v47: Textures that never repeat (the user's answers, 2026-12-20 and 2026-12-21; DECISIONS "v47 ... round 1" to "v47 round 3"; RESEARCH-TEXTURE-TILING.md)
+
+Why: a photo texture tiled over a large surface shows its copies as a grid (the street's asphalt from above, plain brick's dark bands every 1.4 m). Built in five phases, each tested and committed on its own: A the switch and the save, B hex tiling on WebGL, C on WebGPU, D the switches in the cards, E the slow variation.
+
+Words: **Hex tiling** draws a texture from hexagonal tiles, each reading it at a random shift (and turn), blended at their borders, so no copy lines up with the next (Mikkelsen 2022). A texture **turns** (each tile also at a random angle) or **only shifts** (a texture with grain or streaks). A surface's **default** is what its texture's entry says (rule 3) until the user flips its switch.
+
+### The switch and the save (phase A)
+
+1. **Types.** `CatalogTexture` gains `hex?: boolean`: absent = the texture's default (rule 3), written only once the user flips the switch, and kept by Scale and "Turn 90°". Picking another texture clears it (a part's pick, the brush's). `StreetContext` gains `hex?: false`: absent = on, written only while off.
+2. **Save v29.** Versions 1-28 load unchanged: every surface at its default, the street's switch on. From v29 a texture's `hex` other than a boolean is dropped, and a street's `hex` other than false. A v29 save round-trips both.
+3. **Defaults** (`hexDefault(entry)`, `src/features/textures/hexRules.ts`, pure). On for an entry with a stochastic category (asphalt, concrete, plaster, plaster-concrete, sand, gravel, rock, snow, terrain) and none of the grid categories (brick, tiles, wood, raw wood, roofing, bark, metal, cobblestone, leather, fabric and its kinds) and none of the grid tags (masonry, stonework, stone wall, blocks, tiles, pavers, paving, slates, patterned and stamped concrete, and the like: a regular grid defaults to off, DECISIONS v47 round 2 Q6). It turns unless a tag says it has a direction (striated, stratified, grooved, wavy, tracks, brushed, and the like). Short hand lists of ids override either answer; the borderline sheet (rule 16) fills them. An id the list does not hold draws as its finish anyway (v40), so it has no default.
+4. **Compared.** Two textures are the same only with the same `hex` too (absent and true differ: one follows the default, the other does not). The material cache key holds it.
+5. **The brush.** The brush's texture carries `hex` like a part's: picking a texture in the panel clears it, a pick-up loads the part's, a stroke paints it.
+
+### Hex tiling drawn (phases B and C)
+
+6. **The method** is RESEARCH-TEXTURE-TILING.md's: Mikkelsen's lattice (one tile a texture copy across), weights to the power 7, the luminance metric at 0.6, contrast 0.75 for colour and roughness and 0.5 for normals; normals blended as height derivatives, each turned back by its tile's turn; every sample with explicit gradients so the tile borders keep their mip. The hash is three's `mxHextileHash` (arithmetic only), written once in GLSL (WebGL) and once in TSL (WebGPU), so both renderers put the same tiles in the same places.
+7. **What.** A catalog texture with hex tiling on: its colour, normal and roughness maps. The street, with its switch on: the asphalt and the kerb's and driveways' plain concrete (colour and normal), turning; the sidewalk (scored joints) never. A texture that turns turns each tile anywhere in ±180°; one that only shifts, not at all.
+8. **Off** draws exactly today's tiling. The Classic look draws no photo maps, so there the switch changes nothing.
+9. **Shaders.** Each renderer has one hex-tiled catalog shader: how far a tile turns is a value per material (a uniform on WebGL, a userData reference on WebGPU), so a turning and a shifting texture share it and draw differently. A hex-tiled material keys apart from a plain one on both renderers (WebGL: its onBeforeCompile; WebGPU: a numeric mark set on every finish material when it is made, with the node slots, so the order of its own properties never changes). What is compiled ahead (catalogShapeCopy, Bounced light's probeMarkedCopy) keys as what is then drawn. Three's shadow pass reads a material's colour node on its own material (WebGPU): there the hex colour is plain white.
+10. **The same on both.** At one pose, WebGL and WebGPU draw the same tiles: the pictures match tile for tile.
+11. **The colour holds.** A hex-tiled surface averages the colour the plain one does (the spike: within 1/255), so Bounced light's stored means stay true.
+12. **Cost.** Measured with GPU timers at the worst case (dpr 1.75, an edit refresh with Bounced light, asphalt filling the frame): over about 1 ms a frame, roughness drops out of the hex tiling first.
+
+### The switches (phase D)
+
+13. **The texture card.** Under Scale, "Hex tiling" Off | On, showing what the surface draws (its stored value, else its default); a press stores the value pressed: one undo step, "Hex tiling on" or "Hex tiling off". Shown once the list is here and holds the id. The paint brush's card has the same row, for the brush's texture (no undo: the brush is not the house).
+14. **The Site card.** With a street, "Hex tiling" Off | On after Street style: one undo step, "Street hex tiling on" or "Street hex tiling off".
+
+### The slow variation (phase E)
+
+15. **Every catalog-textured surface and the street's surfaces** (New look, texture drawn, hex tiling on or off) is drawn brighter and darker by up to 7% (my call within 5-10%) over a few metres: smooth value noise over the surface's own metres (its UVs times its unit, so it moves with the part and ignores the texture's scale), two octaves (4 m and 1.6 m), centred on zero so the average colour stays. The same noise on both renderers. No switch.
+
+### The report
+
+16. **With the report:** pictures of the kerb and driveway concrete; a sheet of the borderline textures (rock, cobblestone, concrete with panel joints, coursed stone) plain beside hex-tiled, for the user's verdict on their defaults; the cost (rule 12).
+
+### Unchanged (golden)
+
+17. A house with no catalog texture and no street draws exactly as main. A texture whose switch is off draws today's tiling (until phase E's variation, which is on every textured surface). Old saves load unchanged.
+
+### Not in v47
+
+A switch per texture id (flipping every surface wearing it); a separate switch for turns; a switch for the variation; hex tiling on the sidewalk, the drawn patterns or the kinds' own photo maps (v31); sliders for the blend; the follow pairs (v48).
+
+Right when: at the spike's poses the asphalt and a stochastic catalog texture show no repeat grid on WebGPU and on WebGL, and the two renderers' pictures match tile for tile; flipping the switch changes only that surface and survives a save, a reload and undo; old saves load and look as before; the worst case costs about 1 ms a frame or less (else the fallback, reported); all checks pass and a reviewer has been over the diff.
