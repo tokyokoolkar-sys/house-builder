@@ -1058,3 +1058,14 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - Q9 Floor -> Floor above: the same outline on the level directly above with an Inset (0; positive in, negative out); with no level above the button is greyed: "Add a level above first".
 - Q10 Wall -> Roof: a flat canopy 1.2 m deep, the wall's whole length, at the wall's top; its Style can switch to Shed with the high edge on the wall. Floor -> Roof: a roof over the floor's outline on its level's wall tops, flat with the Roof tool's defaults, any style in its card.
 - Q11 A linked row of columns is one part (its card sets the spacing; Unlink gives separate columns); columns at every corner and evenly between, at most 3 m apart; rows round a floor or roof only along free edges. Wall -> Columns 1.2 m out from the outside face, as tall as the wall. Floor -> Columns set in 0.15 m; under a raised or upper floor they stand on the ground (or the floor below) holding it up; on a ground-level floor they stand on it, as tall as the storey. Roof -> Columns set in 0.15 m under its edge, from its level's floor to the roof's underside.
+
+## v48 round 2 (the user: "Yes to all", 2026-12-21)
+- Q1 A wall's follower starts along the wall the Follow press was on; its card has "Along: This wall | Whole run" (the walls joined end to end through corners where exactly two walls meet, stopping at a T or an open end); on a run the strip, canopy, column row or screen turns each corner cleanly.
+- Q2 A follower of a floor fused with its neighbours (Smooth blend) takes that floor's own rounded outline, not the fill it shares with them.
+- Q3 A floor or roof follower has no Smooth blend, Roundness or Smooth points of its own while linked (its outline is already the source's drawn shape); its joins with other floors are square; Unlink stores the shape exactly as drawn, each rounded corner a curved edge.
+- Q4 A follower is an ordinary part of its kind (drawn, fused, walked, measured, fit-checked, snapped to, painted by the brush); what the pair does not set starts at its tool's defaults; its card offers what its kind offers ("Railing on free edges" on a strip); nothing is added automatically.
+- Q5 The Follow button is greyed with the reason when the follower would be empty ("No free edges"); a follower whose source later leaves nothing stays linked, draws nothing, says why in its card, and comes back when there is something to follow.
+- Q6 Selecting a follower outlines its source with a faint glow; the source's card lists "Followed by: ..." and each entry selects that follower.
+- Q7 Followers follow live while the source is dragged if the house holds 20 FPS, else they catch up on release (v43's rule).
+- Q8 Hide and Lock work per part; a locked follower still follows its source; hiding a source does not hide its followers.
+- Q9 A column row is spaced evenly, not aware of doors or windows behind it; doorway-aware rows later.
