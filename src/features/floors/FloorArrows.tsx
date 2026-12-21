@@ -72,5 +72,6 @@ function Arrow({ floor }: { floor: FloorShape }) {
 export function FloorArrows() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'floor' ? s.selection.id : null))
   const floor = useHouse((s) => (id === null ? undefined : s.doc.floors[id]))
-  return floor ? <Arrow key={floor.id} floor={floor} /> : null
+  // v48 (SPEC v48 rule 6): a linked follower's height is its pair's: no arrow.
+  return floor && floor.follower === undefined ? <Arrow key={floor.id} floor={floor} /> : null
 }

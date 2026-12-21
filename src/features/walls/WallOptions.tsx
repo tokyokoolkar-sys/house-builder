@@ -27,6 +27,7 @@ import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/Patte
 import { wallHost } from '../facade/card/patternHost'
 import { setToRoof } from './toRoofEdit'
 import './walls.css'
+import { FollowedBy, FollowRow } from '../follow/FollowRows'
 
 const SIDE_NAMES: Record<Side, string> = { left: 'Side A', right: 'Side B' }
 
@@ -246,6 +247,8 @@ export function SelectedWallOptions() {
         </OptionGroup>
       ) : null}
       <WallFinishes key={wall.id} wall={wall} />
+      <FollowRow kind="wall" id={wall.id} />
+      <FollowedBy id={wall.id} />
     </div>
   )
 }

@@ -2,8 +2,8 @@
 // is one commit, like an arrow dragged and let go.
 import { roofEndsPart, roofSlopesPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
-import type { RoofShape } from '../../core/types'
-import { useEditing, useUI } from '../../core/ui'
+import type { RoofShape, RoofStyle } from '../../core/types'
+import { useEditing } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker, type PickerPart } from '../../hud/FinishPicker'
 import { commitRoof, restyled } from './edit'
@@ -20,6 +20,9 @@ import { RoofCeilingOptions } from './RoofCeilingOptions'
 import { HighSide } from './HighSide'
 import { ROOF_STYLE_CHOICES } from './styleChoices'
 import { StyleLabel } from './styleIcons'
+import { FollowedBy, FollowRow, FollowsGroup } from '../follow/FollowRows'
+import { useCardId, useFollowerOf } from '../follow/useFollower'
+import { setFollow } from '../follow/followEdit'
 import './roofs.css'
 
 /** Slopes always; ends only where a roof has them (a cone and a hip have none). */
@@ -34,6 +37,16 @@ function Card({ roof }: { roof: RoofShape }) {
   const shown = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : roof))
   const edge = useRoofDraft((s) => selectedEdgeOf(roof, s.selectedEdge))
   const editing = useEditing()
+  // v48 (SPEC v48 rules 5, 16): a canopy's shape, style, overhang and height are its wall's.
+  const follower = useFollowerOf('roof', roof.id)
+  const linked = follower !== undefined
+  const styled = follower?.pair === 'wall-roof'
+  // v48 (rule 17): a roof over a floor keeps the style chosen, drawn while it fits; the press sets that choice.
+  const chosen = follower?.pair === 'floor-roof' ? (follower.style ?? 'flat') : null
+  const pickStyle = (style: RoofStyle) => {
+    if (follower?.pair === 'floor-roof') setFollow(follower.id, 'Change roof style', { style: style === 'flat' ? undefined : style })
+    else commitRoof('Change roof style', roof, restyled(roof, style))
+  }
   const change = (key: FieldKey, value: number) => {
     const label = fieldsFor(roof.style).find((field) => field.key === key)!.label.toLowerCase()
     commitRoof(`Change roof ${label}`, roof, withField(roof, key, value, edge))
@@ -41,23 +54,26 @@ function Card({ roof }: { roof: RoofShape }) {
 
   return (
     <>
+      <FollowsGroup kind="roof" id={roof.id} />
+      {styled ? null : (
       <OptionGroup label="Style">
         {ROOF_STYLE_CHOICES.map(({ style, label, needs }) => {
           const fits = styleFits(style, roof.nodes, roof.bulges)
           return (
             <OptionButton
               key={style}
-              selected={roof.style === style}
+              selected={(chosen ?? roof.style) === style}
               disabled={!fits}
               title={fits ? undefined : needs}
-              onClick={() => commitRoof('Change roof style', roof, restyled(roof, style))}
+              onClick={() => pickStyle(style)}
             >
               <StyleLabel style={style} label={label} />
             </OptionButton>
           )
         })}
       </OptionGroup>
-      {roof.style === 'shed' ? <HighSide roof={roof} /> : null}
+      )}
+      {roof.style === 'shed' && !styled ? <HighSide roof={roof} /> : null}
       <RoofFields
         style={roof.style}
         values={{
@@ -67,17 +83,22 @@ function Card({ roof }: { roof: RoofShape }) {
           pitchDeg: shown.pitchDeg,
           pitchDegB: shown.pitchDegB,
         }}
-        // A cone's overhang is every edge's, so no edge is named.
-        edge={roof.style === 'cone' || roof.nodes.length < 2 ? undefined : edge}
+        // A cone's overhang is every edge's, so no edge is named; so is a roof over a floor's (v48 rule 17).
+        edge={roof.style === 'cone' || roof.nodes.length < 2 || chosen !== null ? undefined : edge}
         onChange={change}
+        omit={styled ? ['overhang', 'baseOffset'] : []}
       />
-      <p>
-        {editing
-          ? 'Drag the dots to reshape the roof. Double-click an edge dot to straighten it.'
-          : 'Drag the arrows to size the roof. Tab reshapes it point by point.'}
-      </p>
-      <SmoothPointsRow kind="roof" id={roof.id} />
-      <SmoothBlendRow kind="roof" id={roof.id} />
+      {linked ? null : (
+        <>
+          <p>
+            {editing
+              ? 'Drag the dots to reshape the roof. Double-click an edge dot to straighten it.'
+              : 'Drag the arrows to size the roof. Tab reshapes it point by point.'}
+          </p>
+          <SmoothPointsRow kind="roof" id={roof.id} />
+          <SmoothBlendRow kind="roof" id={roof.id} />
+        </>
+      )}
       <FinishPicker key={roof.id} parts={finishParts(roof)} />
       {/* v15: a flat roof's free edges take a railing; a pitched roof has no edge to stand on. */}
       {roof.style === 'flat' ? <RailingOnFreeEdges kind="roof" id={roof.id} /> : null}
@@ -85,12 +106,14 @@ function Card({ roof }: { roof: RoofShape }) {
       <RoofCeilingOptions roof={roof} />
       <MansardOptions roof={roof} />
       <DormerOptions roof={roof} />
+      <FollowRow kind="roof" id={roof.id} />
+      <FollowedBy id={roof.id} />
     </>
   )
 }
 
 export function SelectedRoofOptions() {
-  const selectedId = useUI((s) => (s.selection?.kind === 'roof' ? s.selection.id : null))
+  const selectedId = useCardId('roof')
   const roof = useHouse((s) => (selectedId ? s.doc.roofs[selectedId] : undefined))
   return roof ? <Card key={roof.id} roof={roof} /> : null
 }

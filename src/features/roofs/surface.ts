@@ -166,16 +166,26 @@ export function flatRoofOutline(doc: HouseDoc, roof: RoofShape): Vec2[] {
 
 /** v46 (SPEC v46 rule 24): the arcs that round a flat roof's slab (flatRoofOutline): none unless it rounds. */
 export function slabArcs(doc: HouseDoc, roof: RoofShape): RoundedArc[] {
-  if (!roundsSlab(roof)) return []
+  return roundsSlab(roof) ? flatRoofSlab(doc, roof).arcs : []
+}
+
+/**
+ * v48: a flat roof's slab outline (flatRoofOutline), the arcs that round it (slabArcs) and what holds each edge up
+ * (edgeSupports, of the roof as drawn), worked out once.
+ */
+export function flatRoofSlab(doc: HouseDoc, roof: RoofShape): { ring: Vec2[]; arcs: RoundedArc[]; supports: number[] } {
   const drawn = drawnRoof(roof)
-  return roundSlabDetail(roof, flatOutline(drawn.nodes, drawn.bulges, drawn.overhangs, flatReachOf(doc, drawn)), roofCover(doc, roof)).arcs
+  const reach = flatReachOf(doc, drawn)
+  const slab = flatOutline(drawn.nodes, drawn.bulges, drawn.overhangs, reach)
+  const { ring, arcs } = roundsSlab(roof) ? roundSlabDetail(roof, slab, roofCover(doc, roof)) : { ring: slab, arcs: [] }
+  return { ring, arcs, supports: reach.supports }
 }
 
 /**
  * What a flat roof's slab is pushed out by besides its overhangs (flatOutline), as the doc has it; its parapet edge decides
  * its corners with the same. v46: given the roof as drawn (drawnRoof) wherever it may have Smooth points.
  */
-export function flatReachOf(doc: HouseDoc, roof: RoofShape): FlatReach {
+export function flatReachOf(doc: HouseDoc, roof: RoofShape): FlatReach & { supports: number[] } {
   const supports = edgeSupports(doc, roof)
   const proud = hasLevelAbove(doc, roof.levelId) ? HUNG_ROOF_PROUD : 0
   return { supports, proud, corners: flatCornerWalls(doc, roof) }

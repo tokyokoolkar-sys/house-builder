@@ -69,7 +69,10 @@ export const toggleLocked = (): void => toggleFlag('locked')
 
 /** For a handle or arrow layer: whether the object it would handle is hidden or locked. Such an object draws no handles and offers no drag. */
 export const useIsUnhandled = (kind: VisKind, thing: Flagged | undefined): boolean =>
-  useView((view) => thing !== undefined && (isHidden(view, kind, thing) || isLocked(view, kind, thing)))
+  useView((view) => thing !== undefined && (isHidden(view, kind, thing) || isLocked(view, kind, thing) || isFollowing(thing)))
+
+/** v48 (SPEC v48 rule 6): a linked follower's part, whose shape and place are its source's: no handles, arrows or drag. */
+export const isFollowing = (thing: object): boolean => 'follower' in thing && thing.follower !== undefined
 
 /** Whether this selection names a hidden object (the same reading toggleHidden makes). */
 export const selectionHidden = (one: Selection): boolean => selectionFlag(useHouse.getState().doc, one, 'hidden')

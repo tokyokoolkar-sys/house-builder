@@ -205,8 +205,11 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const hidden = useIsHidden('floor', floor)
   // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
   const editing = useEditing()
-  const { drag, handlersFor } = useNodeDrag(floor, selecting && editing)
-  const { bend, handlersFor: bendHandlersFor } = useEdgeBend(floor, selecting && editing)
+  // v48 (SPEC v48 rule 10): a selected follower's source shows faintly.
+  // v48 (SPEC v48 rule 6): a linked follower's shape is its source's: no points, bends or + of its own.
+  const handled = editing && floor.follower === undefined
+  const { drag, handlersFor } = useNodeDrag(floor, selecting && handled)
+  const { bend, handlersFor: bendHandlersFor } = useEdgeBend(floor, selecting && handled)
   // v46 (SPEC v46 rule 26): a blended floor's arrow pull (FloorSideArrows), which the floor draws itself, rounded.
   const pulled = useBlendDrag((s) => (s.pulling && s.live?.id === floor.id ? s.live : null))
   // v19: what is drawn is the outline with its curves (floorOutline): the nodes themselves while every edge is straight.
@@ -302,12 +305,12 @@ function FloorView({ floor }: { floor: FloorShape }) {
       {selected && selecting ? (
         <>
           <Line points={outline} color={HANDLE_COLOR} lineWidth={3} raycast={noRaycast} />
-          {editing
+          {handled
             ? points.map((node, index) => (
                 <Handle key={index} floorId={floor.id} index={index} at={node} y={top + HANDLE_LIFT} held={drag?.index === index} smooth={!!floor.smooth?.[index]} handlers={handlersFor(index)} />
               ))
             : null}
-          {editing && !drag
+          {handled && !drag
             ? points.map((_, index) => {
                 // v46 (SPEC v46 rule 13): only an edge between two Sharp points has a bend of its own.
                 if (floor.smooth?.[index] || floor.smooth?.[(index + 1) % points.length]) return null
@@ -317,7 +320,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
               })
             : null}
           {/* v46 (SPEC v46 rule 15): the + along its edges, a click adding a point there. */}
-          {editing && !drag && !bend ? <EdgePlus kind="floor" id={floor.id} y={top + HANDLE_LIFT} /> : null}
+          {handled && !drag && !bend ? <EdgePlus kind="floor" id={floor.id} y={top + HANDLE_LIFT} /> : null}
         </>
       ) : null}
     </group>

@@ -175,11 +175,12 @@ function RailingHandlesOf({ railing }: { railing: Railing }) {
   )
 }
 
-/** Shown under the select tool, for the one selected railing that is stored (a repeat's copy has no handles of its own). */
+/** Shown under the select tool, for the one selected railing that is stored (a repeat's copy has no handles of its own, nor a follower's part). */
 export function RailingHandles() {
   const selectedId = useUI((s) => (s.selection?.kind === 'railing' ? s.selection.id : null))
   const tool = useUI((s) => s.tool)
   const railing = useHouse((s) => (selectedId ? s.doc.railings[selectedId] : undefined))
-  if (tool !== 'select' || !railing) return null
+  // v48 (SPEC v48 rule 6): a following screen has no handles of its own.
+  if (tool !== 'select' || !railing || railing.follower !== undefined) return null
   return <RailingHandlesOf key={railing.id} railing={railing} />
 }

@@ -138,6 +138,7 @@ import type {
   Finish,
   FloorFinishKind,
   FloorShape,
+  Follower,
   FreeShape,
   Furniture,
   FurnitureKind,
@@ -183,6 +184,8 @@ import { recordsOf } from './collections'
 import { furnitureHeightMax, normalDeg } from '../features/furniture/furnitureKinds'
 import { roomName } from '../features/rooms/roomName'
 import { RAILING_KINDS, RAILING_KINDS_V14, RAILING_KINDS_V22, railingMax } from '../features/railings/railingKinds'
+import { dropStaleFollowers } from '../features/follow/links'
+import { readFollower } from '../features/follow/pairs'
 import { clampLotSide, clampToLot } from './lot'
 import { fittedLot } from './minLot'
 
@@ -228,10 +231,13 @@ const optional = <T>(value: unknown, read: (value: unknown) => T): T | undefined
  * v14: hidden and locked, on walls, openings, floors, voids, roofs, columns, stairs, shapes and repeats. `true` is
  * kept; `false` or absent leaves the field out; anything else is refused. Before v10 there were none.
  */
-function shownFlags(f: Fields, path: string, version: number): { hidden?: true; locked?: true } {
+function shownFlags(f: Fields, path: string, version: number): { hidden?: true; locked?: true; follower?: Id } {
   if (version < 10) return {}
   const flag = (value: unknown, where: string): true | undefined => (optional(value, (v) => boolean(v, where)) ? true : undefined)
-  return defined({ hidden: flag(f.hidden, `${path}.hidden`), locked: flag(f.locked, `${path}.locked`) })
+  // v48 (save v30, SPEC v48 rule 1): the follower a part was made by, read from v30 only; anything not an id is none,
+  // and one the file has no follower for is dropped after (dropStaleFollowers).
+  const follower = version >= 30 && typeof f.follower === 'string' ? f.follower : undefined
+  return defined({ hidden: flag(f.hidden, `${path}.hidden`), locked: flag(f.locked, `${path}.locked`), follower })
 }
 
 /**
@@ -1192,6 +1198,16 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
   return Object.fromEntries(entries)
 }
 
+/** v48 (save v30): the followers, each well formed or dropped (readFollower); none at all is absent. */
+function followers(value: unknown): Record<Id, Follower> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const read = Object.entries(value as Fields).flatMap(([key, item]) => {
+    const follower = readFollower(key, item)
+    return follower ? [[key, follower] as const] : []
+  })
+  return read.length > 0 ? Object.fromEntries(read) : undefined
+}
+
 /** v42 (save v26): a railing's link to a floor's or flat roof's edge, when it is well formed; anything else is none. */
 function alongOf(value: unknown): RailingAlong | undefined {
   if (typeof value !== 'object' || value === null) return undefined
@@ -1480,9 +1496,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 26 &&
     version !== 27 &&
     version !== 28 &&
-    version !== 29
+    version !== 29 &&
+    version !== 30
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28 or 29')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 or 30')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1537,8 +1554,8 @@ function readDocFields(doc: Fields): HouseDoc {
   const parts: Omit<HouseDoc, 'repeats'> = {
     // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
     // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness;
-    // v47 (save v29): hex tiling.
-    version: 29,
+    // v47 (save v29): hex tiling; v48 (save v30): followers.
+    version: 30,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1555,8 +1572,11 @@ function readDocFields(doc: Fields): HouseDoc {
     furniture: version < 14 ? {} : furniture(doc, context),
     customColors: version < 5 ? [] : customColors(doc.customColors),
     lot: savedLot,
+    ...(version >= 30 ? defined({ followers: followers(doc.followers) }) : {}),
   }
   dropStaleLinks(parts)
+  // v48 (SPEC v48 rule 1): after the parts, so a follower's source and parts are judged as the file has them.
+  dropStaleFollowers(parts)
   const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts, version) }
   // v19: a file before v15 loads exactly as it did: on the 24 m lot, with the old clamps, never fitted. From v15,
   // loading never moves an object because of the lot: a side a measured point lies past grows to hold it (up to
@@ -1640,6 +1660,8 @@ export function docText(doc: HouseDoc, space?: number): string {
       site: sameSite ? undefined : doc.site,
       openings: Object.fromEntries(Object.entries(doc.openings).map(([id, item]) => [id, omitted(item)])),
       railings: Object.fromEntries(Object.entries(doc.railings).map(([id, item]) => [id, omitted(unwrapped(item))])),
+      // v48 (SPEC v48 rule 1): written only while there is one.
+      followers: doc.followers && Object.keys(doc.followers).length > 0 ? doc.followers : undefined,
     },
     null,
     space,
@@ -1814,7 +1836,7 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
     storage,
     flush,
     held: () => held,
-    show: (next, doc, version = 29) => {
+    show: (next, doc, version = 30) => {
       openRow = next
       rememberTab(tab, next.id)
       useHouse.getState().load(doc)
@@ -1900,7 +1922,7 @@ function openOther(id: string, leavingHeld: boolean): boolean {
     return false
   }
   // A project never saved yet (project 1 on a first run) is an empty lot.
-  const file = text === null ? { doc: emptyDoc(), version: 29 } : parseFile(text)
+  const file = text === null ? { doc: emptyDoc(), version: 30 } : parseFile(text)
   if (file instanceof Error) {
     toast(keepUnreadable(run.storage, text!, row.id) ? `"${row.name}" could not be read: a copy was kept` : `"${row.name}" could not be read`)
     return false

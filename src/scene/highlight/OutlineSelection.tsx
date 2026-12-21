@@ -4,6 +4,7 @@ import type { Object3D } from 'three'
 import { useEffect } from 'react'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { followedSources } from '../../features/follow/group'
 import { useCutStore } from '../../features/walls/cutStore'
 import { useHover } from './hoverStore'
 import { meshesOf } from './pickMeshes'
@@ -27,8 +28,9 @@ export function OutlineSelection({ strong, soft }: { strong: OutlineTarget | nul
   useEffect(() => {
     const chosen = meshesOf(scene, doc, selected)
     strong?.selection.set(chosen)
-    // A selected object under the pointer keeps its strong glow alone.
-    const under = meshesOf(scene, doc, hovered ? [hovered.selection] : [])
+    // A selected object under the pointer keeps its strong glow alone. v48 (SPEC v48 rule 10): a selected follower's
+    // source glows faintly too, as a hovered object does.
+    const under = meshesOf(scene, doc, [...(hovered ? [hovered.selection] : []), ...followedSources(doc, selected)])
     soft?.selection.set(under.filter((mesh) => !chosen.includes(mesh)))
     // Selecting turns a layer on in each mesh; a rebuilt composer's new effect uses the same layer, so it goes first.
     return () => {

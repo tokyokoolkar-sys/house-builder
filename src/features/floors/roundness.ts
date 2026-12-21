@@ -4,6 +4,7 @@
 import { ON_WALL, ROUNDNESS_DEFAULT } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import type { Column, FloorShape, HouseDoc, RoofShape, Vec2 } from '../../core/types'
+import { isRoofPost } from '../roofs/ownPosts'
 import { joinedFootprints } from '../roofs/edgeSupports'
 import { roundCorners, roundCornersDetail, type RoundedArc } from './roundCorners'
 import { restingWalls } from './slab'
@@ -73,11 +74,21 @@ export function roundFloor<R extends readonly Vec2[]>(
   outline: R,
   besides: readonly (readonly Vec2[])[] = [],
 ): R | Vec2[] {
+  return roundFloorDetail(doc, floor, outline, besides).ring
+}
+
+/** v48 (SPEC v48 rule 12): roundFloor, and each corner it rounded with its arc, for a follower to store as curved edges. */
+export function roundFloorDetail<R extends readonly Vec2[]>(
+  doc: HouseDoc,
+  floor: Pick<FloorShape, 'levelId'> & { height?: number } & Blend,
+  outline: R,
+  besides: readonly (readonly Vec2[])[] = [],
+): { ring: R | Vec2[]; arcs: RoundedArc[] } {
   const radius = roundnessOf(floor)
-  if (!(radius > 0) || outline.length < 3) return outline
+  if (!(radius > 0) || outline.length < 3) return { ring: outline, arcs: [] }
   const own = near([...joinedFootprints(wallsOnLevel(doc, floor.levelId)), ...besides], outline, ON_WALL)
   const below = (floor.height ?? 0) > 0 ? [] : near(joinedFootprints(restingWalls(doc, floor.levelId)), outline, 0)
-  return roundCorners(outline, radius, { square: own.length ? (p) => own.some((ring) => offRing(p, ring) <= ON_WALL) : undefined, inside: below })
+  return roundCornersDetail(outline, radius, { square: own.length ? (p) => own.some((ring) => offRing(p, ring) <= ON_WALL) : undefined, inside: below })
 }
 
 /** A flat roof that rounds its corners: stored flat (rule 7), Smooth blend on and Roundness above 0. */
@@ -85,22 +96,24 @@ export const roundsSlab = (roof: { style?: RoofShape['style'] } & Blend): boolea
 
 /**
  * What a flat roof's rounded corners must keep covered (rule 19): the walls of its level, as built, and its columns
- * (SPEC v46, built: what holds the roof up, as edgeSupports reads it). None for a roof that rounds nothing.
+ * (SPEC v46, built: what holds the roof up, as edgeSupports reads it). None for a roof that rounds nothing. v48: no post
+ * that follows a roof (roofs/ownPosts), which stands where a roof's rounded corners put it.
  */
 export function roofCover(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'style'> & Blend): Vec2[][] {
   if (!roundsSlab(roof)) return []
-  let known = covers.get(doc)
-  if (!known || known.walls !== doc.walls || known.columns !== doc.columns) covers.set(doc, (known = { walls: doc.walls, columns: doc.columns, levels: new Map() }))
-  const { levels } = known
-  let cover = levels.get(roof.levelId)
-  if (!cover) {
-    const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId).map(columnRing)
-    levels.set(roof.levelId, (cover = [...joinedFootprints(wallsOnLevel(doc, roof.levelId)), ...columns]))
-  }
-  return cover
+  let known = wallCovers.get(doc)
+  if (!known || known.walls !== doc.walls) wallCovers.set(doc, (known = { walls: doc.walls, levels: new Map() }))
+  let walls = known.levels.get(roof.levelId)
+  if (!walls) known.levels.set(roof.levelId, (walls = joinedFootprints(wallsOnLevel(doc, roof.levelId))))
+  const columns = Object.values(doc.columns).filter((column) => column.levelId === roof.levelId && !isRoofPost(doc, column))
+  return [...walls, ...columns.map(columnRing)]
 }
-/** per house, each level's cover (roofCover): every rounding flat roof asks on every change. Read again once the walls or columns record is new (a commit's copy, store.ts). */
-const covers = new WeakMap<HouseDoc, { walls: HouseDoc['walls']; columns: HouseDoc['columns']; levels: Map<string, Vec2[][]> }>()
+/**
+ * per house, each level's walls as built (roofCover): every rounding flat roof asks on every change, and joining them is
+ * the cost. Read again once the walls record is new (a commit's copy, store.ts). The columns are read on every call: a
+ * settle writes posts into the house it is given (v48), so a reading of them kept for that house would go stale.
+ */
+const wallCovers = new WeakMap<HouseDoc, { walls: HouseDoc['walls']; levels: Map<string, Vec2[][]> }>()
 
 /**
  * A flat roof's slab outline with its corners rounded (SPEC v46 rules 18, 19): each corner only as far as everything

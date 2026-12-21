@@ -393,6 +393,8 @@ export interface FloorShape {
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
   locked?: true
+  /** v48 (save v30, SPEC v48 rule 1): the follower that made it and keeps it in step with its source; absent = none */
+  follower?: Id
 }
 /** A hole cut in an upper level's floor slab, so the level below shows through (a double-height space). */
 export interface Void {
@@ -484,6 +486,8 @@ export interface RoofShape {
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
   locked?: true
+  /** v48 (save v30, SPEC v48 rule 1): the follower that made it; absent = none */
+  follower?: Id
 }
 /** v15: a railing's look: bars (posts and vertical bars under a top rail), glass (a clear panel), or solid (a low wall). */
 /** v19: picket, slatted, panel and wire are fences (SPEC v19 rule 7), up to RAILING_FENCE_MAX */
@@ -511,7 +515,47 @@ export interface Railing {
   locked?: true
   /** v42 (save v26, SPEC v42 R6): the edge it was placed on with one click, which it follows; absent = none */
   along?: RailingAlong
+  /** v48 (save v30, SPEC v48 rule 1): the follower (a following screen) that made it; absent = none */
+  follower?: Id
 }
+
+/** v48 (SPEC v48 rule 14): a source kind and what it makes. */
+export type FollowPair =
+  | 'floor-floor'
+  | 'wall-floor'
+  | 'wall-roof'
+  | 'wall-columns'
+  | 'wall-facade'
+  | 'floor-roof'
+  | 'floor-columns'
+  | 'floor-facade'
+  | 'roof-columns'
+  | 'roof-facade'
+
+/** v48 (SPEC v48 rule 16): a wall pair's face and reach. */
+interface WallFollow {
+  /** the wall's face it stands out from */
+  side: Side
+  /** v48 round 2 Q1: along the wall's whole run of joined walls; absent = this wall */
+  run?: true
+}
+
+/**
+ * v48 (save v30, SPEC v48 rules 1 and 14): a part made from a wall, floor or roof (its `source`) that keeps following
+ * it. Its parts carry its id (`follower`); the commit works them out again from the source (settleFollowers).
+ */
+export type Follower = { id: Id; source: Id } & (
+  | { pair: 'floor-floor'; /** metres the edge is pulled in (negative: pushed out) */ inset: number }
+  | ({ pair: 'wall-floor'; /** metres out from the face */ width: number } & WallFollow)
+  | ({ pair: 'wall-roof'; /** metres out from the face */ depth: number; /** rule 16: Shed while it fits; absent = flat */ style?: 'shed' } & WallFollow)
+  | ({ pair: 'wall-columns'; /** metres from the face to the columns' centres */ setOut: number; /** the most metres between two columns */ spacing: number } & WallFollow)
+  | ({ pair: 'wall-facade'; /** metres from the face to the screen */ setOut: number } & WallFollow)
+  | { pair: 'floor-roof'; /** rule 17: the style chosen, drawn while it fits the outline; absent = flat */ style?: RoofStyle }
+  | { pair: 'floor-columns'; /** metres in from the edge */ setIn: number; spacing: number }
+  | { pair: 'floor-facade'; setIn: number }
+  | { pair: 'roof-columns'; setIn: number; spacing: number }
+  | { pair: 'roof-facade'; /** metres the screen hangs down from the roof's underside */ depth: number }
+)
 /** v42 (SPEC v42 R6): a floor's (or platform's) or a flat roof's edge `edge`, from its node `edge` to the next. */
 export interface RailingAlong {
   kind: 'floor' | 'roof'
@@ -610,6 +654,8 @@ export interface Column {
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
   locked?: true
+  /** v48 (save v30, SPEC v48 rule 1): the follower (a row of columns) that made it; absent = none */
+  follower?: Id
 }
 /**
  * The finish of an automatic (wall-enclosed) room. Rooms are derived, so it is pinned by a point:
@@ -750,7 +796,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 29 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling
+  version: 30 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>
@@ -777,6 +823,8 @@ export interface HouseDoc {
   lot: Lot
   /** v21 (save v16): the site; absent in a file when it is DEFAULT_SITE */
   site: Site
+  /** v48 (save v30, SPEC v48 rule 1): parts that follow a wall, floor or roof; absent = none */
+  followers?: Record<Id, Follower>
 }
 
 export type ToolId = 'select' | 'wall' | 'room' | 'opening' | 'floor' | 'roof' | 'paint' | 'column' | 'stair' | 'shape' | 'measure' | 'railing' | 'furniture' | 'site' // v15: railing; v18: furniture; v19: site

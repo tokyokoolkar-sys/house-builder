@@ -191,6 +191,12 @@ function stretches(length: number, holds: (t: number) => boolean): [number, numb
   return parts
 }
 
+/**
+ * v48 (SPEC v48 rules 18, 19): the parts of one edge of an outline that no wall runs along, a curved edge along its arc
+ * (as voidRuns reads a void's edges, with nothing else asked of the floor beside it).
+ */
+export const curveRuns = (edge: Curve, walls: readonly Wall[]): Run[] => (edge.bulge === 0 ? edgeRuns(edge.a, edge.b, walls) : arcRuns(edge, walls))
+
 /** Where this void's railing runs: none while it is off. A tall wall rising into the level counts. */
 export function voidRuns(doc: HouseDoc, shape: Void): Run[] {
   if (!shape.railing) return []
