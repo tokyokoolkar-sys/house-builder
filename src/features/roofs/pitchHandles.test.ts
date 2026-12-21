@@ -12,7 +12,7 @@ import { useUI } from '../../core/ui'
 import { at, docWith } from '../walls/testDocs'
 import { roomsFor } from '../walls/useRooms'
 import { asMansard } from './mansard'
-import { dragRun, MIN_RUN, pitchAfterDrag, pitchHandles, pitchRule, pitchValue, withPitch, type PitchHandleSpec, type PitchKind } from './pitchHandles'
+import { dragRun, MIN_REACH, pitchAfterDrag, pitchHandles, pitchRule, pitchValue, withPitch, type PitchHandleSpec, type PitchKind } from './pitchHandles'
 import { newRoof, roofOutlineOfRoom } from './room'
 import { roofFacesOf } from './roofEdges'
 import { roofSurfaceAt } from './surface'
@@ -160,14 +160,21 @@ describe('v49: the reviewer\'s cases', () => {
     const handles = handlesOf(doc)
     expect(handles.map((handle) => handle.kind)).toEqual(['lower', 'upper'])
     for (const handle of handles) {
-      expect(handle.run).toBeGreaterThanOrEqual(MIN_RUN)
+      expect(handle.run / Math.cos((pitchValue(doc.roofs.r, handle.kind) * Math.PI) / 180)).toBeGreaterThanOrEqual(MIN_REACH)
       expect(slopeAt(doc, handle.at)).toBeCloseTo(pitchValue(doc.roofs.r, handle.kind), 3)
     }
   })
 
-  it('gives no handle to a slope shallower across the plan than MIN_RUN (a break near the apex)', () => {
+  it('gives no handle to a slope reaching less than MIN_REACH up it to the ball (a break near the apex)', () => {
     const handles = handlesOf(house('mansard', { breakHeight: 5 }))
     expect(handles.map((handle) => handle.kind)).toEqual(['lower'])
+  })
+
+  it('keeps the ball of a steep slope tall enough to see, however little plan it covers (a mansard at 75)', () => {
+    const doc = house('mansard', { pitchDeg: 75, pitchDegB: 75, breakHeight: 0.8, overhangs: [0.1, 0.1, 0.1, 0.1] })
+    const [lower] = handlesOf(doc)
+    expect(lower.kind).toBe('lower')
+    expect(lower.run).toBeLessThan(0.2)
   })
 
   it.each<[string, RoofStyle, Partial<RoofShape>]>([

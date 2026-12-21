@@ -650,19 +650,19 @@ describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
     expect(stored()).toMatchObject({ pitchDeg: 75, pitchDegB: 75, pitchDegUpper: 30 })
   })
 
-  it('keeps a ball held while its slope narrows under MIN_RUN, and commits the drag once', async () => {
-    const shape = roof({ style: 'mansard', pitchDeg: 60, pitchDegB: 60, pitchDegUpper: 30, breakHeight: 0.8, overhangs: [0.1, 0.1, 0.1, 0.1] })
-    // The lower slope's handle is there at 60 and gone at 75: the drag crosses MIN_RUN.
-    const kindsAt = (pitch: number) => pitchHandles(withPitch(shape, 'lower', pitch), 2.8).map((handle) => handle.kind)
-    expect(kindsAt(60)).toContain('lower')
-    expect(kindsAt(75)).not.toContain('lower')
+  it('keeps a ball held while its slope narrows under MIN_REACH, and commits the drag once', async () => {
+    // A mansard broken high: its upper slope's ball is there at 60 and gone at 15 (shallower, less of it up the slope).
+    const shape = roof({ style: 'mansard', pitchDeg: 70, pitchDegB: 70, pitchDegUpper: 60, breakHeight: 4.3, overhangs: [0.1, 0.1, 0.1, 0.1] })
+    const kindsAt = (pitch: number) => pitchHandles(withPitch(shape, 'upper', pitch), 2.8).map((handle) => handle.kind)
+    expect(kindsAt(60)).toContain('upper')
+    expect(kindsAt(15)).not.toContain('upper')
     await open(shape)
     aside(4)
-    await pull('pitch:lower', [[0, 1, 0], [0, 9, 0]])
-    expect(stored()).toMatchObject({ pitchDeg: 75, pitchDegUpper: 30 })
+    await pull('pitch:upper', [[0, -1, 0], [0, -9, 0]])
+    expect(stored()).toMatchObject({ pitchDeg: 70, pitchDegUpper: 15 })
     expect(history()).toEqual(['Change roof pitch'])
     expect(useRoofDraft.getState().edit).toBeNull()
-    expect(arrows()).not.toContain('pitch:lower')
+    expect(arrows()).not.toContain('pitch:upper')
   })
 
   it("on a roof following a room: its pitch handles, top arrow and wedges, no side arrows; in edit mode no points; a pull that stays", async () => {

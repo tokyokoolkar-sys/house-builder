@@ -26,10 +26,13 @@ export interface PitchHandleSpec {
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.z * b.z
 
 /**
- * A slope reaching less than this across the plan from its low edge to the handle (m) gets none: barely seen (a
- * mansard's upper strip on a narrow wing), and a drag on it would leap to its limit. It is also the least a drag's
- * run may be (dragRun).
+ * A slope reaching less than this up its slope from its low edge to the handle (m) gets none: a strip narrower than the
+ * ball (0.28 m), barely seen (a mansard's upper strip on a narrow wing, a break near its apex). Measured along the slope,
+ * so a steep slope tall enough to see keeps its ball however little of the plan it covers.
  */
+export const MIN_REACH = 0.3
+
+/** The least a drag's run may be (dragRun): a slope turning about a line closer than this would leap under the pointer. */
 export const MIN_RUN = 0.2
 
 function ringArea(ring: readonly Vec2[]): number {
@@ -77,8 +80,9 @@ type Placed = PitchHandleSpec & { face: SlopeFace }
 
 const handleOn = (kind: PitchKind, pieces: readonly SlopeFace[]): Placed[] => {
   const middle = pieces.length > 0 ? middleOf(pieces) : null
-  if (!middle || !(middle.run >= MIN_RUN)) return []
+  if (!middle) return []
   const { at, run, face } = middle
+  if (!(run * Math.hypot(1, face.g.x, face.g.z) >= MIN_REACH)) return []
   return [{ kind, at: { x: at.x, y: faceTop(face, at), z: at.z }, run, face }]
 }
 
