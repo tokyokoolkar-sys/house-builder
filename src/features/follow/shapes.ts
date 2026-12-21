@@ -5,6 +5,7 @@ import type { Vec2 } from '../../core/types'
 import { isSimpleOutline } from '../roofs/outline'
 import { arcLength, arcOf, pointAt, polyline, subBulge, tangentAt, type Curve } from '../walls/arc'
 import { offsetPath, type Outline } from './path'
+import { trimmedBand } from './trim'
 
 /** a band's far edge never comes nearer a curve's centre than this, metres: a tight curve narrows the band to it */
 const NARROW_MIN = 0.05
@@ -28,15 +29,17 @@ function reaches(line: Outline, width: number, side: 1 | -1): number[] {
 
 /**
  * The band `width` out from an open line on `side`: the line, its ends square across to the far edge, and back along
- * it. Null when it does not fit: a far edge that turns back on itself or a band that crosses itself (a run folding
- * onto itself; round 3 Q5's trim is not drawn).
+ * it, its curves exact. Where that folds onto itself (a jog shorter than the width, two faces nearer than twice it), the
+ * band trimmed where it overlaps, its curves sampled (round 3 Q5); null when nothing is left.
  */
 export function band(line: Outline, width: number, side: 1 | -1): Outline | null {
   const far = offsetPath(line, false, reaches(line, width, side))
-  if (!far) return null
-  const nodes = [...line.nodes, ...[...far.nodes].reverse()]
-  const bulges = [...line.bulges, 0, ...[...far.bulges].reverse().map((b) => -b + 0), 0]
-  return isSimpleOutline(nodes, bulges) ? { nodes: nodes.map((p) => ({ ...p })), bulges } : null
+  if (far) {
+    const nodes = [...line.nodes, ...[...far.nodes].reverse()]
+    const bulges = [...line.bulges, 0, ...[...far.bulges].reverse().map((b) => -b + 0), 0]
+    if (isSimpleOutline(nodes, bulges)) return { nodes: nodes.map((p) => ({ ...p })), bulges }
+  }
+  return trimmedBand(line, width, side)
 }
 
 /**

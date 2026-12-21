@@ -1,15 +1,16 @@
 // v48 (SPEC v48 rules 12-20): what a follower's parts are, worked out from its source as the house has it: only the
 // fields its pair decides (where each part is and its size), the rest staying each part's own (settle.ts). A pure
 // function of a house, so a drag's preview can ask it too.
-import { COLUMN_HEIGHT_MAX, COLUMN_HEIGHT_MIN, RAILING_MIN, ROOF_BASE_OFFSET_MAX, SCREEN_MAX } from '../../core/constants'
+import { COLUMN_HEIGHT_MAX, COLUMN_HEIGHT_MIN, RAILING_MIN, ROOF_BASE_OFFSET_MAX, ROOF_PITCH_DEFAULT, SCREEN_MAX, WALL_THICKNESS } from '../../core/constants'
 import { hasLevelAbove, levelAbove, levelHeight } from '../../core/levels'
 import type { Column, FloorShape, Follower, HouseDoc, Railing, RoofShape, Wall } from '../../core/types'
 import { storedBulges } from '../floors/floorOutline'
 import { hasScreenLength } from '../railings/screen/screenFace'
 import { isStraightRectangle } from '../roofs/outline'
-import { sourceOf } from './links'
+import { partsOf, sourceOf } from './links'
 import { floorAlone, insetOutline, offsetPath, tidyOutline, type Outline } from './path'
 import { band, linePoints, rowAlong, splitLoop, tidyPoint } from './shapes'
+import { trimmedLine } from './trim'
 import { faceDistances, joinedEdges, runLine, runTop, wallRun } from './wallRun'
 
 /** A floor's fields a pair decides. */
@@ -78,21 +79,39 @@ interface Faces {
   pieces: number
 }
 
+/** An open line pushed to its left (one push, or one per edge): exact where it can be, else trimmed (rule 13). */
+function pushedOpen(line: Outline, d: number | readonly number[]): Outline | null {
+  const exact = offsetPath(line, false, d)
+  if (exact) return exact
+  const points = trimmedLine(line, (edge) => (typeof d === 'number' ? d : (d[edge] ?? 0)))
+  return points && points.length >= 2 ? { nodes: points, bulges: points.slice(1).map(() => 0) } : null
+}
+
 /** Rule 12 and 16: the face on the follower's side of its run's walls, mitred at their corners. */
 function wallFaces(doc: HouseDoc, follower: WallFollower, wall: Wall): Faces | null {
   const run = wallRun(doc, wall, follower.side, follower.run === true)
   const centre = runLine(run.pieces)
   const outline = run.closed ? { nodes: centre.nodes.slice(0, -1), bulges: centre.bulges } : centre
   const joined = joinedEdges(outline, faceDistances(run.pieces, follower.side), run.closed)
-  const line = offsetPath(joined.line, run.closed, joined.distances)
+  const line = run.closed ? offsetPath(joined.line, true, joined.distances) : pushedOpen(joined.line, joined.distances)
   if (!line) return null
   return { line, closed: run.closed, side: follower.side === 'left' ? 1 : -1, top: runTop(doc, run.pieces), pieces: run.pieces.length }
 }
 
-/** The face pushed `by` metres further out, as open lines (a loop in its two halves); null when it does not fit. */
+/**
+ * The face pushed `by` metres further out, as open lines (a loop in its two halves, flush); null when it does not fit.
+ * A loop that folds is pushed half by half, each trimmed.
+ */
 function outLines(faces: Faces, by: number): Outline[] | null {
-  const line = by === 0 ? faces.line : offsetPath(faces.line, faces.closed, faces.side * by)
-  return line && (faces.closed ? splitLoop(line) : [line])
+  if (by === 0) return faces.closed ? splitLoop(faces.line) : [faces.line]
+  if (!faces.closed) {
+    const line = pushedOpen(faces.line, faces.side * by)
+    return line && [line]
+  }
+  const loop = offsetPath(faces.line, true, faces.side * by)
+  if (loop) return splitLoop(loop)
+  const halves = splitLoop(faces.line).map((half) => pushedOpen(half, faces.side * by))
+  return halves.every((half) => half !== null) ? (halves as Outline[]) : null
 }
 
 /** Bands `width` out from the face (a loop's two halves), tidied; null when one does not fit. */
@@ -118,7 +137,11 @@ function wallCanopy(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-roo
   const canopies = faces && bands(faces, follower.depth)
   if (!faces || !canopies) return { kind: 'roof', parts: [], reason: DOES_NOT_FIT }
   const shed = follower.style === 'shed' && canopies.length === 1 && faces.pieces === 1 && isStraightRectangle(canopies[0].nodes, canopies[0].bulges)
-  const baseOffset = Math.round(Math.min(ROOF_BASE_OFFSET_MAX, Math.max(-ROOF_BASE_OFFSET_MAX, faces.top - levelHeight(doc, wall.levelId))) * 1e6) / 1e6
+  // A shed leans on the wall: its slope's underside meets the wall top at its high edge (pitched.ts shedPieces: the
+  // underside rises at the pitch from half a wall outside its low edge), at the canopy's own pitch.
+  const pitch = (partsOf(doc, follower)[0] as RoofShape | undefined)?.pitchDeg ?? ROOF_PITCH_DEFAULT
+  const rise = shed ? (follower.depth + WALL_THICKNESS / 2) * Math.tan((pitch * Math.PI) / 180) : 0
+  const baseOffset = Math.round(Math.min(ROOF_BASE_OFFSET_MAX, Math.max(-ROOF_BASE_OFFSET_MAX, faces.top - rise - levelHeight(doc, wall.levelId))) * 1e6) / 1e6
   return {
     kind: 'roof',
     parts: canopies.map(({ nodes, bulges }) => ({
@@ -136,11 +159,16 @@ function wallCanopy(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-roo
 /** Round 1 Q11: a row Set out from the face, a column at every corner and end, at most Spacing apart, the wall's height. */
 function wallColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'wall-columns' }>, wall: Wall): Derived {
   const faces = wallFaces(doc, follower, wall)
-  const line = faces && (follower.setOut === 0 ? faces.line : offsetPath(faces.line, faces.closed, faces.side * follower.setOut))
   // A wall lower than the shortest column has none beside it (round 3 Q5); a taller one, columns as tall as they go.
-  if (!faces || !line || faces.top < COLUMN_HEIGHT_MIN) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
+  if (!faces || faces.top < COLUMN_HEIGHT_MIN) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
+  // Round a closed run the row has no ends: its loop whole where it pushes exactly, else its trimmed halves.
+  const loop = faces.closed ? (follower.setOut === 0 ? faces.line : offsetPath(faces.line, true, faces.side * follower.setOut)) : null
+  const lines = loop ? null : outLines(faces, follower.setOut)
+  if (!loop && !lines) return { kind: 'column', parts: [], reason: DOES_NOT_FIT }
+  const points = (loop ? rowAlong(loop, true, follower.spacing) : lines!.flatMap((line) => rowAlong(line, false, follower.spacing))).map(tidyPoint)
+  const unique = points.filter((p, i) => points.findIndex((q) => q.x === p.x && q.z === p.z) === i)
   const height = Math.min(COLUMN_HEIGHT_MAX, faces.top)
-  return { kind: 'column', parts: rowAlong(line, faces.closed, follower.spacing).map((p) => ({ levelId: wall.levelId, at: tidyPoint(p), height, base: undefined })) }
+  return { kind: 'column', parts: unique.map((at) => ({ levelId: wall.levelId, at, height, base: undefined })) }
 }
 
 /** v46 round 4 Q2: a screen Set out from the face, the wall's length (a loop's two halves), as tall as the wall. */

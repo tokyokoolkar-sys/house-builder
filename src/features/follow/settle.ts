@@ -2,9 +2,10 @@
 // change: run before linked railings settle (railingFollow), so a railing on a follower follows its new shape.
 import { COLUMN_WIDTH_DEFAULT, ROOF_PITCH_DEFAULT, ROOF_SLAB_DEFAULT } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, Wall } from '../../core/types'
+import type { Column, FloorShape, Follower, HouseDoc, Id, Railing, RoofShape, RoofStyle, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { screenFacade } from '../railings/screen/screenFace'
+import { restyled } from '../roofs/restyle'
 import { arcLength, closestAlong, pointAt, tangentAt } from '../walls/arc'
 import { opposite } from '../walls/thickness'
 import { derive, type Made } from './derive'
@@ -76,6 +77,13 @@ function sorted(value: unknown): string {
 /** The same fields and values in any order: such a part is kept as it is, so an edit that moves nothing changes nothing. */
 const same = (a: unknown, b: unknown): boolean => sorted(a) === sorted(b)
 
+/** A roof part taking another style (a canopy going Shed) changes it as the roof card does: its default finishes with it. */
+function restyledFor(kind: PartKind, part: FollowedPart, made: object): FollowedPart {
+  if (kind !== 'roof' || !('style' in made) || !made.style) return part
+  const roof = part as RoofShape
+  return made.style === roof.style ? part : restyled(roof, made.style as RoofStyle)
+}
+
 /** One follower's parts made as its source has them: reused in order, new ones like the first, the rest removed. */
 function settleOne(draft: HouseDoc, follower: Follower): boolean {
   const made: Made = derive(draft, follower)
@@ -86,7 +94,7 @@ function settleOne(draft: HouseDoc, follower: Follower): boolean {
   made.parts.forEach((shape, i) => {
     const old = had[i]
     const id = old?.id ?? crypto.randomUUID()
-    const template = old ?? had[0] ?? seedPart(kind, id, follower.id, shape.levelId)
+    const template = restyledFor(kind, old ?? had[0] ?? seedPart(kind, id, follower.id, shape.levelId), shape)
     const next = shaped(kind, template, shape, id, follower.id)
     if (old && same(old, next)) return
     records[id] = next
@@ -104,7 +112,8 @@ const PER_PART: ReadonlySet<string> = new Set(['id', 'follower', 'hidden', 'lock
 
 /**
  * Rule 20: a follower's parts share what is their own (finish, section, pattern): a field this edit changed on one of
- * them is changed on all, so a card's edit of the part it shows reaches the row or the halves it belongs to.
+ * them is changed on all, so a card's edit of the part it shows reaches the row or the halves it belongs to. Not on a
+ * locked part: a lock stops the user's own edits (rule 11).
  */
 function shareEdits(before: HouseDoc, draft: HouseDoc, follower: Follower): void {
   const kind = PAIRS[follower.pair].makes
@@ -125,6 +134,8 @@ function shareEdits(before: HouseDoc, draft: HouseDoc, follower: Follower): void
   if (changes.size === 0) return
   const records = partRecords(draft, kind)
   for (const part of parts) {
+    // A locked part takes none of the user's own edits (rule 11); the link alone still moves it.
+    if (part.locked) continue
     const next: Record<string, unknown> = { ...part }
     for (const [key, value] of changes) {
       if (value === undefined) delete next[key]

@@ -5,6 +5,7 @@ import { COLUMN_HEIGHT_MIN, WALL_HEIGHT, WALL_THICKNESS } from '../../core/const
 import type { Column, FloorShape, Follower, FollowPair, HouseDoc, Railing, RoofShape, Vec2, Wall } from '../../core/types'
 import { arcLength, pointAt } from '../walls/arc'
 import { healJoints } from '../walls/place'
+import { pointInPolygon } from '../../core/geometry'
 import { at, docWith, wall, type Ends } from '../walls/testDocs'
 import { splitWall } from '../walls/graph'
 import '../../core/pick'
@@ -153,8 +154,17 @@ describe('Wall → Roof (round 1 Q10, round 3 Q2)', () => {
   })
 
   it('sheds from the wall on one straight wall, and draws flat keeping Shed on a run or a curve', () => {
-    const shed = following(room(), 'wall-roof', 's', { style: 'shed' } as Partial<Follower>)
-    expect(canopies(shed)[0]).toMatchObject({ style: 'shed', highEdge: 0 })
+    const flat = following(room(), 'wall-roof')
+    const shed = step(flat, (draft) => void ((draft.followers!.F as Extract<Follower, { pair: 'wall-roof' }>).style = 'shed'))
+    const [lean] = canopies(shed)
+    expect(lean).toMatchObject({ style: 'shed', highEdge: 0 })
+    // Leaning on the wall: the slope's underside meets the wall top at the high edge, at the canopy's own pitch.
+    expect(lean.baseOffset).toBeCloseTo(-(1.2 + h) * Math.tan((lean.pitchDeg * Math.PI) / 180), 5)
+    // Restyled as the roof card does: the flat roof's membrane gives way to the pitched default.
+    expect(canopies(flat)[0].slopes.kind).toBe('membrane')
+    expect(lean.slopes.kind).not.toBe('membrane')
+    const steeper = step(shed, (draft) => void (Object.values(draft.roofs)[0].pitchDeg = 20))
+    expect(canopies(steeper)[0].baseOffset).toBeCloseTo(-(1.2 + h) * Math.tan((20 * Math.PI) / 180), 5)
     const run = following(room(), 'wall-roof', 's', { style: 'shed', run: true } as Partial<Follower>)
     expect(canopies(run).map((r) => r.style)).toEqual(['flat', 'flat'])
     expect(follower(run)).toMatchObject({ style: 'shed' })
@@ -202,6 +212,10 @@ describe('Wall → Columns (round 1 Q11, rule 18)', () => {
     })
     expect(columns(round).map((c) => [c.section, c.width])).toEqual([['round', 0.3], ['round', 0.3], ['round', 0.3]])
     expect(columns(round).map((c) => c.hidden ?? false)).toEqual([true, false, false])
+    // A locked column keeps its own: the lock stops the user's edits, not the link.
+    const locked = step(round, (draft) => void (draft.columns[first].locked = true))
+    const painted = step(locked, (draft) => void (draft.columns[second].width = 0.25))
+    expect(columns(painted).map((c) => c.width)).toEqual([0.3, 0.25, 0.25])
     // The height is the pair's: a column's own height edit does not hold.
     const tall = step(round, (draft) => void (draft.columns[first].height = 1))
     expect(columns(tall).every((c) => c.height === WALL_HEIGHT)).toBe(true)
@@ -238,6 +252,58 @@ describe('Wall → Facade (v46 round 4 Q2)', () => {
     close(screen.nodes[0], at(0, -h - 0.6))
     close(screen.nodes[1], at(4, -h - 0.6))
     expect(screen).toHaveProperty('facade')
+  })
+})
+
+describe('as much as fits (rule 13, round 3 Q5)', () => {
+  // A run with a 2 m recess in its outside face (walls a to e, left = outside = -z): the strips out from the recess's two
+  // sides overlap, so the exact band folds and the trimmed one is drawn.
+  const recess = () => docWith({ a: [0, 0, 2, 0], b: [2, 0, 2, 0.6], c: [2, 0.6, 4, 0.6], d: [4, 0.6, 4, 0], e: [4, 0, 6, 0] })
+  const facesOf = () => [
+    [at(0, -h), at(2 + h, -h)],
+    [at(2 + h, -h), at(2 + h, 0.6 - h)],
+    [at(2 + h, 0.6 - h), at(4 - h, 0.6 - h)],
+    [at(4 - h, 0.6 - h), at(4 - h, -h)],
+    [at(4 - h, -h), at(6, -h)],
+  ]
+  const toFace = (p: Vec2) =>
+    Math.min(
+      ...facesOf().map(([a, b]) => {
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / ((b.x - a.x) ** 2 + (b.z - a.z) ** 2)))
+        return Math.hypot(p.x - (a.x + (b.x - a.x) * t), p.z - (a.z + (b.z - a.z) * t))
+      }),
+    )
+
+  it('trims a strip where it overlaps itself instead of drawing nothing', () => {
+    const doc = following(recess(), 'wall-floor', 'a', { run: true } as Partial<Follower>)
+    const [strip, ...more] = strips(doc)
+    expect(more).toEqual([])
+    expect(strip.nodes.length).toBeGreaterThanOrEqual(4)
+    // It fills the recess and reaches no further than Width from the face.
+    expect(pointInPolygon(at(3, 0.3), strip.nodes)).toBe(true)
+    expect(pointInPolygon(at(1, -1), strip.nodes)).toBe(true)
+    expect(Math.max(...strip.nodes.map(toFace))).toBeLessThanOrEqual(1.2 + 1e-6)
+  })
+
+  it('stands the columns and the screen along the trimmed band’s far side', () => {
+    const posts = following(recess(), 'wall-columns', 'a', { run: true } as Partial<Follower>)
+    // Set out from the face as the exact push stands them: no nearer than Set out, no further than a mitred corner.
+    const set = (p: Vec2) => {
+      expect(toFace(p)).toBeGreaterThanOrEqual(1.2 - 1e-6)
+      expect(toFace(p)).toBeLessThanOrEqual(1.2 * Math.SQRT2 + 1e-6)
+    }
+    expect(columns(posts).length).toBeGreaterThan(2)
+    for (const c of columns(posts)) set(c.at)
+    const screen = following(recess(), 'wall-facade', 'a', { run: true, setOut: 1.2 } as Partial<Follower>)
+    const [one] = screens(screen)
+    expect(one.nodes.length).toBeGreaterThanOrEqual(2)
+    for (const p of one.nodes) set(p)
+  })
+
+  it('keeps exact curves where nothing folds', () => {
+    const doc = docWith({ c: [0, 0, 4, 0] })
+    doc.walls.c.bulge = 1
+    expect(strips(following(doc, 'wall-floor', 'c'))[0].bulges?.some((b) => b !== 0)).toBe(true)
   })
 })
 

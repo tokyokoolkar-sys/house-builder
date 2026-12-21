@@ -1078,3 +1078,17 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - Q4 Heights from walls are the wall's own top (low and tall walls included); a wall rising to a pitched roof counts at its level's wall height; along a whole run the lowest top is used, one height for canopy, screen and column row.
 - Q5 A follower draws as much as fits: a strip inside a curve tighter than its width narrows to the curve's centre; a run folding onto itself is trimmed where it overlaps; an Inset that leaves nothing draws nothing, the card saying why.
 - Q6 A source moved to another level takes its followers along (Floor above stays one above; none: draws nothing); deleting a level deletes its parts, followers included; undo brings them back.
+
+
+### v48 phase B as built (2026-12-21)
+
+- "This wall" (round 2 Q1) carries on past a junction whose other walls all leave on the far face: a partition drawn against the wall splits it into pieces, but the outside face is still one, so a strip on it still runs the whole length. A wall crossing it, or one meeting it on the follower's face, ends it there. "Whole run" also turns corners where exactly two walls meet.
+- A follower on a wall stays on the same face when the wall is split, joined into the wall beside it, or turned end for end by a join; a wall moved elsewhere keeps its followers.
+- "Whole run" round a closed room makes two strips (two canopies, two screens) meeting flush at the middle of the source wall and of the wall halfway round: a floor or roof outline holds no hole. The column row goes round whole.
+- Rule 13's trim: where the exact push folds (a recess narrower than twice the Width, a jog shorter than the push), the band is the union of each piece's strip (polygon-clipping), trimmed where it overlaps, its curves sampled there only; the column row and the screen stand on that band's far side. Elsewhere every edge stays exact, curves included.
+- A Shed canopy leans on the wall: its slope's underside meets the wall top at the high edge, at the canopy's own pitch (base = top - (Depth + half a wall) x tan(pitch), held to the roof's base range), and it is restyled as the roof card restyles (the flat membrane gives way to the pitched default).
+- A canopy's base is held to the roof's -1..1 m round its level's wall tops: on a wall more than 1 m lower than its level, it sits 1 m below the tops.
+- No columns beside a wall lower than a column can be (0.5 m): the follower says "Does not fit". Beside a wall over 6 m, they stop at 6 m.
+- A follower's parts share their own fields: an edit of one part's finish, section, width or pattern reaches all its parts in the same step (a group's card shows its first part), except a locked part, which keeps its own (rule 11: a lock stops the user's edits, not the link). Hide and lock stay per part.
+- Picking any part of a follower picks all its parts, a single click included; its card is its kind's, headed like "Column · 3"; no handles and no turn ring on them.
+- The source glow is the soft (hover) outline, for walls, floors and roofs alike, in both renderers; it replaces the faint line phase A drew round floors. From some angles a wall's hover outline traces the room's top edges too; the glow does the same as hovering it.
