@@ -48,5 +48,8 @@ const previews = {
   }),
 }
 
+/** v49 (round 2 Q3): the rooms of the level below under the floor tool's Room mode, fainter than a preview. */
+export const faintMaterial = new MeshBasicMaterial({ color: COLOR_POP, transparent: true, opacity: PREVIEW_OPACITY / 3, depthWrite: false })
+
 /** Translucent fill for a shape being drawn or dragged; red when it could not close. */
 export const previewMaterial = (invalid: boolean): MeshBasicMaterial => (invalid ? previews.invalid : previews.valid)

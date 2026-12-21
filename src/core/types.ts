@@ -850,7 +850,8 @@ export type CutawayMode = 'up' | 'roofOff' | 'cutaway' | 'down'
 export type ShapeKind = 'floor' | 'roof' | 'void'
 export type SelectionKind = 'wall' | 'opening' | 'floor' | 'roof' | 'column' | 'stair' | 'void' | 'room' | 'shape' | 'repeat' | 'railing' | 'furniture' // v15: railing; v18: furniture
 /** what the floor tool draws: a floor (or platform), or a void in the active level's slab */
-export type FloorMode = 'floor' | 'void'
+/** v49 (round 2 Q3): Room floors this level over a room of the level below. */
+export type FloorMode = 'floor' | 'room' | 'void'
 /** v39 (SPEC v39 rule 10): how the Void mode draws: by clicked points, or a circle by its centre and a point on it */
 export type VoidShape = 'points' | 'circle'
 /**
