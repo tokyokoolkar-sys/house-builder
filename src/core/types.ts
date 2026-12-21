@@ -32,12 +32,14 @@ export type PaletteColor =
 export type ColorRef = PaletteColor | `#${string}`
 /**
  * v40 (save v25, SPEC v40 rule 2): a Poly Haven texture on a finish, by its catalog id. `scale` 0.1–10 (2 draws it twice
- * as big); `turn` quarter turns.
+ * as big); `turn` quarter turns. v47 (save v29, SPEC v47 rule 1): `hex`, hex tiling on or off as the user set it;
+ * absent = the texture's default (hexRules.ts).
  */
 export interface CatalogTexture {
   id: string
   scale: number
   turn: 0 | 1 | 2 | 3
+  hex?: boolean
 }
 /**
  * What a surface is made of and its colour. Textured kinds show their pattern tinted by the colour. v40: a catalog
@@ -737,6 +739,8 @@ export interface StreetContext {
   wind: number
   /** v45 (save v27): the neighbours' style, one for the whole street or mixed; absent = mixed */
   style?: StreetStyle
+  /** v47 (save v29, SPEC v47 rule 1): the street's asphalt and plain concrete hex-tiled; absent = on */
+  hex?: false
 }
 
 /** v19: the lot, metres, centred on 0: x in [-w/2, w/2], z in [-d/2, d/2]; each side LOT_MIN..LOT_MAX */
@@ -746,7 +750,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 28 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness
+  version: 29 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

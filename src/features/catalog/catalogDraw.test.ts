@@ -276,3 +276,71 @@ describe('what a textured finish draws (rule 5)', () => {
     expect(String(warn.mock.calls[0][0])).toContain('red_brick')
   })
 })
+
+describe('v47: hex tiling on WebGL (SPEC v47 rules 3, 7-9)', () => {
+  const hexOn = (material: MeshStandardMaterial, hook: unknown) => Object.hasOwn(material, 'onBeforeCompile') && material.onBeforeCompile === hook
+
+  it('a stochastic texture takes the hook and turns; brick, and a switch set off, stay plain (with the variation)', async () => {
+    const { surfaceMaterial, wear } = await page()
+    const { hexBeforeCompile, variedBeforeCompile } = await import('../textures/hexGL')
+    const concrete = textured('cracked_concrete')
+    const off: Finish<string> = { ...concrete, texture: { ...concrete.texture!, hex: false } }
+    const brickOn: Finish<string> = { ...BRICK, texture: { ...BRICK.texture!, hex: true } }
+    wear(concrete, off, BRICK, brickOn)
+    const [a, b, c, d] = [concrete, off, BRICK, brickOn].map((finish) => surfaceMaterial('wall', finish))
+    await settle()
+    expect(hexOn(a, hexBeforeCompile)).toBe(true)
+    expect(a.userData.hexTurn).toBe(1)
+    expect(hexOn(b, variedBeforeCompile)).toBe(true)
+    expect(hexOn(c, variedBeforeCompile)).toBe(true)
+    expect(hexOn(d, hexBeforeCompile)).toBe(true)
+    // the variation reads the part's metres per UV unit (SPEC v47 rule 15)
+    expect([a, b, c, d].map((m) => m.userData.surfaceUnit)).toEqual([1, 1, 1, 1])
+  })
+
+  it('a texture with a direction shifts only', async () => {
+    const { surfaceMaterial, wear } = await page()
+    const brushed = textured('brushed_concrete')
+    wear(brushed)
+    const material = surfaceMaterial('wall', brushed)
+    await settle()
+    expect(material.userData.hexTurn).toBe(0)
+  })
+
+  it('drawing its kind (Classic) drops the hook; the compile-ahead copy carries it as the texture would draw', async () => {
+    const { surfaceMaterial, wear, look, catalogShapeCopy } = await page()
+    const { hexBeforeCompile } = await import('../textures/hexGL')
+    const concrete = textured('cracked_concrete')
+    wear(concrete)
+    const material = surfaceMaterial('wall', concrete)
+    await settle()
+    look.useLookStore.setState({ look: 'classic' })
+    await settle()
+    expect(Object.hasOwn(material, 'onBeforeCompile')).toBe(false)
+    const copy = catalogShapeCopy(material)!
+    expect(hexOn(copy, hexBeforeCompile)).toBe(true)
+    expect(copy.userData.hexTurn).toBe(1)
+  })
+
+  it("lets go of three's hold on the material when its hook changes, so New again compiles its uniforms anew", async () => {
+    const { surfaceMaterial, wear, look } = await page()
+    const { hexBeforeCompile } = await import('../textures/hexGL')
+    const concrete = textured('cracked_concrete')
+    wear(concrete)
+    const material = surfaceMaterial('wall', concrete)
+    await settle()
+    let disposed = 0
+    material.addEventListener('dispose', () => disposed++)
+    look.useLookStore.setState({ look: 'classic' })
+    await settle()
+    expect(disposed).toBe(1)
+    look.useLookStore.setState({ look: 'new' })
+    await settle()
+    expect(hexOn(material, hexBeforeCompile)).toBe(true)
+    expect(disposed).toBe(2)
+    // a change that leaves its hook as it is (another part's texture arriving in the house) keeps what three holds
+    wear(concrete, BRICK)
+    await settle()
+    expect(disposed).toBe(2)
+  })
+})

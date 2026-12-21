@@ -5,6 +5,8 @@ import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } 
 import { useHouse } from './store'
 import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
 import { holdTextureScale, isCatalogId, mayPick, meanHex, sameFinish } from '../features/catalog/catalogRules'
+import { catalogEntry } from '../features/catalog/catalogList'
+import { hexTiled } from '../features/textures/hexRules'
 import type { CatalogTexture, ColorRef, Finish, FloorFinishKind, HouseDoc, Id, RoofStyle, Side, Wall, WallFinish } from './types'
 
 /** A finish as the cards handle it: any family's kind is a string here. */
@@ -102,6 +104,17 @@ export function setPartTextureScale(part: FinishPart, scale: number): boolean {
 /** A quarter turn more ("Turn 90°"), back to none after four. */
 export function turnPartTexture(part: FinishPart): boolean {
   return applyTexture(part, 'texture turn', (texture) => ({ ...texture, turn: ((texture.turn + 1) % 4) as CatalogTexture['turn'] }))
+}
+
+/**
+ * v47 (SPEC v47 rule 13): hex tiling on or off as pressed, stored (rule 1); nothing when the surface already draws so
+ * (its stored value, else its texture's default once the list is here).
+ */
+export function setPartTextureHex(part: FinishPart, on: boolean): boolean {
+  const current = part.read(useHouse.getState().doc)?.texture
+  const entry = current ? catalogEntry(current.id) : null
+  if (current && (entry ? hexTiled(current, entry) : current.hex) === on) return false
+  return applyTexture(part, on ? 'hex tiling on' : 'hex tiling off', (texture) => ({ ...texture, hex: on }))
 }
 
 /** Takes the texture off, leaving the kind and the colour. */

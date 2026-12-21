@@ -298,13 +298,18 @@ function color(value: unknown, path: string): ColorRef {
  */
 let fileVersion = 0
 
-/** v40 (save v25, SPEC v40 rule 2): a catalog texture: its id, scale and quarter turns, and nothing else. */
+/**
+ * v40 (save v25, SPEC v40 rule 2): a catalog texture: its id, scale and quarter turns, and nothing else. v47 (save v29,
+ * SPEC v47 rule 2): and its hex tiling as the user set it, from v29 only; any other value is dropped (the default).
+ */
 function catalogTexture(value: unknown, path: string): CatalogTexture {
   const t = object(value, path)
   if (!isCatalogId(t.id)) fail(`${path}.id`, 'a Poly Haven texture id')
   const scale = number(t.scale, `${path}.scale`)
   if (scale < TEXTURE_SCALE_MIN || scale > TEXTURE_SCALE_MAX) fail(`${path}.scale`, `a number from ${TEXTURE_SCALE_MIN} to ${TEXTURE_SCALE_MAX}`)
-  return { id: t.id, scale, turn: integer(t.turn, 0, 3, `${path}.turn`) as CatalogTexture['turn'] }
+  const read: CatalogTexture = { id: t.id, scale, turn: integer(t.turn, 0, 3, `${path}.turn`) as CatalogTexture['turn'] }
+  if (fileVersion >= 29 && typeof t.hex === 'boolean') read.hex = t.hex
+  return read
 }
 
 function finish<K extends string>(value: unknown, kinds: readonly K[], path: string): Finish<K> {
@@ -1396,13 +1401,15 @@ const STREET_STYLES: readonly StreetStyle[] = ['mixed', 'modern', 'midCentury', 
  */
 function streetContextOf(value: unknown, version: number): StreetContext | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  const { streets, seed, wind, style } = value as Record<string, unknown>
+  const { streets, seed, wind, style, hex } = value as Record<string, unknown>
   if (!Array.isArray(streets) || streets.length < 1 || streets.length > 2) return undefined
   if (!streets.every((s): s is StreetSide => STREET_SIDES.includes(s as StreetSide))) return undefined
   if (new Set(streets).size !== streets.length) return undefined
   if (typeof seed !== 'number' || !Number.isFinite(seed) || typeof wind !== 'number' || !Number.isFinite(wind)) return undefined
   const context: StreetContext = { streets: [...streets], seed: pulledIn(Math.round(seed), 0, SEED_MAX), wind: normalDeg(wind) }
   if (version >= 27 && STREET_STYLES.includes(style as StreetStyle) && style !== 'mixed') context.style = style as StreetStyle
+  // v47 (save v29, SPEC v47 rule 2): stored only while off
+  if (version >= 29 && hex === false) context.hex = false
   return context
 }
 
@@ -1472,9 +1479,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 25 &&
     version !== 26 &&
     version !== 27 &&
-    version !== 28
+    version !== 28 &&
+    version !== 29
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27 or 28')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28 or 29')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1528,8 +1536,9 @@ function readDocFields(doc: Fields): HouseDoc {
   }
   const parts: Omit<HouseDoc, 'repeats'> = {
     // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
-    // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness.
-    version: 28,
+    // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness;
+    // v47 (save v29): hex tiling.
+    version: 29,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1805,7 +1814,7 @@ export function initPersistence(storage: DocStorage, tab?: TabStorage): () => vo
     storage,
     flush,
     held: () => held,
-    show: (next, doc, version = 28) => {
+    show: (next, doc, version = 29) => {
       openRow = next
       rememberTab(tab, next.id)
       useHouse.getState().load(doc)
@@ -1891,7 +1900,7 @@ function openOther(id: string, leavingHeld: boolean): boolean {
     return false
   }
   // A project never saved yet (project 1 on a first run) is an empty lot.
-  const file = text === null ? { doc: emptyDoc(), version: 28 } : parseFile(text)
+  const file = text === null ? { doc: emptyDoc(), version: 29 } : parseFile(text)
   if (file instanceof Error) {
     toast(keepUnreadable(run.storage, text!, row.id) ? `"${row.name}" could not be read: a copy was kept` : `"${row.name}" could not be read`)
     return false

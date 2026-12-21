@@ -1,11 +1,13 @@
 // v40 (SPEC v40 rules 3-4): a finish card's Texture row. Without a texture, "Choose…" under Colour opens the panel. With
 // one, it stands in place of the Finish and Colour rows: its thumbnail and name (which open the panel again), Scale,
-// "Turn 90°" and Remove, and a note when it is not drawn. v41: the paint brush's card shows the same controls.
+// "Turn 90°" and Remove, and a note when it is not drawn. v41: the paint brush's card shows the same controls. v47
+// (SPEC v47 rule 13): and "Hex tiling" Off | On under Scale, once the list holds the id.
 import { useEffect, useId, useRef } from 'react'
-import { removePartTexture, setPartTextureScale, turnPartTexture, type AnyFinish, type FinishPart } from '../../core/finishEdit'
+import { removePartTexture, setPartTextureHex, setPartTextureScale, turnPartTexture, type AnyFinish, type FinishPart } from '../../core/finishEdit'
 import type { CatalogTexture } from '../../core/types'
 import { useHouse } from '../../core/store'
-import { NumberField, OptionGroup } from '../../hud/controls'
+import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
+import { hexTiled } from '../textures/hexRules'
 import { CATALOG_CAP, drawnTextureIds, TEXTURE_SCALE_MAX, TEXTURE_SCALE_MIN, textureIds } from './catalogRules'
 import { loadCatalog, thumbUrl } from './catalogList'
 import { useCatalogList } from './useCatalogList'
@@ -30,6 +32,7 @@ export function TextureRow({ part, finish }: { part: FinishPart; finish: AnyFini
       notDrawn={notDrawn}
       onScale={(scale) => setPartTextureScale(part, scale)}
       onTurn={() => turnPartTexture(part)}
+      onHex={(on) => setPartTextureHex(part, on)}
       onRemove={() => removePartTexture(part)}
     />
   )
@@ -43,11 +46,13 @@ export interface TextureControlsProps {
   notDrawn?: boolean
   onScale: (scale: number) => void
   onTurn: () => void
+  /** v47: hex tiling on or off as pressed */
+  onHex: (on: boolean) => void
   onRemove: () => void
 }
 
-/** The Texture row's controls: "Choose…", or the texture with Scale, "Turn 90°" and Remove. */
-export function TextureControls({ texture, target, notDrawn = false, onScale, onTurn, onRemove }: TextureControlsProps) {
+/** The Texture row's controls: "Choose…", or the texture with Scale, "Hex tiling", "Turn 90°" and Remove. */
+export function TextureControls({ texture, target, notDrawn = false, onScale, onTurn, onHex, onRemove }: TextureControlsProps) {
   const owner = useId()
   const opener = useRef<HTMLButtonElement>(null)
   const open = useTextureChooser((s) => s.open?.owner === owner)
@@ -76,6 +81,8 @@ export function TextureControls({ texture, target, notDrawn = false, onScale, on
   }
 
   const entry = list?.get(id)
+  // what the surface draws: the switch as set, else the texture's default (SPEC v47 rule 13)
+  const hex = entry ? hexTiled(texture, entry) : null
   const note = notDrawn
     ? `Not drawn: this house uses more than ${CATALOG_CAP} textures`
     : list && !entry
@@ -93,6 +100,16 @@ export function TextureControls({ texture, target, notDrawn = false, onScale, on
       <OptionGroup label="Scale">
         <NumberField label="Scale" value={texture.scale} rule={SCALE_RULE} format={formatScale} onCommit={onScale} />
       </OptionGroup>
+      {hex === null ? null : (
+        <OptionGroup label="Hex tiling">
+          <OptionButton selected={!hex} onClick={() => onHex(false)}>
+            Off
+          </OptionButton>
+          <OptionButton selected={hex} onClick={() => onHex(true)}>
+            On
+          </OptionButton>
+        </OptionGroup>
+      )}
       <div className="option-row texture-actions">
         <button type="button" className="option-button" onClick={onTurn}>
           Turn 90°

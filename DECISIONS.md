@@ -1019,3 +1019,27 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - Q5 A large-scale variation (brightness, a few metres across, +/-5-10%, mean 1, in world position) on every textured surface, bricks and boards included: the second phase of v47.
 - Q6 A spike first: the street's asphalt hex-tiled against plain at the poses the user judged v45 from, plus one brick and one board, for the user's verdict before the build (it settles whether structured textures stay plain).
 - Q7 Automatic per texture, no new control; if it costs too much, only the colour and normal maps are hex-tiled.
+
+## v47 round 2 (the user: "yes to all, maybe rather than turn heads for stochastic textures just put button for hex tilling or not", 2026-12-21, after the spike pictures)
+- The spike: RESEARCH-TEXTURE-TILING.md "Spike results" (branch `v47-spike`, local); pictures of plain beside hex-tiled kept outside the repo.
+- Q1 Hex-tiling goes ahead on the stochastic textures (asphalt, concrete, plaster, render, sand, gravel, rock, soil, snow, grass), the even mottling accepted in place of the grid.
+- Q2 Grid textures keep plain tiling: brick, boards, tiles, roofing, fabric, the drawn patterns (the spike broke brick courses and boards).
+- Q3 The street: the sidewalk (scored joints) stays plain; the kerb and driveway concrete is hex-tiled with turns, pictured first.
+- Q4 The large-scale variation stays in v47 as its second phase (plain brick repeats too: dark patches and bands every 1.4 m).
+- Q5 Cost measured with GPU timers at the worst case (dpr 1.75, an edit refresh with Bounced light, asphalt filling the frame); over about 1 ms there, roughness drops out first.
+- Q6 Borderline textures (rock, cobblestone, concrete with panel joints, coursed stone) decided one by one from a sheet of pictures; a regular grid defaults to plain.
+- Changed by the user: a button decides hex-tiling, rather than it turning itself on for stochastic textures (my reading of "turn heads": turn hex on). Round 1's Q7 ("automatic, no new control") is replaced; where the button sits and how it starts is round 3.
+
+## v47 round 3 (the user: "Yes to all", 2026-12-21)
+- Q1 A "Hex tiling" switch in each texture's card, beside Scale and "Turn 90°"; the paint brush's card has it too. Stored with each surface's texture in the house file: save v29; old saves load with Q2's default.
+- Q2 It starts on for the stochastic textures and off for the rest (round 2's category rule and borderline sheet); the user can flip any texture either way, brick included.
+- Q3 The street's asphalt and kerb/driveway concrete have no texture card: one "Hex tiling" switch in the Site card's street section, starting on. The sidewalk stays plain whatever it says.
+- Q4 Random turns ride under the switch: with it on, textures with no direction turn, textures with grain or streaks only shift. No second switch.
+- Q5 The large-scale variation has no switch: automatic on every textured surface, its average kept so the overall colour does not change.
+
+## v47 built (2026-12-21): my calls in phases A to E and the review
+- The variation is 7% (within the 5-10% asked), two octaves at 4 m and 1.6 m, over the surface's own metres (UVs times its unit), so it moves with a part and ignores the texture's scale.
+- WebGL's hex GLSL has no arrays (three tiles as plain variables): with arrays, hex tiling added about 1.5 ms per full-screen pass on the RTX 3060. Unrolled, hex tiling adds about 0.54 ms over a plain textured surface at 2.9 MP (1200x800 at dpr 1.75); a full-HD window at dpr 1.75 (6.4 MP) scales that to about 1.2 ms, on rule 12's line. Roughness stays hex-tiled for now; the fallback is the user's call.
+- WebGPU's cost is left unmeasured: per-pass timestamps swung 2.7-7.9 ms for the same work. Reported, not chased further.
+- The reviewer's findings: the lattice skew was transposed (fixed, with tests); a WebGL material lost its hex uniforms after Classic and back (fixed: a changed hook disposes the program); the WebGPU street ignores map offsets (noted in SPEC, not changed: the street's maps have none).
+- The borderline sheet's suggestions (SPEC v47 "As built") wait for the user's verdict; the hand lists stay empty until then.

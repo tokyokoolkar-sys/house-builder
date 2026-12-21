@@ -158,7 +158,30 @@ Against the line: 50 ms a frame. Measured on this machine: steady frames of 10-1
 
 **What would prove it wrong:** a measurement on the 40-room house and on a street scene filled with asphalt at a low, grazing camera (the worst anisotropy), WebGL and WebGPU, Bounced light On and Off, against the same scene without hex-tiling. Use the v33 method (GPU time per frame, p95, pipeline count, 0 errors).
 
-## Checks before building (none done)
+## Spike results (v47, 2026-12-21)
+
+Built on the local branch `v47-spike`: `src/features/textures/hexTile.ts`, TSL only (WebGPU), behind `?hex` in the address. The street's asphalt is hex-tiled with turns on; every catalog texture with shifts only (rotStrength 0). Settings as the paper: γ 7, β 0.6, contrast r 0.75 for colour and roughness, 0.5 for normals; three's arithmetic hash (`mxHextileHash`). Normals are blended as derivatives and turned back per tile.
+
+The scene: a test house (not one of the user's) with a street on one side, walls in `red_brick` (1.4 m copies), the floors in `wood_floor_deck` (1.8 m); New look; sun at day 83, 16:15 (about 21° up); 1200×800 at dpr 1.5. Poses: `street-tex.html`'s two (13 m up and 22 m back across the road; standing in the road at 2.2 m) moved onto the app's street, plus down the road at eye height, straight down from 30 m, the brick wall front-on, and two bare floors (an 8 m bar and a 3.4 m stem) from above and from 0.9 m. Pictures (plain beside hex-tiled, and 2× crops) are kept outside the repo.
+
+- **Asphalt: the repeat goes.** Plain tiling shows `asphalt_04`'s 4 m copies as two rows of the same marks from above, and faintly in the overview. Hex-tiled shows no grid at any pose; from above it reads instead as an even mottling of patches about a metre across.
+- **Brick: hex-tiling breaks the courses** (my recommendation: brick stays plain; the user's verdict pending). Plain tiling shows the repeat too (dark brick patches and darker upright bands every 1.4 m). Hex-tiled with shifts only makes the mortar lines go wavy and step at the tile borders (2× crop). As reasoned above, a regular grid does not survive the blend.
+- **Boards: hex-tiling breaks them up** (my recommendation: boards stay plain; the user's verdict pending). Plain boards run straight, with their 1.8 m repeat of knots and plank ends visible from above; hex-tiled, they break into short jagged pieces that no longer read as boards, plainest from 0.9 m.
+- **Mean drift: none that matters.** On screen, the asphalt's mean moved -0.4 to -0.6 of 255, the brick and the deck within 0.3; the asphalt's spread went from 6.5 to 6.3. Bounced light's stored means stay true.
+- **Cost: not measured; no slowdown seen.** Whole frames (render, then the queue done; median of 80) took 5.0-5.8 ms whatever was on screen, hex-tiled or plain, so that figure is the method's floor, not the GPU time. Switching the asphalt's nodes off and on in one session moved nothing beyond it. A real figure needs GPU timestamps, and the research's worst case (dpr 1.75, an edit refresh with Bounced light) was not run, so Q7's fallback (colour and normal only) stays open.
+- **Normals with turns:** no per-tile lighting jumps seen at these poses under the 21° sun. Not a dedicated test (check 3 below stands).
+- **Found: the shadow pass reads colorNode.** three builds a shadow's alpha from `material.colorNode.a` on its own shadow material (`Renderer._getShadowNodes`), where references to the material's maps and colour do not exist. The first try threw inside the render loop and left the canvas blank, with no WebGPU validation error. The spike gives the shadow pass plain white (`unlessShadow`); the build needs the same guard.
+- **Not done in the spike:** WebGL (the GLSL twin) and parity; the category rule; other stochastic catalog textures (concrete, plaster, grass, gravel); the macro layer.
+
+## Build results (v47, 2026-12-21)
+
+- **Erratum: the spike's lattice was sheared** (and the first build inherited it). Its skew was the transpose of what the centre computation undoes, so tiles were not regular hexagons (neighbour spacing 0.25-0.32 instead of 0.289) and each turned about a point up to 30 texture copies away. The build's reviewer found it; fixed in v47 (SPEC v47 "As built"). The spike's conclusions (the asphalt's grid goes, brick and boards break) do not depend on the shape of the tiles.
+- **Parity (check 2): done.** Band-passed pictures from the two renderers correlate at r 0.87-0.93; a picture moved a few pixels gives 0.05 or less.
+- **Cost (check 5): WebGL measured, WebGPU not.** RTX 3060, 2100x1400 (1200x800 at dpr 1.75, 2.9 MP), asphalt filling the frame: hex tiling 0.98 ms per full-screen pass, plain with the variation 0.44, three's plain 0.28, so hex adds about 0.54 ms, inside the estimate above; at the 6.4 MP worst case that scales to about 1.2 ms. With GLSL arrays hex added about 1.5 ms; the shipped shader has none. WebGPU's per-pass timestamps were too noisy to read (2.7-7.9 ms for the same work).
+- **The category rule (check 6):** 274 of 885 ids start on. A sheet of six borderline ids found two the rule gets wrong (`concrete_wall_001`, whose board lines the tags do not mention; `plaster_stone_wall_01`, caught by the `stone_wall` id pattern though it is plaster with a few stones). Suggested for the hand lists, pending the user.
+- **Mean drift (check 4):** the variation's noise averages 1 within 0.005 (its JS twin in `hexGL.test.ts`), and the deck's mean colour on the two renderers agrees within 0.001 in linear colour.
+
+## Checks before building (the spike did 1 and 4; 3 looked at; 5 not resolved)
 
 1. A spike on the v45 street patch (`proto-houses/street-tex.html`, untracked in this checkout, not on any branch): `asphalt_04` hex-tiled against plain, pictures at the poses the user judged, and whether the 3 m cracks still read as a repeat. Include one brick and one board texture with rotation off, to settle the structured-texture exclusion with pictures rather than reasoning.
 2. Parity: WebGL and WebGPU pictures of the same hex-tiled surface match within a few levels (same hash, same tiles).

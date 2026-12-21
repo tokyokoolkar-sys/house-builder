@@ -11,7 +11,7 @@ import { useHouse } from '../../core/store'
 import type { StreetContext } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { setLotSize, stepLotSide } from './lotEdit'
-import { pressStreet, setStreetStyle, setWind, shuffleStreet, STREET_SIDE_LABELS, STREET_STYLE_LABELS, WIND_BEARINGS } from './streetEdit'
+import { pressStreet, setStreetHex, setStreetStyle, setWind, shuffleStreet, STREET_SIDE_LABELS, STREET_STYLE_LABELS, WIND_BEARINGS } from './streetEdit'
 import { armFence, armGround, armPlant, FENCE_PICKS, GROUND_PICKS, PLANT_PICKS } from './quickPicks'
 
 const metres = (value: number) => String(Number(value.toFixed(2)))
@@ -127,6 +127,15 @@ export function StreetRows({ context }: { context: StreetContext | undefined }) 
                 {label}
               </OptionButton>
             ))}
+          </OptionGroup>
+          {/* v47 (SPEC v47 rule 14): the asphalt and the plain concrete hex-tiled; the sidewalk never */}
+          <OptionGroup label="Hex tiling">
+            <OptionButton selected={context.hex === false} onClick={() => setStreetHex(false)}>
+              Off
+            </OptionButton>
+            <OptionButton selected={context.hex !== false} onClick={() => setStreetHex(true)}>
+              On
+            </OptionButton>
           </OptionGroup>
           <OptionGroup label="Neighbours">
             <OptionButton selected={clay === 'off'} onClick={() => setClay('off')}>

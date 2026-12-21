@@ -9,7 +9,9 @@ import { rendererChoice } from '../../scene/renderer'
 import { catalogEntry, type CatalogEntry } from '../catalog/catalogList'
 import { catalogDrawn, catalogFailed, catalogMaps, catalogReady, catalogStandIns, onCatalogChange, onCatalogRelease, watchCatalog, type CatalogMaps } from '../catalog/catalogMaps'
 import { textureRepeat } from '../catalog/catalogRules'
-import { CATALOG_SHOWN, catalogNodes, NODE_SLOTS, UV_KEYS } from '../catalog/nodeSlots'
+import { CATALOG_SHOWN, catalogNodes, copyNodeSlots, HEX_MARK, initNodeSlots, NODE_SLOTS, UV_KEYS } from '../catalog/nodeSlots'
+import { HEX_TURN, hexBeforeCompile, SURFACE_UNIT, variedBeforeCompile } from '../textures/hexGL'
+import { hexDefault, hexTiled } from '../textures/hexRules'
 import { newSurface } from './newLook'
 import { finishNormalMap } from './normalMaps'
 import { patternFor } from './patterns'
@@ -166,8 +168,29 @@ function paintKind(variant: Variant, isNew: boolean): void {
   }
 }
 
+/**
+ * v47: runs a repaint and, on WebGL, lets go of what three holds for the material when its hook ends up changed. three
+ * keeps a material's uniforms from the last program it compiled for it, so one going back to a program it compiled
+ * before (New, Classic, New) would come back without the hook's uniforms and draw with another material's turn and
+ * unit (the shared program keeps the last values sent). A repaint that passes through the kind and back changes
+ * nothing, so it keeps its programs.
+ */
+function keepingUniforms(material: MeshStandardMaterial, repaint: () => void): void {
+  const hook = (m: MeshStandardMaterial) => (Object.hasOwn(m, 'onBeforeCompile') ? m.onBeforeCompile : null)
+  const before = hook(material)
+  repaint()
+  if (hook(material) !== before && !webgpu()) material.dispose()
+}
+
+/** paintCatalog for a change from outside a repaint: an arrival, the list, what the house draws. */
+const repaintCatalog = (variant: Variant) => keepingUniforms(variant.material, () => paintCatalog(variant))
+
 /** Sets a material to New's values, or back to the Classic values it was made with, exactly. */
 function paintLook(variant: Variant, isNew: boolean): void {
+  keepingUniforms(variant.material, () => paintLookNow(variant, isNew))
+}
+
+function paintLookNow(variant: Variant, isNew: boolean): void {
   const { material } = variant
   if (variant.photo?.shown) {
     // The drawn map and colour first; New puts the photo back below if it still should be there.
@@ -200,9 +223,42 @@ function showKind(variant: Variant): void {
   material.roughness = classic.roughness
   material.metalness = classic.metalness
   if (webgpu()) for (const slot of NODE_SLOTS) slotsOf(material)[slot] = null
+  showTiling(material, null, 1)
   delete material.userData[CATALOG_SHOWN]
   catalog.shown = 'kind'
 }
+
+/** v47: how a drawn texture is tiled: hex or plain, and whether hex tiles turn */
+interface Tiling {
+  hex: boolean
+  turns: boolean
+}
+
+/**
+ * v47 (SPEC v47 rules 7-9, 15): a catalog material's texture hex-tiled or plain, both with the slow variation, or (null)
+ * its kind, three's own shader. WebGL: one hook each (one function for all, so they share a program). WebGPU: the
+ * hex-tiled colour, roughness and normal nodes and the mark; plain, the varied colour node (the normal stays what
+ * showStandIns put there); the kind, none. The turn and the unit are read live from userData by both renderers.
+ */
+function showTiling(material: MeshStandardMaterial, tiling: Tiling | null, unit: number): void {
+  material.userData[HEX_TURN] = tiling?.turns === false ? 0 : 1
+  material.userData[SURFACE_UNIT] = unit
+  if (webgpu()) {
+    const slots = slotsOf(material)
+    const nodes = tiling ? catalogNodes() : null
+    const hex = tiling?.hex ? nodes?.hex : undefined
+    slots.colorNode = hex?.colorNode ?? nodes?.varied ?? null
+    slots.roughnessNode = hex?.roughnessNode ?? null
+    if (hex) slots.normalNode = hex.normalNode
+    ;(material as unknown as Record<string, unknown>)[HEX_MARK] = hex ? 1 : 0
+    return
+  }
+  if (tiling) material.onBeforeCompile = tiling.hex ? hexBeforeCompile : variedBeforeCompile
+  else Reflect.deleteProperty(material, 'onBeforeCompile')
+}
+
+/** v47 (SPEC v47 rules 1, 3): whether a catalog texture draws hex-tiled, and whether its tiles turn. */
+const tilingOf = (texture: CatalogTexture, entry: CatalogEntry): Tiling => ({ hex: hexTiled(texture, entry), turns: hexDefault(entry).turns })
 
 /** The texture's shape with the stand-ins in its slots, flat in the texture's mean colour (linear). */
 function showStandIns(variant: Variant, entry: CatalogEntry): void {
@@ -226,6 +282,7 @@ function showStandIns(variant: Variant, entry: CatalogEntry): void {
     slots.contextNode = nodes.contextNode
     slots.normalNode = nodes.normalNode
   }
+  showTiling(material, tilingOf(catalog.texture, entry), unit)
   catalog.shown = 'standIns'
 }
 
@@ -301,7 +358,7 @@ function watchCatalogPaint(): void {
   watchingCatalog = true
   watchCatalog()
   onCatalogChange(() => {
-    for (const variant of variants.values()) if (variant.catalog) paintCatalog(variant)
+    for (const variant of variants.values()) if (variant.catalog) repaintCatalog(variant)
   })
   onCatalogRelease((id) => {
     for (const variant of variants.values()) {
@@ -319,9 +376,9 @@ function watchCatalogPaint(): void {
 export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, look: Look = {}): MeshStandardMaterial {
   const { unit = 1, glow, tint, opacity = 1, doubleSided = false, plain = false, surface } = look
   const color = resolveColor(finish.color)
-  // v40: a texture adds to the key; a finish with none keeps the key it had.
+  // v40: a texture adds to the key; a finish with none keeps the key it had. v47: and its hex tiling as stored.
   const texture = finish.texture
-  const textured = texture ? `:${texture.id}@${texture.scale}@${texture.turn}` : ''
+  const textured = texture ? `:${texture.id}@${texture.scale}@${texture.turn}@${texture.hex ?? ''}` : ''
   const key = [family, finish.kind, color, unit, glow ?? '', tint ?? '', opacity, doubleSided, plain, surface ?? ''].join(':') + textured
   let material = cache.get(key)
   if (!material) {
@@ -345,7 +402,8 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
     })
     // v40: the node slots as own properties now, on every finish material, before anything else is added: their place is
     // part of the shader's key (nodeSlots.ts), so a textured finish drawing its kind keys as the same finish untextured.
-    if (webgpu()) for (const slot of NODE_SLOTS) slotsOf(material)[slot] = null
+    // v47: and the hex mark.
+    if (webgpu()) initNodeSlots(material)
     // The pattern was stored darker by its headroom (sRGB); raise the colour by as much (linear).
     const headroom = material.map ? patternFor(family, finish.kind)?.headroom : undefined
     if (headroom) material.color.multiplyScalar(headroom ** SRGB_GAMMA)
@@ -362,7 +420,7 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
       classic: { roughness, metalness, normalScale: material.normalScale.clone() },
     }
     if (catalog) {
-      variant.catalog = { texture: { ...texture }, drawnMap: material.map, drawnColor: material.color.clone(), shown: 'kind', maps: null, own: [], arrived: () => paintCatalog(variant) }
+      variant.catalog = { texture: { ...texture }, drawnMap: material.map, drawnColor: material.color.clone(), shown: 'kind', maps: null, own: [], arrived: () => repaintCatalog(variant) }
     } else if (material.map && tint === undefined && photoKind(family, finish.kind)) {
       // finishColor: the colour as the user chose it (linear), before the pattern's headroom raised it.
       variant.photo = { drawnMap: material.map, drawnColor: material.color.clone(), finishColor: new Color(color), shown: false, arrived: () => paintPhoto(variant) }
@@ -399,11 +457,17 @@ export function catalogShapeCopy(material: Material): MeshStandardMaterial | nul
   const standIns = catalogStandIns()
   const copy = variant.material.clone()
   if (nodes && webgpu()) {
+    // the slots and the mark first, in their order (clone() leaves them out), then their values
+    copyNodeSlots(variant.material, copy)
     const slots = slotsOf(copy)
     slots.contextNode = nodes.contextNode
     slots.normalNode = nodes.normalNode
     Object.assign(copy.userData, { [UV_KEYS.sx]: 1, [UV_KEYS.sy]: 1, [UV_KEYS.cos]: 1, [UV_KEYS.sin]: 0 })
   }
+  // v47: tiled as its texture would draw (a part without one yet, as a plain texture: the pick's gate compiles a
+  // hex-tiled one)
+  const entry = variant.catalog ? catalogEntry(variant.catalog.texture.id) : null
+  showTiling(copy, variant.catalog && entry ? tilingOf(variant.catalog.texture, entry) : { hex: false, turns: true }, variant.unit)
   copy.map = standIns.colour
   copy.normalMap = standIns.normal
   copy.roughnessMap = standIns.rough
