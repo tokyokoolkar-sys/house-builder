@@ -73,11 +73,21 @@ export function roundFloor<R extends readonly Vec2[]>(
   outline: R,
   besides: readonly (readonly Vec2[])[] = [],
 ): R | Vec2[] {
+  return roundFloorDetail(doc, floor, outline, besides).ring
+}
+
+/** v48 (SPEC v48 rule 12): roundFloor, and each corner it rounded with its arc, for a follower to store as curved edges. */
+export function roundFloorDetail<R extends readonly Vec2[]>(
+  doc: HouseDoc,
+  floor: Pick<FloorShape, 'levelId'> & { height?: number } & Blend,
+  outline: R,
+  besides: readonly (readonly Vec2[])[] = [],
+): { ring: R | Vec2[]; arcs: RoundedArc[] } {
   const radius = roundnessOf(floor)
-  if (!(radius > 0) || outline.length < 3) return outline
+  if (!(radius > 0) || outline.length < 3) return { ring: outline, arcs: [] }
   const own = near([...joinedFootprints(wallsOnLevel(doc, floor.levelId)), ...besides], outline, ON_WALL)
   const below = (floor.height ?? 0) > 0 ? [] : near(joinedFootprints(restingWalls(doc, floor.levelId)), outline, 0)
-  return roundCorners(outline, radius, { square: own.length ? (p) => own.some((ring) => offRing(p, ring) <= ON_WALL) : undefined, inside: below })
+  return roundCornersDetail(outline, radius, { square: own.length ? (p) => own.some((ring) => offRing(p, ring) <= ON_WALL) : undefined, inside: below })
 }
 
 /** A flat roof that rounds its corners: stored flat (rule 7), Smooth blend on and Roundness above 0. */
