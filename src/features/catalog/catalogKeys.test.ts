@@ -76,11 +76,16 @@ async function page() {
     import('../../core/store'),
     import('../../scene/gi/ddgiSystem'),
   ])
-  slots.setCatalogNodes({ contextNode: { context: true }, normalNode: { normal: true } })
+  slots.setCatalogNodes({
+    contextNode: { context: true },
+    normalNode: { normal: true },
+    hex: { colorNode: { hexColour: true }, roughnessNode: { hexRoughness: true }, normalNode: { hexNormal: true } },
+    streetHex: () => ({ colorNode: {}, normalNode: {} }),
+  })
   ui.useUI.setState({ cameraMode: 'orbit' })
   look.useLookStore.setState({ look: 'new' })
   await list.loadCatalog()
-  return { ...materials, maps, store, probeMarkedCopy: ddgi.probeMarkedCopy }
+  return { ...materials, maps, store, look, probeMarkedCopy: ddgi.probeMarkedCopy }
 }
 
 const settle = async () => {
@@ -184,5 +189,64 @@ describe('catalog shader keys on WebGPU (SPEC v40 rule 7)', () => {
     await settle()
     for (const [copy, real, label] of pairs) expect(shaderKey(real), label).toBe(shaderKey(copy))
     expect(pairs.length).toBeGreaterThan(150)
+  })
+})
+
+describe('v47: hex-tiled shader keys on WebGPU (SPEC v47 rule 9)', () => {
+  const HEX: Finish<string> = { ...PLASTER, color: '#9a9a9a', texture: { id: 'cracked_concrete', scale: 1, turn: 0 } }
+  const SHIFTING: Finish<string> = { ...PLASTER, color: '#9a9a9b', texture: { id: 'brushed_concrete', scale: 1, turn: 0 } }
+  const HEX_OFF: Finish<string> = { ...HEX, texture: { ...HEX.texture!, hex: false } }
+  const slots = (material: MeshStandardMaterial) => material as unknown as Record<string, unknown>
+
+  it('a hex-tiled material holds the hex nodes and its mark, and keys apart from a plain textured one', async () => {
+    const { surfaceMaterial, store } = await page()
+    houseWith(store, HEX)
+    const hex = surfaceMaterial('wall', HEX)
+    const plain = surfaceMaterial('wall', TEXTURED)
+    await settle()
+    expect(slots(hex).colorNode).toEqual({ hexColour: true })
+    expect(slots(hex).roughnessNode).toEqual({ hexRoughness: true })
+    expect(slots(hex).normalNode).toEqual({ hexNormal: true })
+    expect(slots(hex).catalogHexTiled).toBe(1)
+    expect(slots(plain).catalogHexTiled).toBe(0)
+    expect(slots(plain).colorNode).toBeNull()
+    expect(shaderKey(hex)).not.toBe(shaderKey(plain))
+  })
+
+  it('a turning and a shifting texture share one shader and differ in their turn', async () => {
+    const { surfaceMaterial, store } = await page()
+    houseWith(store, { ...PLASTER, layers: [HEX, SHIFTING] } as never)
+    const a = surfaceMaterial('wall', HEX)
+    const b = surfaceMaterial('wall', SHIFTING)
+    await settle()
+    expect(shaderKey(a)).toBe(shaderKey(b))
+    expect([a.userData.hexTurn, b.userData.hexTurn]).toEqual([1, 0])
+  })
+
+  it('the switch off keys and draws as a plain textured material', async () => {
+    const { surfaceMaterial, store } = await page()
+    houseWith(store, { ...PLASTER, layers: [HEX_OFF, TEXTURED] } as never)
+    const off = surfaceMaterial('wall', HEX_OFF)
+    const plain = surfaceMaterial('wall', TEXTURED)
+    await settle()
+    expect(slots(off).colorNode).toBeNull()
+    expect(slots(off).normalNode).toEqual({ normal: true })
+    expect(shaderKey(off)).toBe(shaderKey(plain))
+  })
+
+  it('drawing its kind, it keys as the finish untextured; its copy compiled ahead keys as it then draws, marked or not', async () => {
+    const { surfaceMaterial, catalogShapeCopy, probeMarkedCopy, look, store } = await page()
+    houseWith(store, HEX)
+    look.useLookStore.setState({ look: 'classic' })
+    const real = surfaceMaterial('wall', HEX) as MeshStandardMaterial & Record<string, unknown>
+    await settle()
+    expect(shaderKey(real)).toBe(shaderKey(surfaceMaterial('wall', PLASTER)))
+    const copy = catalogShapeCopy(real)!
+    const marked = probeMarkedCopy(copy, 'volume')
+    look.useLookStore.setState({ look: 'new' })
+    await settle()
+    expect(real.catalogHexTiled).toBe(1)
+    expect(shaderKey(real)).toBe(shaderKey(copy))
+    expect(shaderKey(probeMarkedCopy(real, 'volume'))).toBe(shaderKey(marked))
   })
 })

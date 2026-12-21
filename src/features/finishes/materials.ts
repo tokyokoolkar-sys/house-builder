@@ -9,7 +9,7 @@ import { rendererChoice } from '../../scene/renderer'
 import { catalogEntry, type CatalogEntry } from '../catalog/catalogList'
 import { catalogDrawn, catalogFailed, catalogMaps, catalogReady, catalogStandIns, onCatalogChange, onCatalogRelease, watchCatalog, type CatalogMaps } from '../catalog/catalogMaps'
 import { textureRepeat } from '../catalog/catalogRules'
-import { CATALOG_SHOWN, catalogNodes, NODE_SLOTS, UV_KEYS } from '../catalog/nodeSlots'
+import { CATALOG_SHOWN, catalogNodes, copyNodeSlots, HEX_MARK, initNodeSlots, NODE_SLOTS, UV_KEYS } from '../catalog/nodeSlots'
 import { HEX_TURN, hexBeforeCompile } from '../textures/hexGL'
 import { hexDefault, hexTiled } from '../textures/hexRules'
 import { newSurface } from './newLook'
@@ -209,11 +209,21 @@ function showKind(variant: Variant): void {
 
 /**
  * v47 (SPEC v47 rules 7-9): a catalog material hex-tiled or plain, and how far its tiles turn. WebGL: the hook (one
- * function for all, so they share a program) or three's own. The turn is read live from userData by both renderers.
+ * function for all, so they share a program) or three's own. WebGPU: the hex-tiled colour, roughness and normal nodes
+ * and the mark, or no colour and roughness node (the normal stays what showStandIns or showKind put there). The turn is
+ * read live from userData by both renderers.
  */
 function showHex(material: MeshStandardMaterial, on: boolean, turns: boolean): void {
   material.userData[HEX_TURN] = turns ? 1 : 0
-  if (webgpu()) return
+  if (webgpu()) {
+    const slots = slotsOf(material)
+    const hex = on ? catalogNodes()?.hex : undefined
+    slots.colorNode = hex?.colorNode ?? null
+    slots.roughnessNode = hex?.roughnessNode ?? null
+    if (hex) slots.normalNode = hex.normalNode
+    ;(material as unknown as Record<string, unknown>)[HEX_MARK] = hex ? 1 : 0
+    return
+  }
   if (on) material.onBeforeCompile = hexBeforeCompile
   else Reflect.deleteProperty(material, 'onBeforeCompile')
 }
@@ -364,7 +374,8 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
     })
     // v40: the node slots as own properties now, on every finish material, before anything else is added: their place is
     // part of the shader's key (nodeSlots.ts), so a textured finish drawing its kind keys as the same finish untextured.
-    if (webgpu()) for (const slot of NODE_SLOTS) slotsOf(material)[slot] = null
+    // v47: and the hex mark.
+    if (webgpu()) initNodeSlots(material)
     // The pattern was stored darker by its headroom (sRGB); raise the colour by as much (linear).
     const headroom = material.map ? patternFor(family, finish.kind)?.headroom : undefined
     if (headroom) material.color.multiplyScalar(headroom ** SRGB_GAMMA)
@@ -417,17 +428,19 @@ export function catalogShapeCopy(material: Material): MeshStandardMaterial | nul
   if (webgpu() && !nodes) return null
   const standIns = catalogStandIns()
   const copy = variant.material.clone()
-  // v47: hex-tiled as its texture would draw (a part without one yet, as a plain texture: the pick's gate compiles a
-  // hex-tiled one)
-  const entry = variant.catalog ? catalogEntry(variant.catalog.texture.id) : null
-  const hex = variant.catalog && entry ? hexOf(variant.catalog.texture, entry) : { on: false, turns: true }
-  showHex(copy, hex.on, hex.turns)
   if (nodes && webgpu()) {
+    // the slots and the mark first, in their order (clone() leaves them out), then their values
+    copyNodeSlots(variant.material, copy)
     const slots = slotsOf(copy)
     slots.contextNode = nodes.contextNode
     slots.normalNode = nodes.normalNode
     Object.assign(copy.userData, { [UV_KEYS.sx]: 1, [UV_KEYS.sy]: 1, [UV_KEYS.cos]: 1, [UV_KEYS.sin]: 0 })
   }
+  // v47: hex-tiled as its texture would draw (a part without one yet, as a plain texture: the pick's gate compiles a
+  // hex-tiled one)
+  const entry = variant.catalog ? catalogEntry(variant.catalog.texture.id) : null
+  const hex = variant.catalog && entry ? hexOf(variant.catalog.texture, entry) : { on: false, turns: true }
+  showHex(copy, hex.on, hex.turns)
   copy.map = standIns.colour
   copy.normalMap = standIns.normal
   copy.roughnessMap = standIns.rough

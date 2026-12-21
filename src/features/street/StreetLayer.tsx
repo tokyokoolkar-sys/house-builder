@@ -21,7 +21,8 @@ import { houseGeometry } from './houses/houseGeometry'
 import { flatShadowGeometry, flatShadows, shadowOpacity } from './groundShadows'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
 import { streetParts, treeGeometry } from './streetParts'
-import { requestStreetTextures, streetMapColour, useStreetTextures } from './streetTextures'
+import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
+import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
 import { HEX_TURN, hexBeforeCompile } from '../textures/hexGL'
 import { rendererChoice } from '../../scene/renderer'
 
@@ -67,12 +68,20 @@ function Ground({ lot, extent, surfaces }: { lot: Lot; extent: StreetModel['exte
 
 /**
  * v47 (SPEC v47 rule 7): the asphalt and the plain concrete hex-tiled, each tile turning (the sidewalk's scored joints
- * never). WebGL: the hook, whose maps all read the street's 1 / tile transform.
+ * never). WebGL: the hook, whose maps all read the street's 1 / tile transform. WebGPU: the hex-tiled colour and normal
+ * nodes on the material's own maps, its slots first in their order (as a finish's), so Bounced light's compile-ahead
+ * copy keys as it does (nodeSlots.ts).
  */
-function hexTiled(material: MeshStandardMaterial): MeshStandardMaterial {
-  if (rendererChoice() === 'webgpu') return material
-  material.onBeforeCompile = hexBeforeCompile
+function hexTiled(material: MeshStandardMaterial, kind: StreetMapKind): MeshStandardMaterial {
   material.userData[HEX_TURN] = 1
+  if (rendererChoice() !== 'webgpu') {
+    material.onBeforeCompile = hexBeforeCompile
+    return material
+  }
+  const nodes = catalogNodes()
+  if (!nodes || !material.map || !material.normalMap) return material
+  initNodeSlots(material)
+  Object.assign(material, nodes.streetHex(material.map, material.normalMap, STREET_MAPS[kind].tile), { [HEX_MARK]: 1 })
   return material
 }
 
@@ -94,11 +103,11 @@ function useSurfaceMaterials(isNew: boolean, hex: boolean) {
       const concrete = (lifted: boolean) => {
         const material = new MeshStandardMaterial({ vertexColors: true, map: photo.concrete.map, normalMap: photo.concrete.normal, roughness: 0.9, ...(lifted ? LIFTED : {}) })
         material.color.copy(streetMapColour('concrete', '#ffffff'))
-        return hex ? hexTiled(material) : material
+        return hex ? hexTiled(material, 'concrete') : material
       }
       const carriage = new MeshStandardMaterial({ map: photo.asphalt.map, normalMap: photo.asphalt.normal, color: streetMapColour('asphalt', NEW.carriage), roughness: 0.95 })
       return {
-        carriage: hex ? hexTiled(carriage) : carriage,
+        carriage: hex ? hexTiled(carriage, 'asphalt') : carriage,
         sidewalk: new MeshStandardMaterial({ map: photo.sidewalk.map, normalMap: photo.sidewalk.normal, color: streetMapColour('sidewalk', NEW.sidewalk), roughness: 0.92 }),
         kerb: concrete(false),
         driveway: concrete(true),
