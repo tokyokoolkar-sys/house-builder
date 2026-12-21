@@ -39,6 +39,12 @@ const WEDGE_SOLID = { depth: WEDGE_THICKNESS, bevelEnabled: false }
 const WEDGE_RIM = { depth: WEDGE_THICKNESS, bevelEnabled: true, bevelSize: RIM, bevelThickness: RIM, bevelSegments: 1 }
 /** the invisible box that takes the pointer: wider than the drawing (1.4 heads across), so a thin arrow is easy to grab */
 const HIT_WIDTH = 0.8
+/**
+ * v49 (round 3 Q5): the ball, a roof slope's pitch handle, in the same units: centred on `at` (it sits on the slope, not
+ * out from it), as wide as an arrow's head, and grabbed by a box a little larger.
+ */
+const BALL_RADIUS = 0.28
+const BALL_HIT = 0.8
 /** at most this many steps are tried between the last value allowed and a refused one */
 const MAX_WALK = 400
 
@@ -72,8 +78,8 @@ function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection
 export interface ArrowHandleProps {
   /** names the arrow among the object's, e.g. "height" or "side:2"; the hit mesh is named `arrow:${name}` */
   name: string
-  /** what it looks like: the arrow, or a wedge (a prism with a triangular end) for an overhang. Both drag alike */
-  shape?: 'arrow' | 'wedge'
+  /** what it looks like: the arrow, a wedge (a prism with a triangular end) for an overhang, or a ball centred on `at`. All drag alike */
+  shape?: 'arrow' | 'wedge' | 'ball'
   /** where the arrow's tail sits, in world metres */
   at: Point3
   /** the way it points (any length; made unit here). Dragging this way makes the value larger */
@@ -229,7 +235,19 @@ export function ArrowHandle(props: ArrowHandleProps) {
     <group ref={group} position={[at.x, at.y, at.z]} quaternion={turn} renderOrder={10}>
       {/* The gap, in the handle's own units, so that the frame loop's scale keeps it gapPx on screen; a group sets its parts' draw order, so this one keeps the handle's. */}
       <group position-y={gapPx / ARROW_PX} renderOrder={10}>
-        {shape === 'wedge' ? (
+        {shape === 'ball' ? (
+          <>
+            {/* The rim first, as the arrow's is: a larger dark ball behind, so a white ball reads on pale plaster. */}
+            <mesh renderOrder={10} raycast={() => null}>
+              <sphereGeometry args={[BALL_RADIUS + RIM, 20, 14]} />
+              <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+            </mesh>
+            <mesh renderOrder={11} raycast={() => null}>
+              <sphereGeometry args={[BALL_RADIUS, 20, 14]} />
+              <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
+            </mesh>
+          </>
+        ) : shape === 'wedge' ? (
           <>
             {/* The rim first, as the arrow's is: a larger dark prism, so a white wedge reads on pale plaster. */}
             <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={10} raycast={() => null}>
@@ -264,7 +282,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
         )}
         <mesh
           name={`arrow:${name}`}
-          position-y={reach / 2}
+          position-y={shape === 'ball' ? 0 : reach / 2}
           raycast={raycastFirst}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -279,7 +297,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
           onClick={(event) => event.stopPropagation()}
           userData={{ label }}
         >
-          <boxGeometry args={[HIT_WIDTH, reach, HIT_WIDTH]} />
+          <boxGeometry args={shape === 'ball' ? [BALL_HIT, BALL_HIT, BALL_HIT] : [HIT_WIDTH, reach, HIT_WIDTH]} />
           <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
         </mesh>
         {held !== null ? (

@@ -71,6 +71,10 @@ export const toggleLocked = (): void => toggleFlag('locked')
 export const useIsUnhandled = (kind: VisKind, thing: Flagged | undefined): boolean =>
   useView((view) => thing !== undefined && (isHidden(view, kind, thing) || isLocked(view, kind, thing) || isFollowing(thing)))
 
+/** Hidden or locked, whatever it follows: v49's linked roofs keep the handles that leave their outline alone. */
+export const useIsShut = (kind: VisKind, thing: Flagged | undefined): boolean =>
+  useView((view) => thing !== undefined && (isHidden(view, kind, thing) || isLocked(view, kind, thing)))
+
 /** v48 (SPEC v48 rule 6): a linked follower's part, whose shape and place are its source's: no handles, arrows or drag. */
 export const isFollowing = (thing: object): boolean => 'follower' in thing && thing.follower !== undefined
 
