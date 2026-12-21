@@ -1,7 +1,7 @@
 // v48 (SPEC v48 rules 18, 19): where a floor's (or a roof's) followers stand: its free edges, those no wall runs along,
 // joined where they meet into lines that keep their curves; an outline free all round is one loop.
 import { distance } from '../../core/geometry'
-import type { Wall } from '../../core/types'
+import type { Vec2, Wall } from '../../core/types'
 import { edgeOf } from '../roofs/outline'
 import { curveRuns, type Run } from '../voids/railing'
 import { arcLength, pointAt, subBulge } from '../walls/arc'
@@ -16,6 +16,8 @@ export interface FreeLine {
 
 /** nearer than this two run ends are one point */
 const JOINED = 1e-6
+/** a cut of a line shorter than this (m) is none */
+const CUT = 1e-9
 
 /** The outline's free lines: its runs no wall runs along, chained where one ends as the next begins, curves kept. */
 export function freeLines(outline: Outline, walls: readonly Wall[]): FreeLine[] {
@@ -48,31 +50,33 @@ export function freeLines(outline: Outline, walls: readonly Wall[]): FreeLine[] 
 const edgeAt = (line: Outline, i: number) => ({ a: line.nodes[i], b: line.nodes[i + 1], bulge: line.bulges[i] ?? 0 })
 
 /**
- * The open line with `by` metres taken off each end, along its first and last edges (a curve along its arc); left as it
- * is at an end whose edge is no longer than that. A post at a free line's end then stands clear of the wall it meets.
+ * The open line with `by` metres taken off each end, measured along it (a curve along its arc), so a post at a free
+ * line's end stands clear of the wall it meets; a line just twice that long keeps its middle point. Null when it is
+ * shorter: no post fits between the walls at its ends.
  */
-export function shortened(line: Outline, by: number): Outline {
-  const nodes = line.nodes.map((p) => ({ ...p }))
-  const bulges = [...line.bulges]
-  const last = nodes.length - 2
-  const firstLength = arcLength(edgeAt(line, 0))
-  const lastLength = arcLength(edgeAt(line, last))
-  // One edge: both cuts on it, when it has the length for both.
-  const single = last === 0
-  if (single ? firstLength > 2 * by : firstLength > by) {
-    const edge = edgeAt(line, 0)
-    const to = single ? firstLength - by : firstLength
-    nodes[0] = pointAt(edge, by)
-    if (single) nodes[1] = pointAt(edge, to)
-    bulges[0] = edge.bulge === 0 ? 0 : subBulge(edge, by, to)
-    if (single) return { nodes, bulges }
-  }
-  if (!single && lastLength > by) {
-    const edge = edgeAt(line, last)
-    nodes[last + 1] = pointAt(edge, lastLength - by)
-    bulges[last] = edge.bulge === 0 ? 0 : subBulge(edge, 0, lastLength - by)
-  }
-  return { nodes, bulges }
+export function shortened(line: Outline, by: number): Outline | null {
+  const edges = line.nodes.slice(0, -1).map((_, i) => edgeAt(line, i))
+  const lengths = edges.map(arcLength)
+  const total = lengths.reduce((sum, length) => sum + length, 0)
+  const [from, to] = [by, total - by]
+  if (to < from - CUT) return null
+  const nodes: Vec2[] = []
+  const bulges: number[] = []
+  let start = 0
+  edges.forEach((edge, i) => {
+    const end = start + lengths[i]
+    const [a, b] = [Math.max(from, start) - start, Math.min(to, end) - start]
+    // A line just long enough is its middle point, as a line of no length.
+    const point = to - from <= CUT && from >= start - CUT && from <= end + CUT
+    if (b - a > CUT || (point && nodes.length === 0)) {
+      const at = (d: number) => (d <= CUT ? { ...edge.a } : d >= lengths[i] - CUT ? { ...edge.b } : pointAt(edge, d))
+      if (nodes.length === 0) nodes.push(at(a))
+      nodes.push(at(Math.max(a, b)))
+      bulges.push(edge.bulge === 0 || b - a <= CUT ? 0 : subBulge(edge, a, b))
+    }
+    start = end
+  })
+  return nodes.length ? { nodes, bulges } : null
 }
 
 /** The point list of a loop closed back onto its start, as a screen along it is drawn. */

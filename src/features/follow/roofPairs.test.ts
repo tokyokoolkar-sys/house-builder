@@ -1,5 +1,6 @@
 // v48 phase D (SPEC v48 rules 18, 19, round 3 Q3): the roof pairs, Roof → Columns and Roof → Facade.
 import { describe, expect, it } from 'vitest'
+import { COLUMN_HEIGHT_MAX } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { moveGroup } from '../../core/groupActions'
 import '../../core/pick'
@@ -63,7 +64,8 @@ describe('Roof → Columns (round 3 Q3)', () => {
     expect(made.length).toBeGreaterThan(3)
     // East and west of the walls, none over the eaves' walls.
     expect(made.every((c) => c.at.x < 0 || c.at.x > 4)).toBe(true)
-    for (const c of made) expect(c.height).toBeCloseTo(roofSurfaceAt(doc, doc.roofs.r, c.at)!.under, 6)
+    // Each up to the underside, its top at the lowest of it over the post (the final review's case below).
+    for (const c of made) expect(c.height).toBeLessThanOrEqual(roofSurfaceAt(doc, doc.roofs.r, c.at)!.under + 1e-9)
     // Higher under the ridge than at the eaves.
     const heights = made.map((c) => c.height)
     expect(Math.max(...heights)).toBeGreaterThan(Math.min(...heights) + 0.5)
@@ -219,3 +221,70 @@ describe('under a pitched roof with no walls', () => {
     }
   })
 })
+
+describe('the final review\'s cases', () => {
+  /** A flat roof `id` over the given points, the Roof tool's defaults, `overhang` all round. */
+  const flat = (id: string, nodes: Vec2[], overhang: number, patch: Partial<RoofShape> = {}): RoofShape => {
+    const roof = { ...(seedPart('roof', id, '', 'ground') as RoofShape), nodes, bulges: nodes.map(() => 0), overhangs: nodes.map(() => overhang), ...patch }
+    delete roof.follower
+    return roof
+  }
+  const settled = (doc: HouseDoc): HouseDoc => {
+    const draft = structuredClone(doc)
+    settleFollowers(null, draft)
+    return draft
+  }
+  const all = (doc: HouseDoc) => Object.values(doc.columns)
+  const under = (doc: HouseDoc, p: Vec2) => Object.values(doc.roofs).some((roof) => roofSurfaceAt(doc, roof, p) !== null)
+
+  it('settles two roofs side by side, each with posts by the other\'s edge: no roof reads posts that follow a roof', () => {
+    for (const rounded of [false, true]) {
+      const doc = roofed()
+      delete doc.roofs.r
+      const blend = rounded ? { smoothBlend: true as const, roundness: 1 } : {}
+      doc.roofs.X = flat('X', square(), 0.4, blend)
+      doc.roofs.Z = flat('Z', [at(4.25, 0), at(8, 0), at(8, 4), at(4.25, 4)], 0.3, blend)
+      doc.followers = { A: newFollower('A', 'roof-columns', 'X'), B: newFollower('B', 'roof-columns', 'Z') }
+      const first = settled(doc)
+      const second = step(first)
+      expect(second).toEqual(first)
+      expect(step(second)).toEqual(first)
+    }
+  })
+
+  it.each([
+    ['gable', 35],
+    ['hip', 35],
+    ['shed', 35],
+    ['butterfly', 35],
+    ['mansard', 35],
+    ['gable', 70],
+  ] as const)('a post under a %s at %i� stops at the lowest underside over its footprint', (style, pitchDeg) => {
+    const doc = following(roofed({ style, pitchDeg, pitchDegB: pitchDeg, overhangs: style === 'mansard' ? [0.1, 0.1, 0.1, 0.1] : [0.3, 0.3, 0.3, 0.3] }), 'roof-columns')
+    const made = posts(doc)
+    expect(made.length).toBeGreaterThan(3)
+    for (const c of made) {
+      const half = c.width / 2
+      const corners = [at(c.at.x - half, c.at.z - half), at(c.at.x + half, c.at.z - half), at(c.at.x + half, c.at.z + half), at(c.at.x - half, c.at.z + half)]
+      const lowest = Math.min(...[c.at, ...corners].map((p) => roofSurfaceAt(doc, doc.roofs.r, p)!.under))
+      // Held to the tallest a column may be (6 m).
+      expect(c.height).toBeCloseTo(Math.min(lowest, COLUMN_HEIGHT_MAX), 6)
+    }
+  })
+
+  it('stands posts and hangs a screen only under the roof: an acute corner, and a set in deeper than the roof', () => {
+    const triangle = roofed()
+    triangle.roofs.r = flat('r', [at(0, 0), at(8, 0), at(0, 1)], 1)
+    for (const pair of ['roof-columns', 'roof-facade'] as const) {
+      const doc = following(triangle, pair)
+      const parts = partsOf(doc, doc.followers!.F)
+      expect(parts.length).toBeGreaterThan(0)
+      const points = pair === 'roof-columns' ? (parts as Column[]).map((c) => c.at) : (parts as Railing[]).flatMap((r) => r.nodes)
+      expect(points.every((p) => under(doc, p))).toBe(true)
+      expect(step(doc)).toEqual(doc)
+    }
+    const deep = following(roofed(), 'roof-columns', { setIn: 5, spacing: 0.5 } as Partial<Follower>)
+    expect(all(deep).every((c) => under(deep, c.at))).toBe(true)
+  })
+})
+

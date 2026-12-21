@@ -166,9 +166,14 @@ export function flatRoofOutline(doc: HouseDoc, roof: RoofShape): Vec2[] {
 
 /** v46 (SPEC v46 rule 24): the arcs that round a flat roof's slab (flatRoofOutline): none unless it rounds. */
 export function slabArcs(doc: HouseDoc, roof: RoofShape): RoundedArc[] {
-  if (!roundsSlab(roof)) return []
+  return roundsSlab(roof) ? flatRoofSlab(doc, roof).arcs : []
+}
+
+/** v48: a flat roof's slab outline (flatRoofOutline) and the arcs that round it (slabArcs), worked out once. */
+export function flatRoofSlab(doc: HouseDoc, roof: RoofShape): { ring: Vec2[]; arcs: RoundedArc[] } {
   const drawn = drawnRoof(roof)
-  return roundSlabDetail(roof, flatOutline(drawn.nodes, drawn.bulges, drawn.overhangs, flatReachOf(doc, drawn)), roofCover(doc, roof)).arcs
+  const slab = flatOutline(drawn.nodes, drawn.bulges, drawn.overhangs, flatReachOf(doc, drawn))
+  return roundsSlab(roof) ? roundSlabDetail(roof, slab, roofCover(doc, roof)) : { ring: slab, arcs: [] }
 }
 
 /**

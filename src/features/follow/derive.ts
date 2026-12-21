@@ -23,8 +23,8 @@ import { closedLine, freeLines, shortened, type FreeLine } from './freeEdges'
 import { eaveSupports } from '../roofs/roofEdges'
 import { drawnStyle, reachFromOutline, styleFits } from '../roofs/roofGeometry'
 import { drawnRoof } from '../roofs/smoothPoints'
-import { roofSurfaces, slabArcs } from '../roofs/surface'
-import { roundsSlab } from '../floors/roundness'
+import { flatRoofSlab, roofSurfaces } from '../roofs/surface'
+import { pointInPolygon } from '../../core/geometry'
 import { partsOf, sourceOf } from './links'
 import { floorAlone, insetOutline, offsetPath, outlineArea, roundedAlong, tidyOutline, type Outline } from './path'
 import { band, linePoints, passesCentre, rowAlong, splitLoop, tidyPoint } from './shapes'
@@ -275,7 +275,8 @@ function floorColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-
       return loop ? rowAlong(loop, true, follower.spacing) : []
     }
     const pushed = pushedOpen(line, into)
-    return pushed ? rowAlong(shortened(pushed, clear), false, follower.spacing) : []
+    const clearOfWalls = pushed && shortened(pushed, clear)
+    return clearOfWalls ? rowAlong(clearOfWalls, false, follower.spacing) : []
   })
   const tidy = points.map(tidyPoint)
   const unique = tidy.filter((p, i) => tidy.findIndex((q) => q.x === p.x && q.z === p.z) === i)
@@ -312,7 +313,7 @@ function floorScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'floor-f
  * level stands under it, each edge pushed out by its overhang from what holds it up (roofGeometry reachFromOutline), then
  * `setIn` back in; null for a line that does not fit; on a rounded flat roof, rounded alongside its slab's corners.
  */
-function roofEdgeLines(doc: HouseDoc, roof: RoofShape, setIn: number): (FreeLine & { pushed: Outline | null })[] {
+function roofEdgeLines(doc: HouseDoc, roof: RoofShape, setIn: number, read: () => RoofReading): (FreeLine & { pushed: Outline | null })[] {
   const drawn = drawnRoof(roof)
   const outline: Outline = { nodes: drawn.nodes, bulges: drawn.nodes.map((_, i) => drawn.bulges[i] ?? 0) }
   const free = freeLines(outline, wallsOnLevel(doc, roof.levelId))
@@ -322,9 +323,8 @@ function roofEdgeLines(doc: HouseDoc, roof: RoofShape, setIn: number): (FreeLine
   const supports = eaveSupports(doc, drawn)
   const out = -inward(outline)
   // A flat roof with Smooth blend rounds its slab's corners: the line rounds alongside them, so nothing stands past the
-  // slab. Read from a copy of the house: the settle goes on writing parts into the house it is given, and a reading of
-  // what the corners keep covered, kept for that house, would then be stale.
-  const arcs = roundsSlab(roof) ? slabArcs({ ...doc }, roof).map((rounded) => rounded.arc) : []
+  // slab.
+  const { arcs } = read()
   return free.map((free) => {
     const d = free.edges.map((edge) => out * (reachFromOutline(drawn.overhangs[edge] ?? 0, supports[edge] ?? 0) - setIn))
     const pushed = free.closed ? offsetPath(free.line, true, d) : pushedOpen(free.line, d)
@@ -333,32 +333,107 @@ function roofEdgeLines(doc: HouseDoc, roof: RoofShape, setIn: number): (FreeLine
 }
 
 /**
- * The roof's underside straight above a point under it, metres above the ground. A flat roof's is its base everywhere
- * (roofs/surface flatSurface, without working its outline out again for each point: these points are under it).
+ * What a roof follower reads of its roof besides its edges: the arcs its slab's corners are rounded by (none unless a
+ * rounded flat roof), and its underside straight above a point, metres above the ground, undefined where no roof is
+ * above it. A flat roof's underside is its base over its slab (roofs/surface flatSurface); its slab worked out once.
  */
-function undersideOf(doc: HouseDoc, roof: RoofShape): (p: Vec2) => number | undefined {
-  if (drawnStyle(roof) === 'flat') {
-    const base = levelTop(doc, roof.levelId) + roof.baseOffset
-    return () => base
+interface RoofReading {
+  arcs: readonly (readonly Vec2[])[]
+  under: (p: Vec2) => number | undefined
+}
+
+/** RoofReading, worked out the first time it is asked for: a roof with no free edge needs none of it. */
+function roofReading(doc: HouseDoc, roof: RoofShape): () => RoofReading {
+  let read: RoofReading | undefined
+  return () => {
+    if (read) return read
+    if (drawnStyle(roof) === 'flat') {
+      const base = levelTop(doc, roof.levelId) + roof.baseOffset
+      const slab = flatRoofSlab(doc, roof)
+      return (read = { arcs: slab.arcs.map((rounded) => rounded.arc), under: (p) => (pointInPolygon(p, slab.ring) ? base : undefined) })
+    }
+    const surfaces = roofSurfaces(doc, roof)
+    return (read = { arcs: [], under: (p) => surfaces(p)?.under })
   }
-  const surfaces = roofSurfaces(doc, roof)
-  return (p) => surfaces(p)?.under
+}
+
+
+/**
+ * Where a post's footprint reaches (its square's corners, or eight points round its circle) about `at`: a post stops at
+ * the lowest underside over all of it, so a slope never runs through its top.
+ */
+function footprintPoints(at: Vec2, width: number, section: Column['section']): Vec2[] {
+  const half = width / 2
+  if (section === 'square') return [at, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => ({ x: at.x + x * half, z: at.z + z * half }))]
+  return [at, ...Array.from({ length: 8 }, (_, i) => ({ x: at.x + half * Math.cos((i * Math.PI) / 4), z: at.z + half * Math.sin((i * Math.PI) / 4) }))]
+}
+
+/** how far inside the roof's edge a screen cut there ends, metres: points are kept to a micrometre (tidyPoint) */
+const CUT_INSIDE = 1e-4
+
+/**
+ * The stretches of a line (its sampled points) under the roof, `isUnder` read along it, each cut where it leaves the
+ * roof, CUT_INSIDE in from the edge: as much of a screen as hangs under the roof (as much as fits, rule 13). The line
+ * whole when all of it is.
+ */
+function stretchesUnder(nodes: readonly Vec2[], closed: boolean, isUnder: (p: Vec2) => boolean): Vec2[][] {
+  const inside = nodes.map(isUnder)
+  if (inside.every(Boolean)) return [nodes.map((p) => ({ ...p }))]
+  // A loop (its last point its first) is read from a point outside, so no stretch is cut at its start.
+  const ring = closed ? nodes.slice(0, -1) : nodes
+  const first = closed ? inside.findIndex((v) => !v) : 0
+  const order = closed ? [...ring.slice(first), ...ring.slice(0, first), ring[first]] : [...ring]
+  const under = closed ? [...inside.slice(first, ring.length), ...inside.slice(0, first), inside[first]] : inside
+  const crossing = (a: Vec2, b: Vec2, aIn: boolean): Vec2 => {
+    let [lo, hi] = [0, 1]
+    for (let k = 0; k < 24; k++) {
+      const mid = (lo + hi) / 2
+      const p = { x: a.x + (b.x - a.x) * mid, z: a.z + (b.z - a.z) * mid }
+      if (isUnder(p) === aIn) lo = mid
+      else hi = mid
+    }
+    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1
+    const t = aIn ? Math.max(0, lo - CUT_INSIDE / length) : Math.min(1, hi + CUT_INSIDE / length)
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
+  }
+  const stretches: Vec2[][] = []
+  let current: Vec2[] | null = under[0] ? [{ ...order[0] }] : null
+  for (let i = 1; i < order.length; i++) {
+    const [a, b] = [order[i - 1], order[i]]
+    if (under[i] && !under[i - 1]) current = [crossing(a, b, false)]
+    if (under[i]) current!.push({ ...b })
+    if (!under[i] && under[i - 1]) {
+      current!.push(crossing(a, b, true))
+      stretches.push(current!)
+      current = null
+    }
+  }
+  if (current) stretches.push(current)
+  return stretches
 }
 
 /** Round 3 Q3: posts Set in under the roof's outer edge along its free edges, each up to the underside above it. */
 function roofColumns(doc: HouseDoc, follower: Extract<Follower, { pair: 'roof-columns' }>, roof: RoofShape): Derived {
-  const lines = roofEdgeLines(doc, roof, follower.setIn)
+  const read = roofReading(doc, roof)
+  const lines = roofEdgeLines(doc, roof, follower.setIn, read)
   if (lines.length === 0) return { kind: 'column', parts: [], reason: NO_FREE_EDGE }
-  const width = (partsOf(doc, follower)[0] as Column | undefined)?.width ?? COLUMN_WIDTH_DEFAULT
+  const own = partsOf(doc, follower)[0] as Column | undefined
+  const width = own?.width ?? COLUMN_WIDTH_DEFAULT
   const clear = width / 2 + WALL_THICKNESS / 2
-  const points = lines.flatMap(({ pushed, closed }) => (pushed ? rowAlong(closed ? pushed : shortened(pushed, clear), closed, follower.spacing) : []))
+  const points = lines.flatMap(({ pushed, closed }) => {
+    const line = pushed && (closed ? pushed : shortened(pushed, clear))
+    return line ? rowAlong(line, closed, follower.spacing) : []
+  })
   const tidy = points.map(tidyPoint)
   const unique = tidy.filter((p, i) => tidy.findIndex((q) => q.x === p.x && q.z === p.z) === i)
-  const under = undersideOf(doc, roof)
+  const { under } = read()
   const floor = levelBase(doc, roof.levelId)
   const parts = unique.flatMap((at): ColumnMade[] => {
-    const above = under(at)
-    const height = above === undefined ? 0 : above - floor
+    // None where no roof is above it (past a corner the slab cuts off, or set in further than the roof is deep); up to
+    // the lowest underside over its footprint.
+    if (under(at) === undefined) return []
+    const unders = footprintPoints(at, width, own?.section ?? 'square').map(under).filter((h): h is number => h !== undefined)
+    const height = Math.min(...unders) - floor
     if (height < COLUMN_HEIGHT_MIN - 1e-9) return []
     return [{ levelId: roof.levelId, at, height: Math.round(Math.min(COLUMN_HEIGHT_MAX, height) * 1e6) / 1e6, base: undefined }]
   })
@@ -375,23 +450,28 @@ const HANG_SET_IN = 0.05
  * stops below the slope), so it never cuts into the roof.
  */
 function roofScreen(doc: HouseDoc, follower: Extract<Follower, { pair: 'roof-facade' }>, roof: RoofShape): Derived {
-  const lines = roofEdgeLines(doc, roof, HANG_SET_IN)
+  const read = roofReading(doc, roof)
+  const lines = roofEdgeLines(doc, roof, HANG_SET_IN, read)
   if (lines.length === 0) return { kind: 'railing', parts: [], reason: NO_FREE_EDGE }
-  const under = undersideOf(doc, roof)
+  const { under } = read()
   const floor = levelBase(doc, roof.levelId)
   const parts = lines.flatMap(({ pushed, closed }): RailingMade[] => {
     if (!pushed) return []
-    const nodes = linePoints(closed ? closedLine(pushed) : pushed).map(tidyPoint)
-    if (!hasScreenLength(nodes)) return []
-    // The underside at each point and halfway between: along a straight stretch of one slope it is lowest at an end.
-    const probes = nodes.flatMap((p, i) => (i === 0 ? [p] : [{ x: (p.x + nodes[i - 1].x) / 2, z: (p.z + nodes[i - 1].z) / 2 }, p]))
-    const unders = probes.map(under).filter((h): h is number => h !== undefined)
-    if (unders.length === 0) return []
-    const top = Math.min(...unders) - floor
-    const height = Math.min(follower.depth, top)
-    if (height < RAILING_MIN - 1e-9) return []
-    const base = Math.round((top - height) * 1e6) / 1e6
-    return [{ levelId: roof.levelId, nodes, height: Math.round(Math.min(SCREEN_MAX, height) * 1e6) / 1e6, kind: 'screen', base: base > 0 ? base : undefined }]
+    // As much of the line as is under the roof: a corner the slab cuts off (an acute one) leaves the screen there.
+    const stretches = stretchesUnder(linePoints(closed ? closedLine(pushed) : pushed), closed, (p) => under(p) !== undefined)
+    return stretches.flatMap((stretch): RailingMade[] => {
+      const nodes = stretch.map(tidyPoint)
+      if (!hasScreenLength(nodes)) return []
+      // The underside at each point and halfway between: along a straight stretch of one slope it is lowest at an end.
+      const probes = nodes.flatMap((p, i) => (i === 0 ? [p] : [{ x: (p.x + nodes[i - 1].x) / 2, z: (p.z + nodes[i - 1].z) / 2 }, p]))
+      const unders = probes.map(under).filter((h): h is number => h !== undefined)
+      if (unders.length === 0) return []
+      const top = Math.min(...unders) - floor
+      const height = Math.min(follower.depth, top, SCREEN_MAX)
+      if (height < RAILING_MIN - 1e-9) return []
+      const base = Math.round((top - height) * 1e6) / 1e6
+      return [{ levelId: roof.levelId, nodes, height: Math.round(height * 1e6) / 1e6, kind: 'screen', base: base > 0 ? base : undefined }]
+    })
   })
   if (parts.length === 0) return { kind: 'railing', parts: [], reason: DOES_NOT_FIT }
   return { kind: 'railing', parts }

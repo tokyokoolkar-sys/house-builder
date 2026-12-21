@@ -164,6 +164,18 @@ describe('Floor → Columns (rule 18)', () => {
     expect(derive(doc, newFollower('F', 'floor-facade', 'f')).parts).toHaveLength(1)
   })
 
+  it('stands no post in a gap too narrow for one clear of the walls at its ends (final review)', () => {
+    const doc = house(1)
+    Object.assign(doc.walls, { a: wall('a', [0, 0, 1.9, 0]), b: wall('b', [2.1, 0, 4, 0]) })
+    const made = posts(following(doc, 'floor-columns'))
+    expect(made.length).toBeGreaterThan(0)
+    expect(made.filter((c) => c.at.z < 1 && c.at.x > 1 && c.at.x < 3)).toEqual([])
+    // A gap just wide enough (a post's width and half a wall each side): one post, in its middle.
+    Object.assign(doc.walls, { a: wall('a', [0, 0, 1.825, 0]), b: wall('b', [2.175, 0, 4, 0]) })
+    const one = posts(following(doc, 'floor-columns')).filter((c) => c.at.z < 1 && c.at.x > 1 && c.at.x < 3)
+    expect(one.map((c) => c.at)).toEqual([at(2, 0.15)])
+  })
+
   it('has no free edge to stand on in a room walled all round', () => {
     const doc = house()
     Object.assign(doc.walls, { s: wall('s', [0, 0, 4, 0]), e: wall('e', [4, 0, 4, 4]), n: wall('n', [4, 4, 0, 4]), w: wall('w', [0, 4, 0, 0]) })
