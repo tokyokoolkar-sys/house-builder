@@ -9,7 +9,7 @@ import { hasScreenLength } from '../railings/screen/screenFace'
 import { isStraightRectangle } from '../roofs/outline'
 import { partsOf, sourceOf } from './links'
 import { floorAlone, insetOutline, offsetPath, tidyOutline, type Outline } from './path'
-import { band, linePoints, rowAlong, splitLoop, tidyPoint } from './shapes'
+import { band, linePoints, passesCentre, rowAlong, splitLoop, tidyPoint } from './shapes'
 import { trimmedLine } from './trim'
 import { faceDistances, joinedEdges, runLine, runTop, wallRun, type WallEnds } from './wallRun'
 
@@ -80,10 +80,14 @@ interface Faces {
   pieces: number
 }
 
-/** An open line pushed to its left (one push, or one per edge): exact where it can be, else trimmed (rule 13). */
+/**
+ * An open line pushed to its left (one push, or one per edge): exact where it can be, else trimmed where it folds (rule
+ * 13); none past a curve's centre.
+ */
 function pushedOpen(line: Outline, d: number | readonly number[]): Outline | null {
   const exact = offsetPath(line, false, d)
   if (exact) return exact
+  if (passesCentre(line, d)) return null
   const points = trimmedLine(line, (edge) => (typeof d === 'number' ? d : (d[edge] ?? 0)))
   return points && points.length >= 2 ? { nodes: points, bulges: points.slice(1).map(() => 0) } : null
 }

@@ -257,6 +257,19 @@ describe('Wall → Facade (v46 round 4 Q2)', () => {
 })
 
 describe('as much as fits (rule 13, round 3 Q5)', () => {
+  it('draws no row or screen past a curve\'s centre, where a strip narrows to it', () => {
+    // A half circle of radius 2 bowing to its left (-z): its right face is inside, 3 m out passes the centre.
+    const curve = docWith({ c: [0, 0, 4, 0] })
+    curve.walls.c.bulge = 2
+    const inside = (pair: FollowPair) => derive(curve, { ...newFollower('F', pair, 'c', 'right'), setOut: 3, width: 3 } as unknown as Follower)
+    expect(inside('wall-columns')).toMatchObject({ parts: [], reason: DOES_NOT_FIT })
+    expect(inside('wall-facade')).toMatchObject({ parts: [], reason: DOES_NOT_FIT })
+    expect(inside('wall-floor').parts).toHaveLength(1)
+    // Outside the curve the row stands on the wider circle.
+    const outside = derive(curve, { ...newFollower('F', 'wall-columns', 'c', 'left'), setOut: 3 } as unknown as Follower)
+    expect(outside.parts.length).toBeGreaterThan(2)
+  })
+
   // A run with a 2 m recess in its outside face (walls a to e, left = outside = -z): the strips out from the recess's two
   // sides overlap, so the exact band folds and the trimmed one is drawn.
   const recess = () => docWith({ a: [0, 0, 2, 0], b: [2, 0, 2, 0.6], c: [2, 0.6, 4, 0.6], d: [4, 0.6, 4, 0], e: [4, 0, 6, 0] })

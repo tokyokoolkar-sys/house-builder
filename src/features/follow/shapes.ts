@@ -28,6 +28,18 @@ function reaches(line: Outline, width: number, side: 1 | -1): number[] {
 }
 
 /**
+ * Whether pushing the line (`d` per edge, + to the left) takes some curve to or past its centre: a row or a screen
+ * there has no line to stand on, so it draws nothing (round 3 Q5), where a strip narrows to the centre (reaches).
+ */
+export function passesCentre(line: Outline, d: number | readonly number[]): boolean {
+  return edgesOf(line, false).some((edge, i) => {
+    const arc = arcOf(edge)
+    const push = typeof d === 'number' ? d : (d[i] ?? 0)
+    return arc !== null && arc.radius + Math.sign(arc.sweep) * push < NARROW_MIN
+  })
+}
+
+/**
  * The band `width` out from an open line on `side`: the line, its ends square across to the far edge, and back along
  * it, its curves exact. Where that folds onto itself (a jog shorter than the width, two faces nearer than twice it), the
  * band trimmed where it overlaps, its curves sampled (round 3 Q5); null when nothing is left.
