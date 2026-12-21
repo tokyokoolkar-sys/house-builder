@@ -26,9 +26,13 @@ const GRID_ID = /(stone|rock)_wall|medieval|castle|defense_wall|ruins_wall|block
 const DIRECTION_TAG = /stria|stratif|strata|sedimentary|groov|wavy|\btracks?\b|layered|brushed/
 const DIRECTION_ID = /brushed|grooved|track|layers/
 
-/** Hand lists over the rule, by id (a colour version `id:version` is its own id). */
-const HEX_ON: ReadonlySet<string> = new Set()
-const HEX_OFF: ReadonlySet<string> = new Set()
+/**
+ * Hand lists over the rule, by id (a colour version `id:version` is its own id). From the borderline sheet (the user's
+ * yes, 2026-12-21): plaster with a few stones, which the `stone_wall` id pattern takes for laid stone, repeats plainly
+ * and reads right hex-tiled; a concrete wall whose board lines its tags do not mention scatters them into short sticks.
+ */
+const HEX_ON: ReadonlySet<string> = new Set(['plaster_stone_wall_01'])
+const HEX_OFF: ReadonlySet<string> = new Set(['concrete_wall_001'])
 const SHIFT_ONLY: ReadonlySet<string> = new Set()
 
 const tagsOf = (entry: CatalogEntry) => entry.tags.map((tag) => tag.trim().toLowerCase())
