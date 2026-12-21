@@ -12,15 +12,17 @@ import { useUI } from '../../core/ui'
 import { at, docWith } from '../walls/testDocs'
 import { roomsFor } from '../walls/useRooms'
 import { asMansard } from './mansard'
-import { pitchAfterDrag, pitchHandles, pitchRule, pitchValue, withPitch, type PitchHandleSpec, type PitchKind } from './pitchHandles'
+import { dragRun, MIN_RUN, pitchAfterDrag, pitchHandles, pitchRule, pitchValue, withPitch, type PitchHandleSpec, type PitchKind } from './pitchHandles'
 import { newRoof, roofOutlineOfRoom } from './room'
 import { roofFacesOf } from './roofEdges'
 import { roofSurfaceAt } from './surface'
 import { toolChoices } from './toolChoices'
 
-/** A 6 × 4 room on `levelId`, its roof in `style` sitting on it, as the Roof tool's Room mode makes it. */
-function house(style: RoofStyle, patch: Partial<RoofShape> = {}, levelId = 'ground'): HouseDoc {
-  const doc = docWith({ s: [0, 0, 6, 0], e: [6, 0, 6, 4], n: [6, 4, 0, 4], w: [0, 4, 0, 0] })
+const SIX_BY_FOUR: Record<string, [number, number, number, number]> = { s: [0, 0, 6, 0], e: [6, 0, 6, 4], n: [6, 4, 0, 4], w: [0, 4, 0, 0] }
+
+/** A 6 × 4 room (or `walls`) on `levelId`, its roof in `style` sitting on it, as the Roof tool's Room mode makes it. */
+function house(style: RoofStyle, patch: Partial<RoofShape> = {}, levelId = 'ground', walls = SIX_BY_FOUR): HouseDoc {
+  const doc = docWith(walls)
   if (levelId !== 'ground') {
     doc.levels = [
       { id: 'ground', height: 3 },
@@ -144,5 +146,48 @@ describe('v49: what a pitch handle sets', () => {
     expect(pitchAfterDrag(45, 0, 2)).toBeCloseTo(45, 9)
     expect(pitchAfterDrag(45, 2, 2)).toBeCloseTo((Math.atan(2) * 180) / Math.PI, 9)
     expect(pitchAfterDrag(30, -1, 2)).toBeLessThan(30)
+  })
+})
+
+describe('v49: the reviewer\'s cases', () => {
+  // An L whose long wing is 1.2 m deep: its south slope is the largest lower plane, its upper part a strip 1 cm deep.
+  const NARROW_WING: Record<string, [number, number, number, number]> = {
+    a: [0, 0, 14, 0], b: [14, 0, 14, 1.2], c: [14, 1.2, 4, 1.2], d: [4, 1.2, 4, 8], e: [4, 8, 0, 8], f: [0, 8, 0, 0],
+  }
+
+  it("puts a mansard's upper handle on its own largest upper slope, never on a strip", () => {
+    const doc = house('mansard', {}, 'ground', NARROW_WING)
+    const handles = handlesOf(doc)
+    expect(handles.map((handle) => handle.kind)).toEqual(['lower', 'upper'])
+    for (const handle of handles) {
+      expect(handle.run).toBeGreaterThanOrEqual(MIN_RUN)
+      expect(slopeAt(doc, handle.at)).toBeCloseTo(pitchValue(doc.roofs.r, handle.kind), 3)
+    }
+  })
+
+  it('gives no handle to a slope shallower across the plan than MIN_RUN (a break near the apex)', () => {
+    const handles = handlesOf(house('mansard', { breakHeight: 5 }))
+    expect(handles.map((handle) => handle.kind)).toEqual(['lower'])
+  })
+
+  it.each<[string, RoofStyle, Partial<RoofShape>]>([
+    ['a gable', 'gable', { pitchDeg: 30, pitchDegB: 30 }],
+    ['a gable at its limit', 'gable', { pitchDeg: 60, pitchDegB: 30 }],
+    ['a shed', 'shed', { pitchDeg: 30 }],
+    ['a hip', 'hip', { pitchDeg: 30 }],
+    ['a butterfly', 'butterfly', { pitchDeg: 20, pitchDegB: 30 }],
+    ['a mansard', 'mansard', {}],
+  ])('holds the slope where the handle was pressed to the pointer: %s', (_, style, patch) => {
+    const doc = house(style, patch)
+    const top = levelTop(doc, 'ground')
+    const faces = roofFacesOf(doc, doc.roofs.r)
+    for (const handle of pitchHandles(doc.roofs.r, top, faces)) {
+      const start = pitchValue(doc.roofs.r, handle.kind)
+      const lift = start >= pitchRule(handle.kind).max ? -0.3 : 0.3
+      const pitch = pitchAfterDrag(start, lift, dragRun(doc.roofs.r, top, handle.kind, faces))
+      const after = { ...doc, roofs: { r: withPitch(doc.roofs.r, handle.kind, pitch) } }
+      // The slope turns about a line, so its rise there is linear in its tan, but for its thickness square to it.
+      expect(Math.abs(roofSurfaceAt(after, after.roofs.r, handle.at)!.top - handle.at.y - lift)).toBeLessThan(0.005)
+    }
   })
 })

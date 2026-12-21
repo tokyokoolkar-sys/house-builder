@@ -25,6 +25,13 @@ export interface PitchHandleSpec {
 
 const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.z * b.z
 
+/**
+ * A slope reaching less than this across the plan from its low edge to the handle (m) gets none: barely seen (a
+ * mansard's upper strip on a narrow wing), and a drag on it would leap to its limit. It is also the least a drag's
+ * run may be (dragRun).
+ */
+export const MIN_RUN = 0.2
+
 function ringArea(ring: readonly Vec2[]): number {
   let twice = 0
   ring.forEach((a, i) => {
@@ -65,11 +72,14 @@ function middleOf(pieces: readonly SlopeFace[]): { at: Vec2; run: number; face: 
   return { at: { x: up.x * s + across.x * t, z: up.z * s + across.z * t }, run: s - low, face }
 }
 
-const handleOn = (kind: PitchKind, pieces: readonly SlopeFace[]): PitchHandleSpec[] => {
+/** A handle with the slope it stands on. */
+type Placed = PitchHandleSpec & { face: SlopeFace }
+
+const handleOn = (kind: PitchKind, pieces: readonly SlopeFace[]): Placed[] => {
   const middle = pieces.length > 0 ? middleOf(pieces) : null
-  if (!middle || !(middle.run > 1e-6)) return []
+  if (!middle || !(middle.run >= MIN_RUN)) return []
   const { at, run, face } = middle
-  return [{ kind, at: { x: at.x, y: faceTop(face, at), z: at.z }, run }]
+  return [{ kind, at: { x: at.x, y: faceTop(face, at), z: at.z }, run, face }]
 }
 
 /** The planes of a roof's faces, each with its pieces and their area. */
@@ -85,12 +95,22 @@ function planes(faces: readonly SlopeFace[]): Map<number, { pieces: SlopeFace[];
   return byPlane
 }
 
-/** The largest of these planes, by area; the first of equals. */
-const largest = (entries: [number, { pieces: SlopeFace[]; area: number }][]) =>
-  entries.reduce<[number, { pieces: SlopeFace[]; area: number }] | null>((best, one) => (!best || one[1].area > best[1].area + 1e-9 ? one : best), null)
+/** The handle on the largest of these planes, by area (the first of equals), that carries one. */
+function onLargest(kind: PitchKind, entries: [number, { pieces: SlopeFace[]; area: number }][]): Placed[] {
+  const bySize = [...entries].sort(([, p], [, q]) => (Math.abs(q.area - p.area) <= 1e-9 ? 0 : q.area - p.area))
+  for (const [, { pieces }] of bySize) {
+    const handle = handleOn(kind, pieces)
+    if (handle.length > 0) return handle
+  }
+  return []
+}
 
 /** The pitch handles of a roof on a level whose top is `top`, its own base offset added as its slopes are built. */
 export function pitchHandles(roof: RoofShape, top: number, faces?: readonly EdgeFace[]): PitchHandleSpec[] {
+  return placed(roof, top, faces).map(({ kind, at, run }) => ({ kind, at, run }))
+}
+
+function placed(roof: RoofShape, top: number, faces?: readonly EdgeFace[]): Placed[] {
   const style = drawnStyle(roof)
   if (style !== 'gable' && style !== 'butterfly' && style !== 'shed' && style !== 'hip' && style !== 'mansard') return []
   const slopes = roofPlaneFaces(roof, top, faces)
@@ -98,13 +118,13 @@ export function pitchHandles(roof: RoofShape, top: number, faces?: readonly Edge
   // Slope A is the first face, B the second (gableSlopeFaces, butterflyPieces).
   if (style === 'gable' || style === 'butterfly') return [...handleOn('a', slopes.slice(0, 1)), ...handleOn('b', slopes.slice(1, 2))]
   if (style === 'shed') return handleOn('a', slopes.slice(0, 1))
-  const byPlane = planes(slopes)
+  const byPlane = [...planes(slopes)]
   // A hip's pitch is every slope's: one handle, on the largest.
-  if (style === 'hip') return handleOn('a', largest([...byPlane])?.[1].pieces ?? [])
-  // A mansard's edge i is cut at its break into plane 2i below and 2i + 1 above (mansardPieces).
-  const lower = largest([...byPlane].filter(([plane]) => plane % 2 === 0))
-  if (!lower) return []
-  return [...handleOn('lower', lower[1].pieces), ...handleOn('upper', byPlane.get(lower[0] + 1)?.pieces ?? [])]
+  if (style === 'hip') return onLargest('a', byPlane)
+  // A mansard whose split failed is drawn as its hip at its lower pitch, its faces carrying no plane (mansardPieces).
+  if (slopes.every((face) => face.plane === undefined)) return onLargest('lower', byPlane)
+  // Its edge i is cut at its break into plane 2i below and 2i + 1 above: each on its own largest.
+  return [...onLargest('lower', byPlane.filter(([plane]) => plane % 2 === 0)), ...onLargest('upper', byPlane.filter(([plane]) => plane % 2 === 1))]
 }
 
 /** The value a handle shows and starts a drag from. */
@@ -125,6 +145,26 @@ export function withPitch(roof: RoofShape, kind: PitchKind, value: number): Roof
   if (kind === 'lower') return withMansardValue(roof, 'pitchDeg', value)
   if (kind === 'upper') return withMansardValue(roof, 'pitchDegUpper', value)
   return withField(roof, kind === 'b' ? 'pitchDegB' : 'pitchDeg', value, 0)
+}
+
+const RADIANS = Math.PI / 180
+
+/**
+ * How far the slope rises where the handle is for one more tan of its pitch (m): a drag holds the slope there to the
+ * pointer's height. A slope turns about a line (its eave's wall, a mansard's break), so this is that line's distance and
+ * is read off its plane drawn a little steeper (shallower at its limit). The handle itself goes back to the middle of
+ * the slope as drawn, which moves when a gable's ridge or a mansard's break does; its own height would hardly follow a
+ * steep gable side or a mansard's lower slope. Never under MIN_RUN.
+ */
+export function dragRun(roof: RoofShape, top: number, kind: PitchKind, faces?: readonly EdgeFace[]): number {
+  const now = placed(roof, top, faces).find((handle) => handle.kind === kind)
+  if (!now) return MIN_RUN
+  const start = pitchValue(roof, kind)
+  const tan = Math.tan(start * RADIANS)
+  const other = start + 1 > pitchRule(kind).max ? tan - 0.05 : tan + 0.05
+  const moved = placed(withPitch(roof, kind, Math.atan(other) / RADIANS), top, faces).find((handle) => handle.kind === kind)
+  const rise = moved ? (faceTop(moved.face, now.at) - now.at.y) / (other - tan) : NaN
+  return rise >= MIN_RUN ? rise : Math.max(now.run, MIN_RUN)
 }
 
 /** The pitch, in degrees, a handle `run` metres up its slope asks for once lifted `along` metres from `start` degrees. */

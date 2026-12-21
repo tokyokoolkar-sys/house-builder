@@ -52,7 +52,7 @@ import { hoverBend } from '../../scene/placing/bendHover'
 import { EdgePlus } from '../../scene/placing/EdgePlus'
 import { pointRefusal } from '../../scene/placing/addPoint'
 import { drawnStyle } from './roofGeometry'
-import { pitchAfterDrag, pitchHandles, pitchRule, pitchValue, withPitch } from './pitchHandles'
+import { dragRun, pitchAfterDrag, pitchHandles, pitchRule, pitchValue, withPitch } from './pitchHandles'
 
 /** v49: which handles a following roof keeps: a room's roof its wedges too (it keeps an overhang per edge), a floor's not. */
 type Linked = 'room' | 'floor' | null
@@ -334,8 +334,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
     )
   }
 
-  // v49: a ball in the middle of each slope, lifted to make that slope steeper; it follows the pointer's height over
-  // the slope's run as the drag began.
+  // v49: a ball in the middle of each slope, lifted to make that slope steeper; it rises with the pointer by how far it
+  // rose for one more tan of its pitch as the drag began (dragRun).
   const top = base - shown.baseOffset
   for (const handle of pitchHandles(shown, top, faces)) {
     const name = `pitch:${handle.kind}`
@@ -353,8 +353,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         label="Change roof pitch"
         apply={(from, value) => withPitch(from, handle.kind, value)}
         valueAt={(along, start, from) => {
-          const run = pitchHandles(from, baseOfDoc(from) - from.baseOffset, facesOf(from)).find((one) => one.kind === handle.kind)?.run ?? handle.run
-          return pitchAfterDrag(start, along, run)
+          return pitchAfterDrag(start, along, dragRun(from, baseOfDoc(from) - from.baseOffset, handle.kind, facesOf(from)))
         }}
       />,
     )
