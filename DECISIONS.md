@@ -1036,3 +1036,10 @@ A reviewer tried to break `e19a669..02cb189` on clean exports (partial: it reach
 - Q3 The street's asphalt and kerb/driveway concrete have no texture card: one "Hex tiling" switch in the Site card's street section, starting on. The sidewalk stays plain whatever it says.
 - Q4 Random turns ride under the switch: with it on, textures with no direction turn, textures with grain or streaks only shift. No second switch.
 - Q5 The large-scale variation has no switch: automatic on every textured surface, its average kept so the overall colour does not change.
+
+## v47 built (2026-12-21): my calls in phases A to E and the review
+- The variation is 7% (within the 5-10% asked), two octaves at 4 m and 1.6 m, over the surface's own metres (UVs times its unit), so it moves with a part and ignores the texture's scale.
+- WebGL's hex GLSL has no arrays (three tiles as plain variables): with arrays, hex tiling added about 1.5 ms per full-screen pass on the RTX 3060. Unrolled, hex tiling adds about 0.54 ms over a plain textured surface, under rule 12's 1 ms, so roughness stays hex-tiled.
+- WebGPU's cost is left unmeasured: per-pass timestamps swung 2.7-7.9 ms for the same work. Reported, not chased further.
+- The reviewer's findings: the lattice skew was transposed (fixed, with tests); a WebGL material lost its hex uniforms after Classic and back (fixed: a changed hook disposes the program); the WebGPU street ignores map offsets (noted in SPEC, not changed: the street's maps have none).
+- The borderline sheet's suggestions (SPEC v47 "As built") wait for the user's verdict; the hand lists stay empty until then.

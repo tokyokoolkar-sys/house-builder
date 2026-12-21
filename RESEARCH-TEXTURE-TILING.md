@@ -173,6 +173,14 @@ The scene: a test house (not one of the user's) with a street on one side, walls
 - **Found: the shadow pass reads colorNode.** three builds a shadow's alpha from `material.colorNode.a` on its own shadow material (`Renderer._getShadowNodes`), where references to the material's maps and colour do not exist. The first try threw inside the render loop and left the canvas blank, with no WebGPU validation error. The spike gives the shadow pass plain white (`unlessShadow`); the build needs the same guard.
 - **Not done in the spike:** WebGL (the GLSL twin) and parity; the category rule; other stochastic catalog textures (concrete, plaster, grass, gravel); the macro layer.
 
+## Build results (v47, 2026-12-21)
+
+- **Erratum: the spike's lattice was sheared.** Its skew was the transpose of what the centre computation undoes, so tiles were not regular hexagons (neighbour spacing 0.25-0.32 instead of 0.289) and each turned about a point up to 30 texture copies away. The build's reviewer found it; fixed in v47 (SPEC v47 "As built"). The spike's conclusions (the asphalt's grid goes, brick and boards break) do not depend on the shape of the tiles.
+- **Parity (check 2): done.** Band-passed pictures from the two renderers correlate at r 0.87-0.93; a picture moved a few pixels gives 0.05 or less.
+- **Cost (check 5): WebGL measured, WebGPU not.** RTX 3060, dpr 1.75, asphalt filling the frame: hex tiling 0.98 ms per full-screen pass, plain with the variation 0.44, three's plain 0.28, so hex adds about 0.54 ms, inside the estimate above. With GLSL arrays hex added about 1.5 ms; the shipped shader has none. WebGPU's per-pass timestamps were too noisy to read (2.7-7.9 ms for the same work).
+- **The category rule (check 6):** 274 of 885 ids start on. A sheet of six borderline ids found two the rule gets wrong (`concrete_wall_001`, whose board lines the tags do not mention; `plaster_stone_wall_01`, caught by the `stone_wall` id pattern though it is plaster with a few stones). Suggested for the hand lists, pending the user.
+- **Mean drift (check 4):** the variation's noise averages 1 within 0.005 (its JS twin in `hexGL.test.ts`), and the deck's mean colour on the two renderers agrees within 0.001 in linear colour.
+
 ## Checks before building (the spike did 1 and 4; 3 looked at; 5 not resolved)
 
 1. A spike on the v45 street patch (`proto-houses/street-tex.html`, untracked in this checkout, not on any branch): `asphalt_04` hex-tiled against plain, pictures at the poses the user judged, and whether the 3 m cracks still read as a repeat. Include one brick and one board texture with rotation off, to settle the structured-texture exclusion with pictures rather than reasoning.
