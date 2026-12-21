@@ -2180,7 +2180,7 @@ Words: **Hex tiling** draws a texture from hexagonal tiles, each reading it at a
 
 ### The switches (phase D)
 
-13. **The texture card.** Under Scale, "Hex tiling" Off | On, showing what the surface draws (its stored value, else its default); a press stores the value pressed: one undo step, "Hex tiling on" or "Hex tiling off". Shown once the list is here and holds the id. The paint brush's card has the same row, for the brush's texture (no undo: the brush is not the house).
+13. **The texture card.** Under Scale, "Hex tiling" Off | On, showing what the surface draws (its stored value, else its default); a press stores the value pressed: one undo step named for the part, as the texture's other edits are ("Wall hex tiling on", "Wall hex tiling off"). Shown once the list is here and holds the id. The paint brush's card has the same row, for the brush's texture (no undo: the brush is not the house).
 14. **The Site card.** With a street, "Hex tiling" Off | On after Street style: one undo step, "Street hex tiling on" or "Street hex tiling off".
 
 ### The slow variation (phase E)
