@@ -24,6 +24,7 @@ import type {
   Furniture,
   Railing,
   FloorShape,
+  Follower,
   FreeShape,
   HouseDoc,
   Id,
@@ -44,6 +45,7 @@ import { recordsOf } from './collections'
 import { onLot } from './lot'
 import { normalDeg } from '../features/furniture/furnitureKinds'
 import { unwrappedLayer } from '../features/facade/wrap/settle'
+import { clipFollowers, placeFollowers } from '../features/follow/group'
 
 /** What a group holds: whole objects, as stored. The clipboard's text is this, with a header. */
 export interface Clip {
@@ -77,6 +79,8 @@ export interface Clip {
   repeats?: Repeat[]
   /** v18: furniture (SPEC v18 rule 3); a clip from before v18 has none */
   furniture?: Furniture[]
+  /** v48 (SPEC v48 rule 9): the followers whose source and every part are in the clip; a clip from before v48 has none */
+  followers?: Follower[]
 }
 
 /** The clip's free shapes; none in a clip that leaves them out. */
@@ -181,6 +185,8 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
     customColors: [],
     ...(repeats.length ? { repeats: repeats.map((r) => structuredClone(r)) } : {}),
   }
+  const followers = clipFollowers(doc, clip)
+  if (followers.length) clip.followers = followers
   const used = new Set(clipObjects(clip).map((o) => o.levelId))
   clip.levels = doc.levels.filter((level) => used.has(level.id)).map((level) => ({ ...level }))
   const text = JSON.stringify(clip)
@@ -555,6 +561,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   }
   selected.push(...shapes)
   placeRepeats(next, clip, placement, options, { wallPieces, fresh })
+  // v48 (SPEC v48 rule 9): a copied follower names the copies; a part copied without its follower lets go of it.
+  placeFollowers(next, clip, placement.mirror !== undefined, options.freshIds ? { ids: fresh, wallPieces } : null)
   // Pasted repeats count towards the house's copies too: past the cap, the paste is refused rather than drawn short.
   const copies = houseCopies(next)
   if (copies > HOUSE_COPY_MAX && copies > houseCopies(doc)) return { error: HOUSE_CAP_TEXT }

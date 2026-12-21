@@ -1,6 +1,7 @@
 // The group's actions (SPEC v8 Q13–Q18), shared by the gizmo, the group card and the clipboard.
 import { create } from 'zustand'
 import { floorOutline } from '../features/floors/floorOutline'
+import { followingNote, unfollowed } from '../features/follow/group'
 import { furnitureCorners } from '../features/furniture/furniturePose'
 import { shapePlanCorners } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
@@ -74,7 +75,14 @@ export const selectedClip = () => extractGroup(useHouse.getState().doc, useUI.ge
  * What a move takes along: the selection, and for a lone platform what stands on it (SPEC v13 rule 12), as if it were
  * selected too.
  */
-export const movingClip = (doc: HouseDoc, selected: readonly Selection[]): Clip => extractGroup(doc, withRiders(doc, selected)).clip
+export const movingClip = (doc: HouseDoc, selected: readonly Selection[]): Clip => extractGroup(doc, unfollowed(doc, withRiders(doc, unfollowed(doc, selected)))).clip
+
+/** v48 (SPEC v48 rule 6): a selection of followers' parts alone has no move or turn of its own; the toast says why. */
+function refusedFollowing(): boolean {
+  const note = followingNote(useHouse.getState().doc, useUI.getState().selected)
+  if (note) useUI.getState().toast(note)
+  return note !== null
+}
 
 /** A lone platform that moved, turned or mirrored with what stands on it stays the selection (SPEC v13 rule 12, v14 rule 3). */
 function keepPlatform(done: boolean, selected: readonly Selection[]): boolean {
@@ -84,6 +92,7 @@ function keepPlatform(done: boolean, selected: readonly Selection[]): boolean {
 
 /** Moves the group by `offset`, all or nothing. A lone platform stays the selection when it carried others. */
 export function moveGroup(offset: Vec2): boolean {
+  if (refusedFollowing()) return false
   const { selected } = useUI.getState()
   const moved = commitClip('Move', movingClip(useHouse.getState().doc, selected), { centre: { x: 0, z: 0 }, offset }, { replace: true })
   return keepPlatform(moved, selected)
@@ -94,6 +103,7 @@ export function moveGroup(offset: Vec2): boolean {
  * (SPEC v14 rule 3), as a move carries it.
  */
 export function rotateGroup(angle: number): boolean {
+  if (refusedFollowing()) return false
   const { selected } = useUI.getState()
   const clip = movingClip(useHouse.getState().doc, selected)
   return keepPlatform(commitClip('Rotate', clip, { centre: clipCentre(clip), angle }, { replace: true }), selected)
@@ -105,7 +115,7 @@ export function rotateGroup(angle: number): boolean {
  */
 export function canTurn(doc: HouseDoc, selected: readonly Selection[]): boolean {
   if (selected.length === 1 && selected[0].kind === 'room') return false
-  return !isEmptyClip(extractGroup(doc, selected).clip)
+  return !isEmptyClip(extractGroup(doc, unfollowed(doc, selected)).clip)
 }
 
 export const canTurnSelection = () => canTurn(useHouse.getState().doc, useUI.getState().selected)
@@ -118,6 +128,7 @@ export const turnSelection = (way: 'left' | 'right') => rotateGroup(way === 'rig
 
 /** 'x' mirrors left↔right (across the line along z), 'z' front↔back. A lone platform mirrors with what stands on it (v14 rule 3). */
 export function mirrorGroup(mirror: 'x' | 'z'): boolean {
+  if (refusedFollowing()) return false
   const { selected } = useUI.getState()
   const clip = movingClip(useHouse.getState().doc, selected)
   return keepPlatform(commitClip('Mirror', clip, { centre: clipCentre(clip), mirror }, { replace: true }), selected)

@@ -11,6 +11,7 @@ import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
 import { isEditing, useUI } from '../../core/ui'
 import { addHeld } from '../../core/stickyKeys'
 import { roomSelectionAt } from '../../features/rooms/roomFinish'
+import { followingNote } from '../../features/follow/group'
 import { boxSelection, type Project } from './boxSelect'
 import { nearPath, rectOf, ringOf, snapOffset, turnAngle, turnDegrees, type Rect, type Ring, type Screen } from './math'
 import { recordsOf } from '../../core/collections'
@@ -181,6 +182,12 @@ export function createGestures(view: View) {
     const { doc } = useHouse.getState()
     if (doc !== pressedOn) return null
     const clip = groupClip(doc, selected)
+    // v48 (SPEC v48 rule 6): a follower's part moves and turns only with its source; alone, the toast says why.
+    const note = followingNote(doc, selected)
+    if (note && (intent.kind === 'turn' || (intent.kind === 'object' && intent.slides))) {
+      useUI.getState().toast(note)
+      return null
+    }
     if (intent.kind === 'turn') {
       const ring = ringOf(doc, clip)
       const grab = ring && view.onPlane(from, ring.y)
