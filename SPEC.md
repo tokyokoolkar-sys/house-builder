@@ -2378,3 +2378,15 @@ Built in five phases, in this order; if one has to slip to v51 it is the last (c
 The knife on ceilings and on placed shapes; railings round knife holes; bloom, god rays, haze and light moods, END-LIST 27 and the 2D cutter (END-LIST 30), all for v51.
 
 Right when: rules 1 to 4 hold by day and at night, indoors and out, with Bounced light and photo textures, in WebGPU and WebGL; on the 40-room house New draws a frame under 33.3 ms and within twice Classic's render work (v21's budget); a floor hatch, a skylight, a chimney, a niche in a curved wall and a hole in a cone work on straight and turned houses over different slopes, thicknesses and curves, through save, load, undo, copy and move; the walker meets each hole as drawn; old saves load unchanged; the usual checks pass.
+
+### As built (2026-12-23)
+
+Built in five phases on branch v50, each with its tests and a reviewer's pass (DECISIONS "v50 phase 1 as built" to "v50 phase 5 as built"). Where it is narrower or wider than the rules:
+
+- **Rule 4:** holds by day. At night Walk's corners take about 3% of a lamp-lit room's light, and no light was raised to hide it.
+- **Rule 5:** open. New is not the starting look yet; the user has not seen look A on their own house.
+- **Rule 12:** on a cone everything runs plumb and the card has no "Goes in" choice: a cone roof is one solid down to a level underside, with no even thickness to go square through.
+- **Rule 13:** on a cone there is one stop. The hole ends level under the roof, and a flat ceiling there opens in the same push.
+- **Rule 14:** a hand that moves or turns a roof's cut to where the roof has no room is refused, with a message, and the cut stays; so a skylight is not dragged off its roof (Delete, or Detach first). An edit of the roof itself removes it, as the rule says. A roof made a cone wraps its cuts and keeps them.
+- **Rule 16:** an outline is measured on the wall's face, not its line. A face curved tighter than 0.1 m takes none, and neither push comes nearer the arc's centre than that.
+- **Rule 17:** the outline wraps as paper does, so lengths, areas and circles stay true; it stays 0.1 m clear of the tip and goes less than once round. Curved panes are not traced with traced glass on; they draw as a curved wall's windows do.
