@@ -3,7 +3,8 @@
 // a cut where it was hands back the very same geometry, which is what the cut cache matches cutters by.
 import type { Box3, BufferGeometry } from 'three'
 import type { FreeShape, HouseDoc, Id } from '../../../core/types'
-import { shapeLocalGeometry, shapePose } from '../geometry'
+import { isFlat } from '../flat'
+import { FLAT_CUT_OVERSHOOT, shapeLocalGeometry, shapePose } from '../geometry'
 
 export interface Cutter {
   /** the cut shape's id */
@@ -31,7 +32,7 @@ export function cutterOf(doc: HouseDoc, shape: FreeShape): Cutter {
   const known = perShape.get(shape.id)
   if (known?.content === content) return known.cutter
   // The one it replaces was never drawn, so it holds nothing on the GPU to dispose.
-  const geometry = shapeLocalGeometry(shape).applyMatrix4(pose)
+  const geometry = shapeLocalGeometry(shape, isFlat(shape) ? FLAT_CUT_OVERSHOOT : undefined).applyMatrix4(pose)
   geometry.computeBoundingBox()
   const cutter: Cutter = { id: shape.id, shape, geometry, box: geometry.boundingBox!.clone() }
   perShape.set(shape.id, { content, cutter })

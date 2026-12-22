@@ -94,7 +94,9 @@ import { DEFAULT_FINISH, isColorRef } from './finishes'
 import { isSimplePolygon } from './geometry'
 import { imageBytes, patternLimits } from './facadePattern'
 import { archRise, facadeLimits } from './openingShape'
-import { bottomOf, levelAbove, levelBase, stackTop, stairClimb, wallBaseMax } from './levels'
+import { bottomOf, levelAbove, levelBase, stairClimb, wallBaseMax } from './levels'
+import { isFlat } from '../features/shapes/flat'
+import { heldLift } from '../features/shapes/shapeRules'
 import { emptyDoc } from './doc'
 import {
   cleanName,
@@ -1093,6 +1095,8 @@ function roomLabels(doc: Fields, { levelIds }: Context): Record<Id, RoomLabel> {
   return Object.fromEntries(entries)
 }
 
+const SHAPE_HOST_KINDS = ['floor', 'roof'] as const
+
 /** Sizes out of range are pulled back into it: a shape stays what it was, only within the limits. */
 const shapeLength = (value: unknown, path: string) => Math.min(SHAPE_SIZE_MAX, Math.max(SHAPE_SIZE_MIN, number(value, path)))
 
@@ -1144,18 +1148,24 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     const attach = shapeAttach(f.attach, `${path}.attach`, levelId, walls)
     if (attach) read.attach = attach
   }
+  // v50 (since v32): the floor or roof it belongs to; dropStaleHosts lets go of one that cannot hold it.
+  if (version >= 32 && kind === 'prism' && !read.attach && f.host !== undefined) {
+    const host = object(f.host, `${path}.host`)
+    if (typeof host.id !== 'string') fail(`${path}.host.id`, 'a text id')
+    read.host = { kind: oneOf(host.kind, SHAPE_HOST_KINDS, `${path}.host.kind`), id: host.id }
+  }
   return read
 }
 
 /**
- * A saved shape out of its limits (SPEC v10 Q23) is pulled back in, as sizes are: lift 0..the top of the house,
+ * A saved shape out of its limits (SPEC v10 Q23) is pulled back in, as sizes are: its lift as heldLift says,
  * a free shape's centre on the lot (v19: the house's lot, already fitted; before v15 the 24 m lot), an attached one
  * within its wall's length.
  */
 function settleShapes(doc: HouseDoc): void {
-  const top = stackTop(doc)
   for (const shape of Object.values(doc.shapes)) {
-    shape.lift = Math.min(Math.max(0, top - levelBase(doc, shape.levelId)), Math.max(0, shape.lift))
+    // v50: one on a floor or a roof stands on that, whatever its height (settled as the house is loaded).
+    if (!shape.host) shape.lift = heldLift(doc, shape)
     shape.at = clampToLot(doc, shape.at)
     if (shape.attach) shape.attach.offset = Math.min(arcLength(doc.walls[shape.attach.wallId]), Math.max(0, shape.attach.offset))
   }
@@ -1227,6 +1237,19 @@ function dropStaleLinks(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'railings'>):
     const part = along.kind === 'floor' ? parts.floors[along.id] : parts.roofs[along.id]
     const flat = along.kind === 'floor' || parts.roofs[along.id]?.style === 'flat'
     if (!part || !flat || part.levelId !== railing.levelId || along.edge >= part.nodes.length) delete railing.along
+  }
+}
+
+/**
+ * v50 (SPEC v50 rule 7): a shape whose floor or roof is not in the file, stands on another level or is no flat roof lets go
+ * of it as the file is read, and stays where it stands.
+ */
+function dropStaleHosts(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'shapes'>): void {
+  for (const shape of Object.values(parts.shapes)) {
+    if (!shape.host) continue
+    const { kind, id } = shape.host
+    const on = kind === 'floor' ? parts.floors[id] : parts.roofs[id]
+    if (!on || on.levelId !== shape.levelId || (kind === 'roof' && parts.roofs[id].style !== 'flat') || !isFlat(shape)) delete shape.host
   }
 }
 
@@ -1498,9 +1521,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 28 &&
     version !== 29 &&
     version !== 30 &&
-    version !== 31
+    version !== 31 &&
+    version !== 32
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 or 31')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 or 32')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1555,8 +1579,9 @@ function readDocFields(doc: Fields): HouseDoc {
   const parts: Omit<HouseDoc, 'repeats'> = {
     // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
     // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness;
-    // v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room.
-    version: 31,
+    // v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room;
+    // v50 (save v32): shapes the knife made on a drawn floor or a roof.
+    version: 32,
     levels: docLevels,
     site: savedSite,
     walls,
@@ -1576,6 +1601,7 @@ function readDocFields(doc: Fields): HouseDoc {
     ...(version >= 30 ? defined({ followers: followers(doc.followers, version) }) : {}),
   }
   dropStaleLinks(parts)
+  dropStaleHosts(parts)
   // v48 (SPEC v48 rule 1): after the parts, so a follower's source and parts are judged as the file has them.
   dropStaleFollowers(parts)
   const house: HouseDoc = { ...parts, repeats: version < 8 ? {} : repeats(doc, parts, version) }

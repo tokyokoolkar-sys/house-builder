@@ -1,11 +1,16 @@
 // What cut shapes leave (SPEC v14 rule 10, "Cuts", added 2026-12-12): each cut is a vertical prism, its plan outline
-// (the hull round its solid seen from above; cut shapes are convex) between its lowest and highest point. A walker
+// (the hull round its solid seen from above) between its lowest and highest point; v50 (SPEC v50 rule 10): one the knife
+// drew is met as drawn, on a floor by its own outline, on a wall as upright strips of it. A walker
 // solid the prism reaches loses that space: what stays beside it keeps its full height, and what stays inside the
 // outline under and over the cut keeps the heights it had there. The pieces are clipped as polygons, so every edge
 // a piece has is an edge of real material, never one in open air.
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
+import { Vector3 } from 'three'
 import { signedArea } from '../../core/geometry'
-import type { HouseDoc, Vec2 } from '../../core/types'
+import type { FreeShape, HouseDoc, Vec2 } from '../../core/types'
+import { isFlat, planOutline } from '../../features/shapes/flat'
+import { CUT_PRISM_OVERSHOOT, prismOutline, shapePose } from '../../features/shapes/geometry'
+import { outlineForm } from '../../features/shapes/knife/outline'
 import { cuttersFor, FLOOR_SKIN } from '../../features/shapes/cut/cutters'
 import { area } from './plan'
 import type { Solid } from './meets'
@@ -65,6 +70,58 @@ function hull(points: Vec2[]): Vec2[] {
   return [...half(sorted), ...half([...sorted].reverse())]
 }
 
+/** On its plan outline between two heights, with its bounds. */
+function prism(outline: Vec2[], bottom: number, top: number): CutPrism {
+  const [xs, zs] = [outline.map((p) => p.x), outline.map((p) => p.z)]
+  return { outline, bottom: snap(bottom), top: snap(top), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
+}
+
+/** A knife's outline in an upright face: a wall's, or let go of by one. */
+const isUpright = ({ kind, outline, rotation }: FreeShape): boolean => kind === 'prism' && outline !== undefined && rotation.pitch === 0 && rotation.roll === 0
+
+/** the most a strip's end is off the outline's slope, metres: less than a foot or a head feels */
+const STRIP_RISE = 0.05
+
+/**
+ * The open strips of an outline drawn on an upright face: between two of its corners across, and as narrow as its slopes
+ * ask, each open from the higher end of the edge under it to the lower end of the one over it.
+ */
+export function outlineStrips(points: readonly Vec2[]): { from: number; to: number; bottom: number; top: number }[] {
+  const across = [...new Set(points.map((p) => snap(p.x)))].sort((a, b) => a - b)
+  return across.slice(1).flatMap((right, i) => {
+    const left = across[i]
+    const middle = (left + right) / 2
+    const crossed = points.flatMap((p, k) => {
+      const q = points[(k + 1) % points.length]
+      return p.x < middle === q.x < middle ? [] : [{ at: (x: number) => p.z + ((q.z - p.z) * (x - p.x)) / (q.x - p.x), rise: Math.abs(((q.z - p.z) * (right - left)) / (q.x - p.x)) }]
+    })
+    const edges = crossed.sort((a, b) => a.at(middle) - b.at(middle))
+    const n = Math.max(1, Math.ceil(Math.max(...edges.map((edge) => edge.rise)) / STRIP_RISE - 1e-6))
+    return Array.from({ length: n }, (_, k) => [left + ((right - left) * k) / n, left + ((right - left) * (k + 1)) / n]).flatMap(([from, to]) =>
+      edges.flatMap((low, j) => {
+        if (j % 2 === 1) return []
+        const high = edges[j + 1]
+        const [bottom, top] = [Math.max(low.at(from), low.at(to)), Math.min(high.at(from), high.at(to))]
+        return top - bottom > CUT_GRID ? [{ from, to, bottom, top }] : []
+      }),
+    )
+  })
+}
+
+/** A cut the knife drew in a wall, as the walker meets it: one prism for each strip of its outline. */
+function wallStrips(doc: HouseDoc, shape: FreeShape): CutPrism[] {
+  const pose = shapePose(doc, shape)
+  const base = new Vector3().setFromMatrixPosition(pose).y
+  const points = prismOutline(shape.outline!).map(({ x, y }) => ({ x, z: y }))
+  const place = (x: number, z: number): Vec2 => {
+    const p = new Vector3(x, 0, z).applyMatrix4(pose)
+    return snapped({ x: p.x, z: p.z })
+  }
+  return outlineStrips(points).map(({ from, to, bottom, top }) =>
+    prism([place(from, -shape.size.z), place(to, -shape.size.z), place(to, CUT_PRISM_OVERSHOOT), place(from, CUT_PRISM_OVERSHOOT)], base + bottom, base + top),
+  )
+}
+
 const prisms = new WeakMap<HouseDoc, CutPrism[]>()
 
 /**
@@ -75,6 +132,9 @@ export function cutPrisms(doc: HouseDoc): CutPrism[] {
   let found = prisms.get(doc)
   if (found) return found
   found = cuttersFor(doc).flatMap((cutter) => {
+    const { shape } = cutter
+    if (isFlat(shape)) return [prism(planOutline(shape).map(snapped), cutter.box.min.y, cutter.box.max.y)]
+    if (isUpright(shape) && outlineForm(shape.outline!) !== 'rectangle') return wallStrips(doc, shape)
     const position = cutter.geometry.getAttribute('position')
     const points: Vec2[] = []
     for (let i = 0; i < position.count; i++) points.push(snapped({ x: position.getX(i), z: position.getZ(i) }))

@@ -1,5 +1,5 @@
 // The shape tool (SPEC v10 Q5, Q6, Q13, Q15): a click places the card's 1 m shape, a Cut box over a wall drops into
-// it, and the knife draws on wall faces. A faint ghost shows what a click would place. Escape gives up a knife
+// it, and the knife draws on wall faces, v50: floors and flat roofs. A faint ghost shows what a click would place. Escape gives up a knife
 // outline, else leaves the tool. Mounted only while the tool is active.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
@@ -79,10 +79,11 @@ export function ShapeTool() {
     setGhost(next)
   }
 
-  // Another kind, another level, a house changed under it (an undo, say) or leaving the tool drops a half-drawn
+  // Another kind, another way to draw (v50), another level, a house changed under it (an undo, say) or leaving the tool drops a half-drawn
   // outline: its points were measured on the face as it was.
   const doc = useHouse((s) => s.doc)
-  useEffect(() => resetKnife, [kind, active.id, doc])
+  const draw = useShapeTool((s) => s.draw)
+  useEffect(() => resetKnife, [kind, draw, active.id, doc])
 
   // Wall moves carry no ray: it is the camera's, through the point the pointer met the wall at.
   const rayTo = (hit: WallHit): Ray => {

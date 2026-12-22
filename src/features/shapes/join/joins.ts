@@ -1,10 +1,12 @@
 // Joins (SPEC v16 rules 16–18): several solid free shapes on one level that draw as one union. Pure: no store, no
 // three.js. A join is a shared `join` id on each member, and its identity is the pair (level, id): the same id on two
 // levels is two joins (the save gives the upper level's copy a fresh id, so it never meets the lower one again).
+import { carrierOf } from '../../../core/carrier'
 import type { FreeShape, HouseDoc, Id, Selection } from '../../../core/types'
 
 export const CUT_NOT_JOINABLE = "Cut shapes can't be joined"
 export const WALL_NOT_JOINABLE = "Shapes on a wall can't be joined"
+export const FLOOR_NOT_JOINABLE = "Shapes on a floor or roof can't be joined"
 export const REPEAT_NOT_JOINABLE = "A repeat's shapes can't be joined"
 export const LEVELS_NOT_JOINABLE = 'Join shapes on one level'
 
@@ -40,6 +42,7 @@ export function joinBlock(doc: HouseDoc, shapes: readonly FreeShape[]): string |
   if (shapes.length < 2) return 'Select two or more shapes'
   if (shapes.some((shape) => shape.mode === 'cut')) return CUT_NOT_JOINABLE
   if (shapes.some((shape) => shape.attach)) return WALL_NOT_JOINABLE
+  if (shapes.some((shape) => shape.host)) return FLOOR_NOT_JOINABLE
   const repeated = repeatedShapes(doc)
   if (shapes.some((shape) => repeated.has(shape.id))) return REPEAT_NOT_JOINABLE
   if (shapes.some((shape) => shape.levelId !== shapes[0].levelId)) return LEVELS_NOT_JOINABLE
@@ -99,14 +102,14 @@ export function settleJoins(doc: HouseDoc): void {
 }
 
 /**
- * The solid members of every join that makes a union (two or more), by join key. A joined shape that is attached to a
- * wall or is a cut is not one; the join is left out.
+ * The solid members of every join that makes a union (two or more), by join key. A joined shape that is on a wall,
+ * a floor or a roof, or is a cut, is not one; the join is left out.
  */
 export function unionGroups(shapes: Readonly<Record<Id, FreeShape>>): Map<string, FreeShape[]> {
   const groups = new Map<string, FreeShape[]>()
   for (const shape of Object.values(shapes)) {
     const key = keyOf(shape)
-    if (key === undefined || shape.mode !== 'solid' || shape.attach) continue
+    if (key === undefined || shape.mode !== 'solid' || carrierOf(shape)) continue
     groups.set(key, [...(groups.get(key) ?? []), shape])
   }
   for (const [key, members] of groups) if (members.length < 2) groups.delete(key)

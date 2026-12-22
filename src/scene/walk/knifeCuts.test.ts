@@ -1,0 +1,115 @@
+// The walker meets what the knife cut as it was drawn, not the box or the hull round it (SPEC v50 rule 10).
+import { Ray, Vector3 } from 'three'
+import { describe, expect, it } from 'vitest'
+import { WALKER_RADIUS } from '../../core/constants'
+import type { HouseDoc, Vec2 } from '../../core/types'
+import { faceOf, faceWorld, flatHit, type FaceRef } from '../../features/shapes/knife/face'
+import { circleOutline, knifePrism } from '../../features/shapes/knife/outline'
+import { flatRoof, floor, knifed, lot, on, p, PLATE, rooms, turned } from '../../features/shapes/knife/testFloors'
+import { pushed } from '../../features/shapes/push'
+import { docWith } from '../../features/walls/testDocs'
+import { cutPrisms, outlineStrips } from './cuts'
+import { walkStep, walkWorld, type WalkInput, type WalkState } from './walker'
+
+const still: WalkInput = { forward: false, back: false, left: false, right: false, run: false, look: { dx: 0, dy: 0 } }
+const at = (x: number, y: number, z: number, yaw = 0): WalkState => ({ position: { x, y, z }, yaw, pitch: 0, falling: 0 })
+function walk(doc: HouseDoc, state: WalkState, input: Partial<WalkInput>, seconds: number): WalkState {
+  const world = walkWorld(doc)
+  let s = state
+  for (let i = 0; i < Math.round(seconds * 60); i++) s = walkStep(world, s, { ...still, ...input }, 1 / 60)
+  return s
+}
+/** Where one set down at a height over (x, z) comes to stand. */
+const stands = (doc: HouseDoc, [x, y, z]: readonly number[]) => walk(doc, at(x, y + 0.02, z), {}, 2).position.y
+
+/** An L 2 m each way with 1 m arms: open at IN, whole in the corner it leaves out, OUT, which its hull has half of. */
+const L = [p(1, 0.5), p(3, 0.5), p(3, 1.5), p(2, 1.5), p(2, 2.5), p(1, 2.5)]
+const [IN, OUT] = [p(1.5, 1), p(2.3, 1.8)]
+
+describe('a hole in a floor or a roof', () => {
+  it.each([
+    ['an upper floor', (): [HouseDoc, FaceRef] => [lot([floor('f', turned(PLATE, 0.41), { levelId: 'up' })]), on({ kind: 'floor', id: 'f' }, 0, 'up')]],
+    ['a flat roof', (): [HouseDoc, FaceRef] => [lot([], [flatRoof('r', turned(PLATE, 0.41))]), on({ kind: 'roof', id: 'r' })]],
+    ['a platform', (): [HouseDoc, FaceRef] => [lot([floor('f', turned(PLATE, 0.41), { height: 1.2 })]), on({ kind: 'floor', id: 'f' })]],
+    ['an upper room', (): [HouseDoc, FaceRef] => {
+      const doc = rooms()
+      return [doc, flatHit(doc, 'up', new Ray(new Vector3(0, 9, 0), new Vector3(0, -1, 0)))!.ref]
+    }],
+  ])('in %s lets one through where it is drawn, and holds one in the corner an L leaves out', (_name, make) => {
+    const [doc, ref] = make()
+    const face = faceOf(doc, ref)!
+    doc.shapes.k = knifed(doc, ref, L, pushed(-5, face.into)!)
+    expect(stands(doc, faceWorld(face, IN))).toBeLessThan(face.origin.y - 1)
+    // On the floor, a hair under its drawn top (the level's own height).
+    expect(Math.abs(stands(doc, faceWorld(face, OUT)) - face.origin.y)).toBeLessThan(0.011)
+  })
+
+  it('a dent is stepped down into', () => {
+    const doc = lot([floor('f', PLATE, { height: 1.2 })])
+    const face = faceOf(doc, on({ kind: 'floor', id: 'f' }))!
+    doc.shapes.k = knifed(doc, on({ kind: 'floor', id: 'f' }), L, pushed(-0.4, 1.2)!)
+    expect(stands(doc, faceWorld(face, IN))).toBeCloseTo(0.8, 2)
+    expect(stands(doc, faceWorld(face, OUT))).toBeCloseTo(1.2, 2)
+  })
+
+  it('a solid pushed up stops one where it is drawn, not in the corner an L leaves out', () => {
+    const doc = lot([floor('f', PLATE)])
+    const face = faceOf(doc, on({ kind: 'floor', id: 'f' }))!
+    doc.shapes.k = knifed(doc, on({ kind: 'floor', id: 'f' }), L, { mode: 'solid', depth: 1.5 })
+    // From beyond the missing corner towards the L's inner corner: into the box round it, up to the arm's face.
+    const [from, to] = [faceWorld(face, p(2.7, 3.5)), faceWorld(face, p(2.7, 0))]
+    const yaw = Math.atan2(-(to[0] - from[0]), -(to[2] - from[2]))
+    const { position } = walk(doc, at(from[0], 0.02, from[2], yaw), { forward: true }, 3)
+    const stop = faceWorld(face, p(2.7, 1.5 + WALKER_RADIUS))
+    expect(Math.hypot(position.x - stop[0], position.z - stop[2])).toBeLessThan(0.02)
+  })
+})
+
+describe('a hole in a wall', () => {
+  const wall = (outline: Vec2[]): HouseDoc => {
+    const doc = docWith({ w: [-5, 0, 5, 0] })
+    doc.shapes.k = knifePrism(doc, faceOf(doc, { wallId: 'w', side: 'right' })!, outline, pushed(-5, 0.15)!, 'k')
+    return doc
+  }
+  const through = (doc: HouseDoc, x: number) => walk(doc, at(x, 0, 1.5, 0), { forward: true }, 3).position.z < -0.5
+
+  it('an L is gone through by its tall arm only', () => {
+    // Tall from x -3 to -2, then only 1 m high to x 0.
+    const doc = wall([p(2, 0), p(5, 0), p(5, 1), p(3, 1), p(3, 2.4), p(2, 2.4)])
+    expect([through(doc, -2.5), through(doc, -1)]).toEqual([true, false])
+  })
+
+  it('an arch lets one through its middle', () => {
+    const round = circleOutline(p(5, 1.2), 1.2).filter((q) => q.z >= 1.2 - 1e-9)
+    expect(through(wall([p(6.2, 0), ...round, p(3.8, 0)]), 0)).toBe(true)
+  })
+
+  it('a pointed one lets one through only where it is wide enough at the head', () => {
+    expect(through(wall([p(4.2, 0), p(5.8, 0), p(5, 2.4)]), 0)).toBe(false)
+    expect(through(wall([p(2, 0), p(8, 0), p(5, 2.9)]), 0)).toBe(true)
+  })
+
+  it('a rectangle is one prism, as before', () => {
+    expect(cutPrisms(wall([p(4, 0), p(6, 0), p(6, 2.2), p(4, 2.2)]))).toHaveLength(1)
+  })
+})
+
+describe('outlineStrips', () => {
+  const areaOf = (strips: ReturnType<typeof outlineStrips>) => strips.reduce((sum, s) => sum + (s.to - s.from) * (s.top - s.bottom), 0)
+
+  it('is exact for square corners and never outside the outline on a slope', () => {
+    const l = [p(0, 0), p(3, 0), p(3, 1), p(1, 1), p(1, 2.4), p(0, 2.4)]
+    expect(areaOf(outlineStrips(l))).toBeCloseTo(4.4, 9)
+    const wedge = outlineStrips([p(0, 0), p(2, 0), p(1, 2)])
+    expect(areaOf(wedge)).toBeLessThan(2)
+    expect(areaOf(wedge)).toBeGreaterThan(1.9)
+    for (const s of wedge) expect(s.top).toBeLessThanOrEqual(2 * Math.min(s.from, s.to, 2 - s.from, 2 - s.to) + 1e-9)
+  })
+
+  it('leaves the gap between two arms closed', () => {
+    const u = [p(0, 0), p(3, 0), p(3, 2), p(2, 2), p(2, 1), p(1, 1), p(1, 2), p(0, 2)]
+    expect(outlineStrips(u).map((s) => [s.from, s.top])).toEqual([[0, 2], [1, 1], [2, 2]])
+    const c = [p(0, 0), p(2, 0), p(2, 0.5), p(1, 0.5), p(1, 1.5), p(2, 1.5), p(2, 2), p(0, 2)]
+    expect(outlineStrips(c)).toHaveLength(3)
+  })
+})

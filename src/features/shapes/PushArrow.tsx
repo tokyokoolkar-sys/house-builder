@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import type { Point3 } from '../../scene/arrowMath'
 import { setCutDragging } from './cut/cutStore'
-import { pushed, pushLabel, pushRule, type OnWall } from './push'
+import { pushed, pushLabel, pushRule, type CutInto } from './push'
 
 export interface PushArrowProps {
   /** the outline's centre, on its face, in world metres */
@@ -13,8 +13,8 @@ export interface PushArrowProps {
   out: Point3
   /** the value the prism stands at now: 0 for an outline not pushed yet, else its signed depth (push.ts) */
   value: number
-  /** false for a prism on no wall, which a cut cannot go through */
-  onWall: OnWall
+  /** what a cut goes into behind the face (push.ts) */
+  into: CutInto
   /** every new value while held */
   onDrag: (value: number) => void
   /**
@@ -29,7 +29,7 @@ export interface PushArrowProps {
   held: number | null
 }
 
-export function PushArrow({ centre, out, value, onWall, onDrag, onEnd, label, held }: PushArrowProps) {
+export function PushArrow({ centre, out, value, into, onDrag, onEnd, label, held }: PushArrowProps) {
   const dragging = useRef(false)
   const releasing = useRef(false)
   // A let-go button is told apart from a drag given up, which ends the arrow's drag with the same null. Heard in the
@@ -63,8 +63,8 @@ export function PushArrow({ centre, out, value, onWall, onDrag, onEnd, label, he
       direction={out}
       gapPx={HANDLE_GAP_PX}
       value={value}
-      rule={pushRule(onWall)}
-      format={(next) => pushLabel(pushed(next, onWall))}
+      rule={pushRule(into)}
+      format={(next) => pushLabel(pushed(next, into))}
       onDrag={(next) => {
         if (!dragging.current) setCutDragging(true)
         dragging.current = true

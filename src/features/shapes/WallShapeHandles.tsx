@@ -15,7 +15,7 @@ import { useEditing, useUI } from '../../core/ui'
 import { isAttached, type Attached } from './attach'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { shapeLocalGeometry, shapePose } from './geometry'
-import { onWallOf, pushed, pushShape, pushValue } from './push'
+import { cutIntoOf, pushed, pushShape, pushValue } from './push'
 import { PushArrow } from './PushArrow'
 import { ShapeGhost } from './ShapeGhost'
 import { slid, slideGrip, type SlideGrip } from './slide'
@@ -24,14 +24,14 @@ import { clickSlop } from '../../core/pointer'
 function PrismPush({ shape }: { shape: FreeShape }) {
   const doc = useHouse((s) => s.doc)
   const [held, setHeld] = useState<number | null>(null)
-  const onWall = onWallOf(doc, shape)
+  const into = useMemo(() => cutIntoOf(doc, shape), [doc, shape])
   const pose = useMemo(() => shapePose(doc, shape), [doc, shape])
   const centre = useMemo(() => new Vector3(0, shape.size.y / 2, 0).applyMatrix4(pose), [pose, shape.size.y])
   const out = useMemo(() => new Vector3(0, 0, 1).transformDirection(pose), [pose])
   const preview = useMemo(() => {
-    const result = held === null ? null : pushed(held, onWall)
+    const result = held === null ? null : pushed(held, into)
     return result && { ...shape, mode: result.mode, size: { ...shape.size, z: result.depth } }
-  }, [shape, held, onWall])
+  }, [shape, held, into])
   // The cuts follow the push as it is held (SPEC v10 Q18).
   useEffect(() => void (preview && setCutPreview([preview])), [preview])
   return (
@@ -41,7 +41,7 @@ function PrismPush({ shape }: { shape: FreeShape }) {
         centre={centre}
         out={out}
         value={pushValue(shape)}
-        onWall={onWall}
+        into={into}
         held={held}
         onDrag={setHeld}
         onEnd={(value) => {

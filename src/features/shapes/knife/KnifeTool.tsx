@@ -1,6 +1,7 @@
-// What the knife draws (SPEC v10 Q15, Q16): the outline on its wall face in white as it is clicked, the point under
+// What the knife draws (SPEC v10 Q15, Q16): the outline on its face in white as it is clicked, the point under
 // the pointer in pop, all of it red where a click would be refused; once closed, the push arrow at its centre and,
 // while that is held, the prism it would make. The pointer reaches the knife through ShapeTool.
+import { Html } from '@react-three/drei'
 import { Line } from '../../../scene/lines/Line'
 import { useEffect, useMemo } from 'react'
 import { DoubleSide, Quaternion, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
@@ -12,10 +13,12 @@ import { setCutPreview } from '../cut/cutStore'
 import { pushed } from '../push'
 import { ShapeGhost } from '../ShapeGhost'
 import { faceOf, faceWorld, type Face } from './face'
-import { knifePush, knifeStep, useKnife } from './knifeStore'
-import { knifePrism, outlineCentre } from './outline'
+import { knifeDrawn, knifePush, knifeStep, useKnife } from './knifeStore'
+import { knifePrism, outlineCentre, outlineSize } from './outline'
+import { formatMetres, labelStyle } from '../../walls/label'
+import { useShapeTool } from '../shapeToolStore'
 
-/** the outline floats this far out of its face, so the wall never hides it */
+/** the outline floats this far out of its face, so what it is on never hides it */
 const LIFT = 0.01
 const POINT_RADIUS = 0.07
 const CURSOR_RADIUS = 0.05
@@ -23,9 +26,9 @@ const FILL_OPACITY = 0.25
 const noRaycast = () => null
 const FRONT = new Vector3(0, 0, 1)
 
-/** A flat dot lying on the face, drawn over the wall. */
+/** A flat dot lying on the face, drawn over it. */
 function Dot({ face, at, radius, color }: { face: Face; at: Vec2; radius: number; color: string }) {
-  const turn = useMemo(() => new Quaternion().setFromUnitVectors(FRONT, new Vector3(face.out.x, 0, face.out.z)), [face.out.x, face.out.z])
+  const turn = useMemo(() => new Quaternion().setFromUnitVectors(FRONT, new Vector3(face.out.x, face.out.y, face.out.z)), [face.out.x, face.out.y, face.out.z])
   return (
     <mesh name="knife-point" position={faceWorld(face, at, LIFT * 2)} quaternion={turn} raycast={noRaycast} renderOrder={11}>
       <circleGeometry args={[radius, 20]} />
@@ -51,15 +54,26 @@ function Fill({ face, points }: { face: Face; points: readonly Vec2[] }) {
   )
 }
 
+/** The rectangle's sides or the circle's diameter as it is drawn, at its middle. */
+function SizeLabel({ face, points, round }: { face: Face; points: readonly Vec2[]; round: boolean }) {
+  const { x, z } = outlineSize(points)
+  return (
+    <Html position={faceWorld(face, outlineCentre(points), LIFT)} center zIndexRange={[0, 0]} style={labelStyle}>
+      {round ? `\u2300 ${formatMetres(x)}` : `${formatMetres(x)} \u00d7 ${formatMetres(z)}`}
+    </Html>
+  )
+}
+
 export function KnifeTool() {
   const doc = useHouse((s) => s.doc)
   const outline = useKnife((s) => s.outline)
   const cursor = useKnife((s) => s.cursor)
   const push = useKnife((s) => s.push)
+  const draw = useShapeTool((s) => s.draw)
   const face = useMemo(() => (outline ? faceOf(doc, outline.face) : cursor ? faceOf(doc, cursor.face) : null), [doc, outline, cursor])
   // The prism the held arrow would make, for its preview.
   const preview = useMemo(() => {
-    const result = push === null || !face ? null : pushed(push, face.thickness)
+    const result = push === null || !face ? null : pushed(push, face.into)
     return outline && face && result ? knifePrism(doc, face, outline.points, result, 'knife-preview') : null
   }, [doc, outline, face, push])
   // The cut follows the push as it is held (SPEC v10 Q18).
@@ -80,9 +94,9 @@ export function KnifeTool() {
         {preview ? <ShapeGhost shape={preview} /> : null}
         <PushArrow
           centre={{ x: centre[0], y: centre[1], z: centre[2] }}
-          out={{ x: face.out.x, y: 0, z: face.out.z }}
+          out={face.out}
           value={0}
-          onWall={face.thickness}
+          into={face.into}
           held={push}
           onDrag={(value) => useKnife.setState({ push: value })}
           onEnd={knifePush}
@@ -94,14 +108,17 @@ export function KnifeTool() {
 
   const step = cursor ? knifeStep(cursor) : null
   const color = step === 'refused' ? COLOR_INVALID : HANDLE_COLOR
-  // Through the pointer, and round to the first point when the click there would close the outline.
-  const path = cursor && step !== 'same' ? [...points, cursor.at] : points
+  // Through the pointer, and round to the first point when the click there would close the outline; a rectangle or a
+  // circle whole, as the second click would make it.
+  const drawn = cursor && draw !== 'points' ? knifeDrawn(cursor) : null
+  const path = drawn ? [...drawn, drawn[0]] : cursor && step !== 'same' && draw === 'points' ? [...points, cursor.at] : points
   return (
     <>
       {path.length >= 2 ? <Line points={path.map((p) => faceWorld(face, p, LIFT))} color={color} lineWidth={2} raycast={noRaycast} /> : null}
       {points.map((p, i) => (
         <Dot key={i} face={face} at={p} radius={POINT_RADIUS} color={step === 'close' && i === 0 ? COLOR_POP : color} />
       ))}
+      {drawn ? <SizeLabel face={face} points={drawn} round={draw === 'circle'} /> : null}
       {cursor ? <Dot face={face} at={cursor.at} radius={CURSOR_RADIUS} color={step === 'refused' ? COLOR_INVALID : COLOR_POP} /> : null}
     </>
   )

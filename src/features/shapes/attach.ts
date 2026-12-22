@@ -3,6 +3,7 @@
 // turns round or mirrors a wall carries its shapes as it carries its doors and windows, and the wall code calls
 // these wherever it re-homes openings. `at` and the yaw are written back from the wall each time, so that what is
 // stored still says where the shape stands.
+import { carrierOf } from '../../core/carrier'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, ShapeAttach, Vec2 } from '../../core/types'
 import { arcLength } from '../walls/arc'
@@ -57,6 +58,7 @@ export function freed(doc: HouseDoc, shape: FreeShape): FreeShape {
   const { at, yaw } = standing(doc, shape)
   const free: FreeShape = { ...shape, at, rotation: { ...shape.rotation, yaw } }
   delete free.attach
+  delete free.host
   return free
 }
 
@@ -89,11 +91,11 @@ export function mirroredOnWall(shape: Attached, length: number): Attached {
   return mirrored
 }
 
-/** The card's Detach (SPEC v10 Q14): the shape keeps where it stands and stops following its wall. One commit. */
+/** The card's Detach (SPEC v10 Q14): the shape keeps where it stands and stops following its wall, floor or roof. One commit. */
 export function detachShape(id: Id): void {
   const house = useHouse.getState()
   const shape = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
-  if (!shape?.attach) return
+  if (!shape || !carrierOf(shape)) return
   const free = freed(house.doc, shape)
   house.commit('Detach shape', (draft) => {
     draft.shapes[id] = free

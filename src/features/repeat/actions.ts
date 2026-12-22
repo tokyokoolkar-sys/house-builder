@@ -1,4 +1,5 @@
 // What the card row's Repeat button and the repeat card do (SPEC v12 rules 1, 3), apart from the buttons.
+import { carrierOf } from '../../core/carrier'
 import { copiedJoins, extractGroup, insertClip, IDENTITY, withJoin, type Clip } from '../../core/group'
 import { clipPoints } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
@@ -31,15 +32,16 @@ export function repeatProblem(doc: HouseDoc, selected: readonly Selection[]): st
   return null
 }
 
-/** The members a selection makes: a wall brings its openings and attached shapes, so those are not members of their own. */
+/** The members a selection makes: a wall brings its openings, a wall, floor or roof the shapes on it, so those are not members of their own. */
 export function membersOf(doc: HouseDoc, selected: readonly Selection[]): RepeatMember[] {
-  const walls = new Set(selected.flatMap((one) => (one.kind === 'wall' && doc.walls[one.id] ? [one.id] : [])))
+  const picked = new Set(selected.map(({ kind, id }) => `${kind}:${id}`))
   const members: RepeatMember[] = []
   for (const one of selected) {
     if (one.kind === 'room' || one.kind === 'repeat') continue
     if (!Object.hasOwn(recordsOf(doc, one.kind), one.id)) continue
-    if (one.kind === 'opening' && walls.has(doc.openings[one.id].wallId)) continue
-    if (one.kind === 'shape' && doc.shapes[one.id].attach && walls.has(doc.shapes[one.id].attach!.wallId)) continue
+    if (one.kind === 'opening' && picked.has(`wall:${doc.openings[one.id].wallId}`)) continue
+    const on = one.kind === 'shape' ? carrierOf(doc.shapes[one.id]) : null
+    if (on && picked.has(`${on.kind}:${on.id}`)) continue
     if (!members.some((m) => m.kind === one.kind && m.id === one.id)) members.push({ kind: one.kind, id: one.id })
   }
   return members
@@ -188,6 +190,9 @@ export function breakApart(id: Id): boolean {
         if (wall) attached.push({ ...copy, attach: { ...copy.attach, wallId: wall } })
         continue
       }
+      // v50: on its floor's or roof's copy, when that is of the repeat; a member of its own, it lands on what is under it.
+      const host = copy.host && ids.get(virtualId(id, i, j, copy.host.id))
+      if (copy.host && host) copy.host = { ...copy.host, id: host }
       copiedShapes.push({ ...copy, at: moved(shape.at, step), lift: Math.round((shape.lift + step.y) * 1e6) / 1e6 })
     }
   })

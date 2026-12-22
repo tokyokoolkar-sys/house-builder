@@ -1,22 +1,28 @@
 // The cut pipeline in the real layers, with manifold (SPEC v10 Q2, Q4, Q10, Q17–Q19, Q22): what a ray meets
 // is what is drawn, so a hole is a hole to the picking too.
 import { act } from 'react'
-import { Matrix4, Mesh, PlaneGeometry, Raycaster, Vector3, type BufferGeometry, type Object3D } from 'three'
+import { Matrix4, Mesh, PlaneGeometry, Ray, Raycaster, Vector3, type BufferGeometry, type Object3D } from 'three'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FINISH } from '../../../core/finishes'
 import { loadManifold } from '../../../core/csg'
 import { emptyDoc } from '../../../core/doc'
 import { pickOf } from '../../../core/pick'
+import { levelBase } from '../../../core/levels'
 import { useHouse } from '../../../core/store'
 import type { FloorShape, FreeShape, HouseDoc, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { groundSubscribers } from '../../../scene/groundPointer'
 import { pickHit } from '../../../scene/highlight/pickMeshes'
 import { FloorsLayer } from '../../floors/FloorsLayer'
+import { RoofsLayer } from '../../roofs/RoofsLayer'
 import { addOpening, docWith } from '../../walls/testDocs'
 import { isMesh, mountScene, type Rig, type World } from '../../walls/testRig'
 import { roomsFor } from '../../walls/useRooms'
 import { WallsLayer } from '../../walls/WallsLayer'
+import { faceOf, faceWorld, flatHit } from '../knife/face'
+import { knifePrism } from '../knife/outline'
+import { flatRoof, knifed, lot, on, PLATE, rooms } from '../knife/testFloors'
+import { pushed } from '../push'
 import { newShape } from '../shapeRules'
 import { ShapesLayer } from '../ShapesLayer'
 import { CUT_FAILED, setCutDragging, setCutPreview, useCutState } from './cutStore'
@@ -369,6 +375,63 @@ describe('a cut through a floor (SPEC v10 Q17, Q22)', () => {
     expect(down(1, 1)).toBe('room')
     expect(roomsFor(useHouse.getState().doc)).toHaveLength(1)
     expect(useCutState.getState().failed.size).toBe(0)
+  })
+})
+
+describe('a knife cut in a floor or a flat roof (SPEC v50 rule 8)', () => {
+  /** Whether the ray upwards from the room below meets that room's ceiling. */
+  const ceilingOver = (x: number, z: number) => {
+    const raycaster = new Raycaster(new Vector3(x, 1, z), new Vector3(0, 1, 0))
+    raycaster.camera = rig.camera()
+    const shown = rig.find(isMesh).filter((mesh) => pickOf(mesh)?.part === 'ceiling')
+    return shown.some((mesh) => {
+      mesh.raycast = Mesh.prototype.raycast
+      return raycaster.intersectObject(mesh, false).length > 0
+    })
+  }
+  /** The height of what a ray down from here lands on. */
+  const landing = (x: number, y: number, z: number) => {
+    const raycaster = new Raycaster(new Vector3(x, y, z), new Vector3(0, -1, 0))
+    raycaster.camera = rig.camera()
+    return raycaster.intersectObject(root(), true).find((hit) => isMesh(hit.object) && pickOf(hit.object))!.point.y
+  }
+  const L = [{ x: 1, z: 1 }, { x: 3, z: 1 }, { x: 3, z: 2 }, { x: 2, z: 2 }, { x: 2, z: 3 }, { x: 1, z: 3 }]
+
+  it.each([
+    ['a room’s floor', false],
+    ['a drawn floor over a room', true],
+  ])('goes through %s and the ceiling under it, as an L; 3 cm short of through the ceiling is whole', async (_name, laid) => {
+    const doc = rooms()
+    if (laid) doc.floors.f = { ...floor('f', square(1.9)), levelId: 'up' }
+    const base = levelBase(doc, 'up')
+    const over = new Ray(new Vector3(0, base + 3, 0), new Vector3(0, -1, 0))
+    const { ref } = flatHit(doc, 'up', over)!
+    const face = faceOf(doc, ref)!
+    const full = pushed(-5, face.into)!
+    // In the L's long arm, and in the corner it leaves out.
+    const [arm, corner] = [{ x: 1.5, z: 2.5 }, { x: 2.5, z: 2.5 }].map((q) => faceWorld(face, q))
+    doc.shapes.k = knifePrism(doc, face, L, full, 'k')
+    await act(async () => useUI.setState({ activeLevelId: 'up' }))
+    await load(doc)
+    // Straight down past the slab, onto the floor of the room below; beside it, onto the floor cut.
+    expect(landing(arm[0], base + 2, arm[2])).toBeLessThan(0.1)
+    expect(landing(corner[0], base + 2, corner[2])).toBeCloseTo(face.origin.y, 6)
+    expect(ceilingOver(arm[0], arm[2])).toBe(false)
+    expect(ceilingOver(corner[0], corner[2])).toBe(true)
+    await commit((draft) => void (draft.shapes.k.size.z = (face.into as number) - 0.031))
+    expect(ceilingOver(arm[0], arm[2])).toBe(true)
+  })
+
+  it('goes through a flat roof’s slab', async () => {
+    const doc = lot([], [flatRoof('r', PLATE)])
+    doc.shapes.k = knifed(doc, on({ kind: 'roof', id: 'r' }), L, pushed(-5, 0.2)!)
+    await rig.unmount()
+    rig = await mountScene(<RoofsLayer />)
+    await load(doc)
+    const middle = faceWorld(faceOf(doc, on({ kind: 'roof', id: 'r' }))!, { x: 1.5, z: 2.5 })
+    const beside = faceWorld(faceOf(doc, on({ kind: 'roof', id: 'r' }))!, { x: 2.5, z: 2.5 })
+    expect(ray([middle[0], 6, middle[2]], [middle[0], 0, middle[2]])).toBeNull()
+    expect(ray([beside[0], 6, beside[2]], [beside[0], 0, beside[2]])).toBe('r')
   })
 })
 

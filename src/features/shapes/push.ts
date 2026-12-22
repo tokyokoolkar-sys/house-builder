@@ -1,58 +1,70 @@
-// Push (SPEC v10 Q16): one arrow out of a wall face sets a prism's depth by a signed value, out of the face for a
-// solid, into it for a cut. Pure, apart from the commit at the end.
+// Push (SPEC v10 Q16): one arrow out of a face (a wall's, v50: a floor's or a roof's) sets a prism's depth by a signed
+// value, out of the face for a solid, into it for a cut. Pure, apart from the commit at the end.
 import { SHAPE_SIZE_MIN } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, ShapeMode } from '../../core/types'
 import { wallThickness } from '../../core/wallFaces'
 import type { ValueRule } from '../../scene/arrowMath'
 import { formatMetres } from '../walls/label'
+import { isFlat } from './flat'
 import { settleJoins } from './join/joins'
+import { surfaceUnder } from './knife/seat'
 import { throughDepth } from './wallSnap'
 
-/** the furthest a solid stands out of its face, metres; also how deep a cut on no wall can go */
+/** the furthest a solid stands out of its face, metres; also how deep a cut on no face can go */
 export const PUSH_OUT_MAX = 2
-/** a cut this close to going right through the wall goes right through */
+/** a cut this close to going right through goes right through */
 export const THROUGH_SNAP = 0.03
 /** depth steps: hundredths, and thousandths with Shift */
 const PUSH_STEPS = { step: 0.01, fineStep: 0.001 } as const
 
 export interface Pushed {
   mode: ShapeMode
-  /** metres, out of the face for a solid, into it for a cut */
-  /** right through the wall */
+  /** right through what the face is on */
   through?: boolean
+  /** metres, out of the face for a solid, into it for a cut */
   depth: number
 }
 
 /**
- * What the arrow's value makes: out of the face a solid, into it a cut, nothing nearer the face than the smallest
- * size a shape can have. A cut into a wall stops at the wall's thickness, and from 3 cm short of going right through
- * it goes right through (a little past the far face, so the hole opens cleanly). `onWall` is false for a prism
- * that has been detached: there is no wall to go through.
+ * What there is to cut into behind a face, metres: the wall's thickness (v12: each wall its own), v50: from a floor's top
+ * to its slab's underside or the ground, a flat roof's slab. `false` for a prism on no face, with nothing to go through;
+ * 'none' where no cut goes in at all (a sunken floor: there is only the ground under it, SPEC v50 rule 8).
  */
-export function pushed(value: number, onWall: OnWall): Pushed | null {
-  if (Math.abs(value) < SHAPE_SIZE_MIN) return null
-  if (value > 0) return { mode: 'solid', depth: Math.min(value, PUSH_OUT_MAX) }
+export type CutInto = number | false | 'none'
+
+/** what a cut into a sunken floor is told */
+export const NOTHING_UNDER = 'Only the ground is under a sunken floor'
+
+/** How deep a cut right through is: a little past the far side, and never less than a shape's smallest size (a floor's sheet is thinner). */
+export const fullDepth = (into: number): number => Math.max(SHAPE_SIZE_MIN, throughDepth(into))
+
+/**
+ * What the arrow's value makes: out of the face a solid, into it a cut, nothing nearer the face than the smallest
+ * size a shape can have. A cut stops at what is behind the face, and from 3 cm short of going right through it goes
+ * right through (a little past the far side, so the hole opens cleanly).
+ */
+export function pushed(value: number, into: CutInto): Pushed | null {
+  if (value > 0) return value < SHAPE_SIZE_MIN ? null : { mode: 'solid', depth: Math.min(value, PUSH_OUT_MAX) }
   const depth = -value
-  if (onWall === false) return { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX) }
-  const full = throughDepth(onWall)
+  if (depth === 0 || into === 'none') return null
+  if (into === false) return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX) }
+  const full = fullDepth(into)
   // The slack keeps a snapped 0.14 from missing the snap on float noise.
-  const through = depth >= full - THROUGH_SNAP - 1e-9
-  return through ? { mode: 'cut', depth: full, through } : { mode: 'cut', depth: Math.min(depth, onWall) }
+  if (depth >= full - THROUGH_SNAP - 1e-9) return { mode: 'cut', depth: full, through: true }
+  return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, into) }
 }
 
-/** The thickness of the wall a prism is on (v12: each wall its own), or false on no wall. */
-export type OnWall = number | false
-
-/** What `pushed` takes for a shape: its wall's thickness while attached. */
-export const onWallOf = (doc: HouseDoc, shape: FreeShape): OnWall => {
+/** What `pushed` takes for a shape: what is behind the face it is on, as the house has it. */
+export function cutIntoOf(doc: HouseDoc, shape: FreeShape): CutInto {
   const wall = shape.attach && doc.walls[shape.attach.wallId]
-  return wall ? wallThickness(wall) : false
+  if (wall) return wallThickness(wall)
+  return isFlat(shape) ? (surfaceUnder(doc, shape)?.into ?? false) : false
 }
 
-/** How far the arrow goes: 2 m out; in, right through the wall, or 2 m for a prism on no wall. */
-export const pushRule = (onWall: OnWall): ValueRule => ({
-  min: onWall !== false ? -throughDepth(onWall) : -PUSH_OUT_MAX,
+/** How far the arrow goes: 2 m out; in, right through what is behind the face, or 2 m for a prism on none. */
+export const pushRule = (into: CutInto): ValueRule => ({
+  min: into === 'none' ? 0 : into === false ? -PUSH_OUT_MAX : -fullDepth(into),
   max: PUSH_OUT_MAX,
   ...PUSH_STEPS,
 })
@@ -75,7 +87,7 @@ export function pushShape(id: Id, value: number): boolean {
   const house = useHouse.getState()
   const shape = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
   if (shape?.kind !== 'prism') return false
-  const result = pushed(value, onWallOf(house.doc, shape))
+  const result = pushed(value, cutIntoOf(house.doc, shape))
   if (!result || (result.mode === shape.mode && result.depth === shape.size.z)) return false
   house.commit('Push', (draft) => {
     draft.shapes[id].mode = result.mode

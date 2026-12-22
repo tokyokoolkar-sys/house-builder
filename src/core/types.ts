@@ -720,6 +720,11 @@ export interface ShapeAttach {
   offset: number
   side: Side
 }
+/** v50 (save v32): the drawn floor or roof the knife made a prism on (SPEC v50 rule 7) */
+export interface ShapeHost {
+  kind: 'floor' | 'roof'
+  id: Id
+}
 export interface FreeShape {
   id: Id
   levelId: Id
@@ -739,6 +744,11 @@ export interface FreeShape {
   outline?: Vec2[]
   /** set while attached to a wall; `at` and `rotation.yaw` then follow the wall (see shapePose) */
   attach?: ShapeAttach
+  /**
+   * v50: set while it belongs to a drawn floor or a roof: every commit keeps its place on that (shapes/hosted). Never
+   * together with `attach`; absent on a room's floor, where it keeps its spot on the level.
+   */
+  host?: ShapeHost
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -811,7 +821,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 31 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room
+  version: 32 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

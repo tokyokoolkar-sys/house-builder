@@ -1,6 +1,7 @@
 // Copy, paste, duplicate and select all (SPEC v8 Q5, Q16, Q17, Q24, Q26). The clipboard holds text;
 // what is read back is checked as a save is, and a group waits in usePlacing until a click lands it.
 import { isAttached } from '../features/shapes/attach'
+import { isFlat } from '../features/shapes/flat'
 import { sizeProblem } from '../features/openings/placement'
 import { GROUND_LEVEL_ID } from './constants'
 import { emptyDoc } from './doc'
@@ -11,7 +12,7 @@ import { parseDoc } from './save'
 import { useHouse } from './store'
 import { holdGlass } from '../features/openings/heldGlass'
 import { THIN } from '../features/glass/glassUnit'
-import type { HouseDoc, Id, Opening, OpeningSpec, Selection, Wall } from './types'
+import type { HouseDoc, Id, Opening, OpeningSpec, Selection, ShapeHost, Wall } from './types'
 import { useUI } from './ui'
 import { recordsOf } from './collections'
 
@@ -156,6 +157,8 @@ function readClip(value: unknown): Clip | null {
       Object.fromEntries((kind === 'shapes' ? [...lists.shapes, ...lists.attached] : lists[kind]).map((one) => [one.id, one])),
     ]),
   )
+  // v50: read as a save, a shape copied without its floor or roof would let go of it; where it is put down decides that.
+  const hosts = new Map(lists.shapes.map((one) => [one.id as Id, one.host as ShapeHost | undefined]))
   const doc = checked({
     ...emptyDoc(),
     ...keyed,
@@ -167,6 +170,10 @@ function readClip(value: unknown): Clip | null {
     customColors: value.customColors,
   })
   if (!doc) return null
+  for (const shape of Object.values(doc.shapes)) {
+    const host = hosts.get(shape.id)
+    if (host && !shape.host && isFlat(shape)) shape.host = { kind: host.kind, id: host.id }
+  }
 
   const clip: Clip = {
     levels: doc.levels.filter((level) => levelIds.has(level.id)),
@@ -198,6 +205,11 @@ function readClip(value: unknown): Clip | null {
   if (followers.length) clip.followers = followers
   const picked = Array.isArray(value.attachedSelected) ? value.attachedSelected.filter((id): id is Id => typeof id === 'string' && attachedIds.has(id)) : []
   if (picked.length) clip.attachedSelected = picked
+  for (const list of ['hosted', 'through'] as const) {
+    const named = value[list]
+    const ids = Array.isArray(named) ? named.filter((id): id is Id => typeof id === 'string' && hosts.has(id)) : []
+    if (ids.length) clip[list] = ids
+  }
   return clip
 }
 

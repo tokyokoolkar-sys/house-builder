@@ -8,8 +8,8 @@ import { gableFrame } from '../features/roofs/geometry'
 import { followWalls, isAttached, mirroredOnWall, type Attached } from '../features/shapes/attach'
 import { keyOf } from '../features/shapes/join/joins'
 import { shapePlace } from '../features/shapes/geometry'
-import { wrapAngle } from '../features/shapes/rings'
-import { liftMax } from '../features/shapes/shapeRules'
+import { heldLift } from '../features/shapes/shapeRules'
+import { cutIntoOf, fullDepth, PUSH_OUT_MAX } from '../features/shapes/push'
 import { HOUSE_CAP_TEXT, HOUSE_COPY_MAX, houseCopies } from '../features/repeat/caps'
 import { stairProblem } from '../features/stairs/stairRules'
 import { heldToEnds } from '../features/openings/cornerEnd'
@@ -42,6 +42,8 @@ import type {
   Wall,
 } from './types'
 import { recordsOf } from './collections'
+import { placedShape, placePoint, type Placement } from './placement'
+export { IDENTITY, placedShape, placePoint, type Placement } from './placement'
 import { onLot } from './lot'
 import { normalDeg } from '../features/furniture/furnitureKinds'
 import { unwrappedLayer } from '../features/facade/wrap/settle'
@@ -71,6 +73,10 @@ export interface Clip {
   rooms: RoomFinish[]
   /** free shapes (SPEC v10 Q21); a clip made by hand for walls alone (a junction's preview) may leave it out */
   shapes?: FreeShape[]
+  /** v50: those of `shapes` that came with their floor or roof (SPEC v50 rule 7), not selected themselves */
+  hosted?: Id[]
+  /** v50: those of `shapes` that are cuts right through their floor or roof: they go right through what they land on */
+  through?: Id[]
   /** each tall wall's top in metres from its floor, for a house that lacks the level it reached */
   wallTops: Record<Id, number>
   /** the custom colours its finishes use */
@@ -156,6 +162,10 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
     .filter((s): s is Attached => isAttached(s) && wallIds.has(s.attach.wallId) && kept('shape', s))
     .map((s) => structuredClone(s))
   const selectedShapes = ids('shape')
+  // v50: so does a shape on a floor or roof with that; it is copied as the free shapes are, for it stores where it stands.
+  const [floorIds, roofIds] = [ids('floor'), ids('roof')]
+  const hosted = Object.values(doc.shapes).filter((s) => s.host && (s.host.kind === 'floor' ? floorIds : roofIds).has(s.host.id) && kept('shape', s))
+  const hostedIds = new Set(hosted.map((s) => s.id))
   const leftOut = [...ids('opening')].filter((id) => has(doc.openings, id) && !wallIds.has(doc.openings[id].wallId)).length
   const pick = <T>(record: Record<Id, T>, kind: Selection['kind']) =>
     [...ids(kind)].filter((id) => has(record, id)).map((id) => structuredClone(record[id]))
@@ -176,15 +186,22 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
     // An attached shape's stored place may lag its wall. It is copied where it stands, so that a copy
     // taken without the wall (which loses the attachment) lands where the shape was.
     // A shape on a selected wall travels in `attached` with it; listed here too it would be placed twice.
-    shapes: pick(doc.shapes, 'shape').filter((shape) => !shape.attach || !wallIds.has(shape.attach.wallId)).map((shape) => {
-      if (!shape.attach) return shape
-      const { at, yaw } = shapePlace(doc, shape)
-      return { ...shape, at, rotation: { ...shape.rotation, yaw } }
-    }),
+    shapes: [
+      ...pick(doc.shapes, 'shape').filter((shape) => !hostedIds.has(shape.id) && (!shape.attach || !wallIds.has(shape.attach.wallId))).map((shape) => {
+        if (!shape.attach) return shape
+        const { at, yaw } = shapePlace(doc, shape)
+        return { ...shape, at, rotation: { ...shape.rotation, yaw } }
+      }),
+      ...hosted.map((shape) => structuredClone(shape)),
+    ],
     wallTops: Object.fromEntries(walls.filter((w) => w.heightTo !== undefined || w.height !== undefined).map((w) => [w.id, wallTop(doc, w)])),
     customColors: [],
     ...(repeats.length ? { repeats: repeats.map((r) => structuredClone(r)) } : {}),
   }
+  const riding = hosted.filter((s) => !selectedShapes.has(s.id)).map((s) => s.id)
+  if (riding.length) clip.hosted = riding
+  const through = clipShapes(clip).filter((s) => isThrough(doc, s)).map((s) => s.id)
+  if (through.length) clip.through = through
   const followers = clipFollowers(doc, clip)
   if (followers.length) clip.followers = followers
   const used = new Set(clipObjects(clip).map((o) => o.levelId))
@@ -192,6 +209,12 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
   const text = JSON.stringify(clip)
   clip.customColors = doc.customColors.filter((color) => text.includes(`"${color}"`))
   return { clip, leftOut }
+}
+
+/** Whether a shape is a cut right through the floor or roof it belongs to. */
+function isThrough(doc: HouseDoc, shape: FreeShape): boolean {
+  const into = shape.host && shape.mode === 'cut' ? cutIntoOf(doc, shape) : false
+  return typeof into === 'number' && shape.size.z >= fullDepth(into) - 1e-6
 }
 
 const clipObjects = (clip: Clip): { id: Id; levelId: Id }[] => [
@@ -208,32 +231,6 @@ const clipObjects = (clip: Clip): { id: Id; levelId: Id }[] => [
 ]
 
 export const isEmptyClip = (clip: Clip) => clipObjects(clip).length === 0
-
-/**
- * A rigid change of place: mirror about `centre` (across the line through it along z for 'x',
- * along x for 'z'), then turn by `angle` radians about it, then move by `offset`.
- * Positive angles turn +x toward +z (a stair's dir 0 toward dir 1).
- */
-export interface Placement {
-  centre: Vec2
-  mirror?: 'x' | 'z'
-  angle?: number
-  offset?: Vec2
-}
-
-export const IDENTITY: Placement = { centre: { x: 0, z: 0 } }
-
-export function placePoint(p: Vec2, { centre, mirror, angle = 0, offset = { x: 0, z: 0 } }: Placement): Vec2 {
-  let x = p.x - centre.x
-  let z = p.z - centre.z
-  if (mirror === 'x') x = -x
-  if (mirror === 'z') z = -z
-  const [c, s] = [Math.cos(angle), Math.sin(angle)]
-  const turned = { x: x * c - z * s, z: x * s + z * c }
-  // Rounded to a tenth of a millimetre so that turned and mirrored points still meet exactly.
-  const tidy = (v: number) => Math.round(v * 1e4) / 1e4 + 0
-  return { x: tidy(centre.x + turned.x + offset.x), z: tidy(centre.z + turned.z + offset.z) }
-}
 
 /** The number of quarter turns in `angle`, or null when it is not a whole number of them. */
 export function quarterTurns(angle: number): number | null {
@@ -355,27 +352,6 @@ function placeWallShape(
 }
 
 /**
- * A free shape in its new place (SPEC v10 Q21). Its centre moves as a point does, and a turn adds to its yaw (a
- * positive angle turns +x toward +z, which is a negative yaw). A mirror mirrors its pose: every kind is the same
- * across its own x (a prism once its outline is flipped there), so the mirrored shape is that flip and then a
- * proper turn, whose yaw is the old one negated (and half a turn more for a mirror front to back), whose roll is
- * negated and whose pitch stays.
- */
-export function placedShape(shape: FreeShape, placement: Placement): FreeShape {
-  const { mirror, angle = 0 } = placement
-  const { yaw, pitch, roll } = shape.rotation
-  const mirrored = mirror === 'x' ? -yaw : mirror === 'z' ? Math.PI - yaw : yaw
-  const placed: FreeShape = {
-    ...shape,
-    at: placePoint(shape.at, placement),
-    rotation: { yaw: wrapAngle(mirrored - angle), pitch, roll: mirror ? -roll + 0 : roll },
-  }
-  if (mirror && shape.outline) placed.outline = shape.outline.map(({ x, z }) => ({ x: -x + 0, z }))
-  // An attached shape's `attach` is left as it is: insertClip carries it with its wall or leaves it on it.
-  return placed
-}
-
-/**
  * v18: a piece in its new place. Its centre moves as a point does and a turn adds to its rotation (both turn +x toward
  * +z). A mirror flips `mirrored` and mirrors its turn: across x the rotation is negated, front to back it is half a turn
  * minus it (as a shape's yaw is).
@@ -465,6 +441,9 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   const shapes: Selection[] = []
   // v16: a paste or duplicate gives its joins new ids (rule 4); a move keeps them.
   const joinOf = options.freshIds ? copiedJoins([...clipShapes(clip), ...(clip.attached ?? [])]) : (shape: FreeShape) => shape.join
+  // v50: a shape whose floor or roof comes along belongs to that one where it lands.
+  const hosts = new Set([...clip.floors.map((f) => `floor:${f.id}`), ...clip.roofs.map((r) => `roof:${r.id}`)])
+  const [riding, through] = [new Set(clip.hosted), new Set(clip.through)]
   for (const original of clipShapes(clip)) {
     if (original.attach && !options.freshIds) {
       // Moved without its wall, it stays on it as it was, or as the heal above re-homed it.
@@ -477,11 +456,18 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     // Its wall is not in the clip (extractGroup sends those in `attached`): moved, it stays on its wall; a copy
     // comes off it, where the original stood (extractGroup wrote that place into it).
     if (shape.attach && options.freshIds) delete shape.attach
-    if (!shape.attach && !onLot(doc, shape.at)) return { error: OFF_LOT }
-    // Pasted onto a higher level it may stand over the top of the house: it is lowered to it (SPEC v10 Q23).
-    shape.lift = Math.min(shape.lift, liftMax(next, shape))
+    // v50: one on a floor or roof is held by that: where it stands, and how high, is settled as the change is stored.
+    if (!shape.attach && !shape.host && !onLot(doc, shape.at)) return { error: OFF_LOT }
+    if (shape.host) {
+      const { kind, id } = shape.host
+      if (hosts.has(`${kind}:${id}`)) shape.host = { kind, id: newId(kind, id) }
+      if (options.freshIds && through.has(original.id)) shape.size.z = PUSH_OUT_MAX
+    } else {
+      // Pasted onto a higher level it may stand over the top of the house: it is lowered to it (SPEC v10 Q23).
+      shape.lift = heldLift(next, shape)
+    }
     next.shapes[shape.id] = shape
-    shapes.push({ kind: 'shape', id: shape.id })
+    if (!riding.has(original.id)) shapes.push({ kind: 'shape', id: shape.id })
   }
 
   const carried: Id[] = []

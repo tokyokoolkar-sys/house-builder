@@ -1,5 +1,5 @@
 // The knife on a locked wall (SPEC v14 rule 14): a click does nothing and says Locked; an unlocked wall still opens an outline.
-import type { Ray } from 'three'
+import { Ray, Vector3 } from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useHouse } from '../../../core/store'
 import { useUI } from '../../../core/ui'
@@ -11,7 +11,7 @@ import { knifeClick, resetKnife, useKnife } from './knifeStore'
 /** A click on the face of wall `a` (along z = 0, from x 0 to 4), 1 m up. */
 const clickOn = (wallId: string) => {
   const wall = useHouse.getState().doc.walls[wallId]
-  return { hit: wallHit(wall, { x: 2, y: 1, z: 0 }), ray: {} as Ray }
+  return { hit: wallHit(wall, { x: 2, y: 1, z: 0 }), ray: new Ray(new Vector3(2, 1, 5), new Vector3(0, 0, -1)) }
 }
 
 beforeEach(() => {

@@ -7,7 +7,7 @@ import { OFF_LOT, tidy } from '../../core/pullEdge'
 import type { FreeShape, HouseDoc } from '../../core/types'
 import { METRE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
 import { shapePose, turnMatrix } from './geometry'
-import { liftMax } from './shapeRules'
+import { heldLift } from './shapeRules'
 
 /** A side of the footprint (along the shape's own x or z, the + or - way out), the top, or a round shape's radius. */
 export type ShapeArrowName = 'side:x+' | 'side:x-' | 'side:z+' | 'side:z-' | 'top' | 'radius'
@@ -100,6 +100,6 @@ export function resizedShape(doc: HouseDoc, shape: FreeShape, name: ShapeArrowNa
   const shift = new Vector3(axis === 'x' ? half : 0, 0, axis === 'z' ? half : 0).applyMatrix4(turnMatrix(shape.rotation.yaw, shape.rotation))
   const at = { x: tidy(shape.at.x + shift.x), z: tidy(shape.at.z + shift.z) }
   if (!onLot(doc, at)) return OFF_LOT
-  const lift = Math.min(liftMax(doc, shape), Math.max(0, tidy(shape.lift + shift.y)))
+  const lift = heldLift(doc, { ...shape, lift: tidy(shape.lift + shift.y) })
   return { ...shape, at, lift, size: { ...shape.size, [axis]: size } }
 }

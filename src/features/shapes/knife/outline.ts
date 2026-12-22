@@ -1,11 +1,16 @@
-// The knife's outline rules (SPEC v10 Q15) and the prism a pushed outline makes (Q16). Points are (along, up) on one
-// wall face, as face.ts measures them. Pure.
+// The knife's outline rules (SPEC v10 Q15, v50 rule 6) and the prism a pushed outline makes (Q16). Points are (along, up)
+// on one face, as face.ts measures them. Pure.
+import { SHAPE_SIZE_MIN } from '../../../core/constants'
+import { DEFAULT_FINISH } from '../../../core/finishes'
 import { isSimplePolygon, segmentsIntersect } from '../../../core/geometry'
-import type { FreeShape, HouseDoc, Id, Vec2 } from '../../../core/types'
+import { levelBase } from '../../../core/levels'
+import type { FreeShape, HouseDoc, Id, Vec2, WallFinish } from '../../../core/types'
 import { followWall } from '../attach'
+import { FLAT_PITCH, yawAlong } from '../flat'
 import type { Pushed } from '../push'
 import { newShape } from '../shapeRules'
-import { onFace, type Face } from './face'
+import { onFace, onWall, type Face, type FlatFaceRef, type WallFaceRef } from './face'
+import { outlineWithin, segmentWithin } from './inside'
 
 /** closer than this, two points of the grid are the same point */
 const SAME = 1e-9
@@ -14,12 +19,13 @@ export const samePoint = (p: Vec2, q: Vec2): boolean => Math.abs(p.x - q.x) < SA
 
 /**
  * Whether `p` may be the next point of an open outline: on the face, not a point it already has, and its edge from
- * the last point meeting no other edge.
+ * the last point staying on the face and meeting no other edge.
  */
 export function canAdd(face: Face, points: readonly Vec2[], p: Vec2): boolean {
   if (!onFace(face, p) || points.some((q) => samePoint(q, p))) return false
   const last = points.at(-1)
   if (!last) return true
+  if (!segmentWithin(face.rim, last, p)) return false
   // An edge that does not end at the last point must not meet the new edge at all.
   for (let i = 0; i + 2 < points.length; i++) if (segmentsIntersect(points[i], points[i + 1], last, p)) return false
   // The edge that does end there overlaps it only when the outline turns straight back.
@@ -30,8 +36,52 @@ export function canAdd(face: Face, points: readonly Vec2[], p: Vec2): boolean {
   return !(Math.abs(cross) < SAME && back > 0)
 }
 
-/** Whether the outline may close: 3 points or more, some area, and no edge crossing another. */
-export const canClose = (points: readonly Vec2[]): boolean => isSimplePolygon(points)
+/** Whether the outline may close: 3 points or more, some area, no edge crossing another, all of it on the face. */
+export const canClose = (points: readonly Vec2[], face?: Face): boolean => isSimplePolygon(points) && (!face || outlineWithin(face.rim, points))
+
+/** How the knife draws (SPEC v50 rule 6): point by point, or a rectangle or a circle in two clicks. */
+export type DrawMode = 'points' | 'rectangle' | 'circle'
+
+/** a drawn circle's points: enough that a 2 m hatch overhead still looks round (32 showed its corners) */
+export const CIRCLE_POINTS = 64
+
+/** The rectangle between two opposite corners, along the face; null when it has no width. */
+function rectangleBetween(p: Vec2, q: Vec2): Vec2[] | null {
+  if (Math.abs(p.x - q.x) < SHAPE_SIZE_MIN || Math.abs(p.z - q.z) < SHAPE_SIZE_MIN) return null
+  return [p, { x: q.x, z: p.z }, q, { x: p.x, z: q.z }]
+}
+
+const tidy = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0
+
+/** A circle's outline about a centre. */
+export const circleOutline = (centre: Vec2, radius: number): Vec2[] =>
+  Array.from({ length: CIRCLE_POINTS }, (_, i) => {
+    const angle = (i / CIRCLE_POINTS) * Math.PI * 2
+    return { x: tidy(centre.x + radius * Math.cos(angle)), z: tidy(centre.z + radius * Math.sin(angle)) }
+  })
+
+/** The outline the second click of a rectangle (its far corner) or a circle (its rim, `step` apart) makes; null when too small. */
+export function drawnFrom(mode: Exclude<DrawMode, 'points'>, first: Vec2, second: Vec2, step: number): Vec2[] | null {
+  if (mode === 'rectangle') return rectangleBetween(first, second)
+  const radius = Math.round(Math.hypot(second.x - first.x, second.z - first.z) / step) * step
+  return radius < SHAPE_SIZE_MIN ? null : circleOutline(first, radius)
+}
+
+/** What an outline is, told from its points: a rectangle square to its own frame, a circle, or any other. */
+export function outlineForm(outline: readonly Vec2[]): 'rectangle' | 'circle' | null {
+  const { x, z } = outlineCentre(outline)
+  const [w, h] = [Math.abs(outline[0].x - x), Math.abs(outline[0].z - z)]
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-6
+  if (outline.length === 4) {
+    const square = outline.every((p, i) => {
+      const q = outline[(i + 1) % 4]
+      return close(Math.abs(p.x - x), w) && close(Math.abs(p.z - z), h) && close(p.x, q.x) !== close(p.z, q.z)
+    })
+    return square ? 'rectangle' : null
+  }
+  const radius = Math.hypot(w, h)
+  return outline.length === CIRCLE_POINTS && outline.every((p) => close(Math.hypot(p.x - x, p.z - z), radius)) ? 'circle' : null
+}
 
 /** The middle of the outline's extent: where the prism is attached, and where the push arrow stands. */
 export function outlineCentre(points: readonly Vec2[]): Vec2 {
@@ -40,27 +90,60 @@ export function outlineCentre(points: readonly Vec2[]): Vec2 {
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 }
 }
 
-const tidy = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0
-
-/**
- * The prism a closed outline on `face` makes when pushed (SPEC v10 Q16): attached to the wall at the outline's
- * centre, lifted to the outline's lowest point, `size` x and y the outline's extent and z the depth. Its outline is
- * stored about that centre in the prism's own frame, whose x runs a → b on a wall's right face and b → a on its left
- * (that face looks the other way). It takes the finish of that side of the wall, and keeps it as a cut too, for
- * the day it is pushed out into a solid.
- */
-export function knifePrism(doc: HouseDoc, face: Face, points: readonly Vec2[], push: Pushed, id: Id): FreeShape {
-  const wall = doc.walls[face.wallId]
-  const centre = outlineCentre(points)
+/** An outline's width and height, metres. */
+export function outlineSize(points: readonly Vec2[]): { x: number; z: number } {
   const xs = points.map((p) => p.x)
   const zs = points.map((p) => p.z)
-  const sense = face.side === 'right' ? 1 : -1
+  return { x: tidy(Math.max(...xs) - Math.min(...xs)), z: tidy(Math.max(...zs) - Math.min(...zs)) }
+}
+
+/**
+ * The prism a closed outline on `face` makes when pushed (SPEC v10 Q16): `size` x and y the outline's extent and z the
+ * depth, its outline stored about its centre in the prism's own frame. It takes the finish of what it is on, and keeps
+ * it as a cut too, for the day it is pushed out into a solid.
+ */
+export function knifePrism(doc: HouseDoc, face: Face, points: readonly Vec2[], push: Pushed, id: Id): FreeShape {
+  const { ref } = face
+  const size = outlineSize(points)
+  const prism = { ...newShape(id, face.levelId, 'prism', push.mode, { x: 0, z: 0 }), size: { x: size.x, y: size.z, z: push.depth } }
+  return onWall(ref) ? wallPrism(doc, ref, points, prism) : flatPrism(doc, face, ref, points, prism)
+}
+
+/**
+ * On a wall: attached at the outline's centre and lifted to its lowest point. The prism's own x runs a → b on a wall's
+ * right face and b → a on its left (that face looks the other way).
+ */
+function wallPrism(doc: HouseDoc, ref: WallFaceRef, points: readonly Vec2[], prism: FreeShape): FreeShape {
+  const centre = outlineCentre(points)
+  const sense = ref.side === 'right' ? 1 : -1
   return followWall(doc, {
-    ...newShape(id, wall.levelId, 'prism', push.mode, { x: 0, z: 0 }),
-    lift: tidy(Math.min(...zs)),
-    size: { x: tidy(Math.max(...xs) - Math.min(...xs)), y: tidy(Math.max(...zs) - Math.min(...zs)), z: push.depth },
-    finish: structuredClone(wall.finish[face.side]),
+    ...prism,
+    lift: tidy(Math.min(...points.map((p) => p.z))),
+    finish: structuredClone(doc.walls[ref.wallId].finish[ref.side]),
     outline: points.map((p) => ({ x: tidy(sense * (p.x - centre.x)), z: tidy(p.z - centre.z) })),
-    attach: { wallId: face.wallId, offset: tidy(centre.x), side: face.side },
+    attach: { wallId: ref.wallId, offset: tidy(centre.x), side: ref.side },
   })
+}
+
+/** v50: on a flat top: lying on it, belonging to the floor or roof it is of (rule 7); on a room's floor, to nothing. */
+function flatPrism(doc: HouseDoc, face: Face, ref: FlatFaceRef, points: readonly Vec2[], prism: FreeShape): FreeShape {
+  const centre = outlineCentre(points)
+  const { origin, along, up } = face
+  // As on a wall, it stands at the middle of its lowest line.
+  const lowest = Math.min(...points.map((p) => p.z))
+  return {
+    ...prism,
+    at: { x: tidy(origin.x + along.x * centre.x + up.x * lowest), z: tidy(origin.z + along.z * centre.x + up.z * lowest) },
+    lift: tidy(origin.y - levelBase(doc, face.levelId)),
+    rotation: { yaw: yawAlong({ x: along.x, z: along.z }), pitch: FLAT_PITCH, roll: 0 },
+    finish: finishOn(doc, ref),
+    outline: points.map((p) => ({ x: tidy(p.x - centre.x), z: tidy(p.z - centre.z) })),
+    ...(ref.on === 'room' ? {} : { host: { kind: ref.on, id: ref.id } }),
+  }
+}
+
+/** What a solid pushed up out of a floor or roof is finished in: a platform's sides, else plain plaster. */
+function finishOn(doc: HouseDoc, ref: FlatFaceRef): WallFinish {
+  const floor = ref.on === 'floor' ? doc.floors[ref.id] : undefined
+  return floor && floor.height > 0 ? structuredClone(floor.sideFinish) : DEFAULT_FINISH.wall()
 }

@@ -1,0 +1,12 @@
+import type { FreeShape, Id } from './types'
+
+export interface Carrier {
+  kind: 'wall' | 'floor' | 'roof'
+  id: Id
+}
+
+/**
+ * What a shape goes with: the wall it hangs on (v10), or the drawn floor or roof the knife made it on (v50); null for a
+ * free one. A shape is hidden, locked, repeated and deleted with it.
+ */
+export const carrierOf = ({ attach, host }: Pick<FreeShape, 'attach' | 'host'>): Carrier | null => (attach ? { kind: 'wall', id: attach.wallId } : (host ?? null))

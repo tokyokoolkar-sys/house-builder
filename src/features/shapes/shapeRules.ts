@@ -3,6 +3,9 @@ import { SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, levelBase, stackTop } from '../../core/levels'
 import { onLot } from '../../core/lot'
+import { roofTop } from '../../core/parapets'
+import { isFlat } from './flat'
+import { cutIntoOf, NOTHING_UNDER, pushed } from './push'
 import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import type { FreeShape, FreeShapeKind, HouseDoc, Id, ShapeMode, ShapeSize, Vec2 } from '../../core/types'
@@ -50,8 +53,21 @@ export function placeShape(at: Vec2, kind: FreeShapeKind, mode: ShapeMode): bool
 
 export const clampShapeSize = (metres: number) => Math.min(SHAPE_SIZE_MAX, Math.max(SHAPE_SIZE_MIN, metres))
 
-/** How high a shape can be lifted: to the top of the highest level, from its own level's floor. */
-export const liftMax = (doc: HouseDoc, shape: FreeShape): number => Math.max(0, stackTop(doc) - levelBase(doc, shape.levelId))
+/**
+ * How far a shape can be lifted from its own level's floor: up to the top of the highest level, v50: or of a flat roof over
+ * it, and down to the level's floor, or its deepest sunken floor (a shape let go of by either stays where it stands).
+ */
+export function liftRange(doc: HouseDoc, { levelId }: Pick<FreeShape, 'levelId'>): { min: number; max: number } {
+  const tops = Object.values(doc.roofs).flatMap((roof) => (roof.style === 'flat' ? [roofTop(doc, roof)] : []))
+  const sunken = Object.values(doc.floors).flatMap((floor) => (floor.levelId === levelId && floor.height < 0 ? [floor.height] : []))
+  return { min: Math.min(0, ...sunken), max: Math.max(0, Math.max(stackTop(doc), ...tops) - levelBase(doc, levelId)) }
+}
+
+/** The shape's lift, held to its range. */
+export function heldLift(doc: HouseDoc, shape: Pick<FreeShape, 'levelId' | 'lift'>): number {
+  const { min, max } = liftRange(doc, shape)
+  return Math.min(max, Math.max(min, shape.lift))
+}
 
 /** One "Edit shape" commit, or none when `change` leaves the shape as it was. */
 function editShape(id: Id, change: (shape: FreeShape) => FreeShape): boolean {
@@ -75,6 +91,15 @@ export function setShapeMode(id: Id, mode: ShapeMode): boolean {
   const current = house.doc.shapes[id]
   if (!current) return false
   const next: FreeShape = { ...current, mode }
+  // v50: one lying on a floor or a roof cuts no deeper than there is something under it, as its arrow does.
+  if (isFlat(current)) {
+    const result = pushed(mode === 'cut' ? -current.size.z : current.size.z, cutIntoOf(house.doc, current))
+    if (!result) {
+      useUI.getState().toast(NOTHING_UNDER)
+      return false
+    }
+    next.size = { ...current.size, z: result.depth }
+  }
   if (mode === 'cut') delete next.join
   if (JSON.stringify(next) === JSON.stringify(current)) return false
   house.commit('Edit shape', (draft) => {
@@ -89,6 +114,7 @@ export const setShapeSize = (id: Id, patch: Partial<ShapeSize>) =>
   editShape(id, (shape) => {
     const size = { ...shape.size }
     for (const axis of ['x', 'y', 'z'] as const) if (patch[axis] !== undefined) size[axis] = clampShapeSize(patch[axis])
+    if (patch.z !== undefined && shape.mode === 'cut' && isFlat(shape)) size.z = pushed(-size.z, cutIntoOf(useHouse.getState().doc, shape))?.depth ?? size.z
     return { ...shape, size }
   })
 
@@ -97,4 +123,4 @@ export const setShapeDiameter = (id: Id, diameter: number) =>
   setShapeSize(id, useHouse.getState().doc.shapes[id]?.kind === 'sphere' ? { x: diameter, y: diameter, z: diameter } : { x: diameter, z: diameter })
 
 export const setShapeLift = (id: Id, lift: number) =>
-  editShape(id, (shape) => ({ ...shape, lift: Math.min(liftMax(useHouse.getState().doc, shape), Math.max(0, lift)) }))
+  editShape(id, (shape) => ({ ...shape, lift: heldLift(useHouse.getState().doc, { ...shape, lift }) }))

@@ -3,6 +3,7 @@
 import { Vector3 } from 'three'
 import type { FreeShape, HouseDoc } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
+import { flatAt, flatMiddle, isFlat } from './flat'
 import { shapeLocalBounds, shapePlace, shapePose } from './geometry'
 
 /** The three angles of a shape's turn, each with its own ring. */
@@ -20,8 +21,14 @@ export interface ShapeRing {
   radius: number
 }
 
-/** A free shape turns all three ways. On a wall the yaw is the wall's, so a box keeps pitch and roll, and a prism none. */
+/**
+ * A free shape turns all three ways. On a wall the yaw is the wall's, so a box keeps pitch and roll, and a prism none.
+ * v50: one on a floor or a roof turns about its upright only; a prism lying flat on neither pitches too (its roll turns
+ * it about its upright as well, so it has no ring).
+ */
 export function ringAxes(shape: FreeShape): TurnAxis[] {
+  if (shape.host) return ['yaw']
+  if (isFlat(shape)) return ['yaw', 'pitch']
   if (!shape.attach) return ['yaw', 'pitch', 'roll']
   return shape.kind === 'prism' ? [] : ['pitch', 'roll']
 }
@@ -54,9 +61,10 @@ export function wrapAngle(angle: number): number {
   return (wrapped <= -Math.PI ? wrapped + TURN : wrapped) + 0
 }
 
-/** The shape turned by `angle` radians about one of its axes. */
+/** The shape turned by `angle` radians about one of its axes. v50: one lying flat turns about its middle, where its ring is. */
 export function turnedShape(shape: FreeShape, axis: TurnAxis, angle: number): FreeShape {
-  return { ...shape, rotation: { ...shape.rotation, [axis]: wrapAngle(shape.rotation[axis] + angle) } }
+  const turned = { ...shape, rotation: { ...shape.rotation, [axis]: wrapAngle(shape.rotation[axis] + angle) } }
+  return axis === 'yaw' && isFlat(shape) ? { ...turned, at: flatAt(turned, flatMiddle(shape)) } : turned
 }
 
 /** Two unit vectors across the ring's axis, so that (u, v, normal) is right-handed: the ring is centre + r(cos t·u + sin t·v). */

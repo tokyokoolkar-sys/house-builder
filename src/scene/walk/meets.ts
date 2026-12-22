@@ -5,7 +5,7 @@
 import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, RAILING_HEIGHT, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, hangsOver, levelBase, levelIndex, levelTop, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
-import type { Column, Dormer, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
+import type { Column, Dormer, FreeShape, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
 import { pointInPolygon } from '../../core/geometry'
 import { houseView } from '../../core/view'
 import { isHidden } from '../../core/visibility'
@@ -15,6 +15,7 @@ import { pitsOf } from '../../features/floors/groundPits'
 import { lotSquare } from '../../core/lot'
 import { glassRoom, roomWalls, slabHoles, slabOutline, stairHoles, tallInto } from '../../features/floors/slab'
 import { instancedCopies } from '../../features/repeat/expand'
+import { isFlat, planOutline } from '../../features/shapes/flat'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from '../../features/stairs/stairGeometry'
 import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
@@ -447,6 +448,13 @@ function shapeBody(corners: { x: number; y: number; z: number }[], step: Step3 |
   )
 }
 
+/** A solid shape as the walker meets it: the box round it; v50: one pushed up out of a floor or a roof by its own outline. */
+function shapeSolid(view: HouseDoc, shape: FreeShape, step: Step3 | null): Solid {
+  if (!isFlat(shape)) return shapeBody(shapeCorners(view, shape), step)
+  const bottom = levelBase(view, shape.levelId) + shape.lift + (step?.y ?? 0)
+  return solid(planOutline(shape).map((p) => ({ x: p.x + (step?.x ?? 0), z: p.z + (step?.z ?? 0) })), bottom, bottom + shape.size.z)
+}
+
 /**
  * Columns and solid shapes, stored ones and a repeat's copies (drawn instanced, so not in the view). Only a stored solid
  * shape is cut (ShapeMeshes); columns and a repeat's copies are drawn uncut.
@@ -456,7 +464,7 @@ function bodies(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   for (const column of Object.values(view.columns)) if (!isHidden(view, 'column', column)) out.push(columnBody(view, column, null))
   for (const shape of Object.values(view.shapes)) {
     if (shape.mode === 'cut' || isHidden(view, 'shape', shape)) continue
-    out.push(...cutSolid(shapeBody(shapeCorners(view, shape), null), cuts))
+    out.push(...cutSolid(shapeSolid(view, shape, null), cuts))
   }
   for (const repeat of Object.values(view.repeats)) {
     const copies = instancedCopies(view, repeat)
@@ -466,8 +474,7 @@ function bodies(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
     })
     for (const shape of copies.shapes) {
       if (isHidden(view, 'shape', shape)) continue
-      const corners = shapeCorners(view, shape)
-      for (const step of copies.steps) out.push(shapeBody(corners, step))
+      for (const step of copies.steps) out.push(shapeSolid(view, shape, step))
     }
   }
   return out

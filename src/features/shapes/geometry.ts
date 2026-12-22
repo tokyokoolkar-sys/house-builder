@@ -13,6 +13,8 @@ export const ROUND_SEGMENTS = 32
 export const SPHERE_RINGS = 16
 /** how far a cut prism reaches out past its wall face, so the hole it opens has no skin left */
 export const CUT_PRISM_OVERSHOOT = 0.01
+/** v50: one lying on a floor starts further out, past a drawn floor laid over a room's later (FLOOR_Y over AUTO_FLOOR_Y) */
+export const FLAT_CUT_OVERSHOOT = 0.02
 
 /** Positions and triangles under construction; triangles are counter-clockwise seen from outside. */
 interface Solid {
@@ -106,8 +108,8 @@ export function prismOutline(outline: readonly Vec2[]): Vector2[] {
 /** What a shape's solid is made from: a move or a turn leaves it as it is. */
 export type ShapeSolid = Pick<FreeShape, 'kind' | 'mode' | 'size' | 'outline'>
 
-/** The shape's solid in its own frame: indexed, closed, watertight, positions only. */
-export function shapeLocalGeometry(shape: ShapeSolid): BufferGeometry {
+/** The shape's solid in its own frame: indexed, closed, watertight, positions only. A prism's cut starts `overshoot` out of its face. */
+export function shapeLocalGeometry(shape: ShapeSolid, overshoot = CUT_PRISM_OVERSHOOT): BufferGeometry {
   const { x, y, z } = shape.size
   switch (shape.kind) {
     case 'box':
@@ -133,7 +135,7 @@ export function shapeLocalGeometry(shape: ShapeSolid): BufferGeometry {
     case 'prism': {
       // A solid stands out of its face (+z); a cut goes into the wall (-z) and a little past the face.
       const outline = prismOutline(shape.outline ?? [])
-      return toGeometry(shape.mode === 'solid' ? extrudeAlongZ(outline, 0, z) : extrudeAlongZ(outline, -z, CUT_PRISM_OVERSHOOT))
+      return toGeometry(shape.mode === 'solid' ? extrudeAlongZ(outline, 0, z) : extrudeAlongZ(outline, -z, overshoot))
     }
   }
 }

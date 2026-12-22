@@ -1,81 +1,147 @@
-// A straight wall's face as the knife sees it (SPEC v10 Q15): a rectangle on one side of the wall, from its a end to
-// its b end and from its floor to its top. Points on it are (along, up): x metres from the wall's a end, z metres up
-// from its floor. Pure.
+// A face as the knife sees it (SPEC v10 Q15): one side of a straight wall, v50: or the flat top of a floor or a roof. A
+// plane in the house with an outline on it. Points on it are (along, up): on a wall x metres from its a end and z metres
+// up from its floor; on a floor x metres along the edge the outline lines up with and z metres in from it. Pure.
 import type { Ray } from 'three'
 import { wallSides, wallThickness } from '../../../core/wallFaces'
 import { bottomOf, levelBase, wallTop } from '../../../core/levels'
 import type { HouseDoc, Id, Side, Vec2 } from '../../../core/types'
+import type { Point3 } from '../../../scene/arrowMath'
 import { arcLength, arcOf, leftNormalAt, tangentAt } from '../../walls/arc'
+import type { CutInto } from '../push'
 import { snapTo } from '../wallSnap'
+import { nearestEdge, within } from './inside'
+import { hostSurface, shownSurfaces, showsAt, type FlatSurface } from './surfaces'
 
-/** float noise allowed on the face's edges, which are part of it */
-const EDGE_SLACK = 1e-9
-
-/** Which face: a wall and one of its sides. */
-export interface FaceRef {
+/** A wall and one of its sides. */
+export interface WallFaceRef {
   wallId: Id
   side: Side
 }
+/** v50: a flat top, and the edge of its drawn outline that a drawing on it lines up with. */
+export interface FlatFaceRef {
+  on: FlatSurface['on']
+  id: Id
+  levelId: Id
+  edge: number
+}
+export type FaceRef = WallFaceRef | FlatFaceRef
 
-export interface Face extends FaceRef {
-  /** the face's corner at the wall's a end, on its floor, in the world */
-  origin: { x: number; y: number; z: number }
-  /** unit, a → b */
-  along: Vec2
-  /** unit, out of the face */
-  out: Vec2
-  /** metres from a to b */
-  length: number
-  /** metres from the floor to the wall's top */
-  top: number
-  /** v13: metres from the floor to the wall's bottom (on a platform); the face starts there */
-  bottom: number
-  /** the wall's thickness (v12), how deep a cut can go */
-  thickness: number
+export const onWall = (ref: FaceRef): ref is WallFaceRef => 'wallId' in ref
+export const sameFace = (p: FaceRef, q: FaceRef): boolean =>
+  onWall(p) ? onWall(q) && p.wallId === q.wallId && p.side === q.side : !onWall(q) && p.on === q.on && p.id === q.id && p.edge === q.edge
+
+export interface Face {
+  ref: FaceRef
+  levelId: Id
+  /** the point (0, 0) of the face, in the house */
+  origin: Point3
+  /** unit, the way x runs on it */
+  along: Point3
+  /** unit, the way z runs on it */
+  up: Point3
+  /** unit, out of it */
+  out: Point3
+  /** the face's edge, in its own points */
+  rim: Vec2[]
+  /** what a cut goes into behind it */
+  into: CutInto
 }
 
-/** The face of a straight wall; null when the wall is gone or curved (the knife works on straight walls only). */
-export function faceOf(doc: HouseDoc, { wallId, side }: FaceRef): Face | null {
+/** The face as the house has it; null when what it is on is gone, or is a curved wall (the knife works on straight ones). */
+export const faceOf = (doc: HouseDoc, ref: FaceRef): Face | null => (onWall(ref) ? wallFace(doc, ref) : flatFace(doc, ref))
+
+function wallFace(doc: HouseDoc, ref: WallFaceRef): Face | null {
+  const { wallId, side } = ref
   const wall = Object.hasOwn(doc.walls, wallId) ? doc.walls[wallId] : undefined
   if (!wall || arcOf(wall)) return null
   const along = tangentAt(wall, 0)
   const left = leftNormalAt(wall, 0)
   const out = side === 'left' ? left : { x: -left.x + 0, z: -left.z + 0 }
   const half = wallSides(wall)[side]
+  // v13: a wall on a platform starts at its own bottom.
+  const [length, bottom, top] = [arcLength(wall), bottomOf(wall), wallTop(doc, wall)]
   return {
-    wallId,
-    side,
+    ref: { wallId, side },
+    levelId: wall.levelId,
     origin: { x: wall.a.x + out.x * half, y: levelBase(doc, wall.levelId), z: wall.a.z + out.z * half },
-    along,
-    out,
-    length: arcLength(wall),
-    top: wallTop(doc, wall),
-    bottom: bottomOf(wall),
-    thickness: wallThickness(wall),
+    along: { x: along.x, y: 0, z: along.z },
+    up: { x: 0, y: 1, z: 0 },
+    out: { x: out.x, y: 0, z: out.z },
+    rim: [
+      { x: 0, z: bottom },
+      { x: length, z: bottom },
+      { x: length, z: top },
+      { x: 0, z: top },
+    ],
+    into: wallThickness(wall),
   }
 }
 
+/** A flat top's face, laid out from the start of one of its edges. */
+function flatFace(doc: HouseDoc, ref: FlatFaceRef): Face | null {
+  const surface = ref.on === 'room' ? shownSurfaces(doc, ref.levelId).find(({ on, id }) => on === 'room' && id === ref.id) : hostSurface(doc, { kind: ref.on, id: ref.id })
+  if (!surface || ref.edge >= surface.ring.length) return null
+  const { ring, y } = surface
+  const [a, b] = [ring[ref.edge], ring[(ref.edge + 1) % ring.length]]
+  const length = Math.hypot(b.x - a.x, b.z - a.z)
+  if (length === 0) return null
+  const along = { x: (b.x - a.x) / length, y: 0, z: (b.z - a.z) / length }
+  const up = { x: along.z, y: 0, z: -along.x + 0 }
+  return {
+    ref,
+    levelId: surface.levelId,
+    origin: { x: a.x, y, z: a.z },
+    along,
+    up,
+    out: { x: 0, y: 1, z: 0 },
+    rim: ring.map((p) => ({ x: (p.x - a.x) * along.x + (p.z - a.z) * along.z, z: (p.x - a.x) * up.x + (p.z - a.z) * up.z })),
+    into: surface.into,
+  }
+}
+
+const dot = (p: Point3, q: Point3) => p.x * q.x + p.y * q.y + p.z * q.z
+
 /** Where the ray meets the face's plane, as (along, up); null when it runs along the plane or meets it behind its start. */
-export function faceHit(face: Face, { origin: from, direction }: Ray): Vec2 | null {
-  const { origin, out, along } = face
-  const facing = direction.x * out.x + direction.z * out.z
+export function faceHit({ origin, along, up, out }: Face, { origin: from, direction }: Ray): Vec2 | null {
+  const facing = dot(direction, out)
   if (Math.abs(facing) < 1e-9) return null
-  const t = ((origin.x - from.x) * out.x + (origin.z - from.z) * out.z) / facing
+  const t = dot({ x: origin.x - from.x, y: origin.y - from.y, z: origin.z - from.z }, out) / facing
   if (t < 0) return null
-  const x = from.x + direction.x * t - origin.x
-  const z = from.z + direction.z * t - origin.z
-  return { x: x * along.x + z * along.z, z: from.y + direction.y * t - origin.y }
+  const at = { x: from.x + direction.x * t - origin.x, y: from.y + direction.y * t - origin.y, z: from.z + direction.z * t - origin.z }
+  return { x: dot(at, along), z: dot(at, up) }
 }
 
-/** A point of the face in the world, `lift` metres out of the face. */
-export function faceWorld(face: Face, { x, z }: Vec2, lift = 0): [x: number, y: number, z: number] {
-  const { origin, along, out } = face
-  return [origin.x + along.x * x + out.x * lift, origin.y + z, origin.z + along.z * x + out.z * lift]
+/** A point of the face in the house, `lift` metres out of the face. */
+export function faceWorld({ origin, along, up, out }: Face, { x, z }: Vec2, lift = 0): [x: number, y: number, z: number] {
+  return [
+    origin.x + along.x * x + up.x * z + out.x * lift,
+    origin.y + along.y * x + up.y * z + out.y * lift,
+    origin.z + along.z * x + up.z * z + out.z * lift,
+  ]
 }
 
-/** Whether a point lies on the face: between the wall's ends and from its bottom to its top, the edges included. */
-export const onFace = (face: Face, { x, z }: Vec2): boolean =>
-  x >= -EDGE_SLACK && x <= face.length + EDGE_SLACK && z >= face.bottom - EDGE_SLACK && z <= face.top + EDGE_SLACK
+/** Whether a point lies on the face, its edge included. */
+export const onFace = (face: Face, p: Vec2): boolean => within(face.rim, p)
 
-/** The point on the face's own grid: along from the wall's a end, up from its floor. */
+/** The point on the face's own grid: along from its start, up from its floor or in from its edge. */
 export const snapOnFace = ({ x, z }: Vec2, step: number): Vec2 => ({ x: snapTo(x, step), z: snapTo(z, step) })
+
+/** A flat top under the pointer: the face lined up with the edge nearest the point, and how far along the ray it is. */
+export interface FlatHit {
+  ref: FlatFaceRef
+  distance: number
+}
+
+/** The nearest flat top of a level the ray meets from above; roofs are left out where none is drawn (the plan). */
+export function flatHit(doc: HouseDoc, levelId: Id, { origin, direction }: Ray, roofs = true): FlatHit | null {
+  if (direction.y >= -1e-9) return null
+  let best: FlatHit | null = null
+  for (const surface of shownSurfaces(doc, levelId)) {
+    if (surface.on === 'roof' && !roofs) continue
+    const distance = (surface.y - origin.y) / direction.y
+    const at = { x: origin.x + direction.x * distance, z: origin.z + direction.z * distance }
+    if (distance <= 0 || (best && distance >= best.distance) || !showsAt(surface, at)) continue
+    best = { ref: { on: surface.on, id: surface.id, levelId, edge: nearestEdge(surface.ring, at).edge }, distance }
+  }
+  return best
+}

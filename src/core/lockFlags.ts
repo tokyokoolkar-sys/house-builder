@@ -1,6 +1,7 @@
 // The flags of hidden and locked objects (SPEC v14 rule 2), read from a house alone: no store, no view. The store keeps
 // a locked object through Clear the lot and re-checks the selection, so this file must load without the store (it
 // is imported by store.ts). What the screen does with them is in visibility.ts.
+import { carrierOf } from './carrier'
 import type { FreeShape, HouseDoc, Id, Opening, Repeat, Selection } from './types'
 import { virtualOf } from './virtual'
 
@@ -69,16 +70,20 @@ function flaggedBy(doc: HouseDoc, kind: VisKind, thing: Flagged, flag: Flag): bo
   }
   if (thing[flag] === true) return true
   if (!copy && repeatOf(doc, kind, thing.id)?.[flag]) return true
-  // An opening, and a shape attached to a wall, follow that wall.
-  const wallId = kind === 'opening' ? (thing as Opening).wallId : kind === 'shape' ? (thing as FreeShape).attach?.wallId : undefined
-  const wall = wallId !== undefined && Object.hasOwn(doc.walls, wallId) ? doc.walls[wallId] : undefined
-  return wall ? flaggedBy(doc, 'wall', wall, flag) : false
+  const on = standsOn(doc, kind, thing)
+  return on ? flaggedBy(doc, on.kind, on.thing, flag) : false
 }
 
-/** Whether this object is not drawn: hidden itself, or through its repeat, its member (a copy) or its wall. */
+/** What an opening or a shape follows: its wall, v50: or the floor or roof it belongs to; null for anything else. */
+function standsOn(doc: HouseDoc, kind: VisKind, thing: Flagged): { kind: VisKind; thing: Flagged } | null {
+  const on = kind === 'opening' ? ({ kind: 'wall', id: (thing as Opening).wallId } as const) : kind === 'shape' ? carrierOf(thing as FreeShape) : null
+  return on && Object.hasOwn(things(doc, on.kind), on.id) ? { kind: on.kind, thing: things(doc, on.kind)[on.id] } : null
+}
+
+/** Whether this object is not drawn: hidden itself, or through its repeat, its member (a copy) or what it is on. */
 export const isHidden = (doc: HouseDoc, kind: VisKind, thing: Flagged): boolean => flaggedBy(doc, kind, thing, 'hidden')
 
-/** Whether this object can never be selected: locked itself, or through its repeat, its member or its wall. */
+/** Whether this object can never be selected: locked itself, or through its repeat, its member or what it is on. */
 export const isLocked = (doc: HouseDoc, kind: VisKind, thing: Flagged): boolean => flaggedBy(doc, kind, thing, 'locked')
 
 /** Whether a selection names something with the flag: a repeat by its own, anything else as isHidden / isLocked. Copies answer as their member. */
@@ -123,12 +128,10 @@ export function lockedLot(doc: HouseDoc, empty: HouseDoc): HouseDoc | null {
   const kept: [VisKind, Flagged][] = []
   for (const kind of KINDS) for (const thing of Object.values(things(doc, kind))) if (isLocked(doc, kind, thing)) kept.push([kind, thing])
   if (kept.length === 0) return null
-  // An opening's wall stands under it, so it stays even when the wall is not locked itself.
+  // An opening's wall stands under it, so it stays even when the wall is not locked itself; so does what a shape is on.
   for (const [kind, thing] of [...kept]) {
-    const wallId = kind === 'opening' ? (thing as Opening).wallId : kind === 'shape' ? (thing as FreeShape).attach?.wallId : undefined
-    if (wallId === undefined) continue
-    const wall: Flagged | undefined = Object.hasOwn(doc.walls, wallId) ? doc.walls[wallId] : undefined
-    if (wall && !kept.some(([k, t]) => k === 'wall' && t.id === wall.id)) kept.push(['wall', wall])
+    const on = standsOn(doc, kind, thing)
+    if (on && !kept.some(([k, t]) => k === on.kind && t.id === on.thing.id)) kept.push([on.kind, on.thing])
   }
   const next = empty
   for (const [kind, thing] of kept) bucket(next, kind)[thing.id] = structuredClone(thing)

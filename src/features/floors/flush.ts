@@ -2,7 +2,7 @@
 // A floor edge that carries on the line of a wall it touches at that wall's end is drawn out to the
 // wall's face, so a terrace or balcony meets the house's outer corner instead of stopping at the
 // wall's centre line, half a wall short. The saved points never change: only the mesh reads this.
-import { ON_WALL } from '../../core/constants'
+import { AUTO_FLOOR_Y, FLOOR_Y, ON_WALL } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import { faceToward, wallReach } from '../../core/wallFaces'
@@ -274,6 +274,15 @@ export function overlapsRoom(rooms: readonly { polygon: readonly Vec2[] }[], nod
   return rooms.some(
     (room) => probes.some((p) => pointInPolygon(p, room.polygon)) || room.polygon.some((p) => strictlyInside(p, nodes)),
   )
+}
+
+/**
+ * The height a flat drawn floor's top stands at (SPEC v11 rule 3). Over a room it keeps FLOOR_Y; a floor that
+ * covers no room (a terrace) stands level with the room floor, so it has no lip at the door. v43 (SPEC v43 J3): level,
+ * where v42 set it 2 mm under so the two tops never shared a plane; F3 cuts it where it lies over the level's slabs.
+ */
+export function drawnFloorTop(rooms: readonly { polygon: readonly Vec2[] }[], nodes: readonly Vec2[]): number {
+  return overlapsRoom(rooms, nodes) ? FLOOR_Y : AUTO_FLOOR_Y
 }
 
 /** Distance from p to segment a–b. */
