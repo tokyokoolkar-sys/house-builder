@@ -6,7 +6,9 @@ import { wallSides } from '../../core/wallFaces'
 import { levelBase } from '../../core/levels'
 import type { FreeShape, HouseDoc, ShapeTurn, Vec2 } from '../../core/types'
 import { arcLength, pointAt, tangentAt } from '../walls/arc'
+import { bendStep, bent, wrapRadius } from './bend'
 import { slopeSolid, type SlopeSolid } from './flat'
+import { outlineInStrips, type Strips } from './strips'
 
 /** segments around a cylinder, cone or sphere: round to the eye at 1 m */
 export const ROUND_SEGMENTS = 32
@@ -14,18 +16,26 @@ export const ROUND_SEGMENTS = 32
 export const SPHERE_RINGS = 16
 /** how far a cut prism reaches out past its wall face, so the hole it opens has no skin left */
 export const CUT_PRISM_OVERSHOOT = 0.01
+/** v50: a solid on a curved face starts this far behind it: the wall is drawn as chords, which stand back from its arc by less */
+const BENT_ROOT = 0.002
 /** v50: one lying on a floor starts further out, past a drawn floor laid over a room's later (FLOOR_Y over AUTO_FLOOR_Y) */
 export const FLAT_CUT_OVERSHOOT = 0.02
+
+/** v50: the attribute a bent solid's points before it was bent are in: along its face, up, and out of it */
+export const UNROLLED = 'unrolled'
 
 /** Positions and triangles under construction; triangles are counter-clockwise seen from outside. */
 interface Solid {
   positions: number[]
   indices: number[]
+  /** v50: a bent solid's points as they were before it was bent, for its texture (solidDraw) */
+  unrolled?: number[]
 }
 
-function toGeometry({ positions, indices }: Solid): BufferGeometry {
+function toGeometry({ positions, indices, unrolled }: Solid): BufferGeometry {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  if (unrolled) geometry.setAttribute(UNROLLED, new BufferAttribute(new Float32Array(unrolled), 3))
   geometry.setIndex(indices)
   return geometry
 }
@@ -52,22 +62,43 @@ const extrudeAlongZ = (outline: readonly Vector2[], z0: number, z1: number): Sol
 function loft(outline: readonly Vector2[], near: (p: Vector2) => Vector3, far: (p: Vector2) => Vector3): Solid {
   // Counter-clockwise seen from +z, so the side faces below point outward.
   const points = twiceArea(outline) < 0 ? [...outline].reverse() : [...outline]
+  const triangles = ShapeUtils.triangulateShape(points.map((p) => p.clone()), []).map(([a, b, c]): [number, number, number] => {
+    const ccw = (points[b].x - points[a].x) * (points[c].y - points[a].y) - (points[b].y - points[a].y) * (points[c].x - points[a].x) > 0
+    return ccw ? [a, b, c] : [a, c, b]
+  })
+  return between({ points, triangles, loop: points.map((_, i) => i) }, near, far)
+}
+
+/** Two caps of the same triangles and the sides between them: the far cap faces +z as listed, the near one is turned round. */
+function between({ points, triangles, loop }: Strips, near: (p: Vector2) => Vector3, far: (p: Vector2) => Vector3): Solid {
   const n = points.length
   const positions: number[] = []
   for (const cap of [near, far]) for (const p of points) positions.push(...cap(p).toArray())
   const indices: number[] = []
-  for (const [a, b, c] of ShapeUtils.triangulateShape(points.map((p) => p.clone()), [])) {
-    // Earcut keeps the outline's winding: the far cap faces +z as listed, the near cap is turned round.
-    const ccw = (points[b].x - points[a].x) * (points[c].y - points[a].y) - (points[b].y - points[a].y) * (points[c].x - points[a].x) > 0
-    const [p, q] = ccw ? [b, c] : [c, b]
-    indices.push(n + a, n + p, n + q, a, q, p)
-  }
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n
+  for (const [a, b, c] of triangles) indices.push(n + a, n + b, n + c, a, c, b)
+  loop.forEach((i, k) => {
+    const j = loop[(k + 1) % loop.length]
     indices.push(i, j, n + j, i, n + j, n + i)
-  }
+  })
   return { positions, indices }
 }
+
+/** v50: an outline wrapped along a curved face (SPEC v50 rule 16), from `near` to `far` out of it. */
+function wrapped(outline: readonly Vector2[], bend: number, near: number, far: number): Solid {
+  const radius = wrapRadius(bend, widthOf(outline))
+  const strips = outlineInStrips(outline, bendStep(radius))
+  const at = (d: number) => (p: Vector2) => {
+    const { x, z } = bent(p.x, d, radius)
+    return new Vector3(x, p.y, z)
+  }
+  const unrolled = [near, far].flatMap((d) => strips.points.flatMap((p) => [p.x, p.y, d]))
+  return { ...between(strips, at(near), at(far)), unrolled }
+}
+
+const widthOf = (outline: readonly Vector2[]): number => Math.max(...outline.map((p) => p.x)) - Math.min(...outline.map((p) => p.x))
+
+/** A bent prism's two ends, out of its face. */
+const bentEnds = ({ mode, size }: Pick<ShapeSolid, 'mode' | 'size'>, overshoot: number): [number, number] => (mode === 'solid' ? [-BENT_ROOT, size.z] : [-size.z, overshoot])
 
 /**
  * A solid of revolution about y: `profile` runs bottom to top as (radius scale, height); a radius of 0 is a pole,
@@ -117,12 +148,14 @@ export function prismOutline(outline: readonly Vec2[]): Vector2[] {
 export interface ShapeSolid extends Pick<FreeShape, 'kind' | 'mode' | 'size' | 'outline'> {
   /** v50: a prism on a slope that is not simply pushed along its own z */
   slope: SlopeSolid | null
+  /** v50: the radius it is wrapped by (FreeShape.bend) */
+  bend?: number
 }
 
 /** Everything a shape's solid is built from, and nothing else: as JSON it is the key the solid is kept by. */
 export const solidOf = (shape: FreeShape): ShapeSolid => {
-  const { kind, mode, size, outline } = shape
-  return { kind, mode, size, outline, slope: slopeSolid(shape) }
+  const { kind, mode, size, outline, bend } = shape
+  return { kind, mode, size, outline, slope: slopeSolid(shape), ...(bend === undefined ? {} : { bend }) }
 }
 
 /** the least a cut that ends level has under any of its corners, metres */
@@ -168,6 +201,7 @@ export function shapeLocalGeometry(given: ShapeSolid | FreeShape, overshoot = CU
     }
     case 'prism': {
       const outline = prismOutline(shape.outline ?? [])
+      if (shape.bend !== undefined) return toGeometry(wrapped(outline, shape.bend, ...bentEnds(shape, overshoot)))
       return toGeometry(loft(outline, ...prismCaps(shape, outline, overshoot)))
     }
   }
@@ -228,6 +262,7 @@ export function shapeLocalBounds(shape: FreeShape): Box3 {
   const { x, y, z } = shape.size
   const outline = shape.kind === 'prism' ? prismOutline(shape.outline ?? []) : []
   if (outline.length === 0) return new Box3(new Vector3(-x / 2, 0, -z / 2), new Vector3(x / 2, y, z / 2))
+  if (shape.bend !== undefined) return new Box3().setFromArray(wrapped(outline, shape.bend, ...bentEnds(shape, CUT_PRISM_OVERSHOOT)).positions)
   const caps = prismCaps(solidOf(shape), outline, CUT_PRISM_OVERSHOOT)
   return new Box3().setFromPoints(caps.flatMap((cap) => outline.map(cap)))
 }

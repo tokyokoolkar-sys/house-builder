@@ -9,6 +9,7 @@ import { Vector3 } from 'three'
 import { signedArea } from '../../core/geometry'
 import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { isFlat, isSloped, planOutline, standsAlong } from '../../features/shapes/flat'
+import { bendStep, bent, wrapRadius } from '../../features/shapes/bend'
 import { CUT_PRISM_OVERSHOOT, prismOutline, shapePose } from '../../features/shapes/geometry'
 import { outlineForm } from '../../features/shapes/knife/outline'
 import { surfaceUnder } from '../../features/shapes/knife/seat'
@@ -83,7 +84,7 @@ function prism(outline: Vec2[], bottom: number, top: number): CutPrism {
 }
 
 /** A knife's outline in an upright face: a wall's, or let go of by one. */
-const isUpright = ({ kind, outline, rotation }: FreeShape): boolean => kind === 'prism' && outline !== undefined && rotation.pitch === 0 && rotation.roll === 0
+export const isUpright = ({ kind, outline, rotation }: FreeShape): boolean => kind === 'prism' && outline !== undefined && rotation.pitch === 0 && rotation.roll === 0
 
 /** the most a strip's end is off the outline's slope, metres: less than a foot or a head feels */
 const STRIP_RISE = 0.05
@@ -92,9 +93,9 @@ const STRIP_WIDTH = 0.02
 
 /**
  * The open strips of an outline drawn on an upright face: between two of its corners across, and as narrow as its slopes
- * ask, each open from the higher end of the edge under it to the lower end of the one over it.
+ * ask (v50: no wider than `widest`), each open from the higher end of the edge under it to the lower end of the one over it.
  */
-export function outlineStrips(points: readonly Vec2[]): { from: number; to: number; bottom: number; top: number }[] {
+export function outlineStrips(points: readonly Vec2[], widest = Infinity): { from: number; to: number; bottom: number; top: number }[] {
   const across = [...new Set(points.map((p) => snap(p.x)))].sort((a, b) => a - b)
   return across.slice(1).flatMap((right, i) => {
     const left = across[i]
@@ -104,7 +105,7 @@ export function outlineStrips(points: readonly Vec2[]): { from: number; to: numb
       return p.x < middle === q.x < middle ? [] : [{ at: (x: number) => p.z + ((q.z - p.z) * (x - p.x)) / (q.x - p.x), rise: Math.abs(((q.z - p.z) * (right - left)) / (q.x - p.x)) }]
     })
     const edges = crossed.sort((a, b) => a.at(middle) - b.at(middle))
-    const n = Math.max(1, Math.min(Math.ceil((right - left) / STRIP_WIDTH - 1e-6), Math.ceil(Math.max(...edges.map((edge) => edge.rise)) / STRIP_RISE - 1e-6)))
+    const n = Math.max(1, Math.ceil((right - left) / widest - 1e-6), Math.min(Math.ceil((right - left) / STRIP_WIDTH - 1e-6), Math.ceil(Math.max(...edges.map((edge) => edge.rise)) / STRIP_RISE - 1e-6)))
     return Array.from({ length: n }, (_, k) => [left + ((right - left) * k) / n, left + ((right - left) * (k + 1)) / n]).flatMap(([from, to]) =>
       edges.flatMap((low, j) => {
         if (j % 2 === 1) return []
@@ -116,18 +117,25 @@ export function outlineStrips(points: readonly Vec2[]): { from: number; to: numb
   })
 }
 
-/** A cut the knife drew in a wall, as the walker meets it: one prism for each strip of its outline. */
-function wallStrips(doc: HouseDoc, shape: FreeShape): CutPrism[] {
+/** the widest a bent prism's strip is, as a share of its radius: its chords are under 2 mm off the arc at 1 m */
+const BENT_STRIP = 0.12
+
+/**
+ * A prism the knife drew on a wall, as the walker meets it, from `near` to `far` out of its face: one prism for each strip
+ * of its outline, v50: round a curved wall's arc.
+ */
+export function wallStrips(doc: HouseDoc, shape: FreeShape, near = -shape.size.z, far = CUT_PRISM_OVERSHOOT): CutPrism[] {
   const pose = shapePose(doc, shape)
   const base = new Vector3().setFromMatrixPosition(pose).y
   const points = prismOutline(shape.outline!).map(({ x, y }) => ({ x, z: y }))
-  const place = (x: number, z: number): Vec2 => {
+  const radius = shape.bend === undefined ? null : wrapRadius(shape.bend, shape.size.x)
+  const place = (u: number, d: number): Vec2 => {
+    const { x, z } = radius === null ? { x: u, z: d } : bent(u, d, radius)
     const p = new Vector3(x, 0, z).applyMatrix4(pose)
     return snapped({ x: p.x, z: p.z })
   }
-  return outlineStrips(points).map(({ from, to, bottom, top }) =>
-    prism([place(from, -shape.size.z), place(to, -shape.size.z), place(to, CUT_PRISM_OVERSHOOT), place(from, CUT_PRISM_OVERSHOOT)], base + bottom, base + top),
-  )
+  const widest = radius === null ? undefined : Math.max(bendStep(radius), Math.abs(radius) * BENT_STRIP)
+  return outlineStrips(points, widest).map(({ from, to, bottom, top }) => prism([place(from, near), place(to, near), place(to, far), place(from, far)], base + bottom, base + top))
 }
 
 /**
@@ -164,7 +172,7 @@ export function cutPrisms(doc: HouseDoc): CutPrism[] {
     const shape = doc.shapes[cutter.id]
     if (isSloped(shape)) return slopeOpening(doc, shape, cutter.box.min.y, cutter.box.max.y)
     if (isFlat(shape)) return [{ ...prism(planOutline(shape).map(snapped), cutter.box.min.y, cutter.box.max.y), ...(isGlazed(shape) ? { glazed: shape.host!.id } : {}) }]
-    if (isUpright(shape) && outlineForm(shape.outline!) !== 'rectangle') return wallStrips(doc, shape)
+    if (isUpright(shape) && (shape.bend !== undefined || outlineForm(shape.outline!) !== 'rectangle')) return wallStrips(doc, shape)
     const position = cutter.geometry.getAttribute('position')
     const points: Vec2[] = []
     for (let i = 0; i < position.count; i++) points.push(snapped({ x: position.getX(i), z: position.getZ(i) }))

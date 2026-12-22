@@ -30,7 +30,7 @@ function PrismPush({ shape }: { shape: FreeShape }) {
   const pose = useMemo(() => shapePose(doc, shape), [doc, shape])
   const centre = useMemo(() => new Vector3(0, shape.size.y / 2, 0).applyMatrix4(pose), [pose, shape.size.y])
   const preview = useMemo(() => {
-    const result = held === null ? null : pushed(held, into)
+    const result = held === null ? null : pushed(held, into, shape.bend)
     return result && withPush(shape, result)
   }, [shape, held, into])
   // On its wall a prism's own turn is not all of its pose, so there its way out is read off that.
@@ -47,6 +47,7 @@ function PrismPush({ shape }: { shape: FreeShape }) {
         rise={riseOf(shown)}
         value={pushValue(shape)}
         into={into}
+        bend={shape.bend}
         held={held}
         onDrag={setHeld}
         onEnd={(value) => {

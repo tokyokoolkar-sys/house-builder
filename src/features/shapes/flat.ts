@@ -9,14 +9,14 @@ export const FLAT_PITCH = -Math.PI / 2
 const SAME = 1e-9
 
 /** Whether the shape is a prism lying level on no wall, its outline seen from above. */
-export const isFlat = ({ kind, attach, rotation }: Pick<FreeShape, 'kind' | 'attach' | 'rotation'>): boolean =>
-  kind === 'prism' && !attach && Math.abs(rotation.pitch - FLAT_PITCH) < SAME && Math.abs(rotation.roll) < SAME
+export const isFlat = ({ kind, attach, rotation, bend }: Pick<FreeShape, 'kind' | 'attach' | 'rotation' | 'bend'>): boolean =>
+  kind === 'prism' && !attach && bend === undefined && Math.abs(rotation.pitch - FLAT_PITCH) < SAME && Math.abs(rotation.roll) < SAME
 
 /** Whether it lies on a roof's slope. */
-export const isSloped = (shape: Pick<FreeShape, 'kind' | 'attach' | 'rotation' | 'host'>): boolean => shape.kind === 'prism' && shape.host?.kind === 'roof' && !isFlat(shape)
+export const isSloped = (shape: Pick<FreeShape, 'kind' | 'attach' | 'rotation' | 'host' | 'bend'>): boolean => shape.kind === 'prism' && shape.host?.kind === 'roof' && !isFlat(shape)
 
 /** Whether it lies on a floor or a roof, or on nothing but level. */
-export const isLaid = (shape: Pick<FreeShape, 'kind' | 'attach' | 'rotation' | 'host'>): boolean => isFlat(shape) || isSloped(shape)
+export const isLaid = (shape: Pick<FreeShape, 'kind' | 'attach' | 'rotation' | 'host' | 'bend'>): boolean => isFlat(shape) || isSloped(shape)
 
 /** A turned shape's own x, y and z in the house: rotateY(yaw) · rotateX(pitch) · rotateZ(roll), as shapePose turns it. */
 export function axesOf({ yaw, pitch, roll }: ShapeTurn): { along: Point3; up: Point3; out: Point3 } {

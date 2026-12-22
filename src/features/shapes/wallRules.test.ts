@@ -56,10 +56,8 @@ describe('the knife’s outline (Q15)', () => {
     expect(canClose([p(1, 0), p(2, 0), p(2, 1)])).toBe(true)
   })
 
-  it('has no face on a curved or missing wall', () => {
+  it('has no face on a missing wall', () => {
     const doc = house()
-    doc.walls.w.bulge = 1
-    expect(faceOf(doc, { wallId: 'w', side: 'right' })).toBeNull()
     expect(faceOf(doc, { wallId: 'gone', side: 'right' })).toBeNull()
   })
 

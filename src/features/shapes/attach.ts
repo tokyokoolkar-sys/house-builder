@@ -7,6 +7,7 @@ import { carrierOf, letGoOfHost } from '../../core/carrier'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, ShapeAttach, Vec2 } from '../../core/types'
 import { arcLength } from '../walls/arc'
+import { bendOn } from './bend'
 import { shapePose } from './geometry'
 
 /** A shape that hangs on a wall. */
@@ -42,7 +43,30 @@ export function followWall(doc: HouseDoc, shape: FreeShape): FreeShape {
   const offset = Math.min(arcLength(wall), Math.max(0, shape.attach.offset))
   const held = { ...shape, attach: { ...shape.attach, offset } }
   const { at, yaw } = standing(doc, held)
-  return { ...held, at, rotation: { ...shape.rotation, yaw } }
+  return withBend({ ...held, at, rotation: { ...shape.rotation, yaw } }, bendOn(wall, shape.attach.side))
+}
+
+/** v50: a prism wrapped by this radius, or flat (SPEC v50 rule 16); any other kind as it is. */
+function withBend(shape: FreeShape, bend: number | undefined): FreeShape {
+  if (shape.kind !== 'prism' || shape.bend === bend) return shape
+  const { bend: _, ...flat } = shape
+  void _
+  return bend === undefined ? flat : { ...flat, bend }
+}
+
+/**
+ * v50: the prisms on walls whose curve or thickness the step changed, wrapped as those now are, whatever wrote it. One on
+ * a wall left as it was stays as it is: a flat one of an older save among them.
+ */
+export function settleBends(before: HouseDoc, draft: HouseDoc): void {
+  for (const shape of Object.values(draft.shapes)) {
+    if (shape.kind !== 'prism' || !shape.attach) continue
+    const { wallId, side } = shape.attach
+    const [was, wall] = [before.walls[wallId], draft.walls[wallId]]
+    if (!wall) continue
+    const bend = bendOn(wall, side)
+    if (bend === undefined || !was || bend !== bendOn(was, side)) draft.shapes[shape.id] = withBend(shape, bend)
+  }
 }
 
 /** Writes each of these shapes of `doc` (a working copy) back as its wall now holds it. */

@@ -1159,6 +1159,8 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     read.host = { kind: oneOf(host.kind, SHAPE_HOST_KINDS, `${path}.host.kind`), id: host.id }
     if (read.mode === 'cut' && f.through !== undefined) read.through = oneOf(f.through, SHAPE_THROUGH, `${path}.through`)
   }
+  // v50: 0 is no curve; one too tight is held to the least there is as it is drawn (shapes/bend).
+  if (version >= 32 && kind === 'prism' && f.bend !== undefined && number(f.bend, `${path}.bend`) !== 0) read.bend = f.bend as number
   if (version >= 32 && kind === 'prism' && !read.attach) {
     if (f.lean !== undefined) read.lean = oneOf(f.lean, SHAPE_LEANS, `${path}.lean`)
     if (f.open === true) read.open = true

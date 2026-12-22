@@ -17,6 +17,8 @@ export interface PushArrowProps {
   value: number
   /** what a cut goes into behind the face (push.ts) */
   into: CutInto
+  /** v50: the curved face's radius, which it stops short of (push.ts) */
+  bend?: number
   /** every new value while held */
   onDrag: (value: number) => void
   /**
@@ -31,7 +33,7 @@ export interface PushArrowProps {
   held: number | null
 }
 
-export function PushArrow({ centre, out, rise = 0, value, into, onDrag, onEnd, label, held }: PushArrowProps) {
+export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, onEnd, label, held }: PushArrowProps) {
   const dragging = useRef(false)
   const releasing = useRef(false)
   // A let-go button is told apart from a drag given up, which ends the arrow's drag with the same null. Heard in the
@@ -65,8 +67,8 @@ export function PushArrow({ centre, out, rise = 0, value, into, onDrag, onEnd, l
       direction={out}
       gapPx={HANDLE_GAP_PX}
       value={value}
-      rule={pushRule(into)}
-      format={(next) => pushLabel(pushed(next, into))}
+      rule={pushRule(into, bend)}
+      format={(next) => pushLabel(pushed(next, into, bend))}
       onDrag={(next) => {
         if (!dragging.current) setCutDragging(true)
         dragging.current = true

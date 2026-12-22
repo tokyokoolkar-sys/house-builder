@@ -7,6 +7,7 @@ import { wallThickness } from '../../core/wallFaces'
 import type { ValueRule } from '../../scene/arrowMath'
 import { useUI } from '../../core/ui'
 import { formatMetres } from '../walls/label'
+import { bendReach } from './bend'
 import { isLaid, isSloped } from './flat'
 import { settleJoins } from './join/joins'
 import { ceilingStop } from './knife/ceilingStop'
@@ -50,13 +51,15 @@ export const fullDepth = (into: number): number => Math.max(SHAPE_SIZE_MIN, thro
 /**
  * What the arrow's value makes: out of the face a solid, into it a cut, nothing nearer the face than the smallest
  * size a shape can have. A cut stops at what is behind the face, and from 3 cm short of going right through it goes
- * right through (a little past the far side, so the hole opens cleanly).
+ * right through (a little past the far side, so the hole opens cleanly). v50: on a curved face (`bend`) neither goes as far
+ * as the middle of its arc.
  */
-export function pushed(value: number, into: CutInto): Pushed | null {
-  if (value > 0) return value < SHAPE_SIZE_MIN ? null : { mode: 'solid', depth: Math.min(value, PUSH_OUT_MAX) }
+export function pushed(value: number, into: CutInto, bend?: number): Pushed | null {
+  const reach = bendReach(bend)
+  if (value > 0) return value < SHAPE_SIZE_MIN ? null : { mode: 'solid', depth: Math.min(value, PUSH_OUT_MAX, Math.max(SHAPE_SIZE_MIN, reach.out)) }
   const depth = -value
   if (depth === 0 || into === 'none') return null
-  if (into === false) return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX) }
+  if (into === false) return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX, Math.max(SHAPE_SIZE_MIN, reach.in)) }
   const slab = typeof into === 'object' ? into.slab : into
   const full = fullDepth(slab)
   if (typeof into === 'object' && depth > full + NEXT_STOP) return { mode: 'cut', depth: into.ceiling, through: 'ceiling' }
@@ -79,9 +82,9 @@ export function cutIntoOf(doc: HouseDoc, shape: FreeShape): CutInto {
 }
 
 /** How far the arrow goes: 2 m out; in, right through what is behind the face, or 2 m for a prism on none. */
-export const pushRule = (into: CutInto): ValueRule => ({
-  min: into === 'none' ? 0 : into === false ? -PUSH_OUT_MAX : typeof into === 'object' ? -into.ceiling : -fullDepth(into),
-  max: PUSH_OUT_MAX,
+export const pushRule = (into: CutInto, bend?: number): ValueRule => ({
+  min: into === 'none' ? 0 : into === false ? -Math.min(PUSH_OUT_MAX, bendReach(bend).in) : typeof into === 'object' ? -into.ceiling : -fullDepth(into),
+  max: Math.min(PUSH_OUT_MAX, bendReach(bend).out),
   ...PUSH_STEPS,
 })
 
@@ -113,7 +116,7 @@ export function pushShape(id: Id, value: number): boolean {
   const house = useHouse.getState()
   const shape = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
   if (shape?.kind !== 'prism') return false
-  const result = pushed(value, cutIntoOf(house.doc, shape))
+  const result = pushed(value, cutIntoOf(house.doc, shape), shape.bend)
   if (!result || (result.mode === shape.mode && result.depth === shape.size.z)) return false
   const next = withPush(shape, result)
   if (isSloped(next) && !hasRoom(house.doc, next)) {

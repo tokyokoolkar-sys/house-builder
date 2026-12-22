@@ -757,6 +757,11 @@ export interface FreeShape {
   through?: ShapeThrough
   /** v50: how it stands on a slope, where that was changed on its card; absent = as it does there of itself (shapes/flat usualLean) */
   lean?: ShapeLean
+  /**
+   * v50: a prism only: the radius of the curved wall's face it is wrapped on, metres, over 0 where that bows out and under
+   * 0 where it is hollow (shapes/bend). Written from its wall as `at` is, and kept when it is let go of; absent = flat
+   */
+  bend?: number
   /** v50: a hole through a roof left without glass (SPEC v50 rule 15); absent = glazed. `glass` and `unit` are its glass and that's thickness, absent = clear and double */
   open?: true
   glass?: Glass

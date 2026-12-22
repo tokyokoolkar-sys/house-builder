@@ -120,6 +120,44 @@ describe('a hole in a floor or a roof', () => {
   })
 })
 
+describe('on a curved wall (SPEC v50 rule 16)', () => {
+  /** One wall bowed out 1.2 m, on the ground; what stands at a point of its left face, `out` of it. */
+  const bowed = (outline: Vec2[], push: number, side: 'left' | 'right' = 'left') => {
+    const doc = docWith({ w: [-2, 0, 2, 0] })
+    doc.walls.w.bulge = 1.2
+    const face = faceOf(doc, { wallId: 'w', side })!
+    const middle = face.curve!.length / 2
+    doc.shapes.k = knifed(doc, face.ref, outline.map((q) => p(q.x + middle, q.z)), pushed(push, face.into)!)
+    const inside = (x: number, z: number, out: number) => {
+      const [px, py, pz] = faceWorld(face, p(middle + x, z), out)
+      return meetings(doc).blockers.some((s) => s.bottom < py && s.top > py && pointInPolygon(p(px, pz), s.outline))
+    }
+    return { doc, face, middle, inside }
+  }
+  const DOOR = [p(-0.9, 0), p(0.9, 0), p(0.9, 2.2), p(-0.9, 2.2)]
+
+  it('one walks through a hole where it is, all along its arc, and not beside it', () => {
+    const { doc, face, middle, inside } = bowed(DOOR, -5)
+    for (const x of [-0.85, -0.4, 0, 0.6, 0.85]) expect([inside(x, 1, -0.02), inside(x, 1, -0.13), inside(x, 2.4, -0.07)]).toEqual([false, false, true])
+    expect([inside(-0.95, 1, -0.07), inside(0.95, 1, -0.07)]).toEqual([true, true])
+    // Straight at it from outside, near the hole's end, where it faces another way than in its middle.
+    for (const [x, through] of [[0.5, true], [1.5, false]] as const) {
+      const [sx, , sz] = faceWorld(face, p(middle + x, 0), 1)
+      const [tx, , tz] = faceWorld(face, p(middle + x, 0), -1)
+      const end = walk(doc, at(sx, 0, sz, Math.atan2(-(tx - sx), -(tz - sz))), { forward: true }, 1.5).position
+      const gone = Math.hypot(end.x - sx, end.z - sz)
+      if (through) expect(gone).toBeGreaterThan(1.6)
+      else expect(gone).toBeLessThan(1)
+    }
+  })
+
+  it.each(['left', 'right'] as const)('a shelf along it stops one along its arc, not in the box round it (%s side)', (side) => {
+    const { inside } = bowed([p(-1.2, 0.9), p(1.2, 0.9), p(1.2, 1), p(-1.2, 1)], 0.3, side)
+    for (const x of [-1.15, -0.5, 0.3, 1.15]) expect([inside(x, 0.95, 0.02), inside(x, 0.95, 0.28), inside(x, 0.95, 0.32), inside(x, 1.1, 0.1)]).toEqual([true, true, false, false])
+    expect(inside(1.3, 0.95, 0.1)).toBe(false)
+  })
+})
+
 describe('a hole in a wall', () => {
   const wall = (outline: Vec2[]): HouseDoc => {
     const doc = docWith({ w: [-5, 0, 5, 0] })

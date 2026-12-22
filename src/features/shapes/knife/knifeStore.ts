@@ -8,7 +8,7 @@ import { lockedIn } from '../../../core/lockFlags'
 import { useHouse } from '../../../core/store'
 import type { HouseDoc, Selection, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
-import { arcOf } from '../../walls/arc'
+import { faceScale } from '../bend'
 import type { WallHit } from '../../walls/wallMath'
 import { cutIntoOf, MEETS_NEXT, pushed, type CutInto } from '../push'
 import { useShapeTool } from '../shapeToolStore'
@@ -17,7 +17,8 @@ import { canAdd, canClose, drawnFrom, knifePrism, samePoint } from './outline'
 import { outlineWithin } from './inside'
 import { hasRoom } from './seat'
 
-export const CURVED = 'Knife works on straight walls for now'
+/** what a click on the inside of a very tight curve is told */
+export const TOO_TIGHT = 'That curve is too tight to draw on'
 
 export interface KnifeOutline {
   face: FaceRef
@@ -77,7 +78,8 @@ export function knifePoint(sample: KnifeSample, step = shapeStep()): KnifeCursor
   const ref = begun ?? faceUnder(sample)
   const face = ref && faceOf(useHouse.getState().doc, ref)
   // The wall says where on it the pointer is, its top and ends included, which its face's plane would miss.
-  const on = face && (!begun && sample.hit && onWall(ref) ? { x: sample.hit.along, z: sample.hit.y } : faceHit(face, sample.ray))
+  const { doc } = useHouse.getState()
+  const on = face && (!begun && sample.hit && onWall(ref) ? { x: sample.hit.along * faceScale(doc.walls[ref.wallId], ref.side), z: sample.hit.y } : faceHit(face, sample.ray))
   return on ? { face: ref, at: snapOnFace(on, step) } : null
 }
 
@@ -134,8 +136,7 @@ export function knifeClick(sample: KnifeSample): void {
   if (!ref) return
   // A click on a locked wall, floor or roof does nothing, and says so (SPEC v14 rule 14).
   if (lockedFace(ref)) return useUI.getState().toast('Locked')
-  const wall = onWall(ref) ? useHouse.getState().doc.walls[ref.wallId] : undefined
-  if (wall && arcOf(wall)) return useUI.getState().toast(CURVED)
+  if (onWall(ref) && !faceOf(useHouse.getState().doc, ref)) return useUI.getState().toast(TOO_TIGHT)
   const cursor = knifePoint(sample)
   if (!cursor) return
   const step = knifeStep(cursor)
@@ -195,7 +196,7 @@ export function knifePush(value: number | null, released: boolean): void {
   if (value === null && !released) return
   const { doc, commit } = useHouse.getState()
   const face = outlineFace(outline)
-  const result = value === null || !face ? null : pushed(value, outlineInto(doc, face, outline.points))
+  const result = value === null || !face ? null : pushed(value, outlineInto(doc, face, outline.points), face.curve?.radius)
   const id = crypto.randomUUID()
   const prism = result && face && knifePrism(doc, face, outline.points, result, id)
   if (prism && !hasRoom(doc, prism)) return useUI.getState().toast(MEETS_NEXT)

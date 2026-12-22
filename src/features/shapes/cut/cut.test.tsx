@@ -442,6 +442,39 @@ describe('a knife cut in a floor or a flat roof (SPEC v50 rule 8)', () => {
     expect(ray([beside[0], 6, beside[2]], [beside[0], 0, beside[2]])).toBe('r')
   })
 
+  // SPEC v50 rule 16: a ray square to the face meets nothing where the outline is, and the wall right beside it.
+  const bows = [0.25, -0.25, 1.4, -1.4]
+  it.each(bows.flatMap((bulge) => (['left', 'right'] as const).map((side) => [bulge, side] as const)))('goes through a curved wall as it is drawn (bow %f, %s side), and a niche in it leaves its back', async (bulge, side) => {
+    const doc = docWith({ w: [-1.4, -0.6, 1.4, 0.5] })
+    doc.walls.w.bulge = bulge
+    const face = faceOf(doc, { wallId: 'w', side })!
+    const middle = face.curve!.length / 2
+    const outline = [{ x: middle - 0.6, z: 1 }, { x: middle + 0.6, z: 1 }, { x: middle + 0.6, z: 2 }, { x: middle - 0.6, z: 2 }]
+    const met = (by: number, far = 0.4) =>
+      [[-0.6 - by, 1.5], [0.6 + by, 1.5], [0, 1 - by], [0.3, 2 + by], [0.55, 1 - by]].map(([x, z]) => {
+        const at = { x: middle + x, z }
+        return ray(faceWorld(face, at, 0.4), faceWorld(face, at, -far))
+      })
+    for (const through of [true, false]) {
+      doc.shapes.k = knifed(doc, face.ref, outline, pushed(through ? -5 : -0.1, face.into)!)
+      await load(structuredClone(doc))
+      expect(met(-0.02)).toEqual(Array(5).fill(through ? null : 'w'))
+      expect(met(0.02)).toEqual(Array(5).fill('w'))
+    }
+    expect(useCutState.getState().failed.size).toBe(0)
+    // The niche's back is 0.1 m in all along the arc, its texture in metres round it and up from the ground.
+    const origin = new Vector3()
+    for (const x of [-0.5, -0.17, 0.2, 0.5]) {
+      const [from, to] = [faceWorld(face, { x: middle + x, z: 1.5 }, 0.4), faceWorld(face, { x: middle + x, z: 1.5 })].map((q) => new Vector3(...q))
+      const caster = new Raycaster(origin.copy(from), to.clone().sub(from).normalize())
+      caster.camera = rig.camera()
+      const [first] = caster.intersectObject(root(), true).filter(({ object }) => isMesh(object) && pickOf(object))
+      expect(first.distance).toBeCloseTo(0.5, 3)
+      expect(first.uv!.x).toBeCloseTo(side === 'right' ? x : -x, 2)
+      expect(first.uv!.y).toBeCloseTo(1.5, 3)
+    }
+  })
+
   // SPEC v50 rules 11 to 13: along the way the cut goes in, a ray meets nothing in it and the roof right beside it.
   const HOLE = [{ x: 0, z: 0 }, { x: 0.8, z: 0 }, { x: 0.8, z: 0.5 }, { x: 0, z: 0.5 }]
   const slopeRays = (doc: HouseDoc, near: Vec2, lean: 'square' | 'upright', short = 0) => {

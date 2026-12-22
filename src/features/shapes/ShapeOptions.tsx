@@ -40,9 +40,9 @@ const DRAW_LABELS: Record<DrawMode, string> = { points: 'Points', rectangle: 'Re
 const DRAW_MODES = Object.keys(DRAW_LABELS) as DrawMode[]
 const PULL = 'Then pull the arrow in or out.'
 const KNIFE_HINTS: Record<DrawMode, string> = {
-  points: `Click points on a straight wall, a floor or a roof; Enter or the first point closes. ${PULL}`,
-  rectangle: `Click two opposite corners on a straight wall, a floor or a roof. ${PULL}`,
-  circle: `Click the middle, then the edge, on a straight wall, a floor or a roof. ${PULL}`,
+  points: `Click points on a wall, a floor or a roof; Enter or the first point closes. ${PULL}`,
+  rectangle: `Click two opposite corners on a wall, a floor or a roof. ${PULL}`,
+  circle: `Click the middle, then the edge, on a wall, a floor or a roof. ${PULL}`,
 }
 
 const metres = (value: number) => `${value.toFixed(2)} m`

@@ -1,13 +1,14 @@
-// A face as the knife sees it (SPEC v10 Q15): one side of a straight wall, v50: or the top of a floor or a roof. A
-// plane in the house with an outline on it. Points on it are (along, up): on a wall x metres from its a end and z metres
-// up from its floor; on a floor x metres along the edge the outline lines up with and z metres in from it, on a
+// A face as the knife sees it (SPEC v10 Q15): one side of a wall, v50: or the top of a floor or a roof. A
+// plane in the house with an outline on it, or a curved wall's side unrolled (rule 16). Points on it are (along, up): on a wall x metres along that face from its a end and z
+// metres up from its floor; on a floor x metres along the edge the outline lines up with and z metres in from it, on a
 // slope x metres along its eave and z metres up it. Pure.
 import type { Ray } from 'three'
 import { wallSides, wallThickness } from '../../../core/wallFaces'
 import { bottomOf, levelBase, wallTop } from '../../../core/levels'
 import type { HouseDoc, Id, Side, Vec2 } from '../../../core/types'
 import type { Point3 } from '../../../scene/arrowMath'
-import { arcLength, arcOf, leftNormalAt, tangentAt } from '../../walls/arc'
+import { arcLength, leftNormalAt, tangentAt } from '../../walls/arc'
+import { bendStep, bent, bentOut, faceRadius, faceScale, TIGHTEST } from '../bend'
 import type { CutInto } from '../push'
 import { snapTo } from '../wallSnap'
 import { nearestEdge, within, type Rim } from './inside'
@@ -48,21 +49,24 @@ export interface Face {
   rim: Rim
   /** what a cut goes into behind it */
   into: CutInto
+  /** a curved wall's: its radius (shapes/bend) and how long it is; `origin`, `along` and `out` are those at its start */
+  curve?: { radius: number; length: number }
 }
 
-/** The face as the house has it; null when what it is on is gone, or is a curved wall (the knife works on straight ones). */
+/** The face as the house has it; null when what it is on is gone, or is a curved wall's inside that has no room to draw on. */
 export const faceOf = (doc: HouseDoc, ref: FaceRef): Face | null => (onWall(ref) ? wallFace(doc, ref) : flatFace(doc, ref))
 
 function wallFace(doc: HouseDoc, ref: WallFaceRef): Face | null {
   const { wallId, side } = ref
   const wall = Object.hasOwn(doc.walls, wallId) ? doc.walls[wallId] : undefined
-  if (!wall || arcOf(wall)) return null
+  const curve = wall ? faceRadius(wall, side) : null
+  if (!wall || (curve && curve.bows * curve.radius < TIGHTEST)) return null
   const along = tangentAt(wall, 0)
   const left = leftNormalAt(wall, 0)
   const out = side === 'left' ? left : { x: -left.x + 0, z: -left.z + 0 }
   const half = wallSides(wall)[side]
   // v13: a wall on a platform starts at its own bottom.
-  const [length, bottom, top] = [arcLength(wall), bottomOf(wall), wallTop(doc, wall)]
+  const [length, bottom, top] = [arcLength(wall) * faceScale(wall, side), bottomOf(wall), wallTop(doc, wall)]
   return {
     ref: { wallId, side },
     levelId: wall.levelId,
@@ -81,6 +85,7 @@ function wallFace(doc: HouseDoc, ref: WallFaceRef): Face | null {
       ],
     },
     into: wallThickness(wall),
+    ...(curve ? { curve: { radius: curve.radius, length } } : {}),
   }
 }
 
@@ -134,8 +139,39 @@ function slopeFace(ref: FlatFaceRef, surface: FlatSurface, slope: Slope): Face {
 
 const dot = (p: Point3, q: Point3) => p.x * q.x + p.y * q.y + p.z * q.z
 
-/** Where the ray meets the face's plane, as (along, up); null when it runs along the plane or meets it behind its start. */
-export function faceHit({ origin, along, up, out }: Face, { origin: from, direction }: Ray): Vec2 | null {
+/**
+ * Where the ray meets a curved face's whole circle: of its two places, one on the face and seen from outside it if there
+ * is any, else one at least seen from outside, else at least on the face, else the nearer.
+ */
+function curveHit({ origin, along, out }: Face, { radius, length }: { radius: number; length: number }, { origin: from, direction }: Ray): Vec2 | null {
+  const away = { x: from.x - origin.x, y: 0, z: from.z - origin.z }
+  // On the plan, about the circle's middle.
+  const [px, pz, vx, vz] = [dot(away, along), dot(away, out) + radius, dot(direction, along), dot(direction, out)]
+  const [a, b, c] = [vx * vx + vz * vz, px * vx + pz * vz, px * px + pz * pz - radius * radius]
+  const root = b * b - a * c
+  if (a < 1e-12 || root < 0) return null
+  const [way, round] = [Math.sign(radius), 2 * Math.PI * Math.abs(radius)]
+  const found = [-1, 1].flatMap((sign) => {
+    const t = (-b + sign * Math.sqrt(root)) / a
+    if (t < 0) return []
+    const [x, z] = [px + vx * t, pz + vz * t]
+    const turned = Math.abs(radius) * Math.atan2(x * way, z * way) * way
+    // Counted from the start of the face, past its far end or short of its near one, whichever is nearer.
+    const u = turned < 0 ? turned + round : turned
+    const at = u - length > (round - length) / 2 ? u - round : u
+    const rank = (at >= -SLACK && at <= length + SLACK ? 1 : 0) + ((vx * x + vz * z) * way < 0 ? 2 : 0)
+    return [{ at: { x: at, z: from.y + direction.y * t - origin.y }, rank }]
+  })
+  return found.length === 0 ? null : found.reduce((best, one) => (one.rank > best.rank ? one : best)).at
+}
+
+const SLACK = 1e-6
+
+/** Where the ray meets the face, as (along, up), on it or off its edge; null when it runs along its plane, misses its curve or meets it behind its start. */
+export function faceHit(face: Face, ray: Ray): Vec2 | null {
+  if (face.curve) return curveHit(face, face.curve, ray)
+  const { origin, along, up, out } = face
+  const { origin: from, direction } = ray
   const facing = dot(direction, out)
   if (Math.abs(facing) < 1e-9) return null
   const t = dot({ x: origin.x - from.x, y: origin.y - from.y, z: origin.z - from.z }, out) / facing
@@ -145,12 +181,33 @@ export function faceHit({ origin, along, up, out }: Face, { origin: from, direct
 }
 
 /** A point of the face in the house, `lift` metres out of the face. */
-export function faceWorld({ origin, along, up, out }: Face, { x, z }: Vec2, lift = 0): [x: number, y: number, z: number] {
+export function faceWorld({ origin, along, up, out, curve }: Face, p: Vec2, lift = 0): [x: number, y: number, z: number] {
+  const { z } = p
+  let { x } = p
+  if (curve) ({ x, z: lift } = bent(x, lift, curve.radius))
   return [
     origin.x + along.x * x + up.x * z + out.x * lift,
     origin.y + along.y * x + up.y * z + out.y * lift,
     origin.z + along.z * x + up.z * z + out.z * lift,
   ]
+}
+
+/** The way out of the face at a point of it. */
+export function faceOut({ along, out, curve }: Face, { x }: Vec2): Point3 {
+  if (!curve) return out
+  const { x: a, z: b } = bentOut(x, curve.radius)
+  return { x: along.x * a + out.x * b, y: 0, z: along.z * a + out.z * b }
+}
+
+/** A line on the face through these points, with as many more between them as a curve asks. */
+export function facePath({ curve }: Face, points: readonly Vec2[]): Vec2[] {
+  if (!curve) return [...points]
+  const step = bendStep(curve.radius)
+  return points.flatMap((p, i) => {
+    const q = points[i + 1]
+    const n = q ? Math.max(1, Math.ceil(Math.abs(q.x - p.x) / step)) : 1
+    return Array.from({ length: n }, (_, k) => (k === 0 ? p : { x: p.x + ((q.x - p.x) * k) / n, z: p.z + ((q.z - p.z) * k) / n }))
+  })
 }
 
 /** Whether a point lies on the face, its edge included. */

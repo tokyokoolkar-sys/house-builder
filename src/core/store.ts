@@ -10,6 +10,7 @@ import { isEditing, useUI } from './ui'
 import { assertNoVirtual } from './virtual'
 import { lockedLot, objectCount, selectableIn } from './lockFlags'
 import { dropMissingMembers } from '../features/repeat/members'
+import { settleBends } from '../features/shapes/attach'
 import { settleJoins } from '../features/shapes/join/joins'
 import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 import { keepOpenings } from '../features/openings/stand'
@@ -108,6 +109,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     followEdges(doc, draft)
     // v50 (SPEC v50 rules 7 and 14): shapes on a floor or a roof go with it, once every floor and roof is as it will be.
     const onFloors = settleHosted(doc, draft)
+    // v50 (SPEC v50 rule 16): what the knife drew on a curved wall follows its curve.
+    settleBends(doc, draft)
     // v38 (SPEC v38 rules 16, 17 and 19): a wrap's faces edited together and re-formed, in the same undo step.
     settleWraps(doc, draft)
     // v12: copies are shown, never stored.

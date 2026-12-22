@@ -1,10 +1,10 @@
 // The cut shapes as solids in the house (SPEC v10 Q2, Q17, Q18): what every target is cut by. Pure, and
 // cheap to ask again: the list is kept per doc, and each cutter's solid per content, so a commit that leaves
 // a cut where it was hands back the very same geometry, which is what the cut cache matches cutters by.
-import type { Box3, BufferGeometry } from 'three'
+import { BufferAttribute, Vector3, type Box3, type BufferGeometry } from 'three'
 import type { FreeShape, HouseDoc, Id } from '../../../core/types'
 import { isLaid } from '../flat'
-import { FLAT_CUT_OVERSHOOT, shapeLocalGeometry, shapePose, solidOf } from '../geometry'
+import { FLAT_CUT_OVERSHOOT, shapeLocalGeometry, shapePose, solidOf, UNROLLED } from '../geometry'
 
 export interface Cutter {
   /** the cut shape's id */
@@ -22,6 +22,31 @@ const perDoc = new WeakMap<HouseDoc, readonly Cutter[]>()
 const perShape = new Map<Id, { content: string; cutter: Cutter }>()
 
 /**
+ * v50: a bent cutter with the texture of the faces it opens: metres along the curve and up from the house's ground, which
+ * the house's own axes (csg.ts) would stretch round it.
+ */
+function laidRound(solid: BufferGeometry, base: number): BufferGeometry {
+  const laid = solid.toNonIndexed()
+  const flat = laid.getAttribute(UNROLLED)
+  const uv = new Float32Array(flat.count * 2)
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
+  for (let i = 0; i + 2 < flat.count; i += 3) {
+    a.fromBufferAttribute(flat, i)
+    const normal = b.fromBufferAttribute(flat, i + 1).sub(a).cross(c.fromBufferAttribute(flat, i + 2).sub(a))
+    const [across, up, out] = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)]
+    for (let k = i; k < i + 3; k++) {
+      const [x, y, z] = [flat.getX(k), flat.getY(k) + base, flat.getZ(k)]
+      uv.set(up >= across && up >= out ? [x, z] : across >= out ? [z, y] : [x, y], k * 2)
+    }
+  }
+  laid.setAttribute('uv', new BufferAttribute(uv, 2))
+  laid.deleteAttribute(UNROLLED)
+  // Kept by the cut (csg.ts).
+  laid.userData.laid = true
+  return laid
+}
+
+/**
  * The cutter of a cut shape, made anew only when its solid would differ: what that is built from, what it is in
  * or its pose (which reads its level and, attached, its wall) changed. Every commit clones the doc, so the
  * shape's own identity says nothing.
@@ -32,7 +57,8 @@ export function cutterOf(doc: HouseDoc, shape: FreeShape): Cutter {
   const known = perShape.get(shape.id)
   if (known?.content === content) return known.cutter
   // The one it replaces was never drawn, so it holds nothing on the GPU to dispose.
-  const geometry = shapeLocalGeometry(shape, isLaid(shape) ? FLAT_CUT_OVERSHOOT : undefined).applyMatrix4(pose)
+  const solid = shapeLocalGeometry(shape, isLaid(shape) ? FLAT_CUT_OVERSHOOT : undefined)
+  const geometry = (solid.hasAttribute(UNROLLED) ? laidRound(solid, pose.elements[13]) : solid).applyMatrix4(pose)
   geometry.computeBoundingBox()
   const cutter: Cutter = { id: shape.id, shape, geometry, box: geometry.boundingBox!.clone() }
   perShape.set(shape.id, { content, cutter })

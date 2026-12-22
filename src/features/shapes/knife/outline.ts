@@ -6,6 +6,7 @@ import { isSimplePolygon, segmentsIntersect } from '../../../core/geometry'
 import { levelBase } from '../../../core/levels'
 import type { FreeShape, HouseDoc, Id, Vec2, WallFinish } from '../../../core/types'
 import { followWall } from '../attach'
+import { faceScale } from '../bend'
 import { FLAT_PITCH, yawAlong } from '../flat'
 import type { Pushed } from '../push'
 import { newShape } from '../shapeRules'
@@ -121,7 +122,8 @@ function wallPrism(doc: HouseDoc, ref: WallFaceRef, points: readonly Vec2[], pri
     lift: tidy(Math.min(...points.map((p) => p.z))),
     finish: structuredClone(doc.walls[ref.wallId].finish[ref.side]),
     outline: points.map((p) => ({ x: tidy(sense * (p.x - centre.x)), z: tidy(p.z - centre.z) })),
-    attach: { wallId: ref.wallId, offset: tidy(centre.x), side: ref.side },
+    // Along the wall's line, which is not as long as a curved wall's face (v50).
+    attach: { wallId: ref.wallId, offset: tidy(centre.x / faceScale(doc.walls[ref.wallId], ref.side)), side: ref.side },
   })
 }
 

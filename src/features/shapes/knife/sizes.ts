@@ -6,6 +6,7 @@ import type { FreeShape, HouseDoc, Id } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { arcLength } from '../../walls/arc'
 import { followWall, isAttached } from '../attach'
+import { faceScale } from '../bend'
 import { isLaid, laidMiddle, placeAbout } from '../flat'
 import { clampShapeSize } from '../shapeRules'
 import { outlineForm } from './outline'
@@ -24,8 +25,10 @@ export function resized(doc: HouseDoc, shape: FreeShape, x: number, y: number): 
   const next: FreeShape = { ...shape, size: { ...size, x, y }, outline: outline.map((p) => ({ x: (p.x * x) / size.x, z: (p.z * y) / size.y })) }
   if (isAttached(next)) {
     const wall = doc.walls[next.attach.wallId]
-    const { offset } = next.attach
-    const fits = offset - x / 2 >= -SLACK && offset + x / 2 <= arcLength(wall) + SLACK && next.lift >= bottomOf(wall) - SLACK && next.lift + y <= wallTop(doc, wall) + SLACK
+    // v50: in metres of its face, as its width is.
+    const scale = faceScale(wall, next.attach.side)
+    const offset = next.attach.offset * scale
+    const fits = offset - x / 2 >= -SLACK && offset + x / 2 <= arcLength(wall) * scale + SLACK && next.lift >= bottomOf(wall) - SLACK && next.lift + y <= wallTop(doc, wall) + SLACK
     return fits ? followWall(doc, next) : null
   }
   if (!isLaid(shape)) return next

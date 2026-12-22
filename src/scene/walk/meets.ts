@@ -39,7 +39,7 @@ import { DORMER_WALL, dormerParts, dormerPoint, fittedDormers, type DormerShape 
 import { pitchedEdgeFaces } from '../../features/roofs/edgeSupports'
 import { eaveSupports } from '../../features/roofs/roofEdges'
 import { roomsFor } from '../../features/walls/useRooms'
-import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
+import { cutPrisms, cutSolid, isUpright, PLAIN, wallStrips, type CutPrism, type CutRule } from './cuts'
 import { area, overlaps, ROOF_CELL, type Area } from './plan'
 
 /** Something between two heights (world metres) over an area of the plan. */
@@ -446,7 +446,14 @@ function shapeBody(corners: { x: number; y: number; z: number }[], step: Step3 |
   )
 }
 
-/** A solid shape as the walker meets it: the box round it; v50: one pushed up out of a floor or a roof by its own outline. */
+/** A solid shape as the walker meets it: one box or outline, v50: or one on a curved wall in strips round its arc. */
+function shapeSolids(view: HouseDoc, shape: FreeShape, step: Step3 | null): Solid[] {
+  if (shape.bend === undefined || !isUpright(shape)) return [shapeSolid(view, shape, step)]
+  const { x, y, z } = step ?? { x: 0, y: 0, z: 0 }
+  return wallStrips(view, shape, 0, shape.size.z).map(({ outline, bottom, top }) => solid(outline.map((p) => ({ x: p.x + x, z: p.z + z })), bottom + y, top + y))
+}
+
+/** The box round it; v50: one pushed up out of a floor or a roof by its own outline. */
 function shapeSolid(view: HouseDoc, shape: FreeShape, step: Step3 | null): Solid {
   if (!isFlat(shape) && !(isSloped(shape) && slopeSolid(shape)?.upright)) return shapeBody(shapeCorners(view, shape), step)
   const base = levelBase(view, shape.levelId) + (step?.y ?? 0)
@@ -465,7 +472,7 @@ function bodies(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   for (const column of Object.values(view.columns)) if (!isHidden(view, 'column', column)) out.push(columnBody(view, column, null))
   for (const shape of Object.values(view.shapes)) {
     if (shape.mode === 'cut' || isHidden(view, 'shape', shape)) continue
-    out.push(...cutSolid(shapeSolid(view, shape, null), cuts))
+    for (const one of shapeSolids(view, shape, null)) out.push(...cutSolid(one, cuts))
   }
   for (const repeat of Object.values(view.repeats)) {
     const copies = instancedCopies(view, repeat)
@@ -475,7 +482,7 @@ function bodies(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
     })
     for (const shape of copies.shapes) {
       if (isHidden(view, 'shape', shape)) continue
-      for (const step of copies.steps) out.push(shapeSolid(view, shape, step))
+      for (const step of copies.steps) out.push(...shapeSolids(view, shape, step))
     }
   }
   return out

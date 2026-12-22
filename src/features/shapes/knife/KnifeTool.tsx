@@ -4,7 +4,7 @@
 import { Html } from '@react-three/drei'
 import { Line } from '../../../scene/lines/Line'
 import { useEffect, useMemo } from 'react'
-import { DoubleSide, Quaternion, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Quaternion, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
 import { COLOR_INVALID, COLOR_POP, HANDLE_COLOR } from '../../../core/constants'
 import { useHouse } from '../../../core/store'
 import type { Vec2 } from '../../../core/types'
@@ -13,7 +13,9 @@ import { setCutPreview } from '../cut/cutStore'
 import { isSloped, riseOf, standsAlong } from '../flat'
 import { pushed } from '../push'
 import { ShapeGhost } from '../ShapeGhost'
-import { faceOf, faceWorld, type Face } from './face'
+import { bendStep } from '../bend'
+import { outlineInStrips } from '../strips'
+import { faceOf, faceOut, facePath, faceWorld, type Face } from './face'
 import { knifeDrawn, knifePush, knifeStep, outlineInto, useKnife } from './knifeStore'
 import { hasRoom } from './seat'
 import { knifePrism, outlineCentre, outlineSize } from './outline'
@@ -30,7 +32,8 @@ const FRONT = new Vector3(0, 0, 1)
 
 /** A flat dot lying on the face, drawn over it. */
 function Dot({ face, at, radius, color }: { face: Face; at: Vec2; radius: number; color: string }) {
-  const turn = useMemo(() => new Quaternion().setFromUnitVectors(FRONT, new Vector3(face.out.x, face.out.y, face.out.z)), [face.out.x, face.out.y, face.out.z])
+  const { x, y, z } = faceOut(face, at)
+  const turn = useMemo(() => new Quaternion().setFromUnitVectors(FRONT, new Vector3(x, y, z)), [x, y, z])
   return (
     <mesh name="knife-point" position={faceWorld(face, at, LIFT * 2)} quaternion={turn} raycast={noRaycast} renderOrder={11}>
       <circleGeometry args={[radius, 20]} />
@@ -39,11 +42,22 @@ function Dot({ face, at, radius, color }: { face: Face; at: Vec2; radius: number
   )
 }
 
+/** An outline's triangles laid out in (along, up), divided as a curved face asks. */
+function flatFill(face: Face, points: readonly Vec2[]): BufferGeometry {
+  const outline = points.map((p) => new Vector2(p.x, p.z))
+  if (!face.curve) return new ShapeGeometry(new Shape(outline))
+  const strips = outlineInStrips(outline, bendStep(face.curve.radius))
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(strips.points.flatMap(({ x, y }) => [x, y, 0])), 3))
+  geometry.setIndex(strips.triangles.flat())
+  return geometry
+}
+
 /** The closed outline, filled faintly on its face. */
 function Fill({ face, points }: { face: Face; points: readonly Vec2[] }) {
   const geometry = useMemo(() => {
     // Laid out in (along, up), then each corner taken to its place on the face.
-    const flat = new ShapeGeometry(new Shape(points.map((p) => new Vector2(p.x, p.z))))
+    const flat = flatFill(face, points)
     const position = flat.getAttribute('position')
     for (let i = 0; i < position.count; i++) position.setXYZ(i, ...faceWorld(face, { x: position.getX(i), z: position.getY(i) }, LIFT))
     flat.computeBoundingSphere()
@@ -76,7 +90,7 @@ export function KnifeTool() {
   const into = useMemo(() => (outline?.closed && face ? outlineInto(doc, face, outline.points) : false), [doc, outline, face])
   // The prism the held arrow would make, for its preview.
   const preview = useMemo(() => {
-    const result = push === null || !face ? null : pushed(push, into)
+    const result = push === null || !face ? null : pushed(push, into, face.curve?.radius)
     return outline && face && result ? knifePrism(doc, face, outline.points, result, 'knife-preview') : null
   }, [doc, outline, face, push, into])
   // The cut follows the push as it is held (SPEC v10 Q18).
@@ -86,7 +100,7 @@ export function KnifeTool() {
   const points = outline?.points ?? []
   if (outline?.closed) {
     const centre = faceWorld(face, outlineCentre(points))
-    const loop = [...points, points[0]].map((p) => faceWorld(face, p, LIFT))
+    const loop = facePath(face, [...points, points[0]]).map((p) => faceWorld(face, p, LIFT))
     return (
       <>
         <Fill face={face} points={points} />
@@ -97,10 +111,11 @@ export function KnifeTool() {
         {preview ? <ShapeGhost shape={preview} invalid={!hasRoom(doc, preview)} /> : null}
         <PushArrow
           centre={{ x: centre[0], y: centre[1], z: centre[2] }}
-          out={preview && isSloped(preview) ? standsAlong(preview) : face.out}
+          out={preview && isSloped(preview) ? standsAlong(preview) : faceOut(face, outlineCentre(points))}
           rise={preview ? riseOf(preview) : 0}
           value={0}
           into={into}
+          bend={face.curve?.radius}
           held={push}
           onDrag={(value) => useKnife.setState({ push: value })}
           onEnd={knifePush}
@@ -118,7 +133,7 @@ export function KnifeTool() {
   const path = drawn ? [...drawn, drawn[0]] : cursor && step !== 'same' && draw === 'points' ? [...points, cursor.at] : points
   return (
     <>
-      {path.length >= 2 ? <Line points={path.map((p) => faceWorld(face, p, LIFT))} color={color} lineWidth={2} raycast={noRaycast} /> : null}
+      {path.length >= 2 ? <Line points={facePath(face, path).map((p) => faceWorld(face, p, LIFT))} color={color} lineWidth={2} raycast={noRaycast} /> : null}
       {points.map((p, i) => (
         <Dot key={i} face={face} at={p} radius={POINT_RADIUS} color={step === 'close' && i === 0 ? COLOR_POP : color} />
       ))}
