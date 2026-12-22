@@ -725,6 +725,8 @@ export interface ShapeHost {
   kind: 'floor' | 'roof'
   id: Id
 }
+/** v50: what a cut goes right through: the floor or roof it is in */
+export type ShapeThrough = 'slab'
 export interface FreeShape {
   id: Id
   levelId: Id
@@ -749,6 +751,8 @@ export interface FreeShape {
    * together with `attach`; absent on a room's floor, where it keeps its spot on the level.
    */
   host?: ShapeHost
+  /** v50: a cut that goes right through its `host`, however thick that becomes; absent = as deep as its size says */
+  through?: ShapeThrough
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */

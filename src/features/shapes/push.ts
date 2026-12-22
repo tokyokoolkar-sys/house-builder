@@ -2,7 +2,7 @@
 // value, out of the face for a solid, into it for a cut. Pure, apart from the commit at the end.
 import { SHAPE_SIZE_MIN } from '../../core/constants'
 import { useHouse } from '../../core/store'
-import type { FreeShape, HouseDoc, Id, ShapeMode } from '../../core/types'
+import type { FreeShape, HouseDoc, Id, ShapeMode, ShapeThrough } from '../../core/types'
 import { wallThickness } from '../../core/wallFaces'
 import type { ValueRule } from '../../scene/arrowMath'
 import { formatMetres } from '../walls/label'
@@ -21,7 +21,7 @@ const PUSH_STEPS = { step: 0.01, fineStep: 0.001 } as const
 export interface Pushed {
   mode: ShapeMode
   /** right through what the face is on */
-  through?: boolean
+  through?: ShapeThrough
   /** metres, out of the face for a solid, into it for a cut */
   depth: number
 }
@@ -51,7 +51,7 @@ export function pushed(value: number, into: CutInto): Pushed | null {
   if (into === false) return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX) }
   const full = fullDepth(into)
   // The slack keeps a snapped 0.14 from missing the snap on float noise.
-  if (depth >= full - THROUGH_SNAP - 1e-9) return { mode: 'cut', depth: full, through: true }
+  if (depth >= full - THROUGH_SNAP - 1e-9) return { mode: 'cut', depth: full, through: 'slab' }
   return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, into) }
 }
 
@@ -79,6 +79,14 @@ export function pushLabel(result: Pushed | null): string {
   return result.through ? 'Through' : `In ${formatMetres(result.depth)}`
 }
 
+/** The prism as a push makes it. One that belongs to a floor or a roof remembers that it goes right through. */
+export function withPush(shape: FreeShape, { mode, depth, through }: Pushed): FreeShape {
+  const next: FreeShape = { ...shape, mode, size: { ...shape.size, z: depth } }
+  if (through && shape.host) next.through = through
+  else delete next.through
+  return next
+}
+
 /**
  * A selected prism pushed to the arrow's value (SPEC v10 Q16): its new depth, switching between solid and cut when
  * dragged back past the face. One "Push" commit, none when nothing would change or the value makes nothing.
@@ -90,8 +98,7 @@ export function pushShape(id: Id, value: number): boolean {
   const result = pushed(value, cutIntoOf(house.doc, shape))
   if (!result || (result.mode === shape.mode && result.depth === shape.size.z)) return false
   house.commit('Push', (draft) => {
-    draft.shapes[id].mode = result.mode
-    draft.shapes[id].size = { ...shape.size, z: result.depth }
+    draft.shapes[id] = withPush(shape, result)
     // v16 rule 17: a cut leaves its join, and a partner left alone lets go too, in the same step.
     settleJoins(draft)
   })

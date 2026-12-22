@@ -418,7 +418,10 @@ describe('a knife cut in a floor or a flat roof (SPEC v50 rule 8)', () => {
     expect(landing(corner[0], base + 2, corner[2])).toBeCloseTo(face.origin.y, 6)
     expect(ceilingOver(arm[0], arm[2])).toBe(false)
     expect(ceilingOver(corner[0], corner[2])).toBe(true)
-    await commit((draft) => void (draft.shapes.k.size.z = (face.into as number) - 0.031))
+    await commit((draft) => {
+      draft.shapes.k.size.z = (face.into as number) - 0.031
+      delete draft.shapes.k.through
+    })
     expect(ceilingOver(arm[0], arm[2])).toBe(true)
   })
 

@@ -81,6 +81,8 @@ const isUpright = ({ kind, outline, rotation }: FreeShape): boolean => kind === 
 
 /** the most a strip's end is off the outline's slope, metres: less than a foot or a head feels */
 const STRIP_RISE = 0.05
+/** and none narrower than this: a side leaning a hair off upright is one strip, not a hundred, metres */
+const STRIP_WIDTH = 0.02
 
 /**
  * The open strips of an outline drawn on an upright face: between two of its corners across, and as narrow as its slopes
@@ -96,7 +98,7 @@ export function outlineStrips(points: readonly Vec2[]): { from: number; to: numb
       return p.x < middle === q.x < middle ? [] : [{ at: (x: number) => p.z + ((q.z - p.z) * (x - p.x)) / (q.x - p.x), rise: Math.abs(((q.z - p.z) * (right - left)) / (q.x - p.x)) }]
     })
     const edges = crossed.sort((a, b) => a.at(middle) - b.at(middle))
-    const n = Math.max(1, Math.ceil(Math.max(...edges.map((edge) => edge.rise)) / STRIP_RISE - 1e-6))
+    const n = Math.max(1, Math.min(Math.ceil((right - left) / STRIP_WIDTH - 1e-6), Math.ceil(Math.max(...edges.map((edge) => edge.rise)) / STRIP_RISE - 1e-6)))
     return Array.from({ length: n }, (_, k) => [left + ((right - left) * k) / n, left + ((right - left) * (k + 1)) / n]).flatMap(([from, to]) =>
       edges.flatMap((low, j) => {
         if (j % 2 === 1) return []

@@ -3,7 +3,7 @@
 // turns round or mirrors a wall carries its shapes as it carries its doors and windows, and the wall code calls
 // these wherever it re-homes openings. `at` and the yaw are written back from the wall each time, so that what is
 // stored still says where the shape stands.
-import { carrierOf } from '../../core/carrier'
+import { carrierOf, letGoOfHost } from '../../core/carrier'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, ShapeAttach, Vec2 } from '../../core/types'
 import { arcLength } from '../walls/arc'
@@ -58,8 +58,7 @@ export function freed(doc: HouseDoc, shape: FreeShape): FreeShape {
   const { at, yaw } = standing(doc, shape)
   const free: FreeShape = { ...shape, at, rotation: { ...shape.rotation, yaw } }
   delete free.attach
-  delete free.host
-  return free
+  return letGoOfHost(free)
 }
 
 /**

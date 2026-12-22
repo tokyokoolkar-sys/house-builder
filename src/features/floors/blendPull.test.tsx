@@ -15,6 +15,8 @@ import { StoredFloors } from './FloorMeshes'
 import { FloorSideArrows } from './FloorSideArrows'
 
 vi.mock('@react-three/drei', async (importOriginal) => ({ ...(await importOriginal<typeof import('@react-three/drei')>()), Html: () => null }))
+// A drag too slow to round live stops rounding (blendDrag's latch, tested there): a busy machine must not trip it here.
+vi.mock('../../core/constants', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../core/constants')>()), BLEND_LIVE_MS: Infinity }))
 vi.mock('./textures', () => ({ floorTexture: () => new Texture(), floorThumbnail: () => '' }))
 
 const rect = (x0: number, z0: number, x1: number, z1: number): Vec2[] => [

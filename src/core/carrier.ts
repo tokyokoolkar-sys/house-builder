@@ -10,3 +10,10 @@ export interface Carrier {
  * free one. A shape is hidden, locked, repeated and deleted with it.
  */
 export const carrierOf = ({ attach, host }: Pick<FreeShape, 'attach' | 'host'>): Carrier | null => (attach ? { kind: 'wall', id: attach.wallId } : (host ?? null))
+
+/** The shape belonging to no floor or roof, nor going right through one; it is changed in place. */
+export function letGoOfHost(shape: FreeShape): FreeShape {
+  delete shape.host
+  delete shape.through
+  return shape
+}

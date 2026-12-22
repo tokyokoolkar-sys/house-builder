@@ -15,7 +15,7 @@ import { useEditing, useUI } from '../../core/ui'
 import { isAttached, type Attached } from './attach'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { shapeLocalGeometry, shapePose } from './geometry'
-import { cutIntoOf, pushed, pushShape, pushValue } from './push'
+import { cutIntoOf, pushed, pushShape, pushValue, withPush } from './push'
 import { PushArrow } from './PushArrow'
 import { ShapeGhost } from './ShapeGhost'
 import { slid, slideGrip, type SlideGrip } from './slide'
@@ -30,7 +30,7 @@ function PrismPush({ shape }: { shape: FreeShape }) {
   const out = useMemo(() => new Vector3(0, 0, 1).transformDirection(pose), [pose])
   const preview = useMemo(() => {
     const result = held === null ? null : pushed(held, into)
-    return result && { ...shape, mode: result.mode, size: { ...shape.size, z: result.depth } }
+    return result && withPush(shape, result)
   }, [shape, held, into])
   // The cuts follow the push as it is held (SPEC v10 Q18).
   useEffect(() => void (preview && setCutPreview([preview])), [preview])

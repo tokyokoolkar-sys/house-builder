@@ -86,13 +86,13 @@ describe('push (Q16)', () => {
 
   it('goes as deep as its own wall (v12)', () => {
     expect(pushed(-0.5, 0.6)).toEqual({ mode: 'cut', depth: 0.5 })
-    expect(pushed(-0.6, 0.6)).toEqual({ mode: 'cut', depth: 0.62, through: true })
+    expect(pushed(-0.6, 0.6)).toEqual({ mode: 'cut', depth: 0.62, through: 'slab' })
     expect(pushRule(0.6).min).toBe(-0.62)
   })
 
   it('snaps to through within 3 cm of it', () => {
     expect(pushed(-0.13, 0.15)).toEqual({ mode: 'cut', depth: 0.13 })
-    for (const value of [-0.14, -0.15, -0.17, -1]) expect(pushed(value, 0.15)).toEqual({ mode: 'cut', depth: THROUGH_DEPTH, through: true })
+    for (const value of [-0.14, -0.15, -0.17, -1]) expect(pushed(value, 0.15)).toEqual({ mode: 'cut', depth: THROUGH_DEPTH, through: 'slab' })
     expect(pushed(-0.5, false)).toEqual({ mode: 'cut', depth: 0.5 })
   })
 

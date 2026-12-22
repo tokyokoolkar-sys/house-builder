@@ -1263,3 +1263,13 @@ Found first: a room's id (its wall ids) changes on 4 of 8 edits tried (a partiti
 - The walker (rule 10) meets a flat cut by its own outline and a cut in a wall as upright strips of it, stepped where the outline slopes so that no strip is more than 5 cm off it, always on the side of the wall that is there. A solid pushed up out of a floor stops one by its own outline too.
 - A circle has 64 points: at 32 a hatch overhead showed its corners.
 - core/placement.ts was split out of core/group.ts: the store must not import the whole of group, which reaches the drawn walls, which read the store as they load.
+
+### Phase 2 review (2026-12-23)
+A separate reviewer reproduced five defects; each now has a test (shapes/hosted.test, hostedFollow.test).
+- A room mirrored by its walls lost or misplaced the cut in its following floor or roof: a follower keeps the order of its points, so nothing in them says it was mirrored. A move, turn or mirror now takes the shapes on such floors and roofs along itself (follow/group `followsAlong`), without selecting them or turning about them.
+- "Right through" is stored on the cut (`through: 'slab'`) while it belongs to a floor or roof, instead of being read off its depth. A copy was made 2 m deep to stay through, and kept that when it landed on nothing; it now keeps its own depth there.
+- A cut also goes when a curve or an overhang is taken from under it, though no point of the floor or roof moved.
+- A following floor split in two by a wall keeps the cut in the half it stands on.
+- Shapes on a floor, moved as a group without it, are held to the lot as any others are.
+- Also changed: no outline runs over a room that lies inside the room it is drawn in; the knife meets no roof while roofs are not drawn (plan, walls cut away); a wall cut leaning a hair off upright is walked as a few strips, none under 2 cm wide, not a hundred.
+- blendPull.test failed now and then on a busy machine: it tripped the app's own latch for drags too slow to round live. The test lifts that limit.

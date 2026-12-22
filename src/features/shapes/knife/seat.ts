@@ -1,6 +1,7 @@
 // The flat surface a prism lies on (SPEC v50 rule 7): the floor or roof it belongs to, or, for one on a room's floor or let
 // go of by its host, whatever lies right under its face. Pure.
 import type { FreeShape, HouseDoc, ShapeHost } from '../../../core/types'
+import { letGoOfHost } from '../../../core/carrier'
 import { levelBase } from '../../../core/levels'
 import { FLOOR_Y } from '../../../core/constants'
 import { flatMiddle, planOutline } from '../flat'
@@ -17,31 +18,32 @@ const heightOf = (doc: HouseDoc, shape: FreeShape): number => levelBase(doc, sha
 
 /** Whether the shape's outline lies on the surface, and a cut has something to cut there. */
 export const fitsOn = (surface: FlatSurface, shape: FreeShape, slack = SEAT_SLACK): boolean =>
-  !(surface.into === 'none' && shape.mode === 'cut') && outlineWithin(surface.ring, planOutline(shape), slack)
+  !(surface.into === 'none' && shape.mode === 'cut') && outlineWithin(surface, planOutline(shape), slack)
 
 /** What a flat prism's face lies on, whole or in part; null for one in the air. */
 export function surfaceUnder(doc: HouseDoc, shape: FreeShape): FlatSurface | null {
   if (shape.host) return hostSurface(doc, shape.host)
   const [y, middle] = [heightOf(doc, shape), flatMiddle(shape)]
   const all = [...hostSurfaces(doc, shape.levelId), ...roomSurfaces(doc, shape.levelId)]
-  return all.find((surface) => Math.abs(surface.y - y) <= LEVEL_SLACK && within(surface.ring, middle)) ?? null
+  return all.find((surface) => Math.abs(surface.y - y) <= LEVEL_SLACK && within(surface, middle)) ?? null
 }
 
 const tidy = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0
 
 /**
- * The shape standing on the surface where it is on the plan. One that went right through what it stood on (`was`) goes
- * right through this; a cut goes no deeper than that.
+ * The shape standing on the surface where it is on the plan. A cut that goes right through what it is in goes right through
+ * this, and no cut goes deeper than that.
  */
-export function seated(doc: HouseDoc, shape: FreeShape, surface: FlatSurface, was: FlatSurface['into'] = false): FreeShape {
+export function seated(doc: HouseDoc, shape: FreeShape, surface: FlatSurface): FreeShape {
   const next: FreeShape = { ...shape, levelId: surface.levelId, lift: tidy(surface.y - levelBase(doc, surface.levelId)) }
-  if (surface.on === 'room') delete next.host
+  if (surface.on === 'room') letGoOfHost(next)
   else next.host = { kind: surface.on, id: surface.id } satisfies ShapeHost
   if (shape.mode === 'cut' && typeof surface.into === 'number') {
     const full = fullDepth(surface.into)
-    const through = typeof was === 'number' && shape.size.z >= fullDepth(was) - 1e-6
-    const depth = through ? full : Math.min(shape.size.z, full)
-    if (depth !== shape.size.z) next.size = { ...shape.size, z: depth }
+    if (shape.through || shape.size.z >= full - 1e-6) {
+      if (next.host) next.through = 'slab'
+      if (shape.size.z !== full) next.size = { ...shape.size, z: full }
+    }
   }
   return next
 }

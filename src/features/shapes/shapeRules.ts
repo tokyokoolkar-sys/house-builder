@@ -5,7 +5,7 @@ import { currentLevel, levelBase, stackTop } from '../../core/levels'
 import { onLot } from '../../core/lot'
 import { roofTop } from '../../core/parapets'
 import { isFlat } from './flat'
-import { cutIntoOf, NOTHING_UNDER, pushed } from './push'
+import { cutIntoOf, NOTHING_UNDER, pushed, withPush } from './push'
 import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import type { FreeShape, FreeShapeKind, HouseDoc, Id, ShapeMode, ShapeSize, Vec2 } from '../../core/types'
@@ -90,7 +90,7 @@ export function setShapeMode(id: Id, mode: ShapeMode): boolean {
   const house = useHouse.getState()
   const current = house.doc.shapes[id]
   if (!current) return false
-  const next: FreeShape = { ...current, mode }
+  let next: FreeShape = { ...current, mode }
   // v50: one lying on a floor or a roof cuts no deeper than there is something under it, as its arrow does.
   if (isFlat(current)) {
     const result = pushed(mode === 'cut' ? -current.size.z : current.size.z, cutIntoOf(house.doc, current))
@@ -98,7 +98,7 @@ export function setShapeMode(id: Id, mode: ShapeMode): boolean {
       useUI.getState().toast(NOTHING_UNDER)
       return false
     }
-    next.size = { ...current.size, z: result.depth }
+    next = withPush(current, result)
   }
   if (mode === 'cut') delete next.join
   if (JSON.stringify(next) === JSON.stringify(current)) return false
@@ -114,8 +114,8 @@ export const setShapeSize = (id: Id, patch: Partial<ShapeSize>) =>
   editShape(id, (shape) => {
     const size = { ...shape.size }
     for (const axis of ['x', 'y', 'z'] as const) if (patch[axis] !== undefined) size[axis] = clampShapeSize(patch[axis])
-    if (patch.z !== undefined && shape.mode === 'cut' && isFlat(shape)) size.z = pushed(-size.z, cutIntoOf(useHouse.getState().doc, shape))?.depth ?? size.z
-    return { ...shape, size }
+    const result = patch.z !== undefined && shape.mode === 'cut' && isFlat(shape) ? pushed(-size.z, cutIntoOf(useHouse.getState().doc, shape)) : null
+    return result ? withPush({ ...shape, size }, result) : { ...shape, size }
   })
 
 /** A round shape's diameter is its width and depth; a sphere's is its height too. */

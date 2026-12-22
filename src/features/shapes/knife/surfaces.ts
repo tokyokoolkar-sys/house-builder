@@ -14,19 +14,21 @@ import { roomFloorHeights } from '../../floors/platformGeometry'
 import { roomWalls, slabHoles, stairHoles } from '../../floors/slab'
 import { faceRing } from '../../rooms/roomArea'
 import { roofCuts } from '../../roofs/roofCuts'
+import { drawnStyle } from '../../roofs/roofGeometry'
 import { flatRoofOutline } from '../../roofs/surface'
 import type { Room } from '../../walls/rooms'
 import { roomsFor } from '../../walls/useRooms'
 import type { CutInto } from '../push'
+import type { Rim } from './inside'
 
-export interface FlatSurface {
+export interface FlatSurface extends Rim {
   on: ShapeHost['kind'] | 'room'
   id: Id
   levelId: Id
   /** its height in the house, metres */
   y: number
   /** its outline as drawn, wound so that an edge's inside lies at (dz, -dx) of it */
-  ring: Vec2[]
+  rings: [Vec2[]]
   /** how deep a cut into it goes */
   into: CutInto
 }
@@ -41,20 +43,20 @@ export const floorTop = (doc: HouseDoc, floor: FloorShape): number => (floor.hei
 
 export function floorSurface(doc: HouseDoc, floor: FloorShape): FlatSurface {
   const top = floorTop(doc, floor)
-  return { on: 'floor', id: floor.id, levelId: floor.levelId, y: levelBase(doc, floor.levelId) + top, ring: wound(drawnOutline(doc, floor)), into: under(floor.levelId, top) }
+  return { on: 'floor', id: floor.id, levelId: floor.levelId, y: levelBase(doc, floor.levelId) + top, rings: [wound(drawnOutline(doc, floor))], into: under(floor.levelId, top) }
 }
 
 /** A flat roof's top; null for any other style, which has none. */
 export function roofSurface(doc: HouseDoc, roof: RoofShape): FlatSurface | null {
-  if (roof.style !== 'flat') return null
-  return { on: 'roof', id: roof.id, levelId: roof.levelId, y: roofTop(doc, roof), ring: wound(flatRoofOutline(doc, roof)), into: roof.slabThickness }
+  if (drawnStyle(roof) !== 'flat') return null
+  return { on: 'roof', id: roof.id, levelId: roof.levelId, y: roofTop(doc, roof), rings: [wound(flatRoofOutline(doc, roof))], into: roof.slabThickness }
 }
 
-/** A room's floor, up to its walls' faces; null when they leave no floor. */
-function roomSurface(doc: HouseDoc, levelId: Id, room: Room, top: number): FlatSurface | null {
+/** A room's floor, up to its walls' faces, less the rooms inside it; null when they leave no floor. */
+function roomSurface(doc: HouseDoc, levelId: Id, room: Room, top: number, inner: Vec2[][]): FlatSurface | null {
   const ring = faceRing(room.polygon, roomWalls(doc, room.wallIds))
   if (signedArea(ring) <= 0) return null
-  return { on: 'room', id: room.id, levelId, y: levelBase(doc, levelId) + top, ring: wound(ring), into: under(levelId, top) }
+  return { on: 'room', id: room.id, levelId, y: levelBase(doc, levelId) + top, rings: [wound(ring)], ...(inner.length ? { taken: inner } : {}), into: under(levelId, top) }
 }
 
 /** The surface a floor or roof gives; null when it is gone or has none. */
@@ -72,7 +74,8 @@ export const hostSurfaces = (doc: HouseDoc, levelId: Id): FlatSurface[] => [
 export function roomSurfaces(doc: HouseDoc, levelId: Id): FlatSurface[] {
   const rooms = roomsFor(doc, levelId)
   const heights = roomFloorHeights(rooms)
-  return rooms.flatMap((room) => roomSurface(doc, levelId, room, heights.get(room.id)!) ?? [])
+  const inside = (one: Room, other: Room) => one !== other && one.polygon.every((p) => pointInPolygon(p, other.polygon))
+  return rooms.flatMap((room) => roomSurface(doc, levelId, room, heights.get(room.id)!, rooms.filter((one) => inside(one, room)).map(({ polygon }) => polygon)) ?? [])
 }
 
 /** A surface with what is open in it, or covered by something standing on it: the pointer meets nothing of it there. */
@@ -91,7 +94,7 @@ export function shownSurfaces(doc: HouseDoc, levelId: Id): ShownSurface[] {
   const hosts = hostSurfaces(doc, levelId)
   // A platform hides what lies under it: its sides are not its top, and not the floor behind them either.
   const platforms = hosts.filter(({ on, id }) => on === 'floor' && doc.floors[id].height > 0)
-  const over = (y: number) => platforms.filter((platform) => platform.y > y + 1e-6).map(({ ring }) => ring)
+  const over = (y: number) => platforms.filter((platform) => platform.y > y + 1e-6).map(({ rings }) => rings[0])
   const stairs = stairHoles(doc, levelId)
   const holes = slabHoles(doc, levelId)
   found = [
@@ -110,4 +113,4 @@ export function shownSurfaces(doc: HouseDoc, levelId: Id): ShownSurface[] {
 }
 
 /** Whether the pointer meets this surface at a point of its plane. */
-export const showsAt = ({ ring, gaps }: ShownSurface, p: Vec2): boolean => pointInPolygon(p, ring) && !gaps.some((gap) => pointInPolygon(p, gap))
+export const showsAt = ({ rings, gaps }: ShownSurface, p: Vec2): boolean => rings.some((ring) => pointInPolygon(p, ring)) && !gaps.some((gap) => pointInPolygon(p, gap))

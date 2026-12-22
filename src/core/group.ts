@@ -9,7 +9,6 @@ import { followWalls, isAttached, mirroredOnWall, type Attached } from '../featu
 import { keyOf } from '../features/shapes/join/joins'
 import { shapePlace } from '../features/shapes/geometry'
 import { heldLift } from '../features/shapes/shapeRules'
-import { cutIntoOf, fullDepth, PUSH_OUT_MAX } from '../features/shapes/push'
 import { HOUSE_CAP_TEXT, HOUSE_COPY_MAX, houseCopies } from '../features/repeat/caps'
 import { stairProblem } from '../features/stairs/stairRules'
 import { heldToEnds } from '../features/openings/cornerEnd'
@@ -35,6 +34,7 @@ import type {
   RoofShape,
   RoomFinish,
   Selection,
+  ShapeHost,
   Stair,
   Step3,
   Vec2,
@@ -47,7 +47,7 @@ export { IDENTITY, placedShape, placePoint, type Placement } from './placement'
 import { onLot } from './lot'
 import { normalDeg } from '../features/furniture/furnitureKinds'
 import { unwrappedLayer } from '../features/facade/wrap/settle'
-import { clipFollowers, placeFollowers } from '../features/follow/group'
+import { clipFollowers, followsAlong, placeFollowers } from '../features/follow/group'
 
 /** What a group holds: whole objects, as stored. The clipboard's text is this, with a header. */
 export interface Clip {
@@ -75,8 +75,6 @@ export interface Clip {
   shapes?: FreeShape[]
   /** v50: those of `shapes` that came with their floor or roof (SPEC v50 rule 7), not selected themselves */
   hosted?: Id[]
-  /** v50: those of `shapes` that are cuts right through their floor or roof: they go right through what they land on */
-  through?: Id[]
   /** each tall wall's top in metres from its floor, for a house that lacks the level it reached */
   wallTops: Record<Id, number>
   /** the custom colours its finishes use */
@@ -131,6 +129,8 @@ const has = <T>(record: Record<Id, T>, id: Id) => Object.hasOwn(record, id)
 export interface ExtractOptions {
   /** copy and duplicate: a locked or hidden opening or attached shape stays behind (SPEC v14 rule 14); a move keeps it */
   copy?: boolean
+  /** v50: a move: the shapes on the followers of what is picked go along, as the followers do on their own */
+  move?: boolean
 }
 
 /**
@@ -164,7 +164,9 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
   const selectedShapes = ids('shape')
   // v50: so does a shape on a floor or roof with that; it is copied as the free shapes are, for it stores where it stands.
   const [floorIds, roofIds] = [ids('floor'), ids('roof')]
-  const hosted = Object.values(doc.shapes).filter((s) => s.host && (s.host.kind === 'floor' ? floorIds : roofIds).has(s.host.id) && kept('shape', s))
+  const follows = options.move ? followsAlong(doc, selected) : () => false
+  const goes = ({ kind, id }: ShapeHost) => (kind === 'floor' ? floorIds : roofIds).has(id) || follows(kind === 'floor' ? doc.floors[id] : doc.roofs[id])
+  const hosted = Object.values(doc.shapes).filter((s) => s.host && goes(s.host) && kept('shape', s))
   const hostedIds = new Set(hosted.map((s) => s.id))
   const leftOut = [...ids('opening')].filter((id) => has(doc.openings, id) && !wallIds.has(doc.openings[id].wallId)).length
   const pick = <T>(record: Record<Id, T>, kind: Selection['kind']) =>
@@ -200,8 +202,6 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
   }
   const riding = hosted.filter((s) => !selectedShapes.has(s.id)).map((s) => s.id)
   if (riding.length) clip.hosted = riding
-  const through = clipShapes(clip).filter((s) => isThrough(doc, s)).map((s) => s.id)
-  if (through.length) clip.through = through
   const followers = clipFollowers(doc, clip)
   if (followers.length) clip.followers = followers
   const used = new Set(clipObjects(clip).map((o) => o.levelId))
@@ -209,12 +209,6 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
   const text = JSON.stringify(clip)
   clip.customColors = doc.customColors.filter((color) => text.includes(`"${color}"`))
   return { clip, leftOut }
-}
-
-/** Whether a shape is a cut right through the floor or roof it belongs to. */
-function isThrough(doc: HouseDoc, shape: FreeShape): boolean {
-  const into = shape.host && shape.mode === 'cut' ? cutIntoOf(doc, shape) : false
-  return typeof into === 'number' && shape.size.z >= fullDepth(into) - 1e-6
 }
 
 const clipObjects = (clip: Clip): { id: Id; levelId: Id }[] => [
@@ -443,7 +437,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   const joinOf = options.freshIds ? copiedJoins([...clipShapes(clip), ...(clip.attached ?? [])]) : (shape: FreeShape) => shape.join
   // v50: a shape whose floor or roof comes along belongs to that one where it lands.
   const hosts = new Set([...clip.floors.map((f) => `floor:${f.id}`), ...clip.roofs.map((r) => `roof:${r.id}`)])
-  const [riding, through] = [new Set(clip.hosted), new Set(clip.through)]
+  const riding = new Set(clip.hosted)
   for (const original of clipShapes(clip)) {
     if (original.attach && !options.freshIds) {
       // Moved without its wall, it stays on it as it was, or as the heal above re-homed it.
@@ -456,12 +450,13 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     // Its wall is not in the clip (extractGroup sends those in `attached`): moved, it stays on its wall; a copy
     // comes off it, where the original stood (extractGroup wrote that place into it).
     if (shape.attach && options.freshIds) delete shape.attach
-    // v50: one on a floor or roof is held by that: where it stands, and how high, is settled as the change is stored.
-    if (!shape.attach && !shape.host && !onLot(doc, shape.at)) return { error: OFF_LOT }
+    // v50: one that comes with its floor or roof is on the lot when that is.
+    const comes = shape.host !== undefined && (riding.has(original.id) || hosts.has(`${shape.host.kind}:${shape.host.id}`))
+    if (!shape.attach && !comes && !onLot(doc, shape.at)) return { error: OFF_LOT }
+    // How high one on a floor or roof stands is settled as the change is stored.
     if (shape.host) {
       const { kind, id } = shape.host
       if (hosts.has(`${kind}:${id}`)) shape.host = { kind, id: newId(kind, id) }
-      if (options.freshIds && through.has(original.id)) shape.size.z = PUSH_OUT_MAX
     } else {
       // Pasted onto a higher level it may stand over the top of the house: it is lowered to it (SPEC v10 Q23).
       shape.lift = heldLift(next, shape)

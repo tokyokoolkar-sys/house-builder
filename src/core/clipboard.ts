@@ -158,7 +158,7 @@ function readClip(value: unknown): Clip | null {
     ]),
   )
   // v50: read as a save, a shape copied without its floor or roof would let go of it; where it is put down decides that.
-  const hosts = new Map(lists.shapes.map((one) => [one.id as Id, one.host as ShapeHost | undefined]))
+  const hosts = new Map(lists.shapes.map((one) => [one.id as Id, { on: one.host as ShapeHost | undefined, through: one.through === 'slab' }]))
   const doc = checked({
     ...emptyDoc(),
     ...keyed,
@@ -172,7 +172,9 @@ function readClip(value: unknown): Clip | null {
   if (!doc) return null
   for (const shape of Object.values(doc.shapes)) {
     const host = hosts.get(shape.id)
-    if (host && !shape.host && isFlat(shape)) shape.host = { kind: host.kind, id: host.id }
+    if (!host?.on || shape.host || !isFlat(shape)) continue
+    shape.host = { kind: host.on.kind, id: host.on.id }
+    if (host.through && shape.mode === 'cut') shape.through = 'slab'
   }
 
   const clip: Clip = {
@@ -205,11 +207,8 @@ function readClip(value: unknown): Clip | null {
   if (followers.length) clip.followers = followers
   const picked = Array.isArray(value.attachedSelected) ? value.attachedSelected.filter((id): id is Id => typeof id === 'string' && attachedIds.has(id)) : []
   if (picked.length) clip.attachedSelected = picked
-  for (const list of ['hosted', 'through'] as const) {
-    const named = value[list]
-    const ids = Array.isArray(named) ? named.filter((id): id is Id => typeof id === 'string' && hosts.has(id)) : []
-    if (ids.length) clip[list] = ids
-  }
+  const hosted = Array.isArray(value.hosted) ? value.hosted.filter((id): id is Id => typeof id === 'string' && hosts.has(id)) : []
+  if (hosted.length) clip.hosted = hosted
   return clip
 }
 

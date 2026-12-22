@@ -96,6 +96,8 @@ import { imageBytes, patternLimits } from './facadePattern'
 import { archRise, facadeLimits } from './openingShape'
 import { bottomOf, levelAbove, levelBase, stairClimb, wallBaseMax } from './levels'
 import { isFlat } from '../features/shapes/flat'
+import { letGoOfHost } from './carrier'
+import { drawnStyle } from '../features/roofs/roofGeometry'
 import { heldLift } from '../features/shapes/shapeRules'
 import { emptyDoc } from './doc'
 import {
@@ -1096,6 +1098,7 @@ function roomLabels(doc: Fields, { levelIds }: Context): Record<Id, RoomLabel> {
 }
 
 const SHAPE_HOST_KINDS = ['floor', 'roof'] as const
+const SHAPE_THROUGH = ['slab'] as const
 
 /** Sizes out of range are pulled back into it: a shape stays what it was, only within the limits. */
 const shapeLength = (value: unknown, path: string) => Math.min(SHAPE_SIZE_MAX, Math.max(SHAPE_SIZE_MIN, number(value, path)))
@@ -1153,6 +1156,7 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     const host = object(f.host, `${path}.host`)
     if (typeof host.id !== 'string') fail(`${path}.host.id`, 'a text id')
     read.host = { kind: oneOf(host.kind, SHAPE_HOST_KINDS, `${path}.host.kind`), id: host.id }
+    if (read.mode === 'cut' && f.through !== undefined) read.through = oneOf(f.through, SHAPE_THROUGH, `${path}.through`)
   }
   return read
 }
@@ -1249,7 +1253,7 @@ function dropStaleHosts(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'shapes'>): v
     if (!shape.host) continue
     const { kind, id } = shape.host
     const on = kind === 'floor' ? parts.floors[id] : parts.roofs[id]
-    if (!on || on.levelId !== shape.levelId || (kind === 'roof' && parts.roofs[id].style !== 'flat') || !isFlat(shape)) delete shape.host
+    if (!on || on.levelId !== shape.levelId || (kind === 'roof' && drawnStyle(parts.roofs[id]) !== 'flat') || !isFlat(shape)) letGoOfHost(shape)
   }
 }
 

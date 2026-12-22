@@ -8,6 +8,7 @@ import { useHouse } from '../../../core/store'
 import type { HouseDoc, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { planOutline } from '../flat'
+import { docWith } from '../../walls/testDocs'
 import { cutIntoOf, NOTHING_UNDER, pushed, pushRule, pushShape } from '../push'
 import { setShapeMode, setShapeSize } from '../shapeRules'
 import { useShapeTool } from '../shapeToolStore'
@@ -103,12 +104,12 @@ describe('what may be drawn on it', () => {
   })
 
   it('closes no outline round that corner', () => {
-    expect(outlineWithin(ELL, [p(-2, -1), p(2, -1), p(2, 1), p(-2, 1)])).toBe(false)
-    expect(outlineWithin(ELL, [p(-2, -1), p(2, -1), p(2, -0.5), p(-2, -0.5)])).toBe(true)
+    expect(outlineWithin({ rings: [ELL] }, [p(-2, -1), p(2, -1), p(2, 1), p(-2, 1)])).toBe(false)
+    expect(outlineWithin({ rings: [ELL] }, [p(-2, -1), p(2, -1), p(2, -0.5), p(-2, -0.5)])).toBe(true)
     // Along the edge itself is within; out of it by a hair is not.
-    expect(segmentWithin(ELL, p(0, 0), p(3, 0))).toBe(true)
-    expect(segmentWithin(ELL, p(0, 0.01), p(3, 0.01))).toBe(false)
-    expect(canClose([p(-2, -1), p(2, -1), p(2, 1)], { ...face, rim: ELL })).toBe(false)
+    expect(segmentWithin({ rings: [ELL] }, p(0, 0), p(3, 0))).toBe(true)
+    expect(segmentWithin({ rings: [ELL] }, p(0, 0.01), p(3, 0.01))).toBe(false)
+    expect(canClose([p(-2, -1), p(2, -1), p(2, 1)], { ...face, rim: { rings: [ELL] } })).toBe(false)
   })
 })
 
@@ -143,10 +144,10 @@ describe('how deep a cut goes (rule 8)', () => {
 
   it('goes right through a thin floor from 2 cm in, and says so', () => {
     expect(pushed(-0.01, 0.01)).toBeNull()
-    expect(pushed(-0.02, 0.01)).toEqual({ mode: 'cut', depth: 0.05, through: true })
+    expect(pushed(-0.02, 0.01)).toEqual({ mode: 'cut', depth: 0.05, through: 'slab' })
     expect(pushRule(0.01).min).toBe(-0.05)
     expect(pushed(-0.03, 0.21)).toBeNull()
-    expect(pushed(-0.21, 0.21)).toEqual({ mode: 'cut', depth: 0.23, through: true })
+    expect(pushed(-0.21, 0.21)).toEqual({ mode: 'cut', depth: 0.23, through: 'slab' })
     expect([pushed(-0.5, 'none'), pushRule('none').min]).toEqual([null, 0])
     expect(pushed(0.5, 'none')).toEqual({ mode: 'solid', depth: 0.5 })
   })
@@ -212,9 +213,53 @@ describe('drawing on a floor, click by click', () => {
     click(1, 1)
     knifePush(-1, true)
     const [cut] = shapes()
-    expect('host' in cut).toBe(false)
+    expect(['host' in cut, 'through' in cut]).toEqual([false, false])
     expect(cut).toMatchObject({ mode: 'cut', size: { z: 0.05 } })
     expect(cutIntoOf(useHouse.getState().doc, cut)).toBeCloseTo(AUTO_FLOOR_Y, 9)
+  })
+})
+
+describe('what is not there to draw on', () => {
+  const click = (x: number, z: number) => knifeClick({ hit: null, ray: down(x, z) })
+  const on = () => (useKnife.getState().outline?.face as FlatFaceRef | undefined)?.on
+  beforeEach(() => {
+    useUI.setState({ tool: 'shape', viewing: null, cameraMode: 'orbit', cutaway: 'up', activeLevelId: 'ground' })
+    useShapeTool.setState({ kind: 'knife', draw: 'points', preset: null })
+    resetKnife()
+  })
+
+  it('a roof while it is not drawn: in the plan, or with the walls cut away', () => {
+    useHouse.getState().load(lot([floor('f', PLATE)], [flatRoof('r', PLATE)]))
+    const drawnOn = [{}, { cameraMode: 'plan' }, { cutaway: 'cutaway' }].map((patch) => {
+      useUI.setState({ cameraMode: 'orbit', cutaway: 'up', ...patch } as Parameters<typeof useUI.setState>[0])
+      resetKnife()
+      click(0, 0)
+      return on()
+    })
+    useUI.setState({ cameraMode: 'orbit', cutaway: 'up' })
+    expect(drawnOn).toEqual(['roof', 'floor', 'floor'])
+  })
+
+  it('a room inside the room it is drawn in: no outline runs over it', () => {
+    const wall = (a: Vec2, b: Vec2) => [a.x, a.z, b.x, b.z] as [number, number, number, number]
+    const ring = (name: string, half: number) => {
+      const c = [p(-half, -half), p(half, -half), p(half, half), p(-half, half)]
+      return Object.fromEntries(c.map((a, i) => [name + i, wall(a, c[(i + 1) % 4])]))
+    }
+    useHouse.getState().load(docWith({ ...ring('out', 5), ...ring('in', 1.5) }))
+    useShapeTool.setState({ draw: 'rectangle' })
+    click(-3, -1)
+    click(3, 1)
+    expect(useKnife.getState().outline?.closed).toBe(false)
+    resetKnife()
+    // Round it whole, no edge of it met.
+    click(-3, -3)
+    click(3, 3)
+    expect(useKnife.getState().outline?.closed).toBe(false)
+    resetKnife()
+    click(-3, -3)
+    click(3, -2)
+    expect(useKnife.getState().outline?.closed).toBe(true)
   })
 })
 

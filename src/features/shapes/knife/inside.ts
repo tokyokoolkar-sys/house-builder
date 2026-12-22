@@ -1,10 +1,19 @@
-// Whether an outline lies within a face's edge (SPEC v50 rule 6), which may be any simple outline: a floor's, a roof's.
-// Pure plane geometry; points on the edge are within.
+// Where an outline may lie on a face (SPEC v50 rules 6, 11): within its edge, which may be any simple outline (a floor's,
+// a roof's) or several side by side (a slope drawn in parts), and clear of what stands on it. Pure plane geometry; points
+// on the edge are within.
 import { pointInPolygon } from '../../../core/geometry'
 import type { Vec2 } from '../../../core/types'
 
 /** float noise allowed on the edge, metres */
 export const EDGE_SLACK = 1e-6
+
+/** Where an outline may lie. */
+export interface Rim {
+  /** the face's outline; more than one for a face drawn in parts, which meet along their sides */
+  rings: readonly Vec2[][]
+  /** what stands on it (dormers): no outline over any of these */
+  taken?: readonly Vec2[][]
+}
 
 function toSegment(p: Vec2, a: Vec2, b: Vec2): number {
   const [dx, dz] = [b.x - a.x, b.z - a.z]
@@ -23,28 +32,40 @@ export function nearestEdge(ring: readonly Vec2[], p: Vec2): { edge: number; dis
   return best
 }
 
-/** Inside the ring, on it, or no further than `slack` out of it. */
-export const within = (ring: readonly Vec2[], p: Vec2, slack = EDGE_SLACK): boolean => pointInPolygon(p, ring) || nearestEdge(ring, p).distance <= slack
+/** Inside a ring, on it, or no further than `slack` out of it. */
+const inRing = (ring: readonly Vec2[], p: Vec2, slack: number): boolean => pointInPolygon(p, ring) || nearestEdge(ring, p).distance <= slack
+/** Inside a ring by more than `slack`. */
+const deepIn = (ring: readonly Vec2[], p: Vec2, slack: number): boolean => pointInPolygon(p, ring) && nearestEdge(ring, p).distance > slack
 
-/** Whether the whole segment is within the ring: it may run along the edge, not cross out of it. */
-export function segmentWithin(ring: readonly Vec2[], p: Vec2, q: Vec2, slack = EDGE_SLACK): boolean {
+/** On the face, its edge included, and clear of what stands on it. */
+export const within = ({ rings, taken = [] }: Rim, p: Vec2, slack = EDGE_SLACK): boolean =>
+  rings.some((ring) => inRing(ring, p, slack)) && !taken.some((ring) => deepIn(ring, p, slack))
+
+/** Whether the whole segment is within the rim: it may run along an edge, not cross out of one. */
+export function segmentWithin(rim: Rim, p: Vec2, q: Vec2, slack = EDGE_SLACK): boolean {
   const [dx, dz] = [q.x - p.x, q.z - p.z]
-  // Where it meets the ring's edges: between two such places it is all inside or all outside, so one point tells.
+  // Where it meets the rings' edges: between two such places it is all inside or all outside, so one point tells.
   const meets = [0, 1]
-  ring.forEach((a, i) => {
-    const b = ring[(i + 1) % ring.length]
-    const [ex, ez] = [b.x - a.x, b.z - a.z]
-    const cross = dx * ez - dz * ex
-    if (Math.abs(cross) < 1e-12) return
-    const t = ((a.x - p.x) * ez - (a.z - p.z) * ex) / cross
-    const s = ((a.x - p.x) * dz - (a.z - p.z) * dx) / cross
-    if (t > 0 && t < 1 && s >= -1e-9 && s <= 1 + 1e-9) meets.push(t)
-  })
+  for (const ring of [...rim.rings, ...(rim.taken ?? [])]) {
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length]
+      const [ex, ez] = [b.x - a.x, b.z - a.z]
+      const cross = dx * ez - dz * ex
+      if (Math.abs(cross) < 1e-12) return
+      const t = ((a.x - p.x) * ez - (a.z - p.z) * ex) / cross
+      const s = ((a.x - p.x) * dz - (a.z - p.z) * dx) / cross
+      if (t > 0 && t < 1 && s >= -1e-9 && s <= 1 + 1e-9) meets.push(t)
+    })
+  }
   meets.sort((a, b) => a - b)
   const at = (t: number): Vec2 => ({ x: p.x + dx * t, z: p.z + dz * t })
-  return within(ring, p, slack) && within(ring, q, slack) && meets.every((t, i) => i === 0 || within(ring, at((t + meets[i - 1]) / 2), slack))
+  return within(rim, p, slack) && within(rim, q, slack) && meets.every((t, i) => i === 0 || within(rim, at((t + meets[i - 1]) / 2), slack))
 }
 
-/** Whether a closed outline lies within the ring. The ring has no holes, so its edges tell for its inside too. */
-export const outlineWithin = (ring: readonly Vec2[], outline: readonly Vec2[], slack = EDGE_SLACK): boolean =>
-  outline.every((p, i) => segmentWithin(ring, p, outline[(i + 1) % outline.length], slack))
+/**
+ * Whether a closed outline lies within the rim. The rings have no holes, so its edges tell for its inside too; only
+ * something standing wholly inside the outline is met by none of them.
+ */
+export const outlineWithin = (rim: Rim, outline: readonly Vec2[], slack = EDGE_SLACK): boolean =>
+  outline.every((p, i) => segmentWithin(rim, p, outline[(i + 1) % outline.length], slack)) &&
+  !(rim.taken ?? []).some((ring) => ring.some((p) => deepIn(outline, p, slack)))

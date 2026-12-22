@@ -1,9 +1,11 @@
 // Shapes the knife made on a drawn floor or a roof go with it (SPEC v50 rules 7, 8, 14): moved, turned, mirrored, copied,
 // repeated and deleted with it, at its height, and gone or let go of when it no longer has a place for them.
+import { Ray, Vector3 } from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AUTO_FLOOR_Y, WALL_HEIGHT } from '../../core/constants'
 import { copyText, parseClip } from '../../core/clipboard'
 import { extractGroup, insertClip, type Placement } from '../../core/group'
+import { moveGroup } from '../../core/groupActions'
 import { emptyDoc } from '../../core/doc'
 import { isHidden, isLocked, lockedLot } from '../../core/lockFlags'
 import { docText, parseDoc } from '../../core/save'
@@ -13,12 +15,17 @@ import { useUI } from '../../core/ui'
 import { breakApart, membersOf } from '../repeat/actions'
 import { instancedCopies } from '../repeat/expand'
 import { repeatOf } from '../repeat/members'
+import { docWith } from '../walls/testDocs'
 import { detachShape } from './attach'
 import { flatMiddle, planOutline } from './flat'
 import { removedCutsMessage, rigidMove } from './hosted'
 import { FLOOR_NOT_JOINABLE, joinBlock } from './join/joins'
+import { faceHit, faceOf } from './knife/face'
+import { fitsOn } from './knife/seat'
+import { hostSurface } from './knife/surfaces'
 import { flatRoof, floor, HOOK, knifed, lot, on, p, PLATE, rooms, round4, turned } from './knife/testFloors'
 import { pushed } from './push'
+import { newShape } from './shapeRules'
 import { ringAxes, turnedShape } from './rings'
 
 const F: ShapeHost = { kind: 'floor', id: 'f' }
@@ -132,7 +139,10 @@ describe('goes with its floor or roof (rule 7)', () => {
 
   it('a dent stays as deep as it is while there is that much to cut', () => {
     useHouse.getState().load(house(TURN, 0.6))
-    commit((draft) => void (draft.shapes.k.size.z = 0.3))
+    commit((draft) => {
+      draft.shapes.k.size.z = 0.3
+      delete draft.shapes.k.through
+    })
     commit((draft) => void (draft.floors.f.height = 0.8))
     expect(doc().shapes.k.size.z).toBe(0.3)
     commit((draft) => void (draft.floors.f.height = 0.2))
@@ -192,6 +202,21 @@ describe('copies', () => {
     expect('host' in far).toBe(false)
     expect(far.lift).toBeCloseTo(AUTO_FLOOR_Y, 9)
   })
+
+  it('of a cut right through that land on nothing stay as deep as they were', () => {
+    useHouse.getState().load(house(TURN, 0.6))
+    const [on, off] = [paste([{ kind: 'shape', id: 'k' }], p(0.1, 0))[0], paste([{ kind: 'shape', id: 'k' }], p(0, 7))[0]]
+    expect([on.size.z, on.through, on.host]).toEqual([0.62, 'slab', F])
+    expect([off.size.z, 'through' in off, 'host' in off]).toEqual([0.62, false, false])
+  })
+
+  it('and moves of shapes alone stay on the lot, their floor’s or not', () => {
+    useUI.setState({ selected: [{ kind: 'shape', id: 'post' }, { kind: 'shape', id: 'k' }] })
+    const before = doc()
+    expect(moveGroup(p(60, 0))).toBe(false)
+    expect(doc()).toBe(before)
+    expect(moveGroup(p(-0.1, 0))).toBe(true)
+  })
 })
 
 describe('moved off, or its floor reshaped (rule 14)', () => {
@@ -225,6 +250,26 @@ describe('moved off, or its floor reshaped (rule 14)', () => {
   it('a cut in a roof no longer flat goes with a message', () => {
     commit((draft) => void (draft.roofs.r.style = 'hip'))
     expect([doc().shapes.top, toasts().includes(removedCutsMessage(1))]).toEqual([undefined, true])
+  })
+
+  it('a cut goes when a curve or an overhang it stands on is taken away, though no point moved; a solid is let go of', () => {
+    const made = lot([floor('f', PLATE, { height: 0.4, bulges: [1, 0, 0, 0] })], [flatRoof('r', PLATE, { overhangs: [1, 1, 1, 1] })])
+    const out = [p(-0.5, 0.1), p(0.5, 0.1), p(0.5, 0.5), p(-0.5, 0.5)]
+    const outside = (ref: ReturnType<typeof on>, over: number) => {
+      const face = faceOf(made, ref)!
+      return out.map(({ x, z }) => faceHit(face, new Ray(new Vector3(x, 9, -2 - over + z), new Vector3(0, -1, 0)))!)
+    }
+    made.shapes.k = knifed(made, on(F), outside(on(F), 0.8), pushed(-5, 0.4)!)
+    made.shapes.post = knifed(made, on(F), outside(on(F), 0.8), { mode: 'solid', depth: 0.7 }, 'post')
+    made.shapes.top = knifed(made, on({ kind: 'roof', id: 'r' }), outside(on({ kind: 'roof', id: 'r' }), 0.9), pushed(-5, 0.2)!, 'top')
+    useHouse.getState().load(made)
+    expect(Object.values(doc().shapes).every((one) => one.host && fitsOn(hostSurface(doc(), one.host)!, one))).toBe(true)
+    commit((draft) => void (draft.floors.f.bulges = [0, 0, 0, 0]))
+    expect(Object.keys(doc().shapes).sort()).toEqual(['post', 'top'])
+    expect('host' in doc().shapes.post).toBe(false)
+    commit((draft) => void (draft.roofs.r.overhangs = [0, 0, 0, 0]))
+    expect(Object.keys(doc().shapes)).toEqual(['post'])
+    expect(toasts()).toContain(removedCutsMessage(1))
   })
 
   it('a cut in a floor sunk into the ground goes too', () => {
@@ -314,6 +359,22 @@ describe('save v32', () => {
     expect(parseDoc(JSON.stringify(file))).toBeInstanceOf(Error)
     file.version = 31
     expect('host' in read(file).shapes.k).toBe(false)
+  })
+
+  it('reads the cuts and solids of an older file as they were', () => {
+    const made = docWith({ w: [-3, 0, 3, 0] })
+    const wall = { wallId: 'w', side: 'right' } as const
+    made.shapes.hole = knifed(made, wall, HOOK.map((q) => p(q.x + 1, q.z)), pushed(-5, 0.15)!, 'hole')
+    made.shapes.niche = knifed(made, wall, HOOK.map((q) => p(q.x + 3, q.z)), { mode: 'cut', depth: 0.06 }, 'niche')
+    made.shapes.box = { ...newShape('box', 'ground', 'box', 'cut', p(2, 3)), lift: 1.1 }
+    made.shapes.tilted = { ...structuredClone(made.shapes.niche), id: 'tilted', at: p(-1, 3), rotation: { yaw: 0.4, pitch: -0.9, roll: 0.3 } }
+    delete made.shapes.tilted.attach
+    useHouse.getState().load(made)
+    const before = structuredClone(doc().shapes)
+    const old = read({ ...raw(), version: 31 })
+    expect(old.shapes).toEqual(before)
+    useHouse.getState().load(old)
+    expect(doc().shapes).toEqual(before)
   })
 
   it('keeps a shape let go of on a flat roof or in a sunken floor where it is', () => {

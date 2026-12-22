@@ -58,7 +58,9 @@ export interface KnifeSample {
 function faceUnder({ hit, ray }: KnifeSample): FaceRef | null {
   const { doc } = useHouse.getState()
   const level = currentLevel()
-  const flat = flatHit(doc, level.id, ray, useUI.getState().cameraMode !== 'plan')
+  // Roofs are met only while they are drawn: not in the plan, nor with the walls cut away (RoofsLayer).
+  const { cameraMode, cutaway } = useUI.getState()
+  const flat = flatHit(doc, level.id, ray, cameraMode !== 'plan' && cutaway === 'up')
   if (!hit) return flat?.ref ?? null
   const { origin, direction } = ray
   const wallAt = (hit.point.x - origin.x) * direction.x + (levelBase(doc, level.id) + hit.y - origin.y) * direction.y + (hit.point.z - origin.z) * direction.z

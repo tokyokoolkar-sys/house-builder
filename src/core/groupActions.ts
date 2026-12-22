@@ -24,8 +24,12 @@ function stairCorners(clip: Clip, stair: Stair): Vec2[] {
   return known ? stairFootprint(stair, stairRise(doc, stair)) : [stair.at]
 }
 
-/** Every point of the clip's plan: wall curves, outlines, column feet, stair footprints, room pins, the boxes round shapes. */
+/**
+ * Every point of the clip's plan: wall curves, outlines, column feet, stair footprints, room pins, the boxes round shapes.
+ * v50: not those that only came along with their floor or roof, which lie within it: a turn stays about what is selected.
+ */
 export function clipPoints(clip: Clip): Vec2[] {
+  const riding = new Set(clip.hosted)
   return [
     ...clip.walls.flatMap((wall) => polyline(wall)),
     ...clip.floors.flatMap((f) => floorOutline(f)),
@@ -34,7 +38,7 @@ export function clipPoints(clip: Clip): Vec2[] {
     ...clip.columns.map((c) => c.at),
     ...clip.stairs.flatMap((s) => stairCorners(clip, s)),
     ...clip.rooms.map((r) => r.at),
-    ...clipShapes(clip).flatMap(shapePlanCorners),
+    ...clipShapes(clip).flatMap((shape) => (riding.has(shape.id) ? [] : shapePlanCorners(shape))),
     // v18: a piece's body corners.
     ...(clip.furniture ?? []).flatMap((f) => furnitureCorners(f)),
   ]
@@ -75,7 +79,7 @@ export const selectedClip = () => extractGroup(useHouse.getState().doc, useUI.ge
  * What a move takes along: the selection, and for a lone platform what stands on it (SPEC v13 rule 12), as if it were
  * selected too.
  */
-export const movingClip = (doc: HouseDoc, selected: readonly Selection[]): Clip => extractGroup(doc, unfollowed(doc, withRiders(doc, unfollowed(doc, selected)))).clip
+export const movingClip = (doc: HouseDoc, selected: readonly Selection[]): Clip => extractGroup(doc, unfollowed(doc, withRiders(doc, unfollowed(doc, selected))), { move: true }).clip
 
 /** v48 (SPEC v48 rule 6): a selection of followers' parts alone has no move or turn of its own; the toast says why. */
 function refusedFollowing(): boolean {

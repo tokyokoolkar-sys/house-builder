@@ -9,7 +9,7 @@ import type { Point3 } from '../../../scene/arrowMath'
 import { arcLength, arcOf, leftNormalAt, tangentAt } from '../../walls/arc'
 import type { CutInto } from '../push'
 import { snapTo } from '../wallSnap'
-import { nearestEdge, within } from './inside'
+import { nearestEdge, within, type Rim } from './inside'
 import { hostSurface, shownSurfaces, showsAt, type FlatSurface } from './surfaces'
 
 /** A wall and one of its sides. */
@@ -41,8 +41,8 @@ export interface Face {
   up: Point3
   /** unit, out of it */
   out: Point3
-  /** the face's edge, in its own points */
-  rim: Vec2[]
+  /** where on it an outline may lie, in its own points */
+  rim: Rim
   /** what a cut goes into behind it */
   into: CutInto
 }
@@ -67,12 +67,16 @@ function wallFace(doc: HouseDoc, ref: WallFaceRef): Face | null {
     along: { x: along.x, y: 0, z: along.z },
     up: { x: 0, y: 1, z: 0 },
     out: { x: out.x, y: 0, z: out.z },
-    rim: [
-      { x: 0, z: bottom },
-      { x: length, z: bottom },
-      { x: length, z: top },
-      { x: 0, z: top },
-    ],
+    rim: {
+      rings: [
+        [
+          { x: 0, z: bottom },
+          { x: length, z: bottom },
+          { x: length, z: top },
+          { x: 0, z: top },
+        ],
+      ],
+    },
     into: wallThickness(wall),
   }
 }
@@ -80,13 +84,14 @@ function wallFace(doc: HouseDoc, ref: WallFaceRef): Face | null {
 /** A flat top's face, laid out from the start of one of its edges. */
 function flatFace(doc: HouseDoc, ref: FlatFaceRef): Face | null {
   const surface = ref.on === 'room' ? shownSurfaces(doc, ref.levelId).find(({ on, id }) => on === 'room' && id === ref.id) : hostSurface(doc, { kind: ref.on, id: ref.id })
-  if (!surface || ref.edge >= surface.ring.length) return null
-  const { ring, y } = surface
+  if (!surface || ref.edge >= surface.rings[0].length) return null
+  const { rings: [ring], taken, y } = surface
   const [a, b] = [ring[ref.edge], ring[(ref.edge + 1) % ring.length]]
   const length = Math.hypot(b.x - a.x, b.z - a.z)
   if (length === 0) return null
   const along = { x: (b.x - a.x) / length, y: 0, z: (b.z - a.z) / length }
   const up = { x: along.z, y: 0, z: -along.x + 0 }
+  const own = (p: Vec2): Vec2 => ({ x: (p.x - a.x) * along.x + (p.z - a.z) * along.z, z: (p.x - a.x) * up.x + (p.z - a.z) * up.z })
   return {
     ref,
     levelId: surface.levelId,
@@ -94,7 +99,7 @@ function flatFace(doc: HouseDoc, ref: FlatFaceRef): Face | null {
     along,
     up,
     out: { x: 0, y: 1, z: 0 },
-    rim: ring.map((p) => ({ x: (p.x - a.x) * along.x + (p.z - a.z) * along.z, z: (p.x - a.x) * up.x + (p.z - a.z) * up.z })),
+    rim: { rings: [ring.map(own)], ...(taken ? { taken: taken.map((one) => one.map(own)) } : {}) },
     into: surface.into,
   }
 }
@@ -141,7 +146,7 @@ export function flatHit(doc: HouseDoc, levelId: Id, { origin, direction }: Ray, 
     const distance = (surface.y - origin.y) / direction.y
     const at = { x: origin.x + direction.x * distance, z: origin.z + direction.z * distance }
     if (distance <= 0 || (best && distance >= best.distance) || !showsAt(surface, at)) continue
-    best = { ref: { on: surface.on, id: surface.id, levelId, edge: nearestEdge(surface.ring, at).edge }, distance }
+    best = { ref: { on: surface.on, id: surface.id, levelId, edge: nearestEdge(surface.rings[0], at).edge }, distance }
   }
   return best
 }
