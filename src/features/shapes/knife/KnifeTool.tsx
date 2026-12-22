@@ -14,6 +14,7 @@ import { isSloped, riseOf, standsAlong } from '../flat'
 import { pushed } from '../push'
 import { ShapeGhost } from '../ShapeGhost'
 import { bendStep } from '../bend'
+import { coneStrips, unrolled } from '../cone'
 import { outlineInStrips } from '../strips'
 import { faceOf, faceOut, facePath, faceWorld, type Face } from './face'
 import { knifeDrawn, knifePush, knifeStep, outlineInto, useKnife } from './knifeStore'
@@ -29,6 +30,8 @@ const CURSOR_RADIUS = 0.05
 const FILL_OPACITY = 0.25
 const noRaycast = () => null
 const FRONT = new Vector3(0, 0, 1)
+/** the way everything runs on a cone roof (shapes/cone) */
+const UP = { x: 0, y: 1, z: 0 }
 
 /** A flat dot lying on the face, drawn over it. */
 function Dot({ face, at, radius, color }: { face: Face; at: Vec2; radius: number; color: string }) {
@@ -44,13 +47,20 @@ function Dot({ face, at, radius, color }: { face: Face; at: Vec2; radius: number
 
 /** An outline's triangles laid out in (along, up), divided as a curved face asks. */
 function flatFill(face: Face, points: readonly Vec2[]): BufferGeometry {
+  const laid = (flat: Vec2[], triangles: number[][]) => {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(flat.flatMap(({ x, z }) => [x, z, 0])), 3))
+    return geometry.setIndex(triangles.flat())
+  }
+  if (face.cone) {
+    const { sheet } = face.cone
+    const strips = coneStrips(sheet, points)
+    return laid(strips.points.map((p) => unrolled(sheet, p)), strips.triangles)
+  }
   const outline = points.map((p) => new Vector2(p.x, p.z))
   if (!face.curve) return new ShapeGeometry(new Shape(outline))
   const strips = outlineInStrips(outline, bendStep(face.curve.radius))
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(strips.points.flatMap(({ x, y }) => [x, y, 0])), 3))
-  geometry.setIndex(strips.triangles.flat())
-  return geometry
+  return laid(strips.points.map(({ x, y }) => ({ x, z: y })), strips.triangles)
 }
 
 /** The closed outline, filled faintly on its face. */
@@ -72,10 +82,11 @@ function Fill({ face, points }: { face: Face; points: readonly Vec2[] }) {
 
 /** The rectangle's sides or the circle's diameter as it is drawn, at its middle. */
 function SizeLabel({ face, points, round }: { face: Face; points: readonly Vec2[]; round: boolean }) {
-  const { x, z } = outlineSize(points)
+  // Its own sides: on a cone it leans on the sheet it is drawn on.
+  const side = (i: number) => formatMetres(Math.hypot(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z))
   return (
     <Html position={faceWorld(face, outlineCentre(points), LIFT)} center zIndexRange={[0, 0]} style={labelStyle}>
-      {round ? `\u2300 ${formatMetres(x)}` : `${formatMetres(x)} \u00d7 ${formatMetres(z)}`}
+      {round ? `\u2300 ${formatMetres(outlineSize(points).x)}` : `${side(0)} \u00d7 ${side(1)}`}
     </Html>
   )
 }
@@ -111,7 +122,7 @@ export function KnifeTool() {
         {preview ? <ShapeGhost shape={preview} invalid={!hasRoom(doc, preview)} /> : null}
         <PushArrow
           centre={{ x: centre[0], y: centre[1], z: centre[2] }}
-          out={preview && isSloped(preview) ? standsAlong(preview) : faceOut(face, outlineCentre(points))}
+          out={preview && isSloped(preview) ? standsAlong(preview) : face.cone ? UP : faceOut(face, outlineCentre(points))}
           rise={preview ? riseOf(preview) : 0}
           value={0}
           into={into}
@@ -138,7 +149,7 @@ export function KnifeTool() {
         <Dot key={i} face={face} at={p} radius={POINT_RADIUS} color={step === 'close' && i === 0 ? COLOR_POP : color} />
       ))}
       {drawn ? <SizeLabel face={face} points={drawn} round={draw === 'circle'} /> : null}
-      {cursor ? <Dot face={face} at={cursor.at} radius={CURSOR_RADIUS} color={step === 'refused' ? COLOR_INVALID : COLOR_POP} /> : null}
+      {cursor ? <Dot face={face} at={drawn && face.cone && draw === 'rectangle' ? drawn[2] : cursor.at} radius={CURSOR_RADIUS} color={step === 'refused' ? COLOR_INVALID : COLOR_POP} /> : null}
     </>
   )
 }

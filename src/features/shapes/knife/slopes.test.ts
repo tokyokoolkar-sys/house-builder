@@ -4,7 +4,9 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { Box3, Ray, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { copyText, parseClip } from '../../../core/clipboard'
+import { letGoOfHost } from '../../../core/carrier'
 import { extractGroup, insertClip } from '../../../core/group'
+import { commitClip } from '../../../core/groupActions'
 import { levelBase, levelTop } from '../../../core/levels'
 import { docText, parseDoc } from '../../../core/save'
 import { useHouse } from '../../../core/store'
@@ -16,6 +18,7 @@ import { ROOF_CEILING_DROP } from '../../roofs/roofCeiling'
 import { laidMiddle, laidOutline, leanOf, planOutline } from '../flat'
 import { shapeLocalBounds, shapeLocalGeometry, shapePose } from '../geometry'
 import { detachShape } from '../attach'
+import { shapeCutKey } from '../cut/targets'
 import { NO_ROOM_ON_ROOF, removedCutsMessage } from '../hosted'
 import { cutIntoOf, MEETS_NEXT, pushed, pushLabel, pushShape } from '../push'
 import { ringAxes, turnedShape } from '../rings'
@@ -420,6 +423,43 @@ describe('kept as the roof changes (rule 14)', () => {
         a.forEach((row) => expect(b.some((other) => other.every((d, i) => Math.abs(d - row[i]) < 0.03))).toBe(true))
       }
     }
+  })
+
+  it('a copy put down where there is no roof is not made, and says so; what came with it is, and is what is selected', () => {
+    const made = house()
+    made.columns.c = { id: 'c', levelId: 'ground', at: p(0, 0), section: 'round', width: 0.3, height: 2, finish: { kind: 'paint', color: 'chalk' } } as never
+    useHouse.getState().load(made)
+    const before = doc()
+    const { clip } = extractGroup(before, [{ kind: 'shape', id: 'k' }])
+    expect(commitClip('Paste', clip, { centre: p(0, 0), offset: p(0, 9) }, { freshIds: true })).toBe(false)
+    expect(doc()).toBe(before)
+    expect(toasts()).toContain(NO_ROOM_ON_ROOF)
+    expect(useUI.getState().selected).toEqual([])
+    const both = extractGroup(before, [{ kind: 'shape', id: 'k' }, { kind: 'column', id: 'c' }]).clip
+    expect(commitClip('Paste', both, { centre: p(0, 0), offset: p(0, 9) }, { freshIds: true })).toBe(true)
+    expect(useUI.getState().selected).toEqual([{ kind: 'column', id: Object.keys(doc().columns).find((id) => id !== 'c') }])
+  })
+
+  it('let go of with its end at a ceiling, made solid, it is saved as it stands', () => {
+    const made = house()
+    Object.assign(made.shapes.k, { through: 'ceiling' })
+    useHouse.getState().load(made)
+    commit((draft) => void (draft.shapes.k = letGoOfHost({ ...draft.shapes.k, through: 'ceiling' })))
+    expect(doc().shapes.k.through).toBe('ceiling')
+    setShapeMode('k', 'solid')
+    const { k } = doc().shapes
+    expect('through' in k).toBe(false)
+    const back = parseDoc(docText(doc()))
+    if (back instanceof Error) throw back
+    expect(shapeLocalGeometry(back.shapes.k).getAttribute('position').array).toEqual(shapeLocalGeometry(k).getAttribute('position').array)
+  })
+
+  it('a solid’s cut cache tells apart whatever changes its drawn solid', () => {
+    const made = house()
+    const post = cutAt(made, at(p(1.4, -1.4), TURN), SMALL, { mode: 'solid', depth: 1 }, 'post')
+    const keys = [post, { ...post, lean: 'square' as const }, { ...post, bend: 2 }].map(shapeCutKey)
+    expect(new Set(keys).size).toBe(3)
+    expect(shapeCutKey({ ...post, at: p(9, 9), finish: { kind: 'paint', color: 'sage' } as never })).toBe(keys[0])
   })
 
   it('a copy lands on the slope it is put down on, right through that too', () => {

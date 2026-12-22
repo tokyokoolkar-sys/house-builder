@@ -213,7 +213,7 @@ export function SelectedShapeOptions() {
     <>
       <ModeButtons mode={shape.mode} onChange={(mode) => setShapeMode(shape.id, mode)} />
       <SizeFields shape={shape} />
-      {isSloped(shape) ? <LeanButtons shape={shape} /> : null}
+      {isSloped(shape) && shape.tip === undefined ? <LeanButtons shape={shape} /> : null}
       {shape.host ? null : (
         <OptionGroup label="Lift">
           <NumberField

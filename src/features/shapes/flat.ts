@@ -3,6 +3,7 @@
 // before its own turn (its roll), `along` is level, along the eave, and `up` climbs. Pure: read off the shape's own fields.
 import type { FreeShape, ShapeLean, ShapeTurn, Vec2 } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
+import { conePoint, rolled, roundOnce, sheetPath, type Sheet } from './cone'
 
 /** the pitch that lays a prism's face up; on a slope it is the slope's angle more */
 export const FLAT_PITCH = -Math.PI / 2
@@ -30,15 +31,40 @@ export function axesOf({ yaw, pitch, roll }: ShapeTurn): { along: Point3; up: Po
 /** The yaw whose outline x runs along this unit direction on the plan. */
 export const yawAlong = (along: Vec2): number => Math.atan2(-along.z, along.x) + 0
 
-/** A laid prism's outline where it lies, heights over its level's floor, in its own order. */
-export function laidOutline({ at, lift, rotation, outline = [] }: Pick<FreeShape, 'at' | 'lift' | 'rotation' | 'outline'>): Point3[] {
-  const { along, up } = axesOf(rotation)
+/** The sheet a prism on a cone roof is wrapped by, in its own outline's x and y; `up` is the way up in the same frame. */
+export function sheetOf(tip: number, { y }: Pick<FreeShape['size'], 'y'>, up: Point3): Sheet {
+  const sin = Math.hypot(up.x, up.y)
+  const way = { x: up.x / sin, z: up.y / sin }
+  // It touches the cone along the line through the outline's middle.
+  return { tip: { x: way.x * tip, z: y / 2 + way.z * tip }, up: way, cos: up.z, sin }
+}
+
+type Laid = Pick<FreeShape, 'at' | 'lift' | 'rotation' | 'outline' | 'size' | 'tip'>
+
+/** A prism's outline on a cone roof, in its own x and y, with the points its curve asks for; null for one on no cone. */
+function sheetOutline({ tip, size, rotation, outline = [] }: Laid): { sheet: Sheet; path: Vec2[] } | null {
+  const { along, up, out } = axesOf(rotation)
+  if (tip === undefined || out.y < STEEPEST || out.y > 1 - SAME) return null
+  const lowest = Math.min(...outline.map((p) => p.z))
+  const sheet = sheetOf(tip, size, { x: along.y, y: up.y, z: out.y })
+  return { sheet, path: sheetPath(sheet, outline.map(({ x, z }) => ({ x, z: z - lowest })), true) }
+}
+
+/** Whether a prism on a cone roof goes round it less than once; true for any other. */
+export function goesRoundOnce(shape: Laid): boolean {
+  const on = sheetOutline(shape)
+  return !on || roundOnce(on.sheet, on.path)
+}
+
+/** A laid prism's outline where it lies, heights over its level's floor, in its own order; on a cone roof with more points between. */
+export function laidOutline(shape: Laid): Point3[] {
+  const { at, lift, rotation, outline = [] } = shape
+  const { along, up, out } = axesOf(rotation)
   // `at` is the middle of the outline's lowest line, as a prism's place on a wall is (geometry.ts prismOutline).
   const lowest = Math.min(...outline.map((p) => p.z))
-  return outline.map(({ x, z }) => {
-    const y = z - lowest
-    return { x: at.x + along.x * x + up.x * y, y: lift + along.y * x + up.y * y, z: at.z + along.z * x + up.z * y }
-  })
+  const on = sheetOutline(shape)
+  const own = on ? on.path.map((p) => conePoint(on.sheet, rolled(on.sheet, p))) : outline.map(({ x, z }) => ({ x, y: z - lowest, z: 0 }))
+  return own.map(({ x, y, z }) => ({ x: at.x + along.x * x + up.x * y + out.x * z, y: lift + along.y * x + up.y * y + out.y * z, z: at.z + along.z * x + up.z * y + out.z * z }))
 }
 
 /** A laid prism's outline on the plan. */
@@ -56,9 +82,12 @@ export function placeAbout({ rotation, size }: Pick<FreeShape, 'rotation' | 'siz
   return { at: { x: middle.x - (up.x * size.y) / 2, z: middle.z - (up.z * size.y) / 2 }, lift: middle.y - (up.y * size.y) / 2 }
 }
 
-/** The way a shape on a roof stands when nothing was chosen: a solid upright, a cut square to the slope (SPEC v50 rule 12). */
-export const usualLean = ({ host, mode }: Pick<FreeShape, 'host' | 'mode'>): ShapeLean => (host?.kind === 'roof' && mode === 'solid' ? 'upright' : 'square')
-export const leanOf = (shape: Pick<FreeShape, 'lean' | 'host' | 'mode'>): ShapeLean => shape.lean ?? usualLean(shape)
+/**
+ * The way a shape on a roof stands when nothing was chosen: a solid upright, a cut square to the slope (SPEC v50 rule 12).
+ * On a cone everything is upright: that has no even thickness for a cut to go in square to.
+ */
+export const usualLean = ({ host, mode, tip }: Pick<FreeShape, 'host' | 'mode' | 'tip'>): ShapeLean => (tip !== undefined || (host?.kind === 'roof' && mode === 'solid') ? 'upright' : 'square')
+export const leanOf = (shape: Pick<FreeShape, 'lean' | 'host' | 'mode' | 'tip'>): ShapeLean => shape.lean ?? usualLean(shape)
 
 /** a face nearer than this to upright (the cosine of its slope) has no upright way out of it */
 const STEEPEST = 0.05
@@ -76,19 +105,19 @@ export interface SlopeSolid {
   up: Point3
   /** it runs along that, not along its own z */
   upright: boolean
-  /** it ends level: an upright solid's top, and the end of a cut that goes on through the ceiling below */
+  /** it ends level: an upright solid's top, and the end of a cut that goes on through the ceiling below, or through a cone */
   level: boolean
 }
 
-export function slopeSolid(shape: Pick<FreeShape, 'kind' | 'attach' | 'rotation' | 'lean' | 'host' | 'mode' | 'through'>): SlopeSolid | null {
+export function slopeSolid(shape: Pick<FreeShape, 'kind' | 'attach' | 'rotation' | 'lean' | 'host' | 'mode' | 'through' | 'tip'>): SlopeSolid | null {
   const upright = leanOf(shape) === 'upright'
-  const level = upright ? shape.mode === 'solid' || shape.through === 'ceiling' : shape.through === 'ceiling'
+  const level = (upright && shape.mode === 'solid') || shape.through === 'ceiling' || (shape.tip !== undefined && shape.through !== undefined)
   const up = upright || level ? upIn(shape) : null
   return up && { up, upright, level }
 }
 
 /** The way a laid prism stands out of its face, unit, in the house. */
-export const standsAlong = (shape: Pick<FreeShape, 'kind' | 'attach' | 'rotation' | 'lean' | 'host' | 'mode' | 'through'>): Point3 =>
+export const standsAlong = (shape: Parameters<typeof slopeSolid>[0]): Point3 =>
   slopeSolid(shape)?.upright ? { x: 0, y: 1, z: 0 } : axesOf(shape.rotation).out
 
 /** How far an upright solid's highest corner is over its middle: its height is measured from that corner (0 for any other). */

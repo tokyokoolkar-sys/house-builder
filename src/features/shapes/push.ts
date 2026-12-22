@@ -7,11 +7,12 @@ import { wallThickness } from '../../core/wallFaces'
 import type { ValueRule } from '../../scene/arrowMath'
 import { useUI } from '../../core/ui'
 import { formatMetres } from '../walls/label'
+import { followWall } from './attach'
 import { bendReach } from './bend'
 import { isLaid, isSloped } from './flat'
 import { settleJoins } from './join/joins'
 import { ceilingStop } from './knife/ceilingStop'
-import { hasRoom, intoOf, surfaceUnder } from './knife/seat'
+import { coneStop, hasRoom, intoOf, surfaceUnder } from './knife/seat'
 import { throughDepth } from './wallSnap'
 
 /** the furthest a solid stands out of its face, metres; also how deep a cut on no face can go */
@@ -36,8 +37,9 @@ export interface Pushed {
  * to its slab's underside or the ground, a flat roof's slab. `false` for a prism on no face, with nothing to go through;
  * 'none' where no cut goes in at all (a sunken floor: there is only the ground under it, SPEC v50 rule 8). On a roof's slope
  * with a flat ceiling under it a cut has two stops: through the slab, and at `ceiling` metres through that too (rule 13).
+ * A cone roof is as deep as it is high: a cut `from` deep comes out at its low side, so it goes through, `full` deep (rule 17).
  */
-export type CutInto = number | false | 'none' | { slab: number; ceiling: number }
+export type CutInto = number | false | 'none' | { slab: number; ceiling: number } | { from: number; full: number; through: ShapeThrough }
 
 /** what a cut on a slope is told where it would come out under another */
 export const MEETS_NEXT = 'No room there: it would cut into the next slope'
@@ -60,6 +62,10 @@ export function pushed(value: number, into: CutInto, bend?: number): Pushed | nu
   const depth = -value
   if (depth === 0 || into === 'none') return null
   if (into === false) return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX, Math.max(SHAPE_SIZE_MIN, reach.in)) }
+  if (typeof into === 'object' && 'from' in into) {
+    if (depth < SHAPE_SIZE_MIN) return null
+    return depth >= into.from - THROUGH_SNAP - 1e-9 ? { mode: 'cut', depth: into.full, through: into.through } : { mode: 'cut', depth }
+  }
   const slab = typeof into === 'object' ? into.slab : into
   const full = fullDepth(slab)
   if (typeof into === 'object' && depth > full + NEXT_STOP) return { mode: 'cut', depth: into.ceiling, through: 'ceiling' }
@@ -76,6 +82,7 @@ export function cutIntoOf(doc: HouseDoc, shape: FreeShape): CutInto {
   if (!surface) return false
   // As the cut it would be: a solid pushed in takes a cut's own way in.
   const cut: FreeShape = shape.mode === 'cut' ? shape : withPush(shape, { mode: 'cut', depth: shape.size.z })
+  if (surface.cone) return coneStop(doc, cut, surface)
   const into = intoOf(surface, cut)
   const ceiling = typeof into === 'number' ? ceilingStop(doc, cut, surface) : null
   return ceiling === null || typeof into !== 'number' ? into : { slab: into, ceiling }
@@ -83,7 +90,7 @@ export function cutIntoOf(doc: HouseDoc, shape: FreeShape): CutInto {
 
 /** How far the arrow goes: 2 m out; in, right through what is behind the face, or 2 m for a prism on none. */
 export const pushRule = (into: CutInto, bend?: number): ValueRule => ({
-  min: into === 'none' ? 0 : into === false ? -Math.min(PUSH_OUT_MAX, bendReach(bend).in) : typeof into === 'object' ? -into.ceiling : -fullDepth(into),
+  min: into === 'none' ? 0 : into === false ? -Math.min(PUSH_OUT_MAX, bendReach(bend).in) : typeof into === 'object' ? -('from' in into ? into.full : into.ceiling) : -fullDepth(into),
   max: Math.min(PUSH_OUT_MAX, bendReach(bend).out),
   ...PUSH_STEPS,
 })
@@ -114,8 +121,9 @@ export function withPush(shape: FreeShape, { mode, depth, through }: Pushed): Fr
  */
 export function pushShape(id: Id, value: number): boolean {
   const house = useHouse.getState()
-  const shape = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
-  if (shape?.kind !== 'prism') return false
+  const stored = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
+  if (stored?.kind !== 'prism') return false
+  const shape = followWall(house.doc, stored)
   const result = pushed(value, cutIntoOf(house.doc, shape), shape.bend)
   if (!result || (result.mode === shape.mode && result.depth === shape.size.z)) return false
   const next = withPush(shape, result)

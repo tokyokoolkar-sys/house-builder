@@ -762,6 +762,11 @@ export interface FreeShape {
    * 0 where it is hollow (shapes/bend). Written from its wall as `at` is, and kept when it is let go of; absent = flat
    */
   bend?: number
+  /**
+   * v50: a prism only: how far up the slope from its middle the tip of the cone roof is that it is wrapped round, metres
+   * (shapes/cone). Written from its roof as `at` is, and kept when it is let go of; such a prism always stands upright
+   */
+  tip?: number
   /** v50: a hole through a roof left without glass (SPEC v50 rule 15); absent = glazed. `glass` and `unit` are its glass and that's thickness, absent = clear and double */
   open?: true
   glass?: Glass

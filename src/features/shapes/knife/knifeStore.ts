@@ -80,7 +80,9 @@ export function knifePoint(sample: KnifeSample, step = shapeStep()): KnifeCursor
   // The wall says where on it the pointer is, its top and ends included, which its face's plane would miss.
   const { doc } = useHouse.getState()
   const on = face && (!begun && sample.hit && onWall(ref) ? { x: sample.hit.along * faceScale(doc.walls[ref.wallId], ref.side), z: sample.hit.y } : faceHit(face, sample.ray))
-  return on ? { face: ref, at: snapOnFace(on, step) } : null
+  // On a cone a rectangle's sides are whole steps instead, square to the line up to its tip: a corner put on the grid first would be put twice.
+  const free = begun && face?.cone && useShapeTool.getState().draw === 'rectangle'
+  return on ? { face: ref, at: free ? on : snapOnFace(on, step) } : null
 }
 
 /** What a click at the cursor would do: add a point, close the outline, nothing at all (a repeat), or be refused. */
@@ -90,7 +92,7 @@ export type KnifeStep = 'add' | 'close' | 'same' | 'refused'
 export function knifeDrawn({ at }: KnifeCursor): Vec2[] | null {
   const { outline } = useKnife.getState()
   const mode = useShapeTool.getState().draw
-  return outline && !outline.closed && mode !== 'points' ? drawnFrom(mode, outline.points[0], at, shapeStep()) : null
+  return outline && !outline.closed && mode !== 'points' ? drawnFrom(mode, outline.points[0], at, shapeStep(), outlineFace(outline) ?? undefined) : null
 }
 
 export function knifeStep(cursor: KnifeCursor): KnifeStep {

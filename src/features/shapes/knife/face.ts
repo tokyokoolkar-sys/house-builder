@@ -9,17 +9,18 @@ import type { HouseDoc, Id, Side, Vec2 } from '../../../core/types'
 import type { Point3 } from '../../../scene/arrowMath'
 import { arcLength, leftNormalAt, tangentAt } from '../../walls/arc'
 import { bendStep, bent, bentOut, faceRadius, faceScale, TIGHTEST } from '../bend'
+import { coneDistance, coneOut, conePoint, onConeAt, rolled, sheetPath, slopeOf, tipClear, unrolled, widestTurn, type Cone, type Sheet } from '../cone'
 import type { CutInto } from '../push'
 import { snapTo } from '../wallSnap'
 import { nearestEdge, within, type Rim } from './inside'
-import { hostTops, shownSurfaces, showsAt, slopeAxes, topAt, type FlatSurface, type Slope } from './surfaces'
+import { hostTops, shownSurfaces, showsAt, slopeAxes, topAt, touching, type FlatSurface, type Slope } from './surfaces'
 
 /** A wall and one of its sides. */
 export interface WallFaceRef {
   wallId: Id
   side: Side
 }
-/** v50: a top, and the edge of its drawn outline that a drawing on it lines up with; a slope's always lines up with its eave. */
+/** v50: a top, and the edge of its drawn outline that a drawing on it lines up with; a slope's always lines up with its eave, a cone's with the piece of its eave below. */
 export interface FlatFaceRef {
   on: FlatSurface['on']
   id: Id
@@ -51,6 +52,8 @@ export interface Face {
   into: CutInto
   /** a curved wall's: its radius (shapes/bend) and how long it is; `origin`, `along` and `out` are those at its start */
   curve?: { radius: number; length: number }
+  /** a cone roof's: it, and the sheet its points are on, which touches it along the line up from (0, 0) (shapes/cone) */
+  cone?: { of: Cone; sheet: Sheet }
 }
 
 /** The face as the house has it; null when what it is on is gone, or is a curved wall's inside that has no room to draw on. */
@@ -96,6 +99,7 @@ function flatFace(doc: HouseDoc, ref: FlatFaceRef): Face | null {
   if (!surface) return null
   if (surface.slope) return slopeFace(ref, surface, surface.slope)
   if (ref.edge >= surface.rings[0].length) return null
+  if (surface.cone) return coneFace(ref, surface, surface.cone)
   const { rings: [ring], taken, y } = surface
   const [a, b] = [ring[ref.edge], ring[(ref.edge + 1) % ring.length]]
   const length = Math.hypot(b.x - a.x, b.z - a.z)
@@ -137,6 +141,33 @@ function slopeFace(ref: FlatFaceRef, surface: FlatSurface, slope: Slope): Face {
   }
 }
 
+/** A cone's face, unrolled from the middle of a piece of its eave: x round it there, z up to the tip. */
+function coneFace(ref: FlatFaceRef, surface: FlatSurface, cone: Cone): Face {
+  const [ring] = surface.rings
+  const [a, b] = [ring[ref.edge], ring[(ref.edge + 1) % ring.length]]
+  const [x, z] = [(a.x + b.x) / 2 - cone.centre.x, (a.z + b.z) / 2 - cone.centre.z]
+  const off = Math.hypot(x, z)
+  const foot = { x: cone.centre.x + (x / off) * cone.radius, z: cone.centre.z + (z / off) * cone.radius }
+  const { along, up, out } = slopeAxes(touching(surface, foot).slope!)
+  const { cos, sin, far } = slopeOf(cone)
+  const sheet: Sheet = { tip: { x: 0, z: far }, up: { x: 0, z: 1 }, cos, sin }
+  // Between the eave and the clearing round the tip, as far round as an outline may go. The eave a hair out, so that its curve is within its pieces.
+  const widest = widestTurn(cos) / cos
+  const n = Math.ceil(widest / Math.min(0.05, bendStep(far) / far))
+  const round = (out: number) => Array.from({ length: 2 * n + 1 }, (_, i) => unrolled(sheet, { turn: ((i - n) / n) * widest, far: out }))
+  return {
+    ref,
+    levelId: surface.levelId,
+    origin: { x: foot.x, y: cone.base, z: foot.z },
+    along,
+    up,
+    out,
+    rim: { rings: [[...round(far / Math.cos((widest * cos) / n / 2)), ...round(tipClear(cos)).reverse()]] },
+    into: surface.into,
+    cone: { of: cone, sheet },
+  }
+}
+
 const dot = (p: Point3, q: Point3) => p.x * q.x + p.y * q.y + p.z * q.z
 
 /**
@@ -171,6 +202,12 @@ const SLACK = 1e-6
 export function faceHit(face: Face, ray: Ray): Vec2 | null {
   if (face.curve) return curveHit(face, face.curve, ray)
   const { origin, along, up, out } = face
+  if (face.cone) {
+    const t = coneDistance(face.cone.of, ray.origin, ray.direction)
+    if (t === null) return null
+    const from = { x: ray.origin.x + ray.direction.x * t - origin.x, y: ray.origin.y + ray.direction.y * t - origin.y, z: ray.origin.z + ray.direction.z * t - origin.z }
+    return unrolled(face.cone.sheet, onConeAt(face.cone.sheet, { x: dot(from, along), y: dot(from, up), z: dot(from, out) }))
+  }
   const { origin: from, direction } = ray
   const facing = dot(direction, out)
   if (Math.abs(facing) < 1e-9) return null
@@ -181,10 +218,14 @@ export function faceHit(face: Face, ray: Ray): Vec2 | null {
 }
 
 /** A point of the face in the house, `lift` metres out of the face. */
-export function faceWorld({ origin, along, up, out, curve }: Face, p: Vec2, lift = 0): [x: number, y: number, z: number] {
-  const { z } = p
-  let { x } = p
+export function faceWorld({ origin, along, up, out, curve, cone }: Face, p: Vec2, lift = 0): [x: number, y: number, z: number] {
+  let { x, z } = p
   if (curve) ({ x, z: lift } = bent(x, lift, curve.radius))
+  if (cone) {
+    const on = rolled(cone.sheet, p)
+    const [at, way] = [conePoint(cone.sheet, on), coneOut(cone.sheet, on.turn)]
+    ;[x, z, lift] = [at.x + way.x * lift, at.y + way.y * lift, at.z + way.z * lift]
+  }
   return [
     origin.x + along.x * x + up.x * z + out.x * lift,
     origin.y + along.y * x + up.y * z + out.y * lift,
@@ -193,14 +234,21 @@ export function faceWorld({ origin, along, up, out, curve }: Face, p: Vec2, lift
 }
 
 /** The way out of the face at a point of it. */
-export function faceOut({ along, out, curve }: Face, { x }: Vec2): Point3 {
+export function faceOut({ along, up, out, curve, cone }: Face, p: Vec2): Point3 {
+  const { x } = p
+  if (cone) {
+    const way = coneOut(cone.sheet, rolled(cone.sheet, p).turn)
+    const at = (axis: 'x' | 'y' | 'z') => along[axis] * way.x + up[axis] * way.y + out[axis] * way.z
+    return { x: at('x'), y: at('y'), z: at('z') }
+  }
   if (!curve) return out
   const { x: a, z: b } = bentOut(x, curve.radius)
   return { x: along.x * a + out.x * b, y: 0, z: along.z * a + out.z * b }
 }
 
 /** A line on the face through these points, with as many more between them as a curve asks. */
-export function facePath({ curve }: Face, points: readonly Vec2[]): Vec2[] {
+export function facePath({ curve, cone }: Face, points: readonly Vec2[]): Vec2[] {
+  if (cone) return sheetPath(cone.sheet, points, false)
   if (!curve) return [...points]
   const step = bendStep(curve.radius)
   return points.flatMap((p, i) => {
@@ -227,6 +275,14 @@ export function flatHit(doc: HouseDoc, levelId: Id, { origin, direction }: Ray, 
   let best: FlatHit | null = null
   for (const surface of shownSurfaces(doc, levelId)) {
     if (surface.on === 'roof' && !roofs) continue
+    if (surface.cone) {
+      // Met at its tip too, where nothing may be drawn: what is under it is not seen there.
+      const distance = coneDistance(surface.cone, origin, direction)
+      if (distance === null || (best && distance >= best.distance)) continue
+      const at = { x: origin.x + direction.x * distance, z: origin.z + direction.z * distance }
+      if (within({ rings: surface.rings }, at)) best = { ref: { on: 'roof', id: surface.id, levelId, edge: nearestEdge(surface.rings[0], at).edge }, distance }
+      continue
+    }
     // How fast the ray nears the top: a slope is also met by a ray that is level, or climbs less than it does.
     const { slope } = surface
     const falls = slope ? direction.y - slope.g.x * direction.x - slope.g.z * direction.z : direction.y

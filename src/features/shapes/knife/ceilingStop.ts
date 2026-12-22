@@ -36,7 +36,8 @@ export function ceilingStop(doc: HouseDoc, shape: FreeShape, surface: FlatSurfac
   // A room round another has no ceiling where that one is.
   const inside = (room: Room) => roomsFor(doc, roof.levelId).filter((one) => one.id !== room.id && one.polygon.every((p) => pointInPolygon(p, room.polygon))).map(({ polygon }) => polygon)
   if (!rooms.some((room) => outlineWithin({ rings: [faceRing(room.polygon, roomWalls(doc, room.wallIds))], taken: inside(room) }, landing))) return null
-  const others = hostTops(doc, { kind: 'roof', id: roof.id }).filter((top) => top.slope?.plane !== slope.plane)
+  // A cone is all one top, and solid down to its underside.
+  const others = surface.cone ? [] : hostTops(doc, { kind: 'roof', id: roof.id }).filter((top) => top.slope?.plane !== slope.plane)
   const clear = ways.every(({ p, far }) =>
     Array.from({ length: LOOKS }, (_, i) => at(p, (far * (i + 1)) / LOOKS)).every((q) => others.every((top) => !within(top, q) || base + q.y < topAt(top, q) - (top.slope?.drop ?? 0))),
   )

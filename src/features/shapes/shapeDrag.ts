@@ -12,7 +12,7 @@ import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, snapPlanPoint } from '../snapping'
 import { clickSlop, fingerCancelled } from '../../core/pointer'
-import { isSloped, laidMiddle } from './flat'
+import { goesRoundOnce, isSloped, laidMiddle } from './flat'
 import { seated } from './knife/seat'
 import { hostSurface } from './knife/surfaces'
 
@@ -134,7 +134,9 @@ function onSlope(doc: HouseDoc, shape: FreeShape): FreeShape {
   // Laid from the stored shape each time, so that crossing a ridge and coming back is where it was.
   const moved = { ...doc.shapes[shape.id], at: shape.at }
   const surface = hostSurface(doc, shape.host, laidMiddle(moved))
-  return surface ? seated(doc, moved, surface, 0) : shape
+  const next = surface ? seated(doc, moved, surface, 0) : shape
+  // Over a cone's tip it has no way to be wrapped: it waits at the last place it had.
+  return goesRoundOnce(next) ? next : (useShapeDrag.getState().drag?.shape ?? shape)
 }
 
 /** Shows the shape as an arrow or a ring has it, until endShapeDrag ends it (true commits it). */

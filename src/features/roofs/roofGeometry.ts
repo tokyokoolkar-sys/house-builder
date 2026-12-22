@@ -687,15 +687,16 @@ function holedGable(roof: RoofShape, build: RoofBuild & { top: number }, holes: 
   return { slopes: gableSlopeFaces(roof, build.top, build.faces).flatMap((face) => holedSolids(face, holes)), ends }
 }
 
-/**
- * A cone from the outline's circle, pushed out by the overhang, up to an apex over
- * its centre, closed underneath by a flat disc at the roof's base.
- */
-export function coneRoofGeometry(
-  circle: { center: Vec2; radius: number },
-  pitchDeg: number,
-  { overhangs = [ROOF_OVERHANG], baseOffset = 0, top = WALL_HEIGHT, faces }: RoofBuild = {},
-): BufferGeometry {
+/** A cone as it is drawn: its eave's circle and the points it is drawn through, its underside's height and its own. */
+export interface ConeForm {
+  center: Vec2
+  radius: number
+  base: number
+  height: number
+  ring: Vec2[]
+}
+
+function coneForm(circle: { center: Vec2; radius: number }, pitchDeg: number, { overhangs = [ROOF_OVERHANG], baseOffset = 0, top = WALL_HEIGHT, faces }: RoofBuild): ConeForm {
   const { center } = circle
   // A cone has one overhang: every edge alike, and the widest if they ever differ. R2: one support too, the
   // furthest outer face of its arcs' walls (SPEC R2 rule P6).
@@ -710,6 +711,20 @@ export function coneRoofGeometry(
     ],
     [radius, radius],
   )
+  return { center, radius, base, height, ring }
+}
+
+/** v50: the cone a roof is drawn as (SPEC v50 rule 17); null for any other. `faces` are the walls' under it (pitchedEdgeFaces). */
+export function drawnCone(roof: RoofShape, top: number, faces?: readonly EdgeFace[]): ConeForm | null {
+  return drawnStyle(roof) === 'cone' ? coneForm(circleOf(roof.nodes, roof.bulges)!, roof.pitchDeg, { ...roof, top, faces }) : null
+}
+
+/**
+ * A cone from the outline's circle, pushed out by the overhang, up to an apex over
+ * its centre, closed underneath by a flat disc at the roof's base.
+ */
+export function coneRoofGeometry(circle: { center: Vec2; radius: number }, pitchDeg: number, build: RoofBuild = {}): BufferGeometry {
+  const { center, radius, base, height, ring } = coneForm(circle, pitchDeg, build)
   const apex = new Vector3(center.x, base + height, center.z)
   const middle = new Vector3(center.x, base, center.z)
   // A whole number of tiles around, so the texture meets itself without a seam.

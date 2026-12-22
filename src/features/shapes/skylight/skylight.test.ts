@@ -1,9 +1,12 @@
 // A roof hole's frame and panes (SPEC v50 rule 15): inside the hole whatever its outline, thin, and following the roof.
 import { Box3, Ray, Vector2, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { isSimplePolygon, signedArea } from '../../../core/geometry'
+import { isSimplePolygon, pointInPolygon, signedArea } from '../../../core/geometry'
 import type { FreeShape, HouseDoc, Vec2 } from '../../../core/types'
-import { faceOf, flatHit } from '../knife/face'
+import { planOutline } from '../flat'
+import { faceHit, faceOf, flatHit } from '../knife/face'
+import { hostTops, topAt } from '../knife/surfaces'
+import { nearestEdge } from '../knife/inside'
 import { prismOutline, shapePose } from '../geometry'
 import { circleOutline } from '../knife/outline'
 import { flatRoof, HOOK, knifed, lot, p, PLATE } from '../knife/testFloors'
@@ -93,6 +96,50 @@ describe('the frame and panes', () => {
         const off = (position.getX(i) - face.origin.x) * face.out.x + (position.getY(i) - face.origin.y) * face.out.y + (position.getZ(i) - face.origin.z) * face.out.z
         expect(Math.abs(off)).toBeLessThan(SKYLIGHT_DEPTH)
       }
+    }
+  })
+
+  it.each([15, 35, 60])('round a cone at %s° they curve with it, inside the hole and as far out all over', (pitchDeg) => {
+    const doc = lot([], [flatRoof('r', [p(-3, 0), p(3, 0)], { style: 'cone', bulges: [3, 3], overhangs: [0, 0], pitchDeg, pitchDegB: pitchDeg })])
+    const over = new Ray(new Vector3(0.6, 20, -1.7), new Vector3(0, -1, 0))
+    const face = faceOf(doc, flatHit(doc, 'ground', over)!.ref)!
+    const from = faceHit(face, over)!
+    for (const points of [[p(-0.9, -0.4), p(0.9, -0.4), p(0.9, 0.4), p(-0.9, 0.4)], HOOK.map((q) => p(q.x * 0.6 - 0.4, q.z * 0.6 - 0.4)), circleOutline(p(0, 0), 0.5)]) {
+      doc.shapes.k = knifed(doc, face.ref, points.map((q) => p(from.x + q.x, from.z + q.z)), { mode: 'cut', depth: 0.1, through: 'slab' })
+      const shape = doc.shapes.k
+      const [pose, top] = [shapePose(doc, shape), hostTops(doc, shape.host!)[0]]
+      const hole = planOutline(shape)
+      const { frame, panes } = skylightParts(shape)
+      expect(panes).toHaveLength(2)
+      const cos = Math.cos((pitchDeg * Math.PI) / 180)
+      const looked = [frame!, ...panes.map(({ geometry }) => geometry)].map((geometry) => {
+        const [position, normal, uv] = ['position', 'normal', 'uv'].map((name) => geometry.getAttribute(name))
+        const [offs, edges] = [[] as number[], [] as number[]]
+        let volume = 0
+        for (let i = 0; i < position.count; i++) {
+          const world = new Vector3().fromBufferAttribute(position, i).applyMatrix4(pose)
+          offs.push((world.y - topAt(top, world)) * cos)
+          const n = new Vector3().fromBufferAttribute(normal, i)
+          expect(n.length()).toBeCloseTo(1, 5)
+          expect(Number.isFinite(uv.getX(i) + uv.getY(i))).toBe(true)
+          edges.push(pointInPolygon(world, hole) ? 0 : nearestEdge(hole, world).distance)
+        }
+        for (let i = 0; i < position.count; i += 3) {
+          const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, i + k))
+          volume += a.dot(b.clone().cross(c)) / 6
+          // Each face is lit from the side it faces.
+          const faces = b.clone().sub(a).cross(c.clone().sub(a))
+          if (faces.length() > 1e-7) expect(faces.normalize().dot(new Vector3().fromBufferAttribute(normal, i))).toBeGreaterThan(0.99)
+        }
+        expect(volume).toBeGreaterThan(0)
+        // Nothing of it is outside the hole by more than two drawn curves are off, each its own way.
+        expect(Math.max(...edges)).toBeLessThan(4e-4)
+        return [Math.min(...offs), Math.max(...offs)]
+      })
+      // The frame a constant depth, square to the cone; the panes inside that.
+      expect(looked[0][1] - looked[0][0]).toBeCloseTo(SKYLIGHT_DEPTH, 5)
+      for (const [low, high] of looked.slice(1)) expect([low > looked[0][0] - 1e-6, high < looked[0][1] + 1e-6]).toEqual([true, true])
+      expect(panes.every(({ unit }) => unit.bent)).toBe(true)
     }
   })
 

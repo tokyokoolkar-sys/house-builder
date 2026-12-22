@@ -289,7 +289,7 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
   if (covered.size > 0) {
     if (Object.values(next.openings).some((o) => covered.has(o.wallId))) return { error: SWALLOWED }
     // A shape on a stretch that another wall already draws stays where it stands, attached to nothing.
-    for (const id of covered) for (const shape of shapesOn(next, id)) next.shapes[shape.id] = freed(next, shape)
+    for (const id of covered) for (const shape of shapesOn(next, id)) next.shapes[shape.id] = freed(next, followWall(next, shape))
     for (const id of covered) delete next.walls[id]
     const heir = pieces.find((id) => !covered.has(id))
     if (heir && covered.has(wallId)) {

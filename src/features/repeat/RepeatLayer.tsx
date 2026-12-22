@@ -3,8 +3,7 @@
 // repeat and the brush paints the member. And the selected repeat's pull arrow, which sets its count (rule 3).
 import type { ThreeEvent } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BufferAttribute, InstancedMesh, Matrix4, type BufferGeometry } from 'three'
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { InstancedMesh, Matrix4 } from 'three'
 import { extractGroup } from '../../core/group'
 import { clipCentre } from '../../core/groupActions'
 import { bottomOf, levelBase, useLevelPlace } from '../../core/levels'
@@ -20,7 +19,6 @@ import { ColumnGeometry } from '../columns/ColumnMeshes'
 import { visibleHeight } from '../columns/columnRules'
 import { surfaceMaterial } from '../finishes/materials'
 import { shapeLocalGeometry, shapePose, solidOf, type ShapeSolid } from '../shapes/geometry'
-import { metricUVs } from '../finishes/uv'
 import { pointAt, tangentAt, arcLength } from '../walls/arc'
 import { wallMaterial } from '../walls/materials'
 import { editRepeat } from './actions'
@@ -28,13 +26,12 @@ import { cellStep, countLimit, stepLength } from './caps'
 import { instancedCopies } from './expand'
 import { isOpeningRepeat } from './members'
 import { JoinCopies } from '../shapes/join/JoinCopies'
+import { displayGeometry } from '../shapes/join/solidDraw'
 import { useUnionedCopies } from '../shapes/join/unionedCopies'
 import { recordsOf } from '../../core/collections'
 import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
-/** as ShapeMeshes: faces meeting at more than this show a hard edge */
-const CREASE_ANGLE = Math.PI / 6
 const matrix = new Matrix4()
 const moveBy = new Matrix4()
 
@@ -66,14 +63,6 @@ function placeCopies(instanced: InstancedMesh | null, own: Matrix4, steps: Step3
   // A ray tests the copies' bounds, which change with them.
   instanced.computeBoundingSphere()
   instanced.computeBoundingBox()
-}
-
-/** The local solid as ShapeMeshes draws it: hard edges kept, a texture laid in metres. */
-function displayGeometry(solid: BufferGeometry): BufferGeometry {
-  const drawn = toCreasedNormals(solid, CREASE_ANGLE)
-  drawn.setAttribute('uv', new BufferAttribute(new Float32Array(drawn.getAttribute('position').count * 2), 2))
-  solid.dispose()
-  return metricUVs(drawn)
 }
 
 function ColumnCopies({ repeatId, steps, first, column }: CopiesProps & { column: Column }) {

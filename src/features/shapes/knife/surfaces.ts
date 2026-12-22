@@ -17,11 +17,13 @@ import { faceRing } from '../../rooms/roomArea'
 import { fittedDormers, roofFaces } from '../../roofs/dormers'
 import { pitchedEdgeFaces } from '../../roofs/edgeSupports'
 import { roofCuts } from '../../roofs/roofCuts'
-import { drawnStyle } from '../../roofs/roofGeometry'
+import { drawnCone, drawnStyle } from '../../roofs/roofGeometry'
 import { flatRoofOutline } from '../../roofs/surface'
 import type { Point3 } from '../../../scene/arrowMath'
 import type { Room } from '../../walls/rooms'
 import { roomsFor } from '../../walls/useRooms'
+import { TIGHTEST } from '../bend'
+import { coneTopAt, slopeOf, type Cone } from '../cone'
 import { yawAlong } from '../flat'
 import { within, type Rim } from './inside'
 
@@ -41,6 +43,8 @@ export interface FlatSurface extends Rim {
   /** its height in the house, metres; a slope's over the plan's origin (topAt) */
   y: number
   slope?: Slope
+  /** a cone roof's: the whole of it is one top, its `y` the tip's height; `slope` is then the plane that touches it at a point (touching) */
+  cone?: Cone
   /** its outline as drawn, a level one's wound so that an edge's inside lies at (dz, -dx) of it; a slope's in the parts it is drawn in */
   rings: Vec2[][]
   /** what a cut square into it goes through */
@@ -48,7 +52,20 @@ export interface FlatSurface extends Rim {
 }
 
 /** Its height over a point of the plan. */
-export const topAt = ({ y, slope }: Pick<FlatSurface, 'y' | 'slope'>, p: Vec2): number => (slope ? y + slope.g.x * p.x + slope.g.z * p.z : y)
+export const topAt = ({ y, slope, cone }: Pick<FlatSurface, 'y' | 'slope' | 'cone'>, p: Vec2): number =>
+  cone ? coneTopAt(cone, p) : slope ? y + slope.g.x * p.x + slope.g.z * p.z : y
+
+/** The top as it lies at a point of the plan: a cone's with the plane that touches it there, any other as it is. */
+export function touching(surface: FlatSurface, p: Vec2): FlatSurface {
+  const { cone } = surface
+  if (!cone) return surface
+  const [x, z] = [cone.centre.x - p.x, cone.centre.z - p.z]
+  const off = Math.hypot(x, z)
+  const { tan } = slopeOf(cone)
+  // At the tip itself there is none; nothing is let lie there.
+  const g = off > 0 ? { x: (x / off) * tan, z: (z / off) * tan } : { x: tan, z: 0 }
+  return { ...surface, slope: { plane: 0, g, drop: coneTopAt(cone, p) - cone.base } }
+}
 
 /** How a slope lies: unit and level along its eave, unit up it, unit out of it, and its angle. */
 export function slopeAxes({ g }: Pick<Slope, 'g'>): { along: Point3; up: Point3; out: Point3; angle: number; yaw: number } {
@@ -89,6 +106,18 @@ function roomSurface(doc: HouseDoc, levelId: Id, room: Room, top: number, inner:
 /** less than this a metre across is level */
 const LEVEL = 1e-6
 
+/** points round the clearing about a cone's tip */
+const TIP_POINTS = 24
+
+/** A cone roof's one top, clear of its tip; null for any other roof. */
+function coneSurface(doc: HouseDoc, roof: RoofShape): FlatSurface | null {
+  const form = drawnCone(roof, levelTop(doc, roof.levelId), pitchedEdgeFaces(doc, roof))
+  if (!form) return null
+  const { center, radius, base, height, ring } = form
+  const about = Array.from({ length: TIP_POINTS }, (_, i) => (i / TIP_POINTS) * 2 * Math.PI).map((turn) => ({ x: center.x + TIGHTEST * Math.cos(turn), z: center.z + TIGHTEST * Math.sin(turn) }))
+  return { on: 'roof', id: roof.id, levelId: roof.levelId, y: base + height, cone: { centre: center, tip: base + height, base, radius }, rings: [wound(ring)], taken: [about], into: height }
+}
+
 /** A pitched roof's plane faces, clear of its dormers; none for a cone. */
 function roofSlopes(doc: HouseDoc, roof: RoofShape): FlatSurface[] {
   const [top, walls] = [levelTop(doc, roof.levelId), pitchedEdgeFaces(doc, roof)]
@@ -109,8 +138,8 @@ function roofSlopes(doc: HouseDoc, roof: RoofShape): FlatSurface[] {
 }
 
 const roofTops = (doc: HouseDoc, roof: RoofShape): FlatSurface[] => {
-  const flat = roofSurface(doc, roof)
-  return flat ? [flat] : roofSlopes(doc, roof)
+  const whole = roofSurface(doc, roof) ?? coneSurface(doc, roof)
+  return whole ? [whole] : roofSlopes(doc, roof)
 }
 
 /** The tops of a floor or a roof: one, or a pitched roof's faces; none when it is gone. */
@@ -119,9 +148,12 @@ export function hostTops(doc: HouseDoc, { kind, id }: ShapeHost): FlatSurface[] 
   return Object.hasOwn(doc.roofs, id) ? roofTops(doc, doc.roofs[id]) : []
 }
 
-/** Of a floor's or roof's tops, the one a shape with its middle at `p` lies on: a level one wherever that is. */
-export const topUnder = (tops: readonly FlatSurface[], p: Vec2): FlatSurface | null =>
-  tops.length === 1 && !tops[0].slope ? tops[0] : (tops.find((surface) => within(surface, p)) ?? null)
+/** Of a floor's or roof's tops, the one a shape with its middle at `p` lies on, as it lies there: a level one wherever that is. */
+export function topUnder(tops: readonly FlatSurface[], p: Vec2): FlatSurface | null {
+  if (tops.length === 1 && !tops[0].slope && !tops[0].cone) return tops[0]
+  const found = tops.find((surface) => within(surface, p))
+  return found ? touching(found, p) : null
+}
 
 /** The surface a floor or roof gives, a pitched roof's at a point of the plan; null when it is gone or has none there. */
 export const hostSurface = (doc: HouseDoc, host: ShapeHost, p: Vec2 = { x: Infinity, z: Infinity }): FlatSurface | null => topUnder(hostTops(doc, host), p)
@@ -162,7 +194,7 @@ export function shownSurfaces(doc: HouseDoc, levelId: Id): ShownSurface[] {
     ...hosts.map((surface): ShownSurface => ({
       ...surface,
       // The level above is not shown while this one is worked on, so it takes nothing from a roof.
-      gaps: surface.on === 'roof' ? (surface.slope ? [] : roofCuts(doc, doc.roofs[surface.id], false)) : [...floorCuts(doc, doc.floors[surface.id]), ...stairs, ...over(surface.y)],
+      gaps: surface.on === 'roof' ? (surface.slope || surface.cone ? [] : roofCuts(doc, doc.roofs[surface.id], false)) : [...floorCuts(doc, doc.floors[surface.id]), ...stairs, ...over(surface.y)],
     })),
     ...roomSurfaces(doc, levelId).map((surface): ShownSurface => {
       const pits = levelId === GROUND_LEVEL_ID ? pitsInRoom(doc, roomsFor(doc, levelId).find((room) => room.id === surface.id)!.polygon) : []

@@ -2,7 +2,7 @@
 import { Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { WALKER_RADIUS } from '../../core/constants'
-import type { HouseDoc, Vec2 } from '../../core/types'
+import type { FreeShape, HouseDoc, Vec2 } from '../../core/types'
 import { pointInPolygon } from '../../core/geometry'
 import { levelBase, levelTop } from '../../core/levels'
 import { laidOutline, planOutline } from '../../features/shapes/flat'
@@ -10,7 +10,7 @@ import { faceHit, faceOf, faceWorld, flatHit, type FaceRef } from '../../feature
 import { circleOutline, knifePrism } from '../../features/shapes/knife/outline'
 import { hostSurface } from '../../features/shapes/knife/surfaces'
 import { flatRoof, floor, knifed, lot, on, p, PLATE, rooms, turned } from '../../features/shapes/knife/testFloors'
-import { pushed } from '../../features/shapes/push'
+import { cutIntoOf, pushed } from '../../features/shapes/push'
 import { docWith } from '../../features/walls/testDocs'
 import { cutPrisms, outlineStrips } from './cuts'
 import { meetings } from './meets'
@@ -85,6 +85,28 @@ describe('a hole in a floor or a roof', () => {
     const body = meetings(doc).blockers.find((s) => s.outline.length === 4 && plan.every((q) => s.outline.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 1e-6)))!
     const heights = laidOutline(doc.shapes.k).map(({ y }) => y + levelBase(doc, 'ground'))
     expect([body.bottom, body.top]).toEqual([expect.closeTo(Math.min(...heights), 6), expect.closeTo(Math.max(...heights) + 1, 6)])
+  })
+
+  it('in a cone lets a head up where it is open right through, round the curve of it; glazed or short of through it does not', () => {
+    const doc = lot([], [flatRoof('r', [p(-3, 0), p(3, 0)], { style: 'cone', bulges: [3, 3], overhangs: [0, 0], pitchDeg: 40, pitchDegB: 40 })])
+    const over = new Ray(new Vector3(0, 20, -1.7), new Vector3(0, -1, 0))
+    const face = faceOf(doc, flatHit(doc, 'ground', over)!.ref)!
+    const from = faceHit(face, over)!
+    const box = [p(-1.4, -0.6), p(1.4, -0.6), p(1.4, 0.6), p(-1.4, 0.6)].map((q) => p(from.x + q.x, from.z + q.z))
+    const into = cutIntoOf(doc, knifed(doc, face.ref, box, { mode: 'cut', depth: 0.1 }))
+    const blocked = (shape: FreeShape, x: number, z: number) => {
+      const house = { ...doc, shapes: { k: shape } }
+      const [px, , pz] = faceWorld(face, p(from.x + x, from.z + z))
+      return meetings(house).blockers.some((s) => s.bottom < levelTop(doc, 'ground') + 3 && !s.holes.some((hole) => pointInPolygon(p(px, pz), hole)) && pointInPolygon(p(px, pz), s.outline))
+    }
+    const [open, niche] = [{ ...knifed(doc, face.ref, box, pushed(-9, into)!), open: true as const }, knifed(doc, face.ref, box, pushed(-0.1, into)!)]
+    const glazed: FreeShape = { ...open }
+    delete glazed.open
+    const inside = [[0, 0], [1.3, 0.5], [-1.3, 0.5], [1.3, -0.5]]
+    const beside = [[0, 0.75], [1.55, 0], [-1.55, 0.2]]
+    expect(inside.map(([x, z]) => blocked(open, x, z))).toEqual([false, false, false, false])
+    expect(beside.map(([x, z]) => blocked(open, x, z))).toEqual([true, true, true])
+    for (const shut of [niche, glazed]) expect(inside.map(([x, z]) => blocked(shut, x, z))).toEqual([true, true, true, true])
   })
 
   it('one whose glass is hidden with it holds no one', () => {

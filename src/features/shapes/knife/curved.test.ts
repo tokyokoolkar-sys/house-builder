@@ -9,15 +9,17 @@ import { docText, parseDoc } from '../../../core/save'
 import { useHouse } from '../../../core/store'
 import type { FreeShape, HouseDoc, Side, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
-import { arcOf, pointAt } from '../../walls/arc'
+import { arcLength, arcOf, pointAt } from '../../walls/arc'
 import { bendWall } from '../../walls/graph'
 import { docWith } from '../../walls/testDocs'
 import { setWallThickness } from '../../walls/thickness'
 import { detachShape } from '../attach'
-import { bendOn, faceRadius, TIGHTEST } from '../bend'
+import { bendOn, faceRadius, faceScale, TIGHTEST } from '../bend'
 import { shapeLocalBounds, shapeLocalGeometry, shapeWorldGeometry } from '../geometry'
 import { cutIntoOf, pushed, pushRule, pushShape } from '../push'
+import { setShapeMode, setShapeSize } from '../shapeRules'
 import { outlineInStrips } from '../strips'
+import { wallPresetShape } from '../wallSnap'
 import { faceHit, faceOf, facePath, faceOut, faceWorld, type Face } from './face'
 import { circleOutline } from './outline'
 import { setOutlineSize } from './sizes'
@@ -58,7 +60,7 @@ const outlines: [string, Vec2[]][] = [['a rectangle', [p(0, 0), p(1.3, 0), p(1.3
 describe('an outline in strips', () => {
   it.each(outlines.flatMap(([name, points]) => [points, [...points].reverse()].map((one, i) => [`${name}${i ? ' run the other way' : ''}`, one] as const)))('covers %s once, no strip wider than asked, its edge all in order', (_name, points) => {
     const outline = points.map(({ x, z }) => new Vector2(x, z))
-    const { points: all, triangles, loop } = outlineInStrips(outline, 0.07)
+    const { points: all, triangles, loops: [loop] } = outlineInStrips(outline, 0.07)
     const area = (ring: readonly Vector2[]) => signedArea(ring.map(({ x, y }) => p(x, y)))
     const parts = triangles.map((t) => area(t.map((i) => all[i])))
     expect(Math.min(...parts)).toBeGreaterThan(0)
@@ -252,6 +254,56 @@ describe('kept through edits', () => {
         expect(Math.min(...points.map((q) => q.distanceTo(want)))).toBeLessThan(2e-3)
       }
     }
+  })
+
+  it('a flat one of an older save is wrapped when it is pushed or typed', () => {
+    for (const change of [() => pushShape('k', 0.3), () => setShapeSize('k', { z: 0.3 }), () => setShapeMode('k', 'cut')]) {
+      const doc = bowed(1.2)
+      doc.shapes.k = knifed(doc, wallFace(doc, 'right').ref, [p(1, 1), p(1.5, 1), p(1.5, 1.5), p(1, 1.5)], { mode: 'solid', depth: 0.2 })
+      delete doc.shapes.k.bend
+      house().load(doc)
+      expect('bend' in shape()).toBe(false)
+      change()
+      expect(shape().bend).toBe(bendOn(doc.walls.w, 'right'))
+    }
+  })
+
+  it('its depth typed goes no nearer the middle of the arc than its arrow does', () => {
+    const doc = docWith({ w: [-1, 0, 1, 0] })
+    doc.walls.w.bulge = 1
+    const side = (['left', 'right'] as const).find((one) => bendOn(doc.walls.w, one)! < 0)!
+    doc.shapes.k = knifed(doc, wallFace(doc, side).ref, [p(1, 1), p(1.5, 1), p(1.5, 1.5), p(1, 1.5)], { mode: 'solid', depth: 0.2 })
+    house().load(doc)
+    setShapeSize('k', { z: 3 })
+    expect(shape().size.z).toBeCloseTo(-shape().bend! - TIGHTEST, 9)
+  })
+
+  it('a niche or a shelf put at the end of a hollow face stays on it, and can be typed smaller', () => {
+    const doc = docWith({ w: [-1, 0, 1, 0] })
+    doc.walls.w.bulge = 1
+    for (const side of ['left', 'right'] as const) {
+      for (const preset of ['niche', 'shelf'] as const) {
+        for (const along of [0, arcLength(doc.walls.w)]) {
+          const made = wallPresetShape(doc, { wallId: 'w', side, along } as never, 'k', preset)!
+          const start = made.attach!.offset * faceScale(doc.walls.w, side) - made.size.x / 2
+          expect(Math.min(start, arcLength(doc.walls.w) * faceScale(doc.walls.w, side) - start - made.size.x)).toBeGreaterThan(-1e-9)
+          house().load({ ...structuredClone(doc), shapes: { k: made } })
+          setOutlineSize('k', { x: made.size.x - 0.01 })
+          expect(shape().size.x).toBeCloseTo(made.size.x - 0.01, 9)
+        }
+      }
+    }
+  })
+
+  it('a flat one is wrapped where its wall is bent onto another, which it is let go of by', () => {
+    const doc = docWith({ keep: [-1.7, -1.1, 2, 0.4], w: [-1.7, -1.1, 2, 0.4] })
+    doc.walls.keep.bulge = 1
+    doc.shapes.k = knifed(doc, { wallId: 'w', side: 'right' }, [p(1, 1), p(1.5, 1), p(1.5, 1.5), p(1, 1.5)], { mode: 'solid', depth: 0.2 })
+    const bent = bendWall(doc, 'w', 1)
+    if (!('doc' in bent)) throw new Error('not bent')
+    expect(Object.keys(bent.doc.walls)).toEqual(['keep'])
+    expect(bent.doc.shapes.k).toMatchObject({ bend: bendOn(doc.walls.keep, 'right') })
+    expect('attach' in bent.doc.shapes.k).toBe(false)
   })
 
   it('a rectangle’s width is typed in metres of its face, as far as that goes', () => {

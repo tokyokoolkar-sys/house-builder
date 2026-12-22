@@ -1,14 +1,15 @@
 // The glass in a hole through a roof (SPEC v50 rule 15): which holes have it, and its frame and panes, made from the
 // hole's own outline in the shape's own frame, so they lie in the roof's top as the hole does. Pure.
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
-import { ExtrudeGeometry, Path, Shape, Vector2, type BufferGeometry } from 'three'
+import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Path, Shape, Triangle, Vector2, Vector3 } from 'three'
 import { signedArea } from '../../../core/geometry'
 import type { FreeShape, GlassUnit } from '../../../core/types'
 import { glassUnitData, type GlassUnitData } from '../../../scene/gi/glass/unitData'
 import { drawnUnit } from '../../glass/glassUnit'
 import { glassUVs } from '../../glass/uv'
+import { conePoint, coneOut, coneStrips, unrolled, type OnCone, type Sheet } from '../cone'
 import { slopeSolid } from '../flat'
-import { prismOutline } from '../geometry'
+import { coneSheet, prismOutline, solidOf } from '../geometry'
 
 type Skylight = Pick<FreeShape, 'mode' | 'host' | 'through' | 'open'>
 
@@ -83,6 +84,54 @@ function slab(outline: readonly Vector2[], holes: readonly Vector2[][], z: numbe
   return geometry
 }
 
+/** The same round a cone roof (SPEC v50 rule 17), its sides plumb and its two faces smooth; its texture in metres of its outline. */
+function coneSlab(sheet: Sheet, outline: readonly Vector2[], holes: readonly Vector2[][], z: number, depth: number): BufferGeometry {
+  const own = (points: readonly Vector2[]) => points.map(({ x, y }) => ({ x, z: y }))
+  const { points, triangles, loops } = coneStrips(sheet, own(outline), holes.map(own))
+  const [low, high] = [(z - depth / 2) / sheet.cos, (z + depth / 2) / sheet.cos]
+  const [positions, normals, uvs]: number[][] = [[], [], []]
+  const put = (corners: readonly [OnCone, number][], normal: (on: OnCone) => readonly [number, number, number], uv: (on: OnCone, rise: number) => readonly [number, number]) => {
+    for (const [on, rise] of corners) {
+      const at = conePoint(sheet, on, rise)
+      positions.push(at.x, at.y, at.z)
+      normals.push(...normal(on))
+      uvs.push(...uv(on, rise))
+    }
+  }
+  const flat = (on: OnCone): [number, number] => {
+    const p = unrolled(sheet, on)
+    return [p.x, p.z]
+  }
+  for (const [rise, side] of [[high, 1], [low, -1]] as const) {
+    const out = ({ turn }: OnCone) => {
+      const way = coneOut(sheet, turn)
+      return [way.x * side, way.y * side, way.z * side] as const
+    }
+    for (const [a, b, c] of triangles) put((side > 0 ? [a, b, c] : [a, c, b]).map((i) => [points[i], rise]), out, flat)
+  }
+  const corner = ([on, rise]: readonly [OnCone, number]) => {
+    const at = conePoint(sheet, on, rise)
+    return new Vector3(at.x, at.y, at.z)
+  }
+  for (const loop of loops) {
+    let along = 0
+    loop.forEach((i, k) => {
+      const [a, b] = [points[i], points[loop[(k + 1) % loop.length]]]
+      const wide = corner([a, 0]).distanceTo(corner([b, 0]))
+      // Two points all but on each other have no side between them, and none of its own way out.
+      if (wide < 1e-6) return
+      const [from, to] = [along, (along += wide)]
+      for (const side of [[[a, low], [b, low], [b, high]], [[a, low], [b, high], [a, high]]] as [OnCone, number][][]) {
+        const normal = new Triangle(...(side.map(corner) as [Vector3, Vector3, Vector3])).getNormal(new Vector3()).toArray()
+        put(side, () => normal, (on, rise) => [on === a ? from : to, rise])
+      }
+    })
+  }
+  const geometry = new BufferGeometry()
+  for (const [name, values, size] of [['position', positions, 3], ['normal', normals, 3], ['uv', uvs, 2]] as const) geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), size))
+  return geometry
+}
+
 export interface SkylightParts {
   /** none in a hole too narrow for one: its pane fills it */
   frame: BufferGeometry | null
@@ -102,10 +151,17 @@ export function skylightParts(shape: FreeShape): SkylightParts {
   const glass = drawn.panes.reduce((sum, pane) => sum + pane.depth, 0)
   const [open, seats] = [innerRings(outline, SKYLIGHT_FRAME), innerRings(outline, SKYLIGHT_FRAME - SEAT)]
   const framed = open.length > 0 && seats.length > 0
+  const sheet = coneSheet(solidOf(shape))
+  const made = (points: readonly Vector2[], holes: readonly Vector2[][], z: number, depth: number) =>
+    sheet ? coneSlab(sheet, points, holes, z, depth) : slab(points, holes, z, depth, lean)
   return {
-    frame: framed ? slab(outline, open, middle, SKYLIGHT_DEPTH, lean) : null,
+    frame: framed ? made(outline, open, middle, SKYLIGHT_DEPTH) : null,
     panes: (framed ? seats : [outline]).flatMap((pane, i) =>
-      drawn.panes.map(({ z, depth }) => ({ geometry: glassUVs(slab(pane, [], middle + z, depth, lean)), unit: glassUnitData(`skylight:${shape.id}:${i}`, kind.kind, z, drawn.depth, glass) })),
+      drawn.panes.map(({ z, depth }) => ({
+        geometry: sheet ? made(pane, [], middle + z, depth) : glassUVs(made(pane, [], middle + z, depth)),
+        // A curved pane has no one plane for the traced glass to read.
+        unit: glassUnitData(`skylight:${shape.id}:${i}`, kind.kind, z, drawn.depth, glass, sheet !== null),
+      })),
     ),
   }
 }

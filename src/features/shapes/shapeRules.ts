@@ -4,6 +4,8 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, levelBase, stackTop } from '../../core/levels'
 import { onLot } from '../../core/lot'
 import { roofTop } from '../../core/parapets'
+import { followWall } from './attach'
+import { bendReach } from './bend'
 import { isLaid, leanOf } from './flat'
 import { hasRoom } from './knife/seat'
 import { hostTops, topAt } from './knife/surfaces'
@@ -61,7 +63,7 @@ export const clampShapeSize = (metres: number) => Math.min(SHAPE_SIZE_MAX, Math.
  */
 export function liftRange(doc: HouseDoc, { levelId }: Pick<FreeShape, 'levelId'>): { min: number; max: number } {
   const tops = Object.values(doc.roofs).flatMap((roof) =>
-    roof.style === 'flat' ? [roofTop(doc, roof)] : hostTops(doc, { kind: 'roof', id: roof.id }).flatMap((top) => top.rings.flat().map((p) => topAt(top, p))),
+    roof.style === 'flat' ? [roofTop(doc, roof)] : hostTops(doc, { kind: 'roof', id: roof.id }).flatMap((top) => (top.cone ? [top.y] : top.rings.flat().map((p) => topAt(top, p)))),
   )
   const sunken = Object.values(doc.floors).flatMap((floor) => (floor.levelId === levelId && floor.height < 0 ? [floor.height] : []))
   return { min: Math.min(0, ...sunken), max: Math.max(0, Math.max(stackTop(doc), ...tops) - levelBase(doc, levelId)) }
@@ -83,7 +85,8 @@ function editShape(id: Id, change: (shape: FreeShape) => FreeShape): boolean {
   const next = change(current)
   if (JSON.stringify(next) === JSON.stringify(current)) return false
   house.commit('Edit shape', (draft) => {
-    draft.shapes[id] = next
+    // v50: a flat one an older save has on a curved wall is wrapped as it is edited.
+    draft.shapes[id] = followWall(house.doc, next)
   })
   return true
 }
@@ -111,9 +114,11 @@ export function setShapeMode(id: Id, mode: ShapeMode): boolean {
     }
   }
   if (mode === 'cut') delete next.join
+  // One let go of with its end at a ceiling is a solid like any other.
+  else delete next.through
   if (JSON.stringify(next) === JSON.stringify(current)) return false
   house.commit('Edit shape', (draft) => {
-    draft.shapes[id] = next
+    draft.shapes[id] = followWall(house.doc, next)
     settleJoins(draft)
   })
   return true
@@ -124,6 +129,9 @@ export const setShapeSize = (id: Id, patch: Partial<ShapeSize>) =>
   editShape(id, (shape) => {
     const size = { ...shape.size }
     for (const axis of ['x', 'y', 'z'] as const) if (patch[axis] !== undefined) size[axis] = clampShapeSize(patch[axis])
+    // v50: wrapped on a curve, it goes no nearer the middle of that than the arrow takes it.
+    const reach = bendReach(shape.bend)
+    size.z = Math.max(SHAPE_SIZE_MIN, Math.min(size.z, shape.mode === 'cut' ? reach.in : reach.out))
     const result = patch.z !== undefined && shape.mode === 'cut' && isLaid(shape) ? pushed(-size.z, cutIntoOf(useHouse.getState().doc, shape)) : null
     return result ? withPush({ ...shape, size }, result) : { ...shape, size }
   })

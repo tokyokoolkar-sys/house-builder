@@ -11,15 +11,15 @@ export interface Strips {
   points: Vector2[]
   /** counter-clockwise */
   triangles: [number, number, number][]
-  /** the edge as points in order, counter-clockwise */
-  loop: number[]
+  /** the edge as points in order, counter-clockwise, then each hole's, clockwise */
+  loops: number[][]
 }
 
-/** The outline in strips at most `step` wide, with a line through every corner. */
-export function outlineInStrips(outline: readonly Vector2[], step: number): Strips {
-  const corners = signedArea(outline.map(({ x, y }) => ({ x, z: y }))) < 0 ? [...outline].reverse() : [...outline]
+/** The outline, less the holes inside it, in strips at most `step` wide, with a line through every corner. */
+export function outlineInStrips(outline: readonly Vector2[], step: number, holes: readonly (readonly Vector2[])[] = []): Strips {
+  const rings = [outline, ...holes].map((ring, i) => (signedArea(ring.map(({ x, y }) => ({ x, z: y }))) < 0 === (i === 0) ? [...ring].reverse() : [...ring]))
   const lines: number[] = []
-  for (const x of corners.map((p) => p.x).sort((a, b) => a - b)) {
+  for (const x of rings.flat().map((p) => p.x).sort((a, b) => a - b)) {
     const last = lines.at(-1)
     if (last !== undefined && x - last < SAME) continue
     const n = last === undefined ? 1 : Math.ceil((x - last) / step - 1e-9)
@@ -49,8 +49,8 @@ export function outlineInStrips(outline: readonly Vector2[], step: number): Stri
 
   /** the edges over each strip, with their heights at its two lines */
   const over: { left: number; right: number }[][] = lines.map(() => [])
-  const loop: number[] = []
-  corners.forEach((p, i) => {
+  const loops = rings.map((corners) => corners.flatMap((p, i) => {
+    const loop: number[] = []
     const q = corners[(i + 1) % corners.length]
     const [from, to] = [lineOf(p.x), lineOf(q.x)]
     const height = (line: number) => (line === from ? p.y : line === to ? q.y : p.y + ((q.y - p.y) * (lines[line] - p.x)) / (q.x - p.x))
@@ -62,7 +62,8 @@ export function outlineInStrips(outline: readonly Vector2[], step: number): Stri
       const [left, right] = way > 0 ? [line, next] : [next, line]
       over[left].push({ left: height(left), right: height(right) })
     }
-  })
+    return loop
+  }))
 
   const triangles: [number, number, number][] = []
   const heights = on.map((line) => [...line.keys()].sort((a, b) => a - b))
@@ -80,5 +81,5 @@ export function outlineInStrips(outline: readonly Vector2[], step: number): Stri
       }
     }
   })
-  return { points, triangles, loop }
+  return { points, triangles, loops }
 }

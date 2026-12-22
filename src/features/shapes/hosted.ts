@@ -57,7 +57,7 @@ const stays = ({ mirror, angle, offset }: Placement): boolean => !mirror && !ang
  */
 const form = (host: Host, tops: readonly FlatSurface[]): string => {
   const { levelId, nodes, bulges, smooth, smoothBlend, roundness } = host
-  if (tops.some(({ slope }) => slope)) return JSON.stringify([levelId, tops.map(({ y, slope, rings, taken }) => [y, slope, rings, taken])])
+  if (tops.some(({ slope, cone }) => slope || cone)) return JSON.stringify([levelId, tops.map(({ y, slope, cone, rings, taken }) => [y, slope, cone, rings, taken])])
   return JSON.stringify([levelId, nodes, bulges, smooth, smoothBlend, roundness, 'overhangs' in host ? [host.overhangs, host.style] : host.height])
 }
 
@@ -81,8 +81,8 @@ function beside(doc: HouseDoc, shape: FreeShape, follower: Id | undefined): Free
 /** What a settle took away: cuts left with no place on their floor or roof, for the commit's message (rule 14). */
 export interface HostedSettled {
   removedCuts: number
-  /** cuts moved or turned to where their roof has no place for them, which stay where they were */
-  keptCuts: number
+  /** roof cuts put where no roof has a place for them: a moved or turned one stays where it was, a copy is not made */
+  refusedCuts: number
 }
 
 /**
@@ -96,7 +96,7 @@ export interface HostedSettled {
  * - Its floor or roof reshaped from under it: a cut goes, with a message; a solid stays where it stands, on its own.
  */
 export function settleHosted(before: HouseDoc | null, draft: HouseDoc): HostedSettled {
-  const settled: HostedSettled = { removedCuts: 0, keptCuts: 0 }
+  const settled: HostedSettled = { removedCuts: 0, refusedCuts: 0 }
   let gone = false
   // A roof's faces take some working out, and nothing below changes them: once for each floor or roof, as it was and as it is.
   const known = new Map<HouseDoc, Map<string, FlatSurface[]>>([before, draft].flatMap((doc) => (doc ? [[doc, new Map<string, FlatSurface[]>()]] : [])))
@@ -128,10 +128,10 @@ export function settleHosted(before: HouseDoc | null, draft: HouseDoc): HostedSe
     const letGo = () => put(letGoOfHost({ ...shape }))
     // How far it was turned by hand on a slope: its own yaw is the eave's there, so any other is a turn.
     const turned = old ? shape.rotation.yaw - old.rotation.yaw : undefined
-    const remove = () => {
+    const remove = (reason: keyof HostedSettled = 'removedCuts') => {
       delete draft.shapes[shape.id]
       gone = true
-      settled.removedCuts += 1
+      settled[reason] += 1
     }
     const reseat = () => {
       const roofCut = shape.mode === 'cut' && link.kind === 'roof'
@@ -140,8 +140,8 @@ export function settleHosted(before: HouseDoc | null, draft: HouseDoc): HostedSe
       else if (!roofCut) letGo()
       else if (host && old?.mode === 'cut' && old.host) {
         put(structuredClone(old))
-        settled.keptCuts += 1
-      } else remove()
+        settled.refusedCuts += 1
+      } else remove(before && !old ? 'refusedCuts' : 'removedCuts')
     }
     if (!host || (!tops.length && !oldHost) || (host.levelId !== shape.levelId && shape.levelId !== old?.levelId)) {
       // A copy put down where its floor is not, or on another level.

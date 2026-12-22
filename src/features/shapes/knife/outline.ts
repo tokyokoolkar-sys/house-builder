@@ -7,10 +7,12 @@ import { levelBase } from '../../../core/levels'
 import type { FreeShape, HouseDoc, Id, Vec2, WallFinish } from '../../../core/types'
 import { followWall } from '../attach'
 import { faceScale } from '../bend'
-import { FLAT_PITCH, yawAlong } from '../flat'
+import { rectangleTo, rolled, type Sheet } from '../cone'
+import { FLAT_PITCH, placeAbout, yawAlong } from '../flat'
 import type { Pushed } from '../push'
+import { wrapAngle } from '../rings'
 import { newShape } from '../shapeRules'
-import { onFace, onWall, type Face, type FlatFaceRef, type WallFaceRef } from './face'
+import { faceWorld, onFace, onWall, type Face, type FlatFaceRef, type WallFaceRef } from './face'
 import { outlineWithin, segmentWithin } from './inside'
 
 /** closer than this, two points of the grid are the same point */
@@ -62,7 +64,9 @@ export const circleOutline = (centre: Vec2, radius: number): Vec2[] =>
   })
 
 /** The outline the second click of a rectangle (its far corner) or a circle (its rim, `step` apart) makes; null when too small. */
-export function drawnFrom(mode: Exclude<DrawMode, 'points'>, first: Vec2, second: Vec2, step: number): Vec2[] | null {
+export function drawnFrom(mode: Exclude<DrawMode, 'points'>, first: Vec2, second: Vec2, step: number, face?: Face): Vec2[] | null {
+  // On a cone it stands square to the line up to the tip through its own middle.
+  if (mode === 'rectangle' && face?.cone) return rectangleTo(face.cone.sheet.tip, first, second, step)?.map(({ x, z }) => ({ x: tidy(x), z: tidy(z) })) ?? null
   if (mode === 'rectangle') return rectangleBetween(first, second)
   const radius = Math.round(Math.hypot(second.x - first.x, second.z - first.z) / step) * step
   return radius < SHAPE_SIZE_MIN ? null : circleOutline(first, radius)
@@ -129,6 +133,7 @@ function wallPrism(doc: HouseDoc, ref: WallFaceRef, points: readonly Vec2[], pri
 
 /** v50: on a top: lying on it, belonging to the floor or roof it is of (rules 7, 11); on a room's floor, to nothing. */
 function topPrism(doc: HouseDoc, face: Face, ref: FlatFaceRef, points: readonly Vec2[], prism: FreeShape, through: Pushed['through']): FreeShape {
+  if (face.cone) return conePrism(doc, face, face.cone.sheet, ref, points, prism, through)
   const centre = outlineCentre(points)
   const { origin, along, up } = face
   // As on a wall, it stands at the middle of its lowest line.
@@ -141,6 +146,37 @@ function topPrism(doc: HouseDoc, face: Face, ref: FlatFaceRef, points: readonly 
     finish: finishOn(doc, ref),
     outline: points.map((p) => ({ x: tidy(p.x - centre.x), z: tidy(p.z - centre.z) })),
     ...(ref.on === 'room' ? {} : { host: { kind: ref.on, id: ref.id }, ...(through ? { through } : {}) }),
+  }
+}
+
+/** On a cone roof: its outline square to the line from its middle up to the tip, where the sheet it is wrapped by touches (shapes/cone). */
+function conePrism(doc: HouseDoc, face: Face, { tip, cos }: Sheet, ref: FlatFaceRef, points: readonly Vec2[], prism: FreeShape, through: Pushed['through']): FreeShape {
+  const rough = outlineCentre(points)
+  const off = Math.hypot(tip.x - rough.x, tip.z - rough.z)
+  const way = { x: (tip.x - rough.x) / off, z: (tip.z - rough.z) / off }
+  // About the tip: across the way up to it, and along that.
+  const own = points.map((p) => ({ x: (p.x - tip.x) * way.z - (p.z - tip.z) * way.x, z: (p.x - tip.x) * way.x + (p.z - tip.z) * way.z }))
+  const centre = outlineCentre(own)
+  const middle = { x: tip.x + way.z * centre.x + way.x * centre.z, z: tip.z - way.x * centre.x + way.z * centre.z }
+  const extent = outlineSize(own)
+  const size = { ...prism.size, x: extent.x, y: extent.z }
+  const { turn } = rolled(face.cone!.sheet, middle)
+  const [x, y, z] = faceWorld(face, middle)
+  const eave = Math.atan2(-face.along.z, face.along.x)
+  // Its middle is a little to the side of the way it was squared to when it is lopsided: it lies turned by that.
+  const rotation = { yaw: wrapAngle(eave + turn), pitch: FLAT_PITCH + Math.acos(cos), roll: tidy(Math.atan2(-centre.x, -centre.z)) }
+  const { at, lift } = placeAbout({ rotation, size }, { x, y: y - levelBase(doc, face.levelId), z })
+  return {
+    ...prism,
+    size,
+    at: { x: tidy(at.x), z: tidy(at.z) },
+    lift: tidy(lift),
+    rotation,
+    finish: finishOn(doc, ref),
+    outline: own.map((p) => ({ x: tidy(p.x - centre.x), z: tidy(p.z - centre.z) })),
+    host: { kind: 'roof', id: ref.id },
+    tip: tidy(Math.hypot(centre.x, centre.z)),
+    ...(through ? { through } : {}),
   }
 }
 

@@ -126,14 +126,14 @@ export const useHouse = create<HouseState>()((set, get) => ({
       floors: { ...draft.floors },
       columns: { ...draft.columns },
     })
-    if (onFloors.keptCuts) useUI.getState().toast(NO_ROOM_ON_ROOF)
+    if (onFloors.refusedCuts) useUI.getState().toast(NO_ROOM_ON_ROOF)
+    if (onFloors.removedCuts) useUI.getState().toast(removedCutsMessage(onFloors.removedCuts))
     // A change that changes nothing (a shape turned that its wall holds, say) is no undo step.
     if (JSON.stringify(draft) === JSON.stringify(doc)) return
     const entry = { label, doc: structuredClone(doc) }
     set({ doc: draft, ...stacks([...past, entry].slice(-HISTORY_LIMIT), []) })
     // v49 (round 1 Q4): a roof that follows, reshaped so a dormer no longer fits, says so as a roof's own edit does.
     if (settled.removedDormers) useUI.getState().toast(removedDormersMessage(settled.removedDormers))
-    if (onFloors.removedCuts) useUI.getState().toast(removedCutsMessage(onFloors.removedCuts))
   },
 
   undo: () => {

@@ -26,7 +26,7 @@ import { knifePrism } from '../knife/outline'
 import { intoOf } from '../knife/seat'
 import { hostSurface } from '../knife/surfaces'
 import { flatRoof, knifed, lot, on, PLATE, rooms } from '../knife/testFloors'
-import { pushed, pushShape, withPush } from '../push'
+import { cutIntoOf, pushed, pushShape, withPush } from '../push'
 import { newShape } from '../shapeRules'
 import { ShapesLayer } from '../ShapesLayer'
 import { CUT_FAILED, setCutDragging, setCutPreview, useCutState } from './cutStore'
@@ -513,6 +513,54 @@ describe('a knife cut in a floor or a flat roof (SPEC v50 rule 8)', () => {
       expect(met(0.03)).toEqual(Array(4).fill('r'))
     }
     expect(useCutState.getState().failed.size).toBe(0)
+  })
+
+  // SPEC v50 rule 17: straight down, a ray meets nothing in the outline as it is wrapped, and the cone right beside it.
+  it.each([15, 35, 60].flatMap((pitch) => [0.3, 2.9].map((turn) => [pitch, turn] as const)))('goes through a cone at %s° as wide as it is drawn, at %s round it, and a niche in it is as deep all over', async (pitchDeg, turn) => {
+    await rig.unmount()
+    rig = await mountScene(<RoofsLayer />)
+    const doc = lot([], [flatRoof('r', [{ x: -3, z: 0 }, { x: 3, z: 0 }], { style: 'cone', bulges: [3, 3], overhangs: [0, 0], pitchDeg, pitchDegB: pitchDeg })])
+    const over = new Ray(new Vector3(1.9 * Math.cos(turn), 20, 1.9 * Math.sin(turn)), new Vector3(0, -1, 0))
+    const face = faceOf(doc, flatHit(doc, 'ground', over)!.ref)!
+    const from = faceHit(face, over)!
+    const outline = [{ x: from.x - 0.7, z: from.z - 0.4 }, { x: from.x + 0.7, z: from.z - 0.4 }, { x: from.x + 0.7, z: from.z + 0.4 }, { x: from.x - 0.7, z: from.z + 0.4 }]
+    const met = (by: number) =>
+      [[0, 0.4 + by], [0.5, 0.4 + by], [-0.6, -0.4 - by], [0.7 + by, 0.1], [-0.7 - by, -0.3]].map(([x, z]) => {
+        const [px, y, pz] = faceWorld(face, { x: from.x + x, z: from.z + z })
+        return ray([px, y + 1, pz], [px, 0, pz])
+      })
+    const made = (depth: number) => knifed(doc, face.ref, outline, pushed(depth, cutIntoOf(doc, knifed(doc, face.ref, outline, { mode: 'cut', depth: 0.1 })))!)
+    doc.shapes.k = { ...made(-9), open: true }
+    await load(structuredClone(doc))
+    expect(met(-0.03)).toEqual(Array(5).fill(null))
+    expect(met(0.03)).toEqual(Array(5).fill('r'))
+    doc.shapes.k = made(-0.1)
+    await load(structuredClone(doc))
+    expect(met(-0.03)).toEqual(Array(5).fill('r'))
+    for (const [x, z] of [[0, 0.3], [0.6, -0.3], [-0.6, 0.3]]) {
+      const [px, y, pz] = faceWorld(face, { x: from.x + x, z: from.z + z })
+      expect(landing(px, y + 1, pz)).toBeCloseTo(y - 0.1, 2)
+    }
+    expect(useCutState.getState().failed.size).toBe(0)
+  })
+
+  it('opens a cone and the flat ceiling right under it in one push', async () => {
+    const doc = docWith({ a: [-1.4, -1.4, 1.4, -1.4], b: [1.4, -1.4, 1.4, 1.4], c: [1.4, 1.4, -1.4, 1.4], d: [-1.4, 1.4, -1.4, -1.4] })
+    const nodes = [{ x: -3, z: 0 }, { x: 0, z: -3 }, { x: 3, z: 0 }, { x: 0, z: 3 }]
+    doc.roofs.r = flatRoof('r', nodes, { style: 'cone', bulges: nodes.map(() => 3 - 3 * Math.SQRT1_2), pitchDeg: 35, pitchDegB: 35, ceiling: 'flat' })
+    const over = new Ray(new Vector3(0.7, 20, 0.1), new Vector3(0, -1, 0))
+    const face = faceOf(doc, flatHit(doc, 'ground', over)!.ref)!
+    const from = faceHit(face, over)!
+    const outline = [{ x: from.x - 0.3, z: from.z - 0.3 }, { x: from.x + 0.3, z: from.z - 0.3 }, { x: from.x + 0.3, z: from.z + 0.3 }, { x: from.x - 0.3, z: from.z + 0.3 }]
+    doc.shapes.k = { ...knifed(doc, face.ref, outline, pushed(-9, cutIntoOf(doc, knifed(doc, face.ref, outline, { mode: 'cut', depth: 0.1 })))!), open: true }
+    await rig.unmount()
+    rig = await mountScene(<RoofsLayer />)
+    await load(doc)
+    const hung = levelTop(doc, 'ground') - ROOF_CEILING_DROP
+    const ceiling = (x: number, z: number) => ceilingOver(x, z, (mesh) => Math.abs(mesh.position.y - hung) < 1e-9)
+    expect([ceiling(0.7, 0.1), ceiling(-0.7, 0.1)]).toEqual([false, true])
+    // From the room up to the sky.
+    expect([ray([0.7, 1, 0.1], [0.7, 9, 0.1]), ray([-0.7, 1, 0.1], [-0.7, 9, 0.1])]).toEqual([null, 'r'])
   })
 
   it('opens the flat ceiling under a slope only when pushed on through it', async () => {

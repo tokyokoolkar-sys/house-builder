@@ -68,7 +68,11 @@ export function commitClip(verb: string, clip: Clip, placement: Placement, optio
     return false
   }
   house.commit(`${verb} ${plural(result.selected.length)}`, (draft) => void Object.assign(draft, result.doc))
-  useUI.getState().setSelected(result.selected)
+  // v50: a roof's cut set down where no roof has room for it is not made; the message for it is the commit's own.
+  const { shapes } = useHouse.getState().doc
+  const made = result.selected.filter(({ kind, id }) => kind !== 'shape' || Object.hasOwn(shapes, id))
+  if (!made.length && result.selected.length) return false
+  useUI.getState().setSelected(made)
   return true
 }
 

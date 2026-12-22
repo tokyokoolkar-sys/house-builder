@@ -12,7 +12,7 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, HouseDoc } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
-import { isAttached, type Attached } from './attach'
+import { followWall, isAttached, type Attached } from './attach'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { riseOf, standsAlong } from './flat'
 import { shapeLocalGeometry, shapePose } from './geometry'
@@ -23,8 +23,10 @@ import { ShapeGhost } from './ShapeGhost'
 import { slid, slideGrip, type SlideGrip } from './slide'
 import { clickSlop } from '../../core/pointer'
 
-function PrismPush({ shape }: { shape: FreeShape }) {
+function PrismPush({ shape: stored }: { shape: FreeShape }) {
   const doc = useHouse((s) => s.doc)
+  // As the push will leave it: a flat one of an older save is wrapped on its curved wall.
+  const shape = useMemo(() => followWall(doc, stored), [doc, stored])
   const [held, setHeld] = useState<number | null>(null)
   const into = useMemo(() => cutIntoOf(doc, shape), [doc, shape])
   const pose = useMemo(() => shapePose(doc, shape), [doc, shape])

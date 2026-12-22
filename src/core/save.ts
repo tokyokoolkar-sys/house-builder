@@ -1158,10 +1158,11 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     if (typeof host.id !== 'string') fail(`${path}.host.id`, 'a text id')
     read.host = { kind: oneOf(host.kind, SHAPE_HOST_KINDS, `${path}.host.kind`), id: host.id }
   }
-  // Without its roof, one through a ceiling still ends level under it (carrier letGoOfHost).
+  if (version >= 32 && kind === 'prism' && !read.attach && f.tip !== undefined && number(f.tip, `${path}.tip`) > 0) read.tip = f.tip as number
+  // Without its roof, one through a ceiling or a cone still ends level under it (carrier letGoOfHost).
   if (version >= 32 && kind === 'prism' && !read.attach && read.mode === 'cut' && f.through !== undefined) {
     const through = oneOf(f.through, SHAPE_THROUGH, `${path}.through`)
-    if (read.host || through === 'ceiling') read.through = through
+    if (read.host || through === 'ceiling' || read.tip !== undefined) read.through = through
   }
   // v50: 0 is no curve; one too tight is held to the least there is as it is drawn (shapes/bend).
   if (version >= 32 && kind === 'prism' && f.bend !== undefined && number(f.bend, `${path}.bend`) !== 0) read.bend = f.bend as number
@@ -1257,17 +1258,17 @@ function dropStaleLinks(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'railings'>):
 }
 
 /**
- * v50 (SPEC v50 rule 7): a shape whose floor or roof is not in the file, stands on another level or is a cone lets go
- * of it as the file is read, and stays where it stands.
+ * v50 (SPEC v50 rule 7): a shape whose floor or roof is not in the file or stands on another level lets go of it as the
+ * file is read, and stays where it stands.
  */
 function dropStaleHosts(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'shapes'>): void {
   for (const shape of Object.values(parts.shapes)) {
     if (!shape.host) continue
     const { kind, id } = shape.host
     const on = kind === 'floor' ? parts.floors[id] : parts.roofs[id]
-    // A prism lies on a slope tilted, on anything else level; a cone has no plane face to lie on.
+    // A prism lies on a slope tilted, on anything else level.
     const style = kind === 'roof' && on ? drawnStyle(parts.roofs[id]) : 'flat'
-    if (!on || on.levelId !== shape.levelId || style === 'cone' || (style === 'flat' && !isFlat(shape))) letGoOfHost(shape)
+    if (!on || on.levelId !== shape.levelId || (style === 'flat' && !isFlat(shape))) letGoOfHost(shape)
   }
 }
 

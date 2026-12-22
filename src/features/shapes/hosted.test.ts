@@ -247,8 +247,13 @@ describe('moved off, or its floor reshaped (rule 14)', () => {
     expect(doc().shapes).toEqual(before)
   })
 
-  it('a cut in a roof made a cone goes with a message', () => {
-    commit((draft) => void Object.assign(draft.roofs.r, { style: 'cone', nodes: [p(-3, 0), p(3, 0)], bulges: [3, 3], overhangs: [0, 0] }))
+  it('a cut in a roof made a cone is wrapped round it, or goes with a message where its tip is', () => {
+    const cone = { style: 'cone', nodes: [p(-3, 0), p(3, 0)], bulges: [3, 3], overhangs: [0, 0] } as const
+    const { x, z } = laidMiddle(doc().shapes.top)
+    commit((draft) => void Object.assign(draft.roofs.r, structuredClone(cone)))
+    expect(doc().shapes.top).toMatchObject({ host: { kind: 'roof', id: 'r' }, tip: expect.closeTo(Math.hypot(x, z) / Math.cos((doc().roofs.r.pitchDeg * Math.PI) / 180), 6) })
+    useHouse.getState().undo()
+    commit((draft) => void Object.assign(draft.roofs.r, structuredClone(cone), { nodes: [p(x - 3, z), p(x + 3, z)] }))
     expect([doc().shapes.top, toasts().includes(removedCutsMessage(1))]).toEqual([undefined, true])
   })
 
@@ -342,13 +347,14 @@ describe('save v32', () => {
     expect(doc()).toEqual(before)
   })
 
-  it('lets go of a host that is gone, on another level or a cone; the shape stays where it is', () => {
+  it('lets go of a host that is gone or on another level; the shape stays where it is, one on a cone with it', () => {
     const file = raw()
     file.shapes.k.host = { kind: 'floor', id: 'gone' }
     file.shapes.post.levelId = 'up'
     Object.assign(file.roofs.r, { style: 'cone', nodes: [p(-3, 0), p(3, 0)], bulges: [3, 3], overhangs: [0, 0] })
     const back = read(file)
-    for (const id of ['k', 'top', 'post']) expect('host' in back.shapes[id]).toBe(false)
+    for (const id of ['k', 'post']) expect('host' in back.shapes[id]).toBe(false)
+    expect(back.shapes.top.host).toEqual({ kind: 'roof', id: 'r' })
     expect(back.shapes.top.lift).toBeCloseTo(doc().shapes.top.lift, 9)
     expect(back.shapes.k.at).toEqual(doc().shapes.k.at)
   })

@@ -7,7 +7,8 @@ import { levelBase } from '../../core/levels'
 import type { FreeShape, HouseDoc, ShapeTurn, Vec2 } from '../../core/types'
 import { arcLength, pointAt, tangentAt } from '../walls/arc'
 import { bendStep, bent, wrapRadius } from './bend'
-import { slopeSolid, type SlopeSolid } from './flat'
+import { conePoint, coneStrips, type OnCone, type Sheet } from './cone'
+import { sheetOf, slopeSolid, type SlopeSolid } from './flat'
 import { outlineInStrips, type Strips } from './strips'
 
 /** segments around a cylinder, cone or sphere: round to the eye at 1 m */
@@ -66,20 +67,22 @@ function loft(outline: readonly Vector2[], near: (p: Vector2) => Vector3, far: (
     const ccw = (points[b].x - points[a].x) * (points[c].y - points[a].y) - (points[b].y - points[a].y) * (points[c].x - points[a].x) > 0
     return ccw ? [a, b, c] : [a, c, b]
   })
-  return between({ points, triangles, loop: points.map((_, i) => i) }, near, far)
+  return between({ points, triangles, loops: [points.map((_, i) => i)] }, near, far)
 }
 
 /** Two caps of the same triangles and the sides between them: the far cap faces +z as listed, the near one is turned round. */
-function between({ points, triangles, loop }: Strips, near: (p: Vector2) => Vector3, far: (p: Vector2) => Vector3): Solid {
+function between<P>({ points, triangles, loops }: Omit<Strips, 'points'> & { points: P[] }, near: (p: P) => Vector3, far: (p: P) => Vector3): Solid {
   const n = points.length
   const positions: number[] = []
   for (const cap of [near, far]) for (const p of points) positions.push(...cap(p).toArray())
   const indices: number[] = []
   for (const [a, b, c] of triangles) indices.push(n + a, n + b, n + c, a, c, b)
-  loop.forEach((i, k) => {
-    const j = loop[(k + 1) % loop.length]
-    indices.push(i, j, n + j, i, n + j, n + i)
-  })
+  for (const loop of loops) {
+    loop.forEach((i, k) => {
+      const j = loop[(k + 1) % loop.length]
+      indices.push(i, j, n + j, i, n + j, n + i)
+    })
+  }
   return { positions, indices }
 }
 
@@ -93,6 +96,22 @@ function wrapped(outline: readonly Vector2[], bend: number, near: number, far: n
   }
   const unrolled = [near, far].flatMap((d) => strips.points.flatMap((p) => [p.x, p.y, d]))
   return { ...between(strips, at(near), at(far)), unrolled }
+}
+
+/** v50: the sheet a prism on a cone roof is wrapped by, in its own outline's x and y (SPEC v50 rule 17); null for any other. */
+export const coneSheet = ({ tip, slope, size }: Pick<ShapeSolid, 'tip' | 'slope' | 'size'>): Sheet | null => (tip === undefined || !slope ? null : sheetOf(tip, size, slope.up))
+
+/** v50: an outline wrapped round a cone and run plumb, its two ends as prismCaps has them on a slope. */
+function onConeRoof(outline: readonly Vector2[], sheet: Sheet, { mode, size, slope }: ShapeSolid, overshoot: number): Solid {
+  const strips = coneStrips(sheet, outline.map(({ x, y }) => ({ x, z: y })))
+  const nearest = Math.min(...strips.points.map(({ far }) => far))
+  const below = (p: OnCone) => (slope!.level ? (p.far - nearest) * sheet.sin : 0)
+  const at = (rise: (p: OnCone) => number) => (p: OnCone) => {
+    const { x, y, z } = conePoint(sheet, p, rise(p))
+    return new Vector3(x, y, z)
+  }
+  if (mode === 'solid') return between(strips, at(() => -BENT_ROOT), at((p) => size.z + below(p)))
+  return between(strips, at((p) => -Math.max(LEAST_DEPTH, size.z - below(p))), at(() => overshoot))
 }
 
 const widthOf = (outline: readonly Vector2[]): number => Math.max(...outline.map((p) => p.x)) - Math.min(...outline.map((p) => p.x))
@@ -150,12 +169,14 @@ export interface ShapeSolid extends Pick<FreeShape, 'kind' | 'mode' | 'size' | '
   slope: SlopeSolid | null
   /** v50: the radius it is wrapped by (FreeShape.bend) */
   bend?: number
+  /** v50: how far the tip of the cone it is wrapped round is (FreeShape.tip) */
+  tip?: number
 }
 
 /** Everything a shape's solid is built from, and nothing else: as JSON it is the key the solid is kept by. */
 export const solidOf = (shape: FreeShape): ShapeSolid => {
-  const { kind, mode, size, outline, bend } = shape
-  return { kind, mode, size, outline, slope: slopeSolid(shape), ...(bend === undefined ? {} : { bend }) }
+  const { kind, mode, size, outline, bend, tip } = shape
+  return { kind, mode, size, outline, slope: slopeSolid(shape), ...(bend === undefined ? {} : { bend }), ...(tip === undefined ? {} : { tip }) }
 }
 
 /** the least a cut that ends level has under any of its corners, metres */
@@ -202,6 +223,8 @@ export function shapeLocalGeometry(given: ShapeSolid | FreeShape, overshoot = CU
     case 'prism': {
       const outline = prismOutline(shape.outline ?? [])
       if (shape.bend !== undefined) return toGeometry(wrapped(outline, shape.bend, ...bentEnds(shape, overshoot)))
+      const sheet = coneSheet(shape)
+      if (sheet) return toGeometry(onConeRoof(outline, sheet, shape, overshoot))
       return toGeometry(loft(outline, ...prismCaps(shape, outline, overshoot)))
     }
   }
@@ -263,7 +286,10 @@ export function shapeLocalBounds(shape: FreeShape): Box3 {
   const outline = shape.kind === 'prism' ? prismOutline(shape.outline ?? []) : []
   if (outline.length === 0) return new Box3(new Vector3(-x / 2, 0, -z / 2), new Vector3(x / 2, y, z / 2))
   if (shape.bend !== undefined) return new Box3().setFromArray(wrapped(outline, shape.bend, ...bentEnds(shape, CUT_PRISM_OVERSHOOT)).positions)
-  const caps = prismCaps(solidOf(shape), outline, CUT_PRISM_OVERSHOOT)
+  const solid = solidOf(shape)
+  const sheet = coneSheet(solid)
+  if (sheet) return new Box3().setFromArray(onConeRoof(outline, sheet, solid, CUT_PRISM_OVERSHOOT).positions)
+  const caps = prismCaps(solid, outline, CUT_PRISM_OVERSHOOT)
   return new Box3().setFromPoints(caps.flatMap((cap) => outline.map(cap)))
 }
 
