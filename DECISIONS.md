@@ -1229,3 +1229,12 @@ Found first: a room's id (its wall ids) changes on 4 of 8 edits tried (a partiti
 - Q6 The outline is clicked point by point as today, or drawn as a Rectangle or a Circle, two clicks each.
 - Q7 A cut on a drawn floor or a roof moves, copies and is deleted with it; on an automatic room floor, which has no id of its own, it keeps its spot on the level. A hole right through a roof has a Glass switch, on by default. No railing round a floor hole: the Void tool makes those.
 - Found on the way: the walker reads a cut as its convex hull on the plan (walk/cuts.ts), so an L-shaped hole in a floor would be larger to walk on than it is drawn: to be fixed with the knife on floors.
+
+## v50 round 2 (the user: "Yes to all", 2026-12-23)
+- Q1 On a slope, a push in goes square to the slope, a push out stands upright (a chimney); a switch on the card changes either.
+- Q2 "Through" on a floor goes through the slab and the ceiling under it; on a roof through the slope, with a second stop through a flat ceiling under that roof. The space between the two gets no lining in v50.
+- Q3 A cut keeps its spot on its floor or roof and tilts with it; one that no longer fits after an edit is removed with a message, and undo brings it back, as a dormer is.
+- Q4 An outline stays on one slope, clear of dormers; a hole across a ridge is two cuts.
+- Q5 The skylight: a thin dark frame, the pane following the roof (curved on a cone), the windows' Glass card, clear double glass to start.
+- Q6 Rectangle lines up with the eave on a roof and with the nearest edge on a floor.
+- Q7 New becomes the starting look for a browser that has chosen none, once look A is in and the user has seen it on their own house. Classic stays a click away; Plan and Elevation stay Classic. This settles v21's "Classic is the default until the user has compared them".
