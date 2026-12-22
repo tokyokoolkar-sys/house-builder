@@ -1,5 +1,5 @@
 // The New look's sun and fill as numbers (SPEC v21 21c, C4, C5, C6): pure, so the tests can pin them.
-import { Box3, Color, InstancedMesh, Matrix4, Vector3, type Mesh, type Object3D } from 'three'
+import { Box3, Color, InstancedMesh, Matrix4, Vector3, type Mesh, type Object3D, type Texture } from 'three'
 
 const RAD = Math.PI / 180
 const smooth = (edge0: number, edge1: number, x: number) => {
@@ -7,8 +7,11 @@ const smooth = (edge0: number, edge1: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-/** Classic's sun: its strength at 40 degrees up, where Classic's fixed sun stands. */
-export const SUN_STRENGTH = 2.5
+/**
+ * The sun's strength at 40 degrees up, where Classic's fixed sun stands. v50: 4.2, not Classic's 2.5: beside the sky's
+ * light 2.5 left a white wall in full sun lit mostly by the sky, and blue (DECISIONS "v50 phase 1 as built").
+ */
+export const SUN_STRENGTH = 4.2
 const STRENGTH_AT = 40
 /** the sun fades out between these elevations (degrees): just above the horizon to just below it */
 const FADE_TOP = 2
@@ -17,7 +20,7 @@ const FADE_BOTTOM = -4
 /** 1 with the sun up, 0 once it is set, eased between 2 and -4 degrees. */
 export const sunFade = (elevation: number): number => smooth(FADE_BOTTOM, FADE_TOP, elevation)
 
-/** The sun's strength: Classic's at 40 degrees, lower toward the horizon (more air), a little more overhead. */
+/** The sun's strength: SUN_STRENGTH at 40 degrees, lower toward the horizon (more air), a little more overhead. */
 export function sunIntensity(elevation: number): number {
   const height = Math.max(0, Math.sin(elevation * RAD)) / Math.sin(STRENGTH_AT * RAD)
   return SUN_STRENGTH * Math.min(1.2, Math.sqrt(height)) * sunFade(elevation)
@@ -34,11 +37,50 @@ export function sunColor(elevation: number, into = new Color()): Color {
   return into.copy(MID_SUN).lerp(HIGH_SUN, smooth(STRENGTH_AT, 90, elevation))
 }
 
-/** the fill at night, as a share of the day's: dark, never black (SPEC C4) */
-export const NIGHT_FILL = 0.3
+/** v50: the fill by day: outdoors half of Classic's, as the sky lights the shade too; indoors (Walk) all of it. */
+export const FILL_DAY = 0.7
+export const FILL_DAY_WALK = 1.35
+/** the fill at night, indoors and out: dark, never black (SPEC C4) */
+export const FILL_NIGHT = 0.405
 
-/** How much of the day's fill is left: all of it once the sun is a few degrees up, NIGHT_FILL after dusk. */
-export const fillShare = (elevation: number): number => NIGHT_FILL + (1 - NIGHT_FILL) * smooth(-8, 6, elevation)
+/** The fill's strength: the day's once the sun is a few degrees up, FILL_NIGHT after dusk. */
+export function fillStrength(elevation: number, walking: boolean): number {
+  const day = walking ? FILL_DAY_WALK : FILL_DAY
+  return FILL_NIGHT + (day - FILL_NIGHT) * smooth(-8, 6, elevation)
+}
+
+/** up to this height of the sun (degrees) the sky's light is taken as three's Sky gives it */
+const SKY_WHOLE_TO = 18.5
+
+/** what the eye takes out of the sky's blue in Walk; about as bright as the sky untinted */
+const WALK_SKY = [1.18, 1, 0.72] as const
+/** the same, seen from outside with the sun at 78 degrees, where it only grazes a wall; less of it the lower the sun */
+const HIGH_SKY = [1.1, 1, 0.88] as const
+const HIGH_AT = 78
+
+/**
+ * v50: what of three's Sky lights the house, by channel. Its light grows as the sun climbs (on a wall in the shade 6
+ * times from 14 to 78 degrees, measured) while the sun here hardly does, so by day it outshone the sun and turned white
+ * walls blue. Seen from outside the house takes a share that keeps the sky's light on a shaded wall about the same all
+ * day. In Walk rooms are lit by little else, so the sky keeps its strength and loses its blue, as the eye adapts.
+ */
+export function skyLight(elevation: number, walking: boolean, into = new Color()): Color {
+  if (walking) return into.setRGB(...WALK_SKY)
+  if (elevation <= SKY_WHOLE_TO) return into.setScalar(1)
+  const high = Math.min(1, (elevation - SKY_WHOLE_TO) / (HIGH_AT - SKY_WHOLE_TO))
+  const [r, g, b] = HIGH_SKY.map((c) => (1 + (c - 1) * high) * (SKY_WHOLE_TO / elevation))
+  return into.setRGB(r, g, b)
+}
+
+/** v50: what an environment map's sky was multiplied by, and whether it was made for Walk. */
+export interface MapSky {
+  light: Color
+  walking: boolean
+}
+
+/** Kept on the map itself: Bounced light and traced glass read the map, and must know this one's, not the next one's. */
+export const noteSky = (map: Texture, sky: MapSky): void => void (map.userData.sky = sky)
+export const skyOf = (map: Texture | null): MapSky | undefined => map?.userData.sky as MapSky | undefined
 
 export interface Bounds {
   min: Vector3

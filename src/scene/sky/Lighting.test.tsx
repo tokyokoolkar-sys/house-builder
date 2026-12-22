@@ -1,19 +1,21 @@
 // The look switches the light (SPEC v21 21c, C7): New's sun and environment, and Classic's lights back, environment null.
 import { act, createRef } from 'react'
-import { DirectionalLight, HemisphereLight, Texture, WebGLRenderTarget, type Group } from 'three'
+import { DirectionalLight, HemisphereLight, Texture, WebGLRenderTarget, type Color, type Group, type Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLookStore } from '../../core/look'
 import { useUI } from '../../core/ui'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
 import { HEMI_INTENSITY } from '../Lights'
 import { Lighting } from './Lighting'
-import { ENV_INTENSITY, ENV_INTENSITY_WALK } from './sunLight'
+import { ENV_INTENSITY, ENV_INTENSITY_WALK, skyLight } from './sunLight'
 
 // The test renderer draws nothing, so PMREM cannot run: a stand-in map, counted.
 const built: WebGLRenderTarget[] = []
+const skies: number[][] = []
 vi.mock('./environment', () => ({
   createEnvironmentBuilder: () => ({
-    build: () => {
+    build: (_toSun: Vector3, _daylight: number, sky: Color) => {
+      skies.push(sky.toArray())
       const target = new WebGLRenderTarget(1, 1)
       target.texture = new Texture()
       built.push(target)
@@ -94,6 +96,18 @@ describe('the lighting', () => {
     await setLook('new')
     await act(async () => useUI.setState({ cameraMode: 'walk' }))
     expect(rig.state().scene.environmentIntensity).toBe(ENV_INTENSITY_WALK)
+  })
+
+  it("rebuilds the environment with Walk's sky on the way in, and with the outside's on the way out (v50)", async () => {
+    await setLook('new')
+    expect(skies.at(-1)).not.toEqual(skyLight(40, true).toArray())
+    const outside = skies.at(-1)
+    await act(async () => useUI.setState({ cameraMode: 'walk' }))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 260)))
+    expect(skies.at(-1)).toEqual(skyLight(40, true).toArray())
+    await act(async () => useUI.setState({ cameraMode: 'orbit' }))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 260)))
+    expect(skies.at(-1)).toEqual(outside)
   })
 
   it('draws Classic in Plan whatever the look', async () => {

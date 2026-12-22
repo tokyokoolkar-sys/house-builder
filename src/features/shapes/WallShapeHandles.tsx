@@ -12,36 +12,44 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, HouseDoc } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
-import { isAttached, type Attached } from './attach'
+import { followWall, isAttached, type Attached } from './attach'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
+import { riseOf, standsAlong } from './flat'
 import { shapeLocalGeometry, shapePose } from './geometry'
-import { onWallOf, pushed, pushShape, pushValue } from './push'
+import { hasRoom } from './knife/seat'
+import { cutIntoOf, pushed, pushShape, pushValue, withPush } from './push'
 import { PushArrow } from './PushArrow'
 import { ShapeGhost } from './ShapeGhost'
 import { slid, slideGrip, type SlideGrip } from './slide'
 import { clickSlop } from '../../core/pointer'
 
-function PrismPush({ shape }: { shape: FreeShape }) {
+function PrismPush({ shape: stored }: { shape: FreeShape }) {
   const doc = useHouse((s) => s.doc)
+  // As the push will leave it: a flat one of an older save is wrapped on its curved wall.
+  const shape = useMemo(() => followWall(doc, stored), [doc, stored])
   const [held, setHeld] = useState<number | null>(null)
-  const onWall = onWallOf(doc, shape)
+  const into = useMemo(() => cutIntoOf(doc, shape), [doc, shape])
   const pose = useMemo(() => shapePose(doc, shape), [doc, shape])
   const centre = useMemo(() => new Vector3(0, shape.size.y / 2, 0).applyMatrix4(pose), [pose, shape.size.y])
-  const out = useMemo(() => new Vector3(0, 0, 1).transformDirection(pose), [pose])
   const preview = useMemo(() => {
-    const result = held === null ? null : pushed(held, onWall)
-    return result && { ...shape, mode: result.mode, size: { ...shape.size, z: result.depth } }
-  }, [shape, held, onWall])
+    const result = held === null ? null : pushed(held, into, shape.bend)
+    return result && withPush(shape, result)
+  }, [shape, held, into])
+  // On its wall a prism's own turn is not all of its pose, so there its way out is read off that.
+  const shown = preview ?? shape
+  const out = useMemo(() => (shown.attach ? new Vector3(0, 0, 1).transformDirection(pose) : standsAlong(shown)), [shown, pose])
   // The cuts follow the push as it is held (SPEC v10 Q18).
   useEffect(() => void (preview && setCutPreview([preview])), [preview])
   return (
     <>
-      {preview ? <ShapeGhost shape={preview} /> : null}
+      {preview ? <ShapeGhost shape={preview} invalid={!hasRoom(doc, preview)} /> : null}
       <PushArrow
         centre={centre}
         out={out}
+        rise={riseOf(shown)}
         value={pushValue(shape)}
-        onWall={onWall}
+        into={into}
+        bend={shape.bend}
         held={held}
         onDrag={setHeld}
         onEnd={(value) => {

@@ -3,11 +3,12 @@
 // part changes, so the placement is kept as JSON.
 import { BufferGeometry, Matrix4 } from 'three'
 import { unionGeometry } from '../../../core/csg'
-import { shapeLocalGeometry, type ShapeSolid } from '../geometry'
+import type { FreeShape } from '../../../core/types'
+import { shapeLocalGeometry, solidOf, type ShapeSolid } from '../geometry'
 
 /** The placed parts as JSON: each one's solid, and its world matrix elements. */
-export function placedParts(parts: readonly { shape: ShapeSolid; elements: readonly number[] }[]): string {
-  return JSON.stringify(parts.map(({ shape, elements }) => [JSON.stringify({ kind: shape.kind, mode: shape.mode, size: shape.size, outline: shape.outline }), elements]))
+export function placedParts(parts: readonly { shape: FreeShape; elements: readonly number[] }[]): string {
+  return JSON.stringify(parts.map(({ shape, elements }) => [JSON.stringify(solidOf(shape)), elements]))
 }
 
 /** The union of placed parts (see placedParts), or the reason it could not be made. */

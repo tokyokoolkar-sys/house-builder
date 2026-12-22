@@ -257,8 +257,10 @@ export function makeGlassOutput(host: GlassHost, layers: TextureLayers): TracedG
               light.addAssign(p.veilWeight.mul(sky(towards(p.veilDirection, direction), 1)).mul(envIntensity))
             })
             If(found.equal(PATH.sky), () => {
-              // a reflection sees the environment as today's glass reflects it; the view through, at full strength
-              const seenSky = select(reflected, sky(direction, roughness).mul(envIntensity), sky(direction, 0).mul(u.skyIntensity)).toVar()
+              // a reflection sees the environment as today's glass reflects it; the view through, the sky as it is drawn
+              // beside the pane: at full strength, less what the map's sky was multiplied by (v50)
+              const drawnSky = (towards: V3) => sky(towards, 0).mul(u.skyIntensity).div(u.skyTint)
+              const seenSky = select(reflected, sky(direction, roughness).mul(envIntensity), drawnSky(direction)).toVar()
               // The view through, dipping below the horizon, left the BVH's ground (the lot) but not the drawn one (the
               // far ground planes draw no shadow, so they are not in the BVH): take the screen where the ray's far
               // point is in the frame, else the horizon's sky, never the environment's lower half.
@@ -276,7 +278,7 @@ export function makeGlassOutput(host: GlassHost, layers: TextureLayers): TracedG
                 If(mode.notEqual(GLASS_MODE.traced).and(farInFrame), () => {
                   seenSky.assign(screen.rgb)
                 }).Else(() => {
-                  seenSky.assign(sky(normalize(vec3(direction.x, 1e-4, direction.z)), 0).mul(u.skyIntensity))
+                  seenSky.assign(drawnSky(normalize(vec3(direction.x, 1e-4, direction.z))))
                 })
               })
               light.addAssign(p.thru.mul(select(mode.equal(GLASS_MODE.colours), vec3(0, 0, 1), seenSky)))

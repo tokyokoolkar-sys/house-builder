@@ -3,6 +3,7 @@
 import { Vector3 } from 'three'
 import type { FreeShape, HouseDoc } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
+import { isFlat, isLaid, laidMiddle, placeAbout } from './flat'
 import { shapeLocalBounds, shapePlace, shapePose } from './geometry'
 
 /** The three angles of a shape's turn, each with its own ring. */
@@ -20,8 +21,16 @@ export interface ShapeRing {
   radius: number
 }
 
-/** A free shape turns all three ways. On a wall the yaw is the wall's, so a box keeps pitch and roll, and a prism none. */
+/**
+ * A free shape turns all three ways. On a wall the yaw is the wall's, so a box keeps pitch and roll, and a prism none.
+ * v50: one on a floor or a roof turns about what stands out of that only (on a slope that is its roll); a prism lying flat
+ * on neither pitches too (its roll turns it about its upright as well, so it has no ring). One that was let go of standing
+ * upright on a slope turns about its upright, which leaves it so.
+ */
 export function ringAxes(shape: FreeShape): TurnAxis[] {
+  if (shape.host) return [isFlat(shape) ? 'yaw' : 'roll']
+  if (shape.lean === 'upright') return ['yaw']
+  if (isFlat(shape)) return ['yaw', 'pitch']
   if (!shape.attach) return ['yaw', 'pitch', 'roll']
   return shape.kind === 'prism' ? [] : ['pitch', 'roll']
 }
@@ -54,9 +63,10 @@ export function wrapAngle(angle: number): number {
   return (wrapped <= -Math.PI ? wrapped + TURN : wrapped) + 0
 }
 
-/** The shape turned by `angle` radians about one of its axes. */
+/** The shape turned by `angle` radians about one of its axes. v50: one lying flat turns about its middle, where its ring is. */
 export function turnedShape(shape: FreeShape, axis: TurnAxis, angle: number): FreeShape {
-  return { ...shape, rotation: { ...shape.rotation, [axis]: wrapAngle(shape.rotation[axis] + angle) } }
+  const turned = { ...shape, rotation: { ...shape.rotation, [axis]: wrapAngle(shape.rotation[axis] + angle) } }
+  return axis !== 'pitch' && isLaid(shape) ? { ...turned, ...placeAbout(turned, laidMiddle(shape)) } : turned
 }
 
 /** Two unit vectors across the ring's axis, so that (u, v, normal) is right-handed: the ring is centre + r(cos t·u + sin t·v). */

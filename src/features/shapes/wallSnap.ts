@@ -10,6 +10,7 @@ import { useUI } from '../../core/ui'
 import { arcLength } from '../walls/arc'
 import type { WallHit } from '../walls/wallMath'
 import { followWall } from './attach'
+import { faceScale } from './bend'
 import { NEW_SHAPE_SIZE, newShape } from './shapeRules'
 
 /** a wall-snapped box reaches this far past each face of the wall, so the hole it opens keeps no skin */
@@ -86,7 +87,9 @@ export function wallPresetShape(doc: HouseDoc, hit: WallHit, id: Id, preset: Sha
     { x: -width / 2, z: height },
   ]
   const length = arcLength(wall)
-  const offset = length <= width ? length / 2 : Math.min(length - width / 2, Math.max(width / 2, snapTo(hit.along, shapeStep())))
+  // v50: its width is metres of the wall's face, its place metres of the wall's line.
+  const half = width / 2 / faceScale(wall, hit.side)
+  const offset = length <= 2 * half ? length / 2 : Math.min(length - half, Math.max(half, snapTo(hit.along, shapeStep())))
   return followWall(doc, {
     ...newShape(id, wall.levelId, 'prism', PRESET_MODES[preset], { x: 0, z: 0 }),
     lift: niche ? NICHE.sill : SHELF.height,

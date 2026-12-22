@@ -12,7 +12,7 @@ import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { WallsLayer } from '../walls/WallsLayer'
-import { CURVED, resetKnife, useKnife } from './knife/knifeStore'
+import { resetKnife, useKnife } from './knife/knifeStore'
 import { ShapesLayer } from './ShapesLayer'
 import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
 import { wallSnapBox } from './wallSnap'
@@ -185,13 +185,13 @@ describe('the knife', () => {
     expect(useUI.getState().tool).toBe('select')
   })
 
-  it('says so on a curved wall and places nothing', async () => {
+  it('draws on a curved wall too (SPEC v50 rule 16)', async () => {
     const curved = oneWall()
     curved.walls.w.bulge = 0.2
     await open(curved)
     await rig.click([0, 1, 0.275])
-    expect(useUI.getState().toasts.map((t) => t.message)).toEqual([CURVED])
-    expect(useKnife.getState().outline).toBeNull()
+    expect(useUI.getState().toasts).toEqual([])
+    expect(useKnife.getState().outline?.points).toHaveLength(1)
   })
 
   it('drops the outline when the house changes under it', async () => {

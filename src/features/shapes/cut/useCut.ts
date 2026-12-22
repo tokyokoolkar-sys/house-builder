@@ -34,6 +34,8 @@ export interface CutTargetOptions {
    * a ceiling takes only the cuts that pass right through the slab over it (SPEC v14 rule 17).
    */
   spans?: readonly [number, number]
+  /** v50: only the cuts that go on through the ceiling under a roof (SPEC v50 rule 13) */
+  throughCeiling?: boolean
   /**
    * A slab: the level floor its top is read as, and that top, world heights. A cutter standing on the floor does
    * not cut it and one ending at the floor cuts it through (slabCutters).
@@ -89,7 +91,7 @@ function carve(key: string, geometry: BufferGeometry, world: Matrix4, cutters: r
  * what it shows, even one that is itself being dragged.
  */
 export function useCutGeometry(targetKey: string | null, geometry: BufferGeometry, world: Matrix4, options: CutTargetOptions = {}): BufferGeometry {
-  const { faceGroup, hiddenGroup, uncut = geometry, spans, floor } = options
+  const { faceGroup, hiddenGroup, uncut = geometry, spans, throughCeiling = false, floor } = options
   // As text: callers make a new matrix every render.
   const live = { targetKey, geometry, place: JSON.stringify(world.elements) }
   // While degraded (SPEC v10 Q18) the cut goes on reading the solid as it last was, so a dragged one is not cut anew.
@@ -102,12 +104,13 @@ export function useCutGeometry(targetKey: string | null, geometry: BufferGeometr
   const [low, high] = spans ?? [null, null]
   const [level, top] = floor ? [floor.level, floor.top] : [null, null]
   const cutters = useMemo(() => {
+    if (throughCeiling) return touching.filter(({ shape }) => shape.through === 'ceiling')
     const spanning = low === null || high === null ? touching : touching.filter((cutter) => cutter.box.min.y <= low && cutter.box.max.y >= high)
     if (level === null || top === null) return spanning
     const kept = slabCutters(spanning, level, top)
     // The same list while nothing changed it, as the store's own.
     return kept.length === spanning.length && kept.every((cutter, i) => cutter === spanning[i]) ? spanning : kept
-  }, [touching, low, high, level, top])
+  }, [touching, low, high, throughCeiling, level, top])
   const ready = useCutState((s) => s.ready)
   const groups = cutters.map((cutter) => faceGroup?.(cutter) ?? 0).join(',')
   const wanted = cutters.length > 0

@@ -2335,7 +2335,58 @@ Right when: old saves load unlinked and every reference house draws as on main b
 
 Built in four phases on branch v49, each with its tests and a reviewer's pass (DECISIONS "v49 phase 1 as built" to "v49 phase 4 as built").
 
-- **Speed:** the 2 ms is not met: a settle takes 2.50-2.68 ms with v48's 20 followers and 2.74-2.85 ms with 15 room followers more (v48: 1.94-1.96), on v48's harness. The user decides (END-LIST 28).
+- **Speed:** the 2 ms is not met: a settle takes 2.50-2.68 ms with v48's 20 followers and 2.74-2.85 ms with 15 room followers more (v48: 1.94-1.96), on v48's harness. The user, 2026-12-21: fine, tolerable up to 33.3 ms (END-LIST 28).
 - **Rule 10:** the slope under the pointer is held by the slope's own plane at the pressed point; a gable's ball moves toward its eave as its ridge moves, a mansard's lower ball sideways as its break does (the user's eye).
 - **Rule 11:** a gable takes the face as that edge's overhang; every other style's faces, and every end piece, are cut back to it, plumb: nothing inside the taller walls as built (their joins and the corners they share included), however far they run, nothing between the face and the edge along it, and nothing past the face outside the drawn outline beside it. The roof over the low room beside a wall's end stays, however the wall ends. Under a gable's stopped eave the slab is cut square to its slope as every gable eave is, leaving an open wedge under 5 cm deep below it; off its rectangle a gable stops only as far as its frame allows, and an off-rectangle shed's or butterfly's end strip keeps a corner up to 4 cm past the face, inside the wall (END-LIST 27). Off the axes the cut is true to the clipper's 0.1 mm grid. `v15`'s shed starts at x = 8.075, where it ran to 7.625.
 - **Rule 9's fit check:** a linked floor over one room and Whole level over the rest, walls then drawn round them upstairs: no shared plane, gap, step, ledge or flicker (WebGPU).
+
+## v50: The knife on any surface, and the New look's light (the user's answers, 2026-12-23; DECISIONS "v50 round 1" and "v50 round 2")
+
+Built in five phases, in this order; if one has to slip to v51 it is the last (cone roofs). The user's yes to the plan: "Build it here".
+
+### Look A (phase 1), New only
+
+1. A white wall in full sun reads white, not blue; in shade it may lean cool. The cause is fixed, not only the numbers: picture A came from one daytime house.
+2. Soft darkening where surfaces meet (ambient occlusion), in WebGPU and WebGL.
+3. The film grain in New is light (about 0.08); Classic keeps 0.4. Classic draws exactly as before, in both renderers.
+4. Rooms indoors are no darker than on main, with Bounced light off as well as on.
+5. New becomes the starting look for a browser that has chosen none only after the user has seen look A on their own house and said yes: a separate last step.
+
+### The knife on flat faces (phase 2)
+
+6. The knife draws on the top of a drawn floor, a platform, a room's floor and a flat roof, as on a straight wall's face: points, or Rectangle or Circle, two clicks each. Rectangle lines up with the nearest edge of that floor.
+7. A cut or solid made on a drawn floor or a roof belongs to it: it moves, turns, mirrors, copies and is deleted with it, and keeps its spot on it. On a room's floor it keeps its spot on the level.
+8. Through on a floor goes through the slab and the ceiling under it. On the ground it goes down to the ground; a sunken floor is the tool for a pit.
+9. A rectangle's or circle's size can be typed on the card. No railing round a floor hole: the Void tool makes those.
+10. The walker meets a cut's outline as drawn, not its hull.
+
+### The knife on slopes (phase 3)
+
+11. The outline stays on one plane face of the roof, clear of ridges, creases and dormers. Rectangle lines up with the eave.
+12. A push in goes square to the slope, a push out stands upright; a switch on the card changes either.
+13. Through goes through the slope; a second stop goes on through a flat ceiling under that roof. The space between is not lined.
+14. An edit that leaves a cut no place on its roof or floor removes it, with a message; undo brings it back.
+15. A hole right through a roof has a Glass switch, on by default: a thin dark frame and a pane following the roof, with the windows' Glass card, clear double glass to start. The walker stands on it.
+
+### The knife on curved walls and cones (phases 4 and 5)
+
+16. On a curved wall the outline wraps along the arc, and is pushed towards the arc's centre or away from it.
+17. On a cone roof the outline wraps the same way, clear of the tip; its glass is curved.
+
+### Not in v50
+
+The knife on ceilings and on placed shapes; railings round knife holes; bloom, god rays, haze and light moods, END-LIST 27 and the 2D cutter (END-LIST 30), all for v51.
+
+Right when: rules 1 to 4 hold by day and at night, indoors and out, with Bounced light and photo textures, in WebGPU and WebGL; on the 40-room house New draws a frame under 33.3 ms and within twice Classic's render work (v21's budget); a floor hatch, a skylight, a chimney, a niche in a curved wall and a hole in a cone work on straight and turned houses over different slopes, thicknesses and curves, through save, load, undo, copy and move; the walker meets each hole as drawn; old saves load unchanged; the usual checks pass.
+
+### As built (2026-12-23)
+
+Built in five phases on branch v50, each with its tests and a reviewer's pass (DECISIONS "v50 phase 1 as built" to "v50 phase 5 as built"). Where it is narrower or wider than the rules:
+
+- **Rule 4:** holds by day. At night Walk's corners take about 3% of a lamp-lit room's light, and no light was raised to hide it.
+- **Rule 5:** open. New is not the starting look yet; the user has not seen look A on their own house.
+- **Rule 12:** on a cone everything runs plumb and the card has no "Goes in" choice: a cone roof is one solid down to a level underside, with no even thickness to go square through.
+- **Rule 13:** on a cone there is one stop. The hole ends level under the roof, and a flat ceiling there opens in the same push.
+- **Rule 14:** a hand that moves or turns a roof's cut to where the roof has no room is refused, with a message, and the cut stays; so a skylight is not dragged off its roof (Delete, or Detach first). An edit of the roof itself removes it, as the rule says. A roof made a cone wraps its cuts and keeps them.
+- **Rule 16:** an outline is measured on the wall's face, not its line. A face curved tighter than 0.1 m takes none, and neither push comes nearer the arc's centre than that.
+- **Rule 17:** the outline wraps as paper does, so lengths, areas and circles stay true; it stays 0.1 m clear of the tip and goes less than once round. Curved panes are not traced with traced glass on; they draw as a curved wall's windows do.

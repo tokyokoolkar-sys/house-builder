@@ -1,19 +1,24 @@
-// The knife (SPEC v10 Q15, Q16): the outline being drawn on one wall face, and what clicks and keys do to it. Not
-// stored and not in history; leaving the tool, the knife or the level drops it (ShapeTool).
+// The knife (SPEC v10 Q15, Q16; v50 rules 6-9): the outline being drawn on one face, and what clicks and keys do to it.
+// Not stored and not in history; leaving the tool, the knife or the level drops it (ShapeTool).
 import type { Ray } from 'three'
 import { create } from 'zustand'
 import { shapeStep } from '../../../core/snap'
+import { currentLevel, levelBase } from '../../../core/levels'
 import { lockedIn } from '../../../core/lockFlags'
 import { useHouse } from '../../../core/store'
-import type { Id, Vec2 } from '../../../core/types'
+import type { HouseDoc, Selection, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
-import { arcOf } from '../../walls/arc'
+import { faceScale } from '../bend'
 import type { WallHit } from '../../walls/wallMath'
-import { pushed } from '../push'
-import { faceHit, faceOf, snapOnFace, type FaceRef } from './face'
-import { canAdd, canClose, knifePrism, samePoint } from './outline'
+import { cutIntoOf, MEETS_NEXT, pushed, type CutInto } from '../push'
+import { useShapeTool } from '../shapeToolStore'
+import { faceHit, faceOf, flatHit, onWall, sameFace, snapOnFace, type Face, type FaceRef } from './face'
+import { canAdd, canClose, drawnFrom, knifePrism, samePoint } from './outline'
+import { outlineWithin } from './inside'
+import { hasRoom } from './seat'
 
-export const CURVED = 'Knife works on straight walls for now'
+/** what a click on the inside of a very tight curve is told */
+export const TOO_TIGHT = 'That curve is too tight to draw on'
 
 export interface KnifeOutline {
   face: FaceRef
@@ -21,6 +26,8 @@ export interface KnifeOutline {
   points: Vec2[]
   /** closed: the push arrow stands at its centre, and it takes no more points */
   closed: boolean
+  /** v50: a closed rectangle's or circle's first click, which taking a step back returns to */
+  first?: Vec2
 }
 
 /** The snapped point under the pointer, on the face it would go on. */
@@ -47,24 +54,46 @@ export interface KnifeSample {
 }
 
 /**
- * The point a pointer names: once an outline has its first point, wherever the ray meets that face's plane (on the
- * face or off it); before, the spot on the face of the straight wall it is over. Snapped to the point grid.
+ * The face under the pointer before an outline has begun: the wall it is over, or a floor or flat roof of the active
+ * level that the ray meets first (SPEC v50 rule 6).
  */
-export function knifePoint({ hit, ray }: KnifeSample, step = shapeStep()): KnifeCursor | null {
+function faceUnder({ hit, ray }: KnifeSample): FaceRef | null {
   const { doc } = useHouse.getState()
-  const outline = useKnife.getState().outline
-  if (outline) {
-    const face = faceOf(doc, outline.face)
-    const on = face && faceHit(face, ray)
-    return on ? { face: outline.face, at: snapOnFace(on, step) } : null
-  }
-  if (!hit) return null
-  const ref: FaceRef = { wallId: hit.wallId, side: hit.side }
-  return faceOf(doc, ref) ? { face: ref, at: snapOnFace({ x: hit.along, z: hit.y }, step) } : null
+  const level = currentLevel()
+  // Roofs are met only while they are drawn: not in the plan, nor with the walls cut away (RoofsLayer).
+  const { cameraMode, cutaway } = useUI.getState()
+  const flat = flatHit(doc, level.id, ray, cameraMode !== 'plan' && cutaway === 'up')
+  if (!hit) return flat?.ref ?? null
+  const { origin, direction } = ray
+  const wallAt = (hit.point.x - origin.x) * direction.x + (levelBase(doc, level.id) + hit.y - origin.y) * direction.y + (hit.point.z - origin.z) * direction.z
+  return flat && flat.distance < wallAt ? flat.ref : { wallId: hit.wallId, side: hit.side }
+}
+
+/**
+ * The point a pointer names: once an outline has its first point, wherever the ray meets that face's plane (on the
+ * face or off it); before, the spot on the face it is over. Snapped to the point grid.
+ */
+export function knifePoint(sample: KnifeSample, step = shapeStep()): KnifeCursor | null {
+  const begun = useKnife.getState().outline?.face
+  const ref = begun ?? faceUnder(sample)
+  const face = ref && faceOf(useHouse.getState().doc, ref)
+  // The wall says where on it the pointer is, its top and ends included, which its face's plane would miss.
+  const { doc } = useHouse.getState()
+  const on = face && (!begun && sample.hit && onWall(ref) ? { x: sample.hit.along * faceScale(doc.walls[ref.wallId], ref.side), z: sample.hit.y } : faceHit(face, sample.ray))
+  // On a cone a rectangle's sides are whole steps instead, square to the line up to its tip: a corner put on the grid first would be put twice.
+  const free = begun && face?.cone && useShapeTool.getState().draw === 'rectangle'
+  return on ? { face: ref, at: free ? on : snapOnFace(on, step) } : null
 }
 
 /** What a click at the cursor would do: add a point, close the outline, nothing at all (a repeat), or be refused. */
 export type KnifeStep = 'add' | 'close' | 'same' | 'refused'
+
+/** The rectangle or circle a second click at the cursor would make (SPEC v50 rule 6); null while there is none. */
+export function knifeDrawn({ at }: KnifeCursor): Vec2[] | null {
+  const { outline } = useKnife.getState()
+  const mode = useShapeTool.getState().draw
+  return outline && !outline.closed && mode !== 'points' ? drawnFrom(mode, outline.points[0], at, shapeStep(), outlineFace(outline) ?? undefined) : null
+}
 
 export function knifeStep(cursor: KnifeCursor): KnifeStep {
   const outline = useKnife.getState().outline
@@ -72,47 +101,60 @@ export function knifeStep(cursor: KnifeCursor): KnifeStep {
   const face = faceOf(useHouse.getState().doc, cursor.face)
   if (!face || outline?.closed) return 'refused'
   if (points.length > 0 && samePoint(cursor.at, points[points.length - 1])) return 'same'
-  if (points.length > 0 && samePoint(cursor.at, points[0])) return canClose(points) ? 'close' : 'refused'
+  if (points.length > 0 && useShapeTool.getState().draw !== 'points') {
+    const drawn = knifeDrawn(cursor)
+    return drawn && outlineWithin(face.rim, drawn) ? 'close' : 'refused'
+  }
+  if (points.length > 0 && samePoint(cursor.at, points[0])) return canClose(points, face) ? 'close' : 'refused'
   return canAdd(face, points, cursor.at) ? 'add' : 'refused'
 }
 
-/** Whether the knife leaves this wall alone: a locked wall takes no cut (SPEC v14 rule 14). */
-const lockedWall = (wallId: Id | undefined): boolean => wallId !== undefined && lockedIn(useHouse.getState().doc, { kind: 'wall', id: wallId })
+/** Whether the knife leaves this face alone: a locked wall, floor or roof takes no cut (SPEC v14 rule 14). */
+function lockedFace(ref: FaceRef | null | undefined): boolean {
+  if (!ref || (!onWall(ref) && ref.on === 'room')) return false
+  const on = (onWall(ref) ? { kind: 'wall', id: ref.wallId } : { kind: ref.on, id: ref.id }) as Selection
+  return lockedIn(useHouse.getState().doc, on)
+}
 
 export function knifeHover(sample: KnifeSample): void {
-  if (useKnife.getState().outline?.closed) return
-  const cursor = lockedWall(sample.hit?.wallId) ? null : knifePoint(sample)
-  const was = useKnife.getState().cursor
-  const same = cursor && was && samePoint(cursor.at, was.at) && cursor.face.wallId === was.face.wallId && cursor.face.side === was.face.side
+  const { outline, cursor: was } = useKnife.getState()
+  if (outline?.closed) return
+  const found = knifePoint(sample)
+  const cursor = lockedFace(found?.face) ? null : found
+  const same = cursor && was && samePoint(cursor.at, was.at) && sameFace(cursor.face, was.face)
   if (!same && (cursor || was)) useKnife.setState({ cursor })
 }
 
-function close(): void {
+function close(points?: Vec2[]): void {
   const outline = useKnife.getState().outline
-  if (outline) useKnife.setState({ outline: { ...outline, closed: true }, cursor: null })
+  if (outline) useKnife.setState({ outline: { ...outline, ...(points && { points, first: outline.points[0] }), closed: true }, cursor: null })
 }
 
-/** A click: a point added, the outline closed on its first point, or nothing for a refused spot. */
+/** A click: a point added, the outline closed (on its first point, or by a rectangle's or circle's second click), or nothing for a refused spot. */
 export function knifeClick(sample: KnifeSample): void {
   const { outline } = useKnife.getState()
   if (outline?.closed) return
-  // A click on a locked wall does nothing, and says so (SPEC v14 rule 14).
-  if (lockedWall(outline?.face.wallId ?? sample.hit?.wallId)) return useUI.getState().toast('Locked')
-  const wall = !outline && sample.hit ? useHouse.getState().doc.walls[sample.hit.wallId] : undefined
-  if (wall && arcOf(wall)) return useUI.getState().toast(CURVED)
+  const ref = outline?.face ?? faceUnder(sample)
+  if (!ref) return
+  // A click on a locked wall, floor or roof does nothing, and says so (SPEC v14 rule 14).
+  if (lockedFace(ref)) return useUI.getState().toast('Locked')
+  if (onWall(ref) && !faceOf(useHouse.getState().doc, ref)) return useUI.getState().toast(TOO_TIGHT)
   const cursor = knifePoint(sample)
   if (!cursor) return
   const step = knifeStep(cursor)
-  if (step === 'close') return close()
+  if (step === 'close') return close(knifeDrawn(cursor) ?? undefined)
   if (step !== 'add') return
   useKnife.setState({ outline: { face: cursor.face, points: [...(outline?.points ?? []), cursor.at], closed: false }, cursor })
 }
+
+/** The face the outline is on, as the house has it. */
+const outlineFace = (outline: KnifeOutline): Face | null => faceOf(useHouse.getState().doc, outline.face)
 
 /** Enter: closes an open outline that may close. True when there is an outline, so the key was the knife's. */
 export function knifeEnter(): boolean {
   const { outline } = useKnife.getState()
   if (!outline) return false
-  if (!outline.closed && canClose(outline.points)) close()
+  if (!outline.closed && canClose(outline.points, outlineFace(outline) ?? undefined)) close()
   return true
 }
 
@@ -120,8 +162,9 @@ export function knifeEnter(): boolean {
 export function knifeBackspace(): boolean {
   const { outline } = useKnife.getState()
   if (!outline) return false
-  const points = outline.points.slice(0, -1)
-  useKnife.setState({ outline: points.length > 0 ? { ...outline, points, closed: false } : null, push: null })
+  // A rectangle or a circle goes back to its first click whole: its corners were never clicked.
+  const points = outline.first ? [outline.first] : outline.points.slice(0, -1)
+  useKnife.setState({ outline: points.length > 0 ? { face: outline.face, points, closed: false } : null, push: null })
   return true
 }
 
@@ -138,10 +181,15 @@ export function knifeEscape(): boolean {
   return true
 }
 
+/** What a cut from this outline goes into: on a slope that depends on where on it the outline is (its second stop, push.ts). */
+export function outlineInto(doc: HouseDoc, face: Face, points: readonly Vec2[]): CutInto {
+  return face.up.y > 0 && face.up.y < 1 ? cutIntoOf(doc, knifePrism(doc, face, points, { mode: 'cut', depth: 1 }, 'knife-into')) : face.into
+}
+
 /**
- * The push arrow let go (SPEC v10 Q16): a value that makes a prism creates it, attached, in one "Knife" commit, and
+ * The push arrow let go (SPEC v10 Q16): a value that makes a prism creates it, on its wall, floor or roof, in one "Knife" commit, and
  * selects it. Let go near the face it places nothing and drops the outline; a drag given up (Escape, a lost
- * pointer, the house changed) keeps the outline for another push.
+ * pointer, the house changed), v50: or a cut that would come out under the next slope, keeps the outline for another push.
  */
 export function knifePush(value: number | null, released: boolean): void {
   const { outline } = useKnife.getState()
@@ -149,12 +197,13 @@ export function knifePush(value: number | null, released: boolean): void {
   if (!outline?.closed) return
   if (value === null && !released) return
   const { doc, commit } = useHouse.getState()
-  const face = faceOf(doc, outline.face)
-  const result = value === null || !face ? null : pushed(value, face.thickness)
-  resetKnife()
-  if (!result || !face) return
+  const face = outlineFace(outline)
+  const result = value === null || !face ? null : pushed(value, outlineInto(doc, face, outline.points), face.curve?.radius)
   const id = crypto.randomUUID()
-  const prism = knifePrism(doc, face, outline.points, result, id)
+  const prism = result && face && knifePrism(doc, face, outline.points, result, id)
+  if (prism && !hasRoom(doc, prism)) return useUI.getState().toast(MEETS_NEXT)
+  resetKnife()
+  if (!prism) return
   commit('Knife', (draft) => {
     draft.shapes[id] = prism
   })

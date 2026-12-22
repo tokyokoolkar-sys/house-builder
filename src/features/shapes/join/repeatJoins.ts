@@ -2,6 +2,7 @@
 // per copy step, each keyed by the copy's virtual id (repeat, step and join), so a copy never unions with the originals
 // or with another step. Pure; the copies' poses are the instanced ones (RepeatLayer: step, then the member's own pose).
 import { Matrix4 } from 'three'
+import { carrierOf } from '../../../core/carrier'
 import { virtualId } from '../../../core/virtual'
 import type { FreeShape, HouseDoc, Id, Repeat, Step3 } from '../../../core/types'
 import { copyCells, cellStep } from '../../repeat/caps'
@@ -30,7 +31,7 @@ export function repeatJoins(doc: HouseDoc, repeat: Repeat): RepeatJoin[] {
   for (const { kind, id } of repeat.members) {
     const shape = kind === 'shape' ? doc.shapes[id] : undefined
     const key = shape && keyOf(shape)
-    if (!shape || key === undefined || shape.mode !== 'solid' || shape.attach) continue
+    if (!shape || key === undefined || shape.mode !== 'solid' || carrierOf(shape)) continue
     byJoin.set(key, [...(byJoin.get(key) ?? []), shape])
   }
   const cells = copyCells(repeat)

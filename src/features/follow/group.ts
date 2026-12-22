@@ -41,6 +41,23 @@ export function followedSources(doc: HouseDoc, selected: readonly Selection[]): 
 /** The selection without the parts of followers: what a move, turn or mirror takes (rule 6). */
 export const unfollowed = (doc: HouseDoc, selected: readonly Selection[]): Selection[] => selected.filter((one) => !followerOfSelection(doc, one))
 
+/**
+ * v50: whether a part goes where the selection is moved without being in it: what it follows is (a room: its every wall),
+ * or is itself such a part.
+ */
+export function followsAlong(doc: HouseDoc, selected: readonly Selection[]): (part: { follower?: Id } | undefined) => boolean {
+  const picked = new Set(selected.map(({ kind, id }) => `${kind}:${id}`))
+  const follows = (part: { follower?: Id } | undefined): boolean => {
+    const follower = part?.follower === undefined ? undefined : doc.followers?.[part.follower]
+    if (!follower) return false
+    if (isRoomFollower(follower)) return follower.room.every((wall) => picked.has(`wall:${wall.id}`))
+    const kind = PAIRS[follower.pair].source as Exclude<SourceKind, 'room'>
+    if (picked.has(`${kind}:${follower.source}`)) return true
+    return kind !== 'wall' && follows((kind === 'floor' ? doc.floors : doc.roofs)[follower.source])
+  }
+  return follows
+}
+
 const SOURCE_WORD: Record<SourceKind, string> = { wall: 'wall', floor: 'floor', roof: 'roof', room: 'room' }
 
 /** Why the selection cannot move or turn: it is only followers' parts (rule 6); null when there is something else. */

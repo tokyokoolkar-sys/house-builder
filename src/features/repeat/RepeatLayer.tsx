@@ -3,8 +3,7 @@
 // repeat and the brush paints the member. And the selected repeat's pull arrow, which sets its count (rule 3).
 import type { ThreeEvent } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BufferAttribute, InstancedMesh, Matrix4, type BufferGeometry } from 'three'
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { InstancedMesh, Matrix4 } from 'three'
 import { extractGroup } from '../../core/group'
 import { clipCentre } from '../../core/groupActions'
 import { bottomOf, levelBase, useLevelPlace } from '../../core/levels'
@@ -19,8 +18,7 @@ import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { ColumnGeometry } from '../columns/ColumnMeshes'
 import { visibleHeight } from '../columns/columnRules'
 import { surfaceMaterial } from '../finishes/materials'
-import { shapeLocalGeometry, shapePose, type ShapeSolid } from '../shapes/geometry'
-import { metricUVs } from '../finishes/uv'
+import { shapeLocalGeometry, shapePose, solidOf, type ShapeSolid } from '../shapes/geometry'
 import { pointAt, tangentAt, arcLength } from '../walls/arc'
 import { wallMaterial } from '../walls/materials'
 import { editRepeat } from './actions'
@@ -28,13 +26,12 @@ import { cellStep, countLimit, stepLength } from './caps'
 import { instancedCopies } from './expand'
 import { isOpeningRepeat } from './members'
 import { JoinCopies } from '../shapes/join/JoinCopies'
+import { displayGeometry } from '../shapes/join/solidDraw'
 import { useUnionedCopies } from '../shapes/join/unionedCopies'
 import { recordsOf } from '../../core/collections'
 import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
-/** as ShapeMeshes: faces meeting at more than this show a hard edge */
-const CREASE_ANGLE = Math.PI / 6
 const matrix = new Matrix4()
 const moveBy = new Matrix4()
 
@@ -68,14 +65,6 @@ function placeCopies(instanced: InstancedMesh | null, own: Matrix4, steps: Step3
   instanced.computeBoundingBox()
 }
 
-/** The local solid as ShapeMeshes draws it: hard edges kept, a texture laid in metres. */
-function displayGeometry(solid: BufferGeometry): BufferGeometry {
-  const drawn = toCreasedNormals(solid, CREASE_ANGLE)
-  drawn.setAttribute('uv', new BufferAttribute(new Float32Array(drawn.getAttribute('position').count * 2), 2))
-  solid.dispose()
-  return metricUVs(drawn)
-}
-
 function ColumnCopies({ repeatId, steps, first, column }: CopiesProps & { column: Column }) {
   const mesh = useRef<InstancedMesh>(null)
   const cutaway = useUI((s) => s.cutaway)
@@ -105,9 +94,8 @@ function ColumnCopies({ repeatId, steps, first, column }: CopiesProps & { column
 function ShapeCopies({ repeatId, steps, first, shape, doc }: CopiesProps & { shape: FreeShape; doc: HouseDoc }) {
   const mesh = useRef<InstancedMesh>(null)
   const { place, raycast, onClick } = useCopyEvents(repeatId, shape.levelId)
-  const { kind, mode, size, outline } = shape
   // Everything the solid is built from: a move or a turn leaves it, so the solid is not built again for them.
-  const key = JSON.stringify({ kind, mode, size, outline })
+  const key = JSON.stringify(solidOf(shape))
   const geometry = useMemo(() => displayGeometry(shapeLocalGeometry(JSON.parse(key) as ShapeSolid)), [key])
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   // An attached shape follows its wall, and every shape its level's base: the pose is read from the whole doc.

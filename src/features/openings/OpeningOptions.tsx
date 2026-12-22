@@ -12,7 +12,8 @@ import { chainFitDepth } from './corner'
 import { arcOf, bendsWithWall } from '../walls'
 import { glassOfItem } from '../glass/glassModel'
 import { GlassControls } from '../glass/GlassControls'
-import { editOpening, editOpeningGlass, editOpeningGlazing, editPlacingSpec, placedOf, setOpeningDepth } from './edit'
+import { THIN } from '../glass/glassUnit'
+import { editOpening, editOpeningGlass, editOpeningGlazing, editOpeningUnit, editPlacingSpec, placedOf, setOpeningDepth } from './edit'
 import { holdGlass } from './heldGlass'
 import { standingProblem } from './stand'
 import { SpecControls } from './SpecControls'
@@ -93,7 +94,7 @@ export function SelectedOpeningOptions() {
         <GlassControls key={'glass:' + opening.id} glass={glassOfItem(opening)} onChange={(glass) => editOpeningGlass(opening.id, glass)} />
       ) : null}
       {/* v34 (SPEC v34 rule 8): the glass's thickness, on the opening's card only. */}
-      {opening.fill === 'glass' && fitDepth !== null && !bent ? <GlassUnitControls key={'unit:' + opening.id} opening={opening} frameDepth={fitDepth} /> : null}
+      {opening.fill === 'glass' && fitDepth !== null && !bent ? <GlassUnitControls key={'unit:' + opening.id} unit={opening.unit ?? THIN} frameDepth={fitDepth} onPick={(unit) => editOpeningUnit(opening.id, unit)} /> : null}
       {/* v25 (SPEC V9): low glass either slides or is fixed; the card shows which it is. */}
       {opening.fill === 'glass' && opening.sill <= STEP_UP ? (
         <OptionGroup label="Opens">

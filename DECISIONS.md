@@ -1219,3 +1219,106 @@ Found first: a room's id (its wall ids) changes on 4 of 8 edits tried (a partiti
 - **Found on the way, on main too**: where a hip's corners are not round numbers, a point exactly on a hip line can fall on neither face (roofSurfaceAt null; 33 of 239 points along a hip line with the outline moved 0.1 m), from pointInPolygon's rounding on an edge walked both ways; the mesh has no gap. A cut hip's new corners are not round numbers either, so it has the same (seen at exact points on its hip lines); its cut faces share their corners bit for bit.
 - **A flaky test, not v49's**: scene/gi/ddgiSystem.test ("a repaint in the same commit as a rebuild elsewhere resets the probes round both") failed once in a full run while the sweep ran in one file, then passed alone three times and in two full runs after; v49 does not touch it.
 - **Speed**: 2.50-2.68 ms with no room followers, 2.74-2.85 with 15 (were 2.45-2.54 and 2.73-2.87), within noise; the upper level's joins are worked out only for a roof with an edge to stop.
+
+## v50 round 1 (the user: "Yes to all", 2026-12-23)
+- Q1 Graphics in v50, in the New look: the light balance (white walls came out blue even in full sun), ambient occlusion (GTAO), the film grain from 0.4 to about 0.08. The user picked look A of three pictures. Tried in the page only, on `v17` by day, WebGPU: sun 4.2 (now 2.51), hemisphere 0.7 (1.35), environment 0.28 (0.6), Neutral tone mapping, GTAO radius 1 m, scale 1.5, denoised, its depth from a second pass without samples. Look B (AgX, exposure 1.35, sun 5, environment 0.3) was not picked. Not tried: speed, night, other hours, indoors, Walk, Bounced light, WebGL. This replaces v21's "the film grain stays in New"; Classic is left as it is.
+- Q2 Graphics in v51: bloom on lamps at night, god rays through skylights, light haze in the distance, one-click light moods (Noon, Golden hour, Overcast, Night). Skipped: baked lighting (the house keeps changing), path tracing (too heavy), DLSS and XeSS (no browser support).
+- Q3 Order: v50 = the knife and Q1. v51 = Q2, END-LIST 27 (a) to (c) and the plumb gable eave, and the 2D cutter (END-LIST 30). The knife does not wait for the cutter: its holes are carved by manifold-3d already; only the walker's reading of cuts (walk/cuts.ts) uses polygon-clipping.
+- Q4 The knife works on floor tops, platforms, flat roofs, roof slopes, curved walls and cone roofs. Not on ceilings (the orbit camera stops at 80 degrees, so an underside is never seen while editing; a cut through the floor above opens them), nor on placed shapes, for later.
+- Q5 On a curved wall the outline wraps along the arc and is pushed towards its centre, as curved windows and patterns follow the wall.
+- Q6 The outline is clicked point by point as today, or drawn as a Rectangle or a Circle, two clicks each.
+- Q7 A cut on a drawn floor or a roof moves, copies and is deleted with it; on an automatic room floor, which has no id of its own, it keeps its spot on the level. A hole right through a roof has a Glass switch, on by default. No railing round a floor hole: the Void tool makes those.
+- Found on the way: the walker reads a cut as its convex hull on the plan (walk/cuts.ts), so an L-shaped hole in a floor would be larger to walk on than it is drawn: to be fixed with the knife on floors.
+
+## v50 round 2 (the user: "Yes to all", 2026-12-23)
+- Q1 On a slope, a push in goes square to the slope, a push out stands upright (a chimney); a switch on the card changes either.
+- Q2 "Through" on a floor goes through the slab and the ceiling under it; on a roof through the slope, with a second stop through a flat ceiling under that roof. The space between the two gets no lining in v50.
+- Q3 A cut keeps its spot on its floor or roof and tilts with it; one that no longer fits after an edit is removed with a message, and undo brings it back, as a dormer is.
+- Q4 An outline stays on one slope, clear of dormers; a hole across a ridge is two cuts.
+- Q5 The skylight: a thin dark frame, the pane following the roof (curved on a cone), the windows' Glass card, clear double glass to start.
+- Q6 Rectangle lines up with the eave on a roof and with the nearest edge on a floor.
+- Q7 New becomes the starting look for a browser that has chosen none, once look A is in and the user has seen it on their own house. Classic stays a click away; Plan and Elevation stay Classic. This settles v21's "Classic is the default until the user has compared them".
+
+## v50 phase 1 as built: look A (2026-12-23)
+- Why New's white walls were blue (measured in linear light at 40 degrees of sun): the sky's light on a wall in full sun was more than three times the sun's, and strongly blue, with a second sky (the hemisphere fill) on top. The sky's light also grew six times from a low sun to a midsummer noon while the sun here hardly does, so picture A's own numbers, taken at one hour, went blue again at noon and too dark at a low sun and at night.
+- The fix is in the light map, not in its strength: `skyLight` (sky/sunLight.ts) multiplies the sky by a share that falls as the sun climbs, and takes a little blue out of a high sun's sky. Reflections and Bounced light read the same map, so they follow. Both renderers do it with one see-through sphere in the map's small scene, as neither sky's shader takes a strength; the lawn is divided by as much and stays as it was.
+- The sun is 4.2 at 40 degrees (Classic keeps 2.5) and New's daytime fill 0.7 outdoors; the night fill is v21's 0.405. A white wall in full sun now measures 1.32/1.17/1.03 where it was 1.34/1.55/1.80; at midsummer noon, when the sun only grazes it, 0.58/0.63/0.62 where it was 0.91/1.37/1.95.
+- In Walk a room is lit by little but the sky, so there it keeps its strength and loses its blue, and the fill stays 1.35. On the v21 house, Bounced light off: floor, ceiling and wall as bright as main or brighter at three hours. On: the picture's mean is 122 where main has 119, 137 for 133 at midsummer noon, 120 for 115 at 17h, 92 for 91 at 8h.
+- Corners: in WebGPU three's GTAO at half size from the depth already drawn, a 5 x 5 mean of our own and an edge-aware enlarge (occlusionGPU.ts); in WebGL n8ao, which @react-three/postprocessing already brings. Walk uses a shorter, lighter setting: picture A's took 7% of a lamp-lit room's light, this takes 3% (1% by day).
+- Grain is 0.08 in New and 0.4 in Classic. Lighter grain also shows what the heavy one hid: a door's casing, and the seams of a flat roof's finish on the ceiling under it. Both are on main too.
+- Cost at 2560 x 1440 on the 40-room house (RTX 3060, dev build): a whole frame 17 to 25 ms in Orbit (Classic 15 to 16) and 20 ms in Walk (Classic 11 to 14), inside 33.3 ms and twice Classic. The GPU's share alone is about four times Classic's (2.9 ms against 0.75), of which the corners are 2.
+- Measured again with the knife in (same day, same house and size; every frame driven by a script that waits for the GPU; median / 95th percentile, two runs each). WebGPU: Orbit New 20-22 / 22-26 ms (Classic 14-17 / 16-22), Walk New 21 / 23-24 (Classic 11 / 13-16). WebGL: Orbit New 14 / 20-21 (Classic 9 / 11-14), Walk New 11 / 12-13 (Classic 6 / 9). All inside 33.3 ms and twice Classic.
+- From the review (a separate agent, 2026-12-23), fixed: traced glass showed the sky as the map has it, at a quarter to a half of the sky drawn beside the pane, so it now divides by what the map was multiplied by (measured at a midsummer noon: within 5% of the sky beside it in Orbit, 11% in Walk, a pane's own loss included); Bounced light took Walk's map on its slow blend, and now catches up at once on the switch; the 5 x 5 mean read a texel and its neighbour as one on some rows, and now reads whole texels; n8ao's largest texture was not freed with its composer; and the tests now fail for each number and part the review could change unseen.
+- Kept, and why: Walk's corners still take about 3% of a lamp-lit room's light at night, so rule 4 holds by day only to the letter; no one light was raised to hide it. With the sun above 80 degrees (a tropical noon) a wall facing it reads 0.39/0.45/0.48: the sun only grazes it, so it is a shaded wall, which may lean cool. In Walk, out of doors at noon with Bounced light on, a shaded white wall is bright and cool (1.3/1.9/2.0), as on main, where it is bluer still.
+
+## v50 phase 2 as built: the knife on floors and flat roofs (2026-12-23, save v32)
+- A cut or solid on a floor is the knife's old prism lying on its back (pitch -90 degrees). It stores where it stands, as every shape does, and one optional field, `host`, naming the drawn floor or roof it belongs to; on a room's floor, which has no id of its own, there is none. How it was drawn is not stored: the card tells a rectangle or a circle from the outline itself.
+- One place keeps a hosted shape right (shapes/hosted.ts), run at the end of every commit and on loading, as linked railings and followers are: whatever wrote the step (a drag, a height, a follower, a group), the shape goes with its floor, stands at its height, and a cut that was right through stays right through. Groups carry it explicitly as well (core/group.ts): a rectangle mirrored onto itself has the very same points, so its shapes alone tell that it was mirrored.
+- Moved off its floor by hand, a shape stands on the highest floor under it there, or on a flat roof if that is nearer in height, or belongs to nothing. When its floor is reshaped from under it, a cut goes with a message and a solid stays where it stands, on its own: material does not vanish because a floor did.
+- Fit is asked only when the floor's own form or the shape changed, against the outline as drawn: a wall moved beside a floor removes no cut.
+- Through on the ground is a hole down to the ground from 2 cm in, though the floor there is a sheet 1 cm thick; a sunken floor takes no cut and says why. A flat roof has no ceiling of its own under it, so its slab is all there is to go through.
+- A cut starts 2 cm over the floor (1 cm on a wall), so a drawn floor laid later over a room's floor leaves no skin over the hole. A thing standing on the floor right over a cut can be notched by as much.
+- The pointer meets the tops by working them out, not by asking the drawn meshes: the nearest top the ray comes down on, compared with the wall it is over. A flat roof of the active level hides the floors under it from the knife, as it does from the eye; hide the roof to cut the floor.
+- The copies of a repeated floor show its solids, not its cuts, as a repeated wall's do (v12 rule 13). A copy of a floor put on another level keeps a hole right through, whatever the slab there.
+- A shape on a floor turns about its upright only, about its own middle; takes no part in a join; is hidden and locked with its floor; and its card shows On floor or On roof with Detach in place of Lift.
+- The walker (rule 10) meets a flat cut by its own outline and a cut in a wall as upright strips of it, stepped where the outline slopes so that no strip is more than 5 cm off it, always on the side of the wall that is there. A solid pushed up out of a floor stops one by its own outline too.
+- A circle has 64 points: at 32 a hatch overhead showed its corners.
+- core/placement.ts was split out of core/group.ts: the store must not import the whole of group, which reaches the drawn walls, which read the store as they load.
+
+### Phase 2 review (2026-12-23)
+A separate reviewer reproduced five defects; each now has a test (shapes/hosted.test, hostedFollow.test).
+- A room mirrored by its walls lost or misplaced the cut in its following floor or roof: a follower keeps the order of its points, so nothing in them says it was mirrored. A move, turn or mirror now takes the shapes on such floors and roofs along itself (follow/group `followsAlong`), without selecting them or turning about them.
+- "Right through" is stored on the cut (`through: 'slab'`) while it belongs to a floor or roof, instead of being read off its depth. A copy was made 2 m deep to stay through, and kept that when it landed on nothing; it now keeps its own depth there.
+- A cut also goes when a curve or an overhang is taken from under it, though no point of the floor or roof moved.
+- A following floor split in two by a wall keeps the cut in the half it stands on.
+- Shapes on a floor, moved as a group without it, are held to the lot as any others are.
+- Also changed: no outline runs over a room that lies inside the room it is drawn in; the knife meets no roof while roofs are not drawn (plan, walls cut away); a wall cut leaning a hair off upright is walked as a few strips, none under 2 cm wide, not a hundred.
+- blendPull.test failed now and then on a busy machine: it tripped the app's own latch for drags too slow to round live. The test lifts that limit.
+
+## v50 phase 3 as built: the knife on slopes, and skylights (2026-12-23)
+- A shape on a slope is the same prism, tilted: its pitch is the slope's angle more than a floor's, its yaw the eave's, and its roll how it was turned on the slope. Which plane it is on is not stored; it is the one under the shape's middle, so a roof may change its planes (a hip made a gable) and the shape finds its own.
+- `lean` ('square' or 'upright') is stored only where the card changed it. An upright solid is measured from its highest corner and ends level, as a chimney is built. A square cut is refused where it would come out under the next slope.
+- The second stop (rule 13) is offered only where the whole outline, followed the way the cut goes, lands in one room's flat ceiling. `through` is then 'ceiling'. A square shaft lands towards the ridge from where it went in; it ends level at the ceiling.
+- A roof's cut moved or turned to where its roof has no room stays where it was, with a message. It never goes to a floor under the roof: that would open a hole a storey further down, out of sight. A copy with no roof under it is not made, with the same message. So a skylight cannot be dragged off its roof: delete it, or Detach it first.
+- A shape dragged over a ridge keeps the way it lies to the eave (a skylight stays square to the roof); a copy put down keeps the way it lies on the plan.
+- The frame is 4 cm wide and stands 1.5 cm out of the roof; a hole too narrow for one has its pane alone. The glass settings stay with the shape when it leaves the roof, unused. A hidden pane holds nobody up. The copies of a repeated roof have neither holes nor glass, as a repeated wall's have no cuts.
+- A long cut cuts everything it touches, as cuts always have: a shaft through a roof also cuts a beam or a solid standing in it.
+- Seen and left: glass blocks in Walk have dark tiles in WebGL, on main as well.
+
+### Phase 3 review (2026-12-23)
+A separate reviewer's findings, each now with a test (knife/slopes.test, skylight.test, walk/knifeCuts.test).
+- A cut dragged over its ridge or eave vanished or fell to the floor below; now it stays (above).
+- A ceiling with a room inside the room was cut across the inner room's walls: the inner rooms are now taken out of it.
+- The polygon library failed on some outlines and left a hole without a frame: it is asked again with the outline turned a little, and the frame's area is checked. 1,200 outlines drawn at random are tested.
+- Not a fault: a joined pair dragged over a ridge. A shape on a roof takes no part in a join.
+
+## v50 phase 4 as built: the knife on curved walls (2026-12-23)
+- One number is stored, `bend`: the radius of the wall's face, over 0 where it bows out at you and under 0 where it is hollow. It is written from the wall at every change of its curve or thickness, and kept when the shape is let go of.
+- An outline is measured on the face, not on the wall's line: 1 m drawn on the outside of a bow is 1 m of brick. Offsets along the wall stay metres of its line, as openings have them.
+- The solid is cut into upright strips, none more than 3 degrees or 0.2 mm off the arc, as finely as the wall itself is drawn. The texture of a shelf, and of the inside of a niche, runs round the curve in one piece.
+- Neither push goes nearer the arc's centre than 0.1 m, typed or by the arrow. A face curved tighter than that takes no outline, and says so.
+- An old house's flat niche on a curved wall loads as it was, and is wrapped by the first edit of it or of its wall.
+
+### Phase 4 review (2026-12-23)
+A separate reviewer's eight findings, all fixed, each with a test (knife/curved.test, knife/slopes.test).
+- A roof's cut pasted where there is no roof was dropped without a word and stayed selected. A let-go shaft made solid changed length on loading. A solid with a cut through it kept its old form when only its lean or curve changed: the key of its cut now holds everything the solid is made from. The copies of a wrapped solid had another texture.
+- Smaller: the Niche and Shelf presets hung past the end of a hollow face; a typed depth passed the arrow's stop; a wall bent exactly onto another left its shape flat; an old flat niche stayed flat when pushed.
+
+## v50 phase 5 as built: the knife on cone roofs (2026-12-23)
+- The outline wraps as a sheet of paper does. A cone unrolls flat without stretching, so lengths, areas and circles stay as they were drawn, and a typed width is metres of roof. The other way considered, an outline measured in degrees round and metres up, would have made every rectangle narrower towards the tip.
+- A rectangle is square to the line from its own middle up to the tip, so it looks level wherever it is put. Its sides are whole grid steps and its far corner is as near the pointer as those allow.
+- Everything on a cone runs plumb, and the card has no "Goes in" choice. A cone roof is one solid down to a level underside, with no even thickness to go square through: a hole square to a steep cone would come out past the middle.
+- A cut goes right through as soon as its low side would come out, and then ends level under the roof. With a flat ceiling there, which lies right against the underside, the same push opens both.
+- One number is stored, `tip`: how far up the slope the cone's tip is from the outline's middle. With the shape's own turn it gives the whole wrap, so a shape let go of stands exactly as it stood.
+- No part of an outline comes within 0.1 m of the tip, nor does its middle: there is no way up from the tip itself. One goes less than once round. Dragged over the tip, a shape waits on the near side until it has room on the far one.
+- A roof made a cone wraps what is on it, where it used to drop its cuts; made a gable again, it lays them flat.
+- The frame and panes are curved and smooth, their sides plumb. Curved panes are never traced (the traced glass knows flat panes only); they are drawn as a window's in a curved wall are.
+- A shape put where it already is keeps its numbers to the last digit: on a cone, rounding moved it a millionth of a millimetre at each load.
+
+### Phase 5 review (2026-12-23)
+A separate reviewer's four findings, all fixed, each with a test (knife/drawnCuts.test, knife/cones.test, skylight.test).
+- A few outlines froze the tab: the polygon library gave back a frame's inner edge with a side of it on the hole's own edge, with enough area left to pass the check, and the strips then never ended. No corner of the inner edge may now be nearer the outline than the frame is wide, or the library is asked again; and strips end whatever they are given.
+- One cone cut in fifty was refused ("This cut couldn't be made"): where two corners came nearly in line with the tip, two points of the solid lay closer than csg.ts tells corners apart, and a face between them collapsed. Such points are now made one before the solid is built (strips `welded`), measured where the solid is narrowest. Curved walls had the same fault, worst for a niche pushed deep towards the arc's centre.
+- 3,000 outlines drawn at random on cones and curved walls, each cut by the real cutter as a hole and as a solid, are now a test, which also holds every solid to the outline it was drawn from: at worst 0.18 mm off on a cone (the pieces it is drawn in) and 0.003 mm on a curved wall, the same with the points made one as without.
+- A loose slab exactly as high as a cone's tip counted as lying on the cone.
+- Near the eave a cone is thinner than a frame: the frame now goes no deeper than the cone, but for the last centimetre that holds its panes.

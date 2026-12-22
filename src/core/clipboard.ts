@@ -11,7 +11,7 @@ import { parseDoc } from './save'
 import { useHouse } from './store'
 import { holdGlass } from '../features/openings/heldGlass'
 import { THIN } from '../features/glass/glassUnit'
-import type { HouseDoc, Id, Opening, OpeningSpec, Selection, Wall } from './types'
+import type { HouseDoc, Id, Opening, OpeningSpec, Selection, ShapeHost, ShapeThrough, Wall } from './types'
 import { useUI } from './ui'
 import { recordsOf } from './collections'
 
@@ -120,6 +120,8 @@ function readOpening(value: unknown): LoneOpening | null {
   return sizeProblem(opening, Number.MAX_VALUE) === null && height < MAX_PASTED_HEIGHT ? opening : null
 }
 
+const THROUGHS: readonly ShapeThrough[] = ['slab', 'ceiling']
+
 function readClip(value: unknown): Clip | null {
   if (!isObject(value) || !isObject(value.wallTops) || !Array.isArray(value.levels)) return null
   const lists = {} as Record<(typeof KINDS)[number], Fields[]>
@@ -156,6 +158,8 @@ function readClip(value: unknown): Clip | null {
       Object.fromEntries((kind === 'shapes' ? [...lists.shapes, ...lists.attached] : lists[kind]).map((one) => [one.id, one])),
     ]),
   )
+  // v50: read as a save, a shape copied without its floor or roof would let go of it; where it is put down decides that.
+  const hosts = new Map(lists.shapes.map((one) => [one.id as Id, { on: one.host as ShapeHost | undefined, through: THROUGHS.find((way) => way === one.through) }]))
   const doc = checked({
     ...emptyDoc(),
     ...keyed,
@@ -167,6 +171,12 @@ function readClip(value: unknown): Clip | null {
     customColors: value.customColors,
   })
   if (!doc) return null
+  for (const shape of Object.values(doc.shapes)) {
+    const host = hosts.get(shape.id)
+    if (!host?.on || shape.host || shape.kind !== 'prism' || shape.attach) continue
+    shape.host = { kind: host.on.kind, id: host.on.id }
+    if (host.through && shape.mode === 'cut') shape.through = host.through
+  }
 
   const clip: Clip = {
     levels: doc.levels.filter((level) => levelIds.has(level.id)),
@@ -198,6 +208,8 @@ function readClip(value: unknown): Clip | null {
   if (followers.length) clip.followers = followers
   const picked = Array.isArray(value.attachedSelected) ? value.attachedSelected.filter((id): id is Id => typeof id === 'string' && attachedIds.has(id)) : []
   if (picked.length) clip.attachedSelected = picked
+  const hosted = Array.isArray(value.hosted) ? value.hosted.filter((id): id is Id => typeof id === 'string' && hosts.has(id)) : []
+  if (hosted.length) clip.hosted = hosted
   return clip
 }
 

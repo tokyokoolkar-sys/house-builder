@@ -1,11 +1,12 @@
 // The dev hook (window.__ddgi) takes only usable numbers: a NaN, an infinity, zero or a negative is ignored (a sky
 // intensity of 0 is allowed).
-import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Vector3, type BufferGeometry } from 'three'
+import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, Vector3, type BufferGeometry } from 'three'
 import { validateBounds, type MeshBVH } from 'three-mesh-bvh'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from '../../features/glass/glassMaterial'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
+import { noteSky } from '../sky/sunLight'
 // @ts-expect-error three ships no types for RenderObject; the test calls its own key function, unchanged.
 import RenderObject from 'three/src/renderers/common/RenderObject.js'
 import { PROBE_MARK } from './ddgiEnvironment'
@@ -54,6 +55,30 @@ describe('the sun blend', () => {
     s.clock += 1
     system.frame()
     expect(system.resets).toBe(resets + 2)
+    system.dispose()
+  })
+})
+
+describe("the sky's light (SPEC v50 rule 1)", () => {
+  it("catches up at once when Walk's map comes or goes, not when the sun gives a new one, and passes its tint on", () => {
+    const scene = new Scene()
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
+    const s = system as unknown as { clock: number; fastStart: number; uniforms: { skyTint: { value: Vector3 } } }
+    system.setEnabled(true)
+    const show = (walking: boolean, light: Color) => {
+      scene.environment = new Texture()
+      noteSky(scene.environment, { walking, light })
+      s.clock += 5
+      system.frame()
+      return s.fastStart === s.clock
+    }
+    show(false, new Color(0.5, 0.5, 0.4))
+    expect(show(false, new Color(0.6, 0.6, 0.5))).toBe(false)
+    expect(s.uniforms.skyTint.value.x).toBeCloseTo(0.6, 9)
+    expect(show(true, new Color(1.2, 1, 0.7))).toBe(true)
+    expect(s.uniforms.skyTint.value.toArray()).toEqual([1.2, 1, 0.7])
+    expect(show(true, new Color(1.2, 1, 0.7))).toBe(false)
+    expect(show(false, new Color(0.6, 0.6, 0.5))).toBe(true)
     system.dispose()
   })
 })

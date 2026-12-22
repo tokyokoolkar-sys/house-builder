@@ -3,6 +3,9 @@
 import { pointInPolygon } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 
+/** the side of the squares a pitched roof is read in, metres (meets.ts) */
+export const ROOF_CELL = 0.25
+
 /** An outline with the holes cut out of it, and the box round it (for a quick no). */
 export interface Area {
   outline: Vec2[]

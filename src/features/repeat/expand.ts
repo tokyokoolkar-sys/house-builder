@@ -2,7 +2,7 @@
 // roofs, stairs and voids join the house as shown under virtual ids; column and solid shape copies are drawn
 // instanced (RepeatCopies), so they are worked out here but left out of the view.
 import { arcLength } from '../walls/arc'
-import { cellStep, copyCells, HOUSE_COPY_MAX, stepLength } from './caps'
+import { carriedSolids, cellStep, copyCells, HOUSE_COPY_MAX, stepLength } from './caps'
 import type { Column, FreeShape, Furniture, HouseDoc, Id, Opening, Railing, Repeat, Step3, Vec2, Wall } from '../../core/types'
 import { virtualId } from '../../core/virtual'
 import { PLATFORM_HEIGHT_MAX } from '../../core/constants'
@@ -211,21 +211,20 @@ export interface InstancedCopies {
   columns: Column[]
   /** v13: each column's own copies, the ones that cannot go up left out (SPEC rule 14); one per column, in its order */
   columnCopies: { steps: Step3[]; cells: [number, number][] }[]
-  /** solid shapes: members, and those attached to member walls */
+  /** solid shapes: members, and those the members carry */
   shapes: FreeShape[]
 }
 
 export function instancedCopies(doc: HouseDoc, repeat: Repeat): InstancedCopies {
   const columns: Column[] = []
   const shapes: FreeShape[] = []
-  const walls = new Set<Id>()
-  for (const { kind, id } of repeat.members) {
+  for (const member of repeat.members) {
+    const { kind, id } = member
     if (kind === 'column' && doc.columns[id]) columns.push(doc.columns[id])
     // A cut is not repeated (SPEC v12 rule 13); Repeat refuses one, but a file may hold it.
     if (kind === 'shape' && doc.shapes[id]?.mode === 'solid') shapes.push(doc.shapes[id])
-    if (kind === 'wall') walls.add(id)
   }
-  if (walls.size) for (const s of Object.values(doc.shapes)) if (s.attach && walls.has(s.attach.wallId) && s.mode === 'solid') shapes.push(s)
+  shapes.push(...repeat.members.flatMap((member) => carriedSolids(doc, member)))
   const cells = columns.length || shapes.length ? copyCells(repeat) : []
   const steps = cells.map(([i, j]) => cellStep(repeat, i, j))
   const columnCopies = columns.map((column) => {

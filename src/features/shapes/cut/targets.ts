@@ -5,6 +5,7 @@ import { Box3, BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three'
 import type { FreeShape, Side, Vec2, Wall } from '../../../core/types'
 import { closestAlong, leftNormalAt, pointAt } from '../../walls/arc'
 import type { Prism } from '../../walls/footprint'
+import { solidOf } from '../geometry'
 import { cuttersTouching, type Cutter } from './cutters'
 import { slabTriangles } from '../../floors/slab'
 import { joinGeometries, outlineSolid } from './solids'
@@ -153,4 +154,4 @@ export function useCutPieces(whole: BufferGeometry, pieces: readonly (CutPiece |
 
 /** What a shape's drawn solid is made from, for the cut cache; null for a cut, which nothing cuts (SPEC v10 Q17). */
 export const shapeCutKey = (shape: FreeShape): string | null =>
-  shape.mode === 'solid' ? `shape:${shape.id}:${JSON.stringify([shape.kind, shape.size, shape.outline ?? null])}` : null
+  shape.mode === 'solid' ? `shape:${shape.id}:${JSON.stringify(solidOf(shape))}` : null

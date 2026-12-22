@@ -1,6 +1,6 @@
 // The New look's environment light (SPEC v21 21c, C5): the sky above a ground of grass, through PMREM into
 // scene.environment. One generator and one small scene, kept and re-rendered as the sun moves.
-import { CircleGeometry, Color, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, type Texture, type Vector3, type WebGLRenderer } from 'three'
+import { BackSide, CircleGeometry, Color, Mesh, MeshBasicMaterial, MultiplyBlending, PMREMGenerator, Scene, SphereGeometry, type Texture, type Vector3, type WebGLRenderer } from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { GRASS } from '../Lights'
 
@@ -14,9 +14,46 @@ export interface EnvironmentMap {
 }
 
 export interface EnvironmentBuilder {
-  /** A fresh map for this sun; the caller disposes the one it replaces. `daylight` (0..1) dims the ground. */
-  build: (toSun: Vector3, daylight: number) => EnvironmentMap
+  /**
+   * A fresh map for this sun; the caller disposes the one it replaces. `daylight` (0..1) dims the ground; `sky` (v50,
+   * sunLight's skyLight) is what the sky is multiplied by.
+   */
+  build: (toSun: Vector3, daylight: number, sky: Color) => EnvironmentMap
   dispose: () => void
+}
+
+/** What stands under the map's sky and in front of it, the same for both renderers. */
+export interface EnvironmentGround {
+  meshes: Mesh[]
+  set: (daylight: number, sky: Color) => void
+  dispose: () => void
+}
+
+/**
+ * The lawn, and v50's veil: a sphere round the camera that multiplies what is behind it by `sky`. The two skies' own
+ * shaders take no strength, and a veil changes both alike. The lawn is divided by as much, so it stays as it is.
+ */
+export function createGround(): EnvironmentGround {
+  const grass = new Color(GRASS)
+  const lawn = new MeshBasicMaterial({ color: grass })
+  // A wide disc a metre below the cube camera: everything under the horizon reads as lawn.
+  const ground = new Mesh(new CircleGeometry(40, 32).rotateX(-Math.PI / 2), lawn)
+  ground.position.y = -1
+  const tint = new MeshBasicMaterial({ blending: MultiplyBlending, premultipliedAlpha: true, transparent: true, side: BackSide, depthTest: false, depthWrite: false })
+  const veil = new Mesh(new SphereGeometry(5, 16, 8), tint)
+  return {
+    meshes: [ground, veil],
+    set: (daylight, sky) => {
+      const lit = NIGHT_GROUND + (1 - NIGHT_GROUND) * daylight
+      lawn.color.setRGB((grass.r * lit) / sky.r, (grass.g * lit) / sky.g, (grass.b * lit) / sky.b)
+      tint.color.copy(sky)
+    },
+    dispose: () => {
+      for (const mesh of [ground, veil]) mesh.geometry.dispose()
+      lawn.dispose()
+      tint.dispose()
+    },
+  }
 }
 
 export function createEnvironmentBuilder(gl: WebGLRenderer): EnvironmentBuilder {
@@ -26,24 +63,19 @@ export function createEnvironmentBuilder(gl: WebGLRenderer): EnvironmentBuilder 
   sky.scale.setScalar(10)
   // The disc is a point far brighter than the rest: in a blurred map it only speckles (three's own advice for Sky).
   sky.material.uniforms.showSunDisc.value = 0
-  const grass = new Color(GRASS)
-  const groundMaterial = new MeshBasicMaterial({ color: grass })
-  // A wide disc a metre below the cube camera: everything under the horizon reads as lawn.
-  const ground = new Mesh(new CircleGeometry(40, 32).rotateX(-Math.PI / 2), groundMaterial)
-  ground.position.y = -1
-  scene.add(sky, ground)
+  const ground = createGround()
+  scene.add(sky, ...ground.meshes)
   return {
-    build: (toSun, daylight) => {
+    build: (toSun, daylight, light) => {
       sky.material.uniforms.sunPosition.value.copy(toSun)
-      groundMaterial.color.copy(grass).multiplyScalar(NIGHT_GROUND + (1 - NIGHT_GROUND) * daylight)
+      ground.set(daylight, light)
       return pmrem.fromScene(scene, 0, 0.1, 100)
     },
     dispose: () => {
       pmrem.dispose()
       sky.geometry.dispose()
       sky.material.dispose()
-      ground.geometry.dispose()
-      groundMaterial.dispose()
+      ground.dispose()
     },
   }
 }

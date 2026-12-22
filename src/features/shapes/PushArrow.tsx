@@ -4,17 +4,21 @@ import { useEffect, useRef } from 'react'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import type { Point3 } from '../../scene/arrowMath'
 import { setCutDragging } from './cut/cutStore'
-import { pushed, pushLabel, pushRule, type OnWall } from './push'
+import { pushed, pushLabel, pushRule, type CutInto } from './push'
 
 export interface PushArrowProps {
   /** the outline's centre, on its face, in world metres */
   centre: Point3
-  /** unit, out of the face */
+  /** unit, the way the prism stands out of the face */
   out: Point3
+  /** v50: how much further out than its value the prism's end is over the centre (an upright solid's on a slope) */
+  rise?: number
   /** the value the prism stands at now: 0 for an outline not pushed yet, else its signed depth (push.ts) */
   value: number
-  /** false for a prism on no wall, which a cut cannot go through */
-  onWall: OnWall
+  /** what a cut goes into behind the face (push.ts) */
+  into: CutInto
+  /** v50: the curved face's radius, which it stops short of (push.ts) */
+  bend?: number
   /** every new value while held */
   onDrag: (value: number) => void
   /**
@@ -29,7 +33,7 @@ export interface PushArrowProps {
   held: number | null
 }
 
-export function PushArrow({ centre, out, value, onWall, onDrag, onEnd, label, held }: PushArrowProps) {
+export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, onEnd, label, held }: PushArrowProps) {
   const dragging = useRef(false)
   const releasing = useRef(false)
   // A let-go button is told apart from a drag given up, which ends the arrow's drag with the same null. Heard in the
@@ -55,7 +59,7 @@ export function PushArrow({ centre, out, value, onWall, onDrag, onEnd, label, he
   )
 
   // On a solid's end, out of the face; a cut's arrow stays on the face.
-  const reach = Math.max(0, held ?? value)
+  const reach = (held ?? value) > 0 ? (held ?? value) + rise : 0
   return (
     <ArrowHandle
       name="push"
@@ -63,8 +67,8 @@ export function PushArrow({ centre, out, value, onWall, onDrag, onEnd, label, he
       direction={out}
       gapPx={HANDLE_GAP_PX}
       value={value}
-      rule={pushRule(onWall)}
-      format={(next) => pushLabel(pushed(next, onWall))}
+      rule={pushRule(into, bend)}
+      format={(next) => pushLabel(pushed(next, into, bend))}
       onDrag={(next) => {
         if (!dragging.current) setCutDragging(true)
         dragging.current = true

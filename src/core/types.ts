@@ -720,6 +720,15 @@ export interface ShapeAttach {
   offset: number
   side: Side
 }
+/** v50 (save v32): the drawn floor or roof the knife made a prism on (SPEC v50 rule 7) */
+export interface ShapeHost {
+  kind: 'floor' | 'roof'
+  id: Id
+}
+/** v50: what a cut goes right through: the floor or roof it is in, or that and the flat ceiling under a roof's slope (rule 13) */
+export type ShapeThrough = 'slab' | 'ceiling'
+/** v50: how a prism stands on a roof's slope: square to it, or upright (SPEC v50 rule 12) */
+export type ShapeLean = 'square' | 'upright'
 export interface FreeShape {
   id: Id
   levelId: Id
@@ -739,6 +748,29 @@ export interface FreeShape {
   outline?: Vec2[]
   /** set while attached to a wall; `at` and `rotation.yaw` then follow the wall (see shapePose) */
   attach?: ShapeAttach
+  /**
+   * v50: set while it belongs to a drawn floor or a roof: every commit keeps its place on that (shapes/hosted). Never
+   * together with `attach`; absent on a room's floor, where it keeps its spot on the level.
+   */
+  host?: ShapeHost
+  /** v50: a cut that goes right through its `host`, however thick that becomes; absent = as deep as its size says */
+  through?: ShapeThrough
+  /** v50: how it stands on a slope, where that was changed on its card; absent = as it does there of itself (shapes/flat usualLean) */
+  lean?: ShapeLean
+  /**
+   * v50: a prism only: the radius of the curved wall's face it is wrapped on, metres, over 0 where that bows out and under
+   * 0 where it is hollow (shapes/bend). Written from its wall as `at` is, and kept when it is let go of; absent = flat
+   */
+  bend?: number
+  /**
+   * v50: a prism only: how far up the slope from its middle the tip of the cone roof is that it is wrapped round, metres
+   * (shapes/cone). Written from its roof as `at` is, and kept when it is let go of; such a prism always stands upright
+   */
+  tip?: number
+  /** v50: a hole through a roof left without glass (SPEC v50 rule 15); absent = glazed. `glass` and `unit` are its glass and that's thickness, absent = clear and double */
+  open?: true
+  glass?: Glass
+  unit?: GlassUnit
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -811,7 +843,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 31 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room
+  version: 32 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

@@ -1,4 +1,5 @@
 // Who belongs to which repeat (SPEC v12 rules 2–4). Pure; no import of the save, which the store would then load in a ring.
+import { carrierOf } from '../../core/carrier'
 import type { HouseDoc, Id, Repeat, RepeatMember, Selection } from '../../core/types'
 import { virtualOf } from '../../core/virtual'
 import { expandJoins } from '../shapes/join/joins'
@@ -6,27 +7,28 @@ import { recordsOf } from '../../core/collections'
 
 const lookups = new WeakMap<HouseDoc, Map<string, Id>>()
 
-/** "kind:id" → the repeat holding it: its members, and the openings and attached shapes its walls carry. */
+/** "kind:id" → the repeat holding it: its members, the openings and attached shapes its walls carry, v50: and the shapes on its floors and roofs. */
 function lookup(doc: HouseDoc): Map<string, Id> {
   let found = lookups.get(doc)
   if (found) return found
   found = new Map()
-  const walls = new Map<Id, Id>()
-  for (const repeat of Object.values(doc.repeats)) {
-    for (const { kind, id } of repeat.members) {
-      found.set(`${kind}:${id}`, repeat.id)
-      if (kind === 'wall') walls.set(id, repeat.id)
+  for (const repeat of Object.values(doc.repeats)) for (const { kind, id } of repeat.members) found.set(`${kind}:${id}`, repeat.id)
+  if (found.size) {
+    for (const o of Object.values(doc.openings)) {
+      const by = found.get(`wall:${o.wallId}`)
+      if (by) found.set(`opening:${o.id}`, by)
     }
-  }
-  if (walls.size) {
-    for (const o of Object.values(doc.openings)) if (walls.has(o.wallId)) found.set(`opening:${o.id}`, walls.get(o.wallId)!)
-    for (const s of Object.values(doc.shapes)) if (s.attach && walls.has(s.attach.wallId)) found.set(`shape:${s.id}`, walls.get(s.attach.wallId)!)
+    for (const s of Object.values(doc.shapes)) {
+      const on = carrierOf(s)
+      const by = on && found.get(`${on.kind}:${on.id}`)
+      if (by) found.set(`shape:${s.id}`, by)
+    }
   }
   lookups.set(doc, found)
   return found
 }
 
-/** The repeat a stored object belongs to (as a member, or carried by a member wall), or one a copy's id names; null for none. */
+/** The repeat a stored object belongs to (as a member, or carried by one), or one a copy's id names; null for none. */
 export function repeatOf(doc: HouseDoc, { kind, id }: Pick<Selection, 'kind' | 'id'>): Id | null {
   if (kind === 'repeat' || kind === 'room') return null
   const copy = virtualOf(id)

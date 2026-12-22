@@ -8,10 +8,10 @@ import { useHouse } from '../../core/store'
 import { sunToward } from '../../core/sun'
 import { useSunSettings } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
-import { GRASS, HEMI_INTENSITY, INDOOR_GROUND, SKY } from '../Lights'
+import { GRASS, INDOOR_GROUND, SKY } from '../Lights'
 import { createEnvironmentBuilder, type EnvironmentBuilder, type EnvironmentMap } from './environment'
 import { LightPool } from './LightPool'
-import { ENV_INTENSITY, ENV_INTENSITY_WALK, fillShare, fitShadow, houseBounds, sunColor, sunFade, sunIntensity, type Bounds } from './sunLight'
+import { ENV_INTENSITY, ENV_INTENSITY_WALK, fillStrength, fitShadow, houseBounds, noteSky, skyLight, sunColor, sunFade, sunIntensity, type Bounds } from './sunLight'
 
 /** at most five rebuilds a second while the sun moves */
 const ENV_INTERVAL_MS = 200
@@ -77,7 +77,7 @@ function useHouseBounds(content: RefObject<Group | null>): Bounds {
 }
 
 /** scene.environment from the sky, rebuilt as the sun moves (at most ENV_INTERVAL_MS apart); null again on unmount. */
-function useSkyEnvironment(toSun: Vector3, daylight: number, createBuilder: SkyKit['createEnvironmentBuilder']) {
+function useSkyEnvironment(toSun: Vector3, elevation: number, createBuilder: SkyKit['createEnvironmentBuilder']) {
   const gl = useThree((s) => s.gl)
   // The scene is set through the store's getter: it is three's object, changed in place, not React state.
   const get = useThree((s) => s.get)
@@ -109,14 +109,16 @@ function useSkyEnvironment(toSun: Vector3, daylight: number, createBuilder: SkyK
     const id = setTimeout(() => {
       if (!builder.current) return
       lastBuild.current = performance.now()
-      const next = builder.current.build(toSun, daylight)
+      const light = skyLight(elevation, walking)
+      const next = builder.current.build(toSun, sunFade(elevation), light)
+      noteSky(next.texture, { light, walking })
       const old = map.current
       map.current = next
       get().scene.environment = next.texture
       old?.dispose()
     }, wait)
     return () => clearTimeout(id)
-  }, [get, toSun, daylight])
+  }, [get, toSun, elevation, walking])
 }
 
 /** New's sun, sky, fill and environment. */
@@ -130,8 +132,7 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
     const sun = sunToward(day, hour, latitude, north)
     return { elevation: sun.elevation, toSun: new Vector3(...sun.toSun) }
   }, [day, hour, latitude, north])
-  const daylight = sunFade(elevation)
-  useSkyEnvironment(toSun, daylight, kit.createEnvironmentBuilder)
+  useSkyEnvironment(toSun, elevation, kit.createEnvironmentBuilder)
 
   const sky = useMemo(() => {
     const box = kit.createSky()
@@ -168,7 +169,7 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
   return (
     <>
       <primitive object={sky.mesh} />
-      <hemisphereLight args={[SKY, walking ? INDOOR_GROUND : GRASS, HEMI_INTENSITY * fillShare(elevation)]} />
+      <hemisphereLight args={[SKY, walking ? INDOOR_GROUND : GRASS, fillStrength(elevation, walking)]} />
       <directionalLight
         ref={light}
         color={color}

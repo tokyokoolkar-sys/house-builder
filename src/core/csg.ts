@@ -182,9 +182,9 @@ function openedFaceUVs(geometry: BufferGeometry, opened: readonly boolean[]): vo
 
 /**
  * Three.js geometry from manifold's output: one group per material, contiguous, lowest first; creased normals.
- * Faces cutter `k` opened go in group `cutFaceGroup(k)`.
+ * Faces cutter `k` opened go in group `cutFaceGroup(k)`, with coordinates laid here unless it brought its own (`laid`).
  */
-function fromMesh(mesh: Mesh, cutFaceGroup: (cutter: number) => number): BufferGeometry {
+function fromMesh(mesh: Mesh, cutFaceGroup: (cutter: number) => number, laid: readonly boolean[]): BufferGeometry {
   const { numProp, vertProperties, triVerts, runIndex, runOriginalID } = mesh
   const count = vertProperties.length / numProp
   const positions = new Float32Array(count * 3)
@@ -202,7 +202,7 @@ function fromMesh(mesh: Mesh, cutFaceGroup: (cutter: number) => number): BufferG
     const list = byMaterial.get(material) ?? { corners: [], opened: [] }
     const corners = triVerts.subarray(runIndex[run], runIndex[run + 1] ?? triVerts.length)
     list.corners.push(...corners)
-    for (let i = 0; i < corners.length; i += 3) list.opened.push(cutter !== undefined)
+    for (let i = 0; i < corners.length; i += 3) list.opened.push(cutter !== undefined && !laid[cutter])
     byMaterial.set(material, list)
   }
   const geometry = new BufferGeometry()
@@ -234,7 +234,7 @@ export interface CutOptions {
 /**
  * `target` with every cutter taken away, all in world space. The target's material groups are kept, and faces
  * a cutter opens take group `cutFaceGroup` (or that cutter's of `cutFaceGroups`), with coordinates in metres
- * laid from the world axes. An Error (never a throw) when a mesh is not a closed solid or manifold fails.
+ * laid from the world axes, or as the uv of a cutter marked `userData.laid` has them. An Error (never a throw) when a mesh is not a closed solid or manifold fails.
  * The result is not indexed and has normals; positions and, when the target has them, uvs.
  */
 export function cutGeometry(target: BufferGeometry, cutters: readonly BufferGeometry[], options: CutOptions = {}): BufferGeometry | Error {
@@ -254,7 +254,7 @@ export function cutGeometry(target: BufferGeometry, cutters: readonly BufferGeom
     owned.push(result)
     const status = result.status()
     if (status !== 'NoError') return new Error(`The cut failed: ${status}`)
-    return fromMesh(result.getMesh(), (k) => options.cutFaceGroups?.[k] ?? options.cutFaceGroup ?? 0)
+    return fromMesh(result.getMesh(), (k) => options.cutFaceGroups?.[k] ?? options.cutFaceGroup ?? 0, cutters.map((geometry) => geometry.userData.laid === true))
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error))
   } finally {
@@ -280,7 +280,7 @@ export function unionGeometry(parts: readonly BufferGeometry[]): BufferGeometry 
     owned.push(result)
     const status = result.status()
     if (status !== 'NoError') return new Error(`The union failed: ${status}`)
-    return fromMesh(result.getMesh(), () => 0)
+    return fromMesh(result.getMesh(), () => 0, [])
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error))
   } finally {

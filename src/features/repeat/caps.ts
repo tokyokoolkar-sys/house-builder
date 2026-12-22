@@ -1,6 +1,7 @@
 // The steps a repeat takes and the caps on its copies (SPEC v12 rules 2, 3). Pure.
 import { REPEAT_COUNT_MAX, REPEAT_TOTAL_MAX } from '../../core/constants'
-import type { HouseDoc, Id, Repeat, RepeatMember, Step3 } from '../../core/types'
+import { carrierOf } from '../../core/carrier'
+import type { FreeShape, HouseDoc, Id, Repeat, RepeatMember, Step3 } from '../../core/types'
 import { recordsOf } from '../../core/collections'
 
 /** At most this many copies of walls, openings, floors, roofs, stairs and voids in a house: they are drawn one by one. */
@@ -65,15 +66,23 @@ export function houseCopies(doc: HouseDoc, except?: Id): number {
   return n
 }
 
+/** The solid shapes a member carries: those on a wall, v50: a floor or a roof. A cut is not repeated (SPEC v12 rule 13). */
+export function carriedSolids(doc: HouseDoc, { kind, id }: RepeatMember): FreeShape[] {
+  if (kind !== 'wall' && kind !== 'floor' && kind !== 'roof') return []
+  return Object.values(doc.shapes).filter((shape) => {
+    const on = shape.mode === 'solid' ? carrierOf(shape) : null
+    return on?.kind === kind && on.id === id
+  })
+}
+
 /** Every object (stored and instanced) the copies would become, for Break apart. */
 export function objectsPerCell(doc: HouseDoc, repeat: Repeat): number {
   let n = 0
   for (const member of repeat.members) {
     if (!has(doc, member)) continue
     n += 1
-    if (member.kind !== 'wall') continue
-    for (const o of Object.values(doc.openings)) if (o.wallId === member.id) n += 1
-    for (const s of Object.values(doc.shapes)) if (s.attach?.wallId === member.id && s.mode === 'solid') n += 1
+    if (member.kind === 'wall') for (const o of Object.values(doc.openings)) if (o.wallId === member.id) n += 1
+    n += carriedSolids(doc, member).length
   }
   return n
 }

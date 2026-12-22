@@ -1,0 +1,84 @@
+// What the look changes in the WebGPU effects (SPEC v50 rules 2 to 4), as Effects.test.tsx has it for WebGL.
+import { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useLookStore } from '../core/look'
+import { useUI } from '../core/ui'
+import { mountRig, type RigRoot } from './camera/rigHarness'
+
+// There is no GPU here: the pipeline draws nothing, and what the occlusion and the grain are asked for is noted.
+const grains: number[] = []
+const occlusions: { walking: boolean | null; live: boolean }[] = []
+vi.mock('three/webgpu', async (original) => ({
+  ...(await original<object>()),
+  RenderPipeline: class {
+    outputColorTransform = true
+    render() {}
+    dispose() {}
+  },
+}))
+vi.mock('./grainGPU', () => ({
+  softLightGrain: (colour: unknown, strength: number) => {
+    grains.push(strength)
+    return colour
+  },
+}))
+vi.mock('./occlusionGPU', async () => {
+  const { float } = await import('three/tsl')
+  return {
+    occlusionNode: () => {
+      const made = { walking: null as boolean | null, live: true }
+      occlusions.push(made)
+      return { node: float(1), setWalking: (walking: boolean) => void (made.walking = walking), dispose: () => void (made.live = false) }
+    },
+  }
+})
+vi.mock('./highlight/HoverTracker', () => ({ HoverTracker: () => null }))
+vi.mock('./highlight/OutlineSelection', () => ({ OutlineSelection: () => null }))
+
+const { EffectsGPU } = await import('./EffectsGPU')
+
+const live = () => occlusions.filter((one) => one.live)
+
+let rig: RigRoot
+beforeEach(async () => {
+  grains.length = 0
+  occlusions.length = 0
+  // The first draw's compile waits for frames, which Node has none of.
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  useUI.setState({ cameraMode: 'orbit' })
+  useLookStore.setState({ look: 'classic' })
+  rig = await mountRig(<EffectsGPU />)
+})
+afterEach(async () => {
+  await rig.unmount()
+  useLookStore.setState({ look: 'classic' })
+  useUI.setState({ cameraMode: 'orbit' })
+  vi.unstubAllGlobals()
+})
+
+describe('the WebGPU effects', () => {
+  it("keep Classic's grain and make no occlusion in Classic", () => {
+    expect(new Set(grains)).toEqual(new Set([0.4]))
+    expect(occlusions).toHaveLength(0)
+  })
+
+  it('darken the corners and lighten the grain in New, and give Classic back after', async () => {
+    await act(async () => useLookStore.setState({ look: 'new' }))
+    expect(grains.at(-1)).toBe(0.08)
+    expect(live()).toMatchObject([{ walking: false }])
+    await act(async () => useLookStore.setState({ look: 'classic' }))
+    expect(grains.at(-1)).toBe(0.4)
+    expect(live()).toHaveLength(0)
+  })
+
+  it("use Walk's setting in Walk, with nothing rebuilt", async () => {
+    await act(async () => useLookStore.setState({ look: 'new' }))
+    const made = occlusions.length
+    await act(async () => useUI.setState({ cameraMode: 'walk' }))
+    expect(live()).toMatchObject([{ walking: true }])
+    await act(async () => useUI.setState({ cameraMode: 'orbit' }))
+    expect(live()).toMatchObject([{ walking: false }])
+    expect(occlusions).toHaveLength(made)
+  })
+})
