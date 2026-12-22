@@ -6,7 +6,7 @@ import type { FreeShape, HouseDoc, Id } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { arcLength } from '../../walls/arc'
 import { followWall, isAttached } from '../attach'
-import { flatAt, flatMiddle, isFlat } from '../flat'
+import { isLaid, laidMiddle, placeAbout } from '../flat'
 import { clampShapeSize } from '../shapeRules'
 import { outlineForm } from './outline'
 import { fitsOn, surfaceUnder } from './seat'
@@ -28,8 +28,8 @@ export function resized(doc: HouseDoc, shape: FreeShape, x: number, y: number): 
     const fits = offset - x / 2 >= -SLACK && offset + x / 2 <= arcLength(wall) + SLACK && next.lift >= bottomOf(wall) - SLACK && next.lift + y <= wallTop(doc, wall) + SLACK
     return fits ? followWall(doc, next) : null
   }
-  if (!isFlat(shape)) return next
-  next.at = flatAt(next, flatMiddle(shape))
+  if (!isLaid(shape)) return next
+  Object.assign(next, placeAbout(next, laidMiddle(shape)))
   const surface = surfaceUnder(doc, shape)
   return !surface || fitsOn(surface, next) ? next : null
 }

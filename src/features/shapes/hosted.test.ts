@@ -17,7 +17,7 @@ import { instancedCopies } from '../repeat/expand'
 import { repeatOf } from '../repeat/members'
 import { docWith } from '../walls/testDocs'
 import { detachShape } from './attach'
-import { flatMiddle, planOutline } from './flat'
+import { laidMiddle, planOutline } from './flat'
 import { removedCutsMessage, rigidMove } from './hosted'
 import { FLOOR_NOT_JOINABLE, joinBlock } from './join/joins'
 import { faceHit, faceOf } from './knife/face'
@@ -124,7 +124,7 @@ describe('goes with its floor or roof (rule 7)', () => {
     const was = drawn()
     commit((draft) => void (draft.floors.f.nodes = draft.floors.f.nodes.map((q) => p(q.x + 1, q.z))))
     expect(drawn()).not.toBe(was)
-    expect(flatMiddle(doc().shapes.k).x - flatMiddle(house().shapes.k).x).toBeCloseTo(1, 3)
+    expect(laidMiddle(doc().shapes.k).x - laidMiddle(house().shapes.k).x).toBeCloseTo(1, 3)
     commit((draft) => void (draft.floors.f.nodes = draft.floors.f.nodes.map((q) => p(q.x - 1, q.z))))
     expect(drawn()).toBe(was)
   })
@@ -185,7 +185,7 @@ describe('copies', () => {
     const copy = Object.keys(doc().floors).find((id) => id !== 'f')!
     expect(made.every((one) => one.host?.id === copy)).toBe(true)
     const cut = made.find((one) => one.mode === 'cut')!
-    expect(flatMiddle(cut).z - flatMiddle(doc().shapes.k).z).toBeCloseTo(6, 3)
+    expect(laidMiddle(cut).z - laidMiddle(doc().shapes.k).z).toBeCloseTo(6, 3)
   })
 
   it('of a floor put on another level go right through its slab', () => {
@@ -247,8 +247,8 @@ describe('moved off, or its floor reshaped (rule 14)', () => {
     expect(doc().shapes).toEqual(before)
   })
 
-  it('a cut in a roof no longer flat goes with a message', () => {
-    commit((draft) => void (draft.roofs.r.style = 'hip'))
+  it('a cut in a roof made a cone goes with a message', () => {
+    commit((draft) => void Object.assign(draft.roofs.r, { style: 'cone', nodes: [p(-3, 0), p(3, 0)], bulges: [3, 3], overhangs: [0, 0] }))
     expect([doc().shapes.top, toasts().includes(removedCutsMessage(1))]).toEqual([undefined, true])
   })
 
@@ -297,7 +297,7 @@ describe('turning, joining and repeating them', () => {
   it('turns about its own middle only', () => {
     const { k } = doc().shapes
     expect(ringAxes(k)).toEqual(['yaw'])
-    const [was, now] = [flatMiddle(k), flatMiddle(turnedShape(k, 'yaw', 1))]
+    const [was, now] = [laidMiddle(k), laidMiddle(turnedShape(k, 'yaw', 1))]
     expect(Math.hypot(was.x - now.x, was.z - now.z)).toBeLessThan(1e-9)
   })
 
@@ -342,11 +342,11 @@ describe('save v32', () => {
     expect(doc()).toEqual(before)
   })
 
-  it('lets go of a host that is gone, on another level or no flat roof; the shape stays where it is', () => {
+  it('lets go of a host that is gone, on another level or a cone; the shape stays where it is', () => {
     const file = raw()
     file.shapes.k.host = { kind: 'floor', id: 'gone' }
     file.shapes.post.levelId = 'up'
-    file.roofs.r.style = 'hip'
+    Object.assign(file.roofs.r, { style: 'cone', nodes: [p(-3, 0), p(3, 0)], bulges: [3, 3], overhangs: [0, 0] })
     const back = read(file)
     for (const id of ['k', 'top', 'post']) expect('host' in back.shapes[id]).toBe(false)
     expect(back.shapes.top.lift).toBeCloseTo(doc().shapes.top.lift, 9)

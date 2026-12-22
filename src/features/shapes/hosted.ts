@@ -1,4 +1,4 @@
-// Shapes that belong to a drawn floor or a roof (SPEC v50 rules 7 and 14). Such a shape stores where it stands, as every
+// Shapes that belong to a drawn floor or a roof (SPEC v50 rules 7, 11 and 14). Such a shape stores where it stands, as every
 // shape does, and every commit keeps that right in one place, as linked railings and followers are kept: whatever wrote
 // the step, the shape goes with its floor or roof, stands at its height, and leaves when there is no place for it.
 import { letGoOfHost } from '../../core/carrier'
@@ -6,8 +6,9 @@ import { placedShape, type Placement } from '../../core/placement'
 import type { FloorShape, FreeShape, HouseDoc, Id, RoofShape, ShapeHost, Vec2 } from '../../core/types'
 import { dropMissingMembers } from '../repeat/members'
 import { settleJoins } from './join/joins'
-import { fitsOn, seated, seatFor } from './knife/seat'
-import { hostSurface, hostSurfaces, type FlatSurface } from './knife/surfaces'
+import { laidMiddle } from './flat'
+import { fitsOn, seated, seatedIfFits, seatFor } from './knife/seat'
+import { hostSurfaces, hostTops, topUnder, type FlatSurface } from './knife/surfaces'
 
 /** Points this close are the same place: each is rounded to a tenth of a millimetre as it is placed, metres. */
 const SAME_PLACE = 1.5e-3
@@ -48,23 +49,33 @@ export function rigidMove(from: readonly Vec2[], to: readonly Vec2[]): Placement
   return null
 }
 
-/** What of a floor or roof decides where a shape on it may stand. */
-const form = (host: Host): string => {
+const stays = ({ mirror, angle, offset }: Placement): boolean => !mirror && !angle && !offset?.x && !offset?.z
+
+/**
+ * What of a floor or roof decides where a shape on it may stand: its own form, or a pitched roof's faces as they come out,
+ * which the walls under its eaves, its level and its dormers move too.
+ */
+const form = (host: Host, tops: readonly FlatSurface[]): string => {
   const { levelId, nodes, bulges, smooth, smoothBlend, roundness } = host
+  if (tops.some(({ slope }) => slope)) return JSON.stringify([levelId, tops.map(({ y, slope, rings, taken }) => [y, slope, rings, taken])])
   return JSON.stringify([levelId, nodes, bulges, smooth, smoothBlend, roundness, 'overhangs' in host ? [host.overhangs, host.style] : host.height])
 }
 
 /** What of a shape is its own place: none of it changes when only its floor does. */
-const place = ({ levelId, at, lift, rotation, outline, size, mode, host }: FreeShape): string => JSON.stringify([levelId, at, lift, rotation, outline, size, mode, host])
+const place = ({ levelId, at, lift, rotation, outline, size, mode, lean, host }: FreeShape): string => JSON.stringify([levelId, at, lift, rotation, outline, size, mode, lean, host])
 
 const samePose = (p: FreeShape, q: FreeShape): boolean =>
   near(p.at, q.at) && Math.abs(Math.sin((p.rotation.yaw - q.rotation.yaw) / 2)) < SAME_PLACE && JSON.stringify(p.size) === JSON.stringify(q.size)
 
 /** Another part of the follower that made its floor or roof, which holds it now: one strip became two, or two one. */
-function beside(doc: HouseDoc, shape: FreeShape, follower: Id | undefined): FlatSurface | null {
+function beside(doc: HouseDoc, shape: FreeShape, follower: Id | undefined): FreeShape | null {
   if (follower === undefined || !doc.followers?.[follower]) return null
   const made = ({ on, id }: FlatSurface) => (on === 'floor' ? doc.floors[id] : doc.roofs[id])?.follower === follower
-  return hostSurfaces(doc, shape.levelId).find((surface) => made(surface) && fitsOn(surface, shape)) ?? null
+  for (const surface of hostSurfaces(doc, shape.levelId)) {
+    const next = made(surface) ? seatedIfFits(doc, shape, surface) : null
+    if (next) return next
+  }
+  return null
 }
 
 /** What a settle took away: cuts left with no place on their floor or roof, for the commit's message (rule 14). */
@@ -77,68 +88,85 @@ export interface HostedSettled {
  * loaded, whose shapes only take their floor's height.
  * - Its floor or roof gone: it goes too.
  * - Its floor or roof moved, turned or mirrored: it went along, or is carried here.
+ * - Its roof pitched otherwise: it keeps its spot on the plan and the way it lies to the eave, and tilts with the slope.
  * - Moved itself, off its floor or roof: it stands on what is under it there, or belongs to nothing.
  * - Its floor or roof reshaped from under it: a cut goes, with a message; a solid stays where it stands, on its own.
  */
 export function settleHosted(before: HouseDoc | null, draft: HouseDoc): HostedSettled {
   const settled: HostedSettled = { removedCuts: 0 }
   let gone = false
+  // A roof's faces take some working out, and nothing below changes them: once for each floor or roof, as it was and as it is.
+  const known = new Map<HouseDoc, Map<string, FlatSurface[]>>([before, draft].flatMap((doc) => (doc ? [[doc, new Map<string, FlatSurface[]>()]] : [])))
+  const topsOf = (doc: HouseDoc, link: ShapeHost): FlatSurface[] => {
+    const [kept, key] = [known.get(doc)!, `${link.kind}:${link.id}`]
+    const found = kept.get(key) ?? hostTops(doc, link)
+    kept.set(key, found)
+    return found
+  }
   for (const shape of Object.values(draft.shapes)) {
     if (!shape.host) continue
     const { host: link } = shape
     const host = hostOf(draft, link)
     const old = before?.shapes[shape.id]
     const oldHost = before ? hostOf(before, link) : undefined
+    const put = (next: FreeShape) => void (draft.shapes[shape.id] = next)
     if (!host && oldHost && old?.host) {
       const other = beside(draft, shape, oldHost.follower)
-      if (other) {
-        draft.shapes[shape.id] = seated(draft, shape, other)
-        continue
+      if (other) put(other)
+      else {
+        delete draft.shapes[shape.id]
+        gone = true
       }
-      delete draft.shapes[shape.id]
-      gone = true
       continue
     }
-    const surface = host ? hostSurface(draft, link) : null
-    const letGo = () => {
-      draft.shapes[shape.id] = letGoOfHost({ ...shape })
-    }
+    const tops = host ? topsOf(draft, link) : []
+    /** The top under a shape's middle, of its own floor or roof. */
+    const under = (one: FreeShape) => topUnder(tops, laidMiddle(one))
+    const letGo = () => put(letGoOfHost({ ...shape }))
+    // How far it was turned by hand on a slope: its own yaw is the eave's there, so any other is a turn.
+    const turned = old ? shape.rotation.yaw - old.rotation.yaw : undefined
     const reseat = () => {
-      const seat = seatFor(draft, shape)
-      if (seat) draft.shapes[shape.id] = seated(draft, shape, seat)
+      const seat = seatFor(draft, shape, turned)
+      if (seat) put(seat)
       else letGo()
     }
-    if (!host || (!surface && !oldHost) || (host.levelId !== shape.levelId && shape.levelId !== old?.levelId)) {
+    if (!host || (!tops.length && !oldHost) || (host.levelId !== shape.levelId && shape.levelId !== old?.levelId)) {
       // A copy put down where its floor is not, or on another level.
       reseat()
       continue
     }
     if (!before || (!old && !oldHost)) {
       // Just loaded, or set down together with its floor: where it stands on it is as it was.
-      if (surface) draft.shapes[shape.id] = seated(draft, shape, surface)
+      const surface = under(shape)
+      if (surface) put(seated(draft, shape, surface, 0))
       continue
     }
-    const reformed = oldHost !== undefined && form(oldHost) !== form(host)
+    const reformed = oldHost !== undefined && form(oldHost, topsOf(before, link)) !== form(host, tops)
     const moved = !old || place(old) !== place(shape)
+    if (!reformed && !moved) {
+      const surface = under(shape)
+      if (surface) put(seated(draft, shape, surface, 0))
+      continue
+    }
     const move = reformed && old ? rigidMove(oldHost.nodes, host.nodes) : null
-    const carried = move && old ? placedShape(old, move) : null
-    // Sunk into the ground, a floor has nothing under it to cut (rule 8).
-    const cuttable = surface !== null && !(surface.into === 'none' && shape.mode === 'cut')
-    if (surface && cuttable && carried && old && (!moved || samePose(carried, shape))) {
+    // One whose outline stayed where it was moves nothing, not even by a placed point's rounding.
+    const carried = move && old ? (stays(move) ? old : placedShape(old, move)) : null
+    if (carried && old && (!moved || samePose(carried, shape))) {
       const next = moved ? shape : carried
-      // Its points moved together, but its curves or overhangs may have changed under the shape.
-      const stood = before && hostSurface(before, link)
-      if (fitsOn(surface, next) || !stood || !fitsOn(stood, old)) {
-        draft.shapes[shape.id] = seated(draft, next, surface)
-        continue
+      const surface = under(next)
+      // Sunk into the ground, a floor has nothing under it to cut (rule 8).
+      if (surface && !(surface.into === 'none' && next.mode === 'cut')) {
+        const stands = seated(draft, next, surface, 0)
+        // Its points moved together, but its curves, overhangs or slopes may have changed under the shape.
+        const stood = topUnder(topsOf(before, link), laidMiddle(old))
+        if (fitsOn(surface, stands) || !stood || !fitsOn(stood, old)) {
+          put(stands)
+          continue
+        }
       }
     }
-    if (!reformed && !moved) {
-      if (surface) draft.shapes[shape.id] = seated(draft, shape, surface)
-      continue
-    }
-    const other = surface && fitsOn(surface, shape) ? surface : beside(draft, shape, host.follower)
-    if (other) draft.shapes[shape.id] = seated(draft, shape, other)
+    const next = seatedIfFits(draft, shape, under(shape), reformed ? 0 : turned) ?? beside(draft, shape, host.follower)
+    if (next) put(next)
     else if (moved && !reformed) reseat()
     else if (shape.mode === 'solid') letGo()
     else {

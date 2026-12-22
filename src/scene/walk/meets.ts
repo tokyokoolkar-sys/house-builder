@@ -15,7 +15,7 @@ import { pitsOf } from '../../features/floors/groundPits'
 import { lotSquare } from '../../core/lot'
 import { glassRoom, roomWalls, slabHoles, slabOutline, stairHoles, tallInto } from '../../features/floors/slab'
 import { instancedCopies } from '../../features/repeat/expand'
-import { isFlat, planOutline } from '../../features/shapes/flat'
+import { isFlat, isSloped, laidOutline, slopeSolid } from '../../features/shapes/flat'
 import { shapeCorners } from '../../features/shapes/geometry'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from '../../features/stairs/stairGeometry'
 import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
@@ -40,7 +40,7 @@ import { pitchedEdgeFaces } from '../../features/roofs/edgeSupports'
 import { eaveSupports } from '../../features/roofs/roofEdges'
 import { roomsFor } from '../../features/walls/useRooms'
 import { cutPrisms, cutSolid, PLAIN, type CutPrism, type CutRule } from './cuts'
-import { area, overlaps, type Area } from './plan'
+import { area, overlaps, ROOF_CELL, type Area } from './plan'
 
 /** Something between two heights (world metres) over an area of the plan. */
 export interface Solid extends Area {
@@ -174,8 +174,6 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
 
 // Roofs.
 
-/** the side of the squares a pitched roof is read in, metres */
-export const ROOF_CELL = 0.25
 /** how far past its furthest eave point a pitched roof is read, metres: a margin for the squares */
 const ROOF_MARGIN = 0.1
 /** how far past its nodes a pitched roof was read before R2, metres: the box never gets smaller than this */
@@ -450,9 +448,12 @@ function shapeBody(corners: { x: number; y: number; z: number }[], step: Step3 |
 
 /** A solid shape as the walker meets it: the box round it; v50: one pushed up out of a floor or a roof by its own outline. */
 function shapeSolid(view: HouseDoc, shape: FreeShape, step: Step3 | null): Solid {
-  if (!isFlat(shape)) return shapeBody(shapeCorners(view, shape), step)
-  const bottom = levelBase(view, shape.levelId) + shape.lift + (step?.y ?? 0)
-  return solid(planOutline(shape).map((p) => ({ x: p.x + (step?.x ?? 0), z: p.z + (step?.z ?? 0) })), bottom, bottom + shape.size.z)
+  if (!isFlat(shape) && !(isSloped(shape) && slopeSolid(shape)?.upright)) return shapeBody(shapeCorners(view, shape), step)
+  const base = levelBase(view, shape.levelId) + (step?.y ?? 0)
+  const outline = laidOutline(shape)
+  const heights = outline.map(({ y }) => base + y)
+  // On a slope it is as tall as its height over its highest corner, from its lowest.
+  return solid(outline.map((p) => ({ x: p.x + (step?.x ?? 0), z: p.z + (step?.z ?? 0) })), Math.min(...heights), Math.max(...heights) + shape.size.z)
 }
 
 /**
@@ -538,7 +539,8 @@ function holeRailings(doc: HouseDoc, view: HouseDoc): Solid[] {
 export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] } {
   const view = houseView(doc)
   // The cutters are the stored house's (the cut store's), hidden cut shapes too: a hidden cut still cuts.
-  const cuts = cutPrisms(doc)
+  const all = cutPrisms(doc)
+  const cuts = all.filter(({ slope }) => !slope)
   const surfaces = floorSurfaces(view, cuts)
   const blockers: Solid[] = []
   for (const stair of Object.values(view.stairs)) {
@@ -567,7 +569,7 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     const outline = trunk === undefined ? furnitureCorners(piece) : furnitureCorners({ ...piece, width: Math.min(trunk, piece.width), depth: Math.min(trunk, piece.depth) })
     blockers.push(solid(outline, foot, foot + piece.height))
   }
-  const roofs = roofParts(view, cuts)
+  const roofs = roofParts(view, all)
   surfaces.push(...roofs.surfaces)
   blockers.push(...roofs.blockers)
   const walls = wallParts(view, surfaces, cuts)

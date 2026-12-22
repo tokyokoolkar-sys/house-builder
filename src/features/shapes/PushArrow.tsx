@@ -9,8 +9,10 @@ import { pushed, pushLabel, pushRule, type CutInto } from './push'
 export interface PushArrowProps {
   /** the outline's centre, on its face, in world metres */
   centre: Point3
-  /** unit, out of the face */
+  /** unit, the way the prism stands out of the face */
   out: Point3
+  /** v50: how much further out than its value the prism's end is over the centre (an upright solid's on a slope) */
+  rise?: number
   /** the value the prism stands at now: 0 for an outline not pushed yet, else its signed depth (push.ts) */
   value: number
   /** what a cut goes into behind the face (push.ts) */
@@ -29,7 +31,7 @@ export interface PushArrowProps {
   held: number | null
 }
 
-export function PushArrow({ centre, out, value, into, onDrag, onEnd, label, held }: PushArrowProps) {
+export function PushArrow({ centre, out, rise = 0, value, into, onDrag, onEnd, label, held }: PushArrowProps) {
   const dragging = useRef(false)
   const releasing = useRef(false)
   // A let-go button is told apart from a drag given up, which ends the arrow's drag with the same null. Heard in the
@@ -55,7 +57,7 @@ export function PushArrow({ centre, out, value, into, onDrag, onEnd, label, held
   )
 
   // On a solid's end, out of the face; a cut's arrow stays on the face.
-  const reach = Math.max(0, held ?? value)
+  const reach = (held ?? value) > 0 ? (held ?? value) + rise : 0
   return (
     <ArrowHandle
       name="push"

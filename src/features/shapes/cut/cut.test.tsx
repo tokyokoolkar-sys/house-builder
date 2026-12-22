@@ -7,22 +7,26 @@ import { DEFAULT_FINISH } from '../../../core/finishes'
 import { loadManifold } from '../../../core/csg'
 import { emptyDoc } from '../../../core/doc'
 import { pickOf } from '../../../core/pick'
-import { levelBase } from '../../../core/levels'
+import { levelBase, levelTop } from '../../../core/levels'
 import { useHouse } from '../../../core/store'
-import type { FloorShape, FreeShape, HouseDoc, Vec2 } from '../../../core/types'
+import type { FloorShape, FreeShape, HouseDoc, RoofShape, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { groundSubscribers } from '../../../scene/groundPointer'
 import { pickHit } from '../../../scene/highlight/pickMeshes'
 import { FloorsLayer } from '../../floors/FloorsLayer'
+import { ROOF_CEILING_DROP } from '../../roofs/roofCeiling'
 import { RoofsLayer } from '../../roofs/RoofsLayer'
 import { addOpening, docWith } from '../../walls/testDocs'
 import { isMesh, mountScene, type Rig, type World } from '../../walls/testRig'
 import { roomsFor } from '../../walls/useRooms'
 import { WallsLayer } from '../../walls/WallsLayer'
-import { faceOf, faceWorld, flatHit } from '../knife/face'
+import { laidMiddle } from '../flat'
+import { faceHit, faceOf, faceWorld, flatHit } from '../knife/face'
 import { knifePrism } from '../knife/outline'
+import { intoOf } from '../knife/seat'
+import { hostSurface } from '../knife/surfaces'
 import { flatRoof, knifed, lot, on, PLATE, rooms } from '../knife/testFloors'
-import { pushed } from '../push'
+import { pushed, pushShape, withPush } from '../push'
 import { newShape } from '../shapeRules'
 import { ShapesLayer } from '../ShapesLayer'
 import { CUT_FAILED, setCutDragging, setCutPreview, useCutState } from './cutStore'
@@ -380,10 +384,10 @@ describe('a cut through a floor (SPEC v10 Q17, Q22)', () => {
 
 describe('a knife cut in a floor or a flat roof (SPEC v50 rule 8)', () => {
   /** Whether the ray upwards from the room below meets that room's ceiling. */
-  const ceilingOver = (x: number, z: number) => {
+  const ceilingOver = (x: number, z: number, isCeiling = (mesh: Mesh) => pickOf(mesh)?.part === 'ceiling') => {
     const raycaster = new Raycaster(new Vector3(x, 1, z), new Vector3(0, 1, 0))
     raycaster.camera = rig.camera()
-    const shown = rig.find(isMesh).filter((mesh) => pickOf(mesh)?.part === 'ceiling')
+    const shown = rig.find(isMesh).filter(isCeiling)
     return shown.some((mesh) => {
       mesh.raycast = Mesh.prototype.raycast
       return raycaster.intersectObject(mesh, false).length > 0
@@ -435,6 +439,72 @@ describe('a knife cut in a floor or a flat roof (SPEC v50 rule 8)', () => {
     const beside = faceWorld(faceOf(doc, on({ kind: 'roof', id: 'r' }))!, { x: 2.5, z: 2.5 })
     expect(ray([middle[0], 6, middle[2]], [middle[0], 0, middle[2]])).toBeNull()
     expect(ray([beside[0], 6, beside[2]], [beside[0], 0, beside[2]])).toBe('r')
+  })
+
+  // SPEC v50 rules 11 to 13: along the way the cut goes in, a ray meets nothing in it and the roof right beside it.
+  const HOLE = [{ x: 0, z: 0 }, { x: 0.8, z: 0 }, { x: 0.8, z: 0.5 }, { x: 0, z: 0.5 }]
+  const slopeRays = (doc: HouseDoc, near: Vec2, lean: 'square' | 'upright', short = 0) => {
+    const { ref } = flatHit(doc, 'ground', new Ray(new Vector3(near.x, 20, near.z), new Vector3(0, -1, 0)))!
+    const face = faceOf(doc, ref)!
+    const from = faceHit(face, new Ray(new Vector3(near.x, 20, near.z), new Vector3(0, -1, 0)))!
+    const points = HOLE.map(({ x, z }) => ({ x: from.x + x, z: from.z + z }))
+    const shape = { ...knifePrism(doc, face, points, { mode: 'cut', depth: 0.1 }, 'k'), ...(lean === 'upright' ? { lean } : {}) }
+    const into = intoOf(hostSurface(doc, shape.host!, laidMiddle(shape))!, shape) as number
+    doc.shapes.k = short ? { ...shape, size: { ...shape.size, z: into - short } } : withPush(shape, pushed(-5, into)!)
+    const way = lean === 'upright' ? { x: 0, y: 1, z: 0 } : face.out
+    // From 1 m outside the face to 1 m inside it, 3 cm inside and outside each side of the outline.
+    return (by: number) =>
+      [[0.4, -by], [0.4, 0.5 + by], [-by, 0.25], [0.8 + by, 0.25]].map(([x, z]) => {
+        const at = faceWorld(face, { x: from.x + x, z: from.z + z })
+        const along = (far: number): World => [at[0] + way.x * far, at[1] + way.y * far, at[2] + way.z * far]
+        return ray(along(1), along(-1))
+      })
+  }
+  const slopes: [string, Partial<RoofShape>, Vec2][] = [
+    ['a gable at 20°', { style: 'gable', pitchDeg: 20, pitchDegB: 20 }, { x: -0.4, z: -1.4 }],
+    ['a gable at 50°', { style: 'gable', pitchDeg: 50, pitchDegB: 50 }, { x: -0.4, z: -1.4 }],
+    ['a hip’s end', { style: 'hip', pitchDeg: 40 }, { x: 2.6, z: -0.4 }],
+    ['a shed', { style: 'shed', pitchDeg: 25 }, { x: -0.4, z: 0 }],
+    ['a mansard’s steep foot', { style: 'mansard' }, { x: -0.4, z: -1.85 }],
+  ]
+
+  it.each(slopes.flatMap((row) => (['square', 'upright'] as const).map((lean) => [...row, lean] as const)))('goes through %s as wide as it is drawn, and short of through leaves it whole (%s, %s, %s)', async (_name, patch, near, lean) => {
+    await rig.unmount()
+    rig = await mountScene(<RoofsLayer />)
+    for (const short of [0, 0.03]) {
+      const doc = lot([], [flatRoof('r', PLATE, patch)])
+      const met = slopeRays(doc, near, lean, short)
+      await load(doc)
+      expect(met(-0.03)).toEqual(Array(4).fill(short ? 'r' : null))
+      expect(met(0.03)).toEqual(Array(4).fill('r'))
+    }
+    expect(useCutState.getState().failed.size).toBe(0)
+  })
+
+  it('opens the flat ceiling under a slope only when pushed on through it', async () => {
+    const doc = rooms()
+    doc.levels.pop()
+    for (const id of Object.keys(doc.walls)) if (doc.walls[id].levelId === 'up') delete doc.walls[id]
+    doc.roofs.r = flatRoof('r', PLATE, { style: 'gable', ceiling: 'flat' })
+    slopeRays(doc, { x: -0.4, z: -1.4 }, 'square')
+    await rig.unmount()
+    rig = await mountScene(<RoofsLayer />)
+    await load(doc)
+    // A roof's ceiling has no tag of its own: it is the mesh hung just under the walls' top.
+    const hung = levelTop(doc, 'ground') - ROOF_CEILING_DROP
+    const over = (px: number, pz: number) => ceilingOver(px, pz, (mesh) => Math.abs(mesh.position.y - hung) < 1e-9)
+    const { x, z } = laidMiddle(useHouse.getState().doc.shapes.k)
+    expect(over(x, z)).toBe(true)
+    await act(async () => void pushShape('k', -9))
+    await settle()
+    const shape = useHouse.getState().doc.shapes.k
+    expect(shape.through).toBe('ceiling')
+    // Square to the slope it lands towards the ridge of where it went in.
+    const { out } = faceOf(useHouse.getState().doc, flatHit(useHouse.getState().doc, 'ground', new Ray(new Vector3(-0.4, 20, -1.4), new Vector3(0, -1, 0)))!.ref)!
+    const far = (laidMiddle(shape).y - (levelTop(useHouse.getState().doc, 'ground') - levelBase(useHouse.getState().doc, 'ground'))) / out.y
+    const [lx, lz] = [x - out.x * far, z - out.z * far]
+    expect([over(lx, lz), over(lx, lz - 0.6), over(lx + 0.6, lz)]).toEqual([false, true, true])
+    expect(useCutState.getState().failed.size).toBe(0)
   })
 })
 

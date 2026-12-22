@@ -5,16 +5,20 @@ import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, ShapeMode, ShapeThrough } from '../../core/types'
 import { wallThickness } from '../../core/wallFaces'
 import type { ValueRule } from '../../scene/arrowMath'
+import { useUI } from '../../core/ui'
 import { formatMetres } from '../walls/label'
-import { isFlat } from './flat'
+import { isLaid, isSloped } from './flat'
 import { settleJoins } from './join/joins'
-import { surfaceUnder } from './knife/seat'
+import { ceilingStop } from './knife/ceilingStop'
+import { hasRoom, intoOf, surfaceUnder } from './knife/seat'
 import { throughDepth } from './wallSnap'
 
 /** the furthest a solid stands out of its face, metres; also how deep a cut on no face can go */
 export const PUSH_OUT_MAX = 2
 /** a cut this close to going right through goes right through */
 export const THROUGH_SNAP = 0.03
+/** a cut pushed this far past the first of two stops goes on to the second, metres */
+const NEXT_STOP = 0.1
 /** depth steps: hundredths, and thousandths with Shift */
 const PUSH_STEPS = { step: 0.01, fineStep: 0.001 } as const
 
@@ -29,9 +33,13 @@ export interface Pushed {
 /**
  * What there is to cut into behind a face, metres: the wall's thickness (v12: each wall its own), v50: from a floor's top
  * to its slab's underside or the ground, a flat roof's slab. `false` for a prism on no face, with nothing to go through;
- * 'none' where no cut goes in at all (a sunken floor: there is only the ground under it, SPEC v50 rule 8).
+ * 'none' where no cut goes in at all (a sunken floor: there is only the ground under it, SPEC v50 rule 8). On a roof's slope
+ * with a flat ceiling under it a cut has two stops: through the slab, and at `ceiling` metres through that too (rule 13).
  */
-export type CutInto = number | false | 'none'
+export type CutInto = number | false | 'none' | { slab: number; ceiling: number }
+
+/** what a cut on a slope is told where it would come out under another */
+export const MEETS_NEXT = 'No room there: it would cut into the next slope'
 
 /** what a cut into a sunken floor is told */
 export const NOTHING_UNDER = 'Only the ground is under a sunken floor'
@@ -49,22 +57,30 @@ export function pushed(value: number, into: CutInto): Pushed | null {
   const depth = -value
   if (depth === 0 || into === 'none') return null
   if (into === false) return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, PUSH_OUT_MAX) }
-  const full = fullDepth(into)
+  const slab = typeof into === 'object' ? into.slab : into
+  const full = fullDepth(slab)
+  if (typeof into === 'object' && depth > full + NEXT_STOP) return { mode: 'cut', depth: into.ceiling, through: 'ceiling' }
   // The slack keeps a snapped 0.14 from missing the snap on float noise.
   if (depth >= full - THROUGH_SNAP - 1e-9) return { mode: 'cut', depth: full, through: 'slab' }
-  return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, into) }
+  return depth < SHAPE_SIZE_MIN ? null : { mode: 'cut', depth: Math.min(depth, slab) }
 }
 
 /** What `pushed` takes for a shape: what is behind the face it is on, as the house has it. */
 export function cutIntoOf(doc: HouseDoc, shape: FreeShape): CutInto {
   const wall = shape.attach && doc.walls[shape.attach.wallId]
   if (wall) return wallThickness(wall)
-  return isFlat(shape) ? (surfaceUnder(doc, shape)?.into ?? false) : false
+  const surface = isLaid(shape) ? surfaceUnder(doc, shape) : null
+  if (!surface) return false
+  // As the cut it would be: a solid pushed in takes a cut's own way in.
+  const cut: FreeShape = shape.mode === 'cut' ? shape : withPush(shape, { mode: 'cut', depth: shape.size.z })
+  const into = intoOf(surface, cut)
+  const ceiling = typeof into === 'number' ? ceilingStop(doc, cut, surface) : null
+  return ceiling === null || typeof into !== 'number' ? into : { slab: into, ceiling }
 }
 
 /** How far the arrow goes: 2 m out; in, right through what is behind the face, or 2 m for a prism on none. */
 export const pushRule = (into: CutInto): ValueRule => ({
-  min: into === 'none' ? 0 : into === false ? -PUSH_OUT_MAX : -fullDepth(into),
+  min: into === 'none' ? 0 : into === false ? -PUSH_OUT_MAX : typeof into === 'object' ? -into.ceiling : -fullDepth(into),
   max: PUSH_OUT_MAX,
   ...PUSH_STEPS,
 })
@@ -76,12 +92,14 @@ export const pushValue = (shape: FreeShape): number => (shape.mode === 'solid' ?
 export function pushLabel(result: Pushed | null): string {
   if (!result) return 'Nothing'
   if (result.mode === 'solid') return `Out ${formatMetres(result.depth)}`
-  return result.through ? 'Through' : `In ${formatMetres(result.depth)}`
+  return result.through === 'ceiling' ? 'Through the ceiling' : result.through ? 'Through' : `In ${formatMetres(result.depth)}`
 }
 
 /** The prism as a push makes it. One that belongs to a floor or a roof remembers that it goes right through. */
 export function withPush(shape: FreeShape, { mode, depth, through }: Pushed): FreeShape {
   const next: FreeShape = { ...shape, mode, size: { ...shape.size, z: depth } }
+  // Turned from a solid into a cut or back, it stands on a slope as that does of itself.
+  if (mode !== shape.mode && shape.host) delete next.lean
   if (through && shape.host) next.through = through
   else delete next.through
   return next
@@ -97,8 +115,13 @@ export function pushShape(id: Id, value: number): boolean {
   if (shape?.kind !== 'prism') return false
   const result = pushed(value, cutIntoOf(house.doc, shape))
   if (!result || (result.mode === shape.mode && result.depth === shape.size.z)) return false
+  const next = withPush(shape, result)
+  if (isSloped(next) && !hasRoom(house.doc, next)) {
+    useUI.getState().toast(MEETS_NEXT)
+    return false
+  }
   house.commit('Push', (draft) => {
-    draft.shapes[id] = withPush(shape, result)
+    draft.shapes[id] = next
     // v16 rule 17: a cut leaves its join, and a partner left alone lets go too, in the same step.
     settleJoins(draft)
   })

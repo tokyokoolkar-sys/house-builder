@@ -6,6 +6,7 @@ import { wallSides } from '../../core/wallFaces'
 import { levelBase } from '../../core/levels'
 import type { FreeShape, HouseDoc, ShapeTurn, Vec2 } from '../../core/types'
 import { arcLength, pointAt, tangentAt } from '../walls/arc'
+import { slopeSolid, type SlopeSolid } from './flat'
 
 /** segments around a cylinder, cone or sphere: round to the eye at 1 m */
 export const ROUND_SEGMENTS = 32
@@ -40,13 +41,20 @@ function twiceArea(points: readonly Vector2[]): number {
   return twice
 }
 
-/** An outline in the x/y plane, extruded along z from z0 to z1 (z0 < z1). Both caps share the side's vertices. */
-function extrudeAlongZ(outline: readonly Vector2[], z0: number, z1: number): Solid {
+/** An outline in the x/y plane, extruded along z from z0 to z1 (z0 < z1). */
+const extrudeAlongZ = (outline: readonly Vector2[], z0: number, z1: number): Solid =>
+  loft(outline, (p) => new Vector3(p.x, p.y, z0), (p) => new Vector3(p.x, p.y, z1))
+
+/**
+ * An outline in the x/y plane taken to two caps, each flat and the one `far` gives further along z. Both share the side's
+ * vertices.
+ */
+function loft(outline: readonly Vector2[], near: (p: Vector2) => Vector3, far: (p: Vector2) => Vector3): Solid {
   // Counter-clockwise seen from +z, so the side faces below point outward.
   const points = twiceArea(outline) < 0 ? [...outline].reverse() : [...outline]
   const n = points.length
   const positions: number[] = []
-  for (const z of [z0, z1]) for (const p of points) positions.push(p.x, p.y, z)
+  for (const cap of [near, far]) for (const p of points) positions.push(...cap(p).toArray())
   const indices: number[] = []
   for (const [a, b, c] of ShapeUtils.triangulateShape(points.map((p) => p.clone()), [])) {
     // Earcut keeps the outline's winding: the far cap faces +z as listed, the near cap is turned round.
@@ -106,10 +114,36 @@ export function prismOutline(outline: readonly Vec2[]): Vector2[] {
 }
 
 /** What a shape's solid is made from: a move or a turn leaves it as it is. */
-export type ShapeSolid = Pick<FreeShape, 'kind' | 'mode' | 'size' | 'outline'>
+export interface ShapeSolid extends Pick<FreeShape, 'kind' | 'mode' | 'size' | 'outline'> {
+  /** v50: a prism on a slope that is not simply pushed along its own z */
+  slope: SlopeSolid | null
+}
+
+/** Everything a shape's solid is built from, and nothing else: as JSON it is the key the solid is kept by. */
+export const solidOf = (shape: FreeShape): ShapeSolid => {
+  const { kind, mode, size, outline } = shape
+  return { kind, mode, size, outline, slope: slopeSolid(shape) }
+}
+
+/** the least a cut that ends level has under any of its corners, metres */
+const LEAST_DEPTH = 0.01
+
+/** The two caps of a prism, from its outline's points: the one deeper in or lower first. */
+function prismCaps({ mode, size, slope }: Pick<ShapeSolid, 'mode' | 'size' | 'slope'>, outline: readonly Vector2[], overshoot: number): [(p: Vector2) => Vector3, (p: Vector2) => Vector3] {
+  const way = slope?.upright ? new Vector3(slope.up.x, slope.up.y, slope.up.z) : new Vector3(0, 0, 1)
+  const rises = (p: Vector2) => (slope ? slope.up.x * p.x + slope.up.y * p.y : 0)
+  const highest = slope?.level ? Math.max(...outline.map(rises)) : 0
+  // How much higher the highest corner is than this one, along the way the prism runs.
+  const below = (p: Vector2) => (slope?.level ? (highest - rises(p)) / (slope.upright ? 1 : slope.up.z) : 0)
+  const at = (p: Vector2, far: number) => new Vector3(p.x, p.y, 0).addScaledVector(way, far)
+  // A solid stands out of its face (+z); a cut goes in (-z) and starts a little out of the face.
+  if (mode === 'solid') return [(p) => at(p, 0), (p) => at(p, size.z + below(p))]
+  return [(p) => at(p, -Math.max(LEAST_DEPTH, size.z - below(p))), (p) => at(p, overshoot)]
+}
 
 /** The shape's solid in its own frame: indexed, closed, watertight, positions only. A prism's cut starts `overshoot` out of its face. */
-export function shapeLocalGeometry(shape: ShapeSolid, overshoot = CUT_PRISM_OVERSHOOT): BufferGeometry {
+export function shapeLocalGeometry(given: ShapeSolid | FreeShape, overshoot = CUT_PRISM_OVERSHOOT): BufferGeometry {
+  const shape = 'slope' in given ? given : solidOf(given)
   const { x, y, z } = shape.size
   switch (shape.kind) {
     case 'box':
@@ -133,9 +167,8 @@ export function shapeLocalGeometry(shape: ShapeSolid, overshoot = CUT_PRISM_OVER
       return toGeometry(lathe(profile, x / 2, z / 2))
     }
     case 'prism': {
-      // A solid stands out of its face (+z); a cut goes into the wall (-z) and a little past the face.
       const outline = prismOutline(shape.outline ?? [])
-      return toGeometry(shape.mode === 'solid' ? extrudeAlongZ(outline, 0, z) : extrudeAlongZ(outline, -z, overshoot))
+      return toGeometry(loft(outline, ...prismCaps(shape, outline, overshoot)))
     }
   }
 }
@@ -195,9 +228,8 @@ export function shapeLocalBounds(shape: FreeShape): Box3 {
   const { x, y, z } = shape.size
   const outline = shape.kind === 'prism' ? prismOutline(shape.outline ?? []) : []
   if (outline.length === 0) return new Box3(new Vector3(-x / 2, 0, -z / 2), new Vector3(x / 2, y, z / 2))
-  const xs = outline.map((p) => p.x)
-  const [near, far] = shape.mode === 'solid' ? [0, z] : [-z, CUT_PRISM_OVERSHOOT]
-  return new Box3(new Vector3(Math.min(...xs), 0, near), new Vector3(Math.max(...xs), Math.max(...outline.map((p) => p.y)), far))
+  const caps = prismCaps(solidOf(shape), outline, CUT_PRISM_OVERSHOOT)
+  return new Box3().setFromPoints(caps.flatMap((cap) => outline.map(cap)))
 }
 
 /** The eight corners of a box. */

@@ -725,8 +725,10 @@ export interface ShapeHost {
   kind: 'floor' | 'roof'
   id: Id
 }
-/** v50: what a cut goes right through: the floor or roof it is in */
-export type ShapeThrough = 'slab'
+/** v50: what a cut goes right through: the floor or roof it is in, or that and the flat ceiling under a roof's slope (rule 13) */
+export type ShapeThrough = 'slab' | 'ceiling'
+/** v50: how a prism stands on a roof's slope: square to it, or upright (SPEC v50 rule 12) */
+export type ShapeLean = 'square' | 'upright'
 export interface FreeShape {
   id: Id
   levelId: Id
@@ -753,6 +755,8 @@ export interface FreeShape {
   host?: ShapeHost
   /** v50: a cut that goes right through its `host`, however thick that becomes; absent = as deep as its size says */
   through?: ShapeThrough
+  /** v50: how it stands on a slope, where that was changed on its card; absent = as it does there of itself (shapes/flat usualLean) */
+  lean?: ShapeLean
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */

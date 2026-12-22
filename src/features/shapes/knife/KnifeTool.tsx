@@ -10,10 +10,12 @@ import { useHouse } from '../../../core/store'
 import type { Vec2 } from '../../../core/types'
 import { PushArrow } from '../PushArrow'
 import { setCutPreview } from '../cut/cutStore'
+import { isSloped, riseOf, standsAlong } from '../flat'
 import { pushed } from '../push'
 import { ShapeGhost } from '../ShapeGhost'
 import { faceOf, faceWorld, type Face } from './face'
-import { knifeDrawn, knifePush, knifeStep, useKnife } from './knifeStore'
+import { knifeDrawn, knifePush, knifeStep, outlineInto, useKnife } from './knifeStore'
+import { hasRoom } from './seat'
 import { knifePrism, outlineCentre, outlineSize } from './outline'
 import { formatMetres, labelStyle } from '../../walls/label'
 import { useShapeTool } from '../shapeToolStore'
@@ -71,11 +73,12 @@ export function KnifeTool() {
   const push = useKnife((s) => s.push)
   const draw = useShapeTool((s) => s.draw)
   const face = useMemo(() => (outline ? faceOf(doc, outline.face) : cursor ? faceOf(doc, cursor.face) : null), [doc, outline, cursor])
+  const into = useMemo(() => (outline?.closed && face ? outlineInto(doc, face, outline.points) : false), [doc, outline, face])
   // The prism the held arrow would make, for its preview.
   const preview = useMemo(() => {
-    const result = push === null || !face ? null : pushed(push, face.into)
+    const result = push === null || !face ? null : pushed(push, into)
     return outline && face && result ? knifePrism(doc, face, outline.points, result, 'knife-preview') : null
-  }, [doc, outline, face, push])
+  }, [doc, outline, face, push, into])
   // The cut follows the push as it is held (SPEC v10 Q18).
   useEffect(() => void (preview && setCutPreview([preview])), [preview])
   if (!face) return null
@@ -91,12 +94,13 @@ export function KnifeTool() {
         {points.map((p, i) => (
           <Dot key={i} face={face} at={p} radius={POINT_RADIUS} color={HANDLE_COLOR} />
         ))}
-        {preview ? <ShapeGhost shape={preview} /> : null}
+        {preview ? <ShapeGhost shape={preview} invalid={!hasRoom(doc, preview)} /> : null}
         <PushArrow
           centre={{ x: centre[0], y: centre[1], z: centre[2] }}
-          out={face.out}
+          out={preview && isSloped(preview) ? standsAlong(preview) : face.out}
+          rise={preview ? riseOf(preview) : 0}
           value={0}
-          into={face.into}
+          into={into}
           held={push}
           onDrag={(value) => useKnife.setState({ push: value })}
           onEnd={knifePush}

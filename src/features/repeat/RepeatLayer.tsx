@@ -19,7 +19,7 @@ import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { ColumnGeometry } from '../columns/ColumnMeshes'
 import { visibleHeight } from '../columns/columnRules'
 import { surfaceMaterial } from '../finishes/materials'
-import { shapeLocalGeometry, shapePose, type ShapeSolid } from '../shapes/geometry'
+import { shapeLocalGeometry, shapePose, solidOf, type ShapeSolid } from '../shapes/geometry'
 import { metricUVs } from '../finishes/uv'
 import { pointAt, tangentAt, arcLength } from '../walls/arc'
 import { wallMaterial } from '../walls/materials'
@@ -105,9 +105,8 @@ function ColumnCopies({ repeatId, steps, first, column }: CopiesProps & { column
 function ShapeCopies({ repeatId, steps, first, shape, doc }: CopiesProps & { shape: FreeShape; doc: HouseDoc }) {
   const mesh = useRef<InstancedMesh>(null)
   const { place, raycast, onClick } = useCopyEvents(repeatId, shape.levelId)
-  const { kind, mode, size, outline } = shape
   // Everything the solid is built from: a move or a turn leaves it, so the solid is not built again for them.
-  const key = JSON.stringify({ kind, mode, size, outline })
+  const key = JSON.stringify(solidOf(shape))
   const geometry = useMemo(() => displayGeometry(shapeLocalGeometry(JSON.parse(key) as ShapeSolid)), [key])
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   // An attached shape follows its wall, and every shape its level's base: the pose is read from the whole doc.

@@ -3,12 +3,17 @@ import { Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { WALKER_RADIUS } from '../../core/constants'
 import type { HouseDoc, Vec2 } from '../../core/types'
-import { faceOf, faceWorld, flatHit, type FaceRef } from '../../features/shapes/knife/face'
+import { pointInPolygon } from '../../core/geometry'
+import { levelBase, levelTop } from '../../core/levels'
+import { laidOutline, planOutline } from '../../features/shapes/flat'
+import { faceHit, faceOf, faceWorld, flatHit, type FaceRef } from '../../features/shapes/knife/face'
 import { circleOutline, knifePrism } from '../../features/shapes/knife/outline'
+import { hostSurface } from '../../features/shapes/knife/surfaces'
 import { flatRoof, floor, knifed, lot, on, p, PLATE, rooms, turned } from '../../features/shapes/knife/testFloors'
 import { pushed } from '../../features/shapes/push'
 import { docWith } from '../../features/walls/testDocs'
 import { cutPrisms, outlineStrips } from './cuts'
+import { meetings } from './meets'
 import { walkStep, walkWorld, type WalkInput, type WalkState } from './walker'
 
 const still: WalkInput = { forward: false, back: false, left: false, right: false, run: false, look: { dx: 0, dy: 0 } }
@@ -42,6 +47,39 @@ describe('a hole in a floor or a roof', () => {
     expect(stands(doc, faceWorld(face, IN))).toBeLessThan(face.origin.y - 1)
     // On the floor, a hair under its drawn top (the level's own height).
     expect(Math.abs(stands(doc, faceWorld(face, OUT)) - face.origin.y)).toBeLessThan(0.011)
+  })
+
+  it.each(['square', 'upright'] as const)('in a slope lets a head up where it is open right through (%s); a niche or a hole beside it does not', (lean) => {
+    const doc = lot([], [flatRoof('r', PLATE, { style: 'gable', pitchDeg: 40, pitchDegB: 40 })])
+    const over = (x: number, z: number) => flatHit(doc, 'ground', new Ray(new Vector3(x, 20, z), new Vector3(0, -1, 0)))!
+    const face = faceOf(doc, over(0, -1).ref)!
+    const from = faceHit(face, new Ray(new Vector3(-0.7, 20, -1.6), new Vector3(0, -1, 0)))!
+    const box = [p(0, 0), p(1.4, 0), p(1.4, 1.4), p(0, 1.4)].map((q) => p(from.x + (face.along.x > 0 ? q.x : -q.x), from.z + q.z))
+    const { drop } = hostSurface(doc, { kind: 'roof', id: 'r' }, p(0, -1))!.slope!
+    doc.shapes.k = { ...knifed(doc, over(0, -1).ref, box, pushed(-5, lean === 'upright' ? drop : (face.into as number))!), ...(lean === 'upright' ? { lean } : {}) }
+    // Flying up under it, whether a body with its head in the slab is stopped there.
+    const top = levelTop(doc, 'ground')
+    const blocked = (house: HouseDoc, x: number, z: number) =>
+      meetings(house).blockers.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && s.bottom < top + 3 && !s.holes.some((hole) => pointInPolygon(p(x, z), hole)) && pointInPolygon(p(x, z), s.outline))
+    const middle = -1.6 + (1.4 * Math.cos((40 * Math.PI) / 180)) / 2
+    expect([blocked(doc, 0, middle), blocked(doc, 1.2, middle), blocked(doc, 0.03, 1.03)]).toEqual([false, true, true])
+    // Just inside its foot: open to a plumb hole; one square to the slope has the underside there still.
+    expect(blocked(doc, 0, -1.55)).toBe(lean === 'square')
+    const niche = structuredClone(doc)
+    delete niche.shapes.k.through
+    niche.shapes.k.size.z = 0.05
+    expect(blocked(niche, 0, middle)).toBe(true)
+  })
+
+  it('a chimney standing on a slope stops one at its sides as they are drawn', () => {
+    const doc = lot([], [flatRoof('r', PLATE, { style: 'gable', pitchDeg: 40, pitchDegB: 40 })])
+    const { ref } = flatHit(doc, 'ground', new Ray(new Vector3(0, 20, -1.4), new Vector3(0, -1, 0)))!
+    const from = faceHit(faceOf(doc, ref)!, new Ray(new Vector3(0, 20, -1.4), new Vector3(0, -1, 0)))!
+    doc.shapes.k = knifed(doc, ref, [p(0, 0), p(0.5, 0), p(0.5, 0.5), p(0, 0.5)].map((q) => p(from.x + q.x, from.z + q.z)), { mode: 'solid', depth: 1 })
+    const plan = planOutline(doc.shapes.k)
+    const body = meetings(doc).blockers.find((s) => s.outline.length === 4 && plan.every((q) => s.outline.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 1e-6)))!
+    const heights = laidOutline(doc.shapes.k).map(({ y }) => y + levelBase(doc, 'ground'))
+    expect([body.bottom, body.top]).toEqual([expect.closeTo(Math.min(...heights), 6), expect.closeTo(Math.max(...heights) + 1, 6)])
   })
 
   it('a dent is stepped down into', () => {

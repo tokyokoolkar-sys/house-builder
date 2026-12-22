@@ -1098,7 +1098,8 @@ function roomLabels(doc: Fields, { levelIds }: Context): Record<Id, RoomLabel> {
 }
 
 const SHAPE_HOST_KINDS = ['floor', 'roof'] as const
-const SHAPE_THROUGH = ['slab'] as const
+const SHAPE_THROUGH = ['slab', 'ceiling'] as const
+const SHAPE_LEANS = ['square', 'upright'] as const
 
 /** Sizes out of range are pulled back into it: a shape stays what it was, only within the limits. */
 const shapeLength = (value: unknown, path: string) => Math.min(SHAPE_SIZE_MAX, Math.max(SHAPE_SIZE_MIN, number(value, path)))
@@ -1158,6 +1159,7 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     read.host = { kind: oneOf(host.kind, SHAPE_HOST_KINDS, `${path}.host.kind`), id: host.id }
     if (read.mode === 'cut' && f.through !== undefined) read.through = oneOf(f.through, SHAPE_THROUGH, `${path}.through`)
   }
+  if (version >= 32 && kind === 'prism' && !read.attach && f.lean !== undefined) read.lean = oneOf(f.lean, SHAPE_LEANS, `${path}.lean`)
   return read
 }
 
@@ -1245,7 +1247,7 @@ function dropStaleLinks(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'railings'>):
 }
 
 /**
- * v50 (SPEC v50 rule 7): a shape whose floor or roof is not in the file, stands on another level or is no flat roof lets go
+ * v50 (SPEC v50 rule 7): a shape whose floor or roof is not in the file, stands on another level or is a cone lets go
  * of it as the file is read, and stays where it stands.
  */
 function dropStaleHosts(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'shapes'>): void {
@@ -1253,7 +1255,9 @@ function dropStaleHosts(parts: Pick<HouseDoc, 'floors' | 'roofs' | 'shapes'>): v
     if (!shape.host) continue
     const { kind, id } = shape.host
     const on = kind === 'floor' ? parts.floors[id] : parts.roofs[id]
-    if (!on || on.levelId !== shape.levelId || (kind === 'roof' && drawnStyle(parts.roofs[id]) !== 'flat') || !isFlat(shape)) letGoOfHost(shape)
+    // A prism lies on a slope tilted, on anything else level; a cone has no plane face to lie on.
+    const style = kind === 'roof' && on ? drawnStyle(parts.roofs[id]) : 'flat'
+    if (!on || on.levelId !== shape.levelId || style === 'cone' || (style === 'flat' && !isFlat(shape))) letGoOfHost(shape)
   }
 }
 

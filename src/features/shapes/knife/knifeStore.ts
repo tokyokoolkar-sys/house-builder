@@ -6,15 +6,16 @@ import { shapeStep } from '../../../core/snap'
 import { currentLevel, levelBase } from '../../../core/levels'
 import { lockedIn } from '../../../core/lockFlags'
 import { useHouse } from '../../../core/store'
-import type { Selection, Vec2 } from '../../../core/types'
+import type { HouseDoc, Selection, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { arcOf } from '../../walls/arc'
 import type { WallHit } from '../../walls/wallMath'
-import { pushed } from '../push'
+import { cutIntoOf, MEETS_NEXT, pushed, type CutInto } from '../push'
 import { useShapeTool } from '../shapeToolStore'
 import { faceHit, faceOf, flatHit, onWall, sameFace, snapOnFace, type Face, type FaceRef } from './face'
 import { canAdd, canClose, drawnFrom, knifePrism, samePoint } from './outline'
 import { outlineWithin } from './inside'
+import { hasRoom } from './seat'
 
 export const CURVED = 'Knife works on straight walls for now'
 
@@ -177,10 +178,15 @@ export function knifeEscape(): boolean {
   return true
 }
 
+/** What a cut from this outline goes into: on a slope that depends on where on it the outline is (its second stop, push.ts). */
+export function outlineInto(doc: HouseDoc, face: Face, points: readonly Vec2[]): CutInto {
+  return face.up.y > 0 && face.up.y < 1 ? cutIntoOf(doc, knifePrism(doc, face, points, { mode: 'cut', depth: 1 }, 'knife-into')) : face.into
+}
+
 /**
  * The push arrow let go (SPEC v10 Q16): a value that makes a prism creates it, on its wall, floor or roof, in one "Knife" commit, and
  * selects it. Let go near the face it places nothing and drops the outline; a drag given up (Escape, a lost
- * pointer, the house changed) keeps the outline for another push.
+ * pointer, the house changed), v50: or a cut that would come out under the next slope, keeps the outline for another push.
  */
 export function knifePush(value: number | null, released: boolean): void {
   const { outline } = useKnife.getState()
@@ -189,11 +195,12 @@ export function knifePush(value: number | null, released: boolean): void {
   if (value === null && !released) return
   const { doc, commit } = useHouse.getState()
   const face = outlineFace(outline)
-  const result = value === null || !face ? null : pushed(value, face.into)
-  resetKnife()
-  if (!result || !face) return
+  const result = value === null || !face ? null : pushed(value, outlineInto(doc, face, outline.points))
   const id = crypto.randomUUID()
-  const prism = knifePrism(doc, face, outline.points, result, id)
+  const prism = result && face && knifePrism(doc, face, outline.points, result, id)
+  if (prism && !hasRoom(doc, prism)) return useUI.getState().toast(MEETS_NEXT)
+  resetKnife()
+  if (!prism) return
   commit('Knife', (draft) => {
     draft.shapes[id] = prism
   })

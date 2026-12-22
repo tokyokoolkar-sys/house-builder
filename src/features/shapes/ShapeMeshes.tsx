@@ -18,7 +18,7 @@ import { wallMaterial } from '../walls/materials'
 import { useCutFailed } from './cut/cutStore'
 import { shapeCutKey } from './cut/targets'
 import { CUT_FAILED_EDGE, useCutGeometry } from './cut/useCut'
-import { shapeLocalGeometry, shapePose, type ShapeSolid } from './geometry'
+import { shapeLocalGeometry, shapePose, solidOf, type ShapeSolid } from './geometry'
 import { beginShapeMove, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from './shapeDrag'
 import { eventSnapRadius } from '../snapping'
 import { displayGeometry } from './join/solidDraw'
@@ -38,7 +38,7 @@ const hit = new Vector3()
 
 
 /** Everything the solid is built from, as a key: a move or a turn leaves it, so the solid is not built again for them. */
-const solidKey = ({ kind, mode, size, outline }: FreeShape) => JSON.stringify({ kind, mode, size, outline })
+const solidKey = (shape: FreeShape) => JSON.stringify(solidOf(shape))
 
 /** `joined`: the shape is a member of a union that draws in its place (JoinMeshes), so it draws and picks nothing. */
 function ShapeMesh({ shape, joined }: { shape: FreeShape; joined: boolean }) {

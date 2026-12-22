@@ -1,13 +1,16 @@
 // The knife's card (SPEC v50 rules 6, 7, 9): how it draws, and what a shape it made on a floor or a roof can be given.
 import { renderToStaticMarkup } from 'react-dom/server'
+import { Ray, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { detachShape } from './attach'
+import { flatHit } from './knife/face'
 import { circleOutline } from './knife/outline'
 import { flatRoof, floor, HOOK, knifed, lot, on, p, PLATE } from './knife/testFloors'
 import { pushed } from './push'
+import { setShapeLean } from './shapeRules'
 import { SelectedShapeOptions, ShapeOptions } from './ShapeOptions'
 import { useShapeTool } from './shapeToolStore'
 
@@ -44,6 +47,24 @@ beforeEach(() => {
   useHouse.getState().load(house())
 })
 afterEach(() => useShapeTool.setState({ kind: 'box', mode: 'solid', preset: null, draw: 'points' }))
+
+describe('a shape on a roof’s slope (SPEC v50 rule 12)', () => {
+  it('has a switch for the way it goes, as it stands; one on a flat roof or a floor has none', () => {
+    const made = house()
+    made.roofs.s = flatRoof('s', PLATE.map((q) => p(q.x + 9, q.z)), { style: 'shed' })
+    const { ref } = flatHit(made, 'ground', new Ray(new Vector3(9, 20, 0), new Vector3(0, -1, 0)))!
+    made.shapes.light = knifed(made, ref, RECT, { mode: 'cut', depth: 0.05 }, 'light')
+    made.shapes.stack = knifed(made, ref, RECT, { mode: 'solid', depth: 1 }, 'stack')
+    useHouse.getState().load(made)
+    const chosen = (markup: string, label: string) => new RegExp(`aria-pressed="true"[^>]*>${label}<`).test(markup)
+    const [light, stack] = [selected('light'), selected('stack')]
+    expect([groups(light).includes('Goes in'), groups(stack).includes('Stands')]).toEqual([true, true])
+    expect([chosen(light, 'Square to roof'), chosen(light, 'Upright'), chosen(stack, 'Upright')]).toEqual([true, false, true])
+    setShapeLean('light', 'upright')
+    expect(chosen(selected('light'), 'Upright')).toBe(true)
+    for (const id of ['rect', 'round', 'hook']) expect(groups(selected(id)).some((label) => label === 'Goes in' || label === 'Stands')).toBe(false)
+  })
+})
 
 describe('the knife’s tool card', () => {
   it('offers Points, Rectangle and Circle with the knife alone, each with its own hint', () => {

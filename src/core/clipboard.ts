@@ -1,7 +1,6 @@
 // Copy, paste, duplicate and select all (SPEC v8 Q5, Q16, Q17, Q24, Q26). The clipboard holds text;
 // what is read back is checked as a save is, and a group waits in usePlacing until a click lands it.
 import { isAttached } from '../features/shapes/attach'
-import { isFlat } from '../features/shapes/flat'
 import { sizeProblem } from '../features/openings/placement'
 import { GROUND_LEVEL_ID } from './constants'
 import { emptyDoc } from './doc'
@@ -12,7 +11,7 @@ import { parseDoc } from './save'
 import { useHouse } from './store'
 import { holdGlass } from '../features/openings/heldGlass'
 import { THIN } from '../features/glass/glassUnit'
-import type { HouseDoc, Id, Opening, OpeningSpec, Selection, ShapeHost, Wall } from './types'
+import type { HouseDoc, Id, Opening, OpeningSpec, Selection, ShapeHost, ShapeThrough, Wall } from './types'
 import { useUI } from './ui'
 import { recordsOf } from './collections'
 
@@ -121,6 +120,8 @@ function readOpening(value: unknown): LoneOpening | null {
   return sizeProblem(opening, Number.MAX_VALUE) === null && height < MAX_PASTED_HEIGHT ? opening : null
 }
 
+const THROUGHS: readonly ShapeThrough[] = ['slab', 'ceiling']
+
 function readClip(value: unknown): Clip | null {
   if (!isObject(value) || !isObject(value.wallTops) || !Array.isArray(value.levels)) return null
   const lists = {} as Record<(typeof KINDS)[number], Fields[]>
@@ -158,7 +159,7 @@ function readClip(value: unknown): Clip | null {
     ]),
   )
   // v50: read as a save, a shape copied without its floor or roof would let go of it; where it is put down decides that.
-  const hosts = new Map(lists.shapes.map((one) => [one.id as Id, { on: one.host as ShapeHost | undefined, through: one.through === 'slab' }]))
+  const hosts = new Map(lists.shapes.map((one) => [one.id as Id, { on: one.host as ShapeHost | undefined, through: THROUGHS.find((way) => way === one.through) }]))
   const doc = checked({
     ...emptyDoc(),
     ...keyed,
@@ -172,9 +173,9 @@ function readClip(value: unknown): Clip | null {
   if (!doc) return null
   for (const shape of Object.values(doc.shapes)) {
     const host = hosts.get(shape.id)
-    if (!host?.on || shape.host || !isFlat(shape)) continue
+    if (!host?.on || shape.host || shape.kind !== 'prism' || shape.attach) continue
     shape.host = { kind: host.on.kind, id: host.on.id }
-    if (host.through && shape.mode === 'cut') shape.through = 'slab'
+    if (host.through && shape.mode === 'cut') shape.through = host.through
   }
 
   const clip: Clip = {

@@ -55,8 +55,8 @@ describe('the top under the pointer (rule 6)', () => {
     expect(seen(hidden, 0, 0)).toBeNull()
   })
 
-  it('is not a pitched roof', () => {
-    expect(seen(lot([], [flatRoof('r', PLATE, { style: 'hip' })]), 0, 0)).toBeNull()
+  it('is not a cone roof', () => {
+    expect(seen(lot([], [flatRoof('r', [p(-2, 0), p(2, 0)], { style: 'cone', bulges: [2, 2] })]), 0.5, 0)).toBeNull()
   })
 })
 

@@ -14,7 +14,9 @@ import type { FreeShape, HouseDoc } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { isAttached, type Attached } from './attach'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
+import { riseOf, standsAlong } from './flat'
 import { shapeLocalGeometry, shapePose } from './geometry'
+import { hasRoom } from './knife/seat'
 import { cutIntoOf, pushed, pushShape, pushValue, withPush } from './push'
 import { PushArrow } from './PushArrow'
 import { ShapeGhost } from './ShapeGhost'
@@ -27,19 +29,22 @@ function PrismPush({ shape }: { shape: FreeShape }) {
   const into = useMemo(() => cutIntoOf(doc, shape), [doc, shape])
   const pose = useMemo(() => shapePose(doc, shape), [doc, shape])
   const centre = useMemo(() => new Vector3(0, shape.size.y / 2, 0).applyMatrix4(pose), [pose, shape.size.y])
-  const out = useMemo(() => new Vector3(0, 0, 1).transformDirection(pose), [pose])
   const preview = useMemo(() => {
     const result = held === null ? null : pushed(held, into)
     return result && withPush(shape, result)
   }, [shape, held, into])
+  // On its wall a prism's own turn is not all of its pose, so there its way out is read off that.
+  const shown = preview ?? shape
+  const out = useMemo(() => (shown.attach ? new Vector3(0, 0, 1).transformDirection(pose) : standsAlong(shown)), [shown, pose])
   // The cuts follow the push as it is held (SPEC v10 Q18).
   useEffect(() => void (preview && setCutPreview([preview])), [preview])
   return (
     <>
-      {preview ? <ShapeGhost shape={preview} /> : null}
+      {preview ? <ShapeGhost shape={preview} invalid={!hasRoom(doc, preview)} /> : null}
       <PushArrow
         centre={centre}
         out={out}
+        rise={riseOf(shown)}
         value={pushValue(shape)}
         into={into}
         held={held}

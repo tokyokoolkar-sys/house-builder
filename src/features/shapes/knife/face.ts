@@ -1,6 +1,7 @@
-// A face as the knife sees it (SPEC v10 Q15): one side of a straight wall, v50: or the flat top of a floor or a roof. A
+// A face as the knife sees it (SPEC v10 Q15): one side of a straight wall, v50: or the top of a floor or a roof. A
 // plane in the house with an outline on it. Points on it are (along, up): on a wall x metres from its a end and z metres
-// up from its floor; on a floor x metres along the edge the outline lines up with and z metres in from it. Pure.
+// up from its floor; on a floor x metres along the edge the outline lines up with and z metres in from it, on a
+// slope x metres along its eave and z metres up it. Pure.
 import type { Ray } from 'three'
 import { wallSides, wallThickness } from '../../../core/wallFaces'
 import { bottomOf, levelBase, wallTop } from '../../../core/levels'
@@ -10,25 +11,27 @@ import { arcLength, arcOf, leftNormalAt, tangentAt } from '../../walls/arc'
 import type { CutInto } from '../push'
 import { snapTo } from '../wallSnap'
 import { nearestEdge, within, type Rim } from './inside'
-import { hostSurface, shownSurfaces, showsAt, type FlatSurface } from './surfaces'
+import { hostTops, shownSurfaces, showsAt, slopeAxes, topAt, type FlatSurface, type Slope } from './surfaces'
 
 /** A wall and one of its sides. */
 export interface WallFaceRef {
   wallId: Id
   side: Side
 }
-/** v50: a flat top, and the edge of its drawn outline that a drawing on it lines up with. */
+/** v50: a top, and the edge of its drawn outline that a drawing on it lines up with; a slope's always lines up with its eave. */
 export interface FlatFaceRef {
   on: FlatSurface['on']
   id: Id
   levelId: Id
   edge: number
+  /** a slope: which of its roof's planes */
+  plane?: number
 }
 export type FaceRef = WallFaceRef | FlatFaceRef
 
 export const onWall = (ref: FaceRef): ref is WallFaceRef => 'wallId' in ref
 export const sameFace = (p: FaceRef, q: FaceRef): boolean =>
-  onWall(p) ? onWall(q) && p.wallId === q.wallId && p.side === q.side : !onWall(q) && p.on === q.on && p.id === q.id && p.edge === q.edge
+  onWall(p) ? onWall(q) && p.wallId === q.wallId && p.side === q.side : !onWall(q) && p.on === q.on && p.id === q.id && p.edge === q.edge && p.plane === q.plane
 
 export interface Face {
   ref: FaceRef
@@ -83,8 +86,11 @@ function wallFace(doc: HouseDoc, ref: WallFaceRef): Face | null {
 
 /** A flat top's face, laid out from the start of one of its edges. */
 function flatFace(doc: HouseDoc, ref: FlatFaceRef): Face | null {
-  const surface = ref.on === 'room' ? shownSurfaces(doc, ref.levelId).find(({ on, id }) => on === 'room' && id === ref.id) : hostSurface(doc, { kind: ref.on, id: ref.id })
-  if (!surface || ref.edge >= surface.rings[0].length) return null
+  const tops = ref.on === 'room' ? shownSurfaces(doc, ref.levelId).filter(({ on, id }) => on === 'room' && id === ref.id) : hostTops(doc, { kind: ref.on, id: ref.id })
+  const surface = tops.find(({ slope }) => slope?.plane === ref.plane)
+  if (!surface) return null
+  if (surface.slope) return slopeFace(ref, surface, surface.slope)
+  if (ref.edge >= surface.rings[0].length) return null
   const { rings: [ring], taken, y } = surface
   const [a, b] = [ring[ref.edge], ring[(ref.edge + 1) % ring.length]]
   const length = Math.hypot(b.x - a.x, b.z - a.z)
@@ -100,6 +106,28 @@ function flatFace(doc: HouseDoc, ref: FlatFaceRef): Face | null {
     up,
     out: { x: 0, y: 1, z: 0 },
     rim: { rings: [ring.map(own)], ...(taken ? { taken: taken.map((one) => one.map(own)) } : {}) },
+    into: surface.into,
+  }
+}
+
+/** A slope's face, laid out from the start of its eave: its lowest point, the first of a level eave's. */
+function slopeFace(ref: FlatFaceRef, surface: FlatSurface, slope: Slope): Face {
+  const { along, up, out } = slopeAxes(slope)
+  const flat = Math.hypot(up.x, up.z)
+  const across = (p: Vec2) => p.x * along.x + p.z * along.z
+  const climbed = (p: Vec2) => (p.x * up.x + p.z * up.z) / flat
+  const corners = surface.rings.flat()
+  const foot = Math.min(...corners.map(climbed))
+  const start = corners.filter((p) => climbed(p) < foot + 1e-6).reduce((a, p) => (across(p) < across(a) ? p : a))
+  const own = (p: Vec2): Vec2 => ({ x: across(p) - across(start), z: (climbed(p) - climbed(start)) / flat })
+  return {
+    ref,
+    levelId: surface.levelId,
+    origin: { x: start.x, y: topAt(surface, start), z: start.z },
+    along,
+    up,
+    out,
+    rim: { rings: surface.rings.map((ring) => ring.map(own)), ...(surface.taken ? { taken: surface.taken.map((one) => one.map(own)) } : {}) },
     into: surface.into,
   }
 }
@@ -131,22 +159,25 @@ export const onFace = (face: Face, p: Vec2): boolean => within(face.rim, p)
 /** The point on the face's own grid: along from its start, up from its floor or in from its edge. */
 export const snapOnFace = ({ x, z }: Vec2, step: number): Vec2 => ({ x: snapTo(x, step), z: snapTo(z, step) })
 
-/** A flat top under the pointer: the face lined up with the edge nearest the point, and how far along the ray it is. */
+/** A top under the pointer: the face lined up with the edge nearest the point, a slope's with its eave, and how far along the ray it is. */
 export interface FlatHit {
   ref: FlatFaceRef
   distance: number
 }
 
-/** The nearest flat top of a level the ray meets from above; roofs are left out where none is drawn (the plan). */
+/** The nearest top of a level the ray meets from outside; roofs are left out where none is drawn (the plan). */
 export function flatHit(doc: HouseDoc, levelId: Id, { origin, direction }: Ray, roofs = true): FlatHit | null {
-  if (direction.y >= -1e-9) return null
   let best: FlatHit | null = null
   for (const surface of shownSurfaces(doc, levelId)) {
     if (surface.on === 'roof' && !roofs) continue
-    const distance = (surface.y - origin.y) / direction.y
+    // How fast the ray nears the top: a slope is also met by a ray that is level, or climbs less than it does.
+    const { slope } = surface
+    const falls = slope ? direction.y - slope.g.x * direction.x - slope.g.z * direction.z : direction.y
+    if (falls >= -1e-9) continue
+    const distance = (topAt(surface, origin) - origin.y) / falls
     const at = { x: origin.x + direction.x * distance, z: origin.z + direction.z * distance }
     if (distance <= 0 || (best && distance >= best.distance) || !showsAt(surface, at)) continue
-    best = { ref: { on: surface.on, id: surface.id, levelId, edge: nearestEdge(surface.rings[0], at).edge }, distance }
+    best = { ref: { on: surface.on, id: surface.id, levelId, edge: slope ? 0 : nearestEdge(surface.rings[0], at).edge, ...(slope ? { plane: slope.plane } : {}) }, distance }
   }
   return best
 }

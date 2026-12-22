@@ -12,6 +12,9 @@ import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, snapPlanPoint } from '../snapping'
 import { clickSlop, fingerCancelled } from '../../core/pointer'
+import { isSloped, laidMiddle } from './flat'
+import { seated } from './knife/seat'
+import { hostSurface } from './knife/surfaces'
 
 /** Where a move's pointer sits for the shape to catch on objects: its reach in metres, and Ctrl (SPEC v11 rule 1). */
 export interface ShapeSnap {
@@ -122,7 +125,16 @@ export function moveShapeTo(point: Vec2, snap?: ShapeSnap): void {
     useShapeDrag.setState({ drag: { ...drag, toasted: true } })
     return
   }
-  useShapeDrag.setState({ drag: { ...drag, shape: { ...drag.shape, at }, group } })
+  useShapeDrag.setState({ drag: { ...drag, shape: onSlope(doc, { ...drag.shape, at }), group } })
+}
+
+/** v50: a shape on a roof's slope moved to `at` on the plan: it is drawn up and down the slope, and tilts the other way over a ridge. */
+function onSlope(doc: HouseDoc, shape: FreeShape): FreeShape {
+  if (!shape.host || !isSloped(shape)) return shape
+  // Laid from the stored shape each time, so that crossing a ridge and coming back is where it was.
+  const moved = { ...doc.shapes[shape.id], at: shape.at }
+  const surface = hostSurface(doc, shape.host, laidMiddle(moved))
+  return surface ? seated(doc, moved, surface, 0) : shape
 }
 
 /** Shows the shape as an arrow or a ring has it, until endShapeDrag ends it (true commits it). */

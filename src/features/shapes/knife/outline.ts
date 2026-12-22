@@ -106,7 +106,7 @@ export function knifePrism(doc: HouseDoc, face: Face, points: readonly Vec2[], p
   const { ref } = face
   const size = outlineSize(points)
   const prism = { ...newShape(id, face.levelId, 'prism', push.mode, { x: 0, z: 0 }), size: { x: size.x, y: size.z, z: push.depth } }
-  return onWall(ref) ? wallPrism(doc, ref, points, prism) : flatPrism(doc, face, ref, points, prism, push.through)
+  return onWall(ref) ? wallPrism(doc, ref, points, prism) : topPrism(doc, face, ref, points, prism, push.through)
 }
 
 /**
@@ -125,8 +125,8 @@ function wallPrism(doc: HouseDoc, ref: WallFaceRef, points: readonly Vec2[], pri
   })
 }
 
-/** v50: on a flat top: lying on it, belonging to the floor or roof it is of (rule 7); on a room's floor, to nothing. */
-function flatPrism(doc: HouseDoc, face: Face, ref: FlatFaceRef, points: readonly Vec2[], prism: FreeShape, through: Pushed['through']): FreeShape {
+/** v50: on a top: lying on it, belonging to the floor or roof it is of (rules 7, 11); on a room's floor, to nothing. */
+function topPrism(doc: HouseDoc, face: Face, ref: FlatFaceRef, points: readonly Vec2[], prism: FreeShape, through: Pushed['through']): FreeShape {
   const centre = outlineCentre(points)
   const { origin, along, up } = face
   // As on a wall, it stands at the middle of its lowest line.
@@ -134,8 +134,8 @@ function flatPrism(doc: HouseDoc, face: Face, ref: FlatFaceRef, points: readonly
   return {
     ...prism,
     at: { x: tidy(origin.x + along.x * centre.x + up.x * lowest), z: tidy(origin.z + along.z * centre.x + up.z * lowest) },
-    lift: tidy(origin.y - levelBase(doc, face.levelId)),
-    rotation: { yaw: yawAlong({ x: along.x, z: along.z }), pitch: FLAT_PITCH, roll: 0 },
+    lift: tidy(origin.y + up.y * lowest - levelBase(doc, face.levelId)),
+    rotation: { yaw: yawAlong(along), pitch: FLAT_PITCH + Math.asin(up.y), roll: 0 },
     finish: finishOn(doc, ref),
     outline: points.map((p) => ({ x: tidy(p.x - centre.x), z: tidy(p.z - centre.z) })),
     ...(ref.on === 'room' ? {} : { host: { kind: ref.on, id: ref.id }, ...(through ? { through } : {}) }),

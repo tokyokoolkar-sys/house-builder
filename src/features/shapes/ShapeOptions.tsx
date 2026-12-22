@@ -4,16 +4,16 @@ import { carrierOf } from '../../core/carrier'
 import { SHAPE_MODES, SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
 import { shapePart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
-import type { FreeShape, ShapeMode } from '../../core/types'
+import type { FreeShape, ShapeLean, ShapeMode } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { detachShape } from './attach'
-import { isFlat } from './flat'
+import { isLaid, isSloped, leanOf } from './flat'
 import { setOutlineSize, sizedForm } from './knife/sizes'
 import type { DrawMode } from './knife/outline'
-import { liftRange, ROUND_KINDS, setShapeDiameter, setShapeLift, setShapeMode, setShapeSize } from './shapeRules'
+import { liftRange, ROUND_KINDS, setShapeDiameter, setShapeLean, setShapeLift, setShapeMode, setShapeSize } from './shapeRules'
 import { SHAPE_TOOL_KINDS, useShapeTool, type ShapeToolKind } from './shapeToolStore'
 import { PRESET_MODES, type ShapePreset } from './wallSnap'
 
@@ -128,7 +128,7 @@ function SizeFields({ shape }: { shape: FreeShape }) {
         {form === 'rectangle' ? (
           <>
             <SizeField label="Width" value={size.x} onCommit={(x) => setOutlineSize(id, { x })} />
-            <SizeField label={isFlat(shape) ? 'Length' : 'Height'} value={size.y} onCommit={(y) => setOutlineSize(id, { y })} />
+            <SizeField label={isLaid(shape) ? 'Length' : 'Height'} value={size.y} onCommit={(y) => setOutlineSize(id, { y })} />
           </>
         ) : null}
         <SizeField label="Depth" value={size.z} onCommit={(z) => setShapeSize(id, { z })} />
@@ -150,6 +150,24 @@ function SizeFields({ shape }: { shape: FreeShape }) {
   )
 }
 
+const LEANS: readonly [ShapeLean, string][] = [
+  ['square', 'Square to roof'],
+  ['upright', 'Upright'],
+]
+
+/** v50: how a shape on a slope stands out of it or goes into it (SPEC v50 rule 12). */
+function LeanButtons({ shape }: { shape: FreeShape }) {
+  return (
+    <OptionGroup label={shape.mode === 'cut' ? 'Goes in' : 'Stands'}>
+      {LEANS.map(([lean, label]) => (
+        <OptionButton key={lean} selected={leanOf(shape) === lean} onClick={() => setShapeLean(shape.id, lean)}>
+          {label}
+        </OptionButton>
+      ))}
+    </OptionGroup>
+  )
+}
+
 /**
  * The card of a selected shape (SPEC v10 Card): Solid / Cut, its sizes, Lift (v50: on a floor or a roof, that is its
  * height), On wall, floor or roof with Detach while it belongs to one,
@@ -166,6 +184,7 @@ export function SelectedShapeOptions() {
     <>
       <ModeButtons mode={shape.mode} onChange={(mode) => setShapeMode(shape.id, mode)} />
       <SizeFields shape={shape} />
+      {isSloped(shape) ? <LeanButtons shape={shape} /> : null}
       {shape.host ? null : (
         <OptionGroup label="Lift">
           <NumberField
