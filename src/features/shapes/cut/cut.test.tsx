@@ -431,7 +431,8 @@ describe('a knife cut in a floor or a flat roof (SPEC v50 rule 8)', () => {
 
   it('goes through a flat roof’s slab', async () => {
     const doc = lot([], [flatRoof('r', PLATE)])
-    doc.shapes.k = knifed(doc, on({ kind: 'roof', id: 'r' }), L, pushed(-5, 0.2)!)
+    // Without its glass, which a ray meets too.
+    doc.shapes.k = { ...knifed(doc, on({ kind: 'roof', id: 'r' }), L, pushed(-5, 0.2)!), open: true }
     await rig.unmount()
     rig = await mountScene(<RoofsLayer />)
     await load(doc)
@@ -448,7 +449,7 @@ describe('a knife cut in a floor or a flat roof (SPEC v50 rule 8)', () => {
     const face = faceOf(doc, ref)!
     const from = faceHit(face, new Ray(new Vector3(near.x, 20, near.z), new Vector3(0, -1, 0)))!
     const points = HOLE.map(({ x, z }) => ({ x: from.x + x, z: from.z + z }))
-    const shape = { ...knifePrism(doc, face, points, { mode: 'cut', depth: 0.1 }, 'k'), ...(lean === 'upright' ? { lean } : {}) }
+    const shape: FreeShape = { ...knifePrism(doc, face, points, { mode: 'cut', depth: 0.1 }, 'k'), open: true, ...(lean === 'upright' ? { lean } : {}) }
     const into = intoOf(hostSurface(doc, shape.host!, laidMiddle(shape))!, shape) as number
     doc.shapes.k = short ? { ...shape, size: { ...shape.size, z: into - short } } : withPush(shape, pushed(-5, into)!)
     const way = lean === 'upright' ? { x: 0, y: 1, z: 0 } : face.out

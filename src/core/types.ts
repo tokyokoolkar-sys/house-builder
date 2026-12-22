@@ -757,6 +757,10 @@ export interface FreeShape {
   through?: ShapeThrough
   /** v50: how it stands on a slope, where that was changed on its card; absent = as it does there of itself (shapes/flat usualLean) */
   lean?: ShapeLean
+  /** v50: a hole through a roof left without glass (SPEC v50 rule 15); absent = glazed. `glass` and `unit` are its glass and that's thickness, absent = clear and double */
+  open?: true
+  glass?: Glass
+  unit?: GlassUnit
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */

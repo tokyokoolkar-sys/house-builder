@@ -9,11 +9,16 @@ import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { METRE_STEPS } from '../../scene/arrowMath'
+import { GlassControls } from '../glass/GlassControls'
+import { glassOfItem } from '../glass/glassModel'
+import { GlassUnitControls } from '../openings/GlassUnitControls'
 import { detachShape } from './attach'
 import { isLaid, isSloped, leanOf } from './flat'
 import { setOutlineSize, sizedForm } from './knife/sizes'
 import type { DrawMode } from './knife/outline'
 import { liftRange, ROUND_KINDS, setShapeDiameter, setShapeLean, setShapeLift, setShapeMode, setShapeSize } from './shapeRules'
+import { isGlazed, isRoofHole, SKYLIGHT_DEPTH, skylightUnit } from './skylight/skylight'
+import { setGlazed, setSkylightGlass, setSkylightUnit } from './skylight/skylightEdit'
 import { SHAPE_TOOL_KINDS, useShapeTool, type ShapeToolKind } from './shapeToolStore'
 import { PRESET_MODES, type ShapePreset } from './wallSnap'
 
@@ -35,9 +40,9 @@ const DRAW_LABELS: Record<DrawMode, string> = { points: 'Points', rectangle: 'Re
 const DRAW_MODES = Object.keys(DRAW_LABELS) as DrawMode[]
 const PULL = 'Then pull the arrow in or out.'
 const KNIFE_HINTS: Record<DrawMode, string> = {
-  points: `Click points on a straight wall, a floor or a flat roof; Enter or the first point closes. ${PULL}`,
-  rectangle: `Click two opposite corners on a straight wall, a floor or a flat roof. ${PULL}`,
-  circle: `Click the middle, then the edge, on a straight wall, a floor or a flat roof. ${PULL}`,
+  points: `Click points on a straight wall, a floor or a roof; Enter or the first point closes. ${PULL}`,
+  rectangle: `Click two opposite corners on a straight wall, a floor or a roof. ${PULL}`,
+  circle: `Click the middle, then the edge, on a straight wall, a floor or a roof. ${PULL}`,
 }
 
 const metres = (value: number) => `${value.toFixed(2)} m`
@@ -168,6 +173,30 @@ function LeanButtons({ shape }: { shape: FreeShape }) {
   )
 }
 
+/** v50: whether a hole through a roof has glass, and which (SPEC v50 rule 15). */
+function SkylightControls({ shape }: { shape: FreeShape }) {
+  const { id } = shape
+  const glazed = isGlazed(shape)
+  return (
+    <>
+      <OptionGroup label="Glass">
+        <OptionButton selected={glazed} onClick={() => setGlazed(id, true)}>
+          Glazed
+        </OptionButton>
+        <OptionButton selected={!glazed} onClick={() => setGlazed(id, false)}>
+          Open
+        </OptionButton>
+      </OptionGroup>
+      {glazed ? (
+        <>
+          <GlassControls glass={glassOfItem(shape)} onChange={(glass) => setSkylightGlass(id, glass)} />
+          <GlassUnitControls unit={skylightUnit(shape)} frameDepth={SKYLIGHT_DEPTH} onPick={(unit) => setSkylightUnit(id, unit)} />
+        </>
+      ) : null}
+    </>
+  )
+}
+
 /**
  * The card of a selected shape (SPEC v10 Card): Solid / Cut, its sizes, Lift (v50: on a floor or a roof, that is its
  * height), On wall, floor or roof with Detach while it belongs to one,
@@ -204,6 +233,7 @@ export function SelectedShapeOptions() {
           </button>
         </OptionGroup>
       ) : null}
+      {isRoofHole(shape) ? <SkylightControls shape={shape} /> : null}
       {shape.mode === 'solid' ? <FinishPicker key={shape.id} parts={[{ key: 'shape', label: 'Shape', part: shapePart(shape.id) }]} /> : null}
     </>
   )

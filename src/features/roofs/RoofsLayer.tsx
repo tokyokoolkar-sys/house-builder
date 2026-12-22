@@ -5,6 +5,7 @@ import { RoofMeshes } from './RoofMeshes'
 import { RoofCeilings } from './RoofCeilings'
 import { RoofBeams } from './RoofBeams'
 import { RoofTool } from './RoofTool'
+import { Skylights } from '../shapes/skylight/Skylights'
 
 export function RoofsLayer() {
   const tool = useUI((s) => s.tool)
@@ -15,6 +16,7 @@ export function RoofsLayer() {
       {hidden ? null : <RoofMeshes />}
       {hidden ? null : <RoofCeilings />}
       {hidden ? null : <RoofBeams />}
+      {hidden ? null : <Skylights />}
       {tool === 'roof' ? <RoofTool /> : null}
       {tool === 'select' && !hidden ? <RoofHandles /> : null}
     </>

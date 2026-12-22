@@ -235,7 +235,7 @@ function roofParts(view: HouseDoc, cuts: readonly CutPrism[]): { surfaces: Solid
       const height = outline.length >= 3 ? at(outline.reduce((c, p) => ({ x: c.x + p.x / outline.length, z: c.z + p.z / outline.length }), { x: 0, z: 0 })) : null
       // A flat roof's surfaces are the same everywhere; read them off its first node when its centre is off it (an L).
       const flat = height ?? at(roof.nodes[0])
-      if (outline.length >= 3 && flat) surfaces.push(...cutSolid(solid(outline, flat.under, flat.top), cuts))
+      if (outline.length >= 3 && flat) surfaces.push(...cutSolid(solid(outline, flat.under, flat.top), cuts.filter(({ glazed }) => glazed !== roof.id)))
       continue
     }
     // v17: where a dormer stands the roof is cut away; the dormer stops the walker as its own boxes (SPEC v17 rule 12).

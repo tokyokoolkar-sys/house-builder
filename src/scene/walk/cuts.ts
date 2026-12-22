@@ -7,11 +7,12 @@
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
 import { Vector3 } from 'three'
 import { signedArea } from '../../core/geometry'
-import type { FreeShape, HouseDoc, Vec2 } from '../../core/types'
+import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { isFlat, isSloped, planOutline, standsAlong } from '../../features/shapes/flat'
 import { CUT_PRISM_OVERSHOOT, prismOutline, shapePose } from '../../features/shapes/geometry'
 import { outlineForm } from '../../features/shapes/knife/outline'
 import { surfaceUnder } from '../../features/shapes/knife/seat'
+import { isGlazed } from '../../features/shapes/skylight/skylight'
 import { cuttersFor, FLOOR_SKIN } from '../../features/shapes/cut/cutters'
 import { area, ROOF_CELL } from './plan'
 import type { Solid } from './meets'
@@ -27,6 +28,8 @@ export interface CutPrism {
   maxZ: number
   /** v50: through a roof's slope: its heights are the whole slope's under it, so only a pitched roof takes it (meets.ts) */
   slope?: true
+  /** v50: the roof it is a glazed hole in, which one stands on there as if it were whole (SPEC v50 rule 15) */
+  glazed?: Id
 }
 
 /**
@@ -129,10 +132,10 @@ function wallStrips(doc: HouseDoc, shape: FreeShape): CutPrism[] {
 
 /**
  * A hole through a roof's slope: open to a body only where it is both at the slab's top and at its underside, which one
- * square to the slope has further up. A cut that does not go through opens nothing: no one stands on a slope.
+ * square to the slope has further up. A cut that does not go through, or has glass in it, opens nothing.
  */
 function slopeOpening(doc: HouseDoc, shape: FreeShape, bottom: number, top: number): CutPrism[] {
-  const surface = shape.through ? surfaceUnder(doc, shape) : null
+  const surface = shape.through && !isGlazed(shape) ? surfaceUnder(doc, shape) : null
   if (!surface?.slope || typeof surface.into !== 'number') return []
   // The roof is read in squares, each as low and as high as at its furthest corner: past the cut's own ends by as much.
   const more = Math.hypot(surface.slope.g.x, surface.slope.g.z) * ROOF_CELL * Math.SQRT2
@@ -157,9 +160,10 @@ export function cutPrisms(doc: HouseDoc): CutPrism[] {
   let found = prisms.get(doc)
   if (found) return found
   found = cuttersFor(doc).flatMap((cutter) => {
-    const { shape } = cutter
+    // The house's own: a kept cutter has the shape as it was when its solid last changed, which its glass is no part of.
+    const shape = doc.shapes[cutter.id]
     if (isSloped(shape)) return slopeOpening(doc, shape, cutter.box.min.y, cutter.box.max.y)
-    if (isFlat(shape)) return [prism(planOutline(shape).map(snapped), cutter.box.min.y, cutter.box.max.y)]
+    if (isFlat(shape)) return [{ ...prism(planOutline(shape).map(snapped), cutter.box.min.y, cutter.box.max.y), ...(isGlazed(shape) ? { glazed: shape.host!.id } : {}) }]
     if (isUpright(shape) && outlineForm(shape.outline!) !== 'rectangle') return wallStrips(doc, shape)
     const position = cutter.geometry.getAttribute('position')
     const points: Vec2[] = []

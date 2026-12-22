@@ -2,6 +2,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Ray, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_GLASS } from '../../core/constants'
+import { docText, parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -11,6 +13,7 @@ import { circleOutline } from './knife/outline'
 import { flatRoof, floor, HOOK, knifed, lot, on, p, PLATE } from './knife/testFloors'
 import { pushed } from './push'
 import { setShapeLean } from './shapeRules'
+import { setGlazed, setSkylightGlass, setSkylightUnit } from './skylight/skylightEdit'
 import { SelectedShapeOptions, ShapeOptions } from './ShapeOptions'
 import { useShapeTool } from './shapeToolStore'
 
@@ -63,6 +66,54 @@ describe('a shape on a roof’s slope (SPEC v50 rule 12)', () => {
     setShapeLean('light', 'upright')
     expect(chosen(selected('light'), 'Upright')).toBe(true)
     for (const id of ['rect', 'round', 'hook']) expect(groups(selected(id)).some((label) => label === 'Goes in' || label === 'Stands')).toBe(false)
+  })
+})
+
+describe('a hole through a roof (SPEC v50 rule 15)', () => {
+  const chosen = (markup: string, label: string) => new RegExp(`aria-pressed="true"[^>]*>(<[^>]*>)*${label}<`).test(markup)
+
+  it('has a Glass switch, on, with a window’s Glass card: clear, double; off, the switch alone', () => {
+    const card = selected('round')
+    expect(groups(card)).toEqual(expect.arrayContaining(['Glass', 'Pattern', 'Tint', 'Frosted', 'Thickness']))
+    expect(['Glazed', 'Clear', 'Double'].map((label) => chosen(card, label))).toEqual([true, true, true])
+    setGlazed('round', false)
+    expect(useHouse.getState().doc.shapes.round.open).toBe(true)
+    const open = selected('round')
+    expect([chosen(open, 'Open'), groups(open).includes('Pattern'), groups(open).includes('Thickness')]).toEqual([true, false, false])
+    setGlazed('round', true)
+    expect('open' in useHouse.getState().doc.shapes.round).toBe(false)
+  })
+
+  it('takes a glass and a thickness, one undo each, kept through save and load; the same again is no step', () => {
+    const bronze = { ...DEFAULT_GLASS, tint: 'bronze' as const }
+    setSkylightGlass('round', bronze)
+    setSkylightUnit('round', { kind: 'thin' })
+    const { doc } = useHouse.getState()
+    setSkylightGlass('round', { ...bronze })
+    setSkylightUnit('round', { kind: 'thin' })
+    setGlazed('round', true)
+    expect(useHouse.getState().doc).toBe(doc)
+    const back = parseDoc(docText(doc))
+    if (back instanceof Error) throw back
+    expect(back.shapes.round).toEqual(doc.shapes.round)
+    expect(chosen(selected('round'), 'Thin')).toBe(true)
+    useHouse.getState().undo()
+    useHouse.getState().undo()
+    expect(['glass' in useHouse.getState().doc.shapes.round, 'unit' in useHouse.getState().doc.shapes.round]).toEqual([false, false])
+  })
+
+  it('is none in a floor, for a niche, or for a cut that is on no roof', () => {
+    expect(groups(selected('rect'))).not.toContain('Glass')
+    useHouse.getState().commit('Niche', (draft) => {
+      delete draft.shapes.round.through
+      draft.shapes.round.size.z = 0.05
+    })
+    expect(groups(selected('round'))).not.toContain('Glass')
+    useHouse.getState().load(house())
+    detachShape('round')
+    expect(groups(selected('round'))).not.toContain('Glass')
+    setGlazed('round', false)
+    expect('open' in useHouse.getState().doc.shapes.round).toBe(false)
   })
 })
 

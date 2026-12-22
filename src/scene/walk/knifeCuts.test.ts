@@ -43,7 +43,8 @@ describe('a hole in a floor or a roof', () => {
   ])('in %s lets one through where it is drawn, and holds one in the corner an L leaves out', (_name, make) => {
     const [doc, ref] = make()
     const face = faceOf(doc, ref)!
-    doc.shapes.k = knifed(doc, ref, L, pushed(-5, face.into)!)
+    // Without glass, which a roof's hole has of itself.
+    doc.shapes.k = { ...knifed(doc, ref, L, pushed(-5, face.into)!), open: true }
     expect(stands(doc, faceWorld(face, IN))).toBeLessThan(face.origin.y - 1)
     // On the floor, a hair under its drawn top (the level's own height).
     expect(Math.abs(stands(doc, faceWorld(face, OUT)) - face.origin.y)).toBeLessThan(0.011)
@@ -57,12 +58,16 @@ describe('a hole in a floor or a roof', () => {
     const box = [p(0, 0), p(1.4, 0), p(1.4, 1.4), p(0, 1.4)].map((q) => p(from.x + (face.along.x > 0 ? q.x : -q.x), from.z + q.z))
     const { drop } = hostSurface(doc, { kind: 'roof', id: 'r' }, p(0, -1))!.slope!
     doc.shapes.k = { ...knifed(doc, over(0, -1).ref, box, pushed(-5, lean === 'upright' ? drop : (face.into as number))!), ...(lean === 'upright' ? { lean } : {}) }
+    doc.shapes.k.open = true
+    const shut = structuredClone(doc)
+    delete shut.shapes.k.open
     // Flying up under it, whether a body with its head in the slab is stopped there.
     const top = levelTop(doc, 'ground')
     const blocked = (house: HouseDoc, x: number, z: number) =>
       meetings(house).blockers.some((s) => x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ && s.bottom < top + 3 && !s.holes.some((hole) => pointInPolygon(p(x, z), hole)) && pointInPolygon(p(x, z), s.outline))
     const middle = -1.6 + (1.4 * Math.cos((40 * Math.PI) / 180)) / 2
     expect([blocked(doc, 0, middle), blocked(doc, 1.2, middle), blocked(doc, 0.03, 1.03)]).toEqual([false, true, true])
+    expect(blocked(shut, 0, middle)).toBe(true)
     // Just inside its foot: open to a plumb hole; one square to the slope has the underside there still.
     expect(blocked(doc, 0, -1.55)).toBe(lean === 'square')
     const niche = structuredClone(doc)
@@ -80,6 +85,18 @@ describe('a hole in a floor or a roof', () => {
     const body = meetings(doc).blockers.find((s) => s.outline.length === 4 && plan.every((q) => s.outline.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 1e-6)))!
     const heights = laidOutline(doc.shapes.k).map(({ y }) => y + levelBase(doc, 'ground'))
     expect([body.bottom, body.top]).toEqual([expect.closeTo(Math.min(...heights), 6), expect.closeTo(Math.max(...heights) + 1, 6)])
+  })
+
+  it('one with glass is stood on, in a flat roof; the floor under it is not', () => {
+    const doc = lot([floor('f', PLATE, { levelId: 'up' })], [flatRoof('r', PLATE)])
+    const ref = on({ kind: 'roof', id: 'r' })
+    const face = faceOf(doc, ref)!
+    doc.shapes.k = knifed(doc, ref, L, pushed(-5, face.into)!)
+    delete doc.floors.f
+    const glazed = structuredClone(doc)
+    expect(Math.abs(stands(glazed, faceWorld(face, IN)) - face.origin.y)).toBeLessThan(0.011)
+    glazed.shapes.k.open = true
+    expect(stands(structuredClone(glazed), faceWorld(face, IN))).toBeLessThan(face.origin.y - 1)
   })
 
   it('a dent is stepped down into', () => {

@@ -1,7 +1,7 @@
 // v35 (SPEC v35 rules 4, 6): every glass site puts its panes' unit data on the drawn meshes, and a pane keeps its
 // paneKey through edits elsewhere in the house and a remount: the traced glass finds panes by it, not by mesh identity.
 import { act, type ReactElement } from 'react'
-import { Box3, type Mesh, type Object3D } from 'three'
+import { Box3, Ray, Vector3, type Mesh, type Object3D } from 'three'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import { loadManifold } from '../../core/csg'
@@ -16,6 +16,8 @@ import { railingOf } from '../railings/railingPlace'
 import { RailingMeshes } from '../railings/RailingMeshes'
 import { newDormer } from '../roofs/dormerEdit'
 import { RoofsLayer } from '../roofs/RoofsLayer'
+import { flatHit } from '../shapes/knife/face'
+import { flatRoof, knifed, lot, PLATE } from '../shapes/knife/testFloors'
 import { GLASS_THICKNESS } from '../voids/railing'
 import { Railing as VoidRailing } from '../voids/RailingMeshes'
 import { house as twoStoreys, rect } from '../voids/testDocs'
@@ -145,6 +147,33 @@ describe("openings' panes (SPEC v35 rule 4)", () => {
     expect(after).toHaveLength(4)
     expect(after.filter((key) => key.startsWith('w'))).not.toEqual(before.filter((key) => key.startsWith('w')))
     expect(after.filter((key) => key.startsWith('v'))).toEqual(before.filter((key) => key.startsWith('v')))
+  })
+})
+
+describe('a hole through a roof carries its unit (SPEC v50 rule 15)', () => {
+  it.each(['square', 'upright'] as const)('two panes along its own axis, traced, keyed by its shape and kept through edits elsewhere (%s)', async (lean) => {
+    const doc = lot([], [flatRoof('r', PLATE, { style: 'gable' })])
+    const { ref } = flatHit(doc, 'ground', new Ray(new Vector3(0.4, 20, -1.2), new Vector3(0, -1, 0)))!
+    doc.shapes.k = { ...knifed(doc, ref, [at(2, 1), at(3, 1), at(3, 1.6), at(2, 1.6)], { mode: 'cut', depth: 9, through: 'slab' }), ...(lean === 'upright' ? { lean } : {}) }
+    await draw(doc, <RoofsLayer />)
+    const drawn = panes()
+    expect(drawn).toHaveLength(2)
+    for (const mesh of drawn) {
+      const unit = unitDataOf(mesh)!
+      expect(unit).toMatchObject({ unitKind: 'double', depth: 0.024, glass: 0.008 })
+      expect(unit.key).toBe('skylight:k:0')
+      expect(localDepth(mesh)).toBeCloseTo(0.004, 6)
+      expect(paneKind(mesh, mesh.material as never)).toBe(1)
+      // Its two faces look out of the slope and into it.
+      const normal = new Vector3(0, 0, 1).transformDirection(mesh.matrixWorld)
+      expect(normal.y).toBeCloseTo(Math.cos((35 * Math.PI) / 180), 6)
+    }
+    const [low, high] = drawn.map((mesh) => new Box3().setFromBufferAttribute(mesh.geometry.getAttribute('position') as never).getCenter(new Vector3()).z).sort((a, b) => a - b)
+    expect(high - low).toBeCloseTo(0.02, 6)
+    const before = keysNow()
+    expect(new Set(before).size).toBe(2)
+    await commit((draft) => void (draft.levels[1].height = 3.4))
+    expect(keysNow()).toEqual(before)
   })
 })
 

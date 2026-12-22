@@ -1159,7 +1159,11 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     read.host = { kind: oneOf(host.kind, SHAPE_HOST_KINDS, `${path}.host.kind`), id: host.id }
     if (read.mode === 'cut' && f.through !== undefined) read.through = oneOf(f.through, SHAPE_THROUGH, `${path}.through`)
   }
-  if (version >= 32 && kind === 'prism' && !read.attach && f.lean !== undefined) read.lean = oneOf(f.lean, SHAPE_LEANS, `${path}.lean`)
+  if (version >= 32 && kind === 'prism' && !read.attach) {
+    if (f.lean !== undefined) read.lean = oneOf(f.lean, SHAPE_LEANS, `${path}.lean`)
+    if (f.open === true) read.open = true
+    Object.assign(read, defined({ glass: glassOf(f.glass, `${path}.glass`, version), unit: glassUnitOf(f.unit, `${path}.unit`) }))
+  }
   return read
 }
 

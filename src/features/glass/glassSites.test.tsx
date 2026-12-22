@@ -1,20 +1,22 @@
 // Every glass site draws Classic's own material in Classic (and in Plan with New chosen), and its glass's New material
 // in New (SPEC v21 rules R1, R2). Each Classic material is caught as it is drawn and must come back as the same object.
 import { act, type ReactElement } from 'react'
-import { Color, InstancedMesh, MeshPhysicalMaterial, MeshStandardMaterial, type Material, type Mesh, type Object3D } from 'three'
+import { Color, InstancedMesh, MeshPhysicalMaterial, MeshStandardMaterial, Ray, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID, DEFAULT_GLASS, OPENING_PRESETS } from '../../core/constants'
 import { loadManifold } from '../../core/csg'
 import { emptyDoc } from '../../core/doc'
 import { useLookStore, type Look } from '../../core/look'
 import { useHouse } from '../../core/store'
-import type { CameraMode, Glass, HouseDoc, RoofShape, Vec2 } from '../../core/types'
+import type { CameraMode, FreeShape, Glass, HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { OpeningMeshes } from '../openings/OpeningMeshes'
 import { railingOf } from '../railings/railingPlace'
 import { RailingMeshes } from '../railings/RailingMeshes'
 import { newDormer } from '../roofs/dormerEdit'
 import { RoofsLayer } from '../roofs/RoofsLayer'
+import { flatHit } from '../shapes/knife/face'
+import { flatRoof, knifed, lot, PLATE } from '../shapes/knife/testFloors'
 import { Railing as VoidRailing } from '../voids/RailingMeshes'
 import { house as twoStoreys, rect } from '../voids/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
@@ -203,6 +205,48 @@ describe('glass sites (SPEC v21 rules R1, R2)', () => {
     const doc = emptyDoc()
     doc.roofs.r = { ...roof, dormers: [newDormer(doc, roof, at(0, -3.2), 'a')] }
     await checkSite(doc, <RoofsLayer />, DEFAULT_GLASS)
+  })
+})
+
+describe('a hole through a roof (SPEC v50 rule 15)', () => {
+  const holed = (style: RoofShape['style'], patch: Partial<FreeShape> = {}) => {
+    const doc = lot([], [flatRoof('r', PLATE, { style })])
+    const { ref } = flatHit(doc, 'ground', new Ray(new Vector3(0.4, 20, -1.2), new Vector3(0, -1, 0)))!
+    doc.shapes.k = { ...knifed(doc, ref, [at(2, 1), at(3, 1), at(3, 1.6), at(2, 1.6)], { mode: 'cut', depth: 9, through: 'slab' }), ...patch }
+    return doc
+  }
+
+  it.each(['flat', 'gable'] as const)('in a %s roof: clear double glass, or its own', async (style) => {
+    // One pane's own look: two of Classic's panes together cover what one does.
+    await checkSite(holed(style, { unit: { kind: 'thin' }, glass: RIBS }), <RoofsLayer />, RIBS)
+    await rig!.unmount()
+    await act(async () => useHouse.getState().load(holed(style)))
+    await setLook('new')
+    rig = await mountScene(<RoofsLayer />)
+    const drawn = glassMeshes()
+    expect(drawn).toHaveLength(2)
+    for (const { material, mesh } of drawn) {
+      expect(material).toBe(glassMaterial(DEFAULT_GLASS, { kind: 'double' }))
+      expect(mesh.castShadow).toBe(false)
+    }
+  })
+
+  it('has none when it is open, a niche, or its roof is hidden or cut away', async () => {
+    const shown = async (doc: HouseDoc) => {
+      await act(async () => useHouse.getState().load(doc))
+      return glassMeshes().length
+    }
+    await setLook('new')
+    rig = await mountScene(<RoofsLayer />)
+    expect(await shown(holed('gable'))).toBe(2)
+    expect(await shown(holed('gable', { open: true }))).toBe(0)
+    expect(await shown(holed('gable', { through: undefined, size: { x: 1, y: 0.6, z: 0.04 } }))).toBe(0)
+    const hidden = holed('gable')
+    hidden.roofs.r.hidden = true
+    expect(await shown(hidden)).toBe(0)
+    expect(await shown(holed('gable'))).toBe(2)
+    await act(async () => useUI.setState({ cutaway: 'down' }))
+    expect(glassMeshes()).toHaveLength(0)
   })
 })
 
