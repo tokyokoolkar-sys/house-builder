@@ -62,7 +62,7 @@ export function surfaceUnder(doc: HouseDoc, shape: FreeShape): FlatSurface | nul
   if (!isFlat(shape)) return null
   const y = levelBase(doc, shape.levelId) + shape.lift
   const all = [...hostSurfaces(doc, shape.levelId), ...roomSurfaces(doc, shape.levelId)]
-  return all.find((surface) => !surface.slope && Math.abs(surface.y - y) <= LEVEL_SLACK && within(surface, middle)) ?? null
+  return all.find((surface) => !surface.slope && !surface.cone && Math.abs(surface.y - y) <= LEVEL_SLACK && within(surface, middle)) ?? null
 }
 
 const tidy = (metres: number) => Math.round(metres * 1e9) / 1e9 + 0

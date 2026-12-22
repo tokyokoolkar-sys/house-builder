@@ -1314,3 +1314,11 @@ A separate reviewer's eight findings, all fixed, each with a test (knife/curved.
 - A roof made a cone wraps what is on it, where it used to drop its cuts; made a gable again, it lays them flat.
 - The frame and panes are curved and smooth, their sides plumb. Curved panes are never traced (the traced glass knows flat panes only); they are drawn as a window's in a curved wall are.
 - A shape put where it already is keeps its numbers to the last digit: on a cone, rounding moved it a millionth of a millimetre at each load.
+
+### Phase 5 review (2026-12-23)
+A separate reviewer's four findings, all fixed, each with a test (knife/drawnCuts.test, knife/cones.test, skylight.test).
+- A few outlines froze the tab: the polygon library gave back a frame's inner edge with a side of it on the hole's own edge, with enough area left to pass the check, and the strips then never ended. No corner of the inner edge may now be nearer the outline than the frame is wide, or the library is asked again; and strips end whatever they are given.
+- One cone cut in fifty was refused ("This cut couldn't be made"): where two corners came nearly in line with the tip, two points of the solid lay closer than csg.ts tells corners apart, and a face between them collapsed. Such points are now made one before the solid is built (strips `welded`), measured where the solid is narrowest. That is at most 0.03 mm on a cone. Curved walls had the same fault, worst for a niche pushed deep towards the arc's centre, where points may move up to a millimetre or two along the face.
+- 3,000 outlines drawn at random on cones and curved walls, each cut by the real cutter as a hole and as a solid, are now a test.
+- A loose slab exactly as high as a cone's tip counted as lying on the cone.
+- Near the eave a cone is thinner than a frame: the frame now goes no deeper than the cone, but for the last centimetre that holds its panes.

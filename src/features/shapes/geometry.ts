@@ -9,7 +9,7 @@ import { arcLength, pointAt, tangentAt } from '../walls/arc'
 import { bendStep, bent, wrapRadius } from './bend'
 import { conePoint, coneStrips, type OnCone, type Sheet } from './cone'
 import { sheetOf, slopeSolid, type SlopeSolid } from './flat'
-import { outlineInStrips, type Strips } from './strips'
+import { outlineInStrips, welded, type StripsOf } from './strips'
 
 /** segments around a cylinder, cone or sphere: round to the eye at 1 m */
 export const ROUND_SEGMENTS = 32
@@ -71,7 +71,7 @@ function loft(outline: readonly Vector2[], near: (p: Vector2) => Vector3, far: (
 }
 
 /** Two caps of the same triangles and the sides between them: the far cap faces +z as listed, the near one is turned round. */
-function between<P>({ points, triangles, loops }: Omit<Strips, 'points'> & { points: P[] }, near: (p: P) => Vector3, far: (p: P) => Vector3): Solid {
+function between<P>({ points, triangles, loops }: StripsOf<P>, near: (p: P) => Vector3, far: (p: P) => Vector3): Solid {
   const n = points.length
   const positions: number[] = []
   for (const cap of [near, far]) for (const p of points) positions.push(...cap(p).toArray())
@@ -89,7 +89,9 @@ function between<P>({ points, triangles, loops }: Omit<Strips, 'points'> & { poi
 /** v50: an outline wrapped along a curved face (SPEC v50 rule 16), from `near` to `far` out of it. */
 function wrapped(outline: readonly Vector2[], bend: number, near: number, far: number): Solid {
   const radius = wrapRadius(bend, widthOf(outline))
-  const strips = outlineInStrips(outline, bendStep(radius))
+  // Towards the arc's centre all of it comes nearer together.
+  const narrow = Math.min(1, ...[near, far].map((d) => (bent(0, d, radius).z + radius) / radius))
+  const strips = welded(outlineInStrips(outline, bendStep(radius)), (a, b) => Math.hypot((a.x - b.x) * narrow, a.y - b.y))
   const at = (d: number) => (p: Vector2) => {
     const { x, z } = bent(p.x, d, radius)
     return new Vector3(x, p.y, z)

@@ -9,6 +9,7 @@ import { docText, parseDoc } from '../../../core/save'
 import { useHouse } from '../../../core/store'
 import type { FreeShape, HouseDoc, RoofShape, ShapeHost, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
+import { breakApart } from '../../repeat/actions'
 import { docWith } from '../../walls/testDocs'
 import { detachShape } from '../attach'
 import { rectangleTo } from '../cone'
@@ -320,7 +321,7 @@ describe('kept as the roof and the shape change', () => {
     expect(doc()).toEqual(before)
   })
 
-  it.each([undefined, 'x'] as const)('goes with its roof moved and turned (mirrored: %s), the same place on it', (mirror) => {
+  it.each([undefined, 'x', 'z'] as const)('goes with its roof moved and turned (mirrored: %s), the same place on it', (mirror) => {
     start('through')
     const { clip } = extractGroup(doc(), [{ kind: 'roof', id: 'r' }])
     const made = insertClip(doc(), clip, { centre: MIDDLE, angle: 0.8, offset: p(2, 9), mirror }, { freshIds: true })
@@ -330,11 +331,64 @@ describe('kept as the roof and the shape change', () => {
     expect(copy).toMatchObject({ through: 'slab', tip: expect.closeTo(k().tip!, 3) })
     const spot = (one: FreeShape) => laidOutline(one)
     const moved = spot(k()).map(({ x, y, z }) => {
-      const [dx, dz] = [(mirror ? -1 : 1) * (x - MIDDLE.x), z - MIDDLE.z]
+      const [dx, dz] = [(mirror === 'x' ? -1 : 1) * (x - MIDDLE.x), (mirror === 'z' ? -1 : 1) * (z - MIDDLE.z)]
       return new Vector3(MIDDLE.x + 2 + dx * Math.cos(0.8) - dz * Math.sin(0.8), y, MIDDLE.z + 9 + dx * Math.sin(0.8) + dz * Math.cos(0.8))
     })
     const there = spot(copy).map(({ x, y, z }) => new Vector3(x, y, z))
     for (const q of moved) expect(Math.min(...there.map((one) => one.distanceTo(q)))).toBeLessThan(3e-3)
+  })
+
+  it('goes with a copy of its roof on another level, and with the copies of a repeat, broken apart', () => {
+    start('post')
+    const made = structuredClone(doc())
+    made.shapes.cut = cutAt(made, around(-1.4, 1.9), BOX, 'through', 'cut')
+    useHouse.getState().load(made)
+    const { clip } = extractGroup(doc(), [{ kind: 'roof', id: 'r' }])
+    const up = insertClip(doc(), clip, { centre: MIDDLE, offset: p(0, 0) }, { freshIds: true, levels: { ground: 'up' } })
+    if ('error' in up) throw new Error(String(up.error))
+    commit((draft) => void Object.assign(draft, up.doc))
+    const above = Object.values(doc().shapes).filter((one) => one.levelId === 'up')
+    expect(above.map((one) => one.mode).sort()).toEqual(['cut', 'solid'])
+    for (const one of above) {
+      const source = doc().shapes[one.mode === 'cut' ? 'cut' : 'k']
+      // A copy's corners are whole tenths of a millimetre.
+      expect([one.tip, one.size.z]).toEqual([expect.closeTo(source.tip!, 3), expect.closeTo(source.size.z, 3)])
+      const top = hostSurface(doc(), one.host!, laidMiddle(one))!
+      for (const q of laidOutline(one)) expect(levelBase(doc(), 'up') + q.y).toBeCloseTo(topAt(top, q), 6)
+    }
+
+    commit((draft) => void (draft.repeats.q = { id: 'q', members: [{ kind: 'roof', id: 'r' }], along: { x: -7, y: 0, z: 0 }, count: 2 }))
+    expect(breakApart('q')).toBe(true)
+    const beside = Object.values(doc().shapes).filter((one) => one.levelId === 'ground' && one.mode === 'solid' && one.id !== 'k')
+    expect(beside).toHaveLength(1)
+    expect(beside[0]).toMatchObject({ tip: expect.closeTo(k().tip!, 3), host: { kind: 'roof' } })
+    expect(laidMiddle(beside[0]).x - laidMiddle(k()).x).toBeCloseTo(-7, 3)
+  })
+
+  it('keeps its place as the round walls under the eave get thicker, and thinner than it needs', () => {
+    const bow = 2.7 * (1 - Math.SQRT1_2)
+    const c = 2.7 * Math.SQRT1_2
+    const made = docWith({ a: [-c, -c, c, -c], b: [c, -c, c, c], c: [c, c, -c, c], d: [-c, c, -c, -c] })
+    for (const wall of Object.values(made.walls)) wall.bulge = bow
+    made.roofs.r = flatRoof('r', [p(-c, -c), p(c, -c), p(c, c), p(-c, c)], { style: 'cone', bulges: [bow, bow, bow, bow], overhangs: [0.3, 0.3, 0.3, 0.3], pitchDeg: 35, pitchDegB: 35 })
+    made.shapes.k = cutAt(made, p(1.2, 1.5), BOX)
+    useHouse.getState().load(made)
+    const [middle, eave] = [laidMiddle(k()), hostTops(doc(), R)[0].cone!.radius]
+    for (const thickness of [0.4, 0.1]) {
+      commit((draft) => void Object.values(draft.walls).forEach((wall) => (wall.thickness = thickness)))
+      expect(hostTops(doc(), R)[0].cone!.radius).not.toBeCloseTo(eave, 2)
+      expect(k()).toMatchObject({ through: 'slab', host: R })
+      expect(offTop(doc(), k())).toBeLessThan(1e-6)
+      expect(Math.hypot(laidMiddle(k()).x - middle.x, laidMiddle(k()).z - middle.z)).toBeLessThan(1e-6)
+    }
+  })
+
+  it('a loose slab that happens to be as high as the tip is not on the cone', () => {
+    start('post')
+    detachShape('k')
+    const loose = (lift: number): FreeShape => ({ ...k(), id: 'slab', mode: 'cut', tip: undefined, rotation: { yaw: 0, pitch: -Math.PI / 2, roll: 0 }, at: { ...MIDDLE }, lift })
+    const { cone } = hostTops(doc(), R)[0]
+    for (const lift of [cone!.tip - 0.1, cone!.tip]) expect(cutIntoOf(doc(), loose(lift - levelBase(doc(), 'ground')))).toBe(false)
   })
 
   it('a roof made a gable lays it on a slope, square to that as a cut is; made a cone again, it wraps', () => {

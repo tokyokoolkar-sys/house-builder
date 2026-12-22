@@ -4,14 +4,20 @@ import { describe, expect, it } from 'vitest'
 import { isSimplePolygon, pointInPolygon, signedArea } from '../../../core/geometry'
 import type { FreeShape, HouseDoc, Vec2 } from '../../../core/types'
 import { planOutline } from '../flat'
-import { faceHit, faceOf, flatHit } from '../knife/face'
+import { faceHit, faceOf, flatHit, type FaceRef } from '../knife/face'
 import { hostTops, topAt } from '../knife/surfaces'
 import { nearestEdge } from '../knife/inside'
 import { prismOutline, shapePose } from '../geometry'
 import { circleOutline } from '../knife/outline'
 import { flatRoof, HOOK, knifed, lot, p, PLATE } from '../knife/testFloors'
+import { cutIntoOf, pushed } from '../push'
 import { innerRings, isGlazed, SKYLIGHT_DEPTH, SKYLIGHT_FRAME, skylightParts } from './skylight'
 
+/** An outline pushed right through its roof. */
+function through(doc: HouseDoc, ref: FaceRef, points: readonly Vec2[]): FreeShape {
+  const into = cutIntoOf(doc, knifed(doc, ref, points, { mode: 'cut', depth: 0.1 }))
+  return knifed(doc, ref, points, pushed(-9, into)!)
+}
 const area = (ring: readonly Vector2[]) => Math.abs(signedArea(ring.map(({ x, y }) => p(x, y))))
 const vectors = (points: readonly Vec2[]) => points.map(({ x, z }) => new Vector2(x, z))
 
@@ -53,6 +59,8 @@ describe('any outline drawn by hand', () => {
   const known = [
     [p(5.1, 2.6), p(5, 3), p(4.5, 3), p(4.2, 2.8), p(4.4, 2.3), p(4.3, 1.9), p(4.7, 2), p(5.1, 2.1)],
     [p(5.2, 1.9), p(4.6, 2.4), p(4.1, 1.6), p(4.8, 1.2)],
+    // One the clipper gives back with a side of it on the outline, enough of it left to look right.
+    [p(-0.404793847, 0), p(0.419692675, 0.014898828), p(0.404793847, 0.839385350), p(-0.419692675, 0.824486522)],
   ]
 
   it('has an open middle as large as its frame leaves', () => {
@@ -63,6 +71,8 @@ describe('any outline drawn by hand', () => {
       const left = innerRings(outline, 0.04).reduce((sum, one) => sum + area(one), 0)
       expect(left).toBeGreaterThan(area(outline) - 0.04 * edge - 0.0032 * outline.length - 1e-6)
       expect(left).toBeLessThan(area(outline))
+      const drawnEdge = outline.map(({ x, y }) => p(x, y))
+      for (const width of [0.035, 0.04]) for (const one of innerRings(outline, width).flat()) expect(nearestEdge(drawnEdge, p(one.x, one.y)).distance).toBeGreaterThan(width - 2e-5)
     }
   })
 })
@@ -105,7 +115,7 @@ describe('the frame and panes', () => {
     const face = faceOf(doc, flatHit(doc, 'ground', over)!.ref)!
     const from = faceHit(face, over)!
     for (const points of [[p(-0.9, -0.4), p(0.9, -0.4), p(0.9, 0.4), p(-0.9, 0.4)], HOOK.map((q) => p(q.x * 0.6 - 0.4, q.z * 0.6 - 0.4)), circleOutline(p(0, 0), 0.5)]) {
-      doc.shapes.k = knifed(doc, face.ref, points.map((q) => p(from.x + q.x, from.z + q.z)), { mode: 'cut', depth: 0.1, through: 'slab' })
+      doc.shapes.k = through(doc, face.ref, points.map((q) => p(from.x + q.x, from.z + q.z)))
       const shape = doc.shapes.k
       const [pose, top] = [shapePose(doc, shape), hostTops(doc, shape.host!)[0]]
       const hole = planOutline(shape)
@@ -141,6 +151,23 @@ describe('the frame and panes', () => {
       for (const [low, high] of looked.slice(1)) expect([low > looked[0][0] - 1e-6, high < looked[0][1] + 1e-6]).toEqual([true, true])
       expect(panes.every(({ unit }) => unit.bent)).toBe(true)
     }
+  })
+
+  it.each([15, 35])('near the eave of a cone at %s°, where it is thin, the frame does not come out under it', (pitchDeg) => {
+    const doc = lot([], [flatRoof('r', [p(-3, 0), p(3, 0)], { style: 'cone', bulges: [3, 3], overhangs: [0.3, 0.3], pitchDeg, pitchDegB: pitchDeg })])
+    const face = faceOf(doc, flatHit(doc, 'ground', new Ray(new Vector3(0, 20, 2), new Vector3(0, -1, 0)))!.ref)!
+    const depths = [0.1, 0.2, 0.8].map((up) => {
+      doc.shapes.k = through(doc, face.ref, [p(0, up), p(0.8, up), p(0.8, up + 0.5), p(0, up + 0.5)])
+      const [pose, { base }] = [shapePose(doc, doc.shapes.k), hostTops(doc, doc.shapes.k.host!)[0].cone!]
+      const { frame, panes } = skylightParts(doc.shapes.k)
+      for (const { geometry } of [{ geometry: frame! }, ...panes]) {
+        geometry.applyMatrix4(pose).computeBoundingBox()
+        // At the very edge the cone is 2 mm thick, and a frame that holds its panes is not.
+        expect(geometry.boundingBox!.min.y).toBeGreaterThan(base - (up === 0.1 ? 0.01 : 1e-5))
+      }
+      return frame!.boundingBox!.min.y - base
+    })
+    expect(depths[2]).toBeGreaterThan(depths[0])
   })
 
   it('is a pane alone in a hole too narrow for a frame, never a plate', () => {

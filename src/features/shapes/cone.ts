@@ -6,7 +6,7 @@ import { Vector2 } from 'three'
 import type { Vec2 } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
 import { TIGHTEST } from './bend'
-import { outlineInStrips } from './strips'
+import { outlineInStrips, welded, type StripsOf } from './strips'
 
 /** A cone roof as drawn, in the house. */
 export interface Cone {
@@ -125,23 +125,17 @@ function pointsBetween(sheet: Sheet, p: Vec2, q: Vec2, halvings = HALVINGS): Vec
 export const sheetPath = (sheet: Sheet, points: readonly Vec2[], closed: boolean): Vec2[] =>
   points.flatMap((p, i) => [p, ...(i + 1 < points.length || closed ? pointsBetween(sheet, p, points[(i + 1) % points.length]) : [])])
 
-export interface ConeStrips {
-  points: OnCone[]
-  /** counter-clockwise seen from outside */
-  triangles: [number, number, number][]
-  /** the edge, then each hole's, as points in order; the edge counter-clockwise, the holes the other way */
-  loops: number[][]
-}
-
 /** An outline of the sheet, less its holes, in strips that run up to the tip: the only straight lines on a cone. */
-export function coneStrips(sheet: Sheet, outline: readonly Vec2[], holes: readonly (readonly Vec2[])[] = []): ConeStrips {
+export function coneStrips(sheet: Sheet, outline: readonly Vec2[], holes: readonly (readonly Vec2[])[] = []): StripsOf<OnCone> {
   const rings = [outline, ...holes].map((ring) => sheetPath(sheet, ring, true).map((p) => rolled(sheet, p)))
   const fars = rings[0].map(({ far }) => far)
   // Laid out as metres round it at its middle, and down from the tip.
   const round = ((Math.min(...fars) + Math.max(...fars)) / 2) * sheet.cos
   const [edge, ...inner] = rings.map((ring) => ring.map(({ turn, far }) => new Vector2(turn * round, -far)))
   const { points, triangles, loops } = outlineInStrips(edge, pieceTurn(sheet, Math.max(...fars)) * round, inner)
-  return { points: points.map(({ x, y }) => ({ turn: x / round, far: -y })), triangles, loops }
+  const onCone = points.map(({ x, y }) => ({ turn: x / round, far: -y }))
+  // Seen from above, where two are nearest: a cut ends level.
+  return welded({ points: onCone, triangles, loops }, (a, b) => Math.hypot(a.far - b.far, (a.turn - b.turn) * Math.min(a.far, b.far)) * sheet.cos)
 }
 
 /** Whether an outline of the sheet goes round the cone less than once. */
