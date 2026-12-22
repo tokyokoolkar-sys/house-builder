@@ -64,6 +64,7 @@ import {
 } from 'three-mesh-bvh/webgpu'
 import { surfaceAlbedo } from './albedo'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
+import { skyOf } from '../sky/sunLight'
 import { houseBounds } from '../sky/sunLight'
 import {
   blendKernel,
@@ -1197,6 +1198,8 @@ export class DDGISystem implements GlassHost {
   private lastToSun = new Vector3(0, 1, 0)
   private lastSunRadiance = new Vector3(-1, -1, -1)
   private lastRotation = ''
+  /** v50: whether the map last read was made for Walk */
+  private lastWalking: boolean | null = null
   private lampLights: PointLight[] = []
   /** each pool light's lamp as the trace last had it (see sameLamp), while it is lit */
   private readonly lampsBefore = new Map<PointLight, Float32Array>()
@@ -2199,10 +2202,20 @@ export class DDGISystem implements GlassHost {
   /**
    * The sky the rays see, turned as the materials see it (scene.environmentRotation, read every frame; a turn resets
    * the probes). Its strength is the map's own, not scene.environmentIntensity (see VolumeUniforms.skyIntensity), so
-   * the walking dim (0.6 to 0.3) changes only the reflections and does not reset the probes.
+   * the walking dim (0.6 to 0.3) changes only the reflections. v50: Walk's map has a sky of its own, several times
+   * stronger under a high sun, so the switch to it and back catches up at once, as a jump of the sun does.
    */
   private followEnvironment() {
-    const { environmentRotation } = this.scene
+    const { environment, environmentRotation } = this.scene
+    const sky = skyOf(environment)
+    if (sky) {
+      this.uniforms.skyTint.value.set(sky.light.r, sky.light.g, sky.light.b)
+      if (this.lastWalking !== null && this.lastWalking !== sky.walking) {
+        this.lightStep()
+        this.catchUp()
+      }
+      this.lastWalking = sky.walking
+    }
     const rotation = `${environmentRotation.x},${environmentRotation.y},${environmentRotation.z},${environmentRotation.order}`
     if (rotation === this.lastRotation) return
     if (this.lastRotation !== '') this.lightStep()

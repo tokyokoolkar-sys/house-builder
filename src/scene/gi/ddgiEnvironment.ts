@@ -146,7 +146,8 @@ export class DDGIEnvironmentNode extends EnvironmentNode {
     // they are E too and go in unchanged.
     // Strength: the rays that miss see the environment map at its full strength (times the dev skyIntensity), not
     // scene.environmentIntensity. v28's 0.6 was chosen beside a 1.35 hemisphere light that DDGI turns off; at full
-    // strength the probes matched v28 outdoors within 3.5% (measured), and the 0.3 walking dim leaves them alone.
+    // strength the probes matched v28 outdoors within 3.5% (measured before v50 lowered the fill and the map's sky
+    // together), and the 0.3 walking dim leaves them alone.
     // A material's envMapIntensity does not scale them: in three r187 it scales the environment only for a material
     // with its own envMap (materialEnvIntensity), so v28 ignores it on every material this node handles (one with its
     // own envMap keeps three's node: see ddgiMaterialClasses).

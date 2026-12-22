@@ -76,12 +76,15 @@ export interface VolumeUniforms {
   /**
    * The sky a missed ray sees is the environment map at its full strength times this (1 normally; a dev factor). Not
    * scene.environmentIntensity: v28's 0.6 was set beside a 1.35 hemisphere light, which DDGI turns off, so following
-   * it put outdoors 8-12% under v28 (measured), while the full map matched v28 outdoors within 3.5%. The materials'
+   * it put outdoors 8-12% under v28 (measured), while the full map matched v28 outdoors within 3.5% (v28's fill and sky,
+   * before v50 lowered both). The materials'
    * comparison with the open sky (ddgiEnvironment) reads it too, so it is in the render group; the trace reads
    * raySkyIntensity, the same value in the default group.
    */
   skyIntensity: UniformNode<'float', number>
   raySkyIntensity: UniformNode<'float', number>
+  /** v50: what the map's sky was multiplied by (sunLight's skyLight); divided out where the sky itself is looked at */
+  skyTint: UniformNode<'vec3', Vector3>
   /** scene.environmentRotation as three's PMREMNode applies it (the inverse turn), so a ray sees the sky the
    * materials reflect */
   environmentRotation: UniformNode<'mat3', Matrix3>
@@ -124,6 +127,7 @@ export function volumeUniforms(): VolumeUniforms {
     sunRadiance: uniform(new Vector3()),
     skyIntensity: shared(uniform(1)),
     raySkyIntensity: uniform(1),
+    skyTint: shared(uniform(new Vector3(1, 1, 1))),
     environmentRotation: uniform(new Matrix3()),
     reflectionOcclusion: shared(uniform(1)),
     probeShare: shared(uniform(0)),

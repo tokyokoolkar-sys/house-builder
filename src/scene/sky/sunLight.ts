@@ -1,5 +1,5 @@
 // The New look's sun and fill as numbers (SPEC v21 21c, C4, C5, C6): pure, so the tests can pin them.
-import { Box3, Color, InstancedMesh, Matrix4, Vector3, type Mesh, type Object3D } from 'three'
+import { Box3, Color, InstancedMesh, Matrix4, Vector3, type Mesh, type Object3D, type Texture } from 'three'
 
 const RAD = Math.PI / 180
 const smooth = (edge0: number, edge1: number, x: number) => {
@@ -20,7 +20,7 @@ const FADE_BOTTOM = -4
 /** 1 with the sun up, 0 once it is set, eased between 2 and -4 degrees. */
 export const sunFade = (elevation: number): number => smooth(FADE_BOTTOM, FADE_TOP, elevation)
 
-/** The sun's strength: Classic's at 40 degrees, lower toward the horizon (more air), a little more overhead. */
+/** The sun's strength: SUN_STRENGTH at 40 degrees, lower toward the horizon (more air), a little more overhead. */
 export function sunIntensity(elevation: number): number {
   const height = Math.max(0, Math.sin(elevation * RAD)) / Math.sin(STRENGTH_AT * RAD)
   return SUN_STRENGTH * Math.min(1.2, Math.sqrt(height)) * sunFade(elevation)
@@ -71,6 +71,16 @@ export function skyLight(elevation: number, walking: boolean, into = new Color()
   const [r, g, b] = HIGH_SKY.map((c) => (1 + (c - 1) * high) * (SKY_WHOLE_TO / elevation))
   return into.setRGB(r, g, b)
 }
+
+/** v50: what an environment map's sky was multiplied by, and whether it was made for Walk. */
+export interface MapSky {
+  light: Color
+  walking: boolean
+}
+
+/** Kept on the map itself: Bounced light and traced glass read the map, and must know this one's, not the next one's. */
+export const noteSky = (map: Texture, sky: MapSky): void => void (map.userData.sky = sky)
+export const skyOf = (map: Texture | null): MapSky | undefined => map?.userData.sky as MapSky | undefined
 
 export interface Bounds {
   min: Vector3

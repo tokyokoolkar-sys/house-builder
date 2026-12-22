@@ -5,8 +5,9 @@ import { useLookStore } from '../core/look'
 import { useUI } from '../core/ui'
 import { mountRig, type RigRoot } from './camera/rigHarness'
 
-// The test renderer has no WebGL for a composer: stand-ins that note what they were given.
+// The test renderer has no WebGL for a composer: stand-ins that note what they were given, and each composer made.
 const drawn = new Map<string, Record<string, unknown>>()
+let composers = 0
 vi.mock('@react-three/postprocessing', async () => {
   const { useEffect } = await import('react')
   const stand = (name: string) =>
@@ -18,7 +19,10 @@ vi.mock('@react-three/postprocessing', async () => {
       return null
     }
   return {
-    EffectComposer: ({ children }: { children: ReactNode }) => <>{children}</>,
+    EffectComposer: function Composer({ children }: { children: ReactNode }) {
+      useEffect(() => void composers++, [])
+      return <>{children}</>
+    },
     N8AO: stand('N8AO'),
     Noise: stand('Noise'),
     DepthOfField: stand('DepthOfField'),
@@ -64,6 +68,30 @@ describe('the WebGL effects', () => {
     await act(async () => useUI.setState({ cameraMode: 'walk' }))
     expect(drawn.get('N8AO')).toMatchObject({ aoRadius: 0.6 })
     expect(drawn.get('N8AO')!.intensity as number).toBeLessThan(outside)
+  })
+
+  it('build a new composer for a new look: a live one loses its depth when an effect goes', async () => {
+    const before = composers
+    await act(async () => useLookStore.setState({ look: 'new' }))
+    expect(composers).toBe(before + 1)
+    // Walk changes numbers only.
+    await act(async () => useUI.setState({ cameraMode: 'walk' }))
+    expect(composers).toBe(before + 1)
+    await act(async () => useUI.setState({ cameraMode: 'orbit' }))
+    await act(async () => useLookStore.setState({ look: 'classic' }))
+    expect(composers).toBe(before + 2)
+  })
+
+  it("draw see-through things once, not twice more for the occlusion, and free the pass's largest texture with it", async () => {
+    await act(async () => useLookStore.setState({ look: 'new' }))
+    const told = drawn.get('N8AO')!.ref as (pass: unknown) => () => void
+    const dispose = vi.fn()
+    const pass = { autoDetectTransparency: true, configuration: { transparencyAware: true }, depthMipAtlas: { target: { dispose } } }
+    const free = told(pass)
+    expect(pass).toMatchObject({ autoDetectTransparency: false, configuration: { transparencyAware: false } })
+    expect(dispose).not.toHaveBeenCalled()
+    free()
+    expect(dispose).toHaveBeenCalledOnce()
   })
 
   it('draw no occlusion in Plan and Elevation, which are Classic', async () => {

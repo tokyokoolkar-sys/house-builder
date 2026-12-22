@@ -11,7 +11,7 @@ import { useUI } from '../../core/ui'
 import { GRASS, INDOOR_GROUND, SKY } from '../Lights'
 import { createEnvironmentBuilder, type EnvironmentBuilder, type EnvironmentMap } from './environment'
 import { LightPool } from './LightPool'
-import { ENV_INTENSITY, ENV_INTENSITY_WALK, fillStrength, fitShadow, houseBounds, skyLight, sunColor, sunFade, sunIntensity, type Bounds } from './sunLight'
+import { ENV_INTENSITY, ENV_INTENSITY_WALK, fillStrength, fitShadow, houseBounds, noteSky, skyLight, sunColor, sunFade, sunIntensity, type Bounds } from './sunLight'
 
 /** at most five rebuilds a second while the sun moves */
 const ENV_INTERVAL_MS = 200
@@ -109,7 +109,9 @@ function useSkyEnvironment(toSun: Vector3, elevation: number, createBuilder: Sky
     const id = setTimeout(() => {
       if (!builder.current) return
       lastBuild.current = performance.now()
-      const next = builder.current.build(toSun, sunFade(elevation), skyLight(elevation, walking))
+      const light = skyLight(elevation, walking)
+      const next = builder.current.build(toSun, sunFade(elevation), light)
+      noteSky(next.texture, { light, walking })
       const old = map.current
       map.current = next
       get().scene.environment = next.texture

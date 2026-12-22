@@ -7,6 +7,7 @@ import { GROUND_LEVEL_ID } from '../../core/constants'
 import { useUI } from '../../core/ui'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
 import { SunSky } from './SunSky'
+import { skyOf } from './sunLight'
 
 // The test renderer draws nothing, so PMREM cannot run: a stand-in map.
 vi.mock('./environment', () => ({
@@ -63,6 +64,19 @@ function shadowHeight(): number {
   })
   return height
 }
+
+describe("the environment map (SPEC v50 rule 1)", () => {
+  it('says what its sky was multiplied by, for those who look at the sky through it, and that Walk has its own', async () => {
+    await settle()
+    const outside = skyOf(rig.state().scene.environment)!
+    expect(outside.walking).toBe(false)
+    await act(async () => useUI.setState({ cameraMode: 'walk' }))
+    await settle()
+    const inside = skyOf(rig.state().scene.environment)!
+    expect(inside.walking).toBe(true)
+    expect(inside.light.toArray()).not.toEqual(outside.light.toArray())
+  })
+})
 
 describe("the shadow fit follows what is shown", () => {
   it('is taken again after the active level changes, with no change to the doc', async () => {

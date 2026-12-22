@@ -40,18 +40,19 @@ const smoothed = (occlusion: TextureNode, depth: TextureNode, camera: Perspectiv
     const metres = metresOf(camera)
     const at = uv()
     const size = sizeOf(depth).toConst()
-    /** the texel a place in the picture falls in: a read gives that texel's depth, wherever in it the place is */
+    // Whole texels, read at their middles: a half-size pixel's middle lies on the line between two, where rounding could
+    // give a texel and its neighbour the same depth, and so no slope along whole rows of the picture.
     const texel = (place: Vec2) => place.mul(size).floor()
-    const read = (place: Vec2) => depth.sample(place).r
+    const read = (whole: Vec2) => depth.sample(whole.add(0.5).div(size)).r
     const home = texel(at).toConst()
-    const centre = read(at).toConst()
+    const centre = read(home).toConst()
     /** the change of depth over one texel, from the side where it is smaller: the other may cross an edge */
     const slope = (step: Vec2) => {
-      const ahead = read(at.add(step)).sub(centre).toConst()
-      const behind = centre.sub(read(at.sub(step))).toConst()
+      const ahead = read(home.add(step)).sub(centre).toConst()
+      const behind = centre.sub(read(home.sub(step))).toConst()
       return ahead.abs().lessThan(behind.abs()).select(ahead, behind)
     }
-    const slopes = vec2(slope(vec2(float(1).div(size.x), 0)), slope(vec2(0, float(1).div(size.y)))).toConst()
+    const slopes = vec2(slope(vec2(1, 0)), slope(vec2(0, 1))).toConst()
     const away = metres(centre).toConst()
     const reach = away.abs().mul(OFF_PLANE_SHARE).add(OFF_PLANE).toConst()
 
@@ -61,8 +62,9 @@ const smoothed = (occlusion: TextureNode, depth: TextureNode, camera: Perspectiv
     const range = { start: -REACH, end: REACH, type: 'int' as const, condition: '<=' as const }
     Loop(range, range, ({ i, j }) => {
       const tap = at.add(vec2(float(i), float(j)).mul(step)).toConst()
-      const plane = centre.add(slopes.dot(texel(tap).sub(home)))
-      const off = metres(read(tap)).sub(metres(plane)).abs()
+      const there = texel(tap).toConst()
+      const plane = centre.add(slopes.dot(there.sub(home)))
+      const off = metres(read(there)).sub(metres(plane)).abs()
       const weight = float(1).sub(off.div(reach)).max(0.001).toConst()
       sum.addAssign(occlusion.sample(tap).r.mul(weight))
       weights.addAssign(weight)

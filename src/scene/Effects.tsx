@@ -27,11 +27,21 @@ const HIDDEN_HOVER_COLOR = '#b08d7c'
 /** v50: N8AO's intensity for a strength of 1, matched by eye to what WebGPU draws */
 const OCCLUSION_INTENSITY = 1.75
 
-/** What N8AO's pass is told on top of its props: it would draw every see-through thing twice more, to little effect here. */
-function plainOcclusion(pass: { autoDetectTransparency: boolean; configuration: { transparencyAware: boolean } } | null): void {
+interface OcclusionPass {
+  autoDetectTransparency: boolean
+  configuration: { transparencyAware: boolean }
+  depthMipAtlas?: { target: { dispose: () => void } | null }
+}
+
+/**
+ * What N8AO's pass is told on top of its props: it would draw every see-through thing twice more, to little effect here.
+ * And what it leaves behind when the composer is built anew: its largest texture, which nothing of its own frees.
+ */
+function plainOcclusion(pass: OcclusionPass | null): (() => void) | undefined {
   if (!pass) return
   pass.autoDetectTransparency = false
   pass.configuration.transparencyAware = false
+  return () => pass.depthMipAtlas?.target?.dispose()
 }
 
 export function Effects() {

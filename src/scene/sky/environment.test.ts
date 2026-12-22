@@ -1,8 +1,10 @@
 // What stands under the environment map's sky and in front of it (SPEC v50 rule 1).
-import { Color, MultiplyBlending, type Mesh, type MeshBasicMaterial } from 'three'
-import { describe, expect, it } from 'vitest'
+import { BackSide, Color, MultiplyBlending, PMREMGenerator, Vector3, type Mesh, type MeshBasicMaterial, type Scene, type WebGLRenderer } from 'three'
+import { PMREMGenerator as PMREMGeneratorGPU } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
 import { GRASS } from '../Lights'
-import { createGround, NIGHT_GROUND } from './environment'
+import { createEnvironmentBuilder, createGround, NIGHT_GROUND } from './environment'
+import { WEBGPU_SKY } from './skyGPU'
 import { skyLight } from './sunLight'
 
 const colour = (mesh: Mesh) => (mesh.material as MeshBasicMaterial).color
@@ -31,6 +33,28 @@ describe("the environment map's ground and veil", () => {
     // three refuses MultiplyBlending without it, and draws what is see-through last.
     expect(veil.premultipliedAlpha).toBe(true)
     expect(veil.transparent).toBe(true)
+    // Seen from inside it.
+    expect(veil.side).toBe(BackSide)
     ground.dispose()
+  })
+
+  it.each([
+    ['WebGL', PMREMGenerator, createEnvironmentBuilder],
+    ['WebGPU', PMREMGeneratorGPU, WEBGPU_SKY.createEnvironmentBuilder],
+  ] as const)('both stand in the scene %s makes its map from', (_, generator, create) => {
+    let drawn: Scene | undefined
+    const fromScene = vi.spyOn(generator.prototype as PMREMGenerator, 'fromScene').mockImplementation((scene) => {
+      drawn = scene
+      return {} as never
+    })
+    const builder = create({} as WebGLRenderer)
+    const sky = skyLight(60, false)
+    builder.build(new Vector3(0, 1, 0), 1, sky)
+    const veil = (drawn!.children as Mesh[]).filter((mesh) => (mesh.material as MeshBasicMaterial).blending === MultiplyBlending)
+    expect(veil).toHaveLength(1)
+    expect(colour(veil[0]).toArray()).toEqual(sky.toArray())
+    // The sky, the lawn and the veil.
+    expect(drawn!.children).toHaveLength(3)
+    fromScene.mockRestore()
   })
 })

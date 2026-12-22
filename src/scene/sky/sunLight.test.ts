@@ -1,7 +1,8 @@
 // The New sun's numbers and its shadow camera (SPEC v21 21c, C4, C6).
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, Vector3 } from 'three'
+import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { FILL_DAY, FILL_DAY_WALK, FILL_NIGHT, fillStrength, fitShadow, houseBounds, SHADOW_MARGIN, SHADOW_MIN, skyLight, SUN_STRENGTH, sunColor, sunFade, sunIntensity } from './sunLight'
+import { SKY } from '../Lights'
+import { ENV_INTENSITY, FILL_DAY, FILL_DAY_WALK, FILL_NIGHT, fillStrength, fitShadow, houseBounds, SHADOW_MARGIN, SHADOW_MIN, skyLight, SUN_STRENGTH, sunColor, sunFade, sunIntensity } from './sunLight'
 
 /** A camera set as DirectionalLightShadow sets it: at the light, looking at the target, with the fitted box. */
 function cameraFor(fit: ReturnType<typeof fitShadow>): OrthographicCamera {
@@ -116,6 +117,27 @@ describe("the sky's light (SPEC v50 rules 1 and 4)", () => {
     expect(Math.max(...greens) / Math.min(...greens)).toBeLessThan(2)
     // Untouched it grows more than seven times.
     expect(SKY_ON_A_WALL.at(-1)![2] / SKY_ON_A_WALL[0][2]).toBeGreaterThan(7)
+  })
+
+  it('with the sun and the fill leaves a white wall in the sun far less blue than before, and no darker by much', () => {
+    const fill = new Color(SKY)
+    const on = (elevation: number, [r, g, b]: number[], sun: number, sky: Color, day: number) => {
+      const facing = (sun * Math.cos((elevation * Math.PI) / 180)) / Math.PI
+      const c = sunColor(elevation)
+      return [
+        c.r * facing + r * sky.r * ENV_INTENSITY + (fill.r * day) / Math.PI,
+        c.g * facing + g * sky.g * ENV_INTENSITY + (fill.g * day) / Math.PI,
+        c.b * facing + b * sky.b * ENV_INTENSITY + (fill.b * day) / Math.PI,
+      ]
+    }
+    for (const [elevation, ...sky] of SKY_ON_A_WALL.filter(([height]) => height >= 40)) {
+      const now = on(elevation, sky, sunIntensity(elevation), skyLight(elevation, false), fillStrength(elevation, false))
+      // v21's: a sun of 2.5, the whole sky and a fill of 1.35.
+      const before = on(elevation, sky, (sunIntensity(elevation) * 2.5) / SUN_STRENGTH, new Color(1, 1, 1), 1.35)
+      expect(now[2] / now[0]).toBeLessThan((before[2] / before[0]) * 0.69)
+      // At a midsummer noon the sun only grazes a wall, and what lit it before was the blue sky.
+      expect(now[0]).toBeGreaterThan(before[0] * (elevation > 60 ? 0.5 : 0.85))
+    }
   })
 
   it('is whole and untinted at a low sun and at night, seen from outside', () => {
