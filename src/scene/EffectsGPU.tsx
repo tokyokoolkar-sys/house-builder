@@ -1,20 +1,23 @@
 // The WebGPU trial's effects (ROADMAP B4): postprocessing is WebGL only, so this is a small stand-in made of three's
-// node passes, in the same order as Effects.tsx: depth of field on the scene, then tone mapping, then the outlines,
+// node passes, in the same order as Effects.tsx: in New the occlusion (v50), depth of field, tone mapping, the outlines,
 // then film grain, then the encoding to sRGB. Loaded only when WebGPU is the renderer (renderer.ts).
 // Like Effects.tsx, the tone mapping leaves linear colour, and the glow and the grain are blended in linear colour;
 // sRGB is encoded once, at the very end.
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
-import { Color, LinearSRGBColorSpace, MathUtils, NeutralToneMapping, NoToneMapping, SRGBColorSpace, Vector3, type Object3D } from 'three'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Color, LinearSRGBColorSpace, MathUtils, NeutralToneMapping, NoToneMapping, SRGBColorSpace, Vector3, type Object3D, type PerspectiveCamera } from 'three'
 import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js'
 import { outline } from 'three/examples/jsm/tsl/display/OutlineNode.js'
 import type OutlineNode from 'three/examples/jsm/tsl/display/OutlineNode.js'
-import { float, pass, renderOutput, uniform, vec4 } from 'three/tsl'
+import { float, pass, renderOutput, uniform, vec3, vec4 } from 'three/tsl'
 import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
+import { useLook } from '../core/look'
 import { useUI } from '../core/ui'
-import { softLightGrain, GRAIN_OPACITY } from './grainGPU'
+import { softLightGrain } from './grainGPU'
 import { HoverTracker } from './highlight/HoverTracker'
 import { OutlineSelection, type OutlineTarget } from './highlight/OutlineSelection'
+import { GRAIN } from './occlusion'
+import { occlusionNode } from './occlusionGPU'
 import { setPreparing } from './preparing'
 
 // The same values as Effects.tsx, kept apart so the WebGL file stays as it is.
@@ -44,6 +47,8 @@ export function EffectsGPU() {
   const gl = useThree((s) => s.gl) as unknown as WebGPURenderer
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
+  const look = useLook()
+  const walking = useUI((s) => s.cameraMode === 'walk')
   const focusBlur = useUI((s) => s.focusBlur)
   const blurStrength = useUI((s) => s.blurStrength)
   const focus = useRef(new Vector3())
@@ -64,11 +69,16 @@ export function EffectsGPU() {
   )
   const targets = useMemo(() => ({ soft: outlineTarget(outlines.soft), strong: outlineTarget(outlines.strong) }), [outlines])
 
-  // Rebuilt when the blur is switched, as Effects.tsx rebuilds its composer.
+  // Rebuilt when the blur or the look is switched, as Effects.tsx rebuilds its composer.
   const pipeline = useMemo(() => {
     // Four samples, as the WebGL composer's multisampling.
     const scenePass = pass(scene, camera, { samples: 4 })
-    const colour = scenePass.getTextureNode('output')
+    const drawn = scenePass.getTextureNode('output')
+    const occlusion =
+      look === 'new' && (camera as PerspectiveCamera).isPerspectiveCamera
+        ? occlusionNode(scenePass.getTextureNode('depth'), camera as PerspectiveCamera)
+        : null
+    const colour = occlusion ? drawn.mul(vec4(vec3(occlusion.node), 1)) : drawn
     const sharp = focusBlur
       ? dof(colour, scenePass.getViewZNode(), FOCUS.distance, FOCUS.range, FOCUS.bokeh)
       : colour
@@ -81,19 +91,22 @@ export function EffectsGPU() {
     // Screen blending, as the WebGL outlines use: a + b - a * b.
     const lit = toned.rgb.add(glow).sub(toned.rgb.mul(glow))
     // The grain is postprocessing's soft-light Noise, then the one encoding to sRGB.
-    const grained = softLightGrain(lit, GRAIN_OPACITY)
+    const grained = softLightGrain(lit, GRAIN[look])
     const encoded = renderOutput(vec4(grained, float(1)), NoToneMapping, SRGBColorSpace)
     const result = new RenderPipeline(gl, encoded)
     result.outputColorTransform = false
-    return { result, scenePass }
-  }, [gl, scene, camera, focusBlur, outlines])
+    return { result, scenePass, occlusion }
+  }, [gl, scene, camera, look, focusBlur, outlines])
   useEffect(
     () => () => {
       pipeline.result.dispose()
       pipeline.scenePass.dispose()
+      pipeline.occlusion?.dispose()
     },
     [pipeline],
   )
+
+  useLayoutEffect(() => pipeline.occlusion?.setWalking(walking), [pipeline, walking])
 
   // The first draw compiles the scene's shaders: the notice shows until they are ready (Toasts). It is only ever cleared
   // here, so a camera change that runs this again does not show it again.

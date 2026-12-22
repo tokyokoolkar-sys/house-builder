@@ -1,11 +1,10 @@
 // The WebGPU sky (ROADMAP B4): three's GLSL `Sky` cannot draw on WebGPURenderer, so the node version
 // (SkyMesh, the same uniforms and defaults) draws the background, and WebGPU's own PMREMGenerator makes the
 // environment from it, as environment.ts does for WebGL. Loaded only when WebGPU is the renderer.
-import { CircleGeometry, Color, Mesh, MeshBasicMaterial, Scene, type WebGLRenderer } from 'three'
+import { Scene, type WebGLRenderer } from 'three'
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js'
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
-import { GRASS } from '../Lights'
-import { NIGHT_GROUND, type EnvironmentBuilder } from './environment'
+import { createGround, type EnvironmentBuilder } from './environment'
 import type { SkyKit } from './SunSky'
 
 /**
@@ -26,23 +25,19 @@ function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuild
   const sky = stillSky()
   sky.scale.setScalar(10)
   sky.showSunDisc.value = 0
-  const grass = new Color(GRASS)
-  const groundMaterial = new MeshBasicMaterial({ color: grass })
-  const ground = new Mesh(new CircleGeometry(40, 32).rotateX(-Math.PI / 2), groundMaterial)
-  ground.position.y = -1
-  scene.add(sky, ground)
+  const ground = createGround()
+  scene.add(sky, ...ground.meshes)
   return {
-    build: (toSun, daylight) => {
+    build: (toSun, daylight, light) => {
       sky.sunPosition.value.copy(toSun)
-      groundMaterial.color.copy(grass).multiplyScalar(NIGHT_GROUND + (1 - NIGHT_GROUND) * daylight)
+      ground.set(daylight, light)
       return pmrem.fromScene(scene, 0, 0.1, 100)
     },
     dispose: () => {
       pmrem.dispose()
       sky.geometry.dispose()
       sky.material.dispose()
-      ground.geometry.dispose()
-      groundMaterial.dispose()
+      ground.dispose()
     },
   }
 }

@@ -1,11 +1,13 @@
 import { useFrame } from '@react-three/fiber'
-import { DepthOfField, EffectComposer, Noise, Outline, ToneMapping } from '@react-three/postprocessing'
+import { DepthOfField, EffectComposer, N8AO, Noise, Outline, ToneMapping } from '@react-three/postprocessing'
 import { BlendFunction, KernelSize, ToneMappingMode, type DepthOfFieldEffect, type OutlineEffect } from 'postprocessing'
 import { useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
+import { useLook } from '../core/look'
 import { useUI } from '../core/ui'
 import { HoverTracker } from './highlight/HoverTracker'
 import { OutlineSelection } from './highlight/OutlineSelection'
+import { GRAIN, occlusionAt } from './occlusion'
 
 const LOT_CENTRE = new Vector3()
 /** Passing a target switches autofocus on; the live point is copied in each frame. */
@@ -22,7 +24,19 @@ const SELECTED_COLOR = '#ffffff'
 const HIDDEN_COLOR = '#9a5a40'
 const HIDDEN_HOVER_COLOR = '#b08d7c'
 
+/** v50: N8AO's intensity for a strength of 1, matched by eye to what WebGPU draws */
+const OCCLUSION_INTENSITY = 1.75
+
+/** What N8AO's pass is told on top of its props: it would draw every see-through thing twice more, to little effect here. */
+function plainOcclusion(pass: { autoDetectTransparency: boolean; configuration: { transparencyAware: boolean } } | null): void {
+  if (!pass) return
+  pass.autoDetectTransparency = false
+  pass.configuration.transparencyAware = false
+}
+
 export function Effects() {
+  const look = useLook()
+  const occlusion = occlusionAt(useUI((s) => s.cameraMode === 'walk'))
   const focusBlur = useUI((s) => s.focusBlur)
   const blurStrength = useUI((s) => s.blurStrength)
   const depthOfField = useRef<DepthOfFieldEffect>(null)
@@ -46,10 +60,23 @@ export function Effects() {
     <>
       <HoverTracker />
       <OutlineSelection strong={strong} soft={soft} />
-      {/* Keyed so the toggle builds a fresh composer. Removing DepthOfField from a live one
+      {/* Keyed so the toggle, and the look (v50), build a fresh composer. Removing DepthOfField from a live one
           also deletes the depth texture the render pass still draws into, and the view freezes. */}
       {/* autoClear off is what the outline effect asks for; the render pass clears for itself. */}
-      <EffectComposer key={focusBlur ? 'blur' : 'sharp'} multisampling={4} autoClear={false}>
+      <EffectComposer key={`${look} ${focusBlur ? 'blur' : 'sharp'}`} multisampling={4} autoClear={false}>
+        {/* v50: soft darkening where surfaces meet, in New only; occlusionGPU.ts is the same for WebGPU. */}
+        {look === 'new' ? (
+          <N8AO
+            ref={plainOcclusion as never}
+            aoRadius={occlusion.radius}
+            intensity={occlusion.strength * OCCLUSION_INTENSITY}
+            aoSamples={16}
+            denoiseSamples={8}
+            halfRes
+          />
+        ) : (
+          <></>
+        )}
         {focusBlur ? (
           <DepthOfField ref={depthOfField} target={INITIAL_TARGET} bokehScale={blurStrength} resolutionScale={0.5} />
         ) : (
@@ -81,7 +108,7 @@ export function Effects() {
           kernelSize={KernelSize.SMALL}
           blur
         />
-        <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.4} />
+        <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={GRAIN[look]} />
       </EffectComposer>
     </>
   )
