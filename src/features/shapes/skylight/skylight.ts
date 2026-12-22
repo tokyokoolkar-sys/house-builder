@@ -2,6 +2,7 @@
 // hole's own outline in the shape's own frame, so they lie in the roof's top as the hole does. Pure.
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
 import { ExtrudeGeometry, Path, Shape, Vector2, type BufferGeometry } from 'three'
+import { signedArea } from '../../../core/geometry'
 import type { FreeShape, GlassUnit } from '../../../core/types'
 import { glassUnitData, type GlassUnitData } from '../../../scene/gi/glass/unitData'
 import { drawnUnit } from '../../glass/glassUnit'
@@ -32,8 +33,25 @@ const SEAT = 0.005
 const ring = (points: readonly Vector2[]): Polygon => [points.map(({ x, y }): [number, number] => [x, y])]
 const vectors = (points: readonly [number, number][]) => points.slice(0, -1).map(([x, y]) => new Vector2(x, y))
 
+/** the clipper now and then loses its way in an outline and throws, or gives back too little; turned a little it does not, radians */
+const TURNS = [0, 0.37, 1.13, 2.02, 2.71]
+
 /** What of an outline is further than `width` from its edges: one ring, more where a narrow neck closes, none when it is all narrower. */
 export function innerRings(outline: readonly Vector2[], width: number): Vector2[][] {
+  const about = new Vector2()
+  for (const turn of TURNS) {
+    const rings = insideOf(outline.map((p) => p.clone().rotateAround(about, turn)), width)
+    if (rings) return rings.map((points) => points.map((p) => p.rotateAround(about, -turn)))
+  }
+  return []
+}
+
+const areaOf = (points: readonly Vector2[]): number => Math.abs(signedArea(points.map(({ x, y }) => ({ x, z: y }))))
+
+/** innerRings as the clipper has it; null where that failed. */
+function insideOf(outline: readonly Vector2[], width: number): Vector2[][] | null {
+  // No more than each edge's band can go.
+  const least = outline.reduce((left, a, i) => left - (a.distanceTo(outline[(i + 1) % outline.length]) + 2 * width) * width, areaOf(outline))
   // Each edge as a band that wide on both sides, past its ends by as much, so a corner that points in is mitred too.
   const bands = outline.map((a, i): Polygon => {
     const b = outline[(i + 1) % outline.length]
@@ -46,9 +64,10 @@ export function innerRings(outline: readonly Vector2[], width: number): Vector2[
   try {
     left = polygonClipping.difference(ring(outline), ...bands)
   } catch {
-    return []
+    return null
   }
-  return left.map(([outer]) => vectors(outer))
+  const rings = left.map(([outer]) => vectors(outer))
+  return rings.reduce((sum, points) => sum + areaOf(points), 0) < least - 1e-6 ? null : rings
 }
 
 /** A flat outline made `depth` thick about `z`, square to the roof through and through; `lean` metres sideways for each metre up. */
@@ -65,7 +84,8 @@ function slab(outline: readonly Vector2[], holes: readonly Vector2[][], z: numbe
 }
 
 export interface SkylightParts {
-  frame: BufferGeometry
+  /** none in a hole too narrow for one: its pane fills it */
+  frame: BufferGeometry | null
   /** each with what the traced glass reads of it (unitData.ts), its key the shape's own */
   panes: { geometry: BufferGeometry; unit: GlassUnitData }[]
 }
@@ -80,9 +100,11 @@ export function skylightParts(shape: FreeShape): SkylightParts {
   const kind = skylightUnit(shape)
   const drawn = drawnUnit(kind, SKYLIGHT_DEPTH)
   const glass = drawn.panes.reduce((sum, pane) => sum + pane.depth, 0)
+  const [open, seats] = [innerRings(outline, SKYLIGHT_FRAME), innerRings(outline, SKYLIGHT_FRAME - SEAT)]
+  const framed = open.length > 0 && seats.length > 0
   return {
-    frame: slab(outline, innerRings(outline, SKYLIGHT_FRAME), middle, SKYLIGHT_DEPTH, lean),
-    panes: innerRings(outline, SKYLIGHT_FRAME - SEAT).flatMap((pane, i) =>
+    frame: framed ? slab(outline, open, middle, SKYLIGHT_DEPTH, lean) : null,
+    panes: (framed ? seats : [outline]).flatMap((pane, i) =>
       drawn.panes.map(({ z, depth }) => ({ geometry: glassUVs(slab(pane, [], middle + z, depth, lean)), unit: glassUnitData(`skylight:${shape.id}:${i}`, kind.kind, z, drawn.depth, glass) })),
     ),
   }

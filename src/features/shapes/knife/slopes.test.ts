@@ -15,7 +15,8 @@ import { dormerFootprints } from '../../roofs/dormers'
 import { ROOF_CEILING_DROP } from '../../roofs/roofCeiling'
 import { laidMiddle, laidOutline, leanOf, planOutline } from '../flat'
 import { shapeLocalBounds, shapeLocalGeometry, shapePose } from '../geometry'
-import { removedCutsMessage } from '../hosted'
+import { detachShape } from '../attach'
+import { NO_ROOM_ON_ROOF, removedCutsMessage } from '../hosted'
 import { cutIntoOf, MEETS_NEXT, pushed, pushLabel, pushShape } from '../push'
 import { ringAxes, turnedShape } from '../rings'
 import { beginShapeMove, endShapeDrag, moveShapeTo, useShapeDrag } from '../shapeDrag'
@@ -25,7 +26,7 @@ import { faceHit, faceOf, flatHit } from './face'
 import { knifePush, resetKnife, useKnife } from './knifeStore'
 import { fitsOn } from './seat'
 import { hostSurface, topAt } from './surfaces'
-import { flatRoof, HOOK, knifed, lot, on, p, PLATE, rooms, turned } from './testFloors'
+import { flatRoof, floor, HOOK, knifed, lot, on, p, PLATE, rooms, turned } from './testFloors'
 
 const R: ShapeHost = { kind: 'roof', id: 'r' }
 const TURN = 0.41
@@ -228,6 +229,33 @@ describe('through the ceiling under the roof (rule 13)', () => {
     expect(typeof into(house(60), p(0, -0.35))).toBe('number')
   })
 
+  it('has none over the wall of a room inside the room', () => {
+    const made = house()
+    const wall = (id: string, a: Vec2, b: Vec2) => void (made.walls[id] = { ...structuredClone(Object.values(made.walls)[0]), id, a, b })
+    // A closet standing clear of the walls, its right side under the hole's middle.
+    const ring = [p(-1, -1.3), p(-0.25, -1.3), p(-0.25, -0.2), p(-1, -0.2)]
+    ring.forEach((q, i) => wall(`c${i}`, q, ring[(i + 1) % 4]))
+    const shape = { ...cutAt(made, p(0, -1), box), lean: 'upright' as const }
+    expect(typeof cutIntoOf(made, shape)).toBe('number')
+    expect(typeof cutIntoOf(made, { ...shape, at: p(shape.at.x + 0.6, shape.at.z) })).toBe('object')
+  })
+
+  it('let go of, it stands as it stood, its end level and the ceiling open, and is saved so', () => {
+    const made = house()
+    made.shapes.k = cutAt(made, p(0, -1), box, pushed(-5, into(made))!)
+    useHouse.getState().load(made)
+    const before = shapeLocalGeometry(doc().shapes.k).getAttribute('position').array
+    detachShape('k')
+    const freed = doc().shapes.k
+    expect(['host' in freed, freed.through]).toEqual([false, 'ceiling'])
+    expect(shapeLocalGeometry(freed).getAttribute('position').array).toEqual(before)
+    const back = parseDoc(docText(doc()))
+    expect(back instanceof Error ? back : back.shapes.k).toEqual(freed)
+    // Pushed again it is a cut like any in the air.
+    expect(pushShape('k', -0.4)).toBe(true)
+    expect('through' in doc().shapes.k).toBe(false)
+  })
+
   it('snaps to the roof first, then to the ceiling, and says so', () => {
     const stops = into(house())
     const { slab, ceiling } = stops as { slab: number; ceiling: number }
@@ -338,6 +366,28 @@ describe('kept as the roof changes (rule 14)', () => {
     expect([Object.keys(doc().shapes), 'host' in doc().shapes.post, toasts().includes(removedCutsMessage(1))]).toEqual([['post'], false, true])
     useHouse.getState().undo()
     expect(doc().shapes).toEqual(before)
+  })
+
+  it('a cut moved or turned to where it has no room stays where it was, and says so; never into the floor under it', () => {
+    const made = lot([floor('f', PLATE, { levelId: 'ground' })], [flatRoof('r', PLATE, { style: 'gable', pitchDeg: 35, pitchDegB: 35 })])
+    made.shapes.k = cutAt(made, p(0, -1.2), [p(0, 0), p(1.4, 0), p(1.4, 0.3), p(0, 0.3)])
+    useHouse.getState().load(made)
+    const before = doc()
+    const { k } = before.shapes
+    // Over the ridge, half over the eave, out in the garden, and turned until it crosses the ridge.
+    const tries: ((shape: FreeShape) => FreeShape)[] = [1.1, -0.95, 9].map((by) => (shape) => ({ ...shape, at: p(shape.at.x, shape.at.z + by) }))
+    for (const change of [...tries, (shape: FreeShape) => turnedShape({ ...shape, at: p(shape.at.x, shape.at.z + 0.7) }, 'roll', Math.PI / 2)]) {
+      useUI.setState({ toasts: [] })
+      commit((draft) => void (draft.shapes.k = change(draft.shapes.k)))
+      expect(doc()).toBe(before)
+      expect(toasts()).toContain(NO_ROOM_ON_ROOF)
+    }
+    // A copy with no roof under it is not made; one on another roof goes there.
+    commit((draft) => void (draft.shapes.copy = { ...structuredClone(k), id: 'copy', at: p(k.at.x, k.at.z + 9) }))
+    expect(Object.keys(doc().shapes)).toEqual(['k'])
+    commit((draft) => void (draft.roofs.s = flatRoof('s', PLATE.map((q) => p(q.x, q.z + 9)), { style: 'gable', pitchDeg: 35, pitchDegB: 35 })))
+    commit((draft) => void (draft.shapes.k.at = p(k.at.x, k.at.z + 9)))
+    expect(doc().shapes.k).toMatchObject({ host: { kind: 'roof', id: 's' }, through: 'slab' })
   })
 
   it('goes with its roof moved, turned, mirrored and copied', () => {

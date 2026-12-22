@@ -101,12 +101,14 @@ export const hasRoom = (doc: HouseDoc, shape: FreeShape): boolean => !isSloped(s
 
 /**
  * A shape set down where it is, standing on the top of its level there: of the floors its whole outline fits, the highest,
- * which hides the others there; of that and the roofs over it, the nearest in height. Null for none.
+ * which hides the others there; of that and the roofs over it, the nearest in height. Null for none. A cut made in a roof
+ * stands on a roof only (`roofsOnly`): the floor under it is a storey away.
  */
-export function seatFor(doc: HouseDoc, shape: FreeShape, turned?: number): FreeShape | null {
+export function seatFor(doc: HouseDoc, shape: FreeShape, turned?: number, roofsOnly = false): FreeShape | null {
   const middle = laidMiddle(shape)
   const y = levelBase(doc, shape.levelId) + middle.y
-  const fitting = [...hostSurfaces(doc, shape.levelId), ...roomSurfaces(doc, shape.levelId)].flatMap((surface) => {
+  const all = roofsOnly ? hostSurfaces(doc, shape.levelId).filter(({ on }) => on === 'roof') : [...hostSurfaces(doc, shape.levelId), ...roomSurfaces(doc, shape.levelId)]
+  const fitting = all.flatMap((surface) => {
     const next = seatedIfFits(doc, shape, surface, turned)
     return next ? [{ on: surface.on, y: topAt(surface, middle), next }] : []
   })

@@ -87,6 +87,14 @@ describe('a hole in a floor or a roof', () => {
     expect([body.bottom, body.top]).toEqual([expect.closeTo(Math.min(...heights), 6), expect.closeTo(Math.max(...heights) + 1, 6)])
   })
 
+  it('one whose glass is hidden with it holds no one', () => {
+    const doc = lot([], [flatRoof('r', PLATE)])
+    doc.shapes.k = knifed(doc, on({ kind: 'roof', id: 'r' }), L, pushed(-5, faceOf(doc, on({ kind: 'roof', id: 'r' }))!.into)!)
+    expect(cutPrisms(doc)[0].glazed).toBe('r')
+    const hidden = { ...doc, shapes: { k: { ...doc.shapes.k, hidden: true as const } } }
+    expect(cutPrisms(hidden)[0].glazed).toBeUndefined()
+  })
+
   it('one with glass is stood on, in a flat roof; the floor under it is not', () => {
     const doc = lot([floor('f', PLATE, { levelId: 'up' })], [flatRoof('r', PLATE)])
     const ref = on({ kind: 'roof', id: 'r' })

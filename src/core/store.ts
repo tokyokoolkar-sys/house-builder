@@ -21,7 +21,7 @@ import { followEdges } from '../features/railings/railingFollow'
 import { dropStaleFollowers } from '../features/follow/links'
 import { settleFollowers } from '../features/follow/settle'
 import { removedDormersMessage } from '../features/roofs/dormers'
-import { removedCutsMessage, settleHosted } from '../features/shapes/hosted'
+import { NO_ROOM_ON_ROOF, removedCutsMessage, settleHosted } from '../features/shapes/hosted'
 import { followActiveLevel, keepActiveLevel } from './levels'
 
 interface HistoryEntry {
@@ -126,6 +126,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
       floors: { ...draft.floors },
       columns: { ...draft.columns },
     })
+    if (onFloors.keptCuts) useUI.getState().toast(NO_ROOM_ON_ROOF)
     // A change that changes nothing (a shape turned that its wall holds, say) is no undo step.
     if (JSON.stringify(draft) === JSON.stringify(doc)) return
     const entry = { label, doc: structuredClone(doc) }

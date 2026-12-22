@@ -12,10 +12,13 @@ export interface Carrier {
  */
 export const carrierOf = ({ attach, host }: Pick<FreeShape, 'attach' | 'host'>): Carrier | null => (attach ? { kind: 'wall', id: attach.wallId } : (host ?? null))
 
-/** The shape belonging to no floor or roof, nor going right through one, standing as it stood; it is changed in place. */
+/**
+ * The shape belonging to no floor or roof, nor going right through one, standing as it stood; it is changed in place. One
+ * that goes on through a ceiling ends level there, and says so still.
+ */
 export function letGoOfHost(shape: FreeShape): FreeShape {
   if (shape.host && !isFlat(shape) && leanOf(shape) === 'upright') shape.lean = 'upright'
   delete shape.host
-  delete shape.through
+  if (shape.through !== 'ceiling') delete shape.through
   return shape
 }

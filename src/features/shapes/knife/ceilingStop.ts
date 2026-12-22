@@ -1,9 +1,12 @@
 // The second stop of a cut in a roof's slope (SPEC v50 rule 13): on through the flat ceiling under that roof. Pure.
+import { pointInPolygon } from '../../../core/geometry'
 import { levelBase, levelTop } from '../../../core/levels'
 import type { FreeShape, HouseDoc } from '../../../core/types'
 import { roomWalls } from '../../floors/slab'
+import { roomsFor } from '../../walls/useRooms'
 import { flatCeilingRooms, ROOF_CEILING_DROP } from '../../roofs/roofCeiling'
 import { faceRing } from '../../rooms/roomArea'
+import type { Room } from '../../walls/rooms'
 import { axesOf, laidOutline, leanOf } from '../flat'
 import { outlineWithin, within } from './inside'
 import { hostTops, topAt, type FlatSurface } from './surfaces'
@@ -30,7 +33,9 @@ export function ceilingStop(doc: HouseDoc, shape: FreeShape, surface: FlatSurfac
   const at = (p: { x: number; y: number; z: number }, far: number) => ({ x: p.x - down.x * far, y: p.y - down.y * far, z: p.z - down.z * far })
   if (ways.some(({ far }) => far <= 0)) return null
   const landing = ways.map(({ p, far }) => at(p, far))
-  if (!rooms.some((room) => outlineWithin({ rings: [faceRing(room.polygon, roomWalls(doc, room.wallIds))] }, landing))) return null
+  // A room round another has no ceiling where that one is.
+  const inside = (room: Room) => roomsFor(doc, roof.levelId).filter((one) => one.id !== room.id && one.polygon.every((p) => pointInPolygon(p, room.polygon))).map(({ polygon }) => polygon)
+  if (!rooms.some((room) => outlineWithin({ rings: [faceRing(room.polygon, roomWalls(doc, room.wallIds))], taken: inside(room) }, landing))) return null
   const others = hostTops(doc, { kind: 'roof', id: roof.id }).filter((top) => top.slope?.plane !== slope.plane)
   const clear = ways.every(({ p, far }) =>
     Array.from({ length: LOOKS }, (_, i) => at(p, (far * (i + 1)) / LOOKS)).every((q) => others.every((top) => !within(top, q) || base + q.y < topAt(top, q) - (top.slope?.drop ?? 0))),

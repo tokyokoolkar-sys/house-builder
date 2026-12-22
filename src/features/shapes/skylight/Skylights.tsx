@@ -44,7 +44,7 @@ function Skylight({ shape }: { shape: FreeShape }) {
   const key = JSON.stringify([solidOf(live), live.unit ?? null])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the shape
   const parts = useMemo(() => skylightParts(live), [key])
-  useEffect(() => () => [parts.frame, ...parts.panes.map(({ geometry }) => geometry)].forEach((geometry) => geometry.dispose()), [parts])
+  useEffect(() => () => [parts.frame, ...parts.panes.map(({ geometry }) => geometry)].forEach((geometry) => geometry?.dispose()), [parts])
   const look = useLook()
   const unit = skylightUnit(live)
   const pane = siteGlass(classicGlass(paneCount(unit)), glassOfItem(live), look, true, unit)
@@ -68,7 +68,7 @@ function Skylight({ shape }: { shape: FreeShape }) {
   }
   return (
     <group matrix={pose} matrixAutoUpdate={false}>
-      <mesh geometry={parts.frame} material={surfaceMaterial('trim', FRAME, { surface: FRAME_METAL })} castShadow userData={tag} {...common} />
+      {parts.frame ? <mesh geometry={parts.frame} material={surfaceMaterial('trim', FRAME, { surface: FRAME_METAL })} castShadow userData={tag} {...common} /> : null}
       {parts.panes.map(({ geometry }, i) => (
         <mesh key={i} geometry={geometry} material={pane} userData={units[i]} {...common} />
       ))}

@@ -1,7 +1,7 @@
 // A roof hole's frame and panes (SPEC v50 rule 15): inside the hole whatever its outline, thin, and following the roof.
 import { Box3, Ray, Vector2, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { signedArea } from '../../../core/geometry'
+import { isSimplePolygon, signedArea } from '../../../core/geometry'
 import type { FreeShape, HouseDoc, Vec2 } from '../../../core/types'
 import { faceOf, flatHit } from '../knife/face'
 import { prismOutline, shapePose } from '../geometry'
@@ -35,6 +35,35 @@ describe('the inside of an outline', () => {
   })
 })
 
+describe('any outline drawn by hand', () => {
+  /** Points on a 10 cm grid round a middle, near and far by turns: simple, and often sharp. */
+  const drawn = Array.from({ length: 1200 }, (_, seed) => {
+    let state = seed * 7919 + 1
+    const next = () => ((state = (state * 48271) % 2147483647) / 2147483647)
+    const n = 4 + Math.floor(next() * 5)
+    const points = Array.from({ length: n }, (_, i) => {
+      const [angle, far] = [((i + next() * 0.8) / n) * Math.PI * 2, 0.3 + next() * 0.7]
+      return p(Math.round(far * Math.cos(angle) * 10) / 10, Math.round(far * Math.sin(angle) * 10) / 10)
+    })
+    return [...points].filter((q, i) => points.findIndex((one) => one.x === q.x && one.z === q.z) === i)
+  }).filter((points) => isSimplePolygon(points))
+  const known = [
+    [p(5.1, 2.6), p(5, 3), p(4.5, 3), p(4.2, 2.8), p(4.4, 2.3), p(4.3, 1.9), p(4.7, 2), p(5.1, 2.1)],
+    [p(5.2, 1.9), p(4.6, 2.4), p(4.1, 1.6), p(4.8, 1.2)],
+  ]
+
+  it('has an open middle as large as its frame leaves', () => {
+    expect(drawn.length).toBeGreaterThan(600)
+    for (const points of [...known, ...drawn]) {
+      const outline = prismOutline(points)
+      const edge = outline.reduce((sum, q, i) => sum + q.distanceTo(outline[(i + 1) % outline.length]), 0)
+      const left = innerRings(outline, 0.04).reduce((sum, one) => sum + area(one), 0)
+      expect(left).toBeGreaterThan(area(outline) - 0.04 * edge - 0.0032 * outline.length - 1e-6)
+      expect(left).toBeLessThan(area(outline))
+    }
+  })
+})
+
 describe('the frame and panes', () => {
   const holed = (style: 'flat' | 'gable', points: readonly Vec2[], patch: Partial<FreeShape> = {}): [HouseDoc, FreeShape] => {
     const doc = lot([], [flatRoof('r', PLATE, { style })])
@@ -47,7 +76,7 @@ describe('the frame and panes', () => {
     const [doc, shape] = holed(style, HOOK)
     const { frame, panes } = skylightParts(shape)
     expect(panes).toHaveLength(2)
-    const box = new Box3().setFromBufferAttribute(frame.getAttribute('position') as never)
+    const box = new Box3().setFromBufferAttribute(frame!.getAttribute('position') as never)
     const own = new Box3().setFromPoints(prismOutline(shape.outline!).map(({ x, y }) => new Vector3(x, y, 0)))
     expect([box.min.x, box.max.x, box.min.y, box.max.y].map((v) => v.toFixed(5))).toEqual([own.min.x, own.max.x, own.min.y, own.max.y].map((v) => v.toFixed(5)))
     expect(box.max.z).toBeCloseTo(0.015, 6)
@@ -67,9 +96,14 @@ describe('the frame and panes', () => {
     }
   })
 
+  it('is a pane alone in a hole too narrow for a frame, never a plate', () => {
+    const { frame, panes } = skylightParts(holed('gable', [p(0, 0), p(1, 0), p(1, 0.07), p(0, 0.07)])[1])
+    expect([frame, panes.length]).toEqual([null, 2])
+  })
+
   it('in a plumb hole have plumb sides', () => {
     const [doc, shape] = holed('gable', [p(1, 1), p(2, 1), p(2, 1.6), p(1, 1.6)], { lean: 'upright' })
-    const position = skylightParts(shape).frame.applyMatrix4(shapePose(doc, shape)).getAttribute('position')
+    const position = skylightParts(shape).frame!.applyMatrix4(shapePose(doc, shape)).getAttribute('position')
     const plan = new Set<string>()
     for (let i = 0; i < position.count; i++) plan.add(`${position.getX(i).toFixed(3)},${position.getZ(i).toFixed(3)}`)
     // Eight corners seen from above, the outer four and the inner four, though each is there at two depths.

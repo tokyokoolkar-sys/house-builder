@@ -1157,7 +1157,11 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     const host = object(f.host, `${path}.host`)
     if (typeof host.id !== 'string') fail(`${path}.host.id`, 'a text id')
     read.host = { kind: oneOf(host.kind, SHAPE_HOST_KINDS, `${path}.host.kind`), id: host.id }
-    if (read.mode === 'cut' && f.through !== undefined) read.through = oneOf(f.through, SHAPE_THROUGH, `${path}.through`)
+  }
+  // Without its roof, one through a ceiling still ends level under it (carrier letGoOfHost).
+  if (version >= 32 && kind === 'prism' && !read.attach && read.mode === 'cut' && f.through !== undefined) {
+    const through = oneOf(f.through, SHAPE_THROUGH, `${path}.through`)
+    if (read.host || through === 'ceiling') read.through = through
   }
   // v50: 0 is no curve; one too tight is held to the least there is as it is drawn (shapes/bend).
   if (version >= 32 && kind === 'prism' && f.bend !== undefined && number(f.bend, `${path}.bend`) !== 0) read.bend = f.bend as number
