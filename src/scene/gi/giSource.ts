@@ -1,8 +1,9 @@
 // v29 DDGI (SPEC v29 rule 4): what the probes' rays see. Every visible opaque mesh that casts or takes a shadow, the
 // site ground included: floors and ceilings that cast none still stop light and colour the bounce. Glass, ghosts,
 // overlays, tool lines and the sky are left out.
-import { MeshPhysicalMaterial, type BufferGeometry, type Color, type Material, type Mesh, type Object3D, type Texture, type Vector2 } from 'three'
+import { Mesh as MeshObject, MeshPhysicalMaterial, type BufferGeometry, type Color, type Material, type Mesh, type Object3D, type Texture, type Vector2 } from 'three'
 import { glassInfo } from '../../features/glass/glassMaterial'
+import { TRACED_AS } from '../../core/tracedAs'
 import type { TextureLayers } from './glass/contract'
 
 const trianglesOf = (geometry: BufferGeometry) =>
@@ -38,6 +39,30 @@ const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? 
 /** Whether a mesh with these materials is solid: any one solid material is enough, as the BVH takes the whole mesh. */
 export const solidMaterials = (mesh: Mesh): boolean => materialsOf(mesh).some(solid)
 
+const standIns = new WeakMap<Mesh, Mesh>()
+
+/**
+ * v52: what the rays meet of this mesh: itself, or, where its geometry says so (TRACED_AS), a mesh of that simpler
+ * geometry in the same place, never in the scene and so never drawn. One mesh has one stand-in for as long as it lives.
+ */
+function traced(mesh: Mesh): Mesh {
+  const simpler = mesh.geometry.userData[TRACED_AS] as BufferGeometry | undefined
+  if (!simpler) return mesh
+  let standIn = standIns.get(mesh)
+  if (!standIn) {
+    standIn = new MeshObject()
+    standIn.matrixAutoUpdate = standIn.matrixWorldAutoUpdate = false
+    standIn.castShadow = standIn.receiveShadow = true
+    // The very same matrix, so it moves as the mesh does.
+    standIn.matrixWorld = mesh.matrixWorld
+    standIn.name = 'plant'
+    standIns.set(mesh, standIn)
+  }
+  standIn.geometry = simpler
+  standIn.material = mesh.material
+  return standIn
+}
+
 /**
  * The meshes under `root` the rays trace: visible all the way up, with triangles, solid (see `solid`), and casting or
  * taking shadows (overlays, labels and ghosts do neither). The sky and fat lines are never ones. A mesh inside a mesh
@@ -59,7 +84,7 @@ export function giMeshes(root: Object3D): Mesh[] {
       mesh.userData[UNTRACED] !== true &&
       !isLineMesh(mesh) &&
       solidMaterials(mesh)
-    if (take) found.push(mesh)
+    if (take) found.push(traced(mesh))
     for (const child of object.children) visit(child, insideMesh || take)
   }
   visit(root, false)

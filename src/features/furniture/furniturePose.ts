@@ -22,12 +22,20 @@ export function furniturePoint(piece: Pick<Furniture, 'at' | 'rotationDeg'>, loc
 /** The four corners of the body on the plan, in turn round it. */
 export function furnitureCorners(piece: Pick<Furniture, 'at' | 'rotationDeg' | 'width' | 'depth'>): Vec2[] {
   const [w, d] = [piece.width / 2, piece.depth / 2]
-  return [
-    { x: -w, z: -d },
-    { x: w, z: -d },
-    { x: w, z: d },
-    { x: -w, z: d },
+  return boxCorners(piece, -w, w, -d, d)
+}
+
+const boxCorners = (piece: Pick<Furniture, 'at' | 'rotationDeg'>, x0: number, x1: number, z0: number, z1: number): Vec2[] =>
+  [
+    { x: x0, z: z0 },
+    { x: x1, z: z0 },
+    { x: x1, z: z1 },
+    { x: x0, z: z1 },
   ].map((p) => furniturePoint(piece, p))
+
+/** v52: the four corners on the plan of one stem of a tree, given in the tree's own frame. */
+export function stemCorners(piece: Pick<Furniture, 'at' | 'rotationDeg' | 'mirrored'>, { x0, x1, z0, z1 }: { x0: number; x1: number; z0: number; z1: number }): Vec2[] {
+  return piece.mirrored ? boxCorners(piece, -x1, -x0, z0, z1) : boxCorners(piece, x0, x1, z0, z1)
 }
 
 /**

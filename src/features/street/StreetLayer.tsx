@@ -19,13 +19,14 @@ import { SUN_GONE } from '../../scene/sky/sunLight'
 import { BANDS } from '../../scene/groundBands'
 import { speckleTexture } from '../../scene/textures'
 import { groundPieces, holedGeometry, type Pit, pitsOf } from '../floors/groundPits'
-import { PLANT_MATERIAL } from '../furniture/plants'
+import { PLANT_MATERIAL } from '../plants/plantGeometry'
 import { type Street as StreetModel, streetContext } from '../site/street'
 import { houseGeometry, type PlacedHouse } from './houses/houseGeometry'
 import { flatShadowGeometry, flatShadows, MOON_DARKNESS, shadowOpacity } from './groundShadows'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
 import { lampHeads, lampLight, litGround, litWindows } from './streetNight'
-import { streetParts, treeGeometry } from './streetParts'
+import { gardenPlants } from './gardenPlants'
+import { streetParts } from './streetParts'
 import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
 import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
 import { HEX_TURN, hexBeforeCompile, variedBeforeCompile } from '../textures/hexGL'
@@ -147,7 +148,7 @@ const housesOf = (street: StreetModel): PlacedHouse[] => street.lots.flatMap((lo
 /**
  * v45 (SPEC v45 H6, H7, C7, C8, D2): the neighbour houses, the boundaries and the light poles in three meshes: the
  * massing (traced by Bounced light), the detail (boundaries and poles included) and the glass (neither traced); the
- * garden trees in one more, not traced. With Clay on, the massing and the detail wear one clay colour. In the New look
+ * garden trees one by one, not traced (v52: each is grown, and one behind the camera is not drawn). With Clay on, the massing and the detail wear one clay colour. In the New look
  * the massing and the detail cast no real shadow (`cast` off): their flat ground shadows stand for it (SPEC v45 E1).
  */
 function Neighbours({ street, cast }: { street: StreetModel; cast: boolean }) {
@@ -161,8 +162,8 @@ function Neighbours({ street, cast }: { street: StreetModel; cast: boolean }) {
     [street],
   )
   useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
-  const trees = useMemo(() => treeGeometry(street), [street])
-  useEffect(() => () => trees?.dispose(), [trees])
+  const trees = useMemo(() => gardenPlants(street), [street])
+  useEffect(() => () => trees.forEach((tree) => tree.geometry.dispose()), [trees])
   return (
     <>
       <mesh geometry={geometry.massing} castShadow={cast} receiveShadow raycast={noRaycast}>
@@ -174,7 +175,9 @@ function Neighbours({ street, cast }: { street: StreetModel; cast: boolean }) {
       <mesh geometry={geometry.glass} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
         <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
       </mesh>
-      {trees ? <mesh geometry={trees} material={PLANT_MATERIAL} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }} /> : null}
+      {trees.map(({ geometry, x, z, turn }) => (
+        <mesh key={`${x} ${z}`} geometry={geometry} position={[x, 0, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }} />
+      ))}
     </>
   )
 }

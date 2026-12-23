@@ -39,7 +39,7 @@ const roofOf = (value: Raw) => (value.roofs as Raw).r as Raw
 describe('save v28: Smooth points, Smooth blend and Roundness (SPEC v46 rule 2)', () => {
   it('round-trip on a floor and a roof', () => {
     const value = raw(house({ smooth: [true, false, true, false], smoothBlend: true, roundness: 1.25 }))
-    expect(value.version).toBe(32)
+    expect(value.version).toBe(33)
     const back = read(value)
     for (const part of [back.floors.f, back.roofs.r]) expect(part).toMatchObject({ smooth: [true, false, true, false], smoothBlend: true, roundness: 1.25 })
     expect(raw(back)).toEqual(value)
@@ -58,7 +58,7 @@ describe('save v28: Smooth points, Smooth blend and Roundness (SPEC v46 rule 2)'
     for (const version of [24, 26, 27]) {
       const value = { ...raw(house({ smooth: [true, true, true, true], smoothBlend: true, roundness: 2 })), version }
       const back = read(value)
-      expect(back.version).toBe(32)
+      expect(back.version).toBe(33)
       for (const part of [back.floors.f, back.roofs.r]) expect([part.smooth, part.smoothBlend, part.roundness]).toEqual([undefined, undefined, undefined])
     }
   })

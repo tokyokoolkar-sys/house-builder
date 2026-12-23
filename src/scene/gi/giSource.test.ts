@@ -2,6 +2,7 @@ import { BoxGeometry, BufferGeometry, Color, Group, InstancedMesh, Matrix4, Mesh
 import { describe, expect, it } from 'vitest'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { DEFAULT_GLASS } from '../../core/constants'
+import { TRACED_AS } from '../../core/tracedAs'
 import { glassMaterial } from '../../features/glass/glassMaterial'
 import { giMeshes, giTag, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature, UNTRACED, type SurfaceLayers } from './giSource'
 
@@ -83,6 +84,50 @@ describe('giMeshes', () => {
     none.castShadow = true
     root.add(both, none)
     expect(giMeshes(root)).toEqual([both])
+  })
+})
+
+describe('a geometry traced as a simpler one (SPEC v52 rule 14)', () => {
+  const tree = () => {
+    const leaves = new SphereGeometry(1, 30, 20)
+    leaves.userData[TRACED_AS] = new BoxGeometry(1, 1, 1)
+    const mesh = new Mesh(leaves, new MeshStandardMaterial())
+    mesh.castShadow = true
+    return mesh
+  }
+
+  it('the rays meet the simpler one, in its place, and nothing is added to the scene', () => {
+    const mesh = tree()
+    const root = new Group().add(mesh)
+    mesh.position.set(2, 0, 3)
+    root.updateMatrixWorld(true)
+    const [standIn, ...others] = giMeshes(root)
+    expect(others).toEqual([])
+    expect(standIn).not.toBe(mesh)
+    expect(standIn.geometry).toBe(mesh.geometry.userData[TRACED_AS])
+    expect(standIn.material).toBe(mesh.material)
+    expect(standIn.matrixWorld.elements).toEqual(mesh.matrixWorld.elements)
+    expect(standIn.parent).toBeNull()
+    expect(root.children).toEqual([mesh])
+  })
+
+  it('it is the same one at every look, so nothing is built again until the plant changes', () => {
+    const mesh = tree()
+    const root = new Group().add(mesh)
+    root.updateMatrixWorld(true)
+    const before = giMeshes(root)
+    expect(giMeshes(root)).toEqual(before)
+    const signature = meshSignature(before)
+    expect(meshSignature(giMeshes(root))).toBe(signature)
+    mesh.position.x = 1
+    root.updateMatrixWorld(true)
+    const moved = meshSignature(giMeshes(root))
+    expect(moved).not.toBe(signature)
+    mesh.geometry = tree().geometry
+    expect(giMeshes(root)[0]).toBe(before[0])
+    expect(meshSignature(giMeshes(root))).not.toBe(moved)
+    mesh.visible = false
+    expect(giMeshes(root)).toEqual([])
   })
 })
 

@@ -10,6 +10,7 @@ import type { Vec2 } from '../../core/types'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { FurnitureGhost } from './FurnitureGhost'
 import { useFurnitureGhost } from './furnitureGhostStore'
+import { shapedPlant } from './furnitureEdit'
 import { newFurniture, normalDeg } from './furnitureKinds'
 import { snapWithTurn, type TurnMemory } from './furniturePlace'
 import { pickFurniture, useFurnitureTool } from './furnitureToolStore'
@@ -22,6 +23,8 @@ import { clickSlop, fromFinger, tapAllowed } from '../../core/pointer'
 let free = 0
 let snap: TurnMemory = { turnDeg: 0 }
 let last: Vec2 | null = null
+/** v52: the id of the piece the next click places: the ghost has it too, so a plant's ghost is the plant it places. */
+let nextId = crypto.randomUUID()
 // The tool key route carries no Shift; the press itself does, and it is seen here before the keyboard handles R.
 let shiftHeld = false
 const noteShift = (event: KeyboardEvent) => void (shiftHeld = event.shiftKey)
@@ -34,7 +37,8 @@ function ghostAt(point: Vec2) {
   const { doc } = useHouse.getState()
   const { placed, memory } = snapWithTurn(doc, levelId, kind, clampToLot(doc, point), free, snap)
   snap = memory
-  return newFurniture(kind, clampToLot(doc, placed.at), levelId, placed.rotationDeg)
+  const piece = newFurniture(kind, clampToLot(doc, placed.at), levelId, placed.rotationDeg, nextId)
+  return shapedPlant(piece, useFurnitureTool.getState().shapes[kind])
 }
 
 function showGhost(point: Vec2 | null): void {
@@ -47,6 +51,7 @@ function placeAt(point: Vec2): boolean {
   const piece = ghostAt(point)
   if (!piece) return false
   useHouse.getState().commit('Place furniture', (draft) => void (draft.furniture[piece.id] = piece))
+  nextId = crypto.randomUUID()
   return true
 }
 
@@ -56,6 +61,7 @@ let pressed: { x: number; y: number } | null = null
 export function FurnitureTool() {
   const active = useActiveLevel()
   const picked = useFurnitureTool((s) => s.picked)
+  const shape = useFurnitureTool((s) => (s.picked ? s.shapes[s.picked] : undefined))
   useEffect(() => {
     free = 0
     snap = { turnDeg: 0 }
@@ -65,8 +71,8 @@ export function FurnitureTool() {
       showGhost(null)
     }
   }, [])
-  // A new kind is shown at once where the pointer is; none picked, no ghost.
-  useEffect(() => showGhost(picked ? last : null), [picked])
+  // A new kind, or a plant's new shape, is shown at once where the pointer is; none picked, no ghost.
+  useEffect(() => showGhost(picked ? last : null), [picked, shape])
   // Esc puts the picked kind down; with none picked it is the select tool's (nothing here).
   useToolKey('Escape', () => {
     if (!useFurnitureTool.getState().picked) return false

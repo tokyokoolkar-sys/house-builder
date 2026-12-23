@@ -14,9 +14,10 @@ import { useView } from '../../core/view'
 import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
 import { beginFurnitureDrag, dragFurnitureTo, endFurnitureDrag, pastClickSlop, useFurnitureDrag } from './furnitureDrag'
-import { furnitureGeometry } from './furnitureGeometry'
+import { furnitureGeometry, geometryKey } from './furnitureGeometry'
 import { pieceRaycast } from './furniturePick'
-import { isPlant, PLANT_MATERIAL } from './plants'
+import { PLANT_MATERIAL } from '../plants/plantGeometry'
+import { isPlant } from './plants'
 import { defaultFurnitureFinish, isLightKind } from './furnitureKinds'
 import { LIGHT_MATERIAL } from './lights'
 import { drawnHeight, furnitureLift, furnitureYaw } from './furniturePose'
@@ -43,8 +44,12 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const glows = useLook() === 'new' && isLightKind(drawn.kind)
   const selecting = tool === 'select' && place.relation !== 'above'
   const measuring = tool === 'measure' && place.relation !== 'above'
-  // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece; v19: a plant by
-  // its drawn mesh, so its canopy does not take every click under it.
+  // Held while the piece is shown, so a garden of more plants than the memo keeps is not grown again at every render.
+  const shape = { ...drawn, height: bodyHeight }
+  const key = geometryKey(shape)
+  const geometry = useMemo(() => furnitureGeometry(shape), [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece; v52: a plant by
+  // its hull, so its crown does not take every click under it.
   const pickBody = useMemo(() => pieceRaycast({ ...drawn, height: bodyHeight }), [drawn.kind, drawn.width, drawn.depth, bodyHeight]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const select = (event: ThreeEvent<MouseEvent>) => {
@@ -79,7 +84,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
       rotation={[0, furnitureYaw(drawn), 0]}
       // three.js draws a mesh scaled by -1 with its faces' winding turned, so its outside stays outside.
       scale={[drawn.mirrored ? -1 : 1, 1, 1]}
-      geometry={furnitureGeometry({ ...drawn, height: bodyHeight })}
+      geometry={geometry}
       material={glows ? [body, LIGHT_MATERIAL] : body}
       castShadow
       receiveShadow

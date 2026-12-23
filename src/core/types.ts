@@ -614,12 +614,16 @@ export type FurnitureKind =
   | 'small-tree'
   | 'tree'
   | 'planter'
+  | 'hedge'
   // v21: light fixtures, the Lighting group (SPEC v21 21f, L1)
   | 'ceiling-light'
   | 'pendant'
   | 'wall-light'
   | 'floor-lamp'
   | 'table-lamp'
+/** v52: the shapes a plant is grown in (SPEC v52 rule 2); which kinds may have which is furnitureKinds' `PLANT_SHAPES`. */
+export type PlantShape = 'broad' | 'spreading' | 'column' | 'stems' | 'conifer' | 'palm' | 'loose' | 'flowering' | 'clipped' | 'grass'
+
 /** v18: a sink or hob along a kitchen run, metres from its left end (SPEC v18 rule 5). */
 export interface FurnitureMark {
   kind: 'sink' | 'hob'
@@ -651,6 +655,10 @@ export interface Furniture {
   locked?: true
   /** kitchen run only: its sink and hob */
   marks?: FurnitureMark[]
+  /** v52: a plant only: the shape it is grown in; absent = its kind's first */
+  shape?: PlantShape
+  /** v52: a plant only: what it is grown from, a whole number under 2^32, set by New shape; absent = read from its id */
+  seed?: number
 }
 export interface Column {
   id: Id
@@ -843,7 +851,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 32 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room
+  version: 33 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

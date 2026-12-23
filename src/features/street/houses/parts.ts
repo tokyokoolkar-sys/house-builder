@@ -151,17 +151,4 @@ export function slats(parts: Parts, v: Volume, face: Face, u0: number, u1: numbe
   for (let u = u0; u + width <= u1 + EPS; u += pitch) panel(parts, v, face, u, u + width, h0, h1, out, paint, 'detail')
 }
 
-export interface Random {
-  /** a number in [a, b) */
-  range: (a: number, b: number) => number
-  pick: <T>(items: readonly T[]) => T
-  chance: (p: number) => boolean
-}
-
-export function randomTools(random: () => number): Random {
-  return {
-    range: (a, b) => a + random() * (b - a),
-    pick: (items) => items[Math.min(items.length - 1, Math.floor(random() * items.length))],
-    chance: (p) => random() < p,
-  }
-}
+export { randomTools, type Random } from '../../../core/random'

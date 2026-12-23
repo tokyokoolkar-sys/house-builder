@@ -1473,3 +1473,25 @@ Asked for by the user after the timing above; reviewed once. Bounced light on We
 - **The picture**, the same two-storey house, how far it is off the settled one (of 255, before and now, three runs each). It lags a little at first: 0.15 to 0.2 s after the jump 11.1 and 15.4 (Walk, golden hour to noon), 3.8 and 5.8 (Walk, noon to night), 4.4 and 10.3 (Orbit, noon to night). Over 0.3 to 0.9 s 2.8 and 3.6, 1.3 and 1.7, 0.7 and 0.75. It flickers no more than before: 2.6 and 2.4, 1.5 and 1.2, 0.8 and 0.7. After 1 s alike.
 - Timing on the card's own clock (three's `trackTimestamp`), not the time a frame takes: that one also holds the processor and the waiting. The probes' clock hardly moves while the pane is out of sight, so a window opened by loading a house can still be open minutes later: draw frames by hand until it is over before timing anything.
 - The Walk view timed before stood in a room without a window, which Bounced light leaves black by day, as v21 asks (a sealed room at most 2 of 255). The card's work for the light is the same there.
+
+## The neighbour streets and the vegetation, the user's taste (2026-12-23; to be built as v52 and v53)
+Asked by the user, in their words: "can we fix the procedural houses?", "Its not what wrong with them its more of my taste", "The style, shapes, i need like something that reassembles country neighborhood streets, some are packed left to right, some are spacious, so what i mean by procedural houses is so that houses look different for each styles not just that one style house, and a little bit more simple colors i already like the clay, and the current houses look like a toy". Shown four sketched streets (a packed Dutch row, a tight Japanese street, a spacious American suburb, a village lane): "All four". Then seven questions: "Yes to all, heavy yes for the vegetation trees and shrub please maybe a bonus point if you made them procedurally as well".
+- Q1 "Country" is streets from different countries, the village lane being the countryside one; more may come later.
+- Q2 Plain clay is the normal look of the neighbours; the Site card's Colour becomes the version with two quiet tones.
+- Q3 The whole neighbourhood is one kind of street and "Mixed" goes; the kind sets how packed it is; Shuffle still gives new houses. The four streets take the place of v45's five styles.
+- Q4 Saved houses: Japanese stays Japanese, Nordic becomes the village lane, everything else the suburb. The user's own house and lot stay as they are.
+- Q5 In the packed row the neighbours come right up to our lot's edge, a plain side wall facing it.
+- Q6 Neighbours get real sun shadows, onto our lot too, as long as our own house's shadows stay as sharp as now. To be proved before anything else of v53.
+- Q7 The trees and shrubs of the user's own garden get the new leafy look too, and all vegetation is grown.
+- The road and the sidewalk stay as they are for now.
+
+## v52 round 1: the plants (the user: "Yes to all", 2026-12-23)
+Grown plants were sketched in the page first and shown in four pictures: today against grown, eleven kinds, six seeds of one kind, the four streets.
+- Q1 Plants first, as their own version; the streets (v53) right after.
+- Q2 All eleven kinds, palm included: six trees, four shrubs and grasses, a hedge. Chosen with a Shape option on the plant's card; Hedge is a new item of the Outdoor list.
+- Q3 Every plant placed or copied has a shape of its own; a "New shape" button grows it again, and the house remembers it. Plants already in a house keep their place and size: trees become Broad, small trees Many stems, shrubs Loose.
+- Q4 The muted greens of the pictures everywhere, in place of the bright green.
+- Q5 Phones and tablets draw the same plants with fewer, larger leaves. Not tried on one.
+- Also said and not objected to: leafy planters, grown trees in today's street gardens, no swaying in the wind, no seasons, no flower beds.
+- Measured in the sketch (2560 x 1440, WebGPU, New, Bounced light on, the 40-room house, middle / 95 of 100, ms): 30 plants of 27 to 61 thousand triangles took Orbit from 14.2 / 16.0 to 16.5 / 18.1, and from 19.6 / 22.1 to 22.1 / 24.5 with the shadow drawn anew every frame; with a street of 72 more plants 19.1 / 21.7, and 25.0 / 27.8 while the light jumped. No frame over 33.3. A plainer copy casting the shadow was no faster than the leaves themselves.
+- Found by it: a tree scaled as a mesh gets squashed leaves, so the limbs are stretched and the leaves put on them afterwards; plants grown to a size reach past it (a conifer by a quarter, grass by three), so each is fitted to its box at the end.

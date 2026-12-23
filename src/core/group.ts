@@ -45,7 +45,8 @@ import { recordsOf } from './collections'
 import { placedShape, placePoint, type Placement } from './placement'
 export { IDENTITY, placedShape, placePoint, type Placement } from './placement'
 import { onLot } from './lot'
-import { normalDeg } from '../features/furniture/furnitureKinds'
+import { isPlantKind, normalDeg } from '../features/furniture/furnitureKinds'
+import { pastedSeed } from '../features/furniture/plantShapes'
 import { unwrappedLayer } from '../features/facade/wrap/settle'
 import { clipFollowers, followsAlong, placeFollowers } from '../features/follow/group'
 
@@ -499,12 +500,12 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
 
   const add = <K extends 'floors' | 'roofs' | 'columns' | 'stairs' | 'voids' | 'rooms' | 'railings' | 'furniture'>(
     kind: K,
-    place: (one: HouseDoc[K][Id]) => HouseDoc[K][Id],
+    place: (one: HouseDoc[K][Id], original: HouseDoc[K][Id]) => HouseDoc[K][Id],
   ): string | null => {
     // v18: furniture's field is its kind's name; every other field is its kind's plural.
     const single = (kind === 'furniture' ? 'furniture' : kind.slice(0, -1)) as Exclude<Selection['kind'], 'room' | 'repeat'>
     for (const original of (clip[kind] ?? []) as HouseDoc[K][Id][]) {
-      const one = place({ ...structuredClone(original), id: newId(single as RepeatMember['kind'], original.id), levelId: level(original.levelId) })
+      const one = place({ ...structuredClone(original), id: newId(single as RepeatMember['kind'], original.id), levelId: level(original.levelId) }, original)
       // v19: a floor stays on the lot by its curve, not just its points; v39 a void too.
       const points = kind === 'floors' || kind === 'voids' ? floorOutline(one as FloorShape) : 'nodes' in one ? one.nodes : [(one as { at: Vec2 }).at]
       if (!points.every((p) => onLot(doc, p))) return OFF_LOT
@@ -526,7 +527,13 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     // v15: a railing is an open line, so a mirror keeps its order of points (not a closed outline's winding).
     add('railings', (r) => withLink({ ...r, nodes: r.nodes.map((p) => placePoint(p, placement)) }, clip, placement, newId)) ??
     add('stairs', (s) => placeStair(s, placement)) ??
-    add('furniture', (f) => placedFurniture(f, placement)) ??
+    // v52: a pasted plant is one of its own, not the copied one again (SPEC v52 rule 7).
+    add('furniture', (f, original) => {
+      const placed = placedFurniture(f, placement)
+      if (options.freshIds && isPlantKind(f.kind)) placed.seed = pastedSeed(next, original)
+      if (placed.seed === undefined) delete placed.seed
+      return placed
+    }) ??
     add('rooms', (r) => ({ ...r, at: placePoint(r.at, placement) }))
   if (problem) return { error: problem }
   // v42 (SPEC v42 R6): a railing left behind keeps its link to a part moved in place; mirrored, that part's edges are

@@ -185,7 +185,8 @@ import { useUI } from './ui'
 import { assertNoVirtual } from './virtual'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN } from './wallFaces'
 import { recordsOf } from './collections'
-import { furnitureHeightMax, normalDeg } from '../features/furniture/furnitureKinds'
+import { furnitureHeightMax, isPlantKind, normalDeg } from '../features/furniture/furnitureKinds'
+import { firstShape, plantShapes } from '../features/furniture/plantShapes'
 import { roomName } from '../features/rooms/roomName'
 import { RAILING_KINDS, RAILING_KINDS_V14, RAILING_KINDS_V22, railingMax } from '../features/railings/railingKinds'
 import { dropStaleFollowers } from '../features/follow/links'
@@ -1284,6 +1285,9 @@ function marks(value: unknown, width: number): FurnitureMark[] | undefined {
   return read.length > 0 ? read : undefined
 }
 
+/** v52: what a plant may be grown from: a whole number of 32 bits. */
+const isSeed = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 2 ** 32
+
 /**
  * v18 (since v14), read field by field (SPEC v18 rule 2). A piece whose level is gone is dropped. Sizes out of range
  * are pulled in, as are its centre (onto the lot) and its turn (to [0, 360)). A kind this build does not know is kept,
@@ -1319,6 +1323,9 @@ function furniture(doc: Fields, { levelIds, version }: Context): Record<Id, Furn
         base: base ? base : undefined,
         finish: finishOrUndefined(f.finish, TRIM_FINISH_KINDS),
         marks: f.kind === 'kitchen-run' ? marks(f.marks, width) : undefined,
+        // v52: a plant's shape and seed; one this build does not know, or a seed that is none, is as if not said.
+        shape: version >= 33 ? plantShapes(f.kind).find((shape) => shape === f.shape && shape !== firstShape(f.kind as string)) : undefined,
+        seed: version >= 33 && isPlantKind(f.kind) && isSeed(f.seed) ? f.seed : undefined,
       }),
       ...shownFlags(f, path, version),
     }
@@ -1541,9 +1548,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 29 &&
     version !== 30 &&
     version !== 31 &&
-    version !== 32
+    version !== 32 &&
+    version !== 33
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 or 32')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 or 33')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1599,8 +1607,8 @@ function readDocFields(doc: Fields): HouseDoc {
     // v36 (save v22): pattern facades and screens; v38 (save v23): wraps round corners; v39 (save v24): curved voids;
     // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness;
     // v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room;
-    // v50 (save v32): shapes the knife made on a drawn floor or a roof.
-    version: 32,
+    // v50 (save v32): shapes the knife made on a drawn floor or a roof; v52 (save v33): plants' shapes and seeds, hedges.
+    version: 33,
     levels: docLevels,
     site: savedSite,
     walls,
