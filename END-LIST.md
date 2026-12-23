@@ -106,3 +106,4 @@
 - v50 (phases 4 and 5): a slanted side of a niche or shelf on a curved wall is a twisted face drawn as two triangles, a millimetre or so off in a wall's thickness, more in a very deep one.
 - v51 (phase 1 review): a phone with a stylus may call it a fine pointer and so start in New, not Classic; not tried on one.
 - v51 (phase 2): a room's light at night passes through its walls as far as the room's own far corner, so a dim warm patch can lie on the lawn along a long wall; the lamps' light has always done so.
+- v51 (phase 4, seen while checking): with Bounced light on, at night, a lit room's warm light reaches about 10 cm onto the outer wall round its windows, in faint scallops, seen from the garden close by. The method's own leak at an opening's edge (v29), there by day too but lost in the daylight. Mending it means weighing the probes anew, which touches every room's light.

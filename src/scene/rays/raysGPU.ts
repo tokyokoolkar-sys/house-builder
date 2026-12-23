@@ -1,8 +1,8 @@
 // v51 (SPEC v51 rule 12): sunlit air inside the house, for the New look in WebGPU. A march along each pixel's line of
-// sight at a quarter of the picture's size adds up the metres of it that are in the sun and have a roof, a floor or a
-// pane over them. The sun's own shadow map says what is in the sun; a map drawn from straight above, `cover`, says how
-// high the topmost thing stands at each spot of the plan. three's GodraysNode is not used: it lights the air outdoors
-// too, which paints the lawn and the sky behind a window with the sun's colour.
+// sight at a quarter of the picture's size adds up the metres of it that are in the sun and in a room with a roof, a
+// floor or a pane over it. The sun's own shadow map says what is in the sun; a map drawn from straight above, `Cover`,
+// says what is indoors. three's GodraysNode is not used: it lights the air outdoors too, which paints the lawn and the
+// sky behind a window with the sun's colour.
 import {
   Color,
   DepthTexture,
@@ -10,27 +10,30 @@ import {
   FloatType,
   LessEqualCompare,
   Matrix4,
+  Mesh,
   NearestFilter,
   OrthographicCamera,
   RedFormat,
   RenderTarget,
   RGFormat,
   Vector3,
-  type Box3,
   type Object3D,
   type PerspectiveCamera,
   type Texture,
 } from 'three'
-import { float, Fn, getViewPosition, If, interleavedGradientNoise, int, Loop, max, min, positionWorld, rtt, screenCoordinate, texture, textureSize, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { float, Fn, getViewPosition, If, interleavedGradientNoise, int, Loop, max, min, positionWorld, rtt, screenCoordinate, screenUV, texture, textureSize, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node, type TextureNode, type WebGPURenderer } from 'three/webgpu'
+import { useHouse } from '../../core/store'
+import type { HouseDoc } from '../../core/types'
+import { houseView } from '../../core/view'
 import { houseBounds } from '../sky/sunLight'
-import { covers, SUNLIT } from './sunlit'
+import { covers, roomFloors, SUNLIT } from './sunlit'
 
 type Float = Node<'float'>
 type Vec2 = Node<'vec2'>
 type Vec3 = Node<'vec3'>
 
-/** texels across the cover map, whatever the house's size */
+/** texels across a map from above, whatever the house's size */
 const COVER_SIZE = 1024
 /** air this near under the topmost thing is taken as outdoors, metres: a map's texel is only so fine */
 const UNDER = 0.03
@@ -38,23 +41,40 @@ const UNDER = 0.03
 const STEPS = 32
 const SCALE = 0.25
 
-/** How high over the house's lowest point its topmost thing stands at each spot of the plan, panes of glass included; 0 where nothing is. */
+function mapFromAbove(name: string, format: typeof RedFormat | typeof RGFormat): RenderTarget {
+  const target = new RenderTarget(COVER_SIZE, COVER_SIZE, { format, type: FloatType, minFilter: NearestFilter, magFilter: NearestFilter })
+  target.texture.name = name
+  return target
+}
+
+/**
+ * Which air is indoors, drawn from straight above, in metres over the house's lowest point: how high its topmost thing
+ * stands at each spot of the plan (panes of glass included), and the floor of the lowest room there, 1 m up so that 0
+ * is no room. Nothing under a porch's roof or an eave: no room is there.
+ */
 class Cover {
-  readonly target = new RenderTarget(COVER_SIZE, COVER_SIZE, { format: RedFormat, type: FloatType, minFilter: NearestFilter, magFilter: NearestFilter })
+  readonly target = mapFromAbove('Cover', RGFormat)
   readonly low = new Vector3()
   readonly high = new Vector3()
+  private readonly floors = mapFromAbove('Rooms', RedFormat)
   private readonly camera = new OrthographicCamera()
-  private readonly material = new MeshBasicNodeMaterial({ side: DoubleSide })
   private readonly foot = uniform(0)
+  private readonly houseMaterial = new MeshBasicNodeMaterial({ side: DoubleSide })
+  private readonly roomMaterial = new MeshBasicNodeMaterial({ side: DoubleSide, depthTest: false })
 
   constructor() {
-    this.target.texture.name = 'Cover'
-    this.material.colorNode = vec3(positionWorld.y.sub(this.foot))
+    const height = positionWorld.y.sub(this.foot)
+    this.roomMaterial.colorNode = vec3(height.add(1), 0, 0)
+    this.houseMaterial.colorNode = vec3(height, texture(this.floors.texture, screenUV).r, 0)
     // x to the right and z down the map, so a spot's place in it is its share of the box.
     this.camera.up.set(0, 0, -1)
   }
 
-  draw(gl: WebGPURenderer, house: Object3D, box: Box3): void {
+  /** Draws both; false when there is nothing to be indoors of. */
+  draw(gl: WebGPURenderer, house: Object3D, doc: HouseDoc): boolean {
+    const box = houseBounds(house)
+    const rooms = roomFloors(doc)
+    if (box.isEmpty() || !rooms) return false
     this.low.copy(box.min)
     this.high.copy(box.max)
     this.foot.value = box.min.y
@@ -66,20 +86,31 @@ class Cover {
     this.camera.updateProjectionMatrix()
     this.camera.updateMatrixWorld()
     const was = { target: gl.getRenderTarget(), draw: gl.getRenderObjectFunction(), clear: gl.getClearColor(new Color() as never), alpha: gl.getClearAlpha() }
-    gl.setRenderTarget(this.target)
-    gl.setClearColor(0x000000, 0)
-    gl.setRenderObjectFunction(((object: Object3D, scene: never, camera: never, geometry: never, _: never, group: never, lights: never, clipping: never) => {
-      if (covers(object)) gl.renderObject(object as never, scene, camera, geometry, this.material as never, group, lights, clipping)
-    }) as never)
-    gl.render(house as never, this.camera)
-    gl.setRenderObjectFunction(was.draw as never)
-    gl.setRenderTarget(was.target)
-    gl.setClearColor(was.clear as never, was.alpha)
+    try {
+      gl.setClearColor(0x000000, 0)
+      gl.setRenderTarget(this.floors)
+      const mesh = new Mesh(rooms, this.roomMaterial)
+      mesh.frustumCulled = false
+      gl.render(mesh as never, this.camera)
+      gl.setRenderTarget(this.target)
+      gl.setRenderObjectFunction(((object: Object3D, scene: never, camera: never, geometry: never, _: never, group: never, lights: never, clipping: never) => {
+        if (covers(object)) gl.renderObject(object as never, scene, camera, geometry, this.houseMaterial as never, group, lights, clipping)
+      }) as never)
+      gl.render(house as never, this.camera)
+    } finally {
+      gl.setRenderObjectFunction(was.draw as never)
+      gl.setRenderTarget(was.target)
+      gl.setClearColor(was.clear as never, was.alpha)
+      rooms.dispose()
+    }
+    return true
   }
 
   dispose(): void {
     this.target.dispose()
-    this.material.dispose()
+    this.floors.dispose()
+    this.houseMaterial.dispose()
+    this.roomMaterial.dispose()
   }
 }
 
@@ -103,6 +134,7 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
   const cover = new Cover()
   /** SUNLIT.changes as the cover was last drawn for; anew each time the rays begin, as a pane of glass alone changes no shadow */
   let drawnFor = -1
+  let anyRoom = false
   const dummy = noShadow()
   const shadow = texture(dummy as Texture)
   // Read as the rays are drawn, once this picture's shadow is: earlier in the frame it may still be the last one's.
@@ -140,8 +172,9 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
       const sunny = shadow.sample(vec2(spot.x, spot.y.oneMinus())).compare(spot.z).r
       const inside = at.sub(low).toConst()
       const share = inside.div(high.sub(low)).toConst()
-      const covered = roof.sample(vec2(share.x, share.z)).r.sub(inside.y).greaterThan(UNDER)
-      lit.addAssign(covered.select(sunny as unknown as Float, float(0)))
+      const over = roof.sample(vec2(share.x, share.z)).rg.toConst()
+      const indoors = over.x.sub(inside.y).greaterThan(UNDER).and(over.y.greaterThan(0)).and(inside.y.add(1).greaterThanEqual(over.y))
+      lit.addAssign(indoors.select(sunny as unknown as Float, float(0)))
     })
     // Air scatters forward: a beam is brightest looking towards the sun (Henyey-Greenstein, g 0.5, 1 looking across it).
     const across = float(1.25).sub(dir.dot(toSun))
@@ -188,18 +221,17 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
       const house = SUNLIT.house?.current
       // The sun's first shadow map comes with its first picture; until then there is nothing to read.
       const map = sun?.shadow.map?.depthTexture
-      const shown = strength > 0 && !!sun && !!house && !!map
+      const wanted = strength > 0 && !!sun && !!house && !!map
+      if (!wanted) drawnFor = -1
+      else if (drawnFor !== changes) {
+        anyRoom = cover.draw(gl, house, houseView(useHouse.getState().doc))
+        drawnFor = changes
+      }
+      const shown = wanted && anyRoom
       on.value = shown ? 1 : 0
       small.autoUpdate = shown
       shadow.value = (map ?? dummy) as Texture
-      if (!shown) {
-        drawnFor = -1
-        return
-      }
-      if (drawnFor !== changes) {
-        cover.draw(gl, house, houseBounds(house))
-        drawnFor = changes
-      }
+      if (!shown) return
       low.value.copy(cover.low)
       high.value.copy(cover.high)
       toSun.value.copy(sun.position).sub(sun.target.position).normalize()
