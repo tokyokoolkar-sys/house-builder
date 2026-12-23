@@ -43,7 +43,7 @@ export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
   // v51 (SPEC v51 rule 14): the bands past the faces of the taller walls the edges stop at.
   const taken = stopBands(roof.nodes, drawnRoof.overhangs, edges)
   const outers = effectiveOuters(roof.nodes, faces) ?? roof.nodes.map(() => HALF_WALL)
-  const rafters = rafterBeams(doc, held, set.spacing, set.size, footprints, taken, outers, faces)
+  const rafters = rafterBeams(roofSurfaces(doc, roof), held, set.spacing, set.size, footprints, taken, outers, faces)
   if (roof.style !== 'gable') return rafters
   // The ridge beam ends its end's overhang in from the end, as drawn, and never past a taller wall's face (v49), which
   // lies `stop` out from the drawn edge; the frame's end, as far out as the wall under the edge is thicker than a plain one.
@@ -51,7 +51,7 @@ export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
   return [...rafters, ...ridgeBeams(doc, ridge, set.size, [...footprints, ...taken], faces)]
 }
 
-/** The shortest piece of a beam left after a dormer takes its middle out (metres): shorter is dropped (SPEC v17 rule 12). */
+/** The shortest piece of a beam left after a dormer or a taller wall takes some of it (metres): shorter is dropped (SPEC v17 rule 12). */
 export const MIN_BEAM_PIECE = 0.2
 
 /**
@@ -136,9 +136,8 @@ function rafterLines(roof: RoofShape, spacing: number, faces?: readonly EdgeFace
 }
 
 /** Each rafter: the stretch of every line over one slope, from the ridge (or valley) down to the outer wall face. */
-function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[], taken: readonly StopBand[], outers: readonly number[], faces?: readonly EdgeFace[]): Beam[] {
+function rafterBeams(drawn: (p: Vec2) => RoofSurface | null, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[], taken: readonly StopBand[], outers: readonly number[], faces?: readonly EdgeFace[]): Beam[] {
   const beams: Beam[] = []
-  const drawn = roofSurfaces(doc, roof)
   for (const line of rafterLines(roof, spacing, faces)) {
     const at = (u: number): Vec2 => add(line.origin, scale(line.dir, u))
     const beside = { x: -line.dir.z * HAIR, z: line.dir.x * HAIR }
@@ -161,9 +160,11 @@ function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: numb
       for (let i = 0; i + 1 < cuts.length; i++) {
         const u0 = cuts[i]
         const u1 = cuts[i + 1]
-        const a = i === 0 ? add(at(u0), scale(line.dir, inset(u0, u0 - from < INSIDE))) : at(u0)
-        const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -inset(u1, to - u1 < INSIDE))) : at(u1)
-        if ((b.x - a.x) * line.dir.x + (b.z - a.z) * line.dir.z < EPS) continue
+        const [startsAtWall, endsAtWall] = [i === 0 && u0 - from < INSIDE, i + 2 === cuts.length && to - u1 < INSIDE]
+        const a = i === 0 ? add(at(u0), scale(line.dir, inset(u0, startsAtWall))) : at(u0)
+        const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -inset(u1, endsAtWall))) : at(u1)
+        // As beside a dormer, a wall leaves no stub of one.
+        if ((b.x - a.x) * line.dir.x + (b.z - a.z) * line.dir.z < (startsAtWall || endsAtWall ? MIN_BEAM_PIECE : EPS)) continue
         for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(...beamBetween(surface, p, q, size))
       }
     }

@@ -404,6 +404,28 @@ describe('dormers and rafters beside a taller wall on part of an edge', () => {
       }
   })
 
+  it('keeps the rafter that runs into the wall along a leaning side', () => {
+    // The far side leans off the rafters, so the last one runs into the taller wall along it before the roof's middle.
+    const nodes: Corners = [[-4.905, -0.271], [0.429, 0.453], [-0.243, 6.434], [-4.806, 6.332]]
+    const wall: Line = [-0.243, 6.434, -5.806, 6.31, { thickness: 0.3, offset: 0.075 }]
+    for (const angle of ANGLES) {
+      const doc = house({ nodes, style: 'shed', patch: { highEdge: 3, pitchDeg: 12, beams }, walls: [wall], angle })
+      expect(beamsOf(doc, doc.roofs.r).length, `${angle}`).toBe(beamsOf(bareOf(doc), doc.roofs.r).length)
+    }
+  })
+
+  it('leaves no stub of a rafter in the corner of two walls', () => {
+    // The thick wall's body lies inside its line, the thin one runs out from its end: a rafter past that end comes out
+    // between them, over the wall under the eave, for a centimetre.
+    for (const angle of ANGLES) {
+      const walls: Line[] = [[-5, 2.3688, -5, 0.584, { thickness: 0.6, offset: -0.225 }], [-5, 2.3688, -5.86, 2.3688]]
+      const doc = house({ nodes: RECT, style: 'shed', overhang: 1.2, patch: { highEdge: 1, pitchDeg: 40, beams: { ...beams, spacing: 0.61 } }, walls, angle })
+      const lengths = beamsOf(doc, doc.roofs.r).map(({ a, b }) => Math.hypot(b.x - a.x, b.z - a.z))
+      expect(lengths.length).toBe(9)
+      expect(Math.min(...lengths), `${angle}`).toBeGreaterThan(4)
+    }
+  })
+
   it('runs a rafter to a wall along a whole side, beside a corner', () => {
     for (const style of ['gable', 'shed', 'butterfly'] as const)
       for (const thickness of [0.3, 0.6])
