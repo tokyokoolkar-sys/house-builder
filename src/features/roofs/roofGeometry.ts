@@ -10,10 +10,10 @@ import { warnOnce } from '../../core/warnOnce'
 import { coneCells, coneLeft } from './coneCells'
 import { gableEdgeSlot, gableFrame, gableOverhangs, type GableFrame } from './geometry'
 import { outlineRunUVs, uprightFaceUVs, type UprightPlace } from '../finishes/uv'
-import { isSimplePolygon } from '../../core/geometry'
-import { asBuilt, type EdgeFace } from './edgeSupports'
+import { isSimplePolygon, signedArea } from '../../core/geometry'
+import type { EdgeFace } from './edgeSupports'
 import { bandCover, clipFaces, partsOnly, stopBands, type StopBand } from './stopBands'
-import { circleOf, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
+import { circleOf, effectiveOuters, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
 import { roundSlab } from '../floors/roundness'
 import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, type EndStrip, type PitchedBuild, type PitchedPieces, type SlopeFace } from './pitched'
 
@@ -97,6 +97,19 @@ export function builtFaces(roof: Pick<RoofShape, 'style' | 'nodes' | 'bulges'>, 
   if (carries) return faces
   warnOnce('A pitched roof could not be built on its walls\' faces; it is drawn on its drawn outline')
   return undefined
+}
+
+/**
+ * v49 (round 2 Q5): a gable as built: an edge along a taller wall reaches to that wall's face and no further, whatever
+ * its overhang (v51: from the face its edge is built on). Only where the roof ends moves; its slopes stay on the planes
+ * they rise on. A gable's slopes are worked out on its frame, not as faces, so this is how it stops; every other style
+ * keeps its eaves and is cut back to the face (stopBands). Exact on a gable's rectangle; off it (a point dragged) the
+ * frame's ends are not on the drawn edges and the stop is that far out. A cone has no straight edge to stop.
+ */
+export function asBuilt<T extends Pick<RoofShape, 'overhangs' | 'style' | 'nodes' | 'bulges'>>(roof: T, faces?: readonly EdgeFace[]): T {
+  if (roof.style !== 'gable' || !faces?.some((face) => face.stop !== undefined)) return roof
+  const outers = effectiveOuters(roof.nodes, builtFaces(roof, faces))
+  return { ...roof, overhangs: roof.overhangs.map((overhang, i) => (faces[i]?.stop === undefined ? overhang : faces[i].stop! - (outers?.[i] ?? HALF_WALL))) }
 }
 
 /**
@@ -658,14 +671,26 @@ function pitchedSolids(pieces: PitchedPieces, raised: readonly RaisedRun[] = [],
  */
 function holedSolids(face: SlopeFace, holes: readonly Vec2[][]): Triangle[][] {
   if (!holes.length) return [slopeSolid(face)]
+  const { polygon, whole } = face
   try {
-    return clipped([face.polygon], holes, ({ onGrid, back }) => {
-      const subject: Polygon = [onGrid(face.polygon)]
-      const touching = holes.filter((hole) => polygonClipping.intersection(subject, [onGrid(hole)]).length > 0)
-      if (!touching.length) return [slopeSolid(face)]
-      return polygonClipping
-        .difference(subject, ...touching.map((hole): Polygon => [onGrid(hole)]))
-        .map(([outer, ...inner]) => slopeSolid({ ...face, polygon: cleaned(back(outer)) }, inner.map((hole) => cleaned(back(hole)))))
+    return clipped(whole ? [polygon, whole] : [polygon], holes, ({ onGrid, back }) => {
+      /** An outline less the holes that touch it; null when none does. */
+      const less = (outline: readonly Vec2[]) => {
+        const subject: Polygon = [onGrid(outline)]
+        const touching = holes.filter((hole) => polygonClipping.intersection(subject, [onGrid(hole)]).length > 0)
+        return touching.length ? polygonClipping.difference(subject, ...touching.map((hole): Polygon => [onGrid(hole)])) : null
+      }
+      // v51: with a taller wall beside it the shingles start where they would without the wall: on the piece the dormers
+      // leave of the uncut outline that this one is part of.
+      const uncut = whole && less(whole)
+      const from = (outer: Polygon[number]): Pick<SlopeFace, 'whole'> => {
+        if (!uncut) return { whole }
+        const shared = uncut.map(([ring]) => ({ ring, area: polygonClipping.intersection([outer], [ring]).reduce((sum, [part]) => sum + Math.abs(signedArea(back(part))), 0) }))
+        return { whole: cleaned(back(shared.sort((a, b) => b.area - a.area)[0].ring)) }
+      }
+      const pieces = less(polygon)
+      if (!pieces) return [slopeSolid({ ...face, ...from(onGrid(polygon)) })]
+      return pieces.map(([outer, ...inner]) => slopeSolid({ ...face, ...from(outer), polygon: cleaned(back(outer)) }, inner.map((hole) => cleaned(back(hole)))))
     })
   } catch (error) {
     // The clipper gave up on this slope: it is drawn whole, without the dormers' cut, rather than not at all.

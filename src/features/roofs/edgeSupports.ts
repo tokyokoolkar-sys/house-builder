@@ -287,16 +287,3 @@ export interface StopRun {
   walls: readonly (readonly Vec2[])[]
   meets: readonly (readonly Vec2[])[]
 }
-
-/**
- * v49 (round 2 Q5): a gable as built: an edge along a taller wall reaches to that wall's face and no further, whatever
- * its overhang. Only where the roof ends moves; its slopes stay on the planes they rise on. A gable's slopes are worked
- * out on its frame, not as faces, so this is how it stops; every other style keeps its eaves and is cut back to the face
- * (stopBands). Exact on a gable's rectangle; off it (a point dragged) the frame's ends are not on the drawn edges and the
- * stop is that far out. A cone has no straight edge to stop.
- */
-export function asBuilt<T extends Pick<RoofShape, 'overhangs' | 'style'>>(roof: T, faces?: readonly EdgeFace[]): T {
-  if (roof.style !== 'gable') return roof
-  if (!faces?.some((face) => face.stop !== undefined)) return roof
-  return { ...roof, overhangs: roof.overhangs.map((overhang, i) => (faces[i]?.stop === undefined ? overhang : faces[i].stop! - HALF_WALL)) }
-}

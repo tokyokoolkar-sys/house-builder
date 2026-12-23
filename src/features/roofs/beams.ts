@@ -5,12 +5,12 @@ import { WALL_THICKNESS } from '../../core/constants'
 import { levelTop } from '../../core/levels'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Step3, Vec2 } from '../../core/types'
-import { asBuilt, type EdgeFace } from './edgeSupports'
+import type { EdgeFace } from './edgeSupports'
 import { pitchedEdgeFaces } from './pitchedFaces'
 import { effectiveOuters, faceOutline } from './outline'
-import { partsOnly, stopBands } from './stopBands'
+import { bandCover, partsOnly, stopBands, type StopBand } from './stopBands'
 import { gableFrame, gableOverhangs } from './geometry'
-import { builtFaces, drawnStyle, gableProfile } from './roofGeometry'
+import { asBuilt, builtFaces, drawnStyle, gableProfile } from './roofGeometry'
 import { roofSurfaces, type RoofSurface } from './surface'
 import { dormerFootprints } from './dormers'
 import { BEAM_STYLES } from './roofCeiling'
@@ -40,16 +40,14 @@ export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
   const footprints = dormerFootprints(roof, faces)
   // v49: a rafter runs to the face of a taller wall an edge stops at (EdgeFace.stop): no eave there to step in from.
   const held = { ...roof, overhangs: roof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : 0)) }
-  // v51 (SPEC v51 rule 14): on an edge taller walls take part of, an end short of the eave is at their face: it steps in
-  // only from as far as it lies past the wall under the edge.
-  const outers = effectiveOuters(roof.nodes, faces)
-  const reaches = roof.nodes.map((_, i) => (edges[i]?.parts ? (outers?.[i] ?? HALF_WALL) : null))
-  const rafters = rafterBeams(doc, held, set.spacing, set.size, footprints, reaches, faces)
-  if (roof.style !== 'gable') return rafters
-  // The ridge beam ends its end's overhang in from the end, as drawn, and never past a taller wall's face (v49): on an
-  // edge stopped there the face outline is the drawn line, and the face `stop` out from it.
-  const ridge = { ...roof, overhangs: drawnRoof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : Math.max(overhang, -edges[i].stop!))) }
+  // v51 (SPEC v51 rule 14): where taller walls take part of an edge, the bands past their faces.
   const taken = stopBands(roof.nodes, roof.overhangs, partsOnly(edges))
+  const outers = effectiveOuters(roof.nodes, faces) ?? roof.nodes.map(() => HALF_WALL)
+  const rafters = rafterBeams(doc, held, set.spacing, set.size, footprints, taken, outers, faces)
+  if (roof.style !== 'gable') return rafters
+  // The ridge beam ends its end's overhang in from the end, as drawn, and never past a taller wall's face (v49), which
+  // lies `stop` out from the drawn edge; the frame's end, as far out as the wall under the edge is thicker than a plain one.
+  const ridge = { ...roof, overhangs: drawnRoof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : Math.max(overhang, outers[i] - HALF_WALL - edges[i].stop!))) }
   return [...rafters, ...ridgeBeams(doc, ridge, set.size, [...footprints, ...taken], faces)]
 }
 
@@ -138,28 +136,46 @@ function rafterLines(roof: RoofShape, spacing: number, faces?: readonly EdgeFace
 }
 
 /** Each rafter: the stretch of every line over one slope, from the ridge (or valley) down to the outer wall face. */
-function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[], reaches: readonly (number | null)[], faces?: readonly EdgeFace[]): Beam[] {
+function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[], taken: readonly StopBand[], outers: readonly number[], faces?: readonly EdgeFace[]): Beam[] {
   const beams: Beam[] = []
   const surface = roofSurfaces(doc, roof)
   const inside = (p: Vec2) => surface(p) !== null
   for (const line of rafterLines(roof, spacing, faces)) {
     const at = (u: number): Vec2 => add(line.origin, scale(line.dir, u))
-    if (!inside(at(0))) continue
-    // The roof is one run along the line: find its two outline ends by halving between inside and outside.
-    const lo = edgeOf((u) => inside(at(u)), 0, -line.reach)
-    const hi = edgeOf((u) => inside(at(u)), 0, line.reach)
-    const cuts = [lo, ...(line.split !== undefined && line.split > lo && line.split < hi ? [line.split] : []), hi]
-    for (let i = 0; i + 1 < cuts.length; i++) {
-      const u0 = cuts[i]
-      const u1 = cuts[i + 1]
-      // An outline end moves in to the wall's outer face: the eave's overhang, the edge's own line being the wall's.
-      const a = i === 0 ? add(at(u0), scale(line.dir, insetOf(roof, at(u0), reaches))) : at(u0)
-      const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -insetOf(roof, at(u1), reaches))) : at(u1)
-      if (Math.hypot(b.x - a.x, b.z - a.z) < EPS) continue
-      for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(...beamBetween(surface, p, q, size))
+    // The roof is one run along the line, but for what taller walls take of it: a run each side of them.
+    for (const [from, to] of clearOf(bandCover({ origin: line.origin, along: line.dir }, taken), line.reach)) {
+      const start = from > 0 ? from + INSIDE : to < 0 ? to - INSIDE : 0
+      if (start > to || start < from || !inside(at(start))) continue
+      // Its two ends, by halving between inside and outside.
+      const lo = edgeOf((u) => inside(at(u)), start, from)
+      const hi = edgeOf((u) => inside(at(u)), start, to)
+      // An outline end moves in to the wall's outer face: the eave's overhang, the edge's own line being the wall's. One
+      // at a taller wall's face (v51) only from as far as it lies past the wall under the edge.
+      const inset = (u: number, atFace: boolean) => insetOf(roof, at(u), atFace ? outers : null)
+      const cuts = [lo, ...(line.split !== undefined && line.split > lo && line.split < hi ? [line.split] : []), hi]
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const u0 = cuts[i]
+        const u1 = cuts[i + 1]
+        const a = i === 0 ? add(at(u0), scale(line.dir, inset(u0, u0 - from < EPS))) : at(u0)
+        const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -inset(u1, to - u1 < EPS))) : at(u1)
+        if ((b.x - a.x) * line.dir.x + (b.z - a.z) * line.dir.z < EPS) continue
+        for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(...beamBetween(surface, p, q, size))
+      }
     }
   }
   return beams
+}
+
+/** What of a line, from -reach to reach along it, no stretch covers. */
+function clearOf(cover: readonly (readonly [number, number])[], reach: number): [number, number][] {
+  const clear: [number, number][] = []
+  let from = -reach
+  for (const [low, high] of [...cover].sort((a, b) => a[0] - b[0])) {
+    if (low > from) clear.push([from, Math.min(low, reach)])
+    from = Math.max(from, high)
+  }
+  if (from < reach) clear.push([from, reach])
+  return clear
 }
 
 /** Where along a line the inside run ends: `from` is inside, `to` outside; halved down to the edge. */
@@ -201,10 +217,11 @@ function beamBetween(surface: (p: Vec2) => RoofSurface | null, a: Vec2, b: Vec2,
 }
 
 /**
- * How far an outline point lies out from the wall's outer face: the overhang of the nearest edge. v51: on an edge cut
- * back to a taller wall in part (`reaches`: how far out its wall's face lies), as far as it is cut back to, never less than none.
+ * How far an outline point lies out from the wall's outer face: the overhang of the nearest edge. v51: where a taller
+ * wall cuts it back (`outers`: how far out the faces of the walls under the edges lie), as far as the point is past that
+ * face, never less than none.
  */
-function insetOf(roof: RoofShape, p: Vec2, reaches: readonly (number | null)[]): number {
+function insetOf(roof: RoofShape, p: Vec2, outers: readonly number[] | null): number {
   const n = roof.nodes.length
   let best = 0
   let bestDistance = Infinity
@@ -216,9 +233,9 @@ function insetOf(roof: RoofShape, p: Vec2, reaches: readonly (number | null)[]):
     }
   }
   const overhang = roof.overhangs[best] ?? 0
-  if (reaches[best] === null) return overhang
-  const past = (pointInPolygon(p, roof.nodes) ? -bestDistance : bestDistance) - reaches[best]!
-  return past < overhang - EPS ? Math.max(0, past) : overhang
+  if (!outers) return overhang
+  const past = (pointInPolygon(p, roof.nodes) ? -bestDistance : bestDistance) - outers[best]
+  return Math.min(Math.max(0, past), overhang)
 }
 
 /** The matrix that draws the box of a beam: its width across, its depth up, its length along the centre line. */

@@ -2,7 +2,7 @@
 // themselves, the rooms they close (a tower's roof ends at the block it stands against, whichever side of the wall its
 // tip is), and past a wall that closes none its eave there, as far as the wall runs. The roof over the low room stays.
 import polygonClipping from 'polygon-clipping'
-import { signedArea } from '../../core/geometry'
+import { pointInPolygon, signedArea } from '../../core/geometry'
 import { byList } from '../../core/byList'
 import { clipped } from '../../core/safeClip'
 import type { Vec2, Wall } from '../../core/types'
@@ -16,20 +16,22 @@ const LEFT = 0.01
 /** m: a wall this little into the eave does not meet it: a cut that shallow has no width between the eave's points */
 const TOUCHES = 0.01
 
-/** How far the nearest point of a convex ring lies from p; 0 inside it. */
+/** How far the nearest point of a ring lies from p; 0 inside it. */
 function distanceToRing(p: Vec2, ring: readonly Vec2[]): number {
-  const way = Math.sign(signedArea(ring)) || 1
-  let [inside, best] = [true, Infinity]
+  if (pointInPolygon(p, ring)) return 0
+  let best = Infinity
   ring.forEach((a, k) => {
     const b = ring[(k + 1) % ring.length]
     const d = { x: b.x - a.x, z: b.z - a.z }
-    if (way * (d.x * (p.z - a.z) - d.z * (p.x - a.x)) < 0) inside = false
     const length = d.x * d.x + d.z * d.z
     const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * d.x + (p.z - a.z) * d.z) / length))
     best = Math.min(best, Math.hypot(p.x - a.x - d.x * t, p.z - a.z - d.z * t))
   })
-  return inside ? 0 : best
+  return best
 }
+
+/** The highest the cone stands over a room: nearest its tip; below its eave where it does not reach the room. */
+export const coneOver = ({ center, radius, base, height }: ConeForm, room: readonly Vec2[]): number => base + height * (1 - distanceToRing(center, room) / radius)
 
 /** How high the cone stands where the wall comes nearest its tip; null when the wall does not meet it, or is curved. */
 export function coneAtWall({ center, radius, base, height }: ConeForm, wall: Wall, footprint: readonly Vec2[]): number | null {
@@ -59,16 +61,25 @@ const roomsOf = byList(facesOf)
  * The rings: `met`, the taller walls that meet the cone (coneAtWall), among all the taller `walls`; `built` gives walls'
  * footprints as built; `room`, the radius of the round room under it. Where the rooms above would leave nothing over that
  * room, the one holding most of it is the one the cone stands in (a terrace beside a block): it takes nothing, nor do the
- * walls that close it alone. None when there is still nothing left.
+ * walls that close it alone. None when there is still nothing left. Over a room `covers` says the cone covers, it stays:
+ * only the walls that rise past it go through.
  */
-export function coneCuts(form: ConeForm, room: number, met: readonly Wall[], built: (of: readonly Wall[]) => Vec2[][], walls: readonly Wall[]): Vec2[][] {
+export function coneCuts(
+  form: ConeForm,
+  room: number,
+  met: readonly Wall[],
+  built: (of: readonly Wall[]) => Vec2[][],
+  walls: readonly Wall[],
+  covers: (room: readonly Vec2[], by: readonly Wall[]) => boolean,
+): Vec2[][] {
   if (!met.length) return []
   const { center, radius, ring } = form
   const under = ring.map((p) => ({ x: center.x + ((p.x - center.x) * room) / radius, z: center.z + ((p.z - center.z) * room) / radius }))
   const closes = (face: Face, wall: Wall) => face.walls.some(({ id }) => id === wall.id)
-  const rooms = roomsOf(walls).filter((face) => met.some((wall) => closes(face, wall)))
+  const all = roomsOf(walls).filter((face) => met.some((wall) => closes(face, wall)))
+  const rooms = all.filter((face) => !covers(face.polygon, walls.filter((wall) => closes(face, wall))))
   const alone = met.filter((wall) => !rooms.some((face) => closes(face, wall)))
-  const past = alone.flatMap((wall) => pastWall(form, wall))
+  const past = alone.filter((wall) => !all.some((face) => closes(face, wall))).flatMap((wall) => pastWall(form, wall))
   const footprints = new Map(met.map((wall) => [wall, built([wall])]))
   try {
     return clipped([under, ...[...footprints.values()].flat(), ...rooms.map((face) => face.polygon), ...past], undefined, ({ onGrid, back }) => {

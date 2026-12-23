@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest'
 import '../../core/pick'
 import { levelTop } from '../../core/levels'
-import type { HouseDoc, RoofShape, RoofStyle, Vec2, Wall } from '../../core/types'
+import type { Dormer, HouseDoc, RoofShape, RoofStyle, Vec2, Wall } from '../../core/types'
 import { docWith, wall } from '../walls/testDocs'
 import { beamsOf } from './beams'
+import { dormerFootprints } from './dormers'
 import { turned } from './lowerRoofSweep.cases'
 import { asMansard } from './mansard'
 import { columnsOf, openEdges } from './meshChecks'
@@ -256,5 +257,103 @@ describe('random roofs at random taller walls', () => {
       // A cone is drawn in flat sides between its circle's points.
       expect(apart(doc, 40, next, cone ? 0.05 : 4e-3), what).toEqual([])
     }
+  })
+})
+
+/** The texture coordinate of the slope's top over p, as drawn. */
+function shingleAt(doc: HouseDoc, p: Vec2): number[] | null {
+  const roof = doc.roofs.r
+  const faces = roofFacesOf(doc, roof)
+  const mesh = roofGeometry(roof, levelTop(doc, 'ground'), false, undefined, raisedRuns(doc, roof), dormerFootprints(roof, faces), faces)
+  const [at, uv] = [mesh.getAttribute('position').array, mesh.getAttribute('uv').array]
+  for (let v = 0; v < at.length / 3; v += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => ({ x: at[(v + k) * 3], z: at[(v + k) * 3 + 2], uv: [uv[(v + k) * 2], uv[(v + k) * 2 + 1]] }))
+    const twice = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)
+    if (twice < 1e-6) continue
+    const s = ((b.z - a.z) * (p.x - a.x) - (b.x - a.x) * (p.z - a.z)) / twice
+    const t = ((p.z - a.z) * (c.x - a.x) - (p.x - a.x) * (c.z - a.z)) / twice
+    if (s >= 0 && t >= 0 && s + t <= 1) return a.uv.map((u, k) => u + (c.uv[k] - u) * s + (b.uv[k] - u) * t)
+  }
+  return null
+}
+
+const OWN: Partial<Wall> = { levelId: 'ground' }
+/** Walls of the roof's own level under all four sides, the one at x = 0 as `more` says. */
+const under = (more: Partial<Wall> = {}, from = 0, to = 6): readonly Line[] => [[-5, 0, 0, 0, OWN], [0, from, 0, to, { ...OWN, ...more }], [0, 6, -5, 6, OWN], [-5, 6, -5, 0, OWN]]
+const beams = { spacing: 0.3, size: 0.1, finish: { kind: 'wood', color: 'sand' } } as const
+
+describe('a roof among walls of its own level', () => {
+  it.each(['hip', 'gable', 'shed', 'butterfly', 'mansard'] as const)('a %s lowered onto its ordinary walls keeps its eaves', (style) => {
+    for (const baseOffset of [-0.1, -0.3, -1]) {
+      const doc = house({ nodes: RECT, style, overhang: 0.4, patch: { baseOffset, pitchDeg: 35, pitchDegB: 35 }, walls: under() })
+      expect(roofFacesOf(doc, doc.roofs.r)?.filter((face) => face.stop !== undefined || face.parts)).toEqual([])
+    }
+  })
+
+  it('a cone lowered onto its ordinary walls stays whole', () => {
+    const doc = house({ cone: { x: 0, z: 0, r: 2.5 }, style: 'cone', patch: { pitchDeg: 30, baseOffset: -0.7 }, walls: [[0.3, -1.5, 2, -1.5, OWN], [2, -1.5, 2, 1.5, OWN], [2, 1.5, 0.3, 1.5, OWN], [0.3, 1.5, 0.3, -1.5, OWN]] })
+    expect(roofFacesOf(doc, doc.roofs.r)?.[0].cuts).toBeUndefined()
+  })
+
+  it.each(['hip', 'gable', 'shed', 'butterfly'] as const)('a %s keeps its slopes where one of its walls, however thick, is made taller', (style) => {
+    for (const thickness of [0.05, 0.15, 0.3, 0.6])
+      for (const [from, to] of [[0, 6], [0.5, 4]] as const)
+        for (const ridgeAlongFirstEdge of [true, false]) {
+          const of = (height?: number) => house({ nodes: RECT, style, patch: { pitchDeg: 22, pitchDegB: 17, ridgeAlongFirstEdge }, walls: under({ thickness, ...(height ? { height } : {}) }, from, to) })
+          const [tall, plain] = [of(7.5), of()]
+          const [now, was] = [roofSurfaces(tall, tall.roofs.r), roofSurfaces(plain, plain.roofs.r)]
+          for (const p of [{ x: -1.01, z: 3.01 }, { x: -3.9, z: 1.7 }, { x: -2.2, z: 5.1 }]) expect(now(p)?.top, `${thickness} ${from} ${ridgeAlongFirstEdge}`).toBeCloseTo(was(p)!.top, 6)
+          expect(now({ x: thickness / 2 + 0.1, z: 3 })).toBeNull()
+          expect(open(tall)).toBe(0)
+          expect(apart(tall, 150, random(5))).toEqual([])
+        }
+  })
+
+  it('a cone stays over a room of its own level that it covers, but for the walls that rise past it', () => {
+    const room = (x0: number, x1: number, z: number, height: number): readonly Line[] => [[x0, -z, x1, -z, { ...OWN, height }], [x1, -z, x1, z, { ...OWN, height }], [x1, z, x0, z, { ...OWN, height }], [x0, z, x0, -z, { ...OWN, height }]]
+    const cone = { x: 0, z: 0, r: 2.5 }
+    const at = (walls: readonly Line[], p: Vec2) => {
+      const doc = house({ cone, style: 'cone', patch: { pitchDeg: 30 }, walls })
+      expect(open(doc)).toBe(0)
+      return roofSurfaces(doc, doc.roofs.r)(p)
+    }
+    // Four walls that all rise past it where they stand, its tip over the room higher still.
+    expect(at(room(-1.7, 1.7, 1.7, 3.8), { x: 0.01, z: 0.02 })).not.toBeNull()
+    // One wall of four that rises past it.
+    expect(at(room(0.3, 2, 1.5, 3.6), { x: 1.1, z: 0.1 })).not.toBeNull()
+    expect(at(room(0.3, 2, 1.5, 3.6), { x: 2, z: 0.1 })).toBeNull()
+    // A block that stands higher than the cone all over: cut at its face.
+    expect(at(room(0.3, 5, 3, 5.8), { x: 1.1, z: 0.1 })).toBeNull()
+  })
+})
+
+describe('dormers and rafters beside a taller wall on part of an edge', () => {
+  it('leaves the shingles of a slope with a dormer where they were', () => {
+    const next = random(77)
+    const pick = <T,>(from: readonly T[]) => from[Math.floor(next() * from.length)]
+    let read = 0
+    for (let i = 0; i < 150; i++) {
+      const style = pick(['shed', 'gable', 'butterfly', 'hip'] as const)
+      const dormer = { id: 'd', at: { x: -1.2 - next() * 1.5, z: 1.5 + next() * 3 }, width: 0.8, frontHeight: 0.4, style: 'gable', pitchDeg: 25 } as Dormer
+      const walls: readonly Line[] = [[0, 0.5 + next(), 0, 2.5 + next() * 3]]
+      const doc = house({ nodes: RECT, style, patch: { pitchDeg: pick([35, 50, 60]), pitchDegB: 40, ridgeAlongFirstEdge: next() < 0.5, highEdge: pick([1, 3]), dormers: [dormer] }, walls })
+      for (const p of [{ x: -3.01, z: 4.51 }, { x: -4.4, z: 1.3 }, { x: -0.8, z: 0.21 }]) {
+        const [now, was] = [shingleAt(doc, p), shingleAt(bareOf(doc), p)]
+        if (!now || !was) continue
+        read++
+        now.forEach((u, k) => expect(u, `${i} ${style}`).toBeCloseTo(was[k], 2))
+      }
+    }
+    expect(read).toBeGreaterThan(300)
+  })
+
+  it.each([0.15, 0.3, 0.4, 0.6])('keeps the rafters each side of a wall %f m thick', (thickness) => {
+    const doc = house({ nodes: RECT, style: 'gable', patch: { ridgeAlongFirstEdge: false, beams }, walls: [[-1.5, 6, -3.5, 6, { thickness }]] })
+    const near = beamsOf(doc, doc.roofs.r).filter(({ a, b }) => Math.min(a.z, b.z) > 5.5)
+    // Two lines of them past there, one either side of the wall: no fewer than without it, none in the wall.
+    expect(near.length).toBe(4)
+    for (const { a, b } of near.filter(({ a: end }) => end.z > 6 - thickness / 2)) expect(Math.max(a.x, b.x) <= -3.5 + 1e-3 || Math.min(a.x, b.x) >= -1.5 - 1e-3).toBe(true)
+    const surface = roofSurfaces(doc, doc.roofs.r)
+    for (const { a, b, size } of near) expect(surface({ x: (a.x + b.x) / 2, z: a.z })!.under - size).toBeCloseTo((a.y + b.y) / 2, 6)
   })
 })

@@ -82,6 +82,23 @@ describe('wallJoins', () => {
     expect(wrong).toEqual([])
   })
 
+  it('keeps two walls of unlike thickness whole where they go all but straight on', () => {
+    for (const size of [0.05, 0.3, 0.4, 0.6])
+      for (const thicker of ['a', 'b'])
+        for (const turn of [0, 0.01, 0.5, 1.4, 2.9, 5.7])
+          for (const way of [1, -1]) {
+            const out = 4 * Math.tan((turn * Math.PI) / 360) * way
+            const doc = docWith({ a: [-4, 0, 0, out], b: [0, out, 4, 0] })
+            doc.walls[thicker] = { ...doc.walls[thicker], ...withThickness(doc, doc.walls[thicker], size) }
+            const drawn = prismsOf(Object.values(doc.walls))
+            for (const id of ['a', 'b']) {
+              const area = drawn.get(id)!.reduce((sum, prism) => sum + Math.abs(signedArea(prism.corners)), 0)
+              // As long as its line, but for the sliver a square end turns by.
+              expect(Math.abs(area / (Math.hypot(4, out) * (id === thicker ? size : WALL_THICKNESS)) - 1), `${size} ${thicker} ${turn} ${way} ${id}`).toBeLessThan(0.01)
+            }
+          }
+  })
+
   it("keeps v1's square ends where three or more axis walls meet", () => {
     expect(joins({ a: [0, 0, 4, 0], b: [4, 0, 8, 0], stem: [4, 0, 4, 3] })).toEqual({
       a: [0, 0],

@@ -1417,7 +1417,7 @@ Eight findings, all fixed; the first five were on the street, which had been loo
 ## v51 phase 3 and 4 review (2026-12-23)
 - Fixed: a tall room's own light at night gives way to a lamp hung from the ceiling of the level above it, not only to one on its floor; a lamp over a stair's hole is still the upper floor's. A traced pane (Traced glass) wiped the glow of what stood behind it; it now leaves the mark alone. On an empty lot nothing is indoors.
 - Left as they are: the map of what is indoors follows a change one picture later, and there is always a next picture; the haze reads one depth, so it takes the distance behind a clear pane; the first picture in Walk has no rays.
-- Found while checking a drag, and older than v51 (v12, live since): beside a wall made much thicker, the wall round the corner was cut to a stub or its corner came out wrong. Which side of the mitre's line a wall keeps was read off a point one wall's thickness along it, still inside the corner of a thick neighbour. The point now lies past both corners of the mitre; every mix of 5, 15, 30 and 60 cm walls round a room comes out whole (202 of 256 did not).
+- Found while checking a drag, and older than v51 (v12, live since): beside a wall made much thicker, the wall round the corner was cut to a stub or its corner came out wrong. Which side of the mitre's line a wall keeps was read off a point one wall's thickness along it, still inside the corner of a thick neighbour. The point now lies past both corners of the mitre; every mix of 5, 15, 30 and 60 cm walls round a room comes out whole (202 of 256 did not). Right angles only: for shallow bends see "v51 phase 5, second review".
 
 ## v51 phase 5 review (2026-12-23)
 Eight findings, all fixed; two of them had been live since v49.
@@ -1431,6 +1431,16 @@ Eight findings, all fixed; two of them had been live since v49.
 - What the taller walls make together (their joins, their rooms) is kept while they stay as they are (core/byList.ts): a cone against the 40-room house reads in 0.8 ms, not 6.8, and its cut mesh is built five to eight times faster.
 - A roof stopped along whole edges only keeps its shingles where v49 laid them, so no saved house changes; one cut in part has them as the uncut roof has. So they may shift when a wall along part of an edge is drawn out to all of it.
 - Compared again: no roof or floor of any saved house has changed since before phase 5. Of 900 random roofs with no taller wall near, 378 have slivers under 1 mm² turned the right way round, and nothing else is different. In the sweeps 67 turned cases have fewer triangles, over the same shape to half a square centimetre.
+
+## v51 phase 5, second review (2026-12-23)
+A fresh reviewer against the fixes above: nothing threw, 4,000 cones and 700 pitched roofs closed but one. Five findings fixed, the rest in END-LIST.
+- Rule 16 read ordinary walls as taller ones under a roof lowered onto them ("Above walls" under zero): a hip lost its eaves (28.9 m² of 40.7). A wall of the roof's own level now counts only when it was made taller than its level. No house at hand showed it, so the comparisons had missed it.
+- An own wall that stops a whole edge still holds that edge up: the roof is built on that wall's faces, not a plain wall's. With a 30 cm wall the slope had sunk 5 cm, with 60 cm and 60 degrees 39 cm.
+- A cone lost its roof over a room of its own level that it covers. Such a room now cuts it only where the walls round it stand higher than the cone does anywhere over the room; else only the walls that rise past the roof go through it.
+- On a slope with a dormer the shingles moved half a tile when a taller wall came to part of an edge: they started at the uncut outline, not at what the dormer leaves of it.
+- Rafters beside a thick wall on part of a gable end were left out whole; each now runs in as many pieces as the wall leaves.
+- The corner fix of this version made shallow bends worse: two walls of unlike thickness going all but straight on have their mitre's corners metres along the walls, and one was cut to a stub (live already lost up to nine tenths of it at some bends). Where those corners lie further off than twice the thicker wall, each wall now ends square at the bend, as two in one line do. Every other corner is the same to the last bit, and so is every wall of the reference houses.
+- Compared again: no roof or floor of any saved house differs.
 
 ## v51 timed, on a card other programs were using (2026-12-23)
 - The 40-room house at 2560 x 1440, New with Atmosphere, the shadow drawn anew every frame, whole frames one after another (longer than on screen, where the processor and the card overlap), so these are upper bounds. Orbit: every mood 22 to 23 ms in the middle, 95 of 100 frames within 30. Walk, with the rays: 25 to 27 ms, 95 of 100 within 31; the slowest single frame 34.7.

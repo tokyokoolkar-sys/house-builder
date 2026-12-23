@@ -10,7 +10,7 @@ import { faceToward, wallThickness } from '../../core/wallFaces'
 import { footprintFaces, footprintRing } from '../walls/footprintRing'
 import { wallJoins } from '../walls/joins'
 import { asOneLevel } from '../walls/wallShape'
-import { coneAtWall, coneCuts } from './coneCuts'
+import { coneAtWall, coneCuts, coneOver } from './coneCuts'
 import { builtFootprint, covering, HALF_WALL, holding, near, ON_LINE, pastEnd, REACHES, stretchesOn, type EdgeFace, type StopRun, type Stretch } from './edgeSupports'
 import { faceTop, type SlopeFace } from './pitched'
 import { circleOf } from './outline'
@@ -84,9 +84,12 @@ const outOf = (a: Vec2, b: Vec2, way: number): Vec2 => {
 const faceOf = (wall: Wall, a: Vec2, out: Vec2): number =>
   ((wall.a.x + wall.b.x) / 2 - a.x) * out.x + ((wall.a.z + wall.b.z) / 2 - a.z) * out.z - faceToward(wall, { x: -out.x, z: -out.z })
 
-/** A pitched roof's own level's walls that may rise past it: standing over its base, and not "up to roof", which ends under it. */
+/**
+ * A pitched roof's own level's walls that may rise past it: made taller than their level, standing over the roof's base,
+ * and not "up to roof", which ends under it. A roof lowered onto ordinary walls (`baseOffset`) is no lower roof beside them.
+ */
 const risingOwn = (doc: HouseDoc, roof: RoofShape): Wall[] => {
-  const base = levelTop(doc, roof.levelId) + roof.baseOffset + REACHES
+  const base = levelTop(doc, roof.levelId) + Math.max(0, roof.baseOffset) + REACHES
   return wallsOnLevel(doc, roof.levelId).filter((wall) => !wall.toRoof && topOf(doc, wall) > base)
 }
 
@@ -185,14 +188,15 @@ export function pitchedEdgeFaces(doc: HouseDoc, roof: RoofShape): EdgeFace[] {
   const faces = facesOf(doc, roof, runs, walls)
   const cone = walls.length ? drawnCone(roof, levelTop(doc, roof.levelId), faces) : null
   if (!cone) return faces
-  // Those of its own level only where they rise past it.
+  // Those of its own level only where they rise past it, and a room they alone close only where all of it does.
   const own = new Set(wallsOnLevel(doc, roof.levelId))
   const met = walls.filter((wall) => {
     const height = coneAtWall(cone, wall, footprintRing(wall))
     return height !== null && (!own.has(wall) || topOf(doc, wall) > height + REACHES)
   })
   if (!met.length) return faces
-  const cuts = coneCuts(cone, circleOf(roof.nodes, roof.bulges)!.radius, met, asBuiltAmong(walls).walls, walls)
+  const covers = (room: readonly Vec2[], by: readonly Wall[]) => by.every((wall) => own.has(wall)) && Math.min(...by.map((wall) => topOf(doc, wall))) <= coneOver(cone, room) + REACHES
+  const cuts = coneCuts(cone, circleOf(roof.nodes, roof.bulges)!.radius, met, asBuiltAmong(walls).walls, walls, covers)
   return cuts.length ? faces.map((face, i) => (i === 0 ? { ...face, cuts } : face)) : faces
 }
 
@@ -210,18 +214,20 @@ function facesOf(doc: HouseDoc, roof: RoofShape, taller: readonly (readonly Tall
     const plain = { outer: HALF_WALL, inner: HALF_WALL }
     const stopsOf = (run: TallerRun) =>
       stepsOf(run, (wall) => faceOf(wall, a, outOf(a, b, way))).map((step): StopRun => ({ from: step.from, to: step.to, stop: step.stop, walls: built!.walls(step.walls), meets: built!.meets(step.walls, run.walls) }))
-    // v49: an edge with taller walls along the whole of it stops at their face; one they cover half of or more keeps
-    // half a plain wall, as before. v51: at the furthest out of their faces, and at each as far as it runs.
-    const whole = wholeRun(taller[i], a, b)
-    if (whole && built) {
-      const steps = stopsOf(whole)
-      return { ...plain, stop: Math.max(...steps.map(({ stop }) => stop)), walls: built.walls(whole.walls), ...(steps.length > 1 ? { parts: steps } : {}) }
+    // v49: an edge with taller walls along the whole of it stops at their face. v51: at the furthest out of their faces,
+    // and at each as far as it runs; and (SPEC v51 rule 14) along part of it, as far as each run of them goes. As what
+    // holds an edge up, a wall no longer than it is thick is none (a corner's square standing past a node).
+    const cutAt = (): Pick<EdgeFace, 'stop' | 'walls' | 'parts'> => {
+      const whole = wholeRun(taller[i], a, b)
+      if (whole && built) {
+        const steps = stopsOf(whole)
+        return { stop: Math.max(...steps.map(({ stop }) => stop)), walls: built.walls(whole.walls), ...(steps.length > 1 ? { parts: steps } : {}) }
+      }
+      const parts = taller[i].filter(({ from, to, walls: run }) => to - from > Math.max(...run.map(wallThickness))).flatMap(stopsOf)
+      return parts.length ? { parts } : {}
     }
-    // v51 (SPEC v51 rule 14): along part of it, as far as each run of them goes. As what holds an edge up, a wall no
-    // longer than it is thick is none (a corner's square standing past a node).
-    const runs = taller[i].filter(({ from, to, walls: run }) => to - from > Math.max(...run.map(wallThickness)))
-    const parts = runs.flatMap(stopsOf)
-    const cut = parts.length ? { parts } : {}
+    const cut = cutAt()
+    // Walls of the level above that cover half of it or more: half a plain wall, as before v49; its own taller walls hold it up.
     if (covering(upstairs, a, b, bulge).length) return { ...plain, ...cut }
     const under = holding(walls, a, b, bulge)
     if (!under.length) return { ...plain, ...cut }

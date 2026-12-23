@@ -172,8 +172,11 @@ function mitre(end: End, other: End): Join {
   const bisector = unit(minus(out, other.out))
   // v12: walls of different thickness, or off their lines, meet along the line through their outer corner
   // and their inner one, as straight walls at the junction would; even walls keep the bisector, as before.
-  const outer = even || !cornered ? null : outerCorner(end, other, side)
-  const innerAtJunction = even || !cornered ? null : innerCorner(end, other, side)
+  const corners = even || !cornered ? [] : [outerCorner(end, other, side), innerCorner(end, other, side)]
+  // v51: all but straight on, their faces cross far along the walls or past them, and that line would cut one lengthwise:
+  // each ends square at the junction there, as two in one line do.
+  const square = dot(out, other.out) < 0 && corners.some((corner) => corner && distance(corner, point) > Math.max(limit, mitreLimit(other.wall)))
+  const [outer, innerAtJunction] = square ? [null, null] : corners
   const tip = !cornered ? 0 : outer ? Math.max(0, -dot(minus(outer, point), out)) : outerHalf / Math.tan(turn / 2)
   join.reach = Math.min(tip, limit)
   if (cornered) join.past.push(outer && innerAtJunction ? planeThrough(innerAtJunction, outer, inFront(end, innerAtJunction, outer)) : beyond(bisector, point, 0))
@@ -187,7 +190,7 @@ function mitre(end: End, other: End): Join {
 
   const inwards = { x: out.x + other.out.x, z: out.z + other.out.z }
   const meets = intersections(face(end, side), face(other, -side))
-  const inner = nearestAhead(meets, point, (offset) => dot(offset, inwards) > 0)
+  const inner = square ? undefined : nearestAhead(meets, point, (offset) => dot(offset, inwards) > 0)
   const reach = wallReach(end.wall)
   if (inner && distance(inner, point) > TOLERANCE && distance(inner, point) <= Math.min(end.length, other.length) + reach) {
     // The wall keeps its own side of that line, away from its neighbour.
