@@ -3,7 +3,7 @@
 // context it draws nothing, so a house standing alone looks exactly as before.
 import type { ThreeElements } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { Color, CustomBlending, DstColorFactor, DoubleSide, MeshStandardMaterial, OneFactor } from 'three'
+import { Color, CustomBlending, DstColorFactor, DoubleSide, FrontSide, MeshStandardMaterial, OneFactor } from 'three'
 import { useClay } from '../../core/clay'
 import { useSkyNow } from '../../core/sunSettings'
 import { LOT_DEFAULT } from '../../core/constants'
@@ -18,12 +18,13 @@ import { lampShare, moonShare, TO_MOON } from '../../scene/sky/nightLight'
 import { SUN_GONE } from '../../scene/sky/sunLight'
 import { BANDS } from '../../scene/groundBands'
 import { speckleTexture } from '../../scene/textures'
+import { groundPieces, holedGeometry, type Pit, pitsOf } from '../floors/groundPits'
 import { PLANT_MATERIAL } from '../furniture/plants'
 import { type Street as StreetModel, streetContext } from '../site/street'
 import { houseGeometry, type PlacedHouse } from './houses/houseGeometry'
 import { flatShadowGeometry, flatShadows, MOON_DARKNESS, shadowOpacity } from './groundShadows'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
-import { lampHeads, lampPools, litWindows } from './streetNight'
+import { lampHeads, lampLight, litGround, litWindows } from './streetNight'
 import { streetParts, treeGeometry } from './streetParts'
 import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
 import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
@@ -214,15 +215,39 @@ const WINDOW_GLOW = 0.9
 
 /**
  * v51 (SPEC v51 rule 7): the street's lamps and most of the neighbours' windows, lit as the sun goes down, by the slider
- * as by the button. Built once a street, and not before its first evening.
+ * as by the button. The street's own part is built as its evening begins, and no edit of the house builds it again.
  */
-function StreetNight({ street }: { street: StreetModel }) {
+function StreetNight({ street, lot, surfaces }: { street: StreetModel; lot: Lot; surfaces: Surfaces }) {
   const latitude = useView((v) => v.site.latitude)
   const north = useView((v) => v.site.north)
   const lit = lampShare(useSkyNow({ latitude, north }).elevation)
   const on = lit > 0
-  const parts = useMemo(() => (on ? { windows: litWindows(housesOf(street)), heads: lampHeads(street), pools: lampPools(street) } : null), [street, on])
-  useEffect(() => () => Object.values(parts ?? {}).forEach((geometry) => geometry?.dispose()), [parts])
+  const parts = useMemo(() => {
+    if (!on) return null
+    const light = lampLight(street)
+    const { carriage, sidewalk, kerb, grass, driveways } = surfaces
+    return {
+      windows: litWindows(housesOf(street)),
+      heads: lampHeads(street),
+      map: light?.map,
+      ground: light && litGround([carriage, sidewalk, kerb, ...grass], light),
+      driveways: light && litGround([driveways], light),
+      light,
+    }
+  }, [street, surfaces, on])
+  useEffect(() => () => [parts?.windows, parts?.heads, parts?.map, parts?.ground, parts?.driveways].forEach((made) => made?.dispose()), [parts])
+  // Our own lawn, with the holes the sunken floors make in it (as the Diorama draws it).
+  const pitKey = useView((v) => JSON.stringify(pitsOf(v)))
+  const lawn = useMemo(() => {
+    if (!parts?.light) return null
+    const pits = JSON.parse(pitKey) as Pit[]
+    if (pits.length === 0) return litGround([{ minX: -lot.w / 2, maxX: lot.w / 2, minZ: -lot.d / 2, maxZ: lot.d / 2 }], parts.light)
+    const holed = holedGeometry(groundPieces(0, -BANDS[0].thickness, pits)[0], { lot })
+    const lit = litGround([holed], parts.light)
+    holed.dispose()
+    return lit
+  }, [parts, pitKey, lot])
+  useEffect(() => () => lawn?.dispose(), [lawn])
   if (!parts) return null
   const common = { raycast: noRaycast, userData: { [UNTRACED]: true } }
   const over = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false } as const
@@ -239,12 +264,15 @@ function StreetNight({ street }: { street: StreetModel }) {
           <Glowing color={LAMP} strength={LAMP_GLOW * lit} {...MARKED} opacity={1 + lit} />
         </mesh>
       ) : null}
-      {/* The ground under a lamp shows more of its own colour: what is drawn there is multiplied, not painted over. */}
-      {parts.pools ? (
-        <mesh geometry={parts.pools} renderOrder={-1} {...common}>
-          <Glowing color={POOL} strength={POOL_GAIN * lit} vertexColors transparent blending={CustomBlending} blendSrc={DstColorFactor} blendDst={OneFactor} {...NO_MARK} {...over} />
-        </mesh>
-      ) : null}
+      {/* The ground under a lamp shows more of its own colour: what is drawn there is multiplied, not painted over. It is
+          drawn just where the ground is, a hair forward: any more, and it would show on a floor a centimetre over it. */}
+      {[parts.ground, lawn, parts.driveways].map((geometry, i) =>
+        geometry ? (
+          <mesh key={i} geometry={geometry} renderOrder={-1} {...common}>
+            <Glowing color={POOL} strength={POOL_GAIN * lit} map={parts.map} side={FrontSide} transparent blending={CustomBlending} blendSrc={DstColorFactor} blendDst={OneFactor} {...NO_MARK} depthWrite={false} polygonOffset polygonOffsetFactor={geometry === parts.driveways ? LIFTED.polygonOffsetFactor : 0} polygonOffsetUnits={-3} />
+          </mesh>
+        ) : null,
+      )}
     </>
   )
 }
@@ -284,7 +312,7 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
       <mesh geometry={surfaces.driveways} material={materials.driveway} receiveShadow raycast={noRaycast} />
       {isNew ? <NeighbourShadows street={street} lot={lot} /> : null}
       {elevation ? null : <Neighbours street={street} cast={!isNew} />}
-      {isNew ? <StreetNight street={street} /> : null}
+      {isNew ? <StreetNight street={street} lot={lot} surfaces={surfaces} /> : null}
     </>
   )
 }

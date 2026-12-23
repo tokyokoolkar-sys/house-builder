@@ -1380,3 +1380,15 @@ A separate reviewer's seven findings, all fixed, each but the late pictures' wit
 - The haze is worked out from the picture's depth, by the distance beyond the lot's edge, in every place alike; so the street through a window is hazed and the house never is. The sky is left as it is.
 - WebGL: every pass of the composer cuts the alpha to 1, so the glow is gathered in the haze's turn. With the focus blur on the haze is a pass of its own, as the blur reads the picture the pass before it left.
 - Atmosphere Off builds the effects without either, so it costs nothing. The setting starts Off and the page turns it on: the reference renders have none.
+
+## v51 phase 2 review (2026-12-23)
+Eight findings, all fixed; the first five were on the street, which had been looked at from one side of one house only.
+- The street lamps' light was discs laid over the ground and cut to it. They took half a second to cut on a corner street, hung past the ground's edge, lay on our own floors near the street, and multiplied each other where two met. Now one small map holds all the lamps' light added up, and the ground's own triangles are drawn once more with it: nothing to cut, and it is only where the ground is. A corner street's evening costs 78 ms once, then nothing worth a mention.
+- The night sky and the clouds were 230 m away; a street reaches farther when seen from far out. They now stand just within the camera's far plane.
+- A room's light: clear of the walls of rooms inside it; under a roof set lower than the walls; one for a room two levels tall, which its lamp replaces; a split level that starts lower is no cover.
+- Overcast picked at Night goes to noon in the far north too. A mood and Overcast kept together (never by our own buttons) reads as Overcast.
+- Left as they are: a room under a hidden roof stays lit; between sunset and the moon there is a quarter hour darker than the night after it.
+
+## v51 phase 3, after a second look (2026-12-23)
+- Golden hour's haze is peach and thinner, as in the approved picture; the first was brown.
+- Checked by counting: no pixel is marked to glow at Noon, Golden hour or in Overcast on four houses, nor at Night without a street or a lamp.

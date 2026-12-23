@@ -12,7 +12,7 @@ import { smooth } from '../sky/sunLight'
 /** a haze's colour, as bright as the sky behind it, and how thick it is for each metre beyond the lot */
 const kind = (color: string, light: number, density: number) => ({ color: new Color(color).multiplyScalar(light), density })
 const NOON = kind('#cfe0f2', 1, 0.0035)
-const GOLDEN = kind('#ffc78c', 0.85, 0.009)
+const GOLDEN = kind('#ffd9bb', 1, 0.0075)
 const NIGHT = kind('#22375f', 0.8, 0.007)
 const CLOUD = kind('#d3d7da', 1.4, 0.008)
 const CLOUD_NIGHT = kind('#30363d', 1, 0.008)

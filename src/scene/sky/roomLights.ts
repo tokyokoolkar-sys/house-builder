@@ -1,11 +1,12 @@
 // v51 (SPEC v51 rule 8): at night a room with something over it and no lamp of its own has a soft warm light, so a house
 // without lamps is not dark. Pure: LightPool shares its lights between these and the lamps. Nothing is in the house.
 import { pointInPolygon, signedArea } from '../../core/geometry'
-import { levelBase, levelIndex, levelRelation } from '../../core/levels'
+import { levelBase, levelIndex, levelRelation, levelTop } from '../../core/levels'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
 import { floorOutline } from '../../features/floors/floorOutline'
 import { COVERED_SHARE, coveredShare, openAt, roofsOn } from '../../features/follow/roomTargets'
-import { labelPoint } from '../../features/rooms/roomLabels'
+import { lightPoint } from '../../features/rooms/roomLabels'
+import { sampleOutline } from '../../features/roofs/outline'
 import type { Room } from '../../features/walls/rooms'
 import { roomsFor } from '../../features/walls/useRooms'
 import type { Fixture } from './lightAssign'
@@ -26,11 +27,17 @@ function hasCover(doc: HouseDoc, room: Room, level: Id): boolean {
   const above = doc.levels.slice(from + 1)
   if (coveredShare(room.polygon, [level, ...above.map((l) => l.id)].flatMap((id) => roofsOn(doc, id))) >= COVERED_SHARE) return true
   return above.some(({ id }) => {
+    // A split level that starts lower stands beside this room or in it, not over it.
+    if (levelBase(doc, id) < levelTop(doc, level) - 1e-9) return false
     const floors = Object.values(doc.floors).filter((floor) => floor.levelId === id)
     const slabs = [...roomsFor(doc, id).map((other) => other.polygon), ...floors.map((floor) => floorOutline(floor))]
     return coveredShare(room.polygon, slabs) - coveredShare(room.polygon, openAt(doc, id)) >= COVERED_SHARE
   })
 }
+
+/** How far the roof over this point starts under the walls' tops ("Above walls" below 0), or 0. */
+const lowered = (doc: HouseDoc, level: Id, at: Vec2): number =>
+  Math.min(0, ...Object.values(doc.roofs).filter((roof) => roof.levelId === level && roof.baseOffset < 0 && pointInPolygon(at, sampleOutline(roof.nodes, roof.bulges))).map((roof) => roof.baseOffset))
 
 const size = (room: Room) => Math.abs(signedArea(room.polygon))
 /** The smallest room the point is in: a room may lie inside another. */
@@ -47,8 +54,10 @@ export function roomLights(view: HouseDoc, activeLevelId: Id, lamps: readonly Fi
     const taken = new Set(lamps.filter((lamp) => lamp.levelId === level.id).map((lamp) => roomOf(lamp.position, rooms)))
     for (const room of rooms) {
       if (taken.has(room) || !hasCover(view, room, level.id)) continue
-      const at = labelPoint(room, rooms)
-      const y = base + Math.min(HIGHEST, level.height - UNDER)
+      // The top of a tall room, open to the one below, which has the light of both.
+      if (coveredShare(room.polygon, openAt(view, level.id)) >= COVERED_SHARE) continue
+      const at = lightPoint(room, rooms)
+      const y = base + Math.min(HIGHEST, level.height + lowered(view, level.id, at) - UNDER)
       const far = Math.max(...room.polygon.map((p) => Math.hypot(p.x - at.x, p.z - at.z)))
       out.push({
         id: `room:${level.id}:${room.id}`,

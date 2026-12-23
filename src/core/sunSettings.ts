@@ -58,8 +58,10 @@ export const useSunSettings = create<SunSettings>()((set, get) => ({
     remember()
   },
   setWeather: (weather) => {
-    const { day, hour } = get()
-    set(weather === 'overcast' ? { weather, mood: null, ...(isDark(day, hour, latitudeNow()) ? { hour: 12 } : {}) } : { weather })
+    const { day, hour, mood } = get()
+    // Night is drawn dark even where the sun hardly sinks (moods.ts, skyNow).
+    const dark = mood === 'night' || isDark(day, hour, latitudeNow())
+    set(weather === 'overcast' ? { weather, mood: null, ...(dark ? { hour: 12 } : {}) } : { weather })
     remember()
   },
 }))
@@ -83,8 +85,9 @@ export function readMood(text: string | null): Pick<SunSettings, 'mood' | 'weath
   } catch {
     // not ours
   }
+  if (kept?.weather === 'overcast') return { mood: null, weather: 'overcast' }
   const mood = kept?.mood
-  return { mood: mood === 'noon' || mood === 'golden' || mood === 'night' ? mood : null, weather: kept?.weather === 'overcast' ? 'overcast' : 'clear' }
+  return { mood: mood === 'noon' || mood === 'golden' || mood === 'night' ? mood : null, weather: 'clear' }
 }
 
 /**

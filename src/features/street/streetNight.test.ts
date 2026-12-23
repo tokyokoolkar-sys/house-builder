@@ -1,12 +1,12 @@
-// v51: the street at night (SPEC v51 rule 7): most windows lit, the lamps, and the flat pools of light under them.
+// v51: the street at night (SPEC v51 rule 7): most windows lit, the lamps, and their light on the ground.
+import { DataUtils } from 'three'
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { lotOf } from '../../core/lot'
 import { streetContext } from '../site/street'
-import { SHADOW_LIFT } from './groundShadows'
 import type { PlacedHouse } from './houses/houseGeometry'
-import { KERB_HEIGHT } from './streetGeometry'
-import { lampAt, lampHeads, lampPools, litPanes, litWindows, POOL_RADIUS, poolLight } from './streetNight'
+import { KERB_HEIGHT, streetSurfaces } from './streetGeometry'
+import { lampAt, lampHeads, lampLight, litGround, litPanes, litWindows, POOL_RADIUS, poolLight } from './streetNight'
 import { POLE } from './streetParts'
 
 const doc = emptyDoc()
@@ -56,30 +56,50 @@ describe('the street lamps', () => {
       expect(heads.getY(i)).toBeLessThan(POLE.height)
     }
     expect(lampHeads({ ...street, lights: [] })).toBeNull()
-    expect(lampPools({ ...street, lights: [] })).toBeNull()
+    expect(lampLight({ ...street, lights: [] })).toBeNull()
   })
 
-  it('light the ground flat, a centimetre over the lot or the road, no farther than a pool', () => {
-    const pools = lampPools(street)!
-    const [at, color] = [pools.getAttribute('position'), pools.getAttribute('color')]
-    const levels = new Set<number>()
-    let brightest = 0
-    for (let i = 0; i < at.count; i += 1) {
-      levels.add(Math.round(at.getY(i) * 1e4) / 1e4)
-      const away = Math.min(...street.lights.map((light) => Math.hypot(lampAt(light)[0] - at.getX(i), lampAt(light)[1] - at.getZ(i))))
-      expect(away).toBeLessThanOrEqual(POOL_RADIUS + 1e-3)
-      brightest = Math.max(brightest, color.getX(i))
+  it('light the ground by what each gives, added up where two meet, and no farther than a pool', () => {
+    const light = lampLight(street)!
+    const { data, width, height } = light.map.image as { data: Uint16Array; width: number; height: number }
+    expect([width * 0.25, height * 0.25]).toEqual([light.w, light.d])
+    let most = 0
+    for (let j = 0; j < height; j += 3) {
+      for (let i = 0; i < width; i += 3) {
+        const [x, z] = [light.minX + (i + 0.5) * 0.25, light.minZ + (j + 0.5) * 0.25]
+        const lit = street.lights.reduce((sum, lamp) => sum + poolLight(Math.min(POOL_RADIUS, Math.hypot(lampAt(lamp)[0] - x, lampAt(lamp)[1] - z))), 0)
+        const at = (j * width + i) * 4
+        expect(DataUtils.fromHalfFloat(data[at])).toBeCloseTo(lit, 2)
+        most = Math.max(most, lit)
+      }
     }
-    expect([...levels].sort()).toEqual([Math.round((SHADOW_LIFT - KERB_HEIGHT) * 1e4) / 1e4, SHADOW_LIFT].sort())
-    expect(brightest).toBeGreaterThan(0.9)
+    // Two lamps at a corner: brighter between them than either gives there, and nothing like their product.
+    expect(most).toBeGreaterThan(0.9)
+    expect(most).toBeLessThan(2)
+    // Dark all round its edge, so what lies past it stays unlit.
+    for (let i = 0; i < width; i += 1) expect([data[i * 4], data[((height - 1) * width + i) * 4]].every((v) => DataUtils.fromHalfFloat(v) < 1e-3)).toBe(true)
   })
 
-  it('face up, every one of their triangles', () => {
-    const at = lampPools(street)!.getAttribute('position')
+  it('light only the ground there is: its own triangles, facing up as they do, with the spot each is at', () => {
+    const light = lampLight(street)!
+    const surfaces = streetSurfaces(lotOf(doc), street)
+    const lit = litGround([surfaces.carriage, surfaces.sidewalk, ...surfaces.grass], light)!
+    const [at, uv] = [lit.getAttribute('position'), lit.getAttribute('uv')]
+    const { extent } = street
+    for (let i = 0; i < at.count; i += 1) {
+      expect(at.getX(i)).toBeGreaterThanOrEqual(extent.minX - 1e-4)
+      expect(at.getX(i)).toBeLessThanOrEqual(extent.maxX + 1e-4)
+      expect(at.getZ(i)).toBeGreaterThanOrEqual(extent.minZ - 1e-4)
+      expect(at.getZ(i)).toBeLessThanOrEqual(extent.maxZ + 1e-4)
+      expect([0, -KERB_HEIGHT].some((y) => Math.abs(at.getY(i) - y) < 1e-6)).toBe(true)
+      expect(light.minX + uv.getX(i) * light.w).toBeCloseTo(at.getX(i), 2)
+      expect(light.minZ + uv.getY(i) * light.d).toBeCloseTo(at.getZ(i), 2)
+    }
     for (let i = 0; i < at.count; i += 3) {
       const [ax, az, bx, bz] = [at.getX(i + 1) - at.getX(i), at.getZ(i + 1) - at.getZ(i), at.getX(i + 2) - at.getX(i), at.getZ(i + 2) - at.getZ(i)]
       expect(az * bx - ax * bz).toBeGreaterThan(0)
     }
+    expect(litGround([{ minX: 500, maxX: 510, minZ: 0, maxZ: 5 }], light)).toBeNull()
   })
 
   it('fade evenly to nothing at the edge', () => {

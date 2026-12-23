@@ -1,13 +1,9 @@
 // v51 (SPEC v51 rule 7): the street at night, in the New look: most of the neighbours' windows lit, the light poles'
-// heads, and the pool of light on the ground under each. All of it flat meshes: no light of the scene's own, so nothing
-// here costs more than its few triangles. Pure, so the tests can read it.
-import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
-import { BufferGeometry, Color, Float32BufferAttribute, ShapeUtils, Vector2 } from 'three'
-import type { Street, StreetLight } from '../site/street'
-import { SHADOW_LIFT } from './groundShadows'
+// heads, and their light on the ground. No light of the scene's own, so nothing here costs more than its few triangles. Pure, so the tests can read it.
+import { BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, LinearFilter, RGBAFormat } from 'three'
+import type { Box, Street, StreetLight } from '../site/street'
 import type { Part } from './houses/parts'
 import { houseGeometry, type PlacedHouse } from './houses/houseGeometry'
-import { carriageOutline, KERB_HEIGHT } from './streetGeometry'
 import { POLE } from './streetParts'
 
 /** this share of the neighbours' rooms has its light on */
@@ -20,7 +16,6 @@ const WINDOWS = [new Color('#ffbe78'), new Color('#ffcf96'), new Color('#ffb062'
 export const POOL_RADIUS = 11
 /** the lamp's height over the ground */
 const LAMP_AT = POLE.height - 0.12 - POLE.headHeight
-const SIDES = 32
 
 /** 0 to 1 from three whole numbers, always the same for the same three. */
 function chance(a: number, b: number, c: number): number {
@@ -100,59 +95,80 @@ export function poolLight(away: number): number {
   return edge * edge * (1 + (away / LAMP_AT) ** 2) ** -1.5
 }
 
-/**
- * The pools of light on the ground, one centimetre over it: at the lot's level round the carriageways, and on them. The
- * brightness is in the colour of each corner, so each pool is cut into rings fine enough for it to look round and soft.
- */
-export function lampPools(street: Street): BufferGeometry | null {
-  if (street.lights.length === 0) return null
-  const snap = (v: number) => Math.round(v * 1e4) / 1e4 || 0
-  const roads = carriageOutline(street).map((ring): Polygon => [ring.map(([x, z]): [number, number] => [snap(x), snap(z)])])
-  const road: MultiPolygon = roads.length > 0 ? polygonClipping.union(roads[0], ...roads.slice(1)) : []
-  const positions: number[] = []
-  const colors: number[] = []
-  for (const light of street.lights) {
-    const [cx, cz] = lampAt(light)
-    const lay = (shape: MultiPolygon, y: number) => {
-      for (const polygon of shape) {
-        const [outer, ...holes] = polygon.map((ring) => ring.slice(0, -1).map(([x, z]) => new Vector2(x, z)))
-        if (!outer || outer.length < 3) continue
-        const points = [outer, ...holes].flat()
-        for (const [a, b, c] of ShapeUtils.triangulateShape(outer, holes)) {
-          const [p, q, r] = [points[a], points[b], points[c]]
-          const turn = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
-          if (Math.abs(turn) < 1e-9) continue
-          for (const v of turn < 0 ? [p, q, r] : [p, r, q]) {
-            positions.push(v.x, y, v.y)
-            const lit = poolLight(Math.hypot(v.x - cx, v.y - cz))
-            colors.push(lit, lit, lit)
-          }
-        }
-      }
-    }
-    for (const piece of rings(snap(cx), snap(cz), snap)) {
-      lay(road.length > 0 ? polygonClipping.difference(piece, road) : [piece], SHADOW_LIFT)
-      if (road.length > 0) lay(polygonClipping.intersection(piece, road), -KERB_HEIGHT + SHADOW_LIFT)
-    }
-  }
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
-  return geometry
+/** The lamps' light on the ground as a map seen from above, and the ground it lies over: `minX` to `minX + w`, and so for z. */
+export interface LampLight {
+  map: DataTexture
+  minX: number
+  minZ: number
+  w: number
+  d: number
 }
 
-const RINGS = [0, 0.8, 1.6, 2.4, 3.3, 4.3, 5.4, 6.6, 8, 9.4, POOL_RADIUS]
+/** one point of the map every this many metres: a pool is soft enough to be read between them */
+const TEXEL = 0.25
 
-/** A pool's disc as four-cornered pieces, ring by ring. */
-function* rings(cx: number, cz: number, snap: (v: number) => number): Generator<Polygon> {
-  const at = (radius: number, i: number): [number, number] => {
-    const turn = ((i % SIDES) / SIDES) * Math.PI * 2
-    return [snap(cx + Math.cos(turn) * radius), snap(cz + Math.sin(turn) * radius)]
-  }
-  for (let k = 0; k + 1 < RINGS.length; k += 1) {
-    for (let i = 0; i < SIDES; i += 1) {
-      const [a, b, c, d] = [at(RINGS[k], i), at(RINGS[k + 1], i), at(RINGS[k + 1], i + 1), at(RINGS[k], i + 1)]
-      yield [k === 0 ? [a, b, c, a] : [a, b, c, d, a]]
+/** How bright every spot of the ground is under all the lamps together (poolLight, added up); null with no lamp. */
+export function lampLight(street: Street): LampLight | null {
+  if (street.lights.length === 0) return null
+  const lamps = street.lights.map(lampAt)
+  const reach = POOL_RADIUS + TEXEL
+  const [xs, zs] = [lamps.map(([x]) => x), lamps.map(([, z]) => z)]
+  const [minX, minZ] = [Math.min(...xs) - reach, Math.min(...zs) - reach]
+  const cols = Math.ceil((Math.max(...xs) + reach - minX) / TEXEL)
+  const rows = Math.ceil((Math.max(...zs) + reach - minZ) / TEXEL)
+  const light = new Float32Array(cols * rows)
+  const across = Math.ceil((2 * reach) / TEXEL)
+  for (const [x, z] of lamps) {
+    const [i0, j0] = [Math.floor((x - reach - minX) / TEXEL), Math.floor((z - reach - minZ) / TEXEL)]
+    for (let j = Math.max(0, j0); j < Math.min(rows, j0 + across + 1); j += 1) {
+      for (let i = Math.max(0, i0); i < Math.min(cols, i0 + across + 1); i += 1) {
+        light[j * cols + i] += poolLight(Math.hypot(minX + (i + 0.5) * TEXEL - x, minZ + (j + 0.5) * TEXEL - z))
+      }
     }
   }
+  const data = new Uint16Array(cols * rows * 4)
+  light.forEach((lit, i) => {
+    if (lit > 0) data.fill(DataUtils.toHalfFloat(lit), i * 4, i * 4 + 4)
+  })
+  const map = new DataTexture(data, cols, rows, RGBAFormat, HalfFloatType)
+  map.minFilter = map.magFilter = LinearFilter
+  map.needsUpdate = true
+  return { map, minX, minZ, w: cols * TEXEL, d: rows * TEXEL }
+}
+
+/**
+ * The triangles of `grounds` (surfaces, or flat rectangles at the lot's level) the map lies over, to be drawn once more
+ * just where they are, with the light: so it ends where the ground does, and lies on nothing else. Null with none lit.
+ */
+export function litGround(grounds: readonly (BufferGeometry | Box)[], { minX, minZ, w, d }: LampLight): BufferGeometry | null {
+  const positions: number[] = []
+  const uvs: number[] = []
+  const lay = (corners: readonly number[]) => {
+    const [x, z] = [[corners[0], corners[3], corners[6]], [corners[2], corners[5], corners[8]]]
+    if (Math.max(...x) < minX || Math.min(...x) > minX + w || Math.max(...z) < minZ || Math.min(...z) > minZ + d) return
+    positions.push(...corners)
+    for (let i = 0; i < 3; i += 1) uvs.push((x[i] - minX) / w, (z[i] - minZ) / d)
+  }
+  for (const ground of grounds) {
+    if (!('isBufferGeometry' in ground)) {
+      const { minX: x0, minZ: z0, maxX: x1, maxZ: z1 } = ground
+      lay([x0, 0, z0, x0, 0, z1, x1, 0, z1])
+      lay([x0, 0, z0, x1, 0, z1, x1, 0, z0])
+      continue
+    }
+    const position = ground.getAttribute('position')
+    const { index } = ground
+    const count = index?.count ?? position.count
+    for (let i = 0; i < count; i += 3) {
+      lay([0, 1, 2].flatMap((k) => {
+        const at = index ? index.getX(i + k) : i + k
+        return [position.getX(at), position.getY(at), position.getZ(at)]
+      }))
+    }
+  }
+  if (positions.length === 0) return null
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  return geometry
 }

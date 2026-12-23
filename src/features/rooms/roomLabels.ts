@@ -74,11 +74,11 @@ function edgeDistance(p: Vec2, ring: readonly Vec2[]): number {
 }
 
 /**
- * Near the room's pole of inaccessibility (the inside point farthest from its edges), found on a grid over its box
+ * Near the room's pole of inaccessibility (the inside point farthest from its edges, and from `others`' when given), found on a grid over its box
  * and then on a finer grid around the best cell. `inside` says which points count (a nested room's are not its
  * outer room's). Undefined when no grid point is inside.
  */
-function pole(ring: readonly Vec2[], inside: (p: Vec2) => boolean): Vec2 | undefined {
+function pole(ring: readonly Vec2[], inside: (p: Vec2) => boolean, others: readonly (readonly Vec2[])[] = []): Vec2 | undefined {
   const xs = ring.map((p) => p.x)
   const zs = ring.map((p) => p.z)
   let box = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
@@ -90,7 +90,7 @@ function pole(ring: readonly Vec2[], inside: (p: Vec2) => boolean): Vec2 | undef
       for (let j = 0; j <= POLE_GRID; j++) {
         const p = { x: box.minX + stepX * i, z: box.minZ + stepZ * j }
         if (!inside(p)) continue
-        const d = edgeDistance(p, ring)
+        const d = Math.min(edgeDistance(p, ring), ...others.map((other) => edgeDistance(p, other)))
         if (!best || d > best.d) best = { p, d }
       }
     }
@@ -117,6 +117,22 @@ function centroid(ring: readonly Vec2[]): Vec2 {
 /** The centroid is used while it is at least this share of the pole's distance from the walls. */
 const CENTROID_SHARE = 0.75
 
+/** The smaller rooms that lie inside this one, and whether a point is in it and in none of them (as roomAt would say, cheaply). */
+function within(room: Room, rooms: readonly Room[]) {
+  const size = Math.abs(signedArea(room.polygon))
+  const nested = rooms.filter(
+    (other) => other.id !== room.id && Math.abs(signedArea(other.polygon)) < size && other.polygon.every((p) => pointInPolygon(p, room.polygon)),
+  )
+  return { nested, inside: (p: Vec2) => pointInPolygon(p, room.polygon) && !nested.some((other) => pointInPolygon(p, other.polygon)) }
+}
+
+/** v51: where a light hangs in the room: where its name stands, but clear of the walls of the rooms inside it too. */
+export function lightPoint(room: Room, rooms: readonly Room[]): Vec2 {
+  const { nested, inside } = within(room, rooms)
+  const clear = nested.length > 0 && pole(room.polygon, inside, nested.map((other) => other.polygon))
+  return clear || labelPoint(room, rooms)
+}
+
 /**
  * Where the room's name and area are written: its label's point when it has one; else its centroid when that is
  * inside and well clear of the walls (a plain room's middle); else its pole of inaccessibility (an L's widest
@@ -124,12 +140,7 @@ const CENTROID_SHARE = 0.75
  */
 export function labelPoint(room: Room, rooms: readonly Room[], label?: RoomLabel): Vec2 {
   if (label) return { ...label.at }
-  // As roomAt would say, cheaply: in this room and in none of the smaller rooms that lie inside it.
-  const size = Math.abs(signedArea(room.polygon))
-  const nested = rooms.filter(
-    (other) => other.id !== room.id && Math.abs(signedArea(other.polygon)) < size && other.polygon.every((p) => pointInPolygon(p, room.polygon)),
-  )
-  const inside = (p: Vec2) => pointInPolygon(p, room.polygon) && !nested.some((other) => pointInPolygon(p, other.polygon))
+  const { inside } = within(room, rooms)
   const found = pole(room.polygon, inside)
   const middle = centroid(room.polygon)
   const clear = inside(middle)

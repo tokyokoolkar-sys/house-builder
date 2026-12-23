@@ -172,6 +172,14 @@ describe('the light moods (SPEC v51 rules 4 to 6)', () => {
     }
   })
 
+  it('Overcast picked at Night goes to noon in the far north too, where the sun hardly sinks', () => {
+    useHouse.setState((s) => ({ doc: { ...s.doc, site: { ...s.doc.site, latitude: 66 } } }))
+    now().setDay(172)
+    now().pickMood('night')
+    now().setWeather('overcast')
+    expect(now()).toMatchObject({ hour: 12, weather: 'overcast', mood: null })
+  })
+
   it('Overcast picked in the dark goes to noon; pressed again it clears and leaves the hour', () => {
     now().pickMood('night')
     now().setWeather('overcast')

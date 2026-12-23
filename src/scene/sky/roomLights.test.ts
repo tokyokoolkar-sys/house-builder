@@ -64,6 +64,46 @@ describe('the lights of rooms without a lamp', () => {
     expect(lights(roofed(two(), 0, 8))).toHaveLength(2)
   })
 
+  it('stands clear of the rooms inside it, not in their walls', () => {
+    const doc = docWith({ n: [0, 0, 10, 0], e: [10, 0, 10, 10], s: [10, 10, 0, 10], w: [0, 10, 0, 0], cn: [4, 4, 6, 4], ce: [6, 4, 6, 6], cs: [6, 6, 4, 6], cw: [4, 6, 4, 4] })
+    doc.roofs.r = flatRoof('r', [p(0, 0), p(10, 0), p(10, 10), p(0, 10)])
+    const found = lights(doc)
+    expect(found).toHaveLength(2)
+    const outer = found.find(({ position: { x, z } }) => x < 4 || x > 6 || z < 4 || z > 6)!.position
+    expect(Math.hypot(Math.max(4 - outer.x, 0, outer.x - 6), Math.max(4 - outer.z, 0, outer.z - 6))).toBeGreaterThan(1)
+    expect(Math.min(outer.x, 10 - outer.x, outer.z, 10 - outer.z)).toBeGreaterThan(1)
+  })
+
+  it('hangs under a roof set lower than the walls\' tops', () => {
+    const doc = roofed(two())
+    const plain = lights(doc)[0].position.y
+    doc.roofs.r.baseOffset = -1
+    for (const { position } of lights(doc)) {
+      expect(position.y).toBeCloseTo(doc.levels[0].height - 1.4)
+      expect(position.y).toBeLessThan(plain)
+    }
+    doc.roofs.r.baseOffset = 0.5
+    expect(lights(doc)[0].position.y).toBe(plain)
+  })
+
+  it('is one for a tall room, open through the level above, and its lamp stands for both', () => {
+    const doc = two()
+    doc.levels.push({ ...doc.levels[0], id: 'up' })
+    for (const wall of Object.values(two().walls)) doc.walls['u' + wall.id] = { ...wall, id: 'u' + wall.id, levelId: 'up' }
+    doc.roofs.r = { ...flatRoof('r', [p(0, 0), p(10, 0), p(10, 4), p(0, 4)]), levelId: 'up' }
+    expect(lights(doc, 'up')).toHaveLength(4)
+    doc.voids.v = { id: 'v', levelId: 'up', nodes: [p(0.1, 0.1), p(3.9, 0.1), p(3.9, 3.9), p(0.1, 3.9)] } as never
+    expect(lights(doc, 'up').filter((light) => light.position.x < 4)).toHaveLength(1)
+    expect(lights(lamp(doc, 2, 2), 'up').filter((light) => light.position.x < 4)).toHaveLength(0)
+  })
+
+  it('is not covered by a split level that starts under its walls\' tops', () => {
+    const doc = two()
+    doc.levels.push({ ...doc.levels[0], id: 'up', base: 1.2 })
+    for (const wall of Object.values(two().walls)) doc.walls['u' + wall.id] = { ...wall, id: 'u' + wall.id, levelId: 'up' }
+    expect(lights(doc)).toEqual([])
+  })
+
   it('counts a room above as cover, and shows no light of a level that is not shown', () => {
     const doc = two()
     const up = { ...doc.levels[0], id: 'up' }

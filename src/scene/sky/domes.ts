@@ -21,8 +21,8 @@ import {
 import { ADDED, MARK_ONLY, NO_MARK } from '../atmosphere/glow'
 import { TO_MOON } from './nightLight'
 
-/** inside the camera's far plane (250) and past everything the scene holds */
-const RADIUS = 230
+/** as they are built; SunSky.tsx sizes them to the camera's far plane, past everything the scene holds */
+export const RADIUS = 230
 const HORIZON = new Color('#243a63')
 const ZENITH = new Color('#070c1c')
 const CLOUD_NIGHT = new Color('#30363d')
@@ -176,6 +176,10 @@ export interface Domes {
   dispose: () => void
 }
 
+/** The moon's seas and the clouds, worked out once a page: New makes its domes again after every look at the Plan. */
+let seas: Float32Array | null = null
+let cloud: Float32Array | null = null
+
 /** The night and the clouds, round the point the group stands at; `scale` for a smaller scene than the page's. */
 export function createDomes(scale = 1): Domes {
   // Added to what is behind it, yet drawn with the solid things: glass that shows what is solid behind it shows this too.
@@ -183,14 +187,14 @@ export function createDomes(scale = 1): Domes {
   const blue = new Mesh(shadedSphere((h, into) => into.copy(HORIZON).lerp(ZENITH, Math.sqrt(h))), new MeshBasicMaterial({ ...added, vertexColors: true, side: BackSide }))
   const stars = new Mesh(starField(), new MeshBasicMaterial({ ...added, vertexColors: true, side: BackSide }))
   // The moon: a disc with a few soft darker seas.
-  const seas = softNoise(96, 96, 3, 3, 7)
-  const moonMap = greyTexture(96, 96, (i) => 1 - 0.55 * Math.min(1, Math.max(0, (seas[i] - 0.47) * 5)))
+  seas ??= softNoise(96, 96, 3, 3, 7)
+  const moonMap = greyTexture(96, 96, (i) => 1 - 0.55 * Math.min(1, Math.max(0, (seas![i] - 0.47) * 5)))
   const moon = new Mesh(new CircleGeometry(RADIUS * Math.tan((MOON_HALF * Math.PI) / 180), 48), new MeshBasicMaterial({ ...added, ...ADDED, map: moonMap }))
   moon.position.copy(TO_MOON).multiplyScalar(RADIUS - 3)
   moon.lookAt(0, 0, 0)
   // Cloud: brighter overhead than at the horizon, as an overcast sky is, with hardly a shape in it.
-  const cloud = softNoise(512, 256, 6, 5, 3)
-  const cloudMap = greyTexture(512, 256, (i) => 0.86 + 0.28 * (cloud[i] - 0.5))
+  cloud ??= softNoise(512, 256, 6, 5, 3)
+  const cloudMap = greyTexture(512, 256, (i) => 0.86 + 0.28 * (cloud![i] - 0.5))
   const grey = new Mesh(
     shadedSphere((h, into) => into.setScalar(0.82 + 0.28 * h)),
     new MeshBasicMaterial({ vertexColors: true, map: cloudMap, side: BackSide, depthWrite: false, fog: false }),

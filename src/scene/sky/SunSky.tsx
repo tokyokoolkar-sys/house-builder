@@ -10,7 +10,7 @@ import { useUI } from '../../core/ui'
 import { createEnvironmentBuilder, type EnvironmentBuilder, type EnvironmentMap } from './environment'
 import { stir } from '../rest'
 import { goldenShare } from '../atmosphere/haze'
-import { createDomes, createSunMark, type DomeState } from './domes'
+import { createDomes, createSunMark, RADIUS, type DomeState } from './domes'
 import { LightPool } from './LightPool'
 import { cloudDay, cloudSky, fillLight, mainLight, nightShare } from './nightLight'
 import { useKeptShadow } from './shadowKeeper'
@@ -164,6 +164,8 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
   useFrame(({ camera }) => {
     sky.mesh.position.copy(camera.position)
     domes.object.position.copy(camera.position)
+    // Just within the far plane, which a street pushes out (camera/streetFar.ts): nearer, they would cover its far end.
+    domes.object.scale.setScalar((camera.far - 5) / RADIUS)
   })
 
   const bounds = useHouseBounds(content)
