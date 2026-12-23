@@ -49,12 +49,12 @@ describe("the environment map's ground and veil", () => {
     })
     const builder = create({} as WebGLRenderer)
     const sky = skyLight(60, false)
-    builder.build(new Vector3(0, 1, 0), 1, sky)
-    const veil = (drawn!.children as Mesh[]).filter((mesh) => (mesh.material as MeshBasicMaterial).blending === MultiplyBlending)
+    builder.build(new Vector3(0, 1, 0), 1, sky, { night: 0, overcast: false, cloudDay: 1 })
+    const veil = (drawn!.children as Mesh[]).filter((mesh) => (mesh.material as MeshBasicMaterial | undefined)?.blending === MultiplyBlending)
     expect(veil).toHaveLength(1)
     expect(colour(veil[0]).toArray()).toEqual(sky.toArray())
-    // The sky, the lawn and the veil.
-    expect(drawn!.children).toHaveLength(3)
+    // The sky, what hangs over it (v51), the lawn and the veil.
+    expect(drawn!.children).toHaveLength(4)
     fromScene.mockRestore()
   })
 })

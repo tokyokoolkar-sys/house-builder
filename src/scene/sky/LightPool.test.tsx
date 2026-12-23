@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useLookStore } from '../../core/look'
 import { useHouse } from '../../core/store'
+import { DEFAULT_HOUR, useSunSettings } from '../../core/sunSettings'
 import type { Furniture, FurnitureKind, HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { newFurniture } from '../../features/furniture/furnitureKinds'
 import { FIXTURE_INTENSITY, LIGHT_COLOR } from '../../features/furniture/lights'
+import { flatRoof, p } from '../../features/shapes/knife/testFloors'
+import { docWith } from '../../features/walls/testDocs'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
 import { Lighting } from './Lighting'
 import { LIGHT_POOL, REASSIGNED_BY_VIEW } from './LightPool'
@@ -109,6 +112,25 @@ describe('the light pool', () => {
     await act(async () => useUI.setState({ cutaway: 'down' }))
     await rig.run(0.1)
     same()
+  })
+
+  it('at night lights a roofed room without a lamp too, and puts it out by day (SPEC v51 rule 8)', async () => {
+    const doc = docWith({ n: [0, 0, 5, 0], e: [5, 0, 5, 4], s: [5, 4, 0, 4], w: [0, 4, 0, 0] })
+    doc.roofs.r = flatRoof('r', [p(0, 0), p(5, 0), p(5, 4), p(0, 4)])
+    const before = pool().map((light) => light.uuid)
+    await act(async () => useHouse.getState().load(doc))
+    await rig.run(0.1)
+    expect(lit()).toHaveLength(0)
+    await act(async () => useSunSettings.getState().setHour(22))
+    await rig.run(0.1)
+    expect(lit()).toHaveLength(1)
+    expect(lit()[0].distance).toBeLessThan(4.5)
+    // a lamp of its own takes its place, and reaches as far as a lamp does
+    await act(async () => useHouse.getState().commit('Lamp', (draft) => void (draft.furniture.l = { ...newFurniture('floor-lamp', { x: 1, z: 1 }, 'ground'), id: 'l' })))
+    await rig.run(0.1)
+    expect(lit().map((light) => [light.intensity, light.distance])).toEqual([[FIXTURE_INTENSITY['floor-lamp'], 6]])
+    await act(async () => useSunSettings.setState({ hour: DEFAULT_HOUR }))
+    expect(pool().map((light) => light.uuid)).toEqual(before)
   })
 
   it('marks a light that the walker moving gave another fixture, and not one a change of the fixtures moved (v29: for DDGI)', async () => {

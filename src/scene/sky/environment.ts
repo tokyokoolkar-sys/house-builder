@@ -3,6 +3,7 @@
 import { BackSide, CircleGeometry, Color, Mesh, MeshBasicMaterial, MultiplyBlending, PMREMGenerator, Scene, SphereGeometry, type Texture, type Vector3, type WebGLRenderer } from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { GRASS } from '../Lights'
+import { createDomes, type DomeState } from './domes'
 
 /** the ground's share of its daylight colour at night: dim, as the sky is */
 export const NIGHT_GROUND = 0.05
@@ -16,9 +17,9 @@ export interface EnvironmentMap {
 export interface EnvironmentBuilder {
   /**
    * A fresh map for this sun; the caller disposes the one it replaces. `daylight` (0..1) dims the ground; `sky` (v50,
-   * sunLight's skyLight) is what the sky is multiplied by.
+   * sunLight's skyLight) is what the sky is multiplied by. `domes` (v51) says what hangs over three's sky.
    */
-  build: (toSun: Vector3, daylight: number, sky: Color) => EnvironmentMap
+  build: (toSun: Vector3, daylight: number, sky: Color, domes: DomeState) => EnvironmentMap
   dispose: () => void
 }
 
@@ -56,6 +57,9 @@ export function createGround(): EnvironmentGround {
   }
 }
 
+/** v51: the domes' size in the map's own small scene: past its lawn, inside its camera's far plane (100) */
+export const MAP_DOMES = 0.35
+
 export function createEnvironmentBuilder(gl: WebGLRenderer): EnvironmentBuilder {
   const pmrem = new PMREMGenerator(gl)
   const scene = new Scene()
@@ -64,9 +68,11 @@ export function createEnvironmentBuilder(gl: WebGLRenderer): EnvironmentBuilder 
   // The disc is a point far brighter than the rest: in a blurred map it only speckles (three's own advice for Sky).
   sky.material.uniforms.showSunDisc.value = 0
   const ground = createGround()
-  scene.add(sky, ...ground.meshes)
+  const domes = createDomes(MAP_DOMES)
+  scene.add(sky, domes.object, ...ground.meshes)
   return {
-    build: (toSun, daylight, light) => {
+    build: (toSun, daylight, light, state) => {
+      sky.visible = !domes.set(state)
       sky.material.uniforms.sunPosition.value.copy(toSun)
       ground.set(daylight, light)
       return pmrem.fromScene(scene, 0, 0.1, 100)
@@ -76,6 +82,7 @@ export function createEnvironmentBuilder(gl: WebGLRenderer): EnvironmentBuilder 
       sky.geometry.dispose()
       sky.material.dispose()
       ground.dispose()
+      domes.dispose()
     },
   }
 }

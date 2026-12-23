@@ -129,11 +129,35 @@ describe('StreetLayer', () => {
     expect(meshes[8].geometry).toBe(geometry)
   })
 
-  it('in the New look at night, draws no ground shadows', async () => {
+  const flat = (meshes: Mesh[]) => meshes.filter((m) => (m.material as MeshBasicMaterial).type === 'MeshBasicMaterial')
+  /** the ground's own shadows: the only see-through ones that only darken */
+  const shadows = (meshes: Mesh[]) => flat(meshes).filter((m) => (m.material as MeshBasicMaterial).opacity < 1)
+
+  it("in the New look at night, draws the moon's ground shadows, the lit windows, the lamps and their light (SPEC v51 rule 7)", async () => {
     useLookStore.setState({ look: 'new' })
     useSunSettings.setState({ day: 172, hour: 0 })
     const meshes = await open(true)
-    expect(meshes).toHaveLength(12)
-    expect(meshes.some((m) => (m.material as MeshBasicMaterial).type === 'MeshBasicMaterial')).toBe(false)
+    expect(meshes).toHaveLength(16)
+    expect(shadows(meshes)).toHaveLength(1)
+    const lit = flat(meshes).filter((m) => !shadows(meshes).includes(m))
+    expect(lit).toHaveLength(3)
+    for (const mesh of lit) {
+      expect([mesh.castShadow, mesh.receiveShadow, mesh.userData[UNTRACED]]).toEqual([false, false, true])
+    }
+    // The moon stands still: the next quarter hour leaves its shadows, and everything lit, as they are.
+    const built = flat(meshes).map((m) => m.geometry)
+    await act(async () => useSunSettings.getState().setHour(0.25))
+    expect(flat(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o))).map((m) => m.geometry)).toEqual(built)
+  })
+
+  it('under cloud, draws no ground shadows, by day or at night, and lights the street all the same', async () => {
+    useLookStore.setState({ look: 'new' })
+    useSunSettings.setState({ day: 172, hour: 0, weather: 'overcast' })
+    const night = await open(true)
+    expect(shadows(night)).toHaveLength(0)
+    expect(flat(night)).toHaveLength(3)
+    await act(async () => useSunSettings.setState({ hour: 13 }))
+    expect(flat(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o)))).toHaveLength(0)
+    useSunSettings.setState({ weather: 'clear' })
   })
 })

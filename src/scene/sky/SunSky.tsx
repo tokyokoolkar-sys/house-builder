@@ -2,18 +2,18 @@
 // environment light, and a shadow camera fitted to the house.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { Color, Vector3, type DirectionalLight, type Group, type Mesh, type WebGLRenderer } from 'three'
+import { Vector3, type DirectionalLight, type Group, type Mesh, type WebGLRenderer } from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { useHouse } from '../../core/store'
-import { sunToward } from '../../core/sun'
-import { useSunSettings } from '../../core/sunSettings'
+import { useSkyNow } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
-import { GRASS, INDOOR_GROUND, SKY } from '../Lights'
 import { createEnvironmentBuilder, type EnvironmentBuilder, type EnvironmentMap } from './environment'
 import { stir } from '../rest'
+import { createDomes, type DomeState } from './domes'
 import { LightPool } from './LightPool'
+import { cloudDay, cloudSky, fillLight, mainLight, nightShare } from './nightLight'
 import { useKeptShadow } from './shadowKeeper'
-import { ENV_INTENSITY, ENV_INTENSITY_WALK, fillStrength, fitShadow, houseBounds, noteSky, skyLight, sunColor, sunFade, sunIntensity, type Bounds } from './sunLight'
+import { ENV_INTENSITY, ENV_INTENSITY_WALK, fitShadow, houseBounds, noteSky, skyLight, sunFade, type Bounds } from './sunLight'
 
 /** at most five rebuilds a second while the sun moves */
 const ENV_INTERVAL_MS = 200
@@ -82,7 +82,7 @@ function useHouseBounds(content: RefObject<Group | null>): Bounds {
 }
 
 /** scene.environment from the sky, rebuilt as the sun moves (at most ENV_INTERVAL_MS apart); null again on unmount. */
-function useSkyEnvironment(toSun: Vector3, elevation: number, createBuilder: SkyKit['createEnvironmentBuilder']) {
+function useSkyEnvironment(toSun: Vector3, elevation: number, domes: DomeState, createBuilder: SkyKit['createEnvironmentBuilder']) {
   const gl = useThree((s) => s.gl)
   // The scene is set through the store's getter: it is three's object, changed in place, not React state.
   const get = useThree((s) => s.get)
@@ -114,8 +114,8 @@ function useSkyEnvironment(toSun: Vector3, elevation: number, createBuilder: Sky
     const id = setTimeout(() => {
       if (!builder.current) return
       lastBuild.current = performance.now()
-      const light = skyLight(elevation, walking)
-      const next = builder.current.build(toSun, sunFade(elevation), light)
+      const light = domes.overcast ? cloudSky(walking) : skyLight(elevation, walking)
+      const next = builder.current.build(toSun, domes.overcast ? domes.cloudDay : sunFade(elevation), light, domes)
       noteSky(next.texture, { light, walking })
       const old = map.current
       map.current = next
@@ -123,21 +123,19 @@ function useSkyEnvironment(toSun: Vector3, elevation: number, createBuilder: Sky
       old?.dispose()
     }, wait)
     return () => clearTimeout(id)
-  }, [get, toSun, elevation, walking])
+  }, [get, toSun, elevation, domes, walking])
 }
 
-/** New's sun, sky, fill and environment. */
+/** New's sun, sky, fill and environment; v51: its moon, stars and clouds too. */
 export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group | null>; kit?: SkyKit }) {
-  const day = useSunSettings((s) => s.day)
-  const hour = useSunSettings((s) => s.hour)
   const latitude = useHouse((s) => s.doc.site.latitude)
   const north = useHouse((s) => s.doc.site.north)
   const walking = useUI((s) => s.cameraMode === 'walk')
-  const { elevation, toSun } = useMemo(() => {
-    const sun = sunToward(day, hour, latitude, north)
-    return { elevation: sun.elevation, toSun: new Vector3(...sun.toSun) }
-  }, [day, hour, latitude, north])
-  useSkyEnvironment(toSun, elevation, kit.createEnvironmentBuilder)
+  const now = useSkyNow({ latitude, north })
+  const { elevation, overcast } = now
+  const toSun = useMemo(() => new Vector3(...now.toSun), [now])
+  const over = useMemo((): DomeState => ({ night: nightShare(elevation), overcast, cloudDay: cloudDay(elevation) }), [elevation, overcast])
+  useSkyEnvironment(toSun, elevation, over, kit.createEnvironmentBuilder)
 
   const sky = useMemo(() => {
     const box = kit.createSky()
@@ -147,16 +145,21 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
     return box
   }, [kit])
   useEffect(() => () => sky.dispose(), [sky])
-  useEffect(() => {
+  const domes = useMemo(() => createDomes(), [])
+  useEffect(() => () => domes.dispose(), [domes])
+  useLayoutEffect(() => {
     sky.setSun(toSun)
-  }, [sky, toSun])
+    domes.set(over)
+  }, [sky, domes, toSun, over])
   // The box is drawn at the far plane wherever it is; following the camera keeps the camera inside it.
   useFrame(({ camera }) => {
     sky.mesh.position.copy(camera.position)
+    domes.object.position.copy(camera.position)
   })
 
   const bounds = useHouseBounds(content)
-  const fit = useMemo(() => fitShadow(bounds, toSun), [bounds, toSun])
+  const main = useMemo(() => mainLight(elevation, toSun, overcast), [elevation, toSun, overcast])
+  const fit = useMemo(() => fitShadow(bounds, main.toward), [bounds, main])
   const light = useRef<DirectionalLight>(null)
   useLayoutEffect(() => {
     const sun = light.current
@@ -172,15 +175,17 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
 
   useKeptShadow(light, stirred)
 
-  const color = useMemo(() => sunColor(elevation, new Color()), [elevation])
+  const fill = useMemo(() => fillLight(elevation, walking, overcast), [elevation, walking, overcast])
   return (
     <>
-      <primitive object={sky.mesh} />
-      <hemisphereLight args={[SKY, walking ? INDOOR_GROUND : GRASS, fillStrength(elevation, walking)]} />
+      {/* v51: a grey sky (one of the domes) stands in for it under cloud. */}
+      <primitive object={sky.mesh} visible={!overcast} />
+      <primitive object={domes.object} />
+      <hemisphereLight color={fill.sky} groundColor={fill.ground} intensity={fill.intensity} />
       <directionalLight
         ref={light}
-        color={color}
-        intensity={sunIntensity(elevation)}
+        color={main.color}
+        intensity={main.intensity}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-radius={5}

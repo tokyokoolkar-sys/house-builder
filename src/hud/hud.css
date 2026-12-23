@@ -244,6 +244,20 @@ body {
   width: 280px;
 }
 
+/* v51: the light moods, four across the card's top; "Golden hour" takes two lines */
+.sun-popover .mood-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.sun-popover .mood-row .option-button {
+  min-width: 0;
+  padding-inline: 4px;
+  line-height: 1.2;
+  text-align: center;
+}
+
 .sun-popover .popover-value {
   min-width: 3.6em;
 }

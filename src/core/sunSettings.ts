@@ -1,7 +1,10 @@
 // The app's time of day (SPEC v21 21c, C2): a day of the year and an hour of local solar time, at longitude 0 so UTC is
-// solar time. UI settings, never saved; the site (latitude, north) is in the doc.
+// solar time. UI settings, never in the house; the site (latitude, north) is in the doc. v51: the light mood picked and
+// the weather too, which this browser remembers (SPEC v51 rules 4 to 6).
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { LATITUDE_MAX } from './constants'
+import { isDark, moodHour, skyNow, type Mood, type SkyNow, type Weather } from './moods'
 import { useHouse } from './store'
 import { SUN_YEAR } from './sun'
 
@@ -21,18 +24,101 @@ interface SunSettings {
   day: number
   /** local solar time in hours, 0..24 */
   hour: number
+  /** v51: the mood picked, let go of when the time is moved by hand */
+  mood: Mood | null
+  weather: Weather
   setDay: (day: number) => void
   setHour: (hour: number) => void
+  pickMood: (mood: Mood) => void
+  /** Overcast on or off; on in the dark, it takes the day to noon */
+  setWeather: (weather: Weather) => void
 }
+
+export const MOOD_KEY = 'house-builder:mood'
+const latitudeNow = () => useHouse.getState().doc.site.latitude
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
-export const useSunSettings = create<SunSettings>()((set) => ({
+export const useSunSettings = create<SunSettings>()((set, get) => ({
   day: DEFAULT_DAY,
   hour: DEFAULT_HOUR,
-  setDay: (day) => set({ day: clamp(Math.round(day), 1, DAYS_IN_YEAR) }),
-  setHour: (hour) => set({ hour: clamp(hour, 0, 24) }),
+  mood: null,
+  weather: 'clear',
+  setDay: (value) => {
+    const day = clamp(Math.round(value), 1, DAYS_IN_YEAR)
+    const { mood } = get()
+    set(mood ? { day, hour: moodHour(mood, day, latitudeNow()) } : { day })
+  },
+  setHour: (hour) => {
+    set({ hour: clamp(hour, 0, 24), mood: null })
+    remember()
+  },
+  pickMood: (mood) => {
+    set({ mood, weather: 'clear', hour: moodHour(mood, get().day, latitudeNow()) })
+    remember()
+  },
+  setWeather: (weather) => {
+    const { day, hour } = get()
+    set(weather === 'overcast' ? { weather, mood: null, ...(isDark(day, hour, latitudeNow()) ? { hour: 12 } : {}) } : { weather })
+    remember()
+  },
 }))
+
+/** Writes the mood and the weather down for this browser, where it lets us. */
+function remember(): void {
+  const { mood, weather } = useSunSettings.getState()
+  try {
+    globalThis.localStorage?.setItem(MOOD_KEY, JSON.stringify({ mood, weather }))
+  } catch {
+    // Not kept: the light is as picked for this page.
+  }
+}
+
+/** What this browser wrote down, anything else in its place read as nothing picked. */
+export function readMood(text: string | null): Pick<SunSettings, 'mood' | 'weather'> {
+  type Kept = { mood?: unknown; weather?: unknown }
+  let kept = null as Kept | null
+  try {
+    kept = JSON.parse(text ?? 'null') as Kept | null
+  } catch {
+    // not ours
+  }
+  const mood = kept?.mood
+  return { mood: mood === 'noon' || mood === 'golden' || mood === 'night' ? mood : null, weather: kept?.weather === 'overcast' ? 'overcast' : 'clear' }
+}
+
+/**
+ * Once the house is there, before the first render: the light this browser last had, and from then on a mood's hour
+ * follows the place (a site edited, undone, or another house). Never called for the reference renders.
+ */
+export function startMoods(): () => void {
+  let text: string | null = null
+  try {
+    text = globalThis.localStorage?.getItem(MOOD_KEY) ?? null
+  } catch {
+    // The page starts with nothing picked.
+  }
+  const follow = () => {
+    const { mood, day, hour } = useSunSettings.getState()
+    const next = mood ? moodHour(mood, day, latitudeNow()) : hour
+    if (next !== hour) useSunSettings.setState({ hour: next })
+  }
+  useSunSettings.setState(readMood(text))
+  follow()
+  return useHouse.subscribe((state, before) => {
+    if (state.doc.site.latitude !== before.doc.site.latitude) follow()
+  })
+}
+
+/** Where the sun stands now over this site, and whether clouds hide it. */
+export function useSkyNow(site: { latitude: number; north: number }): SkyNow & { overcast: boolean } {
+  const day = useSunSettings((s) => s.day)
+  const hour = useSunSettings((s) => s.hour)
+  const mood = useSunSettings((s) => s.mood)
+  const overcast = useSunSettings((s) => s.weather === 'overcast')
+  const { latitude, north } = site
+  return useMemo(() => ({ ...skyNow(day, hour, mood, { latitude, north }), overcast }), [day, hour, mood, latitude, north, overcast])
+}
 
 /** "14:45"; 24 reads "24:00", the end of the day. */
 export function hourLabel(hour: number): string {

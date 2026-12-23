@@ -45,6 +45,24 @@ describe('the Sun button', () => {
   })
 })
 
+describe('the light moods (SPEC v51 rule 4)', () => {
+  const pressed = () => [...html(<SunPopover onClose={() => {}} />).matchAll(/aria-pressed="(true|false)"[^>]*>([^<]+)</g)].slice(0, 4).map(([, on, label]) => [label, on === 'true'])
+
+  it('start the card, none pressed for a time set by hand', () => {
+    useSunSettings.setState({ mood: null, weather: 'clear' })
+    expect(pressed()).toEqual([['Noon', false], ['Golden hour', false], ['Overcast', false], ['Night', false]])
+  })
+
+  it('show the one picked, and Overcast with the time set by hand', () => {
+    useSunSettings.getState().pickMood('golden')
+    expect(pressed().filter(([, on]) => on)).toEqual([['Golden hour', true]])
+    useSunSettings.getState().setWeather('overcast')
+    useSunSettings.getState().setHour(10)
+    expect(pressed().filter(([, on]) => on)).toEqual([['Overcast', true]])
+    useSunSettings.setState({ mood: null, weather: 'clear' })
+  })
+})
+
 describe('the Sun popover', () => {
   it('shows the time and date, and the site as fields with their ranges', () => {
     const markup = html(<SunPopover onClose={() => {}} />)

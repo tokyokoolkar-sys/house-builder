@@ -5,7 +5,7 @@ import type { Furniture, FurnitureKind, HouseDoc } from '../../core/types'
 import { newFurniture } from '../../features/furniture/furnitureKinds'
 import { assignLights, shownFixtures, type Fixture } from './lightAssign'
 
-const at = (id: string, x: number): Fixture => ({ id, kind: 'ceiling-light', position: { x, y: 2.9, z: 0 } })
+const at = (id: string, x: number): Fixture => ({ id, levelId: 'ground', candela: 9, reach: 6, position: { x, y: 2.9, z: 0 } })
 const ORIGIN = { x: 0, y: 2.9, z: 0 }
 
 describe('assignLights', () => {
