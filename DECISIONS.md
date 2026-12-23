@@ -1457,6 +1457,8 @@ A third reviewer against the fixes of the second: 100,000 wall junctions, 80,000
 
 ## v51 timed, on a card other programs were using (2026-12-23)
 - The 40-room house at 2560 x 1440, New with Atmosphere, the shadow drawn anew every frame, whole frames one after another (longer than on screen, where the processor and the card overlap), so these are upper bounds. Orbit: every mood 22 to 23 ms in the middle, 95 of 100 frames within 30. Walk, with the rays: 25 to 27 ms, 95 of 100 within 31; the slowest single frame 34.7.
-- With Bounced light on too: 28 to 34 ms in the middle, some frames 40 to 50. Too near the limit to say on a busy card; to be timed again on a free one.
+- With Bounced light on too, timed again with each frame set beside what other programs took of the card that second. With them at 15% or less no frame of 279 was over 33.3 ms: Orbit 20 to 21 ms in the middle, 95 of 100 within 27; Walk 24 to 25, within 27 (Orbit at golden hour and in overcast not caught in such a second).
+- The first 1.5 s after a jump of the light (a mood picked, the slider moved far at once) every probe of the house traces twice its rays (EVERYWHERE_RAY_FACTOR). On a free card that does not show. With another program at 26 to 40% of the card it does: Walk 36 ms in the middle, 262 of 368 frames over 33.3, against 27 ms once settled. At 16 to 25%, 26 of 132 over.
+- Time between pictures on screen cannot be read in a browser pane that is out of sight: it is drawn about once a second.
 - The roof rules of phase 5 take under 1 ms for each step of a drag in the same house with twelve low hip roofs added.
 - The glow behind a traced pane, seen with the traced look on: the lamp's halo is there, and gone when the old blending is put back.
