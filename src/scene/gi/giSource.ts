@@ -39,6 +39,9 @@ const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? 
 /** Whether a mesh with these materials is solid: any one solid material is enough, as the BVH takes the whole mesh. */
 export const solidMaterials = (mesh: Mesh): boolean => materialsOf(mesh).some(solid)
 
+/** v52: a mesh the probes leave out, drawn in place of a simpler one (TRACED_AS): a plant */
+export const isPlantMesh = (mesh: Mesh): boolean => mesh.geometry.userData[TRACED_AS] !== undefined
+
 const standIns = new WeakMap<Mesh, Mesh>()
 
 /**

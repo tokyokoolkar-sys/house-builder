@@ -175,15 +175,15 @@ function meshBox(mesh: Mesh): Box3 | null {
   return mesh.geometry.boundingBox
 }
 
-/** The visible meshes' world bounds under `root`, leaving out what is marked scenery (the ground, the pegs). */
-export function houseBounds(root: Object3D): Box3 {
+/** The visible meshes' world bounds under `root`, leaving out what is marked scenery (the ground, the pegs) and any mesh `leftOut` names. */
+export function houseBounds(root: Object3D, leftOut?: (mesh: Mesh) => boolean): Box3 {
   root.updateWorldMatrix(true, true)
   const box = new Box3()
   const piece = new Box3()
   const visit = (object: Object3D) => {
     if (!object.visible || object.userData.scenery) return
     const mesh = object as Mesh
-    if (mesh.isMesh) {
+    if (mesh.isMesh && !leftOut?.(mesh)) {
       const local = meshBox(mesh)
       if (local && !local.isEmpty()) box.union(piece.copy(local).applyMatrix4(mesh.matrixWorld))
     }

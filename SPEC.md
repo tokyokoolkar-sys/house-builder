@@ -2464,7 +2464,7 @@ Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on t
 
 ### In the house (phase 2)
 
-7. A plant's seed is its own `seed` if it has one, else it is read from its id. So a plant placed, pasted or duplicated has a shape of its own and nothing is stored for it; an old house's plants have theirs the first time it is opened, and the same ones every time after. A plant cut and pasted, or brought from another house, stays the plant it was: only one whose seed already stands in the house grows anew. A repeat's copies take turns through eight shapes.
+7. A plant's seed is its own `seed` if it has one, else it is read from its id. So a plant placed, pasted or duplicated has a shape of its own and nothing is stored for it; an old house's plants have theirs the first time it is opened, and the same ones every time after. A plant cut and pasted, or brought from another house, stays the plant it was: only one more of a kind the house still has as many of as when it was copied grows anew. A repeat's copies take turns through eight shapes.
 8. The card has a Shape row with the shapes (none for a hedge) and New shape after them, one commit each. New shape stores a new seed. Another Shape gives the plant that shape's own width and depth at the height it has, within its limits; its place, turn and height stay.
 9. The furniture tool shows the same Shape row while a plant is picked and keeps the choice for the next ones. The ghost is the very plant a click places; the next one is another.
 10. Hedge is a new Outdoor kind, 2 x 0.6 x 1.2 m, up to 3 m high, drawn clipped. The Site card's quick picks have it too.
@@ -2474,7 +2474,7 @@ Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on t
 
 12. The walker is stopped by the trunk or stems as drawn, up to where the crown starts or 1.9 m, not by the crown; by a shrub's, hedge's or planter's body as before.
 13. A plant is picked by a simple hull of its trunk and crown, so a click anywhere in the crown takes it, and one under the crown beside the trunk falls through as before.
-14. The probes of bounced light leave plants out, as they do the street's trees: a probe inside a closed crown sees no light and would blacken the leaves about it. Planting or moving one never resets them. Reflections in glass meet that same hull, never the leaves. The hull is never seen, casts nothing and is measured by nothing.
+14. The probes of bounced light leave plants out, as they do the street's trees: a probe inside a closed crown sees no light and would blacken the leaves about it. Planting or moving one never resets them, and they do not spread out to reach one: they stand round the house as if the garden were bare. Reflections in glass meet that same hull, never the leaves. The hull is never seen, casts nothing and is measured by nothing.
 15. The leaves cast and take the sun's own shadows.
 
 ### The street (phase 4)

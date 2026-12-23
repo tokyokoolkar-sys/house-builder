@@ -177,5 +177,6 @@ describe("the house's bounds", () => {
     const near = (got: number[], want: number[]) => got.forEach((value, i) => expect(value).toBeCloseTo(want[i], 6))
     near(box.min.toArray(), [-3.1, 0, -0.1])
     near(box.max.toArray(), [2, 3, 4.1])
+    near(houseBounds(root, (mesh) => mesh === posts).max.toArray(), [2, 3, 0.1])
   })
 })

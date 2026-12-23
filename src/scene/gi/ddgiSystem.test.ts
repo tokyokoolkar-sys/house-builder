@@ -657,6 +657,23 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     plant.position.x = 2
     await build(true)
     expect(system.resets).toBe(resets)
+    // Nor do they spread to reach one far out in the garden, at once or with the next edit of the house.
+    const { layout } = inner(system)
+    plant.position.x = 30
+    await build(true)
+    ;(system as unknown as { clock: number }).clock = 10
+    root.children[1].position.x += 0.3
+    await build(true)
+    expect(inner(system).layout).toBe(layout)
+    expect(system.resets).toBe(resets + 1)
+    expect(inner(system).fastRegion.max.x).toBeLessThan(20)
+    // One mirrored as a wall is painted resets round that wall alone.
+    ;(system as unknown as { clock: number }).clock = 20
+    plant.scale.x = -1
+    ;((root.children[1] as Mesh).material as MeshStandardMaterial).color.set('#803010')
+    await build(true)
+    expect(system.resets).toBe(resets + 2)
+    expect(inner(system).fastRegion.max.x).toBeLessThan(20)
     // Without traced glass nothing meets it, so it is not packed at all.
     await build(false)
     expect(inner(system).bvh!.getAllObjectInfo()).toHaveLength(3)

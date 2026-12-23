@@ -83,7 +83,7 @@ import { DDGIVolume } from './DDGIVolume'
 import { copyLens } from '../../features/glass/lens'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
 import { copyNodeSlots } from '../../features/catalog/nodeSlots'
-import { giMeshes, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
+import { giMeshes, glassPanes, instanceContent, isPlantMesh, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 import { noLayers, unitDataOf, type BVHView, type GlassClient, type GlassHost, type GlassViews, type TextureLayers } from './glass/contract'
 import { HIT_VEC4S, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE_VEC4S, PANE_WORDS, paneBaseOf, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -2392,8 +2392,9 @@ export class DDGISystem implements GlassHost {
     try {
       const traced = giSignature !== this.giSignature
       const root = this.sources.content()
-      // The house's bounds (the content, without the scenery); the whole scene would include the sky box.
-      const layout = traced ? probeLayout(root ? houseBounds(root) : new Box3()) : this.layout
+      // The house's bounds (the content, without the scenery); the whole scene would include the sky box. v52: nor its
+      // plants, which the probes do not see: a garden spread them thin, and moved them all at the next edit of a wall.
+      const layout = traced ? probeLayout(root ? houseBounds(root, isPlantMesh) : new Box3()) : this.layout
       // v36: a repaint in the same commit as this rebuild, found as refreshSurfaces would have (before the records and
       // the BVH are replaced): a repainted mesh whose key is the same is in no changed region, and would get no reset.
       const repaintStart = performance.now()
@@ -2579,14 +2580,16 @@ export class DDGISystem implements GlassHost {
 
   /**
    * What `bvh`'s objects would write as surfaces now (`next`), and the bounds of the meshes whose surfaces differ from
-   * `array` (each from its record: the whole volume for one without).
+   * `array` (each from its record: the whole volume for one without). v52: a plant's is no matter to the probes.
    */
   private surfaceDiff(bvh: GIBVH, array: Float32Array): { next: Float32Array; region: Box3 } {
     const infos = bvh.getAllObjectInfo()
     const next = new Float32Array(Math.max(2, infos.length) * 4)
     for (const info of infos) writeSurface(next, info.objectIndex, info.object, info.instanceId, info.group)
     const region = new Box3()
+    const plants = new Set(bvh.plants)
     for (const info of infos) {
+      if (plants.has(info.object)) continue
       const at = info.objectIndex * 4
       if (array[at] === next[at] && array[at + 1] === next[at + 1] && array[at + 2] === next[at + 2] && array[at + 3] === next[at + 3]) continue
       const record = this.records.get(info.object as Mesh)

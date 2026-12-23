@@ -38,7 +38,7 @@ export function planterBody({ form, seed, width, depth, height, weight }: PlantS
   const rim = Math.min(RIM, width / 6, depth / 6)
   const box = [
     drawBox(width, depth, high, CLAY_BOX),
-    // The soil lies a little under the rim: a second, smaller top standing in the box's.
+    // The soil: a second, smaller top a hair above the box's own, so that the two never fight for the same pixels.
     drawBox(width - 2 * rim, depth - 2 * rim, Math.min(height, high * 1.001 + 1e-3), SOIL),
   ].map((mesh) => ({ mesh, x: 0, y: 0, z: 0 }))
   // Along its longer side, each plant about as wide as the planter is deep, or as it is itself high.

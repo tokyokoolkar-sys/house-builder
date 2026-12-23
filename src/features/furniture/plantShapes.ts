@@ -46,14 +46,18 @@ export function repeatedSeed(plant: Plant, i: number, j: number): number {
   return turn === 0 ? plantSeed(plant) : mixSeed(plantSeed(plant), turn)
 }
 
-/**
- * The seed a plant pasted as a new piece keeps: its own when no plant of the house has it (one cut and pasted, or
- * brought from another house, stays the plant it was), else none, so that its new id gives it a shape of its own.
- */
-export function pastedSeed(doc: HouseDoc, plant: Plant): number | undefined {
+/** How many plants of the house are grown from this one's seed, itself with them: a row broken apart has like ones. */
+export function plantsLike(doc: HouseDoc, plant: Plant): number {
   const seed = plantSeed(plant)
-  return Object.values(doc.furniture).some((other) => plantSeed(other) === seed) ? undefined : seed
+  return Object.values(doc.furniture).filter((other) => plantSeed(other) === seed).length
 }
+
+/**
+ * The seed a plant pasted as a new piece keeps: its own when fewer plants of the house have it than when it was taken
+ * (`had`: one cut and pasted, or brought from another house, stays the plant it was), else none, so that its new id
+ * gives it a shape of its own.
+ */
+export const pastedSeed = (doc: HouseDoc, plant: Plant, had = 1): number | undefined => (plantsLike(doc, plant) < had ? plantSeed(plant) : undefined)
 
 /** How wide a plant of this shape is for its height. */
 export const naturalWidth = (shape: PlantShape, height: number): number => (NATURAL_SIZES[shape][0] / NATURAL_SIZES[shape][1]) * height

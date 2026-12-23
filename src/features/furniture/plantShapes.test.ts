@@ -1,5 +1,6 @@
 // v52: which plant a piece is: its shape and its seed, through placing, copying, repeating, editing and saving.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { copyText, parseClip } from '../../core/clipboard'
 import { emptyDoc } from '../../core/doc'
 import { insertClip, type Clip } from '../../core/group'
 import { docText, parseDoc } from '../../core/save'
@@ -94,6 +95,28 @@ describe('copies (SPEC v52 rule 7)', () => {
     const row = house(...['a', 'b', 'c'].map((id, i) => ({ ...piece('tree', id, { x: i, z: 0 }), seed: i === 1 ? 6 : 5 })))
     const { made } = pasted(house(), clipOf(row))
     expect(made.map(plantSeed).sort()).toEqual([5, 5, 6])
+  })
+
+  it('one tree of a row, whose like still stands, cut and pasted is the tree it was; pasted again or copied, another', () => {
+    const row = house(...['a', 'b'].map((id, i) => ({ ...piece('tree', id, { x: i, z: 0 }), seed: 5 })))
+    // As the keys do it: through the clipboard's text.
+    const taken = parseClip(copyText(row, [{ kind: 'furniture', id: 'a' }])!.text) as { clip: Clip }
+    const cut = pasted(house(row.furniture.b), taken.clip)
+    expect(cut.made.map(plantSeed)).toEqual([5])
+    const again = pasted(cut.doc, taken.clip, true, { x: -2, z: 2 })
+    expect(again.made.map(plantSeed)).not.toEqual([5])
+    const copied = pasted(row, taken.clip)
+    expect(copied.made.map(plantSeed)).not.toEqual([5])
+  })
+
+  it('a clipboard with a bad count of like plants is read as if it had none', () => {
+    const { text } = copyText(house({ ...piece('tree', 'a'), seed: 5 }, { ...piece('tree', 'b'), seed: 5 }), [{ kind: 'furniture', id: 'a' }])!
+    for (const bad of ['"two"', 'null', '1.5', '{}']) {
+      const { clip } = parseClip(text.replace('"plantsLike":{"a":2}', `"plantsLike":{"a":${bad}}`)) as { clip: Clip }
+      expect(clip.furniture).toHaveLength(1)
+      expect(clip.plantsLike).toBeUndefined()
+    }
+    expect((parseClip(text) as { clip: Clip }).clip.plantsLike).toEqual({ a: 2 })
   })
 
   it('a moved, turned or mirrored tree is the tree it was', () => {

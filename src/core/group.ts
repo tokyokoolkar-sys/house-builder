@@ -46,7 +46,7 @@ import { placedShape, placePoint, type Placement } from './placement'
 export { IDENTITY, placedShape, placePoint, type Placement } from './placement'
 import { onLot } from './lot'
 import { isPlantKind, normalDeg } from '../features/furniture/furnitureKinds'
-import { pastedSeed } from '../features/furniture/plantShapes'
+import { pastedSeed, plantsLike } from '../features/furniture/plantShapes'
 import { unwrappedLayer } from '../features/facade/wrap/settle'
 import { clipFollowers, followsAlong, placeFollowers } from '../features/follow/group'
 
@@ -84,6 +84,8 @@ export interface Clip {
   repeats?: Repeat[]
   /** v18: furniture (SPEC v18 rule 3); a clip from before v18 has none */
   furniture?: Furniture[]
+  /** v52: how many plants of the house looked like this one when it was taken (plantsLike), where that is more than one */
+  plantsLike?: Record<Id, number>
   /** v48 (SPEC v48 rule 9): the followers whose source and every part are in the clip; a clip from before v48 has none */
   followers?: Follower[]
 }
@@ -203,6 +205,8 @@ export function extractGroup(doc: HouseDoc, picked: readonly Selection[], option
   }
   const riding = hosted.filter((s) => !selectedShapes.has(s.id)).map((s) => s.id)
   if (riding.length) clip.hosted = riding
+  const like = (clip.furniture ?? []).filter((f) => isPlantKind(f.kind)).map((f) => [f.id, plantsLike(doc, f)] as const).filter(([, n]) => n > 1)
+  if (like.length) clip.plantsLike = Object.fromEntries(like)
   const followers = clipFollowers(doc, clip)
   if (followers.length) clip.followers = followers
   const used = new Set(clipObjects(clip).map((o) => o.levelId))
@@ -530,7 +534,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     // v52: a pasted plant is one of its own, not the copied one again (SPEC v52 rule 7).
     add('furniture', (f, original) => {
       const placed = placedFurniture(f, placement)
-      if (options.freshIds && isPlantKind(f.kind)) placed.seed = pastedSeed(doc, original)
+      if (options.freshIds && isPlantKind(f.kind)) placed.seed = pastedSeed(doc, original, clip.plantsLike?.[original.id])
       if (placed.seed === undefined) delete placed.seed
       return placed
     }) ??
