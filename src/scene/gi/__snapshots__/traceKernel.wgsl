@@ -104,13 +104,13 @@ struct nodeUniform18Struct {
 var<storage, read_write> nodeUniform18 : nodeUniform18Struct;
 
 struct objectStruct {
-	nodeUniform0 : u32,
-	nodeUniform1 : vec3<f32>,
-	nodeUniform2 : vec3<f32>,
+	nodeUniform0 : vec3<f32>,
+	nodeUniform1 : u32,
+	nodeUniform2 : u32,
 	nodeUniform3 : vec3<f32>,
 	nodeUniform4 : vec3<f32>,
 	nodeUniform5 : vec3<f32>,
-	nodeUniform6 : u32,
+	nodeUniform6 : vec3<f32>,
 	nodeUniform7 : mat3x3<f32>,
 	nodeUniform8 : vec3<f32>,
 	nodeUniform9 : vec3<f32>,
@@ -131,6 +131,14 @@ var<private> nodeVar1 : vec4<f32>;
 var<private> nodeVar2 : vec4<f32>;
 
 // codes
+fn ddgi_raySlot( index: u32, probes: u32, rayCount: u32, baseRays: u32 ) -> vec2u {
+    let own = probes * baseRays;
+    if ( index < own ) {
+      return vec2u( index / baseRays, index % baseRays );
+    }
+    let extra = rayCount - baseRays;
+    return vec2u( ( index - own ) / extra, baseRays + ( index - own ) % extra );
+  }
 fn ddgi_probeRays( probe: u32, origin: vec3f, spacing: vec3f, countsF: vec3f, fastMin: vec3f, fastMax: vec3f, rayCount: u32, baseRays: u32 ) -> u32 {
     let counts = vec3u( countsF );
     let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
@@ -829,21 +837,20 @@ fn main( @builtin( global_invocation_id ) globalId : vec3<u32>,
 
 	if ( instanceIndex >= object.nodeUniform23 ) { return; }
 
-	let nodeConst0 = ( instanceIndex % object.nodeUniform0 );
-	let nodeConst1 = ( instanceIndex / object.nodeUniform0 );
-	let nodeConst2 = ddgi_probeRays( nodeConst1, object.nodeUniform1, object.nodeUniform2, object.nodeUniform3, object.nodeUniform4, object.nodeUniform5, object.nodeUniform0, object.nodeUniform6 );
+	let nodeConst0 = ddgi_raySlot( instanceIndex, u32( ( ( object.nodeUniform0.x * object.nodeUniform0.y ) * object.nodeUniform0.z ) ), object.nodeUniform1, object.nodeUniform2 );
+	let nodeConst1 = ddgi_probeRays( nodeConst0.x, object.nodeUniform3, object.nodeUniform4, object.nodeUniform0, object.nodeUniform5, object.nodeUniform6, object.nodeUniform1, object.nodeUniform2 );
 
-	if ( ( nodeConst0 < nodeConst2 ) ) {
+	if ( ( nodeConst0.y < nodeConst1 ) ) {
 
-		let nodeConst3 = ddgi_rayDirection( nodeConst0, nodeConst2, object.nodeUniform7 );
+		let nodeConst2 = ddgi_rayDirection( nodeConst0.y, nodeConst1, object.nodeUniform7 );
 		bvh_rayScalar = 1.0;
 		bvh_rayScalarAnyHit = 1.0;
-		nodeVar0 = ddgi_trace( nodeConst1, nodeConst3, object.nodeUniform1, object.nodeUniform2, object.nodeUniform3, object.nodeUniform8, object.nodeUniform9, object.nodeUniform10 );
+		nodeVar0 = ddgi_trace( nodeConst0.x, nodeConst2, object.nodeUniform3, object.nodeUniform4, object.nodeUniform0, object.nodeUniform8, object.nodeUniform9, object.nodeUniform10 );
 
 		if ( ( nodeVar0.w > 1e26 ) ) {
 
-			let nodeConst4 = ( object.nodeUniform20 * nodeConst3 );
-			nodeVar2 = textureSampleLevel( nodeUniform19, nodeUniform19_sampler, vec3<f32>( ( - nodeConst4.x ), nodeConst4.yz ), object.nodeUniform21 );
+			let nodeConst3 = ( object.nodeUniform20 * nodeConst2 );
+			nodeVar2 = textureSampleLevel( nodeUniform19, nodeUniform19_sampler, vec3<f32>( ( - nodeConst3.x ), nodeConst3.yz ), object.nodeUniform21 );
 			nodeVar1 = vec4<f32>( ( nodeVar2.xyz * vec3<f32>( object.nodeUniform22 ) ), nodeVar0.w );
 
 		} else {
@@ -852,7 +859,7 @@ fn main( @builtin( global_invocation_id ) globalId : vec3<u32>,
 
 		}
 
-		nodeUniform18.value[ instanceIndex ] = nodeVar1;
+		nodeUniform18.value[ ( ( nodeConst0.x * object.nodeUniform1 ) + nodeConst0.y ) ] = nodeVar1;
 		
 
 	}

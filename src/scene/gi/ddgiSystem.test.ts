@@ -1,6 +1,6 @@
 // The dev hook (window.__ddgi) takes only usable numbers: a NaN, an infinity, zero or a negative is ignored (a sky
 // intensity of 0 is allowed).
-import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, Vector3, type BufferGeometry } from 'three'
+import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Texture, Vector3, type BufferGeometry } from 'three'
 import { validateBounds, type MeshBVH } from 'three-mesh-bvh'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
@@ -11,6 +11,7 @@ import { noteSky } from '../sky/sunLight'
 import RenderObject from 'three/src/renderers/common/RenderObject.js'
 import { PROBE_MARK } from './ddgiEnvironment'
 import { DDGISystem, GIBVH, probeMarkedCopy, PROXY_VISIBLE } from './ddgiSystem'
+import type { VolumeUniforms } from './ddgiKernels'
 import { giMeshes, glassPanes, meshSignature } from './giSource'
 import { noLayers } from './glass/contract'
 import { HIT, HIT_FLAGS, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE, PANE_WORDS, paneBaseOf, SHADING, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -457,6 +458,161 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     await build(true)
     expect(system.resets).toBe(resets + 2)
     expect(inner(system).fastRegion.max.x).toBeLessThan(100)
+    system.dispose()
+  })
+
+  /** Switched on, built and past the first window, the passes stood in for: a frame's settings read from its uniforms. */
+  async function shown(at: Vector3, corners: [number, number][] = []) {
+    const { scene, root, system, build } = house()
+    for (const [x, z] of corners) {
+      const corner = wall(x)
+      corner.position.set(x, 3, z)
+      root.add(corner)
+    }
+    const camera = new PerspectiveCamera()
+    camera.position.copy(at)
+    system.setSources({ content: () => root, camera: () => camera })
+    system.setEnabled(true)
+    await build(false)
+    scene.environment = new Texture()
+    type Frame = { clock: number; engaged: boolean; kernels: unknown; traceKey(): string; catchUp(): void; reset(region?: Box3, kind?: string): void; uniforms: VolumeUniforms }
+    const s = system as unknown as Frame
+    const pass = () => ({ count: 0, dispose() {} })
+    s.kernels = { key: s.traceKey(), ready: true, sky: { value: scene.environment }, trace: pass(), blend: pass(), copyIrradiance: pass(), copyDistance: pass() }
+    system.setDtOverride(25)
+    // The first frame after a build keeps nothing of what was.
+    system.frame()
+    const u = s.uniforms
+    const holds = (x: number, y: number, z: number) => new Box3(u.fastMin.value, u.fastMax.value).containsPoint(new Vector3(x, y, z))
+    return { system, s, u, camera, holds }
+  }
+  const box = (x0: number, x1: number) => new Box3(new Vector3(x0, 0, -1), new Vector3(x1, 2, 1))
+
+  it('while the whole house catches up with the light, only the probes within 6 m of the camera trace more rays', async () => {
+    const { system, s, u, camera, holds } = await shown(new Vector3(3, 1.6, -2))
+    // Before the probes show, all of them: at the first build, and at a catch-up after it.
+    system.frame()
+    expect(holds(500, 0, 500)).toBe(true)
+    expect(u.rayCount.value).toBe(2 * u.baseRays.value)
+    s.clock = 10
+    s.catchUp()
+    system.frame()
+    expect(holds(500, 0, 500)).toBe(true)
+
+    s.engaged = true
+    s.clock = 20
+    s.catchUp()
+    system.frame()
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const at = (off: number) => {
+        const p = camera.position.clone()
+        p[axis] += off
+        return holds(p.x, p.y, p.z)
+      }
+      expect([at(-6.1), at(-5.9), at(5.9), at(6.1)]).toEqual([false, true, true, false])
+    }
+    // One blend for every probe, a little slower than an edit's: it makes up for the rays the others go without.
+    expect(u.hysteresis.value).toBe(u.fastHysteresis.value)
+    expect(u.hysteresis.value).toBeCloseTo(Math.exp(-0.025 / 0.045), 9)
+    // It goes with the camera.
+    camera.position.x = -4
+    system.frame()
+    expect([holds(-4, 1.6, -2), holds(3, 1.6, -2)]).toEqual([true, false])
+    system.dispose()
+  })
+
+  it('in a house of many probes the reach shrinks with their number, to a room and no further', async () => {
+    // Bounds of an ordinary two-storey house, 14 x 10 m.
+    const { system, s, u, camera, holds } = await shown(new Vector3(0, 1.6, 0), [[-6.5, -5], [6.5, 5]])
+    s.engaged = true
+    s.clock = 10
+    s.catchUp()
+    const extra = () => {
+      system.frame()
+      const [origin, spacing, counts] = [u.probeOrigin.value, u.probeSpacing.value, u.probeCounts.value]
+      let n = 0
+      for (let x = 0; x < counts.x; x++)
+        for (let y = 0; y < counts.y; y++) for (let z = 0; z < counts.z; z++) if (holds(origin.x + x * spacing.x, origin.y + y * spacing.y, origin.z + z * spacing.z)) n++
+      return n
+    }
+    expect(system.probes).toBeGreaterThan(5000)
+    expect(extra()).toBeLessThanOrEqual(2500)
+    expect(extra()).toBeGreaterThan(1000)
+    expect([holds(3, 1.6, 0), holds(0, 1.6, -3), holds(6, 1.6, 0)]).toEqual([true, true, false])
+    // Out at the corner fewer are near: it reaches further.
+    camera.position.set(-7, 1.6, -5)
+    expect(extra()).toBeLessThanOrEqual(2500)
+    expect(holds(-2.5, 1.6, -5)).toBe(true)
+    system.dispose()
+  })
+
+  it('lamps that night lights with it all over the house bring no extra rays of their own', async () => {
+    const { system, s, u, holds } = await shown(new Vector3(-4, 1.6, 0))
+    s.engaged = true
+    s.clock = 10
+    s.catchUp()
+    s.reset(box(3, 5), 'lamp')
+    system.frame()
+    expect([holds(-4, 1, 0), holds(4, 1, 0)]).toEqual([true, false])
+    expect(u.hysteresis.value).toBeCloseTo(Math.exp(-0.025 / 0.045), 9)
+    // A lamp alone has them, and the quickest blend.
+    s.clock = 20
+    s.reset(box(3, 5), 'lamp')
+    system.frame()
+    expect([holds(-4, 1, 0), holds(4, 1, 0)]).toEqual([false, true])
+    expect(u.fastHysteresis.value).toBeCloseTo(Math.exp(-0.025 / system.tauFast), 9)
+    system.dispose()
+  })
+
+  it('a catch-up keeps the extra rays and the quickest blend where an edit changed the house, whichever came first', async () => {
+    const { system, s, u, holds } = await shown(new Vector3(-4, 1.6, 0))
+    s.engaged = true
+    const seen = () => {
+      system.frame()
+      return [holds(4, 1, 0), holds(-4, 1, 0), holds(8, 1, 0)]
+    }
+    s.clock = 10
+    s.catchUp()
+    s.reset(box(3, 5))
+    expect(seen()).toEqual([true, true, false])
+    expect(u.fastHysteresis.value).toBeCloseTo(Math.exp(-0.025 / system.tauFast), 9)
+    s.clock = 20
+    s.reset(box(3, 5))
+    system.frame()
+    s.catchUp()
+    expect(seen()).toEqual([true, true, false])
+    // The next jump has nothing left of it.
+    s.clock = 30
+    s.catchUp()
+    expect(seen()).toEqual([false, true, false])
+    system.dispose()
+  })
+
+  it('a camera far off the house (Orbit) brings no extra rays, nor widens what an edit has', async () => {
+    const { system, s, u, holds } = await shown(new Vector3(20, 16, 24))
+    s.engaged = true
+    s.clock = 10
+    s.catchUp()
+    system.frame()
+    expect([holds(0, 1, 0), holds(4, 1, 0)]).toEqual([false, false])
+    expect([...u.fastMin.value.toArray(), ...u.fastMax.value.toArray()].every(Number.isFinite)).toBe(true)
+    s.reset(box(3, 5))
+    system.frame()
+    expect([u.fastMin.value.toArray(), u.fastMax.value.toArray()]).toEqual([[3, 0, -1], [5, 2, 1]])
+    system.dispose()
+  })
+
+  it('an edit keeps its own region wherever the camera is, and a new extent every probe', async () => {
+    const { system, s, u, holds } = await shown(new Vector3(-4, 1.6, 0))
+    s.engaged = true
+    s.clock = 10
+    s.reset(box(3, 5))
+    system.frame()
+    expect([u.fastMin.value.toArray(), u.fastMax.value.toArray()]).toEqual([[3, 0, -1], [5, 2, 1]])
+    s.clock = 20
+    s.reset()
+    system.frame()
+    expect(holds(500, 0, 500)).toBe(true)
     system.dispose()
   })
 
