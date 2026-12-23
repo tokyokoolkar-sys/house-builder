@@ -1392,3 +1392,12 @@ Eight findings, all fixed; the first five were on the street, which had been loo
 ## v51 phase 3, after a second look (2026-12-23)
 - Golden hour's haze is peach and thinner, as in the approved picture; the first was brown.
 - Checked by counting: no pixel is marked to glow at Noon, Golden hour or in Overcast on four houses, nor at Night without a street or a lamp.
+
+## v51 phase 4 as built: sun rays in Walk (2026-12-23)
+- As the try settled it: a march of 32 steps along each line of sight at a quarter of the picture's width and height, inside the house's box, adding up the air that the sun's own shadow map calls sunlit and that has something of the house over it (scene/rays). What is over a spot comes from a map drawn from straight above, 1024 texels across.
+- "Inside the house" is read as "under some part of the house": air under a porch's roof or deep eaves counts too, seen from the garden. A tree's crown and the street's houses do not count.
+- Weaker than the try's numbers, by eye: at Golden hour more than 0.022 washes a room orange and tints the view out of its windows. Noon has 0.012. They fade out with the sun and are gone at the horizon, before the light becomes the moon's.
+- They are made with Atmosphere, in Orbit too, but nothing of them is worked out outside Walk; so Walk begins with nothing to build. A still picture is still: the rays keep no resting page awake.
+- The map from above is drawn when Walk begins and when a mesh that casts a shadow changes, not when the sun alone moves: 7 to 14 ms of the processor's time in the 40-room house, 42 the first time.
+- Counted as pictures with Atmosphere on against off, in a room without lamps at Golden hour: 13 levels of 255 in Walk against 1 of film grain; no more than the grain in Orbit, with the roof taken off, and after sunset; 13 again with the roof back.
+- Their cost on the graphics card is still to be timed.

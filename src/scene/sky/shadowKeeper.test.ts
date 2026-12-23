@@ -9,7 +9,7 @@ let house: Group
 let wall: Mesh<BoxGeometry, MeshStandardMaterial>
 let floor: Mesh<BoxGeometry, MeshStandardMaterial>
 let many: InstancedMesh
-let onChange: ReturnType<typeof vi.fn<() => void>>
+let onChange: ReturnType<typeof vi.fn<(house: boolean) => void>>
 let stop: () => void
 
 /** One frame as three draws it: the matrices, the hook, then the shadow where it is asked for. Says whether it was drawn. */
@@ -35,7 +35,7 @@ beforeEach(() => {
   many.castShadow = true
   house.add(wall, floor, many)
   scene.add(sun, house)
-  onChange = vi.fn<() => void>()
+  onChange = vi.fn<(house: boolean) => void>()
   stop = keepShadow(sun, scene, onChange)
   // The first frame has no map yet, the second finds the one just made.
   frame()
@@ -142,6 +142,16 @@ it('says when something changed, and gives the shadow back to three when it stop
   expect(onChange).toHaveBeenCalledTimes(1)
   stop()
   expect([frame(), frame()]).toEqual([true, true])
+})
+
+it('tells a change of the house from one of the sun alone, which leaves the sun rays\' map of the roofs as it is', () => {
+  sun.position.set(-5, 10, 5)
+  frame()
+  expect(onChange).toHaveBeenLastCalledWith(false)
+  sun.position.set(5, 10, 5)
+  wall.position.set(3, 0, 0)
+  frame()
+  expect(onChange).toHaveBeenLastCalledWith(true)
 })
 
 it('a second sun in the place of the first keeps its own shadow', () => {

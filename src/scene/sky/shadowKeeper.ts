@@ -83,30 +83,33 @@ function addSun(trace: Trace, sun: DirectionalLight): void {
 }
 
 /**
- * Keeps `sun`'s shadow from being drawn when nothing in it changed since it last was. `onChange` hears of each change.
+ * Keeps `sun`'s shadow from being drawn when nothing in it changed since it last was. `onChange` hears of each change,
+ * and whether it was the house's, not the sun's alone.
  * `canvas` tells of a WebGL context lost and given back, its pictures empty. Returns what gives the shadow back to
  * three, drawn every frame.
  */
-export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: () => void, canvas?: EventTarget): () => void {
-  const trace = new Trace()
+export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: (house: boolean) => void, canvas?: EventTarget): () => void {
+  const light = new Trace()
+  const casters = new Trace()
   let drawnTo: unknown = null
   sun.shadow.autoUpdate = false
   sun.shadow.needsUpdate = true
   // three calls this once every matrix is up to date and before any shadow is drawn, in both renderers.
   const look = () => {
-    addSun(trace, sun)
-    addCasters(trace, scene)
-    const changed = trace.finish()
+    addSun(light, sun)
+    addCasters(casters, scene)
+    const house = casters.finish()
+    const changed = light.finish() || house
     // A shadow map not made yet, or made anew, has nothing in it.
     const map = sun.shadow.map
     if (changed || map === null || map !== drawnTo) sun.shadow.needsUpdate = true
     drawnTo = map
-    if (changed) onChange?.()
+    if (changed) onChange?.(house)
   }
   scene.onBeforeRender = look
   const restored = () => {
     drawnTo = null
-    onChange?.()
+    onChange?.(true)
   }
   canvas?.addEventListener('webglcontextrestored', restored)
   return () => {
@@ -117,7 +120,7 @@ export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: () =>
 }
 
 /** Keeps the shadow of the sun this component draws. */
-export function useKeptShadow(sun: RefObject<DirectionalLight | null>, onChange?: () => void): void {
+export function useKeptShadow(sun: RefObject<DirectionalLight | null>, onChange?: (house: boolean) => void): void {
   const scene = useThree((s) => s.scene)
   const canvas = useThree((s) => s.gl.domElement)
   useEffect(() => (sun.current ? keepShadow(sun.current, scene, onChange, canvas) : undefined), [sun, scene, onChange, canvas])

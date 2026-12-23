@@ -10,6 +10,7 @@ import { useUI } from '../../core/ui'
 import { createEnvironmentBuilder, type EnvironmentBuilder, type EnvironmentMap } from './environment'
 import { stir } from '../rest'
 import { goldenShare } from '../atmosphere/haze'
+import { SUNLIT } from '../rays/sunlit'
 import { createDomes, createSunMark, RADIUS, type DomeState } from './domes'
 import { LightPool } from './LightPool'
 import { cloudDay, cloudSky, fillLight, mainLight, nightShare } from './nightLight'
@@ -25,8 +26,11 @@ const SKY_SIZE = 200
 
 const noRaycast = () => null
 
-/** A shadow that changed is something that moved (rest.ts). */
-const stirred = () => stir()
+/** A shadow that changed is something that moved (rest.ts); the sun rays ask whether it was the house (rays/sunlit.ts). */
+const stirred = (house: boolean) => {
+  if (house) SUNLIT.changes += 1
+  stir()
+}
 
 /** A sky box and how to point its sun. */
 export interface SkyBox {
@@ -185,6 +189,10 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
   }, [fit])
 
   useKeptShadow(light, stirred)
+  useEffect(() => {
+    Object.assign(SUNLIT, { sun: light.current, house: content })
+    return () => void Object.assign(SUNLIT, { sun: null, house: null })
+  }, [content])
 
   const fill = useMemo(() => fillLight(elevation, walking, overcast), [elevation, walking, overcast])
   return (

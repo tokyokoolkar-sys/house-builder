@@ -1,5 +1,6 @@
 // The WebGPU trial's effects (ROADMAP B4): postprocessing is WebGL only, so this is a small stand-in made of three's
-// node passes, in the same order as Effects.tsx: in New the occlusion (v50) and the haze (v51), depth of field, in New
+// node passes, in the same order as Effects.tsx: in New the occlusion (v50), the haze and in Walk the sun rays, which
+// Effects.tsx has not (v51), depth of field, in New
 // the glow of what gives light (v51), tone mapping, the outlines,
 // then film grain, then the encoding to sRGB. Loaded only when WebGPU is the renderer (renderer.ts).
 // Like Effects.tsx, the tone mapping leaves linear colour, and the glow and the grain are blended in linear colour;
@@ -25,6 +26,8 @@ import { OutlineSelection, type OutlineTarget } from './highlight/OutlineSelecti
 import { GRAIN } from './occlusion'
 import { occlusionNode } from './occlusionGPU'
 import { setPreparing } from './preparing'
+import { sunRays } from './rays/raysGPU'
+import { useRayStrength } from './rays/sunlit'
 import { grainNow } from './rest'
 
 // The same values as Effects.tsx, kept apart so the WebGL file stays as it is.
@@ -59,6 +62,7 @@ export function EffectsGPU() {
   const look = useLook()
   const atmosphere = useAtmosphere() === 'on' && look === 'new'
   const haze = useHaze()
+  const sunlight = useRayStrength()
   const walking = useUI((s) => s.cameraMode === 'walk')
   const focusBlur = useUI((s) => s.focusBlur)
   const blurStrength = useUI((s) => s.blurStrength)
@@ -90,7 +94,10 @@ export function EffectsGPU() {
         ? occlusionNode(scenePass.getTextureNode('depth'), camera as PerspectiveCamera)
         : null
     const shaded = occlusion ? drawn.mul(vec4(vec3(occlusion.node), 1)) : drawn
-    const colour = atmosphere ? hazed(shaded, scenePass.getTextureNode('depth'), camera as PerspectiveCamera) : shaded
+    const far = atmosphere ? hazed(shaded, scenePass.getTextureNode('depth'), camera as PerspectiveCamera) : shaded
+    // Made in Orbit too, where they cost nothing, so that Walk begins with nothing to build.
+    const rays = atmosphere && (camera as PerspectiveCamera).isPerspectiveCamera ? sunRays(scenePass.getTextureNode('depth'), camera as PerspectiveCamera) : null
+    const colour = rays ? vec4(far.rgb.add(rays.node), far.a) : far
     const sharp = focusBlur
       ? dof(colour, scenePass.getViewZNode(), FOCUS.distance, FOCUS.range, FOCUS.bokeh)
       : colour
@@ -110,7 +117,7 @@ export function EffectsGPU() {
     const encoded = renderOutput(vec4(grained, float(1)), NoToneMapping, SRGBColorSpace)
     const result = new RenderPipeline(gl, encoded)
     result.outputColorTransform = false
-    return { result, scenePass, occlusion, shine }
+    return { result, scenePass, occlusion, shine, rays }
   }, [gl, scene, camera, look, atmosphere, focusBlur, outlines])
   useEffect(
     () => () => {
@@ -118,6 +125,7 @@ export function EffectsGPU() {
       pipeline.scenePass.dispose()
       pipeline.occlusion?.dispose()
       pipeline.shine?.dispose()
+      pipeline.rays?.dispose()
     },
     [pipeline],
   )
@@ -167,6 +175,7 @@ export function EffectsGPU() {
     const film = grainNow(delta)
     FILM.strength.value = GRAIN[look] * film.share
     FILM.time.value += film.delta
+    pipeline.rays?.update(gl, sunlight)
     pipeline.result.render()
   }, 1)
 

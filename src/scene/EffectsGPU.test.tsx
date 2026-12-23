@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAtmosphereStore } from '../core/atmosphere'
 import { useLookStore } from '../core/look'
+import { useSunSettings } from '../core/sunSettings'
 import { useUI } from '../core/ui'
 import { mountRig, type RigRoot } from './camera/rigHarness'
 import { stir, useRest } from './rest'
@@ -45,6 +46,17 @@ vi.mock('three/examples/jsm/tsl/display/BloomNode.js', async () => {
     },
   }
 })
+const rays: { live: boolean; asked: number[] }[] = []
+vi.mock('./rays/raysGPU', async () => {
+  const { vec3 } = await import('three/tsl')
+  return {
+    sunRays: () => {
+      const made = { live: true, asked: [] as number[] }
+      rays.push(made)
+      return { node: vec3(0), update: (_: unknown, strength: number) => void made.asked.push(strength), dispose: () => void (made.live = false) }
+    },
+  }
+})
 vi.mock('./highlight/HoverTracker', () => ({ HoverTracker: () => null }))
 vi.mock('./highlight/OutlineSelection', () => ({ OutlineSelection: () => null }))
 
@@ -62,6 +74,7 @@ beforeEach(async () => {
   grains.length = 0
   occlusions.length = 0
   glows.length = 0
+  rays.length = 0
   // The first draw's compile waits for frames, which Node has none of.
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -75,6 +88,7 @@ afterEach(async () => {
   useLookStore.setState({ look: 'classic' })
   useUI.setState({ cameraMode: 'orbit' })
   useAtmosphereStore.setState({ atmosphere: 'off' })
+  useSunSettings.getState().pickMood('noon')
   vi.unstubAllGlobals()
 })
 
@@ -101,6 +115,24 @@ describe('the WebGPU effects', () => {
     expect(lit()).toBe(1)
     await act(async () => useAtmosphereStore.setState({ atmosphere: 'off' }))
     expect(lit()).toBe(0)
+  })
+
+  it('show the sun rays in Walk alone, by day alone, with nothing rebuilt, and free them with Atmosphere (rules 11 and 12)', async () => {
+    const asked = async () => {
+      await act(async () => rig.state().advance(performance.now()))
+      return rays.filter((one) => one.live).map((one) => one.asked.at(-1)!)
+    }
+    await act(async () => useLookStore.setState({ look: 'new' }))
+    expect(await asked()).toEqual([])
+    await act(async () => useAtmosphereStore.setState({ atmosphere: 'on' }))
+    expect(await asked()).toEqual([0])
+    await act(async () => useUI.setState({ cameraMode: 'walk' }))
+    expect((await asked())[0]).toBeGreaterThan(0)
+    await act(async () => useSunSettings.getState().pickMood('night'))
+    expect(await asked()).toEqual([0])
+    expect(rays).toHaveLength(1)
+    await act(async () => useAtmosphereStore.setState({ atmosphere: 'off' }))
+    expect(await asked()).toEqual([])
   })
 
   it('soften the grain while the page rests', async () => {
