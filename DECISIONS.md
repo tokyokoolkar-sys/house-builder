@@ -1440,6 +1440,8 @@ A fresh reviewer against the fixes above: nothing threw, 4,000 cones and 700 pit
 - On a slope with a dormer the shingles moved half a tile when a taller wall came to part of an edge: they started at the uncut outline, not at what the dormer leaves of it.
 - Rafters beside a thick wall on part of a gable end were left out whole; each now runs in as many pieces as the wall leaves.
 - The corner fix of this version made shallow bends worse: two walls of unlike thickness going all but straight on have their mitre's corners metres along the walls, and one was cut to a stub (live already lost up to nine tenths of it at some bends). Where those corners lie further off than twice the thicker wall, each wall now ends square at the bend, as two in one line do. Every other corner is the same to the last bit, and so is every wall of the reference houses.
+- Found by testing all of these on turned houses, both older than v51: a room off the axes could go missing, about 1 in 770 turned rectangles (a corner read as two walls' ends and as their crossing rounded to the nanometre, the two rounded to different cells), and with it its floor, a cone's cut and what follows it; and a turned butterfly roof lost some of its rafters, whose search began exactly on the valley. None of 180,000 turned rooms is lost now.
+- My reading, for the user to settle: a roof lowered beside an ordinary wall (a porch against a one-storey house) is not stopped by it either; its eave goes on through the wall, as it always has. Rule 16's words would stop it there, but the same words took the eaves off every roof lowered onto its own walls.
 - Compared again: no roof or floor of any saved house differs.
 
 ## v51 timed, on a card other programs were using (2026-12-23)

@@ -8,6 +8,12 @@ export const TOLERANCE = 1e-6
 /** Equal for points that count as the same one, so it can key a Map. */
 export const pointKey = (p: Vec2) => `${Math.round(p.x / TOLERANCE) + 0},${Math.round(p.z / TOLERANCE) + 0}`
 
+/** The keys of the cells round p's own: a point a hair from it can have one of these. */
+export const keysBeside = (p: Vec2): string[] => {
+  const [i, k] = [Math.round(p.x / TOLERANCE), Math.round(p.z / TOLERANCE)]
+  return [-1, 0, 1].flatMap((di) => [-1, 0, 1].flatMap((dk) => (di || dk ? [`${i + di + 0},${k + dk + 0}`] : [])))
+}
+
 export const samePoint = (p: Vec2, q: Vec2) => pointKey(p) === pointKey(q)
 
 /** Metres from a to the projection of p on the line a→b. a and b must differ. */

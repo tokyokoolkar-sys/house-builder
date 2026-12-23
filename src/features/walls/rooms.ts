@@ -2,7 +2,7 @@
 import { distance, signedArea } from '../../core/geometry'
 import type { HouseDoc, Id, RoomWall, Side, Vec2, Wall } from '../../core/types'
 import { arcLength, arcOf, closestAlong, meetingPoints, orderAlong, pointAt, polyline, subBulge, tangentAt, type Curve } from './arc'
-import { pointKey, samePoint, TOLERANCE } from './planar'
+import { keysBeside, pointKey, samePoint, TOLERANCE } from './planar'
 
 export interface Room {
   /** stable: the sorted wall ids, joined */
@@ -63,10 +63,12 @@ function buildGraph(walls: readonly Wall[]): Graph {
   const graph: Graph = new Map()
   const vertex = (p: Vec2) => {
     const key = pointKey(p)
-    if (!vertices.has(key)) {
-      vertices.set(key, { x: p.x, z: p.z })
-      graph.set(key, [])
-    }
+    if (vertices.has(key)) return key
+    // A corner read twice, as a wall's end and as a crossing rounded to the nanometre, can fall in two cells side by side.
+    const beside = keysBeside(p).find((other) => vertices.has(other) && distance(vertices.get(other)!, p) <= TOLERANCE)
+    if (beside) return beside
+    vertices.set(key, { x: p.x, z: p.z })
+    graph.set(key, [])
     return key
   }
   /** the middle of each stretch kept: two walls can join the same two points */

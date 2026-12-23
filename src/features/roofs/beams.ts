@@ -144,8 +144,10 @@ function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: numb
     const at = (u: number): Vec2 => add(line.origin, scale(line.dir, u))
     // The roof is one run along the line, but for what taller walls take of it: a run each side of them.
     for (const [from, to] of clearOf(bandCover({ origin: line.origin, along: line.dir }, taken), line.reach)) {
-      const start = from > 0 ? from + INSIDE : to < 0 ? to - INSIDE : 0
-      if (start > to || start < from || !inside(at(start))) continue
+      // From its middle, or its end nearest that; a hair off it where it falls between two slopes (a turned butterfly's valley).
+      const middle = from > 0 ? from : to < 0 ? to : 0
+      const start = [middle, middle + INSIDE, middle - INSIDE].find((u) => u >= from && u <= to && inside(at(u)))
+      if (start === undefined) continue
       // Its two ends, by halving between inside and outside.
       const lo = edgeOf((u) => inside(at(u)), start, from)
       const hi = edgeOf((u) => inside(at(u)), start, to)
