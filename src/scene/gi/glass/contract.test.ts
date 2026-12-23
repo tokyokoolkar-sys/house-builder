@@ -1,4 +1,4 @@
-import { MeshPhysicalMaterial } from 'three'
+import { CustomBlending, MeshPhysicalMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, ZeroFactor } from 'three'
 import { describe, expect, it } from 'vitest'
 import { GLASS_MARK, GLASS_REFRESH, glassUniforms, markGlass, noLayers, unmarkGlass } from './contract'
 
@@ -30,6 +30,17 @@ describe('markGlass (P0 gate 2: a marked draw must refresh its storage buffers)'
     expect(GLASS_MARK in material).toBe(false)
     expect(GLASS_REFRESH in material).toBe(false)
     expect(material.version).toBe(version + 2)
+  })
+
+  // v51 (SPEC v51 rule 9): the traced colour is written whole, with alpha 1, over what glows behind the pane.
+  it("leaves the glow's mark in the picture's alpha as it is, blends its colour as before, and undoes both", () => {
+    const material = new MeshPhysicalMaterial({ transparent: true, opacity: 0.2 })
+    const was = { ...material }
+    markGlass(material, 'a')
+    expect([material.blending, material.blendSrc, material.blendDst]).toEqual([CustomBlending, SrcAlphaFactor, OneMinusSrcAlphaFactor])
+    expect([material.blendSrcAlpha, material.blendDstAlpha]).toEqual([ZeroFactor, OneFactor])
+    unmarkGlass(material)
+    expect([material.blending, material.blendSrcAlpha, material.blendDstAlpha]).toEqual([was.blending, was.blendSrcAlpha, was.blendDstAlpha])
   })
 
   it('a clone carries neither property: the compile ahead marks its copies itself', () => {

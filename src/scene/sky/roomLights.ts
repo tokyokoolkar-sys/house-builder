@@ -44,14 +44,31 @@ const size = (room: Room) => Math.abs(signedArea(room.polygon))
 const roomOf = (at: Vec2, rooms: readonly Room[]): Room | undefined =>
   rooms.filter((room) => pointInPolygon(at, room.polygon)).sort((a, b) => size(a) - size(b))[0]
 
+/**
+ * The rooms this lamp lights, `rooms` being each level's: the one it stands in, and where it hangs in an opening over a
+ * tall room, open by half or more to the level above, that room too.
+ */
+function litBy(doc: HouseDoc, lamp: Fixture, rooms: readonly (readonly Room[])[]): (Room | undefined)[] {
+  let level = levelIndex(doc, lamp.levelId)
+  const lit = [roomOf(lamp.position, rooms[level])]
+  for (; level > 0; level--) {
+    const holes = openAt(doc, doc.levels[level].id)
+    const under = roomOf(lamp.position, rooms[level - 1])
+    if (!under || !holes.some((hole) => pointInPolygon(lamp.position, hole)) || coveredShare(under.polygon, holes) < COVERED_SHARE) break
+    lit.push(under)
+  }
+  return lit
+}
+
 /** The lights of the rooms shown that have no lamp among `lamps`, at full strength. */
 export function roomLights(view: HouseDoc, activeLevelId: Id, lamps: readonly Fixture[]): Fixture[] {
   const out: Fixture[] = []
-  for (const level of view.levels) {
+  const roomsOn = view.levels.map((level) => roomsFor(view, level.id))
+  const taken = new Set(lamps.flatMap((lamp) => litBy(view, lamp, roomsOn)))
+  for (const [i, level] of view.levels.entries()) {
     if (levelRelation(view, level.id, activeLevelId) === 'above') continue
-    const rooms = roomsFor(view, level.id)
+    const rooms = roomsOn[i]
     const base = levelBase(view, level.id)
-    const taken = new Set(lamps.filter((lamp) => lamp.levelId === level.id).map((lamp) => roomOf(lamp.position, rooms)))
     for (const room of rooms) {
       if (taken.has(room) || !hasCover(view, room, level.id)) continue
       // The top of a tall room, open to the one below, which has the light of both.

@@ -132,7 +132,10 @@ export interface SunRays {
 /** The rays for a scene pass with this depth; dispose them with the pipeline that draws them. */
 export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays {
   const cover = new Cover()
-  /** SUNLIT.changes as the cover was last drawn for; anew each time the rays begin, as a pane of glass alone changes no shadow */
+  /**
+   * SUNLIT.changes as the cover was last drawn for; anew each time the rays begin, as a pane of glass alone changes no
+   * shadow. The count rises while a picture is drawn, so the cover follows in the next one, which always comes (rest.ts).
+   */
   let drawnFor = -1
   let anyRoom = false
   const dummy = noShadow()

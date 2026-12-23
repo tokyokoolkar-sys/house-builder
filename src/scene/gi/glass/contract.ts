@@ -14,11 +14,12 @@
 // - Unit data: every glass pane mesh carries GlassUnitData in `userData[GLASS_UNIT]` (unitData.ts); a pane is known by
 //   its `paneKey`, never by mesh identity (rule 6).
 import type { DataArrayTexture, Material, Mesh, Object3D, Scene, Texture } from 'three'
-import { DataArrayTexture as ArrayTexture, NoColorSpace, SRGBColorSpace } from 'three'
+import { CustomBlending, DataArrayTexture as ArrayTexture, NoColorSpace, NormalBlending, SRGBColorSpace } from 'three'
 import { renderGroup, uniform } from 'three/tsl'
 import type { Node, NodeBuilder, StorageBufferNode, UniformNode } from 'three/webgpu'
 import type { DDGIVolume } from '../DDGIVolume'
 import type { VolumeUniforms } from '../ddgiKernels'
+import { NO_MARK } from '../../atmosphere/glow'
 
 export { GLASS_UNIT, PANE_PASS, PANE_TRACED, paneKeyOf, unitDataOf, type GlassUnitData, type PaneKind } from './unitData'
 
@@ -41,12 +42,20 @@ export const GLASS_MARK = 'tracedGlass'
  */
 export const GLASS_REFRESH = 'tracedGlassRefresh'
 
+/**
+ * v51 (SPEC v51 rule 9): a marked pane blends its colour as before, and leaves the picture's alpha, the mark of what
+ * glows behind it, as it is: the traced colour comes with alpha 1, which would wipe it.
+ */
+const KEEPS_GLOW = { blending: CustomBlending, ...NO_MARK } as const
+const AS_MADE = { blending: NormalBlending, blendSrcAlpha: null, blendDstAlpha: null } as const
+
 /** Marks a clear glass material for `token` (GLASS_MARK with GLASS_REFRESH); its shader is built again when changed. */
 export function markGlass(material: Material, token: string): void {
   const record = material as unknown as Record<string, unknown>
   if (record[GLASS_MARK] === token && record[GLASS_REFRESH] === glassUniforms.share) return
   record[GLASS_MARK] = token
   record[GLASS_REFRESH] = glassUniforms.share
+  Object.assign(material, KEEPS_GLOW)
   material.needsUpdate = true
 }
 
@@ -56,6 +65,7 @@ export function unmarkGlass(material: Material): void {
   if (!(GLASS_MARK in record) && !(GLASS_REFRESH in record)) return
   delete record[GLASS_MARK]
   delete record[GLASS_REFRESH]
+  Object.assign(material, AS_MADE)
   material.needsUpdate = true
 }
 

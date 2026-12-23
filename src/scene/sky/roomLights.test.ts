@@ -58,6 +58,27 @@ describe('the lights of rooms without a lamp', () => {
     expect(lights(doc)).toHaveLength(2)
   })
 
+  it("gives way in a tall room to a lamp hung from the ceiling of the level above, not to one over a stair's hole", () => {
+    const doc = two()
+    doc.levels = [{ id: 'ground', height: 2.7 }, { id: 'up', height: 2.7 }]
+    for (const wall of Object.values(doc.walls)) doc.walls[`u${wall.id}`] = { ...wall, id: `u${wall.id}`, levelId: 'up' }
+    doc.roofs.r = { ...flatRoof('r', [p(0, 0), p(10, 0), p(10, 4), p(0, 4)]), levelId: 'up' }
+    const hole = (x0: number, z0: number, x1: number, z1: number) => (doc.voids.v = { id: 'v', levelId: 'up', nodes: [p(x0, z0), p(x1, z0), p(x1, z1), p(x0, z1)] } as never)
+    const lit = () => lights(doc, 'up').map((light) => `${light.levelId} ${light.position.x < 4 ? 'small' : 'large'}`).sort()
+    hole(0.1, 0.1, 3.9, 3.9)
+    expect(lit()).toEqual(['ground large', 'ground small', 'up large'])
+    doc.furniture.l = { ...newFurniture('pendant', { x: 2, z: 2 }, 'up'), id: 'l' }
+    expect(lit()).toEqual(['ground large', 'up large'])
+    // Beside the hole it hangs over the upper floor.
+    hole(0.1, 0.1, 3.9, 2.5)
+    doc.furniture.l.at = { x: 2, z: 3.5 }
+    expect(lit()).toEqual(['ground large', 'ground small', 'up large'])
+    // A stair's hole does not make the room under it a tall one.
+    hole(0.1, 0.1, 3.9, 1.2)
+    doc.furniture.l.at = { x: 2, z: 0.6 }
+    expect(lit()).toEqual(['ground large', 'ground small', 'up large'])
+  })
+
   it('needs half of the room covered', () => {
     expect(lights(roofed(two(), 0, 4)).map((light) => light.position.x < 4)).toEqual([true])
     expect(lights(roofed(two(), 0, 6))).toHaveLength(1)
